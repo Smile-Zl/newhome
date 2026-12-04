@@ -6,7 +6,8 @@ import SwiftUI
     var text: String
     var trouble: Trouble?
     var acts: [Act] = []                       // 说完这句动的手
-    var up = true, grown = true                // 这句话、动的手，浮上来了没有
+    var up = true         // 这句话浮上来了没有
+    var grown = true      // 动的手浮上来了没有
     @ObservationIgnored var raw = ""           // 服务商发来的原样
     @ObservationIgnored var by = ""            // 是谁发的
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
