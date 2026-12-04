@@ -1,5 +1,7 @@
 import SwiftUI
 
+let VV = UserDefaults.standard.integer(forKey: "vv")
+
 struct Talk: View {
     @Environment(Home.self) private var home
     @State private var place = ScrollPosition(edge: .bottom)
@@ -20,17 +22,17 @@ struct Talk: View {
         .background { Ground() }
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(VV == 6 ? .never : .interactively)
         .onScrollPhaseChange { old, new, c in
             if new == .interacting { follow = false }
             if new == .idle, old == .interacting || old == .decelerating { follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80 }
         }
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.bottom } action: { _, _ in
-            if follow { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
+            if VV != 2, follow { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
         }
         .overlay {
             let on = home.bubbles.isEmpty
-            Hello().opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on)
+            if VV != 1 || on { Hello().opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on) }
         }
         .safeAreaBar(edge: .bottom) { Composer { follow = true } }
         .navigationTitle(home.mind?.name ?? "")
@@ -47,7 +49,7 @@ struct Talk: View {
 }
 
 private extension View {
-    func risen(_ up: Bool) -> some View { opacity(up ? 1 : 0).offset(y: up ? 0 : 14) }
+    @ViewBuilder func risen(_ up: Bool) -> some View { if VV == 3 { self } else { opacity(up ? 1 : 0).offset(y: up ? 0 : 14) } }
 }
 
 private struct Hello: View {

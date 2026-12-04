@@ -177,6 +177,8 @@ struct Trace: View {
     var body: some View {
         let looks = act.looks
         if looks.count > 1 {
+            let way = VV == 5 ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+            if VV == 5 { way { ForEach(0..<looks.count, id: \.self) { i in Text(looks[i].name ?? "").frame(height: 190) } } } else {
             LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
                 ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
                     let next = l.over(home.look)
@@ -184,6 +186,7 @@ struct Trace: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: home.look)
+            }
         } else if act.name == "remember" {
             Button("记住了", systemImage: "bookmark") { home.recalling = true }.font(.subheadline).foregroundStyle(.secondary)
         } else if home.worn == bubble.key(act) {

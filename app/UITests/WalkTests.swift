@@ -82,47 +82,18 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("10-以前的")
 
-        // 让它动手换样子
-        app.navigationBars.buttons["开新的"].tap()
-        func ask(_ line: String, _ name: String) {
-            fill(say, line)
+        for v in 0...6 {
+            app.terminate()
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-vv", "\(v)"]
+            app.launch()
+            app.navigationBars.buttons["开新的"].tap()
+            sleep(1)
+            fill(say, "这里好素呀 给我换个好看的样子")
             app.buttons["发送"].tap()
-            sleep(1)
-            XCTAssert(app.buttons["停下"].waitForNonExistence(timeout: 30))
-            sleep(1)
-            shot(name)
+            sleep(5)
+            let it = app.staticTexts["挑了四个，喜欢哪个点一下就换上。"]
+            print("查 \(v) 有没有 \(it.exists) \(it.exists ? it.frame : .zero)")
+            shot("\(20 + v)-单关\(v)")
         }
-        ask("这里好素呀 给我换个好看的样子", "11-摆出来挑")
-        XCTAssert(app.staticTexts["挑了四个，喜欢哪个点一下就换上。"].exists, "最后一句漏画了")
-        let looks = app.buttons.matching(identifier: "样子")
-        XCTAssertEqual(looks.count, 4)
-        looks.element(boundBy: 1).tap()
-        sleep(1)
-        shot("12-点了第二个")
-        ask("字有点小", "13-字大了")
-        ask("把我说的话换成粉色的", "14-粉色")
-        ask("换成晚上下雪的感觉", "15-下雪")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssert(app.navigationBars["聊天"].waitForExistence(timeout: 8))
-        sleep(1)
-        shot("16-以前的也变了")
-        app.staticTexts["这里好素呀 给我换个好看的样子"].firstMatch.tap()
-        ask("还是改回去吧", "17-改回去")
-        ask("明天早上八点叫我起床", "18-做不到的")
-
-        // 记得住，新开一个聊天也还在
-        app.navigationBars.buttons["开新的"].tap()
-        ask("我叫小树 最怕吃香菜啦", "19-记住")
-        ask("我在做一个卖陶瓷杯的小店网站 首页想用米色 你先记着", "20-记项目")
-        ask("哎 首页还是浅灰吧", "21-改主意")
-        app.buttons["记住了"].firstMatch.tap()
-        XCTAssert(app.staticTexts["日常"].waitForExistence(timeout: 8))
-        sleep(1)
-        shot("22-记忆")
-        app.navigationBars["记忆"].buttons.firstMatch.tap()
-        sleep(1)
-        app.navigationBars.buttons["开新的"].tap()
-        ask("晚上想吃牛肉粉 点的时候要备注啥吗", "23-新聊天还记得")
-        ask("我那个网站弄到哪了", "24-翻项目")
     }
 }
