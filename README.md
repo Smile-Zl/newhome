@@ -2,7 +2,7 @@
 
 打开就是一个 AI，app 里什么事都能找它。基础的东西自带，也都能换成自己外接的。
 
-- `app/` 正在做的：SwiftUI 原生，iOS 26 起。`xcodegen generate` 出工程。推到 main 会在 GitHub 的苹果电脑上编译、测试、截图，结果在 `ci` 分支。
+- `app/` 正在做的：SwiftUI 原生，iOS 26 起。`xcodegen generate` 出工程。`tools/run.sh 说明 图放哪` 会推上去，在 GitHub 的苹果电脑上编译、测试、截图，再把结果拿回来。
 - `design/` 定样子用的图。
 - `web/` 早先的网页试验，先放着。
 
