@@ -25,6 +25,8 @@ import SwiftUI
 
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private let shelf: Shelf
+    @ObservationIgnored private let disk = DispatchQueue(label: "disk")      // 排着队在后台写
+    @ObservationIgnored private var saved: [Page.Line] = []
 
     init(shelf: Shelf = Shelf()) {
         self.shelf = shelf
@@ -39,12 +41,13 @@ import SwiftUI
 
     // MARK: 聊天
 
-    func fresh() { stop(); id = UUID(); bubbles = [] }
+    func fresh() { stop(); id = UUID(); bubbles = []; saved = [] }
 
     func open(_ one: UUID) {
-        guard one != id, let page = shelf.page(one) else { return }
+        guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
         stop()
         id = one
+        saved = page.lines
         bubbles = page.lines.map {
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
             (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
@@ -55,7 +58,7 @@ import SwiftUI
     func drop(_ one: UUID) {
         if one == id { fresh() }
         entries.removeAll { $0.id == one }
-        try? shelf.drop(one, entries)
+        disk.sync { try? shelf.drop(one, entries) }
     }
 
     /// 没接 AI 就先带去接，话留在输入框里
@@ -73,7 +76,7 @@ import SwiftUI
     func again() {
         stop()
         if bubbles.last?.trouble != nil { bubbles.removeLast() }      // 卡住了，从卡住的地方接着来
-        else { while let last = bubbles.last, !last.mine { bubbles.removeLast() } }
+        else { while let last = bubbles.last, !last.mine, last.acts.isEmpty { bubbles.removeLast() } }      // 动过的手不重来
         answer()
     }
 
@@ -90,6 +93,7 @@ import SwiftUI
     private func answer() {
         guard let mind else { return }
         let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
+        let me = [mind.id, mind.base, mind.model].joined(separator: " ")
         var b = Bubble(mine: false)
         bubbles.append(b)
         writing = true
@@ -98,10 +102,10 @@ import SwiftUI
             var trouble: Trouble?, moved = false
             do {
                 for _ in 1...8 {      // 动一次手，看看结果，再接着说
-                    let turns = bubbles.filter { !$0.empty }.map { Turn(mine: $0.mine, text: $0.text, acts: $0.acts, raw: $0.by == mind.id ? $0.raw : "") }
+                    let turns = bubbles.filter { !$0.empty }.map { Turn(mine: $0.mine, text: $0.text, acts: $0.acts, raw: $0.by == me ? $0.raw : "") }
                     let said = try await ink(client.reply(turns, model: mind.model, system: Home.system), into: b)
                     if Task.isCancelled { return }
-                    if moved || !said.acts.isEmpty { (b.raw, b.by) = (said.raw, mind.id) }
+                    if moved || !said.acts.isEmpty { (b.raw, b.by) = (said.raw, me) }
                     if said.acts.isEmpty { break }
                     moved = true
                     b.acts = said.acts.map { var a = $0; a.result = act(a); return a }
@@ -150,13 +154,17 @@ import SwiftUI
 
     static let system = "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。"
 
+    func flush() { save(); disk.sync {} }
+
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
         let lines = bubbles.filter { !$0.empty }.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by) }
-        guard shelf.page(id)?.lines != lines else { return }      // 没变就不动，免得光看一眼也跑到最前面
+        guard saved != lines else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
-        try? shelf.save(Page(id: id, lines: lines), entries)
+        saved = lines
+        let page = Page(id: id, lines: lines)
+        disk.async { [shelf, entries] in try? shelf.save(page, entries) }
     }
 
     // MARK: 样子
@@ -194,6 +202,7 @@ import SwiftUI
         guard let model = p.pick(models) else { throw Trouble.other("它没有能聊天的模型") }
         guard Keychain.write(p.id, key), Keychain.write(p.id + ".proxy", proxy) else { throw Trouble.other("密钥没存住，再试一次") }
         let name = p.own ? (URL(string: base)?.host() ?? p.name) : p.name
+        stop()
         minds.removeAll { $0.id == p.id }
         minds.append(Mind(id: p.id, name: name, base: base, style: p.style, models: models, model: model))
         using = p.id
@@ -202,12 +211,14 @@ import SwiftUI
 
     func use(_ mind: Mind, _ model: String) {
         guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
+        stop()
         minds[i].model = model
         using = mind.id
         keep()
     }
 
     func cut(_ mind: Mind) {
+        stop()
         Keychain.write(mind.id, "")
         Keychain.write(mind.id + ".proxy", "")
         minds.removeAll { $0.id == mind.id }

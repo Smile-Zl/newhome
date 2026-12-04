@@ -105,7 +105,11 @@ nonisolated struct Paint: Equatable, Sendable {
         let c = (l.background ?? []).compactMap { RGB($0) }
         own = !c.isEmpty
         ground = switch c.count { case 0: Array(repeating: system ? .black : .white, count: 3); case 1: [c[0], c[0], c[0]]; case 2: [c[0], c[0].mix(c[1], 0.5), c[1]]; default: c }
-        let mid = ground[1]
+        let mid = ground[1], far = ground
+        // 上下差太多，什么颜色的字都看不清，就收一收
+        ground = stride(from: 0, through: 1, by: 0.1).map { t in far.map { $0.mix(mid, t) } }.first { g in
+            [RGB.white, .black].contains { c in g.allSatisfy { c.contrast($0) >= 4.5 } }
+        } ?? [mid, mid, mid]
         dark = mid.contrast(.white) > mid.contrast(.black)
         let pole = dark ? RGB.white : .black
         ink = (l.text.flatMap { RGB($0) } ?? mid.mix(pole, own ? 0.9 : 1)).clear(on: ground)

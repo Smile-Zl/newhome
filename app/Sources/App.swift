@@ -12,7 +12,7 @@ import SwiftUI
             }
             .modifier(Skin())
             .environment(home)
-            .onChange(of: phase) { if phase == .background { home.save() } }
+            .onChange(of: phase) { if phase == .background { home.flush() } }
         }
     }
 }

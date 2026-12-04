@@ -6,7 +6,7 @@ struct CoreTests {
     private func read(_ style: Provider.Style, _ lines: [String]) throws -> Said {
         var r = Reader(style)
         for l in lines { _ = try r.take("data: " + l) }
-        return r.end()
+        return try r.end()
     }
 
     @Test func 两种流都拼得回来() throws {
@@ -14,7 +14,8 @@ struct CoreTests {
             #"{"choices":[{"delta":{"role":"assistant","reasoning_content":"想"}}]}"#, #"{"choices":[{"delta":{"content":"好"}}]}"#,
             #"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","extra":{"s":"1"},"function":{"name":"change_look","arguments":"{\"text_"}}]}}]}"#,
             #"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"size\":1}"}}]}}]}"#,
-            #"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"y","function":{"name":"undo_look","arguments":""}}]}}]}"#, "[DONE]",
+            #"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"y","function":{"name":"undo_look","arguments":""}}]}}]}"#,
+            #"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]}}]}"#, "[DONE]",
         ])
         #expect(a.text == "好")
         #expect(a.acts == [Act(id: "x", name: "change_look", input: #"{"text_size":1}"#), Act(id: "y", name: "undo_look", input: "{}")])
@@ -32,6 +33,7 @@ struct CoreTests {
         #expect(b.text == "在")
         #expect(b.acts == [Act(id: "t", name: "undo_look", input: #"{"original":true}"#)])
         #expect(b.raw.contains(#""signature":"sig""#))
+        #expect(throws: Trouble.other("说到一半断了")) { try read(.openai, [#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","function":{"name":"undo_look","arguments":"{"}}]}}]}"#]) }
         #expect(throws: Trouble.other("太忙")) { try read(.claude, [#"{"type":"error","error":{"message":"太忙"}}"#]) }
     }
 
@@ -49,7 +51,7 @@ struct CoreTests {
     }
 
     @Test func 样子怎么配都看得清() {
-        for l in [Look(["background": "#FFF8E7", "text": "#FFFFFF", "my_bubble": "#FFD9E0"]), Look(["background": ["#101020", "#402050"], "text": "#000", "ai_bubble": "#FFFFFF"]), Look()] {
+        for l in [Look(["background": "#FFF8E7", "text": "#FFFFFF", "my_bubble": "#FFD9E0"]), Look(["background": ["#101020", "#402050"], "text": "#000", "ai_bubble": "#FFFFFF"]), Look(["background": ["#000000", "#FFFFFF"]]), Look()] {
             for dark in [true, false] {
                 let p = Paint(l, dark: dark)
                 #expect(p.ground.allSatisfy { $0.contrast(p.ink) >= 4.5 })

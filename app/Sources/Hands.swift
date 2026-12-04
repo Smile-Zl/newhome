@@ -39,12 +39,12 @@ nonisolated struct Tool {
         let look: [String: Any] = [
             "name": s("给这个样子起的短名字"),
             "background": ["type": "array", "items": ["type": "string"], "description": "底色，#RRGGBB，从上到下一到三个"],
-            "text": s("字的颜色"),
+            "text": s("字的颜色，放在哪儿看不清会自动调"),
             "my_bubble": s("对方说的话的气泡颜色"),
             "ai_bubble": s("你说的话的气泡颜色，none 是不要气泡"),
-            "accent": s("按钮的颜色"),
+            "accent": s("按钮的颜色，上面的图标自动配"),
             "font": ["type": "string", "enum": ["plain", "round", "serif", "mono"], "description": "字体：平常、圆、宋体那种、等宽"],
-            "text_size": n("字号，-2 到 4，0 是平常"),
+            "text_size": n("字号，-2 到 4，0 是平常，一格差一点点"),
             "corner": n("气泡的圆角，0 到 28，平常是 22"),
         ]
         return [
@@ -61,6 +61,7 @@ extension Home {
             let l = (try? JSONEncoder().encode(look)).map { String(decoding: $0, as: UTF8.self) } ?? ""
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
         }
+        if JSON.read(one.input) == nil { return "没写完整，没动，再来一次" }
         switch one.name {
         case "change_look":
             let looks = one.looks
