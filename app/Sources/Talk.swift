@@ -14,6 +14,7 @@ struct Talk: View {
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
         }
         .id(home.id)
+        .background { Ground() }
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
@@ -65,32 +66,38 @@ private struct Minds: View {
         }
         Divider()
         Button("再接一个", systemImage: "plus") { home.choosing = true }
+        if home.look != Look() { Button("改回原来的样子", systemImage: "arrow.uturn.backward") { home.wear(Look()) } }
     }
 }
 
 private struct Row: View {
     @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
     let bubble: Bubble
     let last: Bool
 
     var body: some View {
         if bubble.mine {
-            Text(bubble.text).lineSpacing(4)
+            Text(bubble.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
                 .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 22))
-                .contentShape(.contextMenuPreview, .rect(cornerRadius: 22))
+                .background(paint.mine.color, in: .rect(cornerRadius: paint.corner))
+                .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
                 .contextMenu { copy }
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 if !bubble.text.isEmpty {
-                    Words(text: bubble.text).contextMenu {
-                        copy
-                        if last, !home.writing { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
-                    }
-                } else if bubble.trouble == nil {
+                    Words(text: bubble.text).foregroundStyle(paint.theirInk.color)
+                        .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
+                        .background(paint.theirs?.color ?? .clear, in: .rect(cornerRadius: paint.corner))
+                        .contextMenu {
+                            copy
+                            if last, !home.writing { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
+                        }
+                } else if bubble.trouble == nil, bubble.acts.isEmpty {
                     Image(systemName: "ellipsis").font(.title2).foregroundStyle(.secondary).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
                 }
+                ForEach(bubble.acts) { Looks(bubble: bubble, act: $0) }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)
@@ -108,6 +115,7 @@ private struct Row: View {
 
 private struct Composer: View {
     @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
     @State private var text = ""
     @State private var sent = 0
     let said: () -> Void
@@ -118,12 +126,12 @@ private struct Composer: View {
         HStack(alignment: .bottom, spacing: 0) {
             TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.leading, 20).padding(.trailing, 8)
             if !words.isEmpty {
-                dot("发送", "arrow.up", .blue) {
+                dot("发送", "arrow.up", paint.accent) {
                     said()
                     if home.say(words) { text = ""; sent += 1 }
                 }
             } else if home.writing {
-                dot("停下", "stop.fill", Color(.label)) { home.stop() }
+                dot("停下", "stop.fill", paint.ink) { home.stop() }
             }
         }
         .frame(minHeight: 50)
@@ -135,10 +143,10 @@ private struct Composer: View {
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
     }
 
-    private func dot(_ name: String, _ icon: String, _ color: Color, _ act: @escaping () -> Void) -> some View {
+    private func dot(_ name: String, _ icon: String, _ color: RGB, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Color(.systemBackground))
-                .frame(width: 36, height: 36).background(color, in: .circle)
+            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(color.contrast(.white) > 2.5 ? .white : .black)
+                .frame(width: 36, height: 36).background(color.color, in: .circle)
                 .frame(width: 50, height: 50).contentShape(.rect)
         }
         .buttonStyle(.plain)

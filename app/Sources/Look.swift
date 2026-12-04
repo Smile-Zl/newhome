@@ -1,0 +1,212 @@
+import SwiftUI
+
+nonisolated struct RGB: Equatable, Sendable {
+    var r, g, b: Double
+
+    static let white = RGB(r: 1, g: 1, b: 1), black = RGB(r: 0, g: 0, b: 0)
+
+    init(r: Double, g: Double, b: Double) { (self.r, self.g, self.b) = (r, g, b) }
+
+    /// #RRGGBB 或 #RGB，后面带透明度也认
+    init?(_ s: String) {
+        var h = s.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        if h.count == 3 || h.count == 4 { h = h.map { "\($0)\($0)" }.joined() }
+        guard h.count == 6 || h.count == 8, let n = UInt32(h.prefix(6), radix: 16) else { return nil }
+        self.init(r: Double(n >> 16) / 255, g: Double(n >> 8 & 255) / 255, b: Double(n & 255) / 255)
+    }
+
+    func mix(_ o: RGB, _ t: Double) -> RGB { RGB(r: r + (o.r - r) * t, g: g + (o.g - g) * t, b: b + (o.b - b) * t) }
+
+    var light: Double {
+        func f(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    }
+
+    func contrast(_ o: RGB) -> Double { (max(light, o.light) + 0.05) / (min(light, o.light) + 0.05) }
+
+    /// 放在这些底色上看不清，就往黑或白靠，靠到看得清
+    func clear(on grounds: [RGB], _ need: Double = 4.5) -> RGB {
+        func worst(_ c: RGB) -> Double { grounds.map(c.contrast).min() ?? 21 }
+        let pole = worst(.white) > worst(.black) ? RGB.white : .black
+        return stride(from: 0, through: 1, by: 0.1).map { mix(pole, $0) }.first { worst($0) >= need } ?? pole
+    }
+
+    var color: Color { Color(red: r, green: g, blue: b) }
+}
+
+/// app 的样子。没写的就照系统来。
+nonisolated struct Look: Codable, Equatable, Sendable {
+    var name: String?
+    var background: [String]?
+    var text: String?
+    var my_bubble: String?
+    var ai_bubble: String?
+    var accent: String?
+    var font: String?
+    var text_size: Int?
+    var corner: Int?
+
+    init() {}
+
+    /// AI 写来的，认得的留下
+    init(_ d: [String: Any]) {
+        func color(_ k: String) -> String? { (d[k] as? String).flatMap { RGB($0) == nil ? nil : $0 } }
+        func number(_ k: String, _ range: ClosedRange<Int>) -> Int? {
+            ((d[k] as? NSNumber)?.intValue ?? (d[k] as? String).flatMap { Int($0) }).map { min(max($0, range.lowerBound), range.upperBound) }
+        }
+        name = d["name"] as? String
+        let grounds = ((d["background"] as? [String]) ?? (d["background"] as? String).map { [$0] } ?? []).filter { RGB($0) != nil }
+        background = grounds.isEmpty ? nil : Array(grounds.prefix(3))
+        text = color("text")
+        my_bubble = color("my_bubble")
+        ai_bubble = d["ai_bubble"] as? String == "none" ? "none" : color("ai_bubble")
+        accent = color("accent")
+        font = (d["font"] as? String).flatMap { ["plain", "round", "serif", "mono"].contains($0) ? $0 : nil }
+        text_size = number("text_size", -2...4)
+        corner = number("corner", 0...28)
+    }
+
+    /// 只改写了的。换了底色就是换一整套颜色，旧颜色不留。
+    func over(_ old: Look) -> Look {
+        var l = old
+        if background != nil { (l.text, l.my_bubble, l.ai_bubble, l.accent) = (nil, nil, nil, nil) }
+        l.name = name ?? old.name
+        l.background = background ?? l.background
+        l.text = text ?? l.text
+        l.my_bubble = my_bubble ?? l.my_bubble
+        l.ai_bubble = ai_bubble ?? l.ai_bubble
+        l.accent = accent ?? l.accent
+        l.font = font ?? l.font
+        l.text_size = text_size ?? l.text_size
+        l.corner = corner ?? l.corner
+        return l
+    }
+
+    var design: Font.Design {
+        switch font { case "round": .rounded; case "serif": .serif; case "mono": .monospaced; default: .default }
+    }
+
+    func size(from s: DynamicTypeSize) -> DynamicTypeSize {
+        let all = DynamicTypeSize.allCases
+        return all[min(max((all.firstIndex(of: s) ?? 3) + (text_size ?? 0), 0), all.count - 1)]
+    }
+}
+
+/// 从样子算出来的颜色，保证都看得清
+nonisolated struct Paint: Equatable, Sendable {
+    var ground: [RGB]      // 总是三个，换的时候能平滑过渡
+    var ink, mine, mineInk, accent, soft: RGB
+    var theirs: RGB?
+    var theirInk: RGB
+    var corner: Double
+    var dark, own: Bool      // own：底色是自己定的，不跟系统
+
+    init(_ l: Look, dark system: Bool) {
+        let c = (l.background ?? []).compactMap { RGB($0) }
+        own = !c.isEmpty
+        ground = switch c.count { case 0: Array(repeating: system ? .black : .white, count: 3); case 1: [c[0], c[0], c[0]]; case 2: [c[0], c[0].mix(c[1], 0.5), c[1]]; default: c }
+        let mid = ground[1]
+        dark = mid.contrast(.white) > mid.contrast(.black)
+        let pole = dark ? RGB.white : .black
+        ink = (l.text.flatMap { RGB($0) } ?? mid.mix(pole, own ? 0.9 : 1)).clear(on: ground)
+        soft = mid.mix(ink, dark ? 0.12 : 0.055)
+        mine = l.my_bubble.flatMap { RGB($0) } ?? soft
+        mineInk = ink.clear(on: [mine])
+        theirs = l.ai_bubble.flatMap { RGB($0) }
+        theirInk = ink.clear(on: theirs.map { [$0] } ?? ground)
+        accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: ground, 2.5)
+        corner = Double(l.corner ?? 22)
+    }
+}
+
+private nonisolated struct PaintKey: EnvironmentKey { static let defaultValue = Paint(Look(), dark: false) }
+extension EnvironmentValues {
+    nonisolated var paint: Paint {
+        get { self[PaintKey.self] }
+        set { self[PaintKey.self] = newValue }
+    }
+}
+
+/// 套在最外面，整个 app 一起变
+struct Skin: ViewModifier {
+    @Environment(Home.self) private var home
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        let look = home.look, p = Paint(look, dark: scheme == .dark)
+        content
+            .environment(\.paint, p)
+            .tint(p.accent.color)
+            .foregroundStyle(p.ink.color)
+            .fontDesign(look.design)
+            .dynamicTypeSize(look.size(from: size))
+            .preferredColorScheme(look.background == nil ? nil : p.dark ? .dark : .light)
+    }
+}
+
+struct Ground: View {
+    @Environment(\.paint) private var paint
+    var body: some View { LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
+}
+
+/// 列表和表单的底
+struct Floor: ViewModifier {
+    @Environment(\.paint) private var paint
+    func body(content: Content) -> some View {
+        content.scrollContentBackground(paint.own ? .hidden : .automatic).background { if paint.own { Ground() } }
+    }
+}
+
+/// AI 动过外观以后，聊天里留下的东西：几个就摆出来挑，一个就能改回去
+struct Looks: View {
+    @Environment(Home.self) private var home
+    @Environment(\.colorScheme) private var scheme
+    let bubble: Bubble
+    let act: Act
+
+    var body: some View {
+        let looks = act.looks
+        if looks.count > 1 {
+            LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
+                ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
+                    let next = l.over(home.look)
+                    Button { home.pick(next, act, in: bubble) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
+                        .buttonStyle(.plain).accessibilityIdentifier("样子")
+                }
+            }
+            .sensoryFeedback(.selection, trigger: home.look)
+        } else if home.worn == act.id {
+            Button("改回去", systemImage: "arrow.uturn.backward") { home.back() }.font(.subheadline)
+        }
+    }
+}
+
+private struct Sample: View {
+    let look: Look
+    let paint: Paint
+    let on: Bool
+
+    var body: some View {
+        VStack(spacing: 9) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("晚上吃什么").foregroundStyle(paint.mineInk.color)
+                    .padding(.horizontal, 11).padding(.vertical, 7)
+                    .background(paint.mine.color, in: .rect(cornerRadius: min(paint.corner, 16)))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                Text("想吃热的，\n还是凉的？").foregroundStyle(paint.theirInk.color).lineSpacing(2)
+                    .padding(.horizontal, paint.theirs == nil ? 2 : 11).padding(.vertical, paint.theirs == nil ? 0 : 7)
+                    .background(paint.theirs?.color ?? .clear, in: .rect(cornerRadius: min(paint.corner, 16)))
+                Spacer(minLength: 0)
+                Circle().fill(paint.accent.color).frame(width: 22, height: 22).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .font(.footnote).fontDesign(look.design).padding(13).frame(height: 168)
+            .background(LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 24))
+            .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2.5 : 0.5) }
+            Text(look.name ?? "").font(.subheadline)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore).accessibilityLabel(look.name ?? "样子").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}

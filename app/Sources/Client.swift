@@ -1,7 +1,15 @@
 import Foundation
 import Network
 
-nonisolated struct Turn: Equatable, Sendable { var mine: Bool; var text: String }
+nonisolated struct Turn: Equatable, Sendable {
+    var mine: Bool
+    var text: String
+    var acts: [Act] = []
+    var raw = ""      // 服务商当时发来的原样，动过手的话要原样还给它
+}
+
+nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = "" }
+nonisolated enum News: Sendable { case text(String), end(Said) }
 
 nonisolated enum Trouble: Error, Equatable {
     case key, money, busy, road, offline, address, other(String)
@@ -27,9 +35,9 @@ nonisolated enum Trouble: Error, Equatable {
         case 400 where has("valid api key", "api key not valid"): self = .key
         case 402: self = .money
         case 429: self = has("quota", "balance", "余额") ? .money : .busy
-        case 404: self = .address
+        case 404 where !has("tool"): self = .address
         case 500...: self = .busy
-        default: self = .other((try? JSONDecoder().decode(Chunk.self, from: Data(body.utf8)))?.error?.message ?? "出错了（\(status)）")
+        default: self = .other(((JSON.read(body)?["error"] as? [String: Any])?["message"] as? String) ?? "出错了（\(status)）")
         }
     }
 
@@ -44,23 +52,79 @@ nonisolated enum Trouble: Error, Equatable {
     }
 }
 
-/// 两种服务商的流，字段并在一起认
-nonisolated struct Chunk: Decodable {
-    struct Delta: Decodable { var text: String?; var content: String?; var stop_reason: String? }
-    struct Choice: Decodable { var delta: Delta? }
-    struct Problem: Decodable { var message: String? }
-    var delta: Delta?
-    var choices: [Choice]?
-    var error: Problem?
+/// 把流里一小截一小截的东西拼回一整句话
+nonisolated struct Reader {
+    let style: Provider.Style
+    private var text = "", thought = ""
+    private var calls: [[String: Any]] = []         // openai 那种
+    private var blocks: [[String: Any]] = []        // claude 那种
+    private var half: [Int: String] = [:]
 
-    /// 一行流里的字；没有字就是 nil
-    static func words(in line: String) throws -> String? {
-        guard line.hasPrefix("data:") else { return nil }
-        let raw = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-        guard raw != "[DONE]", let c = try? JSONDecoder().decode(Chunk.self, from: Data(raw.utf8)) else { return nil }
-        if let e = c.error { throw Trouble.other(e.message ?? "出错了") }
-        if c.delta?.stop_reason == "refusal" { throw Trouble.other("这句它不肯接") }
-        return c.delta?.text ?? c.choices?.first?.delta?.content
+    init(_ style: Provider.Style) { self.style = style }
+
+    /// 喂一行，有字就吐字
+    mutating func take(_ line: String) throws -> String? {
+        guard line.hasPrefix("data:"), let d = JSON.read(String(line.dropFirst(5))) else { return nil }
+        if let e = d["error"] as? [String: Any] { throw Trouble.other(e["message"] as? String ?? "出错了") }
+        let word = style == .claude ? try claude(d) : openai(d)
+        if let word { text += word }
+        return word
+    }
+
+    private mutating func claude(_ d: [String: Any]) throws -> String? {
+        let i = d["index"] as? Int ?? 0, delta = d["delta"] as? [String: Any] ?? [:]
+        if delta["stop_reason"] as? String == "refusal" { throw Trouble.other("这句它不肯接") }
+        if let b = d["content_block"] as? [String: Any] {
+            while blocks.count <= i { blocks.append([:]) }
+            blocks[i] = b
+            return nil
+        }
+        guard blocks.indices.contains(i) else { return nil }
+        for k in ["text", "thinking", "signature"] { if let s = delta[k] as? String { blocks[i][k] = (blocks[i][k] as? String ?? "") + s } }
+        if let s = delta["partial_json"] as? String { half[i, default: ""] += s }
+        return delta["text"] as? String
+    }
+
+    private mutating func openai(_ d: [String: Any]) -> String? {
+        guard let delta = (d["choices"] as? [[String: Any]])?.first?["delta"] as? [String: Any] else { return nil }
+        thought += delta["reasoning_content"] as? String ?? ""
+        for c in delta["tool_calls"] as? [[String: Any]] ?? [] {
+            let id = c["id"] as? String ?? ""
+            var i = c["index"] as? Int ?? max(calls.count - 1, 0)
+            if calls.indices.contains(i), !id.isEmpty, let old = calls[i]["id"] as? String, !old.isEmpty, old != id { i = calls.count }      // 有的服务商每个都说自己是第一个
+            if !calls.indices.contains(i) { calls.append(c.filter { $0.key != "index" }); continue }
+            var f = calls[i]["function"] as? [String: Any] ?? [:]
+            f["arguments"] = (f["arguments"] as? String ?? "") + ((c["function"] as? [String: Any])?["arguments"] as? String ?? "")
+            calls[i]["function"] = f
+        }
+        return delta["content"] as? String
+    }
+
+    func end() -> Said {
+        var acts: [Act] = []
+        if style == .claude {
+            var all = blocks
+            for i in all.indices where all[i]["type"] as? String == "tool_use" {
+                let input = JSON.read(half[i] ?? "") ?? [:]
+                all[i]["input"] = input
+                acts.append(Act(id: all[i]["id"] as? String ?? "", name: all[i]["name"] as? String ?? "", input: JSON.write(input)))
+            }
+            all.removeAll { $0.isEmpty || ($0["type"] as? String == "text" && ($0["text"] as? String ?? "").isEmpty) }
+            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]))
+        }
+        var all = calls
+        for i in all.indices {
+            var f = all[i]["function"] as? [String: Any] ?? [:]
+            if (f["arguments"] as? String ?? "").isEmpty { f["arguments"] = "{}" }
+            if (all[i]["id"] as? String ?? "").isEmpty { all[i]["id"] = "call_\(i)" }
+            all[i]["type"] = "function"
+            all[i]["function"] = f
+            acts.append(Act(id: all[i]["id"] as? String ?? "", name: f["name"] as? String ?? "", input: f["arguments"] as? String ?? "{}"))
+        }
+        var m: [String: Any] = ["role": "assistant", "content": text]
+        if !thought.isEmpty { m["reasoning_content"] = thought }
+        if !all.isEmpty { m["tool_calls"] = all }
+        return Said(text: text, acts: acts, raw: JSON.write(m))
     }
 }
 
@@ -81,24 +145,14 @@ nonisolated struct Client: Sendable {
         return list.enumerated().sorted { ($0.element.created ?? 0, -$0.offset) > ($1.element.created ?? 0, -$1.offset) }.map(\.element.id)      // 新的在前
     }
 
-    func reply(_ turns: [Turn], model: String, system: String) -> AsyncThrowingStream<String, any Error> {
+    func reply(_ turns: [Turn], model: String, system: String) -> AsyncThrowingStream<News, any Error> {
         AsyncThrowingStream { out in
             let work = Task {
                 do {
-                    var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 120)
-                    defer { session.finishTasksAndInvalidate() }
-                    request.httpMethod = "POST"
-                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    if backup(model) { request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
-                    request.httpBody = try JSONSerialization.data(withJSONObject: body(turns, model: model, system: system))
-                    let (bytes, response) = try await session.bytes(for: request)
-                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    if status != 200 {
-                        var text = ""
-                        for try await line in bytes.lines { text += line }
-                        throw Trouble(status: status, body: text)
+                    do { try await talk(turns, model: model, system: system, hands: true, out) }
+                    catch Trouble.other(let why) where why.localizedCaseInsensitiveContains("tool") || why.localizedCaseInsensitiveContains("function") {
+                        try await talk(turns, model: model, system: system, hands: false, out)      // 有的模型不会动手，就只聊天
                     }
-                    for try await line in bytes.lines { if let s = try Chunk.words(in: line) { out.yield(s) } }
                     out.finish()
                 } catch { out.finish(throwing: error) }
             }
@@ -106,17 +160,63 @@ nonisolated struct Client: Sendable {
         }
     }
 
-    func body(_ turns: [Turn], model: String, system: String) -> [String: Any] {
-        var said = turns.map { ["role": $0.mine ? "user" : "assistant", "content": $0.text] }
+    private func talk(_ turns: [Turn], model: String, system: String, hands: Bool, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
+        var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 120)
+        defer { session.finishTasksAndInvalidate() }
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if backup(model) { request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
+        request.httpBody = Data(JSON.write(body(turns, model: model, system: system, hands: hands)).utf8)
+        let (bytes, response) = try await session.bytes(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status != 200 {
+            var text = ""
+            for try await line in bytes.lines { text += line }
+            throw Trouble(status: status, body: text)
+        }
+        var reader = Reader(style)
+        for try await line in bytes.lines { if let s = try reader.take(line) { out.yield(.text(s)) } }
+        out.yield(.end(reader.end()))
+    }
+
+    func body(_ turns: [Turn], model: String, system: String, hands: Bool = true) -> [String: Any] {
+        var all: [String: Any] = ["model": model, "stream": true]
+        var said: [[String: Any]] = style == .openai ? [["role": "system", "content": system]] : []
+        let last = turns.lastIndex(where: \.mine) ?? 0
+        for (i, t) in turns.enumerated() {
+            let acts = hands ? t.acts : []
+            if t.mine || acts.isEmpty && t.raw.isEmpty {
+                if !t.text.isEmpty { said.append(["role": t.mine ? "user" : "assistant", "content": t.text]) }
+                continue
+            }
+            // 原样还回去；Claude 想过的东西只在这一轮里有用，以前的不带
+            let raw = hands && (style == .openai || i > last) ? JSON.read(t.raw) : nil
+            let ids = acts.indices.map { raw == nil ? "a\(i)_\($0)" : acts[$0].id }
+            switch style {
+            case .claude:
+                var blocks: [[String: Any]] = t.text.isEmpty ? [] : [["type": "text", "text": t.text]]
+                for (id, a) in zip(ids, acts) { blocks.append(["type": "tool_use", "id": id, "name": a.name, "input": JSON.read(a.input) ?? [:]]) }
+                if raw != nil || !blocks.isEmpty { said.append(raw ?? ["role": "assistant", "content": blocks]) }
+                if !acts.isEmpty { said.append(["role": "user", "content": zip(ids, acts).map { ["type": "tool_result", "tool_use_id": $0, "content": $1.result] }]) }
+            case .openai:
+                var m: [String: Any] = ["role": "assistant", "content": t.text]
+                if !acts.isEmpty { m["tool_calls"] = zip(ids, acts).map { ["id": $0, "type": "function", "function": ["name": $1.name, "arguments": $1.input]] as [String: Any] } }
+                if raw != nil || !acts.isEmpty || !t.text.isEmpty { said.append(raw ?? m) }
+                for (id, a) in zip(ids, acts) { said.append(["role": "tool", "tool_call_id": id, "content": a.result]) }
+            }
+        }
+        all["messages"] = said
         switch style {
         case .claude:
-            var all: [String: Any] = ["model": model, "max_tokens": 32000, "stream": true, "system": system, "messages": said, "cache_control": ["type": "ephemeral"]]
+            all["system"] = system
+            all["max_tokens"] = 32000
+            all["cache_control"] = ["type": "ephemeral"]
+            if hands { all["tools"] = Tool.all.map { ["name": $0.name, "description": $0.about, "input_schema": $0.schema] as [String: Any] } }
             if backup(model) { all["fallbacks"] = "default" }
-            return all
         case .openai:
-            said.insert(["role": "system", "content": system], at: 0)
-            return ["model": model, "stream": true, "messages": said]
+            if hands { all["tools"] = Tool.all.map { ["type": "function", "function": ["name": $0.name, "description": $0.about, "parameters": $0.schema] as [String: Any]] as [String: Any] } }
         }
+        return all
     }
 
     /// 官方的新模型不肯接一句话时，能让服务器换个模型接着答

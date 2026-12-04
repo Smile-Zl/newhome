@@ -10,6 +10,7 @@ import SwiftUI
             NavigationStack(path: $path) {
                 Past { path = [0] }.navigationDestination(for: Int.self) { _ in Talk() }
             }
+            .modifier(Skin())
             .environment(home)
             .onChange(of: phase) { if phase == .background { home.save() } }
         }
@@ -34,9 +35,11 @@ struct Past: View {
                 .padding(.vertical, 6).contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .listRowBackground(Color.clear)
             .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
         }
         .listStyle(.plain)
+        .modifier(Floor())
         .navigationTitle("聊天")
         .searchable(text: $find, prompt: "搜索")
         .overlay { if home.entries.isEmpty { ContentUnavailableView("还没聊过", systemImage: "bubble") } }

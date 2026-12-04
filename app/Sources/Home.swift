@@ -5,7 +5,10 @@ import SwiftUI
     let mine: Bool
     var text: String
     var trouble: Trouble?
+    var acts: [Act] = []                       // 说完这句动的手
+    @ObservationIgnored var raw = "", by = ""  // 服务商发来的原样，是谁发的
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
+    var empty: Bool { text.isEmpty && acts.isEmpty }
 }
 
 @Observable final class Home {
@@ -15,6 +18,8 @@ import SwiftUI
     private(set) var minds: [Mind]
     private(set) var using: String
     private(set) var writing = false
+    private(set) var looks: [Look]      // 换过的样子，最后一个是现在的
+    private(set) var worn = ""          // 现在这样是哪次动手换的
     var connecting: Provider?      // 正在接哪一家
     var choosing = false           // 正在挑接哪一家
 
@@ -26,6 +31,7 @@ import SwiftUI
         entries = shelf.entries()
         minds = UserDefaults.standard.data(forKey: "minds").flatMap { try? JSONDecoder().decode([Mind].self, from: $0) } ?? []
         using = UserDefaults.standard.string(forKey: "using") ?? ""
+        looks = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
         if let last = entries.first { open(last.id) }
     }
 
@@ -39,7 +45,11 @@ import SwiftUI
         guard one != id, let page = shelf.page(one) else { return }
         stop()
         id = one
-        bubbles = page.lines.map { Bubble(id: $0.id, mine: $0.mine, text: $0.text) }
+        bubbles = page.lines.map {
+            let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
+            (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
+            return b
+        }
     }
 
     func drop(_ one: UUID) {
@@ -62,7 +72,8 @@ import SwiftUI
 
     func again() {
         stop()
-        if let last = bubbles.last, !last.mine { bubbles.removeLast() }
+        if bubbles.last?.trouble != nil { bubbles.removeLast() }      // 卡住了，从卡住的地方接着来
+        else { while let last = bubbles.last, !last.mine { bubbles.removeLast() } }
         answer()
     }
 
@@ -72,23 +83,35 @@ import SwiftUI
         work?.cancel()
         work = nil
         writing = false
-        if let b = bubbles.last, !b.mine, b.text.isEmpty { bubbles.removeLast() }
+        if let b = bubbles.last, !b.mine, b.empty { bubbles.removeLast() }
         save()
     }
 
     private func answer() {
         guard let mind else { return }
-        let turns = bubbles.filter { !$0.text.isEmpty }.map { Turn(mine: $0.mine, text: $0.text) }
-        let b = Bubble(mine: false)
+        let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
+        var b = Bubble(mine: false)
         bubbles.append(b)
         writing = true
         save()
-        let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
         work = Task {
-            var trouble: Trouble?
-            do { try await ink(client.reply(turns, model: mind.model, system: Home.system), into: b) } catch { trouble = Trouble(error) }
+            var trouble: Trouble?, moved = false
+            do {
+                for _ in 1...8 {      // 动一次手，看看结果，再接着说
+                    let turns = bubbles.filter { !$0.empty }.map { Turn(mine: $0.mine, text: $0.text, acts: $0.acts, raw: $0.by == mind.id ? $0.raw : "") }
+                    let said = try await ink(client.reply(turns, model: mind.model, system: Home.system), into: b)
+                    if Task.isCancelled { return }
+                    if moved || !said.acts.isEmpty { (b.raw, b.by) = (said.raw, mind.id) }
+                    if said.acts.isEmpty { break }
+                    moved = true
+                    b.acts = said.acts.map { var a = $0; a.result = act(a); return a }
+                    b = Bubble(mine: false)
+                    bubbles.append(b)
+                    save()
+                }
+            } catch { trouble = Trouble(error) }
             if Task.isCancelled { return }
-            b.trouble = trouble ?? (b.text.isEmpty ? .other("它没说话") : nil)
+            if trouble == nil, b.empty, moved { bubbles.removeLast() } else { b.trouble = trouble ?? (b.empty ? .other("它没说话") : nil) }
             writing = false
             work = nil
             save()
@@ -96,7 +119,7 @@ import SwiftUI
     }
 
     /// 网上来的字一坨一坨的，匀开了写出来
-    private func ink(_ stream: AsyncThrowingStream<String, any Error>, into b: Bubble) async throws {
+    private func ink(_ stream: AsyncThrowingStream<News, any Error>, into b: Bubble) async throws -> Said {
         let pot = Pot()
         let pen = Task {
             while !Task.isCancelled, !(pot.done && pot.left.isEmpty) {
@@ -109,24 +132,58 @@ import SwiftUI
             }
         }
         defer { pot.done = true }
+        var said = Said()
         try await withTaskCancellationHandler {
-            for try await s in stream { pot.left.append(contentsOf: s) }
+            for try await n in stream {
+                switch n {
+                case .text(let s): pot.left.append(contentsOf: s)
+                case .end(let all): said = all
+                }
+            }
             pot.done = true
             await pen.value
         } onCancel: { pen.cancel() }
+        return said
     }
 
     private final class Pot { var left: [Character] = []; var done = false }
 
-    static let system = "你在一个手机聊天 app 里。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
+    static let system = "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。"
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.filter { !$0.text.isEmpty }.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text) }
+        let lines = bubbles.filter { !$0.empty }.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by) }
         guard shelf.page(id)?.lines != lines else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
         try? shelf.save(Page(id: id, lines: lines), entries)
+    }
+
+    // MARK: 样子
+
+    var look: Look { looks.last ?? Look() }
+
+    func wear(_ l: Look, by act: String = "") {
+        guard l != look else { return }
+        change { looks = Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)) }
+        worn = act
+    }
+
+    func back() {
+        guard looks.count > 1 else { return }
+        change { looks.removeLast() }
+        worn = ""
+    }
+
+    func pick(_ l: Look, _ act: Act, in b: Bubble) {
+        wear(l)
+        if let i = b.acts.firstIndex(of: act) { b.acts[i].result = "对方点了「\(l.name ?? "其中一个")」，已经换上" }
+        save()
+    }
+
+    private func change(_ go: () -> Void) {
+        withAnimation(.smooth(duration: 0.6), go)
+        UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")
     }
 
     // MARK: 接 AI

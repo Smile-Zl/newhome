@@ -26,7 +26,14 @@ nonisolated enum Keychain {
 }
 
 nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
-    struct Line: Codable, Equatable, Sendable { var id: UUID; var mine: Bool; var text: String }
+    struct Line: Codable, Equatable, Sendable {
+        var id: UUID
+        var mine: Bool
+        var text: String
+        var acts: [Act]?
+        var raw: String?
+        var by: String?
+    }
     var id: UUID
     var lines: [Line]
 }

@@ -3,13 +3,65 @@ import Testing
 @testable import Newhome
 
 struct CoreTests {
-    @Test func 两种流里的字都认得() throws {
-        #expect(try Chunk.words(in: #"data: {"choices":[{"delta":{"content":"你好"}}]}"#) == "你好")
-        #expect(try Chunk.words(in: #"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"在"}}"#) == "在")
-        #expect(try Chunk.words(in: #"data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"嗯"}}"#) == nil)
-        #expect(try Chunk.words(in: "data: [DONE]") == nil)
-        #expect(try Chunk.words(in: "event: ping") == nil)
-        #expect(throws: Trouble.other("太忙")) { try Chunk.words(in: #"data: {"type":"error","error":{"message":"太忙"}}"#) }
+    private func read(_ style: Provider.Style, _ lines: [String]) throws -> Said {
+        var r = Reader(style)
+        for l in lines { _ = try r.take("data: " + l) }
+        return r.end()
+    }
+
+    @Test func 两种流都拼得回来() throws {
+        let a = try read(.openai, [
+            #"{"choices":[{"delta":{"role":"assistant","reasoning_content":"想"}}]}"#, #"{"choices":[{"delta":{"content":"好"}}]}"#,
+            #"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","extra":{"s":"1"},"function":{"name":"change_look","arguments":"{\"text_"}}]}}]}"#,
+            #"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"size\":1}"}}]}}]}"#,
+            #"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"y","function":{"name":"undo_look","arguments":""}}]}}]}"#, "[DONE]",
+        ])
+        #expect(a.text == "好")
+        #expect(a.acts == [Act(id: "x", name: "change_look", input: #"{"text_size":1}"#), Act(id: "y", name: "undo_look", input: "{}")])
+        #expect(a.acts[0].looks.first?.text_size == 1)
+        #expect(a.raw.contains(#""reasoning_content":"想""#) && a.raw.contains(#""extra":{"s":"1"}"#))
+        let b = try read(.claude, [
+            #"{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig"}}"#,
+            #"{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}"#,
+            #"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"在"}}"#,
+            #"{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"t","name":"undo_look","input":{}}}"#,
+            #"{"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"original\":true}"}}"#,
+            #"{"type":"message_delta","delta":{"stop_reason":"tool_use"}}"#,
+        ])
+        #expect(b.text == "在")
+        #expect(b.acts == [Act(id: "t", name: "undo_look", input: #"{"original":true}"#)])
+        #expect(b.raw.contains(#""signature":"sig""#))
+        #expect(throws: Trouble.other("太忙")) { try read(.claude, [#"{"type":"error","error":{"message":"太忙"}}"#]) }
+    }
+
+    @Test func 动过的手带得回去() throws {
+        let act = Act(id: "functions.x:0", name: "undo_look", input: "{}", result: "改回去了")
+        let turns = [Turn(mine: true, text: "改回去"), Turn(mine: false, text: "", acts: [act], raw: #"{"role":"assistant","content":[{"type":"thinking"}]}"#)]
+        let claude = Client(base: "https://a.com/v1", style: .claude, key: "")
+        let now = JSON.write(claude.body(turns, model: "m", system: "s"))
+        #expect(now.contains(#""type":"thinking""#) && now.contains(#""tool_use_id":"functions.x:0""#))
+        let later = JSON.write(claude.body(turns + [Turn(mine: false, text: "好了"), Turn(mine: true, text: "谢谢")], model: "m", system: "s"))
+        #expect(!later.contains(#""type":"thinking""#) && later.contains(#""tool_use_id":"a1_0""#) && later.contains(#""id":"a1_0""#))
+        let other = Client(base: "https://a.com/v1", style: .openai, key: "")
+        let plain = JSON.write(other.body(turns, model: "m", system: "s", hands: false))
+        #expect(!plain.contains("tool"))
+    }
+
+    @Test func 样子怎么配都看得清() {
+        for l in [Look(["background": "#FFF8E7", "text": "#FFFFFF", "my_bubble": "#FFD9E0"]), Look(["background": ["#101020", "#402050"], "text": "#000", "ai_bubble": "#FFFFFF"]), Look()] {
+            for dark in [true, false] {
+                let p = Paint(l, dark: dark)
+                #expect(p.ground.allSatisfy { $0.contrast(p.ink) >= 4.5 })
+                #expect(p.mine.contrast(p.mineInk) >= 4.5)
+                #expect((p.theirs ?? p.ground[0]).contrast(p.theirInk) >= 4.5)
+            }
+        }
+        let pink = Look(["background": "#FFF0F3", "accent": "#E0607A", "text_size": 9])
+        let next = Look(["background": "#101020"]).over(pink)
+        #expect(next.accent == nil && next.text_size == 4)
+        #expect(Act(id: "", name: "change_look", input: #"{"looks":{"font":"round"}}"#).looks.count == 1)
+        #expect(Act(id: "", name: "change_look", input: "{}").looks.isEmpty)
     }
 
     @Test func 毛病分得清() {

@@ -55,7 +55,7 @@ private struct PieceView: View {
         case .code(let s):
             ScrollView(.horizontal) { Text(s).font(.callout.monospaced()).padding(14) }
                 .scrollIndicators(.hidden)
-                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 16))
+                .background(.primary.opacity(0.06), in: .rect(cornerRadius: 16))
         }
     }
 

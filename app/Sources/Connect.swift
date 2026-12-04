@@ -6,6 +6,7 @@ struct Choose: View {
     var body: some View {
         NavigationStack {
             List(Provider.all) { p in NavigationLink(p.name, value: p) }
+                .modifier(Floor())
                 .navigationTitle("接哪一家").navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: Provider.self) { p in Connect(provider: p, done: { dismiss() }) }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
@@ -59,6 +60,7 @@ struct Connect: View {
                 if !provider.own { Section { field("中转地址", $address) } }
             }
         }
+        .modifier(Floor())
         .navigationTitle(provider.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if done == nil { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }

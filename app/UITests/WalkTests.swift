@@ -81,5 +81,32 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.navigationBars["聊天"].waitForExistence(timeout: 8))
         sleep(1)
         shot("10-以前的")
+
+        // 让它动手换样子
+        app.navigationBars.buttons["开新的"].tap()
+        func ask(_ line: String, _ name: String) {
+            fill(say, line)
+            app.buttons["发送"].tap()
+            sleep(1)
+            XCTAssert(app.buttons["停下"].waitForNonExistence(timeout: 30))
+            sleep(1)
+            shot(name)
+        }
+        ask("这里好素呀 给我换个好看的样子", "11-摆出来挑")
+        let looks = app.buttons.matching(identifier: "样子")
+        XCTAssertEqual(looks.count, 4)
+        looks.element(boundBy: 1).tap()
+        sleep(1)
+        shot("12-点了第二个")
+        ask("字有点小", "13-字大了")
+        ask("把我说的话换成粉色的", "14-粉色")
+        ask("换成晚上下雪的感觉", "15-下雪")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(app.navigationBars["聊天"].waitForExistence(timeout: 8))
+        sleep(1)
+        shot("16-以前的也变了")
+        app.staticTexts["这里好素呀 给我换个好看的样子"].firstMatch.tap()
+        ask("还是改回去吧", "17-改回去")
+        ask("明天早上八点叫我起床", "18-做不到的")
     }
 }

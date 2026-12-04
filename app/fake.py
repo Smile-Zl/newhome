@@ -1,5 +1,5 @@
-# 测试时演服务商的：密钥是 good 才让进，说话一坨一坨地吐
-import json, time
+# 测试时演服务商的：密钥是 good 才让进，说话一坨一坨地吐。me.json 里有的话，照里面的原话答、原样动手
+import json, os, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TALK = """能用了。你问的事我分三步说：
@@ -21,6 +21,10 @@ func jump() {
 写完了。"""
 
 
+ME = json.load(open('me.json', encoding='utf-8'))
+os.makedirs('../out', exist_ok=True)
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
@@ -35,11 +39,24 @@ class H(BaseHTTPRequestHandler):
         self.send(200, {'data': [{'id': 'little-tree', 'created': 2}, {'id': 'text-embedding', 'created': 3}]})
 
     def do_POST(self):
-        slow = '再讲' in json.loads(self.rfile.read(int(self.headers['Content-Length'])))['messages'][-1]['content']
+        asked = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        with open('../out/asked.jsonl', 'a', encoding='utf-8') as f: f.write(json.dumps(asked, ensure_ascii=False) + '\n')
+        talk = asked['messages']
+        at = max(i for i, m in enumerate(talk) if m['role'] == 'user')
+        line = talk[at]['content']
+        slow = '再讲' in line
+        me = ME[line][sum(m['role'] == 'assistant' for m in talk[at:])] if line in ME else {'text': TALK}
+        text = me.get('text', '')
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.send_header('Connection', 'close'); self.end_headers()
         try:
-            for i in range(0, len(TALK), 9):
-                self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'content': TALK[i:i + 9]}}]}, ensure_ascii=False) + '\n\n').encode()); self.wfile.flush(); time.sleep(.7 if slow else .15)
+            for i in range(0, len(text), 9):
+                self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'content': text[i:i + 9]}}]}, ensure_ascii=False) + '\n\n').encode()); self.wfile.flush(); time.sleep(.7 if slow else .15)
+            for n, (name, args) in enumerate(me.get('calls', [])):
+                args = json.dumps(args, ensure_ascii=False)
+                for k in range(0, len(args), 40):
+                    one = {'index': n, 'function': {'arguments': args[k:k + 40]}}
+                    if k == 0: one.update(id=f'call_{at}_{n}', type='function'); one['function']['name'] = name
+                    self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'tool_calls': [one]}}]}, ensure_ascii=False) + '\n\n').encode())
             self.wfile.write(b'data: [DONE]\n\n')
         except OSError: pass
         self.close_connection = True
