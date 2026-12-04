@@ -116,7 +116,7 @@ private struct Composer: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            TextField("说点什么", text: $text, axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.leading, 20).padding(.trailing, 8)
+            TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.leading, 20).padding(.trailing, 8)
             if !words.isEmpty {
                 dot("发送", "arrow.up", .blue) {
                     said()
@@ -128,7 +128,7 @@ private struct Composer: View {
         }
         .frame(minHeight: 50)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 25))
-        .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(Color(.separator).opacity(0.5), lineWidth: 0.5).allowsHitTesting(false) }
+        .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(Color(.separator), lineWidth: 0.5).allowsHitTesting(false) }
         .padding(.horizontal, 16).padding(.bottom, 8)
         .animation(.snappy(duration: 0.2), value: words.isEmpty)
         .animation(.snappy(duration: 0.2), value: home.writing)

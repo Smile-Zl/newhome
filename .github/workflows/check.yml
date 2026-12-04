@@ -25,6 +25,9 @@ jobs:
           xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build -resultBundlePath r.xcresult > ../out/full.log 2>&1
           code=$?
           xcrun xcresulttool export attachments --path r.xcresult --output-path ../out/shots
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl launch "$UDID" app.newhome -AppleLanguages "(zh-Hans)"; sleep 6
+          xcrun simctl io "$UDID" screenshot "$PWD/../out/dark.png"
           cd ..
           grep -E "error:|warning: .*Sources|✘|✔|Test Case|TEST|BUILD|Testing failed|recorded an issue" out/full.log | sort -u | head -150 > out/log.txt
           tail -40 out/full.log >> out/log.txt

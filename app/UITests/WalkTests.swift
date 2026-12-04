@@ -25,7 +25,7 @@ final class WalkTests: XCTestCase {
 
         // 没接就说话：认出是哪家，直接带过去，话还在
         let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '说点什么'")).firstMatch
-        fill(say, "use Claude")
+        fill(say, "我想用 Claude")
         app.buttons["发送"].tap()
         XCTAssert(app.navigationBars["Claude"].waitForExistence(timeout: 8))
         sleep(1)
@@ -64,7 +64,7 @@ final class WalkTests: XCTestCase {
         shot("7-写完")
 
         // 再来几句，看长了还稳不稳；中途停下
-        fill(say, "two")
+        fill(say, "再讲一遍")
         app.buttons["发送"].tap()
         sleep(2)
         app.buttons["停下"].tap()
@@ -74,19 +74,12 @@ final class WalkTests: XCTestCase {
         // 重开还在；滑回去是以前的
         app.terminate()
         app.launch()
-        XCTAssert(app.staticTexts["two"].waitForExistence(timeout: 15))
+        XCTAssert(app.staticTexts["再讲一遍"].waitForExistence(timeout: 15))
         sleep(1)
         shot("9-重开")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssert(app.navigationBars["聊天"].waitForExistence(timeout: 8))
         sleep(1)
         shot("10-以前的")
-
-        // 深色
-        XCUIDevice.shared.appearance = .dark
-        app.staticTexts["use Claude"].firstMatch.tap()
-        sleep(2)
-        shot("11-深色")
-        XCUIDevice.shared.appearance = .light
     }
 }

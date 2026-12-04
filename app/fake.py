@@ -35,7 +35,7 @@ class H(BaseHTTPRequestHandler):
         self.send(200, {'data': [{'id': 'little-tree', 'created': 2}, {'id': 'text-embedding', 'created': 3}]})
 
     def do_POST(self):
-        slow = b'two' in self.rfile.read(int(self.headers['Content-Length']))
+        slow = '再讲' in json.loads(self.rfile.read(int(self.headers['Content-Length'])))['messages'][-1]['content']
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.send_header('Connection', 'close'); self.end_headers()
         try:
             for i in range(0, len(TALK), 9):

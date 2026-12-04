@@ -51,7 +51,7 @@ private struct PieceView: View {
         case .text(let s): line(s)
         case .title(let s): line(s).bold()
         case .item(let mark, let s):
-            HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).foregroundStyle(.secondary); line(s) }
+            HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).monospacedDigit().foregroundStyle(.secondary); line(s) }
         case .code(let s):
             ScrollView(.horizontal) { Text(s).font(.callout.monospaced()).padding(14) }
                 .scrollIndicators(.hidden)
