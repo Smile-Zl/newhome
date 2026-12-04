@@ -79,7 +79,7 @@ extension Home {
             let looks = one.looks
             guard let l = looks.first else { return now("") }
             if looks.count > 1 {
-                if VV != 4 { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)      // 收起键盘，看得全
                 return "摆出来了，等对方点一个"
             }
             let next = l.over(look)

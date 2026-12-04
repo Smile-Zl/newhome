@@ -22,17 +22,17 @@ struct Talk: View {
         .background { Ground() }
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .scrollDismissesKeyboard(VV == 6 ? .never : .interactively)
+        .scrollDismissesKeyboard(.interactively)
         .onScrollPhaseChange { old, new, c in
             if new == .interacting { follow = false }
             if new == .idle, old == .interacting || old == .decelerating { follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80 }
         }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.bottom } action: { _, _ in
-            if VV != 2, follow { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height } action: { _, over in
+            if follow, VV == 2 || over > 0 { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
         }
         .overlay {
             let on = home.bubbles.isEmpty
-            if VV != 1 || on { Hello().opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on) }
+            Hello().opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on)
         }
         .safeAreaBar(edge: .bottom) { Composer { follow = true } }
         .navigationTitle(home.mind?.name ?? "")
@@ -44,12 +44,13 @@ struct Talk: View {
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
-        ForEach(some) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).risen($0.up) }
+        ForEach(some) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).risen(VV == 1 || $0.mine, $0.up) }
     }
 }
 
 private extension View {
-    @ViewBuilder func risen(_ up: Bool) -> some View { if VV == 3 { self } else { opacity(up ? 1 : 0).offset(y: up ? 0 : 14) } }
+    /// 收键盘、往下滚、带着这个效果，三样碰一起系统会漏画，所以 AI 正在写的话不套
+    @ViewBuilder func risen(_ on: Bool, _ up: Bool) -> some View { if on { opacity(up ? 1 : 0).offset(y: up ? 0 : 14) } else { self } }
 }
 
 private struct Hello: View {
@@ -114,7 +115,7 @@ private struct Row: View {
                 } else if bubble.trouble == nil, bubble.acts.isEmpty {
                     Image(systemName: "ellipsis").font(.title2).foregroundStyle(.secondary).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
                 }
-                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }
+                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(true, bubble.grown) }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)

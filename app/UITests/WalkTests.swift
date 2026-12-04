@@ -82,7 +82,7 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("10-以前的")
 
-        for v in 0...6 {
+        for v in 0...2 {
             app.terminate()
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-vv", "\(v)"]
             app.launch()
