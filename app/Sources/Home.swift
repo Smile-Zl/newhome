@@ -72,7 +72,7 @@ import SwiftUI
             return false
         }
         stop()
-        bubbles.append(Bubble(mine: true, text: text))
+        withAnimation(.smooth(duration: 0.35)) { bubbles.append(Bubble(mine: true, text: text)) }
         answer()
         return true
     }
@@ -99,7 +99,7 @@ import SwiftUI
         let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
         let me = [mind.id, mind.base, mind.model].joined(separator: " ")
         var b = Bubble(mine: false)
-        bubbles.append(b)
+        withAnimation(.smooth(duration: 0.35)) { bubbles.append(b) }
         writing = true
         save()
         work = Task {
@@ -112,7 +112,8 @@ import SwiftUI
                     if moved || !said.acts.isEmpty { (b.raw, b.by) = (said.raw, me) }
                     if said.acts.isEmpty { break }
                     moved = true
-                    b.acts = said.acts.map { var a = $0; a.result = act(a, in: b); return a }
+                    let acts = said.acts.map { var a = $0; a.result = act(a, in: b); return a }
+                    withAnimation(.smooth(duration: 0.45)) { b.acts = acts }
                     b = Bubble(mine: false)
                     bubbles.append(b)
                     save()

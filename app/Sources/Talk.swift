@@ -9,7 +9,7 @@ struct Talk: View {
         @Bindable var home = home
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
-                ForEach(home.bubbles) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id) }
+                ForEach(home.bubbles) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).transition(.opacity.combined(with: .offset(y: 18))) }
             }
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
         }
@@ -25,7 +25,7 @@ struct Talk: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.bottom } action: { _, _ in
             if follow { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
         }
-        .overlay { if home.bubbles.isEmpty { Hello() } }
+        .overlay { if home.bubbles.isEmpty { Hello().transition(.opacity) } }
         .safeAreaBar(edge: .bottom) { Composer { follow = true } }
         .navigationTitle(home.mind?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -98,7 +98,7 @@ private struct Row: View {
                 } else if bubble.trouble == nil, bubble.acts.isEmpty {
                     Image(systemName: "ellipsis").font(.title2).foregroundStyle(.secondary).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
                 }
-                ForEach(bubble.acts) { Looks(bubble: bubble, act: $0) }
+                ForEach(bubble.acts) { Looks(bubble: bubble, act: $0).transition(.opacity.combined(with: .offset(y: 18))) }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)

@@ -18,22 +18,22 @@ enum Veil {
             return
         }
         let size = window.bounds.size
-        let c = spot ?? CGPoint(x: size.width / 2, y: size.height)
-        let far = hypot(max(c.x, size.width - c.x), max(c.y, size.height - c.y)) / 0.7
+        let c = spot ?? CGPoint(x: size.width * 0.3, y: window.keyboardLayoutGuide.layoutFrame.minY - 130)      // 没点哪儿，就从它刚说话的地方
+        let far = hypot(max(c.x, size.width - c.x), max(c.y, size.height - c.y)) / 0.88
         let hole = CAGradientLayer()
         hole.type = .radial
         hole.frame = CGRect(x: c.x - far, y: c.y - far, width: far * 2, height: far * 2)
         (hole.startPoint, hole.endPoint) = (CGPoint(x: 0.5, y: 0.5), CGPoint(x: 1, y: 1))
         hole.colors = [UIColor.clear, .clear, .black, .black].map(\.cgColor)
-        hole.locations = [0, 0.7, 1, 1]
+        hole.locations = [0, 0.88, 1, 1]
         old.layer.mask = hole
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { old.removeFromSuperview() }
         let open = CABasicAnimation(keyPath: "locations")
         open.fromValue = [0, 0, 0.001, 1]
-        open.toValue = [0, 0.7, 1, 1]
-        open.beginTime = CACurrentMediaTime() + 0.08      // 等底下的新样子排好
+        open.toValue = [0, 0.88, 1, 1]
+        open.beginTime = CACurrentMediaTime() + (spot == nil ? 0.45 : 0.2)      // 玻璃和键盘变色慢半拍，等它们变好再露出来
         open.duration = 0.75
         open.timingFunction = CAMediaTimingFunction(controlPoints: 0.35, 0, 0.2, 1)
         open.fillMode = .backwards
