@@ -1,19 +1,19 @@
 name: ping
+# 苹果机器排不到就作废，推一下这个分支会让最近一次重新排队
 on: { push: { branches: [ping] } }
-permissions: { contents: write, actions: read, checks: read }
+permissions: { contents: write, actions: write }
 jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    env: { GH_TOKEN: "${{ github.token }}", API: "repos/${{ github.repository }}/actions" }
     steps:
       - run: |
           mkdir o && cd o && git init -q -b pong
-          curl -s -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/actions/runs?per_page=20" > runs.json
-          curl -s -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/actions/workflows/check.yml/runs?per_page=1" > last.json
-          for id in $(jq -r '.workflow_runs[] | select(.name=="check") | .id' runs.json | head -5); do
-            curl -s -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/actions/runs/$id/jobs" > j.json
-            jq -r '.jobs[] | [.head_sha[0:7], .runner_name, .started_at, .completed_at, (.steps|map(.name+":"+(.conclusion//"-"))|join("|"))] | @tsv' j.json >> why.txt
-            for c in $(jq -r '.jobs[].id' j.json); do curl -s -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/check-runs/$c/annotations" | jq -r '.[].message' >> why.txt; done
-          done
-          git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm pong
+          gh api "$API/workflows/check.yml/runs?per_page=1" --jq '.workflow_runs[0] | [.id, .head_sha, .status, .conclusion // "-"] | @tsv' > now.txt
+          read id sha status end < now.txt
+          runner=$(gh api "$API/runs/$id/jobs" --jq '.jobs[0].runner_name // ""')
+          if [ "$end" = failure ] && [ -z "$runner" ]; then gh api -X POST "$API/runs/$id/rerun" && echo 重排 >> now.txt; fi
+          date >> now.txt
+          git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pong
