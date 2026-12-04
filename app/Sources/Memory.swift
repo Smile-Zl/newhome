@@ -100,7 +100,7 @@ struct Notes: View {
 
     private func group(_ name: String, _ project: String?) -> some View {
         Section(name) {
-            ForEach(home.memory.of(project).reversed()) { n in
+            ForEach(Array(home.memory.of(project).reversed())) { n in
                 Text(n.text).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.note { $0.drop(n.id) } } } }
             }
