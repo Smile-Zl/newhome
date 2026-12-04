@@ -103,7 +103,7 @@ struct Notes: View {
         Section(name) {
             ForEach(home.memory.recent(project)) { n in
                 Text(n.text).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-                    .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.note { $0.drop(n.id) } } } }
+                    .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.forget(n.id) } } }
             }
         }
     }

@@ -240,6 +240,8 @@ import SwiftUI
         return out
     }
 
+    func forget(_ id: Int) { note { _ = $0.drop(id) } }
+
     func find(_ words: String) async -> String {
         flush()
         return await Task.detached { [shelf, memory, id] in memory.find(words, in: shelf, except: id) }.value
