@@ -47,6 +47,7 @@ class H(BaseHTTPRequestHandler):
         slow = '再讲' in line
         me = ME[line][sum(m['role'] == 'assistant' for m in talk[at:])] if line in ME else {'text': TALK}
         text = me.get('text', '')
+        time.sleep(.9)      # 真的服务商也要想一下
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.send_header('Connection', 'close'); self.end_headers()
         try:
             for i in range(0, len(text), 9):

@@ -9,7 +9,7 @@ struct Talk: View {
         @Bindable var home = home
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
-                ForEach(home.bubbles) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).modifier(Rise(since: $0.born)) }
+                ForEach(home.bubbles) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).risen($0.up) }
             }
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
         }
@@ -39,15 +39,8 @@ struct Talk: View {
     }
 }
 
-/// 新来的东西自己浮上来。只动它自己，不动排版，列表才不会乱跳
-private struct Rise: ViewModifier {
-    let since: Date
-    @State private var up = false
-
-    func body(content: Content) -> some View {
-        let wait = !up && since.timeIntervalSinceNow > -0.6
-        content.opacity(wait ? 0 : 1).offset(y: wait ? 14 : 0).onAppear { withAnimation(.smooth(duration: 0.4)) { up = true } }
-    }
+private extension View {
+    func risen(_ up: Bool) -> some View { opacity(up ? 1 : 0).offset(y: up ? 0 : 14) }
 }
 
 private struct Hello: View {
@@ -112,7 +105,7 @@ private struct Row: View {
                 } else if bubble.trouble == nil, bubble.acts.isEmpty {
                     Image(systemName: "ellipsis").font(.title2).foregroundStyle(.secondary).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
                 }
-                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).modifier(Rise(since: bubble.moved)) }
+                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)
@@ -152,6 +145,7 @@ private struct Composer: View {
         .frame(minHeight: 50)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 25))
         .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(Color(.separator), lineWidth: 0.5).allowsHitTesting(false) }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { Veil.mouth = $0 }
         .padding(.horizontal, 16).padding(.bottom, 8)
         .animation(.snappy(duration: 0.2), value: words.isEmpty)
         .animation(.snappy(duration: 0.2), value: home.writing)

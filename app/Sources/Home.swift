@@ -6,8 +6,7 @@ import SwiftUI
     var text: String
     var trouble: Trouble?
     var acts: [Act] = []                       // 说完这句动的手
-    @ObservationIgnored var born = Date.now    // 刚来的要浮上来，以前的不用
-    @ObservationIgnored var moved = Date.distantPast
+    var up = true, grown = true                // 这句话、动的手，浮上来了没有
     @ObservationIgnored var raw = ""           // 服务商发来的原样
     @ObservationIgnored var by = ""            // 是谁发的
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
@@ -59,7 +58,6 @@ import SwiftUI
         bubbles = page.lines.map {
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
             (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
-            b.born = .distantPast
             b.trouble = $0.trouble.map { .other($0) }
             return b
         }
@@ -78,7 +76,7 @@ import SwiftUI
             return false
         }
         stop()
-        bubbles.append(Bubble(mine: true, text: text))
+        bubbles.append(rise(Bubble(mine: true, text: text), \.up))
         answer()
         return true
     }
@@ -100,12 +98,22 @@ import SwiftUI
         save()
     }
 
+    /// 新来的先藏着，下一刻自己浮上来。只动它自己，不动排版，列表才不会乱跳
+    @discardableResult private func rise(_ b: Bubble, _ part: ReferenceWritableKeyPath<Bubble, Bool>) -> Bubble {
+        b[keyPath: part] = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(20))
+            withAnimation(.smooth(duration: 0.4)) { b[keyPath: part] = true }
+        }
+        return b
+    }
+
     private func answer() {
         guard let mind else { return }
         let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
         let me = [mind.id, mind.base, mind.model].joined(separator: " ")
         var b = Bubble(mine: false)
-        bubbles.append(b)
+        bubbles.append(rise(b, \.up))
         writing = true
         save()
         let system = brief
@@ -121,12 +129,12 @@ import SwiftUI
                         break
                     }
                     moved = true
-                    b.moved = .now
                     var acts = said.acts
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
                         if Task.isCancelled { return }
                     }
+                    rise(b, \.grown)
                     (b.acts, b.raw, b.by) = (acts, said.raw, me)
                     b = Bubble(mine: false)
                     bubbles.append(b)
