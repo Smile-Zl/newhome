@@ -181,15 +181,25 @@ nonisolated struct Client: Sendable {
         if status != 200 {
             var text = ""
             for try await line in bytes.lines { text += line }
-            if hands, [400, 404, 422].contains(status), ["tool", "function", "reasoning"].contains(where: { text.localizedCaseInsensitiveContains($0) }) {
-                return try await talk(turns, model: model, system: system, hands: false, out)      // 有的模型不会动手，就只聊天
-            }
+            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, hands: false, out) }
             throw Trouble(status: status, body: text)
         }
         var reader = Reader(style)
-        for try await line in bytes.lines { if let s = try reader.take(line) { out.yield(.text(s)) } }
+        var began = false
+        do {
+            for try await line in bytes.lines {
+                guard let s = try reader.take(line) else { continue }
+                began = began || !s.isEmpty
+                out.yield(.text(s))
+            }
+        } catch Trouble.other(let why) where hands && !began && Client.clumsy(why) {
+            return try await talk(turns, model: model, system: system, hands: false, out)
+        }
         out.yield(.end(try reader.end()))
     }
+
+    /// 有的模型不会动手，就只聊天
+    private static func clumsy(_ why: String) -> Bool { ["tool", "function", "reasoning"].contains { why.localizedCaseInsensitiveContains($0) } }
 
     func body(_ turns: [Turn], model: String, system: String, hands: Bool = true) -> [String: Any] {
         var all: [String: Any] = ["model": model, "stream": true]

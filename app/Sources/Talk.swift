@@ -43,6 +43,7 @@ private struct Hello: View {
         VStack(alignment: .leading, spacing: 24) {
             Text(home.mind == nil ? "先接上一个 AI，\n就能聊了。" : "想问什么，\n想做什么？").font(.largeTitle.weight(.semibold)).lineSpacing(5)
             if home.mind == nil { Button("接上") { home.choosing = true }.buttonStyle(.glassProminent).controlSize(.large) }
+            if home.mind == nil, home.look != Look() { Button("改回原来的样子") { home.wear(Look()) } }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
     }

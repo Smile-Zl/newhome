@@ -51,7 +51,7 @@ struct CoreTests {
     }
 
     @Test func 样子怎么配都看得清() {
-        for l in [Look(["background": "#FFF8E7", "text": "#FFFFFF", "my_bubble": "#FFD9E0"]), Look(["background": ["#101020", "#402050"], "text": "#000", "ai_bubble": "#FFFFFF"]), Look(["background": ["#000000", "#FFFFFF"]]), Look()] {
+        for l in [Look(["background": "#FFF8E7", "text": "#FFFFFF", "my_bubble": "#FFD9E0"]), Look(["background": ["#101020", "#402050"], "text": "#000", "ai_bubble": "#FFFFFF"]), Look(["background": ["#000000", "#FFFFFF"]]), Look(["background": ["#FF0000", "#00A000"]]), Look()] {
             for dark in [true, false] {
                 let p = Paint(l, dark: dark)
                 #expect(p.ground.allSatisfy { $0.contrast(p.ink) >= 4.5 })

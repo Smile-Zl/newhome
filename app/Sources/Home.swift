@@ -35,6 +35,7 @@ import SwiftUI
         minds = UserDefaults.standard.data(forKey: "minds").flatMap { try? JSONDecoder().decode([Mind].self, from: $0) } ?? []
         using = UserDefaults.standard.string(forKey: "using") ?? ""
         looks = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
+        worn = UserDefaults.standard.string(forKey: "worn") ?? ""
         if let last = entries.first { open(last.id) }
     }
 
@@ -52,6 +53,7 @@ import SwiftUI
         bubbles = page.lines.map {
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
             (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
+            if !b.mine, b.empty { b.trouble = .other("刚才断了") }
             return b
         }
     }
@@ -159,7 +161,7 @@ import SwiftUI
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.filter { !$0.empty }.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by) }
         guard saved != lines else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
@@ -174,27 +176,30 @@ import SwiftUI
 
     var look: Look { looks.last ?? Look() }
 
-    func wear(_ l: Look, by act: String = "") {
+    func wear(_ l: Look, by act: String = "", from spot: CGPoint? = nil) {
         guard l != look else { return }
-        change { looks = Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)) }
-        worn = act
+        turn(to: Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)), by: act, from: spot)
     }
 
     func back() {
         guard looks.count > 1 else { return }
-        change { looks.removeLast() }
-        worn = ""
+        turn(to: Array(looks.dropLast()))
     }
 
-    func pick(_ l: Look, _ act: Act, in b: Bubble) {
-        wear(l)
+    func pick(_ l: Look, _ act: Act, in b: Bubble, from spot: CGPoint) {
+        wear(l, from: spot)
         if let i = b.acts.firstIndex(of: act) { b.acts[i].result = "对方点了「\(l.name ?? "其中一个")」，已经换上" }
         save()
     }
 
-    private func change(_ go: () -> Void) {
-        withAnimation(.smooth(duration: 0.6), go)
+    private func turn(to all: [Look], by act: String = "", from spot: CGPoint? = nil) {
+        var a = look, b = all.last ?? Look()
+        for k in [\Look.name, \.text, \.my_bubble, \.ai_bubble, \.accent] { a[keyPath: k] = nil; b[keyPath: k] = nil }
+        let go = { self.looks = all; self.worn = act }
+        // 只动几个颜色，就在原地慢慢变；动到底色、字体、字号，整个画面一起换
+        if a == b { withAnimation(.smooth(duration: 0.6), go) } else { Veil.part(from: spot, go) }
         UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")
+        UserDefaults.standard.set(worn, forKey: "worn")
     }
 
     // MARK: 接 AI

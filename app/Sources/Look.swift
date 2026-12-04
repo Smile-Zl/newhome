@@ -108,17 +108,19 @@ nonisolated struct Paint: Equatable, Sendable {
         let mid = ground[1], far = ground
         // 上下差太多，什么颜色的字都看不清，就收一收
         ground = stride(from: 0, through: 1, by: 0.1).map { t in far.map { $0.mix(mid, t) } }.first { g in
-            [RGB.white, .black].contains { c in g.allSatisfy { c.contrast($0) >= 4.5 } }
+            let all = g + [g[0].mix(g[1], 0.5), g[1].mix(g[2], 0.5)]
+            return [RGB.white, .black].contains { c in all.allSatisfy { c.contrast($0) >= 4.5 } }
         } ?? [mid, mid, mid]
+        let all = [ground[0], ground[0].mix(mid, 0.5), mid, mid.mix(ground[2], 0.5), ground[2]]
         dark = mid.contrast(.white) > mid.contrast(.black)
         let pole = dark ? RGB.white : .black
-        ink = (l.text.flatMap { RGB($0) } ?? mid.mix(pole, own ? 0.9 : 1)).clear(on: ground)
+        ink = (l.text.flatMap { RGB($0) } ?? mid.mix(pole, own ? 0.9 : 1)).clear(on: all)
         soft = mid.mix(ink, dark ? 0.12 : 0.055)
         mine = l.my_bubble.flatMap { RGB($0) } ?? soft
         mineInk = ink.clear(on: [mine])
         theirs = l.ai_bubble.flatMap { RGB($0) }
-        theirInk = ink.clear(on: theirs.map { [$0] } ?? ground)
-        accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: ground, 2.5)
+        theirInk = ink.clear(on: theirs.map { [$0] } ?? all)
+        accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         corner = Double(l.corner ?? 22)
     }
 }
@@ -175,14 +177,26 @@ struct Looks: View {
             LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
                 ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
                     let next = l.over(home.look)
-                    Button { home.pick(next, act, in: bubble) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
-                        .buttonStyle(.plain).accessibilityIdentifier("样子")
+                    Spot { home.pick(next, act, in: bubble, from: $0) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
                 }
             }
             .sensoryFeedback(.selection, trigger: home.look)
         } else if home.worn == act.id {
             Button("改回去", systemImage: "arrow.uturn.backward") { home.back() }.font(.subheadline)
         }
+    }
+}
+
+/// 知道自己在屏幕哪儿的按钮
+private struct Spot<Label: View>: View {
+    let act: (CGPoint) -> Void
+    @ViewBuilder let label: Label
+    @State private var at = CGPoint.zero
+
+    var body: some View {
+        Button { act(at) } label: { label }
+            .buttonStyle(.plain).accessibilityIdentifier("样子")
+            .onGeometryChange(for: CGPoint.self) { let f = $0.frame(in: .global); return CGPoint(x: f.midX, y: f.midY) } action: { at = $0 }
     }
 }
 
