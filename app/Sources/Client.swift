@@ -58,15 +58,15 @@ nonisolated struct Reader {
     private var text = "", thought = ""
     private var calls: [[String: Any]] = []         // openai 那种
     private var blocks: [[String: Any]] = []        // claude 那种
-    private var half: [Int: String] = [:], at: [Int: Int] = [:]
-    private var whole = false      // 对方说完了，不是断在半截
+    private var half: [Int: String] = [:], at: [Int: Int] = [:], slot = 0
+    private var why: String?      // 为什么停的；没有就是断在半截
 
     init(_ style: Provider.Style) { self.style = style }
 
     /// 喂一行，有字就吐字
     mutating func take(_ line: String) throws -> String? {
         guard line.hasPrefix("data:") else { return nil }
-        if line.hasSuffix("[DONE]") { whole = true }
+        if line.hasSuffix("[DONE]") { why = why ?? "done" }
         guard let d = JSON.read(String(line.dropFirst(5))) else { return nil }
         if let e = d["error"] as? [String: Any] { throw Trouble.other(e["message"] as? String ?? "出错了") }
         let word = style == .claude ? try claude(d) : openai(d)
@@ -76,10 +76,8 @@ nonisolated struct Reader {
 
     private mutating func claude(_ d: [String: Any]) throws -> String? {
         let i = d["index"] as? Int ?? 0, delta = d["delta"] as? [String: Any] ?? [:]
-        if let why = delta["stop_reason"] as? String {
-            if why == "refusal" { throw Trouble.other("这句它不肯接") }
-            whole = true
-        }
+        if let r = delta["stop_reason"] as? String { why = r }
+        if why == "refusal" { throw Trouble.other("这句它不肯接") }
         if let b = d["content_block"] as? [String: Any] {
             if i == blocks.count { blocks.append(b) }
             return nil
@@ -92,11 +90,12 @@ nonisolated struct Reader {
 
     private mutating func openai(_ d: [String: Any]) -> String? {
         guard let choice = (d["choices"] as? [[String: Any]])?.first else { return nil }
-        if choice["finish_reason"] is String { whole = true }
+        if let r = choice["finish_reason"] as? String { why = r }
         guard let delta = choice["delta"] as? [String: Any] else { return nil }
         thought += delta["reasoning_content"] as? String ?? ""
         for c in delta["tool_calls"] as? [[String: Any]] ?? [] {
-            let id = c["id"] as? String ?? "", n = c["index"] as? Int ?? 0
+            let id = c["id"] as? String ?? "", n = c["index"] as? Int ?? slot
+            slot = n
             // 有的服务商每个都说自己是第一个，换了编号就当新的一个
             guard let i = at[n], id.isEmpty || id == calls[i]["id"] as? String else {
                 at[n] = calls.count
@@ -111,7 +110,7 @@ nonisolated struct Reader {
     }
 
     func end() throws -> Said {
-        if !whole, !calls.isEmpty || !half.isEmpty { throw Trouble.other("说到一半断了") }
+        if [nil, "length", "max_tokens"].contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Trouble.other("说到一半断了") }
         var acts: [Act] = []
         if style == .claude {
             var all = blocks
@@ -127,10 +126,12 @@ nonisolated struct Reader {
         for i in all.indices {
             var f = all[i]["function"] as? [String: Any] ?? [:]
             if (f["arguments"] as? String ?? "").isEmpty { f["arguments"] = "{}" }
+            let got = f["arguments"] as? String ?? "{}"
+            if JSON.read(got) == nil { f["arguments"] = "{}" }      // 没写对的不还回去
             if (all[i]["id"] as? String ?? "").isEmpty { all[i]["id"] = "call_\(i)" }
             all[i]["type"] = "function"
             all[i]["function"] = f
-            acts.append(Act(id: all[i]["id"] as? String ?? "", name: f["name"] as? String ?? "", input: f["arguments"] as? String ?? "{}"))
+            acts.append(Act(id: all[i]["id"] as? String ?? "", name: f["name"] as? String ?? "", input: got))
         }
         var m: [String: Any] = ["role": "assistant", "content": text]
         if !thought.isEmpty { m["reasoning_content"] = thought }
@@ -211,7 +212,7 @@ nonisolated struct Client: Sendable {
                 if !acts.isEmpty { said.append(["role": "user", "content": zip(ids, acts).map { ["type": "tool_result", "tool_use_id": $0, "content": $1.result] }]) }
             case .openai:
                 var m: [String: Any] = ["role": "assistant", "content": t.text]
-                if !acts.isEmpty { m["tool_calls"] = zip(ids, acts).map { ["id": $0, "type": "function", "function": ["name": $1.name, "arguments": $1.input]] as [String: Any] } }
+                if !acts.isEmpty { m["tool_calls"] = zip(ids, acts).map { ["id": $0, "type": "function", "function": ["name": $1.name, "arguments": JSON.read($1.input) == nil ? "{}" : $1.input]] as [String: Any] } }
                 if raw != nil || !acts.isEmpty || !t.text.isEmpty { said.append(raw ?? m) }
                 for (id, a) in zip(ids, acts) { said.append(["role": "tool", "tool_call_id": id, "content": a.result]) }
             }

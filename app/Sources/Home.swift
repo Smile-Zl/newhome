@@ -6,7 +6,8 @@ import SwiftUI
     var text: String
     var trouble: Trouble?
     var acts: [Act] = []                       // 说完这句动的手
-    @ObservationIgnored var raw = "", by = ""  // 服务商发来的原样，是谁发的
+    @ObservationIgnored var raw = ""           // 服务商发来的原样
+    @ObservationIgnored var by = ""            // 是谁发的
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
     var empty: Bool { text.isEmpty && acts.isEmpty }
 }
@@ -164,7 +165,9 @@ import SwiftUI
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
         saved = lines
         let page = Page(id: id, lines: lines)
-        disk.async { [shelf, entries] in try? shelf.save(page, entries) }
+        disk.async { [shelf, entries] in
+            do { try shelf.save(page, entries) } catch { Task { @MainActor in self.saved = [] } }      // 没存上，下回再存
+        }
     }
 
     // MARK: 样子
@@ -211,14 +214,14 @@ import SwiftUI
 
     func use(_ mind: Mind, _ model: String) {
         guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
-        stop()
+        if using != mind.id || minds[i].model != model { stop() }
         minds[i].model = model
         using = mind.id
         keep()
     }
 
     func cut(_ mind: Mind) {
-        stop()
+        if mind.id == self.mind?.id { stop() }
         Keychain.write(mind.id, "")
         Keychain.write(mind.id + ".proxy", "")
         minds.removeAll { $0.id == mind.id }
