@@ -10,6 +10,7 @@ import SwiftUI
             NavigationStack(path: $path) {
                 Past { path = [0] }.navigationDestination(for: Int.self) { _ in Talk() }
             }
+            .sheet(isPresented: $home.recalling) { Notes() }
             .modifier(Skin())
             .environment(home)
             .onChange(of: phase) { if phase == .background { home.flush() } }
@@ -43,6 +44,9 @@ struct Past: View {
         .navigationTitle("聊天")
         .searchable(text: $find, prompt: "搜索")
         .overlay { if home.entries.isEmpty { ContentUnavailableView("还没聊过", systemImage: "bubble") } }
-        .toolbar { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); enter() } }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { Button("记忆", systemImage: "bookmark") { home.recalling = true } }
+            ToolbarItem { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); enter() } }
+        }
     }
 }

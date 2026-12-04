@@ -51,6 +51,7 @@ nonisolated struct Shelf: Sendable {
     }
 
     private func file(_ id: UUID) -> URL { home.appending(path: id.uuidString + ".json") }
+    var memory: URL { home.appending(path: "memory.json") }
     private var index: URL { home.appending(path: "index.json") }
 
     func entries() -> [Entry] { (try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: index))) ?? [] }

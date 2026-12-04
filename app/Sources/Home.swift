@@ -26,6 +26,8 @@ import SwiftUI
     private(set) var worn = ""          // 现在这样是哪次动手换的
     var connecting: Provider?      // 正在接哪一家
     var choosing = false           // 正在挑接哪一家
+    private(set) var memory: Memory
+    var recalling = false          // 正在看记忆
 
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private let shelf: Shelf
@@ -39,6 +41,7 @@ import SwiftUI
         using = UserDefaults.standard.string(forKey: "using") ?? ""
         looks = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
         worn = UserDefaults.standard.string(forKey: "worn") ?? ""
+        memory = (try? JSONDecoder().decode(Memory.self, from: Data(contentsOf: shelf.memory))) ?? Memory()
         if let last = entries.first { open(last.id) }
     }
 
@@ -105,18 +108,26 @@ import SwiftUI
         bubbles.append(b)
         writing = true
         save()
+        let system = brief
         work = Task {
             var trouble: Trouble?, moved = false
             do {
                 for _ in 1...8 {      // 动一次手，看看结果，再接着说
                     let turns = bubbles.filter { !$0.empty }.map { Turn(mine: $0.mine, text: $0.text, acts: $0.acts, raw: $0.by == me ? $0.raw : "") }
-                    let said = try await ink(client.reply(turns, model: mind.model, system: Home.system), into: b)
+                    let said = try await ink(client.reply(turns, model: mind.model, system: system), into: b)
                     if Task.isCancelled { return }
-                    if moved || !said.acts.isEmpty { (b.raw, b.by) = (said.raw, me) }
-                    if said.acts.isEmpty { break }
+                    if said.acts.isEmpty {
+                        if moved { (b.raw, b.by) = (said.raw, me) }
+                        break
+                    }
                     moved = true
                     b.moved = .now
-                    b.acts = said.acts.map { var a = $0; a.result = act(a, in: b); return a }
+                    var acts = said.acts
+                    for i in acts.indices {
+                        acts[i].result = await act(acts[i], in: b)
+                        if Task.isCancelled { return }
+                    }
+                    (b.acts, b.raw, b.by) = (acts, said.raw, me)
                     b = Bubble(mine: false)
                     bubbles.append(b)
                     save()
@@ -160,8 +171,12 @@ import SwiftUI
 
     private final class Pot { var left: [Character] = []; var done = false }
 
-    static let system = "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。"
+    /// 每次说话前交代给 AI 的
+    private var brief: String { Home.manner + "今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。" + memory.brief }
 
+    private static let manner = "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。"
+
+    /// 存好再往下
     func flush() { save(); disk.sync {} }
 
     func save() {
@@ -206,6 +221,19 @@ import SwiftUI
         if a == b { withAnimation(.smooth(duration: 0.6), go) } else { Veil.part(from: spot, go) }
         UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")
         UserDefaults.standard.set(worn, forKey: "worn")
+    }
+
+    // MARK: 记忆
+
+    @discardableResult func note<T>(_ change: (inout Memory) -> T) -> T {
+        let out = change(&memory)
+        disk.async { [shelf, memory] in try? JSONEncoder().encode(memory).write(to: shelf.memory, options: .atomic) }
+        return out
+    }
+
+    func find(_ words: String) async -> String {
+        flush()
+        return await Task.detached { [shelf, memory, id] in memory.find(words, in: shelf, except: id) }.value
     }
 
     // MARK: 接 AI

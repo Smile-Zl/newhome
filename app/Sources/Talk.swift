@@ -99,7 +99,7 @@ private struct Row: View {
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
                 .contextMenu { copy }
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
-        } else if !bubble.text.isEmpty || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.worn == bubble.key($0) || $0.looks.count > 1 }) {
+        } else if !bubble.text.isEmpty || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
             VStack(alignment: .leading, spacing: 10) {
                 if !bubble.text.isEmpty {
                     Words(text: bubble.text).foregroundStyle(paint.theirInk.color)
@@ -112,7 +112,7 @@ private struct Row: View {
                 } else if bubble.trouble == nil, bubble.acts.isEmpty {
                     Image(systemName: "ellipsis").font(.title2).foregroundStyle(.secondary).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
                 }
-                ForEach(bubble.acts) { Looks(bubble: bubble, act: $0).modifier(Rise(since: bubble.moved)) }
+                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).modifier(Rise(since: bubble.moved)) }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)

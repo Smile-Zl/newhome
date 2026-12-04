@@ -50,18 +50,30 @@ nonisolated struct Tool {
         return [
             Tool(name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套颜色。一个都不给，会告诉你现在是什么样。",
                  fields: ["looks": ["type": "array", "items": ["type": "object", "properties": look]]]),
+            Tool(name: "remember", about: "记住一件事。关于这个人和平常日子的，不写 project；在做一件长期的事，写上项目名，新名字会自动开一份，定了什么、做到哪了、接下来做什么都记。一条只写一件事，写得以后单看也懂。", fields: [
+                "text": s("要记的事"),
+                "project": s("项目名，跟已有的是同一件事就用原来的名字"),
+                "replaces": n("原来记的那条变了，写它的编号，旧的就换成这条"),
+            ]),
+            Tool(name: "recall", about: "翻记忆。写 project 就拿出那个项目记的全部；写 words 就在所有记忆和以前的聊天里找；都不写，拿出日常的全部。", fields: ["project": s("项目名"), "words": s("找什么，写关键的词")]),
+            Tool(name: "forget", about: "把记的一条删掉。", fields: ["id": n("编号")]),
             Tool(name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
         ]
     }
 }
 
 extension Home {
-    func act(_ one: Act, in b: Bubble) -> String {
+    /// 动过手以后，聊天里要不要留个痕迹
+    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id }
+
+    func act(_ one: Act, in b: Bubble) async -> String {
         func now(_ did: String) -> String {
             let l = (try? JSONEncoder().encode(look)).map { String(decoding: $0, as: UTF8.self) } ?? ""
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
         }
-        if JSON.read(one.input) == nil { return "没写完整，没动，再来一次" }
+        guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
+        func all(_ project: String?) -> String { (project ?? "日常") + "：\n" + memory.of(project).map(\.line).joined(separator: "\n") }
+        func number(_ k: String) -> Int? { (d[k] as? NSNumber)?.intValue ?? (d[k] as? String).flatMap { Int($0.trimmingCharacters(in: CharacterSet(charactersIn: "# "))) } }
         switch one.name {
         case "change_look":
             let looks = one.looks
@@ -75,8 +87,20 @@ extension Home {
             wear(next, by: b.key(one))
             return now("换上了，")
         case "undo_look":
-            if JSON.read(one.input)?["original"] as? Bool == true { wear(Look(), by: b.key(one)) } else { back() }
+            if d["original"] as? Bool == true { wear(Look(), by: b.key(one)) } else { back() }
             return now("改回去了，")
+        case "remember":
+            guard let text = d["text"] as? String, !text.isEmpty else { return "没写要记什么" }
+            return "记下了，" + note { $0.keep(text, project: d["project"] as? String, replaces: number("replaces")) }.line
+        case "recall":
+            if let p = d["project"] as? String, !p.isEmpty {
+                if let name = memory.projects.first(where: { $0.localizedCaseInsensitiveCompare(p) == .orderedSame }) { return all(name) }
+                return "没有叫这个的。" + (memory.projects.isEmpty ? "还没有项目" : "有：" + memory.projects.joined(separator: "、"))
+            }
+            if let w = d["words"] as? String, !w.isEmpty { return await find(w) }
+            return all(nil)
+        case "forget":
+            return number("id").map { id in note { $0.drop(id) } } == true ? "删掉了" : "没有这个编号"
         default:
             return "没有这个工具"
         }

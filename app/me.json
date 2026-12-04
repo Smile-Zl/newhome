@@ -1,35 +1,245 @@
 {
-  "这里好素呀 给我换个好看的样子": [
-    {
-      "text": "",
-      "calls": [
-        ["change_look", {"looks": [
-          {"name": "旧书页", "background": ["#F6F1E7", "#EEE5D6"], "text": "#3B332A", "my_bubble": "#DDCEB5", "ai_bubble": "none", "accent": "#86664A", "font": "serif", "corner": 12},
-          {"name": "清晨的雾", "background": ["#E3ECEF", "#F4F2EC"], "text": "#2B373D", "my_bubble": "#C5D8DE", "ai_bubble": "#FBFCFA", "accent": "#4C7180", "font": "round", "corner": 22},
-          {"name": "夜里的松林", "background": ["#1C2823", "#131B18"], "text": "#DCE4DA", "my_bubble": "#344A40", "ai_bubble": "none", "accent": "#8FB39B", "font": "plain", "corner": 18},
-          {"name": "傍晚的云", "background": ["#F5E3D8", "#EDD5D3", "#DCCDDC"], "text": "#45323B", "my_bubble": "#D9AFB2", "ai_bubble": "#FBF4F0", "accent": "#96566A", "font": "round", "corner": 28}
-        ]}]
+ "这里好素呀 给我换个好看的样子": [
+  {
+   "text": "",
+   "calls": [
+    [
+     "change_look",
+     {
+      "looks": [
+       {
+        "name": "旧书页",
+        "background": [
+         "#F6F1E7",
+         "#EEE5D6"
+        ],
+        "text": "#3B332A",
+        "my_bubble": "#DDCEB5",
+        "ai_bubble": "none",
+        "accent": "#86664A",
+        "font": "serif",
+        "corner": 12
+       },
+       {
+        "name": "清晨的雾",
+        "background": [
+         "#E3ECEF",
+         "#F4F2EC"
+        ],
+        "text": "#2B373D",
+        "my_bubble": "#C5D8DE",
+        "ai_bubble": "#FBFCFA",
+        "accent": "#4C7180",
+        "font": "round",
+        "corner": 22
+       },
+       {
+        "name": "夜里的松林",
+        "background": [
+         "#1C2823",
+         "#131B18"
+        ],
+        "text": "#DCE4DA",
+        "my_bubble": "#344A40",
+        "ai_bubble": "none",
+        "accent": "#8FB39B",
+        "font": "plain",
+        "corner": 18
+       },
+       {
+        "name": "傍晚的云",
+        "background": [
+         "#F5E3D8",
+         "#EDD5D3",
+         "#DCCDDC"
+        ],
+        "text": "#45323B",
+        "my_bubble": "#D9AFB2",
+        "ai_bubble": "#FBF4F0",
+        "accent": "#96566A",
+        "font": "round",
+        "corner": 28
+       }
       ]
-    },
-    {"text": "挑了四个，喜欢哪个点一下就换上。"}
-  ],
-  "字有点小": [
-    {"text": "", "calls": [["change_look", {"looks": [{"text_size": 1}]}]]},
-    {"text": "调大了一点，还觉得小就再跟我说。"}
-  ],
-  "把我说的话换成粉色的": [
-    {"text": "", "calls": [["change_look", {"looks": [{"my_bubble": "#F0CCD2"}]}]]},
-    {"text": "换好了，是浅浅的粉，跟现在的雾蓝挺配。"}
-  ],
-  "换成晚上下雪的感觉": [
-    {"text": "", "calls": [["change_look", {"looks": [{"name": "雪夜", "background": ["#121A29", "#1E2A40", "#35435B"], "text": "#E8EEF5", "my_bubble": "#7A5566", "ai_bubble": "none", "accent": "#B9CCE3"}]}]]},
-    {"text": "换好了，上面是深夜的天，底下亮一点，像地上积了雪。你的粉色也留着，调暗了些。\n\n不过雪花飘不起来，我只能换颜色。"}
-  ],
-  "还是改回去吧": [
-    {"text": "", "calls": [["undo_look", {}]]},
-    {"text": "改回去了，还是刚才雾蓝配粉色的那个。"}
-  ],
-  "明天早上八点叫我起床": [
-    {"text": "这个我做不到，我在这里定不了闹钟。你睡前在手机的时钟里定个八点的吧，别指望我，会睡过头的。"}
-  ]
+     }
+    ]
+   ]
+  },
+  {
+   "text": "挑了四个，喜欢哪个点一下就换上。"
+  }
+ ],
+ "字有点小": [
+  {
+   "text": "",
+   "calls": [
+    [
+     "change_look",
+     {
+      "looks": [
+       {
+        "text_size": 1
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "text": "调大了一点，还觉得小就再跟我说。"
+  }
+ ],
+ "把我说的话换成粉色的": [
+  {
+   "text": "",
+   "calls": [
+    [
+     "change_look",
+     {
+      "looks": [
+       {
+        "my_bubble": "#F0CCD2"
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "text": "换好了，是浅浅的粉，跟现在的雾蓝挺配。"
+  }
+ ],
+ "换成晚上下雪的感觉": [
+  {
+   "text": "",
+   "calls": [
+    [
+     "change_look",
+     {
+      "looks": [
+       {
+        "name": "雪夜",
+        "background": [
+         "#121A29",
+         "#1E2A40",
+         "#35435B"
+        ],
+        "text": "#E8EEF5",
+        "my_bubble": "#7A5566",
+        "ai_bubble": "none",
+        "accent": "#B9CCE3"
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "text": "换好了，上面是深夜的天，底下亮一点，像地上积了雪。你的粉色也留着，调暗了些。\n\n不过雪花飘不起来，我只能换颜色。"
+  }
+ ],
+ "还是改回去吧": [
+  {
+   "text": "",
+   "calls": [
+    [
+     "undo_look",
+     {}
+    ]
+   ]
+  },
+  {
+   "text": "改回去了，还是刚才雾蓝配粉色的那个。"
+  }
+ ],
+ "明天早上八点叫我起床": [
+  {
+   "text": "这个我做不到，我在这里定不了闹钟。你睡前在手机的时钟里定个八点的吧，别指望我，会睡过头的。"
+  }
+ ],
+ "我叫小树 最怕吃香菜啦": [
+  {
+   "text": "",
+   "calls": [
+    [
+     "remember",
+     {
+      "text": "对方叫小树"
+     }
+    ],
+    [
+     "remember",
+     {
+      "text": "小树最怕吃香菜"
+     }
+    ]
+   ]
+  },
+  {
+   "text": "小树你好呀，香菜这事我记住了，以后聊吃的都帮你避开。"
+  }
+ ],
+ "我在做一个卖陶瓷杯的小店网站 首页想用米色 你先记着": [
+  {
+   "text": "",
+   "calls": [
+    [
+     "remember",
+     {
+      "text": "小树在做一个卖陶瓷杯的小店网站",
+      "project": "陶瓷杯小店网站"
+     }
+    ],
+    [
+     "remember",
+     {
+      "text": "网站首页想用米色",
+      "project": "陶瓷杯小店网站"
+     }
+    ]
+   ]
+  },
+  {
+   "text": "记下了，首页用米色。"
+  }
+ ],
+ "哎 首页还是浅灰吧": [
+  {
+   "text": "",
+   "calls": [
+    [
+     "remember",
+     {
+      "text": "网站首页用浅灰（原来想用米色，后来改了）",
+      "project": "陶瓷杯小店网站",
+      "replaces": 4
+     }
+    ]
+   ]
+  },
+  {
+   "text": "好，首页改成浅灰了，米色那条换掉了。"
+  }
+ ],
+ "晚上想吃牛肉粉 点的时候要备注啥吗": [
+  {
+   "text": "要，备注一句「不要香菜」，牛肉粉一般都会撒。"
+  }
+ ],
+ "我那个网站弄到哪了": [
+  {
+   "text": "",
+   "calls": [
+    [
+     "recall",
+     {
+      "project": "陶瓷杯小店网站"
+     }
+    ]
+   ]
+  },
+  {
+   "text": "我这儿记着的只定了一件事：首页用浅灰。别的还没记到，你后来又做了哪些，跟我说说，我接着记。"
+  }
+ ]
 }

@@ -167,8 +167,8 @@ struct Floor: ViewModifier {
     }
 }
 
-/// AI 动过外观以后，聊天里留下的东西：几个就摆出来挑，一个就能改回去
-struct Looks: View {
+/// AI 动过手以后，聊天里留下的：样子有几个就摆出来挑，换了一个就能改回去，记了事能点开看
+struct Trace: View {
     @Environment(Home.self) private var home
     @Environment(\.colorScheme) private var scheme
     let bubble: Bubble
@@ -184,6 +184,8 @@ struct Looks: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: home.look)
+        } else if act.name == "remember" {
+            Button("记住了", systemImage: "bookmark") { home.recalling = true }.font(.subheadline).foregroundStyle(.secondary)
         } else if home.worn == bubble.key(act) {
             Button("改回去", systemImage: "arrow.uturn.backward") { home.back() }.font(.subheadline)
         }
