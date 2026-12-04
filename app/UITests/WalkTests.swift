@@ -39,7 +39,7 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("3-接哪一家")
         app.swipeUp()
-        app.staticTexts["别的地址"].tap()
+        app.staticTexts["自己填地址"].tap()
         fill(app.textFields["地址"], "http://127.0.0.1:8098")
         fill(app.secureTextFields["密钥"], "good")
         app.navigationBars.buttons["接上"].tap()

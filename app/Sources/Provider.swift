@@ -25,7 +25,7 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
         Provider(id: "glm", name: "智谱", base: "https://open.bigmodel.cn/api/paas/v4", keys: "https://open.bigmodel.cn/usercenter/apikeys", likes: ["glm"], words: ["glm", "智谱"]),
         Provider(id: "minimax", name: "MiniMax", base: "https://api.minimaxi.com/v1", keys: "https://platform.minimaxi.com/user-center/basic-information/interface-key", likes: ["MiniMax"], words: ["minimax"]),
         Provider(id: "silicon", name: "硅基流动", base: "https://api.siliconflow.cn/v1", keys: "https://cloud.siliconflow.cn/account/ak", likes: ["deepseek-ai/"], words: ["硅基", "silicon"]),
-        Provider(id: "own", name: "别的地址", base: ""),
+        Provider(id: "own", name: "自己填地址", base: ""),
     ]
 
     static func named(in text: String) -> Provider? {

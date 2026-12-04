@@ -35,11 +35,11 @@ class H(BaseHTTPRequestHandler):
         self.send(200, {'data': [{'id': 'little-tree', 'created': 2}, {'id': 'text-embedding', 'created': 3}]})
 
     def do_POST(self):
-        self.rfile.read(int(self.headers['Content-Length']))
+        slow = b'two' in self.rfile.read(int(self.headers['Content-Length']))
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.send_header('Connection', 'close'); self.end_headers()
         try:
             for i in range(0, len(TALK), 9):
-                self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'content': TALK[i:i + 9]}}]}, ensure_ascii=False) + '\n\n').encode()); self.wfile.flush(); time.sleep(.15)
+                self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'content': TALK[i:i + 9]}}]}, ensure_ascii=False) + '\n\n').encode()); self.wfile.flush(); time.sleep(.7 if slow else .15)
             self.wfile.write(b'data: [DONE]\n\n')
         except OSError: pass
         self.close_connection = True

@@ -22,7 +22,7 @@ nonisolated enum Piece: Equatable {
                 flush(); out.append(.title(String(t[m.range.upperBound...])))
             } else if let m = t.prefixMatch(of: /[-*] +/) {
                 flush(); out.append(.item("•", String(t[m.range.upperBound...])))
-            } else if let m = t.prefixMatch(of: /(\d{1,2}[.、]) */) {
+            } else if let m = t.prefixMatch(of: /(\d{1,2}(?:[.)](?= )|、)) */) {
                 flush(); out.append(.item(String(m.1), String(t[m.range.upperBound...])))
             } else {
                 para.append(line)

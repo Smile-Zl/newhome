@@ -11,7 +11,7 @@ struct Talk: View {
             LazyVStack(alignment: .leading, spacing: 26) {
                 ForEach(home.bubbles) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id) }
             }
-            .padding(.horizontal, 20).padding(.vertical, 14)
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
         }
         .id(home.id)
         .scrollPosition($place)
@@ -123,11 +123,12 @@ private struct Composer: View {
                     if home.say(words) { text = ""; sent += 1 }
                 }
             } else if home.writing {
-                dot("停下", "stop.fill", .primary) { home.stop() }
+                dot("停下", "stop.fill", Color(.label)) { home.stop() }
             }
         }
         .frame(minHeight: 50)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 25))
+        .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(Color(.separator).opacity(0.5), lineWidth: 0.5).allowsHitTesting(false) }
         .padding(.horizontal, 16).padding(.bottom, 8)
         .animation(.snappy(duration: 0.2), value: words.isEmpty)
         .animation(.snappy(duration: 0.2), value: home.writing)
