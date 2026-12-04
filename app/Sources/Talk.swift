@@ -8,9 +8,12 @@ struct Talk: View {
     var body: some View {
         @Bindable var home = home
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
-                ForEach(home.bubbles) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).risen($0.up) }
+            // 老的看到才画，最近的一直画着：全都看到才画的话，收键盘时最后一句会漏
+            VStack(alignment: .leading, spacing: 26) {
+                if home.fold > 0 { LazyVStack(alignment: .leading, spacing: 26) { rows(home.bubbles.prefix(home.fold)) } }
+                rows(home.bubbles.dropFirst(home.fold))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
         }
         .id(home.id)
@@ -36,6 +39,10 @@ struct Talk: View {
         .toolbar { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); follow = true }.disabled(home.bubbles.isEmpty) }
         .sheet(isPresented: $home.choosing) { Choose() }
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) } }
+    }
+
+    private func rows(_ some: ArraySlice<Bubble>) -> some View {
+        ForEach(some) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).risen($0.up) }
     }
 }
 

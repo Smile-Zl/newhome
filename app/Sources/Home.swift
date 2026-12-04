@@ -18,6 +18,7 @@ import SwiftUI
 @Observable final class Home {
     private(set) var id = UUID()
     private(set) var bubbles: [Bubble] = []
+    private(set) var fold = 0      // 打开时就有的老话，到第几句
     private(set) var entries: [Entry]
     private(set) var minds: [Mind]
     private(set) var using: String
@@ -49,13 +50,14 @@ import SwiftUI
 
     // MARK: 聊天
 
-    func fresh() { stop(); id = UUID(); bubbles = []; saved = [] }
+    func fresh() { stop(); id = UUID(); bubbles = []; saved = []; fold = 0 }
 
     func open(_ one: UUID) {
         guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
         stop()
         id = one
         saved = page.lines
+        fold = max(0, page.lines.count - 30)
         bubbles = page.lines.map {
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
             (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")

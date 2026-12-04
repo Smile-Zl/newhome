@@ -93,6 +93,7 @@ final class WalkTests: XCTestCase {
             shot(name)
         }
         ask("这里好素呀 给我换个好看的样子", "11-摆出来挑")
+        XCTAssert(app.staticTexts["挑了四个，喜欢哪个点一下就换上。"].exists, "最后一句漏画了")
         let looks = app.buttons.matching(identifier: "样子")
         XCTAssertEqual(looks.count, 4)
         looks.element(boundBy: 1).tap()
