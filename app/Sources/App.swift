@@ -41,7 +41,7 @@ struct Past: View {
         }
         .listStyle(.plain)
         .modifier(Floor())
-        .navigationTitle("聊天")
+        .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
         .searchable(text: $find, prompt: "搜索")
         .overlay { if home.entries.isEmpty { ContentUnavailableView("还没聊过", systemImage: "bubble") } }
         .toolbar {

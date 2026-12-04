@@ -1,0 +1,17 @@
+import sys, json, os, shutil, subprocess
+from PIL import Image
+out = sys.argv[1]; shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
+g = lambda p: subprocess.run(['git', 'show', 'origin/ci:' + p], capture_output=True).stdout
+ims = []
+for t in json.loads(g('shots/manifest.json')):
+    for a in t['attachments']:
+        n = a['suggestedHumanReadableName'].split('_')[0]
+        if not n[0].isdigit(): continue
+        p = f'{out}/{n}.png'; open(p, 'wb').write(g('shots/' + a['exportedFileName'])); ims.append((int(n.split('-')[0]), p))
+ims = [Image.open(p).convert('RGB') for _, p in sorted(ims)]
+w = 400; h = round(w * ims[0].height / ims[0].width); c = 4
+for k in range(0, len(ims), c * 2):
+    part = ims[k:k + c * 2]; s = Image.new('RGB', (c * (w + 12), ((len(part) + c - 1) // c) * (h + 12)), (120, 120, 120))
+    for i, m in enumerate(part): s.paste(m.resize((w, h), Image.LANCZOS), (i % c * (w + 12), i // c * (h + 12)))
+    s.save(f'{out}/sheet{k // (c * 2)}.png')
+print(len(ims))
