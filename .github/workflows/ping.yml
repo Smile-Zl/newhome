@@ -1,19 +1,22 @@
 name: ping
-# 苹果机器排不到就作废，推一下这个分支会让最近一次重新排队
+# 推一下这个分支：main 上最新的还没测过，或者上次没排到苹果机器，就发起一次测试
 on: { push: { branches: [ping] } }
 permissions: { contents: write, actions: write }
 jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    env: { GH_TOKEN: "${{ github.token }}", API: "repos/${{ github.repository }}/actions" }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
       - run: |
+          set +e
           mkdir o && cd o && git init -q -b pong
-          gh api "$API/workflows/check.yml/runs?per_page=1" --jq '.workflow_runs[0] | [.id, .head_sha, .status, .conclusion // "-"] | @tsv' > now.txt
+          main=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          gh api "repos/$GH_REPO/actions/workflows/check.yml/runs?per_page=1&event=workflow_dispatch" --jq '.workflow_runs[0] | [.id, .head_sha, .status, .conclusion // "-"] | join(" ")' > now.txt
           read id sha status end < now.txt
-          runner=$(gh api "$API/runs/$id/jobs" --jq '.jobs[0].runner_name // ""')
-          if [ "$end" = failure ] && [ -z "$runner" ]; then gh api -X POST "$API/runs/$id/rerun" && echo 重排 >> now.txt; fi
+          runner=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" --jq '.jobs[0].runner_name // ""')
+          if [ "$sha" != "$main" ] || { [ "$status" = completed ] && [ -z "$runner" ]; }; then gh workflow run check.yml --ref main >> now.txt 2>&1 && echo 发起了 >> now.txt; fi
           date >> now.txt
           git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pong
+          exit 0
