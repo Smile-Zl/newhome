@@ -1,8 +1,6 @@
 name: check
-on:
-  push:
-    branches: [main]
-    paths: ['app/**', '.github/workflows/check.yml']
+# 由 ping 分支上的机器人发起，失败了不会给人发邮件
+on: workflow_dispatch
 concurrency: { group: check, cancel-in-progress: true }
 permissions: { contents: write }
 jobs:
@@ -13,9 +11,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: 编译、测试、截图
         timeout-minutes: 16
-        env: { FILM: "${{ contains(github.event.head_commit.message, '录像') }}" }      # 说明里写了录像才录，录一次七十兆
         run: |
           set +e
+          FILM=$(git log -1 --format=%s | grep -c 录像)      # 说明里写了录像才录，录一次七十兆
           mkdir -p out
           { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
           command -v xcodegen || brew install xcodegen
@@ -24,7 +22,7 @@ jobs:
           UDID=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          if [ "$FILM" = true ]; then xcrun simctl io "$UDID" recordVideo --codec h264 --force out.mov > /dev/null 2>&1 & film=$!; fi
+          if [ "$FILM" = 1 ]; then xcrun simctl io "$UDID" recordVideo --codec h264 --force out.mov > /dev/null 2>&1 & film=$!; fi
           xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build -test-timeouts-enabled YES -maximum-test-execution-time-allowance 420 -resultBundlePath r.xcresult > ../out/full.log 2>&1
           code=$?
           [ -n "$film" ] && kill -INT $film && for i in $(seq 20); do kill -0 $film 2>/dev/null || break; sleep 1; done; mv out.mov ../out/walk.mov 2>/dev/null
