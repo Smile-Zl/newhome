@@ -10,6 +10,7 @@ import SwiftUI
     @ObservationIgnored var by = ""            // 是谁发的
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
     var empty: Bool { text.isEmpty && acts.isEmpty }
+    func key(_ a: Act) -> String { id.uuidString + a.id }
 }
 
 @Observable final class Home {
@@ -53,7 +54,7 @@ import SwiftUI
         bubbles = page.lines.map {
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
             (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
-            if !b.mine, b.empty { b.trouble = .other("刚才断了") }
+            if $0.open == true { b.trouble = .other("刚才断了") }
             return b
         }
     }
@@ -111,7 +112,7 @@ import SwiftUI
                     if moved || !said.acts.isEmpty { (b.raw, b.by) = (said.raw, me) }
                     if said.acts.isEmpty { break }
                     moved = true
-                    b.acts = said.acts.map { var a = $0; a.result = act(a); return a }
+                    b.acts = said.acts.map { var a = $0; a.result = act(a, in: b); return a }
                     b = Bubble(mine: false)
                     bubbles.append(b)
                     save()
@@ -161,7 +162,7 @@ import SwiftUI
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, open: !$0.mine && ($0.trouble != nil || writing && $0.id == bubbles.last?.id) ? true : nil) }
         guard saved != lines else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
@@ -194,7 +195,8 @@ import SwiftUI
 
     private func turn(to all: [Look], by act: String = "", from spot: CGPoint? = nil) {
         var a = look, b = all.last ?? Look()
-        for k in [\Look.name, \.text, \.my_bubble, \.ai_bubble, \.accent] { a[keyPath: k] = nil; b[keyPath: k] = nil }
+        for k in [\Look.name, \.text, \.my_bubble, \.accent] { a[keyPath: k] = nil; b[keyPath: k] = nil }
+        (a.ai_bubble, b.ai_bubble) = (RGB(a.ai_bubble ?? "") == nil ? nil : "有", RGB(b.ai_bubble ?? "") == nil ? nil : "有")
         let go = { self.looks = all; self.worn = act }
         // 只动几个颜色，就在原地慢慢变；动到底色、字体、字号，整个画面一起换
         if a == b { withAnimation(.smooth(duration: 0.6), go) } else { Veil.part(from: spot, go) }

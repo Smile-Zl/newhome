@@ -85,7 +85,7 @@ private struct Row: View {
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
                 .contextMenu { copy }
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
-        } else if !bubble.text.isEmpty || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.worn == $0.id || $0.looks.count > 1 }) {
+        } else if !bubble.text.isEmpty || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.worn == bubble.key($0) || $0.looks.count > 1 }) {
             VStack(alignment: .leading, spacing: 10) {
                 if !bubble.text.isEmpty {
                     Words(text: bubble.text).foregroundStyle(paint.theirInk.color)

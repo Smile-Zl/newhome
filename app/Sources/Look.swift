@@ -108,10 +108,10 @@ nonisolated struct Paint: Equatable, Sendable {
         let mid = ground[1], far = ground
         // 上下差太多，什么颜色的字都看不清，就收一收
         ground = stride(from: 0, through: 1, by: 0.1).map { t in far.map { $0.mix(mid, t) } }.first { g in
-            let all = g + [g[0].mix(g[1], 0.5), g[1].mix(g[2], 0.5)]
+            let all = Paint.steps(g)
             return [RGB.white, .black].contains { c in all.allSatisfy { c.contrast($0) >= 4.5 } }
         } ?? [mid, mid, mid]
-        let all = [ground[0], ground[0].mix(mid, 0.5), mid, mid.mix(ground[2], 0.5), ground[2]]
+        let all = Paint.steps(ground)
         dark = mid.contrast(.white) > mid.contrast(.black)
         let pole = dark ? RGB.white : .black
         ink = (l.text.flatMap { RGB($0) } ?? mid.mix(pole, own ? 0.9 : 1)).clear(on: all)
@@ -123,6 +123,9 @@ nonisolated struct Paint: Equatable, Sendable {
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         corner = Double(l.corner ?? 22)
     }
+
+    /// 渐变一路上的颜色
+    private static func steps(_ g: [RGB]) -> [RGB] { stride(from: 0, through: 1, by: 0.1).flatMap { [g[0].mix(g[1], $0), g[1].mix(g[2], $0)] } }
 }
 
 private nonisolated struct PaintKey: EnvironmentKey { static let defaultValue = Paint(Look(), dark: false) }
@@ -181,7 +184,7 @@ struct Looks: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: home.look)
-        } else if home.worn == act.id {
+        } else if home.worn == bubble.key(act) {
             Button("改回去", systemImage: "arrow.uturn.backward") { home.back() }.font(.subheadline)
         }
     }

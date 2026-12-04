@@ -56,7 +56,7 @@ nonisolated struct Tool {
 }
 
 extension Home {
-    func act(_ one: Act) -> String {
+    func act(_ one: Act, in b: Bubble) -> String {
         func now(_ did: String) -> String {
             let l = (try? JSONEncoder().encode(look)).map { String(decoding: $0, as: UTF8.self) } ?? ""
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
@@ -72,10 +72,10 @@ extension Home {
             }
             let next = l.over(look)
             if next == look { return now("没有变化，") }
-            wear(next, by: one.id)
+            wear(next, by: b.key(one))
             return now("换上了，")
         case "undo_look":
-            if JSON.read(one.input)?["original"] as? Bool == true { wear(Look(), by: one.id) } else { back() }
+            if JSON.read(one.input)?["original"] as? Bool == true { wear(Look(), by: b.key(one)) } else { back() }
             return now("改回去了，")
         default:
             return "没有这个工具"

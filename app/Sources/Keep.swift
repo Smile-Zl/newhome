@@ -33,6 +33,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var acts: [Act]?
         var raw: String?
         var by: String?
+        var open: Bool?      // 还没说完
     }
     var id: UUID
     var lines: [Line]
