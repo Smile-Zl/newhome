@@ -22,6 +22,7 @@ nonisolated struct Memory: Codable, Equatable, Sendable {
     }
 
     func of(_ project: String?) -> [Note] { notes.filter { $0.project == project } }
+    func recent(_ project: String?) -> [Note] { of(project).reversed() }
 
     /// 记一条。replaces 是它要顶掉的那条。
     @discardableResult mutating func keep(_ text: String, project: String?, replaces: Int? = nil) -> Note {
@@ -100,7 +101,7 @@ struct Notes: View {
 
     private func group(_ name: String, _ project: String?) -> some View {
         Section(name) {
-            ForEach(Array(home.memory.of(project).reversed())) { n in
+            ForEach(home.memory.recent(project)) { n in
                 Text(n.text).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.note { $0.drop(n.id) } } } }
             }
