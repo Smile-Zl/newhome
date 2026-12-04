@@ -1,6 +1,6 @@
 name: ping
 on: { push: { branches: [ping] } }
-permissions: { contents: write, actions: read }
+permissions: { contents: write, actions: read, checks: read }
 jobs:
   ping:
     runs-on: ubuntu-latest
@@ -10,5 +10,10 @@ jobs:
           mkdir o && cd o && git init -q -b pong
           curl -s -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/actions/runs?per_page=20" > runs.json
           curl -s -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/actions/workflows/check.yml/runs?per_page=1" > last.json
+          for id in $(jq -r '.workflow_runs[] | select(.name=="check") | .id' runs.json | head -5); do
+            curl -s -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/actions/runs/$id/jobs" > j.json
+            jq -r '.jobs[] | [.head_sha[0:7], .runner_name, .started_at, .completed_at, (.steps|map(.name+":"+(.conclusion//"-"))|join("|"))] | @tsv' j.json >> why.txt
+            for c in $(jq -r '.jobs[].id' j.json); do curl -s -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/check-runs/$c/annotations" | jq -r '.[].message' >> why.txt; done
+          done
           git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm pong
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pong
