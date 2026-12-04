@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="frame-src 'none'"><!-- 笼子里的样子不能把自己跳到别的网站去（不然能把聊天带走） -->
+<title>新家</title>
+<style>
+:root { color-scheme: light dark; --ease: cubic-bezier(.32, .72, 0, 1); }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: light-dark(#fbfaf8, #171614); font: 15px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+iframe { border: 0; display: block; }
+#stage, #desk { position: fixed; inset: 0; }
+#stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .38s; }
+#stage iframe.on { opacity: 1; }
+#desk { z-index: -1; opacity: .01; pointer-events: none; } #desk iframe { position: absolute; left: 0; top: 0; width: 390px; height: 780px; }
+/* 最上面那个小把手：平时是一条线，做样子的时候是三个点 */
+#grip { position: fixed; z-index: 5; top: env(safe-area-inset-top); left: 50%; width: 88px; height: 30px; margin-left: -44px; border: 0; background: none; display: flex; gap: 6px; align-items: center; justify-content: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#grip i { width: 34px; height: 4px; border-radius: 4px; background: #888; opacity: .42; mix-blend-mode: difference; transition: width .4s var(--ease), opacity .3s; }
+#grip.busy, #grip.done { width: 74px; margin-left: -37px; height: 24px; top: calc(env(safe-area-inset-top) + 4px); border-radius: 12px; background: light-dark(rgba(255,255,255,.72), rgba(40,38,36,.72)); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: 0 1px 8px rgba(0,0,0,.12); }
+#grip.busy i, #grip.done i { width: 7px; height: 7px; mix-blend-mode: normal; background: light-dark(#2b2a27, #efece5); opacity: .25; animation: pulse 1s ease-in-out infinite alternate; }
+#grip i.ok { opacity: 1 !important; animation: none !important; } #grip i.no { display: none; }
+@keyframes pulse { to { opacity: .75; } }
+/* 挑样子 */
+#sheet { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: none; color: #fff; }
+#sheet::backdrop { background: rgba(18, 16, 22, .5); -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); }
+#sheet[open] { display: flex; flex-direction: column; justify-content: center; gap: 22px; animation: rise .42s var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(26px) scale(.98); } }
+#row { --w: min(62vw, 264px, 34dvh); display: flex; gap: 20px; padding: 10px calc(50vw - var(--w) / 2); overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+#row::-webkit-scrollbar { display: none; }
+.card { flex: none; scroll-snap-align: center; border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .16s var(--ease); }
+.card:active { transform: scale(.97); } .card b { display: block; margin-top: 14px; font-weight: 600; text-align: center; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.phone { position: relative; display: block; width: var(--w); height: calc(var(--w) * 2.05); border-radius: calc(var(--w) * .13); overflow: hidden; background: rgba(255,255,255,.09); box-shadow: 0 14px 44px rgba(0,0,0,.36), inset 0 0 0 1px rgba(255,255,255,.14); }
+.phone iframe { width: 390px; height: 800px; transform: scale(var(--k, .6)); transform-origin: 0 0; pointer-events: none; }
+.phone::after { content: ''; position: absolute; inset: 0; }
+.card.now .phone { outline: 3px solid #fff; outline-offset: 4px; }
+.making em { position: absolute; inset: 18px; overflow: hidden; display: flex; align-items: center; font-style: normal; font-size: 13px; line-height: 1.75; text-align: left; opacity: .8; animation: pulse2 1.4s ease-in-out infinite alternate; }
+@keyframes pulse2 { to { opacity: .42; } }
+#back { align-self: center; min-height: 44px; padding: 0 22px; border: 0; border-radius: 22px; background: rgba(255,255,255,.16); color: #fff; font: inherit; cursor: pointer; }
+#back[hidden] { display: none; }
+#toast { position: fixed; z-index: 6; left: 50%; top: calc(env(safe-area-inset-top) + 40px); transform: translate(-50%, -14px); max-width: 84vw; padding: 9px 17px; border-radius: 20px; background: rgba(30,28,34,.82); color: #fff; opacity: 0; pointer-events: none; transition: .3s var(--ease); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+#toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; } #toast:has(button) { padding: 0; }
+#toast button { min-height: 44px; padding: 0 20px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="desk" aria-hidden="true"></div>
+<div id="stage"></div>
+<button id="grip" type="button" aria-label="换样子"><i></i></button>
+<dialog id="sheet" aria-label="挑一个样子"><div id="row"></div><button id="back" type="button" hidden>改回去</button></dialog>
+<div id="toast" role="status"></div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
