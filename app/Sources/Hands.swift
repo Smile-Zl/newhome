@@ -91,6 +91,7 @@ extension Home {
             return now("改回去了，")
         case "remember":
             guard let text = d["text"] as? String, !text.isEmpty else { return "没写要记什么" }
+            if text.count > 500 { return "太长了，没记，拆成几条再来" }
             return "记下了，" + note { $0.keep(text, project: d["project"] as? String, replaces: number("replaces")) }.line
         case "recall":
             if let p = d["project"] as? String, !p.isEmpty {

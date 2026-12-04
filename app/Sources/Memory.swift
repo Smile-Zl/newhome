@@ -26,13 +26,15 @@ nonisolated struct Memory: Codable, Equatable, Sendable {
 
     /// 记一条。replaces 是它要顶掉的那条。
     @discardableResult mutating func keep(_ text: String, project: String?, replaces: Int? = nil) -> Note {
-        let text = String(text.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(500))
+        let text = String(text.split(whereSeparator: \.isNewline).joined(separator: " "))
         var project = project?.trimmingCharacters(in: .whitespacesAndNewlines)
         if project?.isEmpty == true { project = nil }
         if let p = project { project = projects.first { $0.localizedCaseInsensitiveCompare(p) == .orderedSame } ?? p }
-        if let i = notes.firstIndex(where: { $0.text == text && $0.project == project }) { return notes[i] }
+        let same = notes.first { $0.text == text && $0.project == project }
+        if let same, same.id == replaces { return same }
         let old = notes.first { $0.id == replaces && (project == nil || $0.project == project) }      // 编号写串了就不动别的项目
         notes.removeAll { $0.id == old?.id }
+        if let same { return same }
         let n = Note(id: next, text: text, date: .now, project: project ?? old?.project)
         next += 1
         notes.append(n)
@@ -73,7 +75,10 @@ nonisolated struct Memory: Codable, Equatable, Sendable {
         for e in shelf.entries() where e.id != except {
             let day = e.date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
             for l in shelf.page(e.id)?.lines ?? [] where !l.text.isEmpty {
-                hits.append((Memory.alike(words, l.text) * 0.9, "\(day) 聊天里\(l.mine ? "对方" : "你")说：\(l.text.prefix(200))"))
+                // 话长就切成一段一段，只拿说到的那段
+                let c = Array(l.text), cuts = stride(from: 0, to: max(1, c.count - 60), by: 140).map { String(c[$0..<min($0 + 200, c.count)]) }
+                let best = cuts.map { (Memory.alike(words, $0), $0) }.max { $0.0 < $1.0 } ?? (0, "")
+                hits.append((best.0 * 0.9, "\(day) 聊天里\(l.mine ? "对方" : "你")说：\(best.1)"))
             }
         }
         let best = hits.filter { $0.0 >= 0.3 }.sorted { $0.0 > $1.0 }.prefix(10).map(\.1)
