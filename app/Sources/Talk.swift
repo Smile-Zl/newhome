@@ -1,7 +1,5 @@
 import SwiftUI
 
-let VV = UserDefaults.standard.integer(forKey: "vv")
-
 struct Talk: View {
     @Environment(Home.self) private var home
     @State private var place = ScrollPosition(edge: .bottom)
@@ -10,7 +8,7 @@ struct Talk: View {
     var body: some View {
         @Bindable var home = home
         ScrollView {
-            // 老的看到才画，最近的一直画着：全都看到才画的话，收键盘时最后一句会漏
+            // 老的看到才画，最近的一直画着
             VStack(alignment: .leading, spacing: 26) {
                 if home.fold > 0 { LazyVStack(alignment: .leading, spacing: 26) { rows(home.bubbles.prefix(home.fold)) } }
                 rows(home.bubbles.dropFirst(home.fold))
@@ -27,8 +25,9 @@ struct Talk: View {
             if new == .interacting { follow = false }
             if new == .idle, old == .interacting || old == .decelerating { follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80 }
         }
+        // 没超出屏幕就不滚：收键盘的时候还往下滚，系统会漏画最后一句
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height } action: { _, over in
-            if follow, VV == 2 || over > 0 { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
+            if follow, over > 0 { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
         }
         .overlay {
             let on = home.bubbles.isEmpty
@@ -44,13 +43,12 @@ struct Talk: View {
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
-        ForEach(some) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).risen(VV == 1 || $0.mine, $0.up) }
+        ForEach(some) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).risen($0.up) }
     }
 }
 
 private extension View {
-    /// 收键盘、往下滚、带着这个效果，三样碰一起系统会漏画，所以 AI 正在写的话不套
-    @ViewBuilder func risen(_ on: Bool, _ up: Bool) -> some View { if on { opacity(up ? 1 : 0).offset(y: up ? 0 : 14) } else { self } }
+    func risen(_ up: Bool) -> some View { opacity(up ? 1 : 0).offset(y: up ? 0 : 14) }
 }
 
 private struct Hello: View {
@@ -115,7 +113,7 @@ private struct Row: View {
                 } else if bubble.trouble == nil, bubble.acts.isEmpty {
                     Image(systemName: "ellipsis").font(.title2).foregroundStyle(.secondary).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
                 }
-                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(true, bubble.grown) }
+                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)
