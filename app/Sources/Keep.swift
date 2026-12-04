@@ -1,0 +1,60 @@
+import Foundation
+import Security
+
+/// 钥匙串：密钥只在这台手机里
+nonisolated enum Keychain {
+    private static func item(_ name: String) -> [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "newhome", kSecAttrAccount: name]
+    }
+
+    static func read(_ name: String) -> String {
+        var q = item(name)
+        q[kSecReturnData] = true
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return "" }
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    @discardableResult static func write(_ name: String, _ value: String) -> Bool {
+        SecItemDelete(item(name) as CFDictionary)
+        if value.isEmpty { return true }
+        var q = item(name)
+        q[kSecValueData] = Data(value.utf8)
+        q[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+}
+
+nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
+    struct Line: Codable, Equatable, Sendable { var id: UUID; var mine: Bool; var text: String }
+    var id: UUID
+    var lines: [Line]
+}
+
+nonisolated struct Entry: Codable, Identifiable, Equatable, Sendable { var id: UUID; var title: String; var date: Date }
+
+/// 聊天存在手机里：一段一个文件，另有一张目录，打开时只读目录
+nonisolated struct Shelf: Sendable {
+    let home: URL
+
+    init(_ home: URL = .applicationSupportDirectory.appending(path: "chats")) {
+        self.home = home
+        try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    }
+
+    private func file(_ id: UUID) -> URL { home.appending(path: id.uuidString + ".json") }
+    private var index: URL { home.appending(path: "index.json") }
+
+    func entries() -> [Entry] { (try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: index))) ?? [] }
+    func page(_ id: UUID) -> Page? { try? JSONDecoder().decode(Page.self, from: Data(contentsOf: file(id))) }
+
+    func save(_ page: Page, _ entries: [Entry]) throws {
+        try JSONEncoder().encode(page).write(to: file(page.id), options: .atomic)
+        try JSONEncoder().encode(entries).write(to: index, options: .atomic)
+    }
+
+    func drop(_ id: UUID, _ entries: [Entry]) throws {
+        try JSONEncoder().encode(entries).write(to: index, options: .atomic)
+        try FileManager.default.removeItem(at: file(id))
+    }
+}

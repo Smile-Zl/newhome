@@ -1,0 +1,47 @@
+name: Newhome
+options:
+  deploymentTarget: { iOS: "26.0" }
+  developmentLanguage: zh-Hans
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  Newhome:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.newhome
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: 新家
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CADisableMinimumFrameDurationOnPhone: true
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+  NewhomeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: Newhome }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+  NewhomeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Newhome }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+schemes:
+  Newhome:
+    build: { targets: { Newhome: all } }
+    test: { targets: [NewhomeTests, NewhomeUITests] }

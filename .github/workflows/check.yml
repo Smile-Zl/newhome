@@ -1,0 +1,39 @@
+name: check
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/check.yml']
+concurrency: { group: check, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 编译、测试、截图
+        run: |
+          set +e
+          mkdir -p out
+          { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
+          command -v xcodegen || brew install xcodegen
+          cd app && xcodegen generate || exit 1
+          python3 fake.py &
+          UDID=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build -resultBundlePath r.xcresult > ../out/full.log 2>&1
+          code=$?
+          xcrun xcresulttool export attachments --path r.xcresult --output-path ../out/shots
+          cd ..
+          grep -E "error:|warning: .*Sources|✘|✔|Test Case|TEST|BUILD|Testing failed|recorded an issue" out/full.log | sort -u | head -150 > out/log.txt
+          tail -40 out/full.log >> out/log.txt
+          rm out/full.log
+          echo "$code" > out/code.txt
+          exit $code
+      - name: 结果放到 ci 分支
+        if: always()
+        run: |
+          cd out && git init -q -b ci && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci

@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=block" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:390px;height:844px;overflow:hidden;background:#f2f2f7;color:#000;font:400 15px/1.4 Inter,"Noto Sans SC",sans-serif;position:relative;-webkit-font-smoothing:antialiased}
+.status{position:absolute;z-index:3;inset:0 0 auto;height:54px;padding:19px 33px 0 46px;display:flex;justify-content:space-between;font:600 17px/1 Inter}
+.status svg{height:13px;margin-top:2px}
+.island{position:absolute;z-index:4;left:50%;top:11px;width:125px;height:37px;margin-left:-62.5px;border-radius:20px;background:#000}
+.say{position:absolute;inset:76px 24px auto}
+.who{display:flex;align-items:center;gap:9px;font-weight:500;color:#6c6c72}
+.who i{width:30px;height:30px;border-radius:50%;background:#34c759;display:grid;place-items:center}
+.say p{margin-top:13px;font-weight:600;font-size:24px;line-height:1.4;letter-spacing:.1px}
+.grid{position:absolute;inset:204px 16px auto;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.w{height:172px;border-radius:28px;background:#fff;padding:17px 18px;position:relative;overflow:hidden}
+.w b{font-weight:600;font-size:17px;line-height:1.3;display:block}
+.w small{font-size:14px;color:#6c6c72;display:block}
+.wide{grid-column:span 2;height:160px;padding:0;display:flex}
+.foot{position:absolute;left:18px;right:18px;bottom:16px}
+.code{width:176px;background:#1c1c1e;color:#d8d8de;font:400 11.5px/19px "JetBrains Mono","Noto Sans SC";padding:15px 0 0 17px;white-space:pre;overflow:hidden}
+.code em{font-style:normal;color:#ff7ab2}.code q{quotes:none;color:#ffd479}.code s{text-decoration:none;color:#78c8ff}.code u{display:inline-block;width:7px;height:14px;background:#fff;vertical-align:-2px}
+.t{display:flex;align-items:center;gap:9px}
+.fade{position:absolute;inset:auto 0 0;height:116px;background:linear-gradient(rgba(242,242,247,0),#f2f2f7 75%)}
+.bar{position:absolute;z-index:2;inset:auto 16px 32px;height:54px;border-radius:27px;display:flex;align-items:center;padding:0 20px 0 22px;color:#75757b;font-size:17px;background:rgba(255,255,255,.82);box-shadow:0 0 0 .5px rgba(0,0,0,.06),0 8px 28px rgba(0,0,0,.11),inset 0 1px 1px #fff}
+.bar span{flex:1}
+.home{position:absolute;z-index:3;left:50%;bottom:8px;width:139px;height:5px;margin-left:-69.5px;border-radius:3px;background:#000}
+</style>
+<div class="status"><span>3:40</span><svg viewBox="0 0 78 13"><g fill="#000"><rect x="0" y="8" width="3.200" height="5" rx="1"/><rect x="5" y="5.500" width="3.200" height="7.500" rx="1"/><rect x="10" y="3" width="3.200" height="10" rx="1"/><rect x="15" y="0" width="3.200" height="13" rx="1"/><path d="M33 2.600c2.300 0 4.400.9 6 2.400l1.200-1.200A10.400 10.400 0 0 0 33 .8c-2.800 0-5.300 1.100-7.200 3L27 5c1.600-1.500 3.700-2.400 6-2.400Zm0 4c1.200 0 2.300.5 3.200 1.200l1.200-1.200A6.400 6.400 0 0 0 33 4.800c-1.700 0-3.300.7-4.400 1.800l1.200 1.200c.9-.7 2-1.200 3.200-1.200Zm0 3.800-2 2 2 .4 2-.4-2-2Z"/><rect x="50.500" y=".5" width="23" height="12" rx="3.600" fill="none" stroke="#000" stroke-opacity=".4"/><rect x="52" y="2" width="20" height="9" rx="2.300"/><path d="M75 4.300v4.400c.9-.4 1.500-1.200 1.500-2.200S75.900 4.700 75 4.300Z" opacity=".45"/></g></svg></div><div class="island"></div>
+<div class="say"><div class="who"><i><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="#fff" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17V8M8 12.500c-3.600 0-5.800-1.900-5.800-5.300 3.600 0 5.800 1.900 5.800 5.300ZM8 8.300C8 4.300 10 2 13.900 2c0 4-2 6.300-5.900 6.300Z"/></svg></i>小树</div>
+<p>雨停了，不用带伞。<br>六点半火锅，我五点半叫你。</p></div>
+<div class="grid">
+<div class="w wide"><div class="code"><em>func</em> <s>jump</s>() {
+  cat.y -= 120
+  play(<q>"喵"</q>)
+}
+<em>if</em> cat.hits(fish) {
+  score += 1<u></u></div><div style="position:relative;flex:1;padding:17px 18px;background:#e3f1fd"><b>猫咪跳跳</b><small>正在写，能先玩了</small><svg style="position:absolute;right:0;bottom:0" width="182" height="84" viewBox="0 0 182 84"><path d="M0 70h182v14H0z" fill="#34c759"/><path d="M98 50h46a6 6 0 0 1 6 6v14H92V56a6 6 0 0 1 6-6Z" fill="#ff9f0a"/><path d="M42 52c0-9 6-15 15-15s15 6 15 15v12a6 6 0 0 1-6 6H48a6 6 0 0 1-6-6V52Z" fill="#1c1c1e"/><path d="M43 48 42.500 33.500 52 39ZM71 48l.5-14.500L62 39Z" fill="#1c1c1e"/><path d="M68 66c9 2 13-3 11-11" fill="none" stroke="#1c1c1e" stroke-width="4.500" stroke-linecap="round"/><circle cx="52" cy="50" r="2.100" fill="#fff"/><circle cx="62" cy="50" r="2.100" fill="#fff"/><path d="M112 33c5-6 13-6 18 0-5 6-13 6-18 0Zm17 0 7-5v10Z" fill="#0a84ff"/></svg></div></div>
+<div class="w"><small style="color:#ff3b30;font-weight:600">今天</small><div style="font:600 46px/1.05 Inter;letter-spacing:-1.500px;margin-top:2px">18:30</div><div class="foot"><b>火锅</b><small>和朋友，两个人</small></div></div>
+<div class="w"><b>这周花了</b><div style="font:600 30px/1.2 Inter;letter-spacing:-.8px;margin-top:1px">¥426</div><svg class="foot" width="138" height="66" viewBox="0 0 138 66"><g fill="#d1d1d6"><rect x="0" y="38" width="13" height="28" rx="4"/><rect x="21" y="22" width="13" height="44" rx="4"/><rect x="42" y="48" width="13" height="18" rx="4"/><rect x="63" y="31" width="13" height="35" rx="4"/></g><rect x="84" y="6" width="13" height="60" rx="4" fill="#007aff"/><g fill="#ececf0"><rect x="105" y="60" width="13" height="6" rx="3"/><rect x="126" y="60" width="12" height="6" rx="3"/></g></svg></div>
+<div class="w"><b>单词</b><small>今天还剩 8 个</small><svg style="position:absolute;left:18px;top:76px" width="72" height="72" viewBox="0 0 72 72" fill="none" stroke-width="10" stroke-linecap="round"><circle cx="36" cy="36" r="30" stroke="#e9e6fb"/><path d="M36 6a30 30 0 1 1-28.500 39.300" stroke="#5856d6"/></svg></div>
+<div class="w"><b>买菜</b><div style="margin-top:9px;font-size:16px;line-height:30px"><div class="t" style="color:#8a8a90"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#ff9500"/><path d="m5.800 10.300 2.900 2.900 5.500-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>番茄</div><div class="t"><svg width="20" height="20"><circle cx="10" cy="10" r="9.200" fill="none" stroke="#c7c7cc" stroke-width="1.600"/></svg>鸡蛋</div><div class="t"><svg width="20" height="20"><circle cx="10" cy="10" r="9.200" fill="none" stroke="#c7c7cc" stroke-width="1.600"/></svg>牛奶</div></div></div>
+</div>
+<div class="fade"></div>
+<div class="bar"><span>想要什么，说一句</span><svg width="17" height="23" viewBox="0 0 17 23" fill="none" stroke="#000" stroke-width="1.900" stroke-linecap="round"><rect x="5" y="1" width="7" height="13" rx="3.500"/><path d="M1 10.500a7.500 7.500 0 0 0 15 0M8.500 18v4"/></svg></div><div class="home"></div></html>

@@ -1,0 +1,45 @@
+import SwiftUI
+
+@main struct NewhomeApp: App {
+    @State private var home = Home()
+    @State private var path = [0]      // 打开就在聊天里，往右滑回去是以前的聊天
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            NavigationStack(path: $path) {
+                Past { path = [0] }.navigationDestination(for: Int.self) { _ in Talk() }
+            }
+            .environment(home)
+            .onChange(of: phase) { if phase == .background { home.save() } }
+        }
+    }
+}
+
+struct Past: View {
+    @Environment(Home.self) private var home
+    @State private var find = ""
+    let enter: () -> Void
+
+    private var shown: [Entry] { find.isEmpty ? home.entries : home.entries.filter { $0.title.localizedCaseInsensitiveContains(find) } }
+
+    var body: some View {
+        List(shown) { e in
+            Button { home.open(e.id); enter() } label: {
+                HStack {
+                    Text(e.title).lineLimit(1)
+                    Spacer()
+                    Text(e.date, format: .relative(presentation: .named)).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
+        }
+        .listStyle(.plain)
+        .navigationTitle("聊天")
+        .searchable(text: $find, prompt: "搜索")
+        .overlay { if home.entries.isEmpty { ContentUnavailableView("还没聊过", systemImage: "bubble") } }
+        .toolbar { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); enter() } }
+    }
+}

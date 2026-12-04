@@ -1,0 +1,147 @@
+import SwiftUI
+
+struct Talk: View {
+    @Environment(Home.self) private var home
+    @State private var place = ScrollPosition(edge: .bottom)
+    @State private var follow = true      // 人往上翻的时候不拽他
+
+    var body: some View {
+        @Bindable var home = home
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 26) {
+                ForEach(home.bubbles) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id) }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 14)
+        }
+        .id(home.id)
+        .scrollPosition($place)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .scrollDismissesKeyboard(.interactively)
+        .onScrollPhaseChange { _, new, c in
+            if new == .interacting { follow = false }
+            if new == .idle { follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80 }
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.bottom } action: { _, _ in
+            if follow { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
+        }
+        .overlay { if home.bubbles.isEmpty { Hello() } }
+        .safeAreaBar(edge: .bottom) { Composer { follow = true } }
+        .navigationTitle(home.mind?.name ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleMenu { if home.mind != nil { Minds() } }
+        .toolbar { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); follow = true }.disabled(home.bubbles.isEmpty) }
+        .sheet(isPresented: $home.choosing) { Choose() }
+        .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) } }
+    }
+}
+
+private struct Hello: View {
+    @Environment(Home.self) private var home
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text(home.mind == nil ? "先接上一个 AI，\n就能聊了。" : "想问什么，\n想做什么？").font(.largeTitle.weight(.semibold)).lineSpacing(5)
+            if home.mind == nil { Button("接上") { home.choosing = true }.buttonStyle(.glassProminent).controlSize(.large) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
+    }
+}
+
+/// 标题点开：换模型、换一家、再接一家
+private struct Minds: View {
+    @Environment(Home.self) private var home
+
+    var body: some View {
+        ForEach(home.minds) { one in
+            Menu(one.name) {
+                ForEach(one.models.prefix(40), id: \.self) { m in
+                    Button { home.use(one, m) } label: {
+                        if one.id == home.mind?.id, m == one.model { Label(m, systemImage: "checkmark") } else { Text(m) }
+                    }
+                }
+                Divider()
+                Button("断开", systemImage: "xmark", role: .destructive) { home.cut(one) }
+            }
+        }
+        Divider()
+        Button("再接一个", systemImage: "plus") { home.choosing = true }
+    }
+}
+
+private struct Row: View {
+    @Environment(Home.self) private var home
+    let bubble: Bubble
+    let last: Bool
+
+    var body: some View {
+        if bubble.mine {
+            Text(bubble.text).lineSpacing(4)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 22))
+                .contentShape(.contextMenuPreview, .rect(cornerRadius: 22))
+                .contextMenu { copy }
+                .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                if !bubble.text.isEmpty {
+                    Words(text: bubble.text).contextMenu {
+                        copy
+                        if last, !home.writing { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
+                    }
+                } else if bubble.trouble == nil {
+                    Image(systemName: "ellipsis").font(.title2).foregroundStyle(.secondary).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
+                }
+                if let t = bubble.trouble {
+                    HStack(spacing: 12) {
+                        Text(t.words).foregroundStyle(.secondary)
+                        if last { Button("再试一次") { home.again() } }
+                    }
+                    .font(.subheadline)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var copy: some View { Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text } }
+}
+
+private struct Composer: View {
+    @Environment(Home.self) private var home
+    @State private var text = ""
+    @State private var sent = 0
+    let said: () -> Void
+
+    private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            TextField("说点什么", text: $text, axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.leading, 20).padding(.trailing, 8)
+            if !words.isEmpty {
+                dot("发送", "arrow.up", .blue) {
+                    said()
+                    if home.say(words) { text = ""; sent += 1 }
+                }
+            } else if home.writing {
+                dot("停下", "stop.fill", .primary) { home.stop() }
+            }
+        }
+        .frame(minHeight: 50)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 25))
+        .padding(.horizontal, 16).padding(.bottom, 8)
+        .animation(.snappy(duration: 0.2), value: words.isEmpty)
+        .animation(.snappy(duration: 0.2), value: home.writing)
+        .sensoryFeedback(.impact(weight: .light), trigger: sent)
+    }
+
+    private func dot(_ name: String, _ icon: String, _ color: Color, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Color(.systemBackground))
+                .frame(width: 36, height: 36).background(color, in: .circle)
+                .frame(width: 50, height: 50).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
+    }
+}
