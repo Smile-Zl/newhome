@@ -54,7 +54,7 @@ import SwiftUI
         bubbles = page.lines.map {
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
             (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
-            if $0.open == true { b.trouble = .other("刚才断了") }
+            b.trouble = $0.trouble.map { .other($0) }
             return b
         }
     }
@@ -163,7 +163,7 @@ import SwiftUI
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, open: !$0.mine && ($0.trouble != nil || writing && $0.id == bubbles.last?.id) ? true : nil) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil)) }
         guard saved != lines else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)

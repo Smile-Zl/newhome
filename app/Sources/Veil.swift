@@ -5,6 +5,8 @@ import SwiftUI
 enum Veil {
     static func part(from spot: CGPoint? = nil, _ change: () -> Void) {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        // 手正在翻着，就不盖，慢慢变
+        if RunLoop.main.currentMode == .tracking { return withAnimation(.smooth(duration: 0.6), change) }
         guard let window, let old = window.snapshotView(afterScreenUpdates: false) else { return change() }
         let before = window.subviews.filter { $0.tag == 618 }
         old.tag = 618
