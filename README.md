@@ -18,7 +18,7 @@ python -m http.server 8660
 - `src/words.js` 写给 AI 看的话。
 - `src/ai.js` 接 AI 的地方。
 - `src/store.js` 存档，只存在用户自己的设备里。
-- `looks/plain.html` 最初的样子。
+- `looks/plain.txt` 最初的样子。
 
 ## 规矩
 

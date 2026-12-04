@@ -5,7 +5,7 @@ import { talk, TOOLS } from './words.js';
 
 const $ = q => document.querySelector(q), stage = $('#stage'), desk = $('#desk'), grip = $('#grip'), sheet = $('#sheet'), row = $('#row'), back = $('#back'), toast = $('#toast');
 const nothing = { getItem: () => null, setItem() {} }; let box = nothing; try { localStorage.setItem('nh-test', '1'); localStorage.removeItem('nh-test'); box = localStorage; } catch {}
-const store = createStore(box), S = store.get, plain = fetch('looks/plain.html').then(r => r.text());
+const store = createStore(box), S = store.get, plain = fetch('looks/plain.txt').then(r => r.text());
 const thinking = claudePage().then(a => a || (['localhost', '127.0.0.1'].includes(location.hostname) ? rehearsal() : null));
 const dark = matchMedia('(prefers-color-scheme: dark)'); let worn = null, typing = null, picks = [], beat = 0;
 
@@ -96,4 +96,4 @@ let tm = 0;
 function say(text, withUndo) { clearTimeout(tm); toast.replaceChildren(text); if (withUndo) { const b = document.createElement('button'); b.textContent = '改回去'; b.onclick = () => { undo(); toast.className = ''; }; toast.replaceChildren(b); } toast.className = 'on'; tm = setTimeout(() => toast.className = '', withUndo ? 7000 : 3600); }
 
 dots(); dress(S().now, true);
-window.__nh = { store, picks: () => picks, offer, show };
+window.__nh = { store, hear, show, wear, undo, picks: () => picks };      // 在电脑上试的时候用

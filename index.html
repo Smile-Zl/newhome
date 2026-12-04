@@ -13,7 +13,7 @@ iframe { border: 0; display: block; }
 #stage, #desk { position: fixed; inset: 0; }
 #stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .38s; }
 #stage iframe.on { opacity: 1; }
-#desk { z-index: -1; opacity: .01; pointer-events: none; } #desk iframe { position: absolute; left: 0; top: 0; width: 390px; height: 780px; }
+#desk { z-index: 4; opacity: .004; pointer-events: none; overflow: hidden; }      /* 考场：压在最底下的话，有的浏览器不给它排版 */ #desk iframe { position: absolute; left: 0; top: 0; width: 390px; height: 780px; }
 /* 最上面那个小把手：平时是一条线，做样子的时候是三个点 */
 #grip { position: fixed; z-index: 5; top: env(safe-area-inset-top); left: 50%; width: 88px; height: 30px; margin-left: -44px; border: 0; background: none; display: flex; gap: 6px; align-items: center; justify-content: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #grip i { width: 34px; height: 4px; border-radius: 4px; background: #888; opacity: .42; mix-blend-mode: difference; transition: width .4s var(--ease), opacity .3s; }

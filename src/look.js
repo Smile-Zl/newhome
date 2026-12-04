@@ -17,7 +17,7 @@ stop(){if(!test)post({t:'stop'})}})});
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),flat=s=>String(s).replace(/\s+/g,'');
 const seen=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>16&&r.height>10&&s.visibility!=='hidden'&&s.display!=='none'&&+s.opacity>.05&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth};
 async function probe(id,want){test=true;const p=[];
-try{const box=[...document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],[contenteditable]:not([contenteditable=false])')].find(seen);
+try{for(let i=0;i<10&&!innerWidth;i++)await wait(100);if(!innerWidth){test=false;return post({t:'probe',id,blind:true,problems:[]})}const box=[...document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],[contenteditable]:not([contenteditable=false])')].find(seen);
 if(!box)p.push('屏幕上找不到能打字的地方');else{
 if(parseFloat(getComputedStyle(box).fontSize)<16)p.push('输入框的字小于 16px，手机上一点就会放大');
 const line='试着说一句',edit=box.isContentEditable;sent=null;box.focus();

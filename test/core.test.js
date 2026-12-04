@@ -26,7 +26,7 @@ test('笼子永远排在最前面', () => {
   assert.ok(c.indexOf('Content-Security-Policy') < c.indexOf('偷跑')); assert.ok(c.indexOf("'home'") < c.indexOf('偷跑'));
   assert.equal(c.match(/<head/g).length, 1);
 });
-test('最初的样子过得了第一关', () => assert.deepEqual(glance(readFileSync(new URL('../looks/plain.html', import.meta.url), 'utf8')), []));
+test('最初的样子过得了第一关', () => assert.deepEqual(glance(readFileSync(new URL('../looks/plain.txt', import.meta.url), 'utf8')), []));
 test('换样子、改回去', () => {
   const box = memory(), s = createStore(box), a = s.keep({ name: 'a', html: ok }), b = s.keep({ name: 'b', html: ok });
   assert.equal(s.wear('没有'), false); assert.equal(s.wear('plain'), false);
