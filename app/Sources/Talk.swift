@@ -9,7 +9,7 @@ struct Talk: View {
         @Bindable var home = home
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
-                ForEach(home.bubbles) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).transition(.opacity.combined(with: .offset(y: 18))) }
+                ForEach(home.bubbles) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).modifier(Rise(since: $0.born)) }
             }
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
         }
@@ -18,14 +18,17 @@ struct Talk: View {
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
-        .onScrollPhaseChange { _, new, c in
+        .onScrollPhaseChange { old, new, c in
             if new == .interacting { follow = false }
-            if new == .idle { follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80 }
+            if new == .idle, old == .interacting || old == .decelerating { follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80 }
         }
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.bottom } action: { _, _ in
             if follow { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
         }
-        .overlay { if home.bubbles.isEmpty { Hello().transition(.opacity) } }
+        .overlay {
+            let on = home.bubbles.isEmpty
+            Hello().opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on)
+        }
         .safeAreaBar(edge: .bottom) { Composer { follow = true } }
         .navigationTitle(home.mind?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -33,6 +36,17 @@ struct Talk: View {
         .toolbar { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); follow = true }.disabled(home.bubbles.isEmpty) }
         .sheet(isPresented: $home.choosing) { Choose() }
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) } }
+    }
+}
+
+/// 新来的东西自己浮上来。只动它自己，不动排版，列表才不会乱跳
+private struct Rise: ViewModifier {
+    let since: Date
+    @State private var up = false
+
+    func body(content: Content) -> some View {
+        let wait = !up && since.timeIntervalSinceNow > -0.6
+        content.opacity(wait ? 0 : 1).offset(y: wait ? 14 : 0).onAppear { withAnimation(.smooth(duration: 0.4)) { up = true } }
     }
 }
 
@@ -98,7 +112,7 @@ private struct Row: View {
                 } else if bubble.trouble == nil, bubble.acts.isEmpty {
                     Image(systemName: "ellipsis").font(.title2).foregroundStyle(.secondary).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
                 }
-                ForEach(bubble.acts) { Looks(bubble: bubble, act: $0).transition(.opacity.combined(with: .offset(y: 18))) }
+                ForEach(bubble.acts) { Looks(bubble: bubble, act: $0).modifier(Rise(since: bubble.moved)) }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)

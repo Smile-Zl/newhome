@@ -6,6 +6,8 @@ import SwiftUI
     var text: String
     var trouble: Trouble?
     var acts: [Act] = []                       // 说完这句动的手
+    @ObservationIgnored var born = Date.now    // 刚来的要浮上来，以前的不用
+    @ObservationIgnored var moved = Date.distantPast
     @ObservationIgnored var raw = ""           // 服务商发来的原样
     @ObservationIgnored var by = ""            // 是谁发的
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
@@ -54,6 +56,7 @@ import SwiftUI
         bubbles = page.lines.map {
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
             (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
+            b.born = .distantPast
             b.trouble = $0.trouble.map { .other($0) }
             return b
         }
@@ -72,7 +75,7 @@ import SwiftUI
             return false
         }
         stop()
-        withAnimation(.smooth(duration: 0.35)) { bubbles.append(Bubble(mine: true, text: text)) }
+        bubbles.append(Bubble(mine: true, text: text))
         answer()
         return true
     }
@@ -99,7 +102,7 @@ import SwiftUI
         let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
         let me = [mind.id, mind.base, mind.model].joined(separator: " ")
         var b = Bubble(mine: false)
-        withAnimation(.smooth(duration: 0.35)) { bubbles.append(b) }
+        bubbles.append(b)
         writing = true
         save()
         work = Task {
@@ -112,8 +115,8 @@ import SwiftUI
                     if moved || !said.acts.isEmpty { (b.raw, b.by) = (said.raw, me) }
                     if said.acts.isEmpty { break }
                     moved = true
-                    let acts = said.acts.map { var a = $0; a.result = act(a, in: b); return a }
-                    withAnimation(.smooth(duration: 0.45)) { b.acts = acts }
+                    b.moved = .now
+                    b.acts = said.acts.map { var a = $0; a.result = act(a, in: b); return a }
                     b = Bubble(mine: false)
                     bubbles.append(b)
                     save()
