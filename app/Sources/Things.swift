@@ -90,7 +90,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
                 .draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        return px.allSatisfy { $0 == px[0] }
+        let mid = px[w * h / 2 + w / 2 - w * 20]
+        return (4..<h - 4).allSatisfy { y in px[(y * w + 4)..<(y * w + w - 4)].allSatisfy { $0 == mid } }      // 边上一圈不算
     }
 
     // MARK: 给它网页
@@ -101,23 +102,23 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
         task.didReceive(answer)
-        task.didReceive(Data(Plug.wrap(html, paint, scene: thing.scene).utf8))
+        task.didReceive(Data(Plug.wrap(html, paint).utf8))
         task.didFinish()
     }
 
     func webView(_ w: WKWebView, stop task: any WKURLSchemeTask) {}
 
     /// 断网、跟着 app 的颜色、按手机的宽度排。全写在一行里，报错的行号才对得上。
-    nonisolated static func wrap(_ html: String, _ p: Paint, scene: Bool) -> String {
+    nonisolated static func wrap(_ html: String, _ p: Paint) -> String {
         let head = #"<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">"#
-            + "<style>:root{\(tint(p))}html,body{margin:0;height:100%}body{font-family:-apple-system,system-ui;color:var(--ink);background:\(scene ? "transparent" : "var(--ground)");-webkit-tap-highlight-color:transparent}.still,.still *{animation-play-state:paused!important}</style>"
+            + "<style>:root{\(tint(p))}html,body{margin:0;height:100%}body{font-family:var(--font);color:var(--ink);background:transparent;-webkit-tap-highlight-color:transparent}.still,.still *{animation-play-state:paused!important}</style>"
         if let r = html.firstRange(of: /<(?i:head)(\s[^>]*)?>/) { return html.replacingCharacters(in: r.upperBound..<r.upperBound, with: head) }
         if let r = html.firstRange(of: /<(?i:html)(\s[^>]*)?>/) { return html.replacingCharacters(in: r.upperBound..<r.upperBound, with: "<head>\(head)</head>") }
         return "<!doctype html><head>\(head)</head>" + html
     }
 
     nonisolated static func tint(_ p: Paint) -> String {
-        "--ink:\(p.ink.hex);--ground:\(p.ground[1].hex);--soft:\(p.soft.hex);--accent:\(p.accent.hex);color-scheme:\(p.dark ? "dark" : "light")"
+        "--ink:\(p.ink.hex);--ground:\(p.ground[1].hex);--soft:\(p.soft.hex);--accent:\(p.accent.hex);color-scheme:\(p.dark ? "dark" : "light");--font:\(p.face),-apple-system,system-ui"
     }
 
     /// 出错告诉这边；省电的时候能停住
@@ -208,7 +209,7 @@ struct Cover: View {
             VStack(alignment: .leading, spacing: 8) {
                 Color.clear.frame(height: tall)
                     .overlay(alignment: .top) {
-                        if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path()) { Image(uiImage: i).resizable().scaledToFill() }
+                        if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Image(uiImage: i).resizable().scaledToFill() }
                     }
                     .clipShape(.rect(cornerRadius: 22))
                     .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color(.separator), lineWidth: 0.5) }
@@ -229,7 +230,7 @@ struct Play: View {
 
     var body: some View {
         NavigationStack {
-            Web(thing: thing, paint: paint, box: home.box)
+            Web(thing: thing, paint: paint, box: home.box).ignoresSafeArea(.container)
                 .background { Ground() }
                 .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { home.playing = nil } } }

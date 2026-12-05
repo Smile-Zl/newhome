@@ -138,10 +138,10 @@ struct CoreTests {
 
     @Test func 网页包得好() {
         let p = Paint(Look(), dark: false)
-        let a = Plug.wrap("<!doctype html><html><head lang='zh'><title>x</title></head><header>头</header></html>", p, scene: true)
+        let a = Plug.wrap("<!doctype html><html><head lang='zh'><title>x</title></head><header>头</header></html>", p)
         #expect(a.contains("<head lang='zh'><meta charset") && a.components(separatedBy: "Content-Security-Policy").count == 2)
-        #expect(Plug.wrap("<canvas></canvas>", p, scene: false).hasSuffix("</head><canvas></canvas>"))
-        #expect(Plug.wrap("<HTML><body>", p, scene: false).hasPrefix("<HTML><head>"))
+        #expect(Plug.wrap("<canvas></canvas>", p).hasSuffix("</head><canvas></canvas>"))
+        #expect(Plug.wrap("<HTML><body>", p).hasPrefix("<HTML><head>"))
         #expect(a.contains("--ink:#000000") && !a.dropLast(5).contains("\n"))
     }
 

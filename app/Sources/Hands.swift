@@ -73,7 +73,7 @@ nonisolated struct Tool {
         return [
             Tool(name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套，会动的背景也要重新写上 scene。一个都不给，会告诉你现在是什么样。",
                  fields: ["looks": ["type": "array", "items": ["type": "object", "properties": look]]]),
-            Tool(name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏全屏跑，宽 390 左右。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--ground) 底、var(--soft) 浅块、var(--accent) 按钮，会跟着 app 的样子变。要留住的数据放 localStorage。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。", fields: [
+            Tool(name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。", fields: [
                 "name": s("名字，短一点"),
                 "kind": ["type": "string", "enum": ["background", "page"]],
                 "html": s("完整的 HTML，样式和代码都写在里面"),

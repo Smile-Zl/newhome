@@ -114,7 +114,8 @@ private struct Row: View {
                             copy
                             if last, !home.writing { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
                         }
-                } else if bubble.trouble == nil, bubble.acts.isEmpty {
+                }
+                if bubble.trouble == nil, bubble.acts.isEmpty, bubble.text.isEmpty || !bubble.doing.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "ellipsis").font(.title2).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
                         if !bubble.doing.isEmpty { Text(bubble.doing).font(.subheadline).monospacedDigit().contentTransition(.numericText()) }
@@ -143,7 +144,7 @@ private struct Mull: View {
     let live: Bool
     @State private var open = false
 
-    private var tail: String { String(bubble.thought.suffix(160).split(whereSeparator: \.isNewline).last ?? "在想") }
+    private var tail: String { String(bubble.thought.suffix(160).split(whereSeparator: \.isNewline).last?.trimmingPrefix("- ") ?? "在想") }
 
     var body: some View {
         Button { open = true } label: {
@@ -158,6 +159,7 @@ private struct Mull: View {
         .sheet(isPresented: $open) {
             NavigationStack {
                 ScrollView { Words(text: bubble.thought).frame(maxWidth: .infinity, alignment: .leading).padding(22) }
+                    .font(.body).foregroundStyle(.primary)
                     .defaultScrollAnchor(live ? .bottom : .top, for: .initialOffset)
                     .navigationTitle("思考过程").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { open = false } } }

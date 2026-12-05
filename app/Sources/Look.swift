@@ -103,6 +103,7 @@ nonisolated struct Paint: Equatable, Sendable {
     var theirs: RGB?
     var theirInk: RGB
     var corner: Double
+    var face: String       // 网页里用的字体
     var dark, own: Bool      // own：底色是自己定的，不跟系统
 
     init(_ l: Look, dark system: Bool) {
@@ -126,6 +127,7 @@ nonisolated struct Paint: Equatable, Sendable {
         theirInk = ink.clear(on: theirs.map { [$0] } ?? all)
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         corner = Double(l.corner ?? 22)
+        face = ["round": "ui-rounded", "serif": "ui-serif", "mono": "ui-monospace"][l.font ?? ""] ?? "-apple-system"
     }
 
     /// 渐变一路上的颜色
