@@ -6,3 +6,5 @@ node_modules/
 app/Sources/Info.plist
 build/
 *.pem
+app/Sources/GuideModel/*
+!app/Sources/GuideModel/README.txt

@@ -78,7 +78,10 @@ actor Helper {
     private var session: ChatSession?
     private var tools: [ToolSpec] = []
 
-    nonisolated static var folder: URL? { Bundle.main.url(forResource: "GuideModel", withExtension: nil) }
+    /// 模型文件夹里真有模型才算（平时只有一张说明）
+    nonisolated static var folder: URL? {
+        Bundle.main.url(forResource: "GuideModel", withExtension: nil).flatMap { FileManager.default.fileExists(atPath: $0.appending(path: "config.json").path(percentEncoded: false)) ? $0 : nil }
+    }
 
     /// 新开一段：清掉前面说的
     func reset() { session = nil }

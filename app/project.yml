@@ -22,7 +22,6 @@ targets:
       # 小帮手的模型文件夹，打包时从 guide-model 分支取来；没有就不带
       - path: Sources/GuideModel
         type: folder
-        optional: true
         buildPhase: resources
     dependencies:
       - sdk: libsqlite3.tbd

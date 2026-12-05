@@ -39,6 +39,13 @@ jobs:
             "$RUNNER_TEMP/cm/bin/pip" install -q codemagic-cli-tools==0.73.2
             "$RUNNER_TEMP/cm/bin/pip" show codemagic-cli-tools | grep '^Version' > "$RUNNER_TEMP/cli.txt"
             command -v xcodegen || brew install xcodegen
+            # 小帮手的模型：guide-model 分支上有就取来拼好放进 app，对上校验和才用
+            if git ls-remote --exit-code origin refs/heads/guide-model > /dev/null 2>&1; then
+              git fetch -q --depth 1 origin guide-model
+              mkdir -p app/Sources/GuideModel
+              git archive FETCH_HEAD | tar -x -C app/Sources/GuideModel
+              ( cd app/Sources/GuideModel && cat part-* > model.safetensors && rm part-*                 && [ "$(shasum -a 256 model.safetensors | cut -d' ' -f1)" = "$(cat model.sha256)" ] && rm model.sha256 ) || { echo "小帮手的模型拼不对"; exit 1; }
+            fi
             cd app
             BN=$(date +%s)
             sed -i '' "s/CURRENT_PROJECT_VERSION: .*/CURRENT_PROJECT_VERSION: \"$BN\"/" project.yml
