@@ -35,6 +35,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 
     def do_GET(self):
+        print('GET', self.path, self.headers.get('Authorization'), flush=True)
         if self.headers.get('Authorization') != 'Bearer good': return self.send(401, {'error': {'message': 'no'}})
         self.send(200, {'data': [{'id': 'little-tree', 'created': 2}, {'id': 'text-embedding', 'created': 3}]})
 
