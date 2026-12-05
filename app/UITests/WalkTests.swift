@@ -175,5 +175,15 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.switches["记忆"].waitForExistence(timeout: 8))
         sleep(1)
         shot("35-开关")
+        app.switches["背景会动"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        sleep(1)
+        XCTAssertEqual(app.switches["背景会动"].value as? String, "0")
+        app.navigationBars["开关"].buttons.firstMatch.tap()
+        sleep(1)
+        shot("36-雪停了")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(app.navigationBars.buttons["开关"].waitForExistence(timeout: 8))
+        sleep(1)
+        shot("37-列表里也能开关")
     }
 }

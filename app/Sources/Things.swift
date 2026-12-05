@@ -26,7 +26,6 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private(set) var oops: [String] = []
     private(set) var ready = false
     private var died = 0
-    var still = false { didSet { if still != oldValue { calm() } } }
     private var url: URL { URL(string: "plug://r\(thing.root)/\(thing.id)")! }
 
     init(_ thing: Thing, _ paint: Paint, _ box: Box) {
@@ -191,7 +190,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     private func calm() {
         guard thing.scene else { return }
-        view?.evaluateJavaScript("__still(\(still || ProcessInfo.processInfo.isLowPowerModeEnabled || UIAccessibility.isReduceMotionEnabled))")
+        view?.evaluateJavaScript("__still(\(ProcessInfo.processInfo.isLowPowerModeEnabled || UIAccessibility.isReduceMotionEnabled))")
     }
 }
 
@@ -199,24 +198,32 @@ struct Web: UIViewRepresentable {
     let thing: Thing
     let paint: Paint
     let box: Box
-    var still = false
 
-    final class Last { var paint: Paint?; weak var plug: Plug? }
+    final class Last { var paint: Paint? }
     func makeCoordinator() -> Last { Last() }
 
     func makeUIView(context: Context) -> WKWebView {
-        let plug = Plug(thing, paint, box)
-        (context.coordinator.paint, context.coordinator.plug) = (paint, plug)
-        plug.still = still
-        return plug.make()
+        context.coordinator.paint = paint
+        return Plug(thing, paint, box).make()
     }
 
     /// 换样子的时候，它的颜色也跟着换
     func updateUIView(_ w: WKWebView, context: Context) {
-        context.coordinator.plug?.still = still
         guard context.coordinator.paint != paint else { return }
         context.coordinator.paint = paint
         w.evaluateJavaScript("document.documentElement.style.cssText+=';\(Plug.tint(paint))'")
+    }
+}
+
+/// 试跑时留的那一张，不动
+struct Still: View {
+    @Environment(Home.self) private var home
+    let thing: Thing
+
+    var body: some View {
+        Color.clear
+            .overlay { if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Image(uiImage: i).resizable().scaledToFill() } }
+            .clipped()
     }
 }
 
@@ -227,7 +234,10 @@ struct Backdrop: View {
 
     var body: some View {
         if let t = home.thing(home.look.scene) {
-            Web(thing: t, paint: paint, box: home.box, still: home.off.contains(.motion)).id(t.id).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+            Group {
+                if home.off.contains(.motion) { Still(thing: t) } else { Web(thing: t, paint: paint, box: home.box).id(t.id) }
+            }
+            .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 }

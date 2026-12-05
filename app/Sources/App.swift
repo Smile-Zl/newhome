@@ -56,7 +56,10 @@ struct Past: View {
         .searchable(text: $find, prompt: "搜索")
         .overlay { if home.entries.isEmpty { ContentUnavailableView("还没聊过", systemImage: "bubble") } }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { Button("记忆", systemImage: "bookmark") { home.recalling = true } }
+            ToolbarItemGroup(placement: .topBarLeading) {
+                Button("记忆", systemImage: "bookmark") { home.recalling = true }
+                Button("开关", systemImage: "switch.2") { home.switching = true }
+            }
             ToolbarItem { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); enter() } }
         }
     }

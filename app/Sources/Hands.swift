@@ -18,6 +18,9 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         return given.map { Look($0) }.filter { var l = $0; l.name = nil; return l != Look() }
     }
 
+    /// 没做成，别摆出来
+    var refused: Bool { ["「", "没"].contains { result.hasPrefix($0) } }
+
     /// 做的东西叫什么
     var thing: String { (JSON.read(input)?["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -120,7 +123,7 @@ nonisolated struct Tool {
 
 extension Home {
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 && !a.refused || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false }
 
     func act(_ one: Act, in b: Bubble) async -> String {

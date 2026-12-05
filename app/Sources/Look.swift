@@ -189,7 +189,7 @@ struct Trace: View {
 
     var body: some View {
         let looks = act.looks
-        if looks.count > 1 {
+        if looks.count > 1, !act.refused {
             LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
                 ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
                     let next = home.fixed(l).over(home.look)
@@ -243,7 +243,7 @@ private struct Sample: View {
             .background {
                 ZStack {
                     LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
-                    if let t = home.thing(look.scene), let i = UIImage(contentsOfFile: home.box.shot(t.id).path(percentEncoded: false)) { Color.clear.overlay { Image(uiImage: i).resizable().scaledToFill() } }
+                    if let t = home.thing(look.scene) { Still(thing: t) }
                 }
                 .clipShape(.rect(cornerRadius: 24))
             }
