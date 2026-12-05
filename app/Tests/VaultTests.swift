@@ -1,0 +1,201 @@
+import Foundation
+import Testing
+@testable import Newhome
+
+struct VaultTests {
+    private func open() throws -> (Vault, URL) {
+        let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        return (try Vault(at: dir, protect: false), dir)
+    }
+
+    @Test func 这台机器能全文检索() throws {
+        let (v, _) = try open()
+        #expect(v.canSearch)
+    }
+
+    @Test func 改要对版本忘了就找不到() async throws {
+        let (v, _) = try open()
+        let a = try await v.add(.init(text: "首页用米色", proof: .selfSaid), ai: "main", project: "陶瓷店网站", by: "ai")
+        let b = try await v.add(.init(text: "周末想去爬莫干山"), ai: "main", project: nil, by: "ai")
+        _ = try await v.add(.init(text: "莫干山的民宿订好了"), ai: "main", project: "旅行", by: "ai")
+        #expect(a.rev == 1 && a.project == "陶瓷店网站" && b.project == nil)
+
+        let c = try await v.change(a.id, expect: 1, .correct, .init(text: "首页用浅灰"), by: "user")
+        #expect(c.rev == 2 && c.text == "首页用浅灰" && c.head.facts.proof == .edited)
+        await #expect(throws: VaultError.conflict(2)) { try await v.change(a.id, expect: 1, .correct, .init(text: "首页用深灰"), by: "ai") }
+        #expect(try await v.history(a.id).map(\.facts.text) == ["首页用米色", "首页用浅灰"])
+
+        // 范围只看给的那几个
+        let site = try await v.scope("陶瓷店网站"), trip = try await v.scope("旅行")
+        #expect(try await v.search("莫干山", scopes: [Vault.daily]).map(\.id) == [b.id])
+        #expect(try await v.search("莫干山", scopes: [Vault.daily, trip]).count == 2)
+        #expect(try await v.search("米色", scopes: [site]).isEmpty)
+        #expect(try await v.search("浅灰", scopes: [site]).map(\.id) == [a.id])
+
+        let r = try await v.change(a.id, expect: 2, .revoke, by: "user")
+        #expect(r.status == .revoked && !r.head.facts.proactive)
+        #expect(try await v.search("浅灰", scopes: [site]).isEmpty)
+
+        try await v.forget(b.id, expect: 1, purge: true, by: "user")
+        #expect(try await v.search("莫干山", scopes: [Vault.daily]).isEmpty)
+        #expect(try await v.history(b.id).allSatisfy { $0.facts.text.isEmpty })
+        #expect(try await v.all(nil).isEmpty)
+        await #expect(throws: VaultError.conflict(2)) { try await v.forget(b.id, expect: 1, purge: false, by: "user") }
+        #expect(try await v.projects() == ["陶瓷店网站", "旅行"])      // 刚撤回过的那个最近动过
+    }
+
+    @Test func 各种语言都搜得到() async throws {
+        let (v, _) = try open()
+        func keep(_ s: String) async throws -> String { try await v.add(.init(text: s), ai: "main", project: nil, by: "ai").id }
+        func hits(_ q: String) async throws -> Set<String> { Set(try await v.search(q, scopes: [Vault.daily], limit: 20).map(\.id)) }
+        let zh = try await keep("周末想去爬莫干山")
+        let tw = try await keep("下週要去臺北開會")
+        let ja = try await keep("明日は東京駅でラーメンを食べる")
+        let ko = try await keep("내일 학교에서 친구를 만나요")
+        let th = try await keep("ฉันชอบกินข้าวผัด")
+        let en = try await keep("She prefers the GitHub dark theme")
+        let es = try await keep("Mañana vamos al café del año pasado")
+        let mix = try await keep("下周 deadline 前把 newhome 的记忆库写完")
+        #expect(try await hits("莫干山") == [zh])
+        #expect(try await hits("干山") == [zh])
+        #expect(try await hits("臺北") == [tw])
+        #expect(try await hits("東京") == [ja])
+        #expect(try await hits("食べる") == [ja])
+        #expect(try await hits("학교") == [ko])
+        #expect(try await hits("ข้าวผัด") == [th])
+        #expect(try await hits("ＧｉｔＨｕｂ") == [en])
+        #expect(try await hits("github") == [en])
+        #expect(try await hits("cafe") == [es])
+        #expect(try await hits("café") == [es])
+        #expect(try await hits("ano").isEmpty)
+        #expect(try await hits("año") == [es])
+        #expect(try await hits("deadline") == [mix])
+        #expect(try await hits("记忆库") == [mix])
+        #expect(try await hits("\"; DROP TABLE items; --").isEmpty)
+        #expect(try await v.count() == 8)
+    }
+
+    @Test func 以前的记忆搬过来() async throws {
+        let (v, _) = try open()
+        var m = Memory()
+        m.keep("怕吃香菜", project: nil)
+        m.keep("首页用米色", project: "陶瓷店网站")
+        #expect(try await v.adopt(m, ai: "main") == 2)
+        #expect(try await v.adopt(m, ai: "main") == 2)
+        #expect(try await v.count() == 2)
+        #expect(try await v.memo(legacy: 2)?.project == "陶瓷店网站")
+        #expect(try await v.all(nil).map(\.text) == ["怕吃香菜"])
+    }
+
+    // MARK: 搬家小样（全是编的）
+
+    private func line(_ d: [String: Any]) -> String {
+        String(decoding: try! JSONSerialization.data(withJSONObject: d, options: [.sortedKeys]), as: UTF8.self)
+    }
+
+    private func pack(_ memos: [String], _ messages: [String], sha: String? = nil) throws -> URL {
+        let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let m = Data(memos.joined(separator: "\n").utf8), l = Data((messages.joined(separator: "\n") + "\n").utf8)
+        try m.write(to: dir.appending(path: "memories.jsonl"))
+        try l.write(to: dir.appending(path: "messages.jsonl"))
+        let manifest = Manifest(schema: 1, source: "solace-test", cutoff: "2026-12-06T00:00:00Z",
+                                memories: .init(name: "memories.jsonl", count: memos.count, sha256: sha ?? Move.sha(m)),
+                                messages: .init(name: "messages.jsonl", count: messages.count, sha256: Move.sha(l)))
+        try JSONEncoder().encode(manifest).write(to: dir.appending(path: "manifest.json"))
+        return dir
+    }
+
+    private var sample: ([String], [String]) {
+        let messages = [
+            line(["id": "m1", "from": "user", "text": "我不吃香菜，一点都不行", "time": 1_780_000_000_000]),
+            line(["id": "m2", "from": "sweetie", "text": "记住了，你不吃香菜", "time": "2026-06-01T10:00:00Z"]),
+            line(["from": "user", "text": "这句没有编号"]),
+            line(["id": "m4", "from": "system", "text": "系统提示"]),
+        ]
+        let memos = [
+            line(["id": "a", "text": "住在杭州", "superseded": true, "supersededBy": "b", "status": "superseded", "scope": "main"]),
+            line(["id": "b", "text": "住在上海", "replaces": "a", "superseded": true, "supersededBy": "c", "supersededReason": "搬家了", "scope": "main"]),
+            line(["id": "c", "text": "住在墨尔本", "replaces": "b", "scope": "main", "subject": "user", "kind": "stable_fact", "schemaVersion": 3]),
+            line(["id": "d", "text": "喜欢绿色", "superseded": true, "scope": "main"]),
+            line(["id": "e", "text": "喜欢蓝色", "replaces": "d", "scope": "main"]),
+            line(["id": "f", "text": "喜欢紫色", "replaces": "d", "scope": "main"]),
+            line(["id": "g", "text": "口味偏甜", "path": "宝宝/口味", "scope": "main"]),
+            line(["id": "h", "text": "口味偏辣", "path": "宝宝/口味", "scope": "main"]),
+            line(["id": "i", "text": "不吃香菜", "src": "user", "srcQuote": "我不吃香菜", "sourceMessageIds": ["m1"], "subject": "user", "kind": "preference"]),
+            line(["id": "j", "text": "不吃香菜（AI 说的）", "srcQuote": "你不吃香菜", "sourceMessageIds": ["m2"]]),
+            line(["id": "k", "text": "那晚在雨里跳舞。这是戏里的话", "draft": true]),
+            line(["id": "l", "text": "去了一次海边（这件事只发生过这一次）", "provenanceStatus": "unavailable"]),
+            line(["id": "n", "text": "首页先做米色", "scope": "workspace:陶瓷店网站", "replaces": "不存在的"]),
+            line(["id": "c", "text": "编号重复的一条"]),
+            "{这一行坏了",
+        ]
+        return (memos, messages)
+    }
+
+    @Test func 搬家逐条对账() async throws {
+        let (v, _) = try open()
+        let (memos, messages) = sample
+        let p = try Move.read(try pack(memos, messages))
+        #expect(p.memos.count == 14 && p.unreadable.count == 1 && p.lines.count == 4 && p.lines[2].id == "line:3")
+        let r = try await v.move(p, ai: "main", batch: 2)
+        #expect(r.closed && r.total == 15)
+        #expect(r.outcomes == ["imported": 8, "conflict": 5, "duplicate": 1, "unreadable": 1])
+        #expect(r.newMessages == 4 && r.flags["superseded"] == 3 && r.flags["draft"] == 1)
+        #expect(!r.issues.contains { $0.why.contains("香菜") })
+
+        // 杭州→上海→墨尔本串成一件事，现在是墨尔本
+        let home = try await v.all(nil).filter { $0.text.hasPrefix("住在") }
+        #expect(home.count == 1 && home[0].text == "住在墨尔本" && home[0].rev == 3 && home[0].head.facts.subject == .user)
+        #expect(try await v.history(home[0].id).map(\.facts.text) == ["住在杭州", "住在上海", "住在墨尔本"])
+        #expect(try await v.history(home[0].id).last?.reason == "搬家了")
+
+        let all = try await v.all(nil)
+        func one(_ t: String) -> Memo? { all.first { $0.text == t } }
+        // 分叉、本子同位置两条都在用：每条单放，不自己拿出来用
+        for t in ["喜欢绿色", "喜欢蓝色", "喜欢紫色", "口味偏甜", "口味偏辣"] where t != "喜欢绿色" {
+            #expect(one(t)?.head.facts.review == .disputed && one(t)?.head.facts.proactive == false)
+        }
+        // 原话对得上她说的才算
+        let i = try #require(one("不吃香菜"))
+        #expect(i.head.facts.proof == .selfSaid && i.head.facts.kind == .preference)
+        let q = try await v.quotes(i.id, rev: 1)
+        #expect(q.count == 1 && q[0].message == "m1")
+        let said = try #require(try await v.archived(source: "solace-test", message: "m1"))
+        #expect(said.speaker == "user" && String(decoding: Array(said.text.utf8)[q[0].start..<q[0].end], as: UTF8.self) == "我不吃香菜")
+        #expect(one("不吃香菜（AI 说的）")?.head.facts.proof == .imported)
+        #expect(one("那晚在雨里跳舞。这是戏里的话").map { $0.head.facts.mode == .roleplay && $0.head.facts.review == .pending && !$0.head.facts.proactive } == true)
+        #expect(one("去了一次海边（这件事只发生过这一次）").map { $0.head.facts.lasting == .once && !$0.head.facts.proactive } == true)
+        #expect(try await v.all("陶瓷店网站").map(\.text) == ["首页先做米色"])
+
+        // 再搬一次：什么都不变
+        let before = try await v.count()
+        let again = try await v.move(try Move.read(try pack(memos, messages)), ai: "main")
+        let after = try await v.count()
+        #expect(again.closed && again.outcomes["already"] == 13 && again.newMessages == 0 && after == before)
+
+        // 忘掉一条，再搬也不回来，原话也盖住
+        try await v.forget(i.id, expect: 1, purge: false, by: "user")
+        let third = try await v.move(try Move.read(try pack(memos, messages)), ai: "main")
+        let left = try await v.count()
+        #expect(third.outcomes["hushed"] == 1 && left == before - 1)
+        #expect(try await v.archived(source: "solace-test", message: "m1")?.text == "…，一点都不行")
+    }
+
+    @Test func 包不对就不搬() throws {
+        let (memos, messages) = sample
+        #expect(throws: Move.Trouble.sha("memories.jsonl")) { try Move.read(try pack(memos, messages, sha: String(repeating: "0", count: 64))) }
+        let dir = try pack(memos, messages)
+        try Data(memos.dropLast().joined(separator: "\n").utf8).write(to: dir.appending(path: "memories.jsonl"))
+        #expect(throws: (any Error).self) { try Move.read(dir) }
+    }
+
+    @Test func 切词一致() {
+        #expect(Cut.norm("ＧｉｔＨｕｂ") == "github")
+        #expect(Cut.folded("café") == "cafe" && Cut.folded("año") == "año")
+        #expect(Cut.grams(Array("食べる")) == ["食べ", "べる"])
+        #expect(Cut.match("   ", scopes: ["s1"]) == nil)
+        #expect(Cut.match("莫干山", scopes: []) == nil)
+        #expect(Cut.match("a\"b c", scopes: ["s1"])?.contains("\"a\"\"b") != false)
+    }
+}

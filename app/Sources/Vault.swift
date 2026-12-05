@@ -1,0 +1,409 @@
+import Foundation
+
+/// 记住的一件事，现在的样子。改过几次都在 history 里。
+nonisolated struct Memo: Sendable, Identifiable, Equatable {
+    enum Subject: String, Codable, Sendable, CaseIterable { case user, ai, us, unknown }      // 关于谁：对方、AI 自己、两个人
+    enum Kind: String, Codable, Sendable, CaseIterable { case event, fact, preference, inference, agreement, state, boundary, unknown }
+    enum Mode: String, Codable, Sendable, CaseIterable { case real, roleplay, hypothetical, quote, unknown }      // 真事、戏里、假如、引用
+    enum Lasting: String, Codable, Sendable, CaseIterable { case once, period, ongoing, unknown }
+    enum Proof: String, Codable, Sendable, CaseIterable { case selfSaid = "self_said", tool = "tool_verified", reported, inferred, imported = "imported_unverified", edited = "user_edit" }
+    enum Review: String, Codable, Sendable, CaseIterable { case accepted, pending, disputed }
+    enum Status: String, Codable, Sendable, CaseIterable { case active, ended, revoked, forgotten }
+    enum Action: String, Codable, Sendable, CaseIterable { case create, correct, update, revoke, forget, imported = "import", edit }
+
+    /// 一条记忆的内容和它的边界
+    struct Facts: Sendable, Equatable {
+        var text: String
+        var subject = Subject.unknown
+        var kind = Kind.unknown
+        var mode = Mode.unknown
+        var lasting = Lasting.unknown
+        var condition: String?      // 什么时候适用，比如「角色扮演时」
+        var proof = Proof.inferred
+        var review = Review.accepted
+        var proactive = true        // 聊到相关的会自己想起来
+        var pinned = false          // 每次都带着
+        var occurred: String?       // 发生在什么时候，只知道日期就只写日期
+        var validFrom: String?
+        var validTo: String?
+    }
+
+    struct Version: Sendable, Equatable {
+        var rev: Int
+        var action: Action
+        var status: Status
+        var facts: Facts
+        var by: String
+        var reason: String?
+        var at: Date
+    }
+
+    var id: String
+    var ai: String
+    var scope: String
+    var project: String?      // nil 是日常
+    var path: String?         // 本子上的位置
+    var legacy: Int?          // 以前的编号
+    var head: Version
+
+    var rev: Int { head.rev }
+    var text: String { head.facts.text }
+    var status: Status { head.status }
+}
+
+/// 原话在哪：哪段聊天的哪句话，第几个字节到第几个字节
+nonisolated struct Quote: Sendable, Equatable {
+    var source: String      // chat：这个 app 里的聊天；别的是导进来的档案
+    var chat: String?
+    var message: String
+    var start: Int
+    var end: Int
+}
+
+nonisolated enum VaultError: Error, Sendable, Equatable {
+    case conflict(Int)      // 别处先改了，现在是第几版
+    case missing
+    case bad(String)
+
+    var words: String {
+        switch self {
+        case .conflict: "这条刚被改过，先看看现在的"
+        case .missing: "没有这一条"
+        case .bad(let s): s
+        }
+    }
+}
+
+/// 记忆库：一个 SQLite 文件，只在自己的队列上动。事务里不 await。
+actor Vault {
+    private let queue = DispatchSerialQueue(label: "vault")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+    private let db: Db
+    nonisolated let canSearch: Bool      // 这台机器的 SQLite 带不带全文检索
+    nonisolated static let daily = "daily"
+
+    init(at dir: URL, protect: Bool = true) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: protect ? [.protectionKey: FileProtectionType.complete] : nil)
+        let db = try Db(path: dir.appending(path: "vault.sqlite").path(percentEncoded: false), protect: protect)
+        guard try db.one("PRAGMA journal_mode=WAL")?["journal_mode"].s == "wal" else { throw VaultError.bad("记忆库开不了 WAL") }
+        try db.exec("PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;")
+        canSearch = Vault.probe(db)
+        try Vault.build(db, search: canSearch)
+        self.db = db
+    }
+
+    /// 跑一遍建表、插一句、搜一下，成了才算有全文检索
+    nonisolated private static func probe(_ db: Db) -> Bool {
+        do {
+            try db.exec("CREATE VIRTUAL TABLE temp.probe USING fts5(a, " + Vault.tokenizer + ")")
+            defer { try? db.exec("DROP TABLE temp.probe") }
+            try db.run("INSERT INTO temp.probe(a) VALUES (?)", .text("莫干 干山 café ภาษาไทย"))
+            let hit = { (q: String) in try db.one("SELECT count(*) AS n FROM temp.probe WHERE temp.probe MATCH ?", .text(q))?["n"].i == 1 }
+            return try hit("\"干山\"") && hit("\"café\"") && !hit("\"cafe\"") && hit("\"ภาษาไทย\"")
+        } catch { return false }
+    }
+
+    /// 重音留着（另有 fold 列）、组合符号算字的一部分（泰文的元音声调）
+    nonisolated static let tokenizer = "tokenize=\"unicode61 remove_diacritics 0 categories 'L* N* Co M*'\""
+
+    nonisolated private static func build(_ db: Db, search: Bool) throws {
+        let at = try db.one("PRAGMA user_version")?["user_version"].i ?? 0
+        if at < 1 {
+            try db.tx {
+                try db.exec("""
+                CREATE TABLE scopes(n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, made REAL NOT NULL, UNIQUE(kind, name));
+                CREATE TABLE items(n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, ai TEXT NOT NULL, scope TEXT NOT NULL REFERENCES scopes(id),
+                    path TEXT, legacy INTEGER UNIQUE, head INTEGER NOT NULL, made REAL NOT NULL);
+                CREATE TABLE versions(item TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE, rev INTEGER NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL,
+                    text TEXT NOT NULL, subject TEXT NOT NULL, kind TEXT NOT NULL, mode TEXT NOT NULL, lasting TEXT NOT NULL, condition TEXT,
+                    proof TEXT NOT NULL, review TEXT NOT NULL, proactive INTEGER NOT NULL, pinned INTEGER NOT NULL,
+                    occurred TEXT, valid_from TEXT, valid_to TEXT, by TEXT NOT NULL, reason TEXT, at REAL NOT NULL, PRIMARY KEY(item, rev));
+                CREATE TABLE quotes(item TEXT NOT NULL, rev INTEGER NOT NULL, source TEXT NOT NULL, chat TEXT, message TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL,
+                    FOREIGN KEY(item, rev) REFERENCES versions(item, rev) ON DELETE CASCADE);
+                CREATE INDEX quotes_message ON quotes(source, message);
+                CREATE TABLE masks(source TEXT NOT NULL, message TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL, PRIMARY KEY(source, message, start, end));
+                CREATE TABLE archive(n INTEGER PRIMARY KEY, source TEXT NOT NULL, message TEXT NOT NULL, speaker TEXT NOT NULL, text TEXT NOT NULL, at TEXT,
+                    run TEXT, live INTEGER NOT NULL DEFAULT 0, UNIQUE(source, message));
+                CREATE TABLE runs(id TEXT PRIMARY KEY, source TEXT NOT NULL, sha TEXT NOT NULL, began REAL NOT NULL, ended REAL, state TEXT NOT NULL, report TEXT);
+                CREATE TABLE origins(source TEXT NOT NULL, origin TEXT NOT NULL, item TEXT, outcome TEXT NOT NULL, why TEXT, hash TEXT, raw TEXT, run TEXT, PRIMARY KEY(source, origin));
+                CREATE INDEX origins_item ON origins(item);
+                CREATE TABLE hushed(source TEXT NOT NULL, origin TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY(source, origin));
+                CREATE TABLE working(chat TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY(chat, key));
+                """)
+                try db.run("INSERT INTO scopes(id, kind, name, made) VALUES (?, 'daily', '日常', ?)", .text(daily), .real(Date.now.timeIntervalSince1970))
+                try db.exec("PRAGMA user_version=1")
+            }
+        }
+        // 检索表能整个重建，机器不支持就不建
+        if search {
+            for t in ["memo_fts", "archive_fts"] { try db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS \(t) USING fts5(scope_key, words, grams, fold, \(tokenizer))") }
+        }
+    }
+
+    // MARK: 范围
+
+    /// 日常，或者一个项目；项目没有就开一个
+    func scope(_ project: String?) throws -> String { try db.tx { try scopeIn(project) } }
+
+    func scopeIn(_ project: String?) throws -> String {
+        guard let name = project?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return Vault.daily }
+        if let id = try db.one("SELECT id FROM scopes WHERE kind='project' AND name=?", .text(name))?["id"].s { return id }
+        let id = "p-" + UUID().uuidString.lowercased()
+        try db.run("INSERT INTO scopes(id, kind, name, made) VALUES (?, 'project', ?, ?)", .text(id), .text(name), .real(Date.now.timeIntervalSince1970))
+        return id
+    }
+
+    /// 按最近动过的排
+    func projects() throws -> [String] {
+        try db.rows("""
+        SELECT s.name, max(v.at) AS last FROM scopes s JOIN items i ON i.scope = s.id JOIN versions v ON v.item = i.id AND v.rev = i.head
+        WHERE s.kind = 'project' AND v.status != 'forgotten' GROUP BY s.id ORDER BY last DESC
+        """).compactMap { $0["name"].s }
+    }
+
+    private func scopeKey(_ id: String) throws -> String {
+        guard let n = try db.one("SELECT n FROM scopes WHERE id=?", .text(id))?["n"].i else { throw VaultError.bad("没有这个范围") }
+        return "s\(n)"
+    }
+
+    // MARK: 写
+
+    /// 记一条新的
+    @discardableResult func add(_ f: Facts, ai: String, project: String?, path: String? = nil, legacy: Int? = nil, quotes: [Quote] = [],
+                                by: String, reason: String? = nil, at: Date = .now) throws -> Memo {
+        try db.tx { try addIn(f, ai: ai, scope: scopeIn(project), path: path, legacy: legacy, quotes: quotes, action: .create, status: .active, by: by, reason: reason, at: at) }
+    }
+
+    typealias Facts = Memo.Facts
+
+    func addIn(_ f: Facts, ai: String, scope: String, path: String?, legacy: Int?, quotes: [Quote], action: Memo.Action, status: Memo.Status,
+               by: String, reason: String?, at: Date) throws -> Memo {
+        let text = f.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw VaultError.bad("没写要记什么") }
+        var f = f
+        f.text = text
+        let id = UUID().uuidString.lowercased()
+        try db.run("INSERT INTO items(id, ai, scope, path, legacy, head, made) VALUES (?, ?, ?, ?, ?, 1, ?)",
+                   .text(id), .text(ai), .text(scope), Val(path), Val(legacy), .real(at.timeIntervalSince1970))
+        try write(id, Memo.Version(rev: 1, action: action, status: status, facts: f, by: by, reason: reason, at: at), quotes: quotes)
+        try index(id)
+        guard let m = try memoIn(id) else { throw VaultError.missing }
+        return m
+    }
+
+    /// 改一条。expect 是看到的那一版，别处先改了就不动。
+    @discardableResult func change(_ id: String, expect: Int, _ action: Memo.Action, _ f: Facts? = nil, quotes: [Quote] = [],
+                                   by: String, reason: String? = nil) throws -> Memo {
+        try db.tx { try changeIn(id, expect: expect, action, f, quotes: quotes, by: by, reason: reason) }
+    }
+
+    func changeIn(_ id: String, expect: Int, _ action: Memo.Action, _ f: Facts?, quotes: [Quote], by: String, reason: String?, at: Date = .now) throws -> Memo {
+        guard let now = try memoIn(id) else { throw VaultError.missing }
+        guard now.rev == expect else { throw VaultError.conflict(now.rev) }
+        guard now.status != .forgotten else { throw VaultError.missing }
+        var next = Memo.Version(rev: now.rev + 1, action: action, status: .active, facts: f ?? now.head.facts, by: by, reason: reason, at: at)
+        switch action {
+        case .correct, .edit, .imported:
+            guard f != nil else { throw VaultError.bad("没写改成什么") }
+        case .update:
+            guard f != nil else { throw VaultError.bad("没写现在是什么") }
+        case .revoke:
+            next.status = .revoked
+            next.facts.proactive = false
+            next.facts.pinned = false
+        case .forget, .create:
+            throw VaultError.bad("这样改不了")
+        }
+        if [.correct, .edit, .update].contains(action), by == "user" { next.facts.proof = .edited; next.facts.review = .accepted }
+        try appendIn(id, next, quotes: quotes)
+        guard let m = try memoIn(id) else { throw VaultError.missing }
+        return m
+    }
+
+    /// 在末尾接一版，它就是现在的样子
+    func appendIn(_ id: String, _ v: Memo.Version, quotes: [Quote]) throws {
+        try write(id, v, quotes: quotes)
+        try db.run("UPDATE items SET head=? WHERE id=?", .int(Int64(v.rev)), .text(id))
+        try index(id)
+    }
+
+    /// 忘掉：再也不拿出来用，也挡住重新导入和原话。purge 连本机存的字一起清掉。
+    func forget(_ id: String, expect: Int, purge: Bool, by: String) throws {
+        try db.tx {
+            guard let now = try memoIn(id) else { throw VaultError.missing }
+            guard now.rev == expect else { throw VaultError.conflict(now.rev) }
+            var facts = now.head.facts
+            (facts.proactive, facts.pinned) = (false, false)
+            if purge { facts.text = "" }
+            let rev = now.rev + 1
+            try write(id, Memo.Version(rev: rev, action: .forget, status: .forgotten, facts: facts, by: by, reason: nil, at: .now), quotes: [])
+            try db.run("UPDATE items SET head=? WHERE id=?", .int(Int64(rev)), .text(id))
+            // 它的原话都盖住，检索和带给模型的时候跳过
+            try db.run("INSERT OR IGNORE INTO masks(source, message, start, end) SELECT source, message, start, end FROM quotes WHERE item=?", .text(id))
+            try db.run("INSERT OR IGNORE INTO hushed(source, origin, at) SELECT source, origin, ? FROM origins WHERE item=?", .real(Date.now.timeIntervalSince1970), .text(id))
+            for r in try db.rows("SELECT DISTINCT source, message FROM quotes WHERE item=?", .text(id)) {
+                try reindexArchive(source: r["source"].s ?? "", message: r["message"].s ?? "")
+            }
+            if purge {
+                try db.run("UPDATE versions SET text='', condition=NULL WHERE item=?", .text(id))
+                try db.run("DELETE FROM quotes WHERE item=?", .text(id))
+                try db.run("UPDATE origins SET raw=NULL WHERE item=?", .text(id))
+            }
+            try index(id)
+        }
+    }
+
+    func write(_ id: String, _ v: Memo.Version, quotes: [Quote]) throws {
+        let f = v.facts
+        try db.rows("""
+        INSERT INTO versions(item, rev, action, status, text, subject, kind, mode, lasting, condition, proof, review, proactive, pinned,
+            occurred, valid_from, valid_to, by, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, [.text(id), .int(Int64(v.rev)), .text(v.action.rawValue), .text(v.status.rawValue), .text(f.text), .text(f.subject.rawValue),
+              .text(f.kind.rawValue), .text(f.mode.rawValue), .text(f.lasting.rawValue), Val(f.condition), .text(f.proof.rawValue),
+              .text(f.review.rawValue), Val(f.proactive), Val(f.pinned), Val(f.occurred), Val(f.validFrom), Val(f.validTo),
+              .text(v.by), Val(v.reason), .real(v.at.timeIntervalSince1970)])
+        for q in quotes {
+            guard q.start >= 0, q.end > q.start else { throw VaultError.bad("原话的位置不对") }
+            try db.rows("INSERT INTO quotes(item, rev, source, chat, message, start, end) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        [.text(id), .int(Int64(v.rev)), .text(q.source), Val(q.chat), .text(q.message), Val(q.start), Val(q.end)])
+        }
+    }
+
+    // MARK: 检索表
+
+    /// 只有还在用的才进检索
+    func index(_ id: String) throws {
+        guard canSearch, let row = try db.one("SELECT i.n, i.scope, v.status, v.text FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head WHERE i.id=?", .text(id)),
+              let n = row["n"].i else { return }
+        try db.run("DELETE FROM memo_fts WHERE rowid=?", Val(n))
+        guard row["status"].s == Memo.Status.active.rawValue, let text = row["text"].s, !text.isEmpty else { return }
+        let c = Cut.terms(text)
+        try db.run("INSERT INTO memo_fts(rowid, scope_key, words, grams, fold) VALUES (?, ?, ?, ?, ?)", Val(n), .text(try scopeKey(row["scope"].s ?? "")), .text(c.words), .text(c.grams), .text(c.fold))
+    }
+
+    /// 档案里一句话盖住一部分以后，检索只认没盖住的
+    func reindexArchive(source: String, message: String) throws {
+        guard canSearch, let row = try db.one("SELECT n, text, live FROM archive WHERE source=? AND message=?", .text(source), .text(message)), let n = row["n"].i else { return }
+        try db.run("DELETE FROM archive_fts WHERE rowid=?", Val(n))
+        guard row["live"].on else { return }
+        let c = Cut.terms(try masked(source: source, message: message, row["text"].s ?? ""))
+        try db.run("INSERT INTO archive_fts(rowid, scope_key, words, grams, fold) VALUES (?, ?, ?, ?, ?)", Val(n), .text(Vault.archiveKey(source)), .text(c.words), .text(c.grams), .text(c.fold))
+    }
+
+    nonisolated static func archiveKey(_ source: String) -> String { "a" + String(source.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII }.map(Character.init)) }
+
+    /// 盖住的那几段换成「…」
+    func masked(source: String, message: String, _ text: String) throws -> String {
+        let cuts = try db.rows("SELECT start, end FROM masks WHERE source=? AND message=? ORDER BY start", .text(source), .text(message))
+        guard !cuts.isEmpty else { return text }
+        var bytes = Array(text.utf8), out: [UInt8] = [], at = 0
+        for c in cuts {
+            let s = max(at, min(c["start"].i ?? 0, bytes.count)), e = max(s, min(c["end"].i ?? 0, bytes.count))
+            out += bytes[at..<s] + Array("…".utf8)
+            at = e
+        }
+        out += bytes[at...]
+        bytes = out
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    // MARK: 读
+
+    nonisolated private static let pick = """
+    SELECT i.id, i.ai, i.scope, i.path, i.legacy, s.kind AS skind, s.name AS sname, v.* FROM items i
+    JOIN versions v ON v.item = i.id AND v.rev = i.head JOIN scopes s ON s.id = i.scope
+    """
+
+    func memoIn(_ id: String) throws -> Memo? { try db.one(Vault.pick + " WHERE i.id=?", .text(id)).map(Vault.read) }
+
+    func memo(_ id: String) throws -> Memo? { try memoIn(id) }
+    func memo(legacy: Int) throws -> Memo? { try db.one(Vault.pick + " WHERE i.legacy=?", Val(legacy)).map(Vault.read) }
+
+    /// 一个范围里还记着的，新的在前。忘掉的不算。
+    func all(_ project: String?) throws -> [Memo] {
+        let scope: String
+        if let p = project { guard let id = try db.one("SELECT id FROM scopes WHERE kind='project' AND name=?", .text(p))?["id"].s else { return [] }; scope = id }
+        else { scope = Vault.daily }
+        return try db.rows(Vault.pick + " WHERE i.scope=? AND v.status != 'forgotten' ORDER BY v.at DESC, i.n DESC", [.text(scope)]).map(Vault.read)
+    }
+
+    func count() throws -> Int { try db.one("SELECT count(*) AS n FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head WHERE v.status != 'forgotten'")?["n"].i ?? 0 }
+
+    /// 改过的每一版，旧的在前
+    func history(_ id: String) throws -> [Memo.Version] {
+        try db.rows("SELECT * FROM versions WHERE item=? ORDER BY rev", [.text(id)]).map(Vault.readVersion)
+    }
+
+    func quotes(_ id: String, rev: Int) throws -> [Quote] {
+        try db.rows("SELECT * FROM quotes WHERE item=? AND rev=? ORDER BY rowid", [.text(id), Val(rev)]).map {
+            Quote(source: $0["source"].s ?? "", chat: $0["chat"].s, message: $0["message"].s ?? "", start: $0["start"].i ?? 0, end: $0["end"].i ?? 0)
+        }
+    }
+
+    /// 档案里的一句原话，盖住的部分不给
+    func archived(source: String, message: String) throws -> (speaker: String, text: String)? {
+        guard let r = try db.one("SELECT speaker, text FROM archive WHERE source=? AND message=? AND live=1", .text(source), .text(message)) else { return nil }
+        return (r["speaker"].s ?? "", try masked(source: source, message: message, r["text"].s ?? ""))
+    }
+
+    /// 在给定的范围里找还在用的，最像的在前
+    func search(_ words: String, scopes: [String], limit: Int = 10) throws -> [Memo] {
+        guard !scopes.isEmpty, limit > 0 else { return [] }
+        let marks = scopes.map { _ in "?" }.joined(separator: ",")
+        let ids = scopes.map { Val.text($0) }
+        if canSearch, let match = Cut.match(words, scopes: try scopes.map(scopeKey)) {
+            return try db.rows(Vault.pick + """
+             JOIN memo_fts f ON f.rowid = i.n WHERE memo_fts MATCH ? AND v.status = 'active' AND i.scope IN (\(marks))
+             ORDER BY bm25(memo_fts, 0.0, 5.0, 1.0, 2.0), i.n LIMIT ?
+            """, [.text(match)] + ids + [Val(limit)]).map(Vault.read)
+        }
+        // 一两个字的昵称、表情：在范围里直接找有没有这几个字
+        let short = Cut.norm(words).trimmingCharacters(in: .whitespacesAndNewlines)
+        if canSearch || short.count <= 3 {
+            guard !short.isEmpty, short.count <= 12 else { return [] }
+            return try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks)) AND instr(lower(v.text), ?) > 0 ORDER BY i.n DESC LIMIT ?",
+                               ids + [.text(short), Val(limit)]).map(Vault.read)
+        }
+        // 没有全文检索：在范围里一条条对，最多看五千条
+        let all = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks)) ORDER BY i.n DESC LIMIT 5000", ids).map(Vault.read)
+        return all.map { (Cut.alike(words, $0.text), $0) }.filter { $0.0 >= 0.3 }.sorted { $0.0 > $1.0 }.prefix(limit).map(\.1)
+    }
+
+    nonisolated private static func read(_ r: Row) -> Memo {
+        Memo(id: r["id"].s ?? "", ai: r["ai"].s ?? "", scope: r["scope"].s ?? "", project: r["skind"].s == "project" ? r["sname"].s : nil,
+             path: r["path"].s, legacy: r["legacy"].i, head: readVersion(r))
+    }
+
+    nonisolated private static func readVersion(_ r: Row) -> Memo.Version {
+        func e<T: RawRepresentable>(_ k: String, _ d: T) -> T where T.RawValue == String { r[k].s.flatMap(T.init) ?? d }
+        let f = Facts(text: r["text"].s ?? "", subject: e("subject", .unknown), kind: e("kind", .unknown), mode: e("mode", .unknown),
+                      lasting: e("lasting", .unknown), condition: r["condition"].s, proof: e("proof", .inferred), review: e("review", .pending),
+                      proactive: r["proactive"].on, pinned: r["pinned"].on, occurred: r["occurred"].s, validFrom: r["valid_from"].s, validTo: r["valid_to"].s)
+        return Memo.Version(rev: r["rev"].i ?? 0, action: e("action", .create), status: e("status", .active), facts: f,
+                            by: r["by"].s ?? "", reason: r["reason"].s, at: Date(timeIntervalSince1970: r["at"].d ?? 0))
+    }
+
+    // MARK: 搬家
+
+    /// 以前的 memory.json 一次搬进来，条数对上才算数；搬过的不再搬
+    func adopt(_ old: Memory, ai: String) throws -> Int {
+        try db.tx {
+            var moved = 0
+            for n in old.notes {
+                if try db.one("SELECT 1 AS y FROM items WHERE legacy=?", Val(n.id)) != nil { moved += 1; continue }
+                let f = Facts(text: n.text, proof: .imported)
+                let m = try addIn(f, ai: ai, scope: scopeIn(n.project), path: nil, legacy: n.id, quotes: [], action: .imported, status: .active,
+                                  by: "import", reason: "memory.json", at: n.date)
+                try db.run("INSERT OR REPLACE INTO origins(source, origin, item, outcome) VALUES ('memory.json', ?, ?, 'imported')", .text(String(n.id)), .text(m.id))
+                moved += 1
+            }
+            guard moved == old.notes.count else { throw VaultError.bad("搬过来的条数对不上") }
+            return moved
+        }
+    }
+
+    /// 给导入用：一件事在一个事务里做完
+    func inTx<T>(_ body: () throws -> T) throws -> T { try db.tx(body) }
+    var raw: Db { db }
+}

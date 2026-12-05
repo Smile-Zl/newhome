@@ -13,6 +13,8 @@ targets:
     type: application
     platform: iOS
     sources: [Sources]
+    dependencies:
+      - sdk: libsqlite3.tbd
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.newhome
