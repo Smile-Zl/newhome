@@ -157,7 +157,7 @@ jobs:
               for b in bad:
                   l = l.replace(b, "***")
               l = re.sub(r"eyJ[\w-]+\.[\w-]+(\.[\w-]+)?", "[令牌]", l)
-              l = re.sub(r"[A-Za-z0-9+/=_-]{24,}", lambda m: m[0] if re.fullmatch(r"[A-Z_]+", m[0]) else "[长串]", l)
+              l = re.sub(r"[A-Za-z0-9+/=_-]{24,}", lambda m: m[0] if re.fullmatch(r"[A-Za-z_.~]+", m[0]) else "[长串]", l)
               l = re.sub(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "[编号]", l)
               l = re.sub(r"\b[A-Z0-9]{10}\b", "[编号]", l)
               out.append(l[:300])
