@@ -11,6 +11,7 @@ struct Choose: View {
                 .navigationTitle("接哪一家").navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: Provider.self) { p in Connect(provider: p, done: { dismiss() }) }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+                .safeAreaInset(edge: .bottom) { HelperBar() }
         }
     }
 }
@@ -72,7 +73,10 @@ struct Connect: View {
             ToolbarItem(placement: .confirmationAction) { if trying { ProgressView() } else { Button("接上", action: go).disabled(!ready) } }
         }
         .animation(.smooth, value: trouble)
-        .sheet(isPresented: $site) { if let u = URL(string: provider.keys) { Site(url: u, proxy: proxy, keep: provider.id) } }
+        .sheet(isPresented: Binding { site || home.site?.id == provider.id } set: { if !$0 { site = false; home.site = nil } }) {
+            if let u = URL(string: provider.keys) { Site(url: u, proxy: proxy.isEmpty ? Keychain.read(provider.id + ".proxy") : proxy, keep: provider.id) }
+        }
+        .safeAreaInset(edge: .bottom) { HelperBar() }
         .onAppear { proxy = Keychain.read(provider.id + ".proxy") }
         .sensoryFeedback(.success, trigger: linked)
     }

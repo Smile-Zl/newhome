@@ -29,6 +29,9 @@ import SwiftUI
     private(set) var looks: [Look]      // 换过的样子，最后一个是现在的
     private(set) var worn = ""          // 现在这样是哪次动手换的
     var connecting: Provider?      // 正在接哪一家
+    var site: Provider?            // 小帮手替人打开了哪一家的官网
+    var helping = false            // 小帮手正在说
+    var helperTrouble: String?     // 小帮手替人接时上一次报的错
     var choosing = false           // 正在挑接哪一家
     @ObservationIgnored let vault: Vault?
     var vaultTrouble: String?          // 记忆库出的事
@@ -73,7 +76,7 @@ import SwiftUI
 
     // MARK: 聊天
 
-    func fresh() { endTweak(); stop(); id = UUID(); bubbles = []; saved = []; fold = 0 }
+    func fresh() { endTweak(); stop(); helperReset(); id = UUID(); bubbles = []; saved = []; fold = 0 }
 
     func open(_ one: UUID) {
         guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
@@ -101,6 +104,11 @@ import SwiftUI
     func say(_ text: String) -> Bool {
         guard mind != nil else {
             // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
+            if helperReady {      // 有小帮手：它来带
+                guard !helping else { return false }
+                helperSay(text)
+                return true
+            }
             if let p = Provider.named(in: text) { connecting = p; return false }
             if let g = Guide.shared?.ask(text) {
                 bubbles.append(rise(Bubble(mine: true, text: text), \.up))
@@ -156,7 +164,7 @@ import SwiftUI
         bubbles.append(rise(b, \.up))
         writing = true
         head = b
-        turn = (id, Recall.turnLines(bubbles, head: b))
+        turn = (id, Home.turnLines(bubbles, head: b))
         save()
         let off = off, first = b
         let query = bubbles.filter(\.mine).suffix(2).map(\.text).joined(separator: "\n")
