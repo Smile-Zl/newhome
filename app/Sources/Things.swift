@@ -79,7 +79,16 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         var oops = plug.oops
         if held.shot == nil, oops.isEmpty { oops.append("跑着跑着卡死了") }
         if oops.isEmpty, let shot = held.shot, blank(shot) { oops.append("画面是空的，整屏一个颜色") }
-        return (oops, held.shot)
+        return (oops, thing.scene ? held.shot : held.shot.map { whole($0, paint) })
+    }
+
+    /// 小程序的底是透明的，封面得垫上当时的底色
+    private static func whole(_ i: UIImage, _ p: Paint) -> UIImage {
+        UIGraphicsImageRenderer(size: i.size).image { c in
+            UIColor(p.ground[1].color).setFill()
+            c.fill(CGRect(origin: .zero, size: i.size))
+            i.draw(at: .zero)
+        }
     }
 
     private final class Held { var shot: UIImage?; var done = false }
@@ -145,7 +154,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     }
 
     func webView(_ w: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        action.request.url?.absoluteString.prefix { $0 != "#" } ?? "" == url.absoluteString ? .allow : .cancel
+        let to = action.request.url?.absoluteString.split(separator: "#").first.map(String.init)
+        return to == url.absoluteString ? .allow : .cancel
     }
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
@@ -215,7 +225,7 @@ struct Cover: View {
         Button { home.playing = thing } label: {
             VStack(alignment: .leading, spacing: 8) {
                 LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).frame(height: tall)
-                    .overlay(alignment: .top) {
+                    .overlay {
                         if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Image(uiImage: i).resizable().scaledToFill() }
                     }
                     .clipShape(.rect(cornerRadius: 22))

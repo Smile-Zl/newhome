@@ -160,6 +160,13 @@ struct Skin: ViewModifier {
     }
 }
 
+/// 弹出来的页面不会自己跟着换字号
+struct Follow: ViewModifier {
+    @Environment(Home.self) private var home
+    @Environment(\.dynamicTypeSize) private var size
+    func body(content: Content) -> some View { content.dynamicTypeSize(home.look.size(from: size)) }
+}
+
 struct Ground: View {
     @Environment(\.paint) private var paint
     var body: some View { LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).ignoresSafeArea() }

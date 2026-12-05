@@ -10,7 +10,7 @@ import SwiftUI
             NavigationStack(path: $path) {
                 Past { path = [0] }.navigationDestination(for: Int.self) { _ in Talk() }
             }
-            .sheet(isPresented: $home.recalling) { Notes() }
+            .sheet(isPresented: $home.recalling) { Notes().modifier(Follow()) }
             .fullScreenCover(item: $home.playing) { Play(thing: $0) }
             .modifier(Skin())
             .environment(home)

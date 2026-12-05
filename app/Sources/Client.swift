@@ -217,7 +217,7 @@ nonisolated struct Client: Sendable {
         let last = turns.lastIndex(where: \.mine) ?? 0
         let near = turns[..<last].lastIndex(where: \.mine) ?? 0
         for (i, t) in turns.enumerated() {
-            let acts = hands ? i < near ? t.acts.map(\.slim) : t.acts : []
+            let acts = !hands ? [] : (i < near) ? t.acts.map(\.slim) : t.acts
             if t.mine || acts.isEmpty && t.raw.isEmpty {
                 if !t.text.isEmpty { said.append(["role": t.mine ? "user" : "assistant", "content": t.text]) }
                 continue

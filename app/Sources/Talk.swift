@@ -41,8 +41,8 @@ struct Talk: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { if home.mind != nil { Minds() } }
         .toolbar { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); follow = true }.disabled(home.bubbles.isEmpty) }
-        .sheet(isPresented: $home.choosing) { Choose() }
-        .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) } }
+        .sheet(isPresented: $home.choosing) { Choose().modifier(Follow()) }
+        .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
@@ -164,6 +164,7 @@ private struct Mull: View {
                     .navigationTitle("思考过程").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { open = false } } }
             }
+            .modifier(Follow())
             .presentationDetents([.medium, .large])
         }
     }
