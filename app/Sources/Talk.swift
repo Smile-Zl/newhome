@@ -3,6 +3,7 @@ import SwiftUI
 struct Talk: View {
     @Environment(Home.self) private var home
     @State private var place = ScrollPosition(edge: .bottom)
+    @State private var samples = [Bubble(mine: true, text: "晚上吃什么"), Bubble(mine: false, text: "想吃热的，还是凉的？")]
     @State private var follow = true      // 人往上翻的时候不拽他
 
     var body: some View {
@@ -12,9 +13,11 @@ struct Talk: View {
             VStack(alignment: .leading, spacing: 26) {
                 if home.fold > 0 { LazyVStack(alignment: .leading, spacing: 26) { rows(home.bubbles.prefix(home.fold)) } }
                 rows(home.bubbles.dropFirst(home.fold))
+                if home.tweaking, home.bubbles.isEmpty { ForEach(samples) { Row(bubble: $0, last: false) } }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
+            .background { if home.tweaking { Color.clear.contentShape(.rect).onTapGesture { home.bit = .ground } } }
         }
         .id(home.id)
         .background {
@@ -33,14 +36,25 @@ struct Talk: View {
             if follow, over > 0 { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
         }
         .overlay {
-            let on = home.bubbles.isEmpty
+            let on = home.bubbles.isEmpty && !home.tweaking
             Hello().opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on)
         }
-        .safeAreaBar(edge: .bottom) { Composer { follow = true } }
-        .navigationTitle(home.mind?.name ?? "")
+        .safeAreaBar(edge: .bottom) {
+            if home.tweaking { Parts().transition(.move(edge: .bottom).combined(with: .opacity)) } else { Composer { follow = true } }
+        }
+        .navigationTitle(home.tweaking ? "点想调的地方" : home.mind?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarTitleMenu { if home.mind != nil { Minds() } }
-        .toolbar { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); follow = true }.disabled(home.bubbles.isEmpty) }
+        .navigationBarBackButtonHidden(home.tweaking)
+        .toolbarTitleMenu { if home.mind != nil, !home.tweaking { Minds() } }
+        .toolbar {
+            if home.tweaking {
+                ToolbarItem(placement: .cancellationAction) { Button("还原") { home.revertTweak() } }
+                ToolbarItem(placement: .confirmationAction) { Button("好了") { home.endTweak() }.buttonStyle(.glassProminent) }
+            } else {
+                ToolbarItem(placement: .primaryAction) { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); follow = true }.disabled(home.bubbles.isEmpty) }
+            }
+        }
+        .sheet(item: $home.bit) { Tweak(bit: $0).modifier(Follow()) }
         .sheet(isPresented: $home.choosing) { Choose().modifier(Follow()) }
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
     }
@@ -86,6 +100,7 @@ private struct Minds: View {
         Divider()
         Button("再接一个", systemImage: "plus") { home.choosing = true }
         Button("开关", systemImage: "switch.2") { home.switching = true }
+        Button("自己调样子", systemImage: "slider.horizontal.3") { home.startTweak() }
         if home.look != Look() { Button("改回原来的样子", systemImage: "arrow.uturn.backward") { home.wear(Look()) } }
     }
 }
@@ -102,7 +117,8 @@ private struct Row: View {
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .background(paint.mine.color, in: .rect(cornerRadius: paint.corner))
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
-                .contextMenu { copy }
+                .contextMenu { if !home.tweaking { copy } }
+                .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
             VStack(alignment: .leading, spacing: 10) {
@@ -112,9 +128,12 @@ private struct Row: View {
                         .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
                         .background(paint.theirs?.color ?? .clear, in: .rect(cornerRadius: paint.corner))
                         .contextMenu {
-                            copy
-                            if last, !home.writing { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
+                            if !home.tweaking {
+                                copy
+                                if last, !home.writing { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
+                            }
                         }
+                        .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
                 }
                 if bubble.trouble == nil, bubble.acts.isEmpty, bubble.text.isEmpty || !bubble.doing.isEmpty {
                     HStack(spacing: 10) {

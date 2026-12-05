@@ -34,6 +34,10 @@ import SwiftUI
     private(set) var off: Set<Part>      // 关掉的
     var switching = false          // 正在看开关
     var recalling = false          // 正在看记忆
+    private(set) var tweaking = false      // 正在自己调样子
+    var bit: Bit?                  // 自己调的时候，正在调哪一块
+    @ObservationIgnored private var before: Look?      // 进来调之前的样子
+    @ObservationIgnored private var pushed = false     // 这次调已经记进换过的样子里了
     private(set) var things: [Thing]
     var playing: Thing?            // 正开着哪个小程序
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
@@ -264,8 +268,45 @@ import SwiftUI
         let go = { self.looks = all; self.worn = act }
         // 只动几个颜色，就在原地慢慢变；动到底色、字体、字号，整个画面一起换
         if a == b { withAnimation(.smooth(duration: 0.6), go) } else { Veil.part(from: spot, go) }
+        keepLooks()
+    }
+
+    private func keepLooks() {
         UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")
         UserDefaults.standard.set(worn, forKey: "worn")
+    }
+
+    // MARK: 自己调
+
+    func startTweak() {
+        (before, pushed) = (look, false)
+        withAnimation(.smooth(duration: 0.3)) { tweaking = true }
+    }
+
+    func endTweak() {
+        bit = nil
+        withAnimation(.smooth(duration: 0.3)) { tweaking = false }
+    }
+
+    /// 回到进来时的样子，人还在调
+    func revertTweak() {
+        guard pushed, looks.count > 1 else { return }
+        withAnimation(.smooth(duration: 0.4)) { looks.removeLast(); worn = "" }
+        pushed = false
+        keepLooks()
+    }
+
+    /// 手指拖的时候一直在变，整次调只记成一个样子，改回去一下就回到调之前
+    func tweak(_ change: (inout Look) -> Void) {
+        var l = look
+        change(&l)
+        guard l != look else { return }
+        withAnimation(.smooth(duration: 0.25)) {
+            if pushed, !looks.isEmpty { looks[looks.count - 1] = l } else { looks = Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)) }
+            worn = ""
+        }
+        pushed = true
+        keepLooks()
     }
 
     // MARK: 开关

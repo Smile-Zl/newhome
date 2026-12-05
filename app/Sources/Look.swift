@@ -202,7 +202,11 @@ struct Trace: View {
         } else if act.name == "remember" {
             Button("记住了", systemImage: "bookmark") { home.recalling = true }.font(.subheadline).foregroundStyle(.secondary)
         } else if home.worn == bubble.key(act) {
-            Button("改回去", systemImage: "arrow.uturn.backward") { home.back() }.font(.subheadline)
+            HStack(spacing: 18) {
+                Button("改回去", systemImage: "arrow.uturn.backward") { home.back() }
+                Button("自己调一调", systemImage: "slider.horizontal.3") { home.startTweak() }
+            }
+            .font(.subheadline)
         }
     }
 }

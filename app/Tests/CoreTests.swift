@@ -153,6 +153,19 @@ struct CoreTests {
         #expect(body(2).contains("read_made") && body(2).contains("做好了"))
     }
 
+    @MainActor @Test func 自己调只记成一次() {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let n = home.looks.count, was = home.look
+        home.startTweak()
+        home.tweak { $0.corner = 3 }
+        home.tweak { $0.corner = 9 }
+        #expect(home.looks.count == max(n, 1) + 1 && home.look.corner == 9 && home.tweaking)
+        home.revertTweak()
+        #expect(home.look == was)
+        home.endTweak()
+        #expect(!home.tweaking && home.bit == nil)
+    }
+
     @MainActor @Test func 做的东西会试跑会改() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         let bad = await home.make(["name": "数数", "kind": "page", "html": "<p id=a style=padding:60px>0</p><script>\nnope()</script>"])
