@@ -1,76 +1,179 @@
 name: testflight
-# 打一个包传到 TestFlight。由 ship 分支上的机器人发起，失败了不会给人发邮件
-# 要四个 secret：ASC_ISSUER_ID、ASC_KEY_ID、ASC_PRIVATE_KEY（.p8 整个文件的字）、CERTIFICATE_PRIVATE_KEY（签名证书的私钥）
-on: workflow_dispatch
+run-name: 打包 ${{ inputs.req }}
+# 打一个包传到 TestFlight。tools/ship.sh 往 ship 分支加一个提交，那边的机器人发起这里（失败不给人发邮件）
+# 四个 secret：ASC_ISSUER_ID、ASC_KEY_ID、ASC_PRIVATE_KEY（团队 API 密钥 .p8 的全文）、CERTIFICATE_PRIVATE_KEY（签名证书的私钥，不加密的 PEM）
+# 只在用得着的那一步给：签名给四个，上传给前三个，准备和编译一个都不给
+# 仓库是公开的：原始输出只留在这台机器上，shipped 分支只写核对过格式的几项，加上筛过、抹过的报错
+on:
+  workflow_dispatch:
+    inputs:
+      want: { description: 要打的提交, required: true }
+      req: { description: 这次请求的编号, required: true }
 concurrency: { group: testflight, cancel-in-progress: false }
 permissions: { contents: write }
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
-      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
-      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-      CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
       BUNDLE_ID: app.newhome
+      WANT: ${{ inputs.want }}
+      REQ: ${{ inputs.req }}
     steps:
-      - uses: actions/checkout@v4
-      - name: 签名、打包、上传
-        timeout-minutes: 30
+      - name: 核对请求
         run: |
-          set +e -o pipefail      # 自己接住每一步的结果，别让 Actions 默认的 -e 半路退出
-          mkdir -p out
-          step() { echo "== $1"; }
+          [[ "$WANT" =~ ^[0-9a-f]{40}$ && "$REQ" =~ ^[0-9A-Za-z-]{6,40}$ ]] || { echo 请求看不懂; exit 1; }
+          echo 核对请求 > "$RUNNER_TEMP/stage"
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.want }}", fetch-depth: 0, persist-credentials: false }
+      - name: 准备（拿不到密钥）
+        run: |
+          set +e -o pipefail
+          S="$RUNNER_TEMP/stage"; RAW="$RUNNER_TEMP/raw.log"
           (
-            for k in APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_PRIVATE_KEY CERTIFICATE_PRIVATE_KEY; do
-              [ -n "${!k}" ] || { echo "缺 $k"; exit 3; }
-            done
-            step 工具
-            python3 -m venv "$RUNNER_TEMP/cm" && "$RUNNER_TEMP/cm/bin/pip" install -q codemagic-cli-tools || exit 1
-            export PATH="$RUNNER_TEMP/cm/bin:$PATH"
+            set -e
+            echo 准备 > "$S"
+            [ "$(git rev-parse HEAD)" = "$WANT" ]
+            git merge-base --is-ancestor "$WANT" refs/remotes/origin/main || { echo "不是 main 上的提交"; exit 1; }
+            python3 -m venv "$RUNNER_TEMP/cm"
+            "$RUNNER_TEMP/cm/bin/pip" install -q codemagic-cli-tools
+            "$RUNNER_TEMP/cm/bin/pip" show codemagic-cli-tools | grep '^Version' > "$RUNNER_TEMP/cli.txt"
             command -v xcodegen || brew install xcodegen
             cd app
-            step 版本号
             BN=$(date +%s)
             sed -i '' "s/CURRENT_PROJECT_VERSION: .*/CURRENT_PROJECT_VERSION: \"$BN\"/" project.yml
-            echo "build $BN"
-            xcodegen generate || exit 1
-            step 签名
-            keychain initialize || exit 1
-            app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --certificate-key @env:CERTIFICATE_PRIVATE_KEY --create || exit 1
-            keychain add-certificates || exit 1
-            xcode-project use-profiles || exit 1
-            step 打包
-            xcode-project build-ipa --project Newhome.xcodeproj --scheme Newhome || exit 1
-            step 上传
-            app-store-connect publish --path "build/ios/ipa/*.ipa" || exit 1
-            step 传上去了
-          ) > out/full.log 2>&1
-          code=$?
-          echo "$code" > out/code.txt
-          grep -E "^== |error|Error|ERROR|缺 |build [0-9]+|warning: .*Sources|Uploaded|uploaded" out/full.log | head -80 >> out/log.txt
-          tail -40 out/full.log >> out/log.txt
-          exit $code
+            grep -q "CURRENT_PROJECT_VERSION: \"$BN\"" project.yml
+            echo "$BN" > "$RUNNER_TEMP/bn.txt"
+            xcodegen generate
+            echo 准备好了 > "$S"
+          ) >> "$RAW" 2>&1
+          [ "$(cat "$S")" = 准备好了 ]
+      - name: 签名
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+        run: |
+          set +e -o pipefail
+          S="$RUNNER_TEMP/stage"; RAW="$RUNNER_TEMP/raw.log"
+          (
+            set -e
+            for k in APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_PRIVATE_KEY CERTIFICATE_PRIVATE_KEY; do
+              [ -n "${!k}" ] || { echo 缺钥匙 > "$S"; echo "缺 $k"; exit 3; }
+            done
+            export PATH="$RUNNER_TEMP/cm/bin:$PATH"
+            cd app
+            echo 签名 > "$S"
+            keychain initialize
+            # 没注册过的 bundle id、证书、描述文件，它都会先找、没有再建
+            app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --strict-match-identifier --certificate-key @env:CERTIFICATE_PRIVATE_KEY --create
+            keychain add-certificates
+            xcode-project use-profiles
+            echo 签好了 > "$S"
+          ) >> "$RAW" 2>&1
+          [ "$(cat "$S")" = 签好了 ]
+      - name: 编译成包（拿不到密钥）
+        run: |
+          set +e -o pipefail
+          S="$RUNNER_TEMP/stage"; RAW="$RUNNER_TEMP/raw.log"
+          (
+            set -e
+            export PATH="$RUNNER_TEMP/cm/bin:$PATH"
+            cd app
+            echo 打包 > "$S"
+            rm -rf build/ios/ipa
+            xcode-project build-ipa --project Newhome.xcodeproj --scheme Newhome
+            shopt -s nullglob; ipas=(build/ios/ipa/*.ipa)
+            [ ${#ipas[@]} -eq 1 ] || { echo "包的个数不对：${#ipas[@]}"; exit 1; }
+            P="$RUNNER_TEMP/Info.plist"
+            unzip -p "${ipas[0]}" Payload/Newhome.app/Info.plist > "$P"
+            [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$P")" = "$BUNDLE_ID" ] || { echo "bundle id 不对"; exit 1; }
+            [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$P")" = "$(cat "$RUNNER_TEMP/bn.txt")" ] || { echo "构建号不对"; exit 1; }
+            echo "$PWD/${ipas[0]}" > "$RUNNER_TEMP/ipa.txt"
+            echo 包好了 > "$S"
+          ) >> "$RAW" 2>&1
+          [ "$(cat "$S")" = 包好了 ]
+      - name: 上传
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set +e -o pipefail
+          S="$RUNNER_TEMP/stage"; RAW="$RUNNER_TEMP/raw.log"
+          (
+            set -e
+            export PATH="$RUNNER_TEMP/cm/bin:$PATH"
+            echo 上传 > "$S"
+            app-store-connect publish --path "$(cat "$RUNNER_TEMP/ipa.txt")"
+            echo 传上去了 > "$S"
+          ) >> "$RAW" 2>&1
+          [ "$(cat "$S")" = 传上去了 ]
       - name: 结果放到 shipped 分支
         if: always()
+        env:
+          S1: ${{ secrets.ASC_ISSUER_ID }}
+          S2: ${{ secrets.ASC_KEY_ID }}
+          S3: ${{ secrets.ASC_PRIVATE_KEY }}
+          S4: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
-          mkdir -p out; rm -f out/full.log
-          # 仓库是公开的：记录里万一带出密钥，一个字也不能留
-          python3 - <<'PY'
-          import os, pathlib
+          set +e
+          [[ "$REQ" =~ ^[0-9A-Za-z-]{6,40}$ && "$WANT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          T="$RUNNER_TEMP"; F="$T/$REQ.txt"
+          # 只放核对过格式的：阶段只认这几个字，版本只认数字和点
+          one() { local v; v=$(cat "$T/$1" 2>/dev/null | head -1); [[ "$v" =~ $2 ]] && echo "$v" || echo "?"; }
+          pv() { local v; v=$(/usr/libexec/PlistBuddy -c "Print :$1" "$T/Info.plist" 2>/dev/null); [[ "$v" =~ ^[0-9.]{1,20}$ ]] && echo "$v" || echo "?"; }
+          stage=$(one stage '^(核对请求|准备|准备好了|缺钥匙|签名|签好了|打包|包好了|上传|传上去了)$')
+          {
+            echo "编号: $REQ"
+            echo "提交: $WANT"
+            echo "运行: $RUN"
+            echo "走到: $stage"
+            echo "版本: $(pv CFBundleShortVersionString) ($(pv CFBundleVersion))"
+            echo "工具: $(one cli.txt '^Version: [0-9.]{1,20}$')"
+            if [ "$stage" = 传上去了 ]; then echo "结果: 成功"; else echo "结果: 失败"; fi
+            echo "---- 报错（只挑报错的行，抹过）"
+          } > "$F"
+          python3 - "$T/raw.log" >> "$F" <<'PY'
+          import os, re, sys
           bad = set()
-          for k in ("APP_STORE_CONNECT_ISSUER_ID", "APP_STORE_CONNECT_KEY_IDENTIFIER", "APP_STORE_CONNECT_PRIVATE_KEY", "CERTIFICATE_PRIVATE_KEY"):
+          for k in ("S1", "S2", "S3", "S4"):
               v = os.environ.get(k, "")
               bad |= {v.strip()} | {l.strip() for l in v.splitlines()}
-          bad = sorted((b for b in bad if len(b) >= 8), key=len, reverse=True)
-          for f in pathlib.Path("out").glob("*.txt"):
-              t = f.read_text(errors="replace")
+          bad = sorted((b for b in bad if len(b) >= 6), key=len, reverse=True)
+          try:
+              lines = open(sys.argv[1], errors="replace").read().splitlines()
+          except OSError:
+              lines = []
+          keep = re.compile(r"error|fail|denied|forbidden|unauthori|agreement|already|缺 |not found|invalid|refus|不对|不是", re.I)
+          out = []
+          for l in lines:
+              if not keep.search(l) or "PRIVATE KEY" in l:
+                  continue
               for b in bad:
-                  t = t.replace(b, "***")
-              f.write_text(t)
+                  l = l.replace(b, "***")
+              l = re.sub(r"eyJ[\w-]+\.[\w-]+(\.[\w-]+)?", "[令牌]", l)
+              l = re.sub(r"[A-Za-z0-9+/=_-]{24,}", "[长串]", l)
+              l = re.sub(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "[编号]", l)
+              l = re.sub(r"\b[A-Z0-9]{10}\b", "[编号]", l)
+              out.append(l[:300])
+          print("\n".join(list(dict.fromkeys(out))[-40:]))
           PY
-          [ -f out/code.txt ] || echo 卡住 > out/code.txt
-          cd out && git init -q -b shipped && git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" shipped
+          # 按编号存一个文件，以前的结果都留着。推不上去就让这一步失败，别当成没事
+          cd "$T" && rm -rf pub && mkdir pub && cd pub && git init -q || exit 1
+          for i in 1 2 3 4 5; do
+            git fetch -q --depth 1 "https://github.com/$REPO.git" shipped 2>/dev/null
+            got=$?
+            if [ $got = 0 ]; then git checkout -q -B shipped FETCH_HEAD || exit 1
+            elif git ls-remote --exit-code "https://github.com/$REPO.git" refs/heads/shipped >/dev/null 2>&1; then sleep 5; continue
+            else git checkout -q --orphan shipped || exit 1; fi
+            cp "$F" . && git add "$REQ.txt" || exit 1
+            git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$REQ" || exit 1
+            git push -q "https://x-access-token:$TOKEN@github.com/$REPO.git" HEAD:shipped && exit 0
+            sleep 5
+          done
+          echo "结果写不上去"; exit 1

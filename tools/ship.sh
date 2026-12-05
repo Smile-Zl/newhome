@@ -1,19 +1,53 @@
 #!/bin/bash
 # 打一个包传 TestFlight：tools/ship.sh
-# 拿 main 上最新的。先推上去，再推一下 ship 分支让机器人发起（失败不给人发邮件），等 shipped 分支出结果
+# 打本地 main 最新的提交：推上去 → 往 ship 分支加一个提交（写着这次的编号和提交）→ 机器人发起打包
+# 进度从 GitHub 公开的接口看，结果按编号存在 shipped 分支。成功才返回 0
 # 每天能传的包有限，做完一大块再打
 cd "$(dirname "$0")/.." || exit 1
 export GIT_TERMINAL_PROMPT=0
+PY=/d/AITools/StabilityMatrix/Data/Packages/forge-neo/venv/Scripts/python.exe
+API=https://api.github.com/repos/Smile-Zl/newhome/actions
+try() { for _ in 1 2 3 4 5 6; do "$@" 2>/dev/null && return 0; sleep 10; done; echo "失败了：$*"; return 1; }
+
+[ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "不在 main 上"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "还有没提交的改动，先提交"; exit 1; }
-until git push -q origin main 2>/dev/null; do sleep 8; done
-want=$(git rev-parse main)
-git fetch -q origin +ship:refs/remotes/origin/ship 2>/dev/null
-until git push -qf origin "$(git commit-tree "origin/ship^{tree}" -p origin/ship -m 打包):refs/heads/ship" 2>/dev/null; do sleep 8; done
-echo "发起了 ${want:0:7} $(date +%T)"
-until [ "$(git log -1 --format=%s origin/shipped 2>/dev/null)" = "$want" ]; do
-  [ $SECONDS -lt 3600 ] || { echo "等了一个钟头还没结果"; exit 1; }
-  sleep 30
-  git fetch -q origin +shipped:refs/remotes/origin/shipped 2>/dev/null
+"$PY" -c 1 || { echo "本机的 python 用不了"; exit 1; }
+want=$(git rev-parse HEAD)
+try git push -q origin main || exit 1
+req=$(date +%Y%m%d-%H%M%S)-$RANDOM
+
+ok=
+for _ in 1 2 3 4 5; do
+  try git fetch -q origin +ship:refs/remotes/origin/ship || exit 1
+  c=$(git commit-tree "origin/ship^{tree}" -p origin/ship -m "打包 $req $want") || exit 1
+  git push -q origin "$c:refs/heads/ship" 2>/dev/null && { ok=1; break; }
+  sleep 5
 done
-echo "结果 $(git show origin/shipped:code.txt) $(date +%T)"
-git show origin/shipped:log.txt | head -80
+[ -n "$ok" ] || { echo "ship 分支推不上去"; exit 1; }
+echo "发起了 $req（${want:0:7}）$(date +%T)"
+
+# 找这次的打包：标题是「打包 编号」
+look() {
+  curl -s --max-time 20 "$API/workflows/testflight.yml/runs?event=workflow_dispatch&per_page=20" |
+    "$PY" -c "import json,sys
+d=json.load(sys.stdin.buffer)
+r=[x for x in d.get('workflow_runs',[]) if (x.get('display_title') or '').endswith(' $req')]
+print(' '.join([r[0]['status'], r[0].get('conclusion') or '-', str(r[0]['id'])]) if len(r) == 1 else ('没有' if not r and 'workflow_runs' in d else '查不了'))"
+}
+state=没有; last=
+until [[ "$state" == completed* ]]; do
+  [ $SECONDS -lt 3900 ] || { echo "等了一个多钟头还没打完"; exit 1; }
+  sleep 60
+  state=$(look)
+  [ "$state" = "$last" ] || echo "$(date +%T) $state"; last=$state
+  if [ "$state" = 没有 ] && [ $SECONDS -gt 420 ]; then echo "机器人没发起这次打包"; exit 1; fi
+done
+
+for _ in 1 2 3 4 5 6; do
+  git fetch -q origin +shipped:refs/remotes/origin/shipped 2>/dev/null && git cat-file -e "origin/shipped:$req.txt" 2>/dev/null && break
+  sleep 15
+done
+git show "origin/shipped:$req.txt" 2>/dev/null || { echo "打完了，结果没写上，看不出传没传上（$state）"; exit 1; }
+id=${state##* }
+git show "origin/shipped:$req.txt" | grep -q "^运行: $id-" || { echo "结果对不上这次的运行（$state）"; exit 1; }
+[[ "$state" == "completed success "* ]] && git show "origin/shipped:$req.txt" | grep -q '^结果: 成功$'
