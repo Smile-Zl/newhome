@@ -50,13 +50,14 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             w.scrollView.isScrollEnabled = false
             w.scrollView.contentInsetAdjustmentBehavior = .never
             w.isUserInteractionEnabled = false
-            if !trial { w.alpha = 0 }
         }
+        if !trial { w.alpha = 0 }      // 画好了再淡进来
         view = w
         for n in [Notification.Name.NSProcessInfoPowerStateDidChange, UIAccessibility.reduceMotionStatusDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(changed), name: n, object: nil)
         }
         w.load(URLRequest(url: url))
+        if !trial { watch() }
         return w
     }
 
@@ -158,9 +159,24 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         return to == url.absoluteString ? .allow : .cancel
     }
 
+    /// 系统给网页开的进程有时候起不来，一直空着：等不到就重开
+    private func watch() {
+        Task { [weak self] in
+            for wait in [1.5, 3, 5] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard let self, let view, !ready else { return }
+                print("插座重开", url, view.isLoading, view.estimatedProgress)
+                view.stopLoading()
+                view.load(URLRequest(url: url))
+            }
+        }
+    }
+
+    func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { print("插座没打开", url, error) }
+
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
         ready = true
-        UIView.animate(withDuration: 0.6) { w.alpha = 1 }
+        UIView.animate(withDuration: thing.scene ? 0.6 : 0.2) { w.alpha = 1 }
         Task {
             try? await Task.sleep(for: .milliseconds(800))      // 先画出来再说停不停
             calm()
@@ -170,7 +186,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
         died += 1
         oops.append("跑着跑着崩了，可能太费内存")
-        if died < 3 { w.reload() }
+        if died < 3 { w.load(URLRequest(url: url)) }
     }
 
     @objc nonisolated private func changed() { Task { @MainActor in calm() } }
@@ -302,9 +318,10 @@ extension Home {
             try? FileManager.default.removeItem(at: box.page(id))
             return "跑起来有错，还没给对方：\n" + oops.joined(separator: "\n") + "\n改好再来，只改几处就写 edits"
         }
-        drafts[name] = nil
+        drafts[name] = html
         try? shot?.pngData()?.write(to: box.shot(id))
         guard keepThings({ $0.append(t) }) else { return "手机没地方存了" }
+        drafts[name] = nil
         return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用"
     }
 

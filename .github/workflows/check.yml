@@ -31,7 +31,7 @@ jobs:
           xcrun simctl launch "$UDID" app.newhome -AppleLanguages "(zh-Hans)"; sleep 6
           xcrun simctl io "$UDID" screenshot "$PWD/../out/dark.png"
           cd ..
-          grep -E "error:|warning: .*Sources|✘|✔|Test Case|TEST|BUILD|Testing failed|recorded an issue" out/full.log | sort -u | head -150 > out/log.txt
+          grep -E "error:|warning: .*Sources|插座[重没]|✘|✔|Test Case|TEST|BUILD|Testing failed|recorded an issue" out/full.log | sort -u | head -150 > out/log.txt
           tail -40 out/full.log >> out/log.txt
           rm out/full.log
           echo "$code" > out/code.txt

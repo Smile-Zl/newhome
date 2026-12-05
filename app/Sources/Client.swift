@@ -225,7 +225,7 @@ nonisolated struct Client: Sendable {
             // 原样还回去；Claude 想过的东西只在这一轮里有用，以前的不带
             var raw = hands && (style == .openai || i > last) ? JSON.read(t.raw) : nil
             if i < near, acts != t.acts, var calls = raw?["tool_calls"] as? [[String: Any]], calls.count == acts.count {
-                for j in calls.indices {
+                for j in calls.indices where acts[j].input != t.acts[j].input {
                     var f = calls[j]["function"] as? [String: Any] ?? [:]
                     f["arguments"] = acts[j].input
                     calls[j]["function"] = f
