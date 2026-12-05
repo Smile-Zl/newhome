@@ -136,6 +136,40 @@ struct CoreTests {
         #expect(try JSONDecoder().decode(Memory.self, from: JSONEncoder().encode(m)) == m)
     }
 
+    @Test func 网页包得好() {
+        let p = Paint(Look(), dark: false)
+        let a = Plug.wrap("<!doctype html><html><head lang='zh'><title>x</title></head><header>头</header></html>", p, scene: true)
+        #expect(a.contains("<head lang='zh'><meta charset") && a.components(separatedBy: "Content-Security-Policy").count == 2)
+        #expect(Plug.wrap("<canvas></canvas>", p, scene: false).hasSuffix("</head><canvas></canvas>"))
+        #expect(Plug.wrap("<HTML><body>", p, scene: false).hasPrefix("<HTML><head>"))
+        #expect(a.contains("--ink:#000000") && !a.dropLast(5).contains("\n"))
+    }
+
+    @Test func 做的东西会试跑会改() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let bad = await home.make(["name": "数数", "kind": "page", "html": "<p id=a>0</p><script>\nnope()</script>"])
+        #expect(bad.contains("跑起来有错") && bad.contains("第 2 行") && home.made("数数") == nil)
+        let good = await home.make(["name": "数数", "edits": [["old": "nope()", "new": "a.textContent=7"]]])
+        #expect(good.hasPrefix("做好了") && home.apps.map(\.name) == ["数数"])
+        let net = await home.make(["name": "偷偷上网", "kind": "page", "html": "<p>字</p><script>fetch('https://example.com/').catch(()=>{})</script>"])
+        #expect(net.contains("没有网"))
+        let empty = await home.make(["name": "空的", "kind": "page", "html": "<div></div>"])
+        #expect(empty.contains("空的"))
+        let root = try #require(home.made("数数")).root
+        _ = await home.make(["name": "数数", "edits": [["old": "=7", "new": "=8"]]])
+        #expect(home.made("数数")?.root == root && home.things.count == 2 && home.apps.count == 1)
+        home.bin(try #require(home.made("数数")))
+        #expect(home.things.isEmpty)
+    }
+
+    @Test func 想的和做的带得出来() throws {
+        var r = Reader(.claude)
+        func got(_ s: String) throws -> String { String(describing: try r.take("data: " + s)) }
+        #expect(try got(#"{"index":0,"content_block":{"type":"thinking","thinking":""}}"#) == "nil")
+        #expect(try got(#"{"index":0,"delta":{"type":"thinking_delta","thinking":"想想"}}"#).contains("thought(\"想想\")"))
+        #expect(try got(#"{"index":1,"content_block":{"type":"tool_use","id":"t","name":"make","input":{}}}"#).contains("doing(\"make\", 0)"))
+    }
+
     @Test func 密钥进钥匙串() {
         #expect(Keychain.write("试试", "abc"))
         #expect(Keychain.read("试试") == "abc")

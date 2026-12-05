@@ -11,6 +11,7 @@ import SwiftUI
                 Past { path = [0] }.navigationDestination(for: Int.self) { _ in Talk() }
             }
             .sheet(isPresented: $home.recalling) { Notes() }
+            .fullScreenCover(item: $home.playing) { Play(thing: $0) }
             .modifier(Skin())
             .environment(home)
             .onChange(of: phase) { if phase == .background { home.flush() } }
@@ -26,18 +27,27 @@ struct Past: View {
     private var shown: [Entry] { find.isEmpty ? home.entries : home.entries.filter { $0.title.localizedCaseInsensitiveContains(find) } }
 
     var body: some View {
-        List(shown) { e in
-            Button { home.open(e.id); enter() } label: {
-                HStack {
-                    Text(e.title).lineLimit(1)
-                    Spacer()
-                    Text(e.date, format: .relative(presentation: .named)).font(.subheadline).foregroundStyle(.secondary)
+        List {
+            if find.isEmpty, !home.apps.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 14) { ForEach(home.apps) { Cover(thing: $0, tall: 150).frame(width: 106) } }.padding(.horizontal, 20)
                 }
-                .padding(.vertical, 6).contentShape(.rect)
+                .scrollIndicators(.hidden)
+                .listRowInsets(.init(top: 10, leading: 0, bottom: 14, trailing: 0)).listRowSeparator(.hidden).listRowBackground(Color.clear)
             }
-            .buttonStyle(.plain)
-            .listRowBackground(Color.clear)
-            .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
+            ForEach(shown) { e in
+                Button { home.open(e.id); enter() } label: {
+                    HStack {
+                        Text(e.title).lineLimit(1)
+                        Spacer()
+                        Text(e.date, format: .relative(presentation: .named)).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 6).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+                .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
+            }
         }
         .listStyle(.plain)
         .modifier(Floor())

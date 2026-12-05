@@ -8,6 +8,8 @@ import SwiftUI
     var acts: [Act] = []                       // 说完这句动的手
     var up = true         // 这句话浮上来了没有
     var grown = true      // 动的手浮上来了没有
+    var thought = ""      // 这一回它想了什么、做了什么
+    var doing = ""        // 正在动哪只手
     @ObservationIgnored var raw = ""           // 服务商发来的原样
     @ObservationIgnored var by = ""            // 是谁发的
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
@@ -23,12 +25,16 @@ import SwiftUI
     private(set) var minds: [Mind]
     private(set) var using: String
     private(set) var writing = false
+    private(set) var head: Bubble?      // 正在答的这一回，从哪句开始的
     private(set) var looks: [Look]      // 换过的样子，最后一个是现在的
     private(set) var worn = ""          // 现在这样是哪次动手换的
     var connecting: Provider?      // 正在接哪一家
     var choosing = false           // 正在挑接哪一家
     private(set) var memory: Memory
     var recalling = false          // 正在看记忆
+    private(set) var things: [Thing]
+    var playing: Thing?            // 正开着哪个小程序
+    @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
 
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private let shelf: Shelf
@@ -43,6 +49,7 @@ import SwiftUI
         looks = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
         worn = UserDefaults.standard.string(forKey: "worn") ?? ""
         memory = (try? JSONDecoder().decode(Memory.self, from: Data(contentsOf: shelf.memory))) ?? Memory()
+        things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
         if let last = entries.first { open(last.id) }
     }
 
@@ -62,6 +69,7 @@ import SwiftUI
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
             (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
             b.trouble = $0.trouble.map { .other($0) }
+            b.thought = $0.thought ?? ""
             return b
         }
     }
@@ -97,6 +105,7 @@ import SwiftUI
         work?.cancel()
         work = nil
         writing = false
+        head = nil
         if let b = bubbles.last, !b.mine, b.empty { bubbles.removeLast() }
         save()
     }
@@ -118,14 +127,15 @@ import SwiftUI
         var b = Bubble(mine: false)
         bubbles.append(rise(b, \.up))
         writing = true
+        head = b
         save()
-        let system = brief
+        let system = brief, first = b
         work = Task {
             var trouble: Trouble?, moved = false
             do {
-                for _ in 1...8 {      // 动一次手，看看结果，再接着说
+                for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     let turns = bubbles.filter { !$0.empty }.map { Turn(mine: $0.mine, text: $0.text, acts: $0.acts, raw: $0.by == me ? $0.raw : "") }
-                    let said = try await ink(client.reply(turns, model: mind.model, system: system), into: b)
+                    let said = try await ink(client.reply(turns, model: mind.model, system: system), into: b, thinking: first)
                     if Task.isCancelled { return }
                     if said.acts.isEmpty {
                         if moved { (b.raw, b.by) = (said.raw, me) }
@@ -136,7 +146,9 @@ import SwiftUI
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
                         if Task.isCancelled { return }
+                        if !first.thought.isEmpty || acts[i].name == "make" { first.thought += "\n\n- \(acts[i].brief)\n\n" }
                     }
+                    b.doing = ""
                     rise(b, \.grown)
                     (b.acts, b.raw, b.by) = (acts, said.raw, me)
                     b = Bubble(mine: false)
@@ -146,14 +158,16 @@ import SwiftUI
             } catch { trouble = Trouble(error) }
             if Task.isCancelled { return }
             if trouble == nil, b.empty, moved { bubbles.removeLast() } else { b.trouble = trouble ?? (b.empty ? .other("它没说话") : nil) }
+            b.doing = ""
             writing = false
+            head = nil
             work = nil
             save()
         }
     }
 
     /// 网上来的字一坨一坨的，匀开了写出来
-    private func ink(_ stream: AsyncThrowingStream<News, any Error>, into b: Bubble) async throws -> Said {
+    private func ink(_ stream: AsyncThrowingStream<News, any Error>, into b: Bubble, thinking first: Bubble) async throws -> Said {
         let pot = Pot()
         let pen = Task {
             while !Task.isCancelled, !(pot.done && pot.left.isEmpty) {
@@ -171,6 +185,10 @@ import SwiftUI
             for try await n in stream {
                 switch n {
                 case .text(let s): pot.left.append(contentsOf: s)
+                case .thought(let s): first.thought += s
+                case .doing(let name, let n):
+                    let now = Act.doing(name) + (n > 600 ? "，\(n / 300 * 300) 字" : "")
+                    if b.doing != now { b.doing = now }
                 case .end(let all): said = all
                 }
             }
@@ -183,16 +201,21 @@ import SwiftUI
     private final class Pot { var left: [Character] = []; var done = false }
 
     /// 每次说话前交代给 AI 的
-    private var brief: String { Home.manner + "今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。" + memory.brief }
+    private var brief: String { Home.manner + "今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。" + memory.brief + (things.isEmpty ? "" : "\n\n" + madeBrief) }
 
-    private static let manner = "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。"
+    var madeBrief: String {
+        var seen = Set<String>()
+        return "你做过的：" + things.reversed().filter { seen.insert($0.name).inserted }.prefix(40).map { "\($0.name)（\($0.scene ? "背景" : "小程序")）" }.joined(separator: "、")
+    }
+
+    private static let manner = "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。想要的这里没有，就自己写一个放进来。\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。"
 
     /// 存好再往下
     func flush() { save(); disk.sync {} }
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil)) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought) }
         guard saved != lines else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
@@ -232,6 +255,15 @@ import SwiftUI
         if a == b { withAnimation(.smooth(duration: 0.6), go) } else { Veil.part(from: spot, go) }
         UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")
         UserDefaults.standard.set(worn, forKey: "worn")
+    }
+
+    // MARK: 做的东西
+
+    var box: Box { Box(home: shelf.home.appending(path: "things")) }
+
+    func keepThings(_ change: (inout [Thing]) -> Void) {
+        change(&things)
+        try? JSONEncoder().encode(things).write(to: box.list, options: .atomic)
     }
 
     // MARK: 记忆

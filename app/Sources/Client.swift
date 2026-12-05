@@ -9,7 +9,7 @@ nonisolated struct Turn: Equatable, Sendable {
 }
 
 nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = "" }
-nonisolated enum News: Sendable { case text(String), end(Said) }
+nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), end(Said) }      // doing：在动哪只手，写了多少字
 
 nonisolated enum Trouble: Error, Equatable {
     case key, money, busy, road, offline, address, other(String)
@@ -63,36 +63,42 @@ nonisolated struct Reader {
 
     init(_ style: Provider.Style) { self.style = style }
 
-    /// 喂一行，有字就吐字
-    mutating func take(_ line: String) throws -> String? {
+    /// 喂一行，有新的就吐出来
+    mutating func take(_ line: String) throws -> News? {
         guard line.hasPrefix("data:") else { return nil }
         if line.hasSuffix("[DONE]") { why = why ?? "done" }
         guard let d = JSON.read(String(line.dropFirst(5))) else { return nil }
         if let e = d["error"] as? [String: Any] { throw Trouble.other(e["message"] as? String ?? "出错了") }
-        let word = style == .claude ? try claude(d) : openai(d)
-        if let word { text += word }
-        return word
+        let news = style == .claude ? try claude(d) : openai(d)
+        if case .text(let s) = news { text += s }
+        return news
     }
 
-    private mutating func claude(_ d: [String: Any]) throws -> String? {
+    private mutating func claude(_ d: [String: Any]) throws -> News? {
         let i = d["index"] as? Int ?? 0, delta = d["delta"] as? [String: Any] ?? [:]
         if let r = delta["stop_reason"] as? String { why = r }
         if why == "refusal" { throw Trouble.other("这句它不肯接") }
         if let b = d["content_block"] as? [String: Any] {
             if i == blocks.count { blocks.append(b) }
-            return nil
+            return b["type"] as? String == "tool_use" ? .doing(b["name"] as? String ?? "", 0) : nil
         }
         guard blocks.indices.contains(i) else { return nil }
         for k in ["text", "thinking", "signature"] { if let s = delta[k] as? String { blocks[i][k] = (blocks[i][k] as? String ?? "") + s } }
-        if let s = delta["partial_json"] as? String { half[i, default: ""] += s }
-        return delta["text"] as? String
+        if let s = delta["partial_json"] as? String {
+            half[i, default: ""] += s
+            return .doing(blocks[i]["name"] as? String ?? "", half[i]?.utf8.count ?? 0)
+        }
+        if let s = delta["thinking"] as? String { return .thought(s) }
+        return (delta["text"] as? String).map { .text($0) }
     }
 
-    private mutating func openai(_ d: [String: Any]) -> String? {
+    private mutating func openai(_ d: [String: Any]) -> News? {
         guard let choice = (d["choices"] as? [[String: Any]])?.first else { return nil }
         if let r = choice["finish_reason"] as? String { why = r }
         guard let delta = choice["delta"] as? [String: Any] else { return nil }
-        thought += delta["reasoning_content"] as? String ?? ""
+        let idea = delta["reasoning_content"] as? String ?? ""
+        thought += idea
+        var doing: News?
         for c in delta["tool_calls"] as? [[String: Any]] ?? [] {
             let id = c["id"] as? String ?? "", n = c["index"] as? Int ?? slot
             slot = n
@@ -100,13 +106,17 @@ nonisolated struct Reader {
             guard let i = at[n], id.isEmpty || id == calls[i]["id"] as? String else {
                 at[n] = calls.count
                 calls.append(c.filter { $0.key != "index" })
+                doing = .doing((c["function"] as? [String: Any])?["name"] as? String ?? "", 0)
                 continue
             }
             var f = calls[i]["function"] as? [String: Any] ?? [:]
             f["arguments"] = (f["arguments"] as? String ?? "") + ((c["function"] as? [String: Any])?["arguments"] as? String ?? "")
             calls[i]["function"] = f
+            doing = .doing(f["name"] as? String ?? "", (f["arguments"] as? String ?? "").utf8.count)
         }
-        return delta["content"] as? String
+        if let s = delta["content"] as? String, !s.isEmpty { return .text(s) }
+        let aloud = idea.isEmpty ? delta["reasoning"] as? String ?? "" : idea
+        return doing ?? (aloud.isEmpty ? nil : .thought(aloud))
     }
 
     func end() throws -> Said {
@@ -170,7 +180,7 @@ nonisolated struct Client: Sendable {
     }
 
     private func talk(_ turns: [Turn], model: String, system: String, hands: Bool, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
-        var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 120)
+        var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 300)
         defer { session.finishTasksAndInvalidate() }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -188,9 +198,9 @@ nonisolated struct Client: Sendable {
         var began = false
         do {
             for try await line in bytes.lines {
-                guard let s = try reader.take(line) else { continue }
-                began = began || !s.isEmpty
-                out.yield(.text(s))
+                guard let n = try reader.take(line) else { continue }
+                if case .text(let s) = n, !s.isEmpty { began = true }
+                out.yield(n)
             }
         } catch Trouble.other(let why) where hands && !began && Client.clumsy(why) {
             return try await talk(turns, model: model, system: system, hands: false, out)
@@ -231,9 +241,10 @@ nonisolated struct Client: Sendable {
         switch style {
         case .claude:
             all["system"] = system
-            all["max_tokens"] = 32000
+            all["max_tokens"] = aloud(model) ? 64000 : 32000
+            if aloud(model) { all["thinking"] = ["type": "adaptive", "display": "summarized"] }      // 不专门要，它不把想的写出来
             all["cache_control"] = ["type": "ephemeral"]
-            if hands { all["tools"] = Tool.all.map { ["name": $0.name, "description": $0.about, "input_schema": $0.schema] as [String: Any] } }
+            if hands { all["tools"] = Tool.all.map { (["name": $0.name, "description": $0.about, "input_schema": $0.schema] as [String: Any]).merging(aloud(model) ? ["eager_input_streaming": true] : [:]) { $1 } } }
             if backup(model) { all["fallbacks"] = "default" }
         case .openai:
             if hands { all["tools"] = Tool.all.map { ["type": "function", "function": ["name": $0.name, "description": $0.about, "parameters": $0.schema] as [String: Any]] as [String: Any] } }
@@ -245,6 +256,9 @@ nonisolated struct Client: Sendable {
     private func backup(_ model: String) -> Bool {
         base.hasPrefix("https://api.anthropic.com") && ["claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-fable-5-2"].contains { model.hasPrefix($0) }
     }
+
+    /// 官方的新模型能把想的写出来
+    private func aloud(_ model: String) -> Bool { base.hasPrefix("https://api.anthropic.com") && model.firstMatch(of: /^claude-(opus|sonnet|haiku|fable)-5/) != nil }
 
     private func open(_ path: String, wait: TimeInterval) throws -> (URLSession, URLRequest) {
         guard let url = URL(string: base + "/" + path), url.host() != nil else { throw Trouble.address }

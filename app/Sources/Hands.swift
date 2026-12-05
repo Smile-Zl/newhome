@@ -17,6 +17,28 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         }
         return given.map { Look($0) }.filter { var l = $0; l.name = nil; return l != Look() }
     }
+
+    /// 做的东西叫什么
+    var thing: String { (JSON.read(input)?["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// 记在思考过程里的一句
+    var brief: String {
+        let d = JSON.read(input) ?? [:]
+        return switch name {
+        case "make": "写代码：\(thing)" + (result.hasPrefix("做好了") ? "，跑起来没问题" : "，有错，再改")
+        case "read_made": "看代码：\(thing)"
+        case "change_look": looks.count > 1 ? "摆了 \(looks.count) 个样子" : "换样子"
+        case "undo_look": "把样子改回去"
+        case "remember": "记下：\(d["text"] as? String ?? "")"
+        case "recall": "翻记忆：\(d["words"] as? String ?? d["project"] as? String ?? "日常")"
+        case "forget": "删掉一条记忆"
+        default: name
+        }
+    }
+
+    static func doing(_ name: String) -> String {
+        ["make": "在写代码", "read_made": "在看代码", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆"][name] ?? ""
+    }
 }
 
 nonisolated enum JSON {
@@ -46,10 +68,18 @@ nonisolated struct Tool {
             "font": ["type": "string", "enum": ["plain", "round", "serif", "mono"], "description": "字体：平常、圆、宋体那种、等宽"],
             "text_size": n("字号，-2 到 4，0 是平常，一格差一点点"),
             "corner": n("气泡的圆角，0 到 28，平常是 22"),
+            "scene": s("铺在后面会动的背景，写 make 做的名字，none 是撤掉"),
         ]
         return [
-            Tool(name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套颜色。一个都不给，会告诉你现在是什么样。",
+            Tool(name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套，会动的背景也要重新写上 scene。一个都不给，会告诉你现在是什么样。",
                  fields: ["looks": ["type": "array", "items": ["type": "object", "properties": look]]]),
+            Tool(name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏全屏跑，宽 390 左右。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--ground) 底、var(--soft) 浅块、var(--accent) 按钮，会跟着 app 的样子变。要留住的数据放 localStorage。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。", fields: [
+                "name": s("名字，短一点"),
+                "kind": ["type": "string", "enum": ["background", "page"]],
+                "html": s("完整的 HTML，样式和代码都写在里面"),
+                "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么")]], "description": "只改几处的时候用，就不用再写 html"],
+            ]),
+            Tool(name: "read_made", about: "看做过的东西现在的代码。", fields: ["name": s("名字")]),
             Tool(name: "remember", about: "记住一件事。关于这个人和平常日子的，不写 project；在做一件长期的事，写上项目名，新名字会自动开一份，定了什么、做到哪了、接下来做什么都记。一条只写一件事，写得以后单看也懂。", fields: [
                 "text": s("要记的事"),
                 "project": s("项目名，跟已有的是同一件事就用原来的名字"),
@@ -64,11 +94,14 @@ nonisolated struct Tool {
 
 extension Home {
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id }
+    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+        || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false }
 
     func act(_ one: Act, in b: Bubble) async -> String {
         func now(_ did: String) -> String {
-            let l = (try? JSONEncoder().encode(look)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+            var shown = look
+            shown.scene = thing(look.scene)?.name
+            let l = (try? JSONEncoder().encode(shown)).map { String(decoding: $0, as: UTF8.self) } ?? ""
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
         }
         guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
@@ -78,17 +111,24 @@ extension Home {
         case "change_look":
             let looks = one.looks
             guard let l = looks.first else { return now("") }
+            if let s = looks.compactMap(\.scene).first(where: { $0 != "none" && made($0)?.scene != true }) { return "没有叫「\(s)」的背景，先用 make 做出来，样子没动" }
             if looks.count > 1 {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)      // 收起键盘，看得全
                 return "摆出来了，等对方点一个"
             }
-            let next = l.over(look)
+            let next = fixed(l).over(look)
             if next == look { return now("没有变化，") }
             wear(next, by: b.key(one))
             return now("换上了，")
         case "undo_look":
             if d["original"] as? Bool == true { wear(Look(), by: b.key(one)) } else { back() }
             return now("改回去了，")
+        case "make":
+            b.doing = "在试跑"
+            return await make(d)
+        case "read_made":
+            guard let t = made(one.thing), let html = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return "没有叫这个的。" + madeBrief }
+            return html
         case "remember":
             guard let text = d["text"] as? String, !text.isEmpty else { return "没写要记什么" }
             if text.count > 500 { return "太长了，没记，拆成几条再来" }

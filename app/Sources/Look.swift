@@ -32,6 +32,7 @@ nonisolated struct RGB: Equatable, Sendable {
     }
 
     var color: Color { Color(red: r, green: g, blue: b) }
+    var hex: String { "#" + [r, g, b].map { String(format: "%02x", Int((min(max($0, 0), 1) * 255).rounded())) }.joined() }
 }
 
 /// app 的样子。没写的就照系统来。
@@ -45,6 +46,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var font: String?
     var text_size: Int?
     var corner: Int?
+    var scene: String?      // 会动的背景：「#几」是哪一版，AI 那边写名字
 
     init() {}
 
@@ -64,12 +66,13 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         font = (d["font"] as? String).flatMap { ["plain", "round", "serif", "mono"].contains($0) ? $0 : nil }
         text_size = number("text_size", -2...4)
         corner = number("corner", 0...28)
+        scene = (d["scene"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// 只改写了的。换了底色就是换一整套颜色，旧颜色不留。
     func over(_ old: Look) -> Look {
         var l = old
-        if background != nil { (l.text, l.my_bubble, l.ai_bubble, l.accent) = (nil, nil, nil, nil) }
+        if background != nil { (l.text, l.my_bubble, l.ai_bubble, l.accent, l.scene) = (nil, nil, nil, nil, nil) }
         l.name = name ?? old.name
         l.background = background ?? l.background
         l.text = text ?? l.text
@@ -79,6 +82,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.font = font ?? l.font
         l.text_size = text_size ?? l.text_size
         l.corner = corner ?? l.corner
+        l.scene = scene == "none" ? nil : scene ?? l.scene
         return l
     }
 
@@ -179,11 +183,13 @@ struct Trace: View {
         if looks.count > 1 {
             LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
                 ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
-                    let next = l.over(home.look)
+                    let next = home.fixed(l).over(home.look)
                     Spot { home.pick(next, act, in: bubble, from: $0) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
                 }
             }
             .sensoryFeedback(.selection, trigger: home.look)
+        } else if act.name == "make" {
+            if let t = home.made(act.thing) { Cover(thing: t) }
         } else if act.name == "remember" {
             Button("记住了", systemImage: "bookmark") { home.recalling = true }.font(.subheadline).foregroundStyle(.secondary)
         } else if home.worn == bubble.key(act) {
@@ -206,6 +212,7 @@ private struct Spot<Label: View>: View {
 }
 
 private struct Sample: View {
+    @Environment(Home.self) private var home
     let look: Look
     let paint: Paint
     let on: Bool
@@ -224,7 +231,13 @@ private struct Sample: View {
                 Circle().fill(paint.accent.color).frame(width: 22, height: 22).frame(maxWidth: .infinity, alignment: .trailing)
             }
             .font(.footnote).fontDesign(look.design).padding(13).frame(height: 168)
-            .background(LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 24))
+            .background {
+                ZStack {
+                    LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
+                    if let t = home.thing(look.scene) { Web(thing: t, paint: paint, box: home.box).allowsHitTesting(false) }
+                }
+                .clipShape(.rect(cornerRadius: 24))
+            }
             .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2.5 : 0.5) }
             Text(look.name ?? "").font(.subheadline)
         }

@@ -17,7 +17,10 @@ struct Talk: View {
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
         }
         .id(home.id)
-        .background { Ground() }
+        .background {
+            Ground()
+            Backdrop()
+        }
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
@@ -100,8 +103,9 @@ private struct Row: View {
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
                 .contextMenu { copy }
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
-        } else if !bubble.text.isEmpty || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
+        } else if !bubble.text.isEmpty || !bubble.thought.isEmpty || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
             VStack(alignment: .leading, spacing: 10) {
+                if !bubble.thought.isEmpty { Mull(bubble: bubble, live: home.head === bubble) }
                 if !bubble.text.isEmpty {
                     Words(text: bubble.text).foregroundStyle(paint.theirInk.color)
                         .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
@@ -111,7 +115,11 @@ private struct Row: View {
                             if last, !home.writing { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
                         }
                 } else if bubble.trouble == nil, bubble.acts.isEmpty {
-                    Image(systemName: "ellipsis").font(.title2).foregroundStyle(.secondary).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
+                    HStack(spacing: 10) {
+                        Image(systemName: "ellipsis").font(.title2).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
+                        if !bubble.doing.isEmpty { Text(bubble.doing).font(.subheadline).monospacedDigit().contentTransition(.numericText()) }
+                    }
+                    .foregroundStyle(.secondary)
                 }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }
                 if let t = bubble.trouble {
@@ -127,6 +135,36 @@ private struct Row: View {
     }
 
     private var copy: some View { Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text } }
+}
+
+/// 它想了什么、做了什么：平时一行灰字，点开看全部
+private struct Mull: View {
+    let bubble: Bubble
+    let live: Bool
+    @State private var open = false
+
+    private var tail: String { String(bubble.thought.suffix(160).split(whereSeparator: \.isNewline).last ?? "在想") }
+
+    var body: some View {
+        Button { open = true } label: {
+            HStack(spacing: 5) {
+                Text(live ? tail : "思考过程").lineLimit(1).truncationMode(.head)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+            }
+            .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 4).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("思考过程")
+        .sheet(isPresented: $open) {
+            NavigationStack {
+                ScrollView { Words(text: bubble.thought).frame(maxWidth: .infinity, alignment: .leading).padding(22) }
+                    .defaultScrollAnchor(live ? .bottom : .top, for: .initialOffset)
+                    .navigationTitle("思考过程").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { open = false } } }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
 }
 
 private struct Composer: View {

@@ -34,6 +34,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var raw: String?
         var by: String?
         var trouble: String?      // 没说完，为什么
+        var thought: String?
     }
     var id: UUID
     var lines: [Line]
