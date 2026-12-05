@@ -1,0 +1,23 @@
+编号: 20261206-043714-27689
+提交: e6f3aff63379d37f9692101fe6d9f1d02de3498f
+运行: 47548918735-1
+走到: 上传
+版本: 0.1.0 (1796492280)
+工具: Version: 0.73.2
+结果: 失败
+---- 报错（只挑报错的行，抹过）
+2026-12-05 17:42:06.570 ERROR: [ContentDelivery.Uploader.A63058340] 
+UPLOAD FAILED with 1 error, 1 warning
+2026-12-05 17:42:06.581 ERROR: [altool.101932D30] ExitFailure (31)
+  "product-errors" : [
+      "message" : "Invalid bundle. The “[长串]” orientations were provided for the [长串] Info.plist key in the app.newhome bundle, but you need to include all of the “[长串],[长串],[长串],[长串]” orientations to support iPad multitasking. For details, visit: https://developer.apple.[长串].",
+      "underlying-errors" : [
+          "message" : "A server error occurred.",
+          "underlying-errors" : [
+            "NSLocalizedDescription" : "A server error occurred.",
+            "description" : "Invalid bundle. The “[长串]” orientations were provided for the [长串] Info.plist key in the app.newhome bundle, but you need to include all of the “[长串],[长串],[长串],[长串]” orientations to support iPad multitasking. For details, visit: https://developer.apple.[长串]."
+        "NSLocalizedDescription" : "Invalid bundle. The “[长串]” orientations were provided for the [长串] Info.plist key in the app.newhome bundle, but you need to include all of the “[长串],[长串],[长串],[长串]” orientations to support iPad multitasking. For details, visit: https://developer.apple.[长串].",
+        "[长串]" : "The server’s response was: ‘{\n    code = 90474;\n    description = \"Invalid bundle. The \\[长串]\\U201d orientations were provided for the [长串] Info.plist key in the app.newhome bundle, but you need to include all of the \\[长串],[长串],[长串],[长串]\\U201d orientations to support iPad mul
+        "NSUnderlyingError" : "Error Domain=IrisAPI Code=-19241 \"A server error occurred.\" UserInfo={code=90474, [长串] server error occurred., description=Invalid bundle. The “[长串]” orientations were provided for the [长串] Info.plist key in the app.newhome bundle, but you need to include all of the 
+[31mFailed to upload archive at "[长串].ipa"[0m
+[31mFailed to publish [长串].ipa[0m
