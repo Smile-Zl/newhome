@@ -49,12 +49,13 @@ print('压好了', sum(os.path.getsize(os.path.join(dst, f)) for f in os.listdir
 
 # 拿压过又放回去的那份跟原来的比：同样几句话，下一个字猜得一样的有多少
 tok = AutoTokenizer.from_pretrained(src)
-a = AutoModelForCausalLM.from_pretrained(src, dtype=torch.bfloat16).cuda().eval()
+dev = os.environ.get('DEV', 'cuda')
+a = AutoModelForCausalLM.from_pretrained(src, dtype=torch.bfloat16).to(dev).eval()
 b = AutoModelForCausalLM.from_pretrained(src, dtype=torch.bfloat16)
-b.load_state_dict(back, strict=False); b = b.cuda().eval()
+b.load_state_dict(back, strict=False); b = b.to(dev).eval()
 same = total = 0
 for line in open(os.path.join(src, 'hold.jsonl'), encoding='utf-8'):
-    x = torch.tensor([tok.apply_chat_template(json.loads(line), tokenize=True, enable_thinking=False)[:1024]]).cuda()
+    x = torch.tensor([tok.apply_chat_template(json.loads(line), tokenize=True, enable_thinking=False)[:1024]]).to(dev)
     with torch.no_grad():
         pa, pb = a(x).logits.argmax(-1), b(x).logits.argmax(-1)
     same += (pa == pb).sum().item(); total += pa.numel()

@@ -50,7 +50,8 @@ final class WalkTests: XCTestCase {
         // 换成对的
         let box = app.textFields["地址"]
         box.tap()
-        box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 30) + "http://127.0.0.1:8099")
+        // 删的次数正好等于原来的字数：多按的退格偶尔会被当成看不见的字留在里面，地址就坏了
+        box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((box.value as? String) ?? "").count) + "http://127.0.0.1:8099")
         app.navigationBars.buttons["接上"].tap()
         XCTAssert(app.buttons["发送"].waitForExistence(timeout: 20), "接上以后话该还在输入框里")
         sleep(1)
