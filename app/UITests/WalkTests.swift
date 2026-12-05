@@ -11,8 +11,17 @@ final class WalkTests: XCTestCase {
 
     @MainActor private func fill(_ box: XCUIElement, _ text: String) {
         XCTAssert(box.waitForExistence(timeout: 8), "没有\(box)")
-        box.tap()
+        focus(box)
         box.typeText(text)
+    }
+
+    /// 点一下，等键盘真出来、焦点真在它身上再打字；机器慢的时候点一次常常没点上
+    @MainActor private func focus(_ box: XCUIElement) {
+        for _ in 0..<4 {
+            box.tap()
+            let on = NSPredicate(format: "hasKeyboardFocus == true")
+            if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: on, object: box)], timeout: 3) == .completed { return }
+        }
     }
 
     @MainActor func testWalk() {
@@ -49,7 +58,7 @@ final class WalkTests: XCTestCase {
 
         // 换成对的
         let box = app.textFields["地址"]
-        box.tap()
+        focus(box)
         // 删的次数正好等于原来的字数：多按的退格偶尔会被当成看不见的字留在里面，地址就坏了
         box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((box.value as? String) ?? "").count) + "http://127.0.0.1:8099")
         app.navigationBars.buttons["接上"].tap()

@@ -7,7 +7,7 @@ from safetensors.torch import load_file, save_file
 from transformers import AutoModelForCausalLM, AutoTokenizer
 sys.stdout.reconfigure(encoding='utf-8')
 src, dst = sys.argv[1:3]
-G, BITS = 64, 4
+G, BITS = int(os.environ.get('G', 64)), int(os.environ.get('BITS', 4))
 os.makedirs(dst, exist_ok=True)
 
 w = {}
@@ -20,11 +20,14 @@ def squeeze(x):
     g = x.float().reshape(out, inn // G, G)
     lo, hi = g.amin(-1, keepdim=True), g.amax(-1, keepdim=True)
     scale = ((hi - lo) / (2 ** BITS - 1)).clamp(min=1e-8)
-    q = ((g - lo) / scale).round().clamp(0, 2 ** BITS - 1).to(torch.int64).reshape(out, inn // 8, 8)
-    packed = torch.zeros(out, inn // 8, dtype=torch.int64)
-    for j in range(8): packed |= q[..., j] << (BITS * j)
+    q = ((g - lo) / scale).round().clamp(0, 2 ** BITS - 1).to(torch.int64)
+    qq = q
+    per = 32 // BITS
+    q = q.reshape(out, inn // per, per)
+    packed = torch.zeros(out, inn // per, dtype=torch.int64)
+    for j in range(per): packed |= q[..., j] << (BITS * j)
     packed = packed.to(torch.uint32) if hasattr(torch, 'uint32') else packed.to(torch.int32)
-    back = (q.reshape(out, inn // G, G).float() * scale + lo).reshape(out, inn)
+    back = (qq.float() * scale.to(torch.bfloat16).float() + lo.to(torch.bfloat16).float()).reshape(out, inn)      # 跟手机上一样，比例和起点按存下来的精度算
     return packed, scale.squeeze(-1).to(torch.bfloat16), lo.squeeze(-1).to(torch.bfloat16), back
 
 
@@ -54,9 +57,20 @@ a = AutoModelForCausalLM.from_pretrained(src, dtype=torch.bfloat16).to(dev).eval
 b = AutoModelForCausalLM.from_pretrained(src, dtype=torch.bfloat16)
 b.load_state_dict(back, strict=False); b = b.to(dev).eval()
 same = total = 0
+START = tok.encode('<|im_start|>assistant\n')
 for line in open(os.path.join(src, 'hold.jsonl'), encoding='utf-8'):
-    x = torch.tensor([tok.apply_chat_template(json.loads(line), tokenize=True, enable_thinking=False)[:1024]]).to(dev)
+    ids = tok.apply_chat_template(json.loads(line), tools=json.load(open(os.path.join(src, 'guide.json'), encoding='utf-8'))['tools'], tokenize=True, enable_thinking=False)[:3584]
+    # 只看它自己说话的那些位置
+    keep, i = [False] * len(ids), 0
+    while i < len(ids):
+        if ids[i:i + len(START)] == START:
+            j = i + len(START)
+            while j < len(ids) and ids[j] != tok.convert_tokens_to_ids('<|im_end|>'): keep[j - 1] = True; j += 1
+            i = j
+        i += 1
+    x = torch.tensor([ids]).to(dev)
     with torch.no_grad():
-        pa, pb = a(x).logits.argmax(-1), b(x).logits.argmax(-1)
-    same += (pa == pb).sum().item(); total += pa.numel()
-print(f'压过以后下一个字猜得一样的 {same / total:.1%}', flush=True)
+        pa, pb = a(x).logits.argmax(-1)[0], b(x).logits.argmax(-1)[0]
+    m = torch.tensor(keep).to(dev)
+    same += ((pa == pb) & m).sum().item(); total += m.sum().item()
+print(f'{BITS} 位、{G} 个一组：它说话的地方，下一个字猜得一样的 {same / total:.1%}', flush=True)

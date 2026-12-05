@@ -6,11 +6,11 @@ permissions: { contents: write }
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: 编译、测试、截图
-        timeout-minutes: 24
+        timeout-minutes: 38
         run: |
           set +e
           FILM=$(git log -1 --format=%s | grep -c 录像)      # 说明里写了录像才录，录一次七十兆
