@@ -121,7 +121,8 @@ nonisolated enum Move {
     }
 
     static func memo(_ row: String, line: Int) -> OldMemo? {
-        guard let d = JSON.read(row), let id = (d["id"] as? String) ?? (d["id"] as? NSNumber)?.stringValue, let text = d["text"] as? String else { return nil }
+        guard let d = JSON.read(row), let id = (d["id"] as? String) ?? (d["id"] as? NSNumber)?.stringValue, let text = d["text"] as? String,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }      // 空的也算读不懂，单列出来，不让整批回滚
         func s(_ k: String) -> String? { (d[k] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         func date(_ k: String) -> Date? { time(d[k]).flatMap(Move.date) }
         var o = OldMemo(line: line, id: id, text: text, raw: row, hash: sha(Data(row.utf8)))
@@ -284,7 +285,7 @@ extension Vault {
             }
             try raw.run("INSERT INTO runs(id, source, sha, began, state) VALUES (?, ?, ?, ?, 'messages')", .text(run), .text(source), .text(sha), .real(Date.now.timeIntervalSince1970))
         }
-        var fresh = 0, stored: [String: String] = [:]
+        var fresh = 0, stored: [String: (text: String, speaker: String)] = [:]
         for at in stride(from: 0, to: pack.lines.count, by: batch) {
             let (n, s) = try stage(pack.lines[at..<min(at + batch, pack.lines.count)], source: source, run: run)
             fresh += n
@@ -295,14 +296,16 @@ extension Vault {
     }
 
     /// 放进暂存。返回新放的条数，和库里已有、但正文跟包里不一样的那些（原话的位置要按库里的算）
-    private func stage(_ part: ArraySlice<OldLine>, source: String, run: String) throws -> (Int, [String: String]) {
+    private func stage(_ part: ArraySlice<OldLine>, source: String, run: String) throws -> (Int, [String: (text: String, speaker: String)]) {
         try inTx {
-            var n = 0, stored: [String: String] = [:]
+            var n = 0, stored: [String: (text: String, speaker: String)] = [:]
             for l in part {
                 try raw.run("INSERT OR IGNORE INTO archive(source, message, speaker, text, at, run, live) VALUES (?, ?, ?, ?, ?, ?, 0)",
                             .text(source), .text(l.id), .text(l.speaker), .text(l.text), Val(l.at), .text(run))
                 guard raw.changes > 0 else {
-                    if let t = try raw.one("SELECT text FROM archive WHERE source=? AND message=?", .text(source), .text(l.id))?["text"].s, t != l.text { stored[l.id] = t }
+                    // 库里已有：正文按字节比（é 和 e+重音看着一样，位置不一样），说话人也比
+                    if let r = try raw.one("SELECT text, speaker FROM archive WHERE source=? AND message=?", .text(source), .text(l.id)),
+                       let t = r["text"].s, let who = r["speaker"].s, !Array(t.utf8).elementsEqual(l.text.utf8) || who != l.speaker { stored[l.id] = (t, who) }
                     continue
                 }
                 n += 1
@@ -315,7 +318,7 @@ extension Vault {
         }
     }
 
-    private func finish(_ pack: Move.Pack, ai: String, run: String, fresh: Int, stored: [String: String]) throws -> Moved {
+    private func finish(_ pack: Move.Pack, ai: String, run: String, fresh: Int, stored: [String: (text: String, speaker: String)]) throws -> Moved {
         let source = pack.manifest.source
         var out = Moved(total: pack.manifest.memories.count, messages: pack.manifest.messages.count, newMessages: fresh)
         out.badMessages = pack.badMessages
@@ -325,8 +328,13 @@ extension Vault {
             if let why { out.issues.append(.init(origin: origin, outcome: outcome, why: why)) }
         }
         try raw.run("UPDATE archive SET live=1 WHERE run=?", .text(run))      // 只亮这一包的
+        if canSearch {      // 续搬接过来的、中途被重建清掉的，补进检索
+            for r in try raw.rows("SELECT source, message FROM archive WHERE run=? AND speaker != 'system' AND n NOT IN (SELECT rowid FROM archive_fts)", [.text(run)]) {
+                try reindexArchive(source: r["source"].s ?? "", message: r["message"].s ?? "")
+            }
+        }
         var lines = Dictionary(pack.lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for (id, t) in stored { lines[id]?.text = t }
+        for (id, t) in stored { lines[id]?.text = t.text; lines[id]?.speaker = t.speaker }      // 原话按库里存着的算
         for b in pack.unreadable {
             try raw.run("INSERT OR REPLACE INTO origins(source, origin, outcome, why, run) VALUES (?, ?, 'unreadable', ?, ?)", .text(source), .text("line:\(b.line)"), .text(b.why), .text(run))
             note("line:\(b.line)", "unreadable", b.why)
@@ -344,7 +352,11 @@ extension Vault {
         for m in pack.memos where byId[m.id] == nil { byId[m.id] = m; order.append(m.id) }
         let next = Move.edges(byId, order).next
         var blocked = hushed, todo = Array(hushed)
+        for m in pack.memos where m.replaces.map(hushed.contains) == true && blocked.insert(m.id).inserted { todo.append(m.id) }      // 前一条不在包里、但忘掉过
         while let x = todo.popLast() { for y in next[x, default: []] where blocked.insert(y).inserted { todo.append(y) } }
+        for b in blocked.subtracting(hushed) where byId[b] != nil {      // 挡下的也记住，下回只带它也不放进来
+            try raw.run("INSERT OR IGNORE INTO hushed(source, origin, at) VALUES (?, ?, ?)", .text(source), .text(b), .real(Date.now.timeIntervalSince1970))
+        }
 
         for s in steps {
             var known: [(OldMemo, DbRow)] = [], new: [OldMemo] = []
@@ -375,6 +387,17 @@ extension Vault {
             if items.count > 1 {
                 for o in new { note(o.id, "conflict", "接在两件不同的事后面") }
                 continue
+            }
+            // 链里排在已有那几条前面的新行，是补上的旧版本：记下来，不顶掉现在的
+            if let lastKnown = known.last?.0.id, let at = s.chain.firstIndex(where: { $0.id == lastKnown }) {
+                let before = new.filter { o in (s.chain.firstIndex { $0.id == o.id } ?? 0) < at }
+                for o in before {
+                    try raw.run("INSERT OR REPLACE INTO origins(source, origin, item, outcome, why, hash, raw, run) VALUES (?, ?, ?, 'history_added', ?, ?, ?, ?)",
+                                .text(source), .text(o.id), Val(known.last?.1["item"].s), .text("补上的旧版本"), .text(o.hash), .text(o.raw), .text(run))
+                    note(o.id, "history_added", "补上的旧版本，现在的不动")
+                }
+                new.removeAll { o in before.contains { $0.id == o.id } }
+                if new.isEmpty { continue }
             }
             var item = items.first, prevReason = known.last?.0.supersededReason
             // 接在这边已有的那件后面：这边改过、或者现在那版不是旧库里的最后一版，就先放着

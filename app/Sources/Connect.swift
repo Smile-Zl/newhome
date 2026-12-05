@@ -126,11 +126,14 @@ struct Site: View {
         func makeUIView(context: Context) -> WKWebView {
             let c = WKWebViewConfiguration()
             let store = WKWebsiteDataStore(forIdentifier: Site.id(keep))
-            if let p = Client.road(proxy) { store.proxyConfigurations = [p] }
+            let road = Client.road(proxy)
+            if let road { store.proxyConfigurations = [road] }
             c.websiteDataStore = store
             let w = WKWebView(frame: .zero, configuration: c)
             w.allowsBackForwardNavigationGestures = true
-            w.load(URLRequest(url: url))
+            // 填了代理但写错了：不打开，免得绕过代理直连
+            if proxy.trimmingCharacters(in: .whitespaces).isEmpty || road != nil { w.load(URLRequest(url: url)) }
+            else { w.loadHTMLString("<p style='font:17px -apple-system;padding:24px'>代理地址写得不对，没打开。回去改一下再来。</p>", baseURL: nil) }
             return w
         }
 

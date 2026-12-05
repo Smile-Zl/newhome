@@ -139,10 +139,10 @@ extension Home {
     }
 
     /// 发给模型的聊天：以前回合里翻记忆、记东西的结果不带（可能已经改过、忘掉）；这一回合里改过记忆之前的结果作废；盖住的原话盖上
-    func turnsForModel(me: String) async -> [Turn] {
+    func turnsForModel(me: String) async throws -> [Turn] {
         let shown = bubbles.filter { !$0.empty }
         let last = shown.lastIndex(where: \.mine) ?? -1
-        let masks = (try? await vault?.chatMasks(shown.map(\.id.uuidString))) ?? [:]
+        let masks = try await vault?.chatMasks(shown.map(\.id.uuidString)) ?? [:]      // 查不到盖住了哪些，就先不发
         var out: [Turn] = []
         for (i, b) in shown.enumerated() {
             let text = Vault.cover(b.text, masks[b.id.uuidString] ?? [])
@@ -159,17 +159,16 @@ extension Home {
 
     /// 她这一回说的那几句，开始回答时就定下来
     static func turnLines(_ bubbles: [Bubble], head: Bubble) -> [(id: UUID, mine: Bool, text: String)] {
-        guard let at = bubbles.firstIndex(where: { $0.id == head.id }) else { return [] }
+        guard var at = bubbles.firstIndex(where: { $0.id == head.id }) else { return [] }
+        while at > 0, !bubbles[at - 1].mine { at -= 1 }      // 点「重新说」时，前面可能还留着上一回动过手的那几句
         var i = at
         while i > 0, bubbles[i - 1].mine { i -= 1 }
         return bubbles[i..<at].map { ($0.id, $0.mine, $0.text) }
     }
 
-    /// 最近的几句，找原话用。盖住的地方先盖上，忘掉的话不能再拿来作证
-    private func recent(_ vault: Vault, _ n: Int = 20) async throws -> [(id: UUID, mine: Bool, text: String)] {
-        let lines = bubbles.suffix(n).filter { !$0.text.isEmpty }
-        let masks = try await vault.chatMasks(lines.map(\.id.uuidString))
-        return lines.map { ($0.id, $0.mine, Vault.cover($0.text, masks[$0.id.uuidString] ?? [])) }
+    /// 最近的几句，找原话用。在原文上找（位置才准）；碰到忘掉过的那段，记忆库会拒绝
+    private func recent(_ n: Int = 20) -> [(id: UUID, mine: Bool, text: String)] {
+        bubbles.suffix(n).filter { !$0.text.isEmpty }.map { ($0.id, $0.mine, $0.text) }
     }
 
     // MARK: AI 动记忆
@@ -192,7 +191,7 @@ extension Home {
                 f.mode = str("mode").flatMap(Memo.Mode.init) ?? .unknown
                 f.lasting = str("lasting").flatMap(Memo.Lasting.init) ?? .unknown
                 f.condition = str("applies_when")
-                let near = try await recent(vault)
+                let near = recent()
                 let spot = str("quote").flatMap { Recall.locate($0, chat: turn.chat, in: near) }
                 let sure = spot?.mine == true      // 只有她亲口说的才当真；AI 自己说的先放着
                 if !sure { f.proof = .inferred } else if about == .ai { f.proof = .reported } else { f.proof = .selfSaid }
@@ -201,7 +200,7 @@ extension Home {
                 let scope = try await vault.scope(str("project"))
                 if let same = try await vault.same(f.text, scope: scope) { return "已经记着了：" + Recall.line(same) }
                 if Task.isCancelled { return "停下了，没记" }
-                let m = try await vault.add(f, ai: Recall.ai, project: str("project"), quotes: spot.map { [$0.quote] } ?? [], by: "ai")
+                let m = try await vault.add(f, ai: Recall.ai, project: str("project"), quotes: sure ? spot.map { [$0.quote] } ?? [] : [], by: "ai")
                 memoryVersion += 1
                 return (sure ? "记下了，" : "记下了，但没对上原话，先放着等确认，不会自己拿出来用：") + Recall.line(m)
 
@@ -251,7 +250,7 @@ extension Home {
                     bump()
                     return "这条不算了"
                 case "forget":
-                    try await vault.forget(m.id, expect: rev, purge: false, by: "ai")
+                    try await vault.forget(m.id, expect: rev, purge: false, by: "ai", quotes: [spot.quote])
                     bump()
                     return "忘掉了，以后不会再拿出来"
                 default:
@@ -302,13 +301,16 @@ extension Home {
                 let text: String?
                 if q.source == "chat" {
                     let line = q.chat.flatMap(UUID.init).flatMap { shelf.page($0) }?.lines.first { $0.id.uuidString == q.message }
-                    text = line.map { Vault.cover($0.text, []) }
+                    text = line?.text
                 } else {
-                    text = (try? await vault.archived(source: q.source, message: q.message))?.text
+                    text = (try? await vault.archivedRaw(source: q.source, message: q.message))
                 }
                 guard let t = text else { said.append("（原话找不到了）"); continue }
+                // 在原文上按位置切；跟忘掉过的那段重叠，就不给看
+                let masks = (try? await vault.masks(source: q.source, message: q.message)) ?? []
+                if masks.contains(where: { $0.overlaps(q.start..<q.end) }) { said.append("（这段原话盖住了）"); continue }
                 let b = Array(t.utf8)
-                said.append(q.end <= b.count ? String(decoding: b[q.start..<q.end], as: UTF8.self) : t)
+                said.append(q.end <= b.count ? String(decoding: b[q.start..<q.end], as: UTF8.self) : "（原话找不到了）")
             }
             out.append((v, said))
         }
@@ -340,10 +342,11 @@ extension Home {
     /// 搬完的账，用人话说
     static func words(_ r: Moved) -> String {
         let names = ["imported": "搬进来", "already": "以前搬过", "updated": "旧库里改过、跟着更新", "conflict": "对不上、放进待确认",
-                     "hushed": "你忘掉过、没搬", "changed_both": "两边都改过、先放着", "duplicate": "编号重复", "unreadable": "读不懂"]
+                     "hushed": "你忘掉过、没搬", "changed_both": "两边都改过、先放着", "duplicate": "编号重复", "unreadable": "读不懂或者是空的",
+                     "history_changed": "旧库改了以前的版本、这边不动", "history_added": "补上的旧版本"]
         var lines = ["记忆 \(r.total) 条，每条都有着落：" + (r.closed ? "" : "（账没对上！）")]
         for (k, n) in r.outcomes.sorted(by: { $0.value > $1.value }) { lines.append("· \(names[k] ?? k) \(n)") }
-        lines.append("聊天 \(r.messages) 句，新搬进来 \(r.newMessages) 句")
+        lines.append("聊天 \(r.messages) 句，新搬进来 \(r.newMessages) 句" + (r.badMessages > 0 ? "，\(r.badMessages) 句读不懂没搬" : ""))
         if let d = r.flags["draft"] { lines.append("其中 \(d) 条是旧稿，先不主动用") }
         return lines.joined(separator: "\n")
     }

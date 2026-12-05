@@ -116,7 +116,7 @@ nonisolated struct Tool {
                 "quote": s("出自哪句话的原文"),
             ]),
             Tool(part: .memory, name: "recall", about: "翻记忆。写 words 在记忆和以前的聊天里找；只写 project 拿出那个项目记着的全部；都不写，拿出日常的。", fields: ["words": s("找什么，写关键的词"), "project": s("项目名")]),
-            Tool(part: .memory, name: "change_memory", about: "对方说记的不对、情况变了、或者不要记了，就改。id 和 rev 照记忆前面的 #编号·版本 写。correct：记错了，改成 text；update：以前对，现在变了（做完了、搬家了），写现在的 text；revoke：这条不算了；forget：对方不想让你记着。quote 抄对方这次说的原话（update 也可以是最近谁说的），对不上不改。", fields: [
+            Tool(part: .memory, name: "change_memory", about: "对方说记的不对、情况变了、或者不要记了，就改。id 和 rev 照记忆前面的 #编号·版本 写。correct：记错了，改成 text；update：以前对，现在变了（做完了、搬家了），写现在的 text；revoke：这条不算了；forget：对方不想让你记着。quote 抄对方这次说的原话，对不上不改。", fields: [
                 "id": n("编号"),
                 "rev": n("版本"),
                 "action": ["type": "string", "enum": ["correct", "update", "revoke", "forget"]],

@@ -76,6 +76,9 @@ import SwiftUI
 
     // MARK: 聊天
 
+    /// 给别的地方（小帮手）往聊天里加一句
+    func append(_ b: Bubble) { bubbles.append(b) }
+
     func fresh() { endTweak(); stop(); helperReset(); id = UUID(); bubbles = []; saved = []; fold = 0 }
 
     func open(_ one: UUID) {
@@ -173,7 +176,7 @@ import SwiftUI
             do {
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     // 每次发之前现组装：这一回合里记忆改过，下一次就带改过的
-                    let turns = await turnsForModel(me: me)
+                    let turns = try await turnsForModel(me: me)
                     let system = brief(await memoryBlock(query))
                     if Task.isCancelled { return }
                     let said = try await ink(client.reply(turns, model: mind.model, system: system, off: off), into: b, thinking: first)
@@ -183,16 +186,22 @@ import SwiftUI
                         break
                     }
                     moved = true
-                    var acts = said.acts
+                    var acts = said.acts, scrub = false
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
                         if Recall.tools.contains(acts[i].name) { stamped[b.key(acts[i])] = epoch }
+                        // 撤回、忘掉成功了：它写的参数里有那段话，不再原样发回去
+                        if acts[i].name == "change_memory", ["这条不算了", "忘掉了"].contains(where: { acts[i].result.hasPrefix($0) }), var d = JSON.read(acts[i].input) {
+                            d["quote"] = nil; d["text"] = nil
+                            acts[i].input = JSON.write(d)
+                            scrub = true
+                        }
                         if Task.isCancelled { return }
                         if !first.thought.isEmpty || acts[i].name == "make" { first.thought += "\n\n- \(acts[i].brief)\n\n" }
                     }
                     b.doing = ""
                     rise(b, \.grown)
-                    (b.acts, b.raw, b.by) = (acts, said.raw, me)
+                    (b.acts, b.raw, b.by) = (acts, scrub ? "" : said.raw, me)
                     b = Bubble(mine: false)
                     bubbles.append(b)
                     save()

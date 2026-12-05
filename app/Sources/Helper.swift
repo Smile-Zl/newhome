@@ -44,10 +44,12 @@ extension Home {
             return "填好了，找 \(p.name) 和打开它的官网都走这条路"
         case "connect":
             guard let p else { return "没说接哪一家" }
+            // 地址只用对方自己在接入页填的，不用模型说的：密钥不能发去它编的地方
+            if p.own { return "自己填地址的，要对方在接入页自己填好、自己点「接上」" }
             guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return "对方没让粘贴，或者剪贴板是空的" }
-            let proxy = args["proxy"] ?? Keychain.read(p.id + ".proxy")
+            let proxy = Keychain.read(p.id + ".proxy")
             do {
-                try await connect(p, key: key, address: args["address"] ?? "", proxy: proxy)
+                try await connect(p, key: key, address: "", proxy: proxy)
                 helperTrouble = nil
                 connecting = nil
                 choosing = false
@@ -142,10 +144,10 @@ extension Home {
 
     /// 对小帮手说一句：它边想边说，要动手就动，动完接着说
     func helperSay(_ text: String) {
-        bubbles.append(Bubble(mine: true, text: text))
+        append(Bubble(mine: true, text: text))
         let b = Bubble(mine: false)
         b.by = "guide"
-        bubbles.append(b)
+        append(b)
         helping = true
         let first: [Chat.Message] = [.user("〔\(helperNote())〕\n" + text)]
         Task {

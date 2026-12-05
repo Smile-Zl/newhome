@@ -300,7 +300,7 @@ nonisolated struct Client: Sendable {
     /// socks5://主机:端口 或 http://名字:密码@主机:端口，不写开头当 socks5
     static func road(_ s: String) -> ProxyConfiguration? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let u = URLComponents(string: t.contains("://") ? t : "socks5://" + t), let scheme = u.scheme, ["socks5", "socks", "http", "https"].contains(scheme),
+        guard let u = URLComponents(string: t.contains("://") ? t : "socks5://" + t), let scheme = u.scheme, ["socks5", "socks", "http"].contains(scheme),
               let host = u.host, !host.isEmpty, let n = u.port, let raw = UInt16(exactly: n), let port = NWEndpoint.Port(rawValue: raw) else { return nil }
         let end = NWEndpoint.hostPort(host: .init(host), port: port)
         var p = scheme.hasPrefix("http") ? ProxyConfiguration(httpCONNECTProxy: end) : ProxyConfiguration(socksv5Proxy: end)
