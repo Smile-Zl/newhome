@@ -40,21 +40,28 @@ struct Talk: View {
             Hello().opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on)
         }
         .safeAreaBar(edge: .bottom) {
-            if home.tweaking { Parts().transition(.move(edge: .bottom).combined(with: .opacity)) } else { Composer { follow = true } }
+            ZStack(alignment: .bottom) {
+                Composer { follow = true }.opacity(home.tweaking ? 0 : 1).disabled(home.tweaking).accessibilityHidden(home.tweaking)
+                if home.tweaking { Parts().transition(.move(edge: .bottom).combined(with: .opacity)) }
+            }
         }
-        .navigationTitle(home.tweaking ? "点想调的地方" : home.mind?.name ?? "")
+        .onChange(of: home.tweaking) { _, on in
+            if on { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+        }
+        .navigationTitle(home.mind?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(home.tweaking)
         .toolbarTitleMenu { if home.mind != nil, !home.tweaking { Minds() } }
         .toolbar {
             if home.tweaking {
+                ToolbarItem(placement: .principal) { Text("点想调的地方").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
                 ToolbarItem(placement: .cancellationAction) { Button("还原") { home.revertTweak() } }
                 ToolbarItem(placement: .confirmationAction) { Button("好了") { home.endTweak() }.buttonStyle(.glassProminent) }
             } else {
                 ToolbarItem(placement: .primaryAction) { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); follow = true }.disabled(home.bubbles.isEmpty) }
             }
         }
-        .sheet(item: $home.bit) { Tweak(bit: $0).modifier(Follow()) }
+        .sheet(isPresented: Binding { home.bit != nil } set: { if !$0 { home.bit = nil } }) { Tweak().modifier(Follow()) }
         .sheet(isPresented: $home.choosing) { Choose().modifier(Follow()) }
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
     }
@@ -67,7 +74,6 @@ struct Talk: View {
 private extension View {
     func risen(_ up: Bool) -> some View { opacity(up ? 1 : 0).offset(y: up ? 0 : 14) }
 }
-
 private struct Hello: View {
     @Environment(Home.self) private var home
 

@@ -36,8 +36,8 @@ import SwiftUI
     var recalling = false          // 正在看记忆
     private(set) var tweaking = false      // 正在自己调样子
     var bit: Bit?                  // 自己调的时候，正在调哪一块
-    @ObservationIgnored private var before: Look?      // 进来调之前的样子
-    @ObservationIgnored private var pushed = false     // 这次调已经记进换过的样子里了
+    @ObservationIgnored private var beforeWorn = ""      // 进来调之前，是哪次动手换的
+    @ObservationIgnored private var pushed = false       // 这次调已经在换过的样子末尾占了一条
     private(set) var things: [Thing]
     var playing: Thing?            // 正开着哪个小程序
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
@@ -64,10 +64,11 @@ import SwiftUI
 
     // MARK: 聊天
 
-    func fresh() { stop(); id = UUID(); bubbles = []; saved = []; fold = 0 }
+    func fresh() { endTweak(); stop(); id = UUID(); bubbles = []; saved = []; fold = 0 }
 
     func open(_ one: UUID) {
         guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
+        endTweak()
         stop()
         id = one
         saved = page.lines
@@ -226,7 +227,7 @@ import SwiftUI
     }
 
     /// 存好再往下
-    func flush() { save(); disk.sync {} }
+    func flush() { save(); if pushed { keepLooks() }; disk.sync {} }
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
@@ -246,11 +247,13 @@ import SwiftUI
     var look: Look { looks.last ?? Look() }
 
     func wear(_ l: Look, by act: String = "", from spot: CGPoint? = nil) {
+        endTweak()      // 正调着又从别处换了样子：先把调的定下来，历史才不会乱
         guard l != look else { return }
         turn(to: Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)), by: act, from: spot)
     }
 
     func back() {
+        endTweak()
         guard looks.count > 1 else { return }
         turn(to: Array(looks.dropLast()))
     }
@@ -279,34 +282,40 @@ import SwiftUI
     // MARK: 自己调
 
     func startTweak() {
-        (before, pushed) = (look, false)
+        guard !tweaking else { return }
+        (beforeWorn, pushed) = (worn, false)
         withAnimation(.smooth(duration: 0.3)) { tweaking = true }
     }
 
+    /// 定下来：这次调的算一条，超出的老样子这时候才丢
     func endTweak() {
+        guard tweaking else { return }
         bit = nil
+        if pushed { looks = Array(looks.suffix(30)); keepLooks() }
+        pushed = false
         withAnimation(.smooth(duration: 0.3)) { tweaking = false }
     }
 
     /// 回到进来时的样子，人还在调
     func revertTweak() {
-        guard pushed, looks.count > 1 else { return }
-        withAnimation(.smooth(duration: 0.4)) { looks.removeLast(); worn = "" }
+        guard tweaking, pushed else { return }
+        withAnimation(.smooth(duration: 0.4)) { looks.removeLast(); worn = beforeWorn }
         pushed = false
         keepLooks()
     }
 
-    /// 手指拖的时候一直在变，整次调只记成一个样子，改回去一下就回到调之前
-    func tweak(_ change: (inout Look) -> Void) {
+    /// 整次调只占一条：第一下在末尾加一条，之后都改这一条。拖着的时候不动画、不存，定下来再存
+    func tweak(animated: Bool = true, _ change: (inout Look) -> Void) {
+        guard tweaking else { return }
         var l = look
         change(&l)
         guard l != look else { return }
-        withAnimation(.smooth(duration: 0.25)) {
-            if pushed, !looks.isEmpty { looks[looks.count - 1] = l } else { looks = Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)) }
-            worn = ""
+        let go = {
+            if self.pushed { self.looks[self.looks.count - 1] = l } else { self.looks = (self.looks.isEmpty ? [Look()] : self.looks) + [l] }
+            self.worn = ""
         }
+        if animated { withAnimation(.smooth(duration: 0.25), go) } else { go() }
         pushed = true
-        keepLooks()
     }
 
     // MARK: 开关

@@ -7,9 +7,10 @@ enum Bit: String, CaseIterable, Identifiable {
 }
 
 extension RGB {
-    init(_ c: Color) {
+    /// 转不出来就不认，别存成黑色
+    init?(_ c: Color) {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+        guard UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
         self.init(r: min(max(r, 0), 1), g: min(max(g, 0), 1), b: min(max(b, 0), 1))
     }
 }
@@ -55,20 +56,22 @@ struct Parts: View {
     }
 }
 
-/// 调一块的小框，开着的时候还能看见后面在变
+/// 调一块的小框，开着的时候还能看见后面在变。换一块不重开，只换里面
 struct Tweak: View {
     @Environment(Home.self) private var home
     @Environment(\.colorScheme) private var scheme
-    let bit: Bit
 
     var body: some View {
-        let look = home.look, p = Paint(look, dark: scheme == .dark)
+        let look = home.look, p = Paint(look, dark: scheme == .dark), bit = home.bit ?? .ground
         NavigationStack {
             Form {
                 switch bit {
                 case .ground:
-                    ColorPicker("上面", selection: shade(p.ground[0]) { l, c in l.background = [c, p.ground[2].hex] }, supportsOpacity: false)
-                    ColorPicker("下面", selection: shade(p.ground[2]) { l, c in l.background = [p.ground[0].hex, c] }, supportsOpacity: false)
+                    // 按存着的颜色改，只动这一头；算出来的颜色会为了看得清收一收，不能拿它回写
+                    let raw = (look.background ?? []).compactMap { RGB($0) }
+                    let ends = raw.isEmpty ? [p.ground[0], p.ground[2]] : [raw[0], raw[raw.count - 1]]
+                    ColorPicker("上面", selection: shade(ends[0]) { l, c in l.background = Tweak.ends(raw, top: c, bottom: nil, fallback: ends) }, supportsOpacity: false)
+                    ColorPicker("下面", selection: shade(ends[1]) { l, c in l.background = Tweak.ends(raw, top: nil, bottom: c, fallback: ends) }, supportsOpacity: false)
                     if look.scene != nil { Button("不要会动的背景") { home.tweak { $0.scene = nil } } }
                     if look.background != nil { Button("回到系统的底色") { home.tweak { $0.background = nil } } }
                 case .mine:
@@ -81,7 +84,9 @@ struct Tweak: View {
                         round(p)
                     }
                 case .words:
-                    ColorPicker("颜色", selection: shade(p.ink) { $0.text = $1 }, supportsOpacity: false)
+                    // 色块显示自己选的；屏幕上为了看得清可能深一点浅一点，旁边说一声
+                    let picked = look.text.flatMap { RGB($0) } ?? p.ink
+                    ColorPicker(selection: shade(picked) { $0.text = $1 }, supportsOpacity: false) { shown("颜色", picked, p.ink) }
                     Picker("字体", selection: Binding { look.font ?? "plain" } set: { f in home.tweak { $0.font = f == "plain" ? nil : f } }) {
                         Text("平常").tag("plain")
                         Text("圆圆的").tag("round")
@@ -94,7 +99,8 @@ struct Tweak: View {
                         LabeledContent("字号", value: n == 0 ? "平常" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
                     }
                 case .accent:
-                    ColorPicker("按钮和链接的颜色", selection: shade(p.accent) { $0.accent = $1 }, supportsOpacity: false)
+                    let picked = look.accent.flatMap { RGB($0) } ?? p.accent
+                    ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("按钮和链接的颜色", picked, p.accent) }
                 }
             }
             .modifier(Floor())
@@ -105,15 +111,31 @@ struct Tweak: View {
         .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
     }
 
+    /// 只换一头，另一头和中间照旧
+    static func ends(_ raw: [RGB], top: String?, bottom: String?, fallback: [RGB]) -> [String] {
+        var all = raw.isEmpty ? fallback.map(\.hex) : raw.map(\.hex)
+        if all.count == 1 { all.append(all[0]) }      // 原来是一个颜色：分成上下两头
+        if let top { all[0] = top }
+        if let bottom { all[all.count - 1] = bottom }
+        return all
+    }
+
+    private func shown(_ name: String, _ picked: RGB, _ used: RGB) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name)
+            if picked.hex != used.hex { Text("太浅或太深会看不清，屏幕上稍微调了一点").font(.footnote).foregroundStyle(.secondary) }
+        }
+    }
+
     private func round(_ p: Paint) -> some View {
         LabeledContent("圆角") {
-            Slider(value: Binding { p.corner } set: { v in home.tweak { $0.corner = Int(v.rounded()) } }, in: 0...28, step: 1) {
+            Slider(value: Binding { p.corner } set: { v in home.tweak(animated: false) { $0.corner = Int(v.rounded()) } }, in: 0...28, step: 1) {
                 Text("圆角")
             } minimumValueLabel: { Image(systemName: "square") } maximumValueLabel: { Image(systemName: "circle") }
         }
     }
 
     private func shade(_ now: RGB, _ set: @escaping (inout Look, String) -> Void) -> Binding<Color> {
-        Binding { now.color } set: { c in home.tweak { set(&$0, RGB(c).hex) } }
+        Binding { now.color } set: { c in if let r = RGB(c) { home.tweak(animated: false) { set(&$0, r.hex) } } }
     }
 }

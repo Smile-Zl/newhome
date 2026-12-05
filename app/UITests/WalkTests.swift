@@ -191,7 +191,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.navigationBars.buttons["127.0.0.1"].waitForExistence(timeout: 8))
         app.navigationBars.buttons["127.0.0.1"].firstMatch.tap()
         app.buttons["自己调样子"].firstMatch.tap()
-        XCTAssert(app.navigationBars["点想调的地方"].waitForExistence(timeout: 8))
+        XCTAssert(app.staticTexts["点想调的地方"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.textFields["说点什么"].exists)
         sleep(1)
         shot("38-自己调")

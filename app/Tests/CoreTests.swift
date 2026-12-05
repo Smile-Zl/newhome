@@ -164,12 +164,23 @@ struct CoreTests {
         #expect(home.look == was)
         home.endTweak()
         #expect(!home.tweaking && home.bit == nil)
+
+        // 调到一半 AI 换了样子：先把调的定下来，AI 换的那条不会被盖掉
+        home.startTweak()
+        home.tweak { $0.corner = 5 }
+        var other = Look(); other.corner = 20
+        home.wear(other)
+        #expect(!home.tweaking && home.look == other && home.looks.dropLast().last?.corner == 5)
+        home.tweak { $0.corner = 1 }
+        #expect(home.look == other)
+        home.back(); home.back()
+        #expect(home.look == was)
     }
 
     @MainActor @Test func 做的东西会试跑会改() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         let bad = await home.make(["name": "数数", "kind": "page", "html": "<p id=a style=padding:60px>0</p><script>\nnope()</script>"])
-        #expect(bad.contains("跑起来有错") && bad.contains("第 2 行") && home.made("数数") == nil, "(bad)")
+        #expect(bad.contains("跑起来有错") && bad.contains("第 2 行") && home.made("数数") == nil, "\(bad)")
         let good = await home.make(["name": "数数", "edits": [["old": "nope()", "new": "a.textContent=7"]]])
         #expect(good.hasPrefix("做好了") && home.apps.map(\.name) == ["数数"])
         let net = await home.make(["name": "偷偷上网", "kind": "page", "html": "<p>字</p><script>fetch('https://example.com/').catch(()=>{})</script>"])

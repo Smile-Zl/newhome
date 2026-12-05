@@ -196,6 +196,7 @@ struct Trace: View {
                     Spot { home.pick(next, act, in: bubble, from: $0) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
                 }
             }
+            .disabled(home.tweaking)
             .sensoryFeedback(.selection, trigger: home.look)
         } else if act.name == "make" {
             if let t = home.made(act.thing) { Cover(thing: t) }
@@ -207,6 +208,7 @@ struct Trace: View {
                 Button("自己调一调", systemImage: "slider.horizontal.3") { home.startTweak() }
             }
             .font(.subheadline)
+            .disabled(home.tweaking)
         }
     }
 }
