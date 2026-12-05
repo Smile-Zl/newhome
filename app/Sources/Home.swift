@@ -98,7 +98,17 @@ import SwiftUI
     /// 没接 AI 就先带去接，话留在输入框里
     func say(_ text: String) -> Bool {
         guard mind != nil else {
-            if let p = Provider.named(in: text) { connecting = p } else { choosing = true }
+            // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
+            if let p = Provider.named(in: text) { connecting = p; return false }
+            if let g = Guide.shared?.ask(text) {
+                bubbles.append(rise(Bubble(mine: true, text: text), \.up))
+                let b = Bubble(mine: false, text: g.answer)
+                b.by = "guide"
+                bubbles.append(rise(b, \.up))
+                save()
+                return true
+            }
+            choosing = true
             return false
         }
         stop()

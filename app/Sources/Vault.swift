@@ -105,6 +105,19 @@ actor Vault {
         } catch { return false }
     }
 
+    /// 看看这台机器的 SQLite 带了什么、探测卡在哪一步
+    nonisolated static func diagnose() -> String {
+        guard let db = try? Db(path: ":memory:", protect: false) else { return "开不了" }
+        var out = "version " + ((try? db.one("SELECT sqlite_version() AS v")?["v"].s) ?? "?")
+        out += " opts " + ((try? db.rows("PRAGMA compile_options").compactMap { $0["compile_options"].s }.filter { $0.contains("FTS") || $0.contains("ICU") }.joined(separator: ",")) ?? "?")
+        for sql in ["CREATE VIRTUAL TABLE t0 USING fts5(a)", "CREATE VIRTUAL TABLE t1 USING fts5(a, tokenize='unicode61')",
+                    "CREATE VIRTUAL TABLE t2 USING fts5(a, tokenize='unicode61 remove_diacritics 0')", "CREATE VIRTUAL TABLE t3 USING fts5(a, " + tokenizer + ")",
+                    "CREATE VIRTUAL TABLE t4 USING fts4(a)"] {
+            do { try db.exec(sql); out += " | ok" } catch { out += " | \(error)" }
+        }
+        return out
+    }
+
     /// 重音留着（另有 fold 列）、组合符号算字的一部分（泰文的元音声调）
     nonisolated static let tokenizer = "tokenize=\"unicode61 remove_diacritics 0 categories 'L* N* Co M*'\""
 

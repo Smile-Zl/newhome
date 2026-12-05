@@ -287,6 +287,29 @@ extension Home {
         bump()
     }
 
+    /// 一条记忆的来历：每一版，和每一版出自哪句原话
+    func story(_ m: Memo) async -> [(version: Memo.Version, quotes: [String])] {
+        guard let vault, let all = try? await vault.history(m.id) else { return [] }
+        var out: [(Memo.Version, [String])] = []
+        for v in all.reversed() {
+            var said: [String] = []
+            for q in (try? await vault.quotes(m.id, rev: v.rev)) ?? [] {
+                let text: String?
+                if q.source == "chat" {
+                    let line = q.chat.flatMap(UUID.init).flatMap { shelf.page($0) }?.lines.first { $0.id.uuidString == q.message }
+                    text = line.map { Vault.cover($0.text, []) }
+                } else {
+                    text = (try? await vault.archived(source: q.source, message: q.message))?.text
+                }
+                guard let t = text else { said.append("（原话找不到了）"); continue }
+                let b = Array(t.utf8)
+                said.append(q.end <= b.count ? String(decoding: b[q.start..<q.end], as: UTF8.self) : t)
+            }
+            out.append((v, said))
+        }
+        return out
+    }
+
     func forget(_ m: Memo) async {
         guard let vault else { return }
         if writing { stop() }
@@ -327,14 +350,14 @@ struct Notes: View {
 
     private func row(_ m: Memo) -> some View {
         let f = m.head.facts, unsure = f.review != .accepted
-        return VStack(alignment: .leading, spacing: 4) {
+        return NavigationLink { Story(memo: m) } label: { VStack(alignment: .leading, spacing: 4) {
             Text(m.text).foregroundStyle(m.status == .active ? .primary : .secondary)
             if unsure || f.pinned || m.status != .active {
                 Text([unsure ? "待确认" : nil, f.pinned ? "每次都带着" : nil, m.status == .revoked ? "不算了" : m.status == .ended ? "以前的" : nil].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
         .contextMenu {
             if unsure && m.status == .active { Button("没错，记着", systemImage: "checkmark") { Task { await home.touch(m) { $0.review = .accepted; $0.proactive = true } } } }
             if m.status == .active {
@@ -342,5 +365,41 @@ struct Notes: View {
             }
             Button("删掉", systemImage: "trash", role: .destructive) { Task { await home.forget(m) } }
         }
+    }
+}
+
+/// 一条记忆怎么来的：改过的每一版，每一版对上的原话
+struct Story: View {
+    @Environment(Home.self) private var home
+    let memo: Memo
+    @State private var story: [(version: Memo.Version, quotes: [String])] = []
+
+    var body: some View {
+        List {
+            ForEach(story, id: \.version.rev) { s in
+                Section(Recall.day(s.version.at) + " · " + Story.words(s.version)) {
+                    Text(s.version.facts.text.isEmpty ? "（删掉了）" : s.version.facts.text)
+                    ForEach(s.quotes, id: \.self) { q in
+                        Label(q, systemImage: "quote.opening").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .modifier(Floor())
+        .navigationTitle("来历").navigationBarTitleDisplayMode(.inline)
+        .task(id: home.memoryVersion) { story = await home.story(memo) }
+    }
+
+    static func words(_ v: Memo.Version) -> String {
+        let how: String = switch v.action {
+        case .create: "记下"
+        case .imported: "搬过来"
+        case .correct: "改正"
+        case .update: "情况变了"
+        case .revoke: "不算了"
+        case .forget: "忘掉"
+        case .edit: "你改的"
+        }
+        return how + (v.by == "user" ? "" : v.by == "ai" ? "（它）" : "")
     }
 }

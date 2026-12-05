@@ -58,6 +58,7 @@ struct Talk: View {
                 ToolbarItem(placement: .cancellationAction) { Button("还原") { home.revertTweak() } }
                 ToolbarItem(placement: .confirmationAction) { Button("好了") { home.endTweak() }.buttonStyle(.glassProminent) }
             } else {
+                if home.mind == nil, !home.bubbles.isEmpty { ToolbarItem(placement: .topBarLeading) { Button("接上") { home.choosing = true } } }
                 ToolbarItem(placement: .primaryAction) { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); follow = true }.disabled(home.bubbles.isEmpty) }
             }
         }

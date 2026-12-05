@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 struct Choose: View {
     @Environment(\.dismiss) private var dismiss
@@ -26,6 +27,8 @@ struct Connect: View {
     @State private var trouble: Trouble?
     @State private var trying = false
     @State private var linked = false
+    @State private var road = false       // 自己点了要走代理
+    @State private var site = false       // 开着官网
 
     private var ready: Bool { !key.isEmpty && !(provider.own && address.isEmpty) && !trying }
     private var stuck: Bool { trouble == .road && (provider.abroad || provider.own) }
@@ -49,11 +52,15 @@ struct Connect: View {
             } footer: {
                 if let t = trouble {
                     Text(t.words).foregroundStyle(.red)
-                } else if let u = URL(string: provider.keys) {
-                    Link("去 \(provider.name) 拿密钥", destination: u).font(.subheadline)
+                } else if !provider.keys.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button("去 \(provider.name) 拿密钥") { site = true }
+                        if provider.abroad, !road { Button("要走代理") { withAnimation { road = true } } }
+                    }
+                    .font(.subheadline)
                 }
             }
-            if stuck {
+            if stuck || road {
                 Section { field("代理地址", $proxy) } header: { Text("换条路") } footer: { Text("只有这个 app 找 AI 时走这里，别的照常") }
                 if !provider.own { Section { field("中转地址", $address) } }
             }
@@ -65,6 +72,7 @@ struct Connect: View {
             ToolbarItem(placement: .confirmationAction) { if trying { ProgressView() } else { Button("接上", action: go).disabled(!ready) } }
         }
         .animation(.smooth, value: trouble)
+        .sheet(isPresented: $site) { if let u = URL(string: provider.keys) { Site(url: u, proxy: proxy, keep: provider.id) } }
         .onAppear { proxy = Keychain.read(provider.id + ".proxy") }
         .sensoryFeedback(.success, trigger: linked)
     }
@@ -85,5 +93,52 @@ struct Connect: View {
                 if let done { done() } else { dismiss() }
             } catch { trouble = Trouble(error) }
         }
+    }
+}
+
+/// app 自己的小浏览器：去官网注册、拿密钥。走的是这个 app 的代理，登录过的下次还在
+struct Site: View {
+    @Environment(\.dismiss) private var dismiss
+    let url: URL
+    let proxy: String
+    let keep: String
+
+    var body: some View {
+        NavigationStack {
+            Sheet(url: url, proxy: proxy, keep: keep).ignoresSafeArea(edges: .bottom)
+                .navigationTitle(url.host() ?? "").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("拿好了") { dismiss() }.buttonStyle(.glassProminent) }
+                }
+        }
+    }
+
+    private struct Sheet: UIViewRepresentable {
+        let url: URL
+        let proxy: String
+        let keep: String
+
+        func makeUIView(context: Context) -> WKWebView {
+            let c = WKWebViewConfiguration()
+            let store = WKWebsiteDataStore(forIdentifier: Site.id(keep))
+            if let p = Client.road(proxy) { store.proxyConfigurations = [p] }
+            c.websiteDataStore = store
+            let w = WKWebView(frame: .zero, configuration: c)
+            w.allowsBackForwardNavigationGestures = true
+            w.load(URLRequest(url: url))
+            return w
+        }
+
+        func updateUIView(_ w: WKWebView, context: Context) {}
+    }
+
+    /// 每一家一个固定的存放处
+    static func id(_ s: String) -> UUID {
+        var b = Array("newhome-site-".utf8) + Array(s.utf8)
+        b += Array(repeating: 0, count: max(0, 16 - b.count))
+        var h = [UInt8](repeating: 0, count: 16)
+        for (i, x) in b.enumerated() { h[i % 16] = h[i % 16] &* 31 &+ x }
+        return UUID(uuid: (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12], h[13], h[14], h[15]))
     }
 }

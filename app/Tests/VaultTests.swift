@@ -10,7 +10,7 @@ struct VaultTests {
 
     @Test func 这台机器能全文检索() throws {
         let (v, _) = try open()
-        #expect(v.canSearch)
+        #expect(v.canSearch, "\(Vault.diagnose())")
     }
 
     @Test func 改要对版本忘了就找不到() async throws {

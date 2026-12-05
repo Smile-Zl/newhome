@@ -102,7 +102,7 @@ nonisolated enum Cut {
 
     /// 没有全文检索时用：两个字两个字地对，对上越多越像
     static func alike(_ words: String, _ text: String) -> Double {
-        func plain(_ s: String) -> [Character] { Array(norm(s).filter { $0.isLetter || $0.isNumber }) }
+        func plain(_ s: String) -> [Character] { Array(folded(norm(s)).filter { $0.isLetter || $0.isNumber }) }
         let key = plain(words), body = plain(text)
         let w = Set(grams(key)), t = Set(grams(body))
         if w.isEmpty { return !key.isEmpty && String(body).contains(String(key)) ? 1 : 0 }
