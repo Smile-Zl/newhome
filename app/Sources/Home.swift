@@ -31,6 +31,8 @@ import SwiftUI
     var connecting: Provider?      // 正在接哪一家
     var choosing = false           // 正在挑接哪一家
     private(set) var memory: Memory
+    private(set) var off: Set<Part>      // 关掉的
+    var switching = false          // 正在看开关
     var recalling = false          // 正在看记忆
     private(set) var things: [Thing]
     var playing: Thing?            // 正开着哪个小程序
@@ -49,6 +51,7 @@ import SwiftUI
         looks = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
         worn = UserDefaults.standard.string(forKey: "worn") ?? ""
         memory = (try? JSONDecoder().decode(Memory.self, from: Data(contentsOf: shelf.memory))) ?? Memory()
+        off = Set((UserDefaults.standard.stringArray(forKey: "off") ?? []).compactMap(Part.init))
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
         if let last = entries.first { open(last.id) }
     }
@@ -130,13 +133,13 @@ import SwiftUI
         writing = true
         head = b
         save()
-        let system = brief, first = b
+        let system = brief, off = off, first = b
         work = Task {
             var trouble: Trouble?, moved = false
             do {
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     let turns = bubbles.filter { !$0.empty }.map { Turn(mine: $0.mine, text: $0.text, acts: $0.acts, raw: $0.by == me ? $0.raw : "") }
-                    let said = try await ink(client.reply(turns, model: mind.model, system: system), into: b, thinking: first)
+                    let said = try await ink(client.reply(turns, model: mind.model, system: system, off: off), into: b, thinking: first)
                     if Task.isCancelled { return }
                     if said.acts.isEmpty {
                         if moved { (b.raw, b.by) = (said.raw, me) }
@@ -202,14 +205,21 @@ import SwiftUI
     private final class Pot { var left: [Character] = []; var done = false }
 
     /// 每次说话前交代给 AI 的
-    private var brief: String { Home.manner + "今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。" + memory.brief + (things.isEmpty ? "" : "\n\n" + madeBrief) }
+    private var brief: String {
+        func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
+        return "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
+            + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
+            + on(.make, "想要的这里没有，就自己写一个放进来。")
+            + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
+            + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。"
+            + on(.memory, memory.brief) + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
+            + (off.isEmpty ? "" : "\n\n对方关掉了：" + Part.allCases.filter(off.contains).map(\.rawValue).joined(separator: "、"))
+    }
 
     var madeBrief: String {
         var seen = Set<String>()
         return "你做过的：" + things.reversed().filter { seen.insert($0.name).inserted }.prefix(40).map { "\($0.name)（\($0.scene ? "背景" : "小程序")）" }.joined(separator: "、")
     }
-
-    private static let manner = "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。想要的这里没有，就自己写一个放进来。\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。"
 
     /// 存好再往下
     func flush() { save(); disk.sync {} }
@@ -256,6 +266,13 @@ import SwiftUI
         if a == b { withAnimation(.smooth(duration: 0.6), go) } else { Veil.part(from: spot, go) }
         UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")
         UserDefaults.standard.set(worn, forKey: "worn")
+    }
+
+    // MARK: 开关
+
+    func flip(_ p: Part, _ on: Bool) {
+        withAnimation(.smooth(duration: 0.3)) { if on { off.remove(p) } else { off.insert(p) } }
+        UserDefaults.standard.set(off.map(\.rawValue), forKey: "off")
     }
 
     // MARK: 做的东西

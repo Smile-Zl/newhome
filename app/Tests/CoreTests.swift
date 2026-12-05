@@ -180,6 +180,13 @@ struct CoreTests {
         #expect(try got(#"{"index":1,"content_block":{"type":"tool_use","id":"t","name":"make","input":{}}}"#).contains("doing(\"make\", 0)"))
     }
 
+    @Test func 关掉的不给它用() {
+        let c = Client(base: "https://a.com/v1", style: .openai, key: "")
+        let all = JSON.write(c.body([Turn(mine: true, text: "在吗")], model: "m", system: "s"))
+        let some = JSON.write(c.body([Turn(mine: true, text: "在吗")], model: "m", system: "s", off: [.memory]))
+        #expect(all.contains("remember") && !some.contains("remember") && some.contains("set_switch") && some.contains("change_look"))
+    }
+
     @Test func 密钥进钥匙串() {
         #expect(Keychain.write("试试", "abc"))
         #expect(Keychain.read("试试") == "abc")

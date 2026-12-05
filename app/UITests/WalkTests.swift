@@ -163,5 +163,17 @@ final class WalkTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
         shot("32-以前的里也有")
+
+        // 不喜欢就关掉
+        app.staticTexts["我想要晚上下雪的背景 雪要真的会飘 安安静静的那种"].firstMatch.tap()
+        ask("思考过程就不用给我看啦", "33-说一句就关")
+        XCTAssertFalse(app.buttons["思考过程"].exists)
+        app.navigationBars.buttons["127.0.0.1"].firstMatch.tap()
+        sleep(1)
+        shot("34-标题点开")
+        app.buttons["开关"].firstMatch.tap()
+        XCTAssert(app.switches["记忆"].waitForExistence(timeout: 8))
+        sleep(1)
+        shot("35-开关")
     }
 }

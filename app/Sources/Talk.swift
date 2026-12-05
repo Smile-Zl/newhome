@@ -85,6 +85,7 @@ private struct Minds: View {
         }
         Divider()
         Button("再接一个", systemImage: "plus") { home.choosing = true }
+        Button("开关", systemImage: "switch.2") { home.switching = true }
         if home.look != Look() { Button("改回原来的样子", systemImage: "arrow.uturn.backward") { home.wear(Look()) } }
     }
 }
@@ -103,9 +104,9 @@ private struct Row: View {
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
                 .contextMenu { copy }
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
-        } else if !bubble.text.isEmpty || !bubble.thought.isEmpty || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
+        } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
             VStack(alignment: .leading, spacing: 10) {
-                if !bubble.thought.isEmpty { Mull(bubble: bubble, live: home.head === bubble) }
+                if thinks { Mull(bubble: bubble, live: home.head === bubble) }
                 if !bubble.text.isEmpty {
                     Words(text: bubble.text).foregroundStyle(paint.theirInk.color)
                         .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
@@ -135,6 +136,7 @@ private struct Row: View {
         }
     }
 
+    private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }
     private var copy: some View { Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text } }
 }
 

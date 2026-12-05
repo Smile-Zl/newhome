@@ -10,6 +10,7 @@ import SwiftUI
             NavigationStack(path: $path) {
                 Past { path = [0] }.navigationDestination(for: Int.self) { _ in Talk() }
             }
+            .sheet(isPresented: $home.switching) { Switches().modifier(Follow()) }
             .sheet(isPresented: $home.recalling) { Notes().modifier(Follow()) }
             .fullScreenCover(item: $home.playing) { Play(thing: $0) }
             .modifier(Skin())
@@ -58,5 +59,22 @@ struct Past: View {
             ToolbarItem(placement: .topBarLeading) { Button("记忆", systemImage: "bookmark") { home.recalling = true } }
             ToolbarItem { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); enter() } }
         }
+    }
+}
+
+struct Switches: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(Part.allCases, id: \.self) { p in
+                Toggle(isOn: Binding { !home.off.contains(p) } set: { home.flip(p, $0) }) { Label(p.rawValue, systemImage: p.icon) }
+            }
+            .modifier(Floor())
+            .navigationTitle("开关").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

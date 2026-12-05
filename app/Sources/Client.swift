@@ -167,11 +167,11 @@ nonisolated struct Client: Sendable {
         return list.enumerated().sorted { ($0.element.created ?? 0, -$0.offset) > ($1.element.created ?? 0, -$1.offset) }.map(\.element.id)      // 新的在前
     }
 
-    func reply(_ turns: [Turn], model: String, system: String) -> AsyncThrowingStream<News, any Error> {
+    func reply(_ turns: [Turn], model: String, system: String, off: Set<Part> = []) -> AsyncThrowingStream<News, any Error> {
         AsyncThrowingStream { out in
             let work = Task {
                 do {
-                    try await talk(turns, model: model, system: system, hands: true, out)
+                    try await talk(turns, model: model, system: system, off: off, hands: true, out)
                     out.finish()
                 } catch { out.finish(throwing: error) }
             }
@@ -179,19 +179,19 @@ nonisolated struct Client: Sendable {
         }
     }
 
-    private func talk(_ turns: [Turn], model: String, system: String, hands: Bool, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
+    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, hands: Bool, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
         var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 300)
         defer { session.finishTasksAndInvalidate() }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if backup(model) { request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
-        request.httpBody = Data(JSON.write(body(turns, model: model, system: system, hands: hands)).utf8)
+        request.httpBody = Data(JSON.write(body(turns, model: model, system: system, off: off, hands: hands)).utf8)
         let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status != 200 {
             var text = ""
             for try await line in bytes.lines { text += line }
-            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, hands: false, out) }
+            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, hands: false, out) }
             throw Trouble(status: status, body: text)
         }
         var reader = Reader(style)
@@ -203,7 +203,7 @@ nonisolated struct Client: Sendable {
                 out.yield(n)
             }
         } catch Trouble.other(let why) where hands && !began && Client.clumsy(why) {
-            return try await talk(turns, model: model, system: system, hands: false, out)
+            return try await talk(turns, model: model, system: system, off: off, hands: false, out)
         }
         out.yield(.end(try reader.end()))
     }
@@ -211,7 +211,8 @@ nonisolated struct Client: Sendable {
     /// 有的模型不会动手，就只聊天
     private static func clumsy(_ why: String) -> Bool { ["tool", "function", "reasoning"].contains { why.localizedCaseInsensitiveContains($0) } }
 
-    func body(_ turns: [Turn], model: String, system: String, hands: Bool = true) -> [String: Any] {
+    func body(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], hands: Bool = true) -> [String: Any] {
+        let tools = Tool.all.filter { $0.part.map { !off.contains($0) } ?? true }
         var all: [String: Any] = ["model": model, "stream": true]
         var said: [[String: Any]] = style == .openai ? [["role": "system", "content": system]] : []
         let last = turns.lastIndex(where: \.mine) ?? 0
@@ -253,10 +254,10 @@ nonisolated struct Client: Sendable {
             all["max_tokens"] = aloud(model) ? 64000 : 32000
             if aloud(model) { all["thinking"] = ["type": "adaptive", "display": "summarized"] }      // 不专门要，它不把想的写出来
             all["cache_control"] = ["type": "ephemeral"]
-            if hands { all["tools"] = Tool.all.map { (["name": $0.name, "description": $0.about, "input_schema": $0.schema] as [String: Any]).merging(aloud(model) ? ["eager_input_streaming": true] : [:]) { $1 } } }
+            if hands { all["tools"] = tools.map { (["name": $0.name, "description": $0.about, "input_schema": $0.schema] as [String: Any]).merging(aloud(model) ? ["eager_input_streaming": true] : [:]) { $1 } } }
             if backup(model) { all["fallbacks"] = "default" }
         case .openai:
-            if hands { all["tools"] = Tool.all.map { ["type": "function", "function": ["name": $0.name, "description": $0.about, "parameters": $0.schema] as [String: Any]] as [String: Any] } }
+            if hands { all["tools"] = tools.map { ["type": "function", "function": ["name": $0.name, "description": $0.about, "parameters": $0.schema] as [String: Any]] as [String: Any] } }
         }
         return all
     }

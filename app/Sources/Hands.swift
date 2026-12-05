@@ -43,6 +43,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "remember": "记下：\(d["text"] as? String ?? "")"
         case "recall": "翻记忆：\(d["words"] as? String ?? d["project"] as? String ?? "日常")"
         case "forget": "删掉一条记忆"
+        case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
         default: name
         }
     }
@@ -58,8 +59,18 @@ nonisolated enum JSON {
     static func write(_ d: [String: Any]) -> String { (try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
 }
 
+/// 能关的几样，默认都开着
+nonisolated enum Part: String, CaseIterable, Sendable {
+    case memory = "记忆", look = "换样子", make = "自己写东西", thought = "思考过程", motion = "背景会动"
+
+    var icon: String {
+        switch self { case .memory: "bookmark"; case .look: "paintpalette"; case .make: "hammer"; case .thought: "text.bubble"; case .motion: "snowflake" }
+    }
+}
+
 /// AI 在这个 app 里能动的东西。多一样就加一项，再在 Home.act 里写怎么做。
 nonisolated struct Tool {
+    var part: Part?      // 归哪个开关管
     let name: String
     let about: String
     let fields: [String: Any]
@@ -82,23 +93,27 @@ nonisolated struct Tool {
             "scene": s("铺在后面会动的背景，写 make 做的名字，none 是撤掉"),
         ]
         return [
-            Tool(name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套，会动的背景也要重新写上 scene。一个都不给，会告诉你现在是什么样。",
+            Tool(part: .look, name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套，会动的背景也要重新写上 scene。一个都不给，会告诉你现在是什么样。",
                  fields: ["looks": ["type": "array", "items": ["type": "object", "properties": look]]]),
-            Tool(name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。", fields: [
+            Tool(part: .make, name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。", fields: [
                 "name": s("名字，短一点"),
                 "kind": ["type": "string", "enum": ["background", "page"]],
                 "html": s("完整的 HTML，样式和代码都写在里面"),
                 "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么")]], "description": "只改几处的时候用，就不用再写 html"],
             ]),
-            Tool(name: "read_made", about: "看做过的东西现在的代码。", fields: ["name": s("名字")]),
-            Tool(name: "remember", about: "记住一件事。关于这个人和平常日子的，不写 project；在做一件长期的事，写上项目名，新名字会自动开一份，定了什么、做到哪了、接下来做什么都记。一条只写一件事，写得以后单看也懂。", fields: [
+            Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。", fields: ["name": s("名字")]),
+            Tool(part: .memory, name: "remember", about: "记住一件事。关于这个人和平常日子的，不写 project；在做一件长期的事，写上项目名，新名字会自动开一份，定了什么、做到哪了、接下来做什么都记。一条只写一件事，写得以后单看也懂。", fields: [
                 "text": s("要记的事"),
                 "project": s("项目名，跟已有的是同一件事就用原来的名字"),
                 "replaces": n("原来记的那条变了，写它的编号，旧的就换成这条"),
             ]),
-            Tool(name: "recall", about: "翻记忆。写 project 就拿出那个项目记的全部；写 words 就在所有记忆和以前的聊天里找；都不写，拿出日常的全部。", fields: ["project": s("项目名"), "words": s("找什么，写关键的词")]),
-            Tool(name: "forget", about: "把记的一条删掉。", fields: ["id": n("编号")]),
-            Tool(name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
+            Tool(part: .memory, name: "recall", about: "翻记忆。写 project 就拿出那个项目记的全部；写 words 就在所有记忆和以前的聊天里找；都不写，拿出日常的全部。", fields: ["project": s("项目名"), "words": s("找什么，写关键的词")]),
+            Tool(part: .memory, name: "forget", about: "把记的一条删掉。", fields: ["id": n("编号")]),
+            Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
+            Tool(name: "set_switch", about: "开关 app 里的功能。对方不想要哪样就关掉，想要了再打开。", fields: [
+                "name": ["type": "string", "enum": Part.allCases.map(\.rawValue)],
+                "on": ["type": "boolean"],
+            ]),
         ]
     }
 }
@@ -118,7 +133,12 @@ extension Home {
         guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
         func all(_ project: String?) -> String { (project ?? "日常") + "：\n" + memory.of(project).map(\.line).joined(separator: "\n") }
         func number(_ k: String) -> Int? { (d[k] as? NSNumber)?.intValue ?? (d[k] as? String).flatMap { Int($0.trimmingCharacters(in: CharacterSet(charactersIn: "# "))) } }
+        if let p = Tool.all.first(where: { $0.name == one.name })?.part, off.contains(p) { return "「\(p.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         switch one.name {
+        case "set_switch":
+            guard let p = (d["name"] as? String).flatMap(Part.init), let on = d["on"] as? Bool else { return "没写清楚开关哪样" }
+            flip(p, on)
+            return on ? "打开了，对方下一句话起能用" : "关掉了"
         case "change_look":
             let looks = one.looks
             guard let l = looks.first else { return now("") }
