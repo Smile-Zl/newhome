@@ -58,7 +58,7 @@ struct Connect: View {
                         Button("去 \(provider.name) 拿密钥") { site = true }
                         if provider.abroad, !road { Button("要走代理") { withAnimation { road = true } } }
                     }
-                    .font(.subheadline)
+                    .font(.subheadline).buttonStyle(.borderless).foregroundStyle(.tint)
                 }
             }
             if stuck || road {
