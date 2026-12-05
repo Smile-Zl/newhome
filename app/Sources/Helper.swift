@@ -65,7 +65,7 @@ extension Home {
     }
 }
 
-#if canImport(MLXLLM) && !targetEnvironment(simulator)
+#if canImport(MLXLLM)      // 模拟器上也编译，只是不跑（模拟器没有能跑它的显卡）
 import MLX
 import MLXLLM
 import MLXLMCommon
@@ -115,12 +115,12 @@ actor Helper {
 }
 
 /// 读模型文件夹里的切字表（swift-transformers），转成 MLX 要的样子
-struct LocalTokenizers: MLXLMCommon.TokenizerLoader {
+nonisolated struct LocalTokenizers: MLXLMCommon.TokenizerLoader {
     func load(from directory: URL) async throws -> any MLXLMCommon.Tokenizer {
         Bridge(try await Tokenizers.AutoTokenizer.from(modelFolder: directory))
     }
 
-    struct Bridge: MLXLMCommon.Tokenizer {
+    nonisolated struct Bridge: MLXLMCommon.Tokenizer {
         let upstream: any Tokenizers.Tokenizer
         init(_ u: any Tokenizers.Tokenizer) { upstream = u }
         func encode(text: String, addSpecialTokens: Bool) -> [Int] { upstream.encode(text: text, addSpecialTokens: addSpecialTokens) }
@@ -138,7 +138,13 @@ struct LocalTokenizers: MLXLMCommon.TokenizerLoader {
 }
 
 extension Home {
-    var helperReady: Bool { Helper.folder != nil }
+    var helperReady: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
+        Helper.folder != nil
+        #endif
+    }
 
     func helperReset() { Task { await Helper.shared.reset() } }
 
@@ -165,8 +171,11 @@ extension Home {
                     guard !calls.isEmpty else { break }
                     next = []
                     for c in calls {
+                        // 参数转成字符串：先编成 JSON 再读回来，不管它里面怎么表示
                         var args: [String: String] = [:]
-                        for (k, v) in c.function.arguments { if case .string(let s) = v { args[k] = s } }
+                        if let d = try? JSONEncoder().encode(c.function.arguments), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+                            for (k, v) in o { args[k] = (v as? String) ?? "\(v)" }
+                        }
                         let r = await helperAct(c.function.name, args)
                         next.append(.tool(r, id: c.id, name: c.function.name))
                     }
