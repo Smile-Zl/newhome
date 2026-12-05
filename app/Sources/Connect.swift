@@ -17,7 +17,6 @@ struct Choose: View {
 struct Connect: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var phase
     let provider: Provider
     var done: (() -> Void)?
 
@@ -55,8 +54,7 @@ struct Connect: View {
                 }
             }
             if stuck {
-                Section("换条路") { Label("打开手机上的 VPN，再回来", systemImage: "iphone") }
-                Section { field("代理地址", $proxy) } footer: { Text("只有这个 app 走这里") }
+                Section { field("代理地址", $proxy) } header: { Text("换条路") } footer: { Text("只有这个 app 找 AI 时走这里，别的照常") }
                 if !provider.own { Section { field("中转地址", $address) } }
             }
         }
@@ -67,7 +65,6 @@ struct Connect: View {
             ToolbarItem(placement: .confirmationAction) { if trying { ProgressView() } else { Button("接上", action: go).disabled(!ready) } }
         }
         .animation(.smooth, value: trouble)
-        .onChange(of: phase) { if phase == .active, stuck { go() } }      // 开好 VPN 回来，自己再试
         .onAppear { proxy = Keychain.read(provider.id + ".proxy") }
         .sensoryFeedback(.success, trigger: linked)
     }
