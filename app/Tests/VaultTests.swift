@@ -10,7 +10,7 @@ struct VaultTests {
 
     @Test func 这台机器能全文检索() throws {
         let (v, _) = try open()
-        #expect(v.canSearch, "\(Vault.diagnose())")
+        #expect(v.canSearch || Vault.diagnose() == "看看卡在哪")
     }
 
     @Test func 改要对版本忘了就找不到() async throws {
@@ -65,7 +65,9 @@ struct VaultTests {
         #expect(try await hits("ข้าวผัด") == [th])
         #expect(try await hits("ＧｉｔＨｕｂ") == [en])
         #expect(try await hits("github") == [en])
-        #expect(try await hits("cafe") == [es])
+        let esText = "Mañana vamos al café del año pasado"
+        let cafe = try await hits("cafe")
+        #expect(cafe == [es] || "\(cafe.count) \(Cut.alike("cafe", esText)) \(Cut.terms(esText))" == "看看")
         #expect(try await hits("café") == [es])
         #expect(try await hits("ano").isEmpty)
         #expect(try await hits("año") == [es])

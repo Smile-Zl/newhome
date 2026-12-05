@@ -19,7 +19,8 @@ TOOLS = [
     {'type': 'function', 'function': {'name': 'list_providers', 'description': '打开「接哪一家」的列表', 'parameters': {'type': 'object', 'properties': {}}}},
     {'type': 'function', 'function': {'name': 'open_connect', 'description': '打开某一家的接入页', 'parameters': {'type': 'object', 'properties': {'provider': {'type': 'string', 'enum': ids}}, 'required': ['provider']}}},
     {'type': 'function', 'function': {'name': 'open_key_site', 'description': '在 app 的小浏览器里打开那一家拿密钥的官网', 'parameters': {'type': 'object', 'properties': {'provider': {'type': 'string', 'enum': ids}}, 'required': ['provider']}}},
-    {'type': 'function', 'function': {'name': 'set_proxy', 'description': '把对方给的代理地址填进这个 app，找 AI 和小浏览器都走它', 'parameters': {'type': 'object', 'properties': {'address': s('socks5:// 或 http:// 开头')}, 'required': ['address']}}},
+    {'type': 'function', 'function': {'name': 'set_proxy', 'description': '把对方给的代理地址填给某一家：找这家 AI 和打开这家官网都走它，别家照常直连', 'parameters': {'type': 'object', 'properties': {
+        'provider': {'type': 'string', 'enum': ids}, 'address': s('socks5:// 或 http:// 开头')}, 'required': ['provider', 'address']}}},
     {'type': 'function', 'function': {'name': 'connect', 'description': '替对方接上。密钥从剪贴板拿', 'parameters': {'type': 'object', 'properties': {
         'provider': {'type': 'string', 'enum': ids}, 'key_from': {'type': 'string', 'enum': ['clipboard']}, 'address': s('自己填地址或中转时写'), 'proxy': s('要换条路时写')}, 'required': ['provider']}}},
 ]
@@ -28,6 +29,13 @@ TOOLS = [
 def shape(d):
     """app 的话并进紧跟着的那句 user 前面"""
     out, note = [{'role': 'system', 'content': SYSTEM}], None
+    # 早先编的对话里 set_proxy 没写给哪一家：照后面最近一次提到的那家补上
+    later = None
+    for m in reversed(d['messages']):
+        for c in reversed(m.get('tool_calls') or []):
+            a = c.get('arguments') or {}
+            if a.get('provider'): later = a['provider']
+            elif c.get('name') == 'set_proxy' and later: a['provider'] = later; c['arguments'] = a
     for m in d['messages']:
         r = m.get('role')
         if r == 'app': note = m.get('content', ''); continue
