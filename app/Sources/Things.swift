@@ -68,7 +68,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         w.frame = window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
         window?.insertSubview(w, at: 0)      // 垫在最底下跑，看不见
         defer { w.removeFromSuperview() }
-        for _ in 0..<120 where !plug.ready { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<300 where !plug.ready { try? await Task.sleep(for: .milliseconds(50)) }      // 第一次开网页的进程慢，手机忙的时候更慢，等足 15 秒
         guard plug.ready else { return (["没跑起来，像是卡死了"], nil) }
         try? await Task.sleep(for: .milliseconds(1200))
         let held = Held()
@@ -76,7 +76,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             held.shot = image
             held.done = true
         }
-        for _ in 0..<60 where !held.done { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<120 where !held.done { try? await Task.sleep(for: .milliseconds(50)) }
         var oops = plug.oops
         if held.shot == nil, oops.isEmpty { oops.append("跑着跑着卡死了") }
         if oops.isEmpty, let shot = held.shot, blank(shot) { oops.append("画面是空的，整屏一个颜色") }
