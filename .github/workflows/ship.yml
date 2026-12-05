@@ -1,0 +1,22 @@
+name: ship
+# 推一下这个分支：照提交说明里写的编号和提交，发起一次打包传 TestFlight（tools/ship.sh 会推它）
+# 这里一律不报失败（报了会给人发邮件），发没发起由 tools/ship.sh 从公开接口看
+on: { push: { branches: [ship] } }
+permissions: { actions: write }
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MSG: ${{ github.event.head_commit.message }}
+    steps:
+      - run: |
+          read -r word req want rest <<< "$MSG"
+          if [[ "$word" = 打包 && "$req" =~ ^[0-9A-Za-z-]{6,40}$ && "$want" =~ ^[0-9a-f]{40}$ ]]; then
+            gh workflow run testflight.yml --ref main -f want="$want" -f req="$req" || echo 没发起
+          else
+            echo "看不懂这次的说明"
+          fi
+          exit 0
