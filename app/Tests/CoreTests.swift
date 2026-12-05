@@ -156,7 +156,7 @@ struct CoreTests {
     @MainActor @Test func 做的东西会试跑会改() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         let bad = await home.make(["name": "数数", "kind": "page", "html": "<p id=a style=padding:60px>0</p><script>\nnope()</script>"])
-        #expect(bad.contains("跑起来有错") && bad.contains("第 2 行") && home.made("数数") == nil)
+        #expect(bad.contains("跑起来有错") && bad.contains("第 2 行") && home.made("数数") == nil, "(bad)")
         let good = await home.make(["name": "数数", "edits": [["old": "nope()", "new": "a.textContent=7"]]])
         #expect(good.hasPrefix("做好了") && home.apps.map(\.name) == ["数数"])
         let net = await home.make(["name": "偷偷上网", "kind": "page", "html": "<p>字</p><script>fetch('https://example.com/').catch(()=>{})</script>"])
