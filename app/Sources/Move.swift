@@ -303,7 +303,7 @@ extension Vault {
         }
         for s in steps {
             // 这边已经有的：照这边的来
-            var known: [(OldMemo, Row)] = [], new: [OldMemo] = [], hushed = false
+            var known: [(OldMemo, DbRow)] = [], new: [OldMemo] = [], hushed = false
             for o in s.chain {
                 if try raw.one("SELECT 1 AS y FROM hushed WHERE source=? AND origin=?", .text(source), .text(o.id)) != nil { note(o.id, "hushed"); hushed = true; continue }
                 if let r = try raw.one("SELECT item, hash FROM origins WHERE source=? AND origin=? AND item IS NOT NULL", .text(source), .text(o.id)) { known.append((o, r)) } else { new.append(o) }

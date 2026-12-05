@@ -45,14 +45,14 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "undo_look": "把样子改回去"
         case "remember": "记下：\(d["text"] as? String ?? "")"
         case "recall": "翻记忆：\(d["words"] as? String ?? d["project"] as? String ?? "日常")"
-        case "forget": "删掉一条记忆"
+        case "change_memory": "改记忆"
         case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
         default: name
         }
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "read_made": "在看代码", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆"][name] ?? ""
+        ["make": "在写代码", "read_made": "在看代码", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆"][name] ?? ""
     }
 }
 
@@ -105,13 +105,24 @@ nonisolated struct Tool {
                 "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么")]], "description": "只改几处的时候用，就不用再写 html"],
             ]),
             Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。", fields: ["name": s("名字")]),
-            Tool(part: .memory, name: "remember", about: "记住一件事。关于这个人和平常日子的，不写 project；在做一件长期的事，写上项目名，新名字会自动开一份，定了什么、做到哪了、接下来做什么都记。一条只写一件事，写得以后单看也懂。", fields: [
+            Tool(part: .memory, name: "remember", about: "记住一件以后用得上的事。一条只写一件，写得以后单看也懂。quote 抄这件事出自哪句话（一字不差抄一小段），对得上原话才当真，对不上的先放着等对方确认。关于这个人和平常日子的不写 project；一件长期在做的事写项目名，新名字会自动开一份。", fields: [
                 "text": s("要记的事"),
+                "about": ["type": "string", "enum": ["her", "me", "us"], "description": "关于谁：对方、你自己、你们俩"],
+                "kind": ["type": "string", "enum": ["event", "fact", "preference", "agreement", "state", "boundary"]],
+                "mode": ["type": "string", "enum": ["real", "roleplay", "hypothetical", "quote"], "description": "真事、戏里的、假如、引用别人的"],
+                "lasting": ["type": "string", "enum": ["once", "period", "ongoing"], "description": "只这一次、一阵子、一直"],
+                "applies_when": s("只在什么时候适用，比如角色扮演时"),
                 "project": s("项目名，跟已有的是同一件事就用原来的名字"),
-                "replaces": n("原来记的那条变了，写它的编号，旧的就换成这条"),
+                "quote": s("出自哪句话的原文"),
             ]),
-            Tool(part: .memory, name: "recall", about: "翻记忆。写 project 就拿出那个项目记的全部；写 words 就在所有记忆和以前的聊天里找；都不写，拿出日常的全部。", fields: ["project": s("项目名"), "words": s("找什么，写关键的词")]),
-            Tool(part: .memory, name: "forget", about: "把记的一条删掉。", fields: ["id": n("编号")]),
+            Tool(part: .memory, name: "recall", about: "翻记忆。写 words 在记忆和以前的聊天里找；只写 project 拿出那个项目记着的全部；都不写，拿出日常的。", fields: ["words": s("找什么，写关键的词"), "project": s("项目名")]),
+            Tool(part: .memory, name: "change_memory", about: "对方说记的不对、情况变了、或者不要记了，就改。id 和 rev 照记忆前面的 #编号·版本 写。correct：记错了，改成 text；update：以前对，现在变了（做完了、搬家了），写现在的 text；revoke：这条不算了；forget：对方不想让你记着。quote 抄对方这次说的原话（update 也可以是最近谁说的），对不上不改。", fields: [
+                "id": n("编号"),
+                "rev": n("版本"),
+                "action": ["type": "string", "enum": ["correct", "update", "revoke", "forget"]],
+                "text": s("改成什么"),
+                "quote": s("对方的原话"),
+            ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
             Tool(name: "set_switch", about: "开关 app 里的功能。对方不想要哪样就关掉，想要了再打开。", fields: [
                 "name": ["type": "string", "enum": Part.allCases.map(\.rawValue)],
@@ -134,8 +145,6 @@ extension Home {
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
         }
         guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
-        func all(_ project: String?) -> String { (project ?? "日常") + "：\n" + memory.of(project).map(\.line).joined(separator: "\n") }
-        func number(_ k: String) -> Int? { (d[k] as? NSNumber)?.intValue ?? (d[k] as? String).flatMap { Int($0.trimmingCharacters(in: CharacterSet(charactersIn: "# "))) } }
         if let p = Tool.all.first(where: { $0.name == one.name })?.part, off.contains(p) { return "「\(p.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         switch one.name {
         case "set_switch":
@@ -163,19 +172,8 @@ extension Home {
         case "read_made":
             guard let t = made(one.thing), let html = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return "没有叫这个的。" + madeBrief }
             return html
-        case "remember":
-            guard let text = d["text"] as? String, !text.isEmpty else { return "没写要记什么" }
-            if text.count > 500 { return "太长了，没记，拆成几条再来" }
-            return "记下了，" + note { $0.keep(text, project: d["project"] as? String, replaces: number("replaces")) }.line
-        case "recall":
-            if let p = d["project"] as? String, !p.isEmpty {
-                if let name = memory.projects.first(where: { $0.localizedCaseInsensitiveCompare(p) == .orderedSame }) { return all(name) }
-                return "没有叫这个的。" + (memory.projects.isEmpty ? "还没有项目" : "有：" + memory.projects.joined(separator: "、"))
-            }
-            if let w = d["words"] as? String, !w.isEmpty { return await find(w) }
-            return all(nil)
-        case "forget":
-            return number("id").map { id in note { $0.drop(id) } } == true ? "删掉了" : "没有这个编号"
+        case "remember", "recall", "change_memory":
+            return await memoryAct(one, d, in: b)
         default:
             return "没有这个工具"
         }

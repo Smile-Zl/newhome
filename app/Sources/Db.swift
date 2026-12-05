@@ -23,7 +23,7 @@ nonisolated struct DbError: Error, Sendable, CustomStringConvertible {
 }
 
 /// 一行，按列名取
-nonisolated struct Row: Sendable {
+nonisolated struct DbRow: Sendable {
     let values: [String: Val]
     subscript(_ name: String) -> Val { values[name] ?? .null }
 }
@@ -94,11 +94,11 @@ nonisolated final class Db {
     }
 
     /// 跑一句，有结果就一行行拿回来
-    @discardableResult func rows(_ sql: String, _ args: [Val] = []) throws -> [Row] {
+    @discardableResult func rows(_ sql: String, _ args: [Val] = []) throws -> [DbRow] {
         let s = try statement(sql)
         defer { sqlite3_reset(s) }
         try bind(s, args)
-        var out: [Row] = []
+        var out: [DbRow] = []
         let n = sqlite3_column_count(s)
         let names = (0..<n).map { String(cString: sqlite3_column_name(s, $0)) }
         while true {
@@ -114,13 +114,13 @@ nonisolated final class Db {
                 default: .text(String(cString: sqlite3_column_text(s, c)))
                 }
             }
-            out.append(Row(values: row))
+            out.append(DbRow(values: row))
         }
         return out
     }
 
     func run(_ sql: String, _ args: Val...) throws { try rows(sql, args) }
-    func one(_ sql: String, _ args: Val...) throws -> Row? { try rows(sql, args).first }
+    func one(_ sql: String, _ args: Val...) throws -> DbRow? { try rows(sql, args).first }
 
     var changes: Int { Int(sqlite3_changes(handle)) }
     var lastRow: Int64 { sqlite3_last_insert_rowid(handle) }

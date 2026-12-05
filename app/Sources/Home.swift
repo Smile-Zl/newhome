@@ -30,7 +30,11 @@ import SwiftUI
     private(set) var worn = ""          // 现在这样是哪次动手换的
     var connecting: Provider?      // 正在接哪一家
     var choosing = false           // 正在挑接哪一家
-    private(set) var memory: Memory
+    @ObservationIgnored let vault: Vault?
+    var vaultTrouble: String?          // 记忆库出的事
+    var memoryVersion = 0              // 记忆变了，记忆页重新拿
+    @ObservationIgnored var epoch = 0      // 记忆改过几次：之前翻出来的作废
+    @ObservationIgnored var stamped: [String: Int] = [:]      // 每次翻记忆、记东西时是第几次
     private(set) var off: Set<Part>      // 关掉的
     var switching = false          // 正在看开关
     var recalling = false          // 正在看记忆
@@ -43,7 +47,7 @@ import SwiftUI
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
 
     @ObservationIgnored private var work: Task<Void, Never>?
-    @ObservationIgnored private let shelf: Shelf
+    @ObservationIgnored let shelf: Shelf
     @ObservationIgnored private let disk = DispatchQueue(label: "disk")      // 排着队在后台写
     @ObservationIgnored private var saved: [Page.Line] = []
 
@@ -54,10 +58,13 @@ import SwiftUI
         using = UserDefaults.standard.string(forKey: "using") ?? ""
         looks = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
         worn = UserDefaults.standard.string(forKey: "worn") ?? ""
-        memory = (try? JSONDecoder().decode(Memory.self, from: Data(contentsOf: shelf.memory))) ?? Memory()
+        let opened = Home.openVault(shelf)
+        vault = opened.0
+        vaultTrouble = opened.1
         off = Set((UserDefaults.standard.stringArray(forKey: "off") ?? []).compactMap(Part.init))
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
         if let last = entries.first { open(last.id) }
+        adoptOld()
     }
 
     var mind: Mind? { minds.first { $0.id == using } ?? minds.first }
@@ -138,12 +145,16 @@ import SwiftUI
         writing = true
         head = b
         save()
-        let system = brief, off = off, first = b
+        let off = off, first = b
+        let query = bubbles.filter(\.mine).suffix(2).map(\.text).joined(separator: "\n")
         work = Task {
             var trouble: Trouble?, moved = false
             do {
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
-                    let turns = bubbles.filter { !$0.empty }.map { Turn(mine: $0.mine, text: $0.text, acts: $0.acts, raw: $0.by == me ? $0.raw : "") }
+                    // 每次发之前现组装：这一回合里记忆改过，下一次就带改过的
+                    let turns = await turnsForModel(me: me)
+                    let system = brief(await memoryBlock(query))
+                    if Task.isCancelled { return }
                     let said = try await ink(client.reply(turns, model: mind.model, system: system, off: off), into: b, thinking: first)
                     if Task.isCancelled { return }
                     if said.acts.isEmpty {
@@ -154,6 +165,7 @@ import SwiftUI
                     var acts = said.acts
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
+                        if Recall.tools.contains(acts[i].name) { stamped[b.key(acts[i])] = epoch }
                         if Task.isCancelled { return }
                         if !first.thought.isEmpty || acts[i].name == "make" { first.thought += "\n\n- \(acts[i].brief)\n\n" }
                     }
@@ -210,14 +222,14 @@ import SwiftUI
     private final class Pot { var left: [Character] = []; var done = false }
 
     /// 每次说话前交代给 AI 的
-    private var brief: String {
+    private func brief(_ memory: String) -> String {
         func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
         return "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
             + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。"
-            + on(.memory, memory.brief) + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
+            + on(.memory, memory) + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
             + (off.isEmpty ? "" : "\n\n对方关掉了：" + Part.allCases.filter(off.contains).map(\.rawValue).joined(separator: "、"))
     }
 
@@ -336,21 +348,6 @@ import SwiftUI
         guard (try? JSONEncoder().encode(next).write(to: box.list, options: .atomic)) != nil else { return false }
         things = next
         return true
-    }
-
-    // MARK: 记忆
-
-    @discardableResult func note<T>(_ change: (inout Memory) -> T) -> T {
-        let out = change(&memory)
-        disk.async { [shelf, memory] in try? JSONEncoder().encode(memory).write(to: shelf.memory, options: .atomic) }
-        return out
-    }
-
-    func forget(_ id: Int) { note { _ = $0.drop(id) } }
-
-    func find(_ words: String) async -> String {
-        flush()
-        return await Task.detached { [shelf, memory, id] in memory.find(words, in: shelf, except: id) }.value
     }
 
     // MARK: 接 AI

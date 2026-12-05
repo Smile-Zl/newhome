@@ -164,13 +164,18 @@
     [
      "remember",
      {
-      "text": "对方叫小树"
+      "text": "对方叫小树",
+      "about": "her",
+      "quote": "我叫小树"
      }
     ],
     [
      "remember",
      {
-      "text": "小树最怕吃香菜"
+      "text": "小树最怕吃香菜",
+      "about": "her",
+      "kind": "preference",
+      "quote": "最怕吃香菜"
      }
     ]
    ]
@@ -187,14 +192,18 @@
      "remember",
      {
       "text": "小树在做一个卖陶瓷杯的小店网站",
-      "project": "陶瓷杯小店网站"
+      "about": "her",
+      "project": "陶瓷杯小店网站",
+      "quote": "我在做一个卖陶瓷杯的小店网站"
      }
     ],
     [
      "remember",
      {
       "text": "网站首页想用米色",
-      "project": "陶瓷杯小店网站"
+      "kind": "agreement",
+      "project": "陶瓷杯小店网站",
+      "quote": "首页想用米色"
      }
     ]
    ]
@@ -208,11 +217,13 @@
    "text": "",
    "calls": [
     [
-     "remember",
+     "change_memory",
      {
+      "id": 4,
+      "rev": 1,
+      "action": "correct",
       "text": "网站首页用浅灰（原来想用米色，后来改了）",
-      "project": "陶瓷杯小店网站",
-      "replaces": 4
+      "quote": "首页还是浅灰吧"
      }
     ]
    ]

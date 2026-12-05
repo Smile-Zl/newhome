@@ -123,15 +123,15 @@ struct CoreTests {
         let b = m.keep("首页改用浅灰", project: "陶瓷店网站", replaces: 2)
         #expect(m.keep("怕吃香菜", project: " ").id == a.id)
         #expect(m.of("陶瓷店网站").map(\.text) == ["首页改用浅灰"] && b.id == 3)
-        #expect(m.brief.contains("怕吃香菜") && m.brief.contains("陶瓷店网站（1 条）") && !m.brief.contains("浅灰"))
         m.keep("首页用深灰", project: "陶瓷店网站")
         #expect(m.keep("首页改用浅灰", project: "陶瓷店网站", replaces: 4).id == 3 && m.of("陶瓷店网站").count == 1)
         let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
         let page = Page(id: UUID(), lines: [.init(id: UUID(), mine: true, text: String(repeating: "随便聊聊。", count: 80) + "周末想去爬莫干山")])
         try shelf.save(page, [Entry(id: page.id, title: "", date: .now)])
-        #expect(m.find("莫干山", in: shelf, except: UUID()).contains("周末想去爬莫干山"))
-        #expect(m.find("莫干山", in: shelf, except: page.id) == "没找到")
-        #expect(m.find("网站首页", in: shelf, except: page.id).contains("浅灰"))
+        #expect(Recall.chats("莫干山", shelf: shelf, except: UUID(), masks: [:]).first?.contains("周末想去爬莫干山") == true)
+        #expect(Recall.chats("莫干山", shelf: shelf, except: page.id, masks: [:]).isEmpty)
+        let line = page.lines[0], all = [line.id.uuidString: [0..<line.text.utf8.count]]
+        #expect(Recall.chats("莫干山", shelf: shelf, except: UUID(), masks: all).isEmpty)      // 忘掉的原话盖住了就找不到
         #expect(m.drop(a.id) && !m.drop(a.id))
         #expect(try JSONDecoder().decode(Memory.self, from: JSONEncoder().encode(m)) == m)
     }

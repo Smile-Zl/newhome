@@ -198,4 +198,18 @@ struct VaultTests {
         #expect(Cut.match("莫干山", scopes: []) == nil)
         #expect(Cut.match("a\"b c", scopes: ["s1"])?.contains("\"a\"\"b") != false)
     }
+
+    @Test func 原话要对得上() {
+        let chat = UUID(), a = UUID(), b = UUID()
+        let lines = [(id: a, mine: true, text: "我叫小树 最怕吃香菜啦"), (id: b, mine: false, text: "小树你好，香菜记住了，你最怕吃香菜")]
+        let s = Recall.locate("「最怕吃香菜」", chat: chat, in: lines)
+        #expect(s?.mine == true && s?.quote.message == a.uuidString && s?.quote.start == "我叫小树 ".utf8.count)
+        #expect(Recall.locate("小树你好", chat: chat, in: lines)?.mine == false)
+        #expect(Recall.locate("香菜", chat: chat, in: [(id: a, mine: true, text: "香菜香菜")]) == nil)      // 两处，指不准
+        #expect(Recall.locate("没说过的话", chat: chat, in: lines) == nil)
+        let m = Memo(id: "x", n: 7, ai: "main", scope: Vault.daily, project: nil, path: nil, legacy: nil,
+                     head: .init(rev: 2, action: .correct, status: .active, facts: .init(text: "怕香菜", subject: .user, mode: .roleplay, lasting: .once, proof: .imported), by: "ai", reason: nil, at: .now))
+        let l = Recall.line(m)
+        #expect(l.hasPrefix("- #7·2 [about=user;") && l.contains("mode=roleplay") && l.contains("once") && l.contains("unverified") && l.hasSuffix("怕香菜"))
+    }
 }

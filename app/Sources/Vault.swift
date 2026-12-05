@@ -39,6 +39,7 @@ nonisolated struct Memo: Sendable, Identifiable, Equatable {
     }
 
     var id: String
+    var n: Int                // 给人和模型看的短编号，不会变
     var ai: String
     var scope: String
     var project: String?      // nil 是日常
@@ -296,22 +297,37 @@ actor Vault {
     /// 盖住的那几段换成「…」
     func masked(source: String, message: String, _ text: String) throws -> String {
         let cuts = try db.rows("SELECT start, end FROM masks WHERE source=? AND message=? ORDER BY start", .text(source), .text(message))
+        return Vault.cover(text, cuts.map { ($0["start"].i ?? 0)..<($0["end"].i ?? 0) })
+    }
+
+    nonisolated static func cover(_ text: String, _ cuts: [Range<Int>]) -> String {
         guard !cuts.isEmpty else { return text }
-        var bytes = Array(text.utf8), out: [UInt8] = [], at = 0
-        for c in cuts {
-            let s = max(at, min(c["start"].i ?? 0, bytes.count)), e = max(s, min(c["end"].i ?? 0, bytes.count))
-            out += bytes[at..<s] + Array("…".utf8)
+        let bytes = Array(text.utf8)
+        var out: [UInt8] = [], at = 0
+        for c in cuts.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            let s = max(at, min(c.lowerBound, bytes.count)), e = max(s, min(c.upperBound, bytes.count))
+            out += bytes[at..<s]
+            out += Array("…".utf8)
             at = e
         }
         out += bytes[at...]
-        bytes = out
-        return String(decoding: bytes, as: UTF8.self)
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    /// 这个 app 里的聊天，哪几句有盖住的地方
+    func chatMasks(_ ids: [String]) throws -> [String: [Range<Int>]] {
+        guard !ids.isEmpty else { return [:] }
+        var out: [String: [Range<Int>]] = [:]
+        for r in try db.rows("SELECT message, start, end FROM masks WHERE source='chat'") where ids.contains(r["message"].s ?? "") {
+            out[r["message"].s ?? "", default: []].append((r["start"].i ?? 0)..<(r["end"].i ?? 0))
+        }
+        return out
     }
 
     // MARK: 读
 
     nonisolated private static let pick = """
-    SELECT i.id, i.ai, i.scope, i.path, i.legacy, s.kind AS skind, s.name AS sname, v.* FROM items i
+    SELECT i.id, i.n AS num, i.ai, i.scope, i.path, i.legacy, s.kind AS skind, s.name AS sname, v.* FROM items i
     JOIN versions v ON v.item = i.id AND v.rev = i.head JOIN scopes s ON s.id = i.scope
     """
 
@@ -326,6 +342,44 @@ actor Vault {
         if let p = project { guard let id = try db.one("SELECT id FROM scopes WHERE kind='project' AND name=?", .text(p))?["id"].s else { return [] }; scope = id }
         else { scope = Vault.daily }
         return try db.rows(Vault.pick + " WHERE i.scope=? AND v.status != 'forgotten' ORDER BY v.at DESC, i.n DESC", [.text(scope)]).map(Vault.read)
+    }
+
+    func memo(n: Int) throws -> Memo? { try db.one(Vault.pick + " WHERE i.n=?", Val(n)).map(Vault.read) }
+
+    func scopes() throws -> [String] { try db.rows("SELECT id FROM scopes ORDER BY n").compactMap { $0["id"].s } }
+
+    /// 能自己拿出来用的：在用、确认过、没被关掉。scope 是 nil 就是全部
+    func usable(_ scope: String?, limit: Int = 200) throws -> [Memo] {
+        try db.rows(Vault.pick + " WHERE v.status='active' AND v.proactive=1 AND v.review='accepted'" + (scope == nil ? "" : " AND i.scope=?")
+                    + " ORDER BY v.pinned DESC, v.at DESC, i.n DESC LIMIT ?", (scope.map { [Val.text($0)] } ?? []) + [Val(limit)]).map(Vault.read)
+    }
+
+    /// 同一范围里一字不差、还在用的
+    func same(_ text: String, scope: String) throws -> Memo? {
+        try db.one(Vault.pick + " WHERE i.scope=? AND v.status='active' AND v.text=?", .text(scope), .text(text)).map(Vault.read)
+    }
+
+    func counts() throws -> [String: Int] {
+        var out: [String: Int] = [:]
+        for r in try db.rows("SELECT s.name, count(*) AS c FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head JOIN scopes s ON s.id=i.scope WHERE s.kind='project' AND v.status='active' GROUP BY s.id") {
+            out[r["name"].s ?? ""] = r["c"].i ?? 0
+        }
+        return out
+    }
+
+    /// 搬进来的旧聊天里找。盖住的不给。
+    struct Echo: Sendable, Equatable { var source: String; var message: String; var speaker: String; var text: String; var at: String? }
+
+    func searchArchive(_ words: String, limit: Int = 5) throws -> [Echo] {
+        let sources = try db.rows("SELECT DISTINCT source FROM archive WHERE live=1").compactMap { $0["source"].s }
+        guard canSearch, !sources.isEmpty, let match = Cut.match(words, scopes: sources.map(Vault.archiveKey)) else { return [] }
+        return try db.rows("""
+        SELECT a.source, a.message, a.speaker, a.text, a.at FROM archive_fts f JOIN archive a ON a.n = f.rowid
+        WHERE archive_fts MATCH ? AND a.live = 1 AND a.speaker != 'system' ORDER BY bm25(archive_fts, 0.0, 5.0, 1.0, 2.0) LIMIT ?
+        """, [.text(match), Val(limit)]).map {
+            let src = $0["source"].s ?? "", msg = $0["message"].s ?? ""
+            return Echo(source: src, message: msg, speaker: $0["speaker"].s ?? "", text: try masked(source: src, message: msg, $0["text"].s ?? ""), at: $0["at"].s)
+        }
     }
 
     func count() throws -> Int { try db.one("SELECT count(*) AS n FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head WHERE v.status != 'forgotten'")?["n"].i ?? 0 }
@@ -370,12 +424,12 @@ actor Vault {
         return all.map { (Cut.alike(words, $0.text), $0) }.filter { $0.0 >= 0.3 }.sorted { $0.0 > $1.0 }.prefix(limit).map(\.1)
     }
 
-    nonisolated private static func read(_ r: Row) -> Memo {
-        Memo(id: r["id"].s ?? "", ai: r["ai"].s ?? "", scope: r["scope"].s ?? "", project: r["skind"].s == "project" ? r["sname"].s : nil,
+    nonisolated private static func read(_ r: DbRow) -> Memo {
+        Memo(id: r["id"].s ?? "", n: r["num"].i ?? 0, ai: r["ai"].s ?? "", scope: r["scope"].s ?? "", project: r["skind"].s == "project" ? r["sname"].s : nil,
              path: r["path"].s, legacy: r["legacy"].i, head: readVersion(r))
     }
 
-    nonisolated private static func readVersion(_ r: Row) -> Memo.Version {
+    nonisolated private static func readVersion(_ r: DbRow) -> Memo.Version {
         func e<T: RawRepresentable>(_ k: String, _ d: T) -> T where T.RawValue == String { r[k].s.flatMap(T.init) ?? d }
         let f = Facts(text: r["text"].s ?? "", subject: e("subject", .unknown), kind: e("kind", .unknown), mode: e("mode", .unknown),
                       lasting: e("lasting", .unknown), condition: r["condition"].s, proof: e("proof", .inferred), review: e("review", .pending),
