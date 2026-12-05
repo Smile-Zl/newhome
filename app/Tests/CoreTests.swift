@@ -145,7 +145,7 @@ struct CoreTests {
         #expect(a.contains("--ink:#000000") && !a.dropLast(5).contains("\n"))
     }
 
-    @Test func 做的东西会试跑会改() async throws {
+    @MainActor @Test func 做的东西会试跑会改() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         let bad = await home.make(["name": "数数", "kind": "page", "html": "<p id=a>0</p><script>\nnope()</script>"])
         #expect(bad.contains("跑起来有错") && bad.contains("第 2 行") && home.made("数数") == nil)

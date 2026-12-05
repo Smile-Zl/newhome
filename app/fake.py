@@ -50,14 +50,18 @@ class H(BaseHTTPRequestHandler):
         time.sleep(.9)      # 真的服务商也要想一下
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.send_header('Connection', 'close'); self.end_headers()
         try:
+            think = me.get('think', '')
+            for i in range(0, len(think), 6):
+                self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'reasoning_content': think[i:i + 6]}}]}, ensure_ascii=False) + '\n\n').encode()); self.wfile.flush(); time.sleep(.08)
             for i in range(0, len(text), 9):
                 self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'content': text[i:i + 9]}}]}, ensure_ascii=False) + '\n\n').encode()); self.wfile.flush(); time.sleep(.7 if slow else .15)
             for n, (name, args) in enumerate(me.get('calls', [])):
                 args = json.dumps(args, ensure_ascii=False)
                 for k in range(0, len(args), 40):
+                    if len(args) > 2000: time.sleep(.012)      # 写代码要写一会儿
                     one = {'index': n, 'function': {'arguments': args[k:k + 40]}}
                     if k == 0: one.update(id=f'call_{at}_{n}', type='function'); one['function']['name'] = name
-                    self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'tool_calls': [one]}}]}, ensure_ascii=False) + '\n\n').encode())
+                    self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'tool_calls': [one]}}]}, ensure_ascii=False) + '\n\n').encode()); self.wfile.flush()
             self.wfile.write(b'data: [DONE]\n\n')
         except OSError: pass
         self.close_connection = True
