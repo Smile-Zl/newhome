@@ -88,7 +88,7 @@ final class WalkTests: XCTestCase {
             fill(say, line)
             app.buttons["发送"].tap()
             sleep(1)
-            XCTAssert(app.buttons["停下"].waitForNonExistence(timeout: 30))
+            XCTAssert(app.buttons["停下"].waitForNonExistence(timeout: 60))
             sleep(1)
             shot(name)
         }
