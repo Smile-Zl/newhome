@@ -215,14 +215,23 @@ nonisolated struct Client: Sendable {
         var all: [String: Any] = ["model": model, "stream": true]
         var said: [[String: Any]] = style == .openai ? [["role": "system", "content": system]] : []
         let last = turns.lastIndex(where: \.mine) ?? 0
+        let near = turns[..<last].lastIndex(where: \.mine) ?? 0
         for (i, t) in turns.enumerated() {
-            let acts = hands ? t.acts : []
+            let acts = hands ? i < near ? t.acts.map(\.slim) : t.acts : []
             if t.mine || acts.isEmpty && t.raw.isEmpty {
                 if !t.text.isEmpty { said.append(["role": t.mine ? "user" : "assistant", "content": t.text]) }
                 continue
             }
             // 原样还回去；Claude 想过的东西只在这一轮里有用，以前的不带
-            let raw = hands && (style == .openai || i > last) ? JSON.read(t.raw) : nil
+            var raw = hands && (style == .openai || i > last) ? JSON.read(t.raw) : nil
+            if i < near, acts != t.acts, var calls = raw?["tool_calls"] as? [[String: Any]], calls.count == acts.count {
+                for j in calls.indices {
+                    var f = calls[j]["function"] as? [String: Any] ?? [:]
+                    f["arguments"] = acts[j].input
+                    calls[j]["function"] = f
+                }
+                raw?["tool_calls"] = calls
+            }
             let ids = acts.indices.map { raw == nil ? "a\(i)_\($0)" : acts[$0].id }
             switch style {
             case .claude:

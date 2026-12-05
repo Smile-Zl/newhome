@@ -25,6 +25,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private weak var view: WKWebView?
     private(set) var oops: [String] = []
     private(set) var ready = false
+    private var died = 0
+    private var url: URL { URL(string: "plug://r\(thing.root)/\(thing.id)")! }
 
     init(_ thing: Thing, _ paint: Paint, _ box: Box) {
         self.thing = thing
@@ -54,7 +56,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         for n in [Notification.Name.NSProcessInfoPowerStateDidChange, UIAccessibility.reduceMotionStatusDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(changed), name: n, object: nil)
         }
-        w.load(URLRequest(url: URL(string: "plug://r\(thing.root)/\(thing.id)")!))
+        w.load(URLRequest(url: url))
         return w
     }
 
@@ -75,7 +77,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         }
         for _ in 0..<60 where !held.done { try? await Task.sleep(for: .milliseconds(50)) }
         var oops = plug.oops
-        if !held.done { oops.append("跑着跑着卡死了") }
+        if held.shot == nil, oops.isEmpty { oops.append("跑着跑着卡死了") }
         if oops.isEmpty, let shot = held.shot, blank(shot) { oops.append("画面是空的，整屏一个颜色") }
         return (oops, held.shot)
     }
@@ -97,8 +99,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     // MARK: 给它网页
 
     func webView(_ w: WKWebView, start task: any WKURLSchemeTask) {
-        guard let url = task.request.url, url.path() == "/\(thing.id)", let html = try? String(contentsOf: box.page(thing.id), encoding: .utf8),
-              let answer = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8"]) else {
+        guard task.request.url == url, let html = try? String(contentsOf: box.page(thing.id), encoding: .utf8),
+              let answer = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": Plug.law]) else {
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
         task.didReceive(answer)
@@ -108,13 +110,13 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     func webView(_ w: WKWebView, stop task: any WKURLSchemeTask) {}
 
-    /// 断网、跟着 app 的颜色、按手机的宽度排。全写在一行里，报错的行号才对得上。
+    nonisolated private static let law = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'"
+
+    /// 断网、跟着 app 的颜色、按手机的宽度排。放在最前面，它怎么写都绕不开；全写在一行里，报错的行号才对得上。
     nonisolated static func wrap(_ html: String, _ p: Paint) -> String {
-        let head = #"<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">"#
+        "<!doctype html><meta charset=utf-8><meta http-equiv=Content-Security-Policy content=\"\(law)\"><meta name=viewport content=\"width=device-width,initial-scale=1,maximum-scale=1\">"
             + "<style>:root{\(tint(p))}html,body{margin:0;height:100%}body{font-family:var(--font);color:var(--ink);background:transparent;-webkit-tap-highlight-color:transparent}.still,.still *{animation-play-state:paused!important}</style>"
-        if let r = html.firstRange(of: /<(?i:head)(\s[^>]*)?>/) { return html.replacingCharacters(in: r.upperBound..<r.upperBound, with: head) }
-        if let r = html.firstRange(of: /<(?i:html)(\s[^>]*)?>/) { return html.replacingCharacters(in: r.upperBound..<r.upperBound, with: "<head>\(head)</head>") }
-        return "<!doctype html><head>\(head)</head>" + html
+            + html
     }
 
     nonisolated static func tint(_ p: Paint) -> String {
@@ -143,7 +145,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     }
 
     func webView(_ w: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        ["plug", "about", "blob"].contains(action.request.url?.scheme ?? "") ? .allow : .cancel
+        action.request.url?.absoluteString.prefix { $0 != "#" } ?? "" == url.absoluteString ? .allow : .cancel
     }
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
@@ -155,7 +157,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         }
     }
 
-    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { w.reload() }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        died += 1
+        oops.append("跑着跑着崩了，可能太费内存")
+        if died < 3 { w.reload() }
+    }
 
     @objc nonisolated private func changed() { Task { @MainActor in calm() } }
 
@@ -201,13 +207,14 @@ struct Backdrop: View {
 /// 小程序的封面，点开全屏用
 struct Cover: View {
     @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
     let thing: Thing
     var tall = CGFloat(210)
 
     var body: some View {
         Button { home.playing = thing } label: {
             VStack(alignment: .leading, spacing: 8) {
-                Color.clear.frame(height: tall)
+                LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).frame(height: tall)
                     .overlay(alignment: .top) {
                         if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Image(uiImage: i).resizable().scaledToFill() }
                     }
@@ -287,15 +294,16 @@ extension Home {
         }
         drafts[name] = nil
         try? shot?.pngData()?.write(to: box.shot(id))
-        keepThings { $0.append(t) }
+        guard keepThings({ $0.append(t) }) else { return "手机没地方存了" }
         return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用"
     }
 
     func bin(_ t: Thing) {
-        for one in things where one.root == t.root {
+        let gone = things.filter { $0.root == t.root }
+        guard keepThings({ $0.removeAll { $0.root == t.root } }) else { return }
+        for one in gone {
             try? FileManager.default.removeItem(at: box.page(one.id))
             try? FileManager.default.removeItem(at: box.shot(one.id))
         }
-        keepThings { $0.removeAll { $0.root == t.root } }
     }
 }

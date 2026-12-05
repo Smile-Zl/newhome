@@ -21,6 +21,17 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     /// 做的东西叫什么
     var thing: String { (JSON.read(input)?["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// 整页的代码只带最近的，再往前要看就用 read_made
+    var slim: Act {
+        var a = self
+        if name == "read_made" { a.result = "看过了" }
+        if name == "make", var d = JSON.read(input), (d["html"] as? String ?? "").count > 1000 {
+            d["html"] = "（在这里存着，要看用 read_made）"
+            a.input = JSON.write(d)
+        }
+        return a
+    }
+
     /// 记在思考过程里的一句
     var brief: String {
         let d = JSON.read(input) ?? [:]

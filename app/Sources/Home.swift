@@ -106,6 +106,7 @@ import SwiftUI
         work = nil
         writing = false
         head = nil
+        bubbles.last?.doing = ""
         if let b = bubbles.last, !b.mine, b.empty { bubbles.removeLast() }
         save()
     }
@@ -261,9 +262,13 @@ import SwiftUI
 
     var box: Box { Box(home: shelf.home.appending(path: "things")) }
 
-    func keepThings(_ change: (inout [Thing]) -> Void) {
-        change(&things)
-        try? JSONEncoder().encode(things).write(to: box.list, options: .atomic)
+    /// 先存好再算数
+    func keepThings(_ change: (inout [Thing]) -> Void) -> Bool {
+        var next = things
+        change(&next)
+        guard (try? JSONEncoder().encode(next).write(to: box.list, options: .atomic)) != nil else { return false }
+        things = next
+        return true
     }
 
     // MARK: 记忆

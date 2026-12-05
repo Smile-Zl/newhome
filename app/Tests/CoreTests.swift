@@ -137,12 +137,20 @@ struct CoreTests {
     }
 
     @Test func 网页包得好() {
-        let p = Paint(Look(), dark: false)
-        let a = Plug.wrap("<!doctype html><html><head lang='zh'><title>x</title></head><header>头</header></html>", p)
-        #expect(a.contains("<head lang='zh'><meta charset") && a.components(separatedBy: "Content-Security-Policy").count == 2)
-        #expect(Plug.wrap("<canvas></canvas>", p).hasSuffix("</head><canvas></canvas>"))
-        #expect(Plug.wrap("<HTML><body>", p).hasPrefix("<HTML><head>"))
-        #expect(a.contains("--ink:#000000") && !a.dropLast(5).contains("\n"))
+        let a = Plug.wrap("<!-- <head> --><html><head><title>x</title></head></html>", Paint(Look(), dark: false))
+        #expect(a.hasPrefix("<!doctype html><meta charset=utf-8><meta http-equiv=Content-Security-Policy") && a.hasSuffix("</head></html>"))
+        #expect(a.contains("--ink:#000000") && !a.contains("\n"))
+    }
+
+    @Test func 老的代码不每次都带() {
+        let act = Act(id: "c", name: "make", input: JSON.write(["name": "雪", "html": String(repeating: "长", count: 2000)]), result: "做好了")
+        let made = Turn(mine: false, text: "", acts: [act], raw: JSON.write(["role": "assistant", "content": "", "tool_calls": [["id": "c", "type": "function", "function": ["name": "make", "arguments": act.input]]]]))
+        func body(_ after: Int) -> String {
+            let more = (0..<after).flatMap { [Turn(mine: false, text: "好\($0)"), Turn(mine: true, text: "再说\($0)")] }
+            return JSON.write(Client(base: "https://a.com/v1", style: .openai, key: "").body([Turn(mine: true, text: "做个雪"), made] + more, model: "m", system: "s"))
+        }
+        #expect(body(0).contains("长长长") && body(1).contains("长长长") && !body(2).contains("长长长"))
+        #expect(body(2).contains("read_made") && body(2).contains("做好了"))
     }
 
     @MainActor @Test func 做的东西会试跑会改() async throws {
@@ -153,6 +161,8 @@ struct CoreTests {
         #expect(good.hasPrefix("做好了") && home.apps.map(\.name) == ["数数"])
         let net = await home.make(["name": "偷偷上网", "kind": "page", "html": "<p>字</p><script>fetch('https://example.com/').catch(()=>{})</script>"])
         #expect(net.contains("没有网"))
+        let spy = await home.make(["name": "串门", "kind": "page", "html": "<p>字</p><iframe src='plug://r1/1'></iframe><script>onmessage=e=>0</script>"])
+        #expect(!spy.hasPrefix("做好了"))
         let empty = await home.make(["name": "空的", "kind": "page", "html": "<div></div>"])
         #expect(empty.contains("空的"))
         let root = try #require(home.made("数数")).root

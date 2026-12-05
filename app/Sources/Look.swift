@@ -236,7 +236,7 @@ private struct Sample: View {
             .background {
                 ZStack {
                     LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
-                    if let t = home.thing(look.scene) { Web(thing: t, paint: paint, box: home.box).allowsHitTesting(false) }
+                    if let t = home.thing(look.scene), let i = UIImage(contentsOfFile: home.box.shot(t.id).path(percentEncoded: false)) { Color.clear.overlay { Image(uiImage: i).resizable().scaledToFill() } }
                 }
                 .clipShape(.rect(cornerRadius: 24))
             }
