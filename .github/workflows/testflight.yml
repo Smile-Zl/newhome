@@ -1,0 +1,76 @@
+name: testflight
+# 打一个包传到 TestFlight。由 ship 分支上的机器人发起，失败了不会给人发邮件
+# 要四个 secret：ASC_ISSUER_ID、ASC_KEY_ID、ASC_PRIVATE_KEY（.p8 整个文件的字）、CERTIFICATE_PRIVATE_KEY（签名证书的私钥）
+on: workflow_dispatch
+concurrency: { group: testflight, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+      CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+      BUNDLE_ID: app.newhome
+    steps:
+      - uses: actions/checkout@v4
+      - name: 签名、打包、上传
+        timeout-minutes: 30
+        run: |
+          set +e -o pipefail      # 自己接住每一步的结果，别让 Actions 默认的 -e 半路退出
+          mkdir -p out
+          step() { echo "== $1"; }
+          (
+            for k in APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_PRIVATE_KEY CERTIFICATE_PRIVATE_KEY; do
+              [ -n "${!k}" ] || { echo "缺 $k"; exit 3; }
+            done
+            step 工具
+            python3 -m venv "$RUNNER_TEMP/cm" && "$RUNNER_TEMP/cm/bin/pip" install -q codemagic-cli-tools || exit 1
+            export PATH="$RUNNER_TEMP/cm/bin:$PATH"
+            command -v xcodegen || brew install xcodegen
+            cd app
+            step 版本号
+            BN=$(date +%s)
+            sed -i '' "s/CURRENT_PROJECT_VERSION: .*/CURRENT_PROJECT_VERSION: \"$BN\"/" project.yml
+            echo "build $BN"
+            xcodegen generate || exit 1
+            step 签名
+            keychain initialize || exit 1
+            app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --certificate-key @env:CERTIFICATE_PRIVATE_KEY --create || exit 1
+            keychain add-certificates || exit 1
+            xcode-project use-profiles || exit 1
+            step 打包
+            xcode-project build-ipa --project Newhome.xcodeproj --scheme Newhome || exit 1
+            step 上传
+            app-store-connect publish --path "build/ios/ipa/*.ipa" || exit 1
+            step 传上去了
+          ) > out/full.log 2>&1
+          code=$?
+          echo "$code" > out/code.txt
+          grep -E "^== |error|Error|ERROR|缺 |build [0-9]+|warning: .*Sources|Uploaded|uploaded" out/full.log | head -80 >> out/log.txt
+          tail -40 out/full.log >> out/log.txt
+          exit $code
+      - name: 结果放到 shipped 分支
+        if: always()
+        run: |
+          mkdir -p out; rm -f out/full.log
+          # 仓库是公开的：记录里万一带出密钥，一个字也不能留
+          python3 - <<'PY'
+          import os, pathlib
+          bad = set()
+          for k in ("APP_STORE_CONNECT_ISSUER_ID", "APP_STORE_CONNECT_KEY_IDENTIFIER", "APP_STORE_CONNECT_PRIVATE_KEY", "CERTIFICATE_PRIVATE_KEY"):
+              v = os.environ.get(k, "")
+              bad |= {v.strip()} | {l.strip() for l in v.splitlines()}
+          bad = sorted((b for b in bad if len(b) >= 8), key=len, reverse=True)
+          for f in pathlib.Path("out").glob("*.txt"):
+              t = f.read_text(errors="replace")
+              for b in bad:
+                  t = t.replace(b, "***")
+              f.write_text(t)
+          PY
+          [ -f out/code.txt ] || echo 卡住 > out/code.txt
+          cd out && git init -q -b shipped && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" shipped

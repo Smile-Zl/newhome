@@ -5,3 +5,4 @@ node_modules/
 *.xcodeproj
 app/Sources/Info.plist
 build/
+*.pem
