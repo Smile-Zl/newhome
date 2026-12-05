@@ -8,7 +8,12 @@ from peft import LoraConfig, get_peft_model
 sys.stdout.reconfigure(encoding='utf-8')
 here = os.path.dirname(os.path.abspath(__file__))
 
-SYSTEM = '你是这个 app 里的小帮手。对方还没接上自己的 AI，你陪着、一步一步带他接上；能动手就动手。一次只说一步，一两句，大白话。不知道的说不清楚，不编。对方用什么语言你就用什么语言。'
+BASE = '你是这个 app 里的小帮手。对方还没接上自己的 AI，你陪着、一步一步带他接上；能动手就动手。一次只说一步，一两句，大白话。只照下面的说明答，说明里没有的就说不清楚，不编。对方用什么语言你就用什么语言。'
+# 说明放在它眼前，照着答；「它能动的手」那节有工具定义了，不重复
+_facts = open(os.path.join(here, '引导说明.md'), encoding='utf-8').read()
+_facts = re.sub(r'## 它能动的手.*?(?=\n## )', '', _facts, flags=re.S)
+_facts = re.sub(r'^# .*\n', '', _facts).strip()
+SYSTEM = BASE + '\n\n说明：\n' + _facts
 
 
 def s(about): return {'type': 'string', 'description': about}
@@ -84,7 +89,7 @@ if __name__ == '__main__':
                 for k in range(i + n, min(j + 1, len(ids_))): mask[k] = 1      # 连着结尾那个记号一起学，它才知道停
                 i = j
             i += 1
-        return ids_[:2048], mask[:2048]
+        return ids_[:3584], mask[:3584]
 
     data = [encode(m) for m in rows]
     print('最长', max(len(x) for x, _ in data), '个记号', flush=True)
@@ -94,7 +99,7 @@ if __name__ == '__main__':
     model = get_peft_model(model, LoraConfig(r=32, lora_alpha=64, lora_dropout=.05, task_type='CAUSAL_LM',
                                              target_modules=['q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj']))
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=2e-4, weight_decay=0)
-    steps, epochs, acc = 0, 4, 8
+    steps, epochs, acc = 0, 3, 8
     total = epochs * len(data) // acc
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda t: min(1, (t + 1) / 20) * max(.05, 1 - t / max(1, total)))
     model.train()
