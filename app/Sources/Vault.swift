@@ -243,7 +243,7 @@ actor Vault {
             // 它的原话都盖住，检索和带给模型的时候跳过
             try db.run("INSERT OR IGNORE INTO masks(source, message, start, end) SELECT source, message, start, end FROM quotes WHERE item=?", .text(id))
             try db.run("INSERT OR IGNORE INTO hushed(source, origin, at) SELECT source, origin, ? FROM origins WHERE item=?", .real(Date.now.timeIntervalSince1970), .text(id))
-            for r in try db.rows("SELECT DISTINCT source, message FROM quotes WHERE item=?", .text(id)) {
+            for r in try db.rows("SELECT DISTINCT source, message FROM quotes WHERE item=?", [.text(id)]) {
                 try reindexArchive(source: r["source"].s ?? "", message: r["message"].s ?? "")
             }
             if purge {
@@ -296,7 +296,7 @@ actor Vault {
 
     /// 盖住的那几段换成「…」
     func masked(source: String, message: String, _ text: String) throws -> String {
-        let cuts = try db.rows("SELECT start, end FROM masks WHERE source=? AND message=? ORDER BY start", .text(source), .text(message))
+        let cuts = try db.rows("SELECT start, end FROM masks WHERE source=? AND message=? ORDER BY start", [.text(source), .text(message)])
         return Vault.cover(text, cuts.map { ($0["start"].i ?? 0)..<($0["end"].i ?? 0) })
     }
 
