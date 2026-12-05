@@ -165,14 +165,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             for wait in [1.5, 3, 5] {
                 try? await Task.sleep(for: .seconds(wait))
                 guard let self, let view, !ready else { return }
-                print("插座重开", url, view.isLoading, view.estimatedProgress)
                 view.stopLoading()
                 view.load(URLRequest(url: url))
             }
         }
     }
-
-    func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { print("插座没打开", url, error) }
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
         ready = true
