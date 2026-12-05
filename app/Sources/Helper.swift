@@ -101,8 +101,17 @@ actor Helper {
         return s
     }
 
-    func say(_ messages: [Chat.Message]) async throws -> AsyncThrowingStream<Generation, Error> {
-        try await ready().streamDetails(to: messages)
+    /// 跨过来的只是字，Chat.Message 在这里面才拼
+    enum Said: Sendable { case user(String), tool(String, id: String?, name: String) }
+
+    func say(_ said: [Said]) async throws -> AsyncThrowingStream<Generation, Error> {
+        let messages: [Chat.Message] = said.map {
+            switch $0 {
+            case .user(let t): .user(t)
+            case .tool(let r, let id, let name): .tool(r, id: id, name: name)
+            }
+        }
+        return try await ready().streamDetails(to: messages)
     }
 
     /// JSON 读出来的东西转成能跨线程的
@@ -158,7 +167,7 @@ extension Home {
         b.by = "guide"
         append(b)
         helping = true
-        let first: [Chat.Message] = [.user("〔\(helperNote())〕\n" + text)]
+        let first: [Helper.Said] = [.user("〔\(helperNote())〕\n" + text)]
         Task {
             var next = first
             do {
