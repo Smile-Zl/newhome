@@ -94,7 +94,7 @@ if __name__ == '__main__':
     model = get_peft_model(model, LoraConfig(r=32, lora_alpha=64, lora_dropout=.05, task_type='CAUSAL_LM',
                                              target_modules=['q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj']))
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=2e-4, weight_decay=0)
-    steps, epochs, acc = 0, 3, 8
+    steps, epochs, acc = 0, 4, 8
     total = epochs * len(data) // acc
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda t: min(1, (t + 1) / 20) * max(.05, 1 - t / max(1, total)))
     model.train()
