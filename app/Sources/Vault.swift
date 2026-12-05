@@ -81,6 +81,7 @@ actor Vault {
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
     private let db: Db
     nonisolated let canSearch: Bool      // 这台机器的 SQLite 带不带全文检索
+    var moving = false                   // 正在搬家，同时只搬一个
     nonisolated static let daily = "daily"
 
     init(at dir: URL, protect: Bool = true) throws {
@@ -100,7 +101,7 @@ actor Vault {
             try db.exec("CREATE VIRTUAL TABLE temp.probe USING fts5(a, " + Vault.tokenizer + ")")
             defer { try? db.exec("DROP TABLE temp.probe") }
             try db.run("INSERT INTO temp.probe(a) VALUES (?)", .text("莫干 干山 café ภาษาไทย"))
-            let hit = { (q: String) in try db.one("SELECT count(*) AS n FROM temp.probe WHERE temp.probe MATCH ?", .text(q))?["n"].i == 1 }
+            let hit = { (q: String) in try db.one("SELECT count(*) AS n FROM temp.probe WHERE probe MATCH ?", .text(q))?["n"].i == 1 }
             return try hit("\"干山\"") && hit("\"café\"") && !hit("\"cafe\"") && hit("\"ภาษาไทย\"")
         } catch { return false }
     }
@@ -140,7 +141,7 @@ actor Vault {
                 CREATE TABLE archive(n INTEGER PRIMARY KEY, source TEXT NOT NULL, message TEXT NOT NULL, speaker TEXT NOT NULL, text TEXT NOT NULL, at TEXT,
                     run TEXT, live INTEGER NOT NULL DEFAULT 0, UNIQUE(source, message));
                 CREATE TABLE runs(id TEXT PRIMARY KEY, source TEXT NOT NULL, sha TEXT NOT NULL, began REAL NOT NULL, ended REAL, state TEXT NOT NULL, report TEXT);
-                CREATE TABLE origins(source TEXT NOT NULL, origin TEXT NOT NULL, item TEXT, outcome TEXT NOT NULL, why TEXT, hash TEXT, raw TEXT, run TEXT, PRIMARY KEY(source, origin));
+                CREATE TABLE origins(source TEXT NOT NULL, origin TEXT NOT NULL, item TEXT, rev INTEGER, outcome TEXT NOT NULL, why TEXT, hash TEXT, raw TEXT, run TEXT, PRIMARY KEY(source, origin));
                 CREATE INDEX origins_item ON origins(item);
                 CREATE TABLE hushed(source TEXT NOT NULL, origin TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY(source, origin));
                 CREATE TABLE working(chat TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY(chat, key));
@@ -231,8 +232,17 @@ actor Vault {
         }
         if [.correct, .edit, .update].contains(action), by == "user" { next.facts.proof = .edited; next.facts.review = .accepted }
         try appendIn(id, next, quotes: quotes)
+        if action == .revoke { try cover(id) }      // 她说不算了：以前的原话也不再拿出来
         guard let m = try memoIn(id) else { throw VaultError.missing }
         return m
+    }
+
+    /// 一条记忆的原话都盖住：检索、带给模型都跳过
+    func cover(_ id: String) throws {
+        try db.run("INSERT OR IGNORE INTO masks(source, message, start, end) SELECT source, message, start, end FROM quotes WHERE item=?", .text(id))
+        for r in try db.rows("SELECT DISTINCT source, message FROM quotes WHERE item=?", [.text(id)]) {
+            try reindexArchive(source: r["source"].s ?? "", message: r["message"].s ?? "")
+        }
     }
 
     /// 在末尾接一版，它就是现在的样子
@@ -253,12 +263,8 @@ actor Vault {
             let rev = now.rev + 1
             try write(id, Memo.Version(rev: rev, action: .forget, status: .forgotten, facts: facts, by: by, reason: nil, at: .now), quotes: [])
             try db.run("UPDATE items SET head=? WHERE id=?", .int(Int64(rev)), .text(id))
-            // 它的原话都盖住，检索和带给模型的时候跳过
-            try db.run("INSERT OR IGNORE INTO masks(source, message, start, end) SELECT source, message, start, end FROM quotes WHERE item=?", .text(id))
+            try cover(id)
             try db.run("INSERT OR IGNORE INTO hushed(source, origin, at) SELECT source, origin, ? FROM origins WHERE item=?", .real(Date.now.timeIntervalSince1970), .text(id))
-            for r in try db.rows("SELECT DISTINCT source, message FROM quotes WHERE item=?", [.text(id)]) {
-                try reindexArchive(source: r["source"].s ?? "", message: r["message"].s ?? "")
-            }
             if purge {
                 try db.run("UPDATE versions SET text='', condition=NULL WHERE item=?", .text(id))
                 try db.run("DELETE FROM quotes WHERE item=?", .text(id))
@@ -279,6 +285,10 @@ actor Vault {
               .text(v.by), Val(v.reason), .real(v.at.timeIntervalSince1970)])
         for q in quotes {
             guard q.start >= 0, q.end > q.start else { throw VaultError.bad("原话的位置不对") }
+            // 忘掉过的那段话不能再拿来作证
+            if try db.one("SELECT 1 AS y FROM masks WHERE source=? AND message=? AND start < ? AND end > ?", .text(q.source), .text(q.message), Val(q.end), Val(q.start)) != nil {
+                throw VaultError.bad("这段原话忘掉过，不能再拿来记")
+            }
             try db.rows("INSERT INTO quotes(item, rev, source, chat, message, start, end) VALUES (?, ?, ?, ?, ?, ?, ?)",
                         [.text(id), .int(Int64(v.rev)), .text(q.source), Val(q.chat), .text(q.message), Val(q.start), Val(q.end)])
         }
@@ -337,6 +347,28 @@ actor Vault {
         return out
     }
 
+    /// 检索表跟正文对不上（比如以前这台机器没开全文检索）就整个重做一遍
+    func reindexIfNeeded() async throws {
+        guard canSearch else { return }
+        let want = try db.one("SELECT count(*) AS n FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head WHERE v.status='active' AND v.text != ''")?["n"].i ?? 0
+        let have = try db.one("SELECT count(*) AS n FROM memo_fts")?["n"].i ?? 0
+        if want != have {
+            try db.tx {
+                try db.exec("DELETE FROM memo_fts")
+                for r in try db.rows("SELECT id FROM items") { try index(r["id"].s ?? "") }
+            }
+        }
+        let live = try db.one("SELECT count(*) AS n FROM archive WHERE live=1 AND speaker != 'system'")?["n"].i ?? 0
+        let indexed = try db.one("SELECT count(*) AS n FROM archive_fts")?["n"].i ?? 0
+        guard live != indexed else { return }
+        try db.exec("DELETE FROM archive_fts")
+        let rows = try db.rows("SELECT source, message FROM archive WHERE live=1 AND speaker != 'system'")
+        for at in stride(from: 0, to: rows.count, by: 500) {
+            try db.tx { for r in rows[at..<min(at + 500, rows.count)] { try reindexArchive(source: r["source"].s ?? "", message: r["message"].s ?? "") } }
+            await Task.yield()
+        }
+    }
+
     // MARK: 读
 
     nonisolated private static let pick = """
@@ -385,7 +417,20 @@ actor Vault {
 
     func searchArchive(_ words: String, limit: Int = 5) throws -> [Echo] {
         let sources = try db.rows("SELECT DISTINCT source FROM archive WHERE live=1").compactMap { $0["source"].s }
-        guard canSearch, !sources.isEmpty, let match = Cut.match(words, scopes: sources.map(Vault.archiveKey)) else { return [] }
+        guard !sources.isEmpty else { return [] }
+        guard canSearch, let match = Cut.match(words, scopes: sources.map(Vault.archiveKey)) else {
+            // 没有全文检索、或者只有一两个字：直接在原文里找，盖住的地方先盖上
+            let key = Cut.norm(words).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty, key.count <= 12 else { return [] }
+            var out: [Echo] = []
+            for r in try db.rows("SELECT source, message, speaker, text, at FROM archive WHERE live = 1 AND speaker != 'system' AND instr(text, ?) > 0 ORDER BY n DESC LIMIT 200", [.text(words.trimmingCharacters(in: .whitespacesAndNewlines))]) {
+                let src = r["source"].s ?? "", msg = r["message"].s ?? ""
+                let text = try masked(source: src, message: msg, r["text"].s ?? "")
+                if Cut.norm(text).contains(key) { out.append(Echo(source: src, message: msg, speaker: r["speaker"].s ?? "", text: text, at: r["at"].s)) }
+                if out.count >= limit { break }
+            }
+            return out
+        }
         return try db.rows("""
         SELECT a.source, a.message, a.speaker, a.text, a.at FROM archive_fts f JOIN archive a ON a.n = f.rowid
         WHERE archive_fts MATCH ? AND a.live = 1 AND a.speaker != 'system' ORDER BY bm25(archive_fts, 0.0, 5.0, 1.0, 2.0) LIMIT ?
@@ -415,13 +460,14 @@ actor Vault {
     }
 
     /// 在给定的范围里找还在用的，最像的在前
-    func search(_ words: String, scopes: [String], limit: Int = 10) throws -> [Memo] {
+    /// usable：只要能自己拿出来用的（确认过、没关），在 SQL 里就筛，免得待确认的挤掉名额
+    func search(_ words: String, scopes: [String], limit: Int = 10, usable: Bool = false) throws -> [Memo] {
         guard !scopes.isEmpty, limit > 0 else { return [] }
-        let marks = scopes.map { _ in "?" }.joined(separator: ",")
+        let marks = scopes.map { _ in "?" }.joined(separator: ","), only = usable ? " AND v.proactive = 1 AND v.review = 'accepted'" : ""
         let ids = scopes.map { Val.text($0) }
         if canSearch, let match = Cut.match(words, scopes: try scopes.map(scopeKey)) {
             return try db.rows(Vault.pick + """
-             JOIN memo_fts f ON f.rowid = i.n WHERE memo_fts MATCH ? AND v.status = 'active' AND i.scope IN (\(marks))
+             JOIN memo_fts f ON f.rowid = i.n WHERE memo_fts MATCH ? AND v.status = 'active' AND i.scope IN (\(marks))\(only)
              ORDER BY bm25(memo_fts, 0.0, 5.0, 1.0, 2.0), i.n LIMIT ?
             """, [.text(match)] + ids + [Val(limit)]).map(Vault.read)
         }
@@ -429,11 +475,11 @@ actor Vault {
         let short = Cut.norm(words).trimmingCharacters(in: .whitespacesAndNewlines)
         if canSearch || short.count <= 3 {
             guard !short.isEmpty, short.count <= 12 else { return [] }
-            return try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks)) AND instr(lower(v.text), ?) > 0 ORDER BY i.n DESC LIMIT ?",
-                               ids + [.text(short), Val(limit)]).map(Vault.read)
+            let all = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks))\(only) ORDER BY i.n DESC LIMIT 5000", ids).map(Vault.read)
+            return Array(all.filter { Cut.norm($0.text).contains(short) }.prefix(limit))
         }
         // 没有全文检索：在范围里一条条对，最多看五千条
-        let all = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks)) ORDER BY i.n DESC LIMIT 5000", ids).map(Vault.read)
+        let all = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks))\(only) ORDER BY i.n DESC LIMIT 5000", ids).map(Vault.read)
         return all.map { (Cut.alike(words, $0.text), $0) }.filter { $0.0 >= 0.3 }.sorted { $0.0 > $1.0 }.prefix(limit).map(\.1)
     }
 
@@ -458,6 +504,7 @@ actor Vault {
         try db.tx {
             var moved = 0
             for n in old.notes {
+                if n.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { moved += 1; continue }      // 以前能存空白的，跳过不搬
                 if try db.one("SELECT 1 AS y FROM items WHERE legacy=?", Val(n.id)) != nil { moved += 1; continue }
                 let f = Facts(text: n.text, proof: .imported)
                 let m = try addIn(f, ai: ai, scope: scopeIn(n.project), path: nil, legacy: n.id, quotes: [], action: .imported, status: .active,

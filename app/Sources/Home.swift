@@ -35,6 +35,7 @@ import SwiftUI
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
     @ObservationIgnored var epoch = 0      // 记忆改过几次：之前翻出来的作废
     @ObservationIgnored var stamped: [String: Int] = [:]      // 每次翻记忆、记东西时是第几次
+    @ObservationIgnored var turn: (chat: UUID, lines: [(id: UUID, mine: Bool, text: String)])?      // 这一回答的是哪段聊天、她说了哪几句
     private(set) var off: Set<Part>      // 关掉的
     var switching = false          // 正在看开关
     var recalling = false          // 正在看记忆
@@ -65,6 +66,7 @@ import SwiftUI
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
         if let last = entries.first { open(last.id) }
         adoptOld()
+        if let vault { Task { try? await vault.reindexIfNeeded() } }      // 以前没开全文检索时记的，补进检索表
     }
 
     var mind: Mind? { minds.first { $0.id == using } ?? minds.first }
@@ -154,6 +156,7 @@ import SwiftUI
         bubbles.append(rise(b, \.up))
         writing = true
         head = b
+        turn = (id, Recall.turnLines(bubbles, head: b))
         save()
         let off = off, first = b
         let query = bubbles.filter(\.mine).suffix(2).map(\.text).joined(separator: "\n")

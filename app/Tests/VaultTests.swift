@@ -182,6 +182,39 @@ struct VaultTests {
         let left = try await v.count()
         #expect(third.outcomes["hushed"] == 1 && left == before - 1)
         #expect(try await v.archived(source: "solace-test", message: "m1")?.text == "…，一点都不行")
+
+        // 旧库改了以前的一版（杭州那条）：记下来，现在的墨尔本不动
+        var edited = memos
+        edited[0] = line(["id": "a", "text": "住在杭州西湖边", "superseded": true, "supersededBy": "b", "status": "superseded", "scope": "main"])
+        let fourth = try await v.move(try Move.read(try pack(edited, messages)), ai: "main")
+        #expect(fourth.closed && fourth.outcomes["history_changed"] == 1)
+        #expect(try await v.all(nil).contains { $0.text == "住在墨尔本" && $0.rev == 3 })
+
+        // 旧库给墨尔本接了新的，可这边已经亲手改过：先放着，不顶掉
+        let home2 = try #require(try await v.all(nil).first { $0.text == "住在墨尔本" })
+        try await v.change(home2.id, expect: 3, .correct, .init(text: "住在墨尔本东南区"), by: "user")
+        var grown = edited
+        grown[2] = line(["id": "c", "text": "住在墨尔本", "replaces": "b", "superseded": true, "supersededBy": "z", "scope": "main", "subject": "user", "kind": "stable_fact", "schemaVersion": 3])
+        grown.insert(line(["id": "z", "text": "住在悉尼", "replaces": "c", "scope": "main"]), at: 3)
+        let fifth = try await v.move(try Move.read(try pack(grown, messages)), ai: "main")
+        #expect(fifth.closed && fifth.outcomes["changed_both"] == 1 && fifth.outcomes["history_changed"] == 1)
+        let now = try await v.all(nil).map(\.text)
+        #expect(now.contains("住在墨尔本东南区") && !now.contains("住在悉尼"))
+    }
+
+    @Test func 忘掉的不能再拿来作证() async throws {
+        let (v, _) = try open()
+        let q = Quote(source: "chat", chat: "c", message: "m", start: 0, end: 6)
+        let a = try await v.add(.init(text: "怕猫"), ai: "main", project: nil, quotes: [q], by: "ai")
+        try await v.forget(a.id, expect: 1, purge: false, by: "user")
+        await #expect(throws: VaultError.self) { try await v.add(.init(text: "怕猫咪"), ai: "main", project: nil, quotes: [q], by: "ai") }
+        #expect(try await v.chatMasks(["m"])["m"] == [0..<6])
+    }
+
+    @Test func 正文里的零字符也存得住() async throws {
+        let (v, _) = try open()
+        let a = try await v.add(.init(text: "前\u{0}后"), ai: "main", project: nil, by: "ai")
+        #expect(try await v.memo(a.id)?.text == "前\u{0}后")
     }
 
     @Test func 包不对就不搬() throws {
