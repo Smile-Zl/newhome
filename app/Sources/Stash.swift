@@ -143,11 +143,18 @@ import WebKit
     /// 整份换回（撤销用）：落了盘才算，再告诉开着的页面
     func restore(_ root: Int, _ s: [String: String]) -> Bool {
         guard !dropped.contains(root) else { return false }
+        // 只写这一个小程序，先落盘，成了再换内存、告诉页面（别的小程序写不成不连累这次）
+        guard let d = try? JSONEncoder().encode(s) else { return false }
+        let to = box.data(root)
+        let ok = Box.disk.sync { () -> Bool in
+            (try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil
+                && (try? d.write(to: to, options: .atomic)) != nil
+        }
+        guard ok else { return false }
         let old = state(root)
         held[root] = s
         used[root] = Stash.size(s)
-        dirty.insert(root)
-        guard flush().isEmpty else { held[root] = old; used[root] = Stash.size(old); return false }
+        dirty.remove(root)
         tell(root, Set(old.keys).union(s.keys), cleared: true)
         return true
     }

@@ -106,6 +106,15 @@ import Testing
         #expect(Stash(s.box).state(8) == ["新": "2"])      // 真落了盘
     }
 
+    @Test func 撤销只写这一个() {
+        let s = stash()
+        s.apply(9, [["op": "set", "k": "a", "v": "改过"]], from: nil)
+        s.apply(10, [["op": "set", "k": "别的", "v": "1"]], from: nil)
+        #expect(s.restore(9, ["a": "原来"]))
+        #expect(s.state(9) == ["a": "原来"] && Stash(s.box).state(9) == ["a": "原来"])
+        #expect(s.state(10) == ["别的": "1"])
+    }
+
     @Test func 读不懂的挪开不盖掉() throws {
         let s = stash()
         try FileManager.default.createDirectory(at: s.box.data(3).deletingLastPathComponent(), withIntermediateDirectories: true)

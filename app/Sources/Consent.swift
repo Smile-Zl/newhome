@@ -32,12 +32,11 @@ extension Home {
     /// 会把私人原文带回来的工具
     static let privateReads: Set<String> = ["read_data", "read_carried"]
 
-    /// 这一回合里读到的，现在还在授权里吗
+    /// 这一回合里读到的，现在还在授权里吗。按读的那一下记下的那一份认（不按名字重找），也得还是同一个 AI
     func stillGranted(_ a: Act) -> Bool {
-        let d = JSON.read(a.input) ?? [:]
-        if a.name == "read_data" { return made(a.thing).map { granted("data", "\($0.root)") } ?? false }
-        if a.name == "read_carried" { return (d["name"] as? String).flatMap(hold.find).map { granted("carried", $0.id) } ?? false }
-        return true
+        guard Home.privateReads.contains(a.name) else { return true }
+        guard let s = seen[a.id], s.ai == whoAsks else { return false }
+        return granted(s.kind, s.id)
     }
 
     /// 工具回给 AI 的那句：还没同意。最后带上是哪一份（卡片照这个认，不按名字重找）

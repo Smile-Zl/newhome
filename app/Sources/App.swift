@@ -98,14 +98,13 @@ struct Grips: View {
             if part == .make {
                 Section {
                     DisclosureGroup(isExpanded: $readOpen) {
-                        ForEach(reads, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }
+                        ForEach(reads, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }.disabled(home.off.contains(part))
                     } label: { row("读", reads, extra: 0) }
                     DisclosureGroup(isExpanded: $changeOpen) {
                         Toggle(Part.look.title, isOn: Binding { !home.off.contains(.look) } set: { home.flip(.look, $0) })
-                        ForEach(changes, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }
+                        ForEach(changes, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }.disabled(home.off.contains(part))
                     } label: { row("做与改", changes, extra: home.off.contains(.look) ? 0 : 1, total: changes.count + 1) }
-                }
-                .disabled(home.off.contains(part))
+                }      // 换样子不归总开关管，总开关关了它也能单独开关
             } else {
                 Section {
                     ForEach(part.grips, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }
@@ -120,7 +119,7 @@ struct Grips: View {
     private func on(_ g: Grip) -> Binding<Bool> { Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) } }
 
     private func row(_ name: String, _ gs: [Grip], extra: Int, total: Int? = nil) -> some View {
-        let n = home.off.contains(part) ? 0 : gs.filter { !home.gripsOff.contains($0) }.count + extra, all = total ?? gs.count
+        let n = (home.off.contains(part) ? 0 : gs.filter { !home.gripsOff.contains($0) }.count) + extra, all = total ?? gs.count
         return HStack { Text(name); Spacer(); Text(n == all ? "全开" : n == 0 ? "全关" : "开了 \(n) 项").foregroundStyle(.secondary) }
     }
 }

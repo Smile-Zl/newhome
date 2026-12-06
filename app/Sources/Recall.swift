@@ -139,8 +139,9 @@ extension Home {
         // 目录：项目名单和资料标题，最多 300 字
         let projects = (try? await vault.projects()) ?? [], counts = (try? await vault.counts()) ?? [:]
         var work = projects.filter { (counts[$0] ?? 0) > 0 }.map { "\($0)（\(counts[$0] ?? 0) 条）" }.joined(separator: "、")
-        if work.count > 300 { work = String(work.prefix(300)) + "…" }
-        left -= min(left, work.count)
+        let cap = min(300, left)
+        if work.count > cap { work = cap < 8 ? "" : String(work.prefix(cap - 1)) + "…" }
+        left -= work.count
         let room = left
         if !query.isEmpty, let scopes = try? await vault.scopes(), let found = try? await vault.search(query, scopes: scopes, limit: 20, usable: true) {
             add(found, room * 6 / 10)
@@ -166,10 +167,11 @@ extension Home {
             if keep.count != acts.count { (acts, raw) = (keep, "") }
             // 读过的私人资料原文：以前回合的不带（要看再读一次，会再查授权）；这一回合的，授权撤了也不带
             if acts.contains(where: { Home.privateReads.contains($0.name) }) {
+                var hid = false
                 for j in acts.indices where Home.privateReads.contains(acts[j].name) && !acts[j].result.hasPrefix("对方还没同意") {
-                    if i < last || !stillGranted(acts[j]) { acts[j].result = "（看过了，原文不再带着；要再看就再读一次）" }
+                    if i < last || !stillGranted(acts[j]) { acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hid = true }
                 }
-                raw = ""
+                if hid { raw = "" }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
             }
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = "" }      // 原样里也有盖住的字
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
@@ -573,9 +575,8 @@ struct MemorySettings: View {
                         Spacer()
                         Text(budget == 0 ? "不自动带" : "最多 \(Int(budget)) 字").foregroundStyle(.secondary).monospacedDigit()
                     }
-                    Slider(value: $budget, in: 0...6000, step: 500) { Text("每句带多少记忆") } onEditingChanged: { editing in
-                        if !editing { Home.budget = Int(budget) }
-                    }
+                    Slider(value: $budget, in: 0...6000, step: 500) { Text("每句带多少记忆") }
+                        .onChange(of: budget) { _, v in Home.budget = Int(v) }
                 }
                 .padding(.vertical, 4)
             } footer: { Text("聊到以后用得上的事，AI 会自己记下。每句话会自动带上相关的记忆，带得越多它越懂你，也越费 token；它需要时还会自己去翻。") }

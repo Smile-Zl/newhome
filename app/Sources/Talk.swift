@@ -63,7 +63,7 @@ struct Talk: View {
             }
         }
         .sheet(isPresented: Binding { home.bit != nil } set: { if !$0 { home.bit = nil } }) { Tweak().modifier(Follow()) }
-        .sheet(isPresented: $home.choosing) { Choose().modifier(Follow()) }
+        .sheet(isPresented: Binding { home.choosing && !home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()) }      // 设置开着时由设置那边弹
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
     }
 

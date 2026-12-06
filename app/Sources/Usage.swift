@@ -55,8 +55,10 @@ nonisolated struct Ledger: Codable, Sendable {
     func save(_ chats: URL) { try? JSONEncoder().encode(self).write(to: Ledger.file(chats), options: .atomic) }
 
     /// 按手机这边的日子算（不是 UTC），跟图上的日子对得上
+    static var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c }      // 公历（手机设成别的历法也不乱），时区跟手机
+
     static func day(_ d: Date = .now) -> String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        let c = cal.dateComponents([.year, .month, .day], from: d)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
@@ -118,7 +120,7 @@ struct UsagePage: View {
 
     /// 这段时间里的每一个点：一周、一个月按天，一年按月
     private var slots: [(at: Date, prefix: String)] {
-        let cal = Calendar.current, today = cal.startOfDay(for: .now)
+        let cal = Ledger.cal, today = cal.startOfDay(for: .now)
         switch span {
         case .week, .month:
             let n = span == .week ? 7 : 30
