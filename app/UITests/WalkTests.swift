@@ -62,8 +62,10 @@ final class WalkTests: XCTestCase {
         // 删的次数正好等于原来的字数：多按的退格偶尔会被当成看不见的字留在里面，地址就坏了
         box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((box.value as? String) ?? "").count) + "http://127.0.0.1:8099")
         app.navigationBars.buttons["接上"].tap()
-        if !app.navigationBars["自己填地址"].waitForNonExistence(timeout: 20) {      // 没接上：把页上写的原因带出来
-            XCTFail("没接上：" + app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "｜") + "｜地址：" + ((box.value as? String) ?? "?"))
+        if !app.navigationBars["自己填地址"].waitForNonExistence(timeout: 20) {      // 没接上：拍一张，把页上写的原因带出来
+            shot("5-没接上")
+            XCTFail("没接上：" + app.staticTexts.allElementsBoundByIndex.map { $0.label.replacing("
+", with: " ") }.joined(separator: "｜") + "｜地址：" + ((box.value as? String) ?? "?"))
         }
         XCTAssert(app.buttons["发送"].waitForExistence(timeout: 20), "接上以后话该还在输入框里")
         sleep(1)
