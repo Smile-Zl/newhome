@@ -7,7 +7,7 @@ import CryptoKit
 nonisolated enum Backup {
     static let kind = "newhome-backup"
     /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去
-    static let keys = ["looks", "worn", "off", "grips_off", "thing"]
+    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing"]
     static let skip: Set<String> = ["memory.moved.json"]      // 搬进记忆库以后留着的旧文件：忘掉的东西可能还在里面
 
     struct Manifest: Codable, Sendable {

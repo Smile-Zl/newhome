@@ -87,6 +87,14 @@ struct Grips: View {
             Section {
                 Toggle(isOn: Binding { !home.off.contains(part) } set: { home.flip(part, $0) }) { Text(part == .make ? "允许 AI 使用工具" : "跨聊天记忆") }
             } footer: { Text(part == .memory ? "关了它就不记、不翻，也不认得以前的事了。" : "关了它就只能聊天。也可以直接跟 AI 说，比如「别改我记账的数据，看可以」。") }
+            if part == .make, !home.grants.filter({ $0.kind != "no" }).isEmpty {
+                Section {
+                    ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
+                        Text(g.name).swipeActions { Button("撤回", role: .destructive) { home.revoke(g) } }
+                    }
+                } header: { Text("已经允许 AI 看的") } footer: { Text("往左滑撤回。撤回以后 AI 再要看，会重新问你。") }
+                .id(home.consentVersion)
+            }
             if part == .make {
                 Section {
                     DisclosureGroup(isExpanded: $readOpen) {
@@ -126,7 +134,7 @@ struct Switches: View {
         NavigationStack {
             List {
                 Section {
-                    NavigationLink { Minds() } label: {
+                    NavigationLink { MindsPage() } label: {
                         HStack { Label("AI 连接", systemImage: "link"); Spacer(); Text(home.minds.isEmpty ? "还没接" : "\(home.minds.count) 个").foregroundStyle(.secondary) }
                     }
                     NavigationLink { Grips(part: .make) } label: {
@@ -151,7 +159,7 @@ struct Switches: View {
 }
 
 /// 接着的 AI：点一个换模型、断开；最下面添加
-struct Minds: View {
+struct MindsPage: View {
     @Environment(Home.self) private var home
 
     var body: some View {

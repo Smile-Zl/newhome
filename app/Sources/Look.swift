@@ -200,6 +200,14 @@ struct Trace: View {
             .sensoryFeedback(.selection, trigger: home.look)
         } else if act.name == "make" {
             if let t = home.made(act.thing) { Cover(thing: t) }
+        } else if act.result.hasPrefix("对方还没同意") {
+            let d = JSON.read(act.input) ?? [:]
+            if act.name == "read_carried", let c = (d["name"] as? String).flatMap(home.hold.find) { AskCard(act: act, kind: "carried", id: c.id, name: c.about) }
+            else if act.name == "make", let c = (d["carry"] as? String).flatMap(home.hold.find) { AskCard(act: act, kind: "carried", id: c.id, name: c.about) }
+            else if let t = home.made(act.thing) { AskCard(act: act, kind: "data", id: "\(t.root)", name: t.name + " 里存的数据") }
+        } else if act.name == "change_data", act.result.hasPrefix("改好了") {
+            if act.result.contains("对方撤销了") { Label("撤销了，换回了改之前的", systemImage: "arrow.uturn.backward").font(.subheadline).foregroundStyle(.secondary) }
+            else { Button("撤销这次修改", systemImage: "arrow.uturn.backward") { home.undoData(act, in: bubble) }.font(.subheadline) }
         } else if act.name == "remember" {
             Button("记住了", systemImage: "bookmark") { home.recalling = true }.font(.subheadline).foregroundStyle(.secondary)
         } else if home.worn == bubble.key(act) {

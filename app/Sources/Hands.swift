@@ -190,7 +190,7 @@ nonisolated struct Tool {
 
 extension Home {
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 && !a.refused || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false }
 
     func act(_ one: Act, in b: Bubble) async -> String {
@@ -238,6 +238,7 @@ extension Home {
             return await around()
         case "read_data":
             guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
+            guard granted("data", "\(t.root)") else { return Home.asking(t.name + " 里存的数据") }
             await stash.prepare(t.root, first: first(t.root))
             let s = stash.state(t.root)
             if s.isEmpty { return "「\(t.name)」还什么都没存" }
@@ -254,6 +255,7 @@ extension Home {
             return stash.change(t.root, set: set, remove: remove, clear: clear)
         case "read_carried":
             guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
+            guard granted("carried", c.id) else { return Home.asking(c.about) }
             guard let text = hold.read(c) else { return "「\(c.name)」不是文字，现在读不了" }
             return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
         case "remember", "recall", "change_memory":
