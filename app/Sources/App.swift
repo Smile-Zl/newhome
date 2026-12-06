@@ -1,9 +1,14 @@
 import SwiftUI
 
 @main struct NewhomeApp: App {
-    @State private var home = Home()
+    @State private var home: Home
     @State private var path = [0]      // 打开就在聊天里，往右滑回去是以前的聊天
     @Environment(\.scenePhase) private var phase
+
+    init() {
+        Backup.applyAtLaunch()      // 有等着换上的备份，先换，再读
+        _home = State(initialValue: Home())
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -71,8 +76,13 @@ struct Switches: View {
 
     var body: some View {
         NavigationStack {
-            List(Part.allCases, id: \.self) { p in
-                Toggle(isOn: Binding { !home.off.contains(p) } set: { home.flip(p, $0) }) { Label(p.rawValue, systemImage: p.icon) }
+            List {
+                Section {
+                    ForEach(Part.allCases, id: \.self) { p in
+                        Toggle(isOn: Binding { !home.off.contains(p) } set: { home.flip(p, $0) }) { Label(p.rawValue, systemImage: p.icon) }
+                    }
+                }
+                BackupSection()
             }
             .modifier(Floor())
             .navigationTitle("开关").navigationBarTitleDisplayMode(.inline)

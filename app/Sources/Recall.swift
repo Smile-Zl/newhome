@@ -282,13 +282,20 @@ extension Home {
     }
 
     /// 她在记忆页上动的：正在说的话停下，免得接着用旧的
-    func touch(_ m: Memo, _ how: (inout Memo.Facts) -> Void) async {
-        guard let vault else { return }
+    /// 没成就回一句人话，页面弹出来；不悄悄吞掉
+    func touch(_ m: Memo, _ how: (inout Memo.Facts) -> Void) async -> String? {
+        guard let vault else { return "记忆库没打开" }
         var f = m.head.facts
         how(&f)
         if writing { stop() }
-        _ = try? await vault.change(m.id, expect: m.rev, .edit, f, by: "user")
-        bump()
+        defer { bump() }
+        do { _ = try await vault.change(m.id, expect: m.rev, .edit, f, by: "user"); return nil }
+        catch { return Home.missed(error) }
+    }
+
+    static func missed(_ error: Error) -> String {
+        if case VaultError.conflict = error { return "这条刚被改过了，页面已经换成新的，再看一眼再动" }
+        return "没改成：" + ((error as? VaultError)?.words ?? "\(error)")
     }
 
     /// 一条记忆的来历：每一版，和每一版出自哪句原话
@@ -351,11 +358,12 @@ extension Home {
         return lines.joined(separator: "\n")
     }
 
-    func forget(_ m: Memo) async {
-        guard let vault else { return }
+    func forget(_ m: Memo) async -> String? {
+        guard let vault else { return "记忆库没打开" }
         if writing { stop() }
-        try? await vault.forget(m.id, expect: m.rev, purge: true, by: "user")
-        bump()
+        defer { bump() }
+        do { try await vault.forget(m.id, expect: m.rev, purge: true, by: "user"); return nil }
+        catch { return Home.missed(error) }
     }
 }
 
@@ -372,6 +380,7 @@ struct Notes: View {
     @State private var picking = false
     @State private var moving = false
     @State private var report: String?
+    @State private var missed: String?
 
     var body: some View {
         NavigationStack {
@@ -396,6 +405,7 @@ struct Notes: View {
             }
             .overlay { if moving { ProgressView("在搬…").padding().glassEffect(in: .rect(cornerRadius: 16)) } }
             .alert("搬完了", isPresented: Binding { report != nil } set: { if !$0 { report = nil } }) { Button("好") {} } message: { Text(report ?? "") }
+            .alert("没动成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好") {} } message: { Text(missed ?? "") }
             .task(id: home.memoryVersion) {
                 let g = await home.memoryGroups()
                 withAnimation { groups = g }
@@ -415,11 +425,11 @@ struct Notes: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
         .contextMenu {
-            if unsure && m.status == .active { Button("没错，记着", systemImage: "checkmark") { Task { await home.touch(m) { $0.review = .accepted; $0.proactive = true } } } }
+            if unsure && m.status == .active { Button("没错，记着", systemImage: "checkmark") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } } }
             if m.status == .active {
-                Button(f.pinned ? "不用每次带着" : "每次都带着", systemImage: f.pinned ? "pin.slash" : "pin") { Task { await home.touch(m) { $0.pinned.toggle() } } }
+                Button(f.pinned ? "不用每次带着" : "每次都带着", systemImage: f.pinned ? "pin.slash" : "pin") { Task { missed = await home.touch(m) { $0.pinned.toggle() } } }
             }
-            Button("删掉", systemImage: "trash", role: .destructive) { Task { await home.forget(m) } }
+            Button("删掉", systemImage: "trash", role: .destructive) { Task { missed = await home.forget(m) } }
         }
     }
 }
