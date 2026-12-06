@@ -3,78 +3,130 @@ import JavaScriptCore
 import Testing
 @testable import Newhome
 
-/// 小程序里替掉的 localStorage：拿 JavaScriptCore 当一个小浏览器跑
-struct PlugTests {
-    /// 一个假的「网页」：有旧的浏览器存储，有 app 收消息的口子
-    private func page(_ data: [String: String], keep: Bool = true, move: Bool = false, old: [String: String] = [:]) -> (JSContext, () -> [String]) {
+/// 小程序里替掉的 localStorage 和 app 这边管数据的 Stash
+@MainActor struct PlugTests {
+    /// 一个假的「网页」：拿 JavaScriptCore 跑那层壳，记下报给 app 的改动
+    private func page(_ data: [String: String], keep: Bool = true) -> (JSContext, () -> [[String: String]]) {
         let c = JSContext()!
         c.exceptionHandler = { _, e in Issue.record("小程序里报错：\(e?.toString() ?? "")") }
-        let oldJSON = String(decoding: try! JSONEncoder().encode(old), as: UTF8.self)
         c.evaluateScript("""
-        var window = this, posted = [];
-        var webkit = { messageHandlers: { store: { postMessage: function (s) { posted.push(s) } } } };
+        var window = this, posted = [], events = [], tasks = [];
+        function queueMicrotask(f) { tasks.push(f) }
+        function drain() { tasks.splice(0).forEach(function (f) { f() }) }
+        var webkit = { messageHandlers: { store: { postMessage: function (q) { posted.push(JSON.stringify(q)) } } } };
         function DOMException(m, n) { this.message = m; this.name = n }
-        var oldData = \(oldJSON);
-        Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return {
-          get length() { return Object.keys(oldData).length },
-          key: function (i) { return Object.keys(oldData)[i] },
-          getItem: function (k) { return k in oldData ? oldData[k] : null } } } });
+        function StorageEvent(t, o) { this.type = t; this.key = o.key; this.newValue = o.newValue }
+        function dispatchEvent(e) { events.push(e.key + '=' + e.newValue) }
+        var location = { href: 'plug://r1/1' };
+        Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return 'browser' } });
         """)
-        c.evaluateScript(Plug.store(data, keep: keep, move: move))
-        return (c, { c.objectForKeyedSubscript("posted").toArray().compactMap { $0 as? String } })
+        c.evaluateScript(Plug.shim(data, keep: keep))
+        return (c, {
+            c.evaluateScript("drain()")
+            return c.objectForKeyedSubscript("posted").toArray().compactMap { ($0 as? String).flatMap { try? JSONDecoder().decode([[String: String]].self, from: Data($0.utf8)) } }.flatMap { $0 }
+        })
     }
 
-    private func last(_ posted: [String]) -> [String: String]? {
-        posted.last.flatMap { try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }
-    }
+    private func js(_ c: JSContext, _ s: String) -> JSValue { c.evaluateScript(s) }
 
     @Test func 用法跟浏览器的一样() {
-        let (c, posted) = page(["账": "[1,2]"])
-        #expect(c.evaluateScript("localStorage.getItem('账')").toString() == "[1,2]")
-        #expect(c.evaluateScript("localStorage['账']").toString() == "[1,2]")
-        c.evaluateScript("localStorage.setItem('生日', '3-8'); localStorage.次数 = 5")
-        #expect(c.evaluateScript("localStorage.length").toInt32() == 3)
-        #expect(c.evaluateScript("localStorage.getItem('次数')").toString() == "5")
-        #expect(c.evaluateScript("localStorage.getItem('没有')").isNull)
-        #expect(c.evaluateScript("'生日' in localStorage").toBool())
-        #expect(c.evaluateScript("Object.keys(localStorage).sort().join(',')").toString() == "次数,生日,账")
-        #expect(c.evaluateScript("JSON.parse(JSON.stringify(localStorage)).生日").toString() == "3-8")
-        c.evaluateScript("localStorage.removeItem('账'); delete localStorage.次数")
-        #expect(last(posted()) == ["生日": "3-8"])
-        c.evaluateScript("localStorage.clear()")
-        #expect(last(posted()) == [:])
-        #expect(c.evaluateScript("localStorage.key(0)").isNull)
+        let (c, sent) = page(["账": "[1,2]", "__proto__": "怪名字也留着"])
+        #expect(js(c, "localStorage.getItem('账')").toString() == "[1,2]")
+        #expect(js(c, "localStorage['账']").toString() == "[1,2]")
+        #expect(js(c, "localStorage.getItem('__proto__')").toString() == "怪名字也留着")
+        #expect(js(c, "localStorage.没有 === undefined && localStorage.getItem('没有') === null").toBool())
+        c.evaluateScript("localStorage.setItem('生日', '3-8'); localStorage.次数 = 5; localStorage.setItem('生日', '3-8')")
+        #expect(js(c, "localStorage.length").toInt32() == 4)
+        #expect(js(c, "localStorage.getItem('次数')").toString() == "5")
+        #expect(js(c, "'生日' in localStorage").toBool())
+        #expect(js(c, "Object.keys(localStorage).sort().join(',')").toString() == "__proto__,次数,生日,账")
+        #expect(js(c, "JSON.parse(JSON.stringify(localStorage)).生日").toString() == "3-8")
+        #expect(js(c, "Object.entries(localStorage).length").toInt32() == 4)
+        c.evaluateScript("localStorage.removeItem('账'); delete localStorage.次数; localStorage.clear()")
+        #expect(js(c, "localStorage.key(0)").isNull)
+        // 只报改了哪一项，一样的值不报
+        #expect(sent().map { $0["op"]! + ($0["k"] ?? "") } == ["set生日", "set次数", "remove账", "remove次数", "clear"])
     }
 
-    @Test func 头一回打开把旧的搬过来() {
-        let (c, posted) = page([:], move: true, old: ["账": "旧的", "主题": "暗"])
-        #expect(last(posted()) == ["账": "旧的", "主题": "暗"])
-        #expect(c.evaluateScript("localStorage.getItem('主题')").toString() == "暗")
+    @Test func 别的页面改了跟着变() {
+        let (c, _) = page(["账": "1"])
+        c.evaluateScript(#"__stash('[{"op":"set","k":"账","v":"2"},{"op":"remove","k":"没有"},{"op":"set","k":"新","v":"x"}]')"#)
+        #expect(js(c, "localStorage.getItem('账') + localStorage.getItem('新')").toString() == "2x")
+        #expect(js(c, "events.join(';')").toString() == "账=2;新=x")
     }
 
     @Test func 试跑看得见存不下() {
-        let (c, posted) = page(["账": "1"], keep: false)
+        let (c, sent) = page(["账": "1"], keep: false)
         c.evaluateScript("localStorage.setItem('账', '2')")
-        #expect(c.evaluateScript("localStorage.getItem('账')").toString() == "2")
-        #expect(posted().isEmpty)
+        #expect(js(c, "localStorage.getItem('账')").toString() == "2")
+        #expect(sent().isEmpty)
     }
 
     @Test func 太大存不下会报错() {
         let (c, _) = page([:])
         c.exceptionHandler = { _, _ in }
-        let r = c.evaluateScript("try { localStorage.setItem('大', 'x'.repeat(6e6)); 'ok' } catch (e) { e.name }")
-        #expect(r?.toString() == "QuotaExceededError")
-        #expect(c.evaluateScript("localStorage.getItem('大')").isNull)
+        #expect(js(c, "try { localStorage.setItem('大', 'x'.repeat(6e6)); 'ok' } catch (e) { e.name }").toString() == "QuotaExceededError")
+        #expect(js(c, "localStorage.getItem('大')").isNull)
     }
 
-    @Test func 文件读写() {
-        let box = Box(home: URL.temporaryDirectory.appending(path: UUID().uuidString))
-        #expect(box.load(7) == nil)
-        box.save(7, Data(#"{"账":"1"}"#.utf8))
+    @Test func 放进网页断不了() {
+        #expect(!Plug.literal("</script><script>坏").contains("</script"))
+        let (c, _) = page(["坏": "</script>\u{2028}"])
+        #expect(js(c, "localStorage.getItem('坏')").toString() == "</script>\u{2028}")
+    }
+
+    private func stash() -> Stash {
+        let d = UserDefaults(suiteName: UUID().uuidString)!
+        d.set(Date.now.addingTimeInterval(3600), forKey: "stashSince")      // 一小时后才开始：现在做的都算「早先的」
+        return Stash(Box(home: URL.temporaryDirectory.appending(path: UUID().uuidString)), defaults: d)
+    }
+
+    @Test func app这边按先后改再落盘() {
+        let s = stash()
+        s.apply(7, [["op": "set", "k": "a", "v": "1"], ["op": "set", "k": "b", "v": "2"]], from: nil)
+        s.apply(7, [["op": "remove", "k": "a"], ["op": "set", "k": "c"], ["op": "怪"]], from: nil)      // 缺值的、不认得的跳过
+        #expect(s.state(7) == ["b": "2"])
+        s.flush()
+        #expect(Stash(s.box).state(7) == ["b": "2"])      // 重开读得回来
+        s.apply(7, [["op": "set", "k": "big", "v": String(repeating: "x", count: Stash.limit)]], from: nil)
+        #expect(s.state(7)["big"] == nil)                  // 超了不收
+        s.drop(7)
+        s.apply(7, [["op": "set", "k": "z", "v": "1"]], from: nil)
         Box.disk.sync {}
-        #expect(box.load(7) == ["账": "1"])
-        try? Data("坏了".utf8).write(to: box.data(7))
-        #expect(box.load(7) == nil)      // 读不懂的挪开，不当成空的盖掉
-        #expect(FileManager.default.fileExists(atPath: box.data(7).appendingPathExtension("bad").path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: s.box.data(7).path(percentEncoded: false)))
+    }
+
+    @Test func 读不懂的挪开不盖掉() throws {
+        let s = stash()
+        try FileManager.default.createDirectory(at: s.box.data(3).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("坏了".utf8).write(to: s.box.data(3))
+        #expect(s.peek(3) == [:])
+        #expect(FileManager.default.fileExists(atPath: s.box.data(3).path(percentEncoded: false)))      // 试跑只看不动
+        #expect(s.state(3) == [:])
+        let left = try FileManager.default.contentsOfDirectory(atPath: s.box.data(3).deletingLastPathComponent().path(percentEncoded: false))
+        #expect(left.contains { $0.hasPrefix("3.json.bad") })
+    }
+
+    @Test func 早先的小程序先搬一次() async {
+        let s = stash()
+        var reads = 0
+        s.readOld = { _ in reads += 1; return ["账": "旧的", "主题": "暗"] }
+        s.apply(5, [["op": "set", "k": "主题", "v": "亮"]], from: nil)      // 搬之前已经改过的不盖
+        let t = Thing(id: 9, root: 5, name: "记账", scene: false, date: .now)
+        await s.prepare(t)
+        #expect(s.state(5) == ["账": "旧的", "主题": "亮"])
+        await s.prepare(t)
+        #expect(reads == 1)      // 搬成了就不再搬
+
+        s.readOld = { _ in nil }      // 读不出来：不算搬完，下回再搬
+        let u = Thing(id: 10, root: 6, name: "倒数日", scene: false, date: .now)
+        await s.prepare(u)
+        s.readOld = { _ in ["生日": "3-8"] }
+        await s.prepare(u)
+        #expect(s.state(6) == ["生日": "3-8"])
+
+        let new = Thing(id: 11, root: 11, name: "新的", scene: false, date: .now.addingTimeInterval(7200))
+        s.readOld = { _ in Issue.record("新做的不该去浏览器里搬"); return nil }
+        await s.prepare(new)
     }
 }

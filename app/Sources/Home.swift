@@ -55,11 +55,13 @@ import SwiftUI
 
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored let shelf: Shelf
+    @ObservationIgnored let stash: Stash          // 小程序存的数据
     @ObservationIgnored private let disk = DispatchQueue(label: "disk")      // 排着队在后台写
     @ObservationIgnored private var saved: [Page.Line] = []
 
     init(shelf: Shelf = Shelf()) {
         self.shelf = shelf
+        stash = Stash(Box(home: shelf.home.appending(path: "things")))
         entries = shelf.entries()
         minds = UserDefaults.standard.data(forKey: "minds").flatMap { try? JSONDecoder().decode([Mind].self, from: $0) } ?? []
         using = UserDefaults.standard.string(forKey: "using") ?? ""
@@ -273,7 +275,7 @@ import SwiftUI
     }
 
     /// 存好再往下
-    func flush() { save(); if pushed { keepLooks() }; disk.sync {} }
+    func flush() { save(); if pushed { keepLooks() }; disk.sync {}; stash.flush() }
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }

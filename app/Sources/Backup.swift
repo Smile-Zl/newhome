@@ -216,6 +216,8 @@ nonisolated enum Backup {
                 return false
             }
         }
+        // 换上的小程序数据就是准的：不再去浏览器里搬（那里可能是这台手机以前别的小程序的）
+        defaults.set(Date.distantPast, forKey: "stashSince")
         // 样子和开关：先写，最后才删等着换的那份，被打断了下次还会再写一遍
         if let p = try? Data(contentsOf: ready.appending(path: "settings.plist")),
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
@@ -251,6 +253,7 @@ extension Vault {
 extension Home {
     /// 在临时目录搭好备份，回文件夹地址给人挑地方放
     func makeBackup() async -> (made: URL?, trouble: String?) {
+        await stash.settle(things)      // 早先做的小程序，数据还在浏览器里的先搬出来
         flush()
         let stamp = Date.now.formatted(.iso8601.year().month().day()) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "新家备份 " + stamp.replacing(":", with: ""))
@@ -309,7 +312,7 @@ struct BackupSection: View {
         } header: {
             Text("备份")
         } footer: {
-            Text(pending ? "有一份备份等着换上：把 app 彻底关掉再打开就换。" : "聊天、记忆、小程序和样子都在里面；接的 AI 和密钥不在。小程序自己存的数据还带不走。")
+            Text(pending ? "有一份备份等着换上：把 app 彻底关掉再打开就换。" : "聊天、记忆、小程序和样子都在里面；接的 AI 和密钥不在。小程序存的数据也在。")
         }
         .disabled(busy)
         .fileMover(isPresented: $moving, file: made) { r in
