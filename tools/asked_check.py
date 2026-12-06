@@ -27,7 +27,15 @@ food = [a for a in asked if said(a) == '晚上想吃牛肉粉 点的时候要备
 if not food: bad.append('没找到牛肉粉那一问')
 for a in food:
     if '香菜' not in memo(a): bad.append('新聊天里她那句前面没贴「怕香菜」')
-    if '米色' in json.dumps(a, ensure_ascii=False): bad.append('改成浅灰以后，新聊天的请求里还有米色')
+    # 「另几段聊天里刚聊的」是原话：她先说米色、后改浅灰，两句都在、浅灰在后就对（装不下先丢早的，改口那句不会被丢）
+    near = re.search(r'另几段聊天里[^\n]*\n(.*?)(?:\n\n|$)', memo(a), re.S)
+    whole = json.dumps(a, ensure_ascii=False)
+    if near:
+        whole = whole.replace(json.dumps(near.group(1), ensure_ascii=False)[1:-1], '')
+        hers = [l for l in near.group(1).split('\n') if l.startswith('对方：')]
+        last = lambda w: max([i for i, l in enumerate(hers) if w in l], default=-1)
+        if last('米色') > last('浅灰'): bad.append('另一段刚聊的带到了她说米色，没带到后来改的浅灰')
+    if '米色' in whole: bad.append('改成浅灰以后，新聊天的请求里还有米色')
 site = [a for a in asked if said(a) == '我那个网站弄到哪了' and any(m['role'] == 'tool' for m in a['messages'])]
 if not site: bad.append('没找到翻项目那一次')
 for a in site:
