@@ -49,7 +49,7 @@ extension Home {
         case "connect":
             guard let p else { return "没说接哪一家" }
             // 地址只用对方自己在接入页填的，不用模型说的：密钥不能发去它编的地方
-            if p.own { return "自己填地址的，要对方在接入页自己填好、自己点「接上」" }
+            if p.own { return "中转站的，要对方在接入页自己填好网址和密钥（能扫码），再点右上角的 ✓" }
             // 只接对方眼前开着的那一家：密钥不会发去它说错的别家
             guard connecting?.id == p.id else { return "先打开 \(p.name) 的接入页，让对方看着再接" }
             guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return "对方没让粘贴，或者剪贴板是空的" }

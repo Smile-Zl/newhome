@@ -1,0 +1,119 @@
+import SwiftUI
+import VisionKit
+
+/// 用户填进来、扫进来的一段：不管它是中转站还是自己的服务器，我们来认
+nonisolated enum Road {
+    /// 扫到、贴进来的一段里，挑出地址和密钥
+    static func parse(_ raw: String) -> (address: String?, key: String?, trouble: String?) {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let s = t.split(separator: ":").first.map({ $0.lowercased() }), ["ss", "ssr", "vmess", "vless", "trojan", "hysteria", "hysteria2", "hy2", "tuic"].contains(s), t.contains("://") {
+            return (nil, nil, "这是梯子的节点码，这里用不了。要填中转站的网址，或者服务器上开的 socks5 / http 代理")
+        }
+        // JSON：{"base_url": "...", "api_key": "..."} 这类
+        if let d = t.data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+            let pick = { (names: [String]) in names.lazy.compactMap { n in o.first { $0.key.lowercased() == n }?.value as? String }.first }
+            let a = pick(["base_url", "baseurl", "url", "api_base", "endpoint", "address", "host", "proxy"])
+            let k = pick(["api_key", "apikey", "key", "token", "secret"])
+            if a != nil || k != nil { return (a, k, nil) }
+        }
+        // 一段字里：带 :// 的当地址，像密钥的当密钥
+        var address: String?, key: String?
+        for w in t.split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == "，" || $0 == ";" }) {
+            let s = String(w).trimmingCharacters(in: CharacterSet(charactersIn: "\"'<>()（）"))
+            if address == nil, s.contains("://") || looksLikeHost(s) {
+                // 地址里带着 ?key=xxx 的，密钥一起拿
+                if var c = URLComponents(string: s), let k = c.queryItems?.first(where: { ["key", "api_key", "apikey", "token"].contains($0.name.lowercased()) })?.value {
+                    key = key ?? k
+                    c.queryItems = nil
+                    address = c.string
+                } else { address = s }
+            } else if key == nil, s.count >= 16, !s.contains("://"), s.allSatisfy({ $0.isASCII && !$0.isWhitespace }) {
+                key = s
+            }
+        }
+        if address == nil, key == nil { return (nil, nil, "没认出地址或密钥") }
+        return (address, key, nil)
+    }
+
+    /// 1.2.3.4:1080、example.com:8443 这种
+    static func looksLikeHost(_ s: String) -> Bool {
+        guard let i = s.lastIndex(of: ":"), let port = Int(s[s.index(after: i)...]), (1...65535).contains(port) else { return false }
+        let host = s[..<i]
+        return !host.isEmpty && host.contains(".") && host.allSatisfy { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
+    }
+
+    /// 这一段该怎么试：空的就直连；socks 就是代理；网址先当中转站试，不通、又像「主机:端口」，再当代理试
+    static func tries(_ entry: String, own: Bool) -> [(address: String, proxy: String)] {
+        let e = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+        if e.isEmpty { return own ? [] : [("", "")] }
+        let scheme = e.range(of: "://").map { e[..<$0.lowerBound].lowercased() }
+        if scheme == "socks5" || scheme == "socks" { return own ? [] : [("", e)] }
+        var out: [(String, String)] = [(e, "")]
+        if !own, Client.road(e) != nil { out.append(("", e)) }      // http://IP:端口 或 IP:端口，也可能是自己服务器上的代理
+        return out
+    }
+}
+
+extension Home {
+    /// 接上：填的那一段挨个试，先通的算数。都不通就报最像真原因的那个（密钥不对、没钱优先）
+    func connect(_ p: Provider, key: String, entry: String) async throws {
+        let ways = Road.tries(entry, own: p.own)
+        guard !ways.isEmpty else { throw Trouble.address }
+        var seen: [Trouble] = []
+        for w in ways {
+            do { try await connect(p, key: key, address: w.address, proxy: w.proxy); return }
+            catch {
+                let t = Trouble(error)
+                if t == .key || t == .money { throw error }
+                seen.append(t)
+            }
+        }
+        throw seen.first ?? Trouble.road
+    }
+}
+
+/// 扫二维码：中转站、服务器给的码
+struct Scan: View {
+    @Environment(\.dismiss) private var dismiss
+    let got: (String) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+                    Camera { code in got(code); dismiss() }.ignoresSafeArea()
+                } else {
+                    ContentUnavailableView("扫不了", systemImage: "qrcode.viewfinder", description: Text("这台手机不能扫码，或者没让用相机。可以把码里的字复制了粘贴进来。"))
+                }
+            }
+            .navigationTitle("扫码").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
+    }
+
+    private struct Camera: UIViewControllerRepresentable {
+        let got: (String) -> Void
+
+        func makeCoordinator() -> Catch { Catch(got) }
+
+        func makeUIViewController(context: Context) -> DataScannerViewController {
+            let v = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced, isHighlightingEnabled: true)
+            v.delegate = context.coordinator
+            try? v.startScanning()
+            return v
+        }
+
+        func updateUIViewController(_ v: DataScannerViewController, context: Context) {}
+
+        final class Catch: NSObject, DataScannerViewControllerDelegate {
+            let got: (String) -> Void
+            private var done = false
+            init(_ got: @escaping (String) -> Void) { self.got = got }
+
+            func dataScanner(_ v: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+                guard !done else { return }
+                for case .barcode(let b) in items { if let s = b.payloadStringValue, !s.isEmpty { done = true; v.stopScanning(); got(s); return } }
+            }
+        }
+    }
+}

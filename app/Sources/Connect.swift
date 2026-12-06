@@ -8,7 +8,7 @@ struct Choose: View {
         NavigationStack {
             List(Provider.all) { p in NavigationLink(p.name, value: p) }
                 .modifier(Floor())
-                .navigationTitle("接哪一家").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle("添加 AI").navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: Provider.self) { p in Connect(provider: p, done: { dismiss() }) }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
                 .safeAreaInset(edge: .bottom) { HelperBar() }
@@ -23,70 +23,114 @@ struct Connect: View {
     var done: (() -> Void)?
 
     @State private var key = ""
-    @State private var address = ""
-    @State private var proxy = ""
+    @State private var entry = ""          // 中转站网址或自己服务器的代理，一个空，我们来认
     @State private var trouble: Trouble?
+    @State private var said: String?       // 扫码、粘贴时没认出来的话
     @State private var trying = false
     @State private var linked = false
-    @State private var road = false       // 自己点了要走代理
-    @State private var site = false       // 开着官网
+    @State private var site = false        // 开着官网
+    @State private var scanning = false
 
-    private var ready: Bool { !key.isEmpty && !(provider.own && address.isEmpty) && !trying }
-    private var stuck: Bool { trouble == .road && (provider.abroad || provider.own) }
+    private var ready: Bool { !key.isEmpty && !(provider.own && entry.isEmpty) && !trying }
 
     var body: some View {
         Form {
-            if provider.own { Section { field("地址", $address) } }
             Section {
                 HStack {
                     SecureField("密钥", text: $key).onSubmit(go)
                     if key.isEmpty {
                         PasteButton(payloadType: String.self) { got in
                             Task { @MainActor in
-                                key = (got.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                                take(got.first ?? "", keyFirst: true)
                                 go()
                             }
                         }
                         .buttonBorderShape(.capsule)
                     }
                 }
+                HStack {
+                    TextField(provider.own ? "地址" : "中转站或服务器（没有就空着）", text: $entry)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
+                    Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
+                        .buttonStyle(.borderless).accessibilityLabel("扫码")
+                }
             } footer: {
                 if let t = trouble {
-                    Text(t.words).foregroundStyle(.red)
-                } else if !provider.keys.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button("去 \(provider.name) 拿密钥") { site = true }
-                        if provider.abroad, !road { Button("要走代理") { withAnimation { road = true } } }
-                    }
-                    .font(.subheadline).buttonStyle(.borderless).foregroundStyle(.tint)
-                }
+                    Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "。在国内要填中转站或自己的服务器" : "")).foregroundStyle(.red)
+                } else if let said { Text(said).foregroundStyle(.red) }
+                else { Text("第二格能填：中转站的网址（https://…），或者自己服务器上的代理（socks5://… 或 http://…）。有二维码就点右边扫一下。") }
             }
-            if stuck || road {
-                Section { field("代理地址", $proxy) } header: { Text("换条路") } footer: { Text("只有这个 app 找 AI 时走这里，别的照常") }
-                if !provider.own { Section { field("中转地址", $address) } }
+            // 一步一步怎么接
+            Section {
+                ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("\(i + 1)").font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(.tint)
+                            .frame(width: 22, height: 22).background(.tint.opacity(0.14), in: .circle)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(s.text).font(.subheadline)
+                            if let label = s.label, let act = s.act {
+                                Button(label, action: act).font(.subheadline.weight(.medium)).buttonStyle(.borderless).foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
             }
         }
         .modifier(Floor())
         .navigationTitle(provider.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if done == nil { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
-            ToolbarItem(placement: .confirmationAction) { if trying { ProgressView() } else { Button("接上", action: go).disabled(!ready) } }
+            ToolbarItem(placement: .confirmationAction) {
+                if trying { ProgressView() } else { Button(action: go) { Image(systemName: "checkmark") }.disabled(!ready).accessibilityLabel("接上") }
+            }
         }
         .animation(.smooth, value: trouble)
         .sheet(isPresented: Binding { site || home.site?.id == provider.id } set: { if !$0 { site = false; home.site = nil } }) {
-            if let u = URL(string: provider.keys) { Site(url: u, proxy: proxy.isEmpty ? Keychain.read(provider.id + ".proxy") : proxy, keep: provider.id) }
+            if let u = URL(string: provider.keys) { Site(url: u, proxy: siteProxy, keep: provider.id) }
         }
+        .sheet(isPresented: $scanning) { Scan { take($0, keyFirst: false) } }
         .safeAreaInset(edge: .bottom) { HelperBar() }
-        .onAppear { proxy = Keychain.read(provider.id + ".proxy") }
-        .onChange(of: home.roads) {      // 小帮手替人填了代理：这页跟着换，开官网也用新的
-            proxy = Keychain.read(provider.id + ".proxy")
-            if !proxy.isEmpty { road = true }
-        }
+        .onAppear { if entry.isEmpty { entry = Keychain.read(provider.id + ".proxy") } }
+        .onChange(of: home.roads) { entry = Keychain.read(provider.id + ".proxy") }      // 小帮手替人填了：这页跟着换
+        .onChange(of: entry) { said = nil; trouble = nil }
         .sensoryFeedback(.success, trigger: linked)
     }
 
-    private func field(_ name: String, _ text: Binding<String>) -> some View {
-        TextField(name, text: text).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
+    /// 官网走得通的那条路：填的是代理就走代理，不然直连
+    private var siteProxy: String {
+        let e = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Road.tries(e, own: false).last?.proxy ?? ""
+    }
+
+    /// 扫到、粘贴进来的一段：认出地址和密钥，各放各的格
+    private func take(_ raw: String, keyFirst: Bool) {
+        let r = Road.parse(raw)
+        if let t = r.trouble {
+            // 粘贴的就是一串密钥（没有空格、没有 ://）也认
+            if keyFirst, !raw.contains("://") { key = raw.trimmingCharacters(in: .whitespacesAndNewlines) } else { said = t }
+            return
+        }
+        if let a = r.address { entry = a }
+        if let k = r.key { key = k }
+        if keyFirst, r.key == nil, r.address == nil { key = raw.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    private struct Step { let text: String; var label: String? = nil; var act: (() -> Void)? = nil }
+
+    /// 这一家怎么接，一步一步
+    private var steps: [Step] {
+        if provider.own {
+            return [Step(text: "把中转站给你的网址和密钥填进上面两格，有二维码就扫一下"),
+                    Step(text: "点右上角的 ✓")]
+        }
+        var out: [Step] = []
+        out.append(Step(text: "打开 \(provider.name) 官网，注册、登录", label: "打开官网", act: { site = true }))
+        out.append(Step(text: "找到「API 密钥」（API Keys），新建一个，复制下来"))
+        out.append(Step(text: provider.pay))
+        out.append(Step(text: "回到这里，点密钥旁边的「粘贴」"))
+        if provider.abroad { out.append(Step(text: "在国内连不上 \(provider.name)：把中转站或自己服务器的地址填进第二格，有二维码就扫一下")) }
+        return out
     }
 
     private func go() {
@@ -95,7 +139,7 @@ struct Connect: View {
         Task {
             defer { trying = false }
             do {
-                try await home.connect(provider, key: key, address: address, proxy: proxy)
+                try await home.connect(provider, key: key, entry: entry)
                 trouble = nil
                 linked = true
                 if let done { done() } else { dismiss() }
@@ -160,7 +204,7 @@ struct Site: View {
                 let ns = e as NSError
                 if ns.domain == NSURLErrorDomain, ns.code == NSURLErrorCancelled { return }      // 自己跳走的，不算
                 if ns.domain == "WebKitErrorDomain", ns.code == 102 { return }                    // 下载之类的，不算
-                let why = proxied ? "代理连不上，或者这条路到不了它。回去看看代理地址对不对。" : "连不上。在国内打开海外的官网要走代理：回去点「要走代理」填上。"
+                let why = proxied ? "服务器连不上，或者这条路到不了它。回去看看第二格填得对不对。" : "连不上。在国内打开海外的官网，要在第二格填上自己服务器的代理。"
                 let again = url.map { "<p><a href='\($0.absoluteString)' style='font-size:17px'>再试一次</a></p>" } ?? ""
                 w.loadHTMLString("<meta name='viewport' content='width=device-width'><div style='font:17px -apple-system;padding:24px;color:#444'><p>打不开。</p><p>\(why)</p>\(again)</div>", baseURL: nil)
             }

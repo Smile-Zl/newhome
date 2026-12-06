@@ -395,7 +395,6 @@ struct Notes: View {
     @State private var report: String?
     @State private var missed: String?
     @State private var carried: [Carried] = []
-    @State private var adding = false
 
     var body: some View {
         NavigationStack {
@@ -412,25 +411,26 @@ struct Notes: View {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("从别处搬过来", systemImage: "square.and.arrow.down") { picking = true }
-                        Button("放几个文件进来", systemImage: "doc.badge.plus") { adding = true }
+                        Button("导入", systemImage: "square.and.arrow.down") { picking = true }
                     } label: { Image(systemName: "ellipsis") }
                 }
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in
-                guard case .success(let dir) = r else { return }
+            // 一个入口：搬家包就搬记忆和聊天，别的文件、文件夹原样收进「带过来的」
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, .item], allowsMultipleSelection: true) { r in
+                guard case .success(let urls) = r, !urls.isEmpty else { return }
                 moving = true
-                Task { report = await home.moveIn(dir); moving = false }
+                Task {
+                    var said: [String] = []
+                    let files = urls.filter { !$0.hasDirectoryPath }
+                    for dir in urls where dir.hasDirectoryPath { said.append(await home.moveIn(dir)) }
+                    if !files.isEmpty { said.append(home.carry(files)) }
+                    report = said.filter { !$0.isEmpty }.joined(separator: "\n\n")
+                    moving = false
+                }
             }
             .overlay { if moving { ProgressView("在搬…").padding().glassEffect(in: .rect(cornerRadius: 16)) } }
             .alert("收好了", isPresented: Binding { report != nil } set: { if !$0 { report = nil } }) { Button("好") {} } message: { Text(report ?? "") }
             .alert("没动成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好") {} } message: { Text(missed ?? "") }
-            .background {
-                Color.clear.fileImporter(isPresented: $adding, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
-                    guard case .success(let urls) = r, !urls.isEmpty else { return }
-                    report = home.carry(urls)
-                }
-            }
             .task(id: home.memoryVersion) {
                 let g = await home.memoryGroups()
                 let c = home.hold.all()

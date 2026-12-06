@@ -48,11 +48,11 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("3-接哪一家")
         app.swipeUp()
-        app.staticTexts["自己填地址"].tap()
+        app.staticTexts["中转站"].tap()
         fill(app.textFields["地址"], "http://127.0.0.1:8098")
         fill(app.secureTextFields["密钥"], "good")
         app.navigationBars.buttons["接上"].tap()
-        XCTAssert(app.staticTexts["换条路"].waitForExistence(timeout: 20))
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '连不上'")).firstMatch.waitForExistence(timeout: 20))
         sleep(1)
         shot("4-连不上")
 
@@ -62,7 +62,7 @@ final class WalkTests: XCTestCase {
         // 删的次数正好等于原来的字数：多按的退格偶尔会被当成看不见的字留在里面，地址就坏了
         box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((box.value as? String) ?? "").count) + "http://127.0.0.1:8099")
         app.navigationBars.buttons["接上"].tap()
-        if !app.navigationBars["自己填地址"].waitForNonExistence(timeout: 20) {      // 没接上：拍一张，把页上写的原因带出来
+        if !app.navigationBars["中转站"].waitForNonExistence(timeout: 20) {      // 没接上：拍一张，把页上写的原因带出来
             shot("5-没接上")
             XCTFail("没接上：" + app.staticTexts.allElementsBoundByIndex.map { $0.label.replacing("\n", with: " ") }.joined(separator: "｜") + "｜地址：" + ((box.value as? String) ?? "?"))
         }
