@@ -47,10 +47,7 @@ import Testing
         #expect(Hold.slice(text, from: 20, count: 2).contains("到底了"))
         #expect(Hold.slice(text, from: Int.max, count: Int.max).contains("到底了"))      // 乱填的数不崩
         #expect(Hold.slice(text, from: Int.min, count: Int.min).hasPrefix("第 1–1 行"))
-        #expect(Hold.slice("甲
-乙
-丙", from: 2, count: 1) == "第 2–2 行，一共 3 行：
-乙")      // Windows 换行也认
+        #expect(Hold.slice("甲\r\n乙\r\n丙", from: 2, count: 1) == "第 2–2 行，一共 3 行：\n乙")      // Windows 换行也认
         #expect(Hold.cut("一二三", 4) == "一")      // 按字节截，不截半个字
     }
 
