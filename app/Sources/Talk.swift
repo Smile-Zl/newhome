@@ -69,6 +69,7 @@ struct Talk: View {
         .sheet(isPresented: Binding { home.bit != nil } set: { if !$0 { home.bit = nil } }) { Tweak().modifier(Follow()) }
         .sheet(isPresented: Binding { home.choosing && !home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()) }      // 设置开着时由设置那边弹
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
+        .sheet(isPresented: $home.showingRecap) { RecapSheet().modifier(Follow()) }
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
@@ -110,6 +111,7 @@ private struct Minds: View {
         }
         Divider()
         Button("再接一个", systemImage: "plus") { home.choosing = true }
+        if home.recap != nil { Button("前情提要", systemImage: "text.append") { home.showingRecap = true } }      // 聊太长压过：看看早的那段压成了什么
         Button("自己调样子", systemImage: "slider.horizontal.3") { home.startTweak() }
         if home.look != Look() { Button("改回原来的样子", systemImage: "arrow.uturn.backward") { home.wear(Look()) } }
     }
@@ -248,5 +250,25 @@ private struct Composer: View {
         .buttonStyle(.plain)
         .accessibilityLabel(name)
         .transition(.scale(scale: 0.6).combined(with: .opacity))
+    }
+}
+
+/// 前情提要：只读。聊得太长时，早的一段压成了这个，那段原话不再发给 AI
+private struct RecapSheet: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("聊得太长，早的一段压成了这份，AI 接着聊时看的是它。").font(.footnote).foregroundStyle(.secondary)
+                    Text(home.recap?.text ?? "").textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(22)
+            }
+            .navigationTitle("前情提要").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
     }
 }

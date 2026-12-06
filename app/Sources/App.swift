@@ -20,7 +20,10 @@ import SwiftUI
             .fullScreenCover(item: $home.playing) { Play(thing: $0) }
             .modifier(Skin())
             .environment(home)
-            .onChange(of: phase) { if phase == .background { home.flush(); home.helperUnload() } }
+            .onChange(of: phase) {
+                if phase == .background { home.flush(); home.helperUnload() }
+                if phase == .active { home.freshenModels() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.helperUnload() }
         }
     }
@@ -83,13 +86,13 @@ struct Grips: View {
     var body: some View {
         List {
             Section {
-                Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(.make) } set: { home.flip(.make, $0) })
+                Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(Part.make) } set: { home.flip(Part.make, $0) })
             } footer: { Text("关了就只能聊天。") }
             Section {
                 Toggle("读取", isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } })
                 Toggle("写入", isOn: Binding { writes.allSatisfy { !home.gripsOff.contains($0) } && !home.off.contains(.look) } set: { v in writes.forEach { home.flip($0, v) }; home.flip(.look, v) })
-            } footer: { Text("读取：看小程序、里面的数据和你导入的资料。写入：做小程序、改数据、换样子。想细调就直接跟 AI 说，比如「别改我记账的数据」。") }
-            .disabled(home.off.contains(.make))
+            } footer: { Text("读取：看小程序、里面的数据和你导入的资料。写入：做小程序、改数据、换样子。") }
+            .disabled(home.off.contains(Part.make))
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
@@ -150,6 +153,7 @@ struct MindsPage: View {
                         ForEach(one.models.prefix(60), id: \.self) { Text($0).tag($0) }
                     }
                     .pickerStyle(.navigationLink)
+                    ContextRow(one: one)
                     Button("断开", role: .destructive) { home.cut(one) }
                 }
             }
@@ -157,5 +161,28 @@ struct MindsPage: View {
         }
         .modifier(Floor())
         .navigationTitle("AI 连接").navigationBarTitleDisplayMode(.inline)
+        .onAppear { home.freshenModels(force: true) }      // 点进来就去问一次有没有新模型
+    }
+}
+
+/// 上下文：默认拉满到这个模型的上限，能往小调（省 token，早的话会更早压成前情提要）
+private struct ContextRow: View {
+    @Environment(Home.self) private var home
+    let one: Mind
+    @State private var n = 0.0
+
+    var body: some View {
+        let top = Double(one.window), low = min(32_000, top)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("上下文")
+                Spacer()
+                Text(Int(n) >= one.window ? "最大 " + Usage.count(one.window) : Usage.count(Int(n))).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Slider(value: $n, in: low...max(top, low + 1), step: max(1000, (top - low) / 40))
+                .onChange(of: n) { _, v in home.limit(one, Int(v) >= one.window - 1000 ? one.window : Int(v)) }
+        }
+        .padding(.vertical, 4)
+        .onAppear { n = Double(one.context) }
     }
 }

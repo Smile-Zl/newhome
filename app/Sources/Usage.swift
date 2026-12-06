@@ -82,11 +82,13 @@ nonisolated struct Ledger: Codable, Sendable {
 
 extension Home {
     /// 记一笔：这句话的、今天的
-    func spend(_ u: Usage, on b: Bubble, model: String, base: String) {
+    func spend(_ u: Usage, on b: Bubble?, model: String, base: String) {
         guard !u.isEmpty else { return }
-        b.usage = (b.usage ?? Usage()) + u
-        b.model = model
-        b.base = base
+        if let b {
+            b.usage = (b.usage ?? Usage()) + u
+            b.model = model
+            b.base = base
+        }
         var l = Ledger.load(shelf.home)
         l.add(u, model: model, base: base)
         l.save(shelf.home)

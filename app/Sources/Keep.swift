@@ -47,6 +47,15 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
     }
     var id: UUID
     var lines: [Line]
+    var recap: Recap? = nil      // 前情提要：太长时把早的一段压成的
+    var prompt: Int? = nil       // 上一次发过去一共多少 token（那一家报的）
+}
+
+/// 早的一段聊天压成的提要。upTo 之前（含）的原话不再发；那一段里有话被忘掉了，提要作废重压
+nonisolated struct Recap: Codable, Equatable, Sendable {
+    var text: String
+    var upTo: UUID
+    var masks: String      // 压的时候那一段盖住了哪些（变了就作废）
 }
 
 nonisolated struct Entry: Codable, Identifiable, Equatable, Sendable { var id: UUID; var title: String; var date: Date }

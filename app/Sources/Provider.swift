@@ -54,4 +54,17 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     var style: Provider.Style
     var models: [String]
     var model: String
+    var windows: [String: Int]? = nil      // 那一家说的每个模型装得下多少 token
+    var limit: Int? = nil                  // 对方自己调小的上下文（没调就是上限）
+
+    /// 这个模型最多装多少：那一家说了的按它，没说的按常见的
+    var window: Int {
+        if let w = windows?[model], w > 0 { return w }
+        let m = model.lowercased()
+        if style == .claude || m.hasPrefix("claude") || m.contains("gemini") { return 1_000_000 }
+        if m.hasPrefix("gpt-5") || m.hasPrefix("gpt-4.1") { return 400_000 }
+        return 128_000
+    }
+    /// 实际用多少：调小了按调的
+    var context: Int { min(limit ?? window, window) }
 }

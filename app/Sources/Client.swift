@@ -6,6 +6,7 @@ nonisolated struct Turn: Equatable, Sendable {
     var text: String
     var acts: [Act] = []
     var raw = ""      // 服务商当时发来的原样，动过手的话要原样还给它
+    var memo = ""     // 这一回系统替它翻出来的记忆，贴在对方这句前面（不放进开头那段，开头才稳得住、缓存才命中）
 }
 
 nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage() }
@@ -161,22 +162,25 @@ nonisolated struct Client: Sendable {
     var key: String
     var proxy = ""
 
-    func models() async throws -> [String] {
-        struct List: Decodable { struct One: Decodable { var id: String; var created: Double? }; var data: [One] }
+    func models() async throws -> [String] { try await catalog().map(\.id) }
+
+    /// 名单，连同每个模型装得下多少（Claude 给 max_input_tokens，有的中转给 context_length）
+    func catalog() async throws -> [(id: String, window: Int?)] {
+        struct List: Decodable { struct One: Decodable { var id: String; var created: Double?; var max_input_tokens: Int?; var context_length: Int? }; var data: [One] }
         let (session, request) = try open(style == .claude ? "models?limit=100" : "models", wait: 12)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Trouble(status: status, body: String(decoding: data, as: UTF8.self)) }
         guard let list = try? JSONDecoder().decode(List.self, from: data).data else { throw Trouble.address }
-        return list.enumerated().sorted { ($0.element.created ?? 0, -$0.offset) > ($1.element.created ?? 0, -$1.offset) }.map(\.element.id)      // 新的在前
+        return list.enumerated().sorted { ($0.element.created ?? 0, -$0.offset) > ($1.element.created ?? 0, -$1.offset) }.map { ($0.element.id, $0.element.max_input_tokens ?? $0.element.context_length) }      // 新的在前
     }
 
-    func reply(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = []) -> AsyncThrowingStream<News, any Error> {
+    func reply(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], hands: Bool = true) -> AsyncThrowingStream<News, any Error> {
         AsyncThrowingStream { out in
             let work = Task {
                 do {
-                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: true, out)
+                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, out)
                     out.finish()
                 } catch { out.finish(throwing: error) }
             }
@@ -227,6 +231,10 @@ nonisolated struct Client: Sendable {
         let near = turns[..<last].lastIndex(where: \.mine) ?? 0
         for (i, t) in turns.enumerated() {
             let acts = !hands ? [] : (i < near) ? t.acts.map(\.slim) : t.acts
+            if t.mine, !t.memo.isEmpty {
+                said.append(["role": "user", "content": style == .claude ? [["type": "text", "text": t.memo], ["type": "text", "text": t.text.isEmpty ? "…" : t.text]] as Any : t.memo + "\n\n" + t.text])
+                continue
+            }
             if t.mine || acts.isEmpty && t.raw.isEmpty {
                 if !t.text.isEmpty { said.append(["role": t.mine ? "user" : "assistant", "content": t.text]) }
                 continue
@@ -261,7 +269,7 @@ nonisolated struct Client: Sendable {
             all["system"] = system
             all["max_tokens"] = aloud(model) ? 64000 : 32000
             if aloud(model) { all["thinking"] = ["type": "adaptive", "display": "summarized"] }      // 不专门要，它不把想的写出来
-            all["cache_control"] = ["type": "ephemeral"]
+            all["cache_control"] = base.hasPrefix("https://api.anthropic.com") ? ["type": "ephemeral", "ttl": "1h"] : ["type": "ephemeral"]      // 官方的存一小时（隔一会儿再聊还命中）；中转不一定认 ttl
             if hands { all["tools"] = tools.map { (["name": $0.name, "description": $0.about, "input_schema": $0.schema] as [String: Any]).merging(aloud(model) ? ["eager_input_streaming": true] : [:]) { $1 } } }
             if backup(model) { all["fallbacks"] = "default" }
         case .openai:

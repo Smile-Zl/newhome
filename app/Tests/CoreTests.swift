@@ -258,3 +258,30 @@ struct UsageTests {
         #expect(l.total("2026-12").first?.usage == Usage(input: 18, output: 6))
     }
 }
+
+struct ContextTests {
+    @Test func 记忆贴在她这句前面() {
+        let c = Client(base: "https://api.anthropic.com/v1", style: .claude, key: "")
+        let body = c.body([Turn(mine: true, text: "在吗", memo: "记得的")], model: "m", system: "s")
+        let content = (body["messages"] as? [[String: Any]])?.first?["content"] as? [[String: Any]]
+        #expect(content?.count == 2 && content?.first?["text"] as? String == "记得的")
+        #expect((body["cache_control"] as? [String: String])?["ttl"] == "1h")
+        let o = Client(base: "https://a.com/v1", style: .openai, key: "").body([Turn(mine: true, text: "在吗", memo: "记得的")], model: "m", system: "s")
+        #expect(((o["messages"] as? [[String: Any]])?.last?["content"] as? String)?.hasPrefix("记得的") == true)
+    }
+
+    @Test func 认得装不下了() {
+        #expect(Home.overflow("prompt is too long: 1200000 tokens > 1000000 maximum"))
+        #expect(Home.overflow("This model's maximum context length is 131072 tokens"))
+        #expect(!Home.overflow("密钥不对"))
+    }
+
+    @Test func 上下文默认拉满能调小() {
+        var m = Mind(id: "claude", name: "Claude", base: "", style: .claude, models: [], model: "claude-opus-5-5")
+        #expect(m.context == 1_000_000)
+        m.limit = 50_000
+        #expect(m.context == 50_000)
+        let d = Mind(id: "deepseek", name: "DeepSeek", base: "", style: .openai, models: [], model: "deepseek-chat", windows: ["deepseek-chat": 64_000])
+        #expect(d.context == 64_000)
+    }
+}

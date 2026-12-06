@@ -69,6 +69,10 @@ import SwiftUI
     @ObservationIgnored let stash: Stash          // 小程序存的数据
     @ObservationIgnored private let disk = DispatchQueue(label: "disk")      // 排着队在后台写
     @ObservationIgnored private var saved: [Page.Line] = []
+    var recap: Recap?                            // 这段聊天的前情提要
+    @ObservationIgnored var prompt: Int?         // 上一次发过去多少 token
+    @ObservationIgnored private var savedRecap: (Recap?, Int?) = (nil, nil)
+    var showingRecap = false
 
     init(shelf: Shelf = Shelf()) {
         self.shelf = shelf
@@ -97,7 +101,7 @@ import SwiftUI
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    func fresh() { endTweak(); stop(); helperReset(); id = UUID(); bubbles = []; saved = []; fold = 0 }
+    func fresh() { endTweak(); stop(); helperReset(); id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; savedRecap = (nil, nil) }
 
     func open(_ one: UUID) {
         guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
@@ -106,6 +110,8 @@ import SwiftUI
         helperReset()
         id = one
         saved = page.lines
+        (recap, prompt) = (page.recap, page.prompt)
+        savedRecap = (recap, prompt)
         fold = max(0, page.lines.count - 30)
         bubbles = page.lines.map {
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
@@ -191,28 +197,48 @@ import SwiftUI
         save()
         let off = toolsOff, first = b
         let query = bubbles.filter(\.mine).suffix(2).map(\.text).joined(separator: "\n")
+        let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
         work = Task {
             var trouble: Trouble?, moved = false
-            var bare = false, sent: (system: String, blocked: Set<String>)?, retried = false
+            var bare = false, sent: (system: String, blocked: Set<String>)?, retried = false, squeezed = false
             do {
+                // 记忆这一回只翻一次，贴在她这句前面；开头那段就稳了，缓存能一直命中
+                let found = off.contains(.memory) || gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query)
+                let memo = found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found
+                // 快装不下了：先把早的一半压成前情提要
+                await checkRecap()
+                if estimate() > mind.context * 8 / 10 {
+                    try await squeeze(client, model: mind.model, before: opening)
+                    squeezed = true
+                }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
-                    // 每次发之前现组装：这一回合里记忆改过，下一次就带改过的
-                    // 先拼记忆再拼聊天：聊天里有私人原文，拼好到发出去之间不再等别的（中间撤了授权也来得及拦）
-                    let system = brief(gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query))
+                    if Task.isCancelled { return }
+                    let system = brief()
                     let now = blocked
                     // 开头那段或工具变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
                     if mind.style == .claude, let s = sent, s.system != system || s.blocked != now { bare = true }
                     sent = (system, now)
-                    let turns = try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude)
+                    let turns = try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude, memo: memo)
                     if Task.isCancelled { return }
                     let said: Said
                     do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first) }
+                    catch Trouble.other(let why) where !squeezed && b.text.isEmpty && Home.overflow(why) {
+                        // 那一家说装不下：压一次再发
+                        squeezed = true; bare = true
+                        try await squeeze(client, model: mind.model, before: opening)
+                        let system = brief()
+                        sent = (system, now)
+                        let again = try await turnsForModel(me: me, bare: true, claude: mind.style == .claude, memo: memo)
+                        said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
+                    }
                     catch Trouble.other(let why) where mind.style == .claude && !retried && !bare && ["signature", "thinking"].contains(where: { why.localizedCaseInsensitiveContains($0) }) {
                         // 思考签名对不上被退回：丢掉这一回合的思考原样，再发一次
                         retried = true; bare = true
-                        let again = try await turnsForModel(me: me, bare: true, claude: true)
+                        let again = try await turnsForModel(me: me, bare: true, claude: true, memo: memo)
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
                     }
+                    let measured = said.usage.input + said.usage.cacheRead + said.usage.cacheWrite
+                    if measured > 0 { prompt = measured }
                     spend(said.usage, on: b, model: mind.model, base: mind.base)
                     if Task.isCancelled { return }
                     if said.acts.isEmpty {
@@ -286,16 +312,17 @@ import SwiftUI
     private final class Pot { var left: [Character] = []; var done = false }
 
     /// 每次说话前交代给 AI 的
-    private func brief(_ memory: String) -> String {
+    private func brief() -> String {
         func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
         return "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
             + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。"
-            + on(.memory, memory) + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
+            + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
             + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + "。还没地方放的，可以问对方要不要做个小程序装进去（make 写 carry）。" : "")
             + (off.isEmpty ? "" : "\n\n对方关掉了：" + Part.allCases.filter(off.contains).map(\.rawValue).joined(separator: "、"))
+            + (recap.map { "\n\n前情提要（更早的聊天压成的，那段原话不在了）：\n" + $0.text } ?? "")
     }
 
     var madeBrief: String {
@@ -309,11 +336,12 @@ import SwiftUI
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
         let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base) }
-        guard saved != lines else { return }      // 没变就不动，免得光看一眼也跑到最前面
+        guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
         saved = lines
-        let page = Page(id: id, lines: lines)
+        savedRecap = (recap, prompt)
+        let page = Page(id: id, lines: lines, recap: recap, prompt: prompt)
         disk.async { [shelf, entries] in
             do { try shelf.save(page, entries) } catch { Task { @MainActor in self.saved = [] } }      // 没存上，下回再存
         }
@@ -427,23 +455,52 @@ import SwiftUI
 
     func connect(_ p: Provider, key: String, address: String, proxy: String) async throws {
         let base = address.isEmpty ? p.base : Client.tidy(address)
-        var style = p.style, models: [String]
-        do { models = Provider.talking(try await Client(base: base, style: style, key: key, proxy: proxy).models()) }
+        var style = p.style, got: [(id: String, window: Int?)]
+        do { got = try await Client(base: base, style: style, key: key, proxy: proxy).catalog() }
         catch {
             // Claude 走中转：很多中转是 OpenAI 那种接法，换一种再试
             guard !address.isEmpty, p.style == .claude else { throw error }
             style = .openai
-            models = Provider.talking(try await Client(base: base, style: style, key: key, proxy: proxy).models())
+            got = try await Client(base: base, style: style, key: key, proxy: proxy).catalog()
         }
+        let models = Provider.talking(got.map(\.id))
+        let windows = Dictionary(got.compactMap { m in m.window.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
         guard let model = p.pick(models) else { throw Trouble.other("它没有能聊天的模型") }
         guard Keychain.write(p.id + ".proxy", proxy), Keychain.write(p.id, key) else { throw Trouble.other("密钥没存住，再试一次") }
         let name = p.own ? (URL(string: base)?.host() ?? p.name) : p.name
         stop()
         minds.removeAll { $0.id == p.id }
-        minds.append(Mind(id: p.id, name: name, base: base, style: style, models: models, model: model))
+        minds.append(Mind(id: p.id, name: name, base: base, style: style, models: models, model: model, windows: windows.isEmpty ? nil : windows))
         using = p.id
         keep()
         if helperTask == nil { helperUnload() }      // 自己接上的：小帮手用不着了，放掉内存（它替人接的，等它说完再放）
+    }
+
+    /// 各家新出的模型：隔一阵去问一次名单（名单是那一家自己给的，不用更新 app）。选着的那个不动
+    func freshenModels(force: Bool = false) {
+        let d = UserDefaults.standard
+        if !force, let at = d.object(forKey: "modelsAt") as? Date, Date.now.timeIntervalSince(at) < 6 * 3600 { return }
+        d.set(Date.now, forKey: "modelsAt")
+        for one in minds {
+            let client = Client(base: one.base, style: one.style, key: Keychain.read(one.id), proxy: Keychain.read(one.id + ".proxy"))
+            Task {
+                guard let got = try? await client.catalog() else { return }
+                let list = Provider.talking(got.map(\.id))
+                let windows = Dictionary(got.compactMap { m in m.window.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
+                guard !list.isEmpty, let i = minds.firstIndex(where: { $0.id == one.id && $0.base == one.base }) else { return }
+                guard minds[i].models != list || (minds[i].windows ?? [:]) != windows else { return }
+                minds[i].models = list
+                if !windows.isEmpty { minds[i].windows = windows }
+                keep()
+            }
+        }
+    }
+
+    /// 上下文调小一点（滑块）。拉满就是不限
+    func limit(_ mind: Mind, _ n: Int) {
+        guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
+        minds[i].limit = n >= minds[i].window ? nil : n
+        keep()
     }
 
     func use(_ mind: Mind, _ model: String) {
