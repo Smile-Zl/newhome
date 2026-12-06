@@ -191,7 +191,7 @@ final class WalkTests: XCTestCase {
         app.navigationBars.buttons["127.0.0.1"].firstMatch.tap()
         sleep(1)
         shot("34-标题点开")
-        app.navigationBars.buttons["127.0.0.1"].firstMatch.tap()      // 再点一下收起菜单
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()      // 点一下空白处收起菜单
         sleep(1)
         // 回到会话列表：作品、记忆在最上面，设置在右上角
         app.navigationBars.buttons.firstMatch.tap()
