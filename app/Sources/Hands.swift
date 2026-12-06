@@ -82,6 +82,37 @@ nonisolated enum Part: String, CaseIterable, Sendable {
     var icon: String {
         switch self { case .memory: "bookmark"; case .look: "paintpalette"; case .make: "hammer"; case .thought: "text.bubble"; case .motion: "snowflake" }
     }
+
+    /// 给人看的名字（rawValue 存在设置里、也是 AI 工具里的名字，不能改）
+    var title: String { self == .make ? "工具" : rawValue }
+
+    /// 点进去能细调的那几样
+    var grips: [Grip] { Grip.allCases.filter { $0.part == self } }
+}
+
+/// 总开关底下的细项：读和改分开。rawValue 存在设置里、也是 set_switch 里的名字
+nonisolated enum Grip: String, CaseIterable, Sendable {
+    case remember = "记新的事", recall = "翻记忆", changeMemory = "改和删记忆", carryMemory = "每句自动带上相关记忆"
+    case readMade = "看小程序和背景的代码", make = "做和改小程序、背景", readData = "读小程序里的数据", changeData = "改小程序里的数据"
+    case readCarried = "读带过来的数据", lookAround = "看整个 app"
+
+    var part: Part { [.remember, .recall, .changeMemory, .carryMemory].contains(self) ? .memory : .make }
+
+    /// 关了它，这些工具就不给 AI
+    var tools: [String] {
+        switch self {
+        case .remember: ["remember"]
+        case .recall: ["recall"]
+        case .changeMemory: ["change_memory"]
+        case .carryMemory: []
+        case .readMade: ["read_made"]
+        case .make: ["make"]
+        case .readData: ["read_data"]
+        case .changeData: ["change_data"]
+        case .readCarried: ["read_carried"]
+        case .lookAround: ["look_around"]
+        }
+    }
 }
 
 /// AI 在这个 app 里能动的东西。多一样就加一项，再在 Home.act 里写怎么做。
@@ -148,7 +179,7 @@ nonisolated struct Tool {
             ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
             Tool(name: "set_switch", about: "开关 app 里的功能。对方不想要哪样就关掉，想要了再打开。", fields: [
-                "name": ["type": "string", "enum": Part.allCases.map(\.rawValue)],
+                "name": ["type": "string", "enum": Part.allCases.map(\.rawValue) + Grip.allCases.map(\.rawValue), "description": "总开关或者里面的一项"],
                 "on": ["type": "boolean"],
             ]),
         ]
@@ -168,11 +199,14 @@ extension Home {
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
         }
         guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
-        if let p = Tool.all.first(where: { $0.name == one.name })?.part, off.contains(p) { return "「\(p.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
+        if let p = Tool.all.first(where: { $0.name == one.name })?.part, off.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开" }
+        if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         switch one.name {
         case "set_switch":
-            guard let p = (d["name"] as? String).flatMap(Part.init), let on = d["on"] as? Bool else { return "没写清楚开关哪样" }
-            flip(p, on)
+            guard let on = d["on"] as? Bool else { return "没写清楚开还是关" }
+            if let p = (d["name"] as? String).flatMap(Part.init) { flip(p, on) }
+            else if let g = (d["name"] as? String).flatMap(Grip.init) { flip(g, on); if on { flip(g.part, true) } }
+            else { return "没写清楚开关哪样" }
             return on ? "打开了，对方下一句话起能用" : "关掉了"
         case "change_look":
             let looks = one.looks

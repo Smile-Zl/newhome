@@ -71,6 +71,28 @@ struct Past: View {
     }
 }
 
+/// 记忆、工具点进去：总开关，底下读和改分开
+struct Grips: View {
+    @Environment(Home.self) private var home
+    let part: Part
+
+    var body: some View {
+        List {
+            Section {
+                Toggle(isOn: Binding { !home.off.contains(part) } set: { home.flip(part, $0) }) { Label(part.title, systemImage: part.icon) }
+            } footer: { Text(part == .memory ? "关了它就不记、不翻，也不认得以前的事了。" : "关了它就只能聊天、换样子。") }
+            Section {
+                ForEach(part.grips, id: \.self) { g in
+                    Toggle(g.rawValue, isOn: Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) })
+                }
+            } footer: { Text("也可以直接跟 AI 说，比如「别改我记账的数据，看可以」。") }
+            .disabled(home.off.contains(part))
+        }
+        .modifier(Floor())
+        .navigationTitle(part.title).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct Switches: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
@@ -80,9 +102,21 @@ struct Switches: View {
             List {
                 Section {
                     ForEach(Part.allCases, id: \.self) { p in
-                        Toggle(isOn: Binding { !home.off.contains(p) } set: { home.flip(p, $0) }) { Label(p.rawValue, systemImage: p.icon) }
+                        if p.grips.isEmpty {
+                            Toggle(isOn: Binding { !home.off.contains(p) } set: { home.flip(p, $0) }) { Label(p.title, systemImage: p.icon) }
+                        } else {
+                            // 能细调的：点进去一样样开关
+                            NavigationLink { Grips(part: p) } label: {
+                                HStack {
+                                    Label(p.title, systemImage: p.icon)
+                                    Spacer()
+                                    Text(home.off.contains(p) ? "关" : p.grips.contains(where: home.gripsOff.contains) ? "部分开" : "开").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                     }
                 }
+                Section { NavigationLink { UsagePage() } label: { UsageRow() } }
                 BackupSection()
             }
             .modifier(Floor())

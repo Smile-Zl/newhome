@@ -163,7 +163,14 @@ private struct Row: View {
     }
 
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }
-    private var copy: some View { Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text } }
+    private var copy: some View {
+        Group {
+            Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text }
+            if let u = bubble.usage, !bubble.mine {      // 这句用了多少
+                Text(u.words).font(.footnote)
+            }
+        }
+    }
 }
 
 /// 它想了什么、做了什么：平时一行灰字，点开看全部

@@ -41,6 +41,9 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var by: String?
         var trouble: String?      // 没说完，为什么
         var thought: String?
+        var usage: Usage?         // 这句用了多少 token
+        var model: String?
+        var base: String?
     }
     var id: UUID
     var lines: [Line]

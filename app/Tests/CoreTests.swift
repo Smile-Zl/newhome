@@ -218,3 +218,43 @@ struct CoreTests {
         #expect(Keychain.read("试试") == "")
     }
 }
+
+struct UsageTests {
+    private func read(_ style: Provider.Style, _ lines: [String]) throws -> Said {
+        var r = Reader(style)
+        for l in lines { _ = try r.take("data: " + l) }
+        return try r.end()
+    }
+
+    @Test func 两种流都记得用了多少() throws {
+        let a = try read(.openai, [
+            #"{"choices":[{"delta":{"content":"好"},"finish_reason":"stop"}]}"#,
+            #"{"choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":30,"prompt_tokens_details":{"cached_tokens":1000}}}"#, "[DONE]",
+        ])
+        #expect(a.usage == Usage(input: 200, output: 30, cacheRead: 1000, cacheWrite: 0))
+        let b = try read(.claude, [
+            #"{"type":"message_start","message":{"usage":{"input_tokens":50,"cache_read_input_tokens":9000,"cache_creation_input_tokens":300,"output_tokens":1}}}"#,
+            #"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"嗯"}}"#,
+            #"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":42}}"#,
+        ])
+        #expect(b.usage == Usage(input: 50, output: 42, cacheRead: 9000, cacheWrite: 300))
+    }
+
+    @Test func 显示成k和w() {
+        #expect(Usage(input: 1_000_000, output: 100_000).words == "token 110w")
+        #expect(Usage(input: 200, output: 30, cacheRead: 1000).words == "token 1.2k")
+        #expect(Usage(input: 380).words == "token 380")
+        #expect(Usage(input: 12_345).words == "token 1.2w")
+        #expect(Usage.count(3000) == "3k")
+    }
+
+    @Test func 账本按天按模型合计() {
+        var l = Ledger()
+        l.add(Usage(input: 10, output: 5), model: "m", base: "b", on: "2026-12-06")
+        l.add(Usage(input: 1, output: 1), model: "m", base: "b", on: "2026-12-06")
+        l.add(Usage(input: 7), model: "m", base: "b", on: "2026-12-05")
+        #expect(l.total("2026-12-06").first?.usage == Usage(input: 11, output: 6))
+        #expect(l.total("2026-12").first?.usage == Usage(input: 18, output: 6))
+    }
+}

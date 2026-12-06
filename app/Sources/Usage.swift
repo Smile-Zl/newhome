@@ -1,0 +1,159 @@
+import SwiftUI
+import Charts
+
+/// 一次（或几次加起来）用了多少 token。input 是没命中缓存的那部分
+nonisolated struct Usage: Codable, Equatable, Sendable {
+    var input = 0
+    var output = 0
+    var cacheRead = 0
+    var cacheWrite = 0
+
+    var isEmpty: Bool { input + output + cacheRead + cacheWrite == 0 }
+
+    static func + (a: Usage, b: Usage) -> Usage {
+        Usage(input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite)
+    }
+
+    /// Claude 的：message_start 里的 usage、message_delta 里的 usage（输出是累计的）
+    mutating func claude(_ u: [String: Any]) {
+        if let n = u["input_tokens"] as? Int { input = n }
+        if let n = u["cache_read_input_tokens"] as? Int { cacheRead = n }
+        if let n = u["cache_creation_input_tokens"] as? Int { cacheWrite = n }
+        if let n = u["output_tokens"] as? Int { output = n }
+    }
+
+    /// OpenAI 那种：最后一块里的 usage。prompt_tokens 里包含命中缓存的那部分，要减出来
+    mutating func openai(_ u: [String: Any]) {
+        let prompt = u["prompt_tokens"] as? Int ?? 0
+        let cached = (u["prompt_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int ?? u["prompt_cache_hit_tokens"] as? Int ?? 0
+        input = max(0, prompt - cached)
+        cacheRead = cached
+        output = u["completion_tokens"] as? Int ?? 0
+    }
+
+    /// 380、3.2k、1.2w 这样
+    static func count(_ n: Int) -> String {
+        func short(_ v: Double, _ u: String) -> String { (String(format: "%.1f", v).replacing(".0", with: "")) + u }
+        if n < 1000 { return "\(n)" }
+        if n < 10_000 { return short(Double(n) / 1000, "k") }
+        return short(Double(n) / 10_000, "w")
+    }
+
+    /// 「token 1.2 万」：输入、输出、缓存都算上的总数
+    var words: String { "token \(Usage.count(total))" }
+
+    var total: Int { input + output + cacheRead + cacheWrite }
+}
+
+/// 账本：每天、每个模型用了多少。存在 chats/usage.json，跟着备份走
+nonisolated struct Ledger: Codable, Sendable {
+    struct Row: Codable, Sendable { var day: String; var model: String; var base: String; var usage: Usage }
+    var rows: [Row] = []
+
+    static func file(_ chats: URL) -> URL { chats.appending(path: "usage.json") }
+    static func load(_ chats: URL) -> Ledger { (try? JSONDecoder().decode(Ledger.self, from: Data(contentsOf: file(chats)))) ?? Ledger() }
+    func save(_ chats: URL) { try? JSONEncoder().encode(self).write(to: Ledger.file(chats), options: .atomic) }
+
+    static func day(_ d: Date = .now) -> String { d.formatted(.iso8601.year().month().day()) }
+
+    mutating func add(_ u: Usage, model: String, base: String, on day: String = Ledger.day()) {
+        guard !u.isEmpty else { return }
+        if let i = rows.firstIndex(where: { $0.day == day && $0.model == model && $0.base == base }) { rows[i].usage = rows[i].usage + u }
+        else { rows.append(Row(day: day, model: model, base: base, usage: u)) }
+        if rows.count > 4000 { rows.removeFirst(rows.count - 4000) }
+    }
+
+    /// 某段日子（前缀：「2026-12-06」是一天，「2026-12」是一个月）按模型合计
+    func total(_ prefix: String) -> [(model: String, base: String, usage: Usage)] {
+        var out: [String: (String, String, Usage)] = [:]
+        for r in rows where r.day.hasPrefix(prefix) {
+            let k = r.model + "|" + r.base
+            out[k] = (r.model, r.base, (out[k]?.2 ?? Usage()) + r.usage)
+        }
+        return out.values.map { (model: $0.0, base: $0.1, usage: $0.2) }.sorted { $0.usage.output + $0.usage.input > $1.usage.output + $1.usage.input }
+    }
+}
+
+extension Home {
+    /// 记一笔：这句话的、今天的
+    func spend(_ u: Usage, on b: Bubble, model: String, base: String) {
+        guard !u.isEmpty else { return }
+        b.usage = (b.usage ?? Usage()) + u
+        b.model = model
+        b.base = base
+        var l = Ledger.load(shelf.home)
+        l.add(u, model: model, base: base)
+        l.save(shelf.home)
+        spent += 1
+    }
+}
+
+/// 开关页里那一行：这个月用了多少
+struct UsageRow: View {
+    @Environment(Home.self) private var home
+    @State private var month = Usage()
+
+    var body: some View {
+        HStack {
+            Label("用量", systemImage: "chart.bar")
+            Spacer()
+            Text(month.isEmpty ? "还没用" : "这个月 " + month.words).foregroundStyle(.secondary)
+        }
+        .task(id: home.spent) { month = Ledger.load(home.shelf.home).total(String(Ledger.day().prefix(7))).reduce(Usage()) { $0 + $1.usage } }
+    }
+}
+
+/// 用量页：最近两周每天一根柱子，分输入、缓存、输出；下面按模型分
+struct UsagePage: View {
+    @Environment(Home.self) private var home
+    @State private var ledger = Ledger()
+
+    private struct Bar: Identifiable { let id = UUID(); let day: Date; let kind: String; let n: Int }
+
+    private var days: [Date] {
+        let cal = Calendar.current, today = cal.startOfDay(for: .now)
+        return (0..<14).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: today) }
+    }
+
+    private var bars: [Bar] {
+        days.flatMap { d -> [Bar] in
+            let u = ledger.total(Ledger.day(d)).reduce(Usage()) { $0 + $1.usage }
+            return [Bar(day: d, kind: "输入", n: u.input + u.cacheWrite), Bar(day: d, kind: "缓存", n: u.cacheRead), Bar(day: d, kind: "输出", n: u.output)]
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Chart(bars) { b in
+                    BarMark(x: .value("日子", b.day, unit: .day), y: .value("token", b.n))
+                        .foregroundStyle(by: .value("哪种", b.kind))
+                }
+                .chartForegroundStyleScale(["输入": Color.accentColor, "缓存": Color.accentColor.opacity(0.35), "输出": Color.orange])
+                .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let n = v.as(Int.self) { Text(Usage.count(n)) } } } }
+                .chartXAxis { AxisMarks(values: .stride(by: .day, count: 3)) { _ in AxisValueLabel(format: .dateTime.month(.defaultDigits).day()) } }
+                .frame(height: 220)
+                .padding(.vertical, 8)
+            } header: { Text("最近两周") } footer: {
+                Text("输入是发给 AI 的，缓存是重复发的那部分（便宜很多），输出是它回的。")
+            }
+            ForEach([("今天", Ledger.day()), ("这个月", String(Ledger.day().prefix(7)))], id: \.0) { name, prefix in
+                let all = ledger.total(prefix)
+                let sum = all.reduce(Usage(), { $0 + $1.usage })
+                Section(name + " · " + sum.words) {
+                    if all.isEmpty { Text("还没用").foregroundStyle(.secondary) }
+                    ForEach(all, id: \.model) { r in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack { Text(r.model).font(.subheadline); Spacer(); Text(r.usage.words).font(.subheadline.monospacedDigit()) }
+                            Text("输入 \(Usage.count(r.usage.input + r.usage.cacheWrite)) · 缓存 \(Usage.count(r.usage.cacheRead)) · 输出 \(Usage.count(r.usage.output))")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .modifier(Floor())
+        .navigationTitle("用量").navigationBarTitleDisplayMode(.inline)
+        .task(id: home.spent) { ledger = Ledger.load(home.shelf.home) }
+    }
+}

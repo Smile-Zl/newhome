@@ -8,7 +8,7 @@ nonisolated struct Turn: Equatable, Sendable {
     var raw = ""      // 服务商当时发来的原样，动过手的话要原样还给它
 }
 
-nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = "" }
+nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage() }
 nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), end(Said) }      // doing：在动哪只手，写了多少字
 
 nonisolated enum Trouble: Error, Equatable {
@@ -61,6 +61,7 @@ nonisolated struct Reader {
     private var blocks: [[String: Any]] = []        // claude 那种
     private var half: [Int: String] = [:], at: [Int: Int] = [:], slot = 0
     private var why: String?      // 为什么停的；没有就是断在半截
+    private var usage = Usage()   // 这一次用了多少 token
 
     init(_ style: Provider.Style) { self.style = style }
 
@@ -76,6 +77,8 @@ nonisolated struct Reader {
     }
 
     private mutating func claude(_ d: [String: Any]) throws -> News? {
+        if let u = (d["message"] as? [String: Any])?["usage"] as? [String: Any] { usage.claude(u) }      // message_start
+        if let u = d["usage"] as? [String: Any] { usage.claude(u) }                                        // message_delta
         let i = d["index"] as? Int ?? 0, delta = d["delta"] as? [String: Any] ?? [:]
         if let r = delta["stop_reason"] as? String { why = r }
         if why == "refusal" { throw Trouble.other("这句它不肯接") }
@@ -94,6 +97,7 @@ nonisolated struct Reader {
     }
 
     private mutating func openai(_ d: [String: Any]) -> News? {
+        if let u = d["usage"] as? [String: Any] { usage.openai(u) }      // 最后一块带着用量
         guard let choice = (d["choices"] as? [[String: Any]])?.first else { return nil }
         if let r = choice["finish_reason"] as? String { why = r }
         guard let delta = choice["delta"] as? [String: Any] else { return nil }
@@ -131,7 +135,7 @@ nonisolated struct Reader {
                 acts.append(Act(id: all[i]["id"] as? String ?? "", name: all[i]["name"] as? String ?? "", input: got))
             }
             all.removeAll { $0.isEmpty || ($0["type"] as? String == "text" && ($0["text"] as? String ?? "").isEmpty) }
-            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]))
+            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage)
         }
         var all = calls
         for i in all.indices {
@@ -147,7 +151,7 @@ nonisolated struct Reader {
         var m: [String: Any] = ["role": "assistant", "content": text]
         if !thought.isEmpty { m["reasoning_content"] = thought }
         if !all.isEmpty { m["tool_calls"] = all }
-        return Said(text: text, acts: acts, raw: JSON.write(m))
+        return Said(text: text, acts: acts, raw: JSON.write(m), usage: usage)
     }
 }
 
@@ -168,11 +172,11 @@ nonisolated struct Client: Sendable {
         return list.enumerated().sorted { ($0.element.created ?? 0, -$0.offset) > ($1.element.created ?? 0, -$1.offset) }.map(\.element.id)      // 新的在前
     }
 
-    func reply(_ turns: [Turn], model: String, system: String, off: Set<Part> = []) -> AsyncThrowingStream<News, any Error> {
+    func reply(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = []) -> AsyncThrowingStream<News, any Error> {
         AsyncThrowingStream { out in
             let work = Task {
                 do {
-                    try await talk(turns, model: model, system: system, off: off, hands: true, out)
+                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: true, out)
                     out.finish()
                 } catch { out.finish(throwing: error) }
             }
@@ -180,19 +184,22 @@ nonisolated struct Client: Sendable {
         }
     }
 
-    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, hands: Bool, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
+    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], hands: Bool, count: Bool = true, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
         var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 300)
         defer { session.finishTasksAndInvalidate() }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if backup(model) { request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
-        request.httpBody = Data(JSON.write(body(turns, model: model, system: system, off: off, hands: hands)).utf8)
+        var asked = body(turns, model: model, system: system, off: off, blocked: blocked, hands: hands)
+        if style == .openai, count { asked["stream_options"] = ["include_usage": true] }      // 让它最后报一下用了多少
+        request.httpBody = Data(JSON.write(asked).utf8)
         let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status != 200 {
             var text = ""
             for try await line in bytes.lines { text += line }
-            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, hands: false, out) }
+            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, out) }
+            if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: false, out) }      // 有的服务商不认「顺便报用量」
             throw Trouble(status: status, body: text)
         }
         var reader = Reader(style)
@@ -204,7 +211,7 @@ nonisolated struct Client: Sendable {
                 out.yield(n)
             }
         } catch Trouble.other(let why) where hands && !began && Client.clumsy(why) {
-            return try await talk(turns, model: model, system: system, off: off, hands: false, out)
+            return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, out)
         }
         out.yield(.end(try reader.end()))
     }
@@ -212,8 +219,8 @@ nonisolated struct Client: Sendable {
     /// 有的模型不会动手，就只聊天
     private static func clumsy(_ why: String) -> Bool { ["tool", "function", "reasoning"].contains { why.localizedCaseInsensitiveContains($0) } }
 
-    func body(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], hands: Bool = true) -> [String: Any] {
-        let tools = Tool.all.filter { $0.part.map { !off.contains($0) } ?? true }
+    func body(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], hands: Bool = true) -> [String: Any] {
+        let tools = Tool.all.filter { ($0.part.map { !off.contains($0) } ?? true) && !blocked.contains($0.name) }
         var all: [String: Any] = ["model": model, "stream": true]
         var said: [[String: Any]] = style == .openai ? [["role": "system", "content": system]] : []
         let last = turns.lastIndex(where: \.mine) ?? 0

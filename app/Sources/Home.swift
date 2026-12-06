@@ -9,6 +9,9 @@ import SwiftUI
     var up = true         // 这句话浮上来了没有
     var grown = true      // 动的手浮上来了没有
     var thought = ""      // 这一回它想了什么、做了什么
+    var usage: Usage?     // 这一回用了多少 token（几次请求加起来）
+    @ObservationIgnored var model = ""
+    @ObservationIgnored var base = ""
     var doing = ""        // 正在动哪只手
     @ObservationIgnored var raw = ""           // 服务商发来的原样
     @ObservationIgnored var by = ""            // 是谁发的
@@ -32,6 +35,7 @@ import SwiftUI
     var site: Provider?            // 小帮手替人打开了哪一家的官网
     var helping = false            // 小帮手正在说
     var helperTrouble: String?     // 小帮手替人接时上一次报的错
+    var spent = 0                  // 记了一笔用量，用量页跟着刷新
     var roads = 0                  // 小帮手替人填过代理，接入页要重新读
     var helperBroken = false       // 模型装不起来：这次打开先不用它
     @ObservationIgnored var helperTask: Task<Void, Never>?
@@ -43,6 +47,7 @@ import SwiftUI
     @ObservationIgnored var stamped: [String: Int] = [:]      // 每次翻记忆、记东西时是第几次
     @ObservationIgnored var turn: (chat: UUID, lines: [(id: UUID, mine: Bool, text: String)])?      // 这一回答的是哪段聊天、她说了哪几句
     private(set) var off: Set<Part>      // 关掉的
+    private(set) var gripsOff: Set<Grip>  // 总开关开着、里面单独关掉的
     var switching = false          // 正在看开关
     var recalling = false          // 正在看记忆
     private(set) var tweaking = false      // 正在自己调样子
@@ -72,6 +77,7 @@ import SwiftUI
         vault = opened.0
         vaultTrouble = opened.1
         off = Set((UserDefaults.standard.stringArray(forKey: "off") ?? []).compactMap(Part.init))
+        gripsOff = Set((UserDefaults.standard.stringArray(forKey: "grips_off") ?? []).compactMap(Grip.init))
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
         if let last = entries.first { open(last.id) }
         adoptOld()
@@ -100,6 +106,7 @@ import SwiftUI
             (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
             b.trouble = $0.trouble.map { .other($0) }
             b.thought = $0.thought ?? ""
+            (b.usage, b.model, b.base) = ($0.usage, $0.model ?? "", $0.base ?? "")
             return b
         }
     }
@@ -184,9 +191,10 @@ import SwiftUI
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     // 每次发之前现组装：这一回合里记忆改过，下一次就带改过的
                     let turns = try await turnsForModel(me: me)
-                    let system = brief(await memoryBlock(query))
+                    let system = brief(gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query))
                     if Task.isCancelled { return }
-                    let said = try await ink(client.reply(turns, model: mind.model, system: system, off: off), into: b, thinking: first)
+                    let said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: blocked), into: b, thinking: first)
+                    spend(said.usage, on: b, model: mind.model, base: mind.base)
                     if Task.isCancelled { return }
                     if said.acts.isEmpty {
                         if moved { (b.raw, b.by) = (said.raw, me) }
@@ -281,7 +289,7 @@ import SwiftUI
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base) }
         guard saved != lines else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
@@ -374,6 +382,14 @@ import SwiftUI
         withAnimation(.smooth(duration: 0.3)) { if on { off.remove(p) } else { off.insert(p) } }
         UserDefaults.standard.set(off.map(\.rawValue), forKey: "off")
     }
+
+    func flip(_ g: Grip, _ on: Bool) {
+        if on { gripsOff.remove(g) } else { gripsOff.insert(g) }
+        UserDefaults.standard.set(gripsOff.map(\.rawValue), forKey: "grips_off")
+    }
+
+    /// 关掉的工具名：总开关关的、细项关的
+    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)) }
 
     // MARK: 做的东西
 
