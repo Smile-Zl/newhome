@@ -1,5 +1,5 @@
 # 测完翻一遍真发给 AI 的请求，看改过的记忆有没有从别的路回来：python3 asked_check.py asked.jsonl
-import json, sys
+import json, re, sys
 asked = [json.loads(l) for l in open(sys.argv[1], encoding='utf-8') if l.strip()]
 bad = []
 
@@ -11,7 +11,8 @@ def last_user(a):
 
 def said(a):      # 她说的那句（前面可能贴着翻出来的记忆）
     t = last_user(a)
-    return t.rsplit('\n\n', 1)[-1] if t.startswith('〔系统按这句话') else t
+    t = t.rsplit('\n\n', 1)[-1] if t.startswith('〔系统按这句话') else t
+    return re.sub(r'^〔[^〕]*〕', '', t)      # 前面写着什么时候说的
 
 
 def memo(a):      # 贴在她那句前面的记忆

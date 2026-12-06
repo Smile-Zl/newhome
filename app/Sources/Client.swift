@@ -7,9 +7,11 @@ nonisolated struct Turn: Equatable, Sendable {
     var acts: [Act] = []
     var raw = ""      // 服务商当时发来的原样，动过手的话要原样还给它
     var memo = ""     // 这一回系统替它翻出来的记忆，贴在对方这句前面（不放进开头那段，开头才稳得住、缓存才命中）
+    var pictures: [Data] = []      // 对方这句带的图（JPEG）
+    var sight = ""                 // 手机从图里认出的字：看不了图的模型拿这个
 }
 
-nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage() }
+nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false }      // blind：这个模型看不了图，这次换成认出的字发的
 nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), end(Said) }      // doing：在动哪只手，写了多少字
 
 nonisolated enum Trouble: Error, Equatable {
@@ -177,11 +179,11 @@ nonisolated struct Client: Sendable {
         return list.enumerated().sorted { ($0.element.created ?? 0, -$0.offset) > ($1.element.created ?? 0, -$1.offset) }.map { ($0.element.id, $0.element.max_input_tokens ?? $0.element.context_length) }      // 新的在前
     }
 
-    func reply(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], hands: Bool = true) -> AsyncThrowingStream<News, any Error> {
+    func reply(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], hands: Bool = true, blind: Bool = false) -> AsyncThrowingStream<News, any Error> {
         AsyncThrowingStream { out in
             let work = Task {
                 do {
-                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, out)
+                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, blind: blind, out)
                     out.finish()
                 } catch { out.finish(throwing: error) }
             }
@@ -189,13 +191,13 @@ nonisolated struct Client: Sendable {
         }
     }
 
-    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], hands: Bool, count: Bool = true, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
+    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
         var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 300)
         defer { session.finishTasksAndInvalidate() }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if backup(model) { request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
-        var asked = body(turns, model: model, system: system, off: off, blocked: blocked, hands: hands)
+        var asked = body(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, blind: blind)
         if style == .openai, count { asked["stream_options"] = ["include_usage": true] }      // 让它最后报一下用了多少
         request.httpBody = Data(JSON.write(asked).utf8)
         let (bytes, response) = try await session.bytes(for: request)
@@ -203,8 +205,10 @@ nonisolated struct Client: Sendable {
         if status != 200 {
             var text = ""
             for try await line in bytes.lines { text += line }
-            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, out) }
-            if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: false, out) }      // 有的服务商不认「顺便报用量」
+            // 看不了图：图换成手机认出的字再发一次
+            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: count, blind: true, out) }
+            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, blind: blind, out) }
+            if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: false, blind: blind, out) }      // 有的服务商不认「顺便报用量」
             throw Trouble(status: status, body: text)
         }
         var reader = Reader(style)
@@ -216,15 +220,41 @@ nonisolated struct Client: Sendable {
                 out.yield(n)
             }
         } catch Trouble.other(let why) where hands && !began && Client.clumsy(why) {
-            return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, out)
+            return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, blind: blind, out)
         }
-        out.yield(.end(try reader.end()))
+        var said = try reader.end()
+        said.blind = blind
+        out.yield(.end(said))
+    }
+
+    /// 看不了图的各种说法
+    nonisolated static func sightless(_ why: String) -> Bool {
+        let w = why.lowercased()
+        return ["image", "vision", "multimodal", "multi-modal", "unknown variant", "content type", "图片", "图像"].contains { w.contains($0) }
+    }
+
+    /// 对方这一句发过去的样子：记忆、时间、图、字
+    private func mineContent(_ t: Turn, blind: Bool) -> Any {
+        var words = t.text
+        if !t.pictures.isEmpty, blind {
+            words = "〔对方发了 \(t.pictures.count) 张图，你这个模型看不了图。手机从图里认出的字：\(t.sight.isEmpty ? "（没认出字）" : t.sight)〕" + (words.isEmpty ? "" : "\n" + words)
+        }
+        let images = blind ? [] : t.pictures.map { $0.base64EncodedString() }
+        if style == .claude {
+            var blocks: [[String: Any]] = t.memo.isEmpty ? [] : [["type": "text", "text": t.memo]]
+            blocks += images.map { ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": $0]] as [String: Any] }
+            blocks.append(["type": "text", "text": words.isEmpty ? (images.isEmpty ? "…" : "（图）") : words])
+            return blocks.count == 1 ? (words.isEmpty ? "…" : words) as Any : blocks as Any
+        }
+        let text = t.memo.isEmpty ? words : t.memo + "\n\n" + words
+        guard !images.isEmpty else { return text }
+        return ([["type": "text", "text": text.isEmpty ? "（图）" : text]] as [[String: Any]]) + images.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0]] as [String: Any] }
     }
 
     /// 有的模型不会动手，就只聊天
     private static func clumsy(_ why: String) -> Bool { ["tool", "function", "reasoning"].contains { why.localizedCaseInsensitiveContains($0) } }
 
-    func body(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], hands: Bool = true) -> [String: Any] {
+    func body(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], hands: Bool = true, blind: Bool = false) -> [String: Any] {
         let tools = Tool.all.filter { ($0.part.map { !off.contains($0) } ?? true) && !blocked.contains($0.name) }
         var all: [String: Any] = ["model": model, "stream": true]
         var said: [[String: Any]] = style == .openai ? [["role": "system", "content": system]] : []
@@ -232,8 +262,8 @@ nonisolated struct Client: Sendable {
         let near = turns[..<last].lastIndex(where: \.mine) ?? 0
         for (i, t) in turns.enumerated() {
             let acts = !hands ? [] : (i < near) ? t.acts.map(\.slim) : t.acts
-            if t.mine, !t.memo.isEmpty {
-                said.append(["role": "user", "content": style == .claude ? [["type": "text", "text": t.memo], ["type": "text", "text": t.text.isEmpty ? "…" : t.text]] as Any : t.memo + "\n\n" + t.text])
+            if t.mine, !t.memo.isEmpty || !t.pictures.isEmpty {
+                said.append(["role": "user", "content": mineContent(t, blind: blind)])
                 continue
             }
             if t.mine || acts.isEmpty && t.raw.isEmpty {

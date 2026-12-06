@@ -178,7 +178,10 @@ extension Home {
             if i > last, cut { broke = true }
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
             // 她那句发出去时贴的记忆原样再贴（之后忘掉过东西就不贴了，里面可能有）
-            out.append(Turn(mine: b.mine, text: text, acts: acts, raw: raw, memo: b.mine && b.memoAt == forgets ? b.memo : ""))
+            // 她说的每句前面写上什么时候说的（存着不变，缓存接得上）
+            let said = b.mine ? (b.at.map { "〔" + Home.stamp($0) + "〕" } ?? "") + text : text
+            out.append(Turn(mine: b.mine, text: said, acts: acts, raw: raw, memo: b.mine && b.memoAt == forgets ? b.memo : "",
+                            pictures: b.mine ? b.pictures.compactMap(picture) : [], sight: b.sight))
         }
         // 这一回合里哪一段的原样丢了（结果遮了、记忆改了），后面的思考签名都对不上：这一回合的原样整个不带
         if claude, broke, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }

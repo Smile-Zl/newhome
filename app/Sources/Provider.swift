@@ -56,6 +56,7 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     var model: String
     var windows: [String: Int]? = nil      // 那一家说的每个模型装得下多少 token
     var limit: Int? = nil                  // 对方自己调小的上下文（没调就是上限）
+    var blind: Bool? = nil                 // 这个模型试过看不了图：以后直接发认出的字
 
     /// 这个模型最多装多少：那一家说了的按它，没说的按常见的
     var window: Int {

@@ -17,8 +17,11 @@ import SwiftUI
     @ObservationIgnored var by = ""            // 是谁发的
     @ObservationIgnored var memo = ""          // 她这句发出去时贴的记忆
     @ObservationIgnored var memoAt = 0         // 贴的时候忘掉过几次
+    var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
+    @ObservationIgnored var sight = ""         // 手机从图里认出的字
+    @ObservationIgnored var at: Date?          // 什么时候说的
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
-    var empty: Bool { text.isEmpty && acts.isEmpty }
+    var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
 }
 
@@ -128,6 +131,7 @@ import SwiftUI
             b.thought = $0.thought ?? ""
             (b.usage, b.model, b.base) = ($0.usage, $0.model ?? "", $0.base ?? "")
             (b.memo, b.memoAt) = ($0.memo ?? "", $0.memoAt ?? 0)
+            (b.pictures, b.sight, b.at) = ($0.pictures ?? [], $0.sight ?? "", $0.at)
             return b
         }
     }
@@ -139,7 +143,7 @@ import SwiftUI
     }
 
     /// 没接 AI 就先带去接，话留在输入框里
-    func say(_ text: String) -> Bool {
+    func say(_ text: String, pictures: [Data] = []) -> Bool {
         guard mind != nil else {
             // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
             if helperReady {      // 有小帮手：它来带
@@ -160,7 +164,10 @@ import SwiftUI
             return false
         }
         stop()
-        bubbles.append(rise(Bubble(mine: true, text: text), \.up))
+        let b = Bubble(mine: true, text: text)
+        b.at = .now
+        b.pictures = pictures.compactMap { keepPicture($0) }
+        bubbles.append(rise(b, \.up))
         answer()
         return true
     }
@@ -228,10 +235,12 @@ import SwiftUI
                     // 开头那段或工具变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
                     if mind.style == .claude, let s = sent, s.system != system || s.blocked != now { bare = true }
                     sent = (system, now)
+                    await readPictures()      // 图里的字先认好：看不了图的模型用
+                    let blind = mind.blind == true
                     let turns = try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude)
                     if Task.isCancelled { return }
                     let said: Said
-                    do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first) }
+                    do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: now, blind: blind), into: b, thinking: first) }
                     catch Trouble.other(let why) where squeezes < 2 && Home.overflow(why) {
                         // 那一家说装不下：压一次再发（压不动就照实报）
                         guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
@@ -248,6 +257,7 @@ import SwiftUI
                         let again = try await turnsForModel(me: me, bare: true, claude: true)
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
                     }
+                    if said.blind, !blind, let i = minds.firstIndex(where: { $0.id == mind.id }) { minds[i].blind = true; keep() }      // 记住它看不了图
                     let measured = said.usage.input + said.usage.cacheRead + said.usage.cacheWrite
                     if measured > 0 { (prompt, promptModel) = (measured, mind.model) }
                     spend(said.usage, on: b, model: mind.model, base: mind.base)
@@ -330,7 +340,7 @@ import SwiftUI
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
-            + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。"
+            + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。"
             + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
             + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + "。还没地方放的，可以问对方要不要做个小程序装进去（make 写 carry）。" : "")
             + (off.isEmpty ? "" : "\n\n对方关掉了：" + Part.allCases.filter(off.contains).map(\.rawValue).joined(separator: "、"))
@@ -347,7 +357,7 @@ import SwiftUI
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
@@ -518,6 +528,7 @@ import SwiftUI
     func use(_ mind: Mind, _ model: String) {
         guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
         if using != mind.id || minds[i].model != model { stop() }
+        if minds[i].model != model { minds[i].blind = nil }      // 换了模型，看不看得了图重新试
         minds[i].model = model
         using = mind.id
         keep()

@@ -285,3 +285,21 @@ struct ContextTests {
         #expect(d.context == 64_000)
     }
 }
+
+struct PictureTests {
+    @Test func 图跟着那句发过去() {
+        let jpg = Data([0xFF, 0xD8, 0xFF])
+        let t = Turn(mine: true, text: "这是啥", pictures: [jpg], sight: "牛奶")
+        let c = Client(base: "https://api.anthropic.com/v1", style: .claude, key: "").body([t], model: "m", system: "s")
+        let blocks = (c["messages"] as? [[String: Any]])?.first?["content"] as? [[String: Any]]
+        #expect(blocks?.first?["type"] as? String == "image" && blocks?.last?["text"] as? String == "这是啥")
+        let o = Client(base: "https://a.com/v1", style: .openai, key: "").body([t], model: "m", system: "s")
+        let parts = (o["messages"] as? [[String: Any]])?.last?["content"] as? [[String: Any]]
+        #expect(parts?.count == 2 && parts?.last?["type"] as? String == "image_url")
+        // 看不了图：换成认出的字
+        let b = Client(base: "https://a.com/v1", style: .openai, key: "").body([t], model: "m", system: "s", blind: true)
+        let text = (b["messages"] as? [[String: Any]])?.last?["content"] as? String
+        #expect(text?.contains("牛奶") == true && text?.hasSuffix("这是啥") == true)
+        #expect(Client.sightless("unknown variant `image_url`, expected `text`"))
+    }
+}

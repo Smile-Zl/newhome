@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 struct Talk: View {
     static func hideKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
@@ -125,13 +126,18 @@ private struct Row: View {
 
     var body: some View {
         if bubble.mine {
-            Text(bubble.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(paint.mine.color, in: .rect(cornerRadius: paint.corner))
-                .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
-                .contextMenu { if !home.tweaking { copy } }
-                .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
-                .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
+            VStack(alignment: .trailing, spacing: 6) {
+                if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures) }
+                if !bubble.text.isEmpty {
+                    Text(bubble.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(paint.mine.color, in: .rect(cornerRadius: paint.corner))
+                        .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
+                        .contextMenu { if !home.tweaking { copy } }
+                        .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
             VStack(alignment: .leading, spacing: 10) {
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
@@ -215,20 +221,39 @@ private struct Composer: View {
     @Environment(\.paint) private var paint
     @State private var text = ""
     @State private var sent = 0
+    @State private var items: [PhotosPickerItem] = []
+    @State private var picked: [Data] = []
     let said: () -> Void
 
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.leading, 20).padding(.trailing, 8)
-            if !words.isEmpty {
-                dot("发送", "arrow.up", paint.accent) {
-                    said()
-                    if home.say(words) { text = ""; sent += 1 }
+        VStack(alignment: .leading, spacing: 0) {
+            if !picked.isEmpty { PendingPictures(picked: $picked) }
+            HStack(alignment: .bottom, spacing: 0) {
+                PhotosPicker(selection: $items, maxSelectionCount: 4, matching: .images) {
+                    Image(systemName: "photo").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
                 }
-            } else if home.writing {
-                dot("停下", "stop.fill", paint.ink) { home.stop() }
+                .padding(.leading, 6)
+                .accessibilityLabel("发图")
+                TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.trailing, 8)
+                if !words.isEmpty || !picked.isEmpty {
+                    dot("发送", "arrow.up", paint.accent) {
+                        said()
+                        if home.say(words, pictures: picked) { text = ""; picked = []; sent += 1 }
+                    }
+                } else if home.writing {
+                    dot("停下", "stop.fill", paint.ink) { home.stop() }
+                }
+            }
+        }
+        .onChange(of: items) { _, now in
+            guard !now.isEmpty else { return }
+            Task {
+                var got: [Data] = []
+                for i in now { if let d = try? await i.loadTransferable(type: Data.self) { got.append(d) } }
+                picked = Array((picked + got).prefix(4))
+                items = []
             }
         }
         .frame(minHeight: 50)
@@ -237,6 +262,7 @@ private struct Composer: View {
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { Veil.mouth = $0 }
         .padding(.horizontal, 16).padding(.bottom, 8)
         .animation(.snappy(duration: 0.2), value: words.isEmpty)
+        .animation(.snappy(duration: 0.2), value: picked.count)
         .animation(.snappy(duration: 0.2), value: home.writing)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
     }

@@ -1,5 +1,5 @@
 # 测试时演服务商的：密钥是 good 才让进，说话一坨一坨地吐。me.json 里有的话，照里面的原话答、原样动手
-import json, os, time
+import json, os, re, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TALK = """能用了。你问的事我分三步说：
@@ -46,6 +46,7 @@ class H(BaseHTTPRequestHandler):
         at = max(i for i, m in enumerate(talk) if m['role'] == 'user')
         line = talk[at]['content']
         if isinstance(line, str) and line.startswith('〔系统按这句话'): line = line.rsplit('\n\n', 1)[-1]      # 前面贴着翻出来的记忆
+        if isinstance(line, str): line = re.sub(r'^〔[^〕]*〕', '', line)      # 前面写着什么时候说的
         slow = '再讲' in line
         me = ME[line][sum(m['role'] == 'assistant' for m in talk[at:])] if line in ME else {'text': TALK}
         text = me.get('text', '')

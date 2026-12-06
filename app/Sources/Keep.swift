@@ -46,6 +46,9 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var base: String?
         var memo: String?         // 这句发出去时贴的记忆（以后原样再贴，缓存才接得上）
         var memoAt: Int?          // 贴的时候忘掉过几次；之后又忘掉过就不再贴
+        var pictures: [String]?   // 这句带的图（pictures/ 里的文件名）
+        var sight: String?        // 手机从图里认出的字
+        var at: Date?             // 什么时候说的
     }
     var id: UUID
     var lines: [Line]
