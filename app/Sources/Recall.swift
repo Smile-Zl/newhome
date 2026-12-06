@@ -155,32 +155,32 @@ extension Home {
 
     /// 发给模型的聊天：以前回合里翻记忆、记东西的结果不带（可能已经改过、忘掉）；这一回合里改过记忆之前的结果作废；盖住的原话盖上
     /// bare：这一回合的思考原样都不带（前面发过的东西变了，Claude 的思考签名对不上了）
-    func turnsForModel(me: String, bare: Bool = false) async throws -> [Turn] {
+    func turnsForModel(me: String, bare: Bool = false, claude: Bool = false) async throws -> [Turn] {
         let shown = bubbles.filter { !$0.empty }
         let last = shown.lastIndex(where: \.mine) ?? -1
         let masks = try await vault?.chatMasks(shown.map(\.id.uuidString)) ?? [:]      // 查不到盖住了哪些，就先不发
         var out: [Turn] = [], broke = bare
         for (i, b) in shown.enumerated() {
             let text = Vault.cover(b.text, masks[b.id.uuidString] ?? [])
-            var acts = b.acts, raw = b.by == me ? b.raw : ""
+            var acts = b.acts, raw = b.by == me ? b.raw : "", cut = false
             // 以前回合里动记忆的整个不带；这一回合里，记忆改过之前动的也不带（连同它写的参数）
             let keep = acts.filter { !Recall.tools.contains($0.name) || i >= last && stamped[b.key($0)] == epoch }
-            if keep.count != acts.count { (acts, raw) = (keep, "") }
+            if keep.count != acts.count { (acts, raw, cut) = (keep, "", true) }
             // 读过的私人资料原文：以前回合的不带（要看再读一次，会再查授权）；这一回合的，授权撤了也不带
             if acts.contains(where: { Home.privateReads.contains($0.name) }) {
                 var hid = false
                 for j in acts.indices where Home.privateReads.contains(acts[j].name) && !acts[j].result.hasPrefix("对方还没同意") {
                     if i < last || !stillGranted(acts[j], in: b) { acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hid = true }
                 }
-                if hid { raw = "" }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
+                if hid { raw = ""; cut = true }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
             }
-            if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = "" }      // 原样里也有盖住的字
-            if i > last, raw.isEmpty, b.by == me, !b.raw.isEmpty { broke = true }
+            if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true }      // 原样里也有盖住的字
+            if i > last, cut { broke = true }
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
             out.append(Turn(mine: b.mine, text: text, acts: acts, raw: raw))
         }
         // 这一回合里哪一段的原样丢了（结果遮了、记忆改了），后面的思考签名都对不上：这一回合的原样整个不带
-        if broke, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }
+        if claude, broke, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }
         return out
     }
 

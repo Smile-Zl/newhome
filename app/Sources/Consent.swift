@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 
 /// 私人资料给 AI 看之前问一句；点过「允许」就记住，只对「这份东西 × 这个 AI」。随时能在工具页撤回
 nonisolated struct Grant: Codable, Hashable, Sendable {
@@ -15,7 +16,10 @@ extension Home {
     }
 
     /// 给谁看：哪一家 + 实际发到的地址。换了中转地址就算换了人，要重新问
-    var whoAsks: String { mind.map { $0.id + "|" + $0.base } ?? Recall.ai }
+    var whoAsks: String { mind.map { $0.id + "|" + Home.mark($0.base) } ?? Recall.ai }
+
+    /// 地址的短记号：认得出换没换，地址本身（可能带令牌）不写进记录、不发给 AI
+    static func mark(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined() }
 
     /// 授权记录里那个 AI 给人看的名字
     func aiName(_ ai: String) -> String {
@@ -45,8 +49,8 @@ extension Home {
     /// 这一回合里读到的，现在还在授权里吗。按读的那一下记下的那一份认（不按名字重找），也得还是同一个 AI
     func stillGranted(_ a: Act, in b: Bubble) -> Bool {
         guard Home.privateReads.contains(a.name) else { return true }
-        guard let s = seen[Home.seenKey(a, in: b)], s.ai == whoAsks else { return false }
-        return granted(s.kind, s.id)
+        guard let all = seen[Home.seenKey(a, in: b)], !all.isEmpty else { return false }
+        return all.allSatisfy { $0.ai == whoAsks && granted($0.kind, $0.id) }
     }
 
     /// 工具回给 AI 的那句：还没同意。最后带上是哪一份（卡片照这个认，不按名字重找）
@@ -73,10 +77,9 @@ extension Home {
         guard parts.count >= 2, parts[0] == "data", let root = Int(parts[1]) else { undoNote = "找不到改之前那份了，撤不回"; return }
         let file = shelf.home.appending(path: "trash").appending(path: name)
         guard let d = try? Data(contentsOf: file), let before = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = "改之前那份已经清掉了（放了一个月以上），撤不回"; return }
-        if let d = try? Data(contentsOf: Stash.after(file)), let after = try? JSONDecoder().decode([String: String].self, from: d) {
-            await stash.prepare(root, first: first(root))
-            guard stash.state(root) == after else { undoNote = "这之后它又被改过（小程序里用过，或者又改了一次），撤回去会把后来的也冲掉，没撤"; return }
-        }
+        guard let d = try? Data(contentsOf: Stash.after(file)), let after = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = "对不上改完时的样子，怕冲掉后来的，没撤"; return }
+        await stash.prepare(root, first: first(root))
+        guard stash.state(root) == after else { undoNote = "这之后它又被改过（小程序里用过，或者又改了一次），撤回去会把后来的也冲掉，没撤"; return }
         guard stash.restore(root, before) else { undoNote = "手机没写进去，没撤成"; return }
         if let i = b.acts.firstIndex(where: { $0.id == a.id }) { b.acts[i].result += "（对方撤销了，已经换回改之前的）" }
         save()

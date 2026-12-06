@@ -244,7 +244,7 @@ extension Home {
             guard granted("data", "\(t.root)") else { return asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }      // 等的时候可能撤了
             let s = stash.state(t.root)
             if s.isEmpty { return "「\(t.name)」还什么都没存" }
-            seen[Home.seenKey(one, in: b)] = Grant(kind: "data", id: "\(t.root)", ai: whoAsks, name: t.name)
+            seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "data", id: "\(t.root)", ai: whoAsks, name: t.name))
             let out = JSON.write(s)
             return out.utf8.count > 30000 ? Hold.cut(out, 30000) + "…（太长，后面截了，一共 \(s.count) 项）" : out
         case "change_data":
@@ -260,7 +260,7 @@ extension Home {
             guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
             guard granted("carried", c.id) else { return asking(c.about, kind: "carried", id: c.id) }
             guard let text = hold.read(c) else { return "「\(c.name)」不是文字，现在读不了" }
-            seen[Home.seenKey(one, in: b)] = Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about)
+            seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about))
             return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
         case "remember", "recall", "change_memory":
             return await memoryAct(one, d, in: b)

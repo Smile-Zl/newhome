@@ -129,8 +129,9 @@ import WebKit
                   (try? FileManager.default.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil,
                   (try? d.write(to: trash, options: .atomic)) != nil else { return "没法先留一份原来的，没改" }
         }
+        // 改完是什么样也先留着：撤销前对一下，之后又改过就不撤
+        guard let a = try? JSONEncoder().encode(r.state), (try? a.write(to: Stash.after(trash), options: .atomic)) != nil else { return "没法先留一份，没改" }
         guard write(root, r.state) else { return "手机没写进去，没改" }
-        if let a = try? JSONEncoder().encode(r.state) { try? a.write(to: Stash.after(trash), options: .atomic) }      // 改完是什么样也留着：撤销前对一下，之后又改过就不撤
         held[root] = r.state
         used[root] = r.used
         dirty.remove(root)

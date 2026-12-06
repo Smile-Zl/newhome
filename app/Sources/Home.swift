@@ -47,7 +47,7 @@ import SwiftUI
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
     @ObservationIgnored var epoch = 0      // 记忆改过几次：之前翻出来的作废
     @ObservationIgnored var stamped: [String: Int] = [:]
-    @ObservationIgnored var seen: [String: Grant] = [:]      // 这次读到私人原文的那一下：读的是哪一份、给的哪个 AI      // 每次翻记忆、记东西时是第几次
+    @ObservationIgnored var seen: [String: [Grant]] = [:]      // 这次读到私人原文的那一下：读的是哪一份、给的哪个 AI      // 每次翻记忆、记东西时是第几次
     @ObservationIgnored var turn: (chat: UUID, lines: [(id: UUID, mine: Bool, text: String)])?      // 这一回答的是哪段聊天、她说了哪几句
     private(set) var off: Set<Part>      // 关掉的
     private(set) var gripsOff: Set<Grip>  // 总开关开着、里面单独关掉的
@@ -198,16 +198,16 @@ import SwiftUI
                     let system = brief(gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query))
                     let now = blocked
                     // 开头那段或工具变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
-                    if let s = sent, s.system != system || s.blocked != now { bare = true }
+                    if mind.style == .claude, let s = sent, s.system != system || s.blocked != now { bare = true }
                     sent = (system, now)
-                    let turns = try await turnsForModel(me: me, bare: bare)
+                    let turns = try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude)
                     if Task.isCancelled { return }
                     let said: Said
                     do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first) }
-                    catch Trouble.other(let why) where !retried && !bare && why.localizedCaseInsensitiveContains("signature") {
+                    catch Trouble.other(let why) where mind.style == .claude && !retried && !bare && ["signature", "thinking"].contains(where: { why.localizedCaseInsensitiveContains($0) }) {
                         // 思考签名对不上被退回：丢掉这一回合的思考原样，再发一次
                         retried = true; bare = true
-                        let again = try await turnsForModel(me: me, bare: true)
+                        let again = try await turnsForModel(me: me, bare: true, claude: true)
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
                     }
                     spend(said.usage, on: b, model: mind.model, base: mind.base)
