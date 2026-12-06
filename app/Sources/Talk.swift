@@ -154,7 +154,7 @@ private struct Row: View {
             }
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
-        } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
+        } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || !bubble.acts.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
                 if !bubble.text.isEmpty {
@@ -172,6 +172,7 @@ private struct Row: View {
                     }
                     .foregroundStyle(.secondary)
                 }
+                if !bubble.acts.isEmpty { Steps(acts: bubble.acts) }      // 像 Claude Code 那样：调用了几个工具，点开看每一步
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }
                 if !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
@@ -637,5 +638,42 @@ private struct ExportCard: View {
         .frame(width: 390)
         .background(LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom))
         .foregroundStyle(paint.ink.color)
+    }
+}
+
+/// 这一步调用了哪些工具：平时收成一行，点开一条条看做了什么、结果怎样
+private struct Steps: View {
+    let acts: [Act]
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.smooth(duration: 0.25)) { open.toggle() } } label: {
+                HStack(spacing: 5) {
+                    Text("调用了 \(acts.count) 个工具")
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .font(.subheadline).foregroundStyle(.secondary).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("调用了 \(acts.count) 个工具，\(open ? "收起" : "展开")")
+            if open {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(acts) { a in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle").foregroundStyle(a.refused ? Color.orange : Color.secondary).font(.caption)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.brief).font(.subheadline)
+                                if !a.result.isEmpty { Text(a.result.prefix(120)).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                            }
+                        }
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.primary.opacity(0.05), in: .rect(cornerRadius: 14))
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
     }
 }

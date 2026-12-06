@@ -214,6 +214,22 @@ struct ThingPreview: View {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                 if !thing.scene, let p = page { ToolbarItem(placement: .primaryAction) { ShareLink(item: p) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") } }
                 ToolbarItem(placement: .primaryAction) { Button("代码", systemImage: "chevron.left.forwardslash.chevron.right") { coding = true } }
+                // 每改一次都留着一版：改坏了退回去
+                let older = home.things.filter { $0.root == thing.root && $0.id != thing.id }.sorted { $0.date > $1.date }
+                if !older.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Section("历史版本") {
+                                ForEach(older.prefix(20)) { v in
+                                    Button(v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute())) {
+                                        Task { if let html = try? String(contentsOf: home.box.page(v.id), encoding: .utf8) { _ = await home.make(["name": thing.name, "kind": thing.scene ? "background" : "page", "html": html]) }; dismiss() }
+                                    }
+                                }
+                            }
+                        } label: { Image(systemName: "clock.arrow.circlepath") }
+                        .accessibilityLabel("历史版本")
+                    }
+                }
             }
         }
         .sheet(isPresented: $coding) { CodeEditor(thing: thing).modifier(Follow()) }
