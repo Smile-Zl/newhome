@@ -103,6 +103,7 @@ actor Helper {
     /// 接上了、退到后台、内存紧：整个放掉
     func unload() {
         reset()
+        guard container != nil else { return }      // 没装过就不碰 MLX（模拟器上一碰就崩）
         container = nil
         MLX.Memory.clearCache()
     }
