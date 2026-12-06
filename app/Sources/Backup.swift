@@ -176,16 +176,16 @@ extension Vault {
 
 extension Home {
     /// 在临时目录搭好备份，回文件夹地址给人挑地方放
-    func makeBackup() async -> Result<URL, String> {
+    func makeBackup() async -> (made: URL?, trouble: String?) {
         flush()
         let stamp = Date.now.formatted(.iso8601.year().month().day()) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "新家备份 " + stamp.replacing(":", with: ""))
         let settings = Backup.settings()
         do {
             try await Backup.pack(chats: shelf.home, vault: vault, settings: settings, to: out)
-            return .success(out)
+            return (out, nil)
         } catch {
-            return .failure("没备份成：\(error)")
+            return (nil, "没备份成：\(error)")
         }
     }
 
@@ -219,10 +219,8 @@ struct BackupSection: View {
             Button("导出备份", systemImage: "square.and.arrow.up") {
                 busy = true
                 Task {
-                    switch await home.makeBackup() {
-                    case .success(let u): made = u; moving = true
-                    case .failure(let w): said = w
-                    }
+                    let r = await home.makeBackup()
+                    if let u = r.made { made = u; moving = true } else { said = r.trouble }
                     busy = false
                 }
             }

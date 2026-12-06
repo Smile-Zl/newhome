@@ -78,6 +78,10 @@ struct Connect: View {
         }
         .safeAreaInset(edge: .bottom) { HelperBar() }
         .onAppear { proxy = Keychain.read(provider.id + ".proxy") }
+        .onChange(of: home.roads) {      // 小帮手替人填了代理：这页跟着换，开官网也用新的
+            proxy = Keychain.read(provider.id + ".proxy")
+            if !proxy.isEmpty { road = true }
+        }
         .sensoryFeedback(.success, trigger: linked)
     }
 
@@ -123,14 +127,19 @@ struct Site: View {
         let proxy: String
         let keep: String
 
+        func makeCoordinator() -> Watch { Watch() }
+
         func makeUIView(context: Context) -> WKWebView {
             let c = WKWebViewConfiguration()
             let store = WKWebsiteDataStore(forIdentifier: Site.id(keep))
             let road = Client.road(proxy)
-            if let road { store.proxyConfigurations = [road] }
+            store.proxyConfigurations = road.map { [$0] } ?? []      // 同一家的存放处会被重用：没代理也要明说
             c.websiteDataStore = store
             let w = WKWebView(frame: .zero, configuration: c)
             w.allowsBackForwardNavigationGestures = true
+            w.navigationDelegate = context.coordinator
+            context.coordinator.url = url
+            context.coordinator.proxied = road != nil
             // 填了代理但写错了：不打开，免得绕过代理直连
             if proxy.trimmingCharacters(in: .whitespaces).isEmpty || road != nil { w.load(URLRequest(url: url)) }
             else { w.loadHTMLString("<p style='font:17px -apple-system;padding:24px'>代理地址写得不对，没打开。回去改一下再来。</p>", baseURL: nil) }
@@ -138,6 +147,24 @@ struct Site: View {
         }
 
         func updateUIView(_ w: WKWebView, context: Context) {}
+
+        /// 打不开时说清楚，给个再试一次
+        final class Watch: NSObject, WKNavigationDelegate {
+            var url: URL?
+            var proxied = false
+
+            func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { show(w, e) }
+            func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { show(w, e) }
+
+            private func show(_ w: WKWebView, _ e: Error) {
+                let ns = e as NSError
+                if ns.domain == NSURLErrorDomain, ns.code == NSURLErrorCancelled { return }      // 自己跳走的，不算
+                if ns.domain == "WebKitErrorDomain", ns.code == 102 { return }                    // 下载之类的，不算
+                let why = proxied ? "代理连不上，或者这条路到不了它。回去看看代理地址对不对。" : "连不上。在国内打开海外的官网要走代理：回去点「要走代理」填上。"
+                let again = url.map { "<p><a href='\($0.absoluteString)' style='font-size:17px'>再试一次</a></p>" } ?? ""
+                w.loadHTMLString("<meta name='viewport' content='width=device-width'><div style='font:17px -apple-system;padding:24px;color:#444'><p>打不开。</p><p>\(why)</p>\(again)</div>", baseURL: nil)
+            }
+        }
     }
 
     /// 每一家一个固定的存放处

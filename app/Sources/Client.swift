@@ -301,7 +301,8 @@ nonisolated struct Client: Sendable {
     static func road(_ s: String) -> ProxyConfiguration? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let u = URLComponents(string: t.contains("://") ? t : "socks5://" + t), let scheme = u.scheme, ["socks5", "socks", "http"].contains(scheme),
-              let host = u.host, !host.isEmpty, let n = u.port, let raw = UInt16(exactly: n), let port = NWEndpoint.Port(rawValue: raw) else { return nil }
+              let host = u.host, !host.isEmpty, let n = u.port, n > 0, let raw = UInt16(exactly: n), let port = NWEndpoint.Port(rawValue: raw),
+              u.path.isEmpty || u.path == "/", u.query == nil, u.fragment == nil else { return nil }      // 后面多写的会被悄悄丢掉，不如直接说不对
         let end = NWEndpoint.hostPort(host: .init(host), port: port)
         var p = scheme.hasPrefix("http") ? ProxyConfiguration(httpCONNECTProxy: end) : ProxyConfiguration(socksv5Proxy: end)
         if let name = u.user { p.applyCredential(username: name, password: u.password ?? "") }

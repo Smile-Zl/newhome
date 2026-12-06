@@ -39,12 +39,18 @@ jobs:
             "$RUNNER_TEMP/cm/bin/pip" install -q codemagic-cli-tools==0.73.2
             "$RUNNER_TEMP/cm/bin/pip" show codemagic-cli-tools | grep '^Version' > "$RUNNER_TEMP/cli.txt"
             command -v xcodegen || brew install xcodegen
-            # 小帮手的模型：guide-model 分支上有就取来拼好放进 app，对上校验和才用
-            if git ls-remote --exit-code origin refs/heads/guide-model > /dev/null 2>&1; then
+            # 小帮手的模型：guide-model 分支上有就取来拼好放进 app，每个文件对上清单才用
+            # 分支不存在（退出码 2）才算「这次不带」；查不了（网络、权限）就停，不悄悄打一个没有小帮手的包
+            set +e; git ls-remote --exit-code origin refs/heads/guide-model > /dev/null 2>&1; got=$?; set -e
+            echo "$got" > "$RUNNER_TEMP/guide.txt"
+            if [ "$got" = 0 ]; then
               git fetch -q --depth 1 origin guide-model
+              git rev-parse FETCH_HEAD > "$RUNNER_TEMP/guide-commit.txt"
               mkdir -p app/Sources/GuideModel
               git archive FETCH_HEAD | tar -x -C app/Sources/GuideModel
-              ( cd app/Sources/GuideModel && cat part-* > model.safetensors && rm part-*                 && [ "$(shasum -a 256 model.safetensors | cut -d' ' -f1)" = "$(cat model.sha256)" ] && rm model.sha256 ) || { echo "小帮手的模型拼不对"; exit 1; }
+              ( cd app/Sources/GuideModel && cat part-* > model.safetensors && rm part-* && shasum -a 256 -c files.sha256 && rm files.sha256 ) || { echo "小帮手的模型拼不对"; exit 1; }
+            elif [ "$got" != 2 ]; then
+              echo "查不了 guide-model 分支"; exit 1
             fi
             cd app
             BN=$(date +%s)
@@ -97,6 +103,12 @@ jobs:
             unzip -p "${ipas[0]}" Payload/Newhome.app/Info.plist > "$P"
             [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$P")" = "$BUNDLE_ID" ] || { echo "bundle id 不对"; exit 1; }
             [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$P")" = "$(cat "$RUNNER_TEMP/bn.txt")" ] || { echo "构建号不对"; exit 1; }
+            # 带了模型的，包里要真有：少一样都不算
+            if [ "$(cat "$RUNNER_TEMP/guide.txt")" = 0 ]; then
+              for f in config.json model.safetensors tokenizer.json tokenizer_config.json guide.json; do
+                unzip -l "${ipas[0]}" "Payload/Newhome.app/GuideModel/$f" > /dev/null || { echo "包里少了小帮手的 $f"; exit 1; }
+              done
+            fi
             echo "$PWD/${ipas[0]}" > "$RUNNER_TEMP/ipa.txt"
             echo 包好了 > "$S"
           ) >> "$RAW" 2>&1

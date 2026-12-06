@@ -15,12 +15,18 @@ nonisolated enum Keychain {
         return String(decoding: d, as: UTF8.self)
     }
 
+    /// 有就改、没有才加：改不成时旧的还在
     @discardableResult static func write(_ name: String, _ value: String) -> Bool {
-        SecItemDelete(item(name) as CFDictionary)
-        if value.isEmpty { return true }
+        if value.isEmpty {
+            let r = SecItemDelete(item(name) as CFDictionary)
+            return r == errSecSuccess || r == errSecItemNotFound
+        }
+        let set: [CFString: Any] = [kSecValueData: Data(value.utf8), kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        let r = SecItemUpdate(item(name) as CFDictionary, set as CFDictionary)
+        if r == errSecSuccess { return true }
+        guard r == errSecItemNotFound else { return false }
         var q = item(name)
-        q[kSecValueData] = Data(value.utf8)
-        q[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        for (k, v) in set { q[k] = v }
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 }

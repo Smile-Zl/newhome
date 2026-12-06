@@ -137,7 +137,7 @@ private struct Row: View {
                         .contextMenu {
                             if !home.tweaking {
                                 copy
-                                if last, !home.writing { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
+                                if last, !home.writing, bubble.by != "guide" { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
                             }
                         }
                         .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))

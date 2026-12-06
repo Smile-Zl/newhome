@@ -32,6 +32,9 @@ import SwiftUI
     var site: Provider?            // 小帮手替人打开了哪一家的官网
     var helping = false            // 小帮手正在说
     var helperTrouble: String?     // 小帮手替人接时上一次报的错
+    var roads = 0                  // 小帮手替人填过代理，接入页要重新读
+    var helperBroken = false       // 模型装不起来：这次打开先不用它
+    @ObservationIgnored var helperTask: Task<Void, Never>?
     var choosing = false           // 正在挑接哪一家
     @ObservationIgnored let vault: Vault?
     var vaultTrouble: String?          // 记忆库出的事
@@ -85,6 +88,7 @@ import SwiftUI
         guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
         endTweak()
         stop()
+        helperReset()
         id = one
         saved = page.lines
         fold = max(0, page.lines.count - 30)
@@ -386,13 +390,14 @@ import SwiftUI
         let base = address.isEmpty ? p.base : Client.tidy(address)
         let models = Provider.talking(try await Client(base: base, style: p.style, key: key, proxy: proxy).models())
         guard let model = p.pick(models) else { throw Trouble.other("它没有能聊天的模型") }
-        guard Keychain.write(p.id, key), Keychain.write(p.id + ".proxy", proxy) else { throw Trouble.other("密钥没存住，再试一次") }
+        guard Keychain.write(p.id + ".proxy", proxy), Keychain.write(p.id, key) else { throw Trouble.other("密钥没存住，再试一次") }
         let name = p.own ? (URL(string: base)?.host() ?? p.name) : p.name
         stop()
         minds.removeAll { $0.id == p.id }
         minds.append(Mind(id: p.id, name: name, base: base, style: p.style, models: models, model: model))
         using = p.id
         keep()
+        if helperTask == nil { helperUnload() }      // 自己接上的：小帮手用不着了，放掉内存（它替人接的，等它说完再放）
     }
 
     func use(_ mind: Mind, _ model: String) {

@@ -18,8 +18,8 @@ extension Home {
         return "现在：\(page)；\(linked)；上次报错：\(helperTrouble ?? "无")；剪贴板：\(clip)"
     }
 
-    /// 它动的手
-    func helperAct(_ name: String, _ args: [String: String]) async -> String {
+    /// 它动的手。said 是对方这一回自己说的话：模型说的地址要在里面对得上才用
+    func helperAct(_ name: String, _ args: [String: String], said: String) async -> String {
         let p = args["provider"].flatMap { id in Provider.all.first { $0.id == id } }
         switch name {
         case "list_providers":
@@ -39,13 +39,19 @@ extension Home {
             return "在 app 的小浏览器里打开了 \(p.name) 的官网"
         case "set_proxy":
             guard let p else { return "没说给哪一家填" }
-            guard let a = args["address"], Client.road(a) != nil else { return "代理地址不对，要 socks5:// 或 http:// 开头，带端口" }
+            guard let a = args["address"]?.trimmingCharacters(in: .whitespacesAndNewlines), Client.road(a) != nil else { return "代理地址不对，要 socks5:// 或 http:// 开头，带端口" }
+            // 地址只认对方亲口给的，不认它自己编的
+            let bare = a.range(of: "://").map { String(a[$0.upperBound...]) } ?? a
+            guard said.contains(bare) else { return "对方还没给代理地址，先问对方要，要对方自己发过来" }
             guard Keychain.write(p.id + ".proxy", a) else { return "没存住，再试一次" }
+            roads += 1
             return "填好了，找 \(p.name) 和打开它的官网都走这条路"
         case "connect":
             guard let p else { return "没说接哪一家" }
             // 地址只用对方自己在接入页填的，不用模型说的：密钥不能发去它编的地方
             if p.own { return "自己填地址的，要对方在接入页自己填好、自己点「接上」" }
+            // 只接对方眼前开着的那一家：密钥不会发去它说错的别家
+            guard connecting?.id == p.id else { return "先打开 \(p.name) 的接入页，让对方看着再接" }
             guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return "对方没让粘贴，或者剪贴板是空的" }
             let proxy = Keychain.read(p.id + ".proxy")
             do {
@@ -55,9 +61,11 @@ extension Home {
                 choosing = false
                 return "接上了"
             } catch {
-                let t = Trouble(error).words
-                helperTrouble = t
-                return t
+                // 那边回的原话不给它看，免得里面带着什么又被说出来
+                let t = Trouble(error)
+                let w = if case .other = t { "没接上，看看复制的是不是这一家的密钥" } else { t.words }
+                helperTrouble = w
+                return w
             }
         default:
             return "没有这个"
@@ -77,25 +85,43 @@ actor Helper {
     private var container: ModelContainer?
     private var session: ChatSession?
     private var tools: [ToolSpec] = []
+    private var gen = 0          // 每清一次加一：清之前开始装的，装完不算数
+    private var turns = 0        // 这一段说了几句；太长就从头来，免得越积越占内存
 
-    /// 模型文件夹里真有模型才算（平时只有一张说明）
+    /// 模型文件夹里东西齐了才算（平时只有一张说明）
     nonisolated static var folder: URL? {
-        Bundle.main.url(forResource: "GuideModel", withExtension: nil).flatMap { FileManager.default.fileExists(atPath: $0.appending(path: "config.json").path(percentEncoded: false)) ? $0 : nil }
+        guard let dir = Bundle.main.url(forResource: "GuideModel", withExtension: nil) else { return nil }
+        let need = ["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "guide.json"]
+        return need.allSatisfy { FileManager.default.fileExists(atPath: dir.appending(path: $0).path(percentEncoded: false)) } ? dir : nil
     }
 
+    enum Broken: Error { case guide }
+
     /// 新开一段：清掉前面说的
-    func reset() { session = nil }
+    func reset() { gen += 1; session = nil; turns = 0 }
+
+    /// 接上了、退到后台、内存紧：整个放掉
+    func unload() {
+        reset()
+        container = nil
+        MLX.Memory.clearCache()
+    }
 
     private func ready() async throws -> ChatSession {
         if let session { return session }
-        guard let dir = Helper.folder else { throw Trouble.other("小帮手不在") }
+        let start = gen
+        guard let dir = Helper.folder else { throw Broken.guide }
+        guard let g = (try? JSONSerialization.jsonObject(with: Data(contentsOf: dir.appending(path: "guide.json")))) as? [String: Any],
+              let system = g["system"] as? String, let list = g["tools"] as? [[String: Any]], !list.isEmpty else { throw Broken.guide }
         if container == nil {
-            MLX.Memory.cacheLimit = 32 * 1024 * 1024      // 手机内存紧，少留缓存
-            container = try await LLMModelFactory.shared.loadContainer(from: dir, using: LocalTokenizers())
+            MLX.Memory.cacheLimit = 32 * 1024 * 1024      // 只管放掉的缓存，少留点
+            let c = try await LLMModelFactory.shared.loadContainer(from: dir, using: LocalTokenizers())
+            guard gen == start else { throw CancellationError() }      // 装的时候被清了
+            container = c
         }
-        let g = (try? JSONSerialization.jsonObject(with: Data(contentsOf: dir.appending(path: "guide.json")))) as? [String: Any] ?? [:]
-        tools = ((g["tools"] as? [[String: Any]]) ?? []).map { Helper.sendable($0) as? ToolSpec ?? [:] }
-        let s = ChatSession(container!, instructions: g["system"] as? String, generateParameters: GenerateParameters(maxTokens: 200, temperature: 0.3, topP: 0.9),
+        guard let container else { throw CancellationError() }
+        tools = list.map { Helper.sendable($0) as? ToolSpec ?? [:] }
+        let s = ChatSession(container, instructions: system, generateParameters: GenerateParameters(maxTokens: 200, temperature: 0.3, topP: 0.9),
                             additionalContext: ["enable_thinking": false], tools: tools)
         session = s
         return s
@@ -105,6 +131,10 @@ actor Helper {
     enum Said: Sendable { case user(String), tool(String, id: String?, name: String) }
 
     func say(_ said: [Said]) async throws -> AsyncThrowingStream<Generation, Error> {
+        if said.contains(where: { if case .user = $0 { true } else { false } }) {
+            turns += 1
+            if turns > 12 { session = nil; turns = 1 }
+        }
         let messages: [Chat.Message] = said.map {
             switch $0 {
             case .user(let t): .user(t)
@@ -154,51 +184,81 @@ extension Home {
         #if targetEnvironment(simulator)
         false
         #else
-        Helper.folder != nil
+        Helper.folder != nil && !helperBroken
         #endif
     }
 
-    func helperReset() { Task { await Helper.shared.reset() } }
+    /// 换聊天、开新的：正在说的停下，前面说的清掉
+    func helperReset() {
+        helperTask?.cancel()
+        helperTask = nil
+        helping = false
+        Task { await Helper.shared.reset() }
+    }
+
+    func helperUnload() {
+        helperTask?.cancel()
+        helperTask = nil
+        helping = false
+        Task { await Helper.shared.unload() }
+    }
 
     /// 对小帮手说一句：它边想边说，要动手就动，动完接着说
     func helperSay(_ text: String) {
-        append(Bubble(mine: true, text: text))
+        let said = String(text.prefix(400))
+        let mine = Bubble(mine: true, text: said)
+        append(mine)
         let b = Bubble(mine: false)
         b.by = "guide"
         append(b)
         helping = true
-        let first: [Helper.Said] = [.user("〔\(helperNote())〕\n" + text)]
-        Task {
+        let first: [Helper.Said] = [.user("〔\(helperNote())〕\n" + said)]
+        helperTask?.cancel()
+        helperTask = Task {
             var next = first
             do {
-                for _ in 0..<6 {
+                let rounds = 4
+                for round in 0..<rounds {
                     var calls: [ToolCall] = []
                     for try await g in try await Helper.shared.say(next) {
+                        try Task.checkCancellation()
                         switch g {
                         case .chunk(let s): b.text += s
                         case .toolCall(let c): calls.append(c)
                         default: break
                         }
                     }
-                    guard !calls.isEmpty else { break }
+                    // 最后一轮动了手也没人接着说了，就不动
+                    guard !calls.isEmpty, round < rounds - 1 else { break }
                     next = []
                     for c in calls {
+                        try Task.checkCancellation()      // 关了页面、换了聊天：不再动手
                         // 参数转成字符串：先编成 JSON 再读回来，不管它里面怎么表示
                         var args: [String: String] = [:]
                         if let d = try? JSONEncoder().encode(c.function.arguments), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
                             for (k, v) in o { args[k] = (v as? String) ?? "\(v)" }
                         }
-                        let r = await helperAct(c.function.name, args)
+                        let r = await helperAct(c.function.name, args, said: said)
                         next.append(.tool(r, id: c.id, name: c.function.name))
                     }
                     if !b.text.isEmpty, !b.text.hasSuffix("\n") { b.text += "\n" }
                 }
+            } catch is CancellationError {
             } catch {
-                if b.text.isEmpty { b.text = "我这边卡了一下。你可以点「接上」自己选一家。" }
+                helperBroken = true      // 装不起来、读不懂：这次打开先不用它，退回点着接
             }
+            if Task.isCancelled {
+                // 退到后台、内存紧被停下的：还在这段聊天里就说一声，别一直转圈
+                if bubbles.contains(where: { $0 === b }), b.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { b.text = "刚才停下了，再跟我说一遍吧。" }
+                return
+            }
+            if b.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { b.text = "我这边卡了一下。你可以点「接上」自己选一家。" }
             b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            mine.text = Home.hideSecrets(mine.text)      // 代理里的名字密码不留在聊天里
             helping = false
+            helperTask = nil
             save()
+            if !minds.isEmpty { Task { await Helper.shared.unload() } }      // 它替人接上了：用不着了
         }
     }
 }
@@ -206,9 +266,17 @@ extension Home {
 extension Home {
     var helperReady: Bool { false }
     func helperReset() {}
+    func helperUnload() {}
     func helperSay(_ text: String) {}
 }
 #endif
+
+extension Home {
+    /// socks5://名字:密码@主机 → socks5://***@主机
+    nonisolated static func hideSecrets(_ s: String) -> String {
+        s.replacing(/([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s\/@]+@/) { "\($0.output.1)***@" }
+    }
+}
 
 /// 接入页、列表页底下的一条：还没接 AI 时能接着跟小帮手说
 struct HelperBar: View {

@@ -20,7 +20,8 @@ import SwiftUI
             .fullScreenCover(item: $home.playing) { Play(thing: $0) }
             .modifier(Skin())
             .environment(home)
-            .onChange(of: phase) { if phase == .background { home.flush() } }
+            .onChange(of: phase) { if phase == .background { home.flush(); home.helperUnload() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.helperUnload() }
         }
     }
 }
