@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/Users/runner/work/newhome/newhome/app/../tools/asked_check.py", line 3, in <module>
+    asked = [json.loads(l) for l in open(sys.argv[1], encoding='utf-8') if l.strip()]
+                                    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '../out/asked.jsonl'

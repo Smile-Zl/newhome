@@ -1,0 +1,4 @@
+GET /v1/models Bearer good
+GET /v1/models Bearer good
+GET /v1/models Bearer good
+测完假 AI 还在不在：200
