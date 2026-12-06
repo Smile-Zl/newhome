@@ -50,7 +50,7 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CADisableMinimumFrameDurationOnPhone: true
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
-        NSCameraUsageDescription: 扫中转站或服务器给的二维码
+        NSCameraUsageDescription: 拍照发给 AI，或者扫中转站、服务器给的二维码
         ITSAppUsesNonExemptEncryption: false
   NewhomeTests:
     type: bundle.unit-test

@@ -33,7 +33,7 @@ final class WalkTests: XCTestCase {
         shot("1-打开")
 
         // 没接就说话：认出是哪家，直接带过去，话还在
-        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '说点什么'")).firstMatch
+        let say = app.textViews["说点什么"]
         fill(say, "我想用 Claude")
         app.buttons["发送"].tap()
         XCTAssert(app.navigationBars["Claude"].waitForExistence(timeout: 8))
@@ -229,7 +229,7 @@ final class WalkTests: XCTestCase {
         app.navigationBars.buttons["DeepSeek"].firstMatch.tap()
         app.buttons["自己调样子"].firstMatch.tap()
         XCTAssert(app.staticTexts["点想调的地方"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.textFields["说点什么"].exists)
+        XCTAssertFalse(app.textViews["说点什么"].exists)
         sleep(1)
         shot("38-自己调")
         app.buttons["调我说的"].firstMatch.tap()
@@ -247,7 +247,7 @@ final class WalkTests: XCTestCase {
         app.buttons["好"].firstMatch.tap()
         sleep(1)
         app.buttons["好了"].firstMatch.tap()
-        XCTAssert(app.textFields["说点什么"].waitForExistence(timeout: 8))
+        XCTAssert(app.textViews["说点什么"].waitForExistence(timeout: 8))
         sleep(1)
         shot("41-调好了")
     }

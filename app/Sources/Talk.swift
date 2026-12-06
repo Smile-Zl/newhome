@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 struct Talk: View {
     @Environment(\.paint) private var paint
@@ -103,7 +104,6 @@ private struct Hello: View {
 /// 标题点开：换模型、换一家、再接一家
 private struct Minds: View {
     @Environment(Home.self) private var home
-    @AppStorage("returnSends") private var returnSends = false
 
     var body: some View {
         ForEach(home.minds) { one in
@@ -120,7 +120,6 @@ private struct Minds: View {
         Divider()
         Button("再接一个", systemImage: "plus") { home.choosing = true }
         if home.recap != nil { Button("前情提要", systemImage: "text.append") { home.showingRecap = true } }      // 聊太长压过：看看早的那段压成了什么
-        Toggle(isOn: $returnSends) { Label("回车直接发送", systemImage: "return") }      // 关着：回车是换行
         Button("自己调样子", systemImage: "slider.horizontal.3") { home.startTweak() }
         if home.look != Look() { Button("改回原来的样子", systemImage: "arrow.uturn.backward") { home.wear(Look()) } }
     }
@@ -261,10 +260,19 @@ private struct Composer: View {
     @State private var items: [PhotosPickerItem] = []
     @State private var picked: [Data] = []
     @State private var importing: Task<Void, Never>?
-    @AppStorage("returnSends") private var returnSends = false
+    @State private var choosingPhotos = false
+    @State private var shooting = false
+    @State private var filing = false
     let said: () -> Void
 
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func send() {
+        guard !words.isEmpty || !picked.isEmpty else { return }
+        said()
+        importing?.cancel()      // 还在导的图不混进下一句
+        if home.say(words, pictures: picked) { text = ""; picked = []; sent += 1 }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -279,18 +287,18 @@ private struct Composer: View {
             }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
             HStack(alignment: .bottom, spacing: 0) {
-                PhotosPicker(selection: $items, maxSelectionCount: 9, matching: .images) {
-                    Image(systemName: "photo").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
+                Menu {
+                    Button("照片", systemImage: "photo.on.rectangle") { choosingPhotos = true }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
+                    Button("文件", systemImage: "folder") { filing = true }
+                } label: {
+                    Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
                 }
                 .padding(.leading, 6)
-                .accessibilityLabel("发图")
-                TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.trailing, 8)
+                .accessibilityLabel("加东西")
+                Field(text: $text, ink: UIColor(paint.ink.color), send: send).padding(.vertical, 7).padding(.trailing, 8)
                 if !words.isEmpty || !picked.isEmpty {      // 只挂着引用、没写字不发
-                    dot("发送", "arrow.up", paint.accent) {
-                        said()
-                        importing?.cancel()      // 还在导的图不混进下一句
-                        if home.say(words, pictures: picked) { text = ""; picked = []; sent += 1 }
-                    }
+                    dot("发送", "arrow.up", paint.accent) { send() }
                 } else if home.writing || home.holding {
                     dot("停下", "stop.fill", paint.ink) { home.stop() }
                 }
@@ -299,10 +307,14 @@ private struct Composer: View {
         .onChange(of: text) { old, now in
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
             // 回车直接发送：刚按的那下回车不留在字里，直接发出去
-            if returnSends, now.count == old.count + 1, now.hasSuffix("\n") {
-                text = String(now.dropLast())
-                let w = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !w.isEmpty || !picked.isEmpty { said(); importing?.cancel(); if home.say(w, pictures: picked) { text = ""; picked = []; sent += 1 } }
+        }
+        .photosPicker(isPresented: $choosingPhotos, selection: $items, maxSelectionCount: 9, matching: .images)
+        .fullScreenCover(isPresented: $shooting) { Camera { d in picked = Array((picked + [d]).prefix(9)) }.ignoresSafeArea() }
+        .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
+            guard case .success(let urls) = r, !urls.isEmpty else { return }
+            Task {
+                let note = await home.carry(urls)      // 放进「资料」，AI 能读（私人的照样先问）
+                text += (text.isEmpty ? "" : " ") + note
             }
         }
         .onChange(of: items) { _, now in
@@ -438,5 +450,107 @@ private struct EditSheet: View {
         }
         .onAppear { text = bubble.text }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// 拍一张：苹果自带的相机
+private struct Camera: UIViewControllerRepresentable {
+    let got: (Data) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeCoordinator() -> Shot { Shot(self) }
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let c = UIImagePickerController()
+        c.sourceType = .camera
+        c.delegate = context.coordinator
+        return c
+    }
+    func updateUIViewController(_ c: UIImagePickerController, context: Context) {}
+
+    final class Shot: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let host: Camera
+        init(_ host: Camera) { self.host = host }
+        func imagePickerController(_ p: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let img = info[.originalImage] as? UIImage, let d = img.jpegData(compressionQuality: 0.9), let small = Home.slim(d) { host.got(small) }
+            host.dismiss()
+        }
+        func imagePickerControllerDidCancel(_ p: UIImagePickerController) { host.dismiss() }
+    }
+}
+
+/// 输入框：苹果原生的文本框。回车就是发送；要换行，长按输入框，在弹出来的菜单（粘贴那一排）里点「换行」
+private struct Field: UIViewRepresentable {
+    @Binding var text: String
+    let ink: UIColor
+    let send: () -> Void
+
+    func makeCoordinator() -> Hand { Hand(self) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let v = UITextView()
+        v.delegate = context.coordinator
+        v.font = .preferredFont(forTextStyle: .body)
+        v.adjustsFontForContentSizeCategory = true
+        v.backgroundColor = .clear
+        v.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+        v.textContainer.lineFragmentPadding = 0
+        v.returnKeyType = .send
+        v.isScrollEnabled = false
+        v.accessibilityIdentifier = "说点什么"
+        v.accessibilityLabel = "说点什么"
+        let hint = UILabel()
+        hint.text = "说点什么"
+        hint.font = .preferredFont(forTextStyle: .body)
+        hint.adjustsFontForContentSizeCategory = true
+        hint.textColor = .secondaryLabel
+        hint.isAccessibilityElement = false
+        hint.translatesAutoresizingMaskIntoConstraints = false
+        hint.tag = 7
+        v.addSubview(hint)
+        NSLayoutConstraint.activate([hint.leadingAnchor.constraint(equalTo: v.leadingAnchor), hint.topAnchor.constraint(equalTo: v.topAnchor, constant: 8)])
+        return v
+    }
+
+    func updateUIView(_ v: UITextView, context: Context) {
+        context.coordinator.host = self
+        if v.text != text { v.text = text }
+        v.textColor = ink
+        v.viewWithTag(7)?.isHidden = !text.isEmpty
+    }
+
+    /// 最多长到 7 行，再多就在里面滚
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView v: UITextView, context: Context) -> CGSize? {
+        let w = proposal.width ?? 280
+        let line = v.font?.lineHeight ?? 22
+        let full = v.sizeThatFits(CGSize(width: w, height: .greatestFiniteMagnitude)).height
+        let most = line * 7 + 16
+        v.isScrollEnabled = full > most
+        return CGSize(width: w, height: min(full, most))
+    }
+
+    final class Hand: NSObject, UITextViewDelegate {
+        var host: Field
+        init(_ host: Field) { self.host = host }
+
+        func textViewDidChange(_ v: UITextView) {
+            host.text = v.text
+            v.viewWithTag(7)?.isHidden = !v.text.isEmpty
+            v.invalidateIntrinsicContentSize()
+        }
+
+        func textView(_ v: UITextView, shouldChangeTextIn range: NSRange, replacementText t: String) -> Bool {
+            guard t == "\n" else { return true }
+            host.send()      // 回车就是发送
+            return false
+        }
+
+        func textView(_ v: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+            let newline = UIAction(title: "换行", image: UIImage(systemName: "return")) { [weak v, weak self] _ in
+                guard let v, let at = v.selectedTextRange ?? v.textRange(from: v.endOfDocument, to: v.endOfDocument) else { return }
+                v.replace(at, withText: "\n")      // 走这里不经过回车，不会发出去
+                self?.textViewDidChange(v)
+            }
+            return UIMenu(children: suggestedActions + [newline])
+        }
     }
 }
