@@ -90,6 +90,7 @@ import AVFoundation
     }
     @ObservationIgnored private var savedRecap: (Recap?, Int?) = (nil, nil)
     var showingRecap = false
+    var goChat = 0                               // 从设置里点「自己调样子」：回到聊天页
     var quoting: (text: String, mine: Bool)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
@@ -739,4 +740,13 @@ final class VoiceDone: NSObject, AVSpeechSynthesizerDelegate {
     init(_ done: @escaping @MainActor () -> Void) { self.done = done }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { Task { @MainActor in self.done() } }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { Task { @MainActor in self.done() } }
+}
+
+extension Home {
+    /// 胶囊上的模型名：去掉日期、前缀那些，留好认的一截
+    nonisolated static func short(_ m: String) -> String {
+        var t = m.split(separator: "/").last.map(String.init) ?? m
+        if let r = t.range(of: #"-\d{8}$"#, options: .regularExpression) { t.removeSubrange(r) }
+        return t.count > 24 ? String(t.prefix(24)) + "…" : t
+    }
 }

@@ -20,6 +20,7 @@ import SwiftUI
             .fullScreenCover(item: $home.playing) { Play(thing: $0) }
             .modifier(Skin())
             .environment(home)
+            .onChange(of: home.goChat) { path = [0] }
             .onChange(of: phase) {
                 if phase == .background { home.flush(); home.helperUnload() }
                 if phase == .active { home.freshenModels() }
@@ -128,6 +129,7 @@ struct Switches: View {
                     }
                 }
                 Section {
+                    NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left.and.text.bubble.right") }
                     NavigationLink { UsagePage() } label: { UsageRow() }
                     NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 }
@@ -184,5 +186,31 @@ private struct ContextRow: View {
         }
         .padding(.vertical, 4)
         .onAppear { n = Double(one.context) }
+    }
+}
+
+/// 设置 → 聊天：回车、用量显示、自己调样子
+struct ChatSettings: View {
+    @Environment(Home.self) private var home
+    @AppStorage("returnSends") private var returnSends = true
+    @AppStorage("showUsage") private var showUsage = true
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("回车直接发送", isOn: $returnSends)
+                Toggle("每句回答下面显示用了多少", isOn: $showUsage)
+            } footer: { Text("关掉回车直接发送，回车就是换行。") }
+            Section {
+                Button("自己调样子") {
+                    home.switching = false
+                    home.goChat += 1
+                    Task { try? await Task.sleep(for: .milliseconds(450)); home.startTweak() }
+                }
+                if home.look != Look() { Button("改回原来的样子") { home.wear(Look()) } }
+            } footer: { Text("点进聊天，点哪块调哪块。也可以直接跟 AI 说想要什么样。") }
+        }
+        .modifier(Floor())
+        .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)
     }
 }

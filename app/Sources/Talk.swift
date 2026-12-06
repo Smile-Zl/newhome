@@ -59,7 +59,6 @@ struct Talk: View {
         .navigationTitle(home.mind?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(home.tweaking)
-        .toolbarTitleMenu { if home.mind != nil, !home.tweaking { Minds() } }
         .toolbar {
             if home.tweaking {
                 ToolbarItem(placement: .principal) { Text("点想调的地方").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
@@ -81,7 +80,10 @@ struct Talk: View {
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
-        ForEach(some) { Row(bubble: $0, last: $0.id == home.bubbles.last?.id).risen($0.up) }
+        ForEach(some) { b in
+            Row(bubble: b, last: b.id == home.bubbles.last?.id).risen(b.up)
+            if b.id == home.recap?.upTo { RecapMark() }      // 这句以前的压成了前情提要
+        }
     }
 }
 
@@ -98,32 +100,6 @@ private struct Hello: View {
             if home.mind == nil, home.look != Look() { Button("改回原来的样子") { home.wear(Look()) } }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
-    }
-}
-
-/// 标题点开：换模型、换一家、再接一家
-private struct Minds: View {
-    @Environment(Home.self) private var home
-    @AppStorage("returnSends") private var returnSends = true
-
-    var body: some View {
-        ForEach(home.minds) { one in
-            Menu(one.name) {
-                ForEach(one.models.prefix(40), id: \.self) { m in
-                    Button { home.use(one, m) } label: {
-                        if one.id == home.mind?.id, m == one.model { Label(m, systemImage: "checkmark") } else { Text(m) }
-                    }
-                }
-                Divider()
-                Button("断开", systemImage: "xmark", role: .destructive) { home.cut(one) }
-            }
-        }
-        Divider()
-        Button("再接一个", systemImage: "plus") { home.choosing = true }
-        if home.recap != nil { Button("前情提要", systemImage: "text.append") { home.showingRecap = true } }      // 聊太长压过：看看早的那段压成了什么
-        Toggle(isOn: $returnSends) { Label("回车直接发送", systemImage: "return") }      // 关了回车是换行
-        Button("自己调样子", systemImage: "slider.horizontal.3") { home.startTweak() }
-        if home.look != Look() { Button("改回原来的样子", systemImage: "arrow.uturn.backward") { home.wear(Look()) } }
     }
 }
 
@@ -289,6 +265,7 @@ private struct Composer: View {
                 .padding(.horizontal, 20).padding(.top, 10)
             }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
+            if home.minds.count > 0, picked.isEmpty, home.quoting == nil { ModelChip().padding(.leading, 16).padding(.bottom, 6) }
             HStack(alignment: .bottom, spacing: 0) {
                 Menu {
                     Button("照片", systemImage: "photo.on.rectangle") { choosingPhotos = true }
@@ -480,5 +457,51 @@ private struct Camera: UIViewControllerRepresentable {
             host.dismiss()
         }
         func imagePickerControllerDidCancel(_ p: UIImagePickerController) { host.dismiss() }
+    }
+}
+
+/// 聊天里一条细线：上面的已经压成前情提要，点开看
+private struct RecapMark: View {
+    @Environment(Home.self) private var home
+    var body: some View {
+        Button { home.showingRecap = true } label: {
+            HStack(spacing: 8) {
+                Rectangle().fill(.separator).frame(height: 0.5)
+                Label("上面的压成了前情提要", systemImage: "text.append").font(.caption).foregroundStyle(.secondary).fixedSize()
+                Rectangle().fill(.separator).frame(height: 0.5)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 输入框上面的小胶囊：现在是哪家哪个模型，点开换
+struct ModelChip: View {
+    @Environment(Home.self) private var home
+
+    var body: some View {
+        if let now = home.mind {
+            Menu {
+                ForEach(home.minds) { one in
+                    Section(one.name) {
+                        ForEach(one.models.prefix(40), id: \.self) { m in
+                            Button { home.use(one, m) } label: {
+                                if one.id == now.id, m == one.model { Label(m, systemImage: "checkmark") } else { Text(m) }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(Home.short(now.model)).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .glassEffect(.regular.interactive(), in: .capsule)
+            }
+            .accessibilityLabel("换模型，现在是 " + now.model)
+        }
     }
 }

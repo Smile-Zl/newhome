@@ -115,7 +115,6 @@ struct UsageRow: View {
 struct UsagePage: View {
     @Environment(Home.self) private var home
     @State private var ledger = Ledger()
-    @AppStorage("showUsage") private var showUsage = true
     @State private var span = Span.week
 
     enum Span: String, CaseIterable { case week = "一周", month = "一个月", year = "一年" }
@@ -145,7 +144,6 @@ struct UsagePage: View {
 
     var body: some View {
         List {
-            Section { Toggle("每句回答下面显示用了多少", isOn: $showUsage) }
             Section {
                 Picker("多久", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
