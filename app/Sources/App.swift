@@ -90,7 +90,7 @@ struct Grips: View {
             if part == .make, !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
-                        Text(g.name + " · 给 " + (home.minds.first { $0.id == g.ai }?.name ?? g.ai)).swipeActions { Button("撤回", role: .destructive) { home.revoke(g) } }
+                        Text(g.name + " · 给 " + home.aiName(g.ai)).swipeActions { Button("撤回", role: .destructive) { home.revoke(g) } }
                     }
                 } header: { Text("已经允许 AI 看的") } footer: { Text("往左滑撤回。撤回以后 AI 再要看，会重新问你。") }
                 .id(home.consentVersion)

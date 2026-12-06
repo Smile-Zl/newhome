@@ -467,7 +467,7 @@ extension Home {
             guard !gripsOff.contains(.readCarried) else { return "「读带过来的数据」关着，倒不进去。对方想要就先用 set_switch 打开" }
             guard let found = hold.find(c) else { return "没有叫「\(c)」的带过来的数据。" + carriedBrief }
             guard found.text else { return "「\(found.name)」不是文字，现在读不了" }
-            guard granted("carried", found.id) else { return Home.asking(found.about, kind: "carried", id: found.id) }
+            guard granted("carried", found.id) else { return asking(found.about, kind: "carried", id: found.id) }
             guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），小程序一次装不下，现在还倒不进去" }
             carry = found.id
         }
@@ -477,7 +477,7 @@ extension Home {
             try html.write(to: box.page(id), atomically: true, encoding: .utf8)
         } catch { return "手机没地方存了" }
         let (oops, shot) = await Plug.trial(t, Paint(look, dark: UITraitCollection.current.userInterfaceStyle == .dark), stash,
-                                            data: granted("data", "\(t.root)"), carry: carry.map { granted("carried", $0) } ?? false)
+                                            data: false, carry: false)      // 试跑一律用空的：报错原样回给 AI，不能夹带真数据
         if !oops.isEmpty {
             drafts[name] = html
             try? FileManager.default.removeItem(at: box.page(id))

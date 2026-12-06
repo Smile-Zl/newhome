@@ -129,13 +129,11 @@ import WebKit
                   (try? FileManager.default.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil,
                   (try? d.write(to: trash, options: .atomic)) != nil else { return "没法先留一份原来的，没改" }
         }
+        guard write(root, r.state) else { return "手机没写进去，没改" }
+        if let a = try? JSONEncoder().encode(r.state) { try? a.write(to: Stash.after(trash), options: .atomic) }      // 改完是什么样也留着：撤销前对一下，之后又改过就不撤
         held[root] = r.state
         used[root] = r.used
-        dirty.insert(root)
-        guard flush().isEmpty else {
-            held[root] = before; used[root] = Stash.size(before)      // 没写进去：退回原来的
-            return "手机没写进去，没改"
-        }
+        dirty.remove(root)
         tell(root, r.touched, cleared: r.cleared)
         return "改好了，开着的页面也跟着变了。原来的那份留在 trash/\(trash.lastPathComponent)，要改回去跟对方说一声就行"
     }
@@ -143,14 +141,7 @@ import WebKit
     /// 整份换回（撤销用）：落了盘才算，再告诉开着的页面
     func restore(_ root: Int, _ s: [String: String]) -> Bool {
         guard !dropped.contains(root) else { return false }
-        // 只写这一个小程序，先落盘，成了再换内存、告诉页面（别的小程序写不成不连累这次）
-        guard let d = try? JSONEncoder().encode(s) else { return false }
-        let to = box.data(root)
-        let ok = Box.disk.sync { () -> Bool in
-            (try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil
-                && (try? d.write(to: to, options: .atomic)) != nil
-        }
-        guard ok else { return false }
+        guard write(root, s) else { return false }
         let old = state(root)
         held[root] = s
         used[root] = Stash.size(s)
@@ -158,6 +149,19 @@ import WebKit
         tell(root, Set(old.keys).union(s.keys), cleared: true)
         return true
     }
+
+    /// 只写这一个小程序（先落盘，成了再换内存；别的小程序写不成不连累它）
+    private func write(_ root: Int, _ s: [String: String]) -> Bool {
+        guard let d = try? JSONEncoder().encode(s) else { return false }
+        let to = box.data(root)
+        return Box.disk.sync { () -> Bool in
+            (try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil
+                && (try? d.write(to: to, options: .atomic)) != nil
+        }
+    }
+
+    /// 改完那一刻的样子，跟改之前那份放一起
+    static func after(_ trash: URL) -> URL { trash.deletingPathExtension().appendingPathExtension("after.json") }
 
     /// 攒一下再写，写的时候拿当时的整份
     private func later() {

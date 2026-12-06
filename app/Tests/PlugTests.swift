@@ -112,7 +112,13 @@ import Testing
         s.apply(10, [["op": "set", "k": "别的", "v": "1"]], from: nil)
         #expect(s.restore(9, ["a": "原来"]))
         #expect(s.state(9) == ["a": "原来"] && Stash(s.box).state(9) == ["a": "原来"])
-        #expect(s.state(10) == ["别的": "1"])
+        #expect(s.state(10) == ["别的": "1"] && Stash(s.box).state(10).isEmpty)      // 别的小程序没跟着落盘
+    }
+
+    @Test func 问的是哪个AI认得出来() {
+        let w = Home.asked("对方还没同意……再读一次〔carried:ab-12:claude|https://x.com:8443/v1〕")
+        #expect(w?.kind == "carried" && w?.id == "ab-12" && w?.ai == "claude|https://x.com:8443/v1")
+        #expect(Home.asked("没有记号") == nil)
     }
 
     @Test func 读不懂的挪开不盖掉() throws {

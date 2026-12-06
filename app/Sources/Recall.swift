@@ -114,7 +114,7 @@ extension Home {
     /// 这一回要带的记忆：常带着的 + 跟这几句有关的 + 项目名
     /// 每句自动带多少记忆（字）。0 是不自动带，AI 要用再自己翻
     static var budget: Int {
-        get { UserDefaults.standard.object(forKey: "memoryBudget") as? Int ?? 3500 }
+        get { min(max(UserDefaults.standard.object(forKey: "memoryBudget") as? Int ?? 3500, 0), 6000) }
         set { UserDefaults.standard.set(newValue, forKey: "memoryBudget") }
     }
 
@@ -154,11 +154,12 @@ extension Home {
     }
 
     /// 发给模型的聊天：以前回合里翻记忆、记东西的结果不带（可能已经改过、忘掉）；这一回合里改过记忆之前的结果作废；盖住的原话盖上
-    func turnsForModel(me: String) async throws -> [Turn] {
+    /// bare：这一回合的思考原样都不带（前面发过的东西变了，Claude 的思考签名对不上了）
+    func turnsForModel(me: String, bare: Bool = false) async throws -> [Turn] {
         let shown = bubbles.filter { !$0.empty }
         let last = shown.lastIndex(where: \.mine) ?? -1
         let masks = try await vault?.chatMasks(shown.map(\.id.uuidString)) ?? [:]      // 查不到盖住了哪些，就先不发
-        var out: [Turn] = []
+        var out: [Turn] = [], broke = bare
         for (i, b) in shown.enumerated() {
             let text = Vault.cover(b.text, masks[b.id.uuidString] ?? [])
             var acts = b.acts, raw = b.by == me ? b.raw : ""
@@ -169,14 +170,17 @@ extension Home {
             if acts.contains(where: { Home.privateReads.contains($0.name) }) {
                 var hid = false
                 for j in acts.indices where Home.privateReads.contains(acts[j].name) && !acts[j].result.hasPrefix("对方还没同意") {
-                    if i < last || !stillGranted(acts[j]) { acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hid = true }
+                    if i < last || !stillGranted(acts[j], in: b) { acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hid = true }
                 }
                 if hid { raw = "" }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
             }
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = "" }      // 原样里也有盖住的字
+            if i > last, raw.isEmpty, b.by == me, !b.raw.isEmpty { broke = true }
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
             out.append(Turn(mine: b.mine, text: text, acts: acts, raw: raw))
         }
+        // 这一回合里哪一段的原样丢了（结果遮了、记忆改了），后面的思考签名都对不上：这一回合的原样整个不带
+        if broke, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }
         return out
     }
 

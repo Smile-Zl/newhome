@@ -190,14 +190,26 @@ import SwiftUI
         let query = bubbles.filter(\.mine).suffix(2).map(\.text).joined(separator: "\n")
         work = Task {
             var trouble: Trouble?, moved = false
+            var bare = false, sent: (system: String, blocked: Set<String>)?, retried = false
             do {
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     // 每次发之前现组装：这一回合里记忆改过，下一次就带改过的
                     // 先拼记忆再拼聊天：聊天里有私人原文，拼好到发出去之间不再等别的（中间撤了授权也来得及拦）
                     let system = brief(gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query))
-                    let turns = try await turnsForModel(me: me)
+                    let now = blocked
+                    // 开头那段或工具变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
+                    if let s = sent, s.system != system || s.blocked != now { bare = true }
+                    sent = (system, now)
+                    let turns = try await turnsForModel(me: me, bare: bare)
                     if Task.isCancelled { return }
-                    let said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: blocked), into: b, thinking: first)
+                    let said: Said
+                    do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first) }
+                    catch Trouble.other(let why) where !retried && !bare && why.localizedCaseInsensitiveContains("signature") {
+                        // 思考签名对不上被退回：丢掉这一回合的思考原样，再发一次
+                        retried = true; bare = true
+                        let again = try await turnsForModel(me: me, bare: true)
+                        said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
+                    }
                     spend(said.usage, on: b, model: mind.model, base: mind.base)
                     if Task.isCancelled { return }
                     if said.acts.isEmpty {
