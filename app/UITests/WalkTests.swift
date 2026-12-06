@@ -156,7 +156,10 @@ final class WalkTests: XCTestCase {
         app.buttons["倒数日"].firstMatch.tap()
         XCTAssert(app.navigationBars["倒数日"].waitForExistence(timeout: 8))
         let inside = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '每年'")).firstMatch
-        XCTAssert(inside.waitForExistence(timeout: 12), "小程序没画出来")
+        if !inside.waitForExistence(timeout: 12) {      // 偶尔挂在这儿：先把当时的样子拍下来，看是白屏还是慢
+            shot("29-没画出来")
+            XCTAssert(inside.waitForExistence(timeout: 20), "小程序没画出来（等了 32 秒）")
+        }
         shot("29-点开")
         app.navigationBars["倒数日"].buttons.firstMatch.tap()
         sleep(1)

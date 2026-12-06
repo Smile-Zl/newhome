@@ -60,6 +60,11 @@ dev = os.environ.get('DEV', 'cuda')
 a = AutoModelForCausalLM.from_pretrained(src, dtype=torch.bfloat16).to(dev).eval()
 b = AutoModelForCausalLM.from_pretrained(src, dtype=torch.bfloat16)
 b.load_state_dict(back, strict=False); b = b.to(dev).eval()
+# BACK=目录：把压过又放回去的那份存成普通模型，拿去考小千问.py 真考一遍
+if os.environ.get('BACK'):
+    bd = os.environ['BACK']
+    b.save_pretrained(bd, safe_serialization=True); tok.save_pretrained(bd)
+    for f in ('guide.json', 'hold.jsonl'): shutil.copy(os.path.join(src, f), os.path.join(bd, f))
 same = total = 0
 START = tok.encode('<|im_start|>assistant\n')
 for line in open(os.path.join(src, 'hold.jsonl'), encoding='utf-8'):
