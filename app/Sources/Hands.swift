@@ -97,6 +97,8 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     case readCarried = "读带过来的数据", lookAround = "看整个 app"
 
     var part: Part { [.remember, .recall, .changeMemory, .carryMemory].contains(self) ? .memory : .make }
+    /// 只是看，不动东西
+    var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory].contains(self) }
 
     /// 关了它，这些工具就不给 AI
     var tools: [String] {
@@ -205,7 +207,10 @@ extension Home {
         case "set_switch":
             guard let on = d["on"] as? Bool else { return "没写清楚开还是关" }
             if let p = (d["name"] as? String).flatMap(Part.init) { flip(p, on) }
-            else if let g = (d["name"] as? String).flatMap(Grip.init) { flip(g, on); if on { flip(g.part, true) } }
+            else if let g = (d["name"] as? String).flatMap(Grip.init) {
+                flip(g, on)
+                if on, off.contains(g.part) { return "打开了「\(g.rawValue)」，不过「\(g.part.title)」总开关还关着，要对方说一声才开" }
+            }
             else { return "没写清楚开关哪样" }
             return on ? "打开了，对方下一句话起能用" : "关掉了"
         case "change_look":

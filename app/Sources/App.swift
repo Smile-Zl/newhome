@@ -35,12 +35,14 @@ struct Past: View {
 
     var body: some View {
         List {
-            if find.isEmpty, !home.apps.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 14) { ForEach(home.apps) { Cover(thing: $0, tall: 150).frame(width: 106) } }.padding(.horizontal, 20)
+            if find.isEmpty {
+                // 作品、记忆：会话列表最上面两行
+                Section {
+                    NavigationLink { Works() } label: { Label("作品", systemImage: "square.grid.2x2") }
+                    Button { home.recalling = true } label: { Label("记忆", systemImage: "bookmark").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+                        .buttonStyle(.plain)
                 }
-                .scrollIndicators(.hidden)
-                .listRowInsets(.init(top: 10, leading: 0, bottom: 14, trailing: 0)).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                .listRowBackground(Color.clear)
             }
             ForEach(shown) { e in
                 Button { home.open(e.id); enter() } label: {
@@ -62,37 +64,60 @@ struct Past: View {
         .searchable(text: $find, prompt: "搜索")
         .overlay { if home.entries.isEmpty { ContentUnavailableView("还没聊过", systemImage: "bubble") } }
         .toolbar {
-            ToolbarItemGroup(placement: .topBarLeading) {
-                Button("记忆", systemImage: "bookmark") { home.recalling = true }
-                Button("开关", systemImage: "switch.2") { home.switching = true }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("设置", systemImage: "gearshape") { home.switching = true }
+                Button("开新的", systemImage: "square.and.pencil") { home.fresh(); enter() }
             }
-            ToolbarItem { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); enter() } }
         }
     }
 }
 
-/// 记忆、工具点进去：总开关，底下读和改分开
+/// 记忆、工具点进去：总开关，底下读和改分开（工具默认收起，只显示开了几项）
 struct Grips: View {
     @Environment(Home.self) private var home
     let part: Part
+    @State private var readOpen = false
+    @State private var changeOpen = false
+
+    private var reads: [Grip] { part.grips.filter(\.reads) }
+    private var changes: [Grip] { part.grips.filter { !$0.reads } }
 
     var body: some View {
         List {
             Section {
-                Toggle(isOn: Binding { !home.off.contains(part) } set: { home.flip(part, $0) }) { Label(part.title, systemImage: part.icon) }
-            } footer: { Text(part == .memory ? "关了它就不记、不翻，也不认得以前的事了。" : "关了它就只能聊天、换样子。") }
-            Section {
-                ForEach(part.grips, id: \.self) { g in
-                    Toggle(g.rawValue, isOn: Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) })
+                Toggle(isOn: Binding { !home.off.contains(part) } set: { home.flip(part, $0) }) { Text(part == .make ? "允许 AI 使用工具" : "跨聊天记忆") }
+            } footer: { Text(part == .memory ? "关了它就不记、不翻，也不认得以前的事了。" : "关了它就只能聊天。也可以直接跟 AI 说，比如「别改我记账的数据，看可以」。") }
+            if part == .make {
+                Section {
+                    DisclosureGroup(isExpanded: $readOpen) {
+                        ForEach(reads, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }
+                    } label: { row("读", reads, extra: 0) }
+                    DisclosureGroup(isExpanded: $changeOpen) {
+                        Toggle(Part.look.title, isOn: Binding { !home.off.contains(.look) } set: { home.flip(.look, $0) })
+                        ForEach(changes, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }
+                    } label: { row("做与改", changes, extra: home.off.contains(.look) ? 0 : 1, total: changes.count + 1) }
                 }
-            } footer: { Text("也可以直接跟 AI 说，比如「别改我记账的数据，看可以」。") }
-            .disabled(home.off.contains(part))
+                .disabled(home.off.contains(part))
+            } else {
+                Section {
+                    ForEach(part.grips, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }
+                }
+                .disabled(home.off.contains(part))
+            }
         }
         .modifier(Floor())
-        .navigationTitle(part.title).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(part == .make ? "工具" : "记忆设置").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func on(_ g: Grip) -> Binding<Bool> { Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) } }
+
+    private func row(_ name: String, _ gs: [Grip], extra: Int, total: Int? = nil) -> some View {
+        let n = gs.filter { !home.gripsOff.contains($0) }.count + extra, all = total ?? gs.count
+        return HStack { Text(name); Spacer(); Text(n == all ? "全开" : n == 0 ? "全关" : "开了 \(n) 项").foregroundStyle(.secondary) }
     }
 }
 
+/// 设置：四行。别的要么在各自的页里，要么跟 AI 说一句
 struct Switches: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
@@ -101,28 +126,48 @@ struct Switches: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(Part.allCases, id: \.self) { p in
-                        if p.grips.isEmpty {
-                            Toggle(isOn: Binding { !home.off.contains(p) } set: { home.flip(p, $0) }) { Label(p.title, systemImage: p.icon) }
-                        } else {
-                            // 能细调的：点进去一样样开关
-                            NavigationLink { Grips(part: p) } label: {
-                                HStack {
-                                    Label(p.title, systemImage: p.icon)
-                                    Spacer()
-                                    Text(home.off.contains(p) ? "关" : p.grips.contains(where: home.gripsOff.contains) ? "部分开" : "开").foregroundStyle(.secondary)
-                                }
-                            }
+                    NavigationLink { Minds() } label: {
+                        HStack { Label("AI 连接", systemImage: "link"); Spacer(); Text(home.minds.isEmpty ? "还没接" : "\(home.minds.count) 个").foregroundStyle(.secondary) }
+                    }
+                    NavigationLink { Grips(part: .make) } label: {
+                        HStack {
+                            Label("工具", systemImage: "hammer")
+                            Spacer()
+                            Text(home.off.contains(.make) ? "关" : Part.make.grips.contains(where: home.gripsOff.contains) || home.off.contains(.look) ? "部分开" : "开").foregroundStyle(.secondary)
                         }
                     }
                 }
-                Section { NavigationLink { UsagePage() } label: { UsageRow() } }
-                BackupSection()
+                Section {
+                    NavigationLink { UsagePage() } label: { UsageRow() }
+                    NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
+                }
             }
             .modifier(Floor())
-            .navigationTitle("开关").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+    }
+}
+
+/// 接着的 AI：点一个换模型、断开；最下面添加
+struct Minds: View {
+    @Environment(Home.self) private var home
+
+    var body: some View {
+        List {
+            ForEach(home.minds) { one in
+                Section(one.name) {
+                    Picker("用哪个模型", selection: Binding { one.model } set: { home.use(one, $0) }) {
+                        ForEach(one.models.prefix(60), id: \.self) { Text($0).tag($0) }
+                    }
+                    .pickerStyle(.navigationLink)
+                    Button("断开", role: .destructive) { home.cut(one) }
+                }
+            }
+            Section { Button { home.switching = false; home.choosing = true } label: { Label("添加 AI", systemImage: "plus") } }
+        }
+        .modifier(Floor())
+        .navigationTitle("AI 连接").navigationBarTitleDisplayMode(.inline)
     }
 }

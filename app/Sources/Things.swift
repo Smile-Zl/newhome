@@ -365,11 +365,12 @@ struct Still: View {
 struct Backdrop: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
+    @Environment(\.accessibilityReduceMotion) private var still      // 手机开了「减弱动态效果」就停
 
     var body: some View {
         if let t = home.thing(home.look.scene) {
             Group {
-                if home.off.contains(.motion) { Still(thing: t) } else { Web(thing: t, paint: paint).id(t.id) }
+                if home.off.contains(.motion) || still { Still(thing: t) } else { Web(thing: t, paint: paint).id(t.id) }
             }
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
         }
@@ -490,5 +491,55 @@ extension Home {
             try? FileManager.default.removeItem(at: box.shot(one.id))
         }
         stash.drop(t.root)
+    }
+}
+
+/// 作品：AI 做出来的东西。在家里用的先放小程序、背景；带出去用的有了才出来
+struct Works: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+
+    private var scenes: [Thing] {
+        var seen = Set<String>()
+        return home.things.reversed().filter { $0.scene && seen.insert($0.name).inserted }
+    }
+
+    var body: some View {
+        List {
+            if !home.apps.isEmpty {
+                Section("小程序") {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 14) { ForEach(home.apps) { Cover(thing: $0, tall: 150).frame(width: 106) } }.padding(.horizontal, 4)
+                    }
+                    .scrollIndicators(.hidden)
+                    .listRowInsets(.init(top: 10, leading: 12, bottom: 14, trailing: 0)).listRowBackground(Color.clear)
+                }
+            }
+            if !scenes.isEmpty {
+                Section("背景") {
+                    ForEach(scenes) { t in
+                        let on = home.thing(home.look.scene)?.root == t.root
+                        Button {
+                            var l = home.look
+                            l.scene = on ? nil : "#\(t.id)"
+                            home.wear(l)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Still(thing: t).frame(width: 44, height: 64).clipShape(.rect(cornerRadius: 10))
+                                Text(t.name)
+                                Spacer()
+                                Text(on ? "正在用" : "用上").foregroundStyle(on ? Color.secondary : Color.accentColor)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.bin(t) } } }
+                    }
+                }
+            }
+        }
+        .modifier(Floor())
+        .overlay { if home.apps.isEmpty && scenes.isEmpty { ContentUnavailableView("还没有作品", systemImage: "square.grid.2x2", description: Text("跟 AI 说想要什么，比如「做个记账的」「换个下雪的背景」。")) } }
+        .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
     }
 }

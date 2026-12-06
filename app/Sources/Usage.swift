@@ -107,53 +107,80 @@ struct UsageRow: View {
 struct UsagePage: View {
     @Environment(Home.self) private var home
     @State private var ledger = Ledger()
+    @State private var span = Span.week
 
-    private struct Bar: Identifiable { let id = UUID(); let day: Date; let kind: String; let n: Int }
+    enum Span: String, CaseIterable { case week = "一周", month = "一个月", year = "一年" }
+    private struct Point: Identifiable { let id = UUID(); let at: Date; let kind: String; let n: Int }
 
-    private var days: [Date] {
+    /// 这段时间里的每一个点：一周、一个月按天，一年按月
+    private var slots: [(at: Date, prefix: String)] {
         let cal = Calendar.current, today = cal.startOfDay(for: .now)
-        return (0..<14).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: today) }
-    }
-
-    private var bars: [Bar] {
-        days.flatMap { d -> [Bar] in
-            let u = ledger.total(Ledger.day(d)).reduce(Usage()) { $0 + $1.usage }
-            return [Bar(day: d, kind: "输入", n: u.input + u.cacheWrite), Bar(day: d, kind: "缓存", n: u.cacheRead), Bar(day: d, kind: "输出", n: u.output)]
+        switch span {
+        case .week, .month:
+            let n = span == .week ? 7 : 30
+            return (0..<n).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: today) }.map { ($0, Ledger.day($0)) }
+        case .year:
+            let first = cal.date(from: cal.dateComponents([.year, .month], from: today)) ?? today
+            return (0..<12).reversed().compactMap { cal.date(byAdding: .month, value: -$0, to: first) }.map { ($0, String(Ledger.day($0).prefix(7))) }
         }
     }
+
+    private var points: [Point] {
+        slots.flatMap { s -> [Point] in
+            let u = ledger.total(s.prefix).reduce(Usage()) { $0 + $1.usage }
+            return [Point(at: s.at, kind: "输入", n: u.input + u.cacheWrite), Point(at: s.at, kind: "缓存", n: u.cacheRead), Point(at: s.at, kind: "输出", n: u.output)]
+        }
+    }
+
+    private var sum: Usage { slots.reduce(Usage()) { acc, s in acc + ledger.total(s.prefix).reduce(Usage()) { $0 + $1.usage } } }
 
     var body: some View {
         List {
             Section {
-                Chart(bars) { b in
-                    BarMark(x: .value("日子", b.day, unit: .day), y: .value("token", b.n))
-                        .foregroundStyle(by: .value("哪种", b.kind))
+                Picker("多久", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(span.rawValue + "一共").font(.subheadline).foregroundStyle(.secondary)
+                    Text(sum.isEmpty ? "还没用" : Usage.count(sum.total)).font(.largeTitle.weight(.semibold).monospacedDigit())
                 }
-                .chartForegroundStyleScale(["输入": Color.accentColor, "缓存": Color.accentColor.opacity(0.35), "输出": Color.orange])
+                .padding(.top, 4)
+                Chart(points) { p in
+                    LineMark(x: .value("时间", p.at, unit: span == .year ? .month : .day), y: .value("token", p.n))
+                        .foregroundStyle(by: .value("哪种", p.kind))
+                        .interpolationMethod(.monotone)
+                    if span == .week { PointMark(x: .value("时间", p.at, unit: .day), y: .value("token", p.n)).foregroundStyle(by: .value("哪种", p.kind)).symbolSize(20) }
+                }
+                .chartForegroundStyleScale(["输入": Color.accentColor, "缓存": Color.accentColor.opacity(0.4), "输出": Color.orange])
                 .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let n = v.as(Int.self) { Text(Usage.count(n)) } } } }
-                .chartXAxis { AxisMarks(values: .stride(by: .day, count: 3)) { _ in AxisValueLabel(format: .dateTime.month(.defaultDigits).day()) } }
+                .chartXAxis {
+                    switch span {
+                    case .week: AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow)) }
+                    case .month: AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisValueLabel(format: .dateTime.month(.defaultDigits).day()) }
+                    case .year: AxisMarks(values: .stride(by: .month, count: 2)) { _ in AxisValueLabel(format: .dateTime.month(.defaultDigits)) }
+                    }
+                }
                 .frame(height: 220)
                 .padding(.vertical, 8)
-            } header: { Text("最近两周") } footer: {
+            } footer: {
                 Text("输入是发给 AI 的，缓存是重复发的那部分（便宜很多），输出是它回的。")
             }
-            ForEach([("今天", Ledger.day()), ("这个月", String(Ledger.day().prefix(7)))], id: \.0) { name, prefix in
-                let all = ledger.total(prefix)
-                let sum = all.reduce(Usage(), { $0 + $1.usage })
-                Section(name + " · " + sum.words) {
-                    if all.isEmpty { Text("还没用").foregroundStyle(.secondary) }
-                    ForEach(all, id: \.model) { r in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack { Text(r.model).font(.subheadline); Spacer(); Text(r.usage.words).font(.subheadline.monospacedDigit()) }
-                            Text("输入 \(Usage.count(r.usage.input + r.usage.cacheWrite)) · 缓存 \(Usage.count(r.usage.cacheRead)) · 输出 \(Usage.count(r.usage.output))")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                    }
+            Section("按模型（" + span.rawValue + "）") {
+                let rows = byModel
+                if rows.isEmpty { Text("还没用").foregroundStyle(.secondary) }
+                ForEach(rows, id: \.model) { r in
+                    HStack { Text(r.model).font(.subheadline); Spacer(); Text(Usage.count(r.usage.total)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary) }
                 }
             }
         }
         .modifier(Floor())
         .navigationTitle("用量").navigationBarTitleDisplayMode(.inline)
         .task(id: home.spent) { ledger = Ledger.load(home.shelf.home) }
+    }
+
+    /// 这段时间里按模型合计
+    private var byModel: [(model: String, usage: Usage)] {
+        var out: [String: Usage] = [:]
+        for s in slots { for r in ledger.total(s.prefix) { out[r.model] = (out[r.model] ?? Usage()) + r.usage } }
+        return out.map { (model: $0.key, usage: $0.value) }.sorted { $0.usage.total > $1.usage.total }
     }
 }

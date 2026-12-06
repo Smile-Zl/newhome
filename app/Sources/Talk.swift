@@ -106,7 +106,6 @@ private struct Minds: View {
         }
         Divider()
         Button("再接一个", systemImage: "plus") { home.choosing = true }
-        Button("开关", systemImage: "switch.2") { home.switching = true }
         Button("自己调样子", systemImage: "slider.horizontal.3") { home.startTweak() }
         if home.look != Look() { Button("改回原来的样子", systemImage: "arrow.uturn.backward") { home.wear(Look()) } }
     }
@@ -162,7 +161,7 @@ private struct Row: View {
         }
     }
 
-    private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }
+    private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关
     private var copy: some View {
         Group {
             Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text }

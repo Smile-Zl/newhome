@@ -414,6 +414,7 @@ struct Notes: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button("导入", systemImage: "square.and.arrow.down") { picking = true }
+                        NavigationLink { Grips(part: .memory) } label: { Label("记忆设置", systemImage: "slider.horizontal.3") }
                     } label: { Image(systemName: "ellipsis") }
                 }
             }
