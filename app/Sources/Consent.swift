@@ -68,6 +68,7 @@ extension Home {
         if let i = b.acts.firstIndex(where: { $0.id == a.id }) { b.acts[i].result += "（对方撤销了，已经换回改之前的）" }
         save()
     }
+}
 
 /// 聊天里那张「允许吗」的卡片
 struct AskCard: View {
