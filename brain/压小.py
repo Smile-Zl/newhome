@@ -8,6 +8,8 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 sys.stdout.reconfigure(encoding='utf-8')
 src, dst = sys.argv[1:3]
 G, BITS = int(os.environ.get('G', 64)), int(os.environ.get('BITS', 4))
+# 词表那层（Qwen3 小模型里它同时管说出口的字）单独压得细一点：EG/EB 不写就跟别的一样
+EG, EB = int(os.environ.get('EG', G)), int(os.environ.get('EB', BITS))
 os.makedirs(dst, exist_ok=True)
 
 w = {}
@@ -15,7 +17,7 @@ for f in os.listdir(src):
     if f.endswith('.safetensors'): w.update(load_file(os.path.join(src, f)))
 
 
-def squeeze(x):
+def squeeze(x, G, BITS):
     out, inn = x.shape
     g = x.float().reshape(out, inn // G, G)
     lo, hi = g.amin(-1, keepdim=True), g.amax(-1, keepdim=True)
@@ -34,8 +36,9 @@ def squeeze(x):
 keep, back = {}, {}
 for k, x in w.items():
     name = k[:-len('.weight')] if k.endswith('.weight') else None
-    if name and x.dim() == 2 and x.shape[1] % G == 0 and ('proj' in name or 'embed_tokens' in name):
-        p, s, b, d = squeeze(x)
+    g, bits = (EG, EB) if name and 'embed_tokens' in name else (G, BITS)
+    if name and x.dim() == 2 and x.shape[1] % g == 0 and ('proj' in name or 'embed_tokens' in name):
+        p, s, b, d = squeeze(x, g, bits)
         keep[k], keep[name + '.scales'], keep[name + '.biases'] = p, s, b
         back[k] = d.to(x.dtype)
     else:
@@ -44,6 +47,7 @@ for k, x in w.items():
 save_file({k: v.contiguous() for k, v in keep.items()}, os.path.join(dst, 'model.safetensors'), metadata={'format': 'mlx'})
 cfg = json.load(open(os.path.join(src, 'config.json'), encoding='utf-8'))
 cfg['quantization'] = {'group_size': G, 'bits': BITS}
+if (EG, EB) != (G, BITS): cfg['quantization']['model.embed_tokens'] = {'group_size': EG, 'bits': EB}
 json.dump(cfg, open(os.path.join(dst, 'config.json'), 'w', encoding='utf-8'), indent=1)
 for f in os.listdir(src):
     if f.endswith(('.json', '.txt')) and f != 'config.json' and not f.startswith('hold') and not f.startswith('考试'):
@@ -73,4 +77,4 @@ for line in open(os.path.join(src, 'hold.jsonl'), encoding='utf-8'):
         pa, pb = a(x).logits.argmax(-1)[0], b(x).logits.argmax(-1)[0]
     m = torch.tensor(keep).to(dev)
     same += ((pa == pb) & m).sum().item(); total += m.sum().item()
-print(f'{BITS} 位、{G} 个一组：它说话的地方，下一个字猜得一样的 {same / total:.1%}', flush=True)
+print(f'{BITS} 位、{G} 个一组（词表 {EB} 位、{EG} 个一组）：它说话的地方，下一个字猜得一样的 {same / total:.1%}', flush=True)

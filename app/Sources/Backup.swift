@@ -1,11 +1,14 @@
 import SwiftUI
 import CryptoKit
 
-/// 一键备份：聊天、记忆库、小程序、设置，整个导成一个文件夹。密钥只在钥匙串里，不进备份。
+/// 一键备份：聊天、记忆库、小程序、样子，整个导成一个文件夹。接的哪家 AI、密钥都不进备份。
 /// 换回来分两步：先把备份一个个文件核对、抄到一边；下次打开 app、什么都还没读的时候整个换上，原来的留一份。
+/// 换的时候每一步都能接着做：中途被杀，下次打开要么接着换完，要么把原来的放回去，不会两头落空。
 nonisolated enum Backup {
     static let kind = "newhome-backup"
-    static let keys = ["minds", "using", "looks", "worn", "off", "thing"]      // UserDefaults 里要跟着走的
+    /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去
+    static let keys = ["looks", "worn", "off", "thing"]
+    static let skip: Set<String> = ["memory.moved.json"]      // 搬进记忆库以后留着的旧文件：忘掉的东西可能还在里面
 
     struct Manifest: Codable, Sendable {
         var kind: String
@@ -15,20 +18,25 @@ nonisolated enum Backup {
     }
 
     enum Trouble: Error, Equatable {
-        case notBackup, missing(String), broken(String), badPath(String)
+        case notBackup, missing(String), broken(String), badPath(String), noVault
         var words: String {
             switch self {
             case .notBackup: "这个文件夹不是新家的备份"
             case .missing(let f): "备份里少了 \(f)"
             case .broken(let f): "\(f) 跟备份时不一样，可能没传完整或者坏了"
-            case .badPath(let f): "备份里有个路径不对：\(f)"
+            case .badPath(let f): "备份里有个东西不对：\(f)"
+            case .noVault: "记忆库没打开，现在备份会缺记忆，先不备份"
             }
         }
     }
 
+    /// 一块块读着算，不整个读进内存
     static func sha(_ file: URL) throws -> String {
-        let d = try Data(contentsOf: file, options: .mappedIfSafe)
-        return SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
+        let h = try FileHandle(forReadingFrom: file)
+        defer { try? h.close() }
+        var s = SHA256()
+        while let d = try h.read(upToCount: 1 << 20), !d.isEmpty { s.update(data: d) }
+        return s.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// 一个文件夹下所有文件，相对路径
@@ -51,15 +59,33 @@ nonisolated enum Backup {
         return !path.isEmpty && !path.hasPrefix("/") && !path.contains("\\") && parts.allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
     }
 
+    /// 一路下去都是真文件夹、最后是普通文件：不顺着替身（符号链接）走到别处
+    static func plain(_ root: URL, _ rel: String) -> Bool {
+        let parts = rel.split(separator: "/")
+        var u = root
+        for (i, p) in parts.enumerated() {
+            u = u.appending(path: String(p))
+            guard let t = (try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)))?[.type] as? FileAttributeType else { return false }
+            guard t == (i == parts.count - 1 ? .typeRegular : .typeDirectory) else { return false }
+        }
+        return true
+    }
+
     /// 在 out 里搭一个备份：chats/ 原样抄（记忆库用 SQLite 自己的办法抄一份干净的），settings.plist，最后写 manifest.json
     static func pack(chats: URL, vault: Vault?, settings: Data, to out: URL) async throws {
         let fm = FileManager.default
+        let all = files(chats)
+        if vault == nil, all.contains(where: { $0.hasPrefix("vault/") }) { throw Trouble.noVault }
         try fm.createDirectory(at: out, withIntermediateDirectories: true)
         let into = out.appending(path: "chats")
-        for f in files(chats) where !(vault != nil && f.hasPrefix("vault/")) {
+        for f in all where !f.hasPrefix("vault/") && !skip.contains(f) {
             let to = into.appending(path: f)
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: chats.appending(path: f), to: to)
+        }
+        if !fm.fileExists(atPath: into.appending(path: "index.json").path(percentEncoded: false)) {      // 还没聊过：也写一张空目录，换回来时认得出
+            try fm.createDirectory(at: into, withIntermediateDirectories: true)
+            try Data("[]".utf8).write(to: into.appending(path: "index.json"))
         }
         if let vault {
             let to = into.appending(path: "vault/vault.sqlite")
@@ -76,80 +102,132 @@ nonisolated enum Backup {
         try e.encode(m).write(to: out.appending(path: "manifest.json"))
     }
 
-    static func manifest(_ dir: URL) throws -> Manifest {
+    static func manifest(_ data: Data) throws -> Manifest {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
-        guard let data = try? Data(contentsOf: dir.appending(path: "manifest.json")),
-              let m = try? d.decode(Manifest.self, from: data), m.kind == kind, m.schema == 1,
-              m.files["settings.plist"] != nil else { throw Trouble.notBackup }
+        guard let m = try? d.decode(Manifest.self, from: data), m.kind == kind, m.schema == 1, m.files.count < 200_000,
+              m.files["settings.plist"] != nil, m.files["chats/index.json"] != nil else { throw Trouble.notBackup }
         return m
     }
 
-    /// 每个文件都在、都对得上
-    @discardableResult static func check(_ dir: URL) throws -> Manifest {
-        let m = try manifest(dir)
+    /// 清单上的每个文件都在、是普通文件、对得上
+    static func verify(_ dir: URL, _ m: Manifest) throws {
         for (f, sum) in m.files.sorted(by: { $0.key < $1.key }) {
             guard safe(f) else { throw Trouble.badPath(f) }
             let u = dir.appending(path: f)
             guard FileManager.default.fileExists(atPath: u.path(percentEncoded: false)) else { throw Trouble.missing(f) }
+            guard plain(dir, f) else { throw Trouble.badPath(f) }
             guard try sha(u) == sum.lowercased() else { throw Trouble.broken(f) }
         }
+    }
+
+    @discardableResult static func check(_ dir: URL) throws -> Manifest {
+        guard let data = try? Data(contentsOf: dir.appending(path: "manifest.json")) else { throw Trouble.notBackup }
+        let m = try manifest(data)
+        try verify(dir, m)
         return m
     }
 
-    /// 核对过的备份抄进 root/restore-ready（只抄清单上的），抄完再核一遍。下次打开时换上
+    /// 里面的东西读得懂：聊天目录、设置、记忆库都打得开
+    static func sane(_ dir: URL) throws {
+        guard (try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: dir.appending(path: "chats/index.json")))) != nil else { throw Trouble.broken("chats/index.json") }
+        guard let p = try? Data(contentsOf: dir.appending(path: "settings.plist")),
+              (try? PropertyListSerialization.propertyList(from: p, format: nil)) is [String: Any] else { throw Trouble.broken("settings.plist") }
+        let db = dir.appending(path: "chats/vault/vault.sqlite")
+        if FileManager.default.fileExists(atPath: db.path(percentEncoded: false)) {
+            guard let d = try? Db(path: db.path(percentEncoded: false), protect: false) else { throw Trouble.broken("chats/vault/vault.sqlite") }
+            defer { d.close() }
+            guard (try? d.one("PRAGMA quick_check"))?["quick_check"].s == "ok" else { throw Trouble.broken("chats/vault/vault.sqlite") }
+        }
+    }
+
+    /// 核对过的备份抄进 root/restore-ready（只抄清单上的），抄完再核一遍、看看读不读得懂。下次打开时换上
     static func stage(_ dir: URL, root: URL) throws -> Manifest {
         let fm = FileManager.default
-        let m = try check(dir)
-        let tmp = root.appending(path: "restore-staging"), ready = root.appending(path: "restore-ready")
-        try? fm.removeItem(at: tmp)
-        for f in m.files.keys {
-            let to = tmp.appending(path: f)
-            try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try fm.copyItem(at: dir.appending(path: f), to: to)
+        guard let data = try? Data(contentsOf: dir.appending(path: "manifest.json")) else { throw Trouble.notBackup }
+        let m = try manifest(data)      // 清单只读这一次，后面都照它
+        try verify(dir, m)
+        let tmp = root.appending(path: "restore-staging-" + UUID().uuidString), ready = root.appending(path: "restore-ready")
+        do {
+            for f in m.files.keys {
+                let to = tmp.appending(path: f)
+                try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.copyItem(at: dir.appending(path: f), to: to)
+            }
+            try data.write(to: tmp.appending(path: "manifest.json"))
+            try verify(tmp, m)
+            try sane(tmp)
+            try Data().write(to: tmp.appending(path: "staged"))
+            try? fm.removeItem(at: ready)
+            try fm.moveItem(at: tmp, to: ready)
+        } catch {
+            try? fm.removeItem(at: tmp)
+            throw error
         }
-        try fm.copyItem(at: dir.appending(path: "manifest.json"), to: tmp.appending(path: "manifest.json"))
-        do { try check(tmp) } catch { try? fm.removeItem(at: tmp); throw error }
-        try? fm.removeItem(at: ready)
-        try fm.moveItem(at: tmp, to: ready)
         return m
     }
 
-    static func pending(root: URL) -> Bool {
-        FileManager.default.fileExists(atPath: root.appending(path: "restore-ready/manifest.json").path(percentEncoded: false))
+    static func exists(_ u: URL) -> Bool { FileManager.default.fileExists(atPath: u.path(percentEncoded: false)) }
+
+    static func pending(root: URL) -> Bool { exists(root.appending(path: "restore-ready/staged")) }
+
+    static func cancel(root: URL) {
+        let ready = root.appending(path: "restore-ready")
+        guard !exists(ready.appending(path: "committing")) else { return }      // 已经在换了：只能换完
+        try? FileManager.default.removeItem(at: ready)
     }
 
-    static func cancel(root: URL) { try? FileManager.default.removeItem(at: root.appending(path: "restore-ready")) }
-
     /// 打开 app 时、读任何东西之前：有等着换的就换上。原来的 chats 挪到 before-restore（只留最近一份）。
-    /// 换成了回设置（让调用的人写回 UserDefaults）；没成就把原来的放回去，什么都不动
-    static func apply(root: URL) -> [String: Any]? {
+    /// 每一步都能重来：committing 写下以后只往前走（接着换完），写下之前出了事就放回原样。
+    @discardableResult static func apply(root: URL, defaults: UserDefaults = .standard) -> Bool {
         let fm = FileManager.default
         let ready = root.appending(path: "restore-ready"), chats = root.appending(path: "chats"), before = root.appending(path: "before-restore")
-        guard pending(root: root) else { return nil }
-        guard (try? check(ready)) != nil,
-              let plist = try? Data(contentsOf: ready.appending(path: "settings.plist")),
-              let settings = try? PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any] else {
-            try? fm.removeItem(at: ready); return nil
+        let committing = ready.appending(path: "committing"), new = ready.appending(path: "chats")
+
+        // 原来的被挪走了、新的却没在：上回换到一半
+        if !exists(chats), exists(before), !(exists(committing) && exists(new)) {
+            try? fm.moveItem(at: before, to: chats)      // 放回原来的
+            try? fm.removeItem(at: ready)
+            return false
         }
-        let had = fm.fileExists(atPath: chats.path(percentEncoded: false))
-        try? fm.removeItem(at: before)
-        if had { guard (try? fm.moveItem(at: chats, to: before)) != nil else { return nil } }
-        let new = ready.appending(path: "chats")
-        do {
-            if fm.fileExists(atPath: new.path(percentEncoded: false)) { try fm.moveItem(at: new, to: chats) }
-            else { try fm.createDirectory(at: chats, withIntermediateDirectories: true) }
-        } catch {
-            try? fm.removeItem(at: chats)
-            if had { try? fm.moveItem(at: before, to: chats) }
-            return nil
+        guard exists(ready.appending(path: "staged")) else {
+            if exists(ready), !exists(committing) { try? fm.removeItem(at: ready) }      // 没抄完的半份
+            return false
+        }
+        if !exists(committing) {
+            // 抄的时候核过一遍了，这里只看东西都在（手机锁着也能看），不再整份算校验和
+            guard let data = try? Data(contentsOf: ready.appending(path: "manifest.json")), let m = try? manifest(data) else {
+                try? fm.removeItem(at: ready); return false
+            }
+            guard m.files.keys.allSatisfy({ exists(ready.appending(path: $0)) }) else { try? fm.removeItem(at: ready); return false }
+            do {
+                if exists(before) { try fm.removeItem(at: before) }
+                try Data().write(to: committing)
+            } catch { return false }      // 还没动原来的：下次再试
+        }
+        // 往前走：原来的挪开，新的放进来（两步各自都能重来）
+        if exists(new) {
+            do {
+                if exists(chats) { try fm.moveItem(at: chats, to: before) }
+                try fm.moveItem(at: new, to: chats)
+            } catch {
+                if !exists(chats), exists(before) { try? fm.moveItem(at: before, to: chats) }
+                try? fm.removeItem(at: committing)
+                return false
+            }
+        }
+        // 样子和开关：先写，最后才删等着换的那份，被打断了下次还会再写一遍
+        if let p = try? Data(contentsOf: ready.appending(path: "settings.plist")),
+           let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
+            for k in keys { defaults.removeObject(forKey: k) }
+            for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
         }
         // 记忆库照原来的规矩：只在手机解锁时能读
         let vault = chats.appending(path: "vault")
         for f in files(vault) { try? fm.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: vault.appending(path: f).path(percentEncoded: false)) }
         try? fm.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: vault.path(percentEncoded: false))
         try? fm.removeItem(at: ready)
-        return settings.filter { keys.contains($0.key) }
+        return true
     }
 
     /// 设置：只抄要跟着走的那几样
@@ -160,11 +238,7 @@ nonisolated enum Backup {
     }
 
     /// 打开 app 时调用
-    static func applyAtLaunch() {
-        guard let s = apply(root: .applicationSupportDirectory) else { return }
-        for k in keys { UserDefaults.standard.removeObject(forKey: k) }
-        for (k, v) in s { UserDefaults.standard.set(v, forKey: k) }
-    }
+    static func applyAtLaunch() { apply(root: .applicationSupportDirectory) }
 }
 
 extension Vault {
@@ -182,10 +256,11 @@ extension Home {
         let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "新家备份 " + stamp.replacing(":", with: ""))
         let settings = Backup.settings()
         do {
-            try await Backup.pack(chats: shelf.home, vault: vault, settings: settings, to: out)
+            try await Task.detached { [shelf, vault] in try await Backup.pack(chats: shelf.home, vault: vault, settings: settings, to: out) }.value
             return (out, nil)
         } catch {
-            return (nil, "没备份成：\(error)")
+            try? FileManager.default.removeItem(at: out.deletingLastPathComponent())
+            return (nil, (error as? Backup.Trouble)?.words ?? "没备份成：\(error)")
         }
     }
 
@@ -195,7 +270,7 @@ extension Home {
         defer { if open { dir.stopAccessingSecurityScopedResource() } }
         do {
             let m = try await Task.detached { try Backup.stage(dir, root: .applicationSupportDirectory) }.value
-            return "核对过了：\(m.files.count) 个文件，备份于 \(m.made.formatted(date: .abbreviated, time: .shortened))。\n把 app 彻底关掉再打开，就整个换成这份；现在这些会留一份在手机里。\n密钥不在备份里，换好后要重新填。"
+            return "核对过了：\(m.files.count) 个文件，备份于 \(m.made.formatted(date: .abbreviated, time: .shortened))。\n把 app 彻底关掉再打开，就整个换成这份；现在这些会留一份在手机里。\n接的 AI 和密钥不在备份里，换好后接着用这台手机上接好的。"
         } catch let t as Backup.Trouble {
             return t.words
         } catch {
@@ -234,14 +309,13 @@ struct BackupSection: View {
         } header: {
             Text("备份")
         } footer: {
-            Text(pending ? "有一份备份等着换上：把 app 彻底关掉再打开就换。" : "聊天、记忆、小程序和设置都在里面；密钥不在。")
+            Text(pending ? "有一份备份等着换上：把 app 彻底关掉再打开就换。" : "聊天、记忆、小程序和样子都在里面；接的 AI 和密钥不在。小程序自己存的数据还带不走。")
         }
         .disabled(busy)
         .fileMover(isPresented: $moving, file: made) { r in
             if case .failure(let e) = r { said = "没放好：\(e.localizedDescription)" }
-            if let made { try? FileManager.default.removeItem(at: made.deletingLastPathComponent()) }
-            made = nil
-        }
+            tidy()
+        } onCancellation: { tidy() }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in
             guard case .success(let dir) = r else { return }
             busy = true
@@ -252,5 +326,11 @@ struct BackupSection: View {
             }
         }
         .alert("备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("好") {} } message: { Text(said ?? "") }
+    }
+
+    /// 临时搭的那份：放好了、没放都清掉
+    private func tidy() {
+        if let made { try? FileManager.default.removeItem(at: made.deletingLastPathComponent()) }
+        made = nil
     }
 }

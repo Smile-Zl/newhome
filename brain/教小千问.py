@@ -24,9 +24,9 @@ TOOLS = [
     {'type': 'function', 'function': {'name': 'list_providers', 'description': '打开「接哪一家」的列表', 'parameters': {'type': 'object', 'properties': {}}}},
     {'type': 'function', 'function': {'name': 'open_connect', 'description': '打开某一家的接入页', 'parameters': {'type': 'object', 'properties': {'provider': {'type': 'string', 'enum': ids}}, 'required': ['provider']}}},
     {'type': 'function', 'function': {'name': 'open_key_site', 'description': '在 app 的小浏览器里打开那一家拿密钥的官网', 'parameters': {'type': 'object', 'properties': {'provider': {'type': 'string', 'enum': ids}}, 'required': ['provider']}}},
-    {'type': 'function', 'function': {'name': 'set_proxy', 'description': '把对方给的代理地址填给某一家：找这家 AI 和打开这家官网都走它，别家照常直连', 'parameters': {'type': 'object', 'properties': {
+    {'type': 'function', 'function': {'name': 'set_proxy', 'description': '把对方这一句发来的代理地址填给某一家（没给就先问，不编）：找这家 AI 和打开这家官网都走它，别家照常直连', 'parameters': {'type': 'object', 'properties': {
         'provider': {'type': 'string', 'enum': ids}, 'address': s('socks5:// 或 http:// 开头')}, 'required': ['provider', 'address']}}},
-    {'type': 'function', 'function': {'name': 'connect', 'description': '替对方接上。密钥从剪贴板拿', 'parameters': {'type': 'object', 'properties': {
+    {'type': 'function', 'function': {'name': 'connect', 'description': '替对方接上眼前开着接入页的那一家。密钥从剪贴板拿', 'parameters': {'type': 'object', 'properties': {
         'provider': {'type': 'string', 'enum': ids}, 'key_from': {'type': 'string', 'enum': ['clipboard']}, 'address': s('自己填地址或中转时写'), 'proxy': s('要换条路时写')}, 'required': ['provider']}}},
 ]
 
