@@ -118,7 +118,7 @@ nonisolated struct Hold: Sendable {
     /// 一行行切出来，给 AI 看一段（最多 400 行、30KB）
     static func slice(_ text: String, from: Int, count: Int) -> String {
         let rows = rows(text)
-        let a = min(max(0, from - 1), rows.count), n = min(max(1, count), 400)
+        let a = from <= 1 ? 0 : min(from - 1, rows.count), n = min(max(1, count), 400)      // 先比再减，乱填的数不溢出
         guard a < rows.count else { return "（一共 \(rows.count) 行，已经到底了）" }
         let b = a + min(n, rows.count - a)
         var out = rows[a..<b].joined(separator: "\n")
