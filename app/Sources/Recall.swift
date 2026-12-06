@@ -267,7 +267,7 @@ extension Home {
     }
 
     /// 记忆改过了：以前翻出来的都作废
-    private func bump() { epoch += 1; memoryVersion += 1 }
+    func bump() { epoch += 1; memoryVersion += 1 }
 
     // MARK: 记忆页
 
