@@ -104,6 +104,7 @@ private struct Hello: View {
 /// 标题点开：换模型、换一家、再接一家
 private struct Minds: View {
     @Environment(Home.self) private var home
+    @AppStorage("returnSends") private var returnSends = true
 
     var body: some View {
         ForEach(home.minds) { one in
@@ -120,6 +121,7 @@ private struct Minds: View {
         Divider()
         Button("再接一个", systemImage: "plus") { home.choosing = true }
         if home.recap != nil { Button("前情提要", systemImage: "text.append") { home.showingRecap = true } }      // 聊太长压过：看看早的那段压成了什么
+        Toggle(isOn: $returnSends) { Label("回车直接发送", systemImage: "return") }      // 关了回车是换行
         Button("自己调样子", systemImage: "slider.horizontal.3") { home.startTweak() }
         if home.look != Look() { Button("改回原来的样子", systemImage: "arrow.uturn.backward") { home.wear(Look()) } }
     }
@@ -263,7 +265,7 @@ private struct Composer: View {
     @State private var choosingPhotos = false
     @State private var shooting = false
     @State private var filing = false
-    @State private var newline = false      // 长按发送键选了「换行」：这一下回车留着
+    @AppStorage("returnSends") private var returnSends = true      // 回车直接发送；关了回车是换行
     let said: () -> Void
 
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -300,7 +302,6 @@ private struct Composer: View {
                 TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.trailing, 8)
                 if !words.isEmpty || !picked.isEmpty {      // 只挂着引用、没写字不发
                     dot("发送", "arrow.up", paint.accent) { send() }
-                        .contextMenu { Button("换行", systemImage: "return") { newline = true; text += "\n" } }      // 回车是发送；要换行就长按发送键
                 } else if home.writing || home.holding {
                     dot("停下", "stop.fill", paint.ink) { home.stop() }
                 }
@@ -309,7 +310,7 @@ private struct Composer: View {
         .onChange(of: text) { old, now in
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
             // 回车就是发送：刚按的那下回车不留在字里
-            if newline { newline = false } else if now.count == old.count + 1, now.hasSuffix("\n") { text = String(now.dropLast()); send() }
+            if returnSends, now.count == old.count + 1, now.hasSuffix("\n") { text = String(now.dropLast()); send() }
             // 回车直接发送：刚按的那下回车不留在字里，直接发出去
         }
         .photosPicker(isPresented: $choosingPhotos, selection: $items, maxSelectionCount: 9, matching: .images)
