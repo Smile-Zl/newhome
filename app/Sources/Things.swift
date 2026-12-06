@@ -15,6 +15,26 @@ nonisolated struct Box: Sendable {
     var list: URL { home.appending(path: "things.json") }
     func page(_ id: Int) -> URL { home.appending(path: "\(id).html") }
     func shot(_ id: Int) -> URL { home.appending(path: "\(id).png") }
+    /// 小程序存的数据：一个小程序（连同它改过的每一版）一个文件，跟着备份走
+    func data(_ root: Int) -> URL { home.appending(path: "data/\(root).json") }
+
+    /// 读出来；没有文件（还没从浏览器里搬过来）回 nil
+    func load(_ root: Int) -> [String: String]? {
+        guard let d = try? Data(contentsOf: data(root)) else { return nil }
+        if let o = try? JSONDecoder().decode([String: String].self, from: d) { return o }
+        try? FileManager.default.moveItem(at: data(root), to: data(root).appendingPathExtension("bad"))      // 读不懂的挪开留着，不盖掉
+        return nil
+    }
+
+    /// 排着队在后台写，后写的盖先写的
+    nonisolated static let disk = DispatchQueue(label: "things-data")
+    func save(_ root: Int, _ json: Data) {
+        let to = data(root)
+        Box.disk.async {
+            try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? json.write(to: to, options: .atomic)
+        }
+    }
 }
 
 /// 插座：AI 写的网页插在这上面跑。没有网，碰不到聊天和密钥，各存各的。
@@ -39,6 +59,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         c.setURLSchemeHandler(self, forURLScheme: "plug")
         c.userContentController.add(self, name: "oops")
         c.userContentController.addUserScript(WKUserScript(source: Plug.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        // 存数据换成我们自己的文件：备份带得走。试跑时给一份看得见、存不下的
+        let had = box.load(thing.root)
+        if !trial { c.userContentController.add(self, name: "store") }
+        c.userContentController.addUserScript(WKUserScript(source: Plug.store(had ?? [:], keep: !trial, move: had == nil && !trial), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         c.allowsInlineMediaPlayback = true
         if trial { c.websiteDataStore = .nonPersistent() }      // 试跑不碰已经存的东西
         let w = WKWebView(frame: .zero, configuration: c)
@@ -148,9 +172,48 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     })()
     """#
 
+    /// 替掉 localStorage：用法一样，存的东西每次都交给这边写进文件。
+    /// move：头一回打开，把以前存在浏览器里的那份搬过来（原来那份不删）
+    nonisolated static func store(_ data: [String: String], keep: Bool, move: Bool) -> String {
+        let json = (try? JSONEncoder().encode(data)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        return """
+        (()=>{
+          const data=Object.assign(Object.create(null),\(json)),keep=\(keep),move=\(move);
+          if(move)try{const old=window.localStorage;for(let i=0;i<old.length;i++){const k=old.key(i);if(!(k in data))data[k]=old.getItem(k)}}catch(e){}
+          const save=()=>{if(keep)try{webkit.messageHandlers.store.postMessage(JSON.stringify(data))}catch(e){}};
+          const size=()=>{let n=0;for(const k in data)n+=k.length+data[k].length;return n};
+          const api={
+            getItem(k){k=String(k);return k in data?data[k]:null},
+            setItem(k,v){k=String(k);v=String(v);const was=data[k];data[k]=v;if(size()>5e6){if(was===undefined)delete data[k];else data[k]=was;throw new DOMException('存不下了','QuotaExceededError')}save()},
+            removeItem(k){k=String(k);if(k in data){delete data[k];save()}},
+            clear(){for(const k in data)delete data[k];save()},
+            key(i){const ks=Object.keys(data);return i>=0&&i<ks.length?ks[i]:null},
+            get length(){return Object.keys(data).length}
+          };
+          const store=new Proxy(api,{
+            get:(t,k)=>typeof k==='symbol'||k in api?Reflect.get(t,k):api.getItem(k),
+            set:(t,k,v)=>{api.setItem(k,v);return true},
+            deleteProperty:(t,k)=>{api.removeItem(k);return true},
+            has:(t,k)=>k in data||k in api,
+            ownKeys:()=>Object.keys(data),
+            getOwnPropertyDescriptor:(t,k)=>k in data?{value:data[k],enumerable:true,configurable:true,writable:true}:undefined
+          });
+          Object.defineProperty(window,'localStorage',{get:()=>store,configurable:false});
+          if(move)save();
+        })()
+        """
+    }
+
     // MARK: 它跑起来以后
 
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "store" {
+            // 只认这个小程序自己的页面发来的，交给它自己的文件
+            guard let s = message.body as? String, s.utf8.count < 12_000_000, message.frameInfo.isMainFrame,
+                  message.frameInfo.request.url?.host() == url.host() else { return }
+            box.save(thing.root, Data(s.utf8))
+            return
+        }
         if let s = message.body as? String, oops.count < 8, !oops.contains(s) { oops.append(s) }
     }
 
@@ -162,7 +225,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     /// 系统给网页开的进程有时候起不来，一直空着：等不到就重开
     private func watch() {
         Task { [weak self] in
-            for wait in [1.5, 3, 5] {
+            for wait in [1.5, 3, 5, 8, 12] {      // 系统起网页进程有时要十来秒，多给几回
                 try? await Task.sleep(for: .seconds(wait))
                 guard let self, let view, !ready else { return }
                 view.stopLoading()
@@ -344,5 +407,7 @@ extension Home {
             try? FileManager.default.removeItem(at: box.page(one.id))
             try? FileManager.default.removeItem(at: box.shot(one.id))
         }
+        let data = box.data(t.root)
+        Box.disk.async { try? FileManager.default.removeItem(at: data) }
     }
 }

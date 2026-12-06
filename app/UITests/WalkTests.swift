@@ -173,7 +173,10 @@ final class WalkTests: XCTestCase {
             app.navigationBars["倒数日"].buttons.firstMatch.tap()
             sleep(1)
             app.buttons["倒数日"].firstMatch.tap()
-            XCTAssert(inside.waitForExistence(timeout: 12), "反复开关会空")
+            if !inside.waitForExistence(timeout: 12) {
+                shot("32-反复开关空了")
+                XCTAssert(inside.waitForExistence(timeout: 20), "反复开关会空（等了 32 秒）")
+            }
         }
         app.navigationBars["倒数日"].buttons.firstMatch.tap()
         sleep(1)
