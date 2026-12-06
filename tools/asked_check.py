@@ -9,15 +9,25 @@ def last_user(a):
     return us[-1]['content'] if us and isinstance(us[-1]['content'], str) else ''
 
 
+def said(a):      # 她说的那句（前面可能贴着翻出来的记忆）
+    t = last_user(a)
+    return t.rsplit('\n\n', 1)[-1] if t.startswith('〔系统按这句话') else t
+
+
+def memo(a):      # 贴在她那句前面的记忆
+    t = last_user(a)
+    return t.rsplit('\n\n', 1)[0] if t.startswith('〔系统按这句话') else ''
+
+
 def system(a): return ' '.join(m['content'] for m in a['messages'] if m['role'] == 'system')
 
 
-food = [a for a in asked if last_user(a) == '晚上想吃牛肉粉 点的时候要备注啥吗']
+food = [a for a in asked if said(a) == '晚上想吃牛肉粉 点的时候要备注啥吗']
 if not food: bad.append('没找到牛肉粉那一问')
 for a in food:
-    if '香菜' not in system(a): bad.append('新聊天的系统提示里没带「怕香菜」')
+    if '香菜' not in memo(a): bad.append('新聊天里她那句前面没贴「怕香菜」')
     if '米色' in json.dumps(a, ensure_ascii=False): bad.append('改成浅灰以后，新聊天的请求里还有米色')
-site = [a for a in asked if last_user(a) == '我那个网站弄到哪了' and any(m['role'] == 'tool' for m in a['messages'])]
+site = [a for a in asked if said(a) == '我那个网站弄到哪了' and any(m['role'] == 'tool' for m in a['messages'])]
 if not site: bad.append('没找到翻项目那一次')
 for a in site:
     got = ' '.join(m['content'] for m in a['messages'] if m['role'] == 'tool')

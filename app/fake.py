@@ -45,6 +45,7 @@ class H(BaseHTTPRequestHandler):
         talk = asked['messages']
         at = max(i for i, m in enumerate(talk) if m['role'] == 'user')
         line = talk[at]['content']
+        if isinstance(line, str) and line.startswith('〔系统按这句话'): line = line.rsplit('\n\n', 1)[-1]      # 前面贴着翻出来的记忆
         slow = '再讲' in line
         me = ME[line][sum(m['role'] == 'assistant' for m in talk[at:])] if line in ME else {'text': TALK}
         text = me.get('text', '')
