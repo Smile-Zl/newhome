@@ -64,8 +64,7 @@ final class WalkTests: XCTestCase {
         app.navigationBars.buttons["接上"].tap()
         if !app.navigationBars["自己填地址"].waitForNonExistence(timeout: 20) {      // 没接上：拍一张，把页上写的原因带出来
             shot("5-没接上")
-            XCTFail("没接上：" + app.staticTexts.allElementsBoundByIndex.map { $0.label.replacing("
-", with: " ") }.joined(separator: "｜") + "｜地址：" + ((box.value as? String) ?? "?"))
+            XCTFail("没接上：" + app.staticTexts.allElementsBoundByIndex.map { $0.label.replacing("\n", with: " ") }.joined(separator: "｜") + "｜地址：" + ((box.value as? String) ?? "?"))
         }
         XCTAssert(app.buttons["发送"].waitForExistence(timeout: 20), "接上以后话该还在输入框里")
         sleep(1)
