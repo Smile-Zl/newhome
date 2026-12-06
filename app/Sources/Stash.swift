@@ -14,7 +14,7 @@ import WebKit
     private var dropped: Set<Int> = []
     private var pages: [Int: [Weak]] = [:]
     private var writing: Task<Void, Never>?
-    private var moving: [Int: Task<Void, Never>] = [:]
+    private var moving: [Int: Task<Bool, Never>] = [:]
     private let defaults: UserDefaults
     /// 读以前存在浏览器里的那份；测试时换成假的
     var readOld: (Int) async -> [String: String]? = { await Mover.read($0) }
