@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 @Observable final class Bubble: Identifiable {
     let id: UUID
@@ -21,6 +22,10 @@ import SwiftUI
     @ObservationIgnored var sight = ""         // 手机从图里认出的字
     @ObservationIgnored var at: Date?          // 什么时候说的
     @ObservationIgnored var when = ""          // 说的时候按当时的时区写好的时间（以后原样带，换时区也不变）
+    var quote: String?                          // 她引用的那句（谁说的：开头写着）
+    var edited = false                          // 她改过这句（AI 的话被她改了，AI 会知道）
+    var versions: [String] = []                 // 「重新说」以后，以前那几版也留着（连同现在这版）
+    var pick = 0                                // 现在用的是第几版
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
     var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
@@ -85,11 +90,14 @@ import SwiftUI
     }
     @ObservationIgnored private var savedRecap: (Recap?, Int?) = (nil, nil)
     var showingRecap = false
+    var quoting: (text: String, mine: Bool)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
     @ObservationIgnored var lookAnswer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored var lookDeclined: Set<String> = []      // 这次打开 app 里说过不借的
-    @ObservationIgnored var shotFor: [String: String] = [:]    // 刚截的屏：动手的编号 → 图（结果写回之前先记着）
+    @ObservationIgnored var shotFor: [String: String] = [:]
+    @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
+    @ObservationIgnored let voice = AVSpeechSynthesizer()    // 刚截的屏：动手的编号 → 图（结果写回之前先记着）
 
     init(shelf: Shelf = Shelf()) {
         self.shelf = shelf
@@ -140,6 +148,8 @@ import SwiftUI
             (b.memo, b.memoAt) = ($0.memo ?? "", $0.memoAt ?? 0)
             (b.pictures, b.sight, b.at) = ($0.pictures ?? [], $0.sight ?? "", $0.at)
             b.when = $0.when ?? ($0.at.map(Home.stamp) ?? "")
+            b.quote = $0.quote
+            (b.edited, b.versions, b.pick) = ($0.edited ?? false, $0.versions ?? [], $0.pick ?? 0)
             return b
         }
     }
@@ -179,6 +189,7 @@ import SwiftUI
         let b = Bubble(mine: true, text: text)
         b.at = .now
         b.when = Home.stamp(.now)
+        if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
         b.pictures = pictures.compactMap { keepPicture($0) }
         bubbles.append(rise(b, \.up))
         answer()
@@ -188,7 +199,15 @@ import SwiftUI
     func again() {
         stop()
         if bubbles.last?.trouble != nil { bubbles.removeLast() }      // 卡住了，从卡住的地方接着来
-        else { while let last = bubbles.last, !last.mine, last.acts.isEmpty { bubbles.removeLast() } }      // 动过的手不重来
+        else {
+            // 动过的手不重来；说过的话留着当旧版本，新的说完可以左右切
+            var old: [String] = []
+            while let last = bubbles.last, !last.mine, last.acts.isEmpty {
+                if !last.text.isEmpty { old.insert(contentsOf: last.versions.isEmpty ? [last.text] : last.versions, at: 0) }
+                bubbles.removeLast()
+            }
+            older = Array(old.suffix(8))
+        }
         answer()
     }
 
@@ -311,6 +330,11 @@ import SwiftUI
             writing = false
             head = nil
             work = nil
+            if !older.isEmpty, let last = bubbles.last, !last.mine, !last.text.isEmpty, last.trouble == nil {
+                last.versions = older + [last.text]
+                last.pick = last.versions.count - 1
+            }
+            older = []
             save()
         }
     }
@@ -356,7 +380,7 @@ import SwiftUI
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
-            + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。"
+            + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。"
             + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
             + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + "。还没地方放的，可以问对方要不要做个小程序装进去（make 写 carry）。" : "")
             + (off.isEmpty ? "" : "\n\n对方关掉了：" + Part.allCases.filter(off.contains).map(\.rawValue).joined(separator: "、"))
@@ -373,7 +397,7 @@ import SwiftUI
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
@@ -568,5 +592,51 @@ import SwiftUI
     private func keep() {
         UserDefaults.standard.set(try? JSONEncoder().encode(minds), forKey: "minds")
         UserDefaults.standard.set(using, forKey: "using")
+    }
+}
+
+// MARK: 长按一句话能做的
+extension Home {
+    /// 换成第几版（「重新说」留下的）
+    func pick(_ b: Bubble, _ i: Int) {
+        guard b.versions.indices.contains(i) else { return }
+        b.pick = i
+        b.text = b.versions[i]
+        b.raw = ""      // 原样是那一版的，换了就不带
+        save()
+    }
+
+    /// 改一句。她的话改完可以从这里重新说；AI 的话改了会记上「对方改过」
+    func edit(_ b: Bubble, to text: String, again: Bool) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let i = bubbles.firstIndex(where: { $0 === b }) else { return }
+        stop()
+        b.text = t
+        if !b.mine { b.edited = true; b.raw = ""; b.versions = []; b.pick = 0 }
+        if again, b.mine {
+            bubbles.removeSubrange((i + 1)...)
+            answer()
+        } else { save() }
+    }
+
+    /// 删一句（她的话连同后面它回的那几句一起删，免得对不上）
+    func remove(_ b: Bubble) {
+        guard let i = bubbles.firstIndex(where: { $0 === b }) else { return }
+        stop()
+        var end = i + 1
+        if b.mine { while end < bubbles.count, !bubbles[end].mine { end += 1 } }
+        for one in bubbles[i..<end] {
+            for n in one.pictures + one.acts.compactMap(\.shot) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
+        }
+        bubbles.removeSubrange(i..<end)
+        if bubbles.isEmpty { drop(id) } else { save() }
+    }
+
+    /// 念出来（手机自己的声音，不花钱）。正在念就停
+    func read(_ b: Bubble) {
+        if voice.isSpeaking { voice.stopSpeaking(at: .immediate); return }
+        let u = AVSpeechUtterance(string: b.text)
+        u.voice = AVSpeechSynthesisVoice(language: b.text.unicodeScalars.contains { $0.value > 0x4E00 } ? "zh-CN" : "en-US")
+        voice.speak(u)
     }
 }

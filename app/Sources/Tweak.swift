@@ -121,9 +121,12 @@ struct Tweak: View {
                         Text("圆圆的").tag("round")
                         Text("像书上").tag("serif")
                         Text("打字机").tag("mono")
-                        ForEach(home.fonts, id: \.self) { Text($0).font(.custom($0, size: 17)).tag("custom:" + $0) }
+                        ForEach(home.fonts, id: \.self) { (name: String) in
+                            let tag: String = "custom:" + name
+                            Text(name).tag(tag)
+                        }
                     }
-                    .pickerStyle(home.fonts.isEmpty ? AnyPickerStyle(.segmented) : AnyPickerStyle(.menu))
+                    .pickerStyle(.menu)
                     Button("导入字体文件…", systemImage: "textformat") { importing = true }
                     Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
                         let n = look.text_size ?? 0

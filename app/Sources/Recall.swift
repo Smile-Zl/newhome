@@ -163,7 +163,7 @@ extension Home {
         var left = 20, recentPictures = Set<UUID>()
         for b in shown.reversed() where b.mine && !b.pictures.isEmpty && left > 0 { recentPictures.insert(b.id); left -= b.pictures.count }
         for (i, b) in shown.enumerated() {
-            let text = Vault.cover(b.text, masks[b.id.uuidString] ?? [])
+            let text = (b.edited ? "〔这句对方改过〕" : "") + Vault.cover(b.text, masks[b.id.uuidString] ?? [])
             var acts = b.acts, raw = b.by == me ? b.raw : "", cut = false
             // 以前回合里动记忆的整个不带；这一回合里，记忆改过之前动的也不带（连同它写的参数）
             let keep = acts.filter { !Recall.tools.contains($0.name) || i >= last && stamped[b.key($0)] == epoch }
@@ -183,7 +183,8 @@ extension Home {
             // 她说的每句前面写上什么时候说的（存着不变，缓存接得上）
             // 时间跟手机现在的时区走（换了时区，以前那几句也按新时区写；那一次缓存接不上，不要紧）
             let when = b.at.map(Home.stamp) ?? b.when
-            let said = b.mine && !when.isEmpty ? "〔" + when + "〕" + text : text
+            let quoted = b.mine ? (b.quote.map { "〔引用" + $0 + "〕\n" } ?? "") : ""
+            let said = b.mine && !when.isEmpty ? "〔" + when + "〕" + quoted + text : quoted + text
             // 图最多带最近 20 张原图，再早的只带手机看出的字（一次请求别太大）
             let images = b.mine && recentPictures.contains(b.id) ? b.pictures.compactMap(picture) : []
             let words = b.mine && !b.pictures.isEmpty && images.isEmpty ? "〔这里发过 \(b.pictures.count) 张图，太早了原图不再带：\(b.sight.isEmpty ? "没记下看到了什么" : b.sight)〕" + said : said

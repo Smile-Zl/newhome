@@ -50,6 +50,10 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var sight: String?        // 手机从图里认出的字
         var at: Date?             // 什么时候说的
         var when: String?         // 当时写好的时间文字
+        var quote: String?        // 她引用的那句
+        var edited: Bool?         // AI 这句被她改过
+        var versions: [String]?   // 重新说留下的几版
+        var pick: Int?
     }
     var id: UUID
     var lines: [Line]

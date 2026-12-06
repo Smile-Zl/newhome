@@ -129,10 +129,18 @@ private struct Row: View {
     @Environment(\.paint) private var paint
     let bubble: Bubble
     let last: Bool
+    @AppStorage("showUsage") private var showUsage = true
+    @State private var editing = false
 
     var body: some View {
         if bubble.mine {
             VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
+                if let q = bubble.quote {
+                    Text(q.drop { $0 != "：" }.dropFirst()).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .overlay(alignment: .leading) { Capsule().fill(.tint.opacity(0.5)).frame(width: 2) }
+                        .accessibilityLabel("引用：" + q)
+                }
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures) }
                 if !bubble.text.isEmpty {
                     Text(bubble.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
@@ -145,6 +153,7 @@ private struct Row: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
+            .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
             VStack(alignment: .leading, spacing: 10) {
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
@@ -153,12 +162,7 @@ private struct Row: View {
                         .accessibilityElement(children: .combine).accessibilityLabel((home.mind?.name ?? "AI") + "说：" + bubble.text)
                         .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
                         .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
-                        .contextMenu {
-                            if !home.tweaking {
-                                copy
-                                if last, !home.writing, bubble.by != "guide" { Button("重新说", systemImage: "arrow.clockwise") { home.again() } }
-                            }
-                        }
+                        .contextMenu { if !home.tweaking { copy } }
                         .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
                 }
                 if bubble.trouble == nil, bubble.acts.isEmpty, bubble.text.isEmpty || !bubble.doing.isEmpty {
@@ -169,6 +173,7 @@ private struct Row: View {
                     .foregroundStyle(.secondary)
                 }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }
+                if !bubble.text.isEmpty, home.head !== bubble, bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)
@@ -178,16 +183,38 @@ private struct Row: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
         }
+    }
+
+    /// 回答下面一行小字：用了多少、第几版、改过没有；最后一句还有重新说、念出来
+    private var foot: some View {
+        HStack(spacing: 14) {
+            if showUsage, let u = bubble.usage { Text(u.words) }
+            if bubble.edited { Text("改过") }
+            if bubble.versions.count > 1 {
+                HStack(spacing: 4) {
+                    Button { home.pick(bubble, bubble.pick - 1) } label: { Image(systemName: "chevron.left") }.disabled(bubble.pick == 0).accessibilityLabel("上一版")
+                    Text("\(bubble.pick + 1)/\(bubble.versions.count)").monospacedDigit()
+                    Button { home.pick(bubble, bubble.pick + 1) } label: { Image(systemName: "chevron.right") }.disabled(bubble.pick == bubble.versions.count - 1).accessibilityLabel("下一版")
+                }
+            }
+            if last, !home.writing, bubble.by != "guide" {
+                Button { home.again() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("重新说")
+                Button { home.read(bubble) } label: { Image(systemName: "speaker.wave.2") }.accessibilityLabel("念出来")
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary).buttonStyle(.plain)
+        .opacity(home.tweaking ? 0 : 1)
     }
 
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关
     private var copy: some View {
         Group {
             Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text }
-            if let u = bubble.usage, !bubble.mine {      // 这句用了多少
-                Text(u.words).font(.footnote)
-            }
+            Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine) }
+            Button("改一下", systemImage: "pencil") { editing = true }
+            Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.remove(bubble) } }
         }
     }
 }
@@ -238,6 +265,15 @@ private struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let q = home.quoting {
+                HStack(spacing: 8) {
+                    Capsule().fill(.tint.opacity(0.6)).frame(width: 3, height: 28)
+                    Text(q.text).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    Spacer()
+                    Button { home.quoting = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("不引用了")
+                }
+                .padding(.horizontal, 20).padding(.top, 10)
+            }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
             HStack(alignment: .bottom, spacing: 0) {
                 PhotosPicker(selection: $items, maxSelectionCount: 9, matching: .images) {
@@ -246,7 +282,7 @@ private struct Composer: View {
                 .padding(.leading, 6)
                 .accessibilityLabel("发图")
                 TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.trailing, 8)
-                if !words.isEmpty || !picked.isEmpty {
+                if !words.isEmpty || !picked.isEmpty {      // 只挂着引用、没写字不发
                     dot("发送", "arrow.up", paint.accent) {
                         said()
                         importing?.cancel()      // 还在导的图不混进下一句
@@ -357,5 +393,38 @@ struct Shimmer: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// 改一句：她的话改完可以从这里重新说；AI 的话改了，它会知道是她改的
+private struct EditSheet: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+    let bubble: Bubble
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            TextEditor(text: $text).padding(.horizontal, 16).scrollContentBackground(.hidden)
+                .navigationTitle(bubble.mine ? "改我说的" : "改它说的").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if bubble.mine {
+                            Menu("改好") {
+                                Button("改好，从这里重新说") { home.edit(bubble, to: text, again: true); dismiss() }
+                                Button("只改字") { home.edit(bubble, to: text, again: false); dismiss() }
+                            }
+                        } else {
+                            Button("改好") { home.edit(bubble, to: text, again: false); dismiss() }
+                        }
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if !bubble.mine { Text("它会知道这句是你改的，会顺着你改的接。").font(.footnote).foregroundStyle(.secondary).padding() }
+                }
+        }
+        .onAppear { text = bubble.text }
+        .presentationDetents([.medium, .large])
     }
 }
