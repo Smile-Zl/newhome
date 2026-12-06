@@ -61,9 +61,14 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     var window: Int {
         if let w = windows?[model], w > 0 { return w }
         let m = model.lowercased()
-        if style == .claude || m.hasPrefix("claude") || m.contains("gemini") { return 1_000_000 }
-        if m.hasPrefix("gpt-5") || m.hasPrefix("gpt-4.1") { return 400_000 }
-        return 128_000
+        if m.contains("claude") {      // 老的 Claude 是 20 万，4.6 以后 100 万
+            if ["-4-6", "-4-7", "-4-8", "fable", "mythos", "opus-5", "sonnet-5", "haiku-5"].contains(where: { m.contains($0) }) { return 1_000_000 }
+            return m.contains("claude-3") || m.contains("-4") ? 200_000 : 1_000_000
+        }
+        if m.contains("gemini") || m.hasPrefix("gpt-4.1") { return 1_000_000 }
+        if m.hasPrefix("gpt-5") { return 400_000 }
+        if m.contains("kimi") || m.contains("minimax") { return 256_000 }
+        return style == .claude ? 1_000_000 : 128_000
     }
     /// 实际用多少：调小了按调的
     var context: Int { min(limit ?? window, window) }

@@ -44,11 +44,14 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var usage: Usage?         // 这句用了多少 token
         var model: String?
         var base: String?
+        var memo: String?         // 这句发出去时贴的记忆（以后原样再贴，缓存才接得上）
+        var memoAt: Int?          // 贴的时候忘掉过几次；之后又忘掉过就不再贴
     }
     var id: UUID
     var lines: [Line]
     var recap: Recap? = nil      // 前情提要：太长时把早的一段压成的
     var prompt: Int? = nil       // 上一次发过去一共多少 token（那一家报的）
+    var promptModel: String? = nil      // 那是哪个模型数的
 }
 
 /// 早的一段聊天压成的提要。upTo 之前（含）的原话不再发；那一段里有话被忘掉了，提要作废重压
@@ -56,6 +59,7 @@ nonisolated struct Recap: Codable, Equatable, Sendable {
     var text: String
     var upTo: UUID
     var masks: String      // 压的时候那一段盖住了哪些（变了就作废）
+    var at = 0             // 压的时候忘掉过几次（之后又忘掉过就作废，提要里可能写着）
 }
 
 nonisolated struct Entry: Codable, Identifiable, Equatable, Sendable { var id: UUID; var title: String; var date: Date }

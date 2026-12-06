@@ -15,6 +15,8 @@ import SwiftUI
     var doing = ""        // 正在动哪只手
     @ObservationIgnored var raw = ""           // 服务商发来的原样
     @ObservationIgnored var by = ""            // 是谁发的
+    @ObservationIgnored var memo = ""          // 她这句发出去时贴的记忆
+    @ObservationIgnored var memoAt = 0         // 贴的时候忘掉过几次
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
     var empty: Bool { text.isEmpty && acts.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
@@ -71,6 +73,12 @@ import SwiftUI
     @ObservationIgnored private var saved: [Page.Line] = []
     var recap: Recap?                            // 这段聊天的前情提要
     @ObservationIgnored var prompt: Int?         // 上一次发过去多少 token
+    @ObservationIgnored var promptModel: String? // 那是哪个模型数的
+    /// 忘掉过几次（记忆里撤回、忘掉）：以前贴过的记忆里可能有，就不再贴
+    var forgets: Int {
+        get { UserDefaults.standard.integer(forKey: "forgets") }
+        set { UserDefaults.standard.set(newValue, forKey: "forgets") }
+    }
     @ObservationIgnored private var savedRecap: (Recap?, Int?) = (nil, nil)
     var showingRecap = false
 
@@ -101,7 +109,7 @@ import SwiftUI
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    func fresh() { endTweak(); stop(); helperReset(); id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; savedRecap = (nil, nil) }
+    func fresh() { endTweak(); stop(); helperReset(); id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil) }
 
     func open(_ one: UUID) {
         guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
@@ -110,7 +118,7 @@ import SwiftUI
         helperReset()
         id = one
         saved = page.lines
-        (recap, prompt) = (page.recap, page.prompt)
+        (recap, prompt, promptModel) = (page.recap, page.prompt, page.promptModel)
         savedRecap = (recap, prompt)
         fold = max(0, page.lines.count - 30)
         bubbles = page.lines.map {
@@ -119,6 +127,7 @@ import SwiftUI
             b.trouble = $0.trouble.map { .other($0) }
             b.thought = $0.thought ?? ""
             (b.usage, b.model, b.base) = ($0.usage, $0.model ?? "", $0.base ?? "")
+            (b.memo, b.memoAt) = ($0.memo ?? "", $0.memoAt ?? 0)
             return b
         }
     }
@@ -200,45 +209,47 @@ import SwiftUI
         let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
         work = Task {
             var trouble: Trouble?, moved = false
-            var bare = false, sent: (system: String, blocked: Set<String>)?, retried = false, squeezed = false
+            // 「重新说」留下了上一次动过的手：那时的思考跟着的是那时的开头，这次不带
+            var bare = mind.style == .claude && bubbles.last(where: \.mine).map { m in bubbles.drop(while: { $0 !== m }).contains { !$0.mine && !$0.raw.isEmpty } } ?? false
+            var sent: (system: String, blocked: Set<String>)?, retried = false, squeezes = 0
+            let chat = id
             do {
-                // 记忆这一回只翻一次，贴在她这句前面；开头那段就稳了，缓存能一直命中
+                // 记忆这一回只翻一次，贴在她这句前面，以后也原样贴着：开头和前面的聊天都不变，缓存一直命中
                 let found = off.contains(.memory) || gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query)
-                let memo = found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found
+                if let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, forgets) }
                 // 快装不下了：先把早的一半压成前情提要
-                await checkRecap()
-                if estimate() > mind.context * 8 / 10 {
-                    try await squeeze(client, model: mind.model, before: opening)
-                    squeezed = true
-                }
+                try await checkRecap()
+                if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     if Task.isCancelled { return }
+                    try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
                     let system = brief()
                     let now = blocked
                     // 开头那段或工具变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
                     if mind.style == .claude, let s = sent, s.system != system || s.blocked != now { bare = true }
                     sent = (system, now)
-                    let turns = try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude, memo: memo)
+                    let turns = try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude)
                     if Task.isCancelled { return }
                     let said: Said
                     do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first) }
-                    catch Trouble.other(let why) where !squeezed && b.text.isEmpty && Home.overflow(why) {
-                        // 那一家说装不下：压一次再发
-                        squeezed = true; bare = true
-                        try await squeeze(client, model: mind.model, before: opening)
+                    catch Trouble.other(let why) where squeezes < 2 && Home.overflow(why) {
+                        // 那一家说装不下：压一次再发（压不动就照实报）
+                        guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
+                        squeezes += 1; bare = true
+                        b.text = ""
                         let system = brief()
                         sent = (system, now)
-                        let again = try await turnsForModel(me: me, bare: true, claude: mind.style == .claude, memo: memo)
+                        let again = try await turnsForModel(me: me, bare: true, claude: mind.style == .claude)
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
                     }
                     catch Trouble.other(let why) where mind.style == .claude && !retried && !bare && ["signature", "thinking"].contains(where: { why.localizedCaseInsensitiveContains($0) }) {
                         // 思考签名对不上被退回：丢掉这一回合的思考原样，再发一次
                         retried = true; bare = true
-                        let again = try await turnsForModel(me: me, bare: true, claude: true, memo: memo)
+                        let again = try await turnsForModel(me: me, bare: true, claude: true)
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
                     }
                     let measured = said.usage.input + said.usage.cacheRead + said.usage.cacheWrite
-                    if measured > 0 { prompt = measured }
+                    if measured > 0 { (prompt, promptModel) = (measured, mind.model) }
                     spend(said.usage, on: b, model: mind.model, base: mind.base)
                     if Task.isCancelled { return }
                     if said.acts.isEmpty {
@@ -255,6 +266,7 @@ import SwiftUI
                             d["quote"] = nil; d["text"] = nil
                             acts[i].input = JSON.write(d)
                             scrub = true
+                            forgets += 1      // 以前贴过的记忆里可能有这条：都不再贴
                         }
                         if Task.isCancelled { return }
                         if !first.thought.isEmpty || acts[i].name == "make" { first.thought += "\n\n- \(acts[i].brief)\n\n" }
@@ -335,13 +347,13 @@ import SwiftUI
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
         saved = lines
         savedRecap = (recap, prompt)
-        let page = Page(id: id, lines: lines, recap: recap, prompt: prompt)
+        let page = Page(id: id, lines: lines, recap: recap, prompt: prompt, promptModel: promptModel)
         disk.async { [shelf, entries] in
             do { try shelf.save(page, entries) } catch { Task { @MainActor in self.saved = [] } }      // 没存上，下回再存
         }

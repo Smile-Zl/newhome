@@ -155,8 +155,7 @@ extension Home {
 
     /// 发给模型的聊天：以前回合里翻记忆、记东西的结果不带（可能已经改过、忘掉）；这一回合里改过记忆之前的结果作废；盖住的原话盖上
     /// bare：这一回合的思考原样都不带（前面发过的东西变了，Claude 的思考签名对不上了）
-    /// memo：这一回翻出来的记忆，贴在她最后那句前面
-    func turnsForModel(me: String, bare: Bool = false, claude: Bool = false, memo: String = "") async throws -> [Turn] {
+    func turnsForModel(me: String, bare: Bool = false, claude: Bool = false) async throws -> [Turn] {
         let shown = live()      // 前情提要盖过的不再发
         let last = shown.lastIndex(where: \.mine) ?? -1
         let masks = try await vault?.chatMasks(shown.map(\.id.uuidString)) ?? [:]      // 查不到盖住了哪些，就先不发
@@ -178,11 +177,11 @@ extension Home {
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true }      // 原样里也有盖住的字
             if i > last, cut { broke = true }
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
-            out.append(Turn(mine: b.mine, text: text, acts: acts, raw: raw))
+            // 她那句发出去时贴的记忆原样再贴（之后忘掉过东西就不贴了，里面可能有）
+            out.append(Turn(mine: b.mine, text: text, acts: acts, raw: raw, memo: b.mine && b.memoAt == forgets ? b.memo : ""))
         }
         // 这一回合里哪一段的原样丢了（结果遮了、记忆改了），后面的思考签名都对不上：这一回合的原样整个不带
         if claude, broke, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }
-        if !memo.isEmpty, let lm = out.lastIndex(where: \.mine) { out[lm].memo = memo }
         return out
     }
 
@@ -406,7 +405,7 @@ extension Home {
         guard let vault else { return "记忆库没打开" }
         if writing { stop() }
         defer { bump() }
-        do { try await vault.forget(m.id, expect: m.rev, purge: true, by: "user"); return nil }
+        do { try await vault.forget(m.id, expect: m.rev, purge: true, by: "user"); forgets += 1; return nil }
         catch { return Home.missed(error) }
     }
 }

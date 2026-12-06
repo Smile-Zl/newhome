@@ -126,6 +126,7 @@ nonisolated struct Reader {
     }
 
     func end() throws -> Said {
+        if why == "model_context_window_exceeded" { throw Trouble.other("prompt is too long (model_context_window_exceeded)") }      // 装满了：当成装不下，压一次重来
         if [nil, "length", "max_tokens"].contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Trouble.other("说到一半断了") }
         var acts: [Act] = []
         if style == .claude {
@@ -266,7 +267,8 @@ nonisolated struct Client: Sendable {
         all["messages"] = said
         switch style {
         case .claude:
-            all["system"] = system
+            // 开头那段单独设一个断点：后面聊天怎么变，它都命中
+            all["system"] = [["type": "text", "text": system, "cache_control": base.hasPrefix("https://api.anthropic.com") ? ["type": "ephemeral", "ttl": "1h"] : ["type": "ephemeral"]] as [String: Any]]
             all["max_tokens"] = aloud(model) ? 64000 : 32000
             if aloud(model) { all["thinking"] = ["type": "adaptive", "display": "summarized"] }      // 不专门要，它不把想的写出来
             all["cache_control"] = base.hasPrefix("https://api.anthropic.com") ? ["type": "ephemeral", "ttl": "1h"] : ["type": "ephemeral"]      // 官方的存一小时（隔一会儿再聊还命中）；中转不一定认 ttl
