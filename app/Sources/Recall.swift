@@ -332,11 +332,22 @@ extension Home {
         do {
             let pack = try await Task.detached { try Move.read(dir) }.value
             let r = try await vault.move(pack, ai: Recall.ai)
+            // 包里别的文件：这边还没有对应的，原样收进「带过来的」
+            let m = pack.manifest
+            let abouts = Dictionary((m.extras ?? []).map { ($0.name, $0.about) }, uniquingKeysWith: { a, _ in a })
+            let (took, missed) = hold.takeAll(dir, abouts: abouts, from: m.source, skip: ["manifest.json", m.memories.name, m.messages.name])
             bump()
-            return Home.words(r)
+            return Home.words(r) + (took.isEmpty ? "" : "\n还有 \(took.count) 份别的数据（" + took.map(\.about).joined(separator: "、") + "），原样收进了「带过来的」")
+                + (missed.isEmpty ? "" : "\n没收进来：" + missed.joined(separator: "、"))
+        } catch Move.Trouble.manifest {
+            // 不是搬家包：里面的文件都当成带过来的数据收着
+            let (took, missed) = hold.takeAll(dir, from: dir.lastPathComponent)
+            bump()
+            if took.isEmpty { return "这个文件夹里没有能收的文件" + (missed.isEmpty ? "" : "（\(missed.joined(separator: "、")) 没读出来）") }
+            return "不是搬家包，里面的 \(took.count) 个文件原样收进了「带过来的」：" + took.map(\.name).joined(separator: "、") + "。跟 AI 说一声，它能帮你做个小程序装进去。"
         } catch let t as Move.Trouble {
             return switch t {
-            case .manifest: "这个文件夹里没有搬家包（manifest.json）"
+            case .manifest: "这个文件夹里没有搬家包"
             case .file(let n): "包里少了 \(n)"
             case .count(let n): "\(n) 的条数对不上，包可能没传完整"
             case .sha(let n): "\(n) 跟导出时不一样，包可能坏了或者被改过"
@@ -381,6 +392,8 @@ struct Notes: View {
     @State private var moving = false
     @State private var report: String?
     @State private var missed: String?
+    @State private var carried: [Carried] = []
+    @State private var adding = false
 
     var body: some View {
         NavigationStack {
@@ -388,14 +401,18 @@ struct Notes: View {
                 ForEach(groups) { g in
                     Section(g.name) { ForEach(g.memos) { row($0) } }
                 }
+                CarriedSection(items: carried) { carried = home.hold.all() }
             }
             .modifier(Floor())
-            .overlay { if loaded && groups.isEmpty { ContentUnavailableView("还没记住什么", systemImage: "bookmark") } }
+            .overlay { if loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("还没记住什么", systemImage: "bookmark") } }
             .navigationTitle("记忆").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Menu { Button("从别处搬过来", systemImage: "square.and.arrow.down") { picking = true } } label: { Image(systemName: "ellipsis") }
+                    Menu {
+                        Button("从别处搬过来", systemImage: "square.and.arrow.down") { picking = true }
+                        Button("放几个文件进来", systemImage: "doc.badge.plus") { adding = true }
+                    } label: { Image(systemName: "ellipsis") }
                 }
             }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in
@@ -404,11 +421,18 @@ struct Notes: View {
                 Task { report = await home.moveIn(dir); moving = false }
             }
             .overlay { if moving { ProgressView("在搬…").padding().glassEffect(in: .rect(cornerRadius: 16)) } }
-            .alert("搬完了", isPresented: Binding { report != nil } set: { if !$0 { report = nil } }) { Button("好") {} } message: { Text(report ?? "") }
+            .alert("收好了", isPresented: Binding { report != nil } set: { if !$0 { report = nil } }) { Button("好") {} } message: { Text(report ?? "") }
             .alert("没动成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好") {} } message: { Text(missed ?? "") }
+            .background {
+                Color.clear.fileImporter(isPresented: $adding, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
+                    guard case .success(let urls) = r, !urls.isEmpty else { return }
+                    report = home.carry(urls)
+                }
+            }
             .task(id: home.memoryVersion) {
                 let g = await home.memoryGroups()
-                withAnimation { groups = g }
+                let c = home.hold.all()
+                withAnimation { groups = g; carried = c }
                 loaded = true
             }
         }

@@ -94,6 +94,25 @@ import WebKit
         for w in pages[root] ?? [] { if let p = w.plug, p !== plug { p.run(js) } }
     }
 
+    /// AI 改的：改之前把原来的整份挪进 chats/trash 留一份，开着的页面都跟着变
+    func change(_ root: Int, set: [String: String], remove: [String], clear: Bool) -> String {
+        guard !dropped.contains(root) else { return "这个小程序删掉了" }
+        let before = state(root)
+        let trash = box.home.deletingLastPathComponent().appending(path: "trash/data-\(root)-\(Int(Date.now.timeIntervalSince1970)).json")
+        if !before.isEmpty, let d = try? JSONEncoder().encode(before) {
+            try? FileManager.default.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard (try? d.write(to: trash, options: .atomic)) != nil else { return "没法先留一份原来的，没改" }
+        }
+        var ops: [[String: Any]] = clear ? [["op": "clear"]] : []
+        ops += remove.map { ["op": "remove", "k": $0] }
+        ops += set.sorted { $0.key < $1.key }.map { ["op": "set", "k": $0.key, "v": $0.value] }
+        apply(root, ops, from: nil)
+        flush()
+        let after = state(root)
+        if after == before { return "没有变化" }
+        return "改好了，开着的页面也跟着变了。原来的那份留在 trash/\(trash.lastPathComponent)，要改回去跟对方说一声就行"
+    }
+
     /// 攒一下再写，写的时候拿当时的整份
     private func later() {
         guard writing == nil else { return }

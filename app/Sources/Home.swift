@@ -266,6 +266,7 @@ import SwiftUI
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
             + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。"
             + on(.memory, memory) + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
+            + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + "。还没地方放的，可以问对方要不要做个小程序装进去（make 写 carry）。" : "")
             + (off.isEmpty ? "" : "\n\n对方关掉了：" + Part.allCases.filter(off.contains).map(\.rawValue).joined(separator: "、"))
     }
 

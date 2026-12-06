@@ -8,6 +8,7 @@ nonisolated struct Thing: Codable, Identifiable, Hashable, Sendable {
     var name: String
     var scene: Bool        // 是背景
     var date: Date
+    var carry: String?     // 倒进来的那份「带过来的」数据（Carried.id）
 }
 
 nonisolated struct Box: Sendable {
@@ -130,8 +131,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         }
         // 每次载入都拿这一刻的数据（重开、重载都不会退回旧的）
         let data = trial ? stash.peek(thing.root) : stash.state(thing.root)
+        // 指定了带过来的数据：原文交给它（只读），它自己读进去
+        let hold = Hold(home: box.home.deletingLastPathComponent().appending(path: "carried"))
+        let carried = thing.carry.flatMap { id in hold.all().first { $0.id == id } }.flatMap { c in hold.read(c).map { (c, $0) } }
         task.didReceive(answer)
-        task.didReceive(Data(Plug.wrap(html, paint, data: data, keep: !trial).utf8))
+        task.didReceive(Data(Plug.wrap(html, paint, data: data, keep: !trial, carried: carried.map { ($0.0.name, $0.0.about, $0.1) }).utf8))
         task.didFinish()
     }
 
@@ -140,10 +144,12 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     nonisolated private static let law = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'"
 
     /// 断网、跟着 app 的颜色、按手机的宽度排。放在最前面，它怎么写都绕不开；全写在一行里，报错的行号才对得上。
-    nonisolated static func wrap(_ html: String, _ p: Paint, data: [String: String] = [:], keep: Bool = false) -> String {
+    nonisolated static func wrap(_ html: String, _ p: Paint, data: [String: String] = [:], keep: Bool = false, carried: (name: String, about: String, text: String)? = nil) -> String {
         "<!doctype html><meta charset=utf-8><meta http-equiv=Content-Security-Policy content=\"\(law)\"><meta name=viewport content=\"width=device-width,initial-scale=1,maximum-scale=1\">"
             + "<style>:root{\(tint(p))}html,body{margin:0;height:100%}body{font-family:var(--font);color:var(--ink);background:transparent;-webkit-tap-highlight-color:transparent}.still,.still *{animation-play-state:paused!important}</style>"
-            + "<script>" + shim(data, keep: keep) + "</script>"
+            + "<script>" + shim(data, keep: keep)
+            + (carried.map { ";Object.defineProperty(window,'carried',{value:Object.freeze({name:\(literal($0.name)),about:\(literal($0.about)),text:\(literal($0.text))})})" } ?? "")
+            + "</script>"
             + html
     }
 
@@ -156,6 +162,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     /// 替掉 localStorage：用法跟浏览器的一样，改了哪一项报给这边；这边告诉别的页面改了什么，就照着改、发 storage 事件
     nonisolated static func shim(_ data: [String: String], keep: Bool) -> String {
         let json = (try? JSONEncoder().encode(data)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        // 拼成一行：前面垫的东西不能占行，小程序报错的行号才跟它自己写的对得上
         return """
         (()=>{
         const data=Object.create(null),keep=\(keep),LIMIT=\(Stash.limit);let used=0,queue=[];
@@ -184,7 +191,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         else if(o.op==='remove'&&o.k in data){const was=data[o.k];used-=o.k.length+was.length;delete data[o.k];tell(o.k,was,null)}
         else if(o.op==='clear'){for(const k of Object.keys(data))delete data[k];used=0;tell(null,null,null)}}}});
         })()
-        """
+        """.split(separator: "
+").joined()
     }
 
     /// 在页面里跑一段（别的页面改了数据，告诉这一个）
@@ -431,7 +439,13 @@ extension Home {
         }
         let id = UserDefaults.standard.integer(forKey: "thing") + 1
         UserDefaults.standard.set(id, forKey: "thing")
-        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now)
+        var carry = old?.carry
+        if let c = (d["carry"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty {
+            guard let found = hold.find(c) else { return "没有叫「\(c)」的带过来的数据。" + carriedBrief }
+            guard found.text else { return "「\(found.name)」不是文字，现在读不了" }
+            carry = found.id
+        }
+        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry)
         do {
             try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
             try html.write(to: box.page(id), atomically: true, encoding: .utf8)
@@ -446,6 +460,7 @@ extension Home {
         try? shot?.pngData()?.write(to: box.shot(id))
         guard keepThings({ $0.append(t) }) else { return "手机没地方存了" }
         drafts[name] = nil
+        if let c = carry.flatMap({ id in hold.all().first { $0.id == id } }) { hold.mark(c, used: name) }
         return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用"
     }
 

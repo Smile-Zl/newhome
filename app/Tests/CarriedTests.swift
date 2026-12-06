@@ -1,0 +1,52 @@
+import Foundation
+import JavaScriptCore
+import Testing
+@testable import Newhome
+
+/// 带过来、还没地方放的数据
+@MainActor struct CarriedTests {
+    private func tmp() -> URL { URL.temporaryDirectory.appending(path: UUID().uuidString) }
+
+    @Test func 原样收着同样的不收两遍() throws {
+        let src = tmp(), hold = Hold(home: tmp().appending(path: "carried"))
+        try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+        let csv = "日期,开始,结束\n2026-10-03,是,\n2026-10-08,,是\n"
+        try Data(csv.utf8).write(to: src.appending(path: "经期.csv"))
+        try Data([0xFF, 0xFE, 0x00, 0x01]).write(to: src.appending(path: "图.bin"))
+        try Data("{}".utf8).write(to: src.appending(path: "manifest.json"))
+
+        let (took, missed) = hold.takeAll(src, abouts: ["经期.csv": "经期记录"], from: "别的app", skip: ["manifest.json"])
+        #expect(missed.isEmpty && took.count == 2)
+        let c = try #require(hold.find("经期记录"))
+        #expect(c.name == "经期.csv" && c.text && c.lines == 3 && c.used.isEmpty)
+        #expect(hold.read(c) == csv)      // 一个字不改
+        #expect(hold.find("图.bin")?.text == false)
+
+        _ = hold.takeAll(src, from: "别的app", skip: ["manifest.json"])
+        #expect(hold.all().count == 2)      // 再放一遍不重复
+
+        hold.mark(c, used: "经期")
+        #expect(hold.find("经期.csv")?.used == ["经期"])
+        try hold.drop(c)
+        #expect(hold.find("经期.csv") == nil)
+        let trash = hold.home.deletingLastPathComponent().appending(path: "trash/carried-\(c.id)/经期.csv")
+        #expect(FileManager.default.fileExists(atPath: trash.path(percentEncoded: false)))      // 删了能找回来
+    }
+
+    @Test func 一段段给AI看() {
+        let text = (1...10).map { "第\($0)行" }.joined(separator: "\n")
+        #expect(Hold.slice(text, from: 3, count: 2) == "第 3–4 行，一共 10 行：\n第3行\n第4行")
+        #expect(Hold.slice(text, from: 20, count: 2).contains("到底了"))
+    }
+
+    @Test func 小程序拿得到原文() {
+        let html = Plug.wrap("<p>经期</p>", Paint(Look(), dark: false), data: [:], keep: false, carried: ("经期.csv", "经期记录", "日期\n</script>2026"))
+        let script = html.components(separatedBy: "<script>")[1].components(separatedBy: "</script>")[0]
+        let c = JSContext()!
+        c.evaluateScript("var window = this; Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return null } }); function queueMicrotask() {}")
+        c.evaluateScript(script)
+        #expect(c.evaluateScript("window.carried.text").toString() == "日期\n</script>2026")
+        #expect(c.evaluateScript("window.carried.about").toString() == "经期记录")
+        #expect(c.evaluateScript("Object.isFrozen(window.carried)").toBool())
+    }
+}

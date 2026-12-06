@@ -9,6 +9,9 @@ nonisolated struct Manifest: Codable, Sendable {
     var cutoff: String
     var memories: File
     var messages: File
+    /// 包里别的文件（经期、记账这些）是什么：没写的照文件名收
+    var extras: [Extra]?
+    struct Extra: Codable, Sendable { var name: String; var about: String }
 }
 
 /// 旧库里的一条记忆，只取认得的字段，原样另存一份

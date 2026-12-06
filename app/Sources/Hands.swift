@@ -40,6 +40,10 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         let d = JSON.read(input) ?? [:]
         return switch name {
         case "make": "写代码：\(thing)" + (result.hasPrefix("做好了") ? "，跑起来没问题" : "，有错，再改")
+        case "look_around": "看了看整个 app"
+        case "read_data": "看「\(thing)」存的数据"
+        case "change_data": "改「\(thing)」存的数据"
+        case "read_carried": "看带过来的「\(d["name"] as? String ?? "")」"
         case "read_made": "看代码：\(thing)"
         case "change_look": looks.count > 1 ? "摆了 \(looks.count) 个样子" : "换样子"
         case "undo_look": "把样子改回去"
@@ -52,13 +56,21 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "read_made": "在看代码", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆"][name] ?? ""
+        ["make": "在写代码", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆"][name] ?? ""
     }
 }
 
 nonisolated enum JSON {
     static func read(_ s: String) -> [String: Any]? { (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any] }
     /// 每次写出来都一样，服务商那边才认得出前面没变
+    /// 随便什么值写成一段文字（数字、对象都行）
+    static func text(_ v: Any) -> String {
+        if let s = v as? String { return s }
+        if JSONSerialization.isValidJSONObject(v), let d = try? JSONSerialization.data(withJSONObject: v, options: [.sortedKeys, .withoutEscapingSlashes]) { return String(decoding: d, as: UTF8.self) }
+        if let n = v as? NSNumber { return CFGetTypeID(n) == CFBooleanGetTypeID() ? (n.boolValue ? "true" : "false") : n.stringValue }
+        return "\(v)"
+    }
+
     static func write(_ d: [String: Any]) -> String { (try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
 }
 
@@ -103,8 +115,18 @@ nonisolated struct Tool {
                 "kind": ["type": "string", "enum": ["background", "page"]],
                 "html": s("完整的 HTML，样式和代码都写在里面"),
                 "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么")]], "description": "只改几处的时候用，就不用再写 html"],
+                "carry": s("把哪份带过来的数据倒进这个小程序（写文件名）。先 read_carried 看清格式。小程序里 window.carried.text 是原文（只读），自己解析后存进 localStorage，再存个记号，别每次打开都重复倒"),
             ]),
             Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。", fields: ["name": s("名字")]),
+            Tool(name: "look_around", about: "看看这个 app 现在整个是什么样：样子、开关、做过的东西和每个存了多少数据、带过来还没地方放的数据、记忆和聊天有多少。拿不准现在什么情况就先看一眼。", fields: [:]),
+            Tool(part: .make, name: "read_data", about: "看一个小程序存的数据（它 localStorage 里的全部）。", fields: ["name": s("小程序的名字")]),
+            Tool(part: .make, name: "change_data", about: "直接改一个小程序存的数据，比如对方说某笔记错了。改之前原来的会留一份，开着的页面当场跟着变。先 read_data 看清楚它怎么存的再改，值要照它原来的格式写（多半是 JSON 字符串）。", fields: [
+                "name": s("小程序的名字"),
+                "set": ["type": "object", "additionalProperties": ["type": "string"], "description": "要写的键和值"],
+                "remove": ["type": "array", "items": ["type": "string"], "description": "要删的键"],
+                "clear": ["type": "boolean", "description": "true 是全部清空（先清再写 set）"],
+            ]),
+            Tool(name: "read_carried", about: "看对方带过来、还没地方放的数据里写了什么，一次一段。", fields: ["name": s("文件名"), "from": n("从第几行看，默认 1"), "lines": n("看几行，默认 60，最多 400")]),
             Tool(part: .memory, name: "remember", about: "记住一件以后用得上的事。一条只写一件，写得以后单看也懂。quote 抄这件事出自哪句话（一字不差抄一小段），对得上原话才当真，对不上的先放着等对方确认。关于这个人和平常日子的不写 project；一件长期在做的事写项目名，新名字会自动开一份。", fields: [
                 "text": s("要记的事"),
                 "about": ["type": "string", "enum": ["her", "me", "us"], "description": "关于谁：对方、你自己、你们俩"],
@@ -172,6 +194,28 @@ extension Home {
         case "read_made":
             guard let t = made(one.thing), let html = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return "没有叫这个的。" + madeBrief }
             return html
+        case "look_around":
+            return await around()
+        case "read_data":
+            guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
+            await stash.prepare(t)
+            let s = stash.state(t.root)
+            if s.isEmpty { return "「\(t.name)」还什么都没存" }
+            var out = JSON.write(s)
+            if out.count > 30000 { out = String(out.prefix(30000)) + "…（太长，后面截了，一共 \(s.count) 项）" }
+            return out
+        case "change_data":
+            guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
+            await stash.prepare(t)
+            let set = (d["set"] as? [String: Any] ?? [:]).mapValues { ($0 as? String) ?? JSON.text($0) }
+            let remove = d["remove"] as? [String] ?? []
+            let clear = d["clear"] as? Bool ?? false
+            if set.isEmpty, remove.isEmpty, !clear { return "没写要改什么" }
+            return stash.change(t.root, set: set, remove: remove, clear: clear)
+        case "read_carried":
+            guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
+            guard let text = hold.read(c) else { return "「\(c.name)」不是文字，现在读不了" }
+            return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
         case "remember", "recall", "change_memory":
             return await memoryAct(one, d, in: b)
         default:
