@@ -179,7 +179,9 @@ final class WalkTests: XCTestCase {
         for _ in 0..<4 {
             app.navigationBars["倒数日"].buttons.firstMatch.tap()
             sleep(1)
-            app.buttons["倒数日"].firstMatch.tap()
+            let tile = app.buttons["倒数日"].firstMatch
+            for _ in 0..<10 where !tile.isHittable { usleep(300_000) }      // 关的动画还没走完
+            tile.tap()
             if !inside.waitForExistence(timeout: 12) {
                 shot("32-反复开关空了")
                 XCTAssert(inside.waitForExistence(timeout: 20), "反复开关会空（等了 32 秒）")
