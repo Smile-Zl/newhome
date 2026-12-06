@@ -204,18 +204,18 @@ struct ChatSettings: View {
     var body: some View {
         List {
             Section {
-                TextField("怎么称呼你（导出聊天时用）", text: $myName)
-                Toggle("回车直接发送", isOn: $returnSends)
-                Toggle("每句回答下面显示用了多少", isOn: $showUsage)
-            } footer: { Text("关掉回车直接发送，回车就是换行。") }
+                TextField("你的昵称", text: $myName)
+                Toggle("回车键发送", isOn: $returnSends)
+                Toggle("显示 Token 用量", isOn: $showUsage)
+            } footer: { Text("关闭后，回车键用于换行。") }
             Section {
-                Button("自己调样子") {
+                Button("自定义外观") {
                     home.switching = false
                     home.goChat += 1
                     Task { try? await Task.sleep(for: .milliseconds(450)); home.startTweak() }
                 }
-                if home.look != Look() { Button("改回原来的样子") { home.wear(Look()) } }
-            } footer: { Text("点进聊天，点哪块调哪块。也可以直接跟 AI 说想要什么样。") }
+                if home.look != Look() { Button("恢复默认外观") { home.wear(Look()) } }
+            } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
         }
         .modifier(Floor())
         .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)

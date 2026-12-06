@@ -36,17 +36,17 @@ struct Finder: View {
                             }
                             .buttonStyle(.plain)
                         }
-                    } header: { if !looking { Text(hits.isEmpty ? "没找到" : "找到 \(hits.count) 条\(hits.count >= 60 ? "（只列最近的 60 条）" : "")") } }
+                    } header: { if !looking { Text(hits.isEmpty ? "无结果" : "\(hits.count) 条结果\(hits.count >= 60 ? "（仅显示最近 60 条）" : "")") } }
                 } else {
                     Section {
                         DatePicker("哪天", selection: $day, in: ...Date.now, displayedComponents: .date)
                             .datePickerStyle(.graphical)
                             .environment(\.locale, Locale(identifier: "zh_CN"))
-                    } footer: { Text(days.isEmpty ? "从这一版开始的聊天才记了日期，更早的用上面搜索。" : "点一天，跳到那天的第一句。") }
+                    } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，跳转到当天的第一条消息。") }
                     if let h = days[Calendar.current.dateComponents([.year, .month, .day], from: day)] {
-                        Button { go(h) } label: { Label("看这天：" + h.title, systemImage: "arrow.right.circle") }
+                        Button { go(h) } label: { Label("跳转：" + h.title, systemImage: "arrow.right.circle") }
                     } else if !days.isEmpty {
-                        Text("这天没聊").foregroundStyle(.secondary)
+                        Text("当天没有消息").foregroundStyle(.secondary)
                     }
                 }
             }

@@ -63,12 +63,12 @@ struct Talk: View {
         .navigationBarBackButtonHidden(home.tweaking)
         .toolbar {
             if home.tweaking {
-                ToolbarItem(placement: .principal) { Text("点想调的地方").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
+                ToolbarItem(placement: .principal) { Text("点选要修改的区域").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
                 ToolbarItem(placement: .cancellationAction) { Button("还原") { home.revertTweak() } }
                 ToolbarItem(placement: .confirmationAction) { Button("好了") { home.endTweak() }.buttonStyle(.glassProminent) }
             } else if let p = home.picking {
                 // 像微信那样多选：顶上取消，底下导出、删掉
-                ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选几句" : "选了 \(p.count) 句").font(.headline) }
+                ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选择消息" : "已选择 \(p.count) 条").font(.headline) }
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { withAnimation(.smooth) { home.picking = nil } } }
             } else {
                 if home.mind == nil, !home.bubbles.isEmpty { ToolbarItem(placement: .topBarLeading) { Button("接上") { home.choosing = true } } }
@@ -191,7 +191,7 @@ private struct Row: View {
     private var foot: some View {
         HStack(spacing: 14) {
             if showUsage, let u = bubble.usage { Text(u.words) }
-            if bubble.edited { Text("改过") }
+            if bubble.edited { Text("已编辑") }
             if bubble.versions.count > 1 {
                 HStack(spacing: 4) {
                     Button { home.pick(bubble, bubble.pick - 1) } label: { Image(systemName: "chevron.left") }.disabled(bubble.pick == 0).accessibilityLabel("上一版")
@@ -200,9 +200,9 @@ private struct Row: View {
                 }
             }
             if last, !home.writing, bubble.by != "guide" {      // 重新说只给最后一句：重说前面的，后面就对不上了
-                Button { home.again() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("重新说")
+                Button { home.again() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("重新生成")
             }
-            Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2") }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "念出来")
+            Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2") }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "朗读")
         }
         .font(.caption).foregroundStyle(.secondary).buttonStyle(.plain)
         .opacity(home.tweaking ? 0 : 1)
@@ -211,10 +211,10 @@ private struct Row: View {
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关
     private var copy: some View {
         Group {
-            Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text }
+            Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text }
             Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine) }
-            Button("改一下", systemImage: "pencil") { editing = true }
-            Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.remove(bubble) } }
+            Button("编辑", systemImage: "pencil") { editing = true }
+            Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.remove(bubble) } }
         }
     }
 }
@@ -296,7 +296,7 @@ private struct Composer: View {
                     Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
                 }
                 .padding(.leading, 6)
-                .accessibilityLabel("加东西")
+                .accessibilityLabel("添加")
                 TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.trailing, 8)
                 if !words.isEmpty || !picked.isEmpty {      // 只挂着引用、没写字不发
                     dot("发送", "arrow.up", paint.accent) { send() }
@@ -364,12 +364,12 @@ private struct RecapSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("聊得太长，早的一段压成了这份，AI 接着聊时看的是它。").font(.footnote).foregroundStyle(.secondary)
+                    Text("对话过长时，较早的内容会压缩为这份摘要，AI 继续对话时参考它。").font(.footnote).foregroundStyle(.secondary)
                     Text(home.recap?.text ?? "").textSelection(.enabled)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(22)
             }
-            .navigationTitle("前情提要").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("上下文摘要").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
         }
     }
@@ -433,22 +433,22 @@ private struct EditSheet: View {
     var body: some View {
         NavigationStack {
             TextEditor(text: $text).padding(.horizontal, 16).scrollContentBackground(.hidden)
-                .navigationTitle(bubble.mine ? "改我说的" : "改它说的").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle("编辑消息").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         if bubble.mine {
-                            Menu("改好") {
-                                Button("改好，从这里重新说") { home.edit(bubble, to: text, again: true); dismiss() }
-                                Button("只改字") { home.edit(bubble, to: text, again: false); dismiss() }
+                            Menu("保存") {
+                                Button("保存并重新生成") { home.edit(bubble, to: text, again: true); dismiss() }
+                                Button("仅保存") { home.edit(bubble, to: text, again: false); dismiss() }
                             }
                         } else {
-                            Button("改好") { home.edit(bubble, to: text, again: false); dismiss() }
+                            Button("保存") { home.edit(bubble, to: text, again: false); dismiss() }
                         }
                     }
                 }
                 .safeAreaInset(edge: .bottom) {
-                    if !bubble.mine { Text("它会知道这句是你改的，会顺着你改的接。").font(.footnote).foregroundStyle(.secondary).padding() }
+                    if !bubble.mine { Text("AI 会知道这条消息被你编辑过。").font(.footnote).foregroundStyle(.secondary).padding() }
                 }
         }
         .onAppear { text = bubble.text }
@@ -488,7 +488,7 @@ private struct RecapMark: View {
         Button { home.showingRecap = true } label: {
             HStack(spacing: 8) {
                 Rectangle().fill(.separator).frame(height: 0.5)
-                Label("上面的压成了前情提要", systemImage: "text.append").font(.caption).foregroundStyle(.secondary).fixedSize()
+                Label("以上内容已压缩为摘要", systemImage: "text.append").font(.caption).foregroundStyle(.secondary).fixedSize()
                 Rectangle().fill(.separator).frame(height: 0.5)
             }
             .contentShape(.rect)
@@ -571,7 +571,7 @@ private struct PickBar: View {
             } label: { Image(systemName: "square.and.arrow.up").font(.title3).frame(maxWidth: .infinity, minHeight: 44) }
             .accessibilityLabel("导出")
             Button { asking = true } label: { Image(systemName: "trash").font(.title3).frame(maxWidth: .infinity, minHeight: 44) }
-                .foregroundStyle(.red).accessibilityLabel("删掉")
+                .foregroundStyle(.red).accessibilityLabel("删除")
         }
         .buttonStyle(.plain)
         .disabled(chosen.isEmpty)
@@ -579,8 +579,8 @@ private struct PickBar: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 25))
         .padding(.horizontal, 16).padding(.bottom, 8)
         .sheet(item: $sharing) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
-        .confirmationDialog("删掉选中的 \(chosen.count) 句？", isPresented: $asking, titleVisibility: .visible) {
-            Button("删掉", role: .destructive) {
+        .confirmationDialog("删除所选的 \(chosen.count) 条消息？", isPresented: $asking, titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
                 for b in chosen { home.remove(b) }
                 withAnimation(.smooth) { home.picking = nil }
             }

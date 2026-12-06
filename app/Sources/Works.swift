@@ -65,7 +65,7 @@ struct Works: View {
 
     struct Shared: Identifiable { let id = UUID(); let url: URL }
 
-    enum Side: String, CaseIterable { case home = "家里用的", out = "带出去的" }
+    enum Side: String, CaseIterable { case home = "应用内", out = "文件" }
 
     private var scenes: [Thing] {
         var seen = Set<Int>()
@@ -111,14 +111,14 @@ struct Works: View {
             }
         }
         if !scenes.isEmpty {
-            Section("背景") {
+            Section("动态壁纸") {
                 ForEach(scenes) { t in
                     Button { peek = t } label: {
                         HStack(spacing: 12) {
                             Still(thing: t).frame(width: 44, height: 64).clipShape(.rect(cornerRadius: 10))
                             Text(t.name)
                             Spacer()
-                            if home.thing(home.look.scene)?.root == t.root { Text("正在用").foregroundStyle(.secondary) }
+                            if home.thing(home.look.scene)?.root == t.root { Text("使用中").foregroundStyle(.secondary) }
                         }
                         .contentShape(.rect)
                     }
@@ -136,22 +136,22 @@ struct Works: View {
                                 .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
                             Text(l.name ?? "")
                             Spacer()
-                            if home.look == l { Text("正在用").foregroundStyle(.secondary) } else { Text("换上").foregroundStyle(.tint) }
+                            if home.look == l { Text("使用中").foregroundStyle(.secondary) } else { Text("应用").foregroundStyle(.tint) }
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .contextMenu { Button("分享出去", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Shared.init) } }
+                    .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Shared.init) } }
                 }
             } header: {
                 HStack {
-                    Text("样子")
+                    Text("主题")
                     Spacer()
                     Menu {
-                        Button("分享现在的样子", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Shared.init) }
-                        Button("导入别人的样子", systemImage: "square.and.arrow.down") { taking = true }
+                        Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Shared.init) }
+                        Button("导入主题", systemImage: "square.and.arrow.down") { taking = true }
                     } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("分享或导入样子")
+                    .accessibilityLabel("分享或导入主题")
                 }
             } footer: { if let note { Text(note) } }
         }
@@ -176,7 +176,7 @@ struct Works: View {
         if side == .home, home.apps.isEmpty, scenes.isEmpty, looks.isEmpty {
             ContentUnavailableView("还没有作品", systemImage: "square.grid.2x2", description: Text("跟 AI 说想要什么，比如「做个记账的」「换个下雪的背景」。"))
         } else if side == .out, home.files().isEmpty {
-            ContentUnavailableView("还没有能带出去的", systemImage: "doc", description: Text("跟 AI 说「帮我把这个写成一份文件」，比如计划、表格、网页，做好就在这里，能预览、分享。"))
+            ContentUnavailableView("没有文件", systemImage: "doc", description: Text("跟 AI 说「帮我把这个写成一份文件」，比如计划、表格、网页，做好就在这里，能预览、分享。"))
         }
     }
 }

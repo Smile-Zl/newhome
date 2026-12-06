@@ -105,7 +105,7 @@ struct UsageRow: View {
         HStack {
             Label("用量", systemImage: "chart.bar")
             Spacer()
-            Text(month.isEmpty ? "还没用" : "这个月 " + month.words).foregroundStyle(.secondary)
+            if !month.isEmpty { Text("本月 " + month.words).foregroundStyle(.secondary) }
         }
         .task(id: home.spent) { month = Ledger.load(home.shelf.home).total(String(Ledger.day().prefix(7))).reduce(Usage()) { $0 + $1.usage } }
     }
