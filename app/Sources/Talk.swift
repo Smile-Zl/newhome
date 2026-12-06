@@ -27,6 +27,7 @@ struct Talk: View {
         .background {
             Ground()
             Backdrop()
+            if !paint.stickers.isEmpty { Stickers(stickers: paint.stickers) }
         }
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -137,7 +138,7 @@ private struct Row: View {
                     Text(bubble.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
                         .accessibilityLabel("你说：" + bubble.text)
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(paint.mine.color, in: .rect(cornerRadius: paint.corner))
+                        .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner) }
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
                         .contextMenu { if !home.tweaking { copy } }
                         .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
@@ -151,7 +152,7 @@ private struct Row: View {
                     Words(text: bubble.text).foregroundStyle(paint.theirInk.color)
                         .accessibilityElement(children: .combine).accessibilityLabel((home.mind?.name ?? "AI") + "说：" + bubble.text)
                         .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
-                        .background(paint.theirs?.color ?? .clear, in: .rect(cornerRadius: paint.corner))
+                        .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
                         .contextMenu {
                             if !home.tweaking {
                                 copy
@@ -329,7 +330,7 @@ private struct BarShape: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(flat ? AnyShapeStyle(.bar) : AnyShapeStyle(.clear))
-            .glassEffect(kind, in: .rect(cornerRadius: 25), isEnabled: !flat)
+            .glassEffect(flat ? .identity : kind, in: .rect(cornerRadius: 25))      // 贴底时不要玻璃（同一个修饰，输入框不重建）
             .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(Color(.separator), lineWidth: 0.5).opacity(flat ? 0 : 1).allowsHitTesting(false) }
             .overlay(alignment: .top) { Divider().opacity(flat ? 1 : 0) }
             .padding(.horizontal, flat ? 0 : 16).padding(.bottom, flat ? 0 : 8)

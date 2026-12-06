@@ -154,6 +154,7 @@ extension Home {
         var shown = look
         shown.scene = thing(look.scene)?.name
         out.append("样子：" + (look == Look() ? "最开始的样子" : ((try? JSONEncoder().encode(shown)).map { String(decoding: $0, as: UTF8.self) } ?? "")))
+        if !fonts.isEmpty { out.append("对方导入的字体：" + fonts.joined(separator: "、")) }
         out.append("开关：" + Part.allCases.map { "\($0.rawValue)\(off.contains($0) ? "关" : "开")" }.joined(separator: "、"))
         var seen = Set<String>(), made: [String] = []
         for t in things.reversed() where seen.insert(t.name).inserted {

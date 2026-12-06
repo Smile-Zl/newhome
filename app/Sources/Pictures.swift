@@ -2,6 +2,8 @@ import SwiftUI
 import PhotosUI
 import Vision
 import ImageIO
+import CoreText
+import UniformTypeIdentifiers
 
 /// 图：她发的图存在 chats/pictures/，跟着备份走。发给模型前缩到长边 1600、JPEG
 extension Home {
@@ -131,6 +133,43 @@ extension Home {
         let blind = mind?.blind == true
         let note = blind ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(small) }.value) : ""
         return "截好了，图就在这次结果里（\(w.traitCollection.userInterfaceStyle == .dark ? "深色" : "浅色")模式，竖着 \(Int(w.bounds.width))×\(Int(w.bounds.height))）" + note
+    }
+
+    /// 导入的字体放 chats/fonts/，每次打开 app 登记一遍（只在这个 app 里能用）
+    var fontDir: URL { shelf.home.appending(path: "fonts") }
+
+    func registerFonts() {
+        for u in (try? FileManager.default.contentsOfDirectory(at: fontDir, includingPropertiesForKeys: nil)) ?? [] {
+            CTFontManagerRegisterFontsForURL(u as CFURL, .process, nil)
+        }
+    }
+
+    /// 导一个字体文件进来，回它的名字（导不进回 nil）
+    func importFont(_ url: URL) -> String? {
+        let ok = url.startAccessingSecurityScopedResource()
+        defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        guard let names = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor])?.compactMap({ CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }),
+              let name = names.first else { return nil }
+        let to = fontDir.appending(path: UUID().uuidString + "." + url.pathExtension.lowercased())
+        do {
+            try FileManager.default.createDirectory(at: fontDir, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: to)
+        } catch { return nil }
+        CTFontManagerRegisterFontsForURL(to as CFURL, .process, nil)
+        return name
+    }
+
+    /// 导入过的字体名
+    var fonts: [String] {
+        ((try? FileManager.default.contentsOfDirectory(at: fontDir, includingPropertiesForKeys: nil)) ?? []).flatMap { u in
+            ((CTFontManagerCreateFontDescriptorsFromURL(u as CFURL) as? [CTFontDescriptor]) ?? []).compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }
+        }
+    }
+
+    /// 「对方最近发的那张」当背景：拷一份（删了那段聊天，背景也还在）
+    func lastPicture() -> String? {
+        guard let n = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures.last, let d = picture(n) else { return nil }
+        return keepPicture(d)
     }
 
     /// 她说这句的时间，写在这句前面给 AI 看

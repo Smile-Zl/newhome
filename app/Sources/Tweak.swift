@@ -1,8 +1,9 @@
 import SwiftUI
+import PhotosUI
 
 /// 自己调样子时能点的几块
 enum Bit: String, CaseIterable, Identifiable {
-    case ground = "背景", mine = "我说的", theirs = "它说的", words = "字", accent = "按钮", layout = "排版", feel = "质感"
+    case ground = "背景", mine = "我说的", theirs = "它说的", words = "字", accent = "按钮", layout = "排版", feel = "质感", decor = "贴纸"
     var id: Self { self }
 }
 
@@ -60,6 +61,26 @@ struct Parts: View {
 struct Tweak: View {
     @Environment(Home.self) private var home
     @Environment(\.colorScheme) private var scheme
+    @State private var photo: PhotosPickerItem?
+    @State private var importing = false
+    @State private var mark = ""
+    @State private var cut: PhotosPickerItem?
+
+    static let spots: [(String, Double, Double)] = [("左上", 0.15, 0.14), ("右上", 0.85, 0.14), ("左下", 0.15, 0.78), ("右下", 0.85, 0.78), ("中间", 0.5, 0.45)]
+
+    private func addMark() {
+        let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(8))
+        guard !m.isEmpty else { return }
+        let n = (home.look.stickers ?? []).count
+        home.tweak { $0.stickers = Array((($0.stickers ?? []) + [Sticker(mark: m, x: [0.85, 0.15, 0.82, 0.2][n % 4], y: [0.14, 0.2, 0.75, 0.7][n % 4], size: 56, turn: [-12, 8, 15, -6][n % 4])]).prefix(12)) }
+        mark = ""
+    }
+
+    private func pattern(_ now: String?, _ set: @escaping (inout Look, String?) -> Void) -> some View {
+        Picker("花纹", selection: Binding { now ?? "plain" } set: { v in home.tweak { set(&$0, v == "plain" ? nil : v) } }) {
+            ForEach(Pattern.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+        }
+    }
 
     var body: some View {
         let look = home.look, p = Paint(look, dark: scheme == .dark), bit = home.bit ?? .ground
@@ -74,13 +95,21 @@ struct Tweak: View {
                     ColorPicker("下面", selection: shade(ends[1]) { l, c in l.background = Tweak.ends(raw, top: nil, bottom: c, fallback: ends) }, supportsOpacity: false)
                     if look.scene != nil { Button("不要会动的背景") { home.tweak { $0.scene = nil } } }
                     if look.background != nil { Button("回到系统的底色") { home.tweak { $0.background = nil } } }
+                    PhotosPicker(selection: $photo, matching: .images) { Label(look.photo == nil ? "用自己的照片" : "换一张照片", systemImage: "photo") }
+                    if look.photo != nil {
+                        LabeledContent("糊一点") { Slider(value: Binding { p.blur } set: { v in home.tweak(animated: false) { $0.photo_blur = Int(v.rounded()) } }, in: 0...30) }
+                        LabeledContent("蒙一层") { Slider(value: Binding { p.dim * 100 } set: { v in home.tweak(animated: false) { $0.photo_dim = Int(v.rounded()) } }, in: 0...90) }
+                        Button("不用照片") { home.tweak { $0.photo = nil; $0.photo_blur = nil; $0.photo_dim = nil } }
+                    }
                 case .mine:
                     ColorPicker("颜色", selection: shade(p.mine) { $0.my_bubble = $1 }, supportsOpacity: false)
+                    pattern(look.my_pattern) { l, v in l.my_pattern = v }
                     round(p)
                 case .theirs:
                     Toggle("有气泡", isOn: Binding { p.theirs != nil } set: { on in home.tweak { $0.ai_bubble = on ? p.soft.hex : "none" } })
                     if p.theirs != nil {
                         ColorPicker("颜色", selection: shade(p.theirs ?? p.soft) { $0.ai_bubble = $1 }, supportsOpacity: false)
+                        pattern(look.ai_pattern) { l, v in l.ai_pattern = v }
                         round(p)
                     }
                 case .words:
@@ -92,8 +121,10 @@ struct Tweak: View {
                         Text("圆圆的").tag("round")
                         Text("像书上").tag("serif")
                         Text("打字机").tag("mono")
+                        ForEach(home.fonts, id: \.self) { Text($0).font(.custom($0, size: 17)).tag("custom:" + $0) }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(home.fonts.isEmpty ? AnyPickerStyle(.segmented) : AnyPickerStyle(.menu))
+                    Button("导入字体文件…", systemImage: "textformat") { importing = true }
                     Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
                         let n = look.text_size ?? 0
                         LabeledContent("字号", value: n == 0 ? "平常" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
@@ -129,12 +160,51 @@ struct Tweak: View {
                     .pickerStyle(.segmented)
                     Toggle("在想时的流光", isOn: Binding { look.shimmer ?? true } set: { v in home.tweak { $0.shimmer = v ? nil : false } })
                     Toggle("轻轻震一下", isOn: Binding { look.haptics ?? true } set: { v in home.tweak { $0.haptics = v ? nil : false } })
+                case .decor:
+                    let list = look.stickers ?? []
+                    ForEach(Array(list.enumerated()), id: \.offset) { i, s in
+                        HStack {
+                            Text(s.mark.hasPrefix("pic:") ? "抠的图" : s.mark.hasPrefix("sf:") ? String(s.mark.dropFirst(3)) : s.mark).lineLimit(1)
+                            Spacer()
+                            Menu("放哪") {
+                                ForEach(Tweak.spots, id: \.0) { name, x, y in Button(name) { home.tweak { $0.stickers?[i].x = x; $0.stickers?[i].y = y } } }
+                            }
+                            Stepper("", value: Binding { s.size } set: { v in home.tweak(animated: false) { $0.stickers?[i].size = v } }, in: 24...160, step: 8).labelsHidden()
+                        }
+                        .swipeActions { Button("撕掉", role: .destructive) { home.tweak { $0.stickers?.remove(at: i); if $0.stickers?.isEmpty == true { $0.stickers = nil } } } }
+                    }
+                    HStack {
+                        TextField("打一个 emoji 贴上去", text: $mark).onSubmit(addMark)
+                        Button("贴", action: addMark).disabled(mark.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    PhotosPicker(selection: $cut, matching: .images) { Label("从照片里抠一个", systemImage: "scissors") }
                 case .accent:
                     let picked = look.accent.flatMap { RGB($0) } ?? p.accent
                     ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("按钮和链接的颜色", picked, p.accent) }
                 }
             }
             .modifier(Floor())
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                Task {
+                    if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = home.keepPicture(small) {
+                        home.tweak { $0.photo = name }
+                    }
+                    photo = nil
+                }
+            }
+            .onChange(of: cut) { _, item in
+                guard let item else { return }
+                Task {
+                    if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = await home.cutout(small) {
+                        home.tweak { $0.stickers = Array((($0.stickers ?? []) + [Sticker(mark: "pic:" + name, x: 0.8, y: 0.78, size: 120)]).prefix(12)) }
+                    }
+                    cut = nil
+                }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.font]) { r in
+                if case .success(let u) = r, let name = home.importFont(u) { home.tweak { $0.font = "custom:" + name } }
+            }
             .navigationTitle(bit.rawValue).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("好", systemImage: "checkmark") { home.bit = nil } } }
         }

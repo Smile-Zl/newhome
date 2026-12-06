@@ -440,6 +440,8 @@ extension Home {
     func fixed(_ l: Look) -> Look {
         var l = l
         if let s = l.scene, s != "none", let t = made(s) { l.scene = "#\(t.id)" }
+        if l.photo == "last" { l.photo = lastPicture() ?? "none" }      // 对方最近发的那张图；没有就不动照片
+        if l.photo == "none", look.photo == nil { l.photo = nil }
         return l
     }
 

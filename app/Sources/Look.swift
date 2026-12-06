@@ -54,6 +54,12 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var glass: String?      // 质感：输入框的玻璃 regular（平常）、clear 更透、tinted 染上按钮色
     var shimmer: Bool?      // 质感：在想的时候那行字有流光（平常开着）
     var haptics: Bool?      // 质感：发送、选中时轻轻震一下（平常开着）
+    var photo: String?      // 自己的照片当背景（pictures/ 里的文件名）
+    var photo_blur: Int?    // 照片糊一点：0 到 30
+    var photo_dim: Int?     // 照片上蒙一层底色，字才看得清：0 到 90（平常 40）
+    var my_pattern: String? // 对方气泡上的花纹（Pattern）
+    var ai_pattern: String? // AI 气泡上的花纹
+    var stickers: [Sticker]?      // 贴在聊天背景上的小东西
 
     init() {}
 
@@ -70,7 +76,11 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         my_bubble = color("my_bubble")
         ai_bubble = d["ai_bubble"] as? String == "none" ? "none" : color("ai_bubble")
         accent = color("accent")
-        font = (d["font"] as? String).flatMap { ["plain", "round", "serif", "mono"].contains($0) ? $0 : nil }
+        font = (d["font"] as? String).flatMap { f in
+            let f = f.trimmingCharacters(in: .whitespaces)
+            if ["plain", "round", "serif", "mono"].contains(f) || f.hasPrefix("custom:") { return f }
+            return f.isEmpty || f.count > 80 ? nil : "custom:" + f      // 对方导入的字体，写名字就行
+        }
         text_size = number("text_size", -2...4)
         corner = number("corner", 0...28)
         scene = (d["scene"] as? String).flatMap { $0.isEmpty ? nil : $0 }
@@ -81,6 +91,12 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         glass = (d["glass"] as? String).flatMap { ["regular", "clear", "tinted"].contains($0) ? $0 : nil }
         shimmer = d["shimmer"] as? Bool
         haptics = d["haptics"] as? Bool
+        photo = (d["photo"] as? String).flatMap { ["last", "none"].contains($0) ? $0 : nil }      // last：对方最近发的那张；none：不用照片
+        photo_blur = number("photo_blur", 0...30)
+        photo_dim = number("photo_dim", 0...90)
+        my_pattern = (d["my_pattern"] as? String).flatMap { Pattern(rawValue: $0) }?.rawValue
+        ai_pattern = (d["ai_pattern"] as? String).flatMap { Pattern(rawValue: $0) }?.rawValue
+        if let list = d["stickers"] as? [[String: Any]] { stickers = Array(list.compactMap(Sticker.init).prefix(12)) }
     }
 
     /// 只改写了的。换了底色就是换一整套颜色，旧颜色不留。
@@ -104,6 +120,15 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.glass = glass ?? l.glass
         l.shimmer = shimmer ?? l.shimmer
         l.haptics = haptics ?? l.haptics
+        l.photo = photo == "none" ? nil : photo ?? l.photo
+        l.photo_blur = photo_blur ?? l.photo_blur
+        l.photo_dim = photo_dim ?? l.photo_dim
+        if l.photo == nil { (l.photo_blur, l.photo_dim) = (nil, nil) }
+        l.my_pattern = my_pattern ?? l.my_pattern
+        l.ai_pattern = ai_pattern ?? l.ai_pattern
+        if l.my_pattern == "plain" { l.my_pattern = nil }
+        if l.ai_pattern == "plain" { l.ai_pattern = nil }
+        if let s = stickers { l.stickers = s.isEmpty ? nil : s }      // AI 写一整份；空的就是都撕掉
         if l.glass == "regular" { l.glass = nil }
         if l.shimmer == true { l.shimmer = nil }
         if l.haptics == true { l.haptics = nil }
@@ -115,6 +140,13 @@ nonisolated struct Look: Codable, Equatable, Sendable {
 
     var design: Font.Design {
         switch font { case "round": .rounded; case "serif": .serif; case "mono": .monospaced; default: .default }
+    }
+
+    /// 导入的字体名（装在手机里才算）
+    var custom: String? {
+        guard let f = font, f.hasPrefix("custom:") else { return nil }
+        let name = String(f.dropFirst(7))
+        return UIFont(name: name, size: 17) == nil ? nil : name
     }
 
     func size(from s: DynamicTypeSize) -> DynamicTypeSize {
@@ -138,10 +170,14 @@ nonisolated struct Paint: Equatable, Sendable {
     var mesh: String?      // 网格渐变：flow 流动、still 不动
     var glass: String      // 输入框玻璃
     var shimmer, haptics: Bool
+    var photo: String?
+    var blur, dim: Double
+    var minePattern, theirPattern: String?
+    var stickers: [Sticker]
 
     init(_ l: Look, dark system: Bool) {
         let c = (l.background ?? []).compactMap { RGB($0) }
-        own = !c.isEmpty
+        own = !c.isEmpty || l.photo != nil
         ground = switch c.count { case 0: Array(repeating: system ? .black : .white, count: 3); case 1: [c[0], c[0], c[0]]; case 2: [c[0], c[0].mix(c[1], 0.5), c[1]]; default: c }
         let mid = ground[1], far = ground
         // 上下差太多，什么颜色的字都看不清，就收一收
@@ -168,6 +204,12 @@ nonisolated struct Paint: Equatable, Sendable {
         glass = l.glass ?? "regular"
         shimmer = l.shimmer ?? true
         haptics = l.haptics ?? true
+        photo = l.photo
+        blur = Double(l.photo_blur ?? 0)
+        dim = Double(l.photo_dim ?? 40) / 100
+        minePattern = l.my_pattern
+        theirPattern = l.ai_pattern
+        stickers = l.stickers ?? []
     }
 
     /// 渐变一路上的颜色
@@ -195,8 +237,9 @@ struct Skin: ViewModifier {
             .tint(p.accent.color)
             .foregroundStyle(p.ink.color)
             .fontDesign(look.design)
+            .modifier(OwnFont(name: look.custom))
             .dynamicTypeSize(look.size(from: size))
-            .preferredColorScheme(look.background == nil ? nil : p.dark ? .dark : .light)
+            .preferredColorScheme(look.background == nil && look.photo == nil ? nil : p.dark ? .dark : .light)
     }
 }
 
@@ -207,11 +250,34 @@ struct Follow: ViewModifier {
     func body(content: Content) -> some View { content.dynamicTypeSize(home.look.size(from: size)) }
 }
 
+/// 导入的字体：正文都用它，跟着字号缩放
+struct OwnFont: ViewModifier {
+    let name: String?
+    func body(content: Content) -> some View {
+        if let name { content.font(.custom(name, size: 17, relativeTo: .body)) } else { content }
+    }
+}
+
 struct Ground: View {
     @Environment(\.paint) private var paint
+    @Environment(Home.self) private var home
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
+        if let n = paint.photo, let d = home.picture(n), let img = UIImage(data: d) {
+            // 自己的照片：铺满、按说的糊一点，再蒙一层底色，字才看得清
+            Color.clear
+                .overlay { Image(uiImage: img).resizable().scaledToFill().blur(radius: paint.blur) }
+                .overlay { paint.ground[1].color.opacity(paint.dim) }
+                .clipped()
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        } else {
+            plain
+        }
+    }
+
+    private var plain: some View {
         Group {
             if let m = paint.mesh {
                 if m == "flow" && !still {

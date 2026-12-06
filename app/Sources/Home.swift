@@ -108,6 +108,7 @@ import SwiftUI
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
         if let last = entries.first { open(last.id) }
         adoptOld()
+        registerFonts()      // 导入过的字体先登记，开屏就用得上
         if let vault { Task { try? await vault.reindexIfNeeded() } }      // 以前没开全文检索时记的，补进检索表
     }
 
