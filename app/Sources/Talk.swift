@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct Talk: View {
+    static func hideKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+
     @Environment(Home.self) private var home
     @State private var place = ScrollPosition(edge: .bottom)
     @State private var samples = [Bubble(mine: true, text: "晚上吃什么"), Bubble(mine: false, text: "想吃热的，还是凉的？")]
@@ -27,6 +29,7 @@ struct Talk: View {
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
+        .onTapGesture { Talk.hideKeyboard() }      // 点聊天里空的地方收起键盘（点到气泡上的按钮、链接，它们自己先接）
         .onScrollPhaseChange { old, new, c in
             if new == .interacting { follow = false }
             if new == .idle, old == .interacting || old == .decelerating { follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80 }
@@ -37,7 +40,8 @@ struct Talk: View {
         }
         .overlay {
             let on = home.bubbles.isEmpty && !home.tweaking
-            Hello().opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on)
+            Hello().frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect).onTapGesture { Talk.hideKeyboard() }
+                .opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on)
         }
         .safeAreaBar(edge: .bottom) {
             ZStack(alignment: .bottom) {
@@ -46,7 +50,7 @@ struct Talk: View {
             }
         }
         .onChange(of: home.tweaking) { _, on in
-            if on { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+            if on { Talk.hideKeyboard() }
         }
         .navigationTitle(home.mind?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)

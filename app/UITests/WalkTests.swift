@@ -47,8 +47,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
         sleep(1)
         shot("3-接哪一家")
-        app.swipeUp()
-        app.staticTexts["中转站"].tap()
+        app.staticTexts["DeepSeek"].tap()      // 中转地址填在第二格
         fill(app.textFields["地址"], "http://127.0.0.1:8098")
         fill(app.secureTextFields["密钥"], "good")
         app.navigationBars.buttons["接上"].tap()
@@ -62,7 +61,8 @@ final class WalkTests: XCTestCase {
         // 删的次数正好等于原来的字数：多按的退格偶尔会被当成看不见的字留在里面，地址就坏了
         box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((box.value as? String) ?? "").count) + "http://127.0.0.1:8099")
         app.navigationBars.buttons["接上"].tap()
-        if !app.navigationBars["中转站"].waitForNonExistence(timeout: 20) {      // 没接上：拍一张，把页上写的原因带出来
+        if !app.textFields["地址"].waitForNonExistence(timeout: 20) {      // 接入页关了才算接上（聊天页标题也叫 DeepSeek）
+                 // 没接上：拍一张，把页上写的原因带出来
             shot("5-没接上")
             XCTFail("没接上：" + app.staticTexts.allElementsBoundByIndex.map { $0.label.replacing("\n", with: " ") }.joined(separator: "｜") + "｜地址：" + ((box.value as? String) ?? "?"))
         }
@@ -188,7 +188,7 @@ final class WalkTests: XCTestCase {
         app.staticTexts["我想要晚上下雪的背景 雪要真的会飘 安安静静的那种"].firstMatch.tap()
         ask("思考过程就不用给我看啦", "33-说一句就关")
         XCTAssertFalse(app.buttons["思考过程"].exists)
-        app.navigationBars.buttons["127.0.0.1"].firstMatch.tap()
+        app.navigationBars.buttons["DeepSeek"].firstMatch.tap()
         sleep(1)
         shot("34-标题点开")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()      // 点一下空白处收起菜单
@@ -215,8 +215,8 @@ final class WalkTests: XCTestCase {
 
         // 自己动手调：点哪块调哪块，调完回到平常
         app.staticTexts["我想要晚上下雪的背景 雪要真的会飘 安安静静的那种"].firstMatch.tap()
-        XCTAssert(app.navigationBars.buttons["127.0.0.1"].waitForExistence(timeout: 8))
-        app.navigationBars.buttons["127.0.0.1"].firstMatch.tap()
+        XCTAssert(app.navigationBars.buttons["DeepSeek"].waitForExistence(timeout: 8))
+        app.navigationBars.buttons["DeepSeek"].firstMatch.tap()
         app.buttons["自己调样子"].firstMatch.tap()
         XCTAssert(app.staticTexts["点想调的地方"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.textFields["说点什么"].exists)

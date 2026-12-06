@@ -7,7 +7,7 @@ nonisolated enum Road {
     static func parse(_ raw: String) -> (address: String?, key: String?, trouble: String?) {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let s = t.split(separator: ":").first.map({ $0.lowercased() }), ["ss", "ssr", "vmess", "vless", "trojan", "hysteria", "hysteria2", "hy2", "tuic"].contains(s), t.contains("://") {
-            return (nil, nil, "这是梯子的节点码，这里用不了。要填中转站的网址，或者服务器上开的 socks5 / http 代理")
+            return (nil, nil, "这是梯子的节点码，用不了。要中转或代理的地址")
         }
         // JSON：{"base_url": "...", "api_key": "..."} 这类
         if let d = t.data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {

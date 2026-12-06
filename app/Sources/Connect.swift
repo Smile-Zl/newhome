@@ -33,7 +33,7 @@ struct Connect: View {
     @State private var way = Way.api
     enum Way: Hashable { case plan, api }
 
-    private var ready: Bool { !key.isEmpty && !(provider.own && entry.isEmpty) && !trying }
+    private var ready: Bool { !key.isEmpty && !trying }
 
     var body: some View {
         Form {
@@ -68,10 +68,10 @@ struct Connect: View {
 
     /// 用订阅：经电脑或 VPS 上的原版程序，用户自己在那边登录
     @ViewBuilder private var plan: some View {
-        stepList([Step(text: "准备一台一直开着的电脑或者 VPS，装上新家的电脑小程序"),
-                  Step(text: "打开它，按提示登录你自己的 \(provider.name) 账号（登录只在那台机器上，我们碰不到）"),
-                  Step(text: "回到这里，扫电脑上出现的二维码，就连上了")])
-        Section { Text("电脑小程序还在做，做好了这里就能扫码连接。").foregroundStyle(.secondary) }
+        stepList([Step(text: "电脑上装新家小程序"),
+                  Step(text: "在里面登录你的 \(provider.name)"),
+                  Step(text: "扫它给的二维码")])
+        Section { Text("电脑小程序还在做，做好了就能扫码连。").foregroundStyle(.secondary) }
     }
 
     @ViewBuilder private var api: some View {
@@ -90,16 +90,16 @@ struct Connect: View {
                     }
                 }
                 HStack {
-                    TextField(provider.own ? "地址" : "中转站或服务器（没有就空着）", text: $entry)
+                    TextField(provider.abroad ? "中转或代理（开着 VPN 就空着）" : "中转（没有就空着）", text: $entry)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
+                        .accessibilityIdentifier("地址")
                     Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
                         .buttonStyle(.borderless).accessibilityLabel("扫码")
                 }
             } footer: {
                 if let t = trouble {
-                    Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "。连不上的话，第二格填中转站或自己的代理" : "")).foregroundStyle(.red)
+                    Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "，开着 VPN 再试，或者第二格填中转或代理" : "")).foregroundStyle(.red)
                 } else if let said { Text(said).foregroundStyle(said.hasPrefix("扫到了") ? Color.secondary : Color.red) }
-                else { Text("第二格能填：中转站的网址（https://…），或者自己服务器上的代理（socks5://… 或 http://IP:端口）。有二维码就点右边扫一下。") }
             }
             stepList(steps)
     }
@@ -146,16 +146,11 @@ struct Connect: View {
 
     /// 这一家怎么接，一步一步
     private var steps: [Step] {
-        if provider.own {
-            return [Step(text: "把中转站给你的网址和密钥填进上面两格，有二维码就扫一下"),
-                    Step(text: "点右上角的 ✓")]
-        }
-        var out: [Step] = []
-        out.append(Step(text: "打开 \(provider.name) 官网，注册、登录", label: "打开官网", act: { site = true }))
-        out.append(Step(text: "找到「API 密钥」（API Keys），新建一个，复制下来"))
-        out.append(Step(text: provider.pay))
-        out.append(Step(text: "回到这里，点密钥旁边的「粘贴」，或者右上角的 ✓"))
-        return out
+        (provider.abroad ? [Step(text: "手机开着 VPN（没有的话，第二格填中转或代理）")] : [])
+        + [Step(text: "在官网登录", label: "打开官网", act: { site = true }),
+         Step(text: "新建一个 API Key，复制"),
+         Step(text: provider.pay),
+         Step(text: "回来点「粘贴」")]
     }
 
     private func go() {
