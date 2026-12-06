@@ -96,8 +96,15 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("10-以前的")
 
+        // 开新的在会话列表右上角（聊天页里没有了）：回到列表再点
+        func newChat() {
+            if !app.navigationBars["聊天"].exists { app.navigationBars.buttons.firstMatch.tap() }
+            XCTAssert(app.navigationBars["聊天"].waitForExistence(timeout: 8))
+            app.navigationBars["聊天"].buttons["开新的"].tap()
+        }
+
         // 让它动手换样子
-        app.navigationBars.buttons["开新的"].tap()
+        newChat()
         func ask(_ line: String, _ name: String) {
             fill(say, line)
             app.buttons["发送"].tap()
@@ -125,7 +132,7 @@ final class WalkTests: XCTestCase {
         ask("明天早上八点叫我起床", "18-做不到的")
 
         // 记得住，新开一个聊天也还在
-        app.navigationBars.buttons["开新的"].tap()
+        newChat()
         ask("我叫小树 最怕吃香菜啦", "19-记住")
         ask("我在做一个卖陶瓷杯的小店网站 首页想用米色 你先记着", "20-记项目")
         ask("哎 首页还是浅灰吧", "21-改主意")
@@ -135,12 +142,12 @@ final class WalkTests: XCTestCase {
         shot("22-记忆")
         app.navigationBars["记忆"].buttons.firstMatch.tap()
         sleep(1)
-        app.navigationBars.buttons["开新的"].tap()
+        newChat()
         ask("晚上想吃牛肉粉 点的时候要备注啥吗", "23-新聊天还记得")
         ask("我那个网站弄到哪了", "24-翻项目")
 
         // 自己写东西放进来
-        app.navigationBars.buttons["开新的"].tap()
+        newChat()
         fill(say, "我想要晚上下雪的背景 雪要真的会飘 安安静静的那种")
         app.buttons["发送"].tap()
         sleep(3)

@@ -91,6 +91,9 @@ import AVFoundation
     @ObservationIgnored private var savedRecap: (Recap?, Int?) = (nil, nil)
     var showingRecap = false
     var goChat = 0                               // 从设置里点「自己调样子」：回到聊天页
+    var picking: Set<UUID>?                      // 正在挑几句分享（挑中的）
+    var jumpTo: UUID?                            // 搜到、按日子点到的那句：聊天页滚过去
+    var finding = false                          // 开着「找聊过的」
     var quoting: (text: String, mine: Bool)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图

@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLook
+import UniformTypeIdentifiers
 
 /// 带出去用的文件：AI 写的文档、表格、网页、代码……放在 chats/files/，跟着备份走，能预览、分享
 extension Home {
@@ -58,6 +59,11 @@ struct Works: View {
     @State private var side = Side.home
     @State private var peek: Thing?
     @State private var file: URL?
+    @State private var sharing: Shared?
+    @State private var taking = false
+    @State private var note: String?
+
+    struct Shared: Identifiable { let id = UUID(); let url: URL }
 
     enum Side: String, CaseIterable { case home = "家里用的", out = "带出去的" }
 
@@ -85,6 +91,10 @@ struct Works: View {
         .overlay { empty }
         .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
+        .sheet(item: $sharing) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
+        .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
+            if case .success(let u) = r { note = home.unpackLook(u) }
+        }
         .quickLookPreview($file, in: home.files())
     }
 
@@ -118,7 +128,7 @@ struct Works: View {
             }
         }
         if !looks.isEmpty {
-            Section("样子") {
+            Section {
                 ForEach(looks, id: \.name) { l in
                     Button { home.wear(l) } label: {
                         HStack {
@@ -131,8 +141,19 @@ struct Works: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { Button("分享出去", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Shared.init) } }
                 }
-            }
+            } header: {
+                HStack {
+                    Text("样子")
+                    Spacer()
+                    Menu {
+                        Button("分享现在的样子", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Shared.init) }
+                        Button("导入别人的样子", systemImage: "square.and.arrow.down") { taking = true }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel("分享或导入样子")
+                }
+            } footer: { if let note { Text(note) } }
         }
     }
 
@@ -270,5 +291,55 @@ struct FileCard: View {
             .background(.regularMaterial, in: .rect(cornerRadius: 16))
             .quickLookPreview($open)
         }
+    }
+}
+
+/// 系统的分享面板
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
+}
+
+/// 样子打成一个文件发给别人：颜色排版这些 + 用到的照片、贴纸图（字体不打包，对方没有就用平常的）
+extension Home {
+    private struct LookPack: Codable { var newhome = 1; var look: Look; var files: [String: Data] }
+
+    func packLook(_ l: Look) -> URL? {
+        var files: [String: Data] = [:]
+        var names = [l.photo].compactMap { $0 }
+        names += (l.stickers ?? []).compactMap { $0.mark.hasPrefix("pic:") ? String($0.mark.dropFirst(4)) : nil }
+        for n in names { if let d = picture(n) { files[n] = d } }
+        var out = l
+        out.scene = nil      // 会动的背景是小程序，另外分享
+        guard let d = try? JSONEncoder().encode(LookPack(look: out, files: files)) else { return nil }
+        let name = (l.name?.isEmpty == false ? l.name! : "我的样子").filter { !"/\\:".contains($0) }
+        let u = URL.temporaryDirectory.appending(path: name + ".newhome.json")
+        return (try? d.write(to: u, options: .atomic)) == nil ? nil : u
+    }
+
+    /// 导进来就换上（不喜欢点「改回去」就回到原来的）。回一句给人看的话
+    func unpackLook(_ url: URL) -> String {
+        let ok = url.startAccessingSecurityScopedResource()
+        defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        guard let d = try? Data(contentsOf: url), d.count < 30_000_000, let p = try? JSONDecoder().decode(LookPack.self, from: d), p.newhome == 1 else { return "这个文件不是新家的样子" }
+        var l = p.look
+        var renamed: [String: String] = [:]
+        for (n, data) in p.files.prefix(20) {
+            guard UIImage(data: data) != nil else { continue }      // 只收真的图；原样存（贴纸是带透明的，不能转成 JPEG）
+            let new = UUID().uuidString + ".jpg"
+            try? FileManager.default.createDirectory(at: pictureDir, withIntermediateDirectories: true)
+            guard (try? data.write(to: pictureDir.appending(path: new), options: .atomic)) != nil else { continue }
+            renamed[n] = new
+        }
+        if let ph = l.photo { l.photo = renamed[ph] }
+        l.stickers = l.stickers?.compactMap { s in
+            guard s.mark.hasPrefix("pic:") else { return s }
+            guard let n = renamed[String(s.mark.dropFirst(4))] else { return nil }
+            var t = s; t.mark = "pic:" + n; return t
+        }
+        if let f = l.font, f.hasPrefix("custom:"), l.custom == nil { l.font = nil }      // 对方的字体这边没有：用平常的
+        wear(l)
+        return "换上了「\(l.name ?? "导入的样子")」。不喜欢的话，跟 AI 说「改回去」就回到原来的。"
     }
 }

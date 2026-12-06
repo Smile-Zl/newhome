@@ -199,10 +199,12 @@ struct ChatSettings: View {
     @Environment(Home.self) private var home
     @AppStorage("returnSends") private var returnSends = true
     @AppStorage("showUsage") private var showUsage = true
+    @AppStorage("myName") private var myName = ""
 
     var body: some View {
         List {
             Section {
+                TextField("怎么称呼你（导出聊天时用）", text: $myName)
                 Toggle("回车直接发送", isOn: $returnSends)
                 Toggle("每句回答下面显示用了多少", isOn: $showUsage)
             } footer: { Text("关掉回车直接发送，回车就是换行。") }

@@ -49,7 +49,9 @@ struct Talk: View {
         }
         .safeAreaBar(edge: .bottom) {
             ZStack(alignment: .bottom) {
-                Composer { follow = true }.opacity(home.tweaking ? 0 : 1).disabled(home.tweaking).accessibilityHidden(home.tweaking)
+                if home.picking != nil { PickBar() } else {
+                    Composer { follow = true }.opacity(home.tweaking ? 0 : 1).disabled(home.tweaking).accessibilityHidden(home.tweaking)
+                }
                 if home.tweaking { Parts().transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
         }
@@ -64,15 +66,32 @@ struct Talk: View {
                 ToolbarItem(placement: .principal) { Text("点想调的地方").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
                 ToolbarItem(placement: .cancellationAction) { Button("还原") { home.revertTweak() } }
                 ToolbarItem(placement: .confirmationAction) { Button("好了") { home.endTweak() }.buttonStyle(.glassProminent) }
+            } else if let p = home.picking {
+                // 像微信那样多选：顶上取消，底下导出、删掉
+                ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选几句" : "选了 \(p.count) 句").font(.headline) }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { withAnimation(.smooth) { home.picking = nil } } }
             } else {
                 if home.mind == nil, !home.bubbles.isEmpty { ToolbarItem(placement: .topBarLeading) { Button("接上") { home.choosing = true } } }
-                ToolbarItem(placement: .primaryAction) { Button("开新的", systemImage: "square.and.pencil") { home.fresh(); follow = true }.disabled(home.bubbles.isEmpty) }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button("查找", systemImage: "magnifyingglass") { home.finding = true }
+                        Button("多选", systemImage: "checkmark.circle") { withAnimation(.smooth) { home.picking = [] } }.disabled(home.bubbles.isEmpty)
+                    } label: { Image(systemName: "ellipsis") }
+                    .accessibilityLabel("更多")
+                }
             }
         }
         .sheet(isPresented: Binding { home.bit != nil } set: { if !$0 { home.bit = nil } }) { Tweak().modifier(Follow()) }
         .sheet(isPresented: Binding { home.choosing && !home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()) }      // 设置开着时由设置那边弹
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
         .sheet(isPresented: $home.showingRecap) { RecapSheet().modifier(Follow()) }
+        .sheet(isPresented: $home.finding) { Finder().modifier(Follow()) }
+        .onChange(of: home.jumpTo) { _, to in
+            guard let to else { return }
+            follow = false      // 跳到以前那句，别又被拽回最下面
+            withAnimation(.smooth) { place.scrollTo(id: to, anchor: .center) }
+            home.jumpTo = nil
+        }
         .alert("\(home.mind?.name ?? "它")看不了图", isPresented: Binding { home.lookAsk != nil } set: { if !$0, home.lookAsk != nil { home.answerLook(false) } }) {
             Button("让\(home.lookAsk?.name ?? "它")看") { home.answerLook(true) }
             Button("不用", role: .cancel) { home.answerLook(false) }
@@ -82,6 +101,8 @@ struct Talk: View {
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
         ForEach(some) { b in
             Row(bubble: b, last: b.id == home.bubbles.last?.id).risen(b.up)
+                .modifier(Pickable(bubble: b))
+                .id(b.id)
             if b.id == home.recap?.upTo { RecapMark() }      // 这句以前的压成了前情提要
         }
     }
@@ -503,5 +524,118 @@ struct ModelChip: View {
             }
             .accessibilityLabel("换模型，现在是 " + now.model)
         }
+    }
+}
+
+/// 挑几句的时候：每句左边一个小圈，点哪句勾哪句
+private struct Pickable: ViewModifier {
+    @Environment(Home.self) private var home
+    let bubble: Bubble
+
+    func body(content: Content) -> some View {
+        let on = home.picking != nil && !bubble.empty
+        let picked = home.picking?.contains(bubble.id) == true
+        content
+            .padding(.leading, on ? 30 : 0)
+            .overlay(alignment: .leading) {
+                if on { Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(picked ? Color.accentColor : Color.secondary) }
+            }
+            .overlay {
+                if on {
+                    Color.clear.contentShape(.rect).onTapGesture {
+                        if picked { home.picking?.remove(bubble.id) } else { home.picking?.insert(bubble.id) }
+                    }
+                    .accessibilityElement().accessibilityLabel(picked ? "已选这句" : "选这句").accessibilityAddTraits(.isButton)
+                }
+            }
+            .animation(.smooth(duration: 0.2), value: on)
+    }
+}
+
+/// 挑完了：拼成图、变成文字、或者不要了
+private struct PickBar: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    @State private var sharing: Works.Shared?
+    @State private var asking = false
+    @AppStorage("myName") private var myName = ""
+
+    private var chosen: [Bubble] { home.bubbles.filter { home.picking?.contains($0.id) == true && !$0.empty } }
+
+    var body: some View {
+        HStack {
+            // 两个图标：导出（点开选成图片还是文字）、删掉
+            Menu {
+                Button("导出成图片", systemImage: "photo") { sharing = picture().map(Works.Shared.init) }
+                Button("导出成文字", systemImage: "doc.text") { sharing = words().map(Works.Shared.init) }
+            } label: { Image(systemName: "square.and.arrow.up").font(.title3).frame(maxWidth: .infinity, minHeight: 44) }
+            .accessibilityLabel("导出")
+            Button { asking = true } label: { Image(systemName: "trash").font(.title3).frame(maxWidth: .infinity, minHeight: 44) }
+                .foregroundStyle(.red).accessibilityLabel("删掉")
+        }
+        .buttonStyle(.plain)
+        .disabled(chosen.isEmpty)
+        .padding(.horizontal, 10).frame(height: 54)
+        .glassEffect(.regular, in: .rect(cornerRadius: 25))
+        .padding(.horizontal, 16).padding(.bottom, 8)
+        .sheet(item: $sharing) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
+        .confirmationDialog("删掉选中的 \(chosen.count) 句？", isPresented: $asking, titleVisibility: .visible) {
+            Button("删掉", role: .destructive) {
+                for b in chosen { home.remove(b) }
+                withAnimation(.smooth) { home.picking = nil }
+            }
+        }
+    }
+
+    /// 按现在的样子拼成一张长图
+    private func picture() -> URL? {
+        let card = ExportCard(bubbles: chosen, name: home.mind?.name ?? "AI").environment(\.paint, paint).environment(home).fontDesign(home.look.design).modifier(OwnFont(name: home.look.custom))
+        let r = ImageRenderer(content: card)
+        r.scale = 3
+        r.proposedSize = ProposedViewSize(width: 390, height: nil)
+        guard let png = r.uiImage?.pngData() else { return nil }
+        let u = URL.temporaryDirectory.appending(path: "聊天.png")
+        return (try? png.write(to: u, options: .atomic)) == nil ? nil : u
+    }
+
+    private func words() -> URL? {
+        // 像微信的聊天记录：名字 + 时间，下一行是话。她那边写她设的称呼，没设就只写时间
+        let who = home.mind?.name ?? "AI"
+        let t = chosen.map { b in
+            let when = b.at.map { $0.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) } ?? ""
+            let name = b.mine ? myName.trimmingCharacters(in: .whitespaces) : who
+            return [name, when].filter { !$0.isEmpty }.joined(separator: "  ") + "\n" + b.text
+        }.joined(separator: "\n\n")
+        let u = URL.temporaryDirectory.appending(path: "聊天.txt")
+        return (try? Data(t.utf8).write(to: u, options: .atomic)) == nil ? nil : u
+    }
+}
+
+/// 导出的那张图：底色、气泡都跟现在的样子一样
+private struct ExportCard: View {
+    @Environment(\.paint) private var paint
+    let bubbles: [Bubble]
+    let name: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: min(paint.gap, 22)) {
+            ForEach(bubbles) { b in
+                if b.mine {
+                    Text(b.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner) }
+                        .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
+                } else {
+                    Words(text: b.text).foregroundStyle(paint.theirInk.color)
+                        .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
+                        .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 28)
+        .frame(width: 390)
+        .background(LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom))
+        .foregroundStyle(paint.ink.color)
     }
 }
