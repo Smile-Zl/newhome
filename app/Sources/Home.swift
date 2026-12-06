@@ -86,7 +86,13 @@ import AVFoundation
     /// 忘掉过几次（记忆里撤回、忘掉）：以前贴过的记忆里可能有，就不再贴
     var forgets: Int {
         get { UserDefaults.standard.integer(forKey: "forgets") }
-        set { UserDefaults.standard.set(newValue, forKey: "forgets") }
+        set { UserDefaults.standard.set(newValue, forKey: "forgets"); memoEdits += 1 }
+    }
+    /// 记忆改过、忘过几次：贴在她那句上的记忆是哪一次翻的，对不上就不再贴（改正一条也算，前情提要不跟着作废）
+    /// 以前没有这个数时，从 forgets 接着数，旧的贴法照样能接上缓存
+    var memoEdits: Int {
+        get { UserDefaults.standard.object(forKey: "memoEdits") as? Int ?? UserDefaults.standard.integer(forKey: "forgets") }
+        set { UserDefaults.standard.set(newValue, forKey: "memoEdits") }
     }
     @ObservationIgnored private var savedRecap: (Recap?, Int?) = (nil, nil)
     var showingRecap = false
@@ -175,6 +181,7 @@ import AVFoundation
         if one == id { fresh() }
         entries.removeAll { $0.id == one }
         disk.sync { try? shelf.drop(one, entries) }
+        memoEdits += 1      // 别的段里贴过的「另一段刚聊的」可能出自这段：都不再贴
     }
 
     /// 没接 AI 就先带去接，话留在输入框里
@@ -300,9 +307,10 @@ import AVFoundation
             let chat = id
             do {
                 // 记忆这一回只翻一次，贴在她这句前面，以后也原样贴着：开头和前面的聊天都不变，缓存一直命中
+                let edits = memoEdits      // 翻之前是哪一次：翻的时候记忆又改了，这份就当旧的，以后不再贴
                 let found = off.contains(.memory) || gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query)
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
-                if let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, forgets) }
+                if let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits) }
                 // 快装不下了：先把早的一半压成前情提要
                 try await checkRecap()
                 if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }

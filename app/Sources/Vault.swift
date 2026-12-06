@@ -399,8 +399,21 @@ actor Vault {
 
     /// 能自己拿出来用的：在用、确认过、没被关掉。scope 是 nil 就是全部
     func usable(_ scope: String?, limit: Int = 200) throws -> [Memo] {
-        try db.rows(Vault.pick + " WHERE v.status='active' AND v.proactive=1 AND v.review='accepted'" + (scope == nil ? "" : " AND i.scope=?")
-                    + " ORDER BY v.pinned DESC, v.at DESC, i.n DESC LIMIT ?", (scope.map { [Val.text($0)] } ?? []) + [Val(limit)]).map(Vault.read)
+        let now = Vault.current()
+        return try db.rows(Vault.pick + " WHERE v.status='active' AND v.proactive=1 AND v.review='accepted'" + now.sql + (scope == nil ? "" : " AND i.scope=?")
+                    + " ORDER BY v.pinned DESC, v.at DESC, i.n DESC LIMIT ?", now.args + (scope.map { [Val.text($0)] } ?? []) + [Val(limit)]).map(Vault.read)
+    }
+
+    /// 今天在有效期里的：没写、写得不是日期的都算；只写到年或月的，按那一整年、整月算
+    nonisolated static func current(_ d: Date = .now) -> (sql: String, args: [Val]) {
+        let today = d.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        // 只认 2026、2026-12、2026-12-07（后面可以跟时间）这三种写法；「2026年夏天」这种当没写
+        func date(_ c: String) -> String {
+            let y = "[0-9][0-9][0-9][0-9]", m = "-[0-9][0-9]"
+            return "(coalesce(\(c),'') GLOB '\(y)' OR coalesce(\(c),'') GLOB '\(y)\(m)' OR coalesce(\(c),'') GLOB '\(y)\(m)\(m)*')"
+        }
+        return (" AND (NOT \(date("v.valid_from")) OR substr(v.valid_from,1,10) <= ?)"
+                + " AND (NOT \(date("v.valid_to")) OR substr(v.valid_to,1,10) >= substr(?,1,length(substr(v.valid_to,1,10))))", [.text(today), .text(today)])
     }
 
     /// 同一范围里一字不差、还在用的
@@ -477,8 +490,9 @@ actor Vault {
     /// usable：只要能自己拿出来用的（确认过、没关），在 SQL 里就筛，免得待确认的挤掉名额
     func search(_ words: String, scopes: [String], limit: Int = 10, usable: Bool = false) throws -> [Memo] {
         guard !scopes.isEmpty, limit > 0 else { return [] }
-        let marks = scopes.map { _ in "?" }.joined(separator: ","), only = usable ? " AND v.proactive = 1 AND v.review = 'accepted'" : ""
-        let ids = scopes.map { Val.text($0) }
+        let now = Vault.current()
+        let marks = scopes.map { _ in "?" }.joined(separator: ","), only = usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : ""
+        let ids = scopes.map { Val.text($0) } + (usable ? now.args : [])
         if canSearch, indexed, let match = Cut.match(words, scopes: try scopes.map(scopeKey)) {
             return try db.rows(Vault.pick + """
              JOIN memo_fts f ON f.rowid = i.n WHERE memo_fts MATCH ? AND v.status = 'active' AND i.scope IN (\(marks))\(only)

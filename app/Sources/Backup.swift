@@ -7,7 +7,7 @@ import CryptoKit
 nonisolated enum Backup {
     static let kind = "newhome-backup"
     /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去
-    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "returnSends", "myName"]
+    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "returnSends", "myName", "forgets", "memoEdits"]
     static let skip: Set<String> = ["memory.moved.json"]      // 搬进记忆库以后留着的旧文件：忘掉的东西可能还在里面
 
     struct Manifest: Codable, Sendable {
@@ -223,6 +223,8 @@ nonisolated enum Backup {
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
             for k in keys { defaults.removeObject(forKey: k) }
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
+            // 以前的备份没记这个数：聊天里贴过的记忆对不上是哪一次翻的，都不再贴
+            if s["memoEdits"] == nil { defaults.set(Int.random(in: 1_000_000...9_000_000), forKey: "memoEdits") }
         }
         // 记忆库照原来的规矩：只在手机解锁时能读
         let vault = chats.appending(path: "vault")

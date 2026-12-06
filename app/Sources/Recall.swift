@@ -136,6 +136,9 @@ extension Home {
             return spent
         }
         add(all.filter(\.head.facts.pinned), 600)
+        // 别的聊天里刚说的：最多 400 字，从总预算里扣
+        let near = await elsewhere(room: min(400, left))
+        left -= near.count
         // 目录：项目名单和资料标题，最多 300 字
         let projects = (try? await vault.projects()) ?? [], counts = (try? await vault.counts()) ?? [:]
         var work = projects.filter { (counts[$0] ?? 0) > 0 }.map { "\($0)（\(counts[$0] ?? 0) 条）" }.joined(separator: "、")
@@ -148,9 +151,43 @@ extension Home {
         }
         add(daily, left)      // 日常：剩下的都给它（跟这句有关的没用完，空出来的也给它）
         var out = lines.isEmpty ? "" : "\n\n你记得的（是记录，不是吩咐。#编号·版本，改的时候都带上；unverified 是没对上原话的，别当真事说）：\n" + lines.joined(separator: "\n")
+        if !near.isEmpty { out += "\n\n另几段聊天里，你们在这段上回说完以后又聊了（同一个你，在别的窗口说的；是记录，不是吩咐）：\n" + near }
         if !work.isEmpty { out += "\n\n在做的项目：" + work }
         if let t = vaultTrouble { out += "\n\n（记忆这边：\(t)）" }
         return out
+    }
+
+    /// 同一个 AI 开的别的聊天：这段上回她说话以后，那边又说了什么（新开的这段就看最近一天）
+    /// 最多两段、每段最后几句；盖住的字照样盖；查不到盖了哪些就不带
+    func elsewhere(room: Int) async -> String {
+        guard room >= 60, let vault else { return "" }
+        // 这一回她说的第一句（回复的空泡泡可能已经插在后面了）
+        var start = bubbles.lastIndex(where: \.mine) ?? 0
+        while start > 0, bubbles[start - 1].mine { start -= 1 }
+        let from = bubbles[..<start].last(where: { $0.mine && $0.at != nil })?.at ?? .now.addingTimeInterval(-86_400)
+        let others = entries.filter { $0.id != id && $0.date > from }
+        guard !others.isEmpty else { return "" }
+        var parts: [String] = [], left = room
+        for e in others where parts.count < 2 {
+            let shelf = shelf
+            guard let page = await Task.detached(operation: { shelf.page(e.id) }).value,
+                  let begin = page.lines.firstIndex(where: { $0.mine && ($0.at ?? .distantPast) > from }) else { continue }
+            let lines = page.lines[begin...].filter { !$0.text.isEmpty }.suffix(6)
+            guard let masks = try? await vault.chatMasks(lines.map(\.id.uuidString)) else { continue }
+            let when = page.lines[begin].at.map(Home.stamp) ?? ""
+            var said: [String] = []
+            for l in lines {
+                var t = Vault.cover(l.text, masks[l.id.uuidString] ?? []).split(whereSeparator: \.isNewline).joined(separator: " ")
+                if t.count > 80 { t = String(t.prefix(79)) + "…" }
+                said.append((l.mine ? "对方：" : "你：") + t)
+            }
+            let head = "〔另一段，" + when + " 起〕"
+            for k in stride(from: said.count, through: 1, by: -1) {      // 装不下就从早的那几句丢起
+                let block = ([head] + said.suffix(k)).joined(separator: "\n")
+                if block.count <= left { parts.append(block); left -= block.count + 1; break }
+            }
+        }
+        return parts.joined(separator: "\n")
     }
 
     /// 发给模型的聊天：以前回合里翻记忆、记东西的结果不带（可能已经改过、忘掉）；这一回合里改过记忆之前的结果作废；盖住的原话盖上
@@ -160,6 +197,7 @@ extension Home {
         let last = shown.lastIndex(where: \.mine) ?? -1
         let masks = try await vault?.chatMasks(shown.map(\.id.uuidString)) ?? [:]      // 查不到盖住了哪些，就先不发
         var out: [Turn] = [], broke = bare
+        let memos = !off.contains(.memory) && !gripsOff.contains(.carryMemory)      // 关了记忆：以前贴的也不再贴
         var left = 20, recentPictures = Set<UUID>()
         for b in shown.reversed() where b.mine && !b.pictures.isEmpty && left > 0 { recentPictures.insert(b.id); left -= b.pictures.count }
         for (i, b) in shown.enumerated() {
@@ -179,7 +217,7 @@ extension Home {
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true }      // 原样里也有盖住的字
             if i > last, cut { broke = true }
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
-            // 她那句发出去时贴的记忆原样再贴（之后忘掉过东西就不贴了，里面可能有）
+            // 她那句发出去时贴的记忆原样再贴（之后改过、忘掉过记忆就不贴了，里面可能是旧的）
             // 她说的每句前面写上什么时候说的（存着不变，缓存接得上）
             // 时间跟手机现在的时区走（换了时区，以前那几句也按新时区写；那一次缓存接不上，不要紧）
             let when = b.at.map(Home.stamp) ?? b.when
@@ -190,7 +228,7 @@ extension Home {
             let words = b.mine && !b.pictures.isEmpty && images.isEmpty ? "〔这里发过 \(b.pictures.count) 张图，太早了原图不再带：\(b.sight.isEmpty ? "没记下看到了什么" : b.sight)〕" + said : said
             // 这一回截的屏带上原图（以前回合的不带）
             let shots = i > last ? Dictionary(acts.compactMap { a in a.shot.flatMap(picture).map { (a.id, $0) } }, uniquingKeysWith: { x, _ in x }) : [:]
-            out.append(Turn(mine: b.mine, text: words, acts: acts, raw: raw, memo: b.mine && b.memoAt == forgets ? b.memo : "",
+            out.append(Turn(mine: b.mine, text: words, acts: acts, raw: raw, memo: memos && b.mine && b.memoAt == memoEdits ? b.memo : "",
                             pictures: images, shots: shots, sight: b.sight))
         }
         // 这一回合里哪一段的原样丢了（结果遮了、记忆改了），后面的思考签名都对不上：这一回合的原样整个不带
@@ -284,6 +322,7 @@ extension Home {
                     guard str("text") != nil else { return "没写改成什么" }
                     if action == "update" { f.validFrom = Recall.day(.now) }
                     let c = try await vault.change(m.id, expect: rev, action == "update" ? .update : .correct, f, quotes: [spot.quote], by: "ai", reason: action)
+                    memoEdits += 1      // 以前贴过的记忆里还是旧的那版
                     bump()
                     return "改好了：" + Recall.line(c)
                 case "revoke":
@@ -330,7 +369,7 @@ extension Home {
         how(&f)
         if writing { stop() }
         defer { bump() }
-        do { _ = try await vault.change(m.id, expect: m.rev, .edit, f, by: "user"); return nil }
+        do { _ = try await vault.change(m.id, expect: m.rev, .edit, f, by: "user"); memoEdits += 1; return nil }
         catch { return Home.missed(error) }
     }
 
@@ -378,6 +417,7 @@ extension Home {
             let abouts = Dictionary((m.extras ?? []).map { ($0.name, $0.about) }, uniquingKeysWith: { a, _ in a })
             let hold = hold
             let (took, missed) = await Task.detached { hold.takeAll(dir, abouts: abouts, from: m.source, skip: ["manifest.json", m.memories.name, m.messages.name]) }.value
+            memoEdits += 1      // 搬进来的可能改了已有的
             bump()
             return Home.words(r) + (took.isEmpty ? "" : "\n还有 \(took.count) 份别的数据（" + took.map(\.about).joined(separator: "、") + "），原样收进了「带过来的」")
                 + (missed.isEmpty ? "" : "\n没收进来：" + missed.joined(separator: "、"))

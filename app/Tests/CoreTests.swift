@@ -177,6 +177,23 @@ struct CoreTests {
         #expect(home.look == was)
     }
 
+    @MainActor @Test func 另一段刚聊的这段也知道() async throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
+        let a = UUID(), old = UUID()
+        func line(_ mine: Bool, _ t: String, _ at: Date? = nil) -> Page.Line { .init(id: UUID(), mine: mine, text: t, at: at) }
+        try shelf.save(Page(id: old, lines: [line(true, "上个月想换手机壳", .now.addingTimeInterval(-40 * 86_400))]),
+                       [Entry(id: old, title: "旧", date: .now.addingTimeInterval(-40 * 86_400))])
+        try shelf.save(Page(id: a, lines: [line(true, "明天下午三点去拔牙", .now.addingTimeInterval(-600)), line(false, "我提醒你")]),
+                       [Entry(id: a, title: "拔牙", date: .now), Entry(id: old, title: "旧", date: .now.addingTimeInterval(-40 * 86_400))])
+        let home = Home(shelf: shelf)
+        home.fresh()      // 新开一段
+        let near = await home.elsewhere(room: 400)
+        #expect(near.contains("对方：明天下午三点去拔牙") && near.contains("你：我提醒你") && !near.contains("手机壳"), "\(near)")
+        #expect(await home.elsewhere(room: 30).isEmpty)
+        home.open(a)
+        #expect(await home.elsewhere(room: 400).isEmpty)      // 就在那段里：不重复带
+    }
+
     @MainActor @Test func 做的东西会试跑会改() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         let bad = await home.make(["name": "数数", "kind": "page", "html": "<p id=a style=padding:60px>0</p><script>\nnope()</script>"])

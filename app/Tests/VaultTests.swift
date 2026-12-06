@@ -202,6 +202,28 @@ struct VaultTests {
         #expect(now.contains("住在墨尔本东南区") && !now.contains("住在悉尼"))
     }
 
+    @Test func 过期的和还没到的不自己拿出来() async throws {
+        let (v, _) = try open()
+        func keep(_ s: String, from: String? = nil, to: String? = nil) async throws -> String {
+            var f = Memo.Facts(text: s, proof: .selfSaid)
+            (f.validFrom, f.validTo) = (from, to)
+            return try await v.add(f, ai: "main", project: nil, by: "ai").id
+        }
+        let month = String(Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()).prefix(7))
+        let always = try await keep("喜欢喝燕麦拿铁")
+        let old = try await keep("这周在杭州出差喝燕麦拿铁", to: "2000-01-01")
+        let later = try await keep("明年起改喝燕麦拿铁", from: "2999-01")
+        let thisMonth = try await keep("这个月戒燕麦拿铁", to: month)
+        let fuzzy = try await keep("下周以前不喝燕麦拿铁", to: "下周三")
+        let words = try await keep("2000年以前爱喝燕麦拿铁", to: "2000年以前")
+        let got = Set(try await v.usable(Vault.daily).map(\.id))
+        #expect(got == [always, thisMonth, fuzzy, words])
+        let found = Set(try await v.search("燕麦拿铁", scopes: [Vault.daily], limit: 20, usable: true).map(\.id))
+        #expect(found == [always, thisMonth, fuzzy, words])
+        // 要翻的时候都还在（以前的事也能问）
+        #expect(Set(try await v.search("燕麦拿铁", scopes: [Vault.daily], limit: 20).map(\.id)).isSuperset(of: [old, later]))
+    }
+
     @Test func 忘掉的不能再拿来作证() async throws {
         let (v, _) = try open()
         let q = Quote(source: "chat", chat: "c", message: "m", start: 0, end: 6)
