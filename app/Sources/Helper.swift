@@ -52,9 +52,10 @@ extension Home {
             // 只接对方眼前开着的那一家：密钥不会发去它说错的别家
             guard connecting?.id == p.id else { return "先打开 \(p.name) 的接入页，让对方看着再接" }
             guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return "对方没让粘贴，或者剪贴板是空的" }
-            let proxy = Keychain.read(p.id + ".proxy")
             do {
-                try await connect(p, key: key, address: "", proxy: proxy)
+                // 第二格填了就照它接（中转的密钥不能发去官方）；没填用替人存过的代理
+                if pageEntry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { try await connect(p, key: key, address: "", proxy: Keychain.read(p.id + ".proxy")) }
+                else { try await connect(p, key: key, entry: pageEntry) }
                 helperTrouble = nil
                 connecting = nil
                 choosing = false

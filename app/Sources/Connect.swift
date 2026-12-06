@@ -62,7 +62,8 @@ struct Connect: View {
         .safeAreaInset(edge: .bottom) { HelperBar() }
         .onAppear { if entry.isEmpty { entry = Keychain.read(provider.id + ".proxy") } }
         .onChange(of: home.roads) { entry = Keychain.read(provider.id + ".proxy") }      // 小帮手替人填了：这页跟着换
-        .onChange(of: entry) { said = nil; trouble = nil }
+        .onChange(of: entry, initial: true) { said = nil; trouble = nil; home.pageEntry = entry }
+        .onDisappear { home.pageEntry = "" }
         .sensoryFeedback(.success, trigger: linked)
     }
 
@@ -90,7 +91,7 @@ struct Connect: View {
                     }
                 }
                 HStack {
-                    TextField(provider.abroad ? "中转或代理（开着 VPN 就空着）" : "中转（没有就空着）", text: $entry)
+                    TextField(provider.abroad ? "代理或中转地址" : "中转地址（没有就空着）", text: $entry)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
                         .accessibilityIdentifier("地址")
                     Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
@@ -98,8 +99,9 @@ struct Connect: View {
                 }
             } footer: {
                 if let t = trouble {
-                    Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "，开着 VPN 再试，或者第二格填中转或代理" : "")).foregroundStyle(.red)
+                    Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "，第二格填上代理地址，或者开着 VPN 再试" : "")).foregroundStyle(.red)
                 } else if let said { Text(said).foregroundStyle(said.hasPrefix("扫到了") ? Color.secondary : Color.red) }
+                else if home.minds.contains(where: { $0.id == provider.id }) { Text("已经接过 \(provider.name)，再接会换掉原来的。") }
             }
             stepList(steps)
     }
@@ -146,11 +148,11 @@ struct Connect: View {
 
     /// 这一家怎么接，一步一步
     private var steps: [Step] {
-        (provider.abroad ? [Step(text: "手机开着 VPN（没有的话，第二格填中转或代理）")] : [])
+        (provider.abroad ? [Step(text: "推荐在第二格填上代理地址，以后不用开 VPN。不填的话，手机要一直开着 VPN 才能用")] : [])
         + [Step(text: "在官网登录", label: "打开官网", act: { site = true }),
          Step(text: "新建一个 API Key，复制"),
          Step(text: provider.pay),
-         Step(text: "回来点「粘贴」")]
+         Step(text: "回来点「粘贴」，第二格填了的再点右上角 ✓")]
     }
 
     private func go() {

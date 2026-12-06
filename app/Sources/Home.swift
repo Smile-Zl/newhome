@@ -47,7 +47,10 @@ import SwiftUI
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
     @ObservationIgnored var epoch = 0      // 记忆改过几次：之前翻出来的作废
     @ObservationIgnored var stamped: [String: Int] = [:]
-    @ObservationIgnored var seen: [String: [Grant]] = [:]      // 这次读到私人原文的那一下：读的是哪一份、给的哪个 AI      // 每次翻记忆、记东西时是第几次
+    @ObservationIgnored var seen: [String: [Grant]] = [:]
+    /// 「允许 AI 使用工具」关了，换样子也一起不给
+    var toolsOff: Set<Part> { off.contains(.make) ? off.union([.look]) : off }
+    @ObservationIgnored var pageEntry = ""      // 接入页第二格眼下填的（小帮手替人接时用这个，不往别处发密钥）      // 这次读到私人原文的那一下：读的是哪一份、给的哪个 AI      // 每次翻记忆、记东西时是第几次
     @ObservationIgnored var turn: (chat: UUID, lines: [(id: UUID, mine: Bool, text: String)])?      // 这一回答的是哪段聊天、她说了哪几句
     private(set) var off: Set<Part>      // 关掉的
     private(set) var gripsOff: Set<Grip>  // 总开关开着、里面单独关掉的
@@ -186,7 +189,7 @@ import SwiftUI
         head = b
         turn = (id, Home.turnLines(bubbles, head: b))
         save()
-        let off = off, first = b
+        let off = toolsOff, first = b
         let query = bubbles.filter(\.mine).suffix(2).map(\.text).joined(separator: "\n")
         work = Task {
             var trouble: Trouble?, moved = false
@@ -424,13 +427,20 @@ import SwiftUI
 
     func connect(_ p: Provider, key: String, address: String, proxy: String) async throws {
         let base = address.isEmpty ? p.base : Client.tidy(address)
-        let models = Provider.talking(try await Client(base: base, style: p.style, key: key, proxy: proxy).models())
+        var style = p.style, models: [String]
+        do { models = Provider.talking(try await Client(base: base, style: style, key: key, proxy: proxy).models()) }
+        catch {
+            // Claude 走中转：很多中转是 OpenAI 那种接法，换一种再试
+            guard !address.isEmpty, p.style == .claude else { throw error }
+            style = .openai
+            models = Provider.talking(try await Client(base: base, style: style, key: key, proxy: proxy).models())
+        }
         guard let model = p.pick(models) else { throw Trouble.other("它没有能聊天的模型") }
         guard Keychain.write(p.id + ".proxy", proxy), Keychain.write(p.id, key) else { throw Trouble.other("密钥没存住，再试一次") }
         let name = p.own ? (URL(string: base)?.host() ?? p.name) : p.name
         stop()
         minds.removeAll { $0.id == p.id }
-        minds.append(Mind(id: p.id, name: name, base: base, style: p.style, models: models, model: model))
+        minds.append(Mind(id: p.id, name: name, base: base, style: style, models: models, model: model))
         using = p.id
         keep()
         if helperTask == nil { helperUnload() }      // 自己接上的：小帮手用不着了，放掉内存（它替人接的，等它说完再放）

@@ -72,22 +72,25 @@ struct Past: View {
     }
 }
 
-/// 记忆、工具点进去：总开关，底下读和改分开（工具默认收起，只显示开了几项）
+/// 工具：一个总开关，底下读取、写入两个。细的跟 AI 说一句就行
 struct Grips: View {
     @Environment(Home.self) private var home
     let part: Part
-    @State private var readOpen = false
-    @State private var changeOpen = false
 
-    private var reads: [Grip] { part.grips.filter(\.reads) }
-    private var changes: [Grip] { part.grips.filter { !$0.reads } }
+    private var reads: [Grip] { Part.make.grips.filter(\.reads) }
+    private var writes: [Grip] { Part.make.grips.filter { !$0.reads } }
 
     var body: some View {
         List {
             Section {
-                Toggle(isOn: Binding { !home.off.contains(part) } set: { home.flip(part, $0) }) { Text(part == .make ? "允许 AI 使用工具" : "跨聊天记忆") }
-            } footer: { Text(part == .memory ? "关了它就不记、不翻，也不认得以前的事了。" : "关了它就只能聊天。也可以直接跟 AI 说，比如「别改我记账的数据，看可以」。") }
-            if part == .make, !home.grants.filter({ $0.kind != "no" }).isEmpty {
+                Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(.make) } set: { home.flip(.make, $0) })
+            } footer: { Text("关了就只能聊天。") }
+            Section {
+                Toggle("读取", isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } })
+                Toggle("写入", isOn: Binding { writes.allSatisfy { !home.gripsOff.contains($0) } && !home.off.contains(.look) } set: { v in writes.forEach { home.flip($0, v) }; home.flip(.look, v) })
+            } footer: { Text("读取：看小程序、里面的数据和你导入的资料。写入：做小程序、改数据、换样子。想细调就直接跟 AI 说，比如「别改我记账的数据」。") }
+            .disabled(home.off.contains(.make))
+            if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
                         Text(g.name + " · 给 " + home.aiName(g.ai)).swipeActions { Button("撤回", role: .destructive) { home.revoke(g) } }
@@ -95,32 +98,9 @@ struct Grips: View {
                 } header: { Text("已经允许 AI 看的") } footer: { Text("往左滑撤回。撤回以后 AI 再要看，会重新问你。") }
                 .id(home.consentVersion)
             }
-            if part == .make {
-                Section {
-                    DisclosureGroup(isExpanded: $readOpen) {
-                        ForEach(reads, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }.disabled(home.off.contains(part))
-                    } label: { row("读", reads, extra: 0) }
-                    DisclosureGroup(isExpanded: $changeOpen) {
-                        Toggle(Part.look.title, isOn: Binding { !home.off.contains(.look) } set: { home.flip(.look, $0) })
-                        ForEach(changes, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }.disabled(home.off.contains(part))
-                    } label: { row("做与改", changes, extra: home.off.contains(.look) ? 0 : 1, total: changes.count + 1) }
-                }      // 换样子不归总开关管，总开关关了它也能单独开关
-            } else {
-                Section {
-                    ForEach(part.grips, id: \.self) { g in Toggle(g.rawValue, isOn: on(g)) }
-                }
-                .disabled(home.off.contains(part))
-            }
         }
         .modifier(Floor())
-        .navigationTitle(part == .make ? "工具" : "记忆设置").navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func on(_ g: Grip) -> Binding<Bool> { Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) } }
-
-    private func row(_ name: String, _ gs: [Grip], extra: Int, total: Int? = nil) -> some View {
-        let n = (home.off.contains(part) ? 0 : gs.filter { !home.gripsOff.contains($0) }.count) + extra, all = total ?? gs.count
-        return HStack { Text(name); Spacer(); Text(n == all ? "全开" : n == 0 ? "全关" : "开了 \(n) 项").foregroundStyle(.secondary) }
+        .navigationTitle("工具").navigationBarTitleDisplayMode(.inline)
     }
 }
 

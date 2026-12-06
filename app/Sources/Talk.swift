@@ -29,7 +29,7 @@ struct Talk: View {
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
-        .onTapGesture { Talk.hideKeyboard() }      // 点聊天里空的地方收起键盘（点到气泡上的按钮、链接，它们自己先接）
+        .onTapGesture { if !home.tweaking { Talk.hideKeyboard() } }      // 点聊天里空的地方收起键盘（点到气泡上的按钮、链接，它们自己先接）
         .onScrollPhaseChange { old, new, c in
             if new == .interacting { follow = false }
             if new == .idle, old == .interacting || old == .decelerating { follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80 }

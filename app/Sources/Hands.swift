@@ -201,7 +201,7 @@ extension Home {
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
         }
         guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
-        if let p = Tool.all.first(where: { $0.name == one.name })?.part, off.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开" }
+        if let p = Tool.all.first(where: { $0.name == one.name })?.part, toolsOff.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开" }
         if blocked.contains(one.name), let g = Grip.allCases.first(where: { $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         switch one.name {

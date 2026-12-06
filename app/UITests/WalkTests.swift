@@ -59,7 +59,7 @@ final class WalkTests: XCTestCase {
         let box = app.textFields["地址"]
         focus(box)
         // 删的次数正好等于原来的字数：多按的退格偶尔会被当成看不见的字留在里面，地址就坏了
-        box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((box.value as? String) ?? "").count) + "http://127.0.0.1:8099")
+        box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((box.value as? String) ?? "").count) + "http://127.0.0.1:8099/v1")
         app.navigationBars.buttons["接上"].tap()
         if !app.textFields["地址"].waitForNonExistence(timeout: 20) {      // 接入页关了才算接上（聊天页标题也叫 DeepSeek）
                  // 没接上：拍一张，把页上写的原因带出来
@@ -202,12 +202,12 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         sleep(1)
         shot("36-设置")
-        // 工具点进去：读、做与改两组，收着
+        // 工具点进去：总开关，底下读取、写入两个
         app.staticTexts["工具"].firstMatch.tap()
-        XCTAssert(app.staticTexts["做与改"].waitForExistence(timeout: 8))
-        app.staticTexts["做与改"].firstMatch.tap()
-        XCTAssert(app.switches["改小程序里的数据"].waitForExistence(timeout: 8))
-        shot("37-工具细项")
+        XCTAssert(app.switches["读取"].waitForExistence(timeout: 8))
+        XCTAssert(app.switches["写入"].exists)
+        sleep(1)
+        shot("37-工具")
         app.navigationBars["工具"].buttons.firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.navigationBars["设置"].buttons.firstMatch.tap()
