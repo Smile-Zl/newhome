@@ -42,15 +42,24 @@ nonisolated enum Road {
         return !host.isEmpty && host.contains(".") && host.allSatisfy { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
     }
 
-    /// 这一段该怎么试：空的就直连；socks 就是代理；网址先当中转站试，不通、又像「主机:端口」，再当代理试
+    /// 这一段该怎么试：空的就直连；socks 就是代理；
+    /// 「http://主机:端口」「主机:端口」两头都说得通的，先当代理（只是条通道，密钥加密着直接到官方，通道那头看不见），不通再当中转站；
+    /// 带路径、https 的网址只当中转站
     static func tries(_ entry: String, own: Bool) -> [(address: String, proxy: String)] {
         let e = entry.trimmingCharacters(in: .whitespacesAndNewlines)
         if e.isEmpty { return own ? [] : [("", "")] }
         let scheme = e.range(of: "://").map { e[..<$0.lowerBound].lowercased() }
         if scheme == "socks5" || scheme == "socks" { return own ? [] : [("", e)] }
-        var out: [(String, String)] = [(e, "")]
-        if !own, Client.road(e) != nil { out.append(("", e)) }      // http://IP:端口 或 IP:端口，也可能是自己服务器上的代理
+        var out: [(String, String)] = []
+        if !own, Client.road(e) != nil { out.append(("", e)) }
+        out.append((e, ""))
         return out
+    }
+
+    /// 只当代理用的那条（给小浏览器）：socks、或者长得像代理的；中转站网址不算
+    static func proxy(_ entry: String) -> String {
+        let e = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Client.road(e) != nil ? e : ""
     }
 }
 
@@ -76,14 +85,21 @@ extension Home {
 struct Scan: View {
     @Environment(\.dismiss) private var dismiss
     let got: (String) -> Void
+    @State private var broken = false      // 相机没让用、半路停了
 
     var body: some View {
         NavigationStack {
             Group {
-                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                    Camera { code in got(code); dismiss() }.ignoresSafeArea()
+                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable && !broken {
+                    Camera(got: { code in got(code); dismiss() }, broken: { broken = true }).ignoresSafeArea()
                 } else {
-                    ContentUnavailableView("扫不了", systemImage: "qrcode.viewfinder", description: Text("这台手机不能扫码，或者没让用相机。可以把码里的字复制了粘贴进来。"))
+                    ContentUnavailableView {
+                        Label("扫不了", systemImage: "qrcode.viewfinder")
+                    } description: {
+                        Text("这台手机不能扫码，或者没让用相机。可以去设置里打开相机，或者把码里的字复制了粘贴进来。")
+                    } actions: {
+                        Button("去设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
+                    }
                 }
             }
             .navigationTitle("扫码").navigationBarTitleDisplayMode(.inline)
@@ -93,13 +109,14 @@ struct Scan: View {
 
     private struct Camera: UIViewControllerRepresentable {
         let got: (String) -> Void
+        let broken: () -> Void
 
-        func makeCoordinator() -> Catch { Catch(got) }
+        func makeCoordinator() -> Catch { Catch(got, broken) }
 
         func makeUIViewController(context: Context) -> DataScannerViewController {
             let v = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced, isHighlightingEnabled: true)
             v.delegate = context.coordinator
-            try? v.startScanning()
+            do { try v.startScanning() } catch { Task { @MainActor in broken() } }
             return v
         }
 
@@ -107,8 +124,11 @@ struct Scan: View {
 
         final class Catch: NSObject, DataScannerViewControllerDelegate {
             let got: (String) -> Void
+            let broken: () -> Void
             private var done = false
-            init(_ got: @escaping (String) -> Void) { self.got = got }
+            init(_ got: @escaping (String) -> Void, _ broken: @escaping () -> Void) { self.got = got; self.broken = broken }
+
+            func dataScanner(_ v: DataScannerViewController, becameUnavailableWithError e: DataScannerViewController.ScanningUnavailable) { broken() }
 
             func dataScanner(_ v: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
                 guard !done else { return }

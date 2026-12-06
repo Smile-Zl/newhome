@@ -45,7 +45,8 @@ nonisolated enum Trouble: Error, Equatable {
         if let t = e as? Trouble { self = t; return }
         switch (e as? URLError)?.code {
         case .notConnectedToInternet?, .dataNotAllowed?: self = .offline
-        case .badURL?, .unsupportedURL?, .appTransportSecurityRequiresSecureConnection?: self = .address
+        case .appTransportSecurityRequiresSecureConnection?: self = .other("这个中转地址要 https:// 开头的才行")
+        case .badURL?, .unsupportedURL?: self = .address
         case .some: self = .road
         case nil: self = .other("出错了")
         }

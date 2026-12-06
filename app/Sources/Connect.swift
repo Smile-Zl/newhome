@@ -41,8 +41,9 @@ struct Connect: View {
                     if key.isEmpty {
                         PasteButton(payloadType: String.self) { got in
                             Task { @MainActor in
+                                let had = entry.isEmpty
                                 take(got.first ?? "", keyFirst: true)
-                                go()
+                                if had && entry.isEmpty { go() }      // 只贴了密钥、没有别的地址：直接接；有地址就等对方看一眼再点 ✓
                             }
                         }
                         .buttonBorderShape(.capsule)
@@ -57,8 +58,8 @@ struct Connect: View {
             } footer: {
                 if let t = trouble {
                     Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "。在国内要填中转站或自己的服务器" : "")).foregroundStyle(.red)
-                } else if let said { Text(said).foregroundStyle(.red) }
-                else { Text("第二格能填：中转站的网址（https://…），或者自己服务器上的代理（socks5://… 或 http://…）。有二维码就点右边扫一下。") }
+                } else if let said { Text(said).foregroundStyle(said.hasPrefix("扫到了") ? Color.secondary : Color.red) }
+                else { Text("第二格能填：中转站的网址（https://…），或者自己服务器上的代理（socks5://… 或 http://IP:端口）。有二维码就点右边扫一下。") }
             }
             // 一步一步怎么接
             Section {
@@ -98,22 +99,22 @@ struct Connect: View {
     }
 
     /// 官网走得通的那条路：填的是代理就走代理，不然直连
-    private var siteProxy: String {
-        let e = entry.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Road.tries(e, own: false).last?.proxy ?? ""
-    }
+    private var siteProxy: String { Road.proxy(entry) }
 
     /// 扫到、粘贴进来的一段：认出地址和密钥，各放各的格
     private func take(_ raw: String, keyFirst: Bool) {
+        let one = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 粘贴的就是一串密钥：一行、没有空格、不像地址
+        if keyFirst, !one.isEmpty, !one.contains("://"), !Road.looksLikeHost(one), !one.contains(where: { $0.isWhitespace }) { key = one; return }
         let r = Road.parse(raw)
         if let t = r.trouble {
             // 粘贴的就是一串密钥（没有空格、没有 ://）也认
-            if keyFirst, !raw.contains("://") { key = raw.trimmingCharacters(in: .whitespacesAndNewlines) } else { said = t }
+            said = t
             return
         }
         if let a = r.address { entry = a }
         if let k = r.key { key = k }
-        if keyFirst, r.key == nil, r.address == nil { key = raw.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if !keyFirst { said = "扫到了，看一眼对不对，再点右上角的 ✓" }
     }
 
     private struct Step { let text: String; var label: String? = nil; var act: (() -> Void)? = nil }

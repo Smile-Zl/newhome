@@ -49,8 +49,7 @@ targets:
         # 只做 iPhone，可苹果上传时要求写全 iPad 的四个方向，不写就拒收
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CADisableMinimumFrameDurationOnPhone: true
-        # 用户自己的中转站有的只有 http，也得连得上
-        NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoads: true }
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         NSCameraUsageDescription: 扫中转站或服务器给的二维码
         ITSAppUsesNonExemptEncryption: false
   NewhomeTests:

@@ -335,7 +335,8 @@ extension Home {
             // 包里别的文件：这边还没有对应的，原样收进「带过来的」
             let m = pack.manifest
             let abouts = Dictionary((m.extras ?? []).map { ($0.name, $0.about) }, uniquingKeysWith: { a, _ in a })
-            let (took, missed) = hold.takeAll(dir, abouts: abouts, from: m.source, skip: ["manifest.json", m.memories.name, m.messages.name])
+            let hold = hold
+            let (took, missed) = await Task.detached { hold.takeAll(dir, abouts: abouts, from: m.source, skip: ["manifest.json", m.memories.name, m.messages.name]) }.value
             bump()
             return Home.words(r) + (took.isEmpty ? "" : "\n还有 \(took.count) 份别的数据（" + took.map(\.about).joined(separator: "、") + "），原样收进了「带过来的」")
                 + (missed.isEmpty ? "" : "\n没收进来：" + missed.joined(separator: "、"))
@@ -343,7 +344,8 @@ extension Home {
             return "这像是个搬家包，可是 manifest.json 读不懂，没搬。包可能坏了"
         } catch Move.Trouble.manifest {
             // 不是搬家包：里面的文件都当成带过来的数据收着
-            let (took, missed) = hold.takeAll(dir, from: dir.lastPathComponent)
+            let hold = hold
+            let (took, missed) = await Task.detached { hold.takeAll(dir, from: dir.lastPathComponent) }.value
             bump()
             if took.isEmpty { return "这个文件夹里没有能收的文件" + (missed.isEmpty ? "" : "（\(missed.joined(separator: "、")) 没读出来）") }
             return "不是搬家包，里面的 \(took.count) 个文件原样收进了「带过来的」：" + took.map(\.name).joined(separator: "、") + "。跟 AI 说一声，它能帮你做个小程序装进去。"
@@ -423,7 +425,7 @@ struct Notes: View {
                     var said: [String] = []
                     let files = urls.filter { !$0.hasDirectoryPath }
                     for dir in urls where dir.hasDirectoryPath { said.append(await home.moveIn(dir)) }
-                    if !files.isEmpty { said.append(home.carry(files)) }
+                    if !files.isEmpty { said.append(await home.carry(files)) }
                     report = said.filter { !$0.isEmpty }.joined(separator: "\n\n")
                     moving = false
                 }

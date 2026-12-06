@@ -172,15 +172,19 @@ extension Home {
     }
 
     /// 自己挑的文件放进来
-    func carry(_ urls: [URL]) -> String {
-        var took: [String] = [], missed: [String] = []
-        for u in urls {
-            let open = u.startAccessingSecurityScopedResource()
-            defer { if open { u.stopAccessingSecurityScopedResource() } }
-            do { took.append(try hold.take(u, from: "自己放的").name) }
-            catch Carried.Trouble.tooBig(let n) { missed.append("\(n)（太大，超过 20MB）") }
-            catch { missed.append("\(u.lastPathComponent)（读不出来）") }
-        }
+    func carry(_ urls: [URL]) async -> String {
+        let hold = hold
+        let (took, missed) = await Task.detached { () -> ([String], [String]) in      // 读写都在后台，界面不卡
+            var took: [String] = [], missed: [String] = []
+            for u in urls.prefix(50) {
+                let open = u.startAccessingSecurityScopedResource()
+                defer { if open { u.stopAccessingSecurityScopedResource() } }
+                do { took.append(try hold.take(u, from: "自己放的").name) }
+                catch Carried.Trouble.tooBig(let n) { missed.append(n + "（太大，超过 20MB）") }
+                catch { missed.append(u.lastPathComponent + "（读不出来）") }
+            }
+            return (took, missed)
+        }.value
         bump()
         return (took.isEmpty ? "" : "放进来了：" + took.joined(separator: "、") + "。跟 AI 说一声，它能帮你做个小程序装进去。")
             + (missed.isEmpty ? "" : (took.isEmpty ? "" : "\n") + "没放进来：" + missed.joined(separator: "、"))

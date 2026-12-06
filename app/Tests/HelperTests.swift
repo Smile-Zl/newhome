@@ -39,7 +39,8 @@ struct RoadTests {
         #expect(Road.tries("", own: true).isEmpty)
         #expect(Road.tries("socks5://1.2.3.4:1080", own: false).map { "\($0.address)|\($0.proxy)" } == ["|socks5://1.2.3.4:1080"])
         #expect(Road.tries("https://relay.example.com/v1", own: false).map { "\($0.address)|\($0.proxy)" } == ["https://relay.example.com/v1|"])
-        #expect(Road.tries("http://1.2.3.4:8080", own: false).map { "\($0.address)|\($0.proxy)" } == ["http://1.2.3.4:8080|", "|http://1.2.3.4:8080"])
+        #expect(Road.tries("http://1.2.3.4:8080", own: false).map { "\($0.address)|\($0.proxy)" } == ["|http://1.2.3.4:8080", "http://1.2.3.4:8080|"])      // 两头说得通的先当代理：密钥不先送去陌生地址
         #expect(Road.tries("http://1.2.3.4:8080", own: true).count == 1)
+        #expect(Road.proxy("https://relay.example.com/v1") == "" && Road.proxy("1.2.3.4:1080") == "1.2.3.4:1080")
     }
 }
