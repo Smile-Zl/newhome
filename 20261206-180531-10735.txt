@@ -1,0 +1,13 @@
+编号: 20261206-180531-10735
+提交: 7ff3b3d8a2b2472a59281e196b8667abadc738d3
+运行: 47621139724-1
+走到: 传上去了
+版本: 0.1.0 (1796540781)
+工具: Version: 0.73.2
+结果: 成功
+---- 报错（只挑报错的行，抹过）
+[33m▸[0m [39;1mCompiling[0m error.cpp
+UPLOAD SUCCEEDED with no errors, 1 warning
+  "success-message" : "No errors, 1 warnings, uploading archive at '[长串].ipa'.",
+      "underlying-errors" : [
+[32mNo errors uploading "[长串].ipa".[0m
