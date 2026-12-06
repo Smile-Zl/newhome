@@ -150,6 +150,13 @@ extension Home {
             // 以前回合里动记忆的整个不带；这一回合里，记忆改过之前动的也不带（连同它写的参数）
             let keep = acts.filter { !Recall.tools.contains($0.name) || i >= last && stamped[b.key($0)] == epoch }
             if keep.count != acts.count { (acts, raw) = (keep, "") }
+            // 读过的私人资料原文：以前回合的不带（要看再读一次，会再查授权）；这一回合的，授权撤了也不带
+            if acts.contains(where: { Home.privateReads.contains($0.name) }) {
+                for j in acts.indices where Home.privateReads.contains(acts[j].name) && !acts[j].result.hasPrefix("对方还没同意") {
+                    if i < last || !stillGranted(acts[j]) { acts[j].result = "（看过了，原文不再带着；要再看就再读一次）" }
+                }
+                raw = ""
+            }
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = "" }      // 原样里也有盖住的字
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
             out.append(Turn(mine: b.mine, text: text, acts: acts, raw: raw))

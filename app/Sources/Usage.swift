@@ -54,7 +54,11 @@ nonisolated struct Ledger: Codable, Sendable {
     static func load(_ chats: URL) -> Ledger { (try? JSONDecoder().decode(Ledger.self, from: Data(contentsOf: file(chats)))) ?? Ledger() }
     func save(_ chats: URL) { try? JSONEncoder().encode(self).write(to: Ledger.file(chats), options: .atomic) }
 
-    static func day(_ d: Date = .now) -> String { d.formatted(.iso8601.year().month().day()) }
+    /// 按手机这边的日子算（不是 UTC），跟图上的日子对得上
+    static func day(_ d: Date = .now) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
 
     mutating func add(_ u: Usage, model: String, base: String, on day: String = Ledger.day()) {
         guard !u.isEmpty else { return }

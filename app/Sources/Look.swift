@@ -198,16 +198,18 @@ struct Trace: View {
             }
             .disabled(home.tweaking)
             .sensoryFeedback(.selection, trigger: home.look)
+        } else if act.result.hasPrefix("对方还没同意"), let w = Home.asked(act.result) {
+            AskCard(act: act, kind: w.kind, id: w.id, name: w.kind == "carried" ? (home.hold.all().first { $0.id == w.id }?.about ?? "这份资料") : (home.things.first { "\($0.root)" == w.id }.map { $0.name + " 里存的数据" } ?? "这份数据"))
         } else if act.name == "make" {
             if let t = home.made(act.thing) { Cover(thing: t) }
-        } else if act.result.hasPrefix("对方还没同意") {
-            let d = JSON.read(act.input) ?? [:]
-            if act.name == "read_carried", let c = (d["name"] as? String).flatMap(home.hold.find) { AskCard(act: act, kind: "carried", id: c.id, name: c.about) }
-            else if act.name == "make", let c = (d["carry"] as? String).flatMap(home.hold.find) { AskCard(act: act, kind: "carried", id: c.id, name: c.about) }
-            else if let t = home.made(act.thing) { AskCard(act: act, kind: "data", id: "\(t.root)", name: t.name + " 里存的数据") }
         } else if act.name == "change_data", act.result.hasPrefix("改好了") {
             if act.result.contains("对方撤销了") { Label("撤销了，换回了改之前的", systemImage: "arrow.uturn.backward").font(.subheadline).foregroundStyle(.secondary) }
-            else { Button("撤销这次修改", systemImage: "arrow.uturn.backward") { home.undoData(act, in: bubble) }.font(.subheadline) }
+            else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Button("撤销这次修改", systemImage: "arrow.uturn.backward") { home.undoData(act, in: bubble) }.font(.subheadline)
+                    if let n = home.undoNote { Text(n).font(.caption).foregroundStyle(.red) }
+                }
+            }
         } else if act.name == "remember" {
             Button("记住了", systemImage: "bookmark") { home.recalling = true }.font(.subheadline).foregroundStyle(.secondary)
         } else if home.worn == bubble.key(act) {

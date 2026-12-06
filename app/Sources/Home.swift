@@ -37,6 +37,7 @@ import SwiftUI
     var helperTrouble: String?     // 小帮手替人接时上一次报的错
     var spent = 0                  // 记了一笔用量，用量页跟着刷新
     var consentVersion = 0         // 允许、撤回过：卡片和工具页跟着变
+    var undoNote: String?          // 撤销没成的原因
     var roads = 0                  // 小帮手替人填过代理，接入页要重新读
     var helperBroken = false       // 模型装不起来：这次打开先不用它
     @ObservationIgnored var helperTask: Task<Void, Never>?

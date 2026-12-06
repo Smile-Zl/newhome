@@ -90,7 +90,7 @@ struct Grips: View {
             if part == .make, !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
-                        Text(g.name).swipeActions { Button("撤回", role: .destructive) { home.revoke(g) } }
+                        Text(g.name + " · 给 " + (home.minds.first { $0.id == g.ai }?.name ?? g.ai)).swipeActions { Button("撤回", role: .destructive) { home.revoke(g) } }
                     }
                 } header: { Text("已经允许 AI 看的") } footer: { Text("往左滑撤回。撤回以后 AI 再要看，会重新问你。") }
                 .id(home.consentVersion)
@@ -120,7 +120,7 @@ struct Grips: View {
     private func on(_ g: Grip) -> Binding<Bool> { Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) } }
 
     private func row(_ name: String, _ gs: [Grip], extra: Int, total: Int? = nil) -> some View {
-        let n = gs.filter { !home.gripsOff.contains($0) }.count + extra, all = total ?? gs.count
+        let n = home.off.contains(part) ? 0 : gs.filter { !home.gripsOff.contains($0) }.count + extra, all = total ?? gs.count
         return HStack { Text(name); Spacer(); Text(n == all ? "全开" : n == 0 ? "全关" : "开了 \(n) 项").foregroundStyle(.secondary) }
     }
 }
@@ -153,6 +153,7 @@ struct Switches: View {
             .modifier(Floor())
             .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+            .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose() }
         }
         .presentationDetents([.large])
     }
@@ -173,7 +174,7 @@ struct MindsPage: View {
                     Button("断开", role: .destructive) { home.cut(one) }
                 }
             }
-            Section { Button { home.switching = false; home.choosing = true } label: { Label("添加 AI", systemImage: "plus") } }
+            Section { Button { home.choosing = true } label: { Label("添加 AI", systemImage: "plus") } }
         }
         .modifier(Floor())
         .navigationTitle("AI 连接").navigationBarTitleDisplayMode(.inline)

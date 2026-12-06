@@ -29,6 +29,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private let paint: Paint
     private let box: Box
     private let stash: Stash
+    var trialData = false      // 试跑时给不给真数据（对方允许 AI 看过才给）
+    var trialCarry = false     // 试跑时给不给带过来的原文
     private weak var view: WKWebView?
     private(set) var oops: [String] = []
     private(set) var ready = false
@@ -80,8 +82,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     }
 
     /// 先跑一下：报了什么错，长什么样
-    static func trial(_ thing: Thing, _ paint: Paint, _ stash: Stash) async -> (oops: [String], shot: UIImage?) {
-        let plug = Plug(thing, paint, stash), w = plug.make(trial: true)
+    static func trial(_ thing: Thing, _ paint: Paint, _ stash: Stash, data: Bool = false, carry: Bool = false) async -> (oops: [String], shot: UIImage?) {
+        let plug = Plug(thing, paint, stash)
+        plug.trialData = data
+        plug.trialCarry = carry
+        let w = plug.make(trial: true)
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         w.frame = window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
         window?.insertSubview(w, at: 0)      // 垫在最底下跑，看不见
@@ -132,10 +137,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
         // 每次载入都拿这一刻的数据（重开、重载都不会退回旧的）
-        let data = trial ? stash.peek(thing.root) : stash.state(thing.root)
+        // 试跑的报错会回给 AI：没允许过的数据，试跑时一律给空的
+        let data = trial ? (trialData ? stash.peek(thing.root) : [:]) : stash.state(thing.root)
         // 指定了带过来的数据：原文交给它（只读），它自己读进去
         let hold = Hold(home: box.home.deletingLastPathComponent().appending(path: "carried"))
-        let carried = thing.carry.flatMap { id in hold.all().first { $0.id == id && $0.size <= Carried.inPage } }.flatMap { c in hold.read(c).map { (c, $0) } }
+        let carried = (trial && !trialCarry) ? nil : thing.carry.flatMap { id in hold.all().first { $0.id == id && $0.size <= Carried.inPage } }.flatMap { c in hold.read(c).map { (c, $0) } }
         task.didReceive(answer)
         task.didReceive(Data(Plug.wrap(html, paint, data: data, keep: !trial, carried: carried.map { ($0.0.name, $0.0.about, $0.1) }).utf8))
         task.didFinish()
@@ -426,8 +432,8 @@ extension Home {
 
     /// 小程序，最近动过的在前
     var apps: [Thing] {
-        var seen = Set<String>()
-        return things.reversed().filter { seen.insert($0.name).inserted && !$0.scene }
+        var seen = Set<Int>()
+        return things.reversed().filter { seen.insert($0.root).inserted }.filter { !$0.scene }      // 每件只看最新那一版
     }
 
     /// 样子里写的是背景的名字，换成它现在这一版
@@ -461,7 +467,7 @@ extension Home {
             guard !gripsOff.contains(.readCarried) else { return "「读带过来的数据」关着，倒不进去。对方想要就先用 set_switch 打开" }
             guard let found = hold.find(c) else { return "没有叫「\(c)」的带过来的数据。" + carriedBrief }
             guard found.text else { return "「\(found.name)」不是文字，现在读不了" }
-            guard granted("carried", found.id) else { return Home.asking(found.about) }
+            guard granted("carried", found.id) else { return Home.asking(found.about, kind: "carried", id: found.id) }
             guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），小程序一次装不下，现在还倒不进去" }
             carry = found.id
         }
@@ -470,7 +476,8 @@ extension Home {
             try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
             try html.write(to: box.page(id), atomically: true, encoding: .utf8)
         } catch { return "手机没地方存了" }
-        let (oops, shot) = await Plug.trial(t, Paint(look, dark: UITraitCollection.current.userInterfaceStyle == .dark), stash)
+        let (oops, shot) = await Plug.trial(t, Paint(look, dark: UITraitCollection.current.userInterfaceStyle == .dark), stash,
+                                            data: granted("data", "\(t.root)"), carry: carry.map { granted("carried", $0) } ?? false)
         if !oops.isEmpty {
             drafts[name] = html
             try? FileManager.default.removeItem(at: box.page(id))
@@ -500,9 +507,10 @@ struct Works: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
 
+    /// 每件作品只看它最新那一版，再按是背景还是小程序分
     private var scenes: [Thing] {
-        var seen = Set<String>()
-        return home.things.reversed().filter { $0.scene && seen.insert($0.name).inserted }
+        var seen = Set<Int>()
+        return home.things.reversed().filter { seen.insert($0.root).inserted }.filter(\.scene)
     }
 
     var body: some View {

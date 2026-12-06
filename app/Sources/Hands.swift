@@ -202,6 +202,7 @@ extension Home {
         }
         guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
         if let p = Tool.all.first(where: { $0.name == one.name })?.part, off.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开" }
+        if blocked.contains(one.name), let g = Grip.allCases.first(where: { $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         switch one.name {
         case "set_switch":
@@ -238,7 +239,7 @@ extension Home {
             return await around()
         case "read_data":
             guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
-            guard granted("data", "\(t.root)") else { return Home.asking(t.name + " 里存的数据") }
+            guard granted("data", "\(t.root)") else { return Home.asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }
             await stash.prepare(t.root, first: first(t.root))
             let s = stash.state(t.root)
             if s.isEmpty { return "「\(t.name)」还什么都没存" }
@@ -255,7 +256,7 @@ extension Home {
             return stash.change(t.root, set: set, remove: remove, clear: clear)
         case "read_carried":
             guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
-            guard granted("carried", c.id) else { return Home.asking(c.about) }
+            guard granted("carried", c.id) else { return Home.asking(c.about, kind: "carried", id: c.id) }
             guard let text = hold.read(c) else { return "「\(c.name)」不是文字，现在读不了" }
             return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
         case "remember", "recall", "change_memory":

@@ -124,7 +124,7 @@ import WebKit
         if r.state == before { return "没有变化" }
         let stamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted)) + "-" + String(UUID().uuidString.prefix(4))
         let trash = box.home.deletingLastPathComponent().appending(path: "trash/data-\(root)-\(stamp).json")
-        if !before.isEmpty {
+        do {      // 改之前是空的也留一份，撤销才回得去
             guard let d = try? JSONEncoder().encode(before),
                   (try? FileManager.default.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil,
                   (try? d.write(to: trash, options: .atomic)) != nil else { return "没法先留一份原来的，没改" }
@@ -138,6 +138,18 @@ import WebKit
         }
         tell(root, r.touched, cleared: r.cleared)
         return "改好了，开着的页面也跟着变了。原来的那份留在 trash/\(trash.lastPathComponent)，要改回去跟对方说一声就行"
+    }
+
+    /// 整份换回（撤销用）：落了盘才算，再告诉开着的页面
+    func restore(_ root: Int, _ s: [String: String]) -> Bool {
+        guard !dropped.contains(root) else { return false }
+        let old = state(root)
+        held[root] = s
+        used[root] = Stash.size(s)
+        dirty.insert(root)
+        guard flush().isEmpty else { held[root] = old; used[root] = Stash.size(old); return false }
+        tell(root, Set(old.keys).union(s.keys), cleared: true)
+        return true
     }
 
     /// 攒一下再写，写的时候拿当时的整份
