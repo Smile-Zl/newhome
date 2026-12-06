@@ -60,6 +60,8 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "recall": "翻记忆：\(d["words"] as? String ?? d["project"] as? String ?? "日常")"
         case "change_memory": "改记忆"
         case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
+        case "rename": "改名叫：" + (d["name"] as? String ?? "")
+        case "set_avatar": "换头像"
         default: name
         }
     }
@@ -212,6 +214,8 @@ nonisolated struct Tool {
                 "quote": s("对方的原话"),
             ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
+            Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
+            Tool(name: "rename", about: "改你在这个 app 里的名字（对方怎么叫你，顶上就显示什么）。对方给你起名、想换个叫法时用。", fields: ["name": s("新名字，短一点")]),
             Tool(name: "set_switch", about: "开关 app 里的功能。对方不想要哪样就关掉，想要了再打开。", fields: [
                 "name": ["type": "string", "enum": Part.allCases.map(\.rawValue) + Grip.allCases.map(\.rawValue), "description": "总开关或者里面的一项"],
                 "on": ["type": "boolean"],
@@ -237,6 +241,28 @@ extension Home {
         if blocked.contains(one.name), let g = Grip.allCases.first(where: { $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         switch one.name {
+        case "set_avatar":
+            guard let m = mind else { return "现在没接着 AI，换不了" }
+            let a = (d["avatar"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            switch a {
+            case "none", "": setAvatar(m, nil); return "换回默认的了"
+            case "last":
+                guard let n = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures.last, let data = picture(n) else { return "对方还没发过图" }
+                guard let cut = await cutout(data) ?? keepPicture(data) else { return "图没存下来" }
+                setAvatar(m, "pic:" + cut)
+                return "换好了，用的是对方刚发的那张"
+            default:
+                if a.hasPrefix("#"), RGB(a) != nil { setAvatar(m, a); return "换成纯色了" }
+                guard a.count <= 2 else { return "头像要么一个 emoji，要么 last、#RRGGBB、none" }
+                setAvatar(m, a)
+                return "换成 \\(a) 了"
+            }
+        case "rename":
+            guard let m = mind else { return "现在没接着 AI，改不了" }
+            let n = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !n.isEmpty, n.count <= 20 else { return "名字要 1 到 20 个字" }
+            rename(m, n)
+            return "改好了，以后你叫「\\(n)」，顶上也显示这个"
         case "set_switch":
             guard let on = d["on"] as? Bool else { return "没写清楚开还是关" }
             if let p = (d["name"] as? String).flatMap(Part.init) { flip(p, on) }

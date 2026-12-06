@@ -7,7 +7,7 @@ for t in json.loads(g('shots/manifest.json')):
     for a in t['attachments']:
         n = a['suggestedHumanReadableName'].split('_')[0]
         if not n[0].isdigit(): continue
-        p = f'{out}/{n}.png'; open(p, 'wb').write(g('shots/' + a['exportedFileName'])); ims.append((int(n.split('-')[0]), p))
+        p = f'{out}/{n}.png'; open(p, 'wb').write(g('shots/' + a['exportedFileName'])); ims.append((int(''.join(c for c in n.split('-')[0] if c.isdigit()) or 0), p))
 def ok(p):
     try: return Image.open(p).convert('RGB')
     except Exception: return None

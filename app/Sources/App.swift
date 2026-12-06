@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 @main struct NewhomeApp: App {
     @State private var home: Home
@@ -129,7 +130,7 @@ struct Switches: View {
                     }
                 }
                 Section {
-                    NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left.and.text.bubble.right") }
+                    NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left.and.text.bubble.right") }.accessibilityIdentifier("聊天设置")
                     NavigationLink { UsagePage() } label: { UsageRow() }
                     NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 }
@@ -150,7 +151,11 @@ struct MindsPage: View {
     var body: some View {
         List {
             ForEach(home.minds) { one in
-                Section(one.name) {
+                Section {
+                    HStack(spacing: 12) {
+                        AvatarPicker(one: one)
+                        TextField("名字", text: Binding { one.name } set: { home.rename(one, $0) })      // 点名字就能改；也能跟 AI 说
+                    }
                     Picker("用哪个模型", selection: Binding { one.model } set: { home.use(one, $0) }) {
                         ForEach(one.models.prefix(60), id: \.self) { Text($0).tag($0) }
                     }
@@ -212,5 +217,72 @@ struct ChatSettings: View {
         }
         .modifier(Floor())
         .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// AI 的头像：点开换（照片会自动抠出主体、emoji、纯色）
+struct Avatar: View {
+    @Environment(Home.self) private var home
+    let mind: Mind
+    var side: CGFloat = 40
+
+    var body: some View {
+        let a = mind.avatar ?? ""
+        ZStack {
+            if a.hasPrefix("pic:"), let d = home.picture(String(a.dropFirst(4))), let img = UIImage(data: d) {
+                Circle().fill(.quaternary)
+                Image(uiImage: img).resizable().scaledToFit().padding(side * 0.08)
+            } else if a.hasPrefix("#"), let c = RGB(a) {
+                Circle().fill(c.color)
+            } else if !a.isEmpty {
+                Circle().fill(.quaternary)
+                Text(a).font(.system(size: side * 0.55))
+            } else {
+                Circle().fill(.tint)
+                Text(String(mind.name.prefix(1))).font(.system(size: side * 0.45, weight: .semibold)).foregroundStyle(.white)
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(.circle)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct AvatarPicker: View {
+    @Environment(Home.self) private var home
+    let one: Mind
+    @State private var photo: PhotosPickerItem?
+    @State private var choosing = false
+    @State private var typing = false
+    @State private var mark = ""
+
+    var body: some View {
+        Menu {
+            Button("从照片选", systemImage: "photo") { choosing = true }
+            Button("用一个 emoji", systemImage: "face.smiling") { typing = true }
+            Menu("纯色", systemImage: "circle.fill") {
+                ForEach(["#5B8CFF", "#FF7AA8", "#34C759", "#FF9F0A", "#AF52DE", "#1C1C1E"], id: \.self) { c in
+                    Button(["#5B8CFF": "蓝", "#FF7AA8": "粉", "#34C759": "绿", "#FF9F0A": "橙", "#AF52DE": "紫", "#1C1C1E": "黑"][c] ?? c) { home.setAvatar(one, c) }
+                }
+            }
+            if one.avatar != nil { Button("用回默认", systemImage: "arrow.uturn.backward") { home.setAvatar(one, nil) } }
+        } label: { Avatar(mind: one) }
+        .accessibilityLabel("换头像")
+        .photosPicker(isPresented: $choosing, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            Task {
+                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d, side: 800) }).value,
+                   let name = await home.cutout(small) ?? home.keepPicture(small) {
+                    home.setAvatar(one, "pic:" + name)
+                }
+                photo = nil
+            }
+        }
+        .alert("用哪个 emoji", isPresented: $typing) {
+            TextField("比如 🌙", text: $mark)
+            Button("好") { let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(2)); if !m.isEmpty { home.setAvatar(one, m) }; mark = "" }
+            Button("算了", role: .cancel) { mark = "" }
+        }
     }
 }

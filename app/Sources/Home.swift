@@ -435,7 +435,7 @@ import AVFoundation
     /// 每次说话前交代给 AI 的
     private func brief() -> String {
         func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
-        return "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
+        return (mind.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
@@ -621,6 +621,21 @@ import AVFoundation
     func limit(_ mind: Mind, _ n: Int) {
         guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
         minds[i].limit = n >= minds[i].window ? nil : n
+        keep()
+    }
+
+    /// 换头像（她换，或者 AI 换）。nil 是回到默认的
+    func setAvatar(_ mind: Mind, _ a: String?) {
+        guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
+        minds[i].avatar = a
+        keep()
+    }
+
+    /// 改名字（她改，或者 AI 自己改）
+    func rename(_ mind: Mind, _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
+        minds[i].name = String(n.prefix(20))
         keep()
     }
 

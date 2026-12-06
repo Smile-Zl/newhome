@@ -224,7 +224,7 @@ final class WalkTests: XCTestCase {
         // 自己动手调：设置 → 聊天 → 自己调样子，回到聊天里点哪块调哪块
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
-        app.staticTexts["聊天"].firstMatch.tap()
+        app.buttons["聊天设置"].firstMatch.tap()      // 列表页标题也叫「聊天」，按记号找设置里那一行
         XCTAssert(app.buttons["自己调样子"].waitForExistence(timeout: 8))
         sleep(1)
         shot("37a-聊天设置")
