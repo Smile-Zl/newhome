@@ -13,12 +13,13 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
     var likes: [String] = []   // 默认用哪个模型，按顺序挑名单里第一个对得上的
     var words: [String] = []   // 人会怎么叫它
     var pay = "账户里要有余额，没有就先充一点；新号有的会送一点"      // 接入页步骤里说钱的那一句
+    var plan = false           // 能用订阅（经电脑上的原版程序）
 
     var own: Bool { base.isEmpty }
 
     static let all = [
         Provider(id: "deepseek", name: "DeepSeek", base: "https://api.deepseek.com/v1", keys: "https://platform.deepseek.com/api_keys", likes: ["deepseek-chat"], words: ["deepseek", "深度求索"]),
-        Provider(id: "claude", name: "Claude", base: "https://api.anthropic.com/v1", style: .claude, keys: "https://platform.claude.com/settings/keys", abroad: true, likes: ["claude-opus-5-5", "claude-opus", "claude-sonnet"], words: ["claude", "克劳德"]),
+        Provider(id: "claude", name: "Claude", base: "https://api.anthropic.com/v1", style: .claude, keys: "https://platform.claude.com/settings/keys", abroad: true, likes: ["claude-opus-5-5", "claude-opus", "claude-sonnet"], words: ["claude", "克劳德"], plan: true),
         Provider(id: "openai", name: "GPT", base: "https://api.openai.com/v1", keys: "https://platform.openai.com/api-keys", abroad: true, likes: ["gpt-"], words: ["gpt", "openai"]),
         Provider(id: "gemini", name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", keys: "https://aistudio.google.com/apikey", abroad: true, likes: ["models/gemini-pro-latest", "models/gemini-flash-latest", "models/gemini"], words: ["gemini", "谷歌"], pay: "有免费额度，先用着就行"),
         Provider(id: "kimi", name: "Kimi", base: "https://api.moonshot.cn/v1", keys: "https://platform.moonshot.cn/console/api-keys", likes: ["kimi-latest", "kimi"], words: ["kimi", "月之暗面"]),

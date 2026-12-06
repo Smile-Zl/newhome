@@ -30,11 +30,51 @@ struct Connect: View {
     @State private var linked = false
     @State private var site = false        // 开着官网
     @State private var scanning = false
+    @State private var way = Way.api
+    enum Way: Hashable { case plan, api }
 
     private var ready: Bool { !key.isEmpty && !(provider.own && entry.isEmpty) && !trying }
 
     var body: some View {
         Form {
+            if provider.plan {
+                Picker("怎么用", selection: $way) { Text("订阅").tag(Way.plan); Text("API").tag(Way.api) }
+                    .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
+            }
+            if way == .plan && provider.plan { plan } else { api }
+        }
+        .modifier(Floor())
+        .navigationTitle(provider.name).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if done == nil { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+            if way == .api || !provider.plan {
+                ToolbarItem(placement: .confirmationAction) {
+                    if trying { ProgressView() } else { Button(action: go) { Image(systemName: "checkmark") }.disabled(!ready).accessibilityLabel("接上") }
+                }
+            }
+        }
+        .animation(.smooth, value: trouble)
+        .animation(.smooth, value: way)
+        .sheet(isPresented: Binding { site || home.site?.id == provider.id } set: { if !$0 { site = false; home.site = nil } }) {
+            if let u = URL(string: provider.keys) { Site(url: u, proxy: siteProxy, keep: provider.id) }
+        }
+        .sheet(isPresented: $scanning) { Scan { take($0, keyFirst: false) } }
+        .safeAreaInset(edge: .bottom) { HelperBar() }
+        .onAppear { if entry.isEmpty { entry = Keychain.read(provider.id + ".proxy") } }
+        .onChange(of: home.roads) { entry = Keychain.read(provider.id + ".proxy") }      // 小帮手替人填了：这页跟着换
+        .onChange(of: entry) { said = nil; trouble = nil }
+        .sensoryFeedback(.success, trigger: linked)
+    }
+
+    /// 用订阅：经电脑或 VPS 上的原版程序，用户自己在那边登录
+    @ViewBuilder private var plan: some View {
+        stepList([Step(text: "准备一台一直开着的电脑或者 VPS，装上新家的电脑小程序"),
+                  Step(text: "打开它，按提示登录你自己的 \(provider.name) 账号（登录只在那台机器上，我们碰不到）"),
+                  Step(text: "回到这里，扫电脑上出现的二维码，就连上了")])
+        Section { Text("电脑小程序还在做，做好了这里就能扫码连接。").foregroundStyle(.secondary) }
+    }
+
+    @ViewBuilder private var api: some View {
             Section {
                 HStack {
                     SecureField("密钥", text: $key).onSubmit(go)
@@ -57,11 +97,15 @@ struct Connect: View {
                 }
             } footer: {
                 if let t = trouble {
-                    Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "。在国内要填中转站或自己的服务器" : "")).foregroundStyle(.red)
+                    Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "。连不上的话，第二格填中转站或自己的代理" : "")).foregroundStyle(.red)
                 } else if let said { Text(said).foregroundStyle(said.hasPrefix("扫到了") ? Color.secondary : Color.red) }
                 else { Text("第二格能填：中转站的网址（https://…），或者自己服务器上的代理（socks5://… 或 http://IP:端口）。有二维码就点右边扫一下。") }
             }
-            // 一步一步怎么接
+            stepList(steps)
+    }
+
+    /// 一步一步怎么接
+    private func stepList(_ steps: [Step]) -> some View {
             Section {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -77,25 +121,6 @@ struct Connect: View {
                     .padding(.vertical, 2)
                 }
             }
-        }
-        .modifier(Floor())
-        .navigationTitle(provider.name).navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if done == nil { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
-            ToolbarItem(placement: .confirmationAction) {
-                if trying { ProgressView() } else { Button(action: go) { Image(systemName: "checkmark") }.disabled(!ready).accessibilityLabel("接上") }
-            }
-        }
-        .animation(.smooth, value: trouble)
-        .sheet(isPresented: Binding { site || home.site?.id == provider.id } set: { if !$0 { site = false; home.site = nil } }) {
-            if let u = URL(string: provider.keys) { Site(url: u, proxy: siteProxy, keep: provider.id) }
-        }
-        .sheet(isPresented: $scanning) { Scan { take($0, keyFirst: false) } }
-        .safeAreaInset(edge: .bottom) { HelperBar() }
-        .onAppear { if entry.isEmpty { entry = Keychain.read(provider.id + ".proxy") } }
-        .onChange(of: home.roads) { entry = Keychain.read(provider.id + ".proxy") }      // 小帮手替人填了：这页跟着换
-        .onChange(of: entry) { said = nil; trouble = nil }
-        .sensoryFeedback(.success, trigger: linked)
     }
 
     /// 官网走得通的那条路：填的是代理就走代理，不然直连
@@ -129,8 +154,7 @@ struct Connect: View {
         out.append(Step(text: "打开 \(provider.name) 官网，注册、登录", label: "打开官网", act: { site = true }))
         out.append(Step(text: "找到「API 密钥」（API Keys），新建一个，复制下来"))
         out.append(Step(text: provider.pay))
-        out.append(Step(text: "回到这里，点密钥旁边的「粘贴」"))
-        if provider.abroad { out.append(Step(text: "在国内连不上 \(provider.name)：把中转站或自己服务器的地址填进第二格，有二维码就扫一下")) }
+        out.append(Step(text: "回到这里，点密钥旁边的「粘贴」，或者右上角的 ✓"))
         return out
     }
 
