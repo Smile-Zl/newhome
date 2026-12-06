@@ -231,10 +231,10 @@ final class WalkTests: XCTestCase {
         // 自己动手调：设置 → 聊天 → 自己调样子，回到聊天里点哪块调哪块
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
-        app.buttons["聊天设置"].firstMatch.tap()      // 列表页标题也叫「聊天」，按记号找设置里那一行
+        app.buttons["外观设置"].firstMatch.tap()
         XCTAssert(app.buttons["自定义外观"].waitForExistence(timeout: 8))
         sleep(1)
-        shot("37a-聊天设置")
+        shot("37a-外观")
         app.buttons["自定义外观"].firstMatch.tap()
         XCTAssert(app.staticTexts["点选要修改的区域"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.textFields["说点什么"].exists)

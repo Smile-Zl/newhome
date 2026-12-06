@@ -405,7 +405,7 @@ struct Cover: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore).accessibilityLabel(thing.name).accessibilityAddTraits(.isButton)
-        .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.bin(thing) } } }
+        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.bin(thing) } } }
     }
 }
 

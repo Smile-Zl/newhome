@@ -53,30 +53,15 @@ extension Home {
     }
 }
 
-/// 作品：在家里用的（小程序、背景、样子）和带出去的（文件）分开，点开先预览
+/// 作品：AI 做的小程序、写的文件，点开先预览（主题、壁纸不算作品，在 设置 → 外观）
 struct Works: View {
     @Environment(Home.self) private var home
     @State private var side = Side.home
     @State private var peek: Thing?
     @State private var file: URL?
-    @State private var sharing: Shared?
-    @State private var taking = false
-    @State private var note: String?
-
     struct Shared: Identifiable { let id = UUID(); let url: URL }
 
-    enum Side: String, CaseIterable { case home = "应用内", out = "文件" }
-
-    private var scenes: [Thing] {
-        var seen = Set<Int>()
-        return home.things.reversed().filter { seen.insert($0.root).inserted }.filter(\.scene)
-    }
-
-    /// 换过的样子：起了名字的，每个名字留最近一次
-    private var looks: [Look] {
-        var seen = Set<String>()
-        return home.looks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
-    }
+    enum Side: String, CaseIterable { case home = "小程序", out = "文件" }
 
     var body: some View {
         let _ = home.filesVersion
@@ -91,69 +76,20 @@ struct Works: View {
         .overlay { empty }
         .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
-        .sheet(item: $sharing) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
-        .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
-            if case .success(let u) = r { note = home.unpackLook(u) }
-        }
         .quickLookPreview($file, in: home.files())
     }
 
     @ViewBuilder private var homeSide: some View {
         if !home.apps.isEmpty {
-            Section("小程序") {
+            Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 14)], spacing: 16) {
                     ForEach(home.apps) { t in
                         Button { peek = t } label: { Tile(thing: t) }.buttonStyle(.plain)
-                            .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.bin(t) } } }
+                            .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.bin(t) } } }
                     }
                 }
                 .listRowInsets(.init(top: 12, leading: 12, bottom: 14, trailing: 12)).listRowBackground(Color.clear)
             }
-        }
-        if !scenes.isEmpty {
-            Section("动态壁纸") {
-                ForEach(scenes) { t in
-                    Button { peek = t } label: {
-                        HStack(spacing: 12) {
-                            Still(thing: t).frame(width: 44, height: 64).clipShape(.rect(cornerRadius: 10))
-                            Text(t.name)
-                            Spacer()
-                            if home.thing(home.look.scene)?.root == t.root { Text("使用中").foregroundStyle(.secondary) }
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.bin(t) } } }
-                }
-            }
-        }
-        if !looks.isEmpty {
-            Section {
-                ForEach(looks, id: \.name) { l in
-                    Button { home.wear(l) } label: {
-                        HStack {
-                            Circle().fill(LinearGradient(colors: Paint(l, dark: false).ground.map(\.color), startPoint: .top, endPoint: .bottom)).frame(width: 30, height: 30)
-                                .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
-                            Text(l.name ?? "")
-                            Spacer()
-                            if home.look == l { Text("使用中").foregroundStyle(.secondary) } else { Text("应用").foregroundStyle(.tint) }
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Shared.init) } }
-                }
-            } header: {
-                HStack {
-                    Text("主题")
-                    Spacer()
-                    Menu {
-                        Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Shared.init) }
-                        Button("导入主题", systemImage: "square.and.arrow.down") { taking = true }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("分享或导入主题")
-                }
-            } footer: { if let note { Text(note) } }
         }
     }
 
@@ -164,7 +100,7 @@ struct Works: View {
                 ForEach(all, id: \.self) { u in
                     Button { file = u } label: { FileRow(url: u) }.buttonStyle(.plain)
                         .swipeActions {
-                            Button("删掉", role: .destructive) { try? FileManager.default.removeItem(at: u); home.filesVersion += 1 }
+                            Button("删除", role: .destructive) { try? FileManager.default.removeItem(at: u); home.filesVersion += 1 }
                             ShareLink(item: u) { Label("分享", systemImage: "square.and.arrow.up") }.tint(.blue)
                         }
                 }
@@ -173,8 +109,8 @@ struct Works: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if side == .home, home.apps.isEmpty, scenes.isEmpty, looks.isEmpty {
-            ContentUnavailableView("还没有作品", systemImage: "square.grid.2x2", description: Text("跟 AI 说想要什么，比如「做个记账的」「换个下雪的背景」。"))
+        if side == .home, home.apps.isEmpty {
+            ContentUnavailableView("没有小程序", systemImage: "square.grid.2x2", description: Text("让 AI 做一个，比如「做个记账的」「做个喝水打卡」。"))
         } else if side == .out, home.files().isEmpty {
             ContentUnavailableView("没有文件", systemImage: "doc", description: Text("跟 AI 说「帮我把这个写成一份文件」，比如计划、表格、网页，做好就在这里，能预览、分享。"))
         }
@@ -341,5 +277,80 @@ extension Home {
         if let f = l.font, f.hasPrefix("custom:"), l.custom == nil { l.font = nil }      // 对方的字体这边没有：用平常的
         wear(l)
         return "换上了「\(l.name ?? "导入的样子")」。不喜欢的话，跟 AI 说「改回去」就回到原来的。"
+    }
+}
+
+/// 设置 → 外观：自定义外观、主题、动态壁纸
+struct AppearancePage: View {
+    @Environment(Home.self) private var home
+    @State private var peek: Thing?
+    @State private var sharing: Works.Shared?
+    @State private var taking = false
+    @State private var note: String?
+
+    private var scenes: [Thing] {
+        var seen = Set<Int>()
+        return home.things.reversed().filter { seen.insert($0.root).inserted }.filter(\.scene)
+    }
+
+    /// 存过的主题：起了名字的，每个名字留最近一次
+    private var looks: [Look] {
+        var seen = Set<String>()
+        return home.looks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Button("自定义外观") {
+                    home.switching = false
+                    home.goChat += 1
+                    Task { try? await Task.sleep(for: .milliseconds(450)); home.startTweak() }
+                }
+                if home.look != Look() { Button("恢复默认外观") { home.wear(Look()) } }
+            } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
+            Section {
+                ForEach(looks, id: \.name) { l in
+                    Button { home.wear(l) } label: {
+                        HStack {
+                            Circle().fill(LinearGradient(colors: Paint(l, dark: false).ground.map(\.color), startPoint: .top, endPoint: .bottom)).frame(width: 30, height: 30)
+                                .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
+                            Text(l.name ?? "")
+                            Spacer()
+                            if home.look == l { Text("使用中").foregroundStyle(.secondary) } else { Text("应用").foregroundStyle(.tint) }
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) } }
+                }
+                Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Works.Shared.init) }
+                Button("导入主题", systemImage: "square.and.arrow.down") { taking = true }
+            } header: { Text("主题") } footer: { if let note { Text(note) } }
+            if !scenes.isEmpty {
+                Section("动态壁纸") {
+                    ForEach(scenes) { t in
+                        Button { peek = t } label: {
+                            HStack(spacing: 12) {
+                                Still(thing: t).frame(width: 44, height: 64).clipShape(.rect(cornerRadius: 10))
+                                Text(t.name)
+                                Spacer()
+                                if home.thing(home.look.scene)?.root == t.root { Text("使用中").foregroundStyle(.secondary) }
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.bin(t) } } }
+                    }
+                }
+            }
+        }
+        .modifier(Floor())
+        .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
+        .sheet(item: $sharing) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
+        .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
+            if case .success(let u) = r { note = home.unpackLook(u) }
+        }
     }
 }

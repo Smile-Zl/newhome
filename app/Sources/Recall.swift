@@ -519,7 +519,7 @@ struct Notes: View {
             if m.status == .active {
                 Button(f.pinned ? "不用每次带着" : "每次都带着", systemImage: f.pinned ? "pin.slash" : "pin") { Task { missed = await home.touch(m) { $0.pinned.toggle() } } }
             }
-            Button("删掉", systemImage: "trash", role: .destructive) { Task { missed = await home.forget(m) } }
+            Button("删除", systemImage: "trash", role: .destructive) { Task { missed = await home.forget(m) } }
         }
     }
 }

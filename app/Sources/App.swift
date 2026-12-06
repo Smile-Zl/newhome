@@ -60,7 +60,7 @@ struct Past: View {
                 }
                 .buttonStyle(.plain)
                 .listRowBackground(Color.clear)
-                .contextMenu { Button("删掉", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
+                .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
             }
         }
         .listStyle(.plain)
@@ -131,6 +131,7 @@ struct Switches: View {
                 }
                 Section {
                     NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left.and.text.bubble.right") }.accessibilityIdentifier("聊天设置")
+                    NavigationLink { AppearancePage() } label: { Label("外观", systemImage: "paintbrush") }.accessibilityIdentifier("外观设置")
                     NavigationLink { UsagePage() } label: { UsageRow() }
                     NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 }
@@ -208,14 +209,6 @@ struct ChatSettings: View {
                 Toggle("回车键发送", isOn: $returnSends)
                 Toggle("显示 Token 用量", isOn: $showUsage)
             } footer: { Text("关闭后，回车键用于换行。") }
-            Section {
-                Button("自定义外观") {
-                    home.switching = false
-                    home.goChat += 1
-                    Task { try? await Task.sleep(for: .milliseconds(450)); home.startTweak() }
-                }
-                if home.look != Look() { Button("恢复默认外观") { home.wear(Look()) } }
-            } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
         }
         .modifier(Floor())
         .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)
