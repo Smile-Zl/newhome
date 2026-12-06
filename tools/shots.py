@@ -8,7 +8,11 @@ for t in json.loads(g('shots/manifest.json')):
         n = a['suggestedHumanReadableName'].split('_')[0]
         if not n[0].isdigit(): continue
         p = f'{out}/{n}.png'; open(p, 'wb').write(g('shots/' + a['exportedFileName'])); ims.append((int(n.split('-')[0]), p))
-ims = [Image.open(p).convert('RGB') for _, p in sorted(ims)]
+def ok(p):
+    try: return Image.open(p).convert('RGB')
+    except Exception: return None
+ims = [i for i in (ok(p) for _, p in sorted(ims)) if i]
+if not ims: print('没有截图'); sys.exit(0)
 w = 400; h = round(w * ims[0].height / ims[0].width); c = 4
 for k in range(0, len(ims), c * 2):
     part = ims[k:k + c * 2]; s = Image.new('RGB', (c * (w + 12), ((len(part) + c - 1) // c) * (h + 12)), (120, 120, 120))

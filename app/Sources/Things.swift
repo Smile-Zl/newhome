@@ -191,8 +191,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         else if(o.op==='remove'&&o.k in data){const was=data[o.k];used-=o.k.length+was.length;delete data[o.k];tell(o.k,was,null)}
         else if(o.op==='clear'){for(const k of Object.keys(data))delete data[k];used=0;tell(null,null,null)}}}});
         })()
-        """.split(separator: "
-").joined()
+        """.split(separator: "\n").joined()
     }
 
     /// 在页面里跑一段（别的页面改了数据，告诉这一个）
