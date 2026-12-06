@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 自己调样子时能点的几块
 enum Bit: String, CaseIterable, Identifiable {
-    case ground = "背景", mine = "我说的", theirs = "它说的", words = "字", accent = "按钮"
+    case ground = "背景", mine = "我说的", theirs = "它说的", words = "字", accent = "按钮", layout = "排版", feel = "质感"
     var id: Self { self }
 }
 
@@ -98,6 +98,37 @@ struct Tweak: View {
                         let n = look.text_size ?? 0
                         LabeledContent("字号", value: n == 0 ? "平常" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
                     }
+                case .layout:
+                    LabeledContent("一句和一句隔多远") {
+                        Slider(value: Binding { p.gap } set: { v in home.tweak(animated: false) { $0.gap = Int(v.rounded()) == 26 ? nil : Int(v.rounded()) } }, in: 8...40, step: 2) {
+                            Text("间距")
+                        } minimumValueLabel: { Image(systemName: "arrow.down.right.and.arrow.up.left") } maximumValueLabel: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                    }
+                    Picker("我说的放哪边", selection: Binding { look.align ?? "sides" } set: { a in home.tweak { $0.align = a == "sides" ? nil : a } }) {
+                        Text("右边").tag("sides")
+                        Text("都靠左").tag("left")
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("输入框", selection: Binding { look.bar ?? "float" } set: { b in home.tweak { $0.bar = b == "float" ? nil : b } }) {
+                        Text("浮着").tag("float")
+                        Text("贴底").tag("flat")
+                    }
+                    .pickerStyle(.segmented)
+                case .feel:
+                    Picker("底色", selection: Binding { look.mesh ?? "none" } set: { m in home.tweak { $0.mesh = m == "none" ? nil : m } }) {
+                        Text("渐变").tag("none")
+                        Text("网格").tag("still")
+                        Text("会流动").tag("flow")
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("输入框玻璃", selection: Binding { look.glass ?? "regular" } set: { g in home.tweak { $0.glass = g == "regular" ? nil : g } }) {
+                        Text("平常").tag("regular")
+                        Text("更透").tag("clear")
+                        Text("染色").tag("tinted")
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("在想时的流光", isOn: Binding { look.shimmer ?? true } set: { v in home.tweak { $0.shimmer = v ? nil : false } })
+                    Toggle("轻轻震一下", isOn: Binding { look.haptics ?? true } set: { v in home.tweak { $0.haptics = v ? nil : false } })
                 case .accent:
                     let picked = look.accent.flatMap { RGB($0) } ?? p.accent
                     ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("按钮和链接的颜色", picked, p.accent) }

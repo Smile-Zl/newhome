@@ -6,6 +6,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var name: String
     var input: String
     var result = ""
+    var shot: String? = nil      // look_at_screen 截的那张（pictures/ 里的文件名）
 
     var looks: [Look] {
         guard name == "change_look", let d = JSON.read(input) else { return [] }
@@ -28,6 +29,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var slim: Act {
         var a = self
         if name == "read_made" { a.result = "看过了" }
+        if name == "look_at_screen" { a.shot = nil }      // 以前截的屏不跟着发
         if ["read_carried", "read_data", "look_around"].contains(name), a.result.count > 300 { a.result = "看过了，要再看就再读一次" }      // 读过的原文不跟着每次都发
         if name == "make_file", var d = JSON.read(input), (d["content"] as? String ?? "").count > 1000 {
             d["content"] = "（存在作品页「带出去的」里）"
@@ -47,6 +49,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "make": "写代码：\(thing)" + (result.hasPrefix("做好了") ? "，跑起来没问题" : "，有错，再改")
         case "make_file": "写文件：" + (d["name"] as? String ?? "")
         case "look_around": "看了看整个 app"
+        case "look_at_screen": "看了一眼屏幕"
         case "read_data": "看「\(thing)」存的数据"
         case "change_data": "改「\(thing)」存的数据"
         case "read_carried": "看带过来的「\(d["name"] as? String ?? "")」"
@@ -62,7 +65,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆"][name] ?? ""
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆"][name] ?? ""
     }
 }
 
@@ -117,7 +120,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readData: ["read_data"]
         case .changeData: ["change_data"]
         case .readCarried: ["read_carried"]
-        case .lookAround: ["look_around"]
+        case .lookAround: ["look_around", "look_at_screen"]
         }
     }
 }
@@ -145,6 +148,13 @@ nonisolated struct Tool {
             "text_size": n("字号，-2 到 4，0 是平常，一格差一点点"),
             "corner": n("气泡的圆角，0 到 28，平常是 22"),
             "scene": s("铺在后面会动的背景，写 make 做的名字，none 是撤掉"),
+            "gap": n("布局：一句和一句隔多远，8 到 40，平常 26"),
+            "align": ["type": "string", "enum": ["sides", "left"], "description": "布局：sides 对方的话在右、你的在左（平常）；left 都靠左，像读一篇"],
+            "bar": ["type": "string", "enum": ["float", "flat"], "description": "布局：输入框 float 浮在下面（平常）；flat 贴底一整条"],
+            "mesh": ["type": "string", "enum": ["flow", "still", "none"], "description": "质感：底色用网格渐变，flow 会慢慢流动，still 不动，none 回到普通渐变"],
+            "glass": ["type": "string", "enum": ["regular", "clear", "tinted"], "description": "质感：输入框的玻璃，regular 平常，clear 更透，tinted 染上按钮色"],
+            "shimmer": ["type": "boolean", "description": "质感：在想的时候那行字有流光，平常开着"],
+            "haptics": ["type": "boolean", "description": "质感：发送、选中时轻轻震一下，平常开着"],
         ]
         return [
             Tool(part: .look, name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套，会动的背景也要重新写上 scene。一个都不给，会告诉你现在是什么样。",
@@ -157,6 +167,7 @@ nonisolated struct Tool {
                 "carry": s("把哪份带过来的数据倒进这个小程序（写文件名）。先 read_carried 看清格式。小程序里 window.carried.text 是原文（只读），自己解析后存进 localStorage，再存个记号，别每次打开都重复倒"),
             ]),
             Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。", fields: ["name": s("名字")]),
+            Tool(name: "look_at_screen", about: "截一张现在屏幕上的样子自己看（只截这个 app）。换了样子、排版，做好小程序打开后，看一眼对不对、好不好看，不对就接着改。", fields: [:]),
             Tool(name: "look_around", about: "看看这个 app 现在整个是什么样：样子、开关、做过的东西和每个存了多少数据、带过来还没地方放的数据、记忆和聊天有多少。拿不准现在什么情况就先看一眼。", fields: [:]),
             Tool(part: .make, name: "make_file", about: "写一份能带出去用的文件：文档、清单、表格、网页、日历、代码……存进作品页「带出去的」，对方能预览、分享到别的 app。要在这个 app 里点开就能用的，用 make。", fields: [
                 "name": s("文件名，带后缀，比如 旅行计划.md、账单.csv、邀请函.html、会议.ics"),
@@ -248,6 +259,8 @@ extension Home {
             return html
         case "look_around":
             return await around()
+        case "look_at_screen":
+            return await lookAtScreen(one, in: b)
         case "read_data":
             guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
             guard granted("data", "\(t.root)") else { return asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }

@@ -47,6 +47,13 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var text_size: Int?
     var corner: Int?
     var scene: String?      // 会动的背景：「#几」是哪一版，AI 那边写名字
+    var gap: Int?           // 布局：一句和一句隔多远（8 到 40，平常 26）
+    var align: String?      // 布局：sides 对方右、AI 左（平常）；left 都靠左，像读一篇
+    var bar: String?        // 布局：输入框 float 浮着（平常）；flat 贴底一整条
+    var mesh: String?       // 质感：底色 flow 是流动的网格渐变，still 是不动的网格；不写是普通上下渐变
+    var glass: String?      // 质感：输入框的玻璃 regular（平常）、clear 更透、tinted 染上按钮色
+    var shimmer: Bool?      // 质感：在想的时候那行字有流光（平常开着）
+    var haptics: Bool?      // 质感：发送、选中时轻轻震一下（平常开着）
 
     init() {}
 
@@ -67,6 +74,13 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         text_size = number("text_size", -2...4)
         corner = number("corner", 0...28)
         scene = (d["scene"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        gap = number("gap", 8...40)
+        align = (d["align"] as? String).flatMap { ["sides", "left"].contains($0) ? $0 : nil }
+        bar = (d["bar"] as? String).flatMap { ["float", "flat"].contains($0) ? $0 : nil }
+        mesh = (d["mesh"] as? String).flatMap { ["flow", "still", "none"].contains($0) ? $0 : nil }
+        glass = (d["glass"] as? String).flatMap { ["regular", "clear", "tinted"].contains($0) ? $0 : nil }
+        shimmer = d["shimmer"] as? Bool
+        haptics = d["haptics"] as? Bool
     }
 
     /// 只改写了的。换了底色就是换一整套颜色，旧颜色不留。
@@ -83,6 +97,19 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.text_size = text_size ?? l.text_size
         l.corner = corner ?? l.corner
         l.scene = scene == "none" ? nil : scene ?? l.scene
+        l.gap = gap ?? l.gap
+        l.align = align ?? l.align
+        l.bar = bar ?? l.bar
+        l.mesh = mesh == "none" ? nil : mesh ?? l.mesh
+        l.glass = glass ?? l.glass
+        l.shimmer = shimmer ?? l.shimmer
+        l.haptics = haptics ?? l.haptics
+        if l.glass == "regular" { l.glass = nil }
+        if l.shimmer == true { l.shimmer = nil }
+        if l.haptics == true { l.haptics = nil }
+        if l.gap == 26 { l.gap = nil }      // 跟平常一样的不记（不然没变也算换过一次）
+        if l.align == "sides" { l.align = nil }
+        if l.bar == "float" { l.bar = nil }
         return l
     }
 
@@ -105,6 +132,12 @@ nonisolated struct Paint: Equatable, Sendable {
     var corner: Double
     var face: String       // 网页里用的字体
     var dark, own: Bool      // own：底色是自己定的，不跟系统
+    var gap: Double        // 一句和一句隔多远
+    var left: Bool         // 都靠左
+    var flat: Bool         // 输入框贴底一整条
+    var mesh: String?      // 网格渐变：flow 流动、still 不动
+    var glass: String      // 输入框玻璃
+    var shimmer, haptics: Bool
 
     init(_ l: Look, dark system: Bool) {
         let c = (l.background ?? []).compactMap { RGB($0) }
@@ -128,6 +161,13 @@ nonisolated struct Paint: Equatable, Sendable {
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         corner = Double(l.corner ?? 22)
         face = ["round": "ui-rounded", "serif": "ui-serif", "mono": "ui-monospace"][l.font ?? ""] ?? "-apple-system"
+        gap = Double(l.gap ?? 26)
+        left = l.align == "left"
+        flat = l.bar == "flat"
+        mesh = l.mesh
+        glass = l.glass ?? "regular"
+        shimmer = l.shimmer ?? true
+        haptics = l.haptics ?? true
     }
 
     /// 渐变一路上的颜色
@@ -169,7 +209,35 @@ struct Follow: ViewModifier {
 
 struct Ground: View {
     @Environment(\.paint) private var paint
-    var body: some View { LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        Group {
+            if let m = paint.mesh {
+                if m == "flow" && !still {
+                    TimelineView(.animation(minimumInterval: 1 / 30)) { t in Ground.mesh(paint, t.date.timeIntervalSinceReferenceDate) }
+                } else {
+                    Ground.mesh(paint, 0)
+                }
+            } else {
+                LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    /// 3×3 的网格：上中下三排用底色的三段，中间几点慢慢游，边上钉住
+    static func mesh(_ p: Paint, _ t: Double) -> MeshGradient {
+        let g = p.ground, s = 0.06
+        func wob(_ k: Double) -> Float { Float(sin(t / 7 + k) * s) }
+        let pts: [SIMD2<Float>] = [
+            [0, 0], [0.5 + wob(1), 0], [1, 0],
+            [0, 0.5 + wob(2)], [0.5 + wob(3), 0.5 + wob(4)], [1, 0.5 + wob(5)],
+            [0, 1], [0.5 + wob(6), 1], [1, 1],
+        ]
+        let row = { (c: RGB, k: Double) -> [Color] in [c.mix(g[1], 0.15 + 0.1 * sin(t / 9 + k)).color, c.color, c.mix(g[1], 0.2).color] }
+        return MeshGradient(width: 3, height: 3, points: pts, colors: row(g[0], 0) + row(g[1], 2) + row(g[2], 4))
+    }
 }
 
 /// 列表和表单的底
@@ -197,7 +265,7 @@ struct Trace: View {
                 }
             }
             .disabled(home.tweaking)
-            .sensoryFeedback(.selection, trigger: home.look)
+            .sensoryFeedback(.selection, trigger: home.look) { _, new in new.haptics != false }
         } else if act.result.hasPrefix("对方还没同意"), let w = Home.asked(act.result) {
             AskCard(act: act, kind: w.kind, id: w.id, ai: w.ai, name: w.kind == "carried" ? (home.hold.all().first { $0.id == w.id }?.about ?? "这份资料") : (home.things.first { "\($0.root)" == w.id }.map { $0.name + " 里存的数据" } ?? "这份数据"))
         } else if act.name == "make_file", let name = Home.madeFile(act.result) {

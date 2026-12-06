@@ -89,6 +89,7 @@ import SwiftUI
     var lookAsk: Mind?                           // 正在问要不要借它看图
     @ObservationIgnored var lookAnswer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored var lookDeclined: Set<String> = []      // 这次打开 app 里说过不借的
+    @ObservationIgnored var shotFor: [String: String] = [:]    // 刚截的屏：动手的编号 → 图（结果写回之前先记着）
 
     init(shelf: Shelf = Shelf()) {
         self.shelf = shelf
@@ -145,7 +146,7 @@ import SwiftUI
     func drop(_ one: UUID) {
         // 这段聊天里的图一起删（不然留在手机里、还进备份）
         if let page = disk.sync(execute: { shelf.page(one) }) {
-            for n in page.lines.flatMap({ $0.pictures ?? [] }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
+            for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
         }
         if one == id { fresh() }
         entries.removeAll { $0.id == one }
@@ -283,6 +284,7 @@ import SwiftUI
                     var acts = said.acts, scrub = false
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
+                        if let s = shotFor.removeValue(forKey: acts[i].id) { acts[i].shot = s }
                         if Recall.tools.contains(acts[i].name) { stamped[b.key(acts[i])] = epoch }
                         // 撤回、忘掉成功了：它写的参数里有那段话，不再原样发回去
                         if acts[i].name == "change_memory", ["这条不算了", "忘掉了"].contains(where: { acts[i].result.hasPrefix($0) }), var d = JSON.read(acts[i].input) {
@@ -535,6 +537,13 @@ import SwiftUI
     func limit(_ mind: Mind, _ n: Int) {
         guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
         minds[i].limit = n >= minds[i].window ? nil : n
+        keep()
+    }
+
+    /// 试出这个模型看不了图：记住，以后直接发认出的字
+    func markBlind(_ id: String) {
+        guard let i = minds.firstIndex(where: { $0.id == id }), minds[i].blind != true else { return }
+        minds[i].blind = true
         keep()
     }
 

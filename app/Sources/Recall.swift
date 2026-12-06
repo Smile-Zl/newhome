@@ -187,8 +187,10 @@ extension Home {
             // 图最多带最近 20 张原图，再早的只带手机看出的字（一次请求别太大）
             let images = b.mine && recentPictures.contains(b.id) ? b.pictures.compactMap(picture) : []
             let words = b.mine && !b.pictures.isEmpty && images.isEmpty ? "〔这里发过 \(b.pictures.count) 张图，太早了原图不再带：\(b.sight.isEmpty ? "没记下看到了什么" : b.sight)〕" + said : said
+            // 这一回截的屏带上原图（以前回合的不带）
+            let shots = i > last ? Dictionary(acts.compactMap { a in a.shot.flatMap(picture).map { (a.id, $0) } }, uniquingKeysWith: { x, _ in x }) : [:]
             out.append(Turn(mine: b.mine, text: words, acts: acts, raw: raw, memo: b.mine && b.memoAt == forgets ? b.memo : "",
-                            pictures: images, sight: b.sight))
+                            pictures: images, sight: b.sight, shots: shots))
         }
         // 这一回合里哪一段的原样丢了（结果遮了、记忆改了），后面的思考签名都对不上：这一回合的原样整个不带
         if claude, broke, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }

@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 
 struct Talk: View {
+    @Environment(\.paint) private var paint
     static func hideKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 
     @Environment(Home.self) private var home
@@ -13,8 +14,8 @@ struct Talk: View {
         @Bindable var home = home
         ScrollView {
             // 老的看到才画，最近的一直画着
-            VStack(alignment: .leading, spacing: 26) {
-                if home.fold > 0 { LazyVStack(alignment: .leading, spacing: 26) { rows(home.bubbles.prefix(home.fold)) } }
+            VStack(alignment: .leading, spacing: paint.gap) {
+                if home.fold > 0 { LazyVStack(alignment: .leading, spacing: paint.gap) { rows(home.bubbles.prefix(home.fold)) } }
                 rows(home.bubbles.dropFirst(home.fold))
                 if home.tweaking, home.bubbles.isEmpty { ForEach(samples) { Row(bubble: $0, last: false) } }
             }
@@ -130,10 +131,11 @@ private struct Row: View {
 
     var body: some View {
         if bubble.mine {
-            VStack(alignment: .trailing, spacing: 6) {
+            VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures) }
                 if !bubble.text.isEmpty {
                     Text(bubble.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
+                        .accessibilityLabel("你说：" + bubble.text)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(paint.mine.color, in: .rect(cornerRadius: paint.corner))
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
@@ -141,12 +143,13 @@ private struct Row: View {
                         .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
+            .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || bubble.acts.contains(where: { home.shows($0, in: bubble) }) {
             VStack(alignment: .leading, spacing: 10) {
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
                 if !bubble.text.isEmpty {
                     Words(text: bubble.text).foregroundStyle(paint.theirInk.color)
+                        .accessibilityElement(children: .combine).accessibilityLabel((home.mind?.name ?? "AI") + "说：" + bubble.text)
                         .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
                         .background(paint.theirs?.color ?? .clear, in: .rect(cornerRadius: paint.corner))
                         .contextMenu {
@@ -160,7 +163,7 @@ private struct Row: View {
                 if bubble.trouble == nil, bubble.acts.isEmpty, bubble.text.isEmpty || !bubble.doing.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "ellipsis").font(.title2).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
-                        if !bubble.doing.isEmpty { Text(bubble.doing).font(.subheadline).monospacedDigit().contentTransition(.numericText()) }
+                        if !bubble.doing.isEmpty { Text(bubble.doing).font(.subheadline).monospacedDigit().contentTransition(.numericText()).modifier(Shimmer(on: true)) }
                     }
                     .foregroundStyle(.secondary)
                 }
@@ -199,7 +202,7 @@ private struct Mull: View {
     var body: some View {
         Button { open = true } label: {
             HStack(spacing: 5) {
-                Text(live ? tail : "思考过程").lineLimit(1).truncationMode(.head)
+                Text(live ? tail : "思考过程").lineLimit(1).truncationMode(.head).modifier(Shimmer(on: live))
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
             }
             .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 4).contentShape(.rect)
@@ -267,19 +270,18 @@ private struct Composer: View {
             }
         }
         .frame(minHeight: 50)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 25))
-        .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(Color(.separator), lineWidth: 0.5).allowsHitTesting(false) }
+        .modifier(BarShape(flat: paint.flat, glass: paint.glass, tint: paint.accent.color))
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { Veil.mouth = $0 }
-        .padding(.horizontal, 16).padding(.bottom, 8)
         .animation(.snappy(duration: 0.2), value: words.isEmpty)
         .animation(.snappy(duration: 0.2), value: picked.count)
         .animation(.snappy(duration: 0.2), value: home.writing)
-        .sensoryFeedback(.impact(weight: .light), trigger: sent)
+        .sensoryFeedback(.impact(weight: .light), trigger: sent) { _, _ in paint.haptics }
     }
 
     private func dot(_ name: String, _ icon: String, _ color: RGB, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(color.contrast(.white) > 2.5 ? .white : .black)
+                .symbolEffect(.bounce, value: sent)
                 .frame(width: 36, height: 36).background(color.color, in: .circle)
                 .frame(width: 50, height: 50).contentShape(.rect)
         }
@@ -305,6 +307,54 @@ private struct RecapSheet: View {
             }
             .navigationTitle("前情提要").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
+    }
+}
+
+/// 输入框的样子：浮着的玻璃圆条，或贴底一整条
+private struct BarShape: ViewModifier {
+    let flat: Bool
+    var glass = "regular"
+    var tint = Color.accentColor
+
+    private var kind: Glass {
+        switch glass {
+        case "clear": .clear.interactive()
+        case "tinted": .regular.tint(tint.opacity(0.35)).interactive()
+        default: .regular.interactive()
+        }
+    }
+
+    // 同一个输入框，只换外面的壳：切换时正在打的字、输入法里没上屏的都不丢
+    func body(content: Content) -> some View {
+        content
+            .background(flat ? AnyShapeStyle(.bar) : AnyShapeStyle(.clear))
+            .glassEffect(kind, in: .rect(cornerRadius: 25), isEnabled: !flat)
+            .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(Color(.separator), lineWidth: 0.5).opacity(flat ? 0 : 1).allowsHitTesting(false) }
+            .overlay(alignment: .top) { Divider().opacity(flat ? 1 : 0) }
+            .padding(.horizontal, flat ? 0 : 16).padding(.bottom, flat ? 0 : 8)
+    }
+}
+
+/// 思考流光：在想的那行字上，一道按钮色的光慢慢扫过去。样子里能关；「减弱动态效果」时不动
+struct Shimmer: ViewModifier {
+    @Environment(\.paint) private var paint
+    @Environment(\.accessibilityReduceMotion) private var still
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on && paint.shimmer && !still {
+            content.overlay {
+                TimelineView(.animation(minimumInterval: 1 / 30)) { t in
+                    let x = (t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4)) / 2.4
+                    LinearGradient(stops: [.init(color: .clear, location: x - 0.25), .init(color: paint.accent.color, location: x), .init(color: .clear, location: x + 0.25)],
+                                   startPoint: .leading, endPoint: .trailing)
+                }
+                .mask(content)
+                .allowsHitTesting(false)
+            }
+        } else {
+            content
         }
     }
 }

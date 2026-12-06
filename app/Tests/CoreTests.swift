@@ -303,3 +303,16 @@ struct PictureTests {
         #expect(Client.sightless("unknown variant `image_url`, expected `text`"))
     }
 }
+
+struct ScreenTests {
+    @Test func 截的屏跟着工具结果() {
+        let act = Act(id: "t1", name: "look_at_screen", input: "{}", result: "截好了")
+        let turns = [Turn(mine: true, text: "看看好不好看"), Turn(mine: false, text: "", acts: [act], shots: ["t1": Data([0xFF, 0xD8])])]
+        let c = Client(base: "https://api.anthropic.com/v1", style: .claude, key: "").body(turns, model: "m", system: "s")
+        let result = ((c["messages"] as? [[String: Any]])?.last?["content"] as? [[String: Any]])?.first
+        #expect((result?["content"] as? [[String: Any]])?.last?["type"] as? String == "image")
+        let o = Client(base: "https://a.com/v1", style: .openai, key: "").body(turns, model: "m", system: "s")
+        let tail = (o["messages"] as? [[String: Any]])?.last
+        #expect(tail?["role"] as? String == "user" && ((tail?["content"] as? [[String: Any]])?.last?["type"] as? String) == "image_url")
+    }
+}

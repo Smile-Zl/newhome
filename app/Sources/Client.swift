@@ -8,6 +8,7 @@ nonisolated struct Turn: Equatable, Sendable {
     var raw = ""      // 服务商当时发来的原样，动过手的话要原样还给它
     var memo = ""     // 这一回系统替它翻出来的记忆，贴在对方这句前面（不放进开头那段，开头才稳得住、缓存才命中）
     var pictures: [Data] = []      // 对方这句带的图（JPEG）
+    var shots: [String: Data] = [:]      // 这一回截的屏：动手的编号 → 图
     var sight = ""                 // 手机从图里认出的字：看不了图的模型拿这个
 }
 
@@ -286,12 +287,19 @@ nonisolated struct Client: Sendable {
                 var blocks: [[String: Any]] = t.text.isEmpty ? [] : [["type": "text", "text": t.text]]
                 for (id, a) in zip(ids, acts) { blocks.append(["type": "tool_use", "id": id, "name": a.name, "input": JSON.read(a.input) ?? [:]]) }
                 if raw != nil || !blocks.isEmpty { said.append(raw ?? ["role": "assistant", "content": blocks]) }
-                if !acts.isEmpty { said.append(["role": "user", "content": zip(ids, acts).map { ["type": "tool_result", "tool_use_id": $0, "content": $1.result] }]) }
+                if !acts.isEmpty {
+                    said.append(["role": "user", "content": zip(ids, acts).map { id, a -> [String: Any] in
+                        guard !blind, let d = t.shots[a.id] else { return ["type": "tool_result", "tool_use_id": id, "content": a.result] }
+                        return ["type": "tool_result", "tool_use_id": id, "content": [["type": "text", "text": a.result], ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d.base64EncodedString()]]] as [[String: Any]]]
+                    }])
+                }
             case .openai:
                 var m: [String: Any] = ["role": "assistant", "content": t.text]
                 if !acts.isEmpty { m["tool_calls"] = zip(ids, acts).map { ["id": $0, "type": "function", "function": ["name": $1.name, "arguments": JSON.read($1.input) == nil ? "{}" : $1.input]] as [String: Any] } }
                 if raw != nil || !acts.isEmpty || !t.text.isEmpty { said.append(raw ?? m) }
                 for (id, a) in zip(ids, acts) { said.append(["role": "tool", "tool_call_id": id, "content": a.result]) }
+                let seen = blind ? [] : acts.compactMap { t.shots[$0.id] }      // 截的屏：工具结果里放不了图，跟一句「这是截图」
+                if !seen.isEmpty { said.append(["role": "user", "content": ([["type": "text", "text": "（刚才截的屏）"]] as [[String: Any]]) + seen.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0.base64EncodedString()]] as [String: Any] }]) }
             }
         }
         all["messages"] = said

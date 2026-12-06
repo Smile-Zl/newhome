@@ -99,7 +99,7 @@ extension Home {
                 for try await news in client.reply([ask], model: eyes.model, system: "你在帮另一个看不了图的 AI 看图。", hands: false) {
                     if case .end(let said) = news {
                         spend(said.usage, on: nil, model: eyes.model, base: eyes.base)
-                        if said.blind { minds.firstIndex { $0.id == eyes.id }.map { minds[$0].blind = true }; keep(); return }      // 它其实也看不了：不当描述
+                        if said.blind { markBlind(eyes.id); return }      // 它其实也看不了：不当描述
                         got = said.text
                     }
                 }
@@ -118,6 +118,21 @@ extension Home {
         lookAnswer = nil
     }
 
+    /// AI 截一眼现在的屏幕（只截这个 app 自己的窗口，键盘不在里面）
+    func lookAtScreen(_ one: Act, in b: Bubble) async -> String {
+        try? await Task.sleep(for: .milliseconds(700))      // 刚换的样子、刚开的页面等它动完
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first(where: \.isKeyWindow) else { return "现在截不了屏" }
+        let f = UIGraphicsImageRendererFormat.default()
+        f.scale = min(2, w.traitCollection.displayScale)
+        let img = UIGraphicsImageRenderer(bounds: w.bounds, format: f).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+        guard let raw = img.jpegData(compressionQuality: 0.9), let small = Home.slim(raw, side: 1200), let name = keepPicture(small) else { return "截屏没存下来" }
+        if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
+        shotFor[one.id] = name
+        let blind = mind?.blind == true
+        let note = blind ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(small) }.value) : ""
+        return "截好了，图就在这次结果里（\(w.traitCollection.userInterfaceStyle == .dark ? "深色" : "浅色")模式，竖着 \(Int(w.bounds.width))×\(Int(w.bounds.height))）" + note
+    }
+
     /// 她说这句的时间，写在这句前面给 AI 看
     nonisolated static func stamp(_ d: Date) -> String {
         d.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.abbreviated).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
@@ -127,6 +142,7 @@ extension Home {
 /// 聊天里她发的图：小方块排着，点开看大的
 struct PictureStrip: View {
     @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
     let names: [String]
     @State private var open: String?
 
@@ -147,7 +163,7 @@ struct PictureStrip: View {
         }
         }
         .scrollIndicators(.hidden)
-        .defaultScrollAnchor(.trailing)
+        .defaultScrollAnchor(paint.left ? .leading : .trailing)
         .fullScreenCover(item: Binding { open.map(Shown.init) } set: { open = $0?.id }) { s in
             ZStack(alignment: .topTrailing) {
                 Color.black.ignoresSafeArea()
