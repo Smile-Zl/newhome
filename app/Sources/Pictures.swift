@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import Vision
+import ImageIO
 
 /// 图：她发的图存在 chats/pictures/，跟着备份走。发给模型前缩到长边 1600、JPEG
 extension Home {
@@ -8,7 +9,7 @@ extension Home {
 
     /// 存一张，回文件名；读不出、存不下就算了
     func keepPicture(_ data: Data) -> String? {
-        guard let img = UIImage(data: data), let small = Home.shrink(img).jpegData(compressionQuality: 0.8) else { return nil }
+        guard let small = Home.slim(data) else { return nil }
         let name = UUID().uuidString + ".jpg"
         do {
             try FileManager.default.createDirectory(at: pictureDir, withIntermediateDirectories: true)
@@ -17,9 +18,19 @@ extension Home {
         } catch { return nil }
     }
 
-    func picture(_ name: String) -> Data? {
-        guard Hold.ok(String(name.dropLast(4))), name.hasSuffix(".jpg") else { return nil }      // 只认自己起的名字
-        return try? Data(contentsOf: pictureDir.appending(path: name))
+    func pictureURL(_ name: String) -> URL? {
+        guard name.hasSuffix(".jpg"), Hold.ok(String(name.dropLast(4))) else { return nil }      // 只认自己起的名字
+        return pictureDir.appending(path: name)
+    }
+
+    func picture(_ name: String) -> Data? { pictureURL(name).flatMap { try? Data(contentsOf: $0) } }
+
+    /// 不整张解开，直接按长边 1600 取缩略再压成 JPEG（九张大图也不撑爆内存）
+    nonisolated static func slim(_ data: Data, side: Int = 1600) -> Data? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                                     kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg).jpegData(compressionQuality: 0.8)
     }
 
     nonisolated static func shrink(_ img: UIImage, to side: CGFloat = 1600) -> UIImage {
@@ -38,21 +49,73 @@ extension Home {
             for (i, name) in b.pictures.enumerated() {
                 guard let d = picture(name) else { continue }
                 let t = await Task.detached { Home.letters(d) }.value
-                got.append(b.pictures.count > 1 ? "第\(i + 1)张：" + (t.isEmpty ? "（没有字）" : t) : t)
+                got.append(b.pictures.count > 1 ? "第\(i + 1)张：" + (t.isEmpty ? "（没看出什么）" : t) : t)
             }
             b.sight = got.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if b.sight.isEmpty { b.sight = "（没认出字）" }
+            if b.sight.isEmpty { b.sight = "（手机没看出什么）" }
         }
     }
 
+    /// 手机自己看一眼：画面里大概是什么（英文词，模型看得懂）+ 认出的字
     nonisolated static func letters(_ data: Data) -> String {
         guard let cg = UIImage(data: data)?.cgImage else { return "" }
-        let ask = VNRecognizeTextRequest()
-        ask.recognitionLevel = .accurate
-        ask.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
-        ask.usesLanguageCorrection = true
-        try? VNImageRequestHandler(cgImage: cg).perform([ask])
-        return (ask.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n").prefix(3000).description
+        let read = VNRecognizeTextRequest()
+        read.recognitionLevel = .accurate
+        read.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
+        read.usesLanguageCorrection = true
+        let look = VNClassifyImageRequest()
+        try? VNImageRequestHandler(cgImage: cg).perform([read, look])
+        let things = (look.results ?? []).filter { $0.confidence > 0.3 }.prefix(8).map(\.identifier)
+        let words = (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n").prefix(3000)
+        var out: [String] = []
+        if !things.isEmpty { out.append("画面里大概有：" + things.joined(separator: ", ")) }
+        if !words.isEmpty { out.append("图里的字：" + words) }
+        return out.joined(separator: "\n")
+    }
+
+    /// 允许过帮忙看图的 AI（问过一次就记住）。认的是「哪一家 + 哪个地址」：换了中转要重新问
+    static func eye(_ m: Mind) -> String { m.id + "|" + Home.mark(m.base) }
+    var lookers: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "lookers") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "lookers") }
+    }
+
+    /// 现在这个看不了图：找接着的另一家（没试出看不了的），先问她，允许了就让它写几句描述
+    func borrowEyes(for mind: Mind) async {
+        let waiting = live().filter { $0.mine && !$0.pictures.isEmpty && !$0.sight.contains("帮忙看的）") }
+        guard !waiting.isEmpty, let eyes = minds.first(where: { $0.id != mind.id && $0.blind != true }), !lookDeclined.contains(Home.eye(eyes)) else { return }
+        if !lookers.contains(Home.eye(eyes)) {
+            guard lookAnswer == nil else { return }
+            let yes = await withCheckedContinuation { c in lookAnswer = c; lookAsk = eyes }
+            guard yes, !Task.isCancelled else { if !yes { lookDeclined.insert(Home.eye(eyes)) }; return }
+        }
+        let client = Client(base: eyes.base, style: eyes.style, key: Keychain.read(eyes.id), proxy: Keychain.read(eyes.id + ".proxy"))
+        for b in waiting {
+            let pics = b.pictures.compactMap(picture)
+            guard !pics.isEmpty else { continue }
+            let ask = Turn(mine: true, text: "用中文把这\(pics.count > 1 ? "几" : "")张图看仔细：画面里有什么、在干什么、感觉怎样，图里的字原样抄下来。只写看到的，不猜。", pictures: pics)
+            var got = ""
+            do {
+                for try await news in client.reply([ask], model: eyes.model, system: "你在帮另一个看不了图的 AI 看图。", hands: false) {
+                    if case .end(let said) = news {
+                        spend(said.usage, on: nil, model: eyes.model, base: eyes.base)
+                        if said.blind { minds.firstIndex { $0.id == eyes.id }.map { minds[$0].blind = true }; keep(); return }      // 它其实也看不了：不当描述
+                        got = said.text
+                    }
+                }
+            } catch { return }      // 借不成：退回手机自己认
+            if Task.isCancelled { return }
+            let t = got.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { b.sight = "（\(eyes.name) 帮忙看的）" + t }
+        }
+        save()
+    }
+
+    func answerLook(_ yes: Bool) {
+        if yes, let m = lookAsk { lookers.insert(Home.eye(m)) }
+        lookAsk = nil
+        lookAnswer?.resume(returning: yes)
+        lookAnswer = nil
     }
 
     /// 她说这句的时间，写在这句前面给 AI 看
@@ -68,6 +131,7 @@ struct PictureStrip: View {
     @State private var open: String?
 
     var body: some View {
+        ScrollView(.horizontal) {
         HStack(spacing: 6) {
             ForEach(names, id: \.self) { n in
                 if let d = home.picture(n), let img = UIImage(data: d) {
@@ -81,6 +145,9 @@ struct PictureStrip: View {
                 }
             }
         }
+        }
+        .scrollIndicators(.hidden)
+        .defaultScrollAnchor(.trailing)
         .fullScreenCover(item: Binding { open.map(Shown.init) } set: { open = $0?.id }) { s in
             ZStack(alignment: .topTrailing) {
                 Color.black.ignoresSafeArea()

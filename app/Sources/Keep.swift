@@ -49,6 +49,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var pictures: [String]?   // 这句带的图（pictures/ 里的文件名）
         var sight: String?        // 手机从图里认出的字
         var at: Date?             // 什么时候说的
+        var when: String?         // 当时写好的时间文字
     }
     var id: UUID
     var lines: [Line]

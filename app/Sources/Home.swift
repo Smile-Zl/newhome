@@ -20,6 +20,7 @@ import SwiftUI
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     @ObservationIgnored var sight = ""         // 手机从图里认出的字
     @ObservationIgnored var at: Date?          // 什么时候说的
+    @ObservationIgnored var when = ""          // 说的时候按当时的时区写好的时间（以后原样带，换时区也不变）
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
     var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
@@ -84,6 +85,10 @@ import SwiftUI
     }
     @ObservationIgnored private var savedRecap: (Recap?, Int?) = (nil, nil)
     var showingRecap = false
+    var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
+    var lookAsk: Mind?                           // 正在问要不要借它看图
+    @ObservationIgnored var lookAnswer: CheckedContinuation<Bool, Never>?
+    @ObservationIgnored var lookDeclined: Set<String> = []      // 这次打开 app 里说过不借的
 
     init(shelf: Shelf = Shelf()) {
         self.shelf = shelf
@@ -132,11 +137,16 @@ import SwiftUI
             (b.usage, b.model, b.base) = ($0.usage, $0.model ?? "", $0.base ?? "")
             (b.memo, b.memoAt) = ($0.memo ?? "", $0.memoAt ?? 0)
             (b.pictures, b.sight, b.at) = ($0.pictures ?? [], $0.sight ?? "", $0.at)
+            b.when = $0.when ?? ($0.at.map(Home.stamp) ?? "")
             return b
         }
     }
 
     func drop(_ one: UUID) {
+        // 这段聊天里的图一起删（不然留在手机里、还进备份）
+        if let page = disk.sync(execute: { shelf.page(one) }) {
+            for n in page.lines.flatMap({ $0.pictures ?? [] }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
+        }
         if one == id { fresh() }
         entries.removeAll { $0.id == one }
         disk.sync { try? shelf.drop(one, entries) }
@@ -166,6 +176,7 @@ import SwiftUI
         stop()
         let b = Bubble(mine: true, text: text)
         b.at = .now
+        b.when = Home.stamp(.now)
         b.pictures = pictures.compactMap { keepPicture($0) }
         bubbles.append(rise(b, \.up))
         answer()
@@ -181,6 +192,7 @@ import SwiftUI
 
     /// 停下：写了一半的留着，一个字没写的收走
     func stop() {
+        if lookAnswer != nil { answerLook(false) }      // 正问着要不要借图：停了就算不借
         guard writing else { return }
         work?.cancel()
         work = nil
@@ -235,8 +247,9 @@ import SwiftUI
                     // 开头那段或工具变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
                     if mind.style == .claude, let s = sent, s.system != system || s.blocked != now { bare = true }
                     sent = (system, now)
-                    await readPictures()      // 图里的字先认好：看不了图的模型用
-                    let blind = mind.blind == true
+                    if minds.first(where: { $0.id == mind.id })?.blind == true { await borrowEyes(for: mind) }      // 它看不了图：问一声，借接着的另一家看
+                    await readPictures()      // 剩下的手机自己认：看不了图的模型用
+                    let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
                     let turns = try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude)
                     if Task.isCancelled { return }
                     let said: Said
@@ -357,7 +370,7 @@ import SwiftUI
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt else { return }      // 没变就不动，免得光看一眼也跑到最前面
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)

@@ -200,6 +200,8 @@ struct Trace: View {
             .sensoryFeedback(.selection, trigger: home.look)
         } else if act.result.hasPrefix("对方还没同意"), let w = Home.asked(act.result) {
             AskCard(act: act, kind: w.kind, id: w.id, ai: w.ai, name: w.kind == "carried" ? (home.hold.all().first { $0.id == w.id }?.about ?? "这份资料") : (home.things.first { "\($0.root)" == w.id }.map { $0.name + " 里存的数据" } ?? "这份数据"))
+        } else if act.name == "make_file", let name = Home.madeFile(act.result) {
+            FileCard(name: name)
         } else if act.name == "make" {
             if let t = home.made(act.thing) { Cover(thing: t) }
         } else if act.name == "change_data", act.result.hasPrefix("改好了") {

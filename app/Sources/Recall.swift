@@ -160,6 +160,8 @@ extension Home {
         let last = shown.lastIndex(where: \.mine) ?? -1
         let masks = try await vault?.chatMasks(shown.map(\.id.uuidString)) ?? [:]      // 查不到盖住了哪些，就先不发
         var out: [Turn] = [], broke = bare
+        var left = 20, recentPictures = Set<UUID>()
+        for b in shown.reversed() where b.mine && !b.pictures.isEmpty && left > 0 { recentPictures.insert(b.id); left -= b.pictures.count }
         for (i, b) in shown.enumerated() {
             let text = Vault.cover(b.text, masks[b.id.uuidString] ?? [])
             var acts = b.acts, raw = b.by == me ? b.raw : "", cut = false
@@ -179,9 +181,14 @@ extension Home {
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
             // 她那句发出去时贴的记忆原样再贴（之后忘掉过东西就不贴了，里面可能有）
             // 她说的每句前面写上什么时候说的（存着不变，缓存接得上）
-            let said = b.mine ? (b.at.map { "〔" + Home.stamp($0) + "〕" } ?? "") + text : text
-            out.append(Turn(mine: b.mine, text: said, acts: acts, raw: raw, memo: b.mine && b.memoAt == forgets ? b.memo : "",
-                            pictures: b.mine ? b.pictures.compactMap(picture) : [], sight: b.sight))
+            // 时间跟手机现在的时区走（换了时区，以前那几句也按新时区写；那一次缓存接不上，不要紧）
+            let when = b.at.map(Home.stamp) ?? b.when
+            let said = b.mine && !when.isEmpty ? "〔" + when + "〕" + text : text
+            // 图最多带最近 20 张原图，再早的只带手机看出的字（一次请求别太大）
+            let images = b.mine && recentPictures.contains(b.id) ? b.pictures.compactMap(picture) : []
+            let words = b.mine && !b.pictures.isEmpty && images.isEmpty ? "〔这里发过 \(b.pictures.count) 张图，太早了原图不再带：\(b.sight.isEmpty ? "没记下看到了什么" : b.sight)〕" + said : said
+            out.append(Turn(mine: b.mine, text: words, acts: acts, raw: raw, memo: b.mine && b.memoAt == forgets ? b.memo : "",
+                            pictures: images, sight: b.sight))
         }
         // 这一回合里哪一段的原样丢了（结果遮了、记忆改了），后面的思考签名都对不上：这一回合的原样整个不带
         if claude, broke, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }

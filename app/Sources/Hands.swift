@@ -29,6 +29,10 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         var a = self
         if name == "read_made" { a.result = "看过了" }
         if ["read_carried", "read_data", "look_around"].contains(name), a.result.count > 300 { a.result = "看过了，要再看就再读一次" }      // 读过的原文不跟着每次都发
+        if name == "make_file", var d = JSON.read(input), (d["content"] as? String ?? "").count > 1000 {
+            d["content"] = "（存在作品页「带出去的」里）"
+            a.input = JSON.write(d)
+        }
         if name == "make", var d = JSON.read(input), (d["html"] as? String ?? "").count > 1000 {
             d["html"] = "（在这里存着，要看用 read_made）"
             a.input = JSON.write(d)
@@ -41,6 +45,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         let d = JSON.read(input) ?? [:]
         return switch name {
         case "make": "写代码：\(thing)" + (result.hasPrefix("做好了") ? "，跑起来没问题" : "，有错，再改")
+        case "make_file": "写文件：" + (d["name"] as? String ?? "")
         case "look_around": "看了看整个 app"
         case "read_data": "看「\(thing)」存的数据"
         case "change_data": "改「\(thing)」存的数据"
@@ -57,7 +62,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆"][name] ?? ""
+        ["make": "在写代码", "make_file": "在写文件", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆"][name] ?? ""
     }
 }
 
@@ -108,7 +113,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .changeMemory: ["change_memory"]
         case .carryMemory: []
         case .readMade: ["read_made"]
-        case .make: ["make"]
+        case .make: ["make", "make_file"]
         case .readData: ["read_data"]
         case .changeData: ["change_data"]
         case .readCarried: ["read_carried"]
@@ -153,6 +158,10 @@ nonisolated struct Tool {
             ]),
             Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。", fields: ["name": s("名字")]),
             Tool(name: "look_around", about: "看看这个 app 现在整个是什么样：样子、开关、做过的东西和每个存了多少数据、带过来还没地方放的数据、记忆和聊天有多少。拿不准现在什么情况就先看一眼。", fields: [:]),
+            Tool(part: .make, name: "make_file", about: "写一份能带出去用的文件：文档、清单、表格、网页、日历、代码……存进作品页「带出去的」，对方能预览、分享到别的 app。要在这个 app 里点开就能用的，用 make。", fields: [
+                "name": s("文件名，带后缀，比如 旅行计划.md、账单.csv、邀请函.html、会议.ics"),
+                "content": s("文件的全部内容（文字）"),
+            ]),
             Tool(part: .make, name: "read_data", about: "看一个小程序存的数据（它 localStorage 里的全部）。", fields: ["name": s("小程序的名字")]),
             Tool(part: .make, name: "change_data", about: "直接改一个小程序存的数据，比如对方说某笔记错了。改之前原来的会留一份，开着的页面当场跟着变。先 read_data 看清楚它怎么存的再改，值要照它原来的格式写（多半是 JSON 字符串）。", fields: [
                 "name": s("小程序的名字"),
@@ -190,7 +199,7 @@ nonisolated struct Tool {
 
 extension Home {
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false }
 
     func act(_ one: Act, in b: Bubble) async -> String {
@@ -232,6 +241,8 @@ extension Home {
         case "make":
             b.doing = "在试跑"
             return await make(d)
+        case "make_file":
+            return makeFile(d)
         case "read_made":
             guard let t = made(one.thing), let html = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return "没有叫这个的。" + madeBrief }
             return html

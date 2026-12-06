@@ -71,6 +71,10 @@ struct Talk: View {
         .sheet(isPresented: Binding { home.choosing && !home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()) }      // 设置开着时由设置那边弹
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
         .sheet(isPresented: $home.showingRecap) { RecapSheet().modifier(Follow()) }
+        .alert("\(home.mind?.name ?? "它")看不了图", isPresented: Binding { home.lookAsk != nil } set: { if !$0, home.lookAsk != nil { home.answerLook(false) } }) {
+            Button("让\(home.lookAsk?.name ?? "它")看") { home.answerLook(true) }
+            Button("不用", role: .cancel) { home.answerLook(false) }
+        } message: { Text("你还接着\(home.lookAsk?.name ?? "另一家")，让它先看一眼、写几句描述，再交给\(home.mind?.name ?? "它")吗？图会发给\(home.lookAsk?.name ?? "那一家")。允许一次以后就记住。") }
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
@@ -223,6 +227,7 @@ private struct Composer: View {
     @State private var sent = 0
     @State private var items: [PhotosPickerItem] = []
     @State private var picked: [Data] = []
+    @State private var importing: Task<Void, Never>?
     let said: () -> Void
 
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -231,7 +236,7 @@ private struct Composer: View {
         VStack(alignment: .leading, spacing: 0) {
             if !picked.isEmpty { PendingPictures(picked: $picked) }
             HStack(alignment: .bottom, spacing: 0) {
-                PhotosPicker(selection: $items, maxSelectionCount: 4, matching: .images) {
+                PhotosPicker(selection: $items, maxSelectionCount: 9, matching: .images) {
                     Image(systemName: "photo").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
                 }
                 .padding(.leading, 6)
@@ -240,6 +245,7 @@ private struct Composer: View {
                 if !words.isEmpty || !picked.isEmpty {
                     dot("发送", "arrow.up", paint.accent) {
                         said()
+                        importing?.cancel()      // 还在导的图不混进下一句
                         if home.say(words, pictures: picked) { text = ""; picked = []; sent += 1 }
                     }
                 } else if home.writing {
@@ -249,11 +255,15 @@ private struct Composer: View {
         }
         .onChange(of: items) { _, now in
             guard !now.isEmpty else { return }
-            Task {
+            items = []
+            importing = Task {
                 var got: [Data] = []
-                for i in now { if let d = try? await i.loadTransferable(type: Data.self) { got.append(d) } }
-                picked = Array((picked + got).prefix(4))
-                items = []
+                for i in now {
+                    guard let d = try? await i.loadTransferable(type: Data.self) else { continue }
+                    if let small = await Task.detached(operation: { Home.slim(d) }).value { got.append(small) }      // 先缩小再留着
+                    if Task.isCancelled { return }
+                }
+                picked = Array((picked + got).prefix(9))
             }
         }
         .frame(minHeight: 50)

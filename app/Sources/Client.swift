@@ -230,14 +230,14 @@ nonisolated struct Client: Sendable {
     /// 看不了图的各种说法
     nonisolated static func sightless(_ why: String) -> Bool {
         let w = why.lowercased()
-        return ["image", "vision", "multimodal", "multi-modal", "unknown variant", "content type", "图片", "图像"].contains { w.contains($0) }
+        return ["image_url", "image input", "image content", "images are not", "does not support image", "not support image", "vision", "multimodal", "multi-modal", "unknown variant `image", "不支持图片", "不支持图像", "不支持多模态"].contains { w.contains($0) }
     }
 
     /// 对方这一句发过去的样子：记忆、时间、图、字
     private func mineContent(_ t: Turn, blind: Bool) -> Any {
         var words = t.text
         if !t.pictures.isEmpty, blind {
-            words = "〔对方发了 \(t.pictures.count) 张图，你这个模型看不了图。手机从图里认出的字：\(t.sight.isEmpty ? "（没认出字）" : t.sight)〕" + (words.isEmpty ? "" : "\n" + words)
+            words = "〔对方发了 \(t.pictures.count) 张图，你这个模型看不了图。\(t.sight.hasPrefix("（") && t.sight.contains("帮忙看的）") ? "" : "手机自己看了一眼：")\(t.sight.isEmpty ? "（没看出什么）" : t.sight)〕" + (words.isEmpty ? "" : "\n" + words)
         }
         let images = blind ? [] : t.pictures.map { $0.base64EncodedString() }
         if style == .claude {
