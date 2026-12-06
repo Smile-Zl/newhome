@@ -190,7 +190,7 @@ extension Home {
             // 这一回截的屏带上原图（以前回合的不带）
             let shots = i > last ? Dictionary(acts.compactMap { a in a.shot.flatMap(picture).map { (a.id, $0) } }, uniquingKeysWith: { x, _ in x }) : [:]
             out.append(Turn(mine: b.mine, text: words, acts: acts, raw: raw, memo: b.mine && b.memoAt == forgets ? b.memo : "",
-                            pictures: images, sight: b.sight, shots: shots))
+                            pictures: images, shots: shots, sight: b.sight))
         }
         // 这一回合里哪一段的原样丢了（结果遮了、记忆改了），后面的思考签名都对不上：这一回合的原样整个不带
         if claude, broke, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }
