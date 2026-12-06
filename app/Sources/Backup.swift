@@ -253,7 +253,12 @@ extension Vault {
 extension Home {
     /// 在临时目录搭好备份，回文件夹地址给人挑地方放
     func makeBackup() async -> (made: URL?, trouble: String?) {
-        await stash.settle(things)      // 早先做的小程序，数据还在浏览器里的先搬出来
+        // 早先做的小程序，数据还在浏览器里的先搬出来；搬不成、写不进去的，先不备份，免得备份里缺了还说成了
+        let bad = await stash.settle(things)
+        if !bad.isEmpty {
+            let names = bad.compactMap { r in things.last { $0.root == r }?.name }
+            return (nil, "「" + names.joined(separator: "」「") + "」存的数据这会儿没整理好，先没备份。过一会儿再试")
+        }
         flush()
         let stamp = Date.now.formatted(.iso8601.year().month().day()) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "新家备份 " + stamp.replacing(":", with: ""))

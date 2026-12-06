@@ -17,15 +17,18 @@ nonisolated struct Carried: Codable, Identifiable, Hashable, Sendable {
 
     nonisolated enum Trouble: Error { case tooBig(String), unreadable(String) }
     static let most = 20 * 1024 * 1024
+    static let inPage = 2 * 1024 * 1024      // 小程序一次拿得动的大小
 }
 
 nonisolated struct Hold: Sendable {
     let home: URL      // chats/carried
     var list: URL { home.appending(path: "carried.json") }
-    func file(_ c: Carried) -> URL { home.appending(path: c.id).appending(path: c.name) }
+    /// 磁盘上一律叫 data，放在以编号命名的文件夹里：原来的文件名只当显示用，怪名字也走不出这个文件夹
+    func file(_ c: Carried) -> URL? { Hold.ok(c.id) ? home.appending(path: c.id).appending(path: "data") : nil }
+    static func ok(_ id: String) -> Bool { !id.isEmpty && id.count <= 40 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } }
 
     func all() -> [Carried] {
-        (try? JSONDecoder().decode([Carried].self, from: Data(contentsOf: list))) ?? []
+        ((try? JSONDecoder().decode([Carried].self, from: Data(contentsOf: list))) ?? []).filter { Hold.ok($0.id) }
     }
 
     private func keep(_ l: [Carried]) throws {
@@ -33,44 +36,57 @@ nonisolated struct Hold: Sendable {
         try JSONEncoder().encode(l).write(to: list, options: .atomic)
     }
 
-    /// 收一个文件进来：原样抄一份。同名同内容的收过就不再收
+    /// 最多读 most 个字节；更大的不收。不顺着替身（符号链接）走
+    static func load(_ url: URL) throws -> Data {
+        let name = url.lastPathComponent
+        let v = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+        guard v?.isSymbolicLink != true, v?.isRegularFile == true, let h = try? FileHandle(forReadingFrom: url) else { throw Carried.Trouble.unreadable(name) }
+        defer { try? h.close() }
+        guard let d = try? h.read(upToCount: Carried.most + 1) ?? Data() else { throw Carried.Trouble.unreadable(name) }
+        guard d.count <= Carried.most else { throw Carried.Trouble.tooBig(name) }
+        return d
+    }
+
+    /// 切行：\n、\r\n、\r 都算
+    static func rows(_ s: String) -> [Substring] { s.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) }
+
+    /// 收一个文件进来：原样抄一份。同名同内容的收过就不再收。原件写好了才记进目录，记不进就把原件删掉
     @discardableResult func take(_ url: URL, about: String? = nil, from: String) throws -> Carried {
         let fm = FileManager.default
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= Carried.most else { throw Carried.Trouble.tooBig(url.lastPathComponent) }
-        guard let d = try? Data(contentsOf: url) else { throw Carried.Trouble.unreadable(url.lastPathComponent) }
-        let name = url.lastPathComponent
+        let d = try Hold.load(url)
+        let name = String(url.lastPathComponent.prefix(120))
         var l = all()
         let sum = Move.sha(d)
-        if let had = l.first(where: { $0.name == name && (try? Data(contentsOf: file($0))).map(Move.sha) == sum }) { return had }
+        if let had = l.first(where: { $0.name == name && $0.size == d.count && file($0).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }) { return had }
         let s = String(data: d, encoding: .utf8)
-        let c = Carried(id: String(UUID().uuidString.prefix(8)).lowercased(), name: name, about: about ?? name, from: from, size: d.count,
+        let c = Carried(id: UUID().uuidString.lowercased(), name: name, about: String((about ?? name).prefix(80)), from: String(from.prefix(60)), size: d.count,
                         text: s != nil, lines: s.map { $0.split(whereSeparator: \.isNewline).count } ?? 0, at: .now)
-        try fm.createDirectory(at: home.appending(path: c.id), withIntermediateDirectories: true)
-        try d.write(to: file(c), options: .atomic)
+        guard let f = file(c) else { throw Carried.Trouble.unreadable(name) }
+        try fm.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try d.write(to: f, options: .atomic)
         l.append(c)
-        try keep(l)
+        do { try keep(l) } catch { try? fm.removeItem(at: f.deletingLastPathComponent()); throw error }
         return c
     }
 
-    /// 一个文件夹里的都收（搬家包自己的那几个除外）
+    /// 一个文件夹里的都收（搬家包自己的那几个除外），子文件夹里的也收
     func takeAll(_ dir: URL, abouts: [String: String] = [:], from: String, skip: Set<String> = []) -> (took: [Carried], missed: [String]) {
         var took: [Carried] = [], missed: [String] = []
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? []).sorted()
-        for n in names where !skip.contains(n) && !n.hasPrefix(".") {
-            let u = dir.appending(path: n)
-            guard (try? u.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
-            do { took.append(try take(u, about: abouts[n], from: from)) } catch { missed.append(n) }
+        for rel in Backup.files(dir) where !skip.contains(rel) && !rel.split(separator: "/").contains(where: { $0.hasPrefix(".") }) {
+            guard took.count + missed.count < 200 else { missed.append("还有更多，没收"); break }
+            guard Backup.safe(rel), Backup.plain(dir, rel) else { missed.append(rel); continue }
+            do { took.append(try take(dir.appending(path: rel), about: abouts[rel], from: from)) } catch { missed.append(rel) }
         }
         return (took, missed)
     }
 
-    func find(_ name: String) -> Carried? {
+    /// 先认编号，再认名字、说明；同名的有好几份就挑最新的
+    func find(_ key: String) -> Carried? {
         let l = all()
-        return l.first { $0.name == name } ?? l.first { $0.about == name } ?? l.first { $0.id == name }
+        return l.first { $0.id == key } ?? l.last { $0.name == key } ?? l.last { $0.about == key }
     }
 
-    func read(_ c: Carried) -> String? { (try? Data(contentsOf: file(c))).flatMap { String(data: $0, encoding: .utf8) } }
+    func read(_ c: Carried) -> String? { file(c).flatMap { try? Data(contentsOf: $0) }.flatMap { String(data: $0, encoding: .utf8) } }
 
     func mark(_ c: Carried, used thing: String) {
         var l = all()
@@ -79,24 +95,44 @@ nonisolated struct Hold: Sendable {
         try? keep(l)
     }
 
-    /// 删掉：挪进 chats/trash，找得回来
+    /// 删掉：先把原件挪进 chats/trash（找得回来），挪成了再从目录里去掉
     func drop(_ c: Carried) throws {
+        guard Hold.ok(c.id) else { return }
+        let fm = FileManager.default
+        let trash = home.deletingLastPathComponent().appending(path: "trash/carried-\(c.id)")
+        try fm.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fm.fileExists(atPath: home.appending(path: c.id).path(percentEncoded: false)) { try fm.moveItem(at: home.appending(path: c.id), to: trash) }
         var l = all()
         l.removeAll { $0.id == c.id }
         try keep(l)
-        let trash = home.deletingLastPathComponent().appending(path: "trash/carried-\(c.id)")
-        try? FileManager.default.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? FileManager.default.moveItem(at: home.appending(path: c.id), to: trash)
     }
 
-    /// 一行行切出来，给 AI 看一段
+    /// 按字节截，不把一个字截成两半
+    static func cut(_ s: String, _ bytes: Int) -> String {
+        guard s.utf8.count > bytes else { return s }
+        var b = Array(s.utf8.prefix(bytes))
+        while !b.isEmpty, String(bytes: b, encoding: .utf8) == nil { b.removeLast() }
+        return String(decoding: b, as: UTF8.self)
+    }
+
+    /// 一行行切出来，给 AI 看一段（最多 400 行、30KB）
     static func slice(_ text: String, from: Int, count: Int) -> String {
-        let rows = text.split(separator: "\n", omittingEmptySubsequences: false)
-        let a = max(0, from - 1), b = min(rows.count, a + max(1, min(count, 400)))
+        let rows = rows(text)
+        let a = min(max(0, from - 1), rows.count), n = min(max(1, count), 400)
         guard a < rows.count else { return "（一共 \(rows.count) 行，已经到底了）" }
+        let b = a + min(n, rows.count - a)
         var out = rows[a..<b].joined(separator: "\n")
-        if out.count > 30000 { out = String(out.prefix(30000)) + "\n（太长，后面截了）" }
+        if out.utf8.count > 30000 { out = cut(out, 30000) + "\n（太长，后面截了，少看几行再读）" }
         return "第 \(a + 1)–\(b) 行，一共 \(rows.count) 行：\n" + out
+    }
+
+    /// 回收站里放了一个月的清掉，不让它一直长
+    static func prune(_ trash: URL, days: Int = 30) {
+        let fm = FileManager.default, cutoff = Date.now.addingTimeInterval(-Double(days) * 86400)
+        for n in (try? fm.contentsOfDirectory(atPath: trash.path(percentEncoded: false))) ?? [] {
+            let u = trash.appending(path: n)
+            if let d = (try? fm.attributesOfItem(atPath: u.path(percentEncoded: false)))?[.modificationDate] as? Date, d < cutoff { try? fm.removeItem(at: u) }
+        }
     }
 }
 
@@ -107,7 +143,7 @@ extension Home {
     var carriedBrief: String {
         let l = hold.all()
         if l.isEmpty { return "现在没有带过来的数据" }
-        return "带过来的数据：" + l.map { c in
+        return "带过来的数据：" + l.suffix(12).map { c in
             "\(c.name)（\(c.about == c.name ? "" : c.about + "，")\(c.text ? "\(c.lines) 行" : "不是文字")\(c.used.isEmpty ? "，还没地方放" : "，倒进了「" + c.used.joined(separator: "」「") + "」")）"
         }.joined(separator: "、")
     }

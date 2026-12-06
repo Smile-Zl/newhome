@@ -28,6 +28,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var slim: Act {
         var a = self
         if name == "read_made" { a.result = "看过了" }
+        if ["read_carried", "read_data", "look_around"].contains(name), a.result.count > 300 { a.result = "看过了，要再看就再读一次" }      // 读过的原文不跟着每次都发
         if name == "make", var d = JSON.read(input), (d["html"] as? String ?? "").count > 1000 {
             d["html"] = "（在这里存着，要看用 read_made）"
             a.input = JSON.write(d)
@@ -126,7 +127,7 @@ nonisolated struct Tool {
                 "remove": ["type": "array", "items": ["type": "string"], "description": "要删的键"],
                 "clear": ["type": "boolean", "description": "true 是全部清空（先清再写 set）"],
             ]),
-            Tool(name: "read_carried", about: "看对方带过来、还没地方放的数据里写了什么，一次一段。", fields: ["name": s("文件名"), "from": n("从第几行看，默认 1"), "lines": n("看几行，默认 60，最多 400")]),
+            Tool(part: .make, name: "read_carried", about: "看对方带过来、还没地方放的数据里写了什么，一次一段。", fields: ["name": s("文件名"), "from": n("从第几行看，默认 1"), "lines": n("看几行，默认 60，最多 400")]),
             Tool(part: .memory, name: "remember", about: "记住一件以后用得上的事。一条只写一件，写得以后单看也懂。quote 抄这件事出自哪句话（一字不差抄一小段），对得上原话才当真，对不上的先放着等对方确认。关于这个人和平常日子的不写 project；一件长期在做的事写项目名，新名字会自动开一份。", fields: [
                 "text": s("要记的事"),
                 "about": ["type": "string", "enum": ["her", "me", "us"], "description": "关于谁：对方、你自己、你们俩"],
@@ -198,15 +199,15 @@ extension Home {
             return await around()
         case "read_data":
             guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
-            await stash.prepare(t)
+            await stash.prepare(t.root, first: first(t.root))
             let s = stash.state(t.root)
             if s.isEmpty { return "「\(t.name)」还什么都没存" }
-            var out = JSON.write(s)
-            if out.count > 30000 { out = String(out.prefix(30000)) + "…（太长，后面截了，一共 \(s.count) 项）" }
-            return out
+            let out = JSON.write(s)
+            return out.utf8.count > 30000 ? Hold.cut(out, 30000) + "…（太长，后面截了，一共 \(s.count) 项）" : out
         case "change_data":
             guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
-            await stash.prepare(t)
+            await stash.prepare(t.root, first: first(t.root))
+            if Task.isCancelled { return "停下了，没改" }
             let set = (d["set"] as? [String: Any] ?? [:]).mapValues { ($0 as? String) ?? JSON.text($0) }
             let remove = d["remove"] as? [String] ?? []
             let clear = d["clear"] as? Bool ?? false

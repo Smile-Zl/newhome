@@ -60,56 +60,83 @@ import WebKit
 
     func leave(_ root: Int, _ plug: Plug) { pages[root]?.removeAll { $0.plug == nil || $0.plug === plug } }
 
-    /// 页面报来的改动：一项项照做，做了的告诉同一个小程序开着的别的页面
-    func apply(_ root: Int, _ raw: Any, from plug: Plug?) {
-        guard !dropped.contains(root), let ops = raw as? [[String: Any]], ops.count <= 10_000 else { return }
+    /// 一批改动在一份副本上算：哪项超了就跳过（页面报来的）或者整批不做（AI 改的，strict）
+    private func compute(_ root: Int, _ ops: [[String: Any]], strict: Bool) -> (state: [String: String], used: Int, touched: Set<String>, cleared: Bool)? {
         var s = state(root), u = used[root] ?? Stash.size(s)
-        var done: [[String: String]] = []
+        var touched = Set<String>(), cleared = false
         for o in ops {
             switch o["op"] as? String {
             case "set":
-                guard let k = o["k"] as? String, let v = o["v"] as? String, s[k] != v else { continue }
+                guard let k = o["k"] as? String, let v = o["v"] as? String else { if strict { return nil }; continue }
+                if s[k] == v { continue }
                 let next = u - (s[k].map { k.utf16.count + $0.utf16.count } ?? 0) + k.utf16.count + v.utf16.count
-                guard next <= Stash.limit else { continue }
-                s[k] = v; u = next
-                done.append(["op": "set", "k": k, "v": v])
+                guard next <= Stash.limit else { if strict { return nil }; continue }
+                s[k] = v; u = next; touched.insert(k)
             case "remove":
-                guard let k = o["k"] as? String, let was = s.removeValue(forKey: k) else { continue }
-                u -= k.utf16.count + was.utf16.count
-                done.append(["op": "remove", "k": k])
+                guard let k = o["k"] as? String else { if strict { return nil }; continue }
+                guard let was = s.removeValue(forKey: k) else { continue }
+                u -= k.utf16.count + was.utf16.count; touched.insert(k)
             case "clear":
                 guard !s.isEmpty else { continue }
-                s = [:]; u = 0
-                done.append(["op": "clear"])
-            default: continue
+                touched.formUnion(s.keys); s = [:]; u = 0; cleared = true
+            default: if strict { return nil }
             }
         }
-        guard !done.isEmpty else { return }
-        held[root] = s
-        used[root] = u
-        dirty.insert(root)
-        later()
-        guard let d = try? JSONEncoder().encode(done) else { return }
-        let js = "window.__stash&&__stash(" + Plug.literal(String(decoding: d, as: UTF8.self)) + ")"
-        for w in pages[root] ?? [] { if let p = w.plug, p !== plug { p.run(js) } }
+        return (s, u, touched, cleared)
     }
 
-    /// AI 改的：改之前把原来的整份挪进 chats/trash 留一份，开着的页面都跟着变
+    /// 改完以后，把这几项「现在到底是什么」告诉这个小程序开着的每个页面（连报来的那页也说）：
+    /// 两页同时改同一项时，大家最后都停在这边按先后定下的那个值上
+    private func tell(_ root: Int, _ keys: Set<String>, cleared: Bool) {
+        let s = held[root] ?? [:]
+        var ops: [[String: String]] = cleared ? [["op": "all", "v": (try? JSONEncoder().encode(s)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"]] : []
+        if !cleared { for k in keys.sorted() { ops.append(s[k].map { ["op": "set", "k": k, "v": $0] } ?? ["op": "remove", "k": k]) } }
+        guard !ops.isEmpty, let d = try? JSONEncoder().encode(ops) else { return }
+        let js = "window.__stash&&__stash(" + Plug.literal(String(decoding: d, as: UTF8.self)) + ")"
+        for w in pages[root] ?? [] { w.plug?.run(js) }
+    }
+
+    /// 页面刚载好：把整份补一遍，载入和装壳之间别的页面改的也就对上了
+    func resync(_ root: Int, _ plug: Plug) {
+        guard !dropped.contains(root), let d = try? JSONEncoder().encode([["op": "all", "v": (try? JSONEncoder().encode(state(root))).map { String(decoding: $0, as: UTF8.self) } ?? "{}"]]) else { return }
+        plug.run("window.__stash&&__stash(" + Plug.literal(String(decoding: d, as: UTF8.self)) + ")")
+    }
+
+    /// 页面报来的改动
+    func apply(_ root: Int, _ raw: Any, from plug: Plug?) {
+        guard !dropped.contains(root), let ops = raw as? [[String: Any]], ops.count <= 2_000,
+              let r = compute(root, ops, strict: false), !r.touched.isEmpty else { return }
+        held[root] = r.state
+        used[root] = r.used
+        dirty.insert(root)
+        later()
+        tell(root, r.touched, cleared: r.cleared)
+    }
+
+    /// AI 改的：整批在副本上算，有一项不行就一项都不改；改之前把原来的整份留一份；真落了盘才说改好了
     func change(_ root: Int, set: [String: String], remove: [String], clear: Bool) -> String {
         guard !dropped.contains(root) else { return "这个小程序删掉了" }
-        let before = state(root)
-        let trash = box.home.deletingLastPathComponent().appending(path: "trash/data-\(root)-\(Int(Date.now.timeIntervalSince1970)).json")
-        if !before.isEmpty, let d = try? JSONEncoder().encode(before) {
-            try? FileManager.default.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)
-            guard (try? d.write(to: trash, options: .atomic)) != nil else { return "没法先留一份原来的，没改" }
-        }
         var ops: [[String: Any]] = clear ? [["op": "clear"]] : []
         ops += remove.map { ["op": "remove", "k": $0] }
         ops += set.sorted { $0.key < $1.key }.map { ["op": "set", "k": $0.key, "v": $0.value] }
-        apply(root, ops, from: nil)
-        flush()
-        let after = state(root)
-        if after == before { return "没有变化" }
+        let before = state(root)
+        guard let r = compute(root, ops, strict: true) else { return "这样改会超出它能存的大小（或者写得不对），一项都没改" }
+        if r.state == before { return "没有变化" }
+        let stamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted)) + "-" + String(UUID().uuidString.prefix(4))
+        let trash = box.home.deletingLastPathComponent().appending(path: "trash/data-\(root)-\(stamp).json")
+        if !before.isEmpty {
+            guard let d = try? JSONEncoder().encode(before),
+                  (try? FileManager.default.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil,
+                  (try? d.write(to: trash, options: .atomic)) != nil else { return "没法先留一份原来的，没改" }
+        }
+        held[root] = r.state
+        used[root] = r.used
+        dirty.insert(root)
+        guard flush().isEmpty else {
+            held[root] = before; used[root] = Stash.size(before)      // 没写进去：退回原来的
+            return "手机没写进去，没改"
+        }
+        tell(root, r.touched, cleared: r.cleared)
         return "改好了，开着的页面也跟着变了。原来的那份留在 trash/\(trash.lastPathComponent)，要改回去跟对方说一声就行"
     }
 
@@ -123,8 +150,8 @@ import WebKit
         }
     }
 
-    /// 没落盘的都写下去（退到后台、备份之前也叫这个）。写不成的留着下回再写
-    func flush() {
+    /// 没落盘的都写下去（退到后台、备份之前也叫这个）。写不成的留着下回再写，回没写成的
+    @discardableResult func flush() -> [Int] {
         for root in dirty {
             guard let s = held[root], let d = try? JSONEncoder().encode(s) else { continue }
             let to = box.data(root)
@@ -134,6 +161,7 @@ import WebKit
             }
             if ok { dirty.remove(root) }
         }
+        return dirty.sorted()
     }
 
     /// 小程序删掉了：数据跟着删，还开着的页面再报来的也不收
@@ -148,33 +176,40 @@ import WebKit
         }
     }
 
-    /// 打开之前：这个小程序要是早先做的、数据还在浏览器里，先搬过来。搬成了才记下；没成下回再搬
-    func prepare(_ t: Thing) async {
-        guard t.date < since, !moved.contains(t.root), !dropped.contains(t.root) else { return }
-        if let m = moving[t.root] { return await m.value }
-        let task = Task { [weak self] in
-            guard let self, let old = await self.readOld(t.root) else { return }
-            var s = self.state(t.root), u = self.used[t.root] ?? 0
+    /// 打开之前：这个小程序要是早先做的（first 是它头一版的日子）、数据还在浏览器里，先搬过来。
+    /// 全都搬进来、落了盘才记下；读不出来、装不下、半路被删都不算，下回再搬。回搬成没有
+    @discardableResult func prepare(_ root: Int, first: Date) async -> Bool {
+        guard first < since, !moved.contains(root) else { return true }
+        guard !dropped.contains(root) else { return true }
+        if let m = moving[root] { return await m.value }
+        let task = Task { [weak self] () -> Bool in
+            guard let self, let old = await self.readOld(root) else { return false }
+            guard !self.dropped.contains(root) else { return true }
+            var s = self.state(root), u = self.used[root] ?? 0
             for (k, v) in old where s[k] == nil {
                 let next = u + k.utf16.count + v.utf16.count
-                if next <= Stash.limit { s[k] = v; u = next }
+                guard next <= Stash.limit else { return false }      // 装不下：一项都不搬，留着下回
+                s[k] = v; u = next
             }
-            self.held[t.root] = s
-            self.used[t.root] = u
-            self.dirty.insert(t.root)
-            self.flush()
-            if !self.dirty.contains(t.root) { self.moved.insert(t.root) }      // 落了盘才算搬完
+            self.held[root] = s
+            self.used[root] = u
+            self.dirty.insert(root)
+            guard !self.flush().contains(root) else { return false }
+            self.moved.insert(root)
+            return true
         }
-        moving[t.root] = task
-        await task.value
-        moving[t.root] = nil
+        moving[root] = task
+        let ok = await task.value
+        moving[root] = nil
+        return ok
     }
 
-    /// 备份之前：早先做的都搬一遍，再全部落盘
-    func settle(_ things: [Thing]) async {
-        var seen = Set<Int>()
-        for t in things.sorted(by: { $0.date < $1.date }) where seen.insert(t.root).inserted { await prepare(t) }
-        flush()
+    /// 备份之前：早先做的都搬一遍，再全部落盘。回没搬成、没写成的小程序编号
+    func settle(_ things: [Thing]) async -> [Int] {
+        var bad: [Int] = []
+        let roots = Dictionary(grouping: things, by: \.root).mapValues { $0.map(\.date).min() ?? .now }
+        for (root, first) in roots.sorted(by: { $0.key < $1.key }) where !(await prepare(root, first: first)) { bad.append(root) }
+        return Array(Set(bad + flush())).sorted()
     }
 }
 
@@ -225,7 +260,7 @@ final class Mover: NSObject, WKURLSchemeHandler, WKScriptMessageHandler {
         guard task.request.url == url, let answer = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8"]) else {
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
-        let html = "<!doctype html><script>try{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);o[k]=localStorage.getItem(k)}webkit.messageHandlers.old.postMessage(JSON.stringify(o))}catch(e){webkit.messageHandlers.old.postMessage('!')}</script>"
+        let html = "<!doctype html><script>try{const o=Object.create(null);for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);o[k]=localStorage.getItem(k)}webkit.messageHandlers.old.postMessage(JSON.stringify(o))}catch(e){webkit.messageHandlers.old.postMessage('!')}</script>"
         task.didReceive(answer)
         task.didReceive(Data(html.utf8))
         task.didFinish()

@@ -35,6 +35,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private var trial = false
     private var died = 0
     private var tries = 0
+    private var committed = false      // 这一回已经开始画了（慢，但在动）
+    private var closed = false
     private var url: URL { URL(string: "plug://r\(thing.root)/\(thing.id)")! }
 
     init(_ thing: Thing, _ paint: Paint, _ stash: Stash) {
@@ -133,7 +135,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         let data = trial ? stash.peek(thing.root) : stash.state(thing.root)
         // 指定了带过来的数据：原文交给它（只读），它自己读进去
         let hold = Hold(home: box.home.deletingLastPathComponent().appending(path: "carried"))
-        let carried = thing.carry.flatMap { id in hold.all().first { $0.id == id } }.flatMap { c in hold.read(c).map { (c, $0) } }
+        let carried = thing.carry.flatMap { id in hold.all().first { $0.id == id && $0.size <= Carried.inPage } }.flatMap { c in hold.read(c).map { (c, $0) } }
         task.didReceive(answer)
         task.didReceive(Data(Plug.wrap(html, paint, data: data, keep: !trial, carried: carried.map { ($0.0.name, $0.0.about, $0.1) }).utf8))
         task.didFinish()
@@ -167,7 +169,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         (()=>{
         const data=Object.create(null),keep=\(keep),LIMIT=\(Stash.limit);let used=0,queue=[];
         const init=JSON.parse(\(literal(json)));for(const k of Object.keys(init)){data[k]=String(init[k]);used+=k.length+data[k].length}
-        const send=op=>{if(!keep)return;if(!queue.length)queueMicrotask(()=>{const q=queue;queue=[];try{webkit.messageHandlers.store.postMessage(q)}catch(e){}});queue.push(op)};
+        const send=op=>{if(!keep)return;if(!queue.length)queueMicrotask(()=>{const q=queue;queue=[];for(let i=0;i<q.length;i+=1000)try{webkit.messageHandlers.store.postMessage(q.slice(i,i+1000))}catch(e){}});queue.push(op)};
         const api={
         getItem(k){k=String(k);return k in data?data[k]:null},
         setItem(k,v){k=String(k);v=String(v);const was=k in data?data[k]:null;if(was===v)return;const next=used-(was===null?0:k.length+was.length)+k.length+v.length;if(next>LIMIT)throw new DOMException('存不下了','QuotaExceededError');data[k]=v;used=next;send({op:'set',k,v})},
@@ -187,9 +189,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         Object.defineProperty(window,'localStorage',{get:()=>store,configurable:false});
         const tell=(key,oldValue,newValue)=>{try{dispatchEvent(new StorageEvent('storage',{key,oldValue,newValue,url:location.href}))}catch(e){}};
         Object.defineProperty(window,'__stash',{value:text=>{for(const o of JSON.parse(text)){
-        if(o.op==='set'){const was=o.k in data?data[o.k]:null;used+=o.k.length+o.v.length-(was===null?0:o.k.length+was.length);data[o.k]=o.v;tell(o.k,was,o.v)}
+        if(o.op==='set'){const was=o.k in data?data[o.k]:null;if(was===o.v)continue;used+=o.k.length+o.v.length-(was===null?0:o.k.length+was.length);data[o.k]=o.v;tell(o.k,was,o.v)}
         else if(o.op==='remove'&&o.k in data){const was=data[o.k];used-=o.k.length+was.length;delete data[o.k];tell(o.k,was,null)}
-        else if(o.op==='clear'){for(const k of Object.keys(data))delete data[k];used=0;tell(null,null,null)}}}});
+        else if(o.op==='all'){const all=JSON.parse(o.v);let changed=false;for(const k of Object.keys(data))if(!(k in all)){delete data[k];changed=true}
+        for(const k of Object.keys(all)){if(data[k]!==all[k]){data[k]=String(all[k]);changed=true}}
+        used=0;for(const k of Object.keys(data))used+=k.length+data[k].length;if(changed)tell(null,null,null)}}}});
         })()
         """.split(separator: "\n").joined()
     }
@@ -239,14 +243,19 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         let n = tries
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(n == 0 ? 4 : 8))
-            guard let self, let view, !ready, tries == n else { return }
+            guard let self, let view, !closed, !ready, tries == n else { return }
+            if committed {      // 已经在画，只是慢：再给一回，还不行才重开
+                try? await Task.sleep(for: .seconds(10))
+                guard !closed, !ready, tries == n else { return }
+            }
             retry(view)
         }
     }
 
     private func retry(_ w: WKWebView) {
-        guard !trial else { return }
+        guard !trial, !closed else { return }
         tries += 1
+        committed = false
         guard tries <= 4 else {
             w.alpha = 1
             w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>没打开。关掉再开一次试试。</p>", baseURL: url)
@@ -260,8 +269,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { if !ready, (e as NSError).code != NSURLErrorCancelled { retry(w) } }
     func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { if !ready, (e as NSError).code != NSURLErrorCancelled { retry(w) } }
 
+    func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) { committed = true }
+
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
         ready = true
+        if !trial { stash.resync(thing.root, self) }
         UIView.animate(withDuration: thing.scene ? 0.6 : 0.2) { w.alpha = 1 }
         Task {
             try? await Task.sleep(for: .milliseconds(800))      // 先画出来再说停不停
@@ -273,11 +285,14 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         died += 1
         oops.append("跑着跑着崩了，可能太费内存")
         ready = false
+        committed = false
         if died < 3 { w.load(URLRequest(url: url)); if !trial { watch() } }
+        else if !trial { w.alpha = 1; w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>它太费内存，跑不起来了。关掉再开一次试试。</p>", baseURL: url) }
     }
 
     /// 页面收起来了：不再收它报来的，也不再告诉它
     func close() {
+        closed = true
         stash.leave(thing.root, self)
         view?.configuration.userContentController.removeScriptMessageHandler(forName: "store")
     }
@@ -300,7 +315,7 @@ struct Web: View {
     var body: some View {
         Group { if ready { Frame(thing: thing, paint: paint, stash: home.stash) } else { Color.clear } }
             .task(id: thing.root) {
-                await home.stash.prepare(thing)
+                await home.stash.prepare(thing.root, first: home.first(thing.root))
                 ready = true
             }
     }
@@ -404,6 +419,8 @@ struct Play: View {
 
 extension Home {
     func made(_ name: String) -> Thing? { things.last { $0.name == name } }
+    /// 这个小程序头一版是什么时候做的
+    func first(_ root: Int) -> Date { things.filter { $0.root == root }.map(\.date).min() ?? .now }
     func thing(_ scene: String?) -> Thing? { scene.flatMap { s in things.first { "#\($0.id)" == s } } }
 
     /// 小程序，最近动过的在前
@@ -442,6 +459,7 @@ extension Home {
         if let c = (d["carry"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty {
             guard let found = hold.find(c) else { return "没有叫「\(c)」的带过来的数据。" + carriedBrief }
             guard found.text else { return "「\(found.name)」不是文字，现在读不了" }
+            guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），小程序一次装不下，现在还倒不进去" }
             carry = found.id
         }
         let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry)

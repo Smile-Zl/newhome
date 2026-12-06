@@ -83,9 +83,9 @@ nonisolated enum Move {
 
     /// 读包、对校验和与条数。在后台做，不占记忆库的队列。
     static func read(_ dir: URL) throws -> Pack {
-        guard let m = try? JSONDecoder().decode(Manifest.self, from: Data(contentsOf: dir.appending(path: "manifest.json"))), m.schema == 1 else { throw Trouble.manifest }
+        guard Backup.plain(dir, "manifest.json"), let m = try? JSONDecoder().decode(Manifest.self, from: Data(contentsOf: dir.appending(path: "manifest.json"))), m.schema == 1 else { throw Trouble.manifest }
         func load(_ f: Manifest.File) throws -> [Substring] {
-            guard !f.name.contains("/"), let d = try? Data(contentsOf: dir.appending(path: f.name)) else { throw Trouble.file(f.name) }
+            guard Backup.safe(f.name), !f.name.contains("/"), Backup.plain(dir, f.name), let d = try? Data(contentsOf: dir.appending(path: f.name)) else { throw Trouble.file(f.name) }
             guard sha(d) == f.sha256.lowercased() else { throw Trouble.sha(f.name) }
             let rows = String(decoding: d, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: true).filter { !$0.allSatisfy(\.isWhitespace) }
             guard rows.count == f.count else { throw Trouble.count(f.name) }

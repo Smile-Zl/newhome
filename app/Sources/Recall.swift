@@ -339,6 +339,8 @@ extension Home {
             bump()
             return Home.words(r) + (took.isEmpty ? "" : "\n还有 \(took.count) 份别的数据（" + took.map(\.about).joined(separator: "、") + "），原样收进了「带过来的」")
                 + (missed.isEmpty ? "" : "\n没收进来：" + missed.joined(separator: "、"))
+        } catch Move.Trouble.manifest where FileManager.default.fileExists(atPath: dir.appending(path: "manifest.json").path(percentEncoded: false)) {
+            return "这像是个搬家包，可是 manifest.json 读不懂，没搬。包可能坏了"
         } catch Move.Trouble.manifest {
             // 不是搬家包：里面的文件都当成带过来的数据收着
             let (took, missed) = hold.takeAll(dir, from: dir.lastPathComponent)

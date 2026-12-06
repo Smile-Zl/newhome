@@ -96,6 +96,16 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: s.box.data(7).path(percentEncoded: false)))
     }
 
+    @Test func AI改要么全改要么不改() {
+        let s = stash()
+        s.apply(8, [["op": "set", "k": "旧", "v": "1"]], from: nil)
+        let r = s.change(8, set: ["新": String(repeating: "x", count: Stash.limit)], remove: ["旧"], clear: false)
+        #expect(r.contains("一项都没改") && s.state(8) == ["旧": "1"])      // 写不下：连删的那项也不删
+        #expect(s.change(8, set: ["新": "2"], remove: ["旧"], clear: false).hasPrefix("改好了"))
+        #expect(s.state(8) == ["新": "2"])
+        #expect(Stash(s.box).state(8) == ["新": "2"])      // 真落了盘
+    }
+
     @Test func 读不懂的挪开不盖掉() throws {
         let s = stash()
         try FileManager.default.createDirectory(at: s.box.data(3).deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -112,21 +122,18 @@ import Testing
         var reads = 0
         s.readOld = { _ in reads += 1; return ["账": "旧的", "主题": "暗"] }
         s.apply(5, [["op": "set", "k": "主题", "v": "亮"]], from: nil)      // 搬之前已经改过的不盖
-        let t = Thing(id: 9, root: 5, name: "记账", scene: false, date: .now)
-        await s.prepare(t)
+        #expect(await s.prepare(5, first: .now))
         #expect(s.state(5) == ["账": "旧的", "主题": "亮"])
-        await s.prepare(t)
+        #expect(await s.prepare(5, first: .now))
         #expect(reads == 1)      // 搬成了就不再搬
 
         s.readOld = { _ in nil }      // 读不出来：不算搬完，下回再搬
-        let u = Thing(id: 10, root: 6, name: "倒数日", scene: false, date: .now)
-        await s.prepare(u)
+        #expect(!(await s.prepare(6, first: .now)))
         s.readOld = { _ in ["生日": "3-8"] }
-        await s.prepare(u)
+        await s.prepare(6, first: .now)
         #expect(s.state(6) == ["生日": "3-8"])
 
-        let new = Thing(id: 11, root: 11, name: "新的", scene: false, date: .now.addingTimeInterval(7200))
         s.readOld = { _ in Issue.record("新做的不该去浏览器里搬"); return nil }
-        await s.prepare(new)
+        await s.prepare(11, first: .now.addingTimeInterval(7200))
     }
 }

@@ -25,11 +25,19 @@ import Testing
         _ = hold.takeAll(src, from: "别的app", skip: ["manifest.json"])
         #expect(hold.all().count == 2)      // 再放一遍不重复
 
+        // 指到别处的替身不收；怪名字只当显示用，磁盘上一律叫 data
+        let outside = tmp()
+        try Data("别处的".utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: src.appending(path: "替身.txt"), withDestinationURL: outside)
+        let (_, missed2) = hold.takeAll(src, from: "别的app", skip: ["manifest.json"])
+        #expect(missed2 == ["替身.txt"] && hold.find("替身.txt") == nil)
+        #expect(hold.file(c)?.lastPathComponent == "data")
+
         hold.mark(c, used: "经期")
         #expect(hold.find("经期.csv")?.used == ["经期"])
         try hold.drop(c)
         #expect(hold.find("经期.csv") == nil)
-        let trash = hold.home.deletingLastPathComponent().appending(path: "trash/carried-\(c.id)/经期.csv")
+        let trash = hold.home.deletingLastPathComponent().appending(path: "trash/carried-\(c.id)/data")
         #expect(FileManager.default.fileExists(atPath: trash.path(percentEncoded: false)))      // 删了能找回来
     }
 
@@ -37,6 +45,13 @@ import Testing
         let text = (1...10).map { "第\($0)行" }.joined(separator: "\n")
         #expect(Hold.slice(text, from: 3, count: 2) == "第 3–4 行，一共 10 行：\n第3行\n第4行")
         #expect(Hold.slice(text, from: 20, count: 2).contains("到底了"))
+        #expect(Hold.slice(text, from: Int.max, count: Int.max).contains("到底了"))      // 乱填的数不崩
+        #expect(Hold.slice(text, from: Int.min, count: Int.min).hasPrefix("第 1–1 行"))
+        #expect(Hold.slice("甲
+乙
+丙", from: 2, count: 1) == "第 2–2 行，一共 3 行：
+乙")      // Windows 换行也认
+        #expect(Hold.cut("一二三", 4) == "一")      // 按字节截，不截半个字
     }
 
     @Test func 小程序拿得到原文() {
