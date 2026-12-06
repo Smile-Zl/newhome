@@ -53,7 +53,7 @@ extension Home {
     }
 }
 
-/// 作品：AI 做的小程序、写的文件，点开先预览（主题、壁纸不算作品，在 设置 → 外观）
+/// 作品：AI 干活的成果。应用、文档、媒体、项目四栏，点开先预览（主题、壁纸不算作品，在 设置 → 外观）
 struct Works: View {
     @Environment(Home.self) private var home
     @State private var side = Side.home
@@ -61,7 +61,9 @@ struct Works: View {
     @State private var file: URL?
     struct Shared: Identifiable { let id = UUID(); let url: URL }
 
-    enum Side: String, CaseIterable { case home = "小程序", out = "文件" }
+    enum Side: String, CaseIterable { case home = "应用", out = "文档", media = "媒体", project = "项目" }
+    @State private var editing: URL?
+    @State private var showing: String?
 
     var body: some View {
         let _ = home.filesVersion
@@ -70,13 +72,26 @@ struct Works: View {
                 Picker("哪一类", selection: $side) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue) } }
                     .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
             }
-            if side == .home { homeSide } else { outSide }
+            switch side {
+            case .home: homeSide
+            case .out: outSide
+            case .media: mediaSide
+            case .project: EmptyView()
+            }
         }
         .modifier(Floor())
         .overlay { empty }
         .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
         .quickLookPreview($file, in: home.files())
+        .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
+        .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in
+            ZStack(alignment: .topTrailing) {
+                Color.black.ignoresSafeArea()
+                if let d = home.picture(p.name), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity) }
+                Button(role: .close) { showing = nil }.padding()
+            }
+        }
     }
 
     @ViewBuilder private var homeSide: some View {
@@ -93,6 +108,24 @@ struct Works: View {
         }
     }
 
+    @ViewBuilder private var mediaSide: some View {
+        let all = home.media()
+        if !all.isEmpty {
+            Section {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 4)], spacing: 4) {
+                    ForEach(all, id: \.self) { n in
+                        if let d = home.picture(n), let img = UIImage(data: d) {
+                            Image(uiImage: img).resizable().scaledToFill().frame(minWidth: 0, maxWidth: .infinity).frame(height: 110).clipped()
+                                .contentShape(.rect).onTapGesture { showing = n }
+                                .accessibilityLabel("图片").accessibilityAddTraits(.isButton)
+                        }
+                    }
+                }
+                .listRowInsets(.init()).listRowBackground(Color.clear)
+            }
+        }
+    }
+
     @ViewBuilder private var outSide: some View {
         let all = home.files()
         if !all.isEmpty {
@@ -101,6 +134,7 @@ struct Works: View {
                     Button { file = u } label: { FileRow(url: u) }.buttonStyle(.plain)
                         .swipeActions {
                             Button("删除", role: .destructive) { try? FileManager.default.removeItem(at: u); home.filesVersion += 1 }
+                            Button("编辑") { editing = u }.tint(.orange)
                             ShareLink(item: u) { Label("分享", systemImage: "square.and.arrow.up") }.tint(.blue)
                         }
                 }
@@ -110,9 +144,13 @@ struct Works: View {
 
     @ViewBuilder private var empty: some View {
         if side == .home, home.apps.isEmpty {
-            ContentUnavailableView("没有小程序", systemImage: "square.grid.2x2", description: Text("让 AI 做一个，比如「做个记账的」「做个喝水打卡」。"))
+            ContentUnavailableView("没有应用", systemImage: "square.grid.2x2", description: Text("让 AI 做一个，比如「做个记账的」「做个喝水打卡」。"))
         } else if side == .out, home.files().isEmpty {
-            ContentUnavailableView("没有文件", systemImage: "doc", description: Text("跟 AI 说「帮我把这个写成一份文件」，比如计划、表格、网页，做好就在这里，能预览、分享。"))
+            ContentUnavailableView("没有文档", systemImage: "doc", description: Text("让 AI 把内容写成文档，比如计划、表格、网页，可以预览、编辑、分享。"))
+        } else if side == .media, home.media().isEmpty {
+            ContentUnavailableView("没有媒体", systemImage: "photo.on.rectangle", description: Text("聊天里的图片会放在这里。"))
+        } else if side == .project {
+            ContentUnavailableView("没有项目", systemImage: "folder", description: Text("连接电脑后，AI 在电脑上做的项目会放在这里。"))
         }
     }
 }
@@ -142,6 +180,7 @@ struct ThingPreview: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     let thing: Thing
+    @State private var coding = false
 
     private var page: URL? {
         guard let html = try? String(contentsOf: home.box.page(thing.id), encoding: .utf8) else { return nil }
@@ -173,9 +212,11 @@ struct ThingPreview: View {
             .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
-                if !thing.scene, let p = page { ToolbarItem(placement: .primaryAction) { ShareLink(item: p) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("带出去") } }
+                if !thing.scene, let p = page { ToolbarItem(placement: .primaryAction) { ShareLink(item: p) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") } }
+                ToolbarItem(placement: .primaryAction) { Button("代码", systemImage: "chevron.left.forwardslash.chevron.right") { coding = true } }
             }
         }
+        .sheet(isPresented: $coding) { CodeEditor(thing: thing).modifier(Follow()) }
         .presentationDetents([.large])
     }
 }
@@ -352,5 +393,83 @@ struct AppearancePage: View {
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
             if case .success(let u) = r { note = home.unpackLook(u) }
         }
+    }
+}
+
+private struct Doc: Identifiable { var id: URL { url }; let url: URL }
+private struct Pic: Identifiable { var id: String { name }; let name: String }
+
+extension Home {
+    /// 聊天里的图片，新的在前（截屏、主题用的图不算）
+    func media() -> [String] {
+        var out: [String] = [], seen = Set<String>()
+        for e in entries {
+            let lines = e.id == id ? bubbles.map { $0.pictures } : (shelf.page(e.id)?.lines.map { $0.pictures ?? [] } ?? [])
+            for n in lines.joined().reversed() where seen.insert(n).inserted { out.append(n) }
+            if out.count > 300 { break }
+        }
+        return out
+    }
+}
+
+/// 改文档：直接编辑文字，保存
+private struct DocEditor: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+    let url: URL
+    @State private var text = ""
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            TextEditor(text: $text).font(.body.monospaced()).padding(.horizontal, 12)
+                .navigationTitle(url.lastPathComponent).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            if (try? Data(text.utf8).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; dismiss() } else { failed = true }
+                        }
+                    }
+                }
+                .alert("没保存上", isPresented: $failed) { Button("好", role: .cancel) {} }
+        }
+        .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
+    }
+}
+
+/// 改应用的代码：保存时先试跑一遍，跑不起来就告诉哪里错，不替换
+struct CodeEditor: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+    let thing: Thing
+    @State private var code = ""
+    @State private var trouble: String?
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            TextEditor(text: $code).font(.footnote.monospaced()).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 8)
+                .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if saving { ProgressView() } else {
+                            Button("保存") {
+                                saving = true
+                                Task {
+                                    let r = await home.make(["name": thing.name, "kind": thing.scene ? "background" : "page", "html": code])
+                                    saving = false
+                                    if r.hasPrefix("做好了") { dismiss() } else { trouble = r }
+                                }
+                            }
+                        }
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if let trouble { Text(trouble).font(.footnote).foregroundStyle(.red).padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
+                }
+        }
+        .onAppear { code = (try? String(contentsOf: home.box.page(thing.id), encoding: .utf8)) ?? "" }
     }
 }

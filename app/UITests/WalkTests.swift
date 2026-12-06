@@ -205,10 +205,10 @@ final class WalkTests: XCTestCase {
         shot("35-会话列表")
         // 作品页：家里用的、带出去的分开
         app.staticTexts["作品"].firstMatch.tap()
-        XCTAssert(app.buttons["文件"].waitForExistence(timeout: 8))
+        XCTAssert(app.buttons["文档"].waitForExistence(timeout: 8))
         sleep(1)
         shot("35a-作品")
-        app.buttons["文件"].tap()
+        app.buttons["文档"].tap()
         sleep(1)
         shot("35b-带出去的")
         app.navigationBars["作品"].buttons.firstMatch.tap()
