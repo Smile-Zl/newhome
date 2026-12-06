@@ -103,6 +103,7 @@ private struct Hello: View {
 /// 标题点开：换模型、换一家、再接一家
 private struct Minds: View {
     @Environment(Home.self) private var home
+    @AppStorage("returnSends") private var returnSends = false
 
     var body: some View {
         ForEach(home.minds) { one in
@@ -119,6 +120,7 @@ private struct Minds: View {
         Divider()
         Button("再接一个", systemImage: "plus") { home.choosing = true }
         if home.recap != nil { Button("前情提要", systemImage: "text.append") { home.showingRecap = true } }      // 聊太长压过：看看早的那段压成了什么
+        Toggle(isOn: $returnSends) { Label("回车直接发送", systemImage: "return") }      // 关着：回车是换行
         Button("自己调样子", systemImage: "slider.horizontal.3") { home.startTweak() }
         if home.look != Look() { Button("改回原来的样子", systemImage: "arrow.uturn.backward") { home.wear(Look()) } }
     }
@@ -144,7 +146,7 @@ private struct Row: View {
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures) }
                 if !bubble.text.isEmpty {
                     Text(bubble.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
-                        .accessibilityLabel("你说：" + bubble.text)
+                        .accessibilityHint("你说的")      // 读屏读完原话再说是谁说的（原话不改，找得到）
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner) }
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
@@ -159,7 +161,7 @@ private struct Row: View {
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
                 if !bubble.text.isEmpty {
                     Words(text: bubble.text).foregroundStyle(paint.theirInk.color)
-                        .accessibilityElement(children: .combine).accessibilityLabel((home.mind?.name ?? "AI") + "说：" + bubble.text)
+                        .accessibilityHint((home.mind?.name ?? "AI") + "说的")
                         .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
                         .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
                         .contextMenu { if !home.tweaking { copy } }
@@ -173,7 +175,7 @@ private struct Row: View {
                     .foregroundStyle(.secondary)
                 }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }
-                if !bubble.text.isEmpty, home.head !== bubble, bubble.trouble == nil { foot }
+                if !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)
@@ -199,10 +201,10 @@ private struct Row: View {
                     Button { home.pick(bubble, bubble.pick + 1) } label: { Image(systemName: "chevron.right") }.disabled(bubble.pick == bubble.versions.count - 1).accessibilityLabel("下一版")
                 }
             }
-            if last, !home.writing, bubble.by != "guide" {
+            if last, !home.writing, bubble.by != "guide" {      // 重新说只给最后一句：重说前面的，后面就对不上了
                 Button { home.again() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("重新说")
-                Button { home.read(bubble) } label: { Image(systemName: "speaker.wave.2") }.accessibilityLabel("念出来")
             }
+            Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2") }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "念出来")
         }
         .font(.caption).foregroundStyle(.secondary).buttonStyle(.plain)
         .opacity(home.tweaking ? 0 : 1)
@@ -259,6 +261,7 @@ private struct Composer: View {
     @State private var items: [PhotosPickerItem] = []
     @State private var picked: [Data] = []
     @State private var importing: Task<Void, Never>?
+    @AppStorage("returnSends") private var returnSends = false
     let said: () -> Void
 
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -288,9 +291,18 @@ private struct Composer: View {
                         importing?.cancel()      // 还在导的图不混进下一句
                         if home.say(words, pictures: picked) { text = ""; picked = []; sent += 1 }
                     }
-                } else if home.writing {
+                } else if home.writing || home.holding {
                     dot("停下", "stop.fill", paint.ink) { home.stop() }
                 }
+            }
+        }
+        .onChange(of: text) { old, now in
+            home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
+            // 回车直接发送：刚按的那下回车不留在字里，直接发出去
+            if returnSends, now.count == old.count + 1, now.hasSuffix("\n") {
+                text = String(now.dropLast())
+                let w = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !w.isEmpty || !picked.isEmpty { said(); importing?.cancel(); if home.say(w, pictures: picked) { text = ""; picked = []; sent += 1 } }
             }
         }
         .onChange(of: items) { _, now in

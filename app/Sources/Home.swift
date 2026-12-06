@@ -97,6 +97,15 @@ import AVFoundation
     @ObservationIgnored var lookDeclined: Set<String> = []      // 这次打开 app 里说过不借的
     @ObservationIgnored var shotFor: [String: String] = [:]
     @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
+    @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
+    @ObservationIgnored var typedAt = Date.distantPast      // 最后一次按键
+    @ObservationIgnored private var waiting: Task<Void, Never>?      // 发完一句，等她说完再开口
+    private(set) var holding = false                  // 正在等她说完（这时也能点停下）
+    private(set) var reading: UUID?                   // 正在念哪一句
+    @ObservationIgnored private var reader: VoiceDone?
+    @ObservationIgnored private var streaming = false      // 它正在往外吐字（这时插话就停下重来）
+    @ObservationIgnored private var interjected = false    // 它干活时她插了话，还没被看到
+    @ObservationIgnored private(set) var current: Bubble?  // 它这会儿正往哪句里写
     @ObservationIgnored let voice = AVSpeechSynthesizer()    // 刚截的屏：动手的编号 → 图（结果写回之前先记着）
 
     init(shelf: Shelf = Shelf()) {
@@ -185,15 +194,41 @@ import AVFoundation
             choosing = true
             return false
         }
-        stop()
         let b = Bubble(mine: true, text: text)
         b.at = .now
         b.when = Home.stamp(.now)
         if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
         b.pictures = pictures.compactMap { keepPicture($0) }
+        // 它正在动手干活、还没开口：这句插进去，它下一步就看得到，不用从头来
+        // 只往后面接，不插到它已经说过、动过的手前面（Claude 的思考是跟着前面原样走的）
+        if writing, !streaming {
+            bubbles.append(rise(b, \.up))
+            interjected = true
+            save()
+            return true
+        }
+        stop()
         bubbles.append(rise(b, \.up))
-        answer()
+        save()
+        later()
         return true
+    }
+
+    /// 发完一句先别急：她又在打字就等她，停下一两秒没动静再开口（最多等一分钟）
+    private func later() {
+        waiting?.cancel()
+        holding = true
+        let chat = id, until = Date.now.addingTimeInterval(60)
+        waiting = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            while let self, !Task.isCancelled, self.typing, Date.now.timeIntervalSince(self.typedAt) < 2.5, Date.now < until {
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            guard let self, !Task.isCancelled, self.id == chat else { return }
+            self.waiting = nil
+            self.holding = false
+            self.answer()
+        }
     }
 
     func again() {
@@ -214,6 +249,11 @@ import AVFoundation
     /// 停下：写了一半的留着，一个字没写的收走
     func stop() {
         if lookAnswer != nil { answerLook(false) }      // 正问着要不要借图：停了就算不借
+        waiting?.cancel(); waiting = nil; holding = false
+        interjected = false
+        streaming = false
+        current = nil
+        restoreOlder()
         guard writing else { return }
         work?.cancel()
         work = nil
@@ -242,6 +282,7 @@ import AVFoundation
         bubbles.append(rise(b, \.up))
         writing = true
         head = b
+        current = b
         turn = (id, Home.turnLines(bubbles, head: b))
         save()
         let off = toolsOff, first = b
@@ -256,12 +297,13 @@ import AVFoundation
             do {
                 // 记忆这一回只翻一次，贴在她这句前面，以后也原样贴着：开头和前面的聊天都不变，缓存一直命中
                 let found = off.contains(.memory) || gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query)
+                guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
                 if let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, forgets) }
                 // 快装不下了：先把早的一半压成前情提要
                 try await checkRecap()
                 if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
-                    if Task.isCancelled { return }
+                    if Task.isCancelled || id != chat { return }
                     try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
                     let system = brief()
                     let now = blocked
@@ -271,8 +313,18 @@ import AVFoundation
                     if minds.first(where: { $0.id == mind.id })?.blind == true { await borrowEyes(for: mind) }      // 它看不了图：问一声，借接着的另一家看
                     await readPictures()      // 剩下的手机自己认：看不了图的模型用
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
+                    if Task.isCancelled || id != chat { return }
+                    interjected = false      // 插进来的话，这一次组装就带上了
                     let turns = try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude)
-                    if Task.isCancelled { return }
+                    if Task.isCancelled || id != chat { return }
+                    // 她插的话排在它这句前面：它这句挪到最后，记忆取证也算上她新说的
+                    if let i = bubbles.firstIndex(where: { $0 === b }), i != bubbles.count - 1, b.empty {
+                        bubbles.remove(at: i)
+                        bubbles.append(b)
+                        turn = (id, Home.turnLines(bubbles, head: b))
+                    }
+                    current = b
+                    streaming = true
                     let said: Said
                     do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: now, blind: blind), into: b, thinking: first) }
                     catch Trouble.other(let why) where squeezes < 2 && Home.overflow(why) {
@@ -291,6 +343,7 @@ import AVFoundation
                         let again = try await turnsForModel(me: me, bare: true, claude: true)
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
                     }
+                    streaming = false
                     if said.blind, !blind, let i = minds.firstIndex(where: { $0.id == mind.id }) { minds[i].blind = true; keep() }      // 记住它看不了图
                     let measured = said.usage.input + said.usage.cacheRead + said.usage.cacheWrite
                     if measured > 0 { (prompt, promptModel) = (measured, mind.model) }
@@ -321,6 +374,7 @@ import AVFoundation
                     (b.acts, b.raw, b.by) = (acts, scrub ? "" : said.raw, me)
                     b = Bubble(mine: false)
                     bubbles.append(b)
+                    current = b
                     save()
                 }
             } catch { trouble = Trouble(error) }
@@ -333,9 +387,13 @@ import AVFoundation
             if !older.isEmpty, let last = bubbles.last, !last.mine, !last.text.isEmpty, last.trouble == nil {
                 last.versions = older + [last.text]
                 last.pick = last.versions.count - 1
-            }
-            older = []
+                older = []
+            } else { restoreOlder() }      // 重新说没成：原来那句放回去
+            current = nil
+            streaming = false
             save()
+            // 它最后一步时她又插了话、没来得及看：接着回这几句
+            if interjected, !Task.isCancelled { interjected = false; answer() }
         }
     }
 
@@ -597,12 +655,30 @@ import AVFoundation
 
 // MARK: 长按一句话能做的
 extension Home {
+    /// 「重新说」没成（报错、停了、换了聊天）：原来那句放回去，旧版本不丢
+    func restoreOlder() {
+        guard !older.isEmpty else { return }
+        let back = Bubble(mine: false, text: older[older.count - 1])
+        if older.count > 1 { (back.versions, back.pick) = (older, older.count - 1) }
+        older = []
+        if let last = bubbles.last, !last.mine, last.acts.isEmpty { bubbles.removeLast() }      // 新的那句没成（空的、报错、停在一半）：拿掉
+        bubbles.append(back)
+    }
+
+    /// 前情提要盖过的那段里有句话变了：提要作废，下次重压
+    private func touched(_ b: Bubble) {
+        guard let r = recap, let upTo = bubbles.firstIndex(where: { $0.id == r.upTo }), let i = bubbles.firstIndex(where: { $0 === b }), i <= upTo else { return }
+        recap = nil
+        prompt = nil
+    }
+
     /// 换成第几版（「重新说」留下的）
     func pick(_ b: Bubble, _ i: Int) {
         guard b.versions.indices.contains(i) else { return }
         b.pick = i
         b.text = b.versions[i]
         b.raw = ""      // 原样是那一版的，换了就不带
+        touched(b)
         save()
     }
 
@@ -611,10 +687,16 @@ extension Home {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, let i = bubbles.firstIndex(where: { $0 === b }) else { return }
         stop()
-        b.text = t
-        if !b.mine { b.edited = true; b.raw = ""; b.versions = []; b.pick = 0 }
-        if again, b.mine {
+        touched(b)
+        // 换一个新编号：以前按原文位置记的「忘掉了哪几个字」不会落到改过的字上
+        let n = Bubble(id: UUID(), mine: b.mine, text: t)
+        (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
+        (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
+        n.edited = !b.mine || b.edited
+        bubbles[i] = n
+        if again, n.mine {
             bubbles.removeSubrange((i + 1)...)
+            save()
             answer()
         } else { save() }
     }
@@ -622,7 +704,10 @@ extension Home {
     /// 删一句（她的话连同后面它回的那几句一起删，免得对不上）
     func remove(_ b: Bubble) {
         guard let i = bubbles.firstIndex(where: { $0 === b }) else { return }
-        stop()
+        // 删的是这一回里的（或者正等着回的那句）才停；删以前的不打断它
+        let start = turn.flatMap { t in t.lines.first.flatMap { f in bubbles.firstIndex { $0.id == f.id } } } ?? bubbles.count
+        if (writing && i >= start) || (holding && i >= (bubbles.lastIndex(where: \.mine) ?? bubbles.count)) { stop() }
+        touched(b)
         var end = i + 1
         if b.mine { while end < bubbles.count, !bubbles[end].mine { end += 1 } }
         for one in bubbles[i..<end] {
@@ -634,9 +719,24 @@ extension Home {
 
     /// 念出来（手机自己的声音，不花钱）。正在念就停
     func read(_ b: Bubble) {
-        if voice.isSpeaking { voice.stopSpeaking(at: .immediate); return }
+        let was = reading
+        if voice.isSpeaking { voice.stopSpeaking(at: .immediate) }
+        reading = nil
+        guard was != b.id else { return }      // 点的是正在念的那句：就是停
+        if reader == nil { reader = VoiceDone { [weak self] in self?.reading = nil } }
+        voice.delegate = reader
         let u = AVSpeechUtterance(string: b.text)
+        u.prefersAssistiveTechnologySettings = true      // 开着读屏的，用读屏的声音和语速
         u.voice = AVSpeechSynthesisVoice(language: b.text.unicodeScalars.contains { $0.value > 0x4E00 } ? "zh-CN" : "en-US")
+        reading = b.id
         voice.speak(u)
     }
+}
+
+/// 念完了告诉一声，按钮变回「念出来」
+final class VoiceDone: NSObject, AVSpeechSynthesizerDelegate {
+    let done: @MainActor () -> Void
+    init(_ done: @escaping @MainActor () -> Void) { self.done = done }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { Task { @MainActor in self.done() } }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { Task { @MainActor in self.done() } }
 }
