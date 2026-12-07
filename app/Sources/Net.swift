@@ -153,7 +153,7 @@ extension Home {
         let from = max((d["from"] as? Int) ?? 0, 0), room = 12_000
         // 读过网页以后又要去一个新网站：可能是网页里的话让它把东西带出去，先问
         let wary = tainted      // 这时候已经读过网页：只在问过的网站里跳，跳去别处要再问
-        if wary, let h = Net.tidy(url)?.host(), !readHosts.contains(Net.site(h)) {
+        if wary, let h = Net.tidy(url)?.host(), !readHosts.contains(Net.site(h)), !readHosts.contains("url:" + url) {
             guard await sure("读过网页后，AI 要打开另一个网站：\(h)") else { return "对方没让打开这个网站" }
         }
         if Task.isCancelled { return "停下了" }

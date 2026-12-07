@@ -49,7 +49,7 @@ struct Connect: View {
             if done == nil { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             if way == .api || !provider.plan {
                 ToolbarItem(placement: .confirmationAction) {
-                    if trying { ProgressView() } else { Button(action: go) { Image(systemName: "checkmark") }.disabled(!ready).accessibilityLabel("接上") }
+                    if trying { ProgressView() } else { Button(action: go) { Image(systemName: "checkmark") }.disabled(!ready).accessibilityLabel("连接") }
                 }
             }
         }

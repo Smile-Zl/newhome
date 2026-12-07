@@ -16,7 +16,7 @@ nonisolated enum Cloud {
 
     /// 一份搭好的备份放进 root（iCloud 那边），按时间起名；只留最近 keep 份。
     /// 先拷到临时名字下，拷完整了再改成正式名字（半份不会被当成备份）；最近一份已经传上去的不删
-    static func store(_ made: URL, into root: URL, keep: Int = Cloud.keep, now: Date = .now) throws -> URL {
+    static func store(_ made: URL, into root: URL, keep: Int = Cloud.keep, now: Date = .now, gone: @Sendable () -> Bool = { false }) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let tag = String(UUID().uuidString.prefix(4)).lowercased()      // 两台设备同一秒备份也不撞名
@@ -27,6 +27,7 @@ nonisolated enum Cloud {
             do {
                 if fm.fileExists(atPath: t.path(percentEncoded: false)) { try fm.removeItem(at: t) }
                 try fm.copyItem(at: made, to: t)
+                guard !gone() else { throw CancellationError() }      // 后台时间到了：不发布半路的
                 try fm.moveItem(at: t, to: u)
             } catch {
                 failed = error
@@ -36,6 +37,7 @@ nonisolated enum Cloud {
         if let said { throw said }
         if let failed { throw failed }
         guard fm.fileExists(atPath: to.appending(path: "manifest.json").path(percentEncoded: false)) else { throw CocoaError(.fileWriteUnknown) }
+        guard !gone() else { return to }
         let all = list(root)
         let safe = all.first { $0 != to && uploaded($0) }      // 新的这份还没传上去之前，留着上一份传好的
         for old in all.dropFirst(keep) where old != safe && old != to {
@@ -44,11 +46,14 @@ nonisolated enum Cloud {
         return to
     }
 
-    /// 传到 iCloud 上了没有（不在 iCloud 里的普通文件夹算传好了）
+    /// 每个文件都传到 iCloud 上了没有（不在 iCloud 里的普通文件夹算传好了；读不到状态算没传好）
     static func uploaded(_ dir: URL) -> Bool {
-        let v = try? dir.appending(path: "manifest.json").resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemIsUploadedKey])
-        guard v?.isUbiquitousItem == true else { return true }
-        return v?.ubiquitousItemIsUploaded == true
+        let files = Backup.files(dir)
+        guard files.contains("manifest.json") else { return false }
+        return files.allSatisfy { f in
+            guard let v = try? dir.appending(path: f).resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemIsUploadedKey]) else { return false }
+            return v.isUbiquitousItem != true || v.ubiquitousItemIsUploaded == true
+        }
     }
 
     /// 名字里的时间：UTC，2026-12-07T153000Z
@@ -132,8 +137,10 @@ extension Home {
         guard let made = r.made else { return r.trouble ?? "备份失败" }
         defer { try? FileManager.default.removeItem(at: made.deletingLastPathComponent()) }
         guard !lease.expired else { return "后台时间不足，备份已取消，下次将自动重试" }
+        let gone = lease.gone
         do {
-            _ = try await Task.detached { try Cloud.store(made, into: root) }.value
+            _ = try await Task.detached { try Cloud.store(made, into: root, gone: { gone.value }) }.value
+            guard !lease.expired else { return "后台时间不足，备份已取消，下次将自动重试" }
             cloudAt = .now
             return nil
         } catch { return "未能保存到 iCloud：\(error.localizedDescription)" }
@@ -157,10 +164,18 @@ extension Home {
 /// 跟系统要的一段后台时间：用完一定还；系统说时间到了，就记下 expired 并马上还
 final class Lease {
     private var id = UIBackgroundTaskIdentifier.invalid
-    private(set) var expired = false
+    /// 别的线程上也看得到的「时间到了」
+    nonisolated final class Gone: @unchecked Sendable {
+        private let lock = NSLock()
+        private var on = false
+        var value: Bool { lock.withLock { on } }
+        func set() { lock.withLock { on = true } }
+    }
+    let gone = Gone()
+    var expired: Bool { gone.value }
     init(_ name: String) {
         id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-            MainActor.assumeIsolated { self?.expired = true; self?.end() }
+            MainActor.assumeIsolated { self?.gone.set(); self?.end() }
         }
     }
     func end() {

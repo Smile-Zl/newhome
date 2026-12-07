@@ -380,17 +380,19 @@ struct CoreTests {
 
     @Test func 每家都能联网搜() {
         // 自带搜索的几家：打开它们自己的，同时拿掉 app 里的 web_search，免得重名
-        let base: [String: Any] = ["model": "m", "tools": [["type": "function", "function": ["name": "web_search"]], ["type": "function", "function": ["name": "remember"]]]]
+        let tool = { (n: String) -> [String: Any] in ["type": "function", "function": ["name": n]] }
+        let base: [String: Any] = ["model": "m", "tools": [tool("web_search"), tool("remember")]]
         func names(_ a: [String: Any]) -> [String] { (a["tools"] as? [[String: Any]] ?? []).map { ($0["function"] as? [String: Any])?["name"] as? String ?? $0["type"] as? String ?? "" } }
         #expect(names(Client.withSearch(base, style: .openai, base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4.6")) == ["remember", "web_search"])
         let glm = (Client.withSearch(base, style: .openai, base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4.6")["tools"] as? [[String: Any]])?.last
         #expect(glm?["type"] as? String == "web_search" && (glm?["web_search"] as? [String: Any])?["enable"] as? Bool == true)
         #expect(names(Client.withSearch(base, style: .openai, base: "https://api.moonshot.cn/v1", model: "kimi-latest")) == ["remember", "$web_search"])
         let or = Client.withSearch(base, style: .openai, base: "https://openrouter.ai/api/v1", model: "x")
-        #expect(names(or) == ["remember"] && (or["plugins"] as? [[String: Any]])?.first?["id"] as? String == "web")
+        #expect(names(or) == ["web_search", "remember"] && or["plugins"] == nil)      // OpenRouter 的插件每句都搜：不开，用 app 里的
+        #expect(Client.native(style: .openai, base: "https://api.moonshot.cn/v1", model: "kimi-k3") == nil)
         #expect(names(Client.withSearch(base, style: .openai, base: "https://api.deepseek.com/v1", model: "deepseek-chat")) == ["web_search", "remember"])      // 不带搜索的：留着 app 里的
         #expect(Client.native(style: .openai, base: "https://api.openai.com/v1", model: "gpt-5") == nil && Client.native(style: .openai, base: "https://api.openai.com/v1", model: "gpt-5-search-api") == .openai)
-        let only: [String: Any] = ["model": "m", "tools": [["type": "function", "function": ["name": "web_search"]]]]
+        let only: [String: Any] = ["model": "m", "tools": [tool("web_search")]]
         #expect(Client.withSearch(only, style: .openai, base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-max")["tools"] == nil)      // 拿完空了就不带 tools
 
         // 搜索服务：各家回来的样子统一成 标题、网址、摘要
@@ -410,6 +412,19 @@ struct CoreTests {
         #expect(Seek.words([], query: "q").contains("没搜到") && Seek.words([Seek.Hit(title: "T", url: "https://u", text: "x")], query: "q").contains("1. T\nhttps://u\nx"))
     }
 
+    @Test func 天气读成一段话() {
+        let geo: [String: Any] = ["results": [["name": "杭州", "admin1": "浙江", "country": "中国", "latitude": 30.29, "longitude": 120.16] as [String: Any]]]
+        let p = Sky.place(geo)
+        #expect(p == Sky.Place(name: "杭州，浙江，中国", lat: 30.29, lon: 120.16))
+        #expect(Sky.place(["results": []]) == nil)
+        let now: [String: Any] = ["temperature_2m": 12.4, "apparent_temperature": 10.0, "relative_humidity_2m": 80, "weather_code": 61, "wind_speed_10m": 9.2]
+        let daily: [String: Any] = ["time": ["2026-12-08"], "weather_code": [3], "temperature_2m_max": [14.0], "temperature_2m_min": [8.0], "precipitation_probability_max": [40], "uv_index_max": [2.1]]
+        let d: [String: Any] = ["current": now, "daily": daily]
+        let t = Sky.text(p!, d)
+        #expect(t.contains("现在：小雨，12°C（体感 10°C），湿度 80%") && t.contains("2026-12-08：阴，8~14°C，降水概率 40%"))
+        #expect(Sky.words(0) == "晴" && Sky.words(999) == "未知")
+    }
+
     @Test func 网页变成字() {
         let html = """
         <html><head><title>小店 &amp; 咖啡</title><style>p{color:red}</style></head>
@@ -420,7 +435,7 @@ struct CoreTests {
         #expect(p.title == "小店 & 咖啡")
         #expect(p.text.contains("今日推荐") && p.text.contains("燕麦拿铁 18 元") && p.text.contains("- 美式") && p.text.contains("拿&铁 ❤"))
         #expect(!p.text.contains("alert") && !p.text.contains("首页") && !p.text.contains("版权") && !p.text.contains("color"))
-        #expect(Grip.readWeb.reads && Grip.readWeb.tools == ["read_page", "web_search", "$web_search"])
+        #expect(Grip.readWeb.reads && Grip.readWeb.tools == ["read_page", "web_search", "$web_search", "weather"])
     }
 
     @Test func 它写的时间() {

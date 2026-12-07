@@ -67,6 +67,7 @@ nonisolated struct Reader {
     private var why: String?      // 为什么停的；没有就是断在半截
     private var usage = Usage()   // 这一次用了多少 token
     private var searched = false  // 那边自己联网搜过（千问在用量里说）
+    mutating func surelySearched() { searched = true }
 
     init(_ style: Provider.Style) { self.style = style }
 
@@ -231,6 +232,8 @@ nonisolated struct Client: Sendable {
             throw Trouble(status: status, body: text)
         }
         var reader = Reader(style)
+        // 千问开着搜索就当它搜过（它不一定说）：之后动东西先问
+        if search, Client.native(style: style, base: base, model: model) == .qwen { reader.surelySearched() }
         var began = false
         do {
             for try await line in bytes.lines {
@@ -252,14 +255,15 @@ nonisolated struct Client: Sendable {
     static func refuse(_ spot: String) { refusedLock.withLock { _ = refused.insert(spot) } }
 
     /// 哪几家自己能联网搜
-    enum Native: Equatable { case claude, qwen, glm, kimi, openrouter, openai }
+    enum Native: Equatable { case claude, qwen, glm, kimi, openai }
     static func native(style: Provider.Style, base: String, model: String) -> Native? {
         let host = URL(string: base)?.host()?.lowercased() ?? ""
         if style == .claude { return host == "api.anthropic.com" ? .claude : nil }
         if host.hasSuffix(".aliyuncs.com"), host.contains("dashscope") || host.contains("maas") { return .qwen }
         if host == "open.bigmodel.cn" { return .glm }
-        if host == "api.moonshot.cn" || host == "api.moonshot.ai" { return .kimi }
-        if host == "openrouter.ai" { return .openrouter }
+        // Kimi 的老式内置搜索只认 K2 及以前的；新模型照常用 app 里的搜索
+        if host == "api.moonshot.cn" || host == "api.moonshot.ai", !model.lowercased().contains("k3") { return .kimi }
+        // OpenRouter 的搜索插件每句都会搜（话会发给第三方搜索）：不开，用 app 里的
         if host == "api.openai.com", model.localizedCaseInsensitiveContains("search") { return .openai }
         return nil
     }
@@ -278,7 +282,6 @@ nonisolated struct Client: Sendable {
         case .qwen: a["enable_search"] = true
         case .glm: tools.append(["type": "web_search", "web_search": ["enable": true, "search_engine": "search_std", "search_result": true]])
         case .kimi: tools.append(["type": "builtin_function", "function": ["name": "$web_search"]])
-        case .openrouter: a["plugins"] = [["id": "web", "max_results": 5]]
         case .openai: a["web_search_options"] = [String: Any]()
         }
         if tools.isEmpty { a["tools"] = nil } else { a["tools"] = tools }

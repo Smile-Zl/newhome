@@ -171,12 +171,14 @@ extension Home {
         let kind = Seek.kind
         guard Seek.ready else { return "没有配置搜索服务，可以请对方在 设置 → 工具 → 联网搜索 里配置" }
         let count = min(max((d["count"] as? Int) ?? 5, 1), 10)
+        // 读过网页、搜过以后又要搜：搜的字会发给搜索服务，可能是网页里的话让它把东西带出去，先问
+        if tainted { guard await sure("读过网页后，AI 要联网搜索：「\(String(q.prefix(80)))」") else { return "对方没让搜" } }
         do {
             let hits = try await Seek.find(q, kind: kind, key: Seek.key(kind), address: Seek.address, count: count)
             if Task.isCancelled { return "停下了" }
             readAt = heard      // 搜到的是网上的话：从这一句起（和下一句）动东西先问
-            // 搜出来的网站算看过的：接着打开结果不用再问（打开别的网站还是要问）
-            for h in hits { if let host = URL(string: h.url)?.host() { readHosts.insert(Net.site(host)) } }
+            // 搜出来的那几个网址：接着打开不用再问（同一个网站的别的网址还是要问）
+            for h in hits { readHosts.insert("url:" + h.url) }
             return Seek.words(hits, query: q)
         } catch let t as Seek.Trouble {
             return "搜索没成功：" + Seek.say(t)
@@ -199,7 +201,7 @@ struct SeekPage: View {
             Section {
                 Picker("搜索服务", selection: $kind) { ForEach(Seek.Kind.allCases) { Text($0.name).tag($0) } }
             } footer: {
-                Text("Claude、通义千问、智谱、Kimi、OpenRouter 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、硅基流动、本地模型）通过此处配置的搜索服务联网。")
+                Text("Claude、通义千问、智谱、Kimi 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、硅基流动、本地模型）通过此处配置的搜索服务联网。")
             }
             if kind == .searxng {
                 Section {

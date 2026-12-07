@@ -151,6 +151,9 @@ import AVFoundation
     @ObservationIgnored private(set) var current: Bubble?  // 它这会儿正往哪句里写
     @ObservationIgnored let voice = AVSpeechSynthesizer()    // 刚截的屏：动手的编号 → 图（结果写回之前先记着）
 
+    /// App 里正在用的那一个（Siri、快捷指令找它）
+    static weak var shared: Home?
+
     init(shelf: Shelf = Shelf()) {
         self.shelf = shelf
         stash = Stash(Box(home: shelf.home.appending(path: "things")))
@@ -302,14 +305,14 @@ import AVFoundation
     }
 
     /// 发一条语音条：先摆上去，手机转好字再让它回（转不出字也照发，它知道是条语音）
-    func sayVoice(_ draft: URL, seconds: Double) {
+    @discardableResult func sayVoice(_ draft: URL, seconds: Double) -> Bool {
         let fm = FileManager.default
-        guard mind != nil, let url = voiceURL(draft.lastPathComponent) else { try? fm.removeItem(at: draft); return }
+        guard mind != nil, let url = voiceURL(draft.lastPathComponent) else { return false }
         do {      // 发出去才搬进聊天文件夹（备份只带发出去的）
             try fm.createDirectory(at: voiceDir, withIntermediateDirectories: true)
             try fm.moveItem(at: draft, to: url)
             try? fm.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path(percentEncoded: false))
-        } catch { try? fm.removeItem(at: draft); return }
+        } catch { return false }      // 草稿留在临时文件夹里，不删
         let name = url.lastPathComponent
         let b = Bubble(mine: true)
         (b.voice, b.seconds, b.hearing) = (name, seconds, true)
@@ -338,6 +341,7 @@ import AVFoundation
             save()
             if writing { interjected = true } else { later() }      // 它正在回：这句插进去，它下一步就看得到；不另起一个
         }
+        return true
     }
 
     var voiceDir: URL { shelf.home.appending(path: "voices") }

@@ -9,10 +9,10 @@ extension Home {
         // 授权认的是真正要发去的这一家（群里正在说话的那家不算），问完回来它还得是这一家
         let to = mind.id + "|" + Home.mark(mind.base)
         // 第一次：游戏要把局面发给这家 AI，先问她；允许过就记住（设置 → 工具里能撤回）
-        if !grants.contains(where: { $0.kind == "play" && $0.id == "\(root)" && $0.ai == to }) {
+        if !grants.contains(where: { $0.kind == "play2" && $0.id == "\(root)" && $0.ai == to }) {
             guard await sure(Home.playAsk(game, mind.name)) else { return ["error": "对方没有允许"] }
             guard let now = self.mind, now.id + "|" + Home.mark(now.base) == to else { return ["error": "AI 换了，再试一次"] }
-            grant("play", "\(root)", name: game + " · 一起玩", to: to)
+            grant("play2", "\(root)", name: game + " · 一起玩", to: to)      // play2：早先的 play 可能记错了是给哪家的，要重新问
         }
         guard let list = (try? JSONSerialization.jsonObject(with: Data(actions.utf8), options: [.fragmentsAllowed])) as? [Any], !list.isEmpty else { return ["error": "actions 要是一串可选的动作"] }
         let options = Array(list.prefix(200))

@@ -9,7 +9,9 @@ import PhotosUI
 
     init() {
         Backup.applyAtLaunch()      // 有等着换上的备份，先换，再读
-        _home = State(initialValue: Home())
+        let h = Home()
+        Home.shared = h
+        _home = State(initialValue: h)
     }
 
     var body: some Scene {

@@ -284,6 +284,7 @@ private struct Composer: View {
     private func startDictation() { base = words; dictating = true; lastFill = text }
     @State private var tape = Recorder()     // 语音条
     @State private var micFailed = false
+    @State private var voiceFailed = false
 
     /// 麦克风：点一下说话转字，再点一下停
     private var mic: some View {
@@ -307,6 +308,7 @@ private struct Composer: View {
             Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
             Button("取消", role: .cancel) {}
         } message: { Text("请确认已在“设置”中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
+        .alert("语音消息未发送", isPresented: $voiceFailed) { Button("确定", role: .cancel) {} } message: { Text("请先连接 AI 服务，或检查设备存储空间后重新录制。") }
     }
 
     /// 录的时候整条输入框换成这样：取消、秒数和往左滚的音量、发送
@@ -326,7 +328,9 @@ private struct Composer: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("正在录音")
             dot("发送语音消息", "arrow.up", paint.accent) {
-                if let v = tape.stop(keep: true) { said(); home.sayVoice(v.file, seconds: v.seconds); sent += 1 }
+                if let v = tape.stop(keep: true) {
+                    if home.sayVoice(v.file, seconds: v.seconds) { said(); sent += 1 } else { voiceFailed = true }
+                }
             }
         }
         .padding(.leading, 6)

@@ -1,0 +1,95 @@
+import Foundation
+
+/// 天气：用 Open-Meteo（免费、不用密钥）。只把地名发过去查经纬度，不用定位、不发她在哪
+nonisolated enum Sky {
+    nonisolated struct Place: Equatable, Sendable { var name: String; var lat: Double; var lon: Double }
+
+    /// WMO 天气代码 → 中文
+    static func words(_ code: Int) -> String {
+        switch code {
+        case 0: "晴"
+        case 1: "大致晴朗"
+        case 2: "多云"
+        case 3: "阴"
+        case 45, 48: "雾"
+        case 51, 53, 55: "毛毛雨"
+        case 56, 57: "冻毛毛雨"
+        case 61: "小雨"
+        case 63: "中雨"
+        case 65: "大雨"
+        case 66, 67: "冻雨"
+        case 71: "小雪"
+        case 73: "中雪"
+        case 75: "大雪"
+        case 77: "米雪"
+        case 80, 81: "阵雨"
+        case 82: "强阵雨"
+        case 85, 86: "阵雪"
+        case 95: "雷阵雨"
+        case 96, 99: "雷阵雨伴冰雹"
+        default: "未知"
+        }
+    }
+
+    static func get(_ url: URL) async throws -> [String: Any] {
+        var r = URLRequest(url: url)
+        r.timeoutInterval = 15
+        let (data, response) = try await URLSession.shared.data(for: r)
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { throw URLError(.badServerResponse) }
+        return d
+    }
+
+    static func find(_ name: String) async throws -> Place? {
+        var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
+        c.queryItems = [.init(name: "name", value: name), .init(name: "count", value: "1"), .init(name: "language", value: "zh")]
+        return place(try await get(c.url!))
+    }
+
+    static func place(_ d: [String: Any]) -> Place? {
+        guard let r = (d["results"] as? [[String: Any]])?.first, let lat = r["latitude"] as? Double, let lon = r["longitude"] as? Double else { return nil }
+        let parts = [r["name"], r["admin1"], r["country"]].compactMap { $0 as? String }
+        var seen = Set<String>()
+        return Place(name: parts.filter { seen.insert($0).inserted }.joined(separator: "，"), lat: lat, lon: lon)
+    }
+
+    static func forecast(_ p: Place, days: Int) async throws -> [String: Any] {
+        var c = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        c.queryItems = [
+            .init(name: "latitude", value: String(format: "%.3f", p.lat)), .init(name: "longitude", value: String(format: "%.3f", p.lon)),
+            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m"),
+            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max"),
+            .init(name: "timezone", value: "auto"), .init(name: "forecast_days", value: String(days)),
+        ]
+        return try await get(c.url!)
+    }
+
+    /// 给 AI 看的一段：现在怎样，往后几天怎样
+    static func text(_ p: Place, _ d: [String: Any]) -> String {
+        func n(_ v: Any?) -> String { (v as? Double).map { String(format: "%.0f", $0) } ?? (v as? Int).map(String.init) ?? "?" }
+        var out = "〔天气，来自 Open-Meteo〕\n地点：\(p.name)"
+        if let c = d["current"] as? [String: Any] {
+            out += "\n现在：\(words(c["weather_code"] as? Int ?? -1))，\(n(c["temperature_2m"]))°C（体感 \(n(c["apparent_temperature"]))°C），湿度 \(n(c["relative_humidity_2m"]))%，风速 \(n(c["wind_speed_10m"])) km/h"
+        }
+        if let day = d["daily"] as? [String: Any], let dates = day["time"] as? [String] {
+            let code = day["weather_code"] as? [Any] ?? [], hi = day["temperature_2m_max"] as? [Any] ?? [], lo = day["temperature_2m_min"] as? [Any] ?? []
+            let rain = day["precipitation_probability_max"] as? [Any] ?? [], uv = day["uv_index_max"] as? [Any] ?? []
+            for (i, date) in dates.enumerated() {
+                func at(_ a: [Any]) -> Any? { i < a.count ? a[i] : nil }
+                out += "\n\(date)：\(words(at(code) as? Int ?? -1))，\(n(at(lo)))~\(n(at(hi)))°C，降水概率 \(n(at(rain)))%，紫外线 \(n(at(uv)))"
+            }
+        }
+        return out
+    }
+}
+
+extension Home {
+    func weather(_ d: [String: Any]) async -> String {
+        let name = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return "没写哪里。不知道对方在哪就先问一句" }
+        let days = min(max((d["days"] as? Int) ?? 3, 1), 7)
+        do {
+            guard let p = try await Sky.find(name) else { return "没找到「\(name)」这个地方，换个写法试试（比如写城市名）" }
+            return Sky.text(p, try await Sky.forecast(p, days: days))
+        } catch { return "天气没查到，网络可能不通" }
+    }
+}
