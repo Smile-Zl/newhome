@@ -9,14 +9,22 @@ enum Hass {
     }
     static var token: String { Keychain.read("hass.token") }
     static var linked: Bool { !url.isEmpty && !token.isEmpty }
+    /// 连接换过几次（连上、断开都算）：半路的请求发现换过了就作废
+    static var era = 0
+
+    /// 这一次用的连接：地址、令牌、是第几次连的
+    struct Link { let base: String, key: String, era: Int }
+    static var now: Link? { linked ? Link(base: url, key: token, era: era) : nil }
+    static func still(_ l: Link) -> Bool { era == l.era && url == l.base }
 
     nonisolated enum Trouble: Error, Equatable {
-        case address, token, road, late, odd, status(Int)
+        case address, token, road, late, odd, moved, status(Int)
         var words: String {
             switch self {
             case .address: "地址不对"
             case .late: "发过去了，但没等到回音，不知道动没动。先用 home_devices 看看现在的状态，别直接再发一次"
             case .odd: "那边回的不像 Home Assistant，看看地址对不对"
+            case .moved: "Home Assistant 刚断开或者换了，没动"
             case .token: "令牌不对，或者被删了"
             case .road: "连不上：在家用看看是不是同一个 Wi-Fi，在外面用要填外网地址"
             case .status(let n): "Home Assistant 回了 \(n)"
@@ -35,12 +43,11 @@ enum Hass {
     }
 
     /// 调一次它的接口。重定向不跟（令牌不能被带到别的地方去）
-    static func call(_ path: String, method: String = "GET", body: Any? = nil, base: String? = nil, token: String? = nil) async throws -> Any {
-        let b = base ?? url, t = token ?? self.token
-        guard let u = URL(string: b + path), u.host() != nil else { throw Trouble.address }
+    static func call(_ path: String, method: String = "GET", body: Any? = nil, base: String, token: String) async throws -> Any {
+        guard let u = URL(string: base + path), u.host() != nil else { throw Trouble.address }
         var r = URLRequest(url: u, timeoutInterval: 12)
         r.httpMethod = method
-        r.setValue("Bearer " + t, forHTTPHeaderField: "Authorization")
+        r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         if let body {
             r.httpBody = try JSONSerialization.data(withJSONObject: body)
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -48,15 +55,25 @@ enum Hass {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await URLSession.shared.data(for: r, delegate: NoRedirect()) }
         catch {
-            // 改东西的请求超时：那边可能已经动了，不能当没动
-            if method != "GET", (error as? URLError)?.code == .timedOut { throw Trouble.late }
+            // 改东西的请求：除非压根没连上，否则那边可能已经动了，不能当没动
+            let never: Set<URLError.Code> = [.cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet, .badURL, .unsupportedURL, .appTransportSecurityRequiresSecureConnection]
+            if method != "GET", let c = (error as? URLError)?.code, !never.contains(c) { throw Trouble.late }
             throw Trouble.road
         }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401 || code == 403 { throw Trouble.token }
         guard (200..<300).contains(code) else { throw Trouble.status(code) }
-        return (try? JSONSerialization.jsonObject(with: data)) ?? [:]
+        guard let got = try? JSONSerialization.jsonObject(with: data) else { throw Trouble.odd }
+        return got
     }
+
+    /// 全部设备，形状对不上就不当真
+    static func states(_ l: Link) async throws -> [[String: Any]] {
+        guard let all = try await call("/api/states", base: l.base, token: l.key) as? [[String: Any]], all.allSatisfy(Hass.shaped) else { throw Trouble.odd }
+        return all
+    }
+
+    nonisolated static func shaped(_ s: [String: Any]) -> Bool { s["entity_id"] is String && s["state"] is String && s["attributes"] is [String: Any] }
 
     nonisolated final class NoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
@@ -68,18 +85,18 @@ enum Hass {
         var k = key.trimmingCharacters(in: .whitespacesAndNewlines)
         if k.isEmpty, base == url { k = token }
         guard !base.isEmpty, !k.isEmpty else { throw Trouble.token }
-        guard let all = try await call("/api/states", base: base, token: k) as? [[String: Any]],
-              all.allSatisfy({ $0["entity_id"] is String }) else { throw Trouble.odd }
+        let all = try await states(Link(base: base, key: k, era: era))
         return (base, k, all.count)
     }
 
     static func save(_ base: String, _ key: String) -> Bool {
         guard Keychain.write("hass.token", key) else { return false }
         url = base
+        era += 1
         return true
     }
 
-    static func unlink() { Keychain.write("hass.token", ""); url = "" }
+    static func unlink() { Keychain.write("hass.token", ""); url = ""; era += 1 }
 
     /// 一个设备一行：编号「名字」：状态（单位、几个要紧的属性）
     nonisolated static func line(_ s: [String: Any]) -> String {
@@ -92,10 +109,10 @@ enum Hass {
         return out
     }
 
-    /// 放心直接动的几类；别的（门锁、安防、脚本、自动化、场景、按钮……）都先问
-    nonisolated static let easy: Set<String> = ["light", "fan", "climate", "media_player", "vacuum", "humidifier", "water_heater", "remote", "switch", "cover"]
+    /// 放心直接动的几类；别的（门锁、安防、脚本、自动化、场景、按钮、遥控器……）都先问
+    nonisolated static let easy: Set<String> = ["light", "fan", "climate", "media_player", "vacuum", "humidifier", "water_heater", "switch", "cover"]
 
-    /// 要先问对方的：不在放心的几类里、按区域或设备一锅端的、没写设备的、开关和窗帘里其实是门和锁的
+    /// 要先问对方的：不在放心的几类里、按区域或设备一锅端的、没写设备的、认不出来的、一组好几个的、开关和窗帘里其实是门和锁的
     nonisolated static func risky(_ domain: String, _ ids: [String], _ body: [String: Any], states: [[String: Any]]) -> Bool {
         guard easy.contains(domain), !ids.isEmpty else { return true }
         if ["area_id", "device_id", "floor_id", "label_id"].contains(where: { body[$0] != nil }) { return true }
@@ -103,7 +120,8 @@ enum Hass {
         for id in ids {
             guard id.hasPrefix(domain + ".") else { return true }      // 写的设备跟这一类对不上
             guard domain == "switch" || domain == "cover" else { continue }
-            let a = states.first { $0["entity_id"] as? String == id }?["attributes"] as? [String: Any] ?? [:]
+            guard let s = states.first(where: { $0["entity_id"] as? String == id }), let a = s["attributes"] as? [String: Any] else { return true }      // 认不出来
+            if a["entity_id"] != nil { return true }      // 是一组：里面有什么说不准
             if ["garage", "gate", "door", "lock"].contains(a["device_class"] as? String ?? "") { return true }
             let name = (id + " " + (a["friendly_name"] as? String ?? "")).lowercased()
             if doorish.contains(where: name.contains) { return true }
@@ -119,8 +137,10 @@ extension Home {
     func homeDevices(_ d: [String: Any]) async -> String {
         let words = (d["words"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let domain = (d["domain"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let link = Hass.now else { return "Home Assistant 没连着" }
         do {
-            let all = try await Hass.call("/api/states") as? [[String: Any]] ?? []
+            let all = try await Hass.states(link)
+            guard Hass.still(link) else { return Hass.Trouble.moved.words }
             let quiet: Set<String> = ["update", "zone", "sun", "event", "conversation", "tts", "stt", "wake_word", "assist_satellite", "image", "tag"]
             let hit = all.filter { s in
                 let id = (s["entity_id"] as? String ?? "").lowercased()
@@ -146,6 +166,7 @@ extension Home {
         let service = (d["service"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789_")
         guard !domain.isEmpty, !service.isEmpty, domain.unicodeScalars.allSatisfy(plain.contains), service.unicodeScalars.allSatisfy(plain.contains) else { return "没写清楚 domain 和 service（比如 light、turn_on）" }
+        guard let link = Hass.now else { return "Home Assistant 没连着" }
         let ids: [String] = switch d["entity_id"] {
         case let one as String: one.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         case let many as [String]: many
@@ -159,16 +180,21 @@ extension Home {
         }
         let targets = Array(Set(ids + given)).sorted()
         if !targets.isEmpty { body["entity_id"] = targets }
+        let states: [[String: Any]]
+        do { states = ["switch", "cover"].contains(domain) ? try await Hass.states(link) : [] }
+        catch { return "没动：" + ((error as? Hass.Trouble)?.words ?? "\(error)") }
+        if Hass.risky(domain, targets, body, states: states) {
+            let what = "\(domain).\(service)" + (targets.isEmpty ? "（没写具体设备）" : "：" + targets.joined(separator: "、"))
+            let extra = ["area_id", "device_id", "floor_id", "label_id"].compactMap { k in body[k].map { "\(k)=\(JSON.text($0))" } }
+            guard await sure(what + (extra.isEmpty ? "" : "，" + extra.joined(separator: "，")) + "\n门锁、安防、车库门、脚本这类，每次都先问你。") else { return "对方没让动「\(what)」" }
+        }
+        guard Hass.still(link) else { return Hass.Trouble.moved.words }      // 等她点的时候断开或换了：不发给新的那个
         do {
-            let states = ["switch", "cover"].contains(domain) ? (try await Hass.call("/api/states") as? [[String: Any]] ?? []) : []
-            if Hass.risky(domain, targets, body, states: states) {
-                let what = "\(domain).\(service)" + (targets.isEmpty ? "（没写具体设备）" : "：" + targets.joined(separator: "、"))
-                let extra = ["area_id", "device_id", "floor_id", "label_id"].compactMap { k in body[k].map { "\(k)=\(JSON.text($0))" } }
-                guard await sure(what + (extra.isEmpty ? "" : "，" + extra.joined(separator: "，")) + "\n门锁、安防、车库门、脚本这类，每次都先问你。") else { return "对方没让动「\(what)」" }
-            }
-            let changed = try await Hass.call("/api/services/\(domain)/\(service)", method: "POST", body: body) as? [[String: Any]] ?? []
+            let changed = (try await Hass.call("/api/services/\(domain)/\(service)", method: "POST", body: body, base: link.base, token: link.key) as? [[String: Any]] ?? []).filter(Hass.shaped)
             if changed.isEmpty { return "发过去了（\(domain).\(service)），状态没变或者它没回" }
             return "好了，现在：\n" + changed.prefix(20).map(Hass.line).joined(separator: "\n")
+        } catch Hass.Trouble.late {
+            return Hass.Trouble.late.words
         } catch { return "没动成：" + ((error as? Hass.Trouble)?.words ?? "\(error)") }
     }
 
@@ -194,7 +220,6 @@ struct HassPage: View {
     @State private var trying = false
     @State private var said: String?
     @State private var bad = false
-    @State private var attempt = 0      // 点了断开、又点了连接：晚回来的旧结果不算
 
     private var moved: Bool { Hass.tidy(address) != saved }
 
@@ -214,7 +239,7 @@ struct HassPage: View {
                 Text("3. 点右上角 ✓。连上以后跟 AI 说「把客厅灯关了」就行；开门锁、撤布防、开车库门会先问你").font(.subheadline)
             }
             if !saved.isEmpty {
-                Section { Button("断开", role: .destructive) { attempt += 1; trying = false; Hass.unlink(); said = nil; address = "" } }
+                Section { Button("断开", role: .destructive) { Hass.unlink(); trying = false; said = nil; address = "" } }
             }
         }
         .modifier(Floor())
@@ -232,19 +257,19 @@ struct HassPage: View {
     }
 
     private func go() {
-        attempt += 1
-        let mine = attempt
+        let era = Hass.era      // 等的时候在哪儿断开、连了别的：这次的结果不算
         trying = true
         Task {
-            defer { if attempt == mine { trying = false } }
+            defer { if Hass.era == era { trying = false } }
             do {
                 let got = try await Hass.check(address, key)
-                guard attempt == mine else { return }      // 等的时候点了断开
+                guard Hass.era == era else { return }
                 guard Hass.save(got.base, got.key) else { bad = true; said = "令牌没存住，再试一次"; return }
                 key = ""; bad = false
                 said = "接上了，家里有 \(got.count) 个设备"
             } catch {
-                guard attempt == mine else { return }
+                guard Hass.era == era else { return }
+                key = ""      // 没连上：填的令牌清掉，免得改了地址又发给别处
                 bad = true
                 said = (error as? Hass.Trouble)?.words ?? "\(error)"
             }

@@ -30,7 +30,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         var a = self
         if name == "read_made" { a.result = "看过了" }
         if name == "look_at_screen" { a.shot = nil }      // 以前截的屏不跟着发
-        if name == "ask_ai", !result.contains(" 说：") {      // 没问成（不让发、停了）：那段原文不留在聊天里往后发
+        if name == "ask_ai", !result.hasPrefix(Home.answered) {      // 没问成（不让发、停了）：那段原文不留在聊天里往后发
             var d = JSON.read(input) ?? [:]
             d["ask"] = "（没发出去，内容不带）"
             a.input = JSON.write(d)
@@ -68,6 +68,10 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "rename": "改名叫：" + (d["name"] as? String ?? "")
         case "set_avatar": "换头像"
         case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
+        case "calendar_read": "看日历"
+        case "calendar_add": "加日程：" + (d["title"] as? String ?? "")
+        case "reminders_read": "看提醒事项"
+        case "reminder_add": "加提醒：" + (d["title"] as? String ?? "")
         case "home_devices": "看家里的设备"
         case "home_control": "控制家里的设备：" + (d["domain"] as? String ?? "") + "." + (d["service"] as? String ?? "") + " " + (JSON.text(d["entity_id"] ?? ""))
         default: name
@@ -75,7 +79,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "home_devices": "在看家里的设备", "home_control": "在动家里的设备"][name] ?? ""
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? ""
     }
 }
 
@@ -114,10 +118,11 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     case readMade = "看小程序和背景的代码", make = "做和改小程序、背景", readData = "读小程序里的数据", changeData = "改小程序里的数据"
     case readCarried = "读带过来的数据", lookAround = "看整个 app"
     case readHome = "看家里的设备", controlHome = "控制家里的设备"
+    case readPhone = "看日历和提醒", writePhone = "加日程和提醒"
 
     var part: Part { [.remember, .recall, .changeMemory, .carryMemory].contains(self) ? .memory : .make }
     /// 只是看，不动东西
-    var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory, .readHome].contains(self) }
+    var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory, .readHome, .readPhone].contains(self) }
 
     /// 关了它，这些工具就不给 AI
     var tools: [String] {
@@ -134,6 +139,8 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .lookAround: ["look_around", "look_at_screen"]
         case .readHome: ["home_devices"]
         case .controlHome: ["home_control"]
+        case .readPhone: ["calendar_read", "reminders_read"]
+        case .writePhone: ["calendar_add", "reminder_add"]
         }
     }
 }
@@ -227,6 +234,29 @@ nonisolated struct Tool {
                 "until": s("到哪天为止，写具体日期"),
                 "happened": s("这件事是哪天，写具体日期"),
                 "quote": s("对方的原话"),
+            ]),
+            Tool(part: .make, name: "calendar_read", about: "看对方手机日历里的日程。不写 from 就是从今天起；第一次用手机会问对方给不给看。", fields: [
+                "from": s("从哪天起，2026-12-08"),
+                "days": n("看几天，默认 7，最多 92"),
+                "words": s("按标题、地点找"),
+            ]),
+            Tool(part: .make, name: "calendar_add", about: "往对方手机日历里加一个日程。时间按对方那边的时间写；对方说「明天下午三点」就换算成具体的。", fields: [
+                "title": s("标题"),
+                "start": s("开始，2026-12-08 15:00；只写日子是全天"),
+                "end": s("结束，不写就按 minutes 算"),
+                "minutes": n("多长，默认 60"),
+                "location": s("地点"),
+                "notes": s("备注"),
+                "alarm": n("提前几分钟提醒，不写不提醒"),
+            ]),
+            Tool(part: .make, name: "reminders_read", about: "看对方手机「提醒事项」里没做完的事（done 写 true 看最近 30 天做完的）。", fields: [
+                "words": s("按内容找"),
+                "done": ["type": "boolean", "description": "true 看做完的"],
+            ]),
+            Tool(part: .make, name: "reminder_add", about: "往对方手机「提醒事项」里加一条，写了 due 就到点响。", fields: [
+                "title": s("要提醒什么"),
+                "due": s("什么时候，2026-12-08 15:00；只写日子就是那天"),
+                "notes": s("备注"),
             ]),
             Tool(part: .make, name: "home_devices", about: "看对方家里接在 Home Assistant 上的设备和现在的状态（灯、空调、插座、窗帘、传感器……）。words 按名字找，domain 只看一类（light、switch、climate、sensor、cover……）。", fields: [
                 "words": s("按名字找，比如 客厅"),
@@ -362,6 +392,14 @@ extension Home {
             return await memoryAct(one, d, in: b)
         case "ask_ai":
             return await askAI(d, in: b)
+        case "calendar_read":
+            return await calendarRead(d)
+        case "calendar_add":
+            return await calendarAdd(d)
+        case "reminders_read":
+            return await remindersRead(d)
+        case "reminder_add":
+            return await reminderAdd(d)
         case "home_devices":
             return await homeDevices(d)
         case "home_control":

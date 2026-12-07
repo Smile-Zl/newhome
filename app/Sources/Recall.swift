@@ -333,7 +333,7 @@ extension Home {
             }
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true }      // 原样里也有盖住的字
             // 找帮手没问成的那段：换了别家来接这段聊天，也不带过去（原来那家自己写的，给它看没关系）
-            if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.contains(" 说：") { acts[j] = acts[j].slim } }
+            if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.hasPrefix(Home.answered) { acts[j] = acts[j].slim } }
             if i > last, cut { broke = true }
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
             // 她那句发出去时贴的记忆原样再贴（之后改过、忘掉过记忆就不贴了，里面可能是旧的）

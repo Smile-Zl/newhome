@@ -94,7 +94,7 @@ struct Grips: View {
             Section {
                 Toggle("读取", isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } })
                 Toggle("写入", isOn: Binding { writes.allSatisfy { !home.gripsOff.contains($0) } && !home.off.contains(.look) } set: { v in writes.forEach { home.flip($0, v) }; home.flip(.look, v) })
-            } footer: { Text("读取：看小程序、里面的数据、你导入的资料和家里的设备。写入：做小程序、改数据、换样子、控制家里的设备。") }
+            } footer: { Text("读取：看小程序和里面的数据、你导入的资料、日历和提醒、家里的设备。写入：做小程序、改数据、换样子、加日程和提醒、控制家里的设备。") }
             .disabled(home.off.contains(Part.make))
             Section {
                 NavigationLink { HassPage() } label: {

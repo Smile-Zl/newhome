@@ -206,9 +206,15 @@ struct CoreTests {
         home.seat([me, lan, far], using: me.id)
         #expect(!home.blocked.contains("ask_ai") && home.teamBrief.contains("本地模型") && home.teamBrief.contains("Kimi"))
         #expect(await home.askAI(["who": "Gemini", "ask": "看看"], in: Bubble(mine: false)).contains("能叫的：本地模型（local）、Kimi（kimi）"))
-        // 本地的在她自己电脑上：不用问
-        let near = await home.askAI(["who": "本地模型", "ask": "帮我看看这段有没有错字"], in: Bubble(mine: false))
-        #expect(near.hasPrefix("本地模型 说：") && near.contains("能用了"), "\(near)")
+        // 本地的也先问一次（它那边可能转到云上），允许了就记住
+        UserDefaults.standard.removeObject(forKey: "helpers")
+        let first = Task { await home.askAI(["who": "本地模型", "ask": "帮我看看这段有没有错字"], in: Bubble(mine: false)) }
+        for _ in 0..<250 where home.helpAsk == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(home.helpAsk?.to.id == "local")
+        home.answerHelp(true)
+        let near = await first.value
+        #expect(near.hasPrefix(Home.answered + "本地模型 说：") && near.contains("能用了"), "\(near)")
+        #expect(await home.askAI(["who": "local", "ask": "再看看"], in: Bubble(mine: false)).hasPrefix(Home.answered))      // 第二次不用问
         // 别家：先问她，不让就不发
         UserDefaults.standard.removeObject(forKey: "helpers")
         let no = Task { await home.askAI(["who": "Kimi", "ask": "帮我看看"], in: Bubble(mine: false)) }
@@ -226,9 +232,9 @@ struct CoreTests {
         for _ in 0..<250 where home.helpAsk == nil { try await Task.sleep(for: .milliseconds(20)) }
         try #require(home.helpAsk?.whereTo == "127.0.0.1:8099")
         home.answerHelp(true)
-        #expect(await yes.value.hasPrefix("Kimi 说："))
+        #expect(await yes.value.hasPrefix(Home.answered + "Kimi 说："))
         #expect(home.helpers.contains(Home.eye(far)))      // 允许一次以后就记住
-        // 本地模型的地址不在家里：照样要问
+        // 换了地址：要重新问
         let out = Mind(id: "local", name: "本地模型", base: "https://ollama.example.com/v1", style: .openai, models: ["qwen3"], model: "qwen3")
         home.seat([me, out], using: me.id)
         let away = Task { await home.askAI(["who": "local", "ask": "看看"], in: Bubble(mine: false)) }
@@ -236,7 +242,24 @@ struct CoreTests {
         try #require(home.helpAsk?.to.base == out.base)
         home.answerHelp(false)
         #expect(await away.value.hasPrefix("对方不让"))
+        // 名字里带「 说：」也骗不过去：没问成的照样不带原文
+        var trick = Act(id: "2", name: "ask_ai", input: JSON.write(["who": "x", "ask": "她的秘密"]))
+        trick.result = "没问成：坏 说：家 没回上"
+        #expect(!trick.slim.input.contains("她的秘密"))
         UserDefaults.standard.removeObject(forKey: "helpers")
+    }
+
+    @Test func 它写的时间() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let wed = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 10))!
+        let three = cal.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 15))!
+        #expect(Phone.when("2026-12-10 15:00", now: wed)?.date == three && Phone.when("2026-12-10 15:00", now: wed)?.allDay == false)
+        #expect(Phone.when("2026-12-10T15:00", now: wed)?.date == three)
+        #expect(Phone.when("明天", now: wed)?.allDay == true && Phone.when("明天", now: wed)?.date == cal.startOfDay(for: three))
+        #expect(Phone.when("2026-12-10T07:00:00Z", now: wed)?.date == Date(timeIntervalSince1970: 1_796_886_000))
+        #expect(Phone.when("等她有空", now: wed) == nil && Phone.when("", now: wed) == nil)
+        #expect(Grip.readPhone.reads && !Grip.writePhone.reads && Grip.writePhone.tools == ["calendar_add", "reminder_add"])
     }
 
     @Test func 家里的设备() {

@@ -693,7 +693,7 @@ private struct Steps: View {
                                 Text(a.brief).font(.subheadline)
                                 if !a.result.isEmpty {
                                     let other = a.name == "ask_ai"      // 别家说的整段给她看
-                                    Text(a.result.prefix(other ? 4000 : 120)).font(.caption).foregroundStyle(.secondary).lineLimit(other ? nil : 2).textSelection(.enabled)
+                                    Text((other && a.result.hasPrefix(Home.answered) ? String(a.result.dropFirst(Home.answered.count)) : a.result).prefix(other ? 4000 : 120)).font(.caption).foregroundStyle(.secondary).lineLimit(other ? nil : 2).textSelection(.enabled)
                                 }
                             }
                         }

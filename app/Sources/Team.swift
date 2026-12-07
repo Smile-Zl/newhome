@@ -33,9 +33,8 @@ extension Home {
         }
         guard ask.count <= 20_000 else { return "太长了，挑要紧的再问" }
         let model = (d["model"] as? String).flatMap { m in to.models.contains(m) ? m : nil } ?? to.model
-        // 不用问的只有：本地模型、地址在家里的网里、用的不是它转到云上的模型
-        let indoors = Provider.all.first { $0.id == to.id }?.local == true && Provider.inside(to.base) && !model.lowercased().contains("cloud")
-        if !indoors, !helpers.contains(Home.eye(to)) {
+        // 每一家第一次都先问（本地模型也问：它那边可能把模型转到云上，我们看不出来）
+        if !helpers.contains(Home.eye(to)) {
             if helpDeclined.contains(Home.eye(to)) { return "对方这次不让问 \(to.name)，别再问了" }
             guard helpAnswer == nil else { return "正在问对方让不让问别家，等对方点了再说" }
             if Task.isCancelled { return "停下了，没问" }
@@ -57,13 +56,16 @@ extension Home {
             }
         } catch {
             if Task.isCancelled { return "停下了" }
-            return "\(to.name) 没回上：" + Trouble(error).words
+            return "没问成：\(to.name) 没回上，" + Trouble(error).words
         }
         if Task.isCancelled { return "停下了" }
         let t = got.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return "\(to.name) 什么也没说" }
-        return "\(to.name) 说：\n" + (t.count > 8000 ? String(t.prefix(8000)) + "…（后面截了）" : t)
+        guard !t.isEmpty else { return "没问成：\(to.name) 什么也没说" }
+        return Home.answered + "\(to.name) 说：\n" + (t.count > 8000 ? String(t.prefix(8000)) + "…（后面截了）" : t)
     }
+
+    /// 问成了的结果开头都是这个（不靠名字认：名字能随便起）；别的开头都是没问成
+    nonisolated static let answered = "〔帮手回了〕"
 
     func answerHelp(_ yes: Bool) {
         if yes, let a = helpAsk { helpers.insert(Home.eye(a.to)) }
