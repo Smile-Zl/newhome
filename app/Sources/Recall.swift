@@ -295,9 +295,10 @@ extension Home {
             for l in lines {
                 var t = Vault.cover(l.text, masks[l.id.uuidString] ?? []).split(whereSeparator: \.isNewline).joined(separator: " ")
                 if t.count > 80 { t = String(t.prefix(79)) + "…" }
-                // 群聊里别家说的写名字；自己说的、单聊里的写「你」
-                let me = speaker?.id ?? ""
-                said.append((l.mine ? "对方：" : (l.who.map { $0 == me } ?? true) || (page.members?.count ?? 0) < 2 ? "你：" : Crowd.name(l.who ?? "", minds: minds) + "：") + t)
+                // 是哪一家说的：群里每句记着；单聊是那段的主人。不是现在说话的这家就写名字（在群里一律写名字：这份几家共用）
+                let author = l.who ?? (page.members == nil ? page.owner ?? Home.guessOwner(page.lines, minds: minds) : nil)
+                let mine = !isGroup && (author == nil || author == speaker?.id)
+                said.append((l.mine ? "对方：" : mine ? "你：" : Crowd.name(author ?? "", minds: minds) + "：") + t)
             }
             let head = "〔另一段，" + when + " 起〕"
             for k in stride(from: said.count, through: 1, by: -1) {      // 装不下就从早的那几句丢起

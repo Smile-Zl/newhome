@@ -269,6 +269,7 @@ struct CoreTests {
         #expect(Crowd.plan(said: "嗨", members: ["deepseek"], minds: ms, using: "deepseek", recent: []).isEmpty)      // 一家不算群
         #expect(Crowd.strip("SAY\n我不同意") == "我不同意" && Crowd.strip("SAY：补一句") == "补一句")
         #expect(Crowd.strip("PASS") == "" && Crowd.strip("SA") == "" && Crowd.strip("PA") == "" && Crowd.strip("我觉得") == "我觉得")
+        #expect(Crowd.strip("Password 要改") == "Password 要改" && Crowd.strip("SAY2 次") == "SAY2 次" && Crowd.strip("SAY\n- 第一项") == "- 第一项")
         #expect(Crowd.brief(me: "kimi", members: all, minds: ms, gate: true).contains("你是「Kimi」") && Crowd.brief(me: "kimi", members: all, minds: ms, gate: true).contains("PASS"))
     }
 
@@ -305,6 +306,30 @@ struct CoreTests {
         let made = h2.startGroup(["members": "DeepSeek"])      // 加上它自己（现在是 Kimi）
         let made2 = try #require(Home.groupMade(made))
         #expect(h2.entries.first { $0.id == made2 }?.group == ["kimi", "deepseek"])
+    }
+
+    @Test func 能联网搜的打开搜索() {
+        let base: [String: Any] = ["model": "m", "tools": [["name": "remember"]]]
+        let c = Client.withSearch(base, style: .claude, base: "https://api.anthropic.com/v1", model: "claude-opus-5-5")
+        #expect((c["tools"] as? [[String: Any]])?.last?["type"] as? String == "web_search_20260209")
+        let old = Client.withSearch(base, style: .claude, base: "https://api.anthropic.com/v1", model: "claude-haiku-4-5")
+        #expect((old["tools"] as? [[String: Any]])?.last?["type"] as? String == "web_search_20250305")
+        #expect(Client.withSearch(base, style: .openai, base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-max")["enable_search"] as? Bool == true)
+        #expect((Client.withSearch(base, style: .claude, base: "https://relay.example.com/v1", model: "claude-opus-5-5")["tools"] as? [[String: Any]])?.count == 1)      // 中转不一定认，不加
+        #expect(Web.tidy("http://example.com/a")?.absoluteString == "https://example.com/a" && Web.tidy("example.com")?.scheme == "https" && Web.tidy("ftp://x") == nil)
+    }
+
+    @Test func 网页变成字() {
+        let html = """
+        <html><head><title>小店 &amp; 咖啡</title><style>p{color:red}</style></head>
+        <body><nav>首页 关于</nav><article><h1>今日推荐</h1><p>燕麦拿铁&nbsp;18 元</p><ul><li>美式</li><li>拿&#38;铁 &#x2764;</li></ul>
+        <script>alert(1)</script></article><footer>版权</footer></body></html>
+        """
+        let p = Web.plain(html)
+        #expect(p.title == "小店 & 咖啡")
+        #expect(p.text.contains("今日推荐") && p.text.contains("燕麦拿铁 18 元") && p.text.contains("- 美式") && p.text.contains("拿&铁 ❤"))
+        #expect(!p.text.contains("alert") && !p.text.contains("首页") && !p.text.contains("版权") && !p.text.contains("color"))
+        #expect(Grip.readWeb.reads && Grip.readWeb.tools == ["read_page", "web_search"])
     }
 
     @Test func 它写的时间() {

@@ -121,6 +121,8 @@ import AVFoundation
     var crowding = false                         // 开着「群成员」
     @ObservationIgnored var speaking: String?    // 这一回是哪一家在说（群里用）
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
+    @ObservationIgnored var tainted = false      // 这一回读过网页：之后要动东西先问她（网页里的话可能在使唤它）
+    @ObservationIgnored var readHosts: Set<String> = []      // 这一回读过的网站
     @ObservationIgnored var lifeEra: [String: Int] = [:]      // 读家里设备的那一下，连的是第几次连上的 Home Assistant
     @ObservationIgnored var savedMembers: [String] = []
     @ObservationIgnored var queue: [(who: String, gate: Bool)] = []      // 群里这一回接下来谁说
@@ -162,7 +164,18 @@ import AVFoundation
 
     var mind: Mind? { minds.first { $0.id == using } ?? minds.first }
     /// 正在说话的那一家（群里不一定是 mind）。授权、改名、换头像、找帮手都按它
-    var speaker: Mind? { speaking.flatMap { s in minds.first { $0.id == s } } ?? mind }
+    var speaker: Mind? {
+        if let s = speaking { return minds.first { $0.id == s } }      // 说话的那家断开了：谁也不算，不退回别家
+        return mind
+    }
+
+    /// 存一个还没人说话的群聊（列表里马上有它）
+    func keepGroup(_ g: UUID, _ ms: [String]) {
+        entries.removeAll { $0.id == g }
+        entries.insert(Entry(id: g, title: Crowd.title(ms, minds: minds), date: .now, group: ms), at: 0)
+        let page = Page(id: g, lines: [], members: ms)
+        disk.sync { [shelf, entries] in try? shelf.save(page, entries) }
+    }
 
     /// 只给测试摆好接着哪几家（不存）
     func seat(_ ms: [Mind], using u: String) { minds = ms; using = u }
@@ -269,6 +282,7 @@ import AVFoundation
         stop()
         bubbles.append(rise(b, \.up))
         save()
+        (tainted, readHosts) = (false, [])      // 她新说了一句：读网页的提防从这一回重新算
         later()
         return true
     }
@@ -292,6 +306,7 @@ import AVFoundation
 
     func again() {
         let was = bubbles.last.map { $0.mine ? "" : $0.who } ?? ""      // 群里重说、接着说的是哪一家
+        if isGroup, !was.isEmpty, !members.contains(was) { return }      // 那一家已经请出群了：不删它的话，也不重说
         stop()
         if bubbles.last?.trouble != nil { bubbles.removeLast() }      // 卡住了，从卡住的地方接着来
         else {
@@ -328,7 +343,7 @@ import AVFoundation
         writing = false
         head = nil
         bubbles.last?.doing = ""
-        if let b = bubbles.last, !b.mine, b.empty { bubbles.removeLast() }
+        bubbles.removeAll { !$0.mine && $0.empty && $0.trouble == nil }      // 一个字没写的都收走（她插话时前面那个空的也算）
         save()
     }
 
@@ -376,7 +391,13 @@ import AVFoundation
         work = Task {
             var trouble: Trouble?, moved = false, made = [b]      // made：这一回这一家写的几个泡泡
             // 补话的：最后加一句提醒（不放进开头那段，开头稳住缓存才接得上）
-            func gated(_ t: [Turn]) -> [Turn] { gate ? t + [Turn(mine: true, text: Crowd.gateNote)] : t }
+            // 并进最后一句旁人的话里（单独加一条会让 Claude 这一回合动手的思考原样对不上）
+            func gated(_ t: [Turn]) -> [Turn] {
+                guard gate, let i = t.lastIndex(where: \.mine) else { return t }
+                var out = t
+                out[i].text += "\n\n" + Crowd.gateNote
+                return out
+            }
             // 「重新说」留下了上一次动过的手：那时的思考跟着的是那时的开头，这次不带
             // 群里只看自己留下的（别家动过手不影响它）
             var bare = mind.style == .claude && bubbles.last(where: \.mine).map { m in bubbles.drop(while: { $0 !== m }).contains { !$0.mine && !$0.raw.isEmpty && (!group || $0.who == mind.id) } } ?? false
@@ -437,6 +458,7 @@ import AVFoundation
                     }
                     streaming = false
                     if said.blind, !blind, let i = minds.firstIndex(where: { $0.id == mind.id }) { minds[i].blind = true; keep() }      // 记住它看不了图
+                    if said.searched { tainted = true }      // 它联网搜过：网上的话也可能在使唤它，之后动东西先问
                     let measured = said.usage.input + said.usage.cacheRead + said.usage.cacheWrite
                     if measured > 0 { (prompt, promptModel) = (measured, mind.model) }
                     spend(said.usage, on: b, model: mind.model, base: mind.base)
@@ -486,7 +508,7 @@ import AVFoundation
             head = nil
             work = nil
             speaking = nil
-            if trouble != nil { queue = [] }      // 这一家出错了：后面的先不接，免得把它做到一半的事再做一遍
+            if trouble != nil || b.trouble != nil { queue = [] }      // 这一家出错了：后面的先不接，免得把它做到一半的事再做一遍
             if !older.isEmpty, let last = bubbles.last, !last.mine, !last.text.isEmpty, last.trouble == nil {
                 last.versions = older + [last.text]
                 last.pick = last.versions.count - 1
@@ -771,7 +793,7 @@ import AVFoundation
     }
 
     func cut(_ mind: Mind) {
-        if mind.id == self.mind?.id { stop() }
+        if mind.id == self.mind?.id || mind.id == speaking { stop() }      // 正在说话的那家被断开：这一回停下
         Keychain.write(mind.id, "")
         Keychain.write(mind.id + ".proxy", "")
         minds.removeAll { $0.id == mind.id }

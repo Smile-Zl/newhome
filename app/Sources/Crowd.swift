@@ -30,7 +30,7 @@ nonisolated enum Crowd {
         let t = text.drop { $0.isWhitespace }
         let u = t.uppercased()
         // 只认单独一个词：Password、Saying 不算
-        func word(_ w: String) -> Bool { u.hasPrefix(w) && !(u.dropFirst(w.count).first.map { $0.isASCII && $0.isLetter } ?? false) }
+        func word(_ w: String) -> Bool { u.hasPrefix(w) && !(u.dropFirst(w.count).first.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") } ?? false) }
         if word("PASS") { return "" }
         if word("SAY") { return String(t.dropFirst(3).drop { " :：\n\r".contains($0) }) }
         if !u.isEmpty, "SAY".hasPrefix(u) || "PASS".hasPrefix(u) { return "" }      // 还没写完那个词
@@ -74,9 +74,7 @@ extension Home {
         let ms = ids.filter { id in minds.contains { $0.id == id } && seen.insert(id).inserted }
         guard ms.count > 1 else { return nil }
         let g = UUID()
-        entries.insert(Entry(id: g, title: Crowd.title(ms, minds: minds), date: .now, group: ms), at: 0)
-        let page = Page(id: g, lines: [], members: ms)
-        disk.sync { [shelf, entries] in try? shelf.save(page, entries) }
+        keepGroup(g, ms)
         return g
     }
 
@@ -109,6 +107,7 @@ extension Home {
         if m.contains(id) { m.removeAll { $0 == id } } else { m.append(id) }
         members = m.count > 1 ? m : []
         if m.count == 1, let only = minds.first(where: { $0.id == m[0] }) { use(only, only.model) }      // 只剩它了：就跟它聊
+        if bubbles.isEmpty, members.count > 1 { keepGroup(self.id, members) }      // 还没说话的群：直接改存着的那份（平常的存要等有人说话）
         save()
     }
 }

@@ -18,6 +18,13 @@ extension Home {
     /// 给谁看：哪一家 + 实际发到的地址。换了中转地址就算换了人，要重新问
     var whoAsks: String { speaker.map { $0.id + "|" + Home.mark($0.base) } ?? Recall.ai }      // 群里：正在说话的那一家，不借别家的授权
 
+    /// 卡片上还能点「允许」吗：问的那家还接着（地址没换），而且是现在说话的那家，或者就在这个群里
+    func canGrant(_ ai: String) -> Bool {
+        guard minds.contains(where: { $0.id + "|" + Home.mark($0.base) == ai }) else { return false }
+        let id = ai.split(separator: "|", maxSplits: 1).first.map(String.init) ?? ai
+        return ai == whoAsks || isGroup && members.contains(id)
+    }
+
     /// 地址的短记号：认得出换没换，地址本身（可能带令牌）不写进记录、不发给 AI
     static func mark(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined() }
 
@@ -101,7 +108,7 @@ struct AskCard: View {
             Label("没让 AI 看「\(name)」", systemImage: "hand.raised").font(.subheadline).foregroundStyle(.secondary)
         } else if home.grants.contains(where: { $0.kind == kind && $0.id == id && $0.ai == ai }) {
             Label("已允许看「\(name)」", systemImage: "checkmark.circle").font(.subheadline).foregroundStyle(.secondary)
-        } else if ai != home.whoAsks {
+        } else if !home.canGrant(ai) {
             Label("这是问「\(home.aiName(ai))」的，现在接的不是它了。要看让它再读一次", systemImage: "arrow.triangle.swap").font(.subheadline).foregroundStyle(.secondary)
         } else {
             VStack(alignment: .leading, spacing: 10) {

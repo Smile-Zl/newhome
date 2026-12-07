@@ -12,7 +12,7 @@ nonisolated struct Turn: Equatable, Sendable {
     var sight = ""                 // 手机从图里认出的字：看不了图的模型拿这个
 }
 
-nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false }      // blind：这个模型看不了图，这次换成认出的字发的
+nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var searched = false }      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的
 nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), end(Said) }      // doing：在动哪只手，写了多少字
 
 nonisolated enum Trouble: Error, Equatable {
@@ -88,7 +88,11 @@ nonisolated struct Reader {
         if why == "refusal" { throw Trouble.other("这句它不肯接") }
         if let b = d["content_block"] as? [String: Any] {
             if i == blocks.count { blocks.append(b) }
-            return b["type"] as? String == "tool_use" ? .doing(b["name"] as? String ?? "", 0) : nil
+            switch b["type"] as? String {
+            case "tool_use": return .doing(b["name"] as? String ?? "", 0)
+            case "server_tool_use": return .doing("web_search", 0)      // 它自己在官方那边搜
+            default: return nil
+            }
         }
         guard blocks.indices.contains(i) else { return nil }
         for k in ["text", "thinking", "signature"] { if let s = delta[k] as? String { blocks[i][k] = (blocks[i][k] as? String ?? "") + s } }
@@ -139,8 +143,12 @@ nonisolated struct Reader {
                 all[i]["input"] = JSON.read(got) ?? [:]
                 acts.append(Act(id: all[i]["id"] as? String ?? "", name: all[i]["name"] as? String ?? "", input: got))
             }
+            // 官方那边自己搜的那一下：搜了什么也要原样还回去（不用我们动手）
+            for i in all.indices where all[i]["type"] as? String == "server_tool_use" {
+                if let got = half[i], let d = JSON.read(got) { all[i]["input"] = d }
+            }
             all.removeAll { $0.isEmpty || ($0["type"] as? String == "text" && ($0["text"] as? String ?? "").isEmpty) }
-            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage)
+            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage, searched: all.contains { $0["type"] as? String == "server_tool_use" })
         }
         var all = calls
         for i in all.indices {
@@ -184,7 +192,7 @@ nonisolated struct Client: Sendable {
         AsyncThrowingStream { out in
             let work = Task {
                 do {
-                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, blind: blind, out)
+                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, blind: blind, search: hands && !off.contains(.make) && !blocked.contains("web_search"), out)
                     out.finish()
                 } catch { out.finish(throwing: error) }
             }
@@ -192,13 +200,14 @@ nonisolated struct Client: Sendable {
         }
     }
 
-    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
+    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, search: Bool = false, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
         var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 300)
         defer { session.finishTasksAndInvalidate() }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if backup(model) { request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
         var asked = body(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, blind: blind)
+        if search { asked = Client.withSearch(asked, style: style, base: base, model: model) }      // 能自己联网搜的那几家：打开
         if style == .openai, count { asked["stream_options"] = ["include_usage": true] }      // 让它最后报一下用了多少
         request.httpBody = Data(JSON.write(asked).utf8)
         let (bytes, response) = try await session.bytes(for: request)
@@ -206,10 +215,12 @@ nonisolated struct Client: Sendable {
         if status != 200 {
             var text = ""
             for try await line in bytes.lines { text += line }
+            // 这个账号、这个模型不让联网搜：关掉搜索再发一次
+            if search, [400, 403, 404, 422].contains(status), ["web_search", "enable_search", "search"].contains(where: { text.localizedCaseInsensitiveContains($0) }) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: count, blind: blind, search: false, out) }
             // 看不了图：图换成手机认出的字再发一次
-            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: count, blind: true, out) }
-            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, blind: blind, out) }
-            if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: false, blind: blind, out) }      // 有的服务商不认「顺便报用量」
+            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: count, blind: true, search: search, out) }
+            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, blind: blind, search: false, out) }
+            if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: false, blind: blind, search: search, out) }      // 有的服务商不认「顺便报用量」
             throw Trouble(status: status, body: text)
         }
         var reader = Reader(style)
@@ -226,6 +237,20 @@ nonisolated struct Client: Sendable {
         var said = try reader.end()
         said.blind = blind
         out.yield(.end(said))
+    }
+
+    /// 能自己联网搜的几家打开搜索：Claude 官方（它在官方那边搜，搜完接着答）、通义千问（enable_search）
+    static func withSearch(_ asked: [String: Any], style: Provider.Style, base: String, model: String) -> [String: Any] {
+        var a = asked
+        if style == .claude, base.hasPrefix("https://api.anthropic.com") {
+            let fresh = model.firstMatch(of: /^claude-(opus-(5|4-[678])|sonnet-(5|4-6)|fable|mythos)/) != nil
+            var tools = a["tools"] as? [[String: Any]] ?? []
+            tools.append(["type": fresh ? "web_search_20260209" : "web_search_20250305", "name": "web_search", "max_uses": 5])
+            a["tools"] = tools
+        } else if style == .openai, base.contains("dashscope.aliyuncs.com") {
+            a["enable_search"] = true
+        }
+        return a
     }
 
     /// 看不了图的各种说法
