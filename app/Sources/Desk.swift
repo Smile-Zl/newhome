@@ -1,0 +1,271 @@
+import SwiftUI
+
+/// 家：打开 App 先看到的地方，像 iPhone 桌面——今天的日期、小组件、小程序、最近的对话，底下一条输入框说一句就进聊天。
+/// 长按进入编辑：拿掉不想摆的、去加小组件。东西都是系统样式，跟着她的外观走
+struct Desk: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    let chat: () -> Void
+    let past: () -> Void
+    @State private var editing = false
+    @State private var adding = false
+    @State private var works = false
+    @State private var text = ""
+    @State private var cards = Desk.shown
+    @State private var hiddenApps = Set(UserDefaults.standard.array(forKey: "board.hidden.apps") as? [Int] ?? [])
+    @FocusState private var typing: Bool
+
+    /// 摆在家里的卡：她拼过的；还没拼过就先放两张现成的
+    static var shown: [Card] {
+        guard Board.cards.isEmpty else { return Desk.onBoard }
+        let hidden = Set(UserDefaults.standard.stringArray(forKey: "board.hidden.cards") ?? [])
+        return [Card(id: "home.reply", name: "最近回复", bricks: [Brick(kind: .reply)]), Card(id: "home.agenda", name: "今日日程", bricks: [Brick(kind: .agenda)])].filter { !hidden.contains($0.id) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                header
+                widgets
+                apps
+                recent
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background { Ground().ignoresSafeArea() }
+        .safeAreaInset(edge: .bottom) { if !editing { bar } }
+        .toolbar {
+            if editing {
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { withAnimation(.smooth) { editing = false } } }
+                ToolbarItem(placement: .topBarLeading) { Button("添加小组件", systemImage: "plus") { adding = true } }
+            } else {
+                ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() } }
+                ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }
+            }
+        }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .sheet(isPresented: $adding, onDismiss: { cards = Desk.shown }) { NavigationStack { CardsPage() }.modifier(Follow()) }
+        .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
+        .onAppear { cards = Desk.shown; home.publishGlance() }
+    }
+
+    // MARK: 今天
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).weekday(.wide).month().day()))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            Text(Desk.hello).font(.largeTitle.bold())
+        }
+        .padding(.top, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    static var hello: String {
+        switch Calendar.current.component(.hour, from: .now) {
+        case 5..<11: "早上好"
+        case 11..<14: "中午好"
+        case 14..<18: "下午好"
+        case 18..<23: "晚上好"
+        default: "晚上好"
+        }
+    }
+
+    // MARK: 小组件
+
+    private var widgets: some View {
+        let cols = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+        return LazyVGrid(columns: cols, spacing: 14) {
+            ForEach(cards) { c in
+                BoardCard(card: c, glance: Board.glance)
+                    .frame(height: 158)
+                    .overlay(alignment: .topLeading) { if editing { remove { hideCard(c) } } }
+                    .wiggle(editing)
+                    .onLongPressGesture(minimumDuration: 0.4) { withAnimation(.smooth) { editing = true } }
+            }
+        }
+    }
+
+    // MARK: 小程序
+
+    @ViewBuilder private var apps: some View {
+        let list = home.apps.filter { !hiddenApps.contains($0.root) }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("应用").font(.headline)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 18) {
+                ForEach(list) { t in
+                    Button { if !editing { home.playing = t } } label: { AppIcon(thing: t) }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .topLeading) { if editing { remove { hide(t) } } }
+                        .wiggle(editing)
+                        .onLongPressGesture(minimumDuration: 0.4) { withAnimation(.smooth) { editing = true } }
+                }
+                Button { works = true } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: "plus").font(.title2.weight(.medium)).foregroundStyle(.secondary)
+                            .frame(width: 60, height: 60).glassEffect(in: .rect(cornerRadius: 14))
+                        Text("添加").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("添加应用")
+            }
+        }
+    }
+
+    // MARK: 最近的对话
+
+    @ViewBuilder private var recent: some View {
+        let last = Array(home.entries.prefix(3))
+        if !last.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("最近对话").font(.headline)
+                    Spacer()
+                    Button("查看全部") { past() }.font(.subheadline)
+                }
+                VStack(spacing: 0) {
+                    ForEach(last) { e in
+                        Button { home.open(e.id); chat() } label: {
+                            HStack {
+                                Text(e.title).lineLimit(1)
+                                Spacer()
+                                Text(e.date, format: .relative(presentation: .named)).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 13).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        if e.id != last.last?.id { Divider().padding(.leading, 16) }
+                    }
+                }
+                .glassEffect(in: .rect(cornerRadius: 22))
+            }
+        }
+    }
+
+    // MARK: 底下的输入框
+
+    private var bar: some View {
+        HStack(spacing: 10) {
+            TextField(home.mind.map { "给 \($0.name) 发消息" } ?? "输入消息", text: $text)
+                .focused($typing)
+                .submitLabel(.send)
+                .onSubmit(send)
+                .padding(.leading, 18)
+            if !text.trimmingCharacters(in: .whitespaces).isEmpty {
+                Button(action: send) {
+                    Image(systemName: "arrow.up").font(.body.weight(.semibold)).foregroundStyle(.white)
+                        .frame(width: 34, height: 34).background(paint.accent.color, in: .circle)
+                }
+                .accessibilityLabel("发送")
+            } else {
+                Button { chat() } label: { Image(systemName: "bubble.left").font(.body).foregroundStyle(.secondary).frame(width: 34, height: 34) }
+                    .accessibilityLabel("打开对话")
+            }
+        }
+        .padding(.trailing, 8)
+        .frame(height: 50)
+        .glassEffect(in: .capsule)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
+    }
+
+    private func send() {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        if !home.bubbles.isEmpty { home.fresh() }      // 从家里说的：开一段新的
+        if home.say(t) { text = "" }
+        typing = false
+        chat()
+    }
+
+    // MARK: 编辑
+
+    private func remove(_ act: @escaping () -> Void) -> some View {
+        Button { withAnimation(.smooth) { act() } } label: {
+            Image(systemName: "minus").font(.caption.weight(.bold)).foregroundStyle(.primary)
+                .frame(width: 24, height: 24).glassEffect(in: .circle)
+        }
+        .buttonStyle(.plain)
+        .offset(x: -8, y: -8)
+        .accessibilityLabel("从主屏幕移除")
+    }
+
+    private func hide(_ t: Thing) {
+        hiddenApps.insert(t.root)
+        UserDefaults.standard.set(Array(hiddenApps), forKey: "board.hidden.apps")
+    }
+
+    private func hideCard(_ c: Card) {
+        var h = Set(UserDefaults.standard.stringArray(forKey: "board.hidden.cards") ?? [])
+        h.insert(c.id)
+        UserDefaults.standard.set(Array(h), forKey: "board.hidden.cards")
+        cards.removeAll { $0.id == c.id }
+    }
+}
+
+extension Desk {
+    /// 拼好的卡里哪些摆在家里（拿掉的不摆）
+    static var onBoard: [Card] {
+        let hidden = Set(UserDefaults.standard.stringArray(forKey: "board.hidden.cards") ?? [])
+        return Board.cards.filter { !hidden.contains($0.id) }
+    }
+}
+
+/// 家里的一张卡：跟桌面小组件画法一样，玻璃底
+private struct BoardCard: View {
+    let card: Card
+    let glance: Glance
+    @State private var outside = Outside()
+    var body: some View {
+        CardFace(card: card, glance: glance, size: card.bricks.count > 2 ? .medium : .small, outside: outside)
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .glassEffect(in: .rect(cornerRadius: 22))
+            .task(id: card) { outside = await Outside.fetch(for: card) }
+    }
+}
+
+/// 小程序的图标：它自己的截图缩成圆角方块，没有截图用名字头一个字
+private struct AppIcon: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    let thing: Thing
+    var body: some View {
+        VStack(spacing: 6) {
+            Group {
+                if let img = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) {
+                    Image(uiImage: img).resizable().scaledToFill()
+                } else {
+                    Text(String(thing.name.prefix(1))).font(.title2.weight(.semibold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(paint.accent.color)
+                }
+            }
+            .frame(width: 60, height: 60)
+            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+            Text(thing.name).font(.caption).lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(thing.name)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+private struct Wiggle: ViewModifier {
+    let on: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var tilt = false
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(on && !still ? (tilt ? 1.2 : -1.2) : 0))
+            .animation(on && !still ? .easeInOut(duration: 0.13).repeatForever(autoreverses: true) : .default, value: tilt)
+            .onChange(of: on) { _, v in tilt = v }
+    }
+}
+
+extension View {
+    func wiggle(_ on: Bool) -> some View { modifier(Wiggle(on: on)) }
+}

@@ -27,7 +27,7 @@ final class WalkTests: XCTestCase {
     @MainActor func testWalk() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
         app.launch()
         XCTAssert(app.buttons["连接"].waitForExistence(timeout: 20))
         shot("1-打开")
@@ -270,5 +270,18 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.textFields["输入消息"].waitForExistence(timeout: 8))
         sleep(1)
         shot("41-调好了")
+    }
+
+    /// 「家」：打开 App 先看到的那一屏，拍下来看样子
+    @MainActor func testDesk() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        XCTAssert(app.staticTexts["应用"].waitForExistence(timeout: 20))
+        sleep(2)
+        shot("家-打开")
+        app.buttons["对话"].firstMatch.tap()
+        sleep(1)
+        shot("家-对话列表")
     }
 }

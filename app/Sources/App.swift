@@ -5,7 +5,8 @@ import UserNotifications
 @main struct NewhomeApp: App {
     @UIApplicationDelegateAdaptor(Spin.self) private var spin
     @State private var home: Home
-    @State private var path = [0]      // 打开就在聊天里，往右滑回去是以前的聊天
+    /// 打开就是「家」；聊天、对话列表从家里进去（UI 测试照老样子从聊天开始）
+    @State private var path: [Route] = ProcessInfo.processInfo.arguments.contains("-chatFirst") ? [.past, .chat] : []
     @Environment(\.scenePhase) private var phase
 
     init() {
@@ -19,7 +20,13 @@ import UserNotifications
     var body: some Scene {
         WindowGroup {
             NavigationStack(path: $path) {
-                Past { path = [0] }.navigationDestination(for: Int.self) { _ in Talk() }
+                Desk(chat: { path = [.chat] }, past: { path = [.past] })
+                    .navigationDestination(for: Route.self) { r in
+                        switch r {
+                        case .chat: Talk()
+                        case .past: Past { path = [.past, .chat] }
+                        }
+                    }
             }
             .sheet(isPresented: $home.switching) { Switches().modifier(Follow()) }
             .sheet(isPresented: $home.recalling) { Notes().modifier(Follow()) }
@@ -28,7 +35,7 @@ import UserNotifications
             .modifier(CloudOffer())
             .modifier(LiveWatch())
             .environment(home)
-            .onChange(of: home.goChat) { path = [0] }
+            .onChange(of: home.goChat) { if path.last != .chat { path = [.chat] } }
             .onOpenURL { home.open($0) }      // 点桌面小组件
             .onChange(of: phase) {
                 if phase == .background { home.flush(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
@@ -38,6 +45,8 @@ import UserNotifications
         }
     }
 }
+
+enum Route: Hashable { case chat, past }
 
 /// 新手机第一次打开：iCloud 里有备份就问一声要不要换上（说过「暂不」的那份不再问）
 private struct CloudOffer: ViewModifier {
