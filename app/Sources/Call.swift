@@ -19,6 +19,16 @@ import SwiftUI
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     @ObservationIgnored private var round = 0
     @ObservationIgnored private var cut = false
+    /// 摄像头开着：她说完一句，把那一刻的画面一起发
+    private(set) var seeing = false
+    @ObservationIgnored let eye = Eye()
+
+    func toggleEye(front: Bool? = nil) async {
+        if seeing, front == nil { eye.close(); seeing = false; return }
+        eye.close()
+        seeing = await eye.open(front: front ?? false)
+        if !seeing { trouble = "无法打开摄像头，请在「设置 → 新家」中允许使用相机" }
+    }
 
     /// 一直打到挂断
     func run(_ home: Home) async {
@@ -65,7 +75,8 @@ import SwiftUI
             // 想、说：发出去，边写边念；这时候你一开口就打断
             phase = .thinking
             cut = false
-            guard home.say(text, quick: true), let mine = home.bubbles.last(where: \.mine) else { trouble = "没发出去，请先连接 AI"; phase = .ended; return }
+            let frame = seeing ? eye.snapshot() : nil      // 摄像头开着：带上这一刻的画面
+            guard home.say(text, pictures: frame.map { [$0] } ?? [], quick: true), let mine = home.bubbles.last(where: \.mine) else { trouble = "没发出去，请先连接 AI"; phase = .ended; return }
             wire.barge = 0
             wire.speaking = true
             var spoken = 0
@@ -136,6 +147,8 @@ import SwiftUI
         phase = .ended
         stopListening()
         wire.close()
+        eye.close()
+        seeing = false
     }
 
     /// 她说完停多久才发（秒）：完整句子快一点，话没说完、在想的多等等
@@ -421,6 +434,22 @@ struct CallView: View {
     var body: some View {
         VStack(spacing: 28) {
             Spacer()
+            if call.seeing {
+                EyeView(eye: call.eye)
+                    .frame(maxWidth: .infinity).frame(height: 360)
+                    .clipShape(.rect(cornerRadius: 28))
+                    .overlay(alignment: .topTrailing) {
+                        Button { Task { await call.toggleEye(front: !call.eye.front) } } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath.camera").font(.body.weight(.semibold)).foregroundStyle(.white)
+                                .frame(width: 44, height: 44).glassEffect(in: .circle)
+                        }
+                        .buttonStyle(.plain).padding(12).accessibilityLabel("切换前后摄像头")
+                    }
+                    .overlay(alignment: .bottom) {
+                        Text("说完的那一刻会拍下画面一起发送").font(.caption).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).glassEffect(in: .capsule).padding(12)
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else {
             ZStack {
                 Circle().fill(paint.accent.color.opacity(0.18)).frame(width: 220, height: 220)
                     .scaleEffect(pulse && !still ? 1.08 : 0.94)
@@ -432,6 +461,7 @@ struct CallView: View {
             }
             .onAppear { pulse = true }
             .accessibilityHidden(true)
+            }
             VStack(spacing: 8) {
                 Text(home.mind?.name ?? "").font(.title2.weight(.semibold))
                 Text(status).font(.subheadline).foregroundStyle(.secondary).contentTransition(.opacity).animation(.smooth, value: call.phase)
@@ -440,7 +470,8 @@ struct CallView: View {
                 .frame(maxWidth: 320, minHeight: 90, alignment: .top)
                 .animation(.smooth, value: words)
             Spacer()
-            HStack(spacing: 56) {
+            HStack(spacing: 36) {
+                round(call.seeing ? "video.slash.fill" : "video.fill", call.seeing ? "关摄像头" : "摄像头", tint: Color(.secondarySystemFill), on: true) { Task { await call.toggleEye() } }
                 round("hand.raised.fill", "打断", tint: Color(.secondarySystemFill), on: call.phase == .speaking || call.phase == .thinking) { call.interrupt(home) }
                 round("phone.down.fill", "挂断", tint: .red, on: true) { call.hangUp(); dismiss() }
             }

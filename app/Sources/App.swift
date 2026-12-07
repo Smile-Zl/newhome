@@ -305,6 +305,7 @@ struct ChatSettings: View {
                 Toggle("显示 Token 用量", isOn: $showUsage)
             } footer: { Text("关闭后，回车键用于换行。") }
             NotifySection()
+            BriefSection()
         }
         .modifier(Floor())
         .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)

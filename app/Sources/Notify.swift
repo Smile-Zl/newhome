@@ -84,7 +84,11 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let chat = (response.notification.request.content.userInfo["chat"] as? String).flatMap(UUID.init(uuidString:))
+        let brief = response.notification.request.content.userInfo["brief"] as? Bool == true
+        let follow = response.notification.request.content.userInfo["follow"] as? String
         Task { @MainActor in
+            if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
+            if let follow { Home.shared?.followed(follow, chat: chat); return }      // 点了「帮我盯着」的
             if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.playing = nil; h.goChat += 1 }
         }
         done()
@@ -92,7 +96,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
 
     /// 在 App 里的时候：提醒照样弹，AI 的回复不弹（她看得见）
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done(n.request.identifier.hasPrefix("later.") ? [.banner, .sound, .list] : [])
+        done(n.request.identifier.hasPrefix("later.") || n.request.identifier == "brief.daily" ? [.banner, .sound, .list] : [])
     }
 }
 

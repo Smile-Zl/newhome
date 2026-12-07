@@ -79,6 +79,7 @@ targets:
         UIBackgroundModes: [audio]
         NSUserActivityTypes: [INSendMessageIntent]
         NSHomeKitUsageDescription: 你让 AI 查看和控制「家庭」App 里的设备时用
+        NSAppleMusicUsageDescription: 你让 AI 放歌、切歌时，从你的音乐资料库里挑歌
         NSHealthShareUsageDescription: 你问 AI 睡得怎样、走了多少步时，读取你允许的健康数据（只读，不会修改）
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # 只做 iPhone，可苹果上传时要求写全 iPad 的四个方向，不写就拒收
