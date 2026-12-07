@@ -148,7 +148,8 @@ private struct Row: View {
                         .accessibilityLabel("引用：" + q)
                 }
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures) }
-                if !bubble.text.isEmpty {
+                if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
+                else if !bubble.text.isEmpty {
                     Text(bubble.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
                         .accessibilityHint("你说的")      // 读屏读完原话再说是谁说的（原话不改，找得到）
                         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -275,6 +276,66 @@ private struct Composer: View {
     let said: () -> Void
     @FocusState private var focused: Bool
     @State private var keyboard = false      // 有的系统版本焦点不更新，键盘起来也算在打字
+    @State private var ears = Listener()     // 说话转字
+    @State private var base = ""             // 开始说话前框里已经有的字
+    @State private var dictating = false     // 识别出的字往框里填（她自己动了框里的字就不填了）
+    @State private var lastFill = ""
+
+    private func startDictation() { base = words; dictating = true; lastFill = text }
+    @State private var tape = Recorder()     // 语音条
+    @State private var pressed: Date?       // 手指按在麦克风上
+    @State private var holding: Task<Void, Never>?
+    @State private var dropping = false      // 往上划了：松开就不发
+
+    /// 麦克风：轻点是说话转字（再点停）；按住是录语音条，松开发，往上划取消
+    private var mic: some View {
+        Image(systemName: tape.on ? "mic.fill" : ears.on ? "waveform" : "mic").font(.body.weight(.medium))
+            .foregroundStyle(tape.on || ears.on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .symbolEffect(.variableColor.iterative, isActive: ears.on || tape.on)
+            .frame(width: 44, height: 50).contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    if pressed == nil {
+                        pressed = .now
+                        holding = Task {
+                            try? await Task.sleep(for: .milliseconds(350))
+                            guard !Task.isCancelled, pressed != nil, !ears.on else { return }
+                            if await tape.start(into: home.voiceDir), pressed == nil { _ = tape.stop(keep: false) }      // 要权限的时候手已经松了：不录
+                        }
+                    }
+                    dropping = tape.on && g.translation.height < -60
+                }
+                .onEnded { _ in
+                    holding?.cancel(); holding = nil
+                    pressed = nil
+                    if tape.on {
+                        if let v = tape.stop(keep: !dropping) { said(); home.sayVoice(v.name, seconds: v.seconds); sent += 1 }
+                    } else {
+                        Task { if ears.on { ears.stop() } else { startDictation(); await ears.start() } }      // 轻点：说话转字
+                    }
+                    dropping = false
+                })
+            .accessibilityElement()
+            .accessibilityLabel(ears.on ? "停止语音输入" : "语音输入")
+            .accessibilityHint("轻点说话转文字，按住录制语音消息")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { Task { if ears.on { ears.stop() } else { startDictation(); await ears.start() } } }
+    }
+
+    /// 录语音条时输入框上面那一行
+    private var taping: some View {
+        HStack(spacing: 8) {
+            Image(systemName: dropping ? "xmark.circle.fill" : "waveform").foregroundStyle(dropping ? Color.red : Color.accentColor)
+                .symbolEffect(.variableColor.iterative, isActive: !dropping)
+            Text(dropping ? "松开手指，取消发送" : "松开发送，上滑取消").font(.footnote)
+            Spacer()
+            TimelineView(.periodic(from: tape.started, by: 1)) { t in
+                Text("\(Int(t.date.timeIntervalSince(tape.started)))″").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 20).padding(.top, 10)
+        .transition(.opacity)
+    }
 
     /// 展开：在打字，或者已经有字、有图、挂着引用
     private var open: Bool { focused || keyboard || !words.isEmpty || !picked.isEmpty || home.quoting != nil }
@@ -293,6 +354,8 @@ private struct Composer: View {
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func send() {
+        if ears.on { ears.stop() }      // 说着话点发送：先停下，认出的字照发
+        dictating = false
         guard !words.isEmpty || !picked.isEmpty else { return }
         said()
         importing?.cancel()      // 还在导的图不混进下一句
@@ -311,6 +374,7 @@ private struct Composer: View {
                 .padding(.horizontal, 20).padding(.top, 10)
             }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
+            if tape.on { taping }
             // 平时一条：＋、字、发送；点进去打字时展开，字在上面，下面一排＋、模型、发送
             HStack(alignment: .bottom, spacing: 0) {
                 if !open { plus.padding(.leading, 6) }
@@ -318,19 +382,30 @@ private struct Composer: View {
                     .lineLimit(1...7).focused($focused)
                     .padding(.vertical, 14).padding(.leading, open ? 18 : 0).padding(.trailing, 8)
                 if !open, home.writing || home.holding { dot("停下", "stop.fill", paint.ink) { home.stop() } }
+                else if !open { mic.padding(.trailing, 4) }
             }
             if open {
                 HStack(spacing: 8) {
                     plus
                     if home.minds.count > 0 { ModelChip() }
                     Spacer(minLength: 0)
+                    mic
                     if home.writing || home.holding { dot("停下", "stop.fill", paint.ink) { home.stop() } }      // 打着字也能先停下它
                     if !words.isEmpty || !picked.isEmpty { dot("发送", "arrow.up", paint.accent) { send() } }      // 只挂着引用、没写字不发
                 }
                 .padding(.leading, 6).padding(.bottom, 4).frame(minHeight: 50)
             }
         }
+        .onChange(of: ears.heard) { _, h in      // 边说边填进框里（停下以后最后那一句也填）
+            guard dictating, !h.isEmpty else { return }
+            let t = base.isEmpty ? h : base + " " + h
+            lastFill = t
+            text = t
+        }
+        .alert("无法使用语音输入", isPresented: Binding { ears.trouble != nil } set: { if !$0 { ears.trouble = nil } }) { Button("确定") {} } message: { Text(ears.trouble ?? "") }
+        .onDisappear { ears.stop(); _ = tape.stop(keep: false); Player.shared.stop() }
         .onChange(of: text) { old, now in
+            if dictating, now != lastFill { dictating = false; ears.stop() }      // 她自己改了框里的字：不再拿识别结果盖掉
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
             // 回车就是发送：刚按的那下回车不留在字里
             if returnSends, now.count == old.count + 1, now.hasSuffix("\n") { text = String(now.dropLast()); send() }
@@ -480,6 +555,36 @@ private struct EditSheet: View {
         }
         .onAppear { text = bubble.text }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// 她发的语音条：点一下放，下面是手机转的字
+private struct VoiceNote: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    let bubble: Bubble
+
+    var body: some View {
+        let playing = Player.shared.playing == bubble.voice
+        let secs = max(1, Int(bubble.seconds.rounded()))
+        VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
+            Button { if let u = home.voiceURL(bubble.voice) { Player.shared.toggle(bubble.voice, at: u) } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: playing ? "stop.fill" : "play.fill").font(.footnote)
+                    Image(systemName: "waveform").symbolEffect(.variableColor.iterative, isActive: playing)
+                    Text("\(secs)″").monospacedDigit()
+                }
+                .foregroundStyle(paint.mineInk.color)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .frame(minWidth: 96 + CGFloat(min(secs, 60)) * 2, alignment: .leading)      // 越长越宽一点，像微信
+                .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner) }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("语音 \(secs) 秒")
+            .accessibilityHint(playing ? "停止播放" : "播放")
+            if bubble.hearing { Text("正在转换为文字…").font(.caption).foregroundStyle(.secondary) }
+            else if !bubble.text.isEmpty { Text(bubble.text).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled) }
+        }
     }
 }
 

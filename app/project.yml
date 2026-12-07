@@ -51,6 +51,8 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         NSLocalNetworkUsageDescription: 连你自己电脑上跑的模型（Ollama、LM Studio 这些）和家里的 Home Assistant
+        NSMicrophoneUsageDescription: 语音输入时录下你说的话，转成文字
+        NSSpeechRecognitionUsageDescription: 把你说的话转成文字填进输入框；设备支持时只在本机识别
         NSCalendarsFullAccessUsageDescription: 你让 AI 看日程、帮你加日程时用
         NSRemindersFullAccessUsageDescription: 你让 AI 看待办、帮你加提醒时用
         NSCameraUsageDescription: 拍照发给 AI，或者扫中转站、服务器给的二维码

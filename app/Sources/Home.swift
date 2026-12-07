@@ -27,11 +27,15 @@ import AVFoundation
     var versions: [String] = []                 // 「重新说」以后，以前那几版也留着（连同现在这版）
     var pick = 0                                // 现在用的是第几版
     @ObservationIgnored var who = ""            // 群聊里是哪一家说的
+    var voice = ""                              // 她发的语音条（voices/ 里的文件名）；text 是手机转出来的字
+    var seconds = 0.0
+    var hearing = false                         // 语音条还在转字
+    @ObservationIgnored var kb = ""             // 这一回她提到关键词带上的知识库条目（不存：只跟着这一回）
     var gate = false                            // 群里补话的：第一行先写 SAY 或 PASS，那行不给人看
     /// 给人看的字：补话的那行 SAY / PASS 藏起来
     var shown: String { gate ? Crowd.strip(text) : text }
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
-    var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty }
+    var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && voice.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
 }
 
@@ -231,6 +235,7 @@ import AVFoundation
             b.quote = $0.quote
             (b.edited, b.versions, b.pick) = ($0.edited ?? false, $0.versions ?? [], $0.pick ?? 0)
             b.who = $0.who ?? ""
+            (b.voice, b.seconds) = ($0.voice ?? "", $0.seconds ?? 0)
             return b
         }
     }
@@ -239,6 +244,7 @@ import AVFoundation
         // 这段聊天里的图一起删（不然留在手机里、还进备份）
         if let page = disk.sync(execute: { shelf.page(one) }) {
             for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
+            for n in page.lines.compactMap(\.voice) { if let u = voiceURL(n) { try? FileManager.default.removeItem(at: u) } }      // 语音条也删
         }
         if one == id { fresh() }
         entries.removeAll { $0.id == one }
@@ -291,6 +297,36 @@ import AVFoundation
         if !tainted { readHosts = [] }
         later()
         return true
+    }
+
+    /// 发一条语音条：先摆上去，手机转好字再让它回（转不出字也照发，它知道是条语音）
+    func sayVoice(_ name: String, seconds: Double) {
+        guard mind != nil, let url = voiceURL(name) else { return }
+        let b = Bubble(mine: true)
+        (b.voice, b.seconds, b.hearing) = (name, seconds, true)
+        b.at = .now
+        b.when = Home.stamp(.now)
+        if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
+        if !(writing && !streaming) { stop() }
+        bubbles.append(rise(b, \.up))
+        save()
+        heard += 1
+        if !tainted { readHosts = [] }
+        let chat = id
+        Task {
+            let t = await Listener.transcribe(url)
+            b.text = t
+            b.hearing = false
+            guard id == chat else { save(); return }
+            save()
+            if writing, !streaming { interjected = true } else { later() }
+        }
+    }
+
+    var voiceDir: URL { shelf.home.appending(path: "voices") }
+    func voiceURL(_ name: String) -> URL? {
+        guard name.hasSuffix(".m4a"), Hold.ok(String(name.dropLast(4))) else { return nil }      // 只认自己起的名字
+        return voiceDir.appending(path: name)
     }
 
     /// 发完一句先别急：她又在打字就等她，停下一两秒没动静再开口（最多等一分钟）
@@ -392,7 +428,7 @@ import AVFoundation
         turn = (id, Home.turnLines(bubbles, head: b))
         save()
         let off = toolsOff, first = b
-        let query = bubbles.filter(\.mine).suffix(2).map(\.text).joined(separator: "\n")
+        let recent = Array(bubbles.filter(\.mine).suffix(2))      // 翻记忆、对知识库关键词用她最近两句
         let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
         work = Task {
             var trouble: Trouble?, moved = false, made = [b]      // made：这一回这一家写的几个泡泡
@@ -415,9 +451,15 @@ import AVFoundation
                 let edits = memoEdits      // 翻之前是哪一次：翻的时候记忆又改了，这份就当旧的，以后不再贴
                 // 群里前一家已经替她这句翻过了：后面的就用那一份（记忆是一家人共用的，开头也接得上缓存）
                 let had = group && bubbles.last(where: \.mine).map { !$0.memo.isEmpty && $0.memoAt == edits } == true
-                let found = had || off.contains(.memory) || gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query)
+                // 她让忘掉、盖住的字不拿来翻、不拿来对关键词
+                let hid = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
+                let query = recent.map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) }.joined(separator: "\n")
+                let carry = !off.contains(.memory) && !gripsOff.contains(.carryMemory)
+                let found = had || !carry ? "" : await memoryBlock(query)
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
                 if !had, let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits) }
+                // 知识库：只跟着她这一句（以后的请求不再带，提到了才有）
+                bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: 800) : ""
                 // 快装不下了：先把早的一半压成前情提要
                 try await checkRecap()
                 if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }
@@ -597,10 +639,10 @@ import AVFoundation
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
-        let title = group ? Crowd.title(members, minds: minds) : String(first.text.prefix(40)).replacing("\n", with: " ")
+        let title = group ? Crowd.title(members, minds: minds) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : String(first.text.prefix(40)).replacing("\n", with: " ")
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: title, date: .now, who: group ? nil : mind?.id, group: group ? members : nil), at: 0)
         saved = lines
@@ -854,7 +896,7 @@ extension Home {
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
-        n.who = b.who
+        (n.who, n.voice, n.seconds) = (b.who, b.voice, b.seconds)
         n.edited = !b.mine || b.edited
         bubbles[i] = n
         if again, n.mine {
@@ -875,6 +917,7 @@ extension Home {
         if b.mine { while end < bubbles.count, !bubbles[end].mine { end += 1 } }
         for one in bubbles[i..<end] {
             for n in one.pictures + one.acts.compactMap(\.shot) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
+            if let u = voiceURL(one.voice) { try? FileManager.default.removeItem(at: u) }
         }
         bubbles.removeSubrange(i..<end)
         if bubbles.isEmpty { drop(id) } else { save() }

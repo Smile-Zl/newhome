@@ -55,6 +55,8 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var versions: [String]?   // 重新说留下的几版
         var pick: Int?
         var who: String?          // 群聊里是哪一家说的（接着的那一家的编号）
+        var voice: String?        // 语音条（voices/ 里的文件名）
+        var seconds: Double?      // 语音条多长
     }
     var id: UUID
     var lines: [Line]

@@ -308,6 +308,23 @@ struct CoreTests {
         #expect(h2.entries.first { $0.id == made2 }?.group == ["kimi", "deepseek"])
     }
 
+    @MainActor @Test func 语音条给它看的样子() async throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
+        let a = UUID()
+        var v = Page.Line(id: UUID(), mine: true, text: "晚上吃什么", at: .now)
+        (v.voice, v.seconds) = ("A1B2C3D4-0000-0000-0000-000000000000.m4a", 3.4)
+        var silent = Page.Line(id: UUID(), mine: true, text: "", at: .now)
+        (silent.voice, silent.seconds) = ("A1B2C3D4-0000-0000-0000-000000000001.m4a", 1)
+        try shelf.save(Page(id: a, lines: [v, Page.Line(id: UUID(), mine: false, text: "面"), silent]), [Entry(id: a, title: "语音", date: .now)])
+        let home = Home(shelf: shelf)
+        home.open(a)
+        #expect(home.bubbles[0].voice.hasSuffix(".m4a") && !home.bubbles[2].empty)      // 没转出字的语音条也不算空
+        let turns = try await home.turnsForModel(me: "x")
+        #expect(turns[0].text.contains("3 秒的语音") && turns[0].text.hasSuffix("晚上吃什么"))
+        #expect(turns[2].text.contains("没听清"))
+        #expect(home.voiceURL("../../etc/passwd.m4a") == nil && home.voiceURL("x.mp3") == nil)
+    }
+
     @Test func 知识库提到才带() {
         let menu = Lore(title: "店里菜单", keys: Lore.keys("菜单，拿铁, Latte、拿铁"), text: "拿铁 18，美式 15")
         let off = Lore(title: "停用的", keys: ["拿铁"], text: "不该出现", on: false)
