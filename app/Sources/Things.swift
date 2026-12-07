@@ -31,6 +31,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private let stash: Stash
     var trialData = false      // 试跑时给不给真数据（对方允许 AI 看过才给）
     var trialCarry = false     // 试跑时给不给带过来的原文
+    weak var home: Home?       // 游戏问 AI 下一步、震动，走它
+    private var asking = false // 正在问 AI：同时只问一个
     private weak var view: WKWebView?
     private(set) var oops: [String] = []
     private(set) var ready = false
@@ -52,6 +54,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         let c = WKWebViewConfiguration()
         c.setURLSchemeHandler(self, forURLScheme: "plug")
         c.userContentController.add(self, name: "oops")
+        if !thing.scene { c.userContentController.add(self, name: "home") }      // 小程序能用的原生本事：问 AI、震动
         c.userContentController.addUserScript(WKUserScript(source: Plug.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // 存的数据交给这边管（见 Stash）；试跑只给一份看得见、存不下的
         self.trial = trial
@@ -223,6 +226,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const raf=requestAnimationFrame.bind(window); let still=false,wait=[];
       window.requestAnimationFrame=f=>still?(wait.push(f),0):raf(f);
       window.__still=on=>{still=on;document.documentElement.classList.toggle('still',on);if(!on)wait.splice(0).forEach(f=>raf(f))};
+      const pend=new Map();let nid=0;const post=o=>{try{webkit.messageHandlers.home.postMessage(o);return true}catch(e){return false}};
+      Object.defineProperty(window,'__home',{value:(id,r)=>{const p=pend.get(id);if(!p)return;pend.delete(id);r&&r.error?p.reject(new Error(r.error)):p.resolve(r)}});
+      const turn=o=>new Promise((res,rej)=>{o=o||{};const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'turn',id,state:typeof o.state==='string'?o.state:JSON.stringify(o.state??''),actions:JSON.stringify(o.actions||[]),note:String(o.note||'')})){pend.delete(id);rej(new Error('这里用不了'))}});
+      Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},ai:Object.freeze({turn})})});
     })()
     """#
 
@@ -236,7 +243,42 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             stash.apply(thing.root, message.body, from: self)
             return
         }
+        if message.name == "home" {
+            let from = message.frameInfo.request.url?.absoluteString.split(separator: "#").first.map(String.init)
+            guard let view, message.webView === view, message.frameInfo.isMainFrame, from == url.absoluteString, let d = message.body as? [String: Any] else { return }
+            hear(d)
+            return
+        }
         if let s = message.body as? String, oops.count < 8, !oops.contains(s) { oops.append(s) }
+    }
+
+    /// 小程序要的原生本事
+    private func hear(_ d: [String: Any]) {
+        switch d["op"] as? String {
+        case "haptic":
+            if !trial, home?.look.haptics != false { Home.buzz(d["kind"] as? String ?? "light") }
+        case "turn":
+            guard let id = d["id"] as? Int else { return }
+            let reply: ([String: Any]) -> Void = { [weak self] r in
+                guard let self, !closed, let data = try? JSONSerialization.data(withJSONObject: r, options: [.fragmentsAllowed]) else { return }
+                view?.evaluateJavaScript("__home(\(id),JSON.parse(\(Plug.literal(String(decoding: data, as: UTF8.self)))))")
+            }
+            let state = d["state"] as? String ?? "", actions = d["actions"] as? String ?? "[]", note = d["note"] as? String ?? ""
+            // 试跑不真去问（不花钱）：回第一个动作
+            if trial {
+                let first = ((try? JSONSerialization.jsonObject(with: Data(actions.utf8))) as? [Any])?.first
+                return reply(first.map { ["action": $0, "say": ""] } ?? ["error": "actions 是空的"])
+            }
+            guard !asking else { return reply(["error": "上一步还在想"]) }
+            guard let home else { return reply(["error": "这里用不了"]) }
+            asking = true
+            Task {
+                let r = await home.gameTurn(game: thing.name, state: state, actions: actions, note: note)
+                asking = false
+                reply(r)
+            }
+        default: break
+        }
     }
 
     func webView(_ w: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -301,6 +343,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         closed = true
         stash.leave(thing.root, self)
         view?.configuration.userContentController.removeScriptMessageHandler(forName: "store")
+        if !thing.scene { view?.configuration.userContentController.removeScriptMessageHandler(forName: "home") }
     }
 
     @objc nonisolated private func changed() { Task { @MainActor in calm() } }
@@ -319,7 +362,7 @@ struct Web: View {
     @State private var ready = false
 
     var body: some View {
-        Group { if ready { Frame(thing: thing, paint: paint, stash: home.stash) } else { Color.clear } }
+        Group { if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home) } else { Color.clear } }
             .task(id: thing.root) {
                 await home.stash.prepare(thing.root, first: home.first(thing.root))
                 ready = true
@@ -330,6 +373,7 @@ struct Web: View {
         let thing: Thing
         let paint: Paint
         let stash: Stash
+        let home: Home
 
         final class Last { var paint: Paint?; var plug: Plug? }
         func makeCoordinator() -> Last { Last() }
@@ -337,6 +381,7 @@ struct Web: View {
         func makeUIView(context: Context) -> WKWebView {
             context.coordinator.paint = paint
             let plug = Plug(thing, paint, stash)
+            plug.home = home
             context.coordinator.plug = plug
             return plug.make()
         }

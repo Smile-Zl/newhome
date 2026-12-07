@@ -325,6 +325,14 @@ struct CoreTests {
         #expect(home.voiceURL("../../etc/passwd.m4a") == nil && home.voiceURL("x.mp3") == nil)
     }
 
+    @Test func 游戏里读它选的哪一步() {
+        #expect(Home.readTurn("{\"pick\": 2, \"say\": \"这步你没想到吧\"}", count: 3) == (2, "这步你没想到吧"))
+        #expect(Home.readTurn("我选 3", count: 3).pick == 3)
+        #expect(Home.readTurn("{\"pick\": 9}", count: 3).pick == nil)      // 越界的不算
+        #expect(Home.readTurn("```json\n{\"pick\":\"1\",\"say\":\"\"}\n```", count: 2).pick == 1)
+        #expect(Home.readTurn("嗯……让我想想", count: 2).pick == nil)
+    }
+
     @Test func 知识库提到才带() {
         let menu = Lore(title: "店里菜单", keys: Lore.keys("菜单，拿铁, Latte、拿铁"), text: "拿铁 18，美式 15")
         let off = Lore(title: "停用的", keys: ["拿铁"], text: "不该出现", on: false)
