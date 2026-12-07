@@ -354,8 +354,28 @@ nonisolated final class Wire: @unchecked Sendable {
         }
     }
 
-    /// 念一段：系统的声音先变成声音块，从同一个引擎放出来（这样回声消除认得它）
+    private var jobs: [Task<Void, Never>] = []      // 接了声音服务：排着取声音的
+
+    /// 念一段：接了声音服务就用它（同时去取、按顺序放；出错退回 iPhone 自带的）
     func say(_ text: String) {
+        guard Tts.ready else { system(text); return }
+        let prev = lock.withLock { () -> Task<Void, Never>? in queued += 1; return jobs.last }
+        let job = Task { [weak self] in
+            let pcm = try? await Tts.pcm(text)
+            await prev?.value
+            guard let self, !Task.isCancelled else { return }
+            if let pcm, let b = Tts.buffer(pcm), let c = self.convert(b) {
+                self.player.scheduleBuffer(c) { [weak self] in guard let self else { return }; self.lock.withLock { self.queued = max(0, self.queued - 1) } }
+            } else {
+                self.lock.withLock { self.queued = max(0, self.queued - 1) }
+                self.system(text)
+            }
+        }
+        lock.withLock { jobs = Array(jobs.filter { !$0.isCancelled }.suffix(8)) + [job] }
+    }
+
+    /// iPhone 自带的声音：先变成声音块，从同一个引擎放出来（这样回声消除认得它）
+    private func system(_ text: String) {
         let u = AVSpeechUtterance(string: text)
         u.voice = Wire.voice(for: text)
         u.rate = Float(min(max(Double(AVSpeechUtteranceDefaultSpeechRate) * Voice.pace, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
@@ -408,6 +428,7 @@ nonisolated final class Wire: @unchecked Sendable {
 
     /// 不念了：排着的都清掉
     func hush() {
+        lock.withLock { jobs.forEach { $0.cancel() }; jobs = [] }
         synth.stopSpeaking(at: .immediate)
         player.stop()
         player.play()

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none}
+body{margin:0;padding:16px 16px 40px;font-family:var(--font);color:var(--ink)}
+.sum{padding:18px;border-radius:20px;background:var(--soft)}
+.sum small{opacity:.6;font-size:13px}
+.sum b{display:block;font-size:34px;font-weight:600;margin:4px 0 8px;font-variant-numeric:tabular-nums}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:flex;align-items:center;gap:8px;font-size:12px}
+.bar span{width:34px;opacity:.7}
+.bar i{flex:1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+.bar i u{display:block;height:100%;background:var(--accent);border-radius:3px}
+.bar em{font-style:normal;width:64px;text-align:right;opacity:.7;font-variant-numeric:tabular-nums}
+form{margin:16px 0;padding:14px;border-radius:20px;background:var(--soft);display:flex;flex-direction:column;gap:10px}
+.kind{display:flex;gap:6px}
+.kind button,.cats button{border:0;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.kind button.on,.cats button.on{background:var(--accent);color:#fff}
+.cats{display:flex;flex-wrap:wrap;gap:6px}
+input{font:inherit;color:var(--ink);background:transparent;border:0;border-bottom:1px solid color-mix(in srgb,var(--ink) 20%,transparent);padding:8px 2px;outline:none;width:100%}
+input.amt{font-size:28px;font-variant-numeric:tabular-nums}
+.add{border:0;border-radius:14px;padding:12px;font:inherit;font-weight:600;background:var(--accent);color:#fff}
+.add:active,.kind button:active,.cats button:active{transform:scale(.97)}
+h3{font-size:13px;font-weight:600;opacity:.55;margin:18px 4px 6px}
+.row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.row .c{width:34px;height:34px;border-radius:10px;background:var(--soft);display:grid;place-items:center;font-size:13px}
+.row .t{flex:1;min-width:0}
+.row .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t small{opacity:.5;font-size:12px}
+.row .m{font-variant-numeric:tabular-nums;font-weight:600}
+.row .m.in{color:var(--accent)}
+.row .x{border:0;background:none;color:var(--ink);opacity:.35;font-size:18px;padding:4px 6px}
+.row .x.sure{opacity:1;color:#e5484d;font-size:13px}
+.empty{text-align:center;opacity:.5;padding:30px 0;font-size:14px}
+.month{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.month button{border:0;background:none;color:var(--ink);font-size:20px;padding:4px 10px;opacity:.6}
+</style>
+</head>
+<body>
+<div class="sum">
+  <div class="month"><button id="prev" aria-label="上个月">‹</button><small id="mon"></small><button id="next" aria-label="下个月">›</button></div>
+  <small>支出</small><b id="out">0.00</b>
+  <small id="inc"></small>
+  <div class="bars" id="bars"></div>
+</div>
+<form id="f">
+  <div class="kind"><button type="button" data-k="out" class="on">支出</button><button type="button" data-k="in">收入</button></div>
+  <input class="amt" id="amt" inputmode="decimal" placeholder="0.00" aria-label="金额">
+  <div class="cats" id="cats"></div>
+  <input id="note" placeholder="备注（可不填）" maxlength="40">
+  <button class="add">记一笔</button>
+</form>
+<div id="list"></div>
+<script>
+const OUT=['餐饮','交通','购物','娱乐','生活','其他'], IN=['工资','红包','其他'];
+let items=JSON.parse(localStorage.getItem('items')||'[]'), kind='out', cat='餐饮', view=new Date(), sure=null;
+const $=s=>document.querySelector(s), money=n=>n.toFixed(2);
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+function save(){localStorage.setItem('items',JSON.stringify(items))}
+function cats(){const list=kind==='out'?OUT:IN;if(!list.includes(cat))cat=list[0];
+  $('#cats').innerHTML=list.map(c=>`<button type="button" class="${c===cat?'on':''}">${c}</button>`).join('');
+  [...$('#cats').children].forEach(b=>b.onclick=()=>{cat=b.textContent;newhome.haptic('select');cats()})}
+function draw(){
+  const m=key(view), mine=items.filter(x=>x.d.startsWith(m));
+  $('#mon').textContent=view.getFullYear()+' 年 '+(view.getMonth()+1)+' 月';
+  const out=mine.filter(x=>x.k==='out').reduce((a,x)=>a+x.a,0), inc=mine.filter(x=>x.k==='in').reduce((a,x)=>a+x.a,0);
+  $('#out').textContent=money(out); $('#inc').textContent=inc?'收入 '+money(inc):'';
+  const by={}; mine.filter(x=>x.k==='out').forEach(x=>by[x.c]=(by[x.c]||0)+x.a);
+  const top=Object.entries(by).sort((a,b)=>b[1]-a[1]);
+  $('#bars').innerHTML=top.map(([c,v])=>`<div class="bar"><span>${c}</span><i><u style="width:${out?v/out*100:0}%"></u></i><em>${money(v)}</em></div>`).join('');
+  if(!mine.length){$('#list').innerHTML='<div class="empty">这个月还没记账</div>';}
+  else{const days={};mine.slice().sort((a,b)=>b.t-a.t).forEach(x=>(days[x.d]=days[x.d]||[]).push(x));
+    $('#list').innerHTML=Object.entries(days).map(([d,xs])=>`<h3>${+d.slice(5,7)} 月 ${+d.slice(8)} 日</h3>`+xs.map(x=>`<div class="row"><div class="c">${x.c.slice(0,1)}</div><div class="t"><div>${x.n?x.n.replace(/</g,'&lt;'):x.c}</div><small>${x.c}</small></div><div class="m ${x.k}">${x.k==='in'?'+':'-'}${money(x.a)}</div><button class="x ${sure===x.t?'sure':''}" data-t="${x.t}" aria-label="删除">${sure===x.t?'删除':'×'}</button></div>`).join('')).join('');
+    document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const t=+b.dataset.t;if(sure===t){items=items.filter(x=>x.t!==t);save();sure=null;newhome.haptic('warning')}else{sure=t;setTimeout(()=>{if(sure===t){sure=null;draw()}},3000)}draw()})}
+  if(m===key(new Date()))try{newhome.widget('本月支出','¥'+money(out))}catch(e){}
+}
+document.querySelectorAll('.kind button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;document.querySelectorAll('.kind button').forEach(x=>x.classList.toggle('on',x===b));newhome.haptic('select');cats()});
+$('#prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);draw()};
+$('#next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);draw()};
+$('#f').onsubmit=e=>{e.preventDefault();const a=parseFloat($('#amt').value);if(!(a>0)){$('#amt').focus();newhome.haptic('error');return}
+  const now=new Date();items.push({t:Date.now(),d:now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'),k:kind,c:cat,a:Math.round(a*100)/100,n:$('#note').value.trim()});
+  save();$('#amt').value='';$('#note').value='';view=new Date();newhome.haptic('success');draw()};
+cats();draw();
+</script>
+</body>
+</html>

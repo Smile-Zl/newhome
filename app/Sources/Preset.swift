@@ -1,0 +1,55 @@
+import SwiftUI
+
+/// 作品页「推荐」：几个现成的小程序（随 App 带着，Presets 文件夹里）。点一下装，装下来就是自己的，能改
+struct Preset: Identifiable, Sendable {
+    let name: String
+    let icon: String
+    let about: String
+    var id: String { name }
+
+    static let all = [
+        Preset(name: "记账", icon: "yensign.circle", about: "记支出和收入，按月看花在哪"),
+        Preset(name: "倒数日", icon: "hourglass", about: "考试、生日、纪念日还有几天"),
+        Preset(name: "番茄钟", icon: "timer", about: "专注 25 分钟，休息 5 分钟"),
+        Preset(name: "习惯打卡", icon: "checkmark.circle", about: "每天打卡，看连续了几天"),
+    ].filter { Bundle.main.url(forResource: $0.name, withExtension: "html", subdirectory: "Presets") != nil }
+}
+
+extension Home {
+    /// 装一个现成的：跟 AI 做的一样走一遍试跑，装好就在作品页里
+    func install(_ p: Preset) async -> String {
+        guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"),
+              let html = try? String(contentsOf: u, encoding: .utf8) else { return "找不到这个小程序" }
+        return await make(["name": p.name, "kind": "page", "html": html])
+    }
+}
+
+struct PresetRow: View {
+    @Environment(Home.self) private var home
+    let preset: Preset
+    @State private var busy = false
+    @State private var said: String?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: preset.icon).font(.title3).foregroundStyle(.tint).frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(preset.name)
+                Text(said ?? preset.about).font(.caption).foregroundStyle(said == nil ? Color.secondary : Color.red).lineLimit(2)
+            }
+            Spacer()
+            if busy { ProgressView() } else {
+                Button("获取") {
+                    busy = true
+                    Task {
+                        let r = await home.install(preset)
+                        busy = false
+                        said = r.hasPrefix("做好了") ? nil : "没装上，请稍后再试"
+                    }
+                }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

@@ -1,0 +1,195 @@
+import AVFoundation
+import SwiftUI
+
+/// 好听的声音：默认用苹果自带的；想要更像真人的，接一家声音服务（ElevenLabs、MiniMax、OpenAI），
+/// 填自己的密钥、挑音色、试听。通话和「念出来」都用接上的这家；出错了自动退回苹果自带的
+nonisolated enum Tts {
+    nonisolated enum Kind: String, CaseIterable, Identifiable, Sendable {
+        case system, elevenlabs, minimax, openai
+        var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .system: "iPhone 自带"
+            case .elevenlabs: "ElevenLabs"
+            case .minimax: "MiniMax"
+            case .openai: "OpenAI"
+            }
+        }
+        var keys: String? {
+            switch self {
+            case .system: nil
+            case .elevenlabs: "https://elevenlabs.io/app/settings/api-keys"
+            case .minimax: "https://platform.minimaxi.com/user-center/basic-information/interface-key"
+            case .openai: "https://platform.openai.com/api-keys"
+            }
+        }
+        /// 默认音色
+        var voice: String {
+            switch self {
+            case .system: ""
+            case .elevenlabs: "21m00Tcm4TlvDq8ikWAM"
+            case .minimax: "female-shaonv"
+            case .openai: "coral"
+            }
+        }
+        var voiceHint: String {
+            switch self {
+            case .system: ""
+            case .elevenlabs: "音色编号（在 ElevenLabs 的 Voices 页面复制）"
+            case .minimax: "音色编号，例如 female-shaonv、male-qn-jingying"
+            case .openai: "音色，例如 coral、nova、alloy、sage"
+            }
+        }
+    }
+
+    static var kind: Kind {
+        get { Kind(rawValue: UserDefaults.standard.string(forKey: "tts.kind") ?? "") ?? .system }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "tts.kind") }
+    }
+    static func voice(_ k: Kind) -> String { UserDefaults.standard.string(forKey: "tts.voice." + k.rawValue) ?? k.voice }
+    static func setVoice(_ k: Kind, _ v: String) { UserDefaults.standard.set(v, forKey: "tts.voice." + k.rawValue) }
+    static func key(_ k: Kind) -> String { Keychain.read("tts.key." + k.rawValue) }
+    static var ready: Bool { kind != .system && !key(kind).isEmpty }
+
+    nonisolated enum Trouble: Error, Equatable { case key, status(Int), said(String), net }
+    static func words(_ t: Trouble) -> String {
+        switch t {
+        case .key: "密钥不对，或者没有额度了"
+        case .status(let s): "声音服务返回错误（\(s)）"
+        case .said(let m): "声音服务说：\(m.prefix(120))"
+        case .net: "连不上声音服务"
+        }
+    }
+
+    /// 念一段：回 24kHz、16 位、单声道的 PCM
+    static func pcm(_ text: String, kind: Kind = kind, key: String? = nil, voice: String? = nil) async throws -> Data {
+        let k = key ?? Tts.key(kind), v = voice ?? Tts.voice(kind)
+        var r: URLRequest
+        switch kind {
+        case .system: throw Trouble.said("没有接声音服务")
+        case .openai:
+            r = URLRequest(url: URL(string: "https://api.openai.com/v1/audio/speech")!)
+            r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization")
+            r.httpBody = Data(JSON.write(["model": "gpt-4o-mini-tts", "voice": v, "input": text, "response_format": "pcm"]).utf8)
+        case .elevenlabs:
+            r = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/text-to-speech/\(v.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? v)?output_format=pcm_24000")!)
+            r.setValue(k, forHTTPHeaderField: "xi-api-key")
+            r.httpBody = Data(JSON.write(["text": text, "model_id": "eleven_flash_v2_5"]).utf8)
+        case .minimax:
+            r = URLRequest(url: URL(string: "https://api.minimaxi.com/v1/t2a_v2")!)
+            r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization")
+            r.httpBody = Data(JSON.write([
+                "model": "speech-02-hd", "text": text, "stream": false,
+                "voice_setting": ["voice_id": v, "speed": 1, "vol": 1, "pitch": 0] as [String: Any],
+                "audio_setting": ["sample_rate": 24000, "format": "pcm", "channel": 1] as [String: Any],
+            ]).utf8)
+        }
+        r.httpMethod = "POST"
+        r.timeoutInterval = 30
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let s = URLSession(configuration: .ephemeral, delegate: Seek.Stay(), delegateQueue: nil)      // 不跟跳转：密钥不外带
+        defer { s.finishTasksAndInvalidate() }
+        let data: Data, response: URLResponse
+        do { (data, response) = try await s.data(for: r) } catch { throw Trouble.net }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if [401, 403].contains(status) { throw Trouble.key }
+        guard status == 200 else { throw Trouble.status(status) }
+        guard kind == .minimax else { return data }
+        // MiniMax 把声音写成十六进制字符串放在 JSON 里
+        guard let d = JSON.read(String(decoding: data, as: UTF8.self)) else { throw Trouble.said("回的内容认不出来") }
+        if let b = d["base_resp"] as? [String: Any], (b["status_code"] as? Int ?? 0) != 0 { throw Trouble.said(b["status_msg"] as? String ?? "出错了") }
+        guard let hex = (d["data"] as? [String: Any])?["audio"] as? String, let audio = Tts.hex(hex) else { throw Trouble.said("没拿到声音") }
+        return audio
+    }
+
+    static func hex(_ s: String) -> Data? {
+        var out = Data(capacity: s.count / 2)
+        var it = s.utf8.makeIterator()
+        func v(_ c: UInt8) -> UInt8? {
+            switch c { case 48...57: c - 48; case 97...102: c - 87; case 65...70: c - 55; default: nil }
+        }
+        while let a = it.next() {
+            guard let b = it.next(), let x = v(a), let y = v(b) else { return nil }
+            out.append(x << 4 | y)
+        }
+        return out
+    }
+
+    /// 16 位 PCM 变成能直接放的声音块（单声道 float）
+    static func buffer(_ pcm: Data, rate: Double = 24000) -> AVAudioPCMBuffer? {
+        let n = pcm.count / 2
+        guard n > 0, let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false),
+              let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(n)) else { return nil }
+        b.frameLength = AVAudioFrameCount(n)
+        pcm.withUnsafeBytes { raw in
+            let s = raw.bindMemory(to: Int16.self)
+            for i in 0..<n { b.floatChannelData![0][i] = Float(Int16(littleEndian: s[i])) / 32768 }
+        }
+        return b
+    }
+
+    /// 包成 wav，给「念出来」用
+    static func wav(_ pcm: Data, rate: Int = 24000) -> Data {
+        var d = Data()
+        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        d.append(contentsOf: Array("RIFF".utf8)); u32(UInt32(36 + pcm.count)); d.append(contentsOf: Array("WAVEfmt ".utf8))
+        u32(16); u16(1); u16(1); u32(UInt32(rate)); u32(UInt32(rate * 2)); u16(2); u16(16)
+        d.append(contentsOf: Array("data".utf8)); u32(UInt32(pcm.count)); d.append(pcm)
+        return d
+    }
+}
+
+/// 设置 → 工具 → 连接 → 声音
+struct TtsPage: View {
+    @State private var kind = Tts.kind
+    @State private var key = ""
+    @State private var voice = Tts.voice(Tts.kind)
+    @State private var busy = false
+    @State private var said: String?
+    @State private var good = false
+    @State private var player: AVAudioPlayer?
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("声音", selection: $kind) { ForEach(Tts.Kind.allCases) { Text($0.name).tag($0) } }
+            } footer: { Text("语音通话和「念出来」都用这里选的声音。接声音服务需要你自己的密钥，按字数计费；出错时会自动改用 iPhone 自带的声音。") }
+            if kind != .system {
+                Section {
+                    SecureField(Tts.key(kind).isEmpty ? "API 密钥" : "已保存，留空则不更改", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField(kind.voiceHint, text: $voice).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if let k = kind.keys, let u = URL(string: k) { Link("获取 API 密钥", destination: u) }
+                }
+                Section {
+                    Button(busy ? "正在试听…" : "试听并保存") { Task { await check() } }.disabled(busy)
+                } footer: { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }
+            }
+        }
+        .navigationTitle("声音").navigationBarTitleDisplayMode(.inline)
+        .onChange(of: kind) { _, k in
+            voice = Tts.voice(k); key = ""; said = nil
+            if k == .system { Tts.kind = .system }
+        }
+    }
+
+    private func check() async {
+        busy = true
+        defer { busy = false }
+        let typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let k = typed.isEmpty ? Tts.key(kind) : typed
+        let v = voice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? kind.voice : voice.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !k.isEmpty else { good = false; said = "请填写 API 密钥"; return }
+        do {
+            let pcm = try await Tts.pcm("你好呀，以后我就用这个声音跟你说话啦。", kind: kind, key: k, voice: v)
+            guard Keychain.write("tts.key." + kind.rawValue, k) else { good = false; said = "密钥未能保存"; return }
+            Tts.setVoice(kind, v)
+            Tts.kind = kind
+            key = ""
+            try? AVAudioSession.sharedInstance().setCategory(.playback)
+            player = try? AVAudioPlayer(data: Tts.wav(pcm))
+            player?.play()
+            good = true; said = "已启用。"
+        } catch let t as Tts.Trouble { good = false; said = Tts.words(t) } catch { good = false; said = Tts.words(.net) }
+    }
+}

@@ -151,6 +151,7 @@ import AVFoundation
     private(set) var holding = false                  // 正在等她说完（这时也能点停下）
     private(set) var reading: UUID?                   // 正在念哪一句
     @ObservationIgnored private var reader: VoiceDone?
+    @ObservationIgnored var cloudVoice: AVAudioPlayer?     // 用声音服务念的那一句
     @ObservationIgnored private var streaming = false      // 它正在往外吐字（这时插话就停下重来）
     @ObservationIgnored private var interjected = false    // 它干活时她插了话，还没被看到
     @ObservationIgnored private(set) var current: Bubble?  // 它这会儿正往哪句里写
@@ -956,11 +957,26 @@ extension Home {
     }
 
     /// 念出来（手机自己的声音，不花钱）。正在念就停
-    func read(_ b: Bubble) {
+    func read(_ b: Bubble, local: Bool = false) {
         let was = reading
         if voice.isSpeaking { voice.stopSpeaking(at: .immediate) }
+        cloudVoice?.stop(); cloudVoice = nil
         reading = nil
         guard was != b.id else { return }      // 点的是正在念的那句：就是停
+        if Tts.ready, !local {      // 接了声音服务：用它念，出错退回自带的
+            reading = b.id
+            let text = Call.plain(b.shown), id = b.id
+            Task {
+                if let pcm = try? await Tts.pcm(String(text.prefix(3000))), reading == id, let p = try? AVAudioPlayer(data: Tts.wav(pcm)) {
+                    try? AVAudioSession.sharedInstance().setCategory(.playback)
+                    cloudVoice = p
+                    p.play()
+                    try? await Task.sleep(for: .seconds(p.duration + 0.2))
+                    if reading == id { reading = nil }
+                } else if reading == id { reading = nil; read(b, local: true) }
+            }
+            return
+        }
         if reader == nil { reader = VoiceDone { [weak self] in self?.reading = nil } }
         voice.delegate = reader
         let u = AVSpeechUtterance(string: b.text)

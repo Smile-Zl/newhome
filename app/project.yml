@@ -29,6 +29,10 @@ targets:
       - path: Engines
         type: folder
         buildPhase: resources
+      # 作品页「推荐」里的现成小程序（点一下装，装下来能改）
+      - path: Presets
+        type: folder
+        buildPhase: resources
     dependencies:
       - sdk: libsqlite3.tbd
       - package: MLXLM

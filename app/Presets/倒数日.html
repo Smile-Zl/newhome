@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none}
+body{margin:0;padding:16px 16px 40px;font-family:var(--font);color:var(--ink)}
+.hero{padding:22px 20px;border-radius:22px;background:var(--accent);color:#fff;text-align:center}
+.hero small{opacity:.85;font-size:14px}
+.hero b{display:block;font-size:64px;font-weight:700;line-height:1.1;margin:6px 0;font-variant-numeric:tabular-nums}
+.hero span{font-size:13px;opacity:.85}
+.list{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.it{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;background:var(--soft)}
+.it .t{flex:1;min-width:0}
+.it .t div{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .t small{opacity:.55;font-size:12px}
+.it .n{text-align:right;font-variant-numeric:tabular-nums}
+.it .n b{font-size:24px}
+.it .n small{font-size:12px;opacity:.6;display:block}
+.it .x{border:0;background:none;color:var(--ink);opacity:.35;font-size:18px;padding:2px 4px}
+.it .x.sure{opacity:1;color:#e5484d;font-size:13px}
+.it.top{outline:2px solid var(--accent)}
+form{margin-top:16px;padding:14px;border-radius:20px;background:var(--soft);display:flex;flex-direction:column;gap:10px}
+input{font:inherit;color:var(--ink);background:transparent;border:0;border-bottom:1px solid color-mix(in srgb,var(--ink) 20%,transparent);padding:8px 2px;outline:none;width:100%}
+label{display:flex;align-items:center;gap:8px;font-size:14px}
+label input{width:auto}
+.add{border:0;border-radius:14px;padding:12px;font:inherit;font-weight:600;background:var(--accent);color:#fff}
+.add:active{transform:scale(.98)}
+.empty{text-align:center;opacity:.5;padding:24px 0;font-size:14px}
+</style>
+</head>
+<body>
+<div class="hero" id="hero"></div>
+<div class="list" id="list"></div>
+<form id="f">
+  <input id="name" placeholder="什么日子，例如 考试、生日" maxlength="20">
+  <input id="date" type="date" aria-label="日期">
+  <label><input type="checkbox" id="yearly"> 每年重复（生日、纪念日）</label>
+  <button class="add">添加</button>
+</form>
+<script>
+let days=JSON.parse(localStorage.getItem('days')||'[]'), sure=null;
+const $=s=>document.querySelector(s);
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+function next(x){let d=new Date(x.d+'T00:00:00');if(x.y){const t=today();d.setFullYear(t.getFullYear());if(d<t)d.setFullYear(t.getFullYear()+1)}return d}
+function left(x){return Math.round((next(x)-today())/86400000)}
+function words(n){return n===0?'就是今天':n>0?'还有':'已经'}
+function save(){localStorage.setItem('days',JSON.stringify(days))}
+function draw(){
+  const list=days.slice().sort((a,b)=>{const p=left(a),q=left(b);return (p<0)-(q<0)||Math.abs(p)-Math.abs(q)});
+  const top=list.find(x=>left(x)>=0)||list[0];
+  if(top){const n=left(top);$('#hero').innerHTML=`<small>${top.n.replace(/</g,'&lt;')}</small><b>${n===0?'今天':Math.abs(n)}</b><span>${n===0?'就是今天':(n>0?'天后 · ':'天前 · ')+next(top).toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'})}</span>`;
+    try{newhome.widget(top.n,n===0?'就是今天':n>0?'还有 '+n+' 天':'已经 '+(-n)+' 天')}catch(e){}}
+  else $('#hero').innerHTML='<small>添加一个日子</small><b>·</b><span>考试、生日、纪念日、假期……</span>';
+  $('#list').innerHTML=list.map(x=>{const n=left(x);return `<div class="it ${x===top?'top':''}"><div class="t"><div>${x.n.replace(/</g,'&lt;')}</div><small>${next(x).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'})}${x.y?' · 每年':''}</small></div><div class="n"><small>${words(n)}</small><b>${Math.abs(n)}</b> 天</div><button class="x ${sure===x.i?'sure':''}" data-i="${x.i}" aria-label="删除">${sure===x.i?'删除':'×'}</button></div>`}).join('');
+  document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(sure===i){days=days.filter(x=>x.i!==i);save();sure=null;newhome.haptic('warning')}else{sure=i;setTimeout(()=>{if(sure===i){sure=null;draw()}},3000)}draw()});
+}
+$('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim(),d=$('#date').value;if(!n||!d){newhome.haptic('error');(n?$('#date'):$('#name')).focus();return}
+  days.push({i:Date.now(),n,d,y:$('#yearly').checked});save();$('#name').value='';$('#date').value='';$('#yearly').checked=false;newhome.haptic('success');draw()};
+
+draw();
+</script>
+</body>
+</html>

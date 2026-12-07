@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none}
+body{margin:0;padding:16px 16px 40px;font-family:var(--font);color:var(--ink)}
+.head{display:flex;justify-content:space-between;align-items:baseline;margin:4px 4px 12px}
+.head b{font-size:22px}
+.head small{opacity:.55;font-size:13px}
+.h{padding:14px;border-radius:20px;background:var(--soft);margin-bottom:10px}
+.top{display:flex;align-items:center;gap:12px}
+.check{width:44px;height:44px;border-radius:50%;border:2px solid var(--accent);background:none;display:grid;place-items:center;font-size:20px;color:#fff;flex:none}
+.check.on{background:var(--accent)}
+.check:active{transform:scale(.92)}
+.top .t{flex:1;min-width:0}
+.top .t div{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .t small{opacity:.6;font-size:12px}
+.x{border:0;background:none;color:var(--ink);opacity:.3;font-size:18px;padding:4px}
+.x.sure{opacity:1;color:#e5484d;font-size:13px}
+.week{display:flex;gap:6px;margin-top:10px;padding-left:56px}
+.week span{flex:1;text-align:center;font-size:11px;opacity:.5}
+.week i{display:block;margin:4px auto 0;width:22px;height:22px;border-radius:7px;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.week i.on{background:var(--accent)}
+form{display:flex;gap:8px;margin-top:14px}
+input{flex:1;font:inherit;color:var(--ink);background:var(--soft);border:0;border-radius:14px;padding:12px 14px;outline:none}
+.add{border:0;border-radius:14px;padding:0 18px;font:inherit;font-weight:600;background:var(--accent);color:#fff}
+.empty{text-align:center;opacity:.5;padding:24px 0;font-size:14px}
+</style>
+</head>
+<body>
+<div class="head"><b id="title">今天</b><small id="sum"></small></div>
+<div id="list"></div>
+<form id="f"><input id="name" placeholder="新习惯，例如 喝八杯水、背单词" maxlength="20"><button class="add">添加</button></form>
+<script>
+let hs=JSON.parse(localStorage.getItem('habits')||'[]'), sure=null;
+const $=s=>document.querySelector(s);
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return d};
+function save(){localStorage.setItem('habits',JSON.stringify(hs))}
+function streak(h){let n=0;for(let i=h.days.includes(ymd(ago(0)))?0:1;;i++){if(h.days.includes(ymd(ago(i))))n++;else break}return n}
+function draw(){
+  const t=ymd(new Date()), done=hs.filter(h=>h.days.includes(t)).length;
+  $('#title').textContent=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'});
+  $('#sum').textContent=hs.length?`完成 ${done}/${hs.length}`:'';
+  if(hs.length)try{newhome.widget('今天的打卡',done+'/'+hs.length)}catch(e){}
+  if(!hs.length){$('#list').innerHTML='<div class="empty">添加一个想坚持的小习惯</div>';return}
+  const names=['日','一','二','三','四','五','六'];
+  $('#list').innerHTML=hs.map((h,i)=>{const on=h.days.includes(t),s=streak(h);
+    const week=[6,5,4,3,2,1,0].map(n=>{const d=ago(n);return `<span>${n===0?'今':names[d.getDay()]}<i class="${h.days.includes(ymd(d))?'on':''}"></i></span>`}).join('');
+    return `<div class="h"><div class="top"><button class="check ${on?'on':''}" data-i="${i}" aria-label="${on?'取消打卡':'打卡'}">${on?'✓':''}</button><div class="t"><div>${h.n.replace(/</g,'&lt;')}</div><small>${s?'连续 '+s+' 天':'还没开始'}</small></div><button class="x ${sure===h.id?'sure':''}" data-id="${h.id}" aria-label="删除">${sure===h.id?'删除':'×'}</button></div><div class="week">${week}</div></div>`}).join('');
+  document.querySelectorAll('.check').forEach(b=>b.onclick=()=>{const h=hs[+b.dataset.i];if(h.days.includes(t)){h.days=h.days.filter(d=>d!==t);newhome.haptic('light')}else{h.days.push(t);h.days=h.days.slice(-400);newhome.haptic('success')}save();draw()});
+  document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const id=+b.dataset.id;if(sure===id){hs=hs.filter(h=>h.id!==id);save();sure=null;newhome.haptic('warning')}else{sure=id;setTimeout(()=>{if(sure===id){sure=null;draw()}},3000)}draw()});
+}
+$('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim();if(!n){$('#name').focus();return}hs.push({id:Date.now(),n,days:[]});save();$('#name').value='';newhome.haptic('success');draw()};
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none}
+body{margin:0;padding:20px 16px 40px;font-family:var(--font);color:var(--ink);display:flex;flex-direction:column;align-items:center}
+.modes{display:flex;gap:6px;background:var(--soft);padding:4px;border-radius:999px}
+.modes button{border:0;border-radius:999px;padding:8px 16px;font:inherit;font-size:14px;color:var(--ink);background:none}
+.modes button.on{background:var(--accent);color:#fff}
+.ring{position:relative;width:260px;height:260px;margin:28px 0 20px}
+.ring svg{transform:rotate(-90deg)}
+.ring .time{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;font-weight:600;font-variant-numeric:tabular-nums}
+.ring .what{position:absolute;left:0;right:0;bottom:62px;text-align:center;font-size:13px;opacity:.55}
+.ctl{display:flex;gap:14px}
+.ctl button{border:0;border-radius:999px;font:inherit;font-weight:600;padding:14px 30px}
+.go{background:var(--accent);color:#fff;min-width:140px}
+.reset{background:var(--soft);color:var(--ink)}
+.ctl button:active,.modes button:active{transform:scale(.97)}
+.today{margin-top:26px;text-align:center}
+.today b{font-size:28px;font-variant-numeric:tabular-nums}
+.today small{display:block;opacity:.55;font-size:13px;margin-top:2px}
+.dots{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:300px}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--accent)}
+</style>
+</head>
+<body>
+<div class="modes"><button data-m="25" class="on">专注 25</button><button data-m="5">休息 5</button><button data-m="15">长休息 15</button></div>
+<div class="ring">
+  <svg width="260" height="260" viewBox="0 0 260 260">
+    <circle cx="130" cy="130" r="118" fill="none" stroke="currentColor" stroke-opacity=".1" stroke-width="12"/>
+    <circle id="arc" cx="130" cy="130" r="118" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round" stroke-dasharray="741.4" stroke-dashoffset="0"/>
+  </svg>
+  <div class="time" id="time">25:00</div>
+  <div class="what" id="what">专注</div>
+</div>
+<div class="ctl"><button class="reset" id="reset">重来</button><button class="go" id="go">开始</button></div>
+<div class="today"><b id="count">0</b><small>今天完成的专注</small><div class="dots" id="dots"></div></div>
+<script>
+const C=741.4, $=s=>document.querySelector(s);
+const dayKey=()=>new Date().toDateString();
+let st=JSON.parse(localStorage.getItem('pomo')||'{}');
+if(st.day!==dayKey())st={day:dayKey(),done:0,mins:25,end:0,left:25*60};
+function save(){localStorage.setItem('pomo',JSON.stringify(st))}
+function remain(){return st.end?Math.max(0,Math.round((st.end-Date.now())/1000)):st.left}
+function tick(){
+  const r=remain(), total=st.mins*60;
+  $('#time').textContent=String(Math.floor(r/60)).padStart(2,'0')+':'+String(r%60).padStart(2,'0');
+  $('#arc').style.strokeDashoffset=C*(1-r/total);
+  $('#what').textContent=st.mins===25?'专注':'休息';
+  $('#go').textContent=st.end?'暂停':(r<total?'继续':'开始');
+  $('#count').textContent=st.done;
+  $('#dots').innerHTML='<i></i>'.repeat(Math.min(st.done,24));
+  document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',+b.dataset.m===st.mins));
+  if(st.end&&r===0){
+    st.end=0;st.left=0;
+    if(st.mins===25){st.done++;try{newhome.widget('今天的专注',st.done+' 个番茄')}catch(e){}}
+    newhome.haptic('success');setTimeout(()=>newhome.haptic('success'),300);
+    const next=st.mins===25?(st.done%4===0?15:5):25; st.mins=next; st.left=next*60; save(); tick(); return;
+  }
+  if(st.end)requestAnimationFrame(()=>setTimeout(tick,250));
+}
+$('#go').onclick=()=>{if(st.end){st.left=remain();st.end=0}else{st.end=Date.now()+remain()*1000}newhome.haptic('medium');save();tick()};
+$('#reset').onclick=()=>{st.end=0;st.left=st.mins*60;newhome.haptic('light');save();tick()};
+document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{st.mins=+b.dataset.m;st.end=0;st.left=st.mins*60;newhome.haptic('select');save();tick()});
+document.addEventListener('visibilitychange',tick);
+tick();
+</script>
+</body>
+</html>

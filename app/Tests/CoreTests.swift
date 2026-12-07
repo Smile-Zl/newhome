@@ -459,6 +459,17 @@ struct CoreTests {
         Mcp.servers = keep
     }
 
+    @Test func 声音服务回来的声音能放() {
+        #expect(Tts.hex("00ff7F80") == Data([0x00, 0xff, 0x7f, 0x80]) && Tts.hex("0g") == nil && Tts.hex("abc") == nil)
+        let pcm = Data([0x00, 0x00, 0xff, 0x7f, 0x00, 0x80])      // 0、最大、最小
+        let w = Tts.wav(pcm)
+        #expect(w.count == 44 + 6 && String(decoding: w.prefix(4), as: UTF8.self) == "RIFF" && String(decoding: w[8..<12], as: UTF8.self) == "WAVE")
+        let b = Tts.buffer(pcm)
+        #expect(b?.frameLength == 3 && b?.format.sampleRate == 24000)
+        #expect(abs((b?.floatChannelData?[0][1] ?? 0) - 32767.0 / 32768) < 0.0001 && b?.floatChannelData?[0][2] == -1)
+        #expect(!Tts.Kind.system.voice.isEmpty == false && Tts.Kind.openai.voice == "coral")
+    }
+
     @Test func 健康数据不存盘() {
         var h = Act(id: "1", name: "health_read", input: "{}")
         h.result = "〔睡眠〕12月8日：睡了 7 小时"
@@ -610,6 +621,16 @@ struct CoreTests {
         home.nameGroup("")
         #expect(home.groupName == nil)
         UserDefaults.standard.removeObject(forKey: "crowdNews.b")
+    }
+
+    @MainActor @Test func 推荐的小程序都能装() async throws {
+        #expect(Preset.all.map(\.name) == ["记账", "倒数日", "番茄钟", "习惯打卡"])
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        for p in Preset.all {
+            let r = await home.install(p)
+            #expect(r.hasPrefix("做好了"), "\(p.name)：\(r)")
+        }
+        #expect(home.apps.count == 4)
     }
 
     @MainActor @Test func 大游戏能拆成几个文件() async throws {

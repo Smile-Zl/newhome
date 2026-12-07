@@ -95,6 +95,7 @@ struct Works: View {
     }
 
     @ViewBuilder private var homeSide: some View {
+        let more = Preset.all.filter { p in !home.apps.contains { $0.name == p.name } }
         if !home.apps.isEmpty {
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 14)], spacing: 16) {
@@ -105,6 +106,11 @@ struct Works: View {
                 }
                 .listRowInsets(.init(top: 12, leading: 12, bottom: 14, trailing: 12)).listRowBackground(Color.clear)
             }
+        }
+        if !more.isEmpty {
+            Section {
+                ForEach(more) { p in PresetRow(preset: p) }
+            } header: { Text("推荐") } footer: { Text("装好后可以随意修改，也可以让 AI 帮你改，或者直接让 AI 做一个新的。") }
         }
     }
 
@@ -143,7 +149,7 @@ struct Works: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if side == .home, home.apps.isEmpty {
+        if side == .home, home.apps.isEmpty, Preset.all.isEmpty {
             ContentUnavailableView("没有应用", systemImage: "square.grid.2x2", description: Text("让 AI 做一个，比如「做个记账的」「做个喝水打卡」。"))
         } else if side == .out, home.files().isEmpty {
             ContentUnavailableView("没有文档", systemImage: "doc", description: Text("让 AI 把内容写成文档，比如计划、表格、网页，可以预览、编辑、分享。"))
