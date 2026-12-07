@@ -1,0 +1,119 @@
+import SwiftUI
+
+/// 知识库：她写的一条条资料（标题、关键词、内容）。聊天里出现关键词，这条就跟着她那句一起给 AI 参考；不出现就不占地方
+nonisolated struct Lore: Codable, Identifiable, Equatable, Sendable {
+    var id = UUID()
+    var title: String
+    var keys: [String]          // 出现其中一个就带上
+    var text: String
+    var on = true
+
+    /// 她这几句里有没有提到它
+    func hit(_ said: String) -> Bool {
+        on && keys.contains { k in let t = k.trimmingCharacters(in: .whitespaces); return !t.isEmpty && said.localizedCaseInsensitiveContains(t) }
+    }
+
+    /// 「咖啡，拿铁, latte」→ 一个个关键词
+    static func keys(_ s: String) -> [String] {
+        var seen = Set<String>()
+        return s.split(whereSeparator: { "，,、;；\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
+    /// 这几句带上哪几条：按命中的先后，装到字数为止
+    static func pick(_ all: [Lore], said: String, room: Int) -> String {
+        var out: [String] = [], left = room
+        for l in all where l.hit(said) {
+            var t = "【\(l.title)】" + l.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.count > left { guard left > 80 else { break }; t = String(t.prefix(left - 1)) + "…" }
+            out.append(t)
+            left -= t.count + 1
+        }
+        return out.joined(separator: "\n")
+    }
+}
+
+extension Home {
+    private var loreURL: URL { shelf.home.appending(path: "lore.json") }
+
+    var lore: [Lore] {
+        get { (try? JSONDecoder().decode([Lore].self, from: Data(contentsOf: loreURL))) ?? [] }
+        set {
+            try? FileManager.default.createDirectory(at: shelf.home, withIntermediateDirectories: true)
+            if let d = try? JSONEncoder().encode(newValue) { try? d.write(to: loreURL, options: [.atomic, .completeFileProtection]) }
+            loreVersion += 1
+            memoEdits += 1      // 以前贴在她那句上的资料可能是旧的：都不再贴
+        }
+    }
+}
+
+/// 记忆 → 知识库：一条条资料
+struct LoreList: View {
+    @Environment(Home.self) private var home
+    @State private var editing: Lore?
+
+    var body: some View {
+        let _ = home.loreVersion
+        let all = home.lore
+        List {
+            Section {
+                ForEach(all) { l in
+                    Button { editing = l } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(l.title).foregroundStyle(l.on ? .primary : .secondary)
+                            Text("关键词：" + l.keys.joined(separator: "、")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions {
+                        Button("删除", role: .destructive) { home.lore.removeAll { $0.id == l.id } }
+                        Button(l.on ? "停用" : "启用") { if let i = home.lore.firstIndex(where: { $0.id == l.id }) { home.lore[i].on.toggle() } }
+                    }
+                }
+            } footer: {
+                Text("对话中出现某条的关键词时，AI 会自动参考这条内容；没有出现时不会占用上下文。")
+            }
+        }
+        .modifier(Floor())
+        .overlay { if all.isEmpty { ContentUnavailableView("暂无条目", systemImage: "books.vertical", description: Text("点右上角 + 添加。适合放菜单、规则、设定、常用资料等。")) } }
+        .navigationTitle("知识库").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button("添加", systemImage: "plus") { editing = Lore(title: "", keys: [], text: "") } } }
+        .sheet(item: $editing) { l in LoreEdit(lore: l).modifier(Follow()) }
+    }
+}
+
+private struct LoreEdit: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+    let lore: Lore
+    @State private var title = ""
+    @State private var keys = ""
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section { TextField("标题", text: $title) }
+                Section { TextField("关键词，用逗号分隔", text: $keys, axis: .vertical) } footer: { Text("对话中出现任意一个关键词时生效。") }
+                Section("内容") { TextEditor(text: $text).frame(minHeight: 180) }
+            }
+            .modifier(Floor())
+            .navigationTitle(home.lore.contains { $0.id == lore.id } ? "编辑条目" : "添加条目").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        var l = lore
+                        (l.title, l.keys, l.text) = (title.trimmingCharacters(in: .whitespaces), Lore.keys(keys), text)
+                        var all = home.lore
+                        if let i = all.firstIndex(where: { $0.id == l.id }) { all[i] = l } else { all.append(l) }
+                        home.lore = all
+                        dismiss()
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || Lore.keys(keys).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear { (title, keys, text) = (lore.title, lore.keys.joined(separator: "，"), lore.text) }
+        }
+    }
+}

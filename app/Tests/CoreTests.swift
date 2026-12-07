@@ -308,6 +308,22 @@ struct CoreTests {
         #expect(h2.entries.first { $0.id == made2 }?.group == ["kimi", "deepseek"])
     }
 
+    @Test func 知识库提到才带() {
+        let menu = Lore(title: "店里菜单", keys: Lore.keys("菜单，拿铁, Latte、拿铁"), text: "拿铁 18，美式 15")
+        let off = Lore(title: "停用的", keys: ["拿铁"], text: "不该出现", on: false)
+        #expect(menu.keys == ["菜单", "拿铁", "Latte"])
+        #expect(Lore.pick([menu, off], said: "来杯 latte", room: 800) == "【店里菜单】拿铁 18，美式 15")
+        #expect(Lore.pick([menu], said: "今天天气不错", room: 800).isEmpty)
+        #expect(Lore.pick([Lore(title: "长", keys: ["长"], text: String(repeating: "字", count: 500))], said: "长", room: 100).count == 100)
+    }
+
+    @MainActor @Test func 知识库存得住() {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let edits = home.memoEdits
+        home.lore = [Lore(title: "菜单", keys: ["拿铁"], text: "18 元")]
+        #expect(home.lore.map(\.title) == ["菜单"] && home.memoEdits > edits)
+    }
+
     @Test func 能联网搜的打开搜索() {
         let base: [String: Any] = ["model": "m", "tools": [["name": "remember"]]]
         let c = Client.withSearch(base, style: .claude, base: "https://api.anthropic.com/v1", model: "claude-opus-5-5")

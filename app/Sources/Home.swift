@@ -119,6 +119,7 @@ import AVFoundation
     @ObservationIgnored var helpDeclined: Set<String> = []      // 这次打开 app 里说过不让问的
     var members: [String] = []                   // 群聊：这段里有哪几家（两家以上才算群）
     var crowding = false                         // 开着「群成员」
+    var loreVersion = 0                          // 知识库改过：页面跟着刷新
     @ObservationIgnored var speaking: String?    // 这一回是哪一家在说（群里用）
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
     @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
@@ -181,7 +182,8 @@ import AVFoundation
     }
 
     /// 只给测试摆好接着哪几家（不存）
-    func seat(_ ms: [Mind], using u: String) { minds = ms; using = u }
+    func seat(_ ms: [Mind], using u: String) { minds = ms; using = u; seated = true }
+    @ObservationIgnored private var seated = false
 
     // MARK: 聊天
 
@@ -806,6 +808,7 @@ import AVFoundation
     }
 
     private func keep() {
+        guard !seated else { return }      // 测试摆的那几家：不存进手机里
         UserDefaults.standard.set(try? JSONEncoder().encode(minds), forKey: "minds")
         UserDefaults.standard.set(using, forKey: "using")
     }
