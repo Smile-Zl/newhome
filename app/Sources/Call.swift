@@ -298,7 +298,9 @@ nonisolated final class Wire: @unchecked Sendable {
         engine.stop()
         for w in watchers { NotificationCenter.default.removeObserver(w) }
         watchers = []
-        Listener.release()
+        let session = AVAudioSession.sharedInstance()      // 还给别人用：换回放声音的样子再让出来
+        try? session.setCategory(.playback, mode: .default)
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     /// 认字的换一个（nil 是先不认）；新的先补上最近那一小段
