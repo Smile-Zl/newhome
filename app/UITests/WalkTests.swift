@@ -29,11 +29,11 @@ final class WalkTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
-        XCTAssert(app.buttons["接上"].waitForExistence(timeout: 20))
+        XCTAssert(app.buttons["连接"].waitForExistence(timeout: 20))
         shot("1-打开")
 
         // 没接就说话：认出是哪家，直接带过去，话还在
-        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '说点什么'")).firstMatch
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
         fill(say, "我想用 Claude")
         app.buttons["发送"].tap()
         XCTAssert(app.navigationBars["Claude"].waitForExistence(timeout: 8))
@@ -42,15 +42,15 @@ final class WalkTests: XCTestCase {
         app.navigationBars["Claude"].buttons.firstMatch.tap()
 
         // 连不上的地址：给别的路
-        XCTAssert(app.buttons["接上"].waitForExistence(timeout: 8))
-        app.buttons["接上"].firstMatch.tap()
+        XCTAssert(app.buttons["连接"].waitForExistence(timeout: 8))
+        app.buttons["连接"].firstMatch.tap()
         XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
         sleep(1)
         shot("3-接哪一家")
         app.staticTexts["DeepSeek"].tap()      // 中转地址填在第二格
         fill(app.textFields["地址"], "http://127.0.0.1:8098")
         fill(app.secureTextFields["密钥"], "good")
-        app.navigationBars.buttons["接上"].tap()
+        app.navigationBars.buttons["连接"].tap()
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '连不上'")).firstMatch.waitForExistence(timeout: 20))
         sleep(1)
         shot("4-连不上")
@@ -60,7 +60,7 @@ final class WalkTests: XCTestCase {
         focus(box)
         // 删的次数正好等于原来的字数：多按的退格偶尔会被当成看不见的字留在里面，地址就坏了
         box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((box.value as? String) ?? "").count) + "http://127.0.0.1:8099/v1")
-        app.navigationBars.buttons["接上"].tap()
+        app.navigationBars.buttons["连接"].tap()
         if !app.textFields["地址"].waitForNonExistence(timeout: 20) {      // 接入页关了才算接上（聊天页标题也叫 DeepSeek）
                  // 没接上：拍一张，把页上写的原因带出来
             shot("5-没接上")
@@ -204,8 +204,8 @@ final class WalkTests: XCTestCase {
         app.staticTexts["我想要晚上下雪的背景 雪要真的会飘 安安静静的那种"].firstMatch.tap()
         ask("思考过程就不用给我看啦", "33-说一句就关")
         XCTAssertFalse(app.buttons["思考过程"].exists)
-        app.textFields["说点什么"].firstMatch.tap()      // 点进去打字时，输入框展开，＋旁边是模型胶囊
-        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '换模型'")).firstMatch.waitForExistence(timeout: 5))
+        app.textFields["输入消息"].firstMatch.tap()      // 点进去打字时，输入框展开，＋旁边是模型胶囊
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '切换模型'")).firstMatch.waitForExistence(timeout: 5))
         sleep(1)
         shot("34-模型胶囊")
         // 回到会话列表：作品、记忆在最上面，设置在右上角
@@ -247,7 +247,7 @@ final class WalkTests: XCTestCase {
         shot("37a-外观")
         app.buttons["自定义外观"].firstMatch.tap()
         XCTAssert(app.staticTexts["点选要修改的区域"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.textFields["说点什么"].exists)
+        XCTAssertFalse(app.textFields["输入消息"].exists)
         sleep(1)
         shot("38-自己调")
         app.buttons["调我的气泡"].firstMatch.tap()
@@ -264,8 +264,8 @@ final class WalkTests: XCTestCase {
         shot("40-字大一号")
         app.buttons["完成"].firstMatch.tap()
         sleep(1)
-        app.buttons["好了"].firstMatch.tap()
-        XCTAssert(app.textFields["说点什么"].waitForExistence(timeout: 8))
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssert(app.textFields["输入消息"].waitForExistence(timeout: 8))
         sleep(1)
         shot("41-调好了")
     }

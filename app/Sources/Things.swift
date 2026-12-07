@@ -32,7 +32,9 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     var trialData = false      // 试跑时给不给真数据（对方允许 AI 看过才给）
     var trialCarry = false     // 试跑时给不给带过来的原文
     weak var home: Home?       // 游戏问 AI 下一步、震动，走它
-    private var asking = false // 正在问 AI：同时只问一个
+    private var asking: Task<Void, Never>?      // 正在问 AI：同时只问一个，关掉就停
+    private var asked: [Date] = []              // 最近问过几次：一分钟最多 20 次
+    private var buzzed = Date.distantPast
     private weak var view: WKWebView?
     private(set) var oops: [String] = []
     private(set) var ready = false
@@ -93,7 +95,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         w.frame = window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
         window?.insertSubview(w, at: 0)      // 垫在最底下跑，看不见
-        defer { w.removeFromSuperview() }
+        defer { w.removeFromSuperview(); w.configuration.userContentController.removeAllScriptMessageHandlers() }      // 试跑完拆干净，不留着它
         for _ in 0..<300 where !plug.ready { try? await Task.sleep(for: .milliseconds(50)) }      // 第一次开网页的进程慢，手机忙的时候更慢，等足 15 秒
         guard plug.ready else { return (["没跑起来，像是卡死了"], nil) }
         try? await Task.sleep(for: .milliseconds(1200))
@@ -134,7 +136,20 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     // MARK: 给它网页
 
+    /// 装在 app 里的游戏引擎：plug://rX/lib/phaser.js、three.module.js（它自己会接着要 three.core.js）
+    nonisolated static let engines = ["phaser.js": "phaser.min", "three.module.js": "three.module.min", "three.core.js": "three.core.min"]
+
     func webView(_ w: WKWebView, start task: any WKURLSchemeTask) {
+        if let u = task.request.url, u.host() == url.host(), u.path().hasPrefix("/lib/") {
+            guard let file = Plug.engines[String(u.path().dropFirst(5))],
+                  let at = Bundle.main.url(forResource: file, withExtension: "js", subdirectory: "Engines"), let js = try? Data(contentsOf: at),
+                  let answer = HTTPURLResponse(url: u, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "max-age=31536000"]) else {
+                return task.didFailWithError(URLError(.fileDoesNotExist))
+            }
+            task.didReceive(answer)
+            task.didReceive(js)
+            return task.didFinish()
+        }
         guard task.request.url == url, let html = try? String(contentsOf: box.page(thing.id), encoding: .utf8),
               let answer = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": Plug.law]) else {
             return task.didFailWithError(URLError(.fileDoesNotExist))
@@ -152,7 +167,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     func webView(_ w: WKWebView, stop task: any WKURLSchemeTask) {}
 
-    nonisolated private static let law = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'"
+    nonisolated private static let law = "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'"
 
     /// 断网、跟着 app 的颜色、按手机的宽度排。放在最前面，它怎么写都绕不开；全写在一行里，报错的行号才对得上。
     nonisolated static func wrap(_ html: String, _ p: Paint, data: [String: String] = [:], keep: Bool = false, carried: (name: String, about: String, text: String)? = nil) -> String {
@@ -226,9 +241,9 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const raf=requestAnimationFrame.bind(window); let still=false,wait=[];
       window.requestAnimationFrame=f=>still?(wait.push(f),0):raf(f);
       window.__still=on=>{still=on;document.documentElement.classList.toggle('still',on);if(!on)wait.splice(0).forEach(f=>raf(f))};
-      const pend=new Map();let nid=0;const post=o=>{try{webkit.messageHandlers.home.postMessage(o);return true}catch(e){return false}};
-      Object.defineProperty(window,'__home',{value:(id,r)=>{const p=pend.get(id);if(!p)return;pend.delete(id);r&&r.error?p.reject(new Error(r.error)):p.resolve(r)}});
-      const turn=o=>new Promise((res,rej)=>{o=o||{};const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'turn',id,state:typeof o.state==='string'?o.state:JSON.stringify(o.state??''),actions:JSON.stringify(o.actions||[]),note:String(o.note||'')})){pend.delete(id);rej(new Error('这里用不了'))}});
+      const pend=new Map(),doc=Math.random().toString(36).slice(2,12);let nid=0;const post=o=>{try{webkit.messageHandlers.home.postMessage(o);return true}catch(e){return false}};
+      Object.defineProperty(window,'__home',{value:(d,id,r)=>{if(d!==doc)return;const p=pend.get(id);if(!p)return;pend.delete(id);r&&r.error?p.reject(new Error(r.error)):p.resolve(r)}});
+      const turn=o=>new Promise((res,rej)=>{o=o||{};const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'turn',id,doc,state:typeof o.state==='string'?o.state:JSON.stringify(o.state??''),actions:JSON.stringify(o.actions||[]),note:String(o.note||'')})){pend.delete(id);rej(new Error('这里用不了'))}});
       Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},ai:Object.freeze({turn})})});
     })()
     """#
@@ -256,26 +271,32 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private func hear(_ d: [String: Any]) {
         switch d["op"] as? String {
         case "haptic":
+            guard Date.now.timeIntervalSince(buzzed) > 0.05 else { return }      // 一秒最多震二十下
+            buzzed = .now
             if !trial, home?.look.haptics != false { Home.buzz(d["kind"] as? String ?? "light") }
         case "turn":
-            guard let id = d["id"] as? Int else { return }
-            let reply: ([String: Any]) -> Void = { [weak self] r in
+            guard let id = d["id"] as? Int, let doc = d["doc"] as? String, doc.count <= 20, doc.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
+            let reply: ([String: Any]) -> Void = { [weak self] r in      // 回给发问的那一页（重开过的页面编号对不上就不认）
                 guard let self, !closed, let data = try? JSONSerialization.data(withJSONObject: r, options: [.fragmentsAllowed]) else { return }
-                view?.evaluateJavaScript("__home(\(id),JSON.parse(\(Plug.literal(String(decoding: data, as: UTF8.self)))))")
+                view?.evaluateJavaScript("__home('\(doc)',\(id),JSON.parse(\(Plug.literal(String(decoding: data, as: UTF8.self)))))")
             }
             let state = d["state"] as? String ?? "", actions = d["actions"] as? String ?? "[]", note = d["note"] as? String ?? ""
+            guard state.utf8.count <= 20_000, actions.utf8.count <= 50_000, note.utf8.count <= 4_000 else { return reply(["error": "局面或动作太长了"]) }
             // 试跑不真去问（不花钱）：回第一个动作
             if trial {
                 let first = ((try? JSONSerialization.jsonObject(with: Data(actions.utf8))) as? [Any])?.first
                 return reply(first.map { ["action": $0, "say": ""] } ?? ["error": "actions 是空的"])
             }
-            guard !asking else { return reply(["error": "上一步还在想"]) }
+            guard asking == nil else { return reply(["error": "上一步还在想"]) }
+            asked.removeAll { Date.now.timeIntervalSince($0) > 60 }
+            guard asked.count < 20 else { return reply(["error": "问得太快了，歇一会儿再问"]) }      // 防着一个页面偷偷一直问、一直花钱
             guard let home else { return reply(["error": "这里用不了"]) }
-            asking = true
-            Task {
-                let r = await home.gameTurn(game: thing.name, state: state, actions: actions, note: note)
-                asking = false
-                reply(r)
+            asked.append(.now)
+            let root = thing.root, name = thing.name
+            asking = Task {
+                let r = await home.gameTurn(root: root, game: name, state: state, actions: actions, note: note)
+                asking = nil
+                if !Task.isCancelled { reply(r) }
             }
         default: break
         }
@@ -342,7 +363,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func close() {
         closed = true
         stash.leave(thing.root, self)
+        asking?.cancel()      // 关掉了：在问的不再等
+        asking = nil
         view?.configuration.userContentController.removeScriptMessageHandler(forName: "store")
+        view?.configuration.userContentController.removeScriptMessageHandler(forName: "oops")
         if !thing.scene { view?.configuration.userContentController.removeScriptMessageHandler(forName: "home") }
     }
 

@@ -72,7 +72,7 @@ struct Connect: View {
         stepList([Step(text: "电脑上装新家小程序"),
                   Step(text: "在里面登录你的 \(provider.name)"),
                   Step(text: "扫它给的二维码")])
-        Section { Text("电脑小程序还在做，做好了就能扫码连。").foregroundStyle(.secondary) }
+        Section { Text("电脑端即将推出，届时可扫码连接。").foregroundStyle(.secondary) }
     }
 
     /// 自己电脑上的模型：同一个 Wi-Fi 下填电脑的地址，密钥没设就空着
@@ -118,7 +118,7 @@ struct Connect: View {
                 if let t = trouble {
                     Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "，第二格填上代理地址，或者开着 VPN 再试" : "")).foregroundStyle(.red)
                 } else if let said { Text(said).foregroundStyle(said.hasPrefix("扫到了") ? Color.secondary : Color.red) }
-                else if home.minds.contains(where: { $0.id == provider.id }) { Text("已经接过 \(provider.name)，再接会换掉原来的。") }
+                else if home.minds.contains(where: { $0.id == provider.id }) { Text("已连接 \(provider.name)，重新连接将替换现有配置。") }
             }
             stepList(steps)
     }
@@ -200,7 +200,7 @@ struct Site: View {
                 .navigationTitle(url.host() ?? "").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) { Button("拿好了") { dismiss() }.buttonStyle(.glassProminent) }
+                    ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.buttonStyle(.glassProminent) }
                 }
         }
     }

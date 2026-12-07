@@ -325,6 +325,21 @@ struct CoreTests {
         #expect(home.voiceURL("../../etc/passwd.m4a") == nil && home.voiceURL("x.mp3") == nil)
     }
 
+    @Test func iCloud里只留最近三份() throws {
+        let fm = FileManager.default
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let made = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try fm.createDirectory(at: made, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: made.appending(path: "manifest.json"))
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        for d in 1...5 { _ = try Cloud.store(made, into: root, now: cal.date(from: DateComponents(year: 2026, month: 12, day: d, hour: 15, minute: 30))!) }
+        let left = Cloud.list(root)
+        #expect(left.count == 3)
+        #expect(left.first.flatMap(Cloud.when) == cal.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 15, minute: 30)))
+        #expect(fm.fileExists(atPath: left[0].appending(path: "manifest.json").path(percentEncoded: false)))
+    }
+
     @Test func 游戏里读它选的哪一步() {
         #expect(Home.readTurn("{\"pick\": 2, \"say\": \"这步你没想到吧\"}", count: 3) == (2, "这步你没想到吧"))
         #expect(Home.readTurn("我选 3", count: 3).pick == 3)
@@ -435,6 +450,15 @@ struct CoreTests {
         #expect(got.map(\.text) == ["早上喝了豆浆", "中午改了首页", "好，改成浅灰", "晚上去跑步"])      // 没记时间的 AI 回复跟着它回的那句
         #expect(got.map(\.title) == ["日常", "新家", "新家", "日常"])
         #expect(await home.chatDays().isSuperset(of: ["2026-12-05", "2026-12-06"]))
+    }
+
+    @MainActor @Test func 小程序能用装好的游戏引擎() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let two = await home.make(["name": "二维", "kind": "page", "html": "<p id=a style=padding:60px>0</p><script src=\"/lib/phaser.js\"></script><script>if(!window.Phaser)throw new Error('没有引擎');a.textContent='Phaser '+Phaser.VERSION</script>"])
+        #expect(two.hasPrefix("做好了"), "\(two)")
+        let three = await home.make(["name": "三维", "kind": "page", "html": "<p id=a style=padding:60px>…</p><script type=module>import * as T from '/lib/three.module.js';a.textContent='three r'+T.REVISION</script>"])
+        #expect(three.hasPrefix("做好了"), "\(three)")
+        #expect(Plug.engines["../secrets"] == nil)
     }
 
     @MainActor @Test func 做的东西会试跑会改() async throws {

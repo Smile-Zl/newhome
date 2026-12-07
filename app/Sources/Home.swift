@@ -125,6 +125,7 @@ import AVFoundation
     var crowding = false                         // 开着「群成员」
     var loreVersion = 0                          // 知识库改过：页面跟着刷新
     @ObservationIgnored var speaking: String?    // 这一回是哪一家在说（群里用）
+    var cloudBusy = false                        // 正在往 iCloud 备份
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
     @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
     @ObservationIgnored var readAt = -10         // 读网页、联网搜是在她第几句的时候
@@ -317,9 +318,17 @@ import AVFoundation
             let t = await Listener.transcribe(url)
             b.text = t
             b.hearing = false
-            guard id == chat else { save(); return }
+            guard id == chat else {      // 转字的时候她去了别的聊天：转出来的字写回那一段
+                let line = b.id
+                disk.sync { [shelf, entries] in
+                    guard var page = shelf.page(chat), let i = page.lines.firstIndex(where: { $0.id == line }) else { return }
+                    page.lines[i].text = t
+                    try? shelf.save(page, entries)
+                }
+                return
+            }
             save()
-            if writing, !streaming { interjected = true } else { later() }
+            if writing { interjected = true } else { later() }      // 它正在回：这句插进去，它下一步就看得到；不另起一个
         }
     }
 

@@ -227,7 +227,7 @@ struct Tweak: View {
     private func shown(_ name: String, _ picked: RGB, _ used: RGB) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name)
-            if picked.hex != used.hex { Text("太浅或太深会看不清，屏幕上稍微调了一点").font(.footnote).foregroundStyle(.secondary) }
+            if picked.hex != used.hex { Text("为保证可读性，显示颜色已自动微调").font(.footnote).foregroundStyle(.secondary) }
         }
     }
 

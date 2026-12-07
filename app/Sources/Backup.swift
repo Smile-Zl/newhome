@@ -300,7 +300,22 @@ struct BackupSection: View {
     @State private var said: String?
     @State private var pending = Backup.pending(root: .applicationSupportDirectory)
 
+    @State private var cloudOn = UserDefaults.standard.object(forKey: "cloudBackup") as? Bool ?? true
+    @State private var cloudSaid: String?
+
     var body: some View {
+        Section {
+            Toggle("自动备份到 iCloud", isOn: $cloudOn).onChange(of: cloudOn) { _, v in home.cloudOn = v }
+            Button(home.cloudBusy ? "正在备份到 iCloud…" : "立即备份到 iCloud", systemImage: "icloud.and.arrow.up") {
+                Task { cloudSaid = await home.cloudBackupNow() ?? "已备份到 iCloud" }
+            }
+            .disabled(home.cloudBusy)
+        } header: {
+            Text("iCloud")
+        } footer: {
+            Text((home.cloudAt.map { "上次备份：" + $0.formatted(date: .abbreviated, time: .shortened) + "。" } ?? "") + "每天最多自动备份一次，保留最近 3 份，存在你自己的 iCloud 里。换新手机后，打开新家会询问是否恢复。AI 的密钥不包含在内。")
+        }
+        .alert("iCloud 备份", isPresented: Binding { cloudSaid != nil } set: { if !$0 { cloudSaid = nil } }) { Button("确定") {} } message: { Text(cloudSaid ?? "") }
         Section {
             Button("导出备份", systemImage: "square.and.arrow.up") {
                 busy = true
@@ -310,9 +325,9 @@ struct BackupSection: View {
                     busy = false
                 }
             }
-            Button("从备份换回来", systemImage: "arrow.counterclockwise") { picking = true }
+            Button("从备份恢复", systemImage: "arrow.counterclockwise") { picking = true }
             if pending {
-                Button("不换了", systemImage: "xmark", role: .destructive) {
+                Button("取消恢复", systemImage: "xmark", role: .destructive) {
                     Backup.cancel(root: .applicationSupportDirectory)
                     pending = false
                 }
@@ -320,7 +335,7 @@ struct BackupSection: View {
         } header: {
             Text("备份")
         } footer: {
-            Text(pending ? "有一份备份等着换上：把 app 彻底关掉再打开就换。" : "聊天、记忆、小程序和样子都在里面；接的 AI 和密钥不在。小程序存的数据也在。")
+            Text(pending ? "已选择要恢复的备份，完全退出并重新打开 App 后生效。" : "备份包含对话、记忆、小程序及其数据和外观设置，不包含已连接的 AI 服务和密钥。")
         }
         .disabled(busy)
         .fileMover(isPresented: $moving, file: made) { r in
@@ -336,7 +351,7 @@ struct BackupSection: View {
                 busy = false
             }
         }
-        .alert("备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("好") {} } message: { Text(said ?? "") }
+        .alert("备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }
 
     /// 临时搭的那份：放好了、没放都清掉

@@ -105,15 +105,15 @@ struct AskCard: View {
     var body: some View {
         let _ = home.consentVersion
         if home.declined.contains(act.id) {
-            Label("没让 AI 看「\(name)」", systemImage: "hand.raised").font(.subheadline).foregroundStyle(.secondary)
+            Label("已拒绝读取「\(name)」", systemImage: "hand.raised").font(.subheadline).foregroundStyle(.secondary)
         } else if home.grants.contains(where: { $0.kind == kind && $0.id == id && $0.ai == ai }) {
-            Label("已允许看「\(name)」", systemImage: "checkmark.circle").font(.subheadline).foregroundStyle(.secondary)
+            Label("已允许读取「\(name)」", systemImage: "checkmark.circle").font(.subheadline).foregroundStyle(.secondary)
         } else if !home.canGrant(ai) {
-            Label("这是问「\(home.aiName(ai))」的，现在接的不是它了。要看让它再读一次", systemImage: "arrow.triangle.swap").font(.subheadline).foregroundStyle(.secondary)
+            Label("此请求来自「\(home.aiName(ai))」，当前对话已切换到其他 AI。如需继续，请让它重新读取", systemImage: "arrow.triangle.swap").font(.subheadline).foregroundStyle(.secondary)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Text("让 AI 看「\(name)」吗？").font(.subheadline.weight(.medium))
-                Text("内容会发给你接的这一家 AI。允许一次以后就记住，可以在 设置 → 工具 里撤回。").font(.caption).foregroundStyle(.secondary)
+                Text("允许 AI 读取「\(name)」？").font(.subheadline.weight(.medium))
+                Text("内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在“设置 → 工具”中撤销。").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 18) {
                     Button("允许") { home.grant(kind, id, name: name, to: ai) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     Button("不了") { home.declined.insert(act.id) }.foregroundStyle(.secondary)

@@ -2,15 +2,28 @@ import AVFoundation
 import Speech
 import SwiftUI
 
-/// 语音条：按住麦克风录，松开发。存成 m4a，放在聊天文件夹的 voices 里
+/// 语音条：点一下开始录，再点发送或者取消。存成 m4a，放在聊天文件夹的 voices 里
 @Observable final class Recorder {
     private(set) var on = false
     private(set) var started = Date.now
+    /// 最近的音量（0 到 1，一秒二十个），画那条往左滚的竖条用；lastAt 是最后一个的时候
+    @ObservationIgnored private(set) var levels: [Float] = []
+    @ObservationIgnored private(set) var lastAt = Date.now
     @ObservationIgnored private var rec: AVAudioRecorder?
     @ObservationIgnored private var file: URL?
+    @ObservationIgnored private var meter: Task<Void, Never>?
+    @ObservationIgnored private var wanted = false
+
+    static let tick = 0.05      // 量一次音量隔多久
 
     func start(into dir: URL) async -> Bool {
-        guard !on, await AVAudioApplication.requestRecordPermission() else { return false }
+        Player.shared.stop()
+        guard !on, !wanted else { return false }
+        wanted = true
+        let ok = await AVAudioApplication.requestRecordPermission()
+        guard wanted else { return false }      // 等权限的时候取消了
+        wanted = false
+        guard ok else { return false }
         let s = AVAudioSession.sharedInstance()
         do {
             try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
@@ -19,15 +32,33 @@ import SwiftUI
         } catch { Listener.release(); return false }
         let u = dir.appending(path: UUID().uuidString + ".m4a")
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 22050, AVNumberOfChannelsKey: 1, AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue]
-        guard let r = try? AVAudioRecorder(url: u, settings: settings), r.record(forDuration: 60) else { Listener.release(); return false }      // 一条最多一分钟
-        (rec, file, started, on) = (r, u, .now, true)
+        guard let r = try? AVAudioRecorder(url: u, settings: settings) else { Listener.release(); return false }
+        r.isMeteringEnabled = true
+        guard r.record(forDuration: 60) else { Listener.release(); return false }      // 一条最多一分钟
+        (rec, file, started, on, levels, lastAt) = (r, u, .now, true, [], .now)
+        meter = Task { [weak self] in
+            while let self, let r = self.rec, !Task.isCancelled {
+                r.updateMeters()
+                let db = r.isRecording ? r.averagePower(forChannel: 0) : -160      // 录满一分钟就停了：后面是平的
+                self.levels.append(max(0, min(1, (db + 50) / 50)))
+                if self.levels.count > 400 { self.levels.removeFirst(self.levels.count - 400) }
+                self.lastAt = .now
+                try? await Task.sleep(for: .seconds(Recorder.tick))
+            }
+        }
         return true
     }
 
+    /// 录了多久（录满一分钟就不再涨）
+    var seconds: Double { min(60, Date.now.timeIntervalSince(started)) }
+
     /// 停下：keep 是要发出去（太短的不算）；回文件名和秒数
     func stop(keep: Bool) -> (name: String, seconds: Double)? {
+        wanted = false
+        meter?.cancel()
+        meter = nil
         guard on, let r = rec, let u = file else { return nil }
-        let secs = r.currentTime > 0 ? r.currentTime : Date.now.timeIntervalSince(started)
+        let secs = r.currentTime > 0 ? r.currentTime : seconds
         r.stop()
         (rec, file, on) = (nil, nil, false)
         Listener.release()
@@ -53,7 +84,7 @@ import SwiftUI
         (self.p, playing) = (p, name)
         watch = Task { [weak self] in
             while let self, let p = self.p, p.isPlaying, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
-            if !Task.isCancelled { self?.playing = nil }
+            if !Task.isCancelled { self?.playing = nil; Listener.release() }      // 放完了：把音频让出来
         }
     }
 
@@ -78,6 +109,7 @@ import SwiftUI
     /// 开始听。先要两样权限：麦克风、语音识别
     func start() async {
         guard !on, !wanted else { return }
+        Player.shared.stop()      // 在放的语音条先停：话筒和喇叭抢同一个音频
         trouble = nil
         round += 1
         let mine = round
@@ -107,7 +139,10 @@ import SwiftUI
             Task { @MainActor in
                 guard let self, self.round == mine else { return }
                 if let text { self.heard = text }      // 停下以后最后那一句也收
-                if done, self.on { try? await Task.sleep(for: .milliseconds(150)); self.stop() }      // 先让输入框收到最后一句
+                if done, self.on {
+                    try? await Task.sleep(for: .milliseconds(150))      // 先让输入框收到最后一句
+                    if self.round == mine { self.stop() }      // 等的时候又开了新的一轮：不去停它
+                }
             }
         }
     }

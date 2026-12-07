@@ -711,19 +711,19 @@ struct Notes: View {
                 CarriedSection(items: carried) { carried = home.hold.all() }
             }
             .modifier(Floor())
-            .overlay { if loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("还没记住什么", systemImage: "bookmark", description: Text("聊到以后用得上的事，AI 会自己记下；也可以点右上角「写一条」。")) } }
+            .overlay { if loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("暂无记忆", systemImage: "bookmark", description: Text("AI 会自动保存对话中值得记住的信息，也可以点右上角「新建」手动添加。")) } }
             .searchable(text: $find, prompt: "搜记忆")
-            .alert("写一条记忆", isPresented: $writing) {
-                TextField("比如：我每周三休息", text: $draft)
-                Button("记下") { Task { missed = await home.write(draft) } }
-                Button("算了", role: .cancel) {}
-            } message: { Text("你写的算你亲口说的，AI 会照着用。") }
+            .alert("新建记忆", isPresented: $writing) {
+                TextField("例如：我每周三休息", text: $draft)
+                Button("保存") { Task { missed = await home.write(draft) } }
+                Button("取消", role: .cancel) {}
+            } message: { Text("手动添加的记忆视为你本人确认的信息，AI 会优先参考。") }
             .navigationTitle("记忆").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("写一条", systemImage: "square.and.pencil") { draft = ""; writing = true }
+                        Button("新建", systemImage: "square.and.pencil") { draft = ""; writing = true }
                         Button("导入", systemImage: "square.and.arrow.down") { picking = true }
                         NavigationLink { LoreList() } label: { Label("知识库", systemImage: "books.vertical") }
                         NavigationLink { MemorySettings() } label: { Label("记忆设置", systemImage: "slider.horizontal.3") }
@@ -743,9 +743,9 @@ struct Notes: View {
                     moving = false
                 }
             }
-            .overlay { if moving { ProgressView("在搬…").padding().glassEffect(in: .rect(cornerRadius: 16)) } }
-            .alert("收好了", isPresented: Binding { report != nil } set: { if !$0 { report = nil } }) { Button("好") {} } message: { Text(report ?? "") }
-            .alert("没动成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好") {} } message: { Text(missed ?? "") }
+            .overlay { if moving { ProgressView("正在导入…").padding().glassEffect(in: .rect(cornerRadius: 16)) } }
+            .alert("导入完成", isPresented: Binding { report != nil } set: { if !$0 { report = nil } }) { Button("确定") {} } message: { Text(report ?? "") }
+            .alert("操作未完成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("确定") {} } message: { Text(missed ?? "") }
             .task(id: home.memoryVersion) {
                 let g = await home.memoryGroups()
                 let c = home.hold.all()
@@ -767,7 +767,7 @@ struct Notes: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
         .contextMenu {
-            if unsure && m.status == .active { Button("没错，记着", systemImage: "checkmark") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } } }
+            if unsure && m.status == .active { Button("确认保留", systemImage: "checkmark") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } } }
             if m.status == .active {
                 Button(f.pinned ? "不用每次带着" : "每次都带着", systemImage: f.pinned ? "pin.slash" : "pin") { Task { missed = await home.touch(m) { $0.pinned.toggle(); if $0.pinned { $0.proactive = true } } } }
                 // 少提：还记着，问起来答得上，只是不自己拿出来说（每次都带着也一起取消）
@@ -879,14 +879,14 @@ struct MemorySettings: View {
                         .onChange(of: budget) { _, v in Home.budget = Int(v) }
                 }
                 .padding(.vertical, 4)
-            } footer: { Text("聊到以后用得上的事，AI 会自己记下。每句话会自动带上相关的记忆，带得越多它越懂你，也越费 token；它需要时还会自己去翻。") }
+            } footer: { Text("AI 会自动保存对话中值得记住的信息。每次对话会附带相关记忆：附带越多，回答越贴合你，但消耗的 token 也越多；需要时 AI 也会主动检索。") }
             .disabled(home.off.contains(.memory))
             if old.contains(where: home.gripsOff.contains) {
                 Section {
                     ForEach(old, id: \.self) { g in
                         Toggle(g.rawValue, isOn: Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) })
                     }
-                } header: { Text("原有设置") } footer: { Text("你以前单独关过的，在这里能打开。") }
+                } header: { Text("原有设置") } footer: { Text("此前单独关闭的项目，可在此重新开启。") }
                 .disabled(home.off.contains(.memory))
             }
         }

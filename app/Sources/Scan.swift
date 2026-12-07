@@ -96,7 +96,7 @@ struct Scan: View {
                     ContentUnavailableView {
                         Label("扫不了", systemImage: "qrcode.viewfinder")
                     } description: {
-                        Text("这台手机不能扫码，或者没让用相机。可以去设置里打开相机，或者把码里的字复制了粘贴进来。")
+                        Text("此设备无法扫码，或未授予相机权限。可在“设置”中开启相机权限，或复制二维码内容后粘贴到此处。")
                     } actions: {
                         Button("去设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
                     }

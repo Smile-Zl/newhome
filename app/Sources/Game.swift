@@ -4,8 +4,13 @@ import UIKit
 /// 和 AI 一起玩：小程序里调 newhome.ai.turn({state, actions, note})，这边问现在接着的那个 AI 选哪一步，
 /// 回 {action, say}。action 是从给的 actions 里挑的一个（原样还回去），say 是它想对你说的一句话
 extension Home {
-    func gameTurn(game: String, state: String, actions: String, note: String) async -> [String: Any] {
+    func gameTurn(root: Int, game: String, state: String, actions: String, note: String) async -> [String: Any] {
         guard let mind else { return ["error": "还没接 AI"] }
+        // 第一次：游戏要把局面发给这家 AI，先问她；允许过就记住（设置 → 工具里能撤回）
+        if !granted("play", "\(root)") {
+            guard await sure("「\(game)」想和 \(mind.name) 一起玩，会把游戏里的局面发送给 \(mind.name)。允许后不再询问，可在「设置 → 工具」中撤回。") else { return ["error": "对方没有允许"] }
+            grant("play", "\(root)", name: game + " · 一起玩", to: whoAsks)
+        }
         guard let list = (try? JSONSerialization.jsonObject(with: Data(actions.utf8), options: [.fragmentsAllowed])) as? [Any], !list.isEmpty else { return ["error": "actions 要是一串可选的动作"] }
         let options = Array(list.prefix(200))
         let shownState = state.count > 8000 ? String(state.prefix(8000)) + "…" : state

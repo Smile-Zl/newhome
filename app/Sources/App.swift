@@ -23,11 +23,39 @@ import PhotosUI
             .environment(home)
             .onChange(of: home.goChat) { path = [0] }
             .onChange(of: phase) {
-                if phase == .background { home.flush(); home.helperUnload() }
+                if phase == .background { home.flush(); home.helperUnload(); home.cloudAuto() }
                 if phase == .active { home.freshenModels() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.helperUnload() }
+            .modifier(CloudOffer())
         }
+    }
+}
+
+/// 新手机第一次打开：iCloud 里有备份就问一声要不要换上（说过「暂不」的那份不再问）
+private struct CloudOffer: ViewModifier {
+    @Environment(Home.self) private var home
+    @State private var found: URL?
+    @State private var said: String?
+    @State private var busy = false
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                guard let f = await home.cloudFound(), UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent else { return }
+                found = f
+            }
+            .alert("发现 iCloud 中的备份", isPresented: Binding { found != nil && !busy } set: { if !$0 { found = nil } }) {
+                Button("恢复") {
+                    guard let f = found else { return }
+                    busy = true
+                    Task { said = await home.cloudRestore(f); busy = false; found = nil }
+                }
+                Button("暂不", role: .cancel) { UserDefaults.standard.set(found?.lastPathComponent, forKey: "cloudOffered"); found = nil }
+            } message: {
+                Text((found.flatMap(Cloud.when).map { "备份时间：" + $0.formatted(date: .abbreviated, time: .shortened) + "。" } ?? "") + "恢复后，聊天、记忆、作品和设置会换成这份备份。")
+            }
+            .alert("iCloud 备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }
 }
 
@@ -75,7 +103,7 @@ struct Past: View {
         .modifier(Floor())
         .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
         .searchable(text: $find, prompt: "搜索")
-        .overlay { if home.entries.isEmpty { ContentUnavailableView("还没聊过", systemImage: "bubble") } }
+        .overlay { if home.entries.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble") } }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("设置", systemImage: "gearshape") { home.switching = true }
@@ -114,6 +142,7 @@ struct Past: View {
 struct Grips: View {
     @Environment(Home.self) private var home
     @AppStorage("hass.url") private var hass = ""
+    @AppStorage("engines") private var engines = false
     let part: Part
 
     private var reads: [Grip] { Part.make.grips.filter(\.reads) }
@@ -123,11 +152,15 @@ struct Grips: View {
         List {
             Section {
                 Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(Part.make) } set: { home.flip(Part.make, $0) })
-            } footer: { Text("关了就只能聊天。") }
+            } footer: { Text("关闭后，AI 只能进行对话。") }
             Section {
                 Toggle("读取", isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } })
                 Toggle("写入", isOn: Binding { writes.allSatisfy { !home.gripsOff.contains($0) } && !home.off.contains(.look) } set: { v in writes.forEach { home.flip($0, v) }; home.flip(.look, v) })
-            } footer: { Text("读取：看小程序和里面的数据、你导入的资料、日历和提醒、家里的设备。写入：做小程序、改数据、换样子、加日程和提醒、控制家里的设备。") }
+            } footer: { Text("读取：查看小程序及其数据、导入的资料、日历与提醒事项、智能家居设备。写入：创建小程序、修改数据、调整外观、添加日程与提醒事项、控制智能家居设备。") }
+            .disabled(home.off.contains(Part.make))
+            Section {
+                Toggle("游戏引擎", isOn: $engines)
+            } header: { Text("开发") } footer: { Text("开启后，AI 制作游戏时可以使用内置的 Phaser（2D）和 three.js（3D）引擎。不制作游戏时建议关闭，以减少发送给 AI 的内容。") }
             .disabled(home.off.contains(Part.make))
             Section {
                 NavigationLink { HassPage() } label: {
@@ -139,7 +172,7 @@ struct Grips: View {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
                         Text(g.name + " · 给 " + home.aiName(g.ai)).swipeActions { Button("撤回", role: .destructive) { home.revoke(g) } }
                     }
-                } header: { Text("已经允许 AI 看的") } footer: { Text("往左滑撤回。撤回以后 AI 再要看，会重新问你。") }
+                } header: { Text("已授权的内容") } footer: { Text("向左轻扫可撤销授权。撤销后，AI 再次读取时会重新请求许可。") }
                 .id(home.consentVersion)
             }
         }
@@ -313,10 +346,10 @@ private struct AvatarPicker: View {
                 photo = nil
             }
         }
-        .alert("用哪个 emoji", isPresented: $typing) {
-            TextField("比如 🌙", text: $mark)
-            Button("好") { let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(2)); if !m.isEmpty { home.setAvatar(one, m) }; mark = "" }
-            Button("算了", role: .cancel) { mark = "" }
+        .alert("设置表情头像", isPresented: $typing) {
+            TextField("例如 🌙", text: $mark)
+            Button("完成") { let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(2)); if !m.isEmpty { home.setAvatar(one, m) }; mark = "" }
+            Button("取消", role: .cancel) { mark = "" }
         }
     }
 }

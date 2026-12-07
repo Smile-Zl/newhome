@@ -149,7 +149,7 @@ struct UsagePage: View {
                     .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
                 VStack(alignment: .leading, spacing: 4) {
                     Text(span.rawValue + "一共").font(.subheadline).foregroundStyle(.secondary)
-                    Text(sum.isEmpty ? "还没用" : Usage.count(sum.total)).font(.largeTitle.weight(.semibold).monospacedDigit())
+                    Text(sum.isEmpty ? "暂无用量" : Usage.count(sum.total)).font(.largeTitle.weight(.semibold).monospacedDigit())
                 }
                 .padding(.top, 4)
                 Chart(points) { p in
@@ -174,7 +174,7 @@ struct UsagePage: View {
             }
             Section("按模型（" + span.rawValue + "）") {
                 let rows = byModel
-                if rows.isEmpty { Text("还没用").foregroundStyle(.secondary) }
+                if rows.isEmpty { Text("暂无记录").foregroundStyle(.secondary) }
                 ForEach(rows, id: \.model) { r in
                     HStack { Text(r.model).font(.subheadline); Spacer(); Text(Usage.count(r.usage.total)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary) }
                 }

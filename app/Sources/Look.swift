@@ -339,7 +339,7 @@ struct Trace: View {
         } else if act.name == "make" {
             if let t = home.made(act.thing) { Cover(thing: t) }
         } else if act.name == "change_data", act.result.hasPrefix("改好了") {
-            if act.result.contains("对方撤销了") { Label("撤销了，换回了改之前的", systemImage: "arrow.uturn.backward").font(.subheadline).foregroundStyle(.secondary) }
+            if act.result.contains("对方撤销了") { Label("已撤销，已恢复为修改前的外观", systemImage: "arrow.uturn.backward").font(.subheadline).foregroundStyle(.secondary) }
             else {
                 VStack(alignment: .leading, spacing: 4) {
                     Button("撤销这次修改", systemImage: "arrow.uturn.backward") { Task { await home.undoData(act, in: bubble) } }.font(.subheadline)

@@ -158,6 +158,13 @@ nonisolated struct Tool {
 
     var schema: [String: Any] { ["type": "object", "properties": fields] }
 
+    /// 设置里开了「游戏引擎」才告诉它有引擎能用（没开不多占它要读的字）
+    static var engines: String {
+        UserDefaults.standard.bool(forKey: "engines")
+            ? "做像样的游戏可以用装好的引擎（不用联网）：2D 用 <script src=\"/lib/phaser.js\"></script>（全局 Phaser，版本 3.90）；3D 用 <script type=\"module\">import * as THREE from '/lib/three.module.js'</script>（three.js r187）。"
+            : ""
+    }
+
     static var all: [Tool] {
         func s(_ about: String) -> [String: Any] { ["type": "string", "description": about] }
         func n(_ about: String) -> [String: Any] { ["type": "integer", "description": about] }
@@ -195,7 +202,7 @@ nonisolated struct Tool {
         return [
             Tool(part: .look, name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套，会动的背景也要重新写上 scene。一个都不给，会告诉你现在是什么样。",
                  fields: ["looks": ["type": "array", "items": ["type": "object", "properties": look]]]),
-            Tool(part: .make, name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在，换手机跟着备份走。做游戏可以让你自己当对手、队友：const r = await newhome.ai.turn({state: 现在的局面, actions: [可选的动作…], note: 补充}) 会问你（真的你）选哪一步，r.action 是挑中的那个（原样），r.say 是你想对对方说的一句（可能空，有就显示出来）；一次只能问一个，会抛错要接住，等的时候显示「在想」。震动：newhome.haptic('light'、'medium'、'heavy'、'success'、'warning'、'error' 或 'select')。游戏要做得丝滑：用 requestAnimationFrame 画、canvas 按 devicePixelRatio 放大、关掉长按菜单和选中文字（-webkit-user-select:none; -webkit-touch-callout:none）、按钮按下就有反应。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。", fields: [
+            Tool(part: .make, name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在，换手机跟着备份走。做游戏可以让你自己当对手、队友：const r = await newhome.ai.turn({state: 现在的局面, actions: [可选的动作…], note: 补充}) 会问你（真的你）选哪一步，r.action 是挑中的那个（原样），r.say 是你想对对方说的一句（可能空，有就显示出来）；一次只能问一个，会抛错要接住，等的时候显示「在想」。震动：newhome.haptic('light'、'medium'、'heavy'、'success'、'warning'、'error' 或 'select')。游戏要做得丝滑：用 requestAnimationFrame 画、canvas 按 devicePixelRatio 放大、关掉长按菜单和选中文字（-webkit-user-select:none; -webkit-touch-callout:none）、按钮按下就有反应。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。" + Tool.engines, fields: [
                 "name": s("名字，短一点"),
                 "kind": ["type": "string", "enum": ["background", "page"]],
                 "html": s("完整的 HTML，样式和代码都写在里面"),

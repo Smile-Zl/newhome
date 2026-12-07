@@ -448,7 +448,7 @@ private struct DocEditor: View {
                         }
                     }
                 }
-                .alert("没保存上", isPresented: $failed) { Button("好", role: .cancel) {} }
+                .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} }
         }
         .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
     }
