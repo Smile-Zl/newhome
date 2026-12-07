@@ -194,6 +194,80 @@ struct CoreTests {
         #expect(await home.elsewhere(room: 400).isEmpty)      // 就在那段里：不重复带
     }
 
+    @MainActor @Test func 叫别家帮忙() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let me = Mind(id: "deepseek", name: "DeepSeek", base: "http://127.0.0.1:8099/v1", style: .openai, models: ["deepseek-chat"], model: "deepseek-chat")
+        let lan = Mind(id: "local", name: "本地模型", base: "http://127.0.0.1:8099/v1", style: .openai, models: ["qwen3"], model: "qwen3")
+        let far = Mind(id: "kimi", name: "Kimi", base: "http://127.0.0.1:8099/v1", style: .openai, models: ["kimi-latest"], model: "kimi-latest")
+        _ = Keychain.write("local", "good")
+        _ = Keychain.write("kimi", "good")
+        home.seat([me], using: me.id)
+        #expect(home.blocked.contains("ask_ai") && home.teamBrief.isEmpty)      // 只接了一家：没这个工具
+        home.seat([me, lan, far], using: me.id)
+        #expect(!home.blocked.contains("ask_ai") && home.teamBrief.contains("本地模型") && home.teamBrief.contains("Kimi"))
+        #expect(await home.askAI(["who": "Gemini", "ask": "看看"], in: Bubble(mine: false)).contains("能叫的：本地模型（local）、Kimi（kimi）"))
+        // 本地的在她自己电脑上：不用问
+        let near = await home.askAI(["who": "本地模型", "ask": "帮我看看这段有没有错字"], in: Bubble(mine: false))
+        #expect(near.hasPrefix("本地模型 说：") && near.contains("能用了"), "\(near)")
+        // 别家：先问她，不让就不发
+        UserDefaults.standard.removeObject(forKey: "helpers")
+        let no = Task { await home.askAI(["who": "Kimi", "ask": "帮我看看"], in: Bubble(mine: false)) }
+        for _ in 0..<250 where home.helpAsk == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(home.helpAsk?.to.id == "kimi")
+        home.answerHelp(false)
+        #expect(await no.value.hasPrefix("对方不让"))
+        // 没发成的那段，以后不跟着聊天发
+        var act = Act(id: "1", name: "ask_ai", input: JSON.write(["who": "Kimi", "ask": "她的秘密"]))
+        act.result = await no.value
+        #expect(!act.slim.input.contains("她的秘密"))
+        #expect(await home.askAI(["who": "Kimi", "ask": "帮我看看"], in: Bubble(mine: false)).contains("别再问了"))
+        home.helpDeclined = []
+        let yes = Task { await home.askAI(["who": "kimi", "ask": "帮我看看"], in: Bubble(mine: false)) }
+        for _ in 0..<250 where home.helpAsk == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(home.helpAsk?.whereTo == "127.0.0.1:8099")
+        home.answerHelp(true)
+        #expect(await yes.value.hasPrefix("Kimi 说："))
+        #expect(home.helpers.contains(Home.eye(far)))      // 允许一次以后就记住
+        // 本地模型的地址不在家里：照样要问
+        let out = Mind(id: "local", name: "本地模型", base: "https://ollama.example.com/v1", style: .openai, models: ["qwen3"], model: "qwen3")
+        home.seat([me, out], using: me.id)
+        let away = Task { await home.askAI(["who": "local", "ask": "看看"], in: Bubble(mine: false)) }
+        for _ in 0..<250 where home.helpAsk == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(home.helpAsk?.to.base == out.base)
+        home.answerHelp(false)
+        #expect(await away.value.hasPrefix("对方不让"))
+        UserDefaults.standard.removeObject(forKey: "helpers")
+    }
+
+    @Test func 家里的设备() {
+        #expect(Hass.tidy("homeassistant.local:8123/") == "http://homeassistant.local:8123")
+        #expect(Hass.tidy(" https://abc.ui.nabu.casa/api/ ") == "https://abc.ui.nabu.casa")
+        let states: [[String: Any]] = [["entity_id": "cover.c1", "attributes": ["device_class": "garage", "friendly_name": "Big one"]],
+                                       ["entity_id": "cover.c2", "attributes": ["device_class": "curtain", "friendly_name": "客厅窗帘"]],
+                                       ["entity_id": "switch.s1", "attributes": ["friendly_name": "车库门开关"]]]
+        func risky(_ domain: String, _ ids: [String], _ body: [String: Any] = [:]) -> Bool { Hass.risky(domain, ids, body, states: states) }
+        #expect(risky("lock", ["lock.front_door"]) && risky("alarm_control_panel", ["alarm_control_panel.home"]) && risky("script", ["script.open_all"]))
+        #expect(risky("cover", ["cover.c1"]) && !risky("cover", ["cover.c2"]) && risky("switch", ["switch.s1"]))      // 看设备类型和名字，不只看编号
+        #expect(!risky("light", ["light.kitchen"]) && risky("light", []) && risky("light", ["light.kitchen"], ["area_id": "garage"]) && risky("light", ["lock.front_door"]))
+        let s: [String: Any] = ["entity_id": "light.living", "state": "on", "attributes": ["friendly_name": "客厅灯", "brightness": 128]]
+        #expect(Hass.line(s) == "light.living「客厅灯」：on（brightness=128）")
+    }
+
+    @MainActor @Test func 没接家里就没有这两样() {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        if !Hass.linked { #expect(home.blocked.isSuperset(of: ["home_devices", "home_control"]) && home.hassBrief.isEmpty) }
+        #expect(Grip.readHome.reads && !Grip.controlHome.reads && Grip.controlHome.part == .make)
+    }
+
+    @Test func 本地模型的地址() {
+        #expect(Provider.lan("192.168.1.5:11434") == "http://192.168.1.5:11434")
+        #expect(Provider.lan(" http://mac.local:1234/v1 ") == "http://mac.local:1234/v1")
+        #expect(Client.tidy(Provider.lan("192.168.1.5:11434")) == "http://192.168.1.5:11434/v1")
+        #expect(Provider.named(in: "我想接 Ollama")?.local == true)
+        #expect(Provider.inside("http://192.168.1.5:11434/v1") && Provider.inside("http://mac-mini.local:1234/v1") && Provider.inside("http://127.0.0.1:8099/v1") && Provider.inside("http://172.20.0.3/v1"))
+        #expect(!Provider.inside("https://ollama.com/v1") && !Provider.inside("http://172.32.0.1/v1") && !Provider.inside("http://8.8.8.8/v1") && !Provider.inside("https://192.168.evil.com/v1"))
+    }
+
     @MainActor @Test func 那天所有聊天按时间排在一起() async throws {
         let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
         let a = UUID(), b = UUID()

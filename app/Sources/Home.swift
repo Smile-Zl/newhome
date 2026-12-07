@@ -110,6 +110,11 @@ import AVFoundation
     var lookAsk: Mind?                           // 正在问要不要借它看图
     @ObservationIgnored var lookAnswer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored var lookDeclined: Set<String> = []      // 这次打开 app 里说过不借的
+    var helpAsk: HelpAsk?                        // 正在问要不要让它找别家帮忙
+    @ObservationIgnored var helpAnswer: CheckedContinuation<Bool, Never>?
+    @ObservationIgnored var helpDeclined: Set<String> = []      // 这次打开 app 里说过不让问的
+    var sureAsk: String?                         // 正在问能不能动家里要紧的设备（门锁、安防、车库门）
+    @ObservationIgnored var sureAnswer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored var shotFor: [String: String] = [:]
     @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
     @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
@@ -145,6 +150,9 @@ import AVFoundation
     }
 
     var mind: Mind? { minds.first { $0.id == using } ?? minds.first }
+
+    /// 只给测试摆好接着哪几家（不存）
+    func seat(_ ms: [Mind], using u: String) { minds = ms; using = u }
 
     // MARK: 聊天
 
@@ -275,6 +283,8 @@ import AVFoundation
     /// 停下：写了一半的留着，一个字没写的收走
     func stop() {
         if lookAnswer != nil { answerLook(false) }      // 正问着要不要借图：停了就算不借
+        if helpAnswer != nil { helpAsk = nil; helpAnswer?.resume(returning: false); helpAnswer = nil }      // 正问着要不要找帮手：停了就不问，也不记成不让
+        if sureAnswer != nil { answerSure(false) }      // 正问着能不能开门锁：停了就不动
         waiting?.cancel(); waiting = nil; holding = false
         interjected = false
         streaming = false
@@ -471,6 +481,8 @@ import AVFoundation
             + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。"
             + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
             + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + "。还没地方放的，可以问对方要不要做个小程序装进去（make 写 carry）。" : "")
+            + teamBrief
+            + (off.contains(.make) ? "" : hassBrief)
             + (off.isEmpty ? "" : "\n\n对方关掉了：" + Part.allCases.filter(off.contains).map(\.rawValue).joined(separator: "、"))
             + (recap.map { "\n\n前情提要（更早的聊天压成的，那段原话不在了）：\n" + $0.text } ?? "")
     }
@@ -586,7 +598,7 @@ import AVFoundation
     }
 
     /// 关掉的工具名：总开关关的、细项关的
-    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)) }
+    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]) }
 
     // MARK: 做的东西
 
@@ -617,7 +629,7 @@ import AVFoundation
         let windows = Dictionary(got.compactMap { m in m.window.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
         guard let model = p.pick(models) else { throw Trouble.other("它没有能聊天的模型") }
         guard Keychain.write(p.id + ".proxy", proxy), Keychain.write(p.id, key) else { throw Trouble.other("密钥没存住，再试一次") }
-        let name = p.own ? (URL(string: base)?.host() ?? p.name) : p.name
+        let name = p.own && !p.local ? (URL(string: base)?.host() ?? p.name) : p.name
         stop()
         minds.removeAll { $0.id == p.id }
         minds.append(Mind(id: p.id, name: name, base: base, style: style, models: models, model: model, windows: windows.isEmpty ? nil : windows))

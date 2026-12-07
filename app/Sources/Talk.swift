@@ -97,6 +97,14 @@ struct Talk: View {
             Button("让\(home.lookAsk?.name ?? "它")看") { home.answerLook(true) }
             Button("不用", role: .cancel) { home.answerLook(false) }
         } message: { Text("你还接着\(home.lookAsk?.name ?? "另一家")，让它先看一眼、写几句描述，再交给\(home.mind?.name ?? "它")吗？图会发给\(home.lookAsk?.name ?? "那一家")。允许一次以后就记住。") }
+        .alert("\(home.mind?.name ?? "它")想这样做，可以吗？", isPresented: Binding { home.sureAsk != nil } set: { if !$0, home.sureAsk != nil { home.answerSure(false) } }) {
+            Button("可以") { home.answerSure(true) }
+            Button("不行", role: .cancel) { home.answerSure(false) }
+        } message: { Text(home.sureAsk ?? "") }
+        .alert("问问\(home.helpAsk?.to.name ?? "别家")？", isPresented: Binding { home.helpAsk != nil } set: { if !$0, home.helpAsk != nil { home.answerHelp(false) } }) {
+            Button("可以") { home.answerHelp(true) }
+            Button("不用", role: .cancel) { home.answerHelp(false) }
+        } message: { Text("\(home.mind?.name ?? "它")想把一段话（\(home.helpAsk?.words ?? 0) 字）发给\(home.helpAsk?.to.name ?? "另一家")（\(home.helpAsk?.whereTo ?? "")），听听它怎么说。允许一次以后就记住。") }
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
@@ -683,7 +691,10 @@ private struct Steps: View {
                             Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle").foregroundStyle(a.refused ? Color.orange : Color.secondary).font(.caption)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.brief).font(.subheadline)
-                                if !a.result.isEmpty { Text(a.result.prefix(120)).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                                if !a.result.isEmpty {
+                                    let other = a.name == "ask_ai"      // 别家说的整段给她看
+                                    Text(a.result.prefix(other ? 4000 : 120)).font(.caption).foregroundStyle(.secondary).lineLimit(other ? nil : 2).textSelection(.enabled)
+                                }
                             }
                         }
                     }

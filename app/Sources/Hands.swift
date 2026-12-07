@@ -30,6 +30,11 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         var a = self
         if name == "read_made" { a.result = "看过了" }
         if name == "look_at_screen" { a.shot = nil }      // 以前截的屏不跟着发
+        if name == "ask_ai", !result.contains(" 说：") {      // 没问成（不让发、停了）：那段原文不留在聊天里往后发
+            var d = JSON.read(input) ?? [:]
+            d["ask"] = "（没发出去，内容不带）"
+            a.input = JSON.write(d)
+        }
         if ["read_carried", "read_data", "look_around"].contains(name), a.result.count > 300 { a.result = "看过了，要再看就再读一次" }      // 读过的原文不跟着每次都发
         if name == "make_file", var d = JSON.read(input), (d["content"] as? String ?? "").count > 1000 {
             d["content"] = "（存在作品页「带出去的」里）"
@@ -62,12 +67,15 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
         case "rename": "改名叫：" + (d["name"] as? String ?? "")
         case "set_avatar": "换头像"
+        case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
+        case "home_devices": "看家里的设备"
+        case "home_control": "控制家里的设备：" + (d["domain"] as? String ?? "") + "." + (d["service"] as? String ?? "") + " " + (JSON.text(d["entity_id"] ?? ""))
         default: name
         }
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆"][name] ?? ""
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "home_devices": "在看家里的设备", "home_control": "在动家里的设备"][name] ?? ""
     }
 }
 
@@ -105,10 +113,11 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     case remember = "记新的事", recall = "翻记忆", changeMemory = "改和删记忆", carryMemory = "每句自动带上相关记忆"
     case readMade = "看小程序和背景的代码", make = "做和改小程序、背景", readData = "读小程序里的数据", changeData = "改小程序里的数据"
     case readCarried = "读带过来的数据", lookAround = "看整个 app"
+    case readHome = "看家里的设备", controlHome = "控制家里的设备"
 
     var part: Part { [.remember, .recall, .changeMemory, .carryMemory].contains(self) ? .memory : .make }
     /// 只是看，不动东西
-    var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory].contains(self) }
+    var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory, .readHome].contains(self) }
 
     /// 关了它，这些工具就不给 AI
     var tools: [String] {
@@ -123,6 +132,8 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .changeData: ["change_data"]
         case .readCarried: ["read_carried"]
         case .lookAround: ["look_around", "look_at_screen"]
+        case .readHome: ["home_devices"]
+        case .controlHome: ["home_control"]
         }
     }
 }
@@ -217,6 +228,21 @@ nonisolated struct Tool {
                 "happened": s("这件事是哪天，写具体日期"),
                 "quote": s("对方的原话"),
             ]),
+            Tool(part: .make, name: "home_devices", about: "看对方家里接在 Home Assistant 上的设备和现在的状态（灯、空调、插座、窗帘、传感器……）。words 按名字找，domain 只看一类（light、switch、climate、sensor、cover……）。", fields: [
+                "words": s("按名字找，比如 客厅"),
+                "domain": s("只看一类，比如 light"),
+            ]),
+            Tool(part: .make, name: "home_control", about: "控制对方家里的设备，就是 Home Assistant 的服务调用：开灯 light.turn_on、关空调 climate.turn_off、调温度 climate.set_temperature（data 写 temperature）、拉窗帘 cover.open_cover……先用 home_devices 看清 entity_id。门锁、安防、车库门会先问对方。", fields: [
+                "domain": s("哪一类，比如 light"),
+                "service": s("做什么，比如 turn_on"),
+                "entity_id": s("哪个设备，几个用逗号隔开"),
+                "data": ["type": "object", "description": "别的参数，比如 {\"brightness_pct\": 30}"],
+            ]),
+            Tool(part: .make, name: "ask_ai", about: "找接着的另一家 AI 帮忙：做完要紧的东西让它挑毛病、拿不准时听第二个意见、对方想听听别家怎么说。它看不到这里的聊天，ask 里把背景和要看的东西写全。它说的话回到你这里，你再跟对方说（别家的意见要说是谁说的）。", fields: [
+                "who": s("问谁，写开头列出来的名字"),
+                "ask": s("要问的，连同要它看的东西一起写全"),
+                "model": s("用它的哪个模型，不写用它现在的"),
+            ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
             Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
             Tool(name: "rename", about: "改你在这个 app 里的名字（对方怎么叫你，顶上就显示什么）。对方给你起名、想换个叫法时用。", fields: ["name": s("新名字，短一点")]),
@@ -269,6 +295,10 @@ extension Home {
             return "改好了，以后你叫「\\(n)」，顶上也显示这个"
         case "set_switch":
             guard let on = d["on"] as? Bool else { return "没写清楚开还是关" }
+            // 对方关掉的，它自己要打开：先问一声（关掉不用问）
+            let name = d["name"] as? String ?? ""
+            let wasOff = Part(rawValue: name).map(off.contains) ?? Grip(rawValue: name).map(gripsOff.contains) ?? false
+            if on, wasOff, !(await sure("打开你关掉的「\(Part(rawValue: name)?.title ?? name)」")) { return "对方没让打开「\(name)」" }
             if let p = (d["name"] as? String).flatMap(Part.init) { flip(p, on) }
             else if let g = (d["name"] as? String).flatMap(Grip.init) {
                 flip(g, on)
@@ -330,6 +360,12 @@ extension Home {
             return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
         case "remember", "recall", "change_memory":
             return await memoryAct(one, d, in: b)
+        case "ask_ai":
+            return await askAI(d, in: b)
+        case "home_devices":
+            return await homeDevices(d)
+        case "home_control":
+            return await homeControl(d)
         default:
             return "没有这个工具"
         }

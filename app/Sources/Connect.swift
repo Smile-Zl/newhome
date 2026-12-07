@@ -33,7 +33,7 @@ struct Connect: View {
     @State private var way = Way.api
     enum Way: Hashable { case plan, api }
 
-    private var ready: Bool { !key.isEmpty && !trying }
+    private var ready: Bool { (provider.local ? !entry.trimmingCharacters(in: .whitespaces).isEmpty : !key.isEmpty) && !trying }
 
     var body: some View {
         Form {
@@ -41,7 +41,7 @@ struct Connect: View {
                 Picker("怎么用", selection: $way) { Text("订阅").tag(Way.plan); Text("API").tag(Way.api) }
                     .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
             }
-            if way == .plan && provider.plan { plan } else { api }
+            if provider.local { lan } else if way == .plan && provider.plan { plan } else { api }
         }
         .modifier(Floor())
         .navigationTitle(provider.name).navigationBarTitleDisplayMode(.inline)
@@ -73,6 +73,23 @@ struct Connect: View {
                   Step(text: "在里面登录你的 \(provider.name)"),
                   Step(text: "扫它给的二维码")])
         Section { Text("电脑小程序还在做，做好了就能扫码连。").foregroundStyle(.secondary) }
+    }
+
+    /// 自己电脑上的模型：同一个 Wi-Fi 下填电脑的地址，密钥没设就空着
+    @ViewBuilder private var lan: some View {
+        Section {
+            TextField("电脑地址，比如 192.168.1.5:11434", text: $entry)
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
+                .accessibilityIdentifier("地址")
+            SecureField("密钥（没设就空着）", text: $key).onSubmit(go)
+        } footer: {
+            if let t = trouble { Text(t == .road ? "连不上这台电脑：看看手机和电脑是不是同一个 Wi-Fi，模型那边开了局域网访问" : t.words).foregroundStyle(.red) }
+            else if home.minds.contains(where: { $0.id == provider.id }) { Text("已经接过本地模型，再接会换掉原来的。") }
+        }
+        stepList([Step(text: "电脑上打开 Ollama 或 LM Studio，把模型跑起来"),
+                  Step(text: "打开局域网访问：Ollama 设 OLLAMA_HOST=0.0.0.0，LM Studio 打开「在局域网提供服务」"),
+                  Step(text: "手机和电脑连同一个 Wi-Fi，第一格填电脑的地址（Ollama 端口 11434，LM Studio 是 1234），点右上角 ✓"),
+                  Step(text: "不在家也想用：等电脑小程序做好，经它转过来")])
     }
 
     @ViewBuilder private var api: some View {
@@ -161,7 +178,7 @@ struct Connect: View {
         Task {
             defer { trying = false }
             do {
-                try await home.connect(provider, key: key, entry: entry)
+                try await home.connect(provider, key: key, entry: provider.local ? Provider.lan(entry) : entry)
                 trouble = nil
                 linked = true
                 if let done { done() } else { dismiss() }

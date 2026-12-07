@@ -14,8 +14,24 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
     var words: [String] = []   // 人会怎么叫它
     var pay = "账户里要有余额"      // 接入页步骤里说钱的那一句
     var plan = false           // 能用订阅（经电脑上的原版程序）
+    var local = false          // 自己电脑上跑的模型（Ollama、LM Studio 这些）：填地址，密钥可以空着
 
     var own: Bool { base.isEmpty }
+
+    /// 地址在自己家的网里（本机、局域网、.local），不出门
+    static func inside(_ base: String) -> Bool {
+        guard let h = URL(string: base)?.host()?.lowercased() else { return false }
+        if h == "localhost" || h.hasSuffix(".local") || h == "::1" || h.hasPrefix("fe80:") || h.hasPrefix("fd") && h.contains(":") { return true }
+        let n = h.split(separator: ".").compactMap { Int($0) }
+        guard n.count == 4, h.split(separator: ".").count == 4 else { return false }
+        return n[0] == 10 || n[0] == 127 || n[0] == 192 && n[1] == 168 || n[0] == 172 && (16...31).contains(n[1]) || n[0] == 169 && n[1] == 254
+    }
+
+    /// 本地模型的地址：没写开头的当 http（家里电脑一般没有证书）
+    static func lan(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty || t.contains("://") ? t : "http://" + t
+    }
 
     static let all = [
         Provider(id: "deepseek", name: "DeepSeek", base: "https://api.deepseek.com/v1", keys: "https://platform.deepseek.com/api_keys", likes: ["deepseek-chat"], words: ["deepseek", "深度求索"]),
@@ -27,6 +43,7 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
         Provider(id: "glm", name: "智谱", base: "https://open.bigmodel.cn/api/paas/v4", keys: "https://open.bigmodel.cn/usercenter/apikeys", likes: ["glm"], words: ["glm", "智谱"], pay: "有免费的模型"),
         Provider(id: "minimax", name: "MiniMax", base: "https://api.minimaxi.com/v1", keys: "https://platform.minimaxi.com/user-center/basic-information/interface-key", likes: ["MiniMax"], words: ["minimax"]),
         Provider(id: "silicon", name: "硅基流动", base: "https://api.siliconflow.cn/v1", keys: "https://cloud.siliconflow.cn/account/ak", likes: ["deepseek-ai/"], words: ["硅基", "silicon"]),
+        Provider(id: "local", name: "本地模型", base: "", words: ["本地模型", "本地部署", "ollama", "lm studio", "lmstudio"], pay: "", local: true),
     ]
 
     static func named(in text: String) -> Provider? {

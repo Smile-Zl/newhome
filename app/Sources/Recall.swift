@@ -34,7 +34,8 @@ nonisolated enum Recall {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = .current
         var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.wholeMatch(of: #/.*[0-9一二两三四五六七八九十]+(天|个?星期|周|个?礼拜|个月|年)[之以]?前/#) == nil {
+        // 「3天前」不截；「2000年以前」的 2000 是年份不是几年，截掉「以前」当年份认
+        if t.wholeMatch(of: #/[0-9一二两三四五六七八九十]{1,3}(天|个?星期|周|个?礼拜|个月|年)[之以]?前/#) == nil {
             for w in ["之前", "以前", "为止", "截止", "前"] where t.count > w.count && t.hasSuffix(w) { t.removeLast(w.count); break }
         }
         let today = cal.startOfDay(for: now)
@@ -102,7 +103,7 @@ nonisolated enum Recall {
         // 说的是哪天
         let words: [String: Int] = ["今天": 0, "今晚": 0, "今早": 0, "明天": 1, "明早": 1, "明晚": 1, "后天": 2, "大后天": 3, "昨天": -1, "昨晚": -1, "前天": -2, "大前天": -3]
         if let n = words[t] { return add(.day, n) }
-        if let m = t.wholeMatch(of: #/([0-9一二两三四五六七八九十]+)(天|个?星期|周|个?礼拜|个月|年)(以?后|之后|前|以前|之前)/#), let n = num(m.1) {
+        if let m = t.wholeMatch(of: #/([0-9一二两三四五六七八九十]{1,3})(天|个?星期|周|个?礼拜|个月|年)(以?后|之后|前|以前|之前)/#), let n = num(m.1) {
             let back = m.3.hasSuffix("前")
             let unit: Calendar.Component = m.2 == "天" ? .day : m.2 == "个月" ? .month : m.2 == "年" ? .year : .weekOfYear
             return add(unit, back ? -n : n)
@@ -331,6 +332,8 @@ extension Home {
                 if hid { raw = ""; cut = true }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
             }
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true }      // 原样里也有盖住的字
+            // 找帮手没问成的那段：换了别家来接这段聊天，也不带过去（原来那家自己写的，给它看没关系）
+            if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.contains(" 说：") { acts[j] = acts[j].slim } }
             if i > last, cut { broke = true }
             if !b.mine, text.isEmpty, acts.isEmpty { continue }
             // 她那句发出去时贴的记忆原样再贴（之后改过、忘掉过记忆就不贴了，里面可能是旧的）

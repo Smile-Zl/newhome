@@ -87,7 +87,7 @@ extension Home {
         let waiting = live().filter { $0.mine && !$0.pictures.isEmpty && !$0.sight.contains("帮忙看的）") }
         guard !waiting.isEmpty, let eyes = minds.first(where: { $0.id != mind.id && $0.blind != true }), !lookDeclined.contains(Home.eye(eyes)) else { return }
         if !lookers.contains(Home.eye(eyes)) {
-            guard lookAnswer == nil else { return }
+            guard lookAnswer == nil, !Task.isCancelled else { return }      // 停了就别再挂弹窗
             let yes = await withCheckedContinuation { c in lookAnswer = c; lookAsk = eyes }
             guard yes, !Task.isCancelled else { if !yes { lookDeclined.insert(Home.eye(eyes)) }; return }
         }

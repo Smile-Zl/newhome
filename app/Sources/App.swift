@@ -80,6 +80,7 @@ struct Past: View {
 /// 工具：一个总开关，底下读取、写入两个。细的跟 AI 说一句就行
 struct Grips: View {
     @Environment(Home.self) private var home
+    @AppStorage("hass.url") private var hass = ""
     let part: Part
 
     private var reads: [Grip] { Part.make.grips.filter(\.reads) }
@@ -93,8 +94,13 @@ struct Grips: View {
             Section {
                 Toggle("读取", isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } })
                 Toggle("写入", isOn: Binding { writes.allSatisfy { !home.gripsOff.contains($0) } && !home.off.contains(.look) } set: { v in writes.forEach { home.flip($0, v) }; home.flip(.look, v) })
-            } footer: { Text("读取：看小程序、里面的数据和你导入的资料。写入：做小程序、改数据、换样子。") }
+            } footer: { Text("读取：看小程序、里面的数据、你导入的资料和家里的设备。写入：做小程序、改数据、换样子、控制家里的设备。") }
             .disabled(home.off.contains(Part.make))
+            Section {
+                NavigationLink { HassPage() } label: {
+                    HStack { Label("Home Assistant", systemImage: "house"); Spacer(); Text(hass.isEmpty ? "未连接" : "已连接").foregroundStyle(.secondary) }
+                }
+            } header: { Text("连接") }
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
