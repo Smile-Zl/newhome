@@ -99,11 +99,16 @@ struct CoreTests {
 
     @Test func 话拆成段() {
         #expect(Piece.split("一\n二\n\n三") == [.text("一\n二"), .text("三")])
-        #expect(Piece.split("## 标题\n- 甲\n2. 乙") == [.title("标题"), .item("•", "甲"), .item("2.", "乙")])
-        #expect(Piece.split("看\n```swift\na\n\nb\n```\n好") == [.text("看"), .code("a\n\nb"), .text("好")])
-        #expect(Piece.split("```\n写到一半") == [.code("写到一半")])
+        #expect(Piece.split("## 标题\n- 甲\n2. 乙") == [.title(2, "标题"), .item("•", "甲", 0), .item("2.", "乙", 0)])
+        #expect(Piece.split("看\n```swift\na\n\nb\n```\n好") == [.text("看"), .code("swift", "a\n\nb"), .text("好")])
+        #expect(Piece.split("```\n写到一半") == [.code("", "写到一半")])
         #expect(Piece.split("**重点**在这") == [.text("**重点**在这")])
         #expect(Piece.split("3.5 元") == [.text("3.5 元")])
+        // 表格、分隔线、勾选清单、缩进
+        #expect(Piece.split("| 名字 | 价钱 |\n| --- | ---: |\n| 拿铁 | 18 |\n说完") == [.table([["名字", "价钱"], ["拿铁", "18"]]), .text("说完")])
+        #expect(Piece.split("上\n---\n下") == [.text("上"), .rule, .text("下")])
+        #expect(Piece.split("- [ ] 买菜\n- [x] 洗衣服\n  - 白的") == [.item("☐", "买菜", 0), .item("☑", "洗衣服", 0), .item("◦", "白的", 1)])
+        #expect(Piece.split("# 大\n### 小") == [.title(1, "大"), .title(3, "小")])
     }
 
     @Test func 聊天存得住删得掉() throws {
@@ -259,6 +264,7 @@ struct CoreTests {
         #expect(Phone.when("明天", now: wed)?.allDay == true && Phone.when("明天", now: wed)?.date == cal.startOfDay(for: three))
         #expect(Phone.when("2026-12-10T07:00:00Z", now: wed)?.date == Date(timeIntervalSince1970: 1_796_886_000))
         #expect(Phone.when("等她有空", now: wed) == nil && Phone.when("", now: wed) == nil)
+        #expect(Phone.when("2026-12-08T15:", now: wed) == nil && Phone.when("明天下午3点", now: wed) == nil)      // 写了几点却认不出：不悄悄当全天
         #expect(Grip.readPhone.reads && !Grip.writePhone.reads && Grip.writePhone.tools == ["calendar_add", "reminder_add"])
     }
 
@@ -267,10 +273,13 @@ struct CoreTests {
         #expect(Hass.tidy(" https://abc.ui.nabu.casa/api/ ") == "https://abc.ui.nabu.casa")
         let states: [[String: Any]] = [["entity_id": "cover.c1", "attributes": ["device_class": "garage", "friendly_name": "Big one"]],
                                        ["entity_id": "cover.c2", "attributes": ["device_class": "curtain", "friendly_name": "客厅窗帘"]],
-                                       ["entity_id": "switch.s1", "attributes": ["friendly_name": "车库门开关"]]]
+                                       ["entity_id": "switch.s1", "attributes": ["friendly_name": "车库门开关"]],
+                                       ["entity_id": "light.kitchen", "attributes": ["friendly_name": "厨房灯"]],
+                                       ["entity_id": "light.all", "attributes": ["friendly_name": "全屋灯", "entity_id": ["light.kitchen", "light.porch"]]]]
         func risky(_ domain: String, _ ids: [String], _ body: [String: Any] = [:]) -> Bool { Hass.risky(domain, ids, body, states: states) }
         #expect(risky("lock", ["lock.front_door"]) && risky("alarm_control_panel", ["alarm_control_panel.home"]) && risky("script", ["script.open_all"]))
         #expect(risky("cover", ["cover.c1"]) && !risky("cover", ["cover.c2"]) && risky("switch", ["switch.s1"]))      // 看设备类型和名字，不只看编号
+        #expect(risky("light", ["light.all"]) && risky("light", ["light.unknown"]))      // 灯组、认不出来的：先问
         #expect(!risky("light", ["light.kitchen"]) && risky("light", []) && risky("light", ["light.kitchen"], ["area_id": "garage"]) && risky("light", ["lock.front_door"]))
         let s: [String: Any] = ["entity_id": "light.living", "state": "on", "attributes": ["friendly_name": "客厅灯", "brightness": 128]]
         #expect(Hass.line(s) == "light.living「客厅灯」：on（brightness=128）")

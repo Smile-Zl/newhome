@@ -62,6 +62,8 @@ enum Hass {
         }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401 || code == 403 { throw Trouble.token }
+        // 改东西的请求：网关超时、回的看不懂，都可能已经动了
+        if method != "GET", code >= 500 || (200..<300).contains(code) && (try? JSONSerialization.jsonObject(with: data)) == nil { throw Trouble.late }
         guard (200..<300).contains(code) else { throw Trouble.status(code) }
         guard let got = try? JSONSerialization.jsonObject(with: data) else { throw Trouble.odd }
         return got
@@ -76,7 +78,10 @@ enum Hass {
     nonisolated static func shaped(_ s: [String: Any]) -> Bool { s["entity_id"] is String && s["state"] is String && s["attributes"] is [String: Any] }
 
     nonisolated final class NoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
+        // 回调写法（async 那种写法这版编译器生成桥接时会崩）
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
     }
 
     /// 试着连一下（不存）：回家里有多少个设备。没填新令牌只能是原来那个地址，旧令牌不发给新地方
@@ -119,9 +124,9 @@ enum Hass {
         let doorish = ["garage", "gate", "door", "lock", "车库", "大门", "门锁", "锁", "门"]
         for id in ids {
             guard id.hasPrefix(domain + ".") else { return true }      // 写的设备跟这一类对不上
-            guard domain == "switch" || domain == "cover" else { continue }
             guard let s = states.first(where: { $0["entity_id"] as? String == id }), let a = s["attributes"] as? [String: Any] else { return true }      // 认不出来
-            if a["entity_id"] != nil { return true }      // 是一组：里面有什么说不准
+            if a["entity_id"] != nil { return true }      // 是一组（灯组、风扇组也算）：里面有什么说不准
+            guard domain == "switch" || domain == "cover" else { continue }
             if ["garage", "gate", "door", "lock"].contains(a["device_class"] as? String ?? "") { return true }
             let name = (id + " " + (a["friendly_name"] as? String ?? "")).lowercased()
             if doorish.contains(where: name.contains) { return true }
@@ -181,8 +186,9 @@ extension Home {
         let targets = Array(Set(ids + given)).sorted()
         if !targets.isEmpty { body["entity_id"] = targets }
         let states: [[String: Any]]
-        do { states = ["switch", "cover"].contains(domain) ? try await Hass.states(link) : [] }
+        do { states = targets.isEmpty ? [] : try await Hass.states(link) }      // 看看是不是一组、是不是门
         catch { return "没动：" + ((error as? Hass.Trouble)?.words ?? "\(error)") }
+        guard Hass.still(link) else { return Hass.Trouble.moved.words }
         if Hass.risky(domain, targets, body, states: states) {
             let what = "\(domain).\(service)" + (targets.isEmpty ? "（没写具体设备）" : "：" + targets.joined(separator: "、"))
             let extra = ["area_id", "device_id", "floor_id", "label_id"].compactMap { k in body[k].map { "\(k)=\(JSON.text($0))" } }
@@ -191,6 +197,7 @@ extension Home {
         guard Hass.still(link) else { return Hass.Trouble.moved.words }      // 等她点的时候断开或换了：不发给新的那个
         do {
             let changed = (try await Hass.call("/api/services/\(domain)/\(service)", method: "POST", body: body, base: link.base, token: link.key) as? [[String: Any]] ?? []).filter(Hass.shaped)
+            guard Hass.still(link) else { return "发过去了，可 Home Assistant 刚断开或换了，回来的状态不算" }
             if changed.isEmpty { return "发过去了（\(domain).\(service)），状态没变或者它没回" }
             return "好了，现在：\n" + changed.prefix(20).map(Hass.line).joined(separator: "\n")
         } catch Hass.Trouble.late {
@@ -239,7 +246,7 @@ struct HassPage: View {
                 Text("3. 点右上角 ✓。连上以后跟 AI 说「把客厅灯关了」就行；开门锁、撤布防、开车库门会先问你").font(.subheadline)
             }
             if !saved.isEmpty {
-                Section { Button("断开", role: .destructive) { Hass.unlink(); trying = false; said = nil; address = "" } }
+                Section { Button("断开", role: .destructive) { Hass.unlink(); trying = false; said = nil; address = ""; key = "" } }
             }
         }
         .modifier(Floor())
@@ -254,13 +261,14 @@ struct HassPage: View {
             }
         }
         .onAppear { if address.isEmpty { address = saved } }
+        .onChange(of: address) { if !key.isEmpty { key = "" } }      // 令牌是给填的那个地址的：地址一改就清掉，免得发给别处
     }
 
     private func go() {
         let era = Hass.era      // 等的时候在哪儿断开、连了别的：这次的结果不算
         trying = true
         Task {
-            defer { if Hass.era == era { trying = false } }
+            defer { trying = false }
             do {
                 let got = try await Hass.check(address, key)
                 guard Hass.era == era else { return }

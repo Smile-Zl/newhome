@@ -1,40 +1,53 @@
 import SwiftUI
 
 /// AI 的话拆成一段一段的：正在写的只有最后一段，前面的不用重排，长了也不卡
+/// 认得的写法：段落、# 标题（分大小）、- 和 1. 列表（能缩进）、- [ ] 勾选清单、> 引用、``` 代码块、| 表格 |、--- 分隔线；行里的 **粗** *斜* `代码` [链接]() ~~删~~
 nonisolated enum Piece: Equatable {
-    case text(String), title(String), item(String, String), code(String), quote(String)
+    case text(String), title(Int, String), item(String, String, Int), code(String, String), quote(String), table([[String]]), rule
 
     static func split(_ s: String) -> [Piece] {
-        var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, said: [Substring] = []
+        var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", said: [Substring] = [], rows: [[String]] = []
         func flush() {
             if !para.isEmpty { out.append(.text(para.joined(separator: "\n"))) }
             para = []
             if !said.isEmpty { out.append(.quote(said.joined(separator: "\n"))) }
             said = []
+            if !rows.isEmpty { out.append(.table(rows)) }
+            rows = []
         }
         for line in s.split(separator: "\n", omittingEmptySubsequences: false) {
             let t = line.drop { $0 == " " }
+            let indent = min((line.count - t.count) / 2, 3)
             if t.hasPrefix("```") {
-                if let c = code { out.append(.code(c.joined(separator: "\n"))); code = nil } else { flush(); code = [] }
+                if let c = code { out.append(.code(lang, c.joined(separator: "\n"))); code = nil } else { flush(); code = []; lang = String(t.dropFirst(3)).trimmingCharacters(in: .whitespaces) }
             } else if code != nil {
                 code?.append(line)
-            } else if t.isEmpty || t == "---" {
+            } else if t.hasPrefix("|") {      // 表格：一行一行收，| --- | 那行不要
+                if !para.isEmpty || !said.isEmpty { let keep = rows; rows = []; flush(); rows = keep }
+                let cells = t.trimmingCharacters(in: .whitespaces).dropFirst().split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+                let body = cells.last?.isEmpty == true ? Array(cells.dropLast()) : cells
+                if !body.allSatisfy({ $0.allSatisfy { "-: ".contains($0) } && !$0.isEmpty }) { rows.append(body) }
+            } else if t.isEmpty {
                 flush()
+            } else if t.wholeMatch(of: /(-{3,}|\*{3,}|_{3,})/) != nil {
+                flush(); out.append(.rule)
             } else if t.hasPrefix(">") {      // 「> 原话」：引一句再答
-                if !para.isEmpty { let keep = said; said = []; flush(); said = keep }
+                if !para.isEmpty || !rows.isEmpty { let keep = said; said = []; flush(); said = keep }
                 said.append(t.dropFirst().drop { $0 == " " })
-            } else if let m = t.prefixMatch(of: /#{1,6} +/) {
-                flush(); out.append(.title(String(t[m.range.upperBound...])))
-            } else if let m = t.prefixMatch(of: /[-*] +/) {
-                flush(); out.append(.item("•", String(t[m.range.upperBound...])))
-            } else if let m = t.prefixMatch(of: /(\d{1,2}(?:[.)](?= )|、)) */) {
-                flush(); out.append(.item(String(m.1), String(t[m.range.upperBound...])))
+            } else if let m = t.prefixMatch(of: /(#{1,6}) +/) {
+                flush(); out.append(.title(m.1.count, String(t[m.range.upperBound...])))
+            } else if let m = t.prefixMatch(of: /[-*+] +\[( |x|X)\] +/) {
+                flush(); out.append(.item(m.1 == " " ? "☐" : "☑", String(t[m.range.upperBound...]), indent))
+            } else if let m = t.prefixMatch(of: /[-*+] +/) {
+                flush(); out.append(.item(indent == 0 ? "•" : "◦", String(t[m.range.upperBound...]), indent))
+            } else if let m = t.prefixMatch(of: /(\d{1,3}(?:[.)](?= )|、)) */) {
+                flush(); out.append(.item(String(m.1), String(t[m.range.upperBound...]), indent))
             } else {
-                if !said.isEmpty { flush() }
+                if !said.isEmpty || !rows.isEmpty { flush() }
                 para.append(line)
             }
         }
-        if let c = code { out.append(.code(c.joined(separator: "\n"))) }
+        if let c = code { out.append(.code(lang, c.joined(separator: "\n"))) }
         flush()
         return out
     }
@@ -51,23 +64,51 @@ struct Words: View {
 
 private struct PieceView: View {
     let piece: Piece
+    @State private var copied = false
 
     var body: some View {
         switch piece {
         case .text(let s): line(s)
-        case .title(let s): line(s).bold()
-        case .item(let mark, let s):
+        case .title(let level, let s): line(s).font(level == 1 ? .title3.bold() : level == 2 ? .headline : .body.bold()).padding(.top, level <= 2 ? 4 : 0)
+        case .item(let mark, let s, let indent):
             HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).monospacedDigit().foregroundStyle(.secondary); line(s) }
+                .padding(.leading, CGFloat(indent) * 18)
         case .quote(let s):
             HStack(spacing: 10) {
                 Capsule().fill(.tint.opacity(0.6)).frame(width: 3)
                 line(s).font(.subheadline).foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
-        case .code(let s):
-            ScrollView(.horizontal) { Text(s).font(.callout.monospaced()).padding(14) }
-                .scrollIndicators(.hidden)
-                .background(.primary.opacity(0.06), in: .rect(cornerRadius: 16))
+        case .rule:
+            Divider().padding(.vertical, 4)
+        case .table(let rows):
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
+                        GridRow { ForEach(Array(r.enumerated()), id: \.offset) { _, c in line(c).font(i == 0 ? .subheadline.bold() : .subheadline) } }
+                        if i == 0, rows.count > 1 { Divider().gridCellUnsizedAxes(.horizontal) }
+                    }
+                }
+                .padding(14)
+            }
+            .scrollIndicators(.hidden)
+            .background(.primary.opacity(0.04), in: .rect(cornerRadius: 16))
+        case .code(let lang, let s):
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    if !lang.isEmpty { Text(lang).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button { UIPasteboard.general.string = s; copied = true } label: {
+                        Label(copied ? "已拷贝" : "拷贝", systemImage: copied ? "checkmark" : "doc.on.doc").font(.caption)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .task(id: copied) { if copied { try? await Task.sleep(for: .seconds(2)); copied = false } }
+                }
+                .padding(.horizontal, 14).padding(.top, 10)
+                ScrollView(.horizontal) { Text(s).font(.callout.monospaced()).textSelection(.enabled).padding(14) }
+                    .scrollIndicators(.hidden)
+            }
+            .background(.primary.opacity(0.06), in: .rect(cornerRadius: 16))
         }
     }
 

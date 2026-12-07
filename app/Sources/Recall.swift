@@ -331,6 +331,12 @@ extension Home {
                 }
                 if hid { raw = ""; cut = true }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
             }
+            // 日历、提醒、家里的设备：以前回合读到的不再带；这一回合里读的，开关关了、系统权限撤了、断开了也不带
+            var hidLife = false
+            for j in acts.indices where Home.lifeReads.contains(acts[j].name) && (i < last || !readOK(acts[j].name)) {
+                acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hidLife = true
+            }
+            if hidLife { raw = ""; cut = true }
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true }      // 原样里也有盖住的字
             // 找帮手没问成的那段：换了别家来接这段聊天，也不带过去（原来那家自己写的，给它看没关系）
             if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.hasPrefix(Home.answered) { acts[j] = acts[j].slim } }

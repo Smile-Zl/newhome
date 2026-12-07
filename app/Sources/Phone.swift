@@ -6,11 +6,12 @@ enum Phone {
     static let store = EKEventStore()
 
     /// 要权限：已经给过就直接过；拒绝过的告诉它去设置里开
-    static func allow(_ kind: EKEntityType) async -> String? {
+    static func allow(_ kind: EKEntityType, adding: Bool = false) async -> String? {
         let s = EKEventStore.authorizationStatus(for: kind)
         let what = kind == .event ? "日历" : "提醒事项"
         switch s {
         case .fullAccess: return nil
+        case .writeOnly where adding: return nil      // 只让加不让看：加日程照样行
         case .denied, .restricted: return "对方没让新家看\(what)。要用的话，去 iPhone 设置 → 新家 里打开\(what)"
         case .writeOnly where kind == .event: return "对方只让新家往日历里加、不让看。要看的话，去 iPhone 设置 → 新家 → 日历 改成完全访问"
         default:
@@ -39,7 +40,8 @@ enum Phone {
             f.dateFormat = p
             if let d = f.date(from: t) { return (d, false) }
         }
-        // 只有日子：当全天
+        // 只有日子：当全天。写了几点却没认出来的（2026-12-08T15:），不悄悄当成全天
+        if t.contains(":") || t.contains("点") || t.contains("T") && t.first?.isNumber == true { return nil }
         if let key = Recall.date(t, from: now), key.count == 10, let d = Recall.parse(key) { return (d, true) }
         return nil
     }
@@ -61,13 +63,30 @@ enum Phone {
 }
 
 extension Home {
+    /// 读到她生活里东西的工具：结果只在这一回合里带着
+    nonisolated static let lifeReads: Set<String> = ["calendar_read", "reminders_read", "home_devices"]
+
+    /// 这一回合读到的现在还能带着吗：开关还开着、系统权限还在、还连着
+    func readOK(_ name: String) -> Bool {
+        guard !off.contains(.make) else { return false }
+        switch name {
+        case "calendar_read": return !gripsOff.contains(.readPhone) && EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        case "reminders_read": return !gripsOff.contains(.readPhone) && EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+        case "home_devices": return !gripsOff.contains(.readHome) && Hass.linked
+        default: return true
+        }
+    }
+
     /// 看日程：从今天起几天，或者某一天；words 按标题找
     func calendarRead(_ d: [String: Any]) async -> String {
         if let no = await Phone.allow(.event) { return no }
         let cal = Calendar.current
         let words = (d["words"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var start = cal.startOfDay(for: .now)
-        if let f = d["from"] as? String, let w = Phone.when(f) { start = cal.startOfDay(for: w.date) }
+        if let f = d["from"] as? String, !f.isEmpty {
+            guard let w = Phone.when(f) else { return "from 认不出是哪天，写成 2026-12-08" }
+            start = cal.startOfDay(for: w.date)
+        }
         let days = min(max((d["days"] as? Int) ?? 7, 1), 92)
         guard let end = cal.date(byAdding: .day, value: days, to: start) else { return "日子不对" }
         let found = Phone.store.events(matching: Phone.store.predicateForEvents(withStart: start, end: end, calendars: nil))
@@ -82,14 +101,19 @@ extension Home {
         let title = (d["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return "没写标题" }
         guard let s = (d["start"] as? String).flatMap({ Phone.when($0) }) else { return "start 认不出是什么时候，写成 2026-12-08 15:00（只有日子就是全天）" }
-        if let no = await Phone.allow(.event) { return no }
+        var until: Date?
+        if let endRaw = d["end"] as? String, !endRaw.isEmpty {
+            guard let end = Phone.when(endRaw), end.date > s.date else { return "end 认不出，或者比开始还早，没加" }
+            until = end.date
+        }
+        if let no = await Phone.allow(.event, adding: true) { return no }
         guard let into = Phone.store.defaultCalendarForNewEvents else { return "手机上没有能加日程的日历" }
         let e = EKEvent(eventStore: Phone.store)
         e.title = title
         e.calendar = into
         e.isAllDay = s.allDay
         e.startDate = s.date
-        if let endRaw = d["end"] as? String, let end = Phone.when(endRaw), end.date > s.date { e.endDate = end.date }
+        if let until { e.endDate = until }
         else { e.endDate = s.allDay ? s.date : s.date.addingTimeInterval(Double((d["minutes"] as? Int) ?? 60) * 60) }
         if let l = d["location"] as? String, !l.isEmpty { e.location = l }
         if let n = d["notes"] as? String, !n.isEmpty { e.notes = n }
@@ -133,7 +157,13 @@ extension Home {
         r.calendar = into
         if let n = d["notes"] as? String, !n.isEmpty { r.notes = n }
         if let due {
-            r.dueDateComponents = Calendar.current.dateComponents(due.allDay ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: due.date)
+            // 系统要的是公历的年月日（手机用别的历法也一样），截止要配上开始
+            var greg = Calendar(identifier: .gregorian)
+            greg.timeZone = .current
+            var parts = greg.dateComponents(due.allDay ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: due.date)
+            parts.calendar = greg
+            r.startDateComponents = parts
+            r.dueDateComponents = parts
             if !due.allDay { r.addAlarm(EKAlarm(absoluteDate: due.date)) }      // 到点响
         }
         do { try Phone.store.save(r, commit: true) } catch { return "没加上：\(error.localizedDescription)" }
