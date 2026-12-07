@@ -59,7 +59,7 @@ struct Talk: View {
         .onChange(of: home.tweaking) { _, on in
             if on { Talk.hideKeyboard() }
         }
-        .navigationTitle(home.isGroup ? home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、") : home.mind?.name ?? "")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(home.tweaking)
         .toolbar {
@@ -95,18 +95,13 @@ struct Talk: View {
             withAnimation(.smooth) { place.scrollTo(id: to, anchor: .center) }
             home.jumpTo = nil
         }
-        .alert("\(home.mind?.name ?? "它")看不了图", isPresented: Binding { home.lookAsk != nil } set: { if !$0, home.lookAsk != nil { home.answerLook(false) } }) {
-            Button("让\(home.lookAsk?.name ?? "它")看") { home.answerLook(true) }
-            Button("不用", role: .cancel) { home.answerLook(false) }
-        } message: { Text("你还接着\(home.lookAsk?.name ?? "另一家")，让它先看一眼、写几句描述，再交给\(home.mind?.name ?? "它")吗？图会发给\(home.lookAsk?.name ?? "那一家")。允许一次以后就记住。") }
-        .alert("确认操作", isPresented: Binding { home.sureAsk != nil } set: { if !$0, home.sureAsk != nil { home.answerSure(false) } }) {
-            Button("允许") { home.answerSure(true) }
-            Button("取消", role: .cancel) { home.answerSure(false) }
-        } message: { Text(home.sureAsk ?? "") }
-        .alert("允许咨询 \(home.helpAsk?.to.name ?? "其他 AI")？", isPresented: Binding { home.helpAsk != nil } set: { if !$0, home.helpAsk != nil { home.answerHelp(false) } }) {
-            Button("允许") { home.answerHelp(true) }
-            Button("不允许", role: .cancel) { home.answerHelp(false) }
-        } message: { Text("\(home.speaker?.name ?? "AI") 将把一段内容（\(home.helpAsk?.words ?? 0) 字）发送给 \(home.helpAsk?.to.name ?? "其他 AI")（\(home.helpAsk?.whereTo ?? "")）以获取意见。允许后将不再询问。") }
+        .modifier(Asks())      // 几个「可以吗」的弹窗：单独放，链子太长编译器算不过来
+    }
+
+    /// 顶上的标题：群聊写成员，单聊写那家的名字
+    private var title: String {
+        guard home.isGroup else { return home.mind?.name ?? "" }
+        return home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、")
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
@@ -485,6 +480,38 @@ private struct EditSheet: View {
         }
         .onAppear { text = bubble.text }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// 聊天里要她点头的几个弹窗：借别家看图、要紧的操作、找别家帮忙
+private struct Asks: ViewModifier {
+    @Environment(Home.self) private var home
+
+    func body(content: Content) -> some View {
+        content
+            .alert(lookTitle, isPresented: Binding { home.lookAsk != nil } set: { if !$0, home.lookAsk != nil { home.answerLook(false) } }) {
+                Button("允许") { home.answerLook(true) }
+                Button("不允许", role: .cancel) { home.answerLook(false) }
+            } message: { Text(lookWords) }
+            .alert("确认操作", isPresented: Binding { home.sureAsk != nil } set: { if !$0, home.sureAsk != nil { home.answerSure(false) } }) {
+                Button("允许") { home.answerSure(true) }
+                Button("取消", role: .cancel) { home.answerSure(false) }
+            } message: { Text(home.sureAsk ?? "") }
+            .alert(helpTitle, isPresented: Binding { home.helpAsk != nil } set: { if !$0, home.helpAsk != nil { home.answerHelp(false) } }) {
+                Button("允许") { home.answerHelp(true) }
+                Button("不允许", role: .cancel) { home.answerHelp(false) }
+            } message: { Text(helpWords) }
+    }
+
+    private var lookTitle: String { (home.mind?.name ?? "当前模型") + " 无法识别图片" }
+    private var lookWords: String {
+        let other = home.lookAsk?.name ?? "其他 AI"
+        return "是否让 \(other) 先识别图片并生成文字描述，再交给 \(home.mind?.name ?? "当前模型")？图片将发送给 \(other)。允许后将不再询问。"
+    }
+    private var helpTitle: String { "允许咨询 " + (home.helpAsk?.to.name ?? "其他 AI") + "？" }
+    private var helpWords: String {
+        let a = home.helpAsk
+        return (home.speaker?.name ?? "AI") + " 将把一段内容（\(a?.words ?? 0) 字）发送给 " + (a?.to.name ?? "其他 AI") + "（" + (a?.whereTo ?? "") + "）以获取意见。允许后将不再询问。"
     }
 }
 
