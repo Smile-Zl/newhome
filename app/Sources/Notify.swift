@@ -106,22 +106,27 @@ extension Home {
         guard w.date < .now.addingTimeInterval(366 * 86_400) else { return "只能定一年以内的" }
         await Notify.ask()
         if let bad = await Notify.later(String(text.prefix(200)), at: w.date, urgent: d["urgent"] as? Bool ?? false, from: speaker ?? mind, chat: id, tint: paintHex(\.accent)) { return bad }
-        return "定好了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒「\(text)」" + ((d["urgent"] as? Bool ?? false) ? "（限时通知，专注模式下也会弹出）" : "")
+        let urgent = d["urgent"] as? Bool ?? false
+        let sensitive = await UNUserNotificationCenter.current().notificationSettings().timeSensitiveSetting == .enabled
+        return "定好了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒「\(text)」" + (urgent ? (sensitive ? "（限时通知，专注模式下也会弹出）" : "（对方关了限时通知，专注模式下可能不弹）") : "")
     }
 }
 
 /// 设置 → 聊天 里的通知开关
 struct NotifySection: View {
     @AppStorage("notify.replies") private var replies = true
-    @State private var off = false
+    @State private var status: UNAuthorizationStatus = .authorized
     var body: some View {
         Section {
             Toggle("App 在后台时，AI 回复完成后通知我", isOn: $replies)
-                .onChange(of: replies) { _, on in if on { Task { off = !(await Notify.ask()) } } }
-            if off {
+                .onChange(of: replies) { _, on in if on { Task { await Notify.ask(); await check() } } }
+            if replies, status == .notDetermined {
+                Button("允许通知") { Task { await Notify.ask(); await check() } }
+            } else if replies, status == .denied {
                 Button("在系统设置中开启通知") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
             }
         } header: { Text("通知") } footer: { Text("通知会以对应 AI 的头像和名字显示。AI 帮你设定的提醒不受此开关影响。") }
-        .task { off = replies && !(await Notify.allowed()) }
+        .task { await check() }
     }
+    private func check() async { status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
 }

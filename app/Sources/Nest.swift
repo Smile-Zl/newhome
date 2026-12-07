@@ -17,7 +17,7 @@ import SwiftUI
     func homes() async -> [HMHome] {
         if manager == nil { manager = HMHomeManager(); manager?.delegate = self }
         let until = Date.now.addingTimeInterval(8)
-        while !loaded, Date.now < until { try? await Task.sleep(for: .milliseconds(200)) }
+        while !loaded, Date.now < until, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
         return manager?.homes ?? []
     }
 
@@ -57,6 +57,8 @@ extension Home {
     func appleHome(_ d: [String: Any]) async -> String {
         guard Nest.on else { return "苹果家庭没打开，可以请对方在 设置 → 工具 → 连接 里打开" }
         let words = (d["words"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // 设备名、房间要发给这家 AI：先在聊天里问她
+        guard granted("homekit", "all") else { return asking("「家庭」App 里的设备", kind: "homekit", id: "all") }
         let homes = await Nest.shared.homes()
         if Nest.shared.denied { return "对方没允许新家访问「家庭」，可以请对方在 设置 → 隐私与安全性 → HomeKit 里打开" }
         guard !homes.isEmpty else { return "「家庭」App 里还没有家" }
@@ -77,9 +79,11 @@ extension Home {
         let action = (d["action"] as? String ?? "").lowercased()
         let value = (d["value"] as? Double) ?? (d["value"] as? Int).map(Double.init)
         guard !ids.isEmpty else { return "没写设备编号（apple_home 里 hk: 开头的那串）" }
+        guard granted("homekit", "all") else { return asking("「家庭」App 里的设备", kind: "homekit", id: "all") }
         let all = await Nest.shared.homes().flatMap(\.accessories)
         var done: [String] = []
         for id in ids.prefix(20) {
+            if Task.isCancelled || !Nest.on { done.append("停下了，后面的没动"); break }
             guard let a = all.first(where: { $0.uniqueIdentifier.uuidString == id }) else { done.append("\(id)：没找到"); continue }
             guard a.isReachable else { done.append("「\(a.name)」连不上"); continue }
             let (type, v): (String, Any)

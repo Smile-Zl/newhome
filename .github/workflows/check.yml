@@ -9,6 +9,18 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # 上一回编好的留着（第三方库，尤其手机上跑模型的那几个，编一次要好几分钟）：这回只编改了的
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            app/build/SourcePackages
+            app/build/Build/Intermediates.noindex
+            app/build/Build/Products
+            app/build/ModuleCache.noindex
+          key: dd-${{ hashFiles('app/project.yml') }}-${{ github.sha }}
+          restore-keys: |
+            dd-${{ hashFiles('app/project.yml') }}-
+            dd-
       - name: 编译、测试、截图
         timeout-minutes: 38
         run: |
@@ -52,6 +64,16 @@ jobs:
           tail -40 out/full.log >> out/log.txt
           rm out/full.log; echo 卡住 > out/code.txt
           xcrun simctl io booted screenshot "$PWD/out/dark.png" || true
+      # 测试没过也存：下回接着用编好的
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            app/build/SourcePackages
+            app/build/Build/Intermediates.noindex
+            app/build/Build/Products
+            app/build/ModuleCache.noindex
+          key: dd-${{ hashFiles('app/project.yml') }}-${{ github.sha }}
       - name: 结果放到 ci 分支
         if: always()
         run: |

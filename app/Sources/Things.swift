@@ -681,6 +681,16 @@ extension Home {
         return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用"
     }
 
+    /// 换回以前的一版：页面和拆开的文件整套换回去
+    @discardableResult func restore(_ v: Thing, as now: Thing) async -> String {
+        guard let html = try? String(contentsOf: box.page(v.id), encoding: .utf8) else { return "那一版找不到了" }
+        let then = box.read(v.id), current = made(now.name).map { box.read($0.id) } ?? [:]
+        draftFiles[now.name] = nil
+        return await make(["name": now.name, "kind": now.scene ? "background" : "page", "html": html,
+                           "files": then.map { ["path": $0.key, "content": $0.value] as [String: Any] },
+                           "remove_files": current.keys.filter { then[$0] == nil }])
+    }
+
     func bin(_ t: Thing) {
         let gone = things.filter { $0.root == t.root }
         guard keepThings({ $0.removeAll { $0.root == t.root } }) else { return }

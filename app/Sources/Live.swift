@@ -8,9 +8,11 @@ import SwiftUI
     static var last: ReplyLive.ContentState?
 
     static var on: Bool { UserDefaults.standard.object(forKey: "live") as? Bool ?? true }
+    /// 锁屏上显示回复的内容（默认不显示，只显示进度：旁人也看得见锁屏）
+    static var preview: Bool { UserDefaults.standard.bool(forKey: "live.preview") }
 
     static func start(_ home: Home) {
-        guard on, now == nil, ActivityAuthorizationInfo().areActivitiesEnabled, let m = home.speaker ?? home.mind else { return }
+        guard on, now == nil, UIApplication.shared.applicationState == .active, ActivityAuthorizationInfo().areActivitiesEnabled, let m = home.speaker ?? home.mind else { return }
         let mark = m.avatar.flatMap { $0.hasPrefix("pic:") || $0.hasPrefix("#") ? nil : $0 }
         let a = ReplyLive(name: m.name, mark: mark, tint: home.paintHex(\.accent))
         let s = state(home, done: false)
@@ -43,7 +45,7 @@ import SwiftUI
     private static func state(_ home: Home, done: Bool) -> ReplyLive.ContentState {
         let b = home.bubbles.last { !$0.mine }
         let text = (b?.shown ?? "").replacing("\n", with: " ").trimmingCharacters(in: .whitespaces)
-        let line = text.count > 80 ? "…" + String(text.suffix(80)) : text
+        let line = !preview ? "" : text.count > 80 ? "…" + String(text.suffix(80)) : text
         return ReplyLive.ContentState(doing: done ? "" : (b?.doing ?? ""), line: line, done: done, started: last?.started ?? b?.at ?? .now)
     }
 }
@@ -56,6 +58,9 @@ struct LiveWatch: ViewModifier {
             .task { Live.clear() }
             .task(id: home.writing) {
                 guard home.writing else { Live.end(home); return }
+                // 回着的时候锁屏、切走：跟系统要点时间把这一句回完（长的还是会被系统停下，回到 App 接着）
+                let lease = Lease("AI 回复")
+                defer { lease.end() }
                 try? await Task.sleep(for: .seconds(3))      // 一下就回完的不打扰
                 guard home.writing, !Task.isCancelled else { return }
                 Live.start(home)

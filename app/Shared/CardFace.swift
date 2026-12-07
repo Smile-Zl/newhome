@@ -131,6 +131,7 @@ struct CardFace: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("\(w.temp)°").font(.title2.weight(.semibold)).foregroundStyle(ink)
                         Text("\(w.place) \(Sky.words(w.code)) \(w.lo)~\(w.hi)°").font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
+                        if size == .large { Text("天气数据：Open-Meteo（CC BY 4.0）").font(.system(size: 9)).foregroundStyle(ink.opacity(0.4)) }
                     }
                 }
             } else { faint((b.text ?? "").isEmpty ? "天气：请设置地点" : "\(b.text ?? "") 天气暂不可用", "cloud.sun") }

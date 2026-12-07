@@ -282,6 +282,7 @@ private struct Composer: View {
     @State private var lastFill = ""
 
     private func startDictation() { base = words; dictating = true; lastFill = text }
+    private func listenFromWidget() { guard !ears.on, !tape.on else { return }; Task { try? await Task.sleep(for: .milliseconds(600)); startDictation(); await ears.start() } }
     @State private var tape = Recorder()     // 语音条
     @State private var micFailed = false
     @State private var voiceFailed = false
@@ -296,6 +297,7 @@ private struct Composer: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ears.on ? "停止语音输入" : "语音输入")
+        .onChange(of: home.dictateNow) { listenFromWidget() }      // 点了小组件的「语音提问」
     }
 
     /// 语音消息：点一下开始录（框里没字的时候在发送键的位置）
@@ -853,6 +855,9 @@ private struct Steps: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("调用了 \(acts.count) 个工具，\(open ? "收起" : "展开")")
+            if acts.contains(where: { $0.name == "weather" && $0.result.contains("来自 Apple 天气") }) {      // 用了苹果天气：出处要看得见
+                Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.caption2).foregroundStyle(.secondary)
+            }
             if open {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(acts) { a in
@@ -860,9 +865,6 @@ private struct Steps: View {
                             Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle").foregroundStyle(a.refused ? Color.orange : Color.secondary).font(.caption)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.brief).font(.subheadline)
-                                if a.name == "weather", a.result.contains("来自 Apple 天气") {      // 苹果天气要标出处
-                                    Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.caption2)
-                                }
                                 if !a.result.isEmpty {
                                     let other = a.name == "ask_ai"      // 别家说的整段给她看
                                     Text((other && a.result.hasPrefix(Home.answered) ? String(a.result.dropFirst(Home.answered.count)) : a.result).prefix(other ? 4000 : 120)).font(.caption).foregroundStyle(.secondary).lineLimit(other ? nil : 2).textSelection(.enabled)

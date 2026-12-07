@@ -222,7 +222,7 @@ struct ThingPreview: View {
                             Section("历史版本") {
                                 ForEach(older.prefix(20)) { v in
                                     Button(v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute())) {
-                                        Task { if let html = try? String(contentsOf: home.box.page(v.id), encoding: .utf8) { _ = await home.make(["name": thing.name, "kind": thing.scene ? "background" : "page", "html": html]) }; dismiss() }
+                                        Task { await home.restore(v, as: thing); dismiss() }
                                     }
                                 }
                             }

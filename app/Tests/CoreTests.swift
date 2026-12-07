@@ -421,6 +421,15 @@ struct CoreTests {
         #expect(await home.remindAt(["text": "交作业", "at": "2099-01-01 09:00"]) == "只能定一年以内的")
     }
 
+    @Test func 健康数据不存盘() {
+        var h = Act(id: "1", name: "health_read", input: "{}")
+        h.result = "〔睡眠〕12月8日：睡了 7 小时"
+        var w = Act(id: "2", name: "weather", input: "{}")
+        w.result = "晴"
+        let kept = Home.unhealthy([h, w])
+        #expect(!kept[0].result.contains("7 小时") && kept[1].result == "晴")
+    }
+
     @MainActor @Test func 小组件的积木() throws {
         let cal = Calendar.current
         #expect(Board.days(to: cal.date(byAdding: .day, value: 3, to: .now)!) == 3 && Board.days(to: .now) == 0)

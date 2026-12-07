@@ -71,6 +71,7 @@ extension Home {
         case "ask":
             playing = nil
             goChat += 1
+            dictateNow += 1      // 聊天页接到就开始听
         case "app":
             if let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) { playing = t }
         default: break
@@ -120,6 +121,7 @@ struct CardsPage: View {
     @State private var cards = Board.cards
     @State private var editing: Card?
     @AppStorage("live") private var live = true
+    @AppStorage("live.preview") private var preview = false
 
     var body: some View {
         List {
@@ -141,7 +143,8 @@ struct CardsPage: View {
             } header: { Text("添加") } footer: { Text("也可以在对话里说「帮我做一个显示天气和日程的小组件」。") }
             Section {
                 Toggle("在灵动岛和锁屏显示回复进度", isOn: $live)
-            } footer: { Text("AI 回复超过 3 秒时显示，回复完成后一分钟收起。") }
+                if live { Toggle("同时显示回复内容", isOn: $preview) }
+            } footer: { Text("AI 回复超过 3 秒时显示，回复完成后一分钟收起。显示内容时，锁屏上的人也能看到。") }
         }
         .navigationTitle("桌面小组件").navigationBarTitleDisplayMode(.inline)
         .toolbar { if !cards.isEmpty { EditButton() } }

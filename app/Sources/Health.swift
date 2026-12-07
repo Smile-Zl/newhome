@@ -62,24 +62,31 @@ import Foundation
             let r = await daily(HKQuantityType(.activeEnergyBurned), unit: .kilocalorie(), days: days)
             return r.allSatisfy({ $0.1 == 0 }) ? "" : r.map { "\(day($0.0))：\(Int($0.1)) 千卡" }.joined(separator: "\n")
         case .heart:
-            let s = await samples(HKQuantityType(.heartRate), as: HKQuantitySample.self, days: days)
-            guard !s.isEmpty else { return "" }
+            let s = await samples(HKQuantityType(.heartRate), as: HKQuantitySample.self, days: days, limit: 1)
+            guard let last = s.first else { return "" }
             let bpm = HKUnit.count().unitDivided(by: .minute())
-            let v = s.map { $0.quantity.doubleValue(for: bpm) }
-            return "最近一次：\(Int(v[0])) 次/分（\(s[0].startDate.formatted(date: .abbreviated, time: .shortened))）\n这几天：最低 \(Int(v.min() ?? 0))，最高 \(Int(v.max() ?? 0))，平均 \(Int(v.reduce(0, +) / Double(v.count)))"
+            let start = Calendar.current.date(byAdding: .day, value: -days, to: .now)!
+            let q = HKStatisticsQueryDescriptor(predicate: .quantitySample(type: HKQuantityType(.heartRate), predicate: HKQuery.predicateForSamples(withStart: start, end: .now)), options: [.discreteMin, .discreteMax, .discreteAverage])
+            let st = try? await q.result(for: store)
+            func n(_ q: HKQuantity?) -> Int { Int(q?.doubleValue(for: bpm) ?? 0) }
+            return "最近一次：\(n(last.quantity)) 次/分（\(last.startDate.formatted(date: .abbreviated, time: .shortened))）" + (st.map { "\n这几天：最低 \(n($0.minimumQuantity()))，最高 \(n($0.maximumQuantity()))，平均 \(n($0.averageQuantity()))" } ?? "")
         case .weight:
-            let s = await samples(HKQuantityType(.bodyMass), as: HKQuantitySample.self, days: max(days, 30), limit: 10)
+            let s = await samples(HKQuantityType(.bodyMass), as: HKQuantitySample.self, days: days, limit: 10)
             return s.map { "\(day($0.startDate))：" + String(format: "%.1f 公斤", $0.quantity.doubleValue(for: .gramUnit(with: .kilo))) }.joined(separator: "\n")
         case .sleep:
             let s = await samples(HKCategoryType(.sleepAnalysis), as: HKCategorySample.self, days: days, limit: 2000)
             let asleep = s.filter { [HKCategoryValueSleepAnalysis.asleepCore, .asleepDeep, .asleepREM, .asleepUnspecified].map(\.rawValue).contains($0.value) }
             guard !asleep.isEmpty else { return "" }
-            // 按醒来那天算：每晚睡了多久、几点睡几点醒
+            // 手表和手机可能各记一份：重叠的时间段先合起来，再按醒来那天算每晚睡了多久、几点睡几点醒
+            var spans: [(Date, Date)] = []
+            for x in asleep.sorted(by: { $0.startDate < $1.startDate }) {
+                if let l = spans.last, x.startDate <= l.1 { spans[spans.count - 1].1 = max(l.1, x.endDate) } else { spans.append((x.startDate, x.endDate)) }
+            }
             var nights: [String: (Double, Date, Date)] = [:]
-            for x in asleep {
-                let k = day(x.endDate)
-                let o = nights[k] ?? (0, x.startDate, x.endDate)
-                nights[k] = (o.0 + x.endDate.timeIntervalSince(x.startDate), min(o.1, x.startDate), max(o.2, x.endDate))
+            for (a, b) in spans {
+                let k = day(b)
+                let o = nights[k] ?? (0, a, b)
+                nights[k] = (o.0 + b.timeIntervalSince(a), min(o.1, a), max(o.2, b))
             }
             return nights.sorted { $0.value.2 > $1.value.2 }.map { k, v in
                 "\(k)：睡了 \(Int(v.0 / 3600)) 小时 \(Int(v.0.truncatingRemainder(dividingBy: 3600) / 60)) 分（\(v.1.formatted(date: .omitted, time: .shortened)) 到 \(v.2.formatted(date: .omitted, time: .shortened))）"
@@ -94,11 +101,23 @@ import Foundation
 }
 
 extension Home {
+    /// 存盘前把读到的健康数据拿掉：苹果不许把个人健康信息放进 iCloud（备份会进 iCloud）
+    nonisolated static func unhealthy(_ acts: [Act]) -> [Act] {
+        acts.map { a in
+            guard a.name == "health_read", !a.result.isEmpty else { return a }
+            var b = a
+            b.result = "（读过健康数据，原始数据不保存）"
+            return b
+        }
+    }
+
     /// 工具 health_read
     func healthRead(_ d: [String: Any]) async -> String {
         guard HKHealthStore.isHealthDataAvailable() else { return "这台设备没有健康数据" }
         guard let k = (d["kind"] as? String).flatMap(Health.Kind.init(rawValue:)) else { return "kind 只能是：" + Health.Kind.allCases.map(\.rawValue).joined(separator: "、") }
         let days = min(max((d["days"] as? Int) ?? 7, 1), 30)
+        // 健康数据要发给这家 AI：先在聊天里问她（苹果审核 5.1.2：发给第三方 AI 要讲清楚、要她明确同意）
+        guard granted("health", "all") else { return asking("健康数据", kind: "health", id: "all") }
         guard await Health.ask(k) else { return "没能打开健康数据" }
         let text = await Health.read(k, days: days)
         return text.isEmpty ? "最近 \(days) 天没有\(k.name)数据（也可能对方没允许新家读取，可以在 健康 App → 共享 → App → 新家 里打开）" : "〔\(k.name)，最近 \(days) 天〕\n" + text
