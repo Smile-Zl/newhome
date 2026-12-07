@@ -39,18 +39,22 @@ nonisolated enum Sky {
         return d
     }
 
-    static func find(_ name: String) async throws -> Place? {
+    /// 同名的地方可能有好几个：都拿回来，第一个最像
+    static func find(_ name: String) async throws -> [Place] {
         var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
-        c.queryItems = [.init(name: "name", value: name), .init(name: "count", value: "1"), .init(name: "language", value: "zh")]
-        return place(try await get(c.url!))
+        c.queryItems = [.init(name: "name", value: name), .init(name: "count", value: "5"), .init(name: "language", value: "zh")]
+        return places(try await get(c.url!))
     }
 
-    static func place(_ d: [String: Any]) -> Place? {
-        guard let r = (d["results"] as? [[String: Any]])?.first, let lat = r["latitude"] as? Double, let lon = r["longitude"] as? Double else { return nil }
-        let parts = [r["name"], r["admin1"], r["country"]].compactMap { $0 as? String }
-        var seen = Set<String>()
-        return Place(name: parts.filter { seen.insert($0).inserted }.joined(separator: "，"), lat: lat, lon: lon)
+    static func places(_ d: [String: Any]) -> [Place] {
+        (d["results"] as? [[String: Any]] ?? []).compactMap { r in
+            guard let lat = r["latitude"] as? Double, let lon = r["longitude"] as? Double else { return nil }
+            let parts = [r["name"], r["admin1"], r["country"]].compactMap { $0 as? String }
+            var seen = Set<String>()
+            return Place(name: parts.filter { seen.insert($0).inserted }.joined(separator: "，"), lat: lat, lon: lon)
+        }
     }
+    static func place(_ d: [String: Any]) -> Place? { places(d).first }
 
     static func forecast(_ p: Place, days: Int) async throws -> [String: Any] {
         var c = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
@@ -87,9 +91,14 @@ extension Home {
         let name = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return "没写哪里。不知道对方在哪就先问一句" }
         let days = min(max((d["days"] as? Int) ?? 3, 1), 7)
+        // 读过网页以后：地名也是往外发的字，先问
+        if tainted { guard await sure("读过网页后，AI 要查询天气：「\(String(name.prefix(40)))」") else { return "对方没让查" } }
         do {
-            guard let p = try await Sky.find(name) else { return "没找到「\(name)」这个地方，换个写法试试（比如写城市名）" }
-            return Sky.text(p, try await Sky.forecast(p, days: days))
+            let all = try await Sky.find(name)
+            guard let p = all.first else { return "没找到「\(name)」这个地方，换个写法试试（比如写城市名）" }
+            let others = all.dropFirst().map(\.name).filter { $0 != p.name }
+            let note = others.isEmpty ? "" : "\n（同名的还有：\(others.joined(separator: "；"))。不是对方说的那个，就问清楚，地名写全再查）"
+            return Sky.text(p, try await Sky.forecast(p, days: days)) + note
         } catch { return "天气没查到，网络可能不通" }
     }
 }
