@@ -183,6 +183,9 @@ struct Grips: View {
                     HStack { Label("Home Assistant", systemImage: "house"); Spacer(); Text(hass.isEmpty ? "未连接" : "已连接").foregroundStyle(.secondary) }
                 }
                 NestRow()
+                NavigationLink { McpPage() } label: {
+                    HStack { Label("MCP 服务", systemImage: "puzzlepiece.extension"); Spacer(); Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个").foregroundStyle(.secondary) }
+                }
                 NavigationLink { SeekPage() } label: {
                     HStack { Label("联网搜索", systemImage: "magnifyingglass"); Spacer(); Text(Seek.Kind(rawValue: seek)?.name ?? "不使用").foregroundStyle(.secondary) }
                 }

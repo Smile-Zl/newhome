@@ -70,6 +70,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
         case "start_group": "建群聊"
         case "name_group": "把群名改成了：" + (d["name"] as? String ?? "")
+        case "set_voice": "改了说话的方式"
         case "read_page": "读网页：" + (d["url"] as? String ?? "")
         case "web_search": "搜索：" + (d["query"] as? String ?? "")
         case "weather": "查天气：" + (d["place"] as? String ?? "")
@@ -85,12 +86,12 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "reminder_add": "加提醒：" + (d["title"] as? String ?? "")
         case "home_devices": "看家里的设备"
         case "home_control": "控制家里的设备：" + (d["domain"] as? String ?? "") + "." + (d["service"] as? String ?? "") + " " + (JSON.text(d["entity_id"] ?? ""))
-        default: name
+        default: name.hasPrefix(Mcp.prefix) ? Mcp.brief(name) : name
         }
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "$web_search": "在搜索", "weather": "在查天气", "remind_at": "在定提醒", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? ""
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "$web_search": "在搜索", "weather": "在查天气", "remind_at": "在定提醒", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 
@@ -166,8 +167,9 @@ nonisolated struct Tool {
     let name: String
     let about: String
     let fields: [String: Any]
+    var raw: [String: Any]? = nil      // 外面来的工具（MCP）自带的完整参数说明
 
-    var schema: [String: Any] { ["type": "object", "properties": fields] }
+    var schema: [String: Any] { raw ?? ["type": "object", "properties": fields] }
 
     /// 设置里开了「游戏引擎」才告诉它有引擎能用（没开不多占它要读的字）
     static var engines: String {
@@ -316,6 +318,12 @@ nonisolated struct Tool {
                 "entity_id": s("哪个设备，几个用逗号隔开"),
                 "data": ["type": "object", "description": "别的参数，比如 {\"brightness_pct\": 30}"],
             ]),
+            Tool(name: "set_voice", about: "改语音通话里你说话的方式：对方嫌你说太快太慢、声音太大太小、不想你在她说话时接话、想你等她说完再开口时用。会记住，下次通话也这样。", fields: [
+                "pace": ["type": "string", "enum": ["slower", "faster", "normal"]],
+                "volume": ["type": "string", "enum": ["louder", "softer", "normal"]],
+                "backchannel": ["type": "boolean", "description": "她说话时要不要轻声接话"],
+                "patience": ["type": "string", "enum": ["more", "normal"], "description": "more 是多等等她"],
+            ]),
             Tool(name: "name_group", about: "给现在这个群聊改名字（只在群聊里能用）。对方让你起群名、改群名时用。", fields: ["name": s("新群名，空的就回到用成员名字")]),
             Tool(name: "start_group", about: "建一个群聊，把接着的几家 AI 拉进去（会带上你自己）。对方说「建个群」「拉上 Kimi 一起聊」时用。建好会出现在聊天列表的群聊里，聊天里也有个按钮点进去。", fields: [
                 "members": ["type": "array", "items": ["type": "string"], "description": "要拉进来的 AI 名字"],
@@ -343,7 +351,7 @@ nonisolated struct Tool {
                 "query": s("搜什么，写关键词"),
                 "count": n("要几条，默认 5，最多 10"),
             ]),
-        ] : [])
+        ] : []) + Mcp.tools      // 接上的 MCP 服务的工具
     }
 }
 
@@ -365,7 +373,7 @@ extension Home {
         if blocked.contains(one.name), let g = Grip.allCases.first(where: { $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         // 这一回读过网页：网页里的话可能在使唤它。要动她的东西、往外发，先问一声
-        if tainted, Home.sideEffects.contains(one.name), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要她确认）" }
+        if tainted, Home.sideEffects.contains(one.name) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要她确认）" }
         switch one.name {
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }
@@ -462,6 +470,8 @@ extension Home {
             return await askAI(d, in: b)
         case "start_group":
             return startGroup(d)
+        case "set_voice":
+            return Voice.set(d)
         case "name_group":
             guard isGroup else { return "这不是群聊" }
             nameGroup(d["name"] as? String ?? "")
@@ -498,6 +508,7 @@ extension Home {
         case "home_control":
             return await homeControl(d)
         default:
+            if one.name.hasPrefix(Mcp.prefix) { return await mcpAct(one.name, d) }
             return "没有这个工具"
         }
     }

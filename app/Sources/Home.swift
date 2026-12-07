@@ -264,7 +264,8 @@ import AVFoundation
     }
 
     /// 没接 AI 就先带去接，话留在输入框里
-    func say(_ text: String, pictures: [Data] = []) -> Bool {
+    /// quick：通话里说完就发，不等「她还在打字」那一下
+    func say(_ text: String, pictures: [Data] = [], quick: Bool = false) -> Bool {
         guard mind != nil else {
             // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
             if helperReady {      // 有小帮手：它来带
@@ -306,7 +307,7 @@ import AVFoundation
         save()
         heard += 1      // 她新说了一句：读过的网页隔一句以后才不再提防
         if !tainted { readHosts = [] }
-        later()
+        if quick { respond() } else { later() }
         return true
     }
 

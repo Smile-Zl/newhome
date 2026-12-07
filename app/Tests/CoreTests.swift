@@ -430,6 +430,33 @@ struct CoreTests {
         #expect(Call.next(long, from: 0, first: true, done: false)! == ("今天杭州下着小雨，气温八到十四度，", 17))
         #expect(Call.next("真的吗？！好", from: 0, first: false, done: false)! == ("真的吗？！", 5))
         #expect(Call.plain("**重点**：看 https://a.com 这个") == "重点：看 （链接） 这个")
+        // 说完没有：完整的快点发，话没说完多等，在想的再多等
+        #expect(Call.wait(after: "明天会下雨吗") == 0.5 && Call.wait(after: "帮我订个闹钟。") == 0.5)
+        #expect(Call.wait(after: "我今天不想去上课因为") == 1.1 && Call.wait(after: "我觉得还行，但是，") == 1.1)
+        #expect(Call.wait(after: "嗯……让我想想") == 2.2)
+        #expect(Call.wait(after: "我今天去了西湖") == 0.7)
+        // 她说「说慢点」「别接话」：当场改，记住
+        let keep = (Voice.pace, Voice.nod, Voice.patience)
+        Voice.pace = 1
+        #expect(Voice.heard("你说慢点") != nil && abs(Voice.pace - 0.85) < 0.001)
+        #expect(Voice.heard("别接话") != nil && !Voice.nod)
+        #expect(Voice.heard("今天好累") == nil)
+        #expect(Voice.set(["patience": "more"]).hasPrefix("改好了") && Voice.patience > 1)
+        #expect(Voice.heard("恢复正常") != nil && Voice.pace == 1 && Voice.nod)
+        (Voice.pace, Voice.nod, Voice.patience) = keep
+    }
+
+    @Test func MCP工具的名字和地址() {
+        let s = McpServer(id: "ABCD-1234", name: "地图", url: "https://m.example.com/mcp", tools: [McpTool(name: "search.places", about: "找地方", schema: #"{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}"#)])
+        #expect(Mcp.toolName(s, "search.places") == "mcp_abcd_search_places")
+        #expect(Mcp.toolName(s, String(repeating: "x", count: 100)).count == 64)
+        #expect(Mcp.tidy("https://m.example.com/mcp") != nil && Mcp.tidy("http://m.example.com/mcp") == nil && Mcp.tidy("http://192.168.1.5:8000/mcp") != nil && Mcp.tidy("ftp://x") == nil)
+        let keep = Mcp.servers
+        Mcp.servers = [s]
+        #expect(Mcp.find("mcp_abcd_search_places")?.1.name == "search.places")
+        let t = Mcp.tools.first
+        #expect(t?.name == "mcp_abcd_search_places" && (t?.schema["required"] as? [String]) == ["q"] && t?.about.contains("地图") == true)
+        Mcp.servers = keep
     }
 
     @Test func 健康数据不存盘() {

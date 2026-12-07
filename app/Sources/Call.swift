@@ -1,94 +1,151 @@
 import AVFoundation
+import Speech
 import SwiftUI
 
-/// 语音通话：说完停一下就发出去，AI 边写边念（写出第一句就开始念），念完接着听。
-/// 话都照常留在这段对话里。思路参考 pai-voice（只借做法，没用它的代码）
-@MainActor @Observable final class Call: NSObject, AVSpeechSynthesizerDelegate {
+/// 语音通话（第二版，和 GPT 讨论过两轮；思路参考 pai-voice，没用它的代码）：
+/// - 一个音频引擎、开着苹果的语音处理（回声消除），AI 的声音也从这个引擎放出来：外放时它听得出哪是自己的声音，你一开口它就停
+/// - 判断你说完没有：完整的句子停半秒就发，「因为……」这种多等等，「让我想想」再多等
+/// - 说完直接发（不等打字的那一下），AI 写出第一句就开始念
+/// 话都照常留在这段对话里
+@MainActor @Observable final class Call {
     enum Phase { case starting, listening, thinking, speaking, ended }
     private(set) var phase = Phase.starting
+    private(set) var heard = ""           // 你这一句，认到现在的
     private(set) var said = ""            // AI 这一回说到现在的
+    private(set) var level: Float = 0     // 现在的音量（0 到 1），画动画用
     var trouble: String?
-    let ears = Listener()
-    @ObservationIgnored private let mouth = AVSpeechSynthesizer()
-    @ObservationIgnored private var queued = 0           // 排着还没念完的句子
-    @ObservationIgnored private var cut = false          // 她点了打断
-
-    /// 说完停多久算说完了（秒）
-    static let quiet = 0.7
-
-    override init() {
-        super.init()
-        mouth.delegate = self
-    }
-
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { Task { @MainActor in self.queued = max(0, self.queued - 1) } }
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { Task { @MainActor in self.queued = 0 } }
+    @ObservationIgnored let wire = Wire()
+    @ObservationIgnored private var recognizer: SFSpeechRecognizer?
+    @ObservationIgnored private var task: SFSpeechRecognitionTask?
+    @ObservationIgnored private var round = 0
+    @ObservationIgnored private var cut = false
 
     /// 一直打到挂断
     func run(_ home: Home) async {
+        guard await Listener.allowed() else { trouble = "需要在「设置 → 新家」中开启麦克风和语音识别"; phase = .ended; return }
+        guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { trouble = "当前无法使用语音识别"; phase = .ended; return }
+        recognizer = rec
+        do { try wire.open() } catch { trouble = "麦克风暂时无法使用"; phase = .ended; return }
+        defer { wire.close() }
+        let meter = Task { [weak self] in      // 音量给动画用，一秒十几次够了
+            while let self, !Task.isCancelled, self.phase != .ended {
+                self.level = self.wire.level
+                try? await Task.sleep(for: .milliseconds(66))
+            }
+        }
+        defer { meter.cancel() }
+
         while !Task.isCancelled, phase != .ended {
-            // 听：她说完停 0.7 秒就算一句
+            // 听
             phase = .listening
             said = ""
-            await ears.start()
-            if let t = ears.trouble { trouble = t; phase = .ended; return }
-            var last = "", still = Date.now
-            while ears.on, !Task.isCancelled, phase != .ended {
-                try? await Task.sleep(for: .milliseconds(100))
-                if ears.heard != last { last = ears.heard; still = .now }
-                else if !last.trimmingCharacters(in: .whitespaces).isEmpty, Date.now.timeIntervalSince(still) > Call.quiet { ears.stop() }
+            listen()
+            while !Task.isCancelled, phase != .ended {
+                try? await Task.sleep(for: .milliseconds(25))      // 25 毫秒看一次：别让她白等
+                if wire.broken { await recover(); listen() }
+                let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty, wire.quietFor >= Call.wait(after: text) * Voice.patience else { continue }
+                // 判完了再给最后几个字 60 毫秒；这时候她又开口（「但是……」），就不交，接着听
+                try? await Task.sleep(for: .milliseconds(60))
+                if wire.quietFor < 0.06 { continue }
+                break
             }
-            ears.stop()
-            try? await Task.sleep(for: .milliseconds(250))      // 最后那几个字认完
             guard phase != .ended, !Task.isCancelled else { return }
-            let text = ears.heard.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard text.count >= 1 else { continue }      // 没听到：接着听
-            // 想、说：发出去，边写边念
+            let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+            stopListening()
+            guard !text.isEmpty else { continue }
+            // 只是在说「说慢点」「别接话」这种：手机当场改了、回一句就行，不用麻烦 AI
+            let asked = Voice.heard(text)      // 长句里顺带说的：也照改，话照样发给 AI
+            if let ok = asked, text.count <= 14 {
+                phase = .speaking
+                wire.say(ok)
+                while wire.playing, phase != .ended { try? await Task.sleep(for: .milliseconds(80)) }
+                continue
+            }
+            // 想、说：发出去，边写边念；这时候你一开口就打断
             phase = .thinking
             cut = false
-            guard home.say(text), let mine = home.bubbles.last(where: \.mine) else { trouble = "没发出去，请先连接 AI"; phase = .ended; return }
+            guard home.say(text, quick: true), let mine = home.bubbles.last(where: \.mine) else { trouble = "没发出去，请先连接 AI"; phase = .ended; return }
+            wire.barge = 0
+            wire.speaking = true
             var spoken = 0
             let until = Date.now.addingTimeInterval(180)
             while !Task.isCancelled, phase != .ended, !cut, Date.now < until {
+                if wire.broken { interrupt(home); await recover(); break }      // 来电了、换耳机了：这一句先停
+                if wire.barge >= wire.bargeNeed { interrupt(home); break }      // 你开口了
                 let reply = Call.reply(home, after: mine)
                 said = reply
                 let busy = home.writing || home.holding
                 if let n = Call.next(reply, from: spoken, first: spoken == 0, done: !busy) {
                     spoken = n.1
-                    speak(n.0)
+                    let t = Call.plain(n.0)
+                    if !t.isEmpty { phase = .speaking; wire.say(t) }
                 }
-                if !busy, spoken >= reply.count { break }
-                try? await Task.sleep(for: .milliseconds(150))
+                if !busy, spoken >= reply.count, !wire.playing { break }
+                try? await Task.sleep(for: .milliseconds(20))      // 打断要快
             }
-            // 念完再听（打断了就马上听）
-            while queued > 0, !cut, phase != .ended, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(120)) }
+            wire.speaking = false
         }
     }
 
-    private func speak(_ s: String) {
-        let t = Call.plain(s)
-        guard !t.isEmpty else { return }
-        phase = .speaking
-        let u = AVSpeechUtterance(string: t)
-        u.voice = AVSpeechSynthesisVoice(language: t.unicodeScalars.contains { $0.value > 0x4E00 } ? "zh-CN" : "en-US")
-        u.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.08)
-        queued += 1
-        mouth.speak(u)
+    /// 来电打断、换耳机以后：等音频能用了再接上（最多试一分钟）
+    private func recover() async {
+        stopListening()
+        for _ in 0..<60 {
+            if phase == .ended || Task.isCancelled { return }
+            try? await Task.sleep(for: .seconds(1))
+            if (try? wire.reopen()) != nil { return }
+        }
+        trouble = "通话中断了，音频没能恢复"
+        phase = .ended
+    }
+
+    /// 开一轮识别（上一轮的收掉）。打断时，开口前那一小段也一起送进去，第一个字不丢
+    private func listen() {
+        round += 1
+        let mine = round
+        heard = ""
+        guard let rec = recognizer else { return }
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        req.addsPunctuation = true
+        if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
+        wire.feed(req)
+        task = Listener.listen(rec, req) { [weak self] text, _ in
+            Task { @MainActor in
+                guard let self, self.round == mine, let text else { return }
+                self.heard = text
+            }
+        }
+    }
+
+    private func stopListening() {
+        wire.feed(nil)
+        task?.finish()
+        task = nil
     }
 
     /// 打断：不念了、这一回也停下，马上接着听
     func interrupt(_ home: Home) {
         cut = true
-        mouth.stopSpeaking(at: .immediate)
-        queued = 0
-        if home.writing { home.stop() }
+        wire.hush()
+        if home.writing || home.holding { home.stop() }
     }
 
     func hangUp() {
         phase = .ended
-        ears.stop()
-        mouth.stopSpeaking(at: .immediate)
-        Listener.release()
+        stopListening()
+        wire.close()
+    }
+
+    /// 她说完停多久才发（秒）：完整句子快一点，话没说完、在想的多等等
+    nonisolated static func wait(after text: String) -> Double {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tail = String(t.suffix(8))
+        if ["让我想想", "我想想", "等一下", "等等", "我组织一下", "怎么说呢", "嗯……", "呃"].contains(where: { tail.hasSuffix($0) }) { return 2.2 }
+        if ["因为", "然后", "但是", "所以", "而且", "就是", "还有", "我想说", "如果", "可是", "不过", "比如"].contains(where: { tail.hasSuffix($0) || tail.hasSuffix($0 + "，") }) { return 1.1 }
+        if let last = t.last, "。？！?!".contains(last) || ["吗", "呢", "吧", "啊", "呀", "了", "哦", "嘛"].contains(String(last)) { return 0.5 }
+        return t.count <= 2 ? 0.65 : 0.7
     }
 
     /// 她这句后面 AI 说的
@@ -123,6 +180,233 @@ import SwiftUI
     }
 }
 
+/// 通话里她的要求：说慢点、大声点、别接话、等我说完……当场改，记住，下次还这样
+nonisolated enum Voice {
+    private static var d: UserDefaults { .standard }
+    static var pace: Double { get { d.object(forKey: "voice.pace") as? Double ?? 1 } set { d.set(min(max(newValue, 0.6), 1.5), forKey: "voice.pace") } }
+    static var loud: Double { get { d.object(forKey: "voice.loud") as? Double ?? 1 } set { d.set(min(max(newValue, 0.3), 1), forKey: "voice.loud") } }
+    static var patience: Double { get { d.object(forKey: "voice.patience") as? Double ?? 1 } set { d.set(min(max(newValue, 0.7), 2.5), forKey: "voice.patience") } }
+    static var nod: Bool { get { d.object(forKey: "voice.nod") as? Bool ?? true } set { d.set(newValue, forKey: "voice.nod") } }
+
+    /// 她这句里有没有对说话方式的要求：有就当场改，回一句；没有回 nil
+    static func heard(_ text: String) -> String? {
+        let t = text.replacingOccurrences(of: " ", with: "")
+        func has(_ w: [String]) -> Bool { w.contains { t.contains($0) } }
+        if has(["恢复正常", "恢复默认", "还是原来那样"]) { (pace, loud, patience, nod) = (1, 1, 1, true); return "好，都恢复原样了。" }
+        if has(["说慢点", "慢一点", "慢点说", "太快了", "说慢些", "讲慢点"]) { pace -= 0.15; return "好，我说慢一点。" }
+        if has(["说快点", "快一点", "快点说", "太慢了", "讲快点"]) { pace += 0.15; return "好，我说快一点。" }
+        if has(["大声点", "大点声", "声音大点", "听不清"]) { loud += 0.25; return "好，我大声一点。" }
+        if has(["小声点", "小点声", "声音小点", "轻一点", "太吵了"]) { loud -= 0.25; return "好，我小声一点。" }
+        if has(["别接话", "不要接话", "别嗯", "不要嗯"]) { nod = false; return "好，你说的时候我不出声。" }
+        if has(["等我说完", "别打断我", "别抢话", "我还没说完", "让我说完"]) { patience += 0.4; return "好，我等你说完再说。" }
+        return nil
+    }
+
+    /// 给 AI 的工具 set_voice：它从她的话里听出来的要求
+    static func set(_ d: [String: Any]) -> String {
+        var did: [String] = []
+        switch d["pace"] as? String { case "slower": pace -= 0.15; did.append("说慢了"); case "faster": pace += 0.15; did.append("说快了"); case "normal": pace = 1; did.append("语速回到平常"); default: break }
+        switch d["volume"] as? String { case "louder": loud += 0.25; did.append("大声了"); case "softer": loud -= 0.25; did.append("小声了"); case "normal": loud = 1; did.append("音量回到平常"); default: break }
+        if let n = d["backchannel"] as? Bool { nod = n; did.append(n ? "她说话时会轻声接话" : "她说话时不出声") }
+        switch d["patience"] as? String { case "more": patience += 0.4; did.append("等她说完再接"); case "normal": patience = 1; did.append("等待回到平常"); default: break }
+        return did.isEmpty ? "没改什么" : "改好了：" + did.joined(separator: "，") + "。下次通话也这样"
+    }
+}
+
+/// 通话的音频：一个引擎，进来的声音做回声消除、判断有没有人在说话，出去的声音（AI 念的）也走它。
+/// 麦克风那边在音频线程里跑，所以这里自己上锁，不绑主线程
+nonisolated final class Wire: @unchecked Sendable {
+    private let lock = NSLock()
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private let synth = AVSpeechSynthesizer()
+    private let out = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 22050, channels: 1, interleaved: false)!
+    private var converters: [String: AVAudioConverter] = [:]
+    private var req: SFSpeechAudioBufferRecognitionRequest?
+    private var ring: [AVAudioPCMBuffer] = []      // 最近 0.3 秒，打断时补给下一句
+    private var floor: Float = -50                 // 环境底噪（dB）
+    private var lastVoice = Date.distantPast
+    private var run: Double = 0                    // 连着说了多久（秒）
+    private var queued = 0                         // 排着还没放完的声音块
+    private var _level: Float = 0
+    private var _barge: Double = 0
+    private var _speaking = false
+    private var opened = false
+    private var _broken = false
+    private var watchers: [NSObjectProtocol] = []
+
+    /// 被来电打断、换了耳机：引擎停了，要重新接
+    var broken: Bool { lock.withLock { _broken } }
+
+    var level: Float { lock.withLock { _level } }
+    var quietFor: Double { lock.withLock { Date.now.timeIntervalSince(lastVoice) } }
+    var playing: Bool { lock.withLock { queued > 0 } || synth.isSpeaking }
+    /// AI 在出声时，她连着开口说了多久
+    var barge: Double { get { lock.withLock { _barge } } set { lock.withLock { _barge = newValue } } }
+    var speaking: Bool { get { lock.withLock { _speaking } } set { lock.withLock { _speaking = newValue; _barge = 0 } } }
+    /// 开口多久算打断：戴耳机短一点，外放长一点（外放有残余回声）
+    var bargeNeed: Double { Wire.headphones ? 0.18 : 0.3 }
+
+    static var headphones: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .airPlay, .carAudio].contains($0.portType) }
+    }
+
+    func open() throws {
+        let s = AVAudioSession.sharedInstance()
+        try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        try s.setActive(true)
+        let input = engine.inputNode
+        try input.setVoiceProcessingEnabled(true)      // 回声消除：放出去的 AI 声音不会被当成她在说话
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: out)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buf, _ in self?.heard(buf) }
+        engine.prepare()
+        try engine.start()
+        player.play()
+        lock.withLock { opened = true; _broken = false }
+        if watchers.isEmpty {
+            let c = NotificationCenter.default
+            let mark: @Sendable (Notification) -> Void = { [weak self] _ in self?.lock.withLock { self?._broken = true } }
+            watchers.append(c.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil, using: mark))
+            watchers.append(c.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] n in
+                guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+                self?.lock.withLock { self?._broken = true }
+            })
+            watchers.append(c.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil, using: mark))
+        }
+    }
+
+    /// 断了重新接：引擎从头来一遍（来电挂了、耳机插拔以后）
+    func reopen() throws {
+        lock.withLock { opened = false; req?.endAudio(); req = nil; ring = []; queued = 0 }
+        synth.stopSpeaking(at: .immediate)
+        player.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        if engine.attachedNodes.contains(player) { engine.detach(player) }
+        try open()
+    }
+
+    func close() {
+        let was = lock.withLock { let o = opened; opened = false; req?.endAudio(); req = nil; return o }
+        guard was else { return }
+        synth.stopSpeaking(at: .immediate)
+        player.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        for w in watchers { NotificationCenter.default.removeObserver(w) }
+        watchers = []
+        Listener.release()
+    }
+
+    /// 认字的换一个（nil 是先不认）；新的先补上最近那一小段
+    func feed(_ r: SFSpeechAudioBufferRecognitionRequest?) {
+        lock.withLock {
+            req?.endAudio()
+            req = r
+            if let r { for b in ring { r.append(b) } }
+        }
+    }
+
+    /// 麦克风来的一块（音频线程）：算音量、更新底噪、判断是不是有人在说话、送去认字
+    private func heard(_ buf: AVAudioPCMBuffer) {
+        guard let ch = buf.floatChannelData?[0], buf.frameLength > 0 else { return }
+        let n = Int(buf.frameLength)
+        var sum: Float = 0
+        for i in 0..<n { sum += ch[i] * ch[i] }
+        let db = 10 * log10(max(sum / Float(n), 1e-10))
+        let secs = Double(n) / buf.format.sampleRate
+        lock.withLock {
+            // 外放 AI 正在说：要比底噪高出更多才算她在说（残余回声）
+            let margin: Float = _speaking ? (Wire.headphones ? 9 : 13) : 8
+            let voice = db > floor + margin
+            if voice {
+                lastVoice = .now
+                run += secs
+                if _speaking { _barge = run }
+            } else {
+                run = max(0, run - secs * 0.5)      // 清辅音那点空隙不清零
+                if _speaking { _barge = max(0, _barge - secs) }
+                floor = floor * 0.95 + db * 0.05     // 只在没人说话时跟着环境走
+            }
+            _level = max(0, min(1, (db + 55) / 45))
+            req?.append(buf)
+            ring.append(buf)
+            let keep = Int(0.3 / max(secs, 0.005)) + 1
+            if ring.count > keep { ring.removeFirst(ring.count - keep) }
+        }
+    }
+
+    /// 念一段：系统的声音先变成声音块，从同一个引擎放出来（这样回声消除认得它）
+    func say(_ text: String) {
+        let u = AVSpeechUtterance(string: text)
+        u.voice = Wire.voice(for: text)
+        u.rate = Float(min(max(Double(AVSpeechUtteranceDefaultSpeechRate) * Voice.pace, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
+        player.volume = Float(Voice.loud)
+        lock.withLock { queued += 1 }      // 一段先占一个位：合成还没出声也算在放
+        nonisolated(unsafe) var first = true
+        synth.write(u) { [weak self] b in
+            guard let self, let pcm = b as? AVAudioPCMBuffer else { return }
+            if pcm.frameLength == 0 {      // 这一段合成完了
+                if first { self.lock.withLock { self.queued = max(0, self.queued - 1) } }
+                else { self.schedule(nil) }
+                return
+            }
+            first = false
+            self.schedule(pcm)
+        }
+    }
+
+    private func schedule(_ pcm: AVAudioPCMBuffer?) {
+        guard let pcm else {      // 段尾：放完占的那个位
+            player.scheduleBuffer(AVAudioPCMBuffer(pcmFormat: out, frameCapacity: 1)!) { [weak self] in guard let self else { return }; self.lock.withLock { self.queued = max(0, self.queued - 1) } }
+            return
+        }
+        guard let b = convert(pcm) else { return }
+        player.scheduleBuffer(b, completionHandler: nil)
+    }
+
+    private func convert(_ pcm: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        if pcm.format == out { return pcm }
+        let key = "\(pcm.format.commonFormat.rawValue)-\(pcm.format.sampleRate)-\(pcm.format.channelCount)"
+        guard let c = lock.withLock({ () -> AVAudioConverter? in
+            if let c = converters[key] { return c }
+            let c = AVAudioConverter(from: pcm.format, to: out)
+            converters[key] = c
+            return c
+        }) else { return nil }
+        let cap = AVAudioFrameCount(Double(pcm.frameLength) * out.sampleRate / pcm.format.sampleRate) + 64
+        guard let dst = AVAudioPCMBuffer(pcmFormat: out, frameCapacity: cap) else { return nil }
+        nonisolated(unsafe) var given = false
+        nonisolated(unsafe) let src = pcm
+        var err: NSError?
+        c.convert(to: dst, error: &err) { _, status in
+            if given { status.pointee = .noDataNow; return nil }
+            given = true
+            status.pointee = .haveData
+            return src
+        }
+        return err == nil ? dst : nil
+    }
+
+    /// 不念了：排着的都清掉
+    func hush() {
+        synth.stopSpeaking(at: .immediate)
+        player.stop()
+        player.play()
+        lock.withLock { queued = 0; _barge = 0 }
+    }
+
+    /// 挑声音：装了高质量的就用高质量的
+    static func voice(for text: String) -> AVSpeechSynthesisVoice? {
+        let lang = text.unicodeScalars.contains { $0.value > 0x4E00 } ? "zh-CN" : "en-US"
+        let all = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == lang }
+        return all.first { $0.quality == .premium } ?? all.first { $0.quality == .enhanced } ?? AVSpeechSynthesisVoice(language: lang)
+    }
+}
+
 /// 通话的样子：中间一个大头像，跟着状态动；下面是听到的、它在说的；打断、挂断
 struct CallView: View {
     @Environment(Home.self) private var home
@@ -140,6 +424,8 @@ struct CallView: View {
                     .scaleEffect(pulse && !still ? 1.08 : 0.94)
                     .animation(still ? nil : .easeInOut(duration: call.phase == .speaking ? 0.45 : 1.2).repeatForever(autoreverses: true), value: pulse)
                 Circle().fill(paint.accent.color).frame(width: 140, height: 140)
+                    .scaleEffect(call.phase == .listening && !still ? 1 + CGFloat(call.level) * 0.12 : 1)
+                    .animation(.easeOut(duration: 0.08), value: call.level)
                     .overlay { Text(mark).font(.system(size: 56, weight: .semibold)).foregroundStyle(.white) }
             }
             .onAppear { pulse = true }
@@ -179,14 +465,14 @@ struct CallView: View {
         case .starting: "正在接通…"
         case .listening: "在听"
         case .thinking: "在想"
-        case .speaking: "在说 · 可以点打断"
+        case .speaking: "在说 · 直接开口就能打断"
         case .ended: "已挂断"
         }
     }
 
     private var words: String {
         switch call.phase {
-        case .listening: call.ears.heard.isEmpty ? "说吧，说完停一下就会发出去" : call.ears.heard
+        case .listening: call.heard.isEmpty ? "说吧，说完停一下就会发出去" : call.heard
         case .speaking, .thinking: String(Call.plain(call.said).suffix(120))
         default: ""
         }
