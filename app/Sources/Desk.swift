@@ -39,8 +39,16 @@ struct Desk: View {
         .toolbar {
             if editing {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { withAnimation(.smooth) { editing = false } } }
-                ToolbarItem(placement: .topBarLeading) { Button("添加小组件", systemImage: "plus") { adding = true } }
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu("添加", systemImage: "plus") {
+                        Button("添加小组件", systemImage: "square.grid.2x2") { adding = true }
+                        if !hiddenApps.isEmpty || !(UserDefaults.standard.stringArray(forKey: "board.hidden.cards") ?? []).isEmpty {
+                            Button("恢复已移除的项目", systemImage: "arrow.uturn.backward") { restore() }
+                        }
+                    }
+                }
             } else {
+                ToolbarItem(placement: .topBarLeading) { Button("编辑") { withAnimation(.smooth) { editing = true } } }
                 ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() } }
                 ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }
             }
@@ -196,6 +204,15 @@ struct Desk: View {
     private func hide(_ t: Thing) {
         hiddenApps.insert(t.root)
         UserDefaults.standard.set(Array(hiddenApps), forKey: "board.hidden.apps")
+    }
+
+    private func restore() {
+        withAnimation(.smooth) {
+            hiddenApps = []
+            UserDefaults.standard.removeObject(forKey: "board.hidden.apps")
+            UserDefaults.standard.removeObject(forKey: "board.hidden.cards")
+            cards = Desk.shown
+        }
     }
 
     private func hideCard(_ c: Card) {

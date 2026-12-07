@@ -15,17 +15,17 @@ enum Brief {
     }
 
     /// 按开关和时间重排每天那条通知
-    static func schedule() async {
+    @discardableResult static func schedule() async -> Bool {
         let c = UNUserNotificationCenter.current()
         c.removePendingNotificationRequests(withIdentifiers: [id])
-        guard on else { return }
+        guard on else { return true }
         let n = UNMutableNotificationContent()
         n.title = "今天的简报"
         n.body = "点开，让 AI 帮你看看今天的天气、日程和待办。"
         n.sound = .default
         n.userInfo = ["brief": true]
         let t = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: minutes / 60, minute: minutes % 60), repeats: true)
-        try? await c.add(UNNotificationRequest(identifier: id, content: n, trigger: t))
+        do { try await c.add(UNNotificationRequest(identifier: id, content: n, trigger: t)); return true } catch { return false }
     }
 
     static let ask = "〔今天的简报〕帮我看看今天：天气（我在哪你记得就直接查，不知道就问我）、今天的日程和待办、有什么要提前准备或者注意的。简短一点，像早上随口跟我说那样，最后一句问问我今天有没有要你帮忙盯着的事。"
@@ -51,12 +51,13 @@ extension Home {
         guard w.date > .now, w.date < .now.addingTimeInterval(366 * 86_400) else { return "时间要在现在到一年以内" }
         await Notify.ask()
         guard await Notify.allowed() else { return "对方没允许新家发通知" }
+        guard w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }      // 等她点允许的时候可能过了点
         let n = UNMutableNotificationContent()
         n.title = (speaker ?? mind)?.name ?? "跟进"
         n.body = "到时间了：" + String(about.prefix(120)) + "。点开我接着帮你看。"
         n.sound = .default
         n.userInfo = ["chat": id.uuidString, "follow": String(about.prefix(300))]
-        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: w.date)
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: w.date)
         do { try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "later.follow." + UUID().uuidString, content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) }
         catch { return "没定上" }
         return "记下了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方，对方点开后你接着跟进「\(about)」"
@@ -65,6 +66,7 @@ extension Home {
     /// 她点开了跟进的通知：回到那段对话，替她问一句
     func followed(_ about: String, chat: UUID?) {
         if let chat, entries.contains(where: { $0.id == chat }) { open(chat) }
+        else if !bubbles.isEmpty { fresh() }      // 原来那段对话删了：开一段新的，不混进眼前这段
         playing = nil
         goChat += 1
         guard mind != nil else { return }
@@ -77,11 +79,18 @@ struct BriefSection: View {
     @Environment(Home.self) private var home
     @AppStorage("brief.on") private var on = false
     @AppStorage("brief.at") private var at = 8 * 60
+    @State private var denied = false
 
     var body: some View {
         Section {
             Toggle("早间简报", isOn: $on)
-                .onChange(of: on) { _, v in Task { if v { await Notify.ask() }; await Brief.schedule() } }
+                .onChange(of: on) { _, v in
+                    Task {
+                        if v { await Notify.ask(); if !(await Notify.allowed()) { on = false; denied = true; return } }
+                        denied = false
+                        if !(await Brief.schedule()) { on = false; denied = true }
+                    }
+                }
             if on {
                 DatePicker("时间", selection: Binding {
                     Calendar.current.date(bySettingHour: at / 60, minute: at % 60, second: 0, of: .now) ?? .now
@@ -92,6 +101,8 @@ struct BriefSection: View {
                 }, displayedComponents: .hourAndMinute)
                 Button("现在试一下") { home.switching = false; home.morning() }
             }
-        } header: { Text("主动帮你") } footer: { Text("每天到点发一条通知，点开后 AI 会帮你看今天的天气、日程和待办。没点开就不会调用 AI，不产生费用。") }
+        } header: { Text("主动帮你") } footer: {
+            Text(denied ? "未能开启：请在「设置 → 通知 → 新家」中允许通知后再试。" : "每天到点发一条通知，点开后 AI 会帮你看今天的天气、日程和待办。没点开就不会调用 AI，不产生费用。")
+        }
     }
 }

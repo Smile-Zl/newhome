@@ -284,7 +284,16 @@ private struct Composer: View {
     @State private var lastFill = ""
 
     private func startDictation() { base = words; dictating = true; lastFill = text }
-    private func listenFromWidget() { guard !ears.on, !tape.on else { return }; Task { try? await Task.sleep(for: .milliseconds(600)); startDictation(); await ears.start() } }
+    private func listenFromWidget() {
+        guard home.dictateWaiting, !ears.on, !tape.on else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard here, home.dictateWaiting, !ears.on, !tape.on else { return }      // 这期间离开了聊天页、或者已经在录：不开
+            home.dictateWaiting = false
+            startDictation(); await ears.start()
+        }
+    }
+    @State private var here = false
     @State private var tape = Recorder()     // 语音条
     @State private var micFailed = false
     @State private var voiceFailed = false
@@ -300,6 +309,8 @@ private struct Composer: View {
         .buttonStyle(.plain)
         .accessibilityLabel(ears.on ? "停止语音输入" : "语音输入")
         .onChange(of: home.dictateNow) { listenFromWidget() }      // 点了小组件的「语音提问」
+        .onAppear { here = true; listenFromWidget() }      // 从主屏幕、冷启动进来：聊天页这时才出来
+        .onDisappear { here = false }
     }
 
     /// 语音消息：点一下开始录（框里没字的时候在发送键的位置）

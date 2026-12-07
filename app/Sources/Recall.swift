@@ -349,7 +349,7 @@ extension Home {
             // 日历、提醒、家里的设备：以前回合读到的不再带；这一回合里读的，开关关了、系统权限撤了、断开了也不带
             var hidLife = false
             if b.mine { lifeSeen = false }
-            for j in acts.indices where Home.lifeReads.contains(acts[j].name) && (i < last || !readOK(acts[j].name, key: b.key(acts[j]))) {
+            for j in acts.indices where (Home.lifeReads.contains(acts[j].name) || acts[j].name.hasPrefix(Mcp.prefix)) && (i < last || !readOK(acts[j].name, key: b.key(acts[j]))) {
                 acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hidLife = true
             }
             // 读到以后，同一回合后面几步想的时候可能复述过：那几步的原样也不带

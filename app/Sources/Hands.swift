@@ -384,7 +384,7 @@ extension Home {
         if blocked.contains(one.name), let g = Grip.allCases.first(where: { $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         // 这一回读过网页：网页里的话可能在使唤它。要动她的东西、往外发，先问一声
-        if tainted, Home.sideEffects.contains(one.name) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要她确认）" }
+        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要她确认）" }
         switch one.name {
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }

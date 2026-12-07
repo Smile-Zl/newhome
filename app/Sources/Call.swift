@@ -19,6 +19,8 @@ import SwiftUI
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     @ObservationIgnored private var round = 0
     @ObservationIgnored private var cut = false
+    @ObservationIgnored private var ended = false      // 认字那边自己停了（太久、出错）
+    @ObservationIgnored private var restarts = 0
     /// 摄像头开着：她说完一句，把那一刻的画面一起发
     private(set) var seeing = false
     @ObservationIgnored let eye = Eye()
@@ -32,6 +34,7 @@ import SwiftUI
 
     /// 一直打到挂断
     func run(_ home: Home) async {
+        home.quiet()      // 正在朗读的停掉，迟到的也不会再放
         guard await Listener.allowed() else { trouble = "需要在「设置 → 新家」中开启麦克风和语音识别"; phase = .ended; return }
         guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { trouble = "当前无法使用语音识别"; phase = .ended; return }
         recognizer = rec
@@ -45,6 +48,7 @@ import SwiftUI
         }
         defer { meter.cancel() }
 
+        let bound = home.id      // 通话绑在开始时那段对话上：中途换了对话就结束，免得话和照片发错地方
         while !Task.isCancelled, phase != .ended {
             // 听
             phase = .listening
@@ -54,6 +58,14 @@ import SwiftUI
                 try? await Task.sleep(for: .milliseconds(25))      // 25 毫秒看一次：别让她白等
                 if wire.broken { await recover(); listen() }
                 let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+                if ended, text.isEmpty {      // 认字那边自己停了、什么也没认到：歇一下重新开一轮，一直出错就结束
+                    restarts += 1
+                    guard restarts <= 5 else { trouble = "语音识别连续出错，通话已结束"; phase = .ended; return }
+                    try? await Task.sleep(for: .milliseconds(300 * restarts))
+                    listen()
+                    continue
+                }
+                if !text.isEmpty { restarts = 0 }
                 guard !text.isEmpty, wire.quietFor >= Call.wait(after: text) * Voice.patience else { continue }
                 // 判完了再给最后几个字 60 毫秒；这时候她又开口（「但是……」），就不交，接着听
                 try? await Task.sleep(for: .milliseconds(60))
@@ -65,13 +77,15 @@ import SwiftUI
             stopListening()
             guard !text.isEmpty else { continue }
             // 只是在说「说慢点」「别接话」这种：手机当场改了、回一句就行，不用麻烦 AI
-            let asked = Voice.heard(text)      // 长句里顺带说的：也照改，话照样发给 AI
-            if let ok = asked, text.count <= 14 {
+            // 只认短短一句就是要求的（「视频太快了怎么办」这种长句交给 AI，它会用 set_voice）
+            guard home.id == bound else { trouble = "对话已切换，通话已结束"; phase = .ended; return }
+            if text.count <= 12, let ok = Voice.heard(text) {
                 phase = .speaking
                 wire.say(ok)
                 while wire.playing, phase != .ended { try? await Task.sleep(for: .milliseconds(80)) }
                 continue
             }
+            guard home.id == bound else { trouble = "对话已切换，通话已结束"; phase = .ended; return }
             // 想、说：发出去，边写边念；这时候你一开口就打断
             phase = .thinking
             cut = false
@@ -122,10 +136,12 @@ import SwiftUI
         req.addsPunctuation = true
         if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
         wire.feed(req)
-        task = Listener.listen(rec, req) { [weak self] text, _ in
+        ended = false
+        task = Listener.listen(rec, req) { [weak self] text, done in
             Task { @MainActor in
-                guard let self, self.round == mine, let text else { return }
-                self.heard = text
+                guard let self, self.round == mine else { return }
+                if let text { self.heard = text }
+                if done { self.ended = true }
             }
         }
     }
@@ -203,14 +219,15 @@ nonisolated enum Voice {
 
     /// 她这句里有没有对说话方式的要求：有就当场改，回一句；没有回 nil
     static func heard(_ text: String) -> String? {
-        let t = text.replacingOccurrences(of: " ", with: "")
-        func has(_ w: [String]) -> Bool { w.contains { t.contains($0) } }
+        // 整句就是这个要求才算：去掉标点、语气词和「你、请、能不能」这类开头，剩下的要正好是那句话
+        var t = String(text.filter { !$0.isPunctuation && !$0.isWhitespace && !"吧呀啊呢嘛哦啦".contains($0) })
+        for p in ["能不能", "可不可以", "可以", "麻烦", "请", "你", "再"] where t.hasPrefix(p) { t.removeFirst(p.count) }
+        func has(_ w: [String]) -> Bool { w.contains(t) }
         if has(["恢复正常", "恢复默认", "还是原来那样"]) { (pace, loud, patience, nod) = (1, 1, 1, true); return "好，都恢复原样了。" }
         if has(["说慢点", "慢一点", "慢点说", "太快了", "说慢些", "讲慢点"]) { pace -= 0.15; return "好，我说慢一点。" }
         if has(["说快点", "快一点", "快点说", "太慢了", "讲快点"]) { pace += 0.15; return "好，我说快一点。" }
         if has(["大声点", "大点声", "声音大点", "听不清"]) { loud += 0.25; return "好，我大声一点。" }
         if has(["小声点", "小点声", "声音小点", "轻一点", "太吵了"]) { loud -= 0.25; return "好，我小声一点。" }
-        if has(["别接话", "不要接话", "别嗯", "不要嗯"]) { nod = false; return "好，你说的时候我不出声。" }
         if has(["等我说完", "别打断我", "别抢话", "我还没说完", "让我说完"]) { patience += 0.4; return "好，我等你说完再说。" }
         return nil
     }
@@ -220,7 +237,7 @@ nonisolated enum Voice {
         var did: [String] = []
         switch d["pace"] as? String { case "slower": pace -= 0.15; did.append("说慢了"); case "faster": pace += 0.15; did.append("说快了"); case "normal": pace = 1; did.append("语速回到平常"); default: break }
         switch d["volume"] as? String { case "louder": loud += 0.25; did.append("大声了"); case "softer": loud -= 0.25; did.append("小声了"); case "normal": loud = 1; did.append("音量回到平常"); default: break }
-        if let n = d["backchannel"] as? Bool { nod = n; did.append(n ? "她说话时会轻声接话" : "她说话时不出声") }
+        if let n = d["backchannel"] as? Bool { nod = n; did.append(n ? "接话暂不支持，她说话时仍保持安静" : "她说话时不出声") }
         switch d["patience"] as? String { case "more": patience += 0.4; did.append("等她说完再接"); case "normal": patience = 1; did.append("等待回到平常"); default: break }
         return did.isEmpty ? "没改什么" : "改好了：" + did.joined(separator: "，") + "。下次通话也这样"
     }
@@ -256,7 +273,7 @@ nonisolated final class Wire: @unchecked Sendable {
     var playing: Bool { lock.withLock { queued > 0 } || synth.isSpeaking }
     /// AI 在出声时，她连着开口说了多久
     var barge: Double { get { lock.withLock { _barge } } set { lock.withLock { _barge = newValue } } }
-    var speaking: Bool { get { lock.withLock { _speaking } } set { lock.withLock { _speaking = newValue; _barge = 0 } } }
+    var speaking: Bool { get { lock.withLock { _speaking } } set { lock.withLock { _speaking = newValue; _barge = 0; run = 0 } } }
     /// 开口多久算打断：戴耳机短一点，外放长一点（外放有残余回声）
     var bargeNeed: Double { Wire.headphones ? 0.18 : 0.3 }
 
@@ -303,7 +320,7 @@ nonisolated final class Wire: @unchecked Sendable {
     }
 
     func close() {
-        let was = lock.withLock { let o = opened; opened = false; req?.endAudio(); req = nil; return o }
+        let was = lock.withLock { let o = opened; opened = false; req?.endAudio(); req = nil; jobs.forEach { $0.cancel() }; jobs = []; return o }
         guard was else { return }
         synth.stopSpeaking(at: .immediate)
         player.stop()
@@ -358,6 +375,7 @@ nonisolated final class Wire: @unchecked Sendable {
 
     /// 念一段：接了声音服务就用它（同时去取、按顺序放；出错退回 iPhone 自带的）
     func say(_ text: String) {
+        player.volume = Float(Voice.loud)
         guard Tts.ready else { system(text); return }
         let prev = lock.withLock { () -> Task<Void, Never>? in queued += 1; return jobs.last }
         let job = Task { [weak self] in
@@ -431,7 +449,7 @@ nonisolated final class Wire: @unchecked Sendable {
         lock.withLock { jobs.forEach { $0.cancel() }; jobs = [] }
         synth.stopSpeaking(at: .immediate)
         player.stop()
-        player.play()
+        if engine.isRunning { player.play() }
         lock.withLock { queued = 0; _barge = 0 }
     }
 
@@ -451,6 +469,9 @@ struct CallView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var call = Call()
     @State private var pulse = false
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("call.eye.ok") private var eyeOK = false
+    @State private var askEye = false
 
     var body: some View {
         VStack(spacing: 28) {
@@ -467,7 +488,7 @@ struct CallView: View {
                         .buttonStyle(.plain).padding(12).accessibilityLabel("切换前后摄像头")
                     }
                     .overlay(alignment: .bottom) {
-                        Text("说完的那一刻会拍下画面一起发送").font(.caption).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).glassEffect(in: .capsule).padding(12)
+                        Text("说完时会拍下这一刻的画面，与语音一起发送给当前 AI 服务").font(.caption).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).glassEffect(in: .capsule).padding(12)
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
@@ -492,9 +513,16 @@ struct CallView: View {
                 .animation(.smooth, value: words)
             Spacer()
             HStack(spacing: 36) {
-                round(call.seeing ? "video.slash.fill" : "video.fill", call.seeing ? "关摄像头" : "摄像头", tint: Color(.secondarySystemFill), on: true) { Task { await call.toggleEye() } }
+                round(call.seeing ? "video.slash.fill" : "video.fill", call.seeing ? "关摄像头" : "摄像头", tint: Color(.secondarySystemFill), on: true) {
+                    if call.seeing || eyeOK { Task { await call.toggleEye() } } else { askEye = true }
+                }
                 round("hand.raised.fill", "打断", tint: Color(.secondarySystemFill), on: call.phase == .speaking || call.phase == .thinking) { call.interrupt(home) }
-                round("phone.down.fill", "挂断", tint: .red, on: true) { call.hangUp(); dismiss() }
+                round("phone.down.fill", "挂断", tint: .red, on: true) {
+                    if home.sureAsk != nil { home.answerSure(false) }      // 等她确认的，挂了就算不同意
+                    if home.lookAsk != nil { home.answerLook(false) }
+                    if home.helpAsk != nil { home.answerHelp(false) }
+                    call.hangUp(); dismiss()
+                }
             }
             .padding(.bottom, 40)
         }
@@ -502,6 +530,13 @@ struct CallView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Ground().ignoresSafeArea() }
         .task { await call.run(home) }
+        .modifier(Asks())      // 通话里要她确认的，在这里问
+        .onChange(of: home.id) { call.hangUp(); dismiss() }      // 换了对话：通话跟着结束
+        .alert("开启摄像头？", isPresented: $askEye) {
+            Button("开启") { eyeOK = true; Task { await call.toggleEye() } }
+            Button("取消", role: .cancel) {}
+        } message: { Text("开启后，你每说完一句话，都会拍下当时的画面，与语音一起发送给\(home.isGroup ? "这个群聊中各个 AI 使用的服务" : "「\(home.mind?.name ?? "AI")」使用的 AI 服务")。") }
+        .onChange(of: phase) { _, p in if p != .active, call.seeing { Task { await call.toggleEye() } } }      // 锁屏、切走：摄像头关掉
         .onDisappear { call.hangUp() }
         .alert("无法通话", isPresented: Binding { call.trouble != nil } set: { if !$0 { call.trouble = nil; dismiss() } }) {
             Button("确定", role: .cancel) {}

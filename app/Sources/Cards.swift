@@ -71,6 +71,7 @@ extension Home {
         case "ask":
             playing = nil
             goChat += 1
+            dictateWaiting = true
             dictateNow += 1      // 聊天页接到就开始听
         case "app":
             if let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) { playing = t }

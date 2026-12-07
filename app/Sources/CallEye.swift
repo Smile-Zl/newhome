@@ -10,6 +10,7 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     let session = AVCaptureSession()
     private let lock = NSLock()
     private var last: CIImage?
+    private var lastAt = Date.distantPast
     private let queue = DispatchQueue(label: "call-eye")
     private let context = CIContext(options: [.cacheIntermediates: false])
     private var _front = false
@@ -75,7 +76,7 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         let (pretty, send, how) = lock.withLock { (_front && _beauty, _onFrame, _look) }
         var img = CIImage(cvPixelBuffer: px)
         if pretty { img = Eye.beautify(img, how) }
-        lock.withLock { last = img }
+        lock.withLock { last = img; lastAt = .now }
         // 画面一秒最多 30 帧送去显示
         guard let send, Date.now.timeIntervalSince(shown) > 1.0 / 30 else { return }
         shown = .now
@@ -115,7 +116,7 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     /// 这一刻的画面（跟她屏幕上看到的一样）：长边缩到 1280，JPEG
     func snapshot() -> Data? {
-        guard var img = lock.withLock({ last }) else { return nil }
+        guard var img = lock.withLock({ Date.now.timeIntervalSince(lastAt) < 1.5 ? last : nil }) else { return nil }      // 旧画面不发
         let side = max(img.extent.width, img.extent.height)
         if side > 1280 { img = img.transformed(by: CGAffineTransform(scaleX: 1280 / side, y: 1280 / side)) }
         guard let cg = context.createCGImage(img, from: img.extent) else { return nil }

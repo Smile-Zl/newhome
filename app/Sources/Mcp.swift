@@ -15,6 +15,7 @@ nonisolated struct McpTool: Codable, Equatable, Sendable {
     var name: String
     var about: String
     var schema: String      // 原样的 inputSchema（JSON）
+    var readOnly: Bool? = nil      // 服务说这个工具只读（不改东西）
 }
 
 nonisolated enum Mcp {
@@ -29,19 +30,30 @@ nonisolated enum Mcp {
     /// 给 AI 的工具名：mcp_服务编号_工具名，只用字母数字下划线，最长 64
     static func toolName(_ s: McpServer, _ t: String) -> String {
         let clean = { (x: String) in String(x.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "_" }) }
-        return String((prefix + String(s.id.prefix(4)).lowercased() + "_" + clean(t)).prefix(64))
+        return String((prefix + String(s.id.filter(\.isHexDigit).prefix(8)).lowercased() + "_" + clean(t)).prefix(64))
+    }
+
+    /// 一个服务的工具名，重了的后面加序号
+    static func names(_ s: McpServer) -> [(String, McpTool)] {
+        var seen = Set<String>()
+        return s.tools.prefix(40).map { t in
+            var n = toolName(s, t.name), i = 2
+            while seen.contains(n) { n = String(toolName(s, t.name).prefix(60)) + "_\(i)"; i += 1 }
+            seen.insert(n)
+            return (n, t)
+        }
     }
 
     static func find(_ name: String) -> (McpServer, McpTool)? {
-        for s in servers where s.on { if let t = s.tools.first(where: { toolName(s, $0.name) == name }) { return (s, t) } }
+        for s in servers where s.on { if let t = names(s).first(where: { $0.0 == name })?.1 { return (s, t) } }
         return nil
     }
 
     /// 开着的服务的工具，给 AI
     static var tools: [Tool] {
         servers.filter(\.on).flatMap { s in
-            s.tools.prefix(40).map { t in
-                Tool(part: .make, name: toolName(s, t.name), about: "〔MCP 服务「\(s.name)」的工具 \(t.name)〕" + String(t.about.prefix(800)), fields: [:], raw: JSON.read(t.schema))
+            names(s).map { n, t in
+                Tool(part: .make, name: n, about: "〔MCP 服务「\(s.name)」的工具 \(t.name)〕" + String(t.about.prefix(800)), fields: [:], raw: JSON.read(t.schema))
             }
         }
     }
@@ -71,6 +83,7 @@ nonisolated enum Mcp {
 
     /// 一次 JSON-RPC 请求。回 result 和会话编号
     static func rpc(_ url: URL, key: String, session: String?, method: String, params: [String: Any]?, id: Int?) async throws -> (result: [String: Any]?, session: String?) {
+        if !key.isEmpty, url.scheme?.lowercased() != "https" { throw Trouble.said("带密钥的服务必须用 https 地址") }
         var r = URLRequest(url: url)
         r.httpMethod = "POST"
         r.timeoutInterval = 60
@@ -96,7 +109,11 @@ nonisolated enum Mcp {
         let text = String(decoding: data, as: UTF8.self)
         let messages: [[String: Any]]
         if (http?.value(forHTTPHeaderField: "Content-Type") ?? "").contains("text/event-stream") {
-            messages = text.split(separator: "\n").compactMap { l in l.hasPrefix("data:") ? JSON.read(String(l.dropFirst(5)).trimmingCharacters(in: .whitespaces)) : nil }
+            // 一个事件可能有好几行 data:，空行隔开
+            messages = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n").compactMap { ev in
+                let data = ev.split(separator: "\n").filter { $0.hasPrefix("data:") }.map { String($0.dropFirst(5)).trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
+                return data.isEmpty ? nil : JSON.read(data)
+            }
         } else {
             messages = JSON.read(text).map { [$0] } ?? []
         }
@@ -123,7 +140,9 @@ nonisolated enum Mcp {
             let (r, _) = try await rpc(url, key: key, session: sid, method: "tools/list", params: cursor.map { ["cursor": $0] }, id: n)
             for t in r?["tools"] as? [[String: Any]] ?? [] {
                 guard let name = t["name"] as? String else { continue }
-                out.append(McpTool(name: name, about: t["description"] as? String ?? "", schema: JSON.write(t["inputSchema"] as? [String: Any] ?? ["type": "object"])))
+                let schema = JSON.write(t["inputSchema"] as? [String: Any] ?? ["type": "object"])
+                guard schema.utf8.count <= 16_000 else { continue }      // 参数说明太大的不收
+                out.append(McpTool(name: name, about: t["description"] as? String ?? "", schema: schema, readOnly: (t["annotations"] as? [String: Any])?["readOnlyHint"] as? Bool))
             }
             cursor = r?["nextCursor"] as? String
             n += 1
@@ -135,6 +154,7 @@ nonisolated enum Mcp {
     static func call(_ s: McpServer, _ t: McpTool, args: [String: Any]) async throws -> String {
         guard let url = tidy(s.url) else { throw Trouble.address }
         let key = Mcp.key(s.id)
+        if !key.isEmpty, url.scheme?.lowercased() != "https" { throw Trouble.said("带密钥的服务必须用 https 地址") }
         let sid = try await hello(url, key: key)
         let (r, _) = try await rpc(url, key: key, session: sid, method: "tools/call", params: ["name": t.name, "arguments": args], id: 2)
         let parts = (r?["content"] as? [[String: Any]] ?? []).compactMap { c -> String? in
@@ -159,7 +179,13 @@ extension Home {
     func mcpAct(_ name: String, _ d: [String: Any]) async -> String {
         guard let (s, t) = Mcp.find(name) else { return "这个外部工具已经关了或者删了" }
         // 第一次用这个服务：先在聊天里问她（会把参数发给这个服务，结果发给 AI）
-        guard granted("mcp", s.id) else { return asking("MCP 服务「\(s.name)」", kind: "mcp", id: s.id) }
+        let host = URL(string: s.url)?.host() ?? s.url
+        guard granted("mcp", s.id) else { return asking("MCP 服务「\(s.name)」（\(host)）：AI 填的参数会发给它，它回的内容会发给 AI", kind: "mcp", id: s.id) }
+        // 服务没说只读的：每次都问一声（可能会改东西）
+        if t.readOnly != true {
+            let args = JSON.write(d)
+            guard await sure("AI 要使用「\(s.name)」的工具 \(t.name)\n参数：\(args.prefix(300))") else { return "对方没让用" }
+        }
         if Task.isCancelled { return "停下了" }
         do {
             let r = try await Mcp.call(s, t, args: d)
@@ -260,6 +286,7 @@ private struct McpAdd: View {
         defer { busy = false }
         guard let u = Mcp.tidy(url) else { said = Mcp.words(.address); return }
         let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !k.isEmpty, u.scheme?.lowercased() != "https" { said = "带密钥的服务必须用 https 地址"; return }
         do {
             let tools = try await Mcp.list(u, key: k)
             var s = McpServer(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? (u.host() ?? "MCP") : name.trimmingCharacters(in: .whitespaces), url: u.absoluteString, tools: tools)

@@ -7,9 +7,11 @@ extension Home {
         let player = MPMusicPlayerController.systemMusicPlayer
         switch d["action"] as? String ?? "" {
         case "pause": player.pause(); return "停了"
-        case "resume": player.play(); return "接着放了"
-        case "next": player.skipToNextItem(); return "下一首：" + Home.playing(player)
-        case "previous": player.skipToPreviousItem(); return "上一首：" + Home.playing(player)
+        case "resume":
+            guard player.nowPlayingItem != nil else { return "现在没有可以接着放的歌，可以说想听什么" }
+            player.play(); return "接着放了：" + Home.playing(player)
+        case "next": player.skipToNextItem(); try? await Task.sleep(for: .milliseconds(300)); return "下一首：" + Home.playing(player)
+        case "previous": player.skipToPreviousItem(); try? await Task.sleep(for: .milliseconds(300)); return "上一首：" + Home.playing(player)
         case "now": return player.playbackState == .playing ? "正在放：" + Home.playing(player) : "现在没在放歌" + (player.nowPlayingItem == nil ? "" : "（停在：\(Home.playing(player))）")
         case "play":
             let words = (d["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -17,7 +19,11 @@ extension Home {
             let items = Home.find(words)
             guard !items.isEmpty else { return words.isEmpty ? "资料库里没有歌" : "资料库里没找到「\(words)」相关的歌" }
             let list = (d["shuffle"] as? Bool ?? true) ? items.shuffled() : items
+            player.shuffleMode = .off      // 顺序由这里定，不沿用音乐 App 里的随机
             player.setQueue(with: MPMediaItemCollection(items: Array(list.prefix(100))))
+            let ready = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in player.prepareToPlay { e in c.resume(returning: e == nil) } }
+            guard ready else { return "没放成：这些歌暂时无法播放（可能需要先下载或联网）" }
+            if Task.isCancelled { return "停下了" }
             player.play()
             return "放了 \(min(list.count, 100)) 首" + (words.isEmpty ? "" : "「\(words)」相关的") + "，第一首：" + Home.playing(player)
         default: return "action 只能是 play、pause、resume、next、previous、now"

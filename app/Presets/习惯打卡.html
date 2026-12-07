@@ -3,35 +3,47 @@
 <head>
 <meta charset="utf-8">
 <style>
-*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none}
-body{margin:0;padding:16px 16px 40px;font-family:var(--font);color:var(--ink)}
-.head{display:flex;justify-content:space-between;align-items:baseline;margin:4px 4px 12px}
-.head b{font-size:22px}
-.head small{opacity:.55;font-size:13px}
-.h{padding:14px;border-radius:20px;background:var(--soft);margin-bottom:10px}
-.top{display:flex;align-items:center;gap:12px}
-.check{width:44px;height:44px;border-radius:50%;border:2px solid var(--accent);background:none;display:grid;place-items:center;font-size:20px;color:#fff;flex:none}
-.check.on{background:var(--accent)}
-.check:active{transform:scale(.92)}
+*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+:root{--sep:color-mix(in srgb,var(--ink) 13%,transparent);--sec:color-mix(in srgb,var(--ink) 55%,transparent);--fill:color-mix(in srgb,var(--ink) 7%,transparent)}
+body{margin:0;padding:12px 16px 40px;font:17px/1.35 var(--font);letter-spacing:-.2px;color:var(--ink)}
+.group{background:var(--soft);border-radius:12px;overflow:hidden}
+.cap{font-size:13px;color:var(--sec);margin:22px 16px 7px}
+.foot{font-size:13px;color:var(--sec);margin:7px 16px 0}
+.btn{display:block;width:100%;height:50px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:600 17px var(--font)}
+.btn:active{opacity:.75}
+.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px}
+.seg button{flex:1;height:30px;border:0;border-radius:7px;background:none;color:var(--ink);font:500 13px var(--font)}
+.seg button.on{background:var(--soft);box-shadow:0 2px 6px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+input{font:17px var(--font);color:var(--ink);background:transparent;border:0;outline:none;width:100%;padding:0}
+input::placeholder{color:var(--sec)}
+.empty{text-align:center;color:var(--sec);padding:28px 0;font-size:15px}
+.head{display:flex;justify-content:space-between;align-items:baseline;margin:2px 4px 12px}
+.head b{font-size:22px;font-weight:700}
+.head small{color:var(--sec);font-size:15px}
+.h{padding:12px 16px;position:relative}
+.h:not(:last-child)::after{content:"";position:absolute;left:68px;right:0;bottom:0;border-bottom:.5px solid var(--sep)}
+.top{display:flex;align-items:center;gap:14px}
+.check{width:38px;height:38px;border-radius:50%;border:2px solid color-mix(in srgb,var(--ink) 25%,transparent);background:none;display:grid;place-items:center;font-size:18px;color:#fff;flex:none;padding:0}
+.check.on{background:var(--accent);border-color:var(--accent)}
+.check:active{transform:scale(.9)}
 .top .t{flex:1;min-width:0}
-.top .t div{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.top .t small{opacity:.6;font-size:12px}
-.x{border:0;background:none;color:var(--ink);opacity:.3;font-size:18px;padding:4px}
-.x.sure{opacity:1;color:#e5484d;font-size:13px}
-.week{display:flex;gap:6px;margin-top:10px;padding-left:56px}
-.week span{flex:1;text-align:center;font-size:11px;opacity:.5}
-.week i{display:block;margin:4px auto 0;width:22px;height:22px;border-radius:7px;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.top .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .t small{color:var(--sec);font-size:13px}
+.x{border:0;background:none;color:var(--sec);font-size:20px;width:32px;height:32px}
+.x.sure{color:#fff;background:#ff3b30;border-radius:8px;font-size:13px;width:auto;padding:0 10px}
+.week{display:flex;gap:6px;margin-top:8px;padding-left:52px}
+.week span{flex:1;text-align:center;font-size:11px;color:var(--sec)}
+.week i{display:block;margin:4px auto 0;width:20px;height:20px;border-radius:6px;background:var(--fill)}
 .week i.on{background:var(--accent)}
-form{display:flex;gap:8px;margin-top:14px}
-input{flex:1;font:inherit;color:var(--ink);background:var(--soft);border:0;border-radius:14px;padding:12px 14px;outline:none}
-.add{border:0;border-radius:14px;padding:0 18px;font:inherit;font-weight:600;background:var(--accent);color:#fff}
-.empty{text-align:center;opacity:.5;padding:24px 0;font-size:14px}
+form{display:flex;align-items:center;min-height:44px;padding:0 8px 0 16px}
+.add{border:0;background:none;color:var(--accent);font:600 17px var(--font);padding:8px 10px;white-space:nowrap;flex:none}
 </style>
 </head>
 <body>
 <div class="head"><b id="title">今天</b><small id="sum"></small></div>
-<div id="list"></div>
-<form id="f"><input id="name" placeholder="新习惯，例如 喝八杯水、背单词" maxlength="20"><button class="add">添加</button></form>
+<div class="group" id="list"></div>
+<div class="cap">新习惯</div>
+<form id="f" class="group"><input id="name" placeholder="例如 喝八杯水、背单词" maxlength="20"><button class="add">添加</button></form>
 <script>
 let hs=JSON.parse(localStorage.getItem('habits')||'[]'), sure=null;
 const $=s=>document.querySelector(s);
@@ -44,7 +56,7 @@ function draw(){
   $('#title').textContent=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'});
   $('#sum').textContent=hs.length?`完成 ${done}/${hs.length}`:'';
   if(hs.length)try{newhome.widget('今天的打卡',done+'/'+hs.length)}catch(e){}
-  if(!hs.length){$('#list').innerHTML='<div class="empty">添加一个想坚持的小习惯</div>';return}
+  if(!hs.length){$('#list').innerHTML='<div class="empty">添加一个想坚持的习惯</div>';return}
   const names=['日','一','二','三','四','五','六'];
   $('#list').innerHTML=hs.map((h,i)=>{const on=h.days.includes(t),s=streak(h);
     const week=[6,5,4,3,2,1,0].map(n=>{const d=ago(n);return `<span>${n===0?'今':names[d.getDay()]}<i class="${h.days.includes(ymd(d))?'on':''}"></i></span>`}).join('');
@@ -52,7 +64,7 @@ function draw(){
   document.querySelectorAll('.check').forEach(b=>b.onclick=()=>{const h=hs[+b.dataset.i];if(h.days.includes(t)){h.days=h.days.filter(d=>d!==t);newhome.haptic('light')}else{h.days.push(t);h.days=h.days.slice(-400);newhome.haptic('success')}save();draw()});
   document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const id=+b.dataset.id;if(sure===id){hs=hs.filter(h=>h.id!==id);save();sure=null;newhome.haptic('warning')}else{sure=id;setTimeout(()=>{if(sure===id){sure=null;draw()}},3000)}draw()});
 }
-$('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim();if(!n){$('#name').focus();return}hs.push({id:Date.now(),n,days:[]});save();$('#name').value='';newhome.haptic('success');draw()};
+$('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim();if(!n){$('#name').focus();return}hs.push({id:Date.now()+Math.random(),n,days:[]});save();$('#name').value='';newhome.haptic('success');draw()};
 draw();
 </script>
 </body>

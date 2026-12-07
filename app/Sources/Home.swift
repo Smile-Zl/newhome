@@ -127,6 +127,7 @@ import AVFoundation
     var groupName: String?                       // 群聊：起的名字
     var calling = false                          // 正在语音通话
     var dictateNow = 0                           // 点了小组件「语音提问」：聊天页开始听写
+    @ObservationIgnored var dictateWaiting = false  // 还没被聊天页接走的那次（冷启动时聊天页还没出来）
     @ObservationIgnored var savedName: String?
     var crowding = false                         // 开着「群成员」
     var loreVersion = 0                          // 知识库改过：页面跟着刷新
@@ -152,6 +153,7 @@ import AVFoundation
     private(set) var reading: UUID?                   // 正在念哪一句
     @ObservationIgnored private var reader: VoiceDone?
     @ObservationIgnored var cloudVoice: AVAudioPlayer?     // 用声音服务念的那一句
+    @ObservationIgnored var readTurn = 0                   // 第几次点朗读：旧的那次回来不算
     @ObservationIgnored private var streaming = false      // 它正在往外吐字（这时插话就停下重来）
     @ObservationIgnored private var interjected = false    // 它干活时她插了话，还没被看到
     @ObservationIgnored private(set) var current: Bubble?  // 它这会儿正往哪句里写
@@ -956,24 +958,34 @@ extension Home {
         if bubbles.isEmpty { drop(id) } else { save() }
     }
 
+    /// 停下朗读：正在念的停掉，还在取声音的回来也不放
+    func quiet() {
+        if voice.isSpeaking { voice.stopSpeaking(at: .immediate) }
+        cloudVoice?.stop(); cloudVoice = nil
+        readTurn += 1
+        reading = nil
+    }
+
     /// 念出来（手机自己的声音，不花钱）。正在念就停
     func read(_ b: Bubble, local: Bool = false) {
         let was = reading
         if voice.isSpeaking { voice.stopSpeaking(at: .immediate) }
         cloudVoice?.stop(); cloudVoice = nil
+        readTurn += 1
         reading = nil
         guard was != b.id else { return }      // 点的是正在念的那句：就是停
         if Tts.ready, !local {      // 接了声音服务：用它念，出错退回自带的
             reading = b.id
-            let text = Call.plain(b.shown), id = b.id
+            readTurn += 1
+            let text = Call.plain(b.shown), turn = readTurn
             Task {
-                if let pcm = try? await Tts.pcm(String(text.prefix(3000))), reading == id, let p = try? AVAudioPlayer(data: Tts.wav(pcm)) {
+                if let pcm = try? await Tts.pcm(String(text.prefix(3000))), readTurn == turn, let p = try? AVAudioPlayer(data: Tts.wav(pcm)) {
                     try? AVAudioSession.sharedInstance().setCategory(.playback)
                     cloudVoice = p
-                    p.play()
+                    guard p.play() else { reading = nil; return }
                     try? await Task.sleep(for: .seconds(p.duration + 0.2))
-                    if reading == id { reading = nil }
-                } else if reading == id { reading = nil; read(b, local: true) }
+                    if readTurn == turn { reading = nil }
+                } else if readTurn == turn { reading = nil; read(b, local: true) }
             }
             return
         }

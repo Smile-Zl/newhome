@@ -20,6 +20,7 @@ extension Home {
     func install(_ p: Preset) async -> String {
         guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"),
               let html = try? String(contentsOf: u, encoding: .utf8) else { return "找不到这个小程序" }
+        guard made(p.name) == nil, draftFiles[p.name] == nil else { return "已有同名作品「\(p.name)」，请先在作品中重命名或删除" }      // 不覆盖她自己的
         return await make(["name": p.name, "kind": "page", "html": html])
     }
 }
@@ -44,7 +45,7 @@ struct PresetRow: View {
                     Task {
                         let r = await home.install(preset)
                         busy = false
-                        said = r.hasPrefix("做好了") ? nil : "没装上，请稍后再试"
+                        said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? r : "没装上，请稍后再试")
                     }
                 }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)

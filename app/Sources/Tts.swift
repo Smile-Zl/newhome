@@ -49,7 +49,7 @@ nonisolated enum Tts {
     static func voice(_ k: Kind) -> String { UserDefaults.standard.string(forKey: "tts.voice." + k.rawValue) ?? k.voice }
     static func setVoice(_ k: Kind, _ v: String) { UserDefaults.standard.set(v, forKey: "tts.voice." + k.rawValue) }
     static func key(_ k: Kind) -> String { Keychain.read("tts.key." + k.rawValue) }
-    static var ready: Bool { kind != .system && !key(kind).isEmpty }
+    static var ready: Bool { kind != .system && !key(kind).isEmpty && UserDefaults.standard.bool(forKey: "tts.ok." + kind.rawValue) }      // 在声音页试听保存过（看过说明）才用
 
     nonisolated enum Trouble: Error, Equatable { case key, status(Int), said(String), net }
     static func words(_ t: Trouble) -> String {
@@ -70,17 +70,17 @@ nonisolated enum Tts {
         case .openai:
             r = URLRequest(url: URL(string: "https://api.openai.com/v1/audio/speech")!)
             r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization")
-            r.httpBody = Data(JSON.write(["model": "gpt-4o-mini-tts", "voice": v, "input": text, "response_format": "pcm"]).utf8)
+            r.httpBody = Data(JSON.write(["model": "gpt-4o-mini-tts", "voice": v, "input": text, "response_format": "pcm", "speed": min(max(Voice.pace, 0.5), 2)]).utf8)
         case .elevenlabs:
             r = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/text-to-speech/\(v.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? v)?output_format=pcm_24000")!)
             r.setValue(k, forHTTPHeaderField: "xi-api-key")
-            r.httpBody = Data(JSON.write(["text": text, "model_id": "eleven_flash_v2_5"]).utf8)
+            r.httpBody = Data(JSON.write(["text": text, "model_id": "eleven_flash_v2_5", "voice_settings": ["speed": min(max(Voice.pace, 0.7), 1.2)] as [String: Any]]).utf8)
         case .minimax:
             r = URLRequest(url: URL(string: "https://api.minimaxi.com/v1/t2a_v2")!)
             r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization")
             r.httpBody = Data(JSON.write([
                 "model": "speech-02-hd", "text": text, "stream": false,
-                "voice_setting": ["voice_id": v, "speed": 1, "vol": 1, "pitch": 0] as [String: Any],
+                "voice_setting": ["voice_id": v, "speed": min(max(Voice.pace, 0.5), 2), "vol": 1, "pitch": 0] as [String: Any],
                 "audio_setting": ["sample_rate": 24000, "format": "pcm", "channel": 1] as [String: Any],
             ]).utf8)
         }
@@ -154,7 +154,7 @@ struct TtsPage: View {
         Form {
             Section {
                 Picker("声音", selection: $kind) { ForEach(Tts.Kind.allCases) { Text($0.name).tag($0) } }
-            } footer: { Text("语音通话和「念出来」都用这里选的声音。接声音服务需要你自己的密钥，按字数计费；出错时会自动改用 iPhone 自带的声音。") }
+            } footer: { Text("语音通话和「朗读」都用这里选的声音。选择声音服务后，要朗读的回复内容会发送给该服务，声音为 AI 合成；需要你自己的密钥，按字数计费；出错时会自动改用 iPhone 自带的声音。") }
             if kind != .system {
                 Section {
                     SecureField(Tts.key(kind).isEmpty ? "API 密钥" : "已保存，留空则不更改", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -176,20 +176,23 @@ struct TtsPage: View {
     private func check() async {
         busy = true
         defer { busy = false }
+        let which = kind, asked = (kind, key, voice)      // 试听途中改了服务、密钥或音色：这次不算
         let typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        let k = typed.isEmpty ? Tts.key(kind) : typed
-        let v = voice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? kind.voice : voice.trimmingCharacters(in: .whitespacesAndNewlines)
+        let k = typed.isEmpty ? Tts.key(which) : typed
+        let v = voice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? which.voice : voice.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !k.isEmpty else { good = false; said = "请填写 API 密钥"; return }
         do {
-            let pcm = try await Tts.pcm("你好呀，以后我就用这个声音跟你说话啦。", kind: kind, key: k, voice: v)
-            guard Keychain.write("tts.key." + kind.rawValue, k) else { good = false; said = "密钥未能保存"; return }
-            Tts.setVoice(kind, v)
-            Tts.kind = kind
+            let pcm = try await Tts.pcm("你好呀，以后我就用这个声音跟你说话啦。", kind: which, key: k, voice: v)
+            guard (kind, key, voice) == asked else { return }
+            guard Keychain.write("tts.key." + which.rawValue, k) else { good = false; said = "密钥未能保存"; return }
+            Tts.setVoice(which, v)
+            Tts.kind = which
+            UserDefaults.standard.set(true, forKey: "tts.ok." + which.rawValue)
             key = ""
             try? AVAudioSession.sharedInstance().setCategory(.playback)
             player = try? AVAudioPlayer(data: Tts.wav(pcm))
             player?.play()
             good = true; said = "已启用。"
-        } catch let t as Tts.Trouble { good = false; said = Tts.words(t) } catch { good = false; said = Tts.words(.net) }
+        } catch let t as Tts.Trouble { if (kind, key, voice) == asked { good = false; said = Tts.words(t) } } catch { if (kind, key, voice) == asked { good = false; said = Tts.words(.net) } }
     }
 }

@@ -3,41 +3,53 @@
 <head>
 <meta charset="utf-8">
 <style>
-*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none}
-body{margin:0;padding:16px 16px 40px;font-family:var(--font);color:var(--ink)}
-.hero{padding:22px 20px;border-radius:22px;background:var(--accent);color:#fff;text-align:center}
-.hero small{opacity:.85;font-size:14px}
-.hero b{display:block;font-size:64px;font-weight:700;line-height:1.1;margin:6px 0;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+:root{--sep:color-mix(in srgb,var(--ink) 13%,transparent);--sec:color-mix(in srgb,var(--ink) 55%,transparent);--fill:color-mix(in srgb,var(--ink) 7%,transparent)}
+body{margin:0;padding:12px 16px 40px;font:17px/1.35 var(--font);letter-spacing:-.2px;color:var(--ink)}
+.group{background:var(--soft);border-radius:12px;overflow:hidden}
+.cap{font-size:13px;color:var(--sec);margin:22px 16px 7px}
+.foot{font-size:13px;color:var(--sec);margin:7px 16px 0}
+.btn{display:block;width:100%;height:50px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:600 17px var(--font)}
+.btn:active{opacity:.75}
+.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px}
+.seg button{flex:1;height:30px;border:0;border-radius:7px;background:none;color:var(--ink);font:500 13px var(--font)}
+.seg button.on{background:var(--soft);box-shadow:0 2px 6px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+input{font:17px var(--font);color:var(--ink);background:transparent;border:0;outline:none;width:100%;padding:0}
+input::placeholder{color:var(--sec)}
+.empty{text-align:center;color:var(--sec);padding:28px 0;font-size:15px}
+.switch{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:16px;background:var(--fill);position:relative;transition:background .2s;flex:none;margin:0}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15);transition:transform .2s}
+.switch:checked{background:#34c759}.switch:checked::after{transform:translateX(20px)}
+.hero{padding:20px 16px;border-radius:16px;background:var(--accent);color:#fff;text-align:center}
+.hero small{font-size:15px;opacity:.9}
+.hero b{display:block;font-size:68px;font-weight:700;line-height:1.05;margin:4px 0;font-variant-numeric:tabular-nums}
 .hero span{font-size:13px;opacity:.85}
-.list{margin-top:14px;display:flex;flex-direction:column;gap:8px}
-.it{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;background:var(--soft)}
+.it{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 16px;position:relative}
+.it:not(:last-child)::after{content:"";position:absolute;left:16px;right:0;bottom:0;border-bottom:.5px solid var(--sep)}
 .it .t{flex:1;min-width:0}
-.it .t div{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.it .t small{opacity:.55;font-size:12px}
-.it .n{text-align:right;font-variant-numeric:tabular-nums}
-.it .n b{font-size:24px}
-.it .n small{font-size:12px;opacity:.6;display:block}
-.it .x{border:0;background:none;color:var(--ink);opacity:.35;font-size:18px;padding:2px 4px}
-.it .x.sure{opacity:1;color:#e5484d;font-size:13px}
-.it.top{outline:2px solid var(--accent)}
-form{margin-top:16px;padding:14px;border-radius:20px;background:var(--soft);display:flex;flex-direction:column;gap:10px}
-input{font:inherit;color:var(--ink);background:transparent;border:0;border-bottom:1px solid color-mix(in srgb,var(--ink) 20%,transparent);padding:8px 2px;outline:none;width:100%}
-label{display:flex;align-items:center;gap:8px;font-size:14px}
-label input{width:auto}
-.add{border:0;border-radius:14px;padding:12px;font:inherit;font-weight:600;background:var(--accent);color:#fff}
-.add:active{transform:scale(.98)}
-.empty{text-align:center;opacity:.5;padding:24px 0;font-size:14px}
+.it .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .t small{color:var(--sec);font-size:13px}
+.it .n{text-align:right;font-variant-numeric:tabular-nums;color:var(--sec);font-size:13px}
+.it .n b{font-size:22px;color:var(--ink);font-weight:600}
+.it.top .n b{color:var(--accent)}
+.it .x{border:0;background:none;color:var(--sec);font-size:20px;width:32px;height:32px}
+.it .x.sure{color:#fff;background:#ff3b30;border-radius:8px;font-size:13px;width:auto;padding:0 10px}
+.f{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 16px;position:relative}
+.f:not(:last-child)::after{content:"";position:absolute;left:16px;right:0;bottom:0;border-bottom:.5px solid var(--sep)}
+.f input[type=date]{width:auto;text-align:right;color:var(--accent)}
 </style>
 </head>
 <body>
 <div class="hero" id="hero"></div>
-<div class="list" id="list"></div>
-<form id="f">
-  <input id="name" placeholder="什么日子，例如 考试、生日" maxlength="20">
-  <input id="date" type="date" aria-label="日期">
-  <label><input type="checkbox" id="yearly"> 每年重复（生日、纪念日）</label>
-  <button class="add">添加</button>
+<div id="wrap"><div class="cap">全部日子</div><div class="group" id="list"></div></div>
+<div class="cap">添加</div>
+<form id="f" class="group">
+  <div class="f"><input id="name" placeholder="名称，例如 考试、生日" maxlength="20"></div>
+  <div class="f"><span>日期</span><input id="date" type="date" aria-label="日期"></div>
+  <div class="f"><span>每年重复</span><input type="checkbox" class="switch" id="yearly" aria-label="每年重复"></div>
 </form>
+<div class="foot">生日、纪念日打开「每年重复」，会自动算到下一次。</div>
+<div style="margin-top:14px"><button class="btn add" form="f">添加</button></div>
 <script>
 let days=JSON.parse(localStorage.getItem('days')||'[]'), sure=null;
 const $=s=>document.querySelector(s);
@@ -52,11 +64,12 @@ function draw(){
   if(top){const n=left(top);$('#hero').innerHTML=`<small>${top.n.replace(/</g,'&lt;')}</small><b>${n===0?'今天':Math.abs(n)}</b><span>${n===0?'就是今天':(n>0?'天后 · ':'天前 · ')+next(top).toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'})}</span>`;
     try{newhome.widget(top.n,n===0?'就是今天':n>0?'还有 '+n+' 天':'已经 '+(-n)+' 天')}catch(e){}}
   else $('#hero').innerHTML='<small>添加一个日子</small><b>·</b><span>考试、生日、纪念日、假期……</span>';
+  $('#wrap').style.display=list.length?'':'none';
   $('#list').innerHTML=list.map(x=>{const n=left(x);return `<div class="it ${x===top?'top':''}"><div class="t"><div>${x.n.replace(/</g,'&lt;')}</div><small>${next(x).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'})}${x.y?' · 每年':''}</small></div><div class="n"><small>${words(n)}</small><b>${Math.abs(n)}</b> 天</div><button class="x ${sure===x.i?'sure':''}" data-i="${x.i}" aria-label="删除">${sure===x.i?'删除':'×'}</button></div>`}).join('');
   document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(sure===i){days=days.filter(x=>x.i!==i);save();sure=null;newhome.haptic('warning')}else{sure=i;setTimeout(()=>{if(sure===i){sure=null;draw()}},3000)}draw()});
 }
 $('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim(),d=$('#date').value;if(!n||!d){newhome.haptic('error');(n?$('#date'):$('#name')).focus();return}
-  days.push({i:Date.now(),n,d,y:$('#yearly').checked});save();$('#name').value='';$('#date').value='';$('#yearly').checked=false;newhome.haptic('success');draw()};
+  days.push({i:Date.now()+Math.random(),n,d,y:$('#yearly').checked});save();$('#name').value='';$('#date').value='';$('#yearly').checked=false;newhome.haptic('success');draw()};
 
 draw();
 </script>
