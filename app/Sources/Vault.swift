@@ -83,6 +83,7 @@ actor Vault {
     nonisolated let canSearch: Bool      // 这台机器的 SQLite 带不带全文检索
     var moving = false                   // 正在搬家，同时只搬一个
     var indexed = true                   // 检索表补完了没有；没补完先一句句对
+    var vecs = false                     // 句向量表建了没有（按意思找第一次用时才建）
     nonisolated static let daily = "daily"
 
     init(at dir: URL, protect: Bool = true) throws {
@@ -93,6 +94,7 @@ actor Vault {
         try db.exec("PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;")
         canSearch = Vault.probe(db)
         try Vault.build(db, search: canSearch)
+        vecs = (try? db.one("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='memo_vec'")?["n"].i) == 1
         self.db = db
     }
 
@@ -276,6 +278,7 @@ actor Vault {
     }
 
     func write(_ id: String, _ v: Memo.Version, quotes: [Quote]) throws {
+        if vecs { try db.run("DELETE FROM memo_vec WHERE item=?", .text(id)) }      // 旧版的向量不留（里面有旧的意思）
         let f = v.facts
         try db.rows("""
         INSERT INTO versions(item, rev, action, status, text, subject, kind, mode, lasting, condition, proof, review, proactive, pinned,
@@ -408,9 +411,11 @@ actor Vault {
     nonisolated static func current(_ d: Date = .now) -> (sql: String, args: [Val]) {
         let today = d.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         // 只认 2026、2026-12、2026-12-07（后面可以跟时间）这三种写法；「2026年夏天」这种当没写
+        // 只认真有这天的：2026、2026-12、2026-12-07（后面可以跟 T 时间）。2026-12-99、2026-02-30、「2026-12 等通知」都不算
         func date(_ c: String) -> String {
-            let y = "[0-9][0-9][0-9][0-9]", m = "-[0-9][0-9]"
-            return "(coalesce(\(c),'') GLOB '\(y)' OR coalesce(\(c),'') GLOB '\(y)\(m)' OR coalesce(\(c),'') GLOB '\(y)\(m)\(m)*')"
+            let y = "[0-9][0-9][0-9][0-9]", m = "-[0-9][0-9]", x = "coalesce(\(c),'')"
+            return "(\(x) GLOB '\(y)' OR (\(x) GLOB '\(y)\(m)' AND date(\(x) || '-01') = \(x) || '-01')"
+                + " OR ((\(x) GLOB '\(y)\(m)\(m)' OR (\(x) GLOB '\(y)\(m)\(m)T[0-9][0-9]:[0-9][0-9]*' AND datetime(\(x)) IS NOT NULL)) AND date(substr(\(x),1,10)) = substr(\(x),1,10)))"
         }
         // 没写期限的照常用；写了但认不出是哪天的（老数据里的「下周三」），不自己拿出来，免得每周三都算
         return (" AND (coalesce(v.valid_from,'') = '' OR (\(date("v.valid_from")) AND substr(v.valid_from,1,10) <= ?))"
@@ -432,6 +437,19 @@ actor Vault {
 
     /// 搬进来的旧聊天里找。盖住的不给。
     struct Echo: Sendable, Equatable { var source: String; var message: String; var speaker: String; var text: String; var at: String? }
+
+    /// 搬过来的旧聊天里那天（本地日子）的话，按时间排，盖住的盖上
+    func archiveDay(_ key: String, limit: Int = 200) throws -> [(at: Date, speaker: String, text: String)] {
+        let iso = ISO8601DateFormatter(), frac = ISO8601DateFormatter()
+        frac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let near = [-1, 0, 1].compactMap { k in Calendar.current.date(byAdding: .day, value: k, to: Recall.parse(key) ?? .now).map(Recall.day) }
+        var out: [(at: Date, speaker: String, text: String)] = []
+        for r in try db.rows("SELECT source, message, speaker, text, at FROM archive WHERE live = 1 AND speaker != 'system' AND substr(at,1,10) IN (?, ?, ?) ORDER BY n", near.map { .text($0) }) {
+            guard let s = r["at"].s, let at = iso.date(from: s) ?? frac.date(from: s), Recall.day(at) == key else { continue }
+            out.append((at, r["speaker"].s ?? "", try masked(source: r["source"].s ?? "", message: r["message"].s ?? "", r["text"].s ?? "")))
+        }
+        return Array(out.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element).prefix(limit))
+    }
 
     func searchArchive(_ words: String, limit: Int = 5) throws -> [Echo] {
         let sources = try db.rows("SELECT DISTINCT source FROM archive WHERE live=1").compactMap { $0["source"].s }
@@ -466,6 +484,47 @@ actor Vault {
         try db.rows("SELECT * FROM versions WHERE item=? ORDER BY rev", [.text(id)]).map(Vault.readVersion)
     }
 
+    /// 情况变了以前的那几版（当时是对的，后来变了；记错改掉的不算）：编号 → [(以前的说法, 哪天变的)]
+    func formerly(_ ids: [String]) throws -> [String: [(text: String, until: Date)]] {
+        guard !ids.isEmpty else { return [:] }
+        let marks = ids.map { _ in "?" }.joined(separator: ",")
+        var out: [String: [(text: String, until: Date)]] = [:]
+        for r in try db.rows("""
+            SELECT a.item AS item, a.text AS text, b.at AS at FROM versions a JOIN versions b ON b.item = a.item AND b.rev = a.rev + 1
+            WHERE b.action = 'update' AND a.status = 'active' AND a.item IN (\(marks))
+            AND a.review = 'accepted'
+            AND EXISTS (SELECT 1 FROM items h JOIN versions hv ON hv.item = h.id AND hv.rev = h.head WHERE h.id = a.item AND hv.status = 'active')
+            AND NOT EXISTS (SELECT 1 FROM versions z WHERE z.item = a.item AND z.rev > a.rev AND z.action IN ('revoke', 'forget'))
+            ORDER BY a.item, a.rev
+            """, ids.map { .text($0) }) {
+            guard let t = r["text"].s, !t.isEmpty, let id = r["item"].s else { continue }
+            out[id, default: []].append((t, Date(timeIntervalSince1970: r["at"].d ?? 0)))
+        }
+        return out
+    }
+
+    /// 在「情况变了以前」的旧说法里找：问以前的事（以前住哪）用。现在已经不算、忘掉的不找
+    func searchFormer(_ words: String, scopes: [String], limit: Int = 5) throws -> [Memo] {
+        let k = Cut.norm(words).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !scopes.isEmpty, !k.isEmpty, limit > 0 else { return [] }
+        let marks = scopes.map { _ in "?" }.joined(separator: ",")
+        let rows = try db.rows("""
+            SELECT a.item AS item, a.text AS text FROM versions a JOIN versions b ON b.item = a.item AND b.rev = a.rev + 1 JOIN items i ON i.id = a.item
+            WHERE b.action = 'update' AND a.status = 'active' AND i.scope IN (\(marks))
+            AND a.review = 'accepted'
+            AND EXISTS (SELECT 1 FROM items h JOIN versions hv ON hv.item = h.id AND hv.rev = h.head WHERE h.id = a.item AND hv.status = 'active')
+            AND NOT EXISTS (SELECT 1 FROM versions z WHERE z.item = a.item AND z.rev > a.rev AND z.action IN ('revoke', 'forget'))
+            ORDER BY i.n DESC LIMIT 2000
+            """, scopes.map { .text($0) })
+        var seen = Set<String>(), out: [Memo] = []
+        for r in rows {
+            guard let id = r["item"].s, let t = r["text"].s, Cut.norm(t).contains(k) || Cut.alike(words, t) >= 0.3, seen.insert(id).inserted else { continue }
+            if let m = try memo(id), m.status == .active { out.append(m) }
+            if out.count >= limit { break }
+        }
+        return out
+    }
+
     func quotes(_ id: String, rev: Int) throws -> [Quote] {
         try db.rows("SELECT * FROM quotes WHERE item=? AND rev=? ORDER BY rowid", [.text(id), Val(rev)]).map {
             Quote(source: $0["source"].s ?? "", chat: $0["chat"].s, message: $0["message"].s ?? "", start: $0["start"].i ?? 0, end: $0["end"].i ?? 0)
@@ -485,6 +544,67 @@ actor Vault {
     func archived(source: String, message: String) throws -> (speaker: String, text: String)? {
         guard let r = try db.one("SELECT speaker, text FROM archive WHERE source=? AND message=? AND live=1", .text(source), .text(message)) else { return nil }
         return (r["speaker"].s ?? "", try masked(source: source, message: message, r["text"].s ?? ""))
+    }
+
+    func vectors(_ id: String) throws -> Int {
+        guard vecs else { return 0 }
+        return try db.one("SELECT count(*) AS n FROM memo_vec WHERE item = ?", .text(id))?["n"].i ?? 0
+    }
+
+    /// 意思相近的，最像的在前。usable：只在能自己拿出来用的里面挑；主动翻（recall）时是所有还在用的。
+    /// 没算过向量的顺手算上，一次最多补 100 条，一个事务写完
+    func near(_ words: String, scopes: [String], limit: Int = 10, floor: Float = 0.55, usable: Bool = true) throws -> [Memo] {
+        guard !scopes.isEmpty, limit > 0, let q = Sense.vector(words) else { return [] }
+        if !vecs {
+            try db.exec("CREATE TABLE IF NOT EXISTS memo_vec(item TEXT NOT NULL, rev INTEGER NOT NULL, model TEXT NOT NULL, vec TEXT NOT NULL, PRIMARY KEY(item, rev))")
+            vecs = true
+        }
+        let now = Vault.current()
+        let marks = scopes.map { _ in "?" }.joined(separator: ",")
+        let only = usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : ""
+        let ms = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks))\(only) ORDER BY i.n DESC LIMIT 2000",
+                             scopes.map { .text($0) } + (usable ? now.args : [])).map(Vault.read)
+        // 只读这些条的向量
+        var have: [String: (rev: Int, model: String, vec: String)] = [:]
+        for part in stride(from: 0, to: ms.count, by: 400) {
+            let ids = ms[part..<min(part + 400, ms.count)].map(\.id)
+            for r in try db.rows("SELECT item, rev, model, vec FROM memo_vec WHERE item IN (\(ids.map { _ in "?" }.joined(separator: ",")))", ids.map { .text($0) }) {
+                have[r["item"].s ?? ""] = (r["rev"].i ?? 0, r["model"].s ?? "", r["vec"].s ?? "")
+            }
+        }
+        let tongue = q.model.split(separator: "-").dropLast().joined(separator: "-")      // 同一种语言，模型换了修订版要重算
+        var scored: [(Float, Memo)] = [], fresh: [(Memo, String, [Float])] = []
+        for m in ms {
+            var v: [Float]?
+            if let h = have[m.id], h.rev == m.rev, h.model == q.model {
+                v = Sense.unpack(h.vec)
+            } else if let h = have[m.id], h.rev == m.rev, h.model.split(separator: "-").dropLast().joined(separator: "-") != tongue {
+                continue      // 别的语言算的，跟这句比不了
+            } else if fresh.count < 100, let c = Sense.vector(m.text) {
+                fresh.append((m, c.model, c.vec))
+                if c.model == q.model { v = c.vec }
+            }
+            if let v { let s = Sense.cos(q.vec, v); if s >= floor { scored.append((s, m)) } }
+        }
+        if !fresh.isEmpty {
+            try db.tx {
+                for (m, model, vec) in fresh {
+                    try db.run("INSERT OR REPLACE INTO memo_vec(item, rev, model, vec) VALUES (?, ?, ?, ?)", .text(m.id), Val(m.rev), .text(model), .text(Sense.pack(vec)))
+                }
+            }
+        }
+        return scored.sorted { $0.0 > $1.0 }.prefix(limit).map(\.1)
+    }
+
+    /// 按字找的和按意思找的合在一起排（两边的名次都算分，按字找的同分在前）。意思那边没开就只按字
+    func blend(_ words: String, scopes: [String], limit: Int = 20, semantic: Bool = Sense.on) throws -> [Memo] {
+        let a = try search(words, scopes: scopes, limit: limit, usable: true)
+        guard semantic else { return a }
+        let b = (try? near(words, scopes: scopes, limit: limit)) ?? []      // 向量那边出错：照旧用按字找的
+        var score: [String: Double] = [:], memo: [String: Memo] = [:]
+        for (i, m) in a.enumerated() { score[m.id, default: 0] += 1 / Double(60 + i) + 1e-9; memo[m.id] = m }
+        for (i, m) in b.enumerated() { score[m.id, default: 0] += 1 / Double(60 + i); memo[m.id] = m }
+        return score.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(limit).compactMap { memo[$0.key] }
     }
 
     /// 在给定的范围里找还在用的，最像的在前

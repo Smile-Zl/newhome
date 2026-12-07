@@ -208,8 +208,10 @@ extension Home {
     func helperSay(_ text: String) {
         let said = String(text.prefix(400))
         let mine = Bubble(mine: true, text: said)
+        mine.at = .now
         append(mine)
         let b = Bubble(mine: false)
+        b.at = .now
         b.by = "guide"
         append(b)
         helping = true

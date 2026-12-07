@@ -214,6 +214,7 @@ nonisolated struct Tool {
                 "action": ["type": "string", "enum": ["correct", "update", "revoke", "forget"]],
                 "text": s("改成什么"),
                 "until": s("到哪天为止，写具体日期"),
+                "happened": s("这件事是哪天，写具体日期"),
                 "quote": s("对方的原话"),
             ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),

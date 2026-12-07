@@ -16,10 +16,11 @@ struct Talk: View {
         ScrollView {
             // 老的看到才画，最近的一直画着
             VStack(alignment: .leading, spacing: paint.gap) {
-                if home.fold > 0 { LazyVStack(alignment: .leading, spacing: paint.gap) { rows(home.bubbles.prefix(home.fold)) } }
+                if home.fold > 0 { LazyVStack(alignment: .leading, spacing: paint.gap) { rows(home.bubbles.prefix(home.fold)) }.scrollTargetLayout() }
                 rows(home.bubbles.dropFirst(home.fold))
                 if home.tweaking, home.bubbles.isEmpty { ForEach(samples) { Row(bubble: $0, last: false) } }
             }
+            .scrollTargetLayout()      // 每句都能被「跳到这句」找到
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
             .background { if home.tweaking { Color.clear.contentShape(.rect).onTapGesture { home.bit = .ground } } }
@@ -266,9 +267,10 @@ private struct Composer: View {
     @AppStorage("returnSends") private var returnSends = true      // 回车直接发送；关了回车是换行
     let said: () -> Void
     @FocusState private var focused: Bool
+    @State private var keyboard = false      // 有的系统版本焦点不更新，键盘起来也算在打字
 
     /// 展开：在打字，或者已经有字、有图、挂着引用
-    private var open: Bool { focused || !words.isEmpty || !picked.isEmpty || home.quoting != nil }
+    private var open: Bool { focused || keyboard || !words.isEmpty || !picked.isEmpty || home.quoting != nil }
 
     private var plus: some View {
         Menu {
@@ -315,11 +317,8 @@ private struct Composer: View {
                     plus
                     if home.minds.count > 0 { ModelChip() }
                     Spacer(minLength: 0)
-                    if !words.isEmpty || !picked.isEmpty {      // 只挂着引用、没写字不发
-                        dot("发送", "arrow.up", paint.accent) { send() }
-                    } else if home.writing || home.holding {
-                        dot("停下", "stop.fill", paint.ink) { home.stop() }
-                    }
+                    if home.writing || home.holding { dot("停下", "stop.fill", paint.ink) { home.stop() } }      // 打着字也能先停下它
+                    if !words.isEmpty || !picked.isEmpty { dot("发送", "arrow.up", paint.accent) { send() } }      // 只挂着引用、没写字不发
                 }
                 .padding(.leading, 6).padding(.bottom, 4).frame(minHeight: 50)
             }
@@ -329,6 +328,8 @@ private struct Composer: View {
             // 回车就是发送：刚按的那下回车不留在字里
             if returnSends, now.count == old.count + 1, now.hasSuffix("\n") { text = String(now.dropLast()); send() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
         .photosPicker(isPresented: $choosingPhotos, selection: $items, maxSelectionCount: 9, matching: .images)
         .fullScreenCover(isPresented: $shooting) { Camera { d in picked = Array((picked + [d]).prefix(9)) }.ignoresSafeArea() }
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in

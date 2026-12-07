@@ -223,8 +223,9 @@ nonisolated enum Backup {
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
             for k in keys { defaults.removeObject(forKey: k) }
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
-            // 以前的备份没记这个数：聊天里贴过的记忆对不上是哪一次翻的，都不再贴
-            if s["memoEdits"] == nil { defaults.set(Int.random(in: 1_000_000...9_000_000), forKey: "memoEdits") }
+            // 换回备份：聊天里贴过的记忆可能是那时的、可能已经过期，都不再贴
+            defaults.set(Int.random(in: 1_000_000...9_000_000), forKey: "memoEdits")
+            defaults.removeObject(forKey: "memoDay")
         }
         // 记忆库照原来的规矩：只在手机解锁时能读
         let vault = chats.appending(path: "vault")

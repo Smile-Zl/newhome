@@ -142,10 +142,17 @@ nonisolated enum Move {
         o.subject = s("subject")
         o.kind = s("kind")
         o.recorded = date("recordedAt") ?? date("updatedAt")
-        let said = o.recorded ?? .now      // 「下周三」是哪天，按那条记下的日子算
-        o.validFrom = (s("validFrom") ?? s("since")).map { Recall.date($0, from: said, ahead: false) ?? $0 }
-        o.validTo = (s("validTo") ?? s("until")).map { Recall.date($0, from: said) ?? $0 }
-        o.occurred = time(d["occurredAt"]) ?? time(d["eventAt"])
+        // 「下周三」是哪天，按那条记下的日子算；不知道哪天记的就原样留着（认不出的不会自己拿出来用）
+        func when(_ v: String, ahead: Bool) -> String {
+            if v.wholeMatch(of: #/\d{4}-\d{2}-\d{2}(T.*)?/#) != nil { return v }      // 已经是标准写法（带时间的留着时间）
+            let a = Recall.date(v, from: .now, ahead: ahead), b = Recall.date(v, from: .now.addingTimeInterval(400 * 86_400), ahead: ahead)
+            if let a, a == b { return a }      // 跟哪天说的无关：本来就是个日子
+            guard let said = o.recorded else { return v }      // 「下周三」：不知道哪天记的就原样留着，不自己拿出来用
+            return Recall.date(v, from: said, ahead: ahead) ?? v
+        }
+        o.validFrom = (s("validFrom") ?? s("since")).map { when($0, ahead: false) }
+        o.validTo = (s("validTo") ?? s("until")).map { when($0, ahead: true) }
+        o.occurred = (time(d["occurredAt"]) ?? time(d["eventAt"])).map { when($0, ahead: false) }
         o.sourceMessageIds = (d["sourceMessageIds"] as? [Any])?.compactMap { ($0 as? String) ?? ($0 as? NSNumber)?.stringValue } ?? []
         o.provenance = s("provenanceStatus")
         o.draft = d["draft"] as? Bool ?? false

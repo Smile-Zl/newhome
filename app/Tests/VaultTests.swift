@@ -216,12 +216,91 @@ struct VaultTests {
         let thisMonth = try await keep("这个月戒燕麦拿铁", to: month)
         let fuzzy = try await keep("下周以前不喝燕麦拿铁", to: "下周三")
         let words = try await keep("2000年以前爱喝燕麦拿铁", to: "2000年以前")
+        _ = try await keep("坏日子燕麦拿铁一", to: "2999-12-99")
+        _ = try await keep("坏日子燕麦拿铁二", to: "2999-99")
+        _ = try await keep("坏日子燕麦拿铁三", to: "2999-12-31 等通知")
+        _ = try await keep("坏日子燕麦拿铁四", to: "2999-12-31T99:99")
+        _ = try await keep("坏日子燕麦拿铁五", to: "2999-12-31T09:30:99")
+        _ = try await keep("坏日子燕麦拿铁六", to: "2999-12-31T09:30junk")
+        let timed = try await keep("带时间的燕麦拿铁", to: "2999-12-31T09:30:00+08:00")
         let got = Set(try await v.usable(Vault.daily).map(\.id))
-        #expect(got == [always, thisMonth])      // 认不出日期的（下周三、2000年以前）不自己拿出来，免得每周三都算
+        #expect(got == [always, thisMonth, timed])      // 认不出日期的（下周三、2000年以前）不自己拿出来，免得每周三都算
         let found = Set(try await v.search("燕麦拿铁", scopes: [Vault.daily], limit: 20, usable: true).map(\.id))
-        #expect(found == [always, thisMonth])
+        #expect(found == [always, thisMonth, timed])
         // 要翻的时候都还在（以前的事也能问）
         #expect(Set(try await v.search("燕麦拿铁", scopes: [Vault.daily], limit: 20).map(\.id)).isSuperset(of: [old, later, fuzzy, words]))
+    }
+
+    @Test func 以前的说法问得到() async throws {
+        let (v, _) = try open()
+        let a = try await v.add(.init(text: "住在杭州", proof: .selfSaid), ai: "main", project: nil, by: "ai")
+        _ = try await v.change(a.id, expect: 1, .update, .init(text: "住在上海"), by: "ai")
+        let b = try await v.add(.init(text: "首页用米色", proof: .selfSaid), ai: "main", project: nil, by: "ai")
+        _ = try await v.change(b.id, expect: 1, .correct, .init(text: "首页用浅灰"), by: "ai")      // 记错的不算以前
+        #expect(try await v.search("杭州", scopes: [Vault.daily]).isEmpty)
+        #expect(try await v.searchFormer("杭州", scopes: [Vault.daily]).map(\.id) == [a.id])
+        #expect(try await v.searchFormer("米色", scopes: [Vault.daily]).isEmpty)
+        #expect(try await v.formerly([a.id, b.id])[a.id]?.map(\.text) == ["住在杭州"])
+        #expect(try await v.formerly([a.id, b.id])[b.id] == nil)
+        let c = try await v.add(.init(text: "在学吉他", proof: .selfSaid), ai: "main", project: nil, by: "ai")
+        _ = try await v.change(c.id, expect: 1, .update, .init(text: "在学钢琴"), by: "ai")
+        _ = try await v.change(c.id, expect: 2, .revoke, by: "user")
+        _ = try await v.change(c.id, expect: 3, .correct, .init(text: "在学尤克里里"), by: "user")      // 撤回以后又改：撤回以前的不回来
+        #expect(try await v.searchFormer("吉他", scopes: [Vault.daily]).isEmpty)
+        #expect(try await v.formerly([c.id])[c.id] == nil)
+        _ = try await v.change(c.id, expect: 4, .update, .init(text: "在学小提琴"), by: "ai")      // 撤回以后重新确认的那版，之后变了：算以前
+        #expect(try await v.formerly([c.id])[c.id]?.map(\.text) == ["在学尤克里里"])
+        try await v.forget(a.id, expect: 2, purge: false, by: "user")      // 忘掉了，以前的也不找
+        #expect(try await v.searchFormer("杭州", scopes: [Vault.daily]).isEmpty)
+        #expect(try await v.formerly([a.id])[a.id] == nil)
+    }
+
+    /// 改述的问法：按字找不到的，按意思能不能找到。数字打在日志里（✔ 那行），够好才默认打开
+    @Test func 意思相近也找得到() async throws {
+        let (v, _) = try open()
+        let pairs: [(String, String)] = [
+            ("对猫毛过敏", "家里能不能养只小猫"), ("每周三休息", "她哪天不上班"), ("不吃香菜", "做饭要避开什么调料"),
+            ("住在墨尔本", "她在哪个城市生活"), ("生日是1月27日", "什么时候给她过生日"), ("喜欢喝燕麦拿铁", "去咖啡店给她点什么"),
+            ("大学读的是市场营销", "她学的什么专业"), ("怕打雷", "下暴雨的晚上要注意什么"), ("最近在减肥", "晚饭要不要少吃点"),
+            ("养了一只叫豆豆的狗", "她的宠物叫什么"), ("一般半夜一点才睡", "她作息怎么样"), ("讨厌别人迟到", "约会可以晚点到吗"),
+            ("用的手机是 iPhone 17 Pro", "她手机什么型号"), ("周末喜欢去爬山", "放假一般去哪玩"), ("不喜欢太长的回复", "回答要写多长"),
+            ("对花生过敏", "能吃坚果吗"), ("在准备雅思考试", "她最近在复习什么"), ("喜欢听周杰伦", "给她推荐点歌"),
+            ("坐车会晕车", "坐长途大巴要准备什么"), ("每天早上跑五公里", "她平时运动吗"),
+        ]
+        let noise = ["首页用浅灰", "陶瓷店网站要做英文版", "下周交小组作业", "妈妈下个月来看她", "想换一个新的手机壳", "冬天手容易冰凉",
+                     "不喜欢被叫全名", "家里的猫粮快吃完了要提醒", "上次的拿铁太甜了", "想学做蛋糕"]
+        var ids: [String] = []
+        for (m, _) in pairs { ids.append(try await v.add(.init(text: m, proof: .selfSaid), ai: "main", project: nil, by: "ai").id) }
+        for n in noise { _ = try await v.add(.init(text: n, proof: .selfSaid), ai: "main", project: nil, by: "ai") }
+        var words = 0, both = 0, alone = 0
+        for (i, (_, q)) in pairs.enumerated() {
+            if try await v.blend(q, scopes: [Vault.daily], limit: 5, semantic: false).contains(where: { $0.id == ids[i] }) { words += 1 }
+            if try await v.blend(q, scopes: [Vault.daily], limit: 5, semantic: true).contains(where: { $0.id == ids[i] }) { both += 1 }
+            if try await v.near(q, scopes: [Vault.daily], limit: 5, floor: -1).contains(where: { $0.id == ids[i] }) { alone += 1 }
+        }
+        print("✔ 意思相近评测 模型=\(Sense.ready ?? "没有") 前五命中：按字 \(words)/\(pairs.count)，只按意思 \(alone)/\(pairs.count)，合起来 \(both)/\(pairs.count)")
+        #expect(both >= words)      // 合起来不能比只按字差
+        guard Sense.ready != nil else { return }      // 这台机器没有中文句向量：下面的不用看
+        #expect(alone > 0)
+        // 忘掉、改过的：一改就删向量，不等下次查
+        let cat = ids[0], home = ids[3]
+        #expect(try await v.vectors(cat) == 1)
+        #expect(try await v.vectors(home) == 1)
+        try await v.forget(cat, expect: 1, purge: true, by: "user")
+        _ = try await v.change(home, expect: 1, .correct, .init(text: "住在悉尼"), by: "user")
+        #expect(try await v.vectors(cat) == 0)
+        #expect(try await v.vectors(home) == 0)
+        #expect(try await v.near("家里能不能养只小猫", scopes: [Vault.daily], limit: 20, floor: -1).contains { $0.id == cat } == false)
+    }
+
+    @Test func 过没过期() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 10))!
+        func past(_ s: String?) -> Bool { Notes.expired(Memo.Facts(text: "x", validTo: s), now: now) }
+        #expect(past("2026-12-08") && past("2026-11") && past("2025") && past("2026-12-08T09:00"))
+        #expect(!past("2026-12-09") && !past("2026-12") && !past("2026") && !past(nil) && !past("下周三") && !past("2026-12-08 等通知"))
+        #expect(Notes.yesterday(now) == "2026-12-08")
     }
 
     @Test func 说的日子换成具体日期() throws {
@@ -250,6 +329,20 @@ struct VaultTests {
         #expect(d("2026/2/30") == nil)
         #expect(d("等她考完试") == nil)
         #expect(d("2000年以前") == "2000")
+        #expect(d("3天之前", ahead: false) == "2026-12-06")
+        #expect(d("2026-12 等通知") == nil)
+        #expect(d("周末", ahead: false) == "2026-12-06")
+        #expect(d("周末") == "2026-12-13")
+        let sat = cal.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 9))!
+        #expect(Recall.date("周末", from: sat, ahead: false) == "2026-12-12")
+        #expect(Recall.date("这周末", from: sat, ahead: false) == "2026-12-12")
+        #expect(Recall.date("这周末", from: sat) == "2026-12-13")
+        let may1 = cal.date(from: DateComponents(year: 2026, month: 5, day: 1, hour: 9))!
+        #expect(Recall.date("31号", from: may1, ahead: false) == "2026-03-31")
+        #expect(Recall.date("31号", from: may1) == "2026-05-31")
+        let mar1 = cal.date(from: DateComponents(year: 2024, month: 3, day: 1, hour: 9))!
+        #expect(Recall.date("2月29号", from: mar1) == "2028-02-29")
+        #expect(Recall.date("2月29号", from: mar1, ahead: false) == "2024-02-29")
     }
 
     @Test func 忘掉的不能再拿来作证() async throws {

@@ -50,7 +50,11 @@ struct Finder: View {
                 looking = false
             }
             .task { days = await home.chatDays() }
-            .task(id: Recall.day(day)) { line = await home.dayLines(Recall.day(day)) }
+            .task(id: Recall.day(day)) {
+                line = []
+                let got = await home.dayLines(Recall.day(day))
+                if !Task.isCancelled { line = got }
+            }
         }
     }
 
@@ -74,9 +78,7 @@ struct Finder: View {
 
     private func go(_ h: Hit) {
         dismiss()
-        if h.chat != home.id { home.open(h.chat) }
-        home.goChat += 1
-        Task { try? await Task.sleep(for: .milliseconds(350)); home.jumpTo = h.line }
+        home.jump(chat: h.chat, line: h.line)
     }
 
     /// 搜到的字加粗
@@ -126,15 +128,19 @@ extension Home {
     func dayLines(_ key: String) async -> [Finder.Hit] {
         let shelf = shelf, list = entries
         return await Task.detached { () -> [Finder.Hit] in
-            var out: [Finder.Hit] = []
+            var out: [Finder.Hit] = [], order: [UUID: Int] = [:]      // 同一时间的，照原来的先后
             for e in list {
                 guard let p = shelf.page(e.id) else { continue }
-                for l in p.lines where !l.text.isEmpty {
-                    guard let at = l.at, Recall.day(at) == key else { continue }
+                var prev: Date?
+                for l in p.lines {
+                    let at = l.at ?? (l.mine ? nil : prev)      // 以前 AI 的回复没记时间：算在它回的那句的时候
+                    prev = at ?? prev
+                    guard !l.text.isEmpty, let at, Recall.day(at) == key else { continue }
+                    order[l.id] = order.count
                     out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " "), mine: l.mine, at: at))
                 }
             }
-            return Array(out.sorted { ($0.at ?? .distantPast, $0.line.uuidString) < ($1.at ?? .distantPast, $1.line.uuidString) }.prefix(Home.dayCap))
+            return Array(out.sorted { ($0.at ?? .distantPast, order[$0.line] ?? 0) < ($1.at ?? .distantPast, order[$1.line] ?? 0) }.prefix(Home.dayCap))
         }.value
     }
 }

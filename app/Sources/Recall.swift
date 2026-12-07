@@ -25,6 +25,8 @@ nonisolated enum Recall {
     }
 
     static func day(_ d: Date) -> String { d.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()) }
+    /// 2026-12-07 → 那天本地零点
+    static func parse(_ key: String) -> Date? { try? Date.ISO8601FormatStyle(timeZone: .current).year().month().day().parse(key) }
 
     /// 说的日子换成具体日期（2026-12-16，只知道月就 2026-12）。「下周三」这种按 now 那天换算，记下来就不会每周三都算；认不出就 nil。
     /// ahead：只说了「周三」「3月5号」时，往后找（期限）还是往前找（发生过的）
@@ -32,7 +34,7 @@ nonisolated enum Recall {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = .current
         var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.wholeMatch(of: #/.*[0-9一二两三四五六七八九十]+(天|个?星期|周|个?礼拜|个月|年)前/#) == nil {
+        if t.wholeMatch(of: #/.*[0-9一二两三四五六七八九十]+(天|个?星期|周|个?礼拜|个月|年)[之以]?前/#) == nil {
             for w in ["之前", "以前", "为止", "截止", "前"] where t.count > w.count && t.hasSuffix(w) { t.removeLast(w.count); break }
         }
         let today = cal.startOfDay(for: now)
@@ -61,7 +63,7 @@ nonisolated enum Recall {
         }
 
         // 本来就是日期
-        if let m = t.wholeMatch(of: #/(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?(?:[T ].*)?/#) {
+        if let m = t.wholeMatch(of: #/(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2})(?:[T ][0-9:.+\-Z]*)?)?/#) {
             guard let y = Int(m.1), let mo = Int(m.2) else { return nil }
             if let d = m.3 { return Int(d).flatMap { make(y, mo, $0) }.map(day) }
             return month(y, mo)
@@ -75,10 +77,12 @@ nonisolated enum Recall {
         if let m = t.wholeMatch(of: #/([0-9一二三四五六七八九十]+)月(?:份)?(?:([0-9一二三四五六七八九十]+)[日号]?)?/#) {
             guard let mo = num(m.1), (1...12).contains(mo) else { return nil }
             if let ds = m.2 {
-                guard let d = num(ds), var x = make(y0, mo, d) else { return nil }
-                if ahead, x < today { x = make(y0 + 1, mo, d) ?? x }
-                if !ahead, x > today { x = make(y0 - 1, mo, d) ?? x }
-                return day(x)
+                guard let d = num(ds), (1...31).contains(d) else { return nil }
+                for k in 0..<9 {      // 2 月 29 号：往该找的那边找到有这天的一年
+                    let y = ahead ? y0 + k : y0 - k
+                    if let x = make(y, mo, d), ahead ? x >= today : x <= today { return day(x) }
+                }
+                return nil
             }
             var y = y0
             if ahead, mo < m0 { y += 1 }
@@ -86,10 +90,13 @@ nonisolated enum Recall {
             return month(y, mo)
         }
         if let m = t.wholeMatch(of: #/([0-9一二三四五六七八九十]+)[日号]/#) {
-            guard let d = num(m.1), var x = make(y0, m0, d) else { return nil }
-            if ahead, x < today { x = cal.date(byAdding: .month, value: 1, to: x).flatMap { cal.component(.day, from: $0) == d ? $0 : nil } ?? x }
-            if !ahead, x > today { x = cal.date(byAdding: .month, value: -1, to: x).flatMap { cal.component(.day, from: $0) == d ? $0 : nil } ?? x }
-            return day(x)
+            guard let d = num(m.1), (1...31).contains(d) else { return nil }
+            for k in 0..<13 {      // 31 号：往该找的那边找到有这天的一个月
+                guard let first = cal.date(byAdding: .month, value: ahead ? k : -k, to: make(y0, m0, 1) ?? today) else { continue }
+                let c = cal.dateComponents([.year, .month], from: first)
+                if let x = make(c.year!, c.month!, d), ahead ? x >= today : x <= today { return day(x) }
+            }
+            return nil
         }
 
         // 说的是哪天
@@ -117,7 +124,10 @@ nonisolated enum Recall {
             return cal.date(byAdding: .day, value: weeks * 7 + w - 1, to: monday).map(day)
         }
         switch t {
-        case "这周", "本周", "这星期", "这个星期", "这礼拜", "这个礼拜", "周末", "这周末", "本周末": return cal.date(byAdding: .day, value: 6, to: monday).map(day)
+        case "这周", "本周", "这星期", "这个星期", "这礼拜", "这个礼拜", "这周末", "本周末":
+            guard let sunday = cal.date(byAdding: .day, value: 6, to: monday) else { return nil }
+            return day(ahead ? sunday : min(sunday, today))      // 说过去的事：不会落到明天
+        case "周末": return ahead ? cal.date(byAdding: .day, value: 6, to: monday).map(day) : cw >= 6 ? day(today) : cal.date(byAdding: .day, value: -1, to: monday).map(day)      // 说过去的事：还没到周末就是上个周末
         case "下周", "下星期", "下个星期", "下礼拜", "下个礼拜", "下周末": return cal.date(byAdding: .day, value: 13, to: monday).map(day)
         case "这个月", "本月", "这月": return month(y0, m0)
         case "下个月", "下月": return add(.month, 1).map { String($0.prefix(7)) }
@@ -251,7 +261,7 @@ extension Home {
         if work.count > cap { work = cap < 8 ? "" : String(work.prefix(cap - 1)) + "…" }
         left -= work.count
         let room = left
-        if !query.isEmpty, let scopes = try? await vault.scopes(), let found = try? await vault.search(query, scopes: scopes, limit: 20, usable: true) {
+        if !query.isEmpty, let scopes = try? await vault.scopes(), let found = try? await vault.blend(query, scopes: scopes, limit: 20) {
             add(found, room * 6 / 10)
         }
         add(daily, left)      // 日常：剩下的都给它（跟这句有关的没用完，空出来的也给它）
@@ -302,6 +312,7 @@ extension Home {
         let last = shown.lastIndex(where: \.mine) ?? -1
         let masks = try await vault?.chatMasks(shown.map(\.id.uuidString)) ?? [:]      // 查不到盖住了哪些，就先不发
         var out: [Turn] = [], broke = bare
+        newDay()      // 一回合跨过半夜：昨天贴的这次也不发
         let memos = !off.contains(.memory) && !gripsOff.contains(.carryMemory)      // 关了记忆：以前贴的也不再贴
         var left = 20, recentPictures = Set<UUID>()
         for b in shown.reversed() where b.mine && !b.pictures.isEmpty && left > 0 { recentPictures.insert(b.id); left -= b.pictures.count }
@@ -390,7 +401,13 @@ extension Home {
                 f.review = sure ? .accepted : .pending
                 f.proactive = sure
                 let scope = try await vault.scope(str("project"))
-                if let same = try await vault.same(f.text, scope: scope) { return "已经记着了：" + Recall.line(same) }
+                if let same = try await vault.same(f.text, scope: scope) {
+                    let old = same.head.facts
+                    if (f.validTo != nil && f.validTo != old.validTo) || (f.occurred != nil && f.occurred != old.occurred) {
+                        return "这句已经记着了，日子不一样：" + Recall.line(same) + "。要改，用 change_memory 写 until 或 happened"
+                    }
+                    return "已经记着了：" + Recall.line(same)
+                }
                 if Task.isCancelled { return "停下了，没记" }
                 let m = try await vault.add(f, ai: Recall.ai, project: str("project"), quotes: sure ? spot.map { [$0.quote] } ?? [] : [], by: "ai")
                 memoryVersion += 1
@@ -400,14 +417,22 @@ extension Home {
                 if let ds = str("day") {      // 那天所有聊天里说了什么（总时间线）
                     guard let key = Recall.date(ds, ahead: false), key.count == 10 else { return "day 写成具体哪天，比如 \(Recall.day(.now))" }
                     let hits = await dayLines(key)
-                    if hits.isEmpty { return key + " 没有聊天记录（早先的消息没记日期，用 words 找）" }
+                    let old = try await vault.archiveDay(key)
+                    if hits.isEmpty && old.isEmpty { return key + " 没有聊天记录（早先的消息没记日期，用 words 找）" }
                     let masks = try await vault.chatMasks(hits.map(\.line.uuidString))
-                    var lines: [String] = [], last: UUID?
+                    func clock(_ d: Date) -> String { d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) }
+                    func cut(_ s: String) -> String { let t = s.split(whereSeparator: \.isNewline).joined(separator: " "); return t.count > 100 ? String(t.prefix(99)) + "…" : t }
+                    // 搬过来的和这里的按时间排在一起；换了一段就标一下（不写标题：标题是对方第一句的前几个字）
+                    var all: [(at: Date, place: String, line: String)] = old.map { ($0.at, "〔搬过来的旧聊天〕", clock($0.at) + " " + ($0.speaker == "user" ? "对方：" : "你：") + cut($0.text)) }
+                    var names: [UUID: Int] = [:]
                     for h in hits {
-                        if h.chat != last { lines.append("〔" + (h.chat == id ? "这段" : h.title) + "〕"); last = h.chat }
-                        var t = Vault.cover(h.text, masks[h.line.uuidString] ?? [])
-                        if t.count > 100 { t = String(t.prefix(99)) + "…" }
-                        lines.append((h.at.map { $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) } ?? "") + " " + (h.mine ? "对方：" : "你：") + t)
+                        if h.chat != id, names[h.chat] == nil { names[h.chat] = names.count + 1 }
+                        all.append((h.at ?? .distantPast, h.chat == id ? "〔这段〕" : "〔另一段 \(names[h.chat]!)〕", (h.at.map(clock) ?? "") + " " + (h.mine ? "对方：" : "你：") + cut(Vault.cover(h.text, masks[h.line.uuidString] ?? []))))
+                    }
+                    var lines: [String] = [], last = ""
+                    for x in all.enumerated().sorted(by: { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }).map(\.element) {
+                        if x.place != last { lines.append(x.place); last = x.place }
+                        lines.append(x.line)
                     }
                     var out = key + " 这天的聊天（按时间）：\n", left = 3000
                     for l in lines where l.count <= left { out += l + "\n"; left -= l.count + 1 }
@@ -421,12 +446,22 @@ extension Home {
                     return p + "：\n" + Recall.fit(ms.filter { $0.status == .active }.map(Recall.line), 3000).joined(separator: "\n")
                 }
                 guard let w = str("words") else { return "日常：\n" + Recall.fit(try await vault.all(nil).filter { $0.status == .active }.map(Recall.line), 3000).joined(separator: "\n") }
+                // 现在的说法，加上情况变了以前的说法（问以前的事也找得到）
+                func look(_ scopes: [String]) async throws -> [String] {
+                    var ms = try await vault.search(w, scopes: scopes, limit: 10)
+                    if Sense.on { ms += ((try? await vault.near(w, scopes: scopes, limit: 5, usable: false)) ?? []).filter { m in !ms.contains { $0.id == m.id } } }      // 意思相近的（不主动提、过期的也算）
+                    ms += try await vault.searchFormer(w, scopes: scopes).filter { m in !ms.contains { $0.id == m.id } }
+                    let former = try await vault.formerly(ms.map(\.id))
+                    return ms.map { m in
+                        Recall.line(m) + (former[m.id] ?? []).map { "\n  以前（\(Recall.day($0.until)) 变了）：\($0.text)" }.joined()
+                    }
+                }
                 // 指定了项目：只找这个项目记的，不掺别的聊天
                 if let p = str("project") {
-                    let found = try await vault.search(w, scopes: [try await vault.scope(p)], limit: 10).map(Recall.line)
+                    let found = try await look([try await vault.scope(p)])
                     return found.isEmpty ? "没找到" : found.joined(separator: "\n")
                 }
-                let found = try await vault.search(w, scopes: scopes, limit: 10).map(Recall.line)
+                let found = try await look(scopes)
                 let old = try await vault.searchArchive(w).map { "\($0.at.map { String($0.prefix(10)) + " " } ?? "")旧聊天里\($0.speaker == "user" ? "对方" : "你")说：\(Recall.snippet($0.text, w))" }
                 let masks = try await vault.chatMasks(shelf.entries().flatMap { shelf.page($0.id)?.lines.map(\.id.uuidString) ?? [] })
                 let chats = await Task.detached { [shelf, id] in Recall.chats(w, shelf: shelf, except: id, masks: masks) }.value
@@ -444,13 +479,19 @@ extension Home {
                 if Task.isCancelled { return "停下了，没改" }
                 var f = m.head.facts
                 if let t = str("text") { f.text = t }
+                if let h = str("happened") {
+                    guard let d = Recall.date(h, ahead: false) else { return "happened 认不出是哪天，写成具体日期，比如 \(Recall.day(.now))，没改" }
+                    f.occurred = d
+                }
+                var until: String?
                 if let u = str("until") {
                     guard let d = Recall.date(u) else { return "until 认不出是哪天，写成具体日期，比如 \(Recall.day(.now))，没改" }
-                    f.validTo = d
+                    until = d
                 }
+                if until != nil || action == "update" { f.validTo = until }      // 情况变了：旧的期限不跟过来
                 f.proof = .selfSaid
+                f.proactive = m.head.facts.review == .accepted ? m.head.facts.proactive : true      // 她设了「不主动提」的，改内容也不改回去
                 f.review = .accepted
-                f.proactive = true
                 switch action {
                 case "correct", "update":
                     guard str("text") != nil else { return "没写改成什么" }
@@ -512,31 +553,38 @@ extension Home {
         return "没改成：" + ((error as? VaultError)?.words ?? "\(error)")
     }
 
+    /// 来历里的一句原话；还在聊天里的，记着在哪段哪句，点了跳过去
+    struct Cited: Hashable, Sendable { var text: String; var chat: UUID?; var line: UUID? }
+
     /// 一条记忆的来历：每一版，和每一版出自哪句原话
-    func story(_ m: Memo) async -> [(version: Memo.Version, quotes: [String])] {
+    func story(_ m: Memo) async -> [(version: Memo.Version, quotes: [Cited])] {
         guard let vault, let all = try? await vault.history(m.id) else { return [] }
-        var out: [(Memo.Version, [String])] = []
+        var out: [(Memo.Version, [Cited])] = []
         for v in all.reversed() {
-            var said: [String] = []
+            var said: [Cited] = []
             for q in (try? await vault.quotes(m.id, rev: v.rev)) ?? [] {
                 let text: String?
+                var chat: UUID?, at: UUID?
                 if q.source == "chat" {
-                    let line = q.chat.flatMap(UUID.init).flatMap { shelf.page($0) }?.lines.first { $0.id.uuidString == q.message }
+                    chat = q.chat.flatMap(UUID.init)
+                    let line = chat.flatMap { shelf.page($0) }?.lines.first { $0.id.uuidString == q.message }
                     text = line?.text
+                    at = line?.id
                 } else {
                     text = (try? await vault.archivedRaw(source: q.source, message: q.message))
                 }
-                guard let t = text else { said.append("（原话找不到了）"); continue }
+                guard let t = text else { said.append(Cited(text: "（原话找不到了）")); continue }
                 // 在原文上按位置切；跟忘掉过的那段重叠，就不给看
                 let masks = (try? await vault.masks(source: q.source, message: q.message)) ?? []
-                if masks.contains(where: { $0.overlaps(q.start..<q.end) }) { said.append("（这段原话盖住了）"); continue }
+                if masks.contains(where: { $0.overlaps(q.start..<q.end) }) { said.append(Cited(text: "（这段原话盖住了）")); continue }
                 let b = Array(t.utf8)
-                said.append(q.end <= b.count ? String(decoding: b[q.start..<q.end], as: UTF8.self) : "（原话找不到了）")
+                said.append(q.end <= b.count ? Cited(text: String(decoding: b[q.start..<q.end], as: UTF8.self), chat: chat, line: at) : Cited(text: "（原话找不到了）"))
             }
             out.append((v, said))
         }
         return out
     }
+
 
     /// 选一个搬家包的文件夹搬进来。读包和对校验和在后台做
     func moveIn(_ dir: URL) async -> String {
@@ -679,22 +727,39 @@ struct Notes: View {
     }
 
     private func row(_ m: Memo) -> some View {
-        let f = m.head.facts, unsure = f.review != .accepted
+        let f = m.head.facts, unsure = f.review != .accepted, past = Notes.expired(f)
+        let quiet = !unsure && !f.proactive && m.status == .active
+        let tags = [unsure ? "待确认" : nil, f.pinned ? "每次都带着" : nil, quiet ? "不主动提" : nil,
+                    past ? "已过期" : f.validTo.map { "到 \($0) 为止" },
+                    m.status == .revoked ? "不算了" : m.status == .ended ? "以前的" : nil].compactMap { $0 }
         return NavigationLink { Story(memo: m) } label: { VStack(alignment: .leading, spacing: 4) {
-            Text(m.text).foregroundStyle(m.status == .active ? .primary : .secondary)
-            if unsure || f.pinned || m.status != .active {
-                Text([unsure ? "待确认" : nil, f.pinned ? "每次都带着" : nil, m.status == .revoked ? "不算了" : m.status == .ended ? "以前的" : nil].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            Text(m.text).foregroundStyle(m.status == .active && !past ? .primary : .secondary)
+            if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
         .contextMenu {
             if unsure && m.status == .active { Button("没错，记着", systemImage: "checkmark") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } } }
             if m.status == .active {
-                Button(f.pinned ? "不用每次带着" : "每次都带着", systemImage: f.pinned ? "pin.slash" : "pin") { Task { missed = await home.touch(m) { $0.pinned.toggle() } } }
+                Button(f.pinned ? "不用每次带着" : "每次都带着", systemImage: f.pinned ? "pin.slash" : "pin") { Task { missed = await home.touch(m) { $0.pinned.toggle(); if $0.pinned { $0.proactive = true } } } }
+                // 少提：还记着，问起来答得上，只是不自己拿出来说（每次都带着也一起取消）
+                if !unsure { Button(f.proactive ? "不主动提" : "可以主动提", systemImage: f.proactive ? "speaker.slash" : "speaker.wave.2") { Task { missed = await home.touch(m) { $0.proactive.toggle(); if !$0.proactive { $0.pinned = false } } } } }
+                // 过期：期限设成昨天，以后不自己拿出来，以前的事照样翻得到
+                if !unsure, !past { Button("已经过期", systemImage: "calendar.badge.minus") { Task { missed = await home.touch(m) { $0.validTo = Notes.yesterday() } } } }
             }
             Button("删除", systemImage: "trash", role: .destructive) { Task { missed = await home.forget(m) } }
         }
+    }
+
+    /// 期限是个真日子，而且已经过了（整月、整年的过完才算）。「2026-12-08 等通知」这种不算日子
+    nonisolated static func expired(_ f: Memo.Facts, now: Date = .now) -> Bool {
+        guard let raw = f.validTo, let t = Recall.date(raw, from: now), raw.hasPrefix(t) else { return false }
+        return t < String(Recall.day(now).prefix(t.count))
+    }
+
+    /// 本地日历上的昨天（不是减 24 小时：换夏令时那天会差一天）
+    nonisolated static func yesterday(_ now: Date = .now) -> String {
+        let cal = Calendar.current
+        return Recall.day(cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: now)) ?? now.addingTimeInterval(-86_400))
     }
 }
 
@@ -702,16 +767,30 @@ struct Notes: View {
 struct Story: View {
     @Environment(Home.self) private var home
     let memo: Memo
-    @State private var story: [(version: Memo.Version, quotes: [String])] = []
+    @State private var story: [(version: Memo.Version, quotes: [Home.Cited])] = []
 
     var body: some View {
         List {
             ForEach(story, id: \.version.rev) { s in
-                Section(Recall.day(s.version.at) + " · " + Story.words(s.version)) {
+                Section {
                     Text(s.version.facts.text.isEmpty ? "（删掉了）" : s.version.facts.text)
                     ForEach(s.quotes, id: \.self) { q in
-                        Label(q, systemImage: "quote.opening").font(.subheadline).foregroundStyle(.secondary)
+                        if let chat = q.chat, let line = q.line {
+                            Button { home.jump(chat: chat, line: line) } label: {
+                                Label(q.text, systemImage: "quote.opening").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("跳到这句原话")
+                        } else {
+                            Label(q.text, systemImage: "quote.opening").font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
+                } header: {
+                    Text(Recall.day(s.version.at) + " · " + Story.words(s.version))
+                } footer: {
+                    let f = s.version.facts
+                    let when = [f.occurred.map { "发生在 " + $0 }, f.validTo.map { "到 " + $0 + " 为止" }].compactMap { $0 }
+                    if !when.isEmpty { Text(when.joined(separator: " · ")) }
                 }
             }
         }

@@ -203,12 +203,12 @@ struct CoreTests {
         func line(_ mine: Bool, _ t: String, _ d: Date?) -> Page.Line { .init(id: UUID(), mine: mine, text: t, at: d) }
         try shelf.save(Page(id: a, lines: [line(true, "早上喝了豆浆", at(8)), line(true, "晚上去跑步", at(20)), line(true, "第二天的", at(30))]),
                        [Entry(id: a, title: "日常", date: at(20))])
-        try shelf.save(Page(id: b, lines: [line(true, "中午改了首页", at(12)), line(false, "", at(12)), line(true, "没日子的", nil)]),
+        try shelf.save(Page(id: b, lines: [line(true, "中午改了首页", at(12)), line(false, "", at(12)), line(false, "好，改成浅灰", nil), line(true, "没日子的", nil)]),
                        [Entry(id: b, title: "新家", date: at(12)), Entry(id: a, title: "日常", date: at(20))])
         let home = Home(shelf: shelf)
         let got = await home.dayLines("2026-12-05")
-        #expect(got.map(\.text) == ["早上喝了豆浆", "中午改了首页", "晚上去跑步"])
-        #expect(got.map(\.title) == ["日常", "新家", "日常"])
+        #expect(got.map(\.text) == ["早上喝了豆浆", "中午改了首页", "好，改成浅灰", "晚上去跑步"])      // 没记时间的 AI 回复跟着它回的那句
+        #expect(got.map(\.title) == ["日常", "新家", "新家", "日常"])
         #expect(await home.chatDays().isSuperset(of: ["2026-12-05", "2026-12-06"]))
     }
 

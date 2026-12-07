@@ -180,8 +180,8 @@ final class WalkTests: XCTestCase {
             app.navigationBars["倒数日"].buttons.firstMatch.tap()
             sleep(1)
             let tile = app.buttons["倒数日"].firstMatch
-            for _ in 0..<10 where !tile.isHittable { usleep(300_000) }      // 关的动画还没走完
-            tile.tap()
+            for _ in 0..<30 where !tile.isHittable { usleep(300_000) }      // 关的动画还没走完
+            if tile.isHittable { tile.tap() } else { tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }      // 还说点不到：按位置点
             if !inside.waitForExistence(timeout: 12) {
                 shot("32-反复开关空了")
                 XCTAssert(inside.waitForExistence(timeout: 20), "反复开关会空（等了 32 秒）")

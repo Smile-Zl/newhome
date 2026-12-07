@@ -90,6 +90,11 @@ import AVFoundation
     }
     /// 记忆改过、忘过几次：贴在她那句上的记忆是哪一次翻的，对不上就不再贴（改正一条也算，前情提要不跟着作废）
     /// 以前没有这个数时，从 forgets 接着数，旧的贴法照样能接上缓存
+    /// 换了一天：以前贴的记忆里可能有今天已经过期的，都不再贴（一天作废一次）
+    func newDay() {
+        if UserDefaults.standard.string(forKey: "memoDay") != Recall.day(.now) { UserDefaults.standard.set(Recall.day(.now), forKey: "memoDay"); memoEdits += 1 }
+    }
+
     var memoEdits: Int {
         get { UserDefaults.standard.object(forKey: "memoEdits") as? Int ?? UserDefaults.standard.integer(forKey: "forgets") }
         set { UserDefaults.standard.set(newValue, forKey: "memoEdits") }
@@ -146,13 +151,23 @@ import AVFoundation
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    func fresh() { endTweak(); stop(); helperReset(); id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil) }
+    func fresh() { endTweak(); stop(); helperReset(); quoting = nil; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil) }
+
+    /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在懒加载的老话里：从那句起都先画出来，才滚得过去
+    func jump(chat: UUID, line: UUID) {
+        recalling = false
+        if chat != id { open(chat) }
+        if let i = bubbles.firstIndex(where: { $0.id == line }), i < fold { fold = i }
+        goChat += 1
+        Task { try? await Task.sleep(for: .milliseconds(450)); if id == chat { jumpTo = line } }
+    }
 
     func open(_ one: UUID) {
         guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
         endTweak()
         stop()
         helperReset()
+        quoting = nil      // 在别的聊天里点的引用不带过来
         id = one
         saved = page.lines
         (recap, prompt, promptModel) = (page.recap, page.prompt, page.promptModel)
@@ -290,6 +305,7 @@ import AVFoundation
         let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
         let me = [mind.id, mind.base, mind.model].joined(separator: " ")
         var b = Bubble(mine: false)
+        b.at = .now      // 总时间线里也排得上
         bubbles.append(rise(b, \.up))
         writing = true
         head = b
@@ -307,6 +323,7 @@ import AVFoundation
             let chat = id
             do {
                 // 记忆这一回只翻一次，贴在她这句前面，以后也原样贴着：开头和前面的聊天都不变，缓存一直命中
+                newDay()
                 let edits = memoEdits      // 翻之前是哪一次：翻的时候记忆又改了，这份就当旧的，以后不再贴
                 let found = off.contains(.memory) || gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query)
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
@@ -385,6 +402,7 @@ import AVFoundation
                     rise(b, \.grown)
                     (b.acts, b.raw, b.by) = (acts, scrub ? "" : said.raw, me)
                     b = Bubble(mine: false)
+                    b.at = .now
                     bubbles.append(b)
                     current = b
                     save()
