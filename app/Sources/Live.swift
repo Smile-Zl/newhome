@@ -1,0 +1,68 @@
+import ActivityKit
+import SwiftUI
+
+/// AI 回复超过 3 秒：在灵动岛和锁屏上显示谁在回复、在干什么；回完停一分钟再收起。
+/// 设置 → 外观 → 桌面小组件 里能关
+@MainActor enum Live {
+    static var now: Activity<ReplyLive>?
+    static var last: ReplyLive.ContentState?
+
+    static var on: Bool { UserDefaults.standard.object(forKey: "live") as? Bool ?? true }
+
+    static func start(_ home: Home) {
+        guard on, now == nil, ActivityAuthorizationInfo().areActivitiesEnabled, let m = home.speaker ?? home.mind else { return }
+        let mark = m.avatar.flatMap { $0.hasPrefix("pic:") || $0.hasPrefix("#") ? nil : $0 }
+        let a = ReplyLive(name: m.name, mark: mark, tint: home.paintHex(\.accent))
+        let s = state(home, done: false)
+        now = try? Activity.request(attributes: a, content: ActivityContent(state: s, staleDate: nil), pushType: nil)
+        last = s
+    }
+
+    static func update(_ home: Home) {
+        guard let act = now else { return }
+        let s = state(home, done: false)
+        guard s != last else { return }
+        last = s
+        Task { await act.update(ActivityContent(state: s, staleDate: nil)) }
+    }
+
+    static func end(_ home: Home) {
+        guard let act = now else { return }
+        let s = state(home, done: true)
+        now = nil
+        last = nil
+        Task { await act.end(ActivityContent(state: s, staleDate: nil), dismissalPolicy: .after(.now.addingTimeInterval(60))) }
+    }
+
+    /// 关掉 App 时还挂着的（上回没收起来的）都收掉
+    static func clear() {
+        for a in Activity<ReplyLive>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+        now = nil
+    }
+
+    private static func state(_ home: Home, done: Bool) -> ReplyLive.ContentState {
+        let b = home.bubbles.last { !$0.mine }
+        let text = (b?.shown ?? "").replacing("\n", with: " ").trimmingCharacters(in: .whitespaces)
+        let line = text.count > 80 ? "…" + String(text.suffix(80)) : text
+        return ReplyLive.ContentState(doing: done ? "" : (b?.doing ?? ""), line: line, done: done, started: last?.started ?? b?.at ?? .now)
+    }
+}
+
+/// 跟着「它在回复」开、更新、收
+struct LiveWatch: ViewModifier {
+    @Environment(Home.self) private var home
+    func body(content: Content) -> some View {
+        content
+            .task { Live.clear() }
+            .task(id: home.writing) {
+                guard home.writing else { Live.end(home); return }
+                try? await Task.sleep(for: .seconds(3))      // 一下就回完的不打扰
+                guard home.writing, !Task.isCancelled else { return }
+                Live.start(home)
+                while home.writing, !Task.isCancelled {
+                    Live.update(home)
+                    try? await Task.sleep(for: .seconds(1.5))
+                }
+            }
+    }
+}

@@ -19,6 +19,8 @@ targets:
     sources:
       - path: Sources
         excludes: [GuideModel]
+      # 桌面小组件和 App 两边都用的：卡、积木、近况、天气、画卡
+      - path: Shared
       # 小帮手的模型文件夹，打包时从 guide-model 分支取来；没有就不带
       - path: Sources/GuideModel
         type: folder
@@ -35,6 +37,19 @@ targets:
         product: MLXLMCommon
       - package: Transformers
         product: Tokenizers
+      - target: NewhomeWidgets
+        embed: true
+    entitlements:
+      path: Sources/Newhome.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.newhome]
+        # iCloud 自动备份（iCloud Drive 文档，容器 iCloud.app.newhome）
+        com.apple.developer.icloud-container-identifiers: [iCloud.app.newhome]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.app.newhome]
+        com.apple.developer.icloud-services: [CloudDocuments]
+        # 手机上跑小帮手模型、大一点的游戏：多要点内存
+        com.apple.developer.kernel.increased-memory-limit: true
+        com.apple.developer.kernel.extended-virtual-addressing: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.newhome
@@ -48,7 +63,11 @@ targets:
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # 点桌面小组件打开 App：newhome://chat、newhome://app/编号
+        CFBundleURLTypes: [{ CFBundleURLName: app.newhome, CFBundleURLSchemes: [newhome] }]
         UILaunchScreen: {}
+        # 灵动岛、锁屏上显示 AI 在回复
+        NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # 只做 iPhone，可苹果上传时要求写全 iPad 的四个方向，不写就拒收
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -61,6 +80,29 @@ targets:
         NSRemindersFullAccessUsageDescription: 你让 AI 看待办、帮你加提醒时用
         NSCameraUsageDescription: 拍照发给 AI，或者扫中转站、服务器给的二维码
         ITSAppUsesNonExemptEncryption: false
+  # 桌面、锁屏小组件：画用户在 App 里拼好的卡
+  NewhomeWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared]
+    entitlements:
+      path: Widgets/Widgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.newhome]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.newhome.widgets
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: 新家
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+        NSCalendarsFullAccessUsageDescription: 在小组件上显示今天的日程
   NewhomeTests:
     type: bundle.unit-test
     platform: iOS

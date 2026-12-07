@@ -1,0 +1,107 @@
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+/// 新家的桌面、锁屏小组件：长按「编辑小组件」选一张在新家里拼好的卡
+@main struct NewhomeWidgets: WidgetBundle {
+    var body: some Widget {
+        CardWidget()
+        ReplyLiveWidget()
+    }
+}
+
+struct CardWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "card", intent: PickCard.self, provider: Feed()) { e in
+            Face(entry: e)
+        }
+        .configurationDisplayName("新家")
+        .description("显示你在新家中拼好的小组件。可在 App 的「设置 → 外观 → 桌面小组件」中新建和修改。")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular])
+    }
+}
+
+/// 选哪张卡
+struct CardEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "小组件"
+    static let defaultQuery = CardQuery()
+    let id: String
+    let name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct CardQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [CardEntity] {
+        Board.cards.filter { identifiers.contains($0.id) }.map { CardEntity(id: $0.id, name: $0.name) }
+    }
+    func suggestedEntities() async throws -> [CardEntity] { Board.cards.map { CardEntity(id: $0.id, name: $0.name) } }
+    func defaultResult() async -> CardEntity? { Board.cards.first.map { CardEntity(id: $0.id, name: $0.name) } }
+}
+
+struct PickCard: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "选择小组件"
+    static let description = IntentDescription("选择在新家中拼好的一张小组件。")
+    @Parameter(title: "小组件") var card: CardEntity?
+}
+
+struct Entry: TimelineEntry {
+    let date: Date
+    let card: Card?
+    let glance: Glance
+    let outside: Outside
+}
+
+struct Feed: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> Entry {
+        Entry(date: .now, card: Card(name: "示例", bricks: [Brick(kind: .text, text: "新家")]), glance: Glance(), outside: Outside())
+    }
+
+    func snapshot(for configuration: PickCard, in context: Context) async -> Entry { await entry(configuration) }
+
+    func timeline(for configuration: PickCard, in context: Context) async -> WidgetKit.Timeline<Entry> {
+        let e = await entry(configuration)
+        // 天气、日程每半小时换一次；倒数日过了零点要换
+        let half = Date.now.addingTimeInterval(30 * 60)
+        let midnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86_400))
+        return WidgetKit.Timeline(entries: [e], policy: .after(min(half, midnight)))
+    }
+
+    private func entry(_ c: PickCard) async -> Entry {
+        let cards = Board.cards
+        let card = c.card.flatMap { p in cards.first { $0.id == p.id } } ?? cards.first
+        let outside = await card.map { await Outside.fetch(for: $0) } ?? Outside()
+        return Entry(date: .now, card: card, glance: Board.glance, outside: outside)
+    }
+}
+
+struct Face: View {
+    let entry: Entry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        let size = CardSize(family)
+        Group {
+            if let card = entry.card {
+                CardFace(card: card, glance: entry.glance, size: size, outside: entry.outside)
+                    .widgetURL(size == .small || size.lock ? card.bricks.lazy.compactMap(Board.link).first : nil)
+            } else {
+                VStack(spacing: 6) {
+                    Image(systemName: "square.dashed").font(.title2)
+                    Text("在新家的「设置 → 外观 → 桌面小组件」中拼一张").font(.caption).multilineTextAlignment(.center)
+                }
+                .foregroundStyle(.secondary)
+            }
+        }
+        .containerBackground(for: .widget) { Back(card: entry.card, glance: entry.glance) }
+    }
+}
+
+/// 底色：卡自己定的，或者跟着 App 的外观
+struct Back: View {
+    let card: Card?
+    let glance: Glance
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        Color(hex: card?.ground ?? (scheme == .dark ? glance.dark : glance.light).ground)
+    }
+}

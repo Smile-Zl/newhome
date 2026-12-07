@@ -86,19 +86,34 @@ nonisolated enum Sky {
     }
 }
 
-extension Home {
-    func weather(_ d: [String: Any]) async -> String {
-        let name = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return "没写哪里。不知道对方在哪就先问一句" }
-        let days = min(max((d["days"] as? Int) ?? 3, 1), 7)
-        // 读过网页以后：地名也是往外发的字，先问
-        if tainted { guard await sure("读过网页后，AI 要查询天气：「\(String(name.prefix(40)))」") else { return "对方没让查" } }
-        do {
-            let all = try await Sky.find(name)
-            guard let p = all.first else { return "没找到「\(name)」这个地方，换个写法试试（比如写城市名）" }
-            let others = all.dropFirst().map(\.name).filter { $0 != p.name }
-            let note = others.isEmpty ? "" : "\n（同名的还有：\(others.joined(separator: "；"))。不是对方说的那个，就问清楚，地名写全再查）"
-            return Sky.text(p, try await Sky.forecast(p, days: days)) + note
-        } catch { return "天气没查到，网络可能不通" }
+extension Sky {
+    /// 小组件上用的一小块：现在几度、什么天、今天最高最低
+    nonisolated struct Brief: Codable, Equatable, Sendable { var place: String; var temp: Int; var code: Int; var hi: Int; var lo: Int }
+
+    static func brief(_ name: String) async -> Brief? {
+        guard let p = try? await find(name).first, let d = try? await forecast(p, days: 1) else { return nil }
+        return brief(p, d)
+    }
+
+    static func brief(_ p: Place, _ d: [String: Any]) -> Brief? {
+        func n(_ v: Any?) -> Int? { (v as? Double).map { Int($0.rounded()) } ?? (v as? Int) }
+        guard let c = d["current"] as? [String: Any], let t = n(c["temperature_2m"]) else { return nil }
+        let day = d["daily"] as? [String: Any]
+        return Brief(place: p.name.components(separatedBy: "，").first ?? p.name, temp: t, code: c["weather_code"] as? Int ?? -1,
+                     hi: n((day?["temperature_2m_max"] as? [Any])?.first) ?? t, lo: n((day?["temperature_2m_min"] as? [Any])?.first) ?? t)
+    }
+
+    /// SF Symbol
+    static func icon(_ code: Int) -> String {
+        switch code {
+        case 0, 1: "sun.max"
+        case 2: "cloud.sun"
+        case 3: "cloud"
+        case 45, 48: "cloud.fog"
+        case 51...67, 80...82: "cloud.rain"
+        case 71...77, 85, 86: "cloud.snow"
+        case 95...99: "cloud.bolt.rain"
+        default: "cloud"
+        }
     }
 }

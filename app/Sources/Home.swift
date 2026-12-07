@@ -673,6 +673,7 @@ import AVFoundation
         disk.async { [shelf, entries] in
             do { try shelf.save(page, entries) } catch { Task { @MainActor in self.saved = [] } }      // 没存上，下回再存
         }
+        if !writing { publishGlance() }      // 回完了：小组件上的最近回复跟着换
     }
 
     // MARK: 样子

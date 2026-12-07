@@ -412,6 +412,27 @@ struct CoreTests {
         #expect(Seek.words([], query: "q").contains("没搜到") && Seek.words([Seek.Hit(title: "T", url: "https://u", text: "x")], query: "q").contains("1. T\nhttps://u\nx"))
     }
 
+    @MainActor @Test func 小组件的积木() throws {
+        let cal = Calendar.current
+        #expect(Board.days(to: cal.date(byAdding: .day, value: 3, to: .now)!) == 3 && Board.days(to: .now) == 0)
+        #expect(Board.link(Brick(kind: .app, app: 5))?.absoluteString == "newhome://app/5")
+        #expect(Board.link(Brick(kind: .chat, ai: "kimi"))?.absoluteString == "newhome://chat?ai=kimi")
+        #expect(Board.link(Brick(kind: .text, text: "hi")) == nil)
+        #expect(CardFace.count(999) == "999" && CardFace.count(48_200) == "48.2k" && CardFace.count(1_300_000) == "1.3M")
+        let c = Card(name: "简报", bricks: [Brick(kind: .weather, text: "杭州"), Brick(kind: .countdown, text: "生日", date: .now)], tint: "#7f77dd")
+        #expect(try JSONDecoder().decode(Card.self, from: JSONEncoder().encode(c)) == c)
+        #expect(CardSize.small.room == 2 && CardSize.large.room == 6 && CardSize.rect.lock)
+        // AI 拼错了：说清楚哪里不对，不存
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        #expect(home.makeCard(["name": "x", "bricks": [["kind": "clock"]]]).contains("kind 只能是"))
+        #expect(home.makeCard(["name": "x", "bricks": [["kind": "countdown", "text": "生日"]]]).contains("date"))
+        #expect(home.makeCard(["name": "x", "bricks": [["kind": "countdown", "date": "明年"]]]).contains("2026-12-25"))
+        #expect(home.makeCard(["name": "x", "bricks": [["kind": "chat", "ai": "Gemini"]]]).contains("没有叫「Gemini」"))
+        #expect(home.makeCard(["name": "", "bricks": [["kind": "usage"]]]) == "没写名字")
+        let w = Sky.brief(Sky.Place(name: "杭州，浙江", lat: 30, lon: 120), ["current": ["temperature_2m": 12.6, "weather_code": 61] as [String: Any], "daily": ["temperature_2m_max": [14.0], "temperature_2m_min": [8.2]] as [String: Any]])
+        #expect(w == Sky.Brief(place: "杭州", temp: 13, code: 61, hi: 14, lo: 8) && Sky.icon(61) == "cloud.rain")
+    }
+
     @Test func 天气读成一段话() {
         let geo: [String: Any] = ["results": [["name": "杭州", "admin1": "浙江", "country": "中国", "latitude": 30.29, "longitude": 120.16] as [String: Any]]]
         let p = Sky.place(geo)

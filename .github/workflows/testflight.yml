@@ -80,7 +80,10 @@ jobs:
             echo 签名 > "$S"
             keychain initialize
             # 没注册过的 bundle id、证书、描述文件，它都会先找、没有再建
-            app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --strict-match-identifier --certificate-key @env:CERTIFICATE_PRIVATE_KEY --create
+            # App 和桌面小组件各要一份（两个都要在开发者后台开通 App Groups：group.app.newhome）
+            for id in "$BUNDLE_ID" "$BUNDLE_ID.widgets"; do
+              app-store-connect fetch-signing-files "$id" --type IOS_APP_STORE --strict-match-identifier --certificate-key @env:CERTIFICATE_PRIVATE_KEY --create
+            done
             keychain add-certificates
             xcode-project use-profiles
             echo 签好了 > "$S"

@@ -1,0 +1,124 @@
+import Foundation
+import WidgetKit
+
+/// 桌面小组件：用户（或者 AI）用积木拼出来的一张卡。App 和小组件两边都编这个文件。
+/// 卡和 App 那边的近况（glance）放在 App Group 里，小组件只读
+nonisolated struct Card: Codable, Identifiable, Equatable, Sendable {
+    var id = UUID().uuidString
+    var name: String
+    var bricks: [Brick]
+    var tint: String? = nil      // 强调色 #RRGGBB，不写跟着 App 的外观
+    var ground: String? = nil    // 底色 #RRGGBB，不写跟着 App 的外观
+}
+
+nonisolated struct Brick: Codable, Identifiable, Equatable, Sendable {
+    nonisolated enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
+        case text, reply, chat, ask, weather, agenda, usage, app, countdown, note
+        var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .text: "文字"
+            case .reply: "最近回复"
+            case .chat: "对话入口"
+            case .ask: "语音提问"
+            case .weather: "天气"
+            case .agenda: "今日日程"
+            case .usage: "用量"
+            case .app: "小程序入口"
+            case .countdown: "倒数日"
+            case .note: "小程序数据"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .text: "textformat"
+            case .reply: "text.bubble"
+            case .chat: "bubble.left.and.bubble.right"
+            case .ask: "mic"
+            case .weather: "cloud.sun"
+            case .agenda: "calendar"
+            case .usage: "chart.bar"
+            case .app: "square.grid.2x2"
+            case .countdown: "hourglass"
+            case .note: "doc.text"
+            }
+        }
+    }
+    var id = UUID().uuidString
+    var kind: Kind
+    var text: String? = nil      // 文字的内容、倒数日的名字、天气的地点
+    var date: Date? = nil        // 倒数到哪天
+    var ai: String? = nil        // 哪个 AI（最近回复、对话入口），不写是正在用的
+    var app: Int? = nil          // 哪个小程序（入口、数据）
+}
+
+/// App 那边的近况：小组件画的时候用
+nonisolated struct Glance: Codable, Equatable, Sendable {
+    nonisolated struct Mind: Codable, Equatable, Sendable { var id: String; var name: String; var mark: String? }
+    nonisolated struct Reply: Codable, Equatable, Sendable { var ai: String; var name: String; var text: String; var at: Date }
+    nonisolated struct App: Codable, Equatable, Sendable { var root: Int; var name: String }
+    nonisolated struct Note: Codable, Equatable, Sendable { var title: String; var value: String; var at: Date }
+    nonisolated struct Colors: Codable, Equatable, Sendable { var ground: String; var ink: String; var accent: String; var soft: String }
+
+    var minds: [Mind] = []
+    var using: String? = nil
+    var replies: [Reply] = []          // 每家最近一句，新的在前
+    var today = 0, month = 0           // token
+    var apps: [App] = []
+    var notes: [String: Note] = [:]    // 小程序 root → 它放上来的一条
+    var light = Colors(ground: "#f7f5f2", ink: "#1f1f1f", accent: "#7f77dd", soft: "#ece9e4")
+    var dark = Colors(ground: "#1c1c1e", ink: "#f2f2f2", accent: "#9f98ee", soft: "#2c2c2e")
+
+    func reply(_ ai: String?) -> Reply? { ai.map { a in replies.first { $0.ai == a } } ?? replies.first }
+    func mind(_ id: String?) -> Mind? { minds.first { $0.id == (id ?? using) } ?? minds.first }
+}
+
+/// 卡和近况存在哪：App Group 里；没开通 App Group（开发时）就放 App 自己的文件夹，小组件那边看不到
+nonisolated enum Board {
+    static let group = "group.app.newhome"
+
+    static var folder: URL {
+        if let u = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) { return u }
+        return URL.applicationSupportDirectory.appending(path: "board")
+    }
+    static var shared: Bool { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil }
+
+    static func read<T: Decodable>(_ name: String, as: T.Type) -> T? {
+        try? JSONDecoder().decode(T.self, from: Data(contentsOf: folder.appending(path: name)))
+    }
+    static func write<T: Encodable>(_ value: T, _ name: String) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(value).write(to: folder.appending(path: name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    static var cards: [Card] { read("cards.json", as: [Card].self) ?? [] }
+    static var glance: Glance { read("glance.json", as: Glance.self) ?? Glance() }
+
+    static func save(_ cards: [Card]) {
+        write(cards, "cards.json")
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// 近况没变就不写、不叫小组件重画（省电）
+    static func publish(_ g: Glance) {
+        guard g != glance else { return }
+        write(g, "glance.json")
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// 点小组件打开 App 的地址
+    static func link(_ b: Brick) -> URL? {
+        switch b.kind {
+        case .chat, .reply: URL(string: "newhome://chat" + (b.ai.map { "?ai=" + ($0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") } ?? ""))
+        case .ask: URL(string: "newhome://ask")
+        case .app, .note: b.app.map { URL(string: "newhome://app/\($0)")! }
+        default: nil
+        }
+    }
+
+    /// 倒数：还有几天（今天是 0，过了是负的）
+    static func days(to d: Date, from now: Date = .now) -> Int {
+        let c = Calendar.current
+        return c.dateComponents([.day], from: c.startOfDay(for: now), to: c.startOfDay(for: d)).day ?? 0
+    }
+}

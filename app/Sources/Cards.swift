@@ -1,0 +1,282 @@
+import SwiftUI
+import WidgetKit
+
+/// 桌面小组件在 App 这边：几款现成的、编辑页、把近况交给小组件、点小组件打开到哪、AI 帮着拼
+extension Card {
+    /// 现成的几款：用户拿来就能用，想改再改
+    @MainActor static func presets(_ home: Home) -> [Card] {
+        let apps = home.apps.prefix(4).map { Brick(kind: .app, app: $0.root) }
+        return [
+            Card(name: "一键对话", bricks: [Brick(kind: .chat)]),
+            Card(name: "最近回复", bricks: [Brick(kind: .reply)]),
+            Card(name: "今日用量", bricks: [Brick(kind: .usage)]),
+            Card(name: "今日安排", bricks: [Brick(kind: .weather, text: ""), Brick(kind: .agenda)]),
+            Card(name: "今日简报", bricks: [Brick(kind: .weather, text: ""), Brick(kind: .agenda), Brick(kind: .reply)]),
+            Card(name: "小程序入口", bricks: apps.isEmpty ? [Brick(kind: .app)] : Array(apps)),
+            Card(name: "常用 AI", bricks: home.minds.prefix(4).map { Brick(kind: .chat, ai: $0.id) } + (home.minds.isEmpty ? [Brick(kind: .chat)] : [])),
+            Card(name: "倒数日", bricks: [Brick(kind: .countdown, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now))]),
+            Card(name: "锁屏 · 语音提问", bricks: [Brick(kind: .ask)]),
+        ]
+    }
+}
+
+extension Home {
+    /// 把近况交给小组件：各家最近一句、用量、小程序、外观颜色。没变不写
+    func publishGlance(force: Bool = false) {
+        guard force || Date.now.timeIntervalSince(Home.glancedAt) > 5 else { return }
+        Home.glancedAt = .now
+        var g = Board.glance
+        g.minds = minds.map { m in Glance.Mind(id: m.id, name: m.name, mark: m.avatar.flatMap { $0.hasPrefix("pic:") || $0.hasPrefix("#") ? nil : $0 }) }
+        g.using = mind?.id
+        // 这一段里每家最近说的一句，跟以前记着的合起来
+        var latest: [String: Glance.Reply] = [:]
+        for b in bubbles where !b.mine && !b.shown.isEmpty && b.by != "guide" {
+            let who = b.who.isEmpty ? (mind?.id ?? "") : b.who
+            guard !who.isEmpty else { continue }
+            latest[who] = Glance.Reply(ai: who, name: Crowd.name(who, minds: minds), text: String(b.shown.prefix(300)), at: b.at ?? .now)
+        }
+        var all = g.replies.filter { r in latest[r.ai] == nil && minds.contains { $0.id == r.ai } }
+        all += latest.values
+        g.replies = all.sorted { $0.at > $1.at }
+        let ledger = Ledger.load(shelf.home), day = Ledger.day()
+        g.today = ledger.total(day).reduce(Usage()) { $0 + $1.usage }.total
+        g.month = ledger.total(String(day.prefix(7))).reduce(Usage()) { $0 + $1.usage }.total
+        g.apps = apps.map { Glance.App(root: $0.root, name: $0.name) }
+        g.notes = g.notes.filter { k, _ in apps.contains { String($0.root) == k } }
+        func colors(_ dark: Bool) -> Glance.Colors {
+            let p = Paint(look, dark: dark)
+            return Glance.Colors(ground: p.ground[1].hex, ink: p.ink.hex, accent: p.accent.hex, soft: p.soft.hex)
+        }
+        (g.light, g.dark) = (colors(false), colors(true))
+        Board.publish(g)
+    }
+    static var glancedAt = Date.distantPast
+
+    /// 小程序往小组件上放的一条：newhome.widget('标题', '值')
+    func note(_ root: Int, title: String, value: String) {
+        var g = Board.glance
+        g.notes[String(root)] = Glance.Note(title: String(title.prefix(30)), value: String(value.prefix(60)), at: .now)
+        Board.publish(g)
+    }
+
+    /// 点小组件打开的地址
+    func open(_ url: URL) {
+        guard url.scheme == "newhome" else { return }
+        switch url.host() {
+        case "chat":
+            let ai = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ai" }?.value
+            if let ai, let m = minds.first(where: { $0.id == ai }), m.id != mind?.id || isGroup { fresh(); use(m, m.model) }
+            playing = nil
+            goChat += 1
+        case "ask":
+            playing = nil
+            goChat += 1
+        case "app":
+            if let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) { playing = t }
+        default: break
+        }
+    }
+
+    /// AI 拼小组件
+    func makeCard(_ d: [String: Any]) -> String {
+        let name = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return "没写名字" }
+        guard let raw = d["bricks"] as? [[String: Any]], !raw.isEmpty else { return "没写放什么积木" }
+        var bricks: [Brick] = []
+        for r in raw.prefix(6) {
+            guard let k = (r["kind"] as? String).flatMap(Brick.Kind.init(rawValue:)) else { return "积木 kind 只能是：" + Brick.Kind.allCases.map(\.rawValue).joined(separator: "、") }
+            var b = Brick(kind: k, text: (r["text"] as? String).map { String($0.prefix(80)) })
+            if let s = r["date"] as? String {
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.calendar = Calendar(identifier: .gregorian)
+                guard let day = f.date(from: s) else { return "日期写成 2026-12-25 这样" }
+                b.date = day
+            }
+            if let a = r["ai"] as? String, !a.isEmpty {
+                guard let m = minds.first(where: { $0.id == a || $0.name == a }) else { return "没有叫「\(a)」的 AI。现在接着的：" + minds.map(\.name).joined(separator: "、") }
+                b.ai = m.id
+            }
+            if let a = r["app"] as? String, !a.isEmpty {
+                guard let t = apps.first(where: { $0.name == a }) else { return "没有叫「\(a)」的小程序" }
+                b.app = t.root
+            }
+            if k == .countdown, b.date == nil { return "倒数日要写 date" }
+            if [.app, .note].contains(k), b.app == nil { return "小程序入口、小程序数据要写 app（小程序名）" }
+            bricks.append(b)
+        }
+        func hex(_ k: String) -> String? { (d[k] as? String).flatMap { RGB($0) }?.hex }
+        var cards = Board.cards
+        let card = Card(id: cards.first { $0.name == name }?.id ?? UUID().uuidString, name: name, bricks: bricks, tint: hex("tint"), ground: hex("ground"))
+        if let i = cards.firstIndex(where: { $0.id == card.id }) { cards[i] = card } else { cards.append(card) }
+        Board.save(cards)
+        publishGlance(force: true)
+        return "拼好了「\(name)」。告诉对方：长按桌面空白处 → 左上角「编辑」→ 添加小组件 → 新家，放上以后长按它 → 编辑小组件，选「\(name)」。"
+            + (Board.shared ? "" : "（这台设备上小组件暂时还读不到，等 App 开通共享后就能显示）")
+    }
+}
+
+/// 设置 → 外观 → 桌面小组件
+struct CardsPage: View {
+    @Environment(Home.self) private var home
+    @State private var cards = Board.cards
+    @State private var editing: Card?
+    @AppStorage("live") private var live = true
+
+    var body: some View {
+        List {
+            if cards.isEmpty {
+                Section { Text("还没有小组件。从下面选一款现成的，或者直接让 AI 帮你拼一个。").foregroundStyle(.secondary) }
+            } else {
+                Section {
+                    ForEach(cards) { c in
+                        Button { editing = c } label: { Row(card: c) }.buttonStyle(.plain)
+                    }
+                    .onDelete { cards.remove(atOffsets: $0); Board.save(cards) }
+                    .onMove { cards.move(fromOffsets: $0, toOffset: $1); Board.save(cards) }
+                } header: { Text("我的小组件") } footer: { Text("长按桌面空白处 → 编辑 → 添加小组件 → 新家，放上以后长按它选择要显示哪一张。") }
+            }
+            Section {
+                ForEach(Card.presets(home)) { p in
+                    Button { var c = p; c.id = UUID().uuidString; cards.append(c); Board.save(cards); editing = c } label: { Row(card: p) }.buttonStyle(.plain)
+                }
+            } header: { Text("添加") } footer: { Text("也可以在对话里说「帮我做一个显示天气和日程的小组件」。") }
+            Section {
+                Toggle("在灵动岛和锁屏显示回复进度", isOn: $live)
+            } footer: { Text("AI 回复超过 3 秒时显示，回复完成后一分钟收起。") }
+        }
+        .navigationTitle("桌面小组件").navigationBarTitleDisplayMode(.inline)
+        .toolbar { if !cards.isEmpty { EditButton() } }
+        .sheet(item: $editing) { c in
+            NavigationStack {
+                CardEdit(card: c) { new in
+                    if let i = cards.firstIndex(where: { $0.id == new.id }) { cards[i] = new; Board.save(cards) }
+                }
+            }
+            .modifier(Follow())
+        }
+        .onAppear { cards = Board.cards; home.publishGlance(force: true) }
+    }
+
+    private struct Row: View {
+        let card: Card
+        var body: some View {
+            HStack(spacing: 12) {
+                Image(systemName: card.bricks.first?.kind.icon ?? "square.dashed").frame(width: 30, height: 30).background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.name)
+                    Text(card.bricks.map(\.kind.name).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+            }
+            .contentShape(.rect)
+        }
+    }
+}
+
+/// 改一张卡：名字、颜色、积木
+struct CardEdit: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+    @State var card: Card
+    let done: (Card) -> Void
+    @State private var size: CardSize = .small
+    @State private var outside = Outside()
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("预览大小", selection: $size) { ForEach(CardSize.allCases) { Text($0.name).tag($0) } }
+                preview.frame(maxWidth: .infinity).listRowBackground(Color.clear)
+            }
+            Section { TextField("名称", text: $card.name) } header: { Text("名称") }
+            Section {
+                ForEach($card.bricks) { $b in BrickEdit(brick: $b) }
+                    .onDelete { card.bricks.remove(atOffsets: $0) }
+                    .onMove { card.bricks.move(fromOffsets: $0, toOffset: $1) }
+                if card.bricks.count < 6 {
+                    Menu {
+                        ForEach(Brick.Kind.allCases) { k in Button(k.name, systemImage: k.icon) { card.bricks.append(Brick(kind: k, date: k == .countdown ? .now : nil)) } }
+                    } label: { Label("添加积木", systemImage: "plus") }
+                }
+            } header: { Text("积木") } footer: { Text("小号显示前 2 块，中号前 3 块，大号最多 6 块，锁屏显示第 1 块。拖动可调整顺序。") }
+            Section {
+                Toggle("跟随 App 外观", isOn: Binding { card.tint == nil && card.ground == nil } set: { on in
+                    if on { (card.tint, card.ground) = (nil, nil) } else { (card.tint, card.ground) = (home.paintHex(\.accent), home.paintHex { $0.ground[1] }) }
+                })
+                if card.tint != nil || card.ground != nil {
+                    ColorPicker("强调色", selection: color(\.tint), supportsOpacity: false)
+                    ColorPicker("底色", selection: color(\.ground), supportsOpacity: false)
+                }
+            } header: { Text("颜色") }
+        }
+        .navigationTitle(card.name).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button("完成") { done(card); dismiss() }.disabled(card.name.trimmingCharacters(in: .whitespaces).isEmpty) }
+        }
+        .task(id: card) { outside = await Outside.fetch(for: card) }
+    }
+
+    private var preview: some View {
+        let (w, h): (CGFloat, CGFloat) = switch size {
+        case .small: (158, 158)
+        case .medium: (338, 158)
+        case .large: (338, 354)
+        case .circle: (72, 72)
+        case .rect: (170, 72)
+        }
+        let g = Board.glance
+        return CardFace(card: card, glance: g, size: size, outside: outside)
+            .padding(size.lock ? 8 : 16)
+            .frame(width: w, height: h)
+            .foregroundStyle(size.lock ? Color.white : Color.primary)
+            .background(size.lock ? AnyShapeStyle(Color.black.opacity(0.8)) : AnyShapeStyle(Color(hex: card.ground ?? (g.light.ground))), in: .rect(cornerRadius: size.lock ? (size == .circle ? 36 : 16) : 22))
+            .environment(\.colorScheme, .light)
+    }
+
+    private func color(_ k: WritableKeyPath<Card, String?>) -> Binding<Color> {
+        Binding { Color(hex: card[keyPath: k] ?? "#888888") } set: { c in
+            let u = UIColor(c).resolvedColor(with: .current)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            u.getRed(&r, green: &g, blue: &b, alpha: &a)
+            card[keyPath: k] = RGB(r: Double(r), g: Double(g), b: Double(b)).hex
+        }
+    }
+}
+
+/// 一块积木的设置
+private struct BrickEdit: View {
+    @Environment(Home.self) private var home
+    @Binding var brick: Brick
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(brick.kind.name, systemImage: brick.kind.icon).font(.subheadline.weight(.medium))
+            switch brick.kind {
+            case .text: TextField("要显示的文字", text: text)
+            case .weather: TextField("地点，例如 杭州", text: text)
+            case .countdown:
+                TextField("名称，例如 生日", text: text)
+                DatePicker("日期", selection: Binding { brick.date ?? .now } set: { brick.date = $0 }, displayedComponents: .date)
+            case .reply, .chat:
+                Picker("AI", selection: $brick.ai) {
+                    Text("正在使用的").tag(String?.none)
+                    ForEach(home.minds) { Text($0.name).tag(Optional($0.id)) }
+                }
+            case .app, .note:
+                Picker("小程序", selection: $brick.app) {
+                    Text("未选择").tag(Int?.none)
+                    ForEach(home.apps) { Text($0.name).tag(Optional($0.root)) }
+                }
+            case .ask, .agenda, .usage: EmptyView()
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var text: Binding<String> { Binding { brick.text ?? "" } set: { brick.text = $0 } }
+}
+
+extension Home {
+    /// 现在外观里的一个颜色（浅色模式下）
+    func paintHex(_ k: (Paint) -> RGB) -> String { k(Paint(look, dark: false)).hex }
+}

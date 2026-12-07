@@ -72,6 +72,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "read_page": "读网页：" + (d["url"] as? String ?? "")
         case "web_search": "搜索：" + (d["query"] as? String ?? "")
         case "weather": "查天气：" + (d["place"] as? String ?? "")
+        case "make_widget": "拼小组件：" + (d["name"] as? String ?? "")
         case "$web_search": "联网搜索"
         case "calendar_read": "看日历"
         case "calendar_add": "加日程：" + (d["title"] as? String ?? "")
@@ -84,7 +85,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "$web_search": "在搜索", "weather": "在查天气", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? ""
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "$web_search": "在搜索", "weather": "在查天气", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? ""
     }
 }
 
@@ -299,6 +300,12 @@ nonisolated struct Tool {
                 "ask": s("要问的，连同要它看的东西一起写全"),
                 "model": s("用它的哪个模型，不写用它现在的"),
             ]),
+            Tool(part: .look, name: "make_widget", about: "拼一个桌面或锁屏小组件（用积木拼，不是写代码）。同名的会被换掉。积木 kind：text 一段文字（text）、reply 某个 AI 最近一句（ai 可不写）、chat 点了和某个 AI 对话（ai）、ask 语音提问入口、weather 天气（text 写地点）、agenda 今天的日程、usage 今天和本月用了多少 token、app 小程序入口（app 写小程序名）、countdown 倒数日（text 名字，date 写 2026-12-25）、note 小程序放上来的数据（app）。小号显示前 2 块，中号前 3 块，大号最多 6 块，锁屏显示第 1 块。", fields: [
+                "name": s("小组件的名字"),
+                "bricks": ["type": "array", "items": ["type": "object", "properties": ["kind": s("积木种类"), "text": s("文字、地点或名字"), "date": s("倒数到哪天"), "ai": s("哪个 AI 的名字"), "app": s("小程序名")]], "description": "从上到下的积木，最多 6 块"],
+                "tint": s("强调色 #RRGGBB，不写跟着 App"),
+                "ground": s("底色 #RRGGBB，不写跟着 App"),
+            ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
             Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
             Tool(name: "rename", about: "改你在这个 app 里的名字（对方怎么叫你，顶上就显示什么）。对方给你起名、想换个叫法时用。", fields: ["name": s("新名字，短一点")]),
@@ -434,6 +441,8 @@ extension Home {
             return await webSearch(d)
         case "weather":
             return await weather(d)
+        case "make_widget":
+            return makeCard(d)
         case "$web_search":      // Kimi 自带的搜索：它在自己那边搜，这边把它给的参数原样交回去
             readAt = heard
             return one.input

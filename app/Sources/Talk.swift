@@ -66,7 +66,7 @@ struct Talk: View {
             if home.tweaking {
                 ToolbarItem(placement: .principal) { Text("点选要修改的区域").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
                 ToolbarItem(placement: .cancellationAction) { Button("还原") { home.revertTweak() } }
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { home.endTweak() }.buttonStyle(.glassProminent) }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { home.endTweak() }.buttonStyle(.glassProminent).accessibilityIdentifier("结束自定义") }
             } else if let p = home.picking {
                 // 像微信那样多选：顶上取消，底下导出、删掉
                 ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选择消息" : "已选择 \(p.count) 条").font(.headline) }

@@ -24,10 +24,12 @@ import PhotosUI
             .fullScreenCover(item: $home.playing) { Play(thing: $0) }
             .modifier(Skin())
             .modifier(CloudOffer())
+            .modifier(LiveWatch())
             .environment(home)
             .onChange(of: home.goChat) { path = [0] }
+            .onOpenURL { home.open($0) }      // 点桌面小组件
             .onChange(of: phase) {
-                if phase == .background { home.flush(); home.helperUnload(); home.cloudAuto() }
+                if phase == .background { home.flush(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
                 if phase == .active { home.freshenModels() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.helperUnload() }

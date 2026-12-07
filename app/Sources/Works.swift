@@ -367,6 +367,9 @@ struct AppearancePage: View {
                 if home.look != Look() { Button("恢复默认外观") { home.wear(Look()) } }
             } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
             Section {
+                NavigationLink { CardsPage() } label: { Label("桌面小组件", systemImage: "square.grid.2x2") }
+            } footer: { Text("用积木拼出自己的桌面和锁屏小组件，也可以让 AI 帮你拼。") }
+            Section {
                 ForEach(looks, id: \.name) { l in
                     Button { home.wear(l) } label: {
                         HStack {

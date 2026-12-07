@@ -35,6 +35,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private var asking: Task<Void, Never>?      // 正在问 AI：同时只问一个，关掉就停
     private var asked: [Date] = []              // 最近问过几次：一分钟最多 20 次
     private var buzzed = Date.distantPast
+    private var noted = Date.distantPast
     private weak var view: WKWebView?
     private(set) var oops: [String] = []
     private(set) var ready = false
@@ -244,8 +245,9 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const pend=new Map(),doc=Math.random().toString(36).slice(2,12);let nid=0;const post=o=>{try{webkit.messageHandlers.home.postMessage(o);return true}catch(e){return false}};
       Object.defineProperty(window,'__home',{value:(d,id,r)=>{if(d!==doc)return;const p=pend.get(id);if(!p)return;pend.delete(id);r&&r.error?p.reject(new Error(r.error)):p.resolve(r)}});
       const turn=o=>new Promise((res,rej)=>{o=o||{};const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'turn',id,doc,state:typeof o.state==='string'?o.state:JSON.stringify(o.state??''),actions:JSON.stringify(o.actions||[]),note:String(o.note||'')})){pend.delete(id);rej(new Error('这里用不了'))}});
+      const widget=(t,v)=>{post({op:'note',title:String(t??''),value:String(v??'')})};
       const screen=o=>{o=typeof o==='string'?{orient:o}:(o||{});post({op:'screen',orient:String(o.orient||''),full:'full' in o?!!o.full:null})};
-      Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,ai:Object.freeze({turn})})});
+      Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,ai:Object.freeze({turn})})});
     })()
     """#
 
@@ -275,6 +277,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard Date.now.timeIntervalSince(buzzed) > 0.05 else { return }      // 一秒最多震二十下
             buzzed = .now
             if !trial, home?.look.haptics != false { Home.buzz(d["kind"] as? String ?? "light") }
+        case "note":      // 往桌面小组件上放一条（一秒最多一次）
+            guard !trial, !thing.scene, Date.now.timeIntervalSince(noted) > 1, let home else { return }
+            noted = .now
+            home.note(thing.root, title: d["title"] as? String ?? "", value: d["value"] as? String ?? "")
         case "screen":      // 只有正在全屏玩的那个能转屏、藏标题栏；预览、试跑、背景都不行
             guard !trial, !thing.scene, let home, home.playing?.root == thing.root else { return }
             if let m = Spin.mask(d["orient"] as? String ?? "") { Spin.set(m) }
