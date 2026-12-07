@@ -6,33 +6,39 @@ nonisolated enum Piece: Equatable {
     case text(String), title(Int, String), item(String, String, Int), code(String, String), quote(String), table([[String]]), rule
 
     static func split(_ s: String) -> [Piece] {
-        var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", said: [Substring] = [], rows: [[String]] = []
+        var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", fence = 3, said: [Substring] = [], rows: [[String]] = []
+        var raw: [Substring] = [], ruled = false      // 表格的原样几行；有没有 | --- | 那行（没有就不是表格）
         func flush() {
             if !para.isEmpty { out.append(.text(para.joined(separator: "\n"))) }
             para = []
             if !said.isEmpty { out.append(.quote(said.joined(separator: "\n"))) }
             said = []
-            if !rows.isEmpty { out.append(.table(rows)) }
-            rows = []
+            if !raw.isEmpty { out.append(ruled ? .table(rows) : .text(raw.joined(separator: "\n"))) }
+            (rows, raw, ruled) = ([], [], false)
         }
         for line in s.split(separator: "\n", omittingEmptySubsequences: false) {
             let t = line.drop { $0 == " " }
             let indent = min((line.count - t.count) / 2, 3)
-            if t.hasPrefix("```") {
-                if let c = code { out.append(.code(lang, c.joined(separator: "\n"))); code = nil } else { flush(); code = []; lang = String(t.dropFirst(3)).trimmingCharacters(in: .whitespaces) }
-            } else if code != nil {
-                code?.append(line)
-            } else if t.hasPrefix("|") {      // 表格：一行一行收，| --- | 那行不要
-                if !para.isEmpty || !said.isEmpty { let keep = rows; rows = []; flush(); rows = keep }
+            let ticks = t.prefix { $0 == "`" }.count
+            if let c = code {
+                // 收尾要跟开头一样多（或更多）的反引号、后面不跟别的：四个包着三个的示例不会提前断
+                if ticks >= fence, t.trimmingCharacters(in: .whitespaces).allSatisfy({ $0 == "`" }) { out.append(.code(lang, c.joined(separator: "\n"))); code = nil }
+                else { code?.append(line) }
+            } else if ticks >= 3 {
+                flush(); code = []; fence = ticks; lang = String(t.dropFirst(ticks)).trimmingCharacters(in: .whitespaces)
+            } else if t.hasPrefix("|"), t.trimmingCharacters(in: .whitespaces).hasSuffix("|"), t.filter({ $0 == "|" }).count >= 2 {      // 表格：两头都是 |，第二行是 | --- | 才算
+                if !para.isEmpty || !said.isEmpty { let keep = (rows, raw, ruled); (rows, raw, ruled) = ([], [], false); flush(); (rows, raw, ruled) = keep }
                 let cells = t.trimmingCharacters(in: .whitespaces).dropFirst().split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
                 let body = cells.last?.isEmpty == true ? Array(cells.dropLast()) : cells
-                if !body.allSatisfy({ $0.allSatisfy { "-: ".contains($0) } && !$0.isEmpty }) { rows.append(body) }
+                let rule = body.allSatisfy { $0.contains("-") && $0.allSatisfy { "-: ".contains($0) } }
+                if rule, raw.count == 1 { ruled = true } else if !rule { rows.append(body) }
+                raw.append(line)
             } else if t.isEmpty {
                 flush()
             } else if t.wholeMatch(of: /(-{3,}|\*{3,}|_{3,})/) != nil {
                 flush(); out.append(.rule)
             } else if t.hasPrefix(">") {      // 「> 原话」：引一句再答
-                if !para.isEmpty || !rows.isEmpty { let keep = said; said = []; flush(); said = keep }
+                if !para.isEmpty || !raw.isEmpty { let keep = said; said = []; flush(); said = keep }
                 said.append(t.dropFirst().drop { $0 == " " })
             } else if let m = t.prefixMatch(of: /(#{1,6}) +/) {
                 flush(); out.append(.title(m.1.count, String(t[m.range.upperBound...])))
@@ -43,7 +49,7 @@ nonisolated enum Piece: Equatable {
             } else if let m = t.prefixMatch(of: /(\d{1,3}(?:[.)](?= )|、)) */) {
                 flush(); out.append(.item(String(m.1), String(t[m.range.upperBound...]), indent))
             } else {
-                if !said.isEmpty || !rows.isEmpty { flush() }
+                if !said.isEmpty || !raw.isEmpty { flush() }
                 para.append(line)
             }
         }

@@ -109,6 +109,8 @@ struct CoreTests {
         #expect(Piece.split("上\n---\n下") == [.text("上"), .rule, .text("下")])
         #expect(Piece.split("- [ ] 买菜\n- [x] 洗衣服\n  - 白的") == [.item("☐", "买菜", 0), .item("☑", "洗衣服", 0), .item("◦", "白的", 1)])
         #expect(Piece.split("# 大\n### 小") == [.title(1, "大"), .title(3, "小")])
+        #expect(Piece.split("| 今天先到这里") == [.text("| 今天先到这里")])      // 不是表格
+        #expect(Piece.split("````md\n```swift\na\n```\n````\n完") == [.code("md", "```swift\na\n```"), .text("完")])      // 四个包着三个
     }
 
     @Test func 聊天存得住删得掉() throws {
@@ -252,6 +254,57 @@ struct CoreTests {
         trick.result = "没问成：坏 说：家 没回上"
         #expect(!trick.slim.input.contains("她的秘密"))
         UserDefaults.standard.removeObject(forKey: "helpers")
+    }
+
+    @Test func 群里谁先说() {
+        let a = Mind(id: "deepseek", name: "DeepSeek", base: "x", style: .openai, models: ["m"], model: "m")
+        let k = Mind(id: "kimi", name: "Kimi", base: "x", style: .openai, models: ["m"], model: "m")
+        let q = Mind(id: "qwen", name: "通义千问", base: "x", style: .openai, models: ["m"], model: "m")
+        let ms = [a, k, q], all = ["deepseek", "kimi", "qwen"]
+        func plan(_ s: String, recent: [String] = []) -> [String] { Crowd.plan(said: s, members: all, minds: ms, using: "deepseek", recent: recent).map { $0.who + ($0.gate ? "?" : "") } }
+        #expect(plan("Kimi 你怎么看", recent: ["deepseek"]) == ["kimi", "qwen?"])      // 点名的先说，再挑一个最近没说话的补
+        #expect(plan("随便聊聊", recent: ["kimi"]) == ["kimi", "deepseek?"])      // 没点名：正在聊的那家先
+        #expect(plan("通义千问和 Kimi 怎么看") == ["qwen", "kimi"])      // 点了两个名：都说
+        #expect(plan("你们觉得呢") == ["deepseek", "kimi", "qwen"])      // 你们：每家都说
+        #expect(Crowd.plan(said: "嗨", members: ["deepseek"], minds: ms, using: "deepseek", recent: []).isEmpty)      // 一家不算群
+        #expect(Crowd.strip("SAY\n我不同意") == "我不同意" && Crowd.strip("SAY：补一句") == "补一句")
+        #expect(Crowd.strip("PASS") == "" && Crowd.strip("SA") == "" && Crowd.strip("PA") == "" && Crowd.strip("我觉得") == "我觉得")
+        #expect(Crowd.brief(me: "kimi", members: all, minds: ms, gate: true).contains("你是「Kimi」") && Crowd.brief(me: "kimi", members: all, minds: ms, gate: true).contains("PASS"))
+    }
+
+    @MainActor @Test func 群里别家的话当旁人说的() async throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
+        let a = UUID(), her = Page.Line(id: UUID(), mine: true, text: "你们觉得首页用什么颜色", at: .now)
+        var d = Page.Line(id: UUID(), mine: false, text: "浅灰")
+        d.who = "deepseek"
+        var k = Page.Line(id: UUID(), mine: false, text: "我觉得米白更暖")
+        k.who = "kimi"
+        try shelf.save(Page(id: a, lines: [her, d, k], members: ["deepseek", "kimi"]), [Entry(id: a, title: "颜色", date: .now)])
+        let home = Home(shelf: shelf)
+        home.seat([Mind(id: "deepseek", name: "DeepSeek", base: "x", style: .openai, models: ["m"], model: "m"),
+                   Mind(id: "kimi", name: "Kimi", base: "x", style: .openai, models: ["m"], model: "m")], using: "deepseek")
+        home.open(a)
+        #expect(home.isGroup)
+        let turns = try await home.turnsForModel(me: "deepseek x m", speaker: "deepseek")
+        #expect(turns.map(\.mine) == [true, false, true])
+        #expect(turns[1].text == "浅灰" && turns[2].text == "〔Kimi 说〕我觉得米白更暖")
+        let theirs = try await home.turnsForModel(me: "kimi x m", speaker: "kimi")
+        #expect(theirs[1].mine && theirs[1].text == "〔DeepSeek 说〕浅灰" && !theirs[2].mine)
+        // 新建群聊：马上出现在列表的群聊里，单聊不动；AI 也能建
+        let solo = UUID()
+        try shelf.save(Page(id: solo, lines: [Page.Line(id: UUID(), mine: true, text: "在吗", at: .now)], owner: "kimi"), [Entry(id: solo, title: "在吗", date: .now, who: "kimi"), Entry(id: a, title: "颜色", date: .now)])
+        let h2 = Home(shelf: shelf)
+        h2.seat(home.minds, using: "deepseek")
+        let g = try #require(h2.newGroup(["deepseek", "kimi", "kimi"]))
+        #expect(h2.entries.first { $0.id == g }?.group == ["deepseek", "kimi"] && h2.entries.contains { $0.id == solo })
+        h2.open(g)
+        #expect(h2.isGroup && h2.bubbles.isEmpty)
+        h2.open(solo)
+        #expect(!h2.isGroup && h2.mind?.id == "kimi")      // 打开谁的单聊就跟谁聊
+        #expect(h2.startGroup(["members": ["Gemini"]]).hasPrefix("没接着叫这个的"))
+        let made = h2.startGroup(["members": "DeepSeek"])      // 加上它自己（现在是 Kimi）
+        let made2 = try #require(Home.groupMade(made))
+        #expect(h2.entries.first { $0.id == made2 }?.group == ["kimi", "deepseek"])
     }
 
     @Test func 它写的时间() {

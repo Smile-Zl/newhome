@@ -100,7 +100,7 @@ final class WalkTests: XCTestCase {
         func newChat() {
             if !app.navigationBars["聊天"].exists { app.navigationBars.buttons.firstMatch.tap() }
             XCTAssert(app.navigationBars["聊天"].waitForExistence(timeout: 8))
-            app.navigationBars["聊天"].buttons["开新的"].tap()
+            app.navigationBars["聊天"].buttons["新建对话"].tap()
         }
 
         // 让它动手换样子
@@ -161,6 +161,11 @@ final class WalkTests: XCTestCase {
         shot("28-思考过程")
         app.navigationBars["思考过程"].buttons.firstMatch.tap()
         sleep(1)
+        if !app.buttons["倒数日"].waitForExistence(timeout: 8) {      // 卡片没出来：展开最后那个「调用了几个工具」拍下来，看工具回了什么
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH '调用了'")).allElementsBoundByIndex.last?.tap()
+            sleep(1)
+            shot("28b-倒数日没出来")
+        }
         app.buttons["倒数日"].firstMatch.tap()
         XCTAssert(app.navigationBars["倒数日"].waitForExistence(timeout: 8))
         let inside = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '每年'")).firstMatch

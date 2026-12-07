@@ -1,0 +1,189 @@
+import SwiftUI
+
+/// 群聊：同一段聊天里拉几家 AI 进来。对方说一句，被点名的先回，没点名就正在聊的那家先回；
+/// 别家有不同意见、要补充才开口（第一行写 SAY 或 PASS），一轮最多补一家；说「你们」「大家」就每家都说
+nonisolated enum Crowd {
+    /// 这一回谁说、按什么顺序；gate 是补话的（没话说可以不说）
+    static func plan(said: String, members: [String], minds: [Mind], using: String, recent: [String]) -> [(who: String, gate: Bool)] {
+        let here = members.filter { id in minds.contains { $0.id == id } }
+        guard here.count > 1 else { return [] }
+        let t = said.lowercased()
+        func name(_ id: String) -> String { minds.first { $0.id == id }?.name.lowercased() ?? "" }
+        // 点了名的，按在话里出现的先后
+        let called = here.compactMap { id -> (Int, String)? in
+            let n = name(id)
+            guard !n.isEmpty, let r = t.range(of: n) else { return nil }
+            return (t.distance(from: t.startIndex, to: r.lowerBound), id)
+        }.sorted { $0.0 < $1.0 }.map(\.1)
+        let everyone = ["你们", "大家", "各位", "都说说", "每个人", "所有人"].contains { said.contains($0) }
+        let first = called.first ?? recent.last(where: { here.contains($0) }) ?? (here.contains(using) ? using : here[0])
+        if everyone { return [(who: first, gate: false)] + here.filter { $0 != first }.map { (who: $0, gate: false) } }
+        if called.count > 1 { return called.map { (who: $0, gate: false) } }      // 点了好几个名：都说
+        // 别家里挑最近说得最少的那个，有话才补
+        let others = here.filter { $0 != first }
+        let quiet = others.min { (recent.lastIndex(of: $0) ?? -1) < (recent.lastIndex(of: $1) ?? -1) }
+        return [(who: first, gate: false)] + (quiet.map { [(who: $0, gate: true)] } ?? [])
+    }
+
+    /// 补话的第一行 SAY / PASS 去掉；PASS 就是不说。还没写完那个词时先什么都不显示
+    static func strip(_ text: String) -> String {
+        let t = text.drop { $0.isWhitespace }
+        let u = t.uppercased()
+        // 只认单独一个词：Password、Saying 不算
+        func word(_ w: String) -> Bool { u.hasPrefix(w) && !(u.dropFirst(w.count).first.map { $0.isASCII && $0.isLetter } ?? false) }
+        if word("PASS") { return "" }
+        if word("SAY") { return String(t.dropFirst(3).drop { " :：\n\r".contains($0) }) }
+        if !u.isEmpty, "SAY".hasPrefix(u) || "PASS".hasPrefix(u) { return "" }      // 还没写完那个词
+        return u.isEmpty ? "" : text
+    }
+
+    /// 开头那段里的群聊说明
+    static func brief(me: String, members: [String], minds: [Mind], gate: Bool) -> String {
+        let names = members.compactMap { id in minds.first { $0.id == id }?.name }
+        let mine = minds.first { $0.id == me }?.name ?? ""
+        return "\n\n这是群聊。在这儿的有对方，还有：" + names.joined(separator: "、") + "（你是「\(mine)」）。别家说的话前面写着〔谁 说〕，那是它们说的，不是对方说的；〔谁 用了〕是别家已经动过的手，别重复去做。只替自己说话，不替别家答，别重复别家说过的。"
+            + (gate ? "\n\n" + gateNote : "")
+    }
+
+    /// 补话的那一家看到的提醒
+    static let gateNote = "〔群里：前面已经有人回过对方这句了。你有不同的看法、要补充的、或者被点了名，才开口。第一行只写 SAY 或 PASS；写 PASS 就别的都不写。〕"
+
+    /// 这句是哪一家说的（以前没记的，算这段最早的那家）
+    @MainActor static func author(_ b: Bubble, members: [String]) -> String { b.who.isEmpty ? (members.first ?? "") : b.who }
+
+    static func name(_ id: String, minds: [Mind]) -> String { minds.first { $0.id == id }?.name ?? "另一个 AI" }
+
+    /// 群聊在列表里叫什么
+    static func title(_ members: [String], minds: [Mind]) -> String { "群聊 · " + members.map { name($0, minds: minds) }.joined(separator: "、") }
+}
+
+extension Home {
+    /// 这一家在不在这段里（不是群时，就是正在聊的那家）
+    func inChat(_ id: String) -> Bool { members.isEmpty ? id == mind?.id : members.contains(id) }
+
+    /// 以前没记是谁的单聊：看最后一句 AI 的话是哪家的地址说的
+    nonisolated static func guessOwner(_ lines: [Page.Line], minds: [Mind]) -> String? {
+        guard let l = lines.last(where: { !$0.mine && ($0.who != nil || $0.base != nil) }) else { return nil }
+        if let w = l.who { return w }
+        return minds.first { $0.base == l.base }?.id
+    }
+
+    /// 新建一个群聊：马上出现在列表里（还没说话也在），回它的编号
+    @discardableResult func newGroup(_ ids: [String]) -> UUID? {
+        var seen = Set<String>()
+        let ms = ids.filter { id in minds.contains { $0.id == id } && seen.insert(id).inserted }
+        guard ms.count > 1 else { return nil }
+        let g = UUID()
+        entries.insert(Entry(id: g, title: Crowd.title(ms, minds: minds), date: .now, group: ms), at: 0)
+        let page = Page(id: g, lines: [], members: ms)
+        disk.sync { [shelf, entries] in try? shelf.save(page, entries) }
+        return g
+    }
+
+    /// AI 建群：把说的名字认成接着的那几家，加上它自己
+    func startGroup(_ d: [String: Any]) -> String {
+        let said: [String] = switch d["members"] {
+        case let many as [String]: many
+        case let one as String: one.split(whereSeparator: { "，,、 ".contains($0) }).map(String.init)
+        default: []
+        }
+        var ids = [speaker?.id].compactMap { $0 }
+        var unknown: [String] = []
+        for n in said.map({ $0.trimmingCharacters(in: .whitespaces).lowercased() }) where !n.isEmpty {
+            if let m = minds.first(where: { $0.id == n || $0.name.lowercased() == n }) { ids.append(m.id) } else { unknown.append(n) }
+        }
+        if !unknown.isEmpty { return "没接着叫这个的：" + unknown.joined(separator: "、") + "。能拉的：" + minds.map(\.name).joined(separator: "、") }
+        guard let g = newGroup(ids) else { return minds.count < 2 ? "只接着一家，建不了群聊。先在设置里多接一家" : "至少要两家才是群聊，写上要拉谁" }
+        return "建好了〔群聊:\(g.uuidString)〕" + Crowd.title(ids.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, minds: minds) + "，在聊天列表的群聊里，对方点一下就进去"
+    }
+
+    /// 结果里写着建好的是哪个群
+    nonisolated static func groupMade(_ result: String) -> UUID? {
+        guard result.hasPrefix("建好了〔群聊:"), let end = result.firstIndex(of: "〕") else { return nil }
+        return UUID(uuidString: String(result[result.index(result.startIndex, offsetBy: 7)..<end]))
+    }
+
+    /// 群里拉进来、请出去。剩一家就回到普通聊天
+    func toggleMember(_ id: String) {
+        var m = members.isEmpty ? [mind?.id].compactMap { $0 } : members
+        if m.contains(id) { m.removeAll { $0 == id } } else { m.append(id) }
+        members = m.count > 1 ? m : []
+        if m.count == 1, let only = minds.first(where: { $0.id == m[0] }) { use(only, only.model) }      // 只剩它了：就跟它聊
+        save()
+    }
+}
+
+/// 会话列表右上角 → 新建群聊：勾两家以上
+struct NewGroup: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: [String] = []
+    let done: (UUID) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(home.minds) { m in
+                        Button { if picked.contains(m.id) { picked.removeAll { $0 == m.id } } else { picked.append(m.id) } } label: {
+                            HStack {
+                                Text(m.name)
+                                Text(Home.short(m.model)).font(.footnote).foregroundStyle(.secondary)
+                                Spacer()
+                                Image(systemName: picked.contains(m.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(picked.contains(m.id) ? Color.accentColor : Color.secondary)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(picked.contains(m.id) ? .isSelected : [])
+                    }
+                } footer: {
+                    Text("至少选择两个 AI。发送消息后，被提及的 AI 优先回复；未提及时由最近发言的 AI 回复，其他成员有补充时再发言。消息中包含「你们」「大家」时，所有成员都会回复。也可以直接让 AI 创建群聊。")
+                }
+            }
+            .modifier(Floor())
+            .navigationTitle("新建群聊").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("创建") { if let g = home.newGroup(picked) { dismiss(); done(g) } }.disabled(picked.count < 2)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// 群聊右上角 ⋯ → 群成员：拉人、请出去
+struct CrowdSheet: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(home.minds) { m in
+                        Button { home.toggleMember(m.id) } label: {
+                            HStack {
+                                Text(m.name)
+                                Text(Home.short(m.model)).font(.footnote).foregroundStyle(.secondary)
+                                Spacer()
+                                if home.inChat(m.id) { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(home.inChat(m.id) ? .isSelected : [])
+                    }
+                } footer: {
+                    Text("新成员可以查看此前的群聊记录。成员只剩一个时，群聊将转为单聊。")
+                }
+            }
+            .modifier(Floor())
+            .navigationTitle("成员").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

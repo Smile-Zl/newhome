@@ -4,7 +4,7 @@ import SwiftUI
 /// 别家第一次用先问对方，允许过就记住；本地模型在对方自己电脑上，不用问
 extension Home {
     /// 能叫来帮忙的：接着的别家
-    var others: [Mind] { minds.filter { $0.id != mind?.id } }
+    var others: [Mind] { minds.filter { $0.id != speaker?.id } }
 
     /// 允许过帮忙的（认「哪一家 + 哪个地址」：换了中转要重新问）
     var helpers: Set<String> {
@@ -44,7 +44,7 @@ extension Home {
         }
         b.doing = "在问 \(to.name)"
         let client = Client(base: to.base, style: to.style, key: Keychain.read(to.id), proxy: Keychain.read(to.id + ".proxy"))
-        let system = "你是「\(to.name)」。另一个 AI「\(mind?.name ?? "它")」在帮一个人做事，来问你。你看不到他们的聊天，只看得到下面这段。"
+        let system = "你是「\(to.name)」。另一个 AI「\(speaker?.name ?? "它")」在帮一个人做事，来问你。你看不到他们的聊天，只看得到下面这段。"
             + "直接给你的看法或者做好的东西；挑毛病就具体说哪里不对、怎么改；没问题就说没问题。不寒暄、不客套，用它问你的语言回答。"
         var got = ""
         do {

@@ -346,6 +346,8 @@ struct Trace: View {
                     if let n = home.undoNote { Text(n).font(.caption).foregroundStyle(.red) }
                 }
             }
+        } else if act.name == "start_group", let g = Home.groupMade(act.result) {
+            Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.subheadline)
         } else if act.name == "remember" {
             Button("记住了", systemImage: "bookmark") { home.recalling = true }.font(.subheadline).foregroundStyle(.secondary)
         } else if home.worn == bubble.key(act) {

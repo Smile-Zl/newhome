@@ -41,7 +41,7 @@ enum Phone {
             if let d = f.date(from: t) { return (d, false) }
         }
         // 只有日子：当全天。写了几点却没认出来的（2026-12-08T15:），不悄悄当成全天
-        if t.contains(":") || t.contains("点") || t.contains("T") && t.first?.isNumber == true { return nil }
+        if t.contains(":") || t.contains("点") || t.contains(" ") || t.contains("T") && t.first?.isNumber == true { return nil }
         if let key = Recall.date(t, from: now), key.count == 10, let d = Recall.parse(key) { return (d, true) }
         return nil
     }
@@ -67,12 +67,12 @@ extension Home {
     nonisolated static let lifeReads: Set<String> = ["calendar_read", "reminders_read", "home_devices"]
 
     /// 这一回合读到的现在还能带着吗：开关还开着、系统权限还在、还连着
-    func readOK(_ name: String) -> Bool {
+    func readOK(_ name: String, key: String? = nil) -> Bool {
         guard !off.contains(.make) else { return false }
         switch name {
         case "calendar_read": return !gripsOff.contains(.readPhone) && EKEventStore.authorizationStatus(for: .event) == .fullAccess
         case "reminders_read": return !gripsOff.contains(.readPhone) && EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
-        case "home_devices": return !gripsOff.contains(.readHome) && Hass.linked
+        case "home_devices": return !gripsOff.contains(.readHome) && Hass.linked && (key.map { lifeEra[$0] == Hass.era } ?? true)      // 读完又换了一个 Home Assistant：旧的不带
         default: return true
         }
     }

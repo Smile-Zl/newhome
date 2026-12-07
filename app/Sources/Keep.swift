@@ -54,12 +54,15 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var edited: Bool?         // AI 这句被她改过
         var versions: [String]?   // 重新说留下的几版
         var pick: Int?
+        var who: String?          // 群聊里是哪一家说的（接着的那一家的编号）
     }
     var id: UUID
     var lines: [Line]
     var recap: Recap? = nil      // 前情提要：太长时把早的一段压成的
     var prompt: Int? = nil       // 上一次发过去一共多少 token（那一家报的）
     var promptModel: String? = nil      // 那是哪个模型数的
+    var members: [String]? = nil        // 群聊：这段里有哪几家（两家以上才算群）
+    var owner: String? = nil            // 单聊：是跟哪个 AI 聊的
 }
 
 /// 早的一段聊天压成的提要。upTo 之前（含）的原话不再发；那一段里有话被忘掉了，提要作废重压
@@ -70,7 +73,13 @@ nonisolated struct Recap: Codable, Equatable, Sendable {
     var at = 0             // 压的时候忘掉过几次（之后又忘掉过就作废，提要里可能写着）
 }
 
-nonisolated struct Entry: Codable, Identifiable, Equatable, Sendable { var id: UUID; var title: String; var date: Date }
+nonisolated struct Entry: Codable, Identifiable, Equatable, Sendable {
+    var id: UUID
+    var title: String
+    var date: Date
+    var who: String? = nil         // 单聊：是跟哪个 AI 聊的（列表按它分栏）
+    var group: [String]? = nil     // 群聊：有哪几家
+}
 
 /// 聊天存在手机里：一段一个文件，另有一张目录，打开时只读目录
 nonisolated struct Shelf: Sendable {

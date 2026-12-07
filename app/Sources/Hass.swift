@@ -21,12 +21,12 @@ enum Hass {
         case address, token, road, late, odd, moved, status(Int)
         var words: String {
             switch self {
-            case .address: "地址不对"
+            case .address: "地址无效"
             case .late: "发过去了，但没等到回音，不知道动没动。先用 home_devices 看看现在的状态，别直接再发一次"
-            case .odd: "那边回的不像 Home Assistant，看看地址对不对"
+            case .odd: "无法识别返回内容，请检查地址是否为 Home Assistant"
             case .moved: "Home Assistant 刚断开或者换了，没动"
-            case .token: "令牌不对，或者被删了"
-            case .road: "连不上：在家用看看是不是同一个 Wi-Fi，在外面用要填外网地址"
+            case .token: "访问令牌无效或已失效"
+            case .road: "无法连接。请确认与 Home Assistant 处于同一网络，或使用外网地址"
             case .status(let n): "Home Assistant 回了 \(n)"
             }
         }
@@ -139,7 +139,8 @@ extension Home {
     /// 写进开头的一句：接着 Home Assistant 就告诉它能用
     var hassBrief: String { Hass.linked ? "\n\n对方家里的智能设备接在 Home Assistant 上：home_devices 看有什么、现在什么状态，home_control 开关、调节。" : "" }
 
-    func homeDevices(_ d: [String: Any]) async -> String {
+    func homeDevices(_ d: [String: Any], key: String = "") async -> String {
+        lifeEra[key] = Hass.era      // 读的是第几次连的那个（换了以后旧的不再带）
         let words = (d["words"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let domain = (d["domain"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let link = Hass.now else { return "Home Assistant 没连着" }
@@ -192,11 +193,13 @@ extension Home {
         if Hass.risky(domain, targets, body, states: states) {
             let what = "\(domain).\(service)" + (targets.isEmpty ? "（没写具体设备）" : "：" + targets.joined(separator: "、"))
             let extra = ["area_id", "device_id", "floor_id", "label_id"].compactMap { k in body[k].map { "\(k)=\(JSON.text($0))" } }
-            guard await sure(what + (extra.isEmpty ? "" : "，" + extra.joined(separator: "，")) + "\n门锁、安防、车库门、脚本这类，每次都先问你。") else { return "对方没让动「\(what)」" }
+            guard await sure(what + (extra.isEmpty ? "" : "，" + extra.joined(separator: "，")) + "\n门锁、安防、车库门、脚本等操作每次都需要你确认。") else { return "对方没让动「\(what)」" }
         }
         guard Hass.still(link) else { return Hass.Trouble.moved.words }      // 等她点的时候断开或换了：不发给新的那个
         do {
-            let changed = (try await Hass.call("/api/services/\(domain)/\(service)", method: "POST", body: body, base: link.base, token: link.key) as? [[String: Any]] ?? []).filter(Hass.shaped)
+            // 回的应该是一串设备状态（空的也算）；别的样子说不准动没动
+            guard let changed = try await Hass.call("/api/services/\(domain)/\(service)", method: "POST", body: body, base: link.base, token: link.key) as? [[String: Any]],
+                  changed.allSatisfy(Hass.shaped) else { return Hass.Trouble.late.words }
             guard Hass.still(link) else { return "发过去了，可 Home Assistant 刚断开或换了，回来的状态不算" }
             if changed.isEmpty { return "发过去了（\(domain).\(service)），状态没变或者它没回" }
             return "好了，现在：\n" + changed.prefix(20).map(Hass.line).joined(separator: "\n")
@@ -227,26 +230,27 @@ struct HassPage: View {
     @State private var trying = false
     @State private var said: String?
     @State private var bad = false
+    @State private var attempt = 0      // 第几次点连接：晚回来的旧那次不管转圈、不改表单
 
     private var moved: Bool { Hass.tidy(address) != saved }
 
     var body: some View {
         Form {
             Section {
-                TextField("地址，比如 homeassistant.local:8123", text: $address)
+                TextField("服务器地址（如 homeassistant.local:8123）", text: $address)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField(saved.isEmpty || moved ? "长期访问令牌" : "长期访问令牌（不换就空着）", text: $key)
+                SecureField(saved.isEmpty || moved ? "长期访问令牌" : "长期访问令牌（留空则不更改）", text: $key)
             } footer: {
                 if let said { Text(said).foregroundStyle(bad ? Color.red : Color.secondary) }
                 else if !saved.isEmpty { Text("已连接：" + saved) }
             }
             Section {
-                Text("1. 在 Home Assistant 里点左下角你的名字 → 安全 → 长期访问令牌 → 创建，复制").font(.subheadline)
-                Text("2. 只在家用，填 homeassistant.local:8123 或它的局域网地址；出门也想用，填 Nabu Casa 或你自己的外网地址").font(.subheadline)
-                Text("3. 点右上角 ✓。连上以后跟 AI 说「把客厅灯关了」就行；开门锁、撤布防、开车库门会先问你").font(.subheadline)
+                Text("1. 在 Home Assistant 中打开「个人资料」→「安全」→「长期访问令牌」，创建并复制令牌").font(.subheadline)
+                Text("2. 仅在家中使用时，填写 homeassistant.local:8123 或局域网地址；外出时也要使用，请填写 Nabu Casa 或其他外网地址").font(.subheadline)
+                Text("3. 点右上角 ✓ 完成连接。之后可直接让 AI 控制设备；门锁、安防、车库门等操作每次都会先请你确认").font(.subheadline)
             }
             if !saved.isEmpty {
-                Section { Button("断开", role: .destructive) { Hass.unlink(); trying = false; said = nil; address = ""; key = "" } }
+                Section { Button("断开连接", role: .destructive) { attempt += 1; Hass.unlink(); trying = false; said = nil; address = ""; key = "" } }
             }
         }
         .modifier(Floor())
@@ -266,17 +270,20 @@ struct HassPage: View {
 
     private func go() {
         let era = Hass.era      // 等的时候在哪儿断开、连了别的：这次的结果不算
+        let asked = Hass.tidy(address), typed = key      // 等的时候地址、令牌又改了：这次的结果也不算
+        attempt += 1
+        let mine = attempt
         trying = true
         Task {
-            defer { trying = false }
+            defer { if attempt == mine { trying = false } }
             do {
                 let got = try await Hass.check(address, key)
-                guard Hass.era == era else { return }
-                guard Hass.save(got.base, got.key) else { bad = true; said = "令牌没存住，再试一次"; return }
+                guard Hass.era == era, attempt == mine, Hass.tidy(address) == asked, key == typed else { return }
+                guard Hass.save(got.base, got.key) else { bad = true; said = "令牌保存失败，请重试"; return }
                 key = ""; bad = false
-                said = "接上了，家里有 \(got.count) 个设备"
+                said = "已连接，共 \(got.count) 个设备"
             } catch {
-                guard Hass.era == era else { return }
+                guard Hass.era == era, attempt == mine, Hass.tidy(address) == asked, key == typed else { return }
                 key = ""      // 没连上：填的令牌清掉，免得改了地址又发给别处
                 bad = true
                 said = (error as? Hass.Trouble)?.words ?? "\(error)"

@@ -68,6 +68,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "rename": "改名叫：" + (d["name"] as? String ?? "")
         case "set_avatar": "换头像"
         case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
+        case "start_group": "建群聊"
         case "calendar_read": "看日历"
         case "calendar_add": "加日程：" + (d["title"] as? String ?? "")
         case "reminders_read": "看提醒事项"
@@ -268,6 +269,9 @@ nonisolated struct Tool {
                 "entity_id": s("哪个设备，几个用逗号隔开"),
                 "data": ["type": "object", "description": "别的参数，比如 {\"brightness_pct\": 30}"],
             ]),
+            Tool(name: "start_group", about: "建一个群聊，把接着的几家 AI 拉进去（会带上你自己）。对方说「建个群」「拉上 Kimi 一起聊」时用。建好会出现在聊天列表的群聊里，聊天里也有个按钮点进去。", fields: [
+                "members": ["type": "array", "items": ["type": "string"], "description": "要拉进来的 AI 名字"],
+            ]),
             Tool(part: .make, name: "ask_ai", about: "找接着的另一家 AI 帮忙：做完要紧的东西让它挑毛病、拿不准时听第二个意见、对方想听听别家怎么说。它看不到这里的聊天，ask 里把背景和要看的东西写全。它说的话回到你这里，你再跟对方说（别家的意见要说是谁说的）。", fields: [
                 "who": s("问谁，写开头列出来的名字"),
                 "ask": s("要问的，连同要它看的东西一起写全"),
@@ -287,7 +291,8 @@ nonisolated struct Tool {
 extension Home {
     /// 动过手以后，聊天里要不要留个痕迹
     func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
-        || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false }
+        || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
+        || a.name == "start_group" && Home.groupMade(a.result) != nil }
 
     func act(_ one: Act, in b: Bubble) async -> String {
         func now(_ did: String) -> String {
@@ -302,7 +307,7 @@ extension Home {
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         switch one.name {
         case "set_avatar":
-            guard let m = mind else { return "现在没接着 AI，换不了" }
+            guard let m = speaker else { return "现在没接着 AI，换不了" }
             let a = (d["avatar"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             switch a {
             case "none", "": setAvatar(m, nil); return "换回默认的了"
@@ -318,7 +323,7 @@ extension Home {
                 return "换成 \\(a) 了"
             }
         case "rename":
-            guard let m = mind else { return "现在没接着 AI，改不了" }
+            guard let m = speaker else { return "现在没接着 AI，改不了" }
             let n = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !n.isEmpty, n.count <= 20 else { return "名字要 1 到 20 个字" }
             rename(m, n)
@@ -328,7 +333,7 @@ extension Home {
             // 对方关掉的，它自己要打开：先问一声（关掉不用问）
             let name = d["name"] as? String ?? ""
             let wasOff = Part(rawValue: name).map(off.contains) ?? Grip(rawValue: name).map(gripsOff.contains) ?? false
-            if on, wasOff, !(await sure("打开你关掉的「\(Part(rawValue: name)?.title ?? name)」")) { return "对方没让打开「\(name)」" }
+            if on, wasOff, !(await sure("重新开启你已关闭的「\(Part(rawValue: name)?.title ?? name)」")) { return "对方没让打开「\(name)」" }
             if let p = (d["name"] as? String).flatMap(Part.init) { flip(p, on) }
             else if let g = (d["name"] as? String).flatMap(Grip.init) {
                 flip(g, on)
@@ -392,6 +397,8 @@ extension Home {
             return await memoryAct(one, d, in: b)
         case "ask_ai":
             return await askAI(d, in: b)
+        case "start_group":
+            return startGroup(d)
         case "calendar_read":
             return await calendarRead(d)
         case "calendar_add":
@@ -401,7 +408,7 @@ extension Home {
         case "reminder_add":
             return await reminderAdd(d)
         case "home_devices":
-            return await homeDevices(d)
+            return await homeDevices(d, key: b.key(one))
         case "home_control":
             return await homeControl(d)
         default:

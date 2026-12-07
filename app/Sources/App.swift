@@ -34,6 +34,7 @@ import PhotosUI
 struct Past: View {
     @Environment(Home.self) private var home
     @State private var find = ""
+    @State private var grouping = false
     let enter: () -> Void
 
     private var shown: [Entry] { find.isEmpty ? home.entries : home.entries.filter { $0.title.localizedCaseInsensitiveContains(find) } }
@@ -49,18 +50,25 @@ struct Past: View {
                 }
                 .listRowBackground(Color.clear)
             }
-            ForEach(shown) { e in
-                Button { home.open(e.id); enter() } label: {
-                    HStack {
-                        Text(e.title).lineLimit(1)
-                        Spacer()
-                        Text(e.date, format: .relative(presentation: .named)).font(.subheadline).foregroundStyle(.secondary)
+            if split {
+                // 每个 AI 一栏，下面是跟它的会话；群聊一栏；以前没记是谁的放最后
+                ForEach(home.minds) { m in
+                    let mine = shown.filter { $0.group == nil && $0.who == m.id }
+                    Section { ForEach(mine) { row($0) } } header: {
+                        HStack {
+                            Text(m.name)
+                            Spacer()
+                            Button { home.use(m, m.model); home.fresh(); enter() } label: { Image(systemName: "square.and.pencil") }
+                                .accessibilityLabel("新建与 \(m.name) 的对话")
+                        }
                     }
-                    .padding(.vertical, 6).contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .listRowBackground(Color.clear)
-                .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
+                let groups = shown.filter { $0.group != nil }
+                if !groups.isEmpty { Section("群聊") { ForEach(groups) { row($0) } } }
+                let loose = shown.filter { e in e.group == nil && !home.minds.contains { $0.id == e.who } }
+                if !loose.isEmpty { Section("其他") { ForEach(loose) { row($0) } } }
+            } else {
+                ForEach(shown) { row($0) }
             }
         }
         .listStyle(.plain)
@@ -71,9 +79,34 @@ struct Past: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("设置", systemImage: "gearshape") { home.switching = true }
-                Button("开新的", systemImage: "square.and.pencil") { home.fresh(); enter() }
+                if home.minds.count > 1 {
+                    Menu {
+                        ForEach(home.minds) { m in Button("新建与 \(m.name) 的对话") { home.use(m, m.model); home.fresh(); enter() } }
+                        Button("新建群聊", systemImage: "person.2") { grouping = true }
+                    } label: { Label("新建对话", systemImage: "square.and.pencil") }
+                } else {
+                    Button("新建对话", systemImage: "square.and.pencil") { home.fresh(); enter() }
+                }
             }
         }
+        .sheet(isPresented: $grouping) { NewGroup { g in home.open(g); enter() }.modifier(Follow()) }
+    }
+
+    /// 两家以上，或者有群聊：按 AI 分栏
+    private var split: Bool { find.isEmpty && (home.minds.count > 1 || home.entries.contains { $0.group != nil }) }
+
+    private func row(_ e: Entry) -> some View {
+        Button { home.open(e.id); enter() } label: {
+            HStack {
+                Text(e.title).lineLimit(1)
+                Spacer()
+                Text(e.date, format: .relative(presentation: .named)).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 6).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
     }
 }
 

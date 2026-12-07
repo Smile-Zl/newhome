@@ -16,7 +16,7 @@ extension Home {
     }
 
     /// 给谁看：哪一家 + 实际发到的地址。换了中转地址就算换了人，要重新问
-    var whoAsks: String { mind.map { $0.id + "|" + Home.mark($0.base) } ?? Recall.ai }
+    var whoAsks: String { speaker.map { $0.id + "|" + Home.mark($0.base) } ?? Recall.ai }      // 群里：正在说话的那一家，不借别家的授权
 
     /// 地址的短记号：认得出换没换，地址本身（可能带令牌）不写进记录、不发给 AI
     static func mark(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined() }

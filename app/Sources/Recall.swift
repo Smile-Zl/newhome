@@ -295,7 +295,9 @@ extension Home {
             for l in lines {
                 var t = Vault.cover(l.text, masks[l.id.uuidString] ?? []).split(whereSeparator: \.isNewline).joined(separator: " ")
                 if t.count > 80 { t = String(t.prefix(79)) + "…" }
-                said.append((l.mine ? "对方：" : "你：") + t)
+                // 群聊里别家说的写名字；自己说的、单聊里的写「你」
+                let me = speaker?.id ?? ""
+                said.append((l.mine ? "对方：" : (l.who.map { $0 == me } ?? true) || (page.members?.count ?? 0) < 2 ? "你：" : Crowd.name(l.who ?? "", minds: minds) + "：") + t)
             }
             let head = "〔另一段，" + when + " 起〕"
             for k in stride(from: said.count, through: 1, by: -1) {      // 装不下就从早的那几句丢起
@@ -308,17 +310,27 @@ extension Home {
 
     /// 发给模型的聊天：以前回合里翻记忆、记东西的结果不带（可能已经改过、忘掉）；这一回合里改过记忆之前的结果作废；盖住的原话盖上
     /// bare：这一回合的思考原样都不带（前面发过的东西变了，Claude 的思考签名对不上了）
-    func turnsForModel(me: String, bare: Bool = false, claude: Bool = false) async throws -> [Turn] {
+    /// speaker：群里现在说话的那一家。别家说的话当成旁人的一句给它看
+    func turnsForModel(me: String, bare: Bool = false, claude: Bool = false, speaker: String? = nil) async throws -> [Turn] {
         let shown = live()      // 前情提要盖过的不再发
         let last = shown.lastIndex(where: \.mine) ?? -1
         let masks = try await vault?.chatMasks(shown.map(\.id.uuidString)) ?? [:]      // 查不到盖住了哪些，就先不发
-        var out: [Turn] = [], broke = bare
+        var out: [Turn] = [], broke = bare, lifeSeen = false
         newDay()      // 一回合跨过半夜：昨天贴的这次也不发
         let memos = !off.contains(.memory) && !gripsOff.contains(.carryMemory)      // 关了记忆：以前贴的也不再贴
         var left = 20, recentPictures = Set<UUID>()
         for b in shown.reversed() where b.mine && !b.pictures.isEmpty && left > 0 { recentPictures.insert(b.id); left -= b.pictures.count }
         for (i, b) in shown.enumerated() {
             let text = (b.edited ? "〔这句对方改过〕" : "") + Vault.cover(b.text, masks[b.id.uuidString] ?? [])
+            // 群里别家说的：只给它看说了什么（不带它们动的手、原样），前面写上是谁
+            if let speaker, !b.mine, Crowd.author(b, members: members) != speaker {
+                let who = Crowd.name(Crowd.author(b, members: members), minds: minds)
+                // 它动过的手只写做了什么（结果不给：可能是只让它看的东西），免得后面这家再做一遍
+                let did = b.acts.filter { !Recall.tools.contains($0.name) }.map { "〔\(who) 用了：\($0.brief)〕" }.joined(separator: "\n")
+                let both = [did, text.isEmpty ? "" : "〔\(who) 说〕" + text].filter { !$0.isEmpty }.joined(separator: "\n")
+                if !both.isEmpty { out.append(Turn(mine: true, text: both)) }
+                continue
+            }
             var acts = b.acts, raw = b.by == me ? b.raw : "", cut = false
             // 以前回合里动记忆的整个不带；这一回合里，记忆改过之前动的也不带（连同它写的参数）
             let keep = acts.filter { !Recall.tools.contains($0.name) || i >= last && stamped[b.key($0)] == epoch }
@@ -333,10 +345,13 @@ extension Home {
             }
             // 日历、提醒、家里的设备：以前回合读到的不再带；这一回合里读的，开关关了、系统权限撤了、断开了也不带
             var hidLife = false
-            for j in acts.indices where Home.lifeReads.contains(acts[j].name) && (i < last || !readOK(acts[j].name)) {
+            if b.mine { lifeSeen = false }
+            for j in acts.indices where Home.lifeReads.contains(acts[j].name) && (i < last || !readOK(acts[j].name, key: b.key(acts[j]))) {
                 acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hidLife = true
             }
-            if hidLife { raw = ""; cut = true }
+            // 读到以后，同一回合后面几步想的时候可能复述过：那几步的原样也不带
+            if hidLife || lifeSeen { raw = ""; cut = true }
+            if hidLife { lifeSeen = true }
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true }      // 原样里也有盖住的字
             // 找帮手没问成的那段：换了别家来接这段聊天，也不带过去（原来那家自己写的，给它看没关系）
             if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.hasPrefix(Home.answered) { acts[j] = acts[j].slim } }
@@ -738,8 +753,8 @@ struct Notes: View {
     private func row(_ m: Memo) -> some View {
         let f = m.head.facts, unsure = f.review != .accepted, past = Notes.expired(f)
         let quiet = !unsure && !f.proactive && m.status == .active
-        let tags = [unsure ? "待确认" : nil, f.pinned ? "每次都带着" : nil, quiet ? "不主动提" : nil,
-                    past ? "已过期" : f.validTo.map { "到 \($0) 为止" },
+        let tags = [unsure ? "待确认" : nil, f.pinned ? "每次都带着" : nil, quiet ? "不主动提及" : nil,
+                    past ? "已过期" : f.validTo.map { "有效期至 \($0)" },
                     m.status == .revoked ? "不算了" : m.status == .ended ? "以前的" : nil].compactMap { $0 }
         return NavigationLink { Story(memo: m) } label: { VStack(alignment: .leading, spacing: 4) {
             Text(m.text).foregroundStyle(m.status == .active && !past ? .primary : .secondary)
@@ -751,9 +766,9 @@ struct Notes: View {
             if m.status == .active {
                 Button(f.pinned ? "不用每次带着" : "每次都带着", systemImage: f.pinned ? "pin.slash" : "pin") { Task { missed = await home.touch(m) { $0.pinned.toggle(); if $0.pinned { $0.proactive = true } } } }
                 // 少提：还记着，问起来答得上，只是不自己拿出来说（每次都带着也一起取消）
-                if !unsure { Button(f.proactive ? "不主动提" : "可以主动提", systemImage: f.proactive ? "speaker.slash" : "speaker.wave.2") { Task { missed = await home.touch(m) { $0.proactive.toggle(); if !$0.proactive { $0.pinned = false } } } } }
+                if !unsure { Button(f.proactive ? "不主动提及" : "允许主动提及", systemImage: f.proactive ? "speaker.slash" : "speaker.wave.2") { Task { missed = await home.touch(m) { $0.proactive.toggle(); if !$0.proactive { $0.pinned = false } } } } }
                 // 过期：期限设成昨天，以后不自己拿出来，以前的事照样翻得到
-                if !unsure, !past { Button("已经过期", systemImage: "calendar.badge.minus") { Task { missed = await home.touch(m) { $0.validTo = Notes.yesterday() } } } }
+                if !unsure, !past { Button("标记为已过期", systemImage: "calendar.badge.minus") { Task { missed = await home.touch(m) { $0.validTo = Notes.yesterday() } } } }
             }
             Button("删除", systemImage: "trash", role: .destructive) { Task { missed = await home.forget(m) } }
         }
@@ -798,7 +813,7 @@ struct Story: View {
                     Text(Recall.day(s.version.at) + " · " + Story.words(s.version))
                 } footer: {
                     let f = s.version.facts
-                    let when = [f.occurred.map { "发生在 " + $0 }, f.validTo.map { "到 " + $0 + " 为止" }].compactMap { $0 }
+                    let when = [f.occurred.map { "发生日期：" + $0 }, f.validTo.map { "有效期至：" + $0 }].compactMap { $0 }
                     if !when.isEmpty { Text(when.joined(separator: " · ")) }
                 }
             }

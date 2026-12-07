@@ -59,7 +59,7 @@ struct Talk: View {
         .onChange(of: home.tweaking) { _, on in
             if on { Talk.hideKeyboard() }
         }
-        .navigationTitle(home.mind?.name ?? "")
+        .navigationTitle(home.isGroup ? home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、") : home.mind?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(home.tweaking)
         .toolbar {
@@ -76,6 +76,7 @@ struct Talk: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button("查找", systemImage: "magnifyingglass") { home.finding = true }
+                        if home.isGroup { Button("成员", systemImage: "person.2") { home.crowding = true } }
                         Button("多选", systemImage: "checkmark.circle") { withAnimation(.smooth) { home.picking = [] } }.disabled(home.bubbles.isEmpty)
                     } label: { Image(systemName: "ellipsis") }
                     .accessibilityLabel("更多")
@@ -87,6 +88,7 @@ struct Talk: View {
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
         .sheet(isPresented: $home.showingRecap) { RecapSheet().modifier(Follow()) }
         .sheet(isPresented: $home.finding) { Finder().modifier(Follow()) }
+        .sheet(isPresented: $home.crowding) { CrowdSheet().modifier(Follow()) }
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
             follow = false      // 跳到以前那句，别又被拽回最下面
@@ -97,14 +99,14 @@ struct Talk: View {
             Button("让\(home.lookAsk?.name ?? "它")看") { home.answerLook(true) }
             Button("不用", role: .cancel) { home.answerLook(false) }
         } message: { Text("你还接着\(home.lookAsk?.name ?? "另一家")，让它先看一眼、写几句描述，再交给\(home.mind?.name ?? "它")吗？图会发给\(home.lookAsk?.name ?? "那一家")。允许一次以后就记住。") }
-        .alert("\(home.mind?.name ?? "它")想这样做，可以吗？", isPresented: Binding { home.sureAsk != nil } set: { if !$0, home.sureAsk != nil { home.answerSure(false) } }) {
-            Button("可以") { home.answerSure(true) }
-            Button("不行", role: .cancel) { home.answerSure(false) }
+        .alert("确认操作", isPresented: Binding { home.sureAsk != nil } set: { if !$0, home.sureAsk != nil { home.answerSure(false) } }) {
+            Button("允许") { home.answerSure(true) }
+            Button("取消", role: .cancel) { home.answerSure(false) }
         } message: { Text(home.sureAsk ?? "") }
-        .alert("问问\(home.helpAsk?.to.name ?? "别家")？", isPresented: Binding { home.helpAsk != nil } set: { if !$0, home.helpAsk != nil { home.answerHelp(false) } }) {
-            Button("可以") { home.answerHelp(true) }
-            Button("不用", role: .cancel) { home.answerHelp(false) }
-        } message: { Text("\(home.mind?.name ?? "它")想把一段话（\(home.helpAsk?.words ?? 0) 字）发给\(home.helpAsk?.to.name ?? "另一家")（\(home.helpAsk?.whereTo ?? "")），听听它怎么说。允许一次以后就记住。") }
+        .alert("允许咨询 \(home.helpAsk?.to.name ?? "其他 AI")？", isPresented: Binding { home.helpAsk != nil } set: { if !$0, home.helpAsk != nil { home.answerHelp(false) } }) {
+            Button("允许") { home.answerHelp(true) }
+            Button("不允许", role: .cancel) { home.answerHelp(false) }
+        } message: { Text("\(home.speaker?.name ?? "AI") 将把一段内容（\(home.helpAsk?.words ?? 0) 字）发送给 \(home.helpAsk?.to.name ?? "其他 AI")（\(home.helpAsk?.whereTo ?? "")）以获取意见。允许后将不再询问。") }
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
@@ -164,17 +166,19 @@ private struct Row: View {
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || !bubble.acts.isEmpty {
+            let who = home.isGroup ? Crowd.name(Crowd.author(bubble, members: home.members), minds: home.minds) : (home.mind?.name ?? "AI")
             VStack(alignment: .leading, spacing: 10) {
+                if home.isGroup { Text(who).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }      // 群里：是哪一家说的
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
-                if !bubble.text.isEmpty {
-                    Words(text: bubble.text).foregroundStyle(paint.theirInk.color)
-                        .accessibilityHint((home.mind?.name ?? "AI") + "说的")
+                if !bubble.shown.isEmpty {
+                    Words(text: bubble.shown).foregroundStyle(paint.theirInk.color)
+                        .accessibilityHint(who + "说的")
                         .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
                         .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
                         .contextMenu { if !home.tweaking { copy } }
                         .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
                 }
-                if bubble.trouble == nil, bubble.acts.isEmpty, bubble.text.isEmpty || !bubble.doing.isEmpty {
+                if bubble.trouble == nil, bubble.acts.isEmpty, bubble.shown.isEmpty || !bubble.doing.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "ellipsis").font(.title2).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
                         if !bubble.doing.isEmpty { Text(bubble.doing).font(.subheadline).monospacedDigit().contentTransition(.numericText()).modifier(Shimmer(on: true)) }

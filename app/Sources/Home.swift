@@ -26,6 +26,10 @@ import AVFoundation
     var edited = false                          // 她改过这句（AI 的话被她改了，AI 会知道）
     var versions: [String] = []                 // 「重新说」以后，以前那几版也留着（连同现在这版）
     var pick = 0                                // 现在用的是第几版
+    @ObservationIgnored var who = ""            // 群聊里是哪一家说的
+    var gate = false                            // 群里补话的：第一行先写 SAY 或 PASS，那行不给人看
+    /// 给人看的字：补话的那行 SAY / PASS 藏起来
+    var shown: String { gate ? Crowd.strip(text) : text }
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
     var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
@@ -113,6 +117,13 @@ import AVFoundation
     var helpAsk: HelpAsk?                        // 正在问要不要让它找别家帮忙
     @ObservationIgnored var helpAnswer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored var helpDeclined: Set<String> = []      // 这次打开 app 里说过不让问的
+    var members: [String] = []                   // 群聊：这段里有哪几家（两家以上才算群）
+    var crowding = false                         // 开着「群成员」
+    @ObservationIgnored var speaking: String?    // 这一回是哪一家在说（群里用）
+    @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
+    @ObservationIgnored var lifeEra: [String: Int] = [:]      // 读家里设备的那一下，连的是第几次连上的 Home Assistant
+    @ObservationIgnored var savedMembers: [String] = []
+    @ObservationIgnored var queue: [(who: String, gate: Bool)] = []      // 群里这一回接下来谁说
     var sureAsk: String?                         // 正在问能不能动家里要紧的设备（门锁、安防、车库门）
     @ObservationIgnored var sureAnswer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored var shotFor: [String: String] = [:]
@@ -150,6 +161,8 @@ import AVFoundation
     }
 
     var mind: Mind? { minds.first { $0.id == using } ?? minds.first }
+    /// 正在说话的那一家（群里不一定是 mind）。授权、改名、换头像、找帮手都按它
+    var speaker: Mind? { speaking.flatMap { s in minds.first { $0.id == s } } ?? mind }
 
     /// 只给测试摆好接着哪几家（不存）
     func seat(_ ms: [Mind], using u: String) { minds = ms; using = u }
@@ -159,7 +172,7 @@ import AVFoundation
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    func fresh() { endTweak(); stop(); helperReset(); quoting = nil; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil) }
+    func fresh() { endTweak(); stop(); helperReset(); quoting = nil; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = [] }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在懒加载的老话里：从那句起都先画出来，才滚得过去
     func jump(chat: UUID, line: UUID) {
@@ -180,6 +193,13 @@ import AVFoundation
         saved = page.lines
         (recap, prompt, promptModel) = (page.recap, page.prompt, page.promptModel)
         savedRecap = (recap, prompt)
+        members = page.members ?? []
+        savedMembers = members
+        // 单聊：打开谁的会话就跟谁聊（以前没记的，看最后一句是哪家的地址说的）
+        if members.count < 2, let o = page.owner ?? Home.guessOwner(page.lines, minds: minds), o != using, minds.contains(where: { $0.id == o }) {
+            using = o
+            keep()
+        }
         fold = max(0, page.lines.count - 30)
         bubbles = page.lines.map {
             let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
@@ -192,6 +212,7 @@ import AVFoundation
             b.when = $0.when ?? ($0.at.map(Home.stamp) ?? "")
             b.quote = $0.quote
             (b.edited, b.versions, b.pick) = ($0.edited ?? false, $0.versions ?? [], $0.pick ?? 0)
+            b.who = $0.who ?? ""
             return b
         }
     }
@@ -238,6 +259,10 @@ import AVFoundation
         if writing, !streaming {
             bubbles.append(rise(b, \.up))
             interjected = true
+            // 群里插话点了别家的名：这家说完换点到的那家接，不按原来排的
+            if isGroup, members.contains(where: { m in text.localizedCaseInsensitiveContains(Crowd.name(m, minds: minds)) && m != speaking }) {
+                queue = Crowd.plan(said: text, members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine }.map(\.who)).filter { $0.who != speaking }
+            }
             save()
             return true
         }
@@ -261,23 +286,26 @@ import AVFoundation
             guard let self, !Task.isCancelled, self.id == chat else { return }
             self.waiting = nil
             self.holding = false
-            self.answer()
+            self.respond()
         }
     }
 
     func again() {
+        let was = bubbles.last.map { $0.mine ? "" : $0.who } ?? ""      // 群里重说、接着说的是哪一家
         stop()
         if bubbles.last?.trouble != nil { bubbles.removeLast() }      // 卡住了，从卡住的地方接着来
         else {
             // 动过的手不重来；说过的话留着当旧版本，新的说完可以左右切
             var old: [String] = []
-            while let last = bubbles.last, !last.mine, last.acts.isEmpty {
+            while let last = bubbles.last, !last.mine, last.acts.isEmpty, !isGroup || last.who == was {      // 群里只重说最后那一家，前面别家的不动
                 if !last.text.isEmpty { old.insert(contentsOf: last.versions.isEmpty ? [last.text] : last.versions, at: 0) }
                 bubbles.removeLast()
             }
             older = Array(old.suffix(8))
+            olderWho = was
         }
-        answer()
+        // 群里：重说的是谁就还是谁；卡住的接着让那一家来
+        if isGroup, !was.isEmpty { queue = []; answer(as: was) } else { respond() }
     }
 
     /// 停下：写了一半的留着，一个字没写的收走
@@ -285,6 +313,10 @@ import AVFoundation
         if lookAnswer != nil { answerLook(false) }      // 正问着要不要借图：停了就算不借
         if helpAnswer != nil { helpAsk = nil; helpAnswer?.resume(returning: false); helpAnswer = nil }      // 正问着要不要找帮手：停了就不问，也不记成不让
         if sureAnswer != nil { answerSure(false) }      // 正问着能不能开门锁：停了就不动
+        queue = []      // 群里后面排着的也不说了
+        speaking = nil
+        // 补话的停在半路：SAY / PASS 那行去掉，没剩字的收走
+        for x in bubbles where x.gate { x.text = Crowd.strip(x.text); x.gate = false }
         waiting?.cancel(); waiting = nil; holding = false
         interjected = false
         streaming = false
@@ -310,12 +342,28 @@ import AVFoundation
         return b
     }
 
-    private func answer() {
-        guard let mind else { return }
+    /// 谁来回：群里按点名、轮流排好，一家一家说；不是群就现在接着的那一家
+    func respond() {
+        guard isGroup else { queue = []; answer(); return }
+        let plan = Crowd.plan(said: bubbles.last(where: \.mine)?.text ?? "", members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine }.map(\.who))
+        guard let first = plan.first else { answer(); return }
+        queue = Array(plan.dropFirst())
+        answer(as: first.who, gate: first.gate)
+    }
+
+    var isGroup: Bool { members.filter { id in minds.contains { $0.id == id } }.count > 1 }
+
+    private func answer(as who: String? = nil, gate: Bool = false) {
+        if let who, isGroup, !members.contains(who) { return }      // 排着的时候被请出群了
+        guard let mind = who.flatMap({ w in minds.first { $0.id == w } }) ?? mind else { return }
+        speaking = mind.id
         let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
         let me = [mind.id, mind.base, mind.model].joined(separator: " ")
+        let group = isGroup
         var b = Bubble(mine: false)
         b.at = .now      // 总时间线里也排得上
+        b.who = mind.id
+        b.gate = gate
         bubbles.append(rise(b, \.up))
         writing = true
         head = b
@@ -326,25 +374,30 @@ import AVFoundation
         let query = bubbles.filter(\.mine).suffix(2).map(\.text).joined(separator: "\n")
         let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
         work = Task {
-            var trouble: Trouble?, moved = false
+            var trouble: Trouble?, moved = false, made = [b]      // made：这一回这一家写的几个泡泡
+            // 补话的：最后加一句提醒（不放进开头那段，开头稳住缓存才接得上）
+            func gated(_ t: [Turn]) -> [Turn] { gate ? t + [Turn(mine: true, text: Crowd.gateNote)] : t }
             // 「重新说」留下了上一次动过的手：那时的思考跟着的是那时的开头，这次不带
-            var bare = mind.style == .claude && bubbles.last(where: \.mine).map { m in bubbles.drop(while: { $0 !== m }).contains { !$0.mine && !$0.raw.isEmpty } } ?? false
+            // 群里只看自己留下的（别家动过手不影响它）
+            var bare = mind.style == .claude && bubbles.last(where: \.mine).map { m in bubbles.drop(while: { $0 !== m }).contains { !$0.mine && !$0.raw.isEmpty && (!group || $0.who == mind.id) } } ?? false
             var sent: (system: String, blocked: Set<String>)?, retried = false, squeezes = 0
             let chat = id
             do {
                 // 记忆这一回只翻一次，贴在她这句前面，以后也原样贴着：开头和前面的聊天都不变，缓存一直命中
                 newDay()
                 let edits = memoEdits      // 翻之前是哪一次：翻的时候记忆又改了，这份就当旧的，以后不再贴
-                let found = off.contains(.memory) || gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query)
+                // 群里前一家已经替她这句翻过了：后面的就用那一份（记忆是一家人共用的，开头也接得上缓存）
+                let had = group && bubbles.last(where: \.mine).map { !$0.memo.isEmpty && $0.memoAt == edits } == true
+                let found = had || off.contains(.memory) || gripsOff.contains(.carryMemory) ? "" : await memoryBlock(query)
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
-                if let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits) }
+                if !had, let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits) }
                 // 快装不下了：先把早的一半压成前情提要
                 try await checkRecap()
                 if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     if Task.isCancelled || id != chat { return }
                     try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
-                    let system = brief()
+                    let system = brief(mind)
                     let now = blocked
                     // 开头那段或工具变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
                     if mind.style == .claude, let s = sent, s.system != system || s.blocked != now { bare = true }
@@ -354,7 +407,7 @@ import AVFoundation
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
                     if Task.isCancelled || id != chat { return }
                     interjected = false      // 插进来的话，这一次组装就带上了
-                    let turns = try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude)
+                    let turns = gated(try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude, speaker: group ? mind.id : nil))
                     if Task.isCancelled || id != chat { return }
                     // 她插的话排在它这句前面：它这句挪到最后，记忆取证也算上她新说的
                     if let i = bubbles.firstIndex(where: { $0 === b }), i != bubbles.count - 1, b.empty {
@@ -371,15 +424,15 @@ import AVFoundation
                         guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
                         squeezes += 1; bare = true
                         b.text = ""
-                        let system = brief()
+                        let system = brief(mind)
                         sent = (system, now)
-                        let again = try await turnsForModel(me: me, bare: true, claude: mind.style == .claude)
+                        let again = gated(try await turnsForModel(me: me, bare: true, claude: mind.style == .claude, speaker: group ? mind.id : nil))
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
                     }
                     catch Trouble.other(let why) where mind.style == .claude && !retried && !bare && ["signature", "thinking"].contains(where: { why.localizedCaseInsensitiveContains($0) }) {
                         // 思考签名对不上被退回：丢掉这一回合的思考原样，再发一次
                         retried = true; bare = true
-                        let again = try await turnsForModel(me: me, bare: true, claude: true)
+                        let again = gated(try await turnsForModel(me: me, bare: true, claude: true, speaker: group ? mind.id : nil))
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
                     }
                     streaming = false
@@ -413,17 +466,27 @@ import AVFoundation
                     (b.acts, b.raw, b.by) = (acts, scrub ? "" : said.raw, me)
                     b = Bubble(mine: false)
                     b.at = .now
+                    (b.who, b.gate) = (mind.id, gate && made.allSatisfy { $0.text.isEmpty })      // SAY / PASS 只在它第一次开口那句
+                    made.append(b)
                     bubbles.append(b)
                     current = b
                     save()
                 }
             } catch { trouble = Trouble(error) }
             if Task.isCancelled { return }
-            if trouble == nil, b.empty, moved { bubbles.removeLast() } else { b.trouble = trouble ?? (b.empty ? .other("它没说话") : nil) }
+            if gate {
+                // 群里补话的：SAY / PASS 那行去掉；没话说（或者出错了）就什么也不留
+                if let x = made.first(where: { !$0.text.isEmpty }) { x.text = Crowd.strip(x.text) }
+                for x in made { x.gate = false }
+                bubbles.removeAll { x in made.contains { $0 === x } && x.empty }
+                if made.contains(where: { m in !m.text.isEmpty && bubbles.contains { $0 === m } }) { queue.removeAll { $0.gate } }      // 有人补过了：后面排着补话的就不用了
+            } else if trouble == nil, b.empty, moved { bubbles.removeLast() } else { b.trouble = trouble ?? (b.empty ? .other("它没说话") : nil) }
             b.doing = ""
             writing = false
             head = nil
             work = nil
+            speaking = nil
+            if trouble != nil { queue = [] }      // 这一家出错了：后面的先不接，免得把它做到一半的事再做一遍
             if !older.isEmpty, let last = bubbles.last, !last.mine, !last.text.isEmpty, last.trouble == nil {
                 last.versions = older + [last.text]
                 last.pick = last.versions.count - 1
@@ -433,7 +496,13 @@ import AVFoundation
             streaming = false
             save()
             // 它最后一步时她又插了话、没来得及看：接着回这几句
-            if interjected, !Task.isCancelled { interjected = false; answer() }
+            if interjected, !Task.isCancelled { interjected = false; respond(); return }
+            // 群里：下一家接着说（排着的时候被请出去的跳过）
+            queue.removeAll { !members.contains($0.who) }
+            if !Task.isCancelled, id == chat, !queue.isEmpty {
+                let next = queue.removeFirst()
+                answer(as: next.who, gate: next.gate)
+            }
         }
     }
 
@@ -472,9 +541,11 @@ import AVFoundation
     private final class Pot { var left: [Character] = []; var done = false }
 
     /// 每次说话前交代给 AI 的
-    private func brief() -> String {
+    private func brief(_ speaker: Mind? = nil, gate: Bool = false) -> String {
         func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
-        return (mind.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
+        let me = speaker ?? mind
+        return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
+            + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate) : "")
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
@@ -497,13 +568,16 @@ import AVFoundation
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil) }
-        guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt else { return }      // 没变就不动，免得光看一眼也跑到最前面
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who) }
+        guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members else { return }      // 没变就不动，免得光看一眼也跑到最前面
+        let group = isGroup
+        let title = group ? Crowd.title(members, minds: minds) : String(first.text.prefix(40)).replacing("\n", with: " ")
         entries.removeAll { $0.id == id }
-        entries.insert(Entry(id: id, title: String(first.text.prefix(40)).replacing("\n", with: " "), date: .now), at: 0)
+        entries.insert(Entry(id: id, title: title, date: .now, who: group ? nil : mind?.id, group: group ? members : nil), at: 0)
         saved = lines
         savedRecap = (recap, prompt)
-        let page = Page(id: id, lines: lines, recap: recap, prompt: prompt, promptModel: promptModel)
+        savedMembers = members
+        let page = Page(id: id, lines: lines, recap: recap, prompt: prompt, promptModel: promptModel, members: group ? members : nil, owner: group ? nil : mind?.id)
         disk.async { [shelf, entries] in
             do { try shelf.save(page, entries) } catch { Task { @MainActor in self.saved = [] } }      // 没存上，下回再存
         }
@@ -598,7 +672,7 @@ import AVFoundation
     }
 
     /// 关掉的工具名：总开关关的、细项关的
-    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]) }
+    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai", "start_group"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]) }
 
     // MARK: 做的东西
 
@@ -716,6 +790,7 @@ extension Home {
     func restoreOlder() {
         guard !older.isEmpty else { return }
         let back = Bubble(mine: false, text: older[older.count - 1])
+        back.who = olderWho      // 群里放回去的还是原来那家说的
         if older.count > 1 { (back.versions, back.pick) = (older, older.count - 1) }
         older = []
         if let last = bubbles.last, !last.mine, last.acts.isEmpty { bubbles.removeLast() }      // 新的那句没成（空的、报错、停在一半）：拿掉
@@ -749,12 +824,13 @@ extension Home {
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
+        n.who = b.who
         n.edited = !b.mine || b.edited
         bubbles[i] = n
         if again, n.mine {
             bubbles.removeSubrange((i + 1)...)
             save()
-            answer()
+            respond()
         } else { save() }
     }
 

@@ -78,18 +78,18 @@ struct Connect: View {
     /// 自己电脑上的模型：同一个 Wi-Fi 下填电脑的地址，密钥没设就空着
     @ViewBuilder private var lan: some View {
         Section {
-            TextField("电脑地址，比如 192.168.1.5:11434", text: $entry)
+            TextField("服务器地址（如 192.168.1.5:11434）", text: $entry)
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
                 .accessibilityIdentifier("地址")
-            SecureField("密钥（没设就空着）", text: $key).onSubmit(go)
+            SecureField("API 密钥（可选）", text: $key).onSubmit(go)
         } footer: {
-            if let t = trouble { Text(t == .road ? "连不上这台电脑：看看手机和电脑是不是同一个 Wi-Fi，模型那边开了局域网访问" : t.words).foregroundStyle(.red) }
-            else if home.minds.contains(where: { $0.id == provider.id }) { Text("已经接过本地模型，再接会换掉原来的。") }
+            if let t = trouble { Text(t == .road ? "无法连接。请确认手机与电脑在同一 Wi-Fi 下，且模型服务已开启局域网访问。" : t.words).foregroundStyle(.red) }
+            else if home.minds.contains(where: { $0.id == provider.id }) { Text("已连接过本地模型，重新连接将替换原有配置。") }
         }
-        stepList([Step(text: "电脑上打开 Ollama 或 LM Studio，把模型跑起来"),
-                  Step(text: "打开局域网访问：Ollama 设 OLLAMA_HOST=0.0.0.0，LM Studio 打开「在局域网提供服务」"),
-                  Step(text: "手机和电脑连同一个 Wi-Fi，第一格填电脑的地址（Ollama 端口 11434，LM Studio 是 1234），点右上角 ✓"),
-                  Step(text: "不在家也想用：等电脑小程序做好，经它转过来")])
+        stepList([Step(text: "在电脑上启动 Ollama 或 LM Studio，并加载模型"),
+                  Step(text: "开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」"),
+                  Step(text: "将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后点右上角 ✓"),
+                  Step(text: "外出时使用：需通过电脑端程序转发（开发中）")])
     }
 
     @ViewBuilder private var api: some View {
