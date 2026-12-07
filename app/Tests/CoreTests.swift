@@ -338,6 +338,9 @@ struct CoreTests {
         #expect(left.count == 3)
         #expect(left.first.flatMap(Cloud.when) == cal.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 15, minute: 30)))
         #expect(fm.fileExists(atPath: left[0].appending(path: "manifest.json").path(percentEncoded: false)))
+        #expect(left[0].lastPathComponent.hasPrefix("备份 2026-12-05T153000Z "))
+        #expect(Cloud.when(URL(filePath: "/x/备份 2026-12-07T153000")) == cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 15, minute: 30)))      // 早先没写时区的名字
+        #expect(!((try? fm.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []).contains { $0.hasPrefix(".正在备份") })      // 临时的不留下
     }
 
     @Test func 游戏里读它选的哪一步() {
@@ -375,6 +378,38 @@ struct CoreTests {
         #expect(Net.tidy("http://example.com/a")?.absoluteString == "https://example.com/a" && Net.tidy("example.com")?.scheme == "https" && Net.tidy("ftp://x") == nil)
     }
 
+    @Test func 每家都能联网搜() {
+        // 自带搜索的几家：打开它们自己的，同时拿掉 app 里的 web_search，免得重名
+        let base: [String: Any] = ["model": "m", "tools": [["type": "function", "function": ["name": "web_search"]], ["type": "function", "function": ["name": "remember"]]]]
+        func names(_ a: [String: Any]) -> [String] { (a["tools"] as? [[String: Any]] ?? []).map { ($0["function"] as? [String: Any])?["name"] as? String ?? $0["type"] as? String ?? "" } }
+        #expect(names(Client.withSearch(base, style: .openai, base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4.6")) == ["remember", "web_search"])
+        let glm = (Client.withSearch(base, style: .openai, base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4.6")["tools"] as? [[String: Any]])?.last
+        #expect(glm?["type"] as? String == "web_search" && (glm?["web_search"] as? [String: Any])?["enable"] as? Bool == true)
+        #expect(names(Client.withSearch(base, style: .openai, base: "https://api.moonshot.cn/v1", model: "kimi-latest")) == ["remember", "$web_search"])
+        let or = Client.withSearch(base, style: .openai, base: "https://openrouter.ai/api/v1", model: "x")
+        #expect(names(or) == ["remember"] && (or["plugins"] as? [[String: Any]])?.first?["id"] as? String == "web")
+        #expect(names(Client.withSearch(base, style: .openai, base: "https://api.deepseek.com/v1", model: "deepseek-chat")) == ["web_search", "remember"])      // 不带搜索的：留着 app 里的
+        #expect(Client.native(style: .openai, base: "https://api.openai.com/v1", model: "gpt-5") == nil && Client.native(style: .openai, base: "https://api.openai.com/v1", model: "gpt-5-search-api") == .openai)
+        let only: [String: Any] = ["model": "m", "tools": [["type": "function", "function": ["name": "web_search"]]]]
+        #expect(Client.withSearch(only, style: .openai, base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-max")["tools"] == nil)      // 拿完空了就不带 tools
+
+        // 搜索服务：各家回来的样子统一成 标题、网址、摘要
+        let tavily = #"{"results":[{"title":"天气","url":"https://a.com/1","content":"晴 18 度"},{"title":"坏的","url":"javascript:x","content":"x"}]}"#
+        #expect(Seek.parse(Data(tavily.utf8), kind: .tavily) == [Seek.Hit(title: "天气", url: "https://a.com/1", text: "晴 18 度")])
+        let brave = #"{"type":"search","web":{"results":[{"title":"<strong>Swift</strong> 6","url":"https://b.com","description":"a &amp; b"}]}}"#
+        #expect(Seek.parse(Data(brave.utf8), kind: .brave) == [Seek.Hit(title: "Swift 6", url: "https://b.com", text: "a & b")])
+        #expect(Seek.parse(Data(#"{"type":"search"}"#.utf8), kind: .brave) == [])
+        let bocha = #"{"code":200,"data":{"webPages":{"value":[{"name":"新闻","url":"https://c.cn","snippet":"短","summary":"长一点的摘要"}]}}}"#
+        #expect(Seek.parse(Data(bocha.utf8), kind: .bocha) == [Seek.Hit(title: "新闻", url: "https://c.cn", text: "长一点的摘要")])
+        #expect(Seek.parse(Data("<html>".utf8), kind: .searxng) == nil)
+        #expect(Seek.tidy("192.168.1.10:8080/") == "http://192.168.1.10:8080" && Seek.tidy("https://s.example.com") == "https://s.example.com" && Seek.tidy("ftp://x") == nil)
+        let r = Seek.request("天气", kind: .searxng, key: "", address: "http://10.0.0.2:8888", count: 3)
+        #expect(r?.url?.absoluteString.hasPrefix("http://10.0.0.2:8888/search?") == true && r?.url?.query?.contains("format=json") == true)
+        let t = Seek.request("天气", kind: .tavily, key: "k", address: "", count: 3)
+        #expect(t?.value(forHTTPHeaderField: "Authorization") == "Bearer k" && t?.httpMethod == "POST")
+        #expect(Seek.words([], query: "q").contains("没搜到") && Seek.words([Seek.Hit(title: "T", url: "https://u", text: "x")], query: "q").contains("1. T\nhttps://u\nx"))
+    }
+
     @Test func 网页变成字() {
         let html = """
         <html><head><title>小店 &amp; 咖啡</title><style>p{color:red}</style></head>
@@ -385,7 +420,7 @@ struct CoreTests {
         #expect(p.title == "小店 & 咖啡")
         #expect(p.text.contains("今日推荐") && p.text.contains("燕麦拿铁 18 元") && p.text.contains("- 美式") && p.text.contains("拿&铁 ❤"))
         #expect(!p.text.contains("alert") && !p.text.contains("首页") && !p.text.contains("版权") && !p.text.contains("color"))
-        #expect(Grip.readWeb.reads && Grip.readWeb.tools == ["read_page", "web_search"])
+        #expect(Grip.readWeb.reads && Grip.readWeb.tools == ["read_page", "web_search", "$web_search"])
     }
 
     @Test func 它写的时间() {

@@ -110,9 +110,11 @@ nonisolated struct Reader {
             usage.openai(u)
             if let s = (u["x_tools"] as? [String: Any])?["search"] as? [String: Any], ((s["count"] as? Int) ?? 0) > 0 { searched = true }      // 千问说它这次联网搜了
         }
+        if d["web_search"] != nil { searched = true }      // 智谱把搜到的网页带在回复里
         guard let choice = (d["choices"] as? [[String: Any]])?.first else { return nil }
         if let r = choice["finish_reason"] as? String { why = r }
         guard let delta = choice["delta"] as? [String: Any] else { return nil }
+        if delta["annotations"] != nil { searched = true }      // OpenRouter、OpenAI 搜过会标出处
         let idea = delta["reasoning_content"] as? String ?? ""
         thought += idea
         var doing: News?
@@ -249,18 +251,37 @@ nonisolated struct Client: Sendable {
     static func noSearch(_ spot: String) -> Bool { refusedLock.withLock { refused.contains(spot) } }
     static func refuse(_ spot: String) { refusedLock.withLock { _ = refused.insert(spot) } }
 
-    /// 能自己联网搜的几家打开搜索：Claude 官方（它在官方那边搜，搜完接着答）、通义千问（enable_search）
-    static func withSearch(_ asked: [String: Any], style: Provider.Style, base: String, model: String) -> [String: Any] {
-        var a = asked
+    /// 哪几家自己能联网搜
+    enum Native: Equatable { case claude, qwen, glm, kimi, openrouter, openai }
+    static func native(style: Provider.Style, base: String, model: String) -> Native? {
         let host = URL(string: base)?.host()?.lowercased() ?? ""
-        if style == .claude, host == "api.anthropic.com" {
-            let fresh = model.firstMatch(of: /^claude-(opus-(5|4-[678])|sonnet-(5|4-6)|fable|mythos)/) != nil
-            var tools = a["tools"] as? [[String: Any]] ?? []
-            tools.append(["type": fresh ? "web_search_20260209" : "web_search_20250305", "name": "web_search", "max_uses": 5])
-            a["tools"] = tools
-        } else if style == .openai, host.hasSuffix(".aliyuncs.com"), host.contains("dashscope") || host.contains("maas") {
-            a["enable_search"] = true
+        if style == .claude { return host == "api.anthropic.com" ? .claude : nil }
+        if host.hasSuffix(".aliyuncs.com"), host.contains("dashscope") || host.contains("maas") { return .qwen }
+        if host == "open.bigmodel.cn" { return .glm }
+        if host == "api.moonshot.cn" || host == "api.moonshot.ai" { return .kimi }
+        if host == "openrouter.ai" { return .openrouter }
+        if host == "api.openai.com", model.localizedCaseInsensitiveContains("search") { return .openai }
+        return nil
+    }
+
+    /// 能自己联网搜的几家打开搜索（在它们那边搜，搜完接着答）；这时就不再给它 app 里的 web_search，免得重名
+    static func withSearch(_ asked: [String: Any], style: Provider.Style, base: String, model: String) -> [String: Any] {
+        guard let n = native(style: style, base: base, model: model) else { return asked }
+        var a = asked
+        var tools = (a["tools"] as? [[String: Any]] ?? []).filter { t in
+            (t["name"] as? String ?? (t["function"] as? [String: Any])?["name"] as? String) != "web_search"
         }
+        switch n {
+        case .claude:
+            let fresh = model.firstMatch(of: /^claude-(opus-(5|4-[678])|sonnet-(5|4-6)|fable|mythos)/) != nil
+            tools.append(["type": fresh ? "web_search_20260209" : "web_search_20250305", "name": "web_search", "max_uses": 5])
+        case .qwen: a["enable_search"] = true
+        case .glm: tools.append(["type": "web_search", "web_search": ["enable": true, "search_engine": "search_std", "search_result": true]])
+        case .kimi: tools.append(["type": "builtin_function", "function": ["name": "$web_search"]])
+        case .openrouter: a["plugins"] = [["id": "web", "max_results": 5]]
+        case .openai: a["web_search_options"] = [String: Any]()
+        }
+        if tools.isEmpty { a["tools"] = nil } else { a["tools"] = tools }
         return a
     }
 

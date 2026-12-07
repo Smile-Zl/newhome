@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 
 @main struct NewhomeApp: App {
+    @UIApplicationDelegateAdaptor(Spin.self) private var spin
     @State private var home: Home
     @State private var path = [0]      // 打开就在聊天里，往右滑回去是以前的聊天
     @Environment(\.scenePhase) private var phase
@@ -20,6 +21,7 @@ import PhotosUI
             .sheet(isPresented: $home.recalling) { Notes().modifier(Follow()) }
             .fullScreenCover(item: $home.playing) { Play(thing: $0) }
             .modifier(Skin())
+            .modifier(CloudOffer())
             .environment(home)
             .onChange(of: home.goChat) { path = [0] }
             .onChange(of: phase) {
@@ -27,7 +29,6 @@ import PhotosUI
                 if phase == .active { home.freshenModels() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.helperUnload() }
-            .modifier(CloudOffer())
         }
     }
 }
@@ -42,8 +43,16 @@ private struct CloudOffer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task {
-                guard let f = await home.cloudFound(), UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent else { return }
-                found = f
+                // 新手机上 iCloud 的目录可能晚一会儿才同步下来：前半分钟每 5 秒看一次
+                for _ in 0..<6 {
+                    if let f = await home.cloudFound() {
+                        if UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f }
+                        return
+                    }
+                    guard home.entries.isEmpty else { return }
+                    try? await Task.sleep(for: .seconds(5))
+                    if Task.isCancelled { return }
+                }
             }
             .alert("发现 iCloud 中的备份", isPresented: Binding { found != nil && !busy } set: { if !$0 { found = nil } }) {
                 Button("恢复") {
@@ -142,6 +151,7 @@ struct Past: View {
 struct Grips: View {
     @Environment(Home.self) private var home
     @AppStorage("hass.url") private var hass = ""
+    @AppStorage("search.kind") private var seek = "none"
     @AppStorage("engines") private var engines = false
     let part: Part
 
@@ -159,12 +169,15 @@ struct Grips: View {
             } footer: { Text("读取：查看小程序及其数据、导入的资料、日历与提醒事项、智能家居设备。写入：创建小程序、修改数据、调整外观、添加日程与提醒事项、控制智能家居设备。") }
             .disabled(home.off.contains(Part.make))
             Section {
-                Toggle("游戏引擎", isOn: $engines)
-            } header: { Text("开发") } footer: { Text("开启后，AI 制作游戏时可以使用内置的 Phaser（2D）和 three.js（3D）引擎。不制作游戏时建议关闭，以减少发送给 AI 的内容。") }
+                Toggle("游戏开发", isOn: $engines)
+            } header: { Text("开发") } footer: { Text("开启后，AI 制作游戏时可以使用内置的 Phaser（2D）和 three.js（3D）引擎，并支持横屏、全屏和游戏手柄。不制作游戏时建议关闭，以减少发送给 AI 的内容。") }
             .disabled(home.off.contains(Part.make))
             Section {
                 NavigationLink { HassPage() } label: {
                     HStack { Label("Home Assistant", systemImage: "house"); Spacer(); Text(hass.isEmpty ? "未连接" : "已连接").foregroundStyle(.secondary) }
+                }
+                NavigationLink { SeekPage() } label: {
+                    HStack { Label("联网搜索", systemImage: "magnifyingglass"); Spacer(); Text(Seek.Kind(rawValue: seek)?.name ?? "不使用").foregroundStyle(.secondary) }
                 }
             } header: { Text("连接") }
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {

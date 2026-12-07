@@ -244,7 +244,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const pend=new Map(),doc=Math.random().toString(36).slice(2,12);let nid=0;const post=o=>{try{webkit.messageHandlers.home.postMessage(o);return true}catch(e){return false}};
       Object.defineProperty(window,'__home',{value:(d,id,r)=>{if(d!==doc)return;const p=pend.get(id);if(!p)return;pend.delete(id);r&&r.error?p.reject(new Error(r.error)):p.resolve(r)}});
       const turn=o=>new Promise((res,rej)=>{o=o||{};const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'turn',id,doc,state:typeof o.state==='string'?o.state:JSON.stringify(o.state??''),actions:JSON.stringify(o.actions||[]),note:String(o.note||'')})){pend.delete(id);rej(new Error('这里用不了'))}});
-      Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},ai:Object.freeze({turn})})});
+      const screen=o=>{o=typeof o==='string'?{orient:o}:(o||{});post({op:'screen',orient:String(o.orient||''),full:'full' in o?!!o.full:null})};
+      Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,ai:Object.freeze({turn})})});
     })()
     """#
 
@@ -274,6 +275,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard Date.now.timeIntervalSince(buzzed) > 0.05 else { return }      // 一秒最多震二十下
             buzzed = .now
             if !trial, home?.look.haptics != false { Home.buzz(d["kind"] as? String ?? "light") }
+        case "screen":      // 只有正在全屏玩的那个能转屏、藏标题栏；预览、试跑、背景都不行
+            guard !trial, !thing.scene, let home, home.playing?.root == thing.root else { return }
+            if let m = Spin.mask(d["orient"] as? String ?? "") { Spin.set(m) }
+            if let full = d["full"] as? Bool { home.playFull = full }
         case "turn":
             guard let id = d["id"] as? Int, let doc = d["doc"] as? String, doc.count <= 20, doc.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
             let reply: ([String: Any]) -> Void = { [weak self] r in      // 回给发问的那一页（重开过的页面编号对不上就不认）
@@ -363,7 +368,9 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func close() {
         closed = true
         stash.leave(thing.root, self)
-        asking?.cancel()      // 关掉了：在问的不再等
+        // 关掉了：在问的不再等；正在问她要不要一起玩的那句也收回
+        if asking != nil, let h = home, h.sureAsk?.hasPrefix("「\(thing.name)」想和") == true { h.answerSure(false) }
+        asking?.cancel()
         asking = nil
         view?.configuration.userContentController.removeScriptMessageHandler(forName: "store")
         view?.configuration.userContentController.removeScriptMessageHandler(forName: "oops")
@@ -485,10 +492,58 @@ struct Play: View {
 
     var body: some View {
         NavigationStack {
-            Web(thing: thing, paint: paint).ignoresSafeArea(.container)
+            Web(thing: thing, paint: paint).ignoresSafeArea(home.playFull ? .all : .container)
+                .modifier(Asks())      // 游戏全屏盖在聊天上面：要她确认的就在这里问
                 .background { Ground() }
                 .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { home.playing = nil } } }
+                .toolbar(home.playFull ? .hidden : .visible, for: .navigationBar)
+                .overlay(alignment: .topTrailing) { if home.playFull { closer } }
+        }
+        .statusBarHidden(home.playFull)
+        .persistentSystemOverlays(home.playFull ? .hidden : .automatic)
+        .onDisappear { home.playFull = false; Spin.set(.portrait) }      // 关掉游戏：回竖屏、回到有标题栏
+    }
+
+    /// 全屏时留的关闭按钮
+    private var closer: some View {
+        Button { home.playing = nil } label: {
+            Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 32, height: 32).glassEffect(in: .circle)
+        }
+        .buttonStyle(.plain)
+        .frame(width: 44, height: 44)
+        .padding(8)
+        .accessibilityLabel("关闭")
+    }
+}
+
+/// 转屏：平常只竖着；正在玩的游戏要横屏时才放开（iPad 一直随意）
+final class Spin: NSObject, UIApplicationDelegate {
+    static var now: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        UIDevice.current.userInterfaceIdiom == .pad ? .all : Spin.now
+    }
+
+    static func mask(_ s: String) -> UIInterfaceOrientationMask? {
+        switch s {
+        case "landscape": .landscape
+        case "portrait": .portrait
+        case "auto": .allButUpsideDown
+        default: nil
+        }
+    }
+
+    static func set(_ m: UIInterfaceOrientationMask) {
+        guard m != now else { return }
+        now = m
+        guard UIDevice.current.userInterfaceIdiom != .pad else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for w in scene.windows {
+                var vc = w.rootViewController
+                while let v = vc { v.setNeedsUpdateOfSupportedInterfaceOrientations(); vc = v.presentedViewController }
+            }
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: m == .allButUpsideDown ? .portrait : m)) { _ in }
         }
     }
 }

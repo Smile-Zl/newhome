@@ -6,10 +6,13 @@ import UIKit
 extension Home {
     func gameTurn(root: Int, game: String, state: String, actions: String, note: String) async -> [String: Any] {
         guard let mind else { return ["error": "还没接 AI"] }
+        // 授权认的是真正要发去的这一家（群里正在说话的那家不算），问完回来它还得是这一家
+        let to = mind.id + "|" + Home.mark(mind.base)
         // 第一次：游戏要把局面发给这家 AI，先问她；允许过就记住（设置 → 工具里能撤回）
-        if !granted("play", "\(root)") {
-            guard await sure("「\(game)」想和 \(mind.name) 一起玩，会把游戏里的局面发送给 \(mind.name)。允许后不再询问，可在「设置 → 工具」中撤回。") else { return ["error": "对方没有允许"] }
-            grant("play", "\(root)", name: game + " · 一起玩", to: whoAsks)
+        if !grants.contains(where: { $0.kind == "play" && $0.id == "\(root)" && $0.ai == to }) {
+            guard await sure(Home.playAsk(game, mind.name)) else { return ["error": "对方没有允许"] }
+            guard let now = self.mind, now.id + "|" + Home.mark(now.base) == to else { return ["error": "AI 换了，再试一次"] }
+            grant("play", "\(root)", name: game + " · 一起玩", to: to)
         }
         guard let list = (try? JSONSerialization.jsonObject(with: Data(actions.utf8), options: [.fragmentsAllowed])) as? [Any], !list.isEmpty else { return ["error": "actions 要是一串可选的动作"] }
         let options = Array(list.prefix(200))
@@ -28,6 +31,10 @@ extension Home {
         } catch { return ["error": "AI 没回上：" + Trouble(error).words] }
         let picked = Home.readTurn(got, count: options.count)
         return ["action": options[(picked.pick ?? 1) - 1], "say": picked.say]
+    }
+
+    static func playAsk(_ game: String, _ ai: String) -> String {
+        "「\(game)」想和 \(ai) 一起玩，会把游戏里的局面发送给 \(ai)。允许后不再询问，可在「设置 → 工具」中撤回。"
     }
 
     /// 从它回的话里找 {"pick": n, "say": "..."}；找不到编号就当选了第一个

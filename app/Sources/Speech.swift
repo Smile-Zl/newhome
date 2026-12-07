@@ -2,10 +2,17 @@ import AVFoundation
 import Speech
 import SwiftUI
 
-/// 语音条：点一下开始录，再点发送或者取消。存成 m4a，放在聊天文件夹的 voices 里
+/// 语音条：点一下开始录，再点发送或者取消。先录在临时文件夹（不进备份），发出去才搬进聊天文件夹的 voices 里
 @Observable final class Recorder {
     private(set) var on = false
     private(set) var started = Date.now
+    /// 录满一分钟、或者被来电打断，录音已经停了：秒数停在 took
+    private(set) var done = false
+    @ObservationIgnored private(set) var took: Double = 0
+    @ObservationIgnored private var round = 0
+    /// 正在录：这时不放别的语音条，免得抢走录音
+    static var busy = false
+    static var drafts: URL { URL.temporaryDirectory.appending(path: "voice-drafts") }
     /// 最近的音量（0 到 1，一秒二十个），画那条往左滚的竖条用；lastAt 是最后一个的时候
     @ObservationIgnored private(set) var levels: [Float] = []
     @ObservationIgnored private(set) var lastAt = Date.now
@@ -20,8 +27,10 @@ import SwiftUI
         Player.shared.stop()
         guard !on, !wanted else { return false }
         wanted = true
+        round += 1
+        let mine = round
         let ok = await AVAudioApplication.requestRecordPermission()
-        guard wanted else { return false }      // 等权限的时候取消了
+        guard wanted, round == mine else { return false }      // 等权限的时候取消了（或者又点了一次）
         wanted = false
         guard ok else { return false }
         let s = AVAudioSession.sharedInstance()
@@ -35,11 +44,12 @@ import SwiftUI
         guard let r = try? AVAudioRecorder(url: u, settings: settings) else { Listener.release(); return false }
         r.isMeteringEnabled = true
         guard r.record(forDuration: 60) else { Listener.release(); return false }      // 一条最多一分钟
-        (rec, file, started, on, levels, lastAt) = (r, u, .now, true, [], .now)
+        (rec, file, started, on, levels, lastAt, done, took) = (r, u, .now, true, [], .now, false, 0)
+        Recorder.busy = true
         meter = Task { [weak self] in
             while let self, let r = self.rec, !Task.isCancelled {
-                r.updateMeters()
-                let db = r.isRecording ? r.averagePower(forChannel: 0) : -160      // 录满一分钟就停了：后面是平的
+                if r.isRecording { self.took = r.currentTime; r.updateMeters() } else if !self.done { self.done = true }
+                let db = r.isRecording ? r.averagePower(forChannel: 0) : -160      // 录满一分钟、被打断就停了：后面是平的
                 self.levels.append(max(0, min(1, (db + 50) / 50)))
                 if self.levels.count > 400 { self.levels.removeFirst(self.levels.count - 400) }
                 self.lastAt = .now
@@ -49,22 +59,22 @@ import SwiftUI
         return true
     }
 
-    /// 录了多久（录满一分钟就不再涨）
-    var seconds: Double { min(60, Date.now.timeIntervalSince(started)) }
+    /// 录了多久（停了就停在实际录到的长度）
+    var seconds: Double { done ? took : min(60, Date.now.timeIntervalSince(started)) }
 
-    /// 停下：keep 是要发出去（太短的不算）；回文件名和秒数
-    func stop(keep: Bool) -> (name: String, seconds: Double)? {
+    /// 停下：keep 是要发出去（太短的不算）；回临时文件和秒数
+    func stop(keep: Bool) -> (file: URL, seconds: Double)? {
         wanted = false
         meter?.cancel()
         meter = nil
         guard on, let r = rec, let u = file else { return nil }
-        let secs = r.currentTime > 0 ? r.currentTime : seconds
+        let secs = done ? took : (r.currentTime > 0 ? r.currentTime : seconds)
         r.stop()
-        (rec, file, on) = (nil, nil, false)
+        (rec, file, on, done) = (nil, nil, false, false)
+        Recorder.busy = false
         Listener.release()
         guard keep, secs >= 0.8 else { try? FileManager.default.removeItem(at: u); return nil }
-        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: u.path(percentEncoded: false))
-        return (u.lastPathComponent, min(secs, 60))
+        return (u, min(secs, 60))
     }
 }
 
@@ -77,6 +87,7 @@ import SwiftUI
 
     func toggle(_ name: String, at url: URL) {
         if playing == name { stop(); return }
+        guard !Recorder.busy else { return }
         stop()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)

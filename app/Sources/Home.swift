@@ -81,6 +81,7 @@ import AVFoundation
     @ObservationIgnored private var pushed = false       // 这次调已经在换过的样子末尾占了一条
     private(set) var things: [Thing]
     var playing: Thing?            // 正开着哪个小程序
+    var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
 
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -301,8 +302,15 @@ import AVFoundation
     }
 
     /// 发一条语音条：先摆上去，手机转好字再让它回（转不出字也照发，它知道是条语音）
-    func sayVoice(_ name: String, seconds: Double) {
-        guard mind != nil, let url = voiceURL(name) else { return }
+    func sayVoice(_ draft: URL, seconds: Double) {
+        let fm = FileManager.default
+        guard mind != nil, let url = voiceURL(draft.lastPathComponent) else { try? fm.removeItem(at: draft); return }
+        do {      // 发出去才搬进聊天文件夹（备份只带发出去的）
+            try fm.createDirectory(at: voiceDir, withIntermediateDirectories: true)
+            try fm.moveItem(at: draft, to: url)
+            try? fm.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path(percentEncoded: false))
+        } catch { try? fm.removeItem(at: draft); return }
+        let name = url.lastPathComponent
         let b = Bubble(mine: true)
         (b.voice, b.seconds, b.hearing) = (name, seconds, true)
         b.at = .now

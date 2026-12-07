@@ -283,6 +283,7 @@ private struct Composer: View {
 
     private func startDictation() { base = words; dictating = true; lastFill = text }
     @State private var tape = Recorder()     // 语音条
+    @State private var micFailed = false
 
     /// 麦克风：点一下说话转字，再点一下停
     private var mic: some View {
@@ -300,8 +301,12 @@ private struct Composer: View {
     private var voice: some View {
         dot("录制语音消息", "waveform", paint.ink) {
             ears.stop()
-            Task { _ = await tape.start(into: home.voiceDir) }
+            Task { if !(await tape.start(into: Recorder.drafts)) { micFailed = true } }
         }
+        .alert("无法录音", isPresented: $micFailed) {
+            Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
+            Button("取消", role: .cancel) {}
+        } message: { Text("请确认已在“设置”中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
     }
 
     /// 录的时候整条输入框换成这样：取消、秒数和往左滚的音量、发送
@@ -321,7 +326,7 @@ private struct Composer: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("正在录音")
             dot("发送语音消息", "arrow.up", paint.accent) {
-                if let v = tape.stop(keep: true) { said(); home.sayVoice(v.name, seconds: v.seconds); sent += 1 }
+                if let v = tape.stop(keep: true) { said(); home.sayVoice(v.file, seconds: v.seconds); sent += 1 }
             }
         }
         .padding(.leading, 6)
@@ -613,7 +618,7 @@ private struct VoiceNote: View {
 }
 
 /// 聊天里要她点头的几个弹窗：借别家看图、要紧的操作、找别家帮忙
-private struct Asks: ViewModifier {
+struct Asks: ViewModifier {
     @Environment(Home.self) private var home
 
     func body(content: Content) -> some View {
