@@ -12,7 +12,7 @@ nonisolated struct Turn: Equatable, Sendable {
     var sight = ""                 // 手机从图里认出的字：看不了图的模型拿这个
 }
 
-nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var searched = false }      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的
+nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var searched = false; var paused = false }      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的
 nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), end(Said) }      // doing：在动哪只手，写了多少字
 
 nonisolated enum Trouble: Error, Equatable {
@@ -66,6 +66,7 @@ nonisolated struct Reader {
     private var half: [Int: String] = [:], at: [Int: Int] = [:], slot = 0
     private var why: String?      // 为什么停的；没有就是断在半截
     private var usage = Usage()   // 这一次用了多少 token
+    private var searched = false  // 那边自己联网搜过（千问在用量里说）
 
     init(_ style: Provider.Style) { self.style = style }
 
@@ -105,7 +106,10 @@ nonisolated struct Reader {
     }
 
     private mutating func openai(_ d: [String: Any]) -> News? {
-        if let u = d["usage"] as? [String: Any] { usage.openai(u) }      // 最后一块带着用量
+        if let u = d["usage"] as? [String: Any] {      // 最后一块带着用量
+            usage.openai(u)
+            if let s = (u["x_tools"] as? [String: Any])?["search"] as? [String: Any], ((s["count"] as? Int) ?? 0) > 0 { searched = true }      // 千问说它这次联网搜了
+        }
         guard let choice = (d["choices"] as? [[String: Any]])?.first else { return nil }
         if let r = choice["finish_reason"] as? String { why = r }
         guard let delta = choice["delta"] as? [String: Any] else { return nil }
@@ -148,7 +152,7 @@ nonisolated struct Reader {
                 if let got = half[i], let d = JSON.read(got) { all[i]["input"] = d }
             }
             all.removeAll { $0.isEmpty || ($0["type"] as? String == "text" && ($0["text"] as? String ?? "").isEmpty) }
-            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage, searched: all.contains { $0["type"] as? String == "server_tool_use" })
+            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage, searched: all.contains { $0["type"] as? String == "web_search_tool_result" }, paused: why == "pause_turn")
         }
         var all = calls
         for i in all.indices {
@@ -164,7 +168,7 @@ nonisolated struct Reader {
         var m: [String: Any] = ["role": "assistant", "content": text]
         if !thought.isEmpty { m["reasoning_content"] = thought }
         if !all.isEmpty { m["tool_calls"] = all }
-        return Said(text: text, acts: acts, raw: JSON.write(m), usage: usage)
+        return Said(text: text, acts: acts, raw: JSON.write(m), usage: usage, searched: searched)
     }
 }
 
@@ -200,13 +204,14 @@ nonisolated struct Client: Sendable {
         }
     }
 
-    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, search: Bool = false, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
+    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, search searching: Bool = false, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
         var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 300)
         defer { session.finishTasksAndInvalidate() }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if backup(model) { request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
         var asked = body(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, blind: blind)
+        let spot = base + "|" + model, search = searching && !Client.noSearch(spot)      // 这家这个模型说过不让搜：这次打开 app 里不再试
         if search { asked = Client.withSearch(asked, style: style, base: base, model: model) }      // 能自己联网搜的那几家：打开
         if style == .openai, count { asked["stream_options"] = ["include_usage": true] }      // 让它最后报一下用了多少
         request.httpBody = Data(JSON.write(asked).utf8)
@@ -216,7 +221,7 @@ nonisolated struct Client: Sendable {
             var text = ""
             for try await line in bytes.lines { text += line }
             // 这个账号、这个模型不让联网搜：关掉搜索再发一次
-            if search, [400, 403, 404, 422].contains(status), ["web_search", "enable_search", "search"].contains(where: { text.localizedCaseInsensitiveContains($0) }) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: count, blind: blind, search: false, out) }
+            if search, [400, 403, 404, 422].contains(status), ["web_search", "enable_search", "search"].contains(where: { text.localizedCaseInsensitiveContains($0) }) { Client.refuse(spot); return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: count, blind: blind, search: false, out) }
             // 看不了图：图换成手机认出的字再发一次
             if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: count, blind: true, search: search, out) }
             if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, blind: blind, search: false, out) }
@@ -239,15 +244,21 @@ nonisolated struct Client: Sendable {
         out.yield(.end(said))
     }
 
+    nonisolated(unsafe) private static var refused: Set<String> = []
+    private static let refusedLock = NSLock()
+    static func noSearch(_ spot: String) -> Bool { refusedLock.withLock { refused.contains(spot) } }
+    static func refuse(_ spot: String) { refusedLock.withLock { _ = refused.insert(spot) } }
+
     /// 能自己联网搜的几家打开搜索：Claude 官方（它在官方那边搜，搜完接着答）、通义千问（enable_search）
     static func withSearch(_ asked: [String: Any], style: Provider.Style, base: String, model: String) -> [String: Any] {
         var a = asked
-        if style == .claude, base.hasPrefix("https://api.anthropic.com") {
+        let host = URL(string: base)?.host()?.lowercased() ?? ""
+        if style == .claude, host == "api.anthropic.com" {
             let fresh = model.firstMatch(of: /^claude-(opus-(5|4-[678])|sonnet-(5|4-6)|fable|mythos)/) != nil
             var tools = a["tools"] as? [[String: Any]] ?? []
             tools.append(["type": fresh ? "web_search_20260209" : "web_search_20250305", "name": "web_search", "max_uses": 5])
             a["tools"] = tools
-        } else if style == .openai, base.contains("dashscope.aliyuncs.com") {
+        } else if style == .openai, host.hasSuffix(".aliyuncs.com"), host.contains("dashscope") || host.contains("maas") {
             a["enable_search"] = true
         }
         return a

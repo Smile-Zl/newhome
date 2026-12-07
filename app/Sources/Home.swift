@@ -121,7 +121,10 @@ import AVFoundation
     var crowding = false                         // 开着「群成员」
     @ObservationIgnored var speaking: String?    // 这一回是哪一家在说（群里用）
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
-    @ObservationIgnored var tainted = false      // 这一回读过网页：之后要动东西先问她（网页里的话可能在使唤它）
+    @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
+    @ObservationIgnored var readAt = -10         // 读网页、联网搜是在她第几句的时候
+    /// 这一句和下一句里读过网页：网页原文还在聊天里，网页里的话可能在使唤它，动东西先问她
+    var tainted: Bool { heard - readAt <= 1 }
     @ObservationIgnored var readHosts: Set<String> = []      // 这一回读过的网站
     @ObservationIgnored var lifeEra: [String: Int] = [:]      // 读家里设备的那一下，连的是第几次连上的 Home Assistant
     @ObservationIgnored var savedMembers: [String] = []
@@ -282,7 +285,8 @@ import AVFoundation
         stop()
         bubbles.append(rise(b, \.up))
         save()
-        (tainted, readHosts) = (false, [])      // 她新说了一句：读网页的提防从这一回重新算
+        heard += 1      // 她新说了一句：读过的网页隔一句以后才不再提防
+        if !tainted { readHosts = [] }
         later()
         return true
     }
@@ -458,12 +462,13 @@ import AVFoundation
                     }
                     streaming = false
                     if said.blind, !blind, let i = minds.firstIndex(where: { $0.id == mind.id }) { minds[i].blind = true; keep() }      // 记住它看不了图
-                    if said.searched { tainted = true }      // 它联网搜过：网上的话也可能在使唤它，之后动东西先问
+                    if said.searched { readAt = heard }      // 它联网搜过：网上的话也可能在使唤它，之后动东西先问
                     let measured = said.usage.input + said.usage.cacheRead + said.usage.cacheWrite
                     if measured > 0 { (prompt, promptModel) = (measured, mind.model) }
                     spend(said.usage, on: b, model: mind.model, base: mind.base)
                     if Task.isCancelled { return }
-                    if said.acts.isEmpty {
+                    // Claude 在官方那边搜到一半暂停了（pause_turn）：把这一段原样带上再发一次，让它接着说
+                    if said.acts.isEmpty && !said.paused {
                         if moved { (b.raw, b.by) = (said.raw, me) }
                         break
                     }

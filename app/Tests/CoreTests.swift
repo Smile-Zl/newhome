@@ -316,7 +316,7 @@ struct CoreTests {
         #expect((old["tools"] as? [[String: Any]])?.last?["type"] as? String == "web_search_20250305")
         #expect(Client.withSearch(base, style: .openai, base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-max")["enable_search"] as? Bool == true)
         #expect((Client.withSearch(base, style: .claude, base: "https://relay.example.com/v1", model: "claude-opus-5-5")["tools"] as? [[String: Any]])?.count == 1)      // 中转不一定认，不加
-        #expect(Web.tidy("http://example.com/a")?.absoluteString == "https://example.com/a" && Web.tidy("example.com")?.scheme == "https" && Web.tidy("ftp://x") == nil)
+        #expect(Net.tidy("http://example.com/a")?.absoluteString == "https://example.com/a" && Net.tidy("example.com")?.scheme == "https" && Net.tidy("ftp://x") == nil)
     }
 
     @Test func 网页变成字() {
@@ -325,7 +325,7 @@ struct CoreTests {
         <body><nav>首页 关于</nav><article><h1>今日推荐</h1><p>燕麦拿铁&nbsp;18 元</p><ul><li>美式</li><li>拿&#38;铁 &#x2764;</li></ul>
         <script>alert(1)</script></article><footer>版权</footer></body></html>
         """
-        let p = Web.plain(html)
+        let p = Net.plain(html)
         #expect(p.title == "小店 & 咖啡")
         #expect(p.text.contains("今日推荐") && p.text.contains("燕麦拿铁 18 元") && p.text.contains("- 美式") && p.text.contains("拿&铁 ❤"))
         #expect(!p.text.contains("alert") && !p.text.contains("首页") && !p.text.contains("版权") && !p.text.contains("color"))
