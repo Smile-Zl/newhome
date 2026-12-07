@@ -141,10 +141,11 @@ nonisolated enum Move {
         o.scope = s("scope")
         o.subject = s("subject")
         o.kind = s("kind")
-        o.validFrom = s("validFrom") ?? s("since")
-        o.validTo = s("validTo") ?? s("until")
-        o.occurred = time(d["occurredAt"]) ?? time(d["eventAt"])
         o.recorded = date("recordedAt") ?? date("updatedAt")
+        let said = o.recorded ?? .now      // 「下周三」是哪天，按那条记下的日子算
+        o.validFrom = (s("validFrom") ?? s("since")).map { Recall.date($0, from: said, ahead: false) ?? $0 }
+        o.validTo = (s("validTo") ?? s("until")).map { Recall.date($0, from: said) ?? $0 }
+        o.occurred = time(d["occurredAt"]) ?? time(d["eventAt"])
         o.sourceMessageIds = (d["sourceMessageIds"] as? [Any])?.compactMap { ($0 as? String) ?? ($0 as? NSNumber)?.stringValue } ?? []
         o.provenance = s("provenanceStatus")
         o.draft = d["draft"] as? Bool ?? false

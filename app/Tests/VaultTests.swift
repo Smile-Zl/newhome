@@ -217,11 +217,39 @@ struct VaultTests {
         let fuzzy = try await keep("下周以前不喝燕麦拿铁", to: "下周三")
         let words = try await keep("2000年以前爱喝燕麦拿铁", to: "2000年以前")
         let got = Set(try await v.usable(Vault.daily).map(\.id))
-        #expect(got == [always, thisMonth, fuzzy, words])
+        #expect(got == [always, thisMonth])      // 认不出日期的（下周三、2000年以前）不自己拿出来，免得每周三都算
         let found = Set(try await v.search("燕麦拿铁", scopes: [Vault.daily], limit: 20, usable: true).map(\.id))
-        #expect(found == [always, thisMonth, fuzzy, words])
+        #expect(found == [always, thisMonth])
         // 要翻的时候都还在（以前的事也能问）
-        #expect(Set(try await v.search("燕麦拿铁", scopes: [Vault.daily], limit: 20).map(\.id)).isSuperset(of: [old, later]))
+        #expect(Set(try await v.search("燕麦拿铁", scopes: [Vault.daily], limit: 20).map(\.id)).isSuperset(of: [old, later, fuzzy, words]))
+    }
+
+    @Test func 说的日子换成具体日期() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let wed = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 15))!      // 2026-12-09 周三
+        func d(_ s: String, ahead: Bool = true) -> String? { Recall.date(s, from: wed, ahead: ahead) }
+        #expect(d("下周三") == "2026-12-16")
+        #expect(d("下周三前") == "2026-12-16")
+        #expect(d("这周五") == "2026-12-11")
+        #expect(d("周一") == "2026-12-14")      // 期限：往后找
+        #expect(d("周一", ahead: false) == "2026-12-07")      // 发生过的：往前找
+        #expect(d("下下周日") == "2026-12-27")
+        #expect(d("明天") == "2026-12-10")
+        #expect(d("3天后") == "2026-12-12")
+        #expect(d("两周前") == "2026-11-25")
+        #expect(d("12月20号") == "2026-12-20")
+        #expect(d("3月5日") == "2027-03-05")
+        #expect(d("3月5日", ahead: false) == "2026-03-05")
+        #expect(d("二十号") == "2026-12-20")
+        #expect(d("5号") == "2027-01-05")
+        #expect(d("月底") == "2026-12-31")
+        #expect(d("下个月") == "2027-01")
+        #expect(d("2027年1月") == "2027-01")
+        #expect(d("2026-12-16T10:00:00+08:00") == "2026-12-16")
+        #expect(d("2026/2/30") == nil)
+        #expect(d("等她考完试") == nil)
+        #expect(d("2000年以前") == "2000")
     }
 
     @Test func 忘掉的不能再拿来作证() async throws {

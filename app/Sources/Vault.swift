@@ -412,8 +412,9 @@ actor Vault {
             let y = "[0-9][0-9][0-9][0-9]", m = "-[0-9][0-9]"
             return "(coalesce(\(c),'') GLOB '\(y)' OR coalesce(\(c),'') GLOB '\(y)\(m)' OR coalesce(\(c),'') GLOB '\(y)\(m)\(m)*')"
         }
-        return (" AND (NOT \(date("v.valid_from")) OR substr(v.valid_from,1,10) <= ?)"
-                + " AND (NOT \(date("v.valid_to")) OR substr(v.valid_to,1,10) >= substr(?,1,length(substr(v.valid_to,1,10))))", [.text(today), .text(today)])
+        // 没写期限的照常用；写了但认不出是哪天的（老数据里的「下周三」），不自己拿出来，免得每周三都算
+        return (" AND (coalesce(v.valid_from,'') = '' OR (\(date("v.valid_from")) AND substr(v.valid_from,1,10) <= ?))"
+                + " AND (coalesce(v.valid_to,'') = '' OR (\(date("v.valid_to")) AND substr(v.valid_to,1,10) >= substr(?,1,length(substr(v.valid_to,1,10)))))", [.text(today), .text(today)])
     }
 
     /// 同一范围里一字不差、还在用的

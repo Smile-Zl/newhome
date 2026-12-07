@@ -26,6 +26,111 @@ nonisolated enum Recall {
 
     static func day(_ d: Date) -> String { d.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()) }
 
+    /// 说的日子换成具体日期（2026-12-16，只知道月就 2026-12）。「下周三」这种按 now 那天换算，记下来就不会每周三都算；认不出就 nil。
+    /// ahead：只说了「周三」「3月5号」时，往后找（期限）还是往前找（发生过的）
+    static func date(_ raw: String, from now: Date = .now, ahead: Bool = true) -> String? {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.wholeMatch(of: #/.*[0-9一二两三四五六七八九十]+(天|个?星期|周|个?礼拜|个月|年)前/#) == nil {
+            for w in ["之前", "以前", "为止", "截止", "前"] where t.count > w.count && t.hasSuffix(w) { t.removeLast(w.count); break }
+        }
+        let today = cal.startOfDay(for: now)
+        let y0 = cal.component(.year, from: today), m0 = cal.component(.month, from: today)
+        func num(_ s: Substring) -> Int? {
+            if let n = Int(s) { return n }
+            let d: [Character: Int] = ["零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9]
+            let parts = s.split(separator: "十", omittingEmptySubsequences: false)
+            if parts.count == 1 { return s.count == 1 ? d[s.first!] : nil }
+            guard parts.count == 2, parts[0].count <= 1, parts[1].count <= 1 else { return nil }
+            let tens = parts[0].isEmpty ? 1 : d[parts[0].first!], ones = parts[1].isEmpty ? 0 : d[parts[1].first!]
+            guard let tens, let ones else { return nil }
+            return tens * 10 + ones
+        }
+        func make(_ y: Int, _ m: Int, _ d: Int) -> Date? {
+            guard let x = cal.date(from: DateComponents(year: y, month: m, day: d)),
+                  cal.component(.month, from: x) == m, cal.component(.day, from: x) == d else { return nil }      // 2 月 30 号不算
+            return x
+        }
+        func month(_ y: Int, _ m: Int) -> String? { (1...12).contains(m) && (1...9999).contains(y) ? String(format: "%04d-%02d", y, m) : nil }
+        func add(_ c: Calendar.Component, _ n: Int) -> String? { cal.date(byAdding: c, value: n, to: today).map(day) }
+        func lastDay(_ monthsAhead: Int) -> String? {
+            guard let first = cal.date(byAdding: .month, value: monthsAhead, to: make(y0, m0, 1) ?? today),
+                  let next = cal.date(byAdding: .month, value: 1, to: first) else { return nil }
+            return cal.date(byAdding: .day, value: -1, to: next).map(day)
+        }
+
+        // 本来就是日期
+        if let m = t.wholeMatch(of: #/(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?(?:[T ].*)?/#) {
+            guard let y = Int(m.1), let mo = Int(m.2) else { return nil }
+            if let d = m.3 { return Int(d).flatMap { make(y, mo, $0) }.map(day) }
+            return month(y, mo)
+        }
+        if let m = t.wholeMatch(of: #/(\d{4})年?/#), let y = Int(m.1), y > 1000 { return String(y) }
+        if let m = t.wholeMatch(of: #/(\d{4})年([0-9一二三四五六七八九十]+)月(?:([0-9一二三四五六七八九十]+)[日号])?/#) {
+            guard let y = Int(m.1), let mo = num(m.2) else { return nil }
+            if let d = m.3 { return num(d).flatMap { make(y, mo, $0) }.map(day) }
+            return month(y, mo)
+        }
+        if let m = t.wholeMatch(of: #/([0-9一二三四五六七八九十]+)月(?:份)?(?:([0-9一二三四五六七八九十]+)[日号]?)?/#) {
+            guard let mo = num(m.1), (1...12).contains(mo) else { return nil }
+            if let ds = m.2 {
+                guard let d = num(ds), var x = make(y0, mo, d) else { return nil }
+                if ahead, x < today { x = make(y0 + 1, mo, d) ?? x }
+                if !ahead, x > today { x = make(y0 - 1, mo, d) ?? x }
+                return day(x)
+            }
+            var y = y0
+            if ahead, mo < m0 { y += 1 }
+            if !ahead, mo > m0 { y -= 1 }
+            return month(y, mo)
+        }
+        if let m = t.wholeMatch(of: #/([0-9一二三四五六七八九十]+)[日号]/#) {
+            guard let d = num(m.1), var x = make(y0, m0, d) else { return nil }
+            if ahead, x < today { x = cal.date(byAdding: .month, value: 1, to: x).flatMap { cal.component(.day, from: $0) == d ? $0 : nil } ?? x }
+            if !ahead, x > today { x = cal.date(byAdding: .month, value: -1, to: x).flatMap { cal.component(.day, from: $0) == d ? $0 : nil } ?? x }
+            return day(x)
+        }
+
+        // 说的是哪天
+        let words: [String: Int] = ["今天": 0, "今晚": 0, "今早": 0, "明天": 1, "明早": 1, "明晚": 1, "后天": 2, "大后天": 3, "昨天": -1, "昨晚": -1, "前天": -2, "大前天": -3]
+        if let n = words[t] { return add(.day, n) }
+        if let m = t.wholeMatch(of: #/([0-9一二两三四五六七八九十]+)(天|个?星期|周|个?礼拜|个月|年)(以?后|之后|前|以前|之前)/#), let n = num(m.1) {
+            let back = m.3.hasSuffix("前")
+            let unit: Calendar.Component = m.2 == "天" ? .day : m.2 == "个月" ? .month : m.2 == "年" ? .year : .weekOfYear
+            return add(unit, back ? -n : n)
+        }
+        let weekday = cal.component(.weekday, from: today)      // 周日是 1
+        let cw = (weekday + 5) % 7 + 1      // 周一 1 … 周日 7
+        let monday = cal.date(byAdding: .day, value: 1 - cw, to: today) ?? today
+        if let m = t.wholeMatch(of: #/(下下|下|这|本|上上|上)?个?(周|星期|礼拜)([一二三四五六日天1-7])/#) {
+            let w = ["一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "日": 7, "天": 7, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7][String(m.3)]!
+            var weeks: Int
+            switch m.1.map(String.init) {
+            case "下下": weeks = 2
+            case "下": weeks = 1
+            case "上": weeks = -1
+            case "上上": weeks = -2
+            case "这", "本": weeks = 0
+            default: weeks = ahead ? (w >= cw ? 0 : 1) : (w <= cw ? 0 : -1)
+            }
+            return cal.date(byAdding: .day, value: weeks * 7 + w - 1, to: monday).map(day)
+        }
+        switch t {
+        case "这周", "本周", "这星期", "这个星期", "这礼拜", "这个礼拜", "周末", "这周末", "本周末": return cal.date(byAdding: .day, value: 6, to: monday).map(day)
+        case "下周", "下星期", "下个星期", "下礼拜", "下个礼拜", "下周末": return cal.date(byAdding: .day, value: 13, to: monday).map(day)
+        case "这个月", "本月", "这月": return month(y0, m0)
+        case "下个月", "下月": return add(.month, 1).map { String($0.prefix(7)) }
+        case "上个月", "上月": return add(.month, -1).map { String($0.prefix(7)) }
+        case "月底", "这个月底", "本月底", "月末": return lastDay(0)
+        case "下个月底", "下月底": return lastDay(1)
+        case "今年", "今年底", "年底", "年末": return t == "今年" ? String(y0) : make(y0, 12, 31).map(day)
+        case "明年": return String(y0 + 1)
+        case "去年": return String(y0 - 1)
+        default: return nil
+        }
+    }
+
     /// 按字数整条整条地装，装不下的跳过
     static func fit(_ lines: [String], _ room: Int) -> [String] {
         var left = room, out: [String] = []
@@ -270,6 +375,14 @@ extension Home {
                 f.mode = str("mode").flatMap(Memo.Mode.init) ?? .unknown
                 f.lasting = str("lasting").flatMap(Memo.Lasting.init) ?? .unknown
                 f.condition = str("applies_when")
+                if let h = str("happened") {
+                    guard let d = Recall.date(h, ahead: false) else { return "happened 认不出是哪天，写成具体日期，比如 \(Recall.day(.now))，没记" }
+                    f.occurred = d
+                }
+                if let u = str("until") {
+                    guard let d = Recall.date(u) else { return "until 认不出是哪天，写成具体日期，比如 \(Recall.day(.now))，没记" }
+                    f.validTo = d
+                }
                 let near = recent()
                 let spot = str("quote").flatMap { Recall.locate($0, chat: turn.chat, in: near) }
                 let sure = spot?.mine == true      // 只有她亲口说的才当真；AI 自己说的先放着
@@ -284,6 +397,23 @@ extension Home {
                 return (sure ? "记下了，" : "记下了，但没对上原话，先放着等确认，不会自己拿出来用：") + Recall.line(m)
 
             case "recall":
+                if let ds = str("day") {      // 那天所有聊天里说了什么（总时间线）
+                    guard let key = Recall.date(ds, ahead: false), key.count == 10 else { return "day 写成具体哪天，比如 \(Recall.day(.now))" }
+                    let hits = await dayLines(key)
+                    if hits.isEmpty { return key + " 没有聊天记录（早先的消息没记日期，用 words 找）" }
+                    let masks = try await vault.chatMasks(hits.map(\.line.uuidString))
+                    var lines: [String] = [], last: UUID?
+                    for h in hits {
+                        if h.chat != last { lines.append("〔" + (h.chat == id ? "这段" : h.title) + "〕"); last = h.chat }
+                        var t = Vault.cover(h.text, masks[h.line.uuidString] ?? [])
+                        if t.count > 100 { t = String(t.prefix(99)) + "…" }
+                        lines.append((h.at.map { $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) } ?? "") + " " + (h.mine ? "对方：" : "你：") + t)
+                    }
+                    var out = key + " 这天的聊天（按时间）：\n", left = 3000
+                    for l in lines where l.count <= left { out += l + "\n"; left -= l.count + 1 }
+                    if left < 100 { out += "（太多了，后面的没放下，要细看用 words 找）" }
+                    return out
+                }
                 let scopes = try await vault.scopes()
                 if let p = str("project"), str("words") == nil {
                     let ms = try await vault.all(p)
@@ -314,6 +444,10 @@ extension Home {
                 if Task.isCancelled { return "停下了，没改" }
                 var f = m.head.facts
                 if let t = str("text") { f.text = t }
+                if let u = str("until") {
+                    guard let d = Recall.date(u) else { return "until 认不出是哪天，写成具体日期，比如 \(Recall.day(.now))，没改" }
+                    f.validTo = d
+                }
                 f.proof = .selfSaid
                 f.review = .accepted
                 f.proactive = true

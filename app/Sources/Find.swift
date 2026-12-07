@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// 找以前说过的：搜几个字，或者在日历上点某一天
+/// 找以前说过的：搜几个字，或者在日历上点某一天，看那天所有聊天按时间排在一起（总时间线）
 struct Finder: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     @State private var words = ""
     @State private var hits: [Hit] = []
-    @State private var days: [DateComponents: Hit] = [:]
+    @State private var days: Set<String> = []      // 有话的日子
     @State private var day = Date.now
+    @State private var line: [Hit] = []      // 那天的总时间线
     @State private var looking = false
     @AppStorage("myName") private var myName = ""
 
@@ -20,31 +21,18 @@ struct Finder: View {
                 if !words.trimmingCharacters(in: .whitespaces).isEmpty {      // 搜栏里有字：出搜到的；没字：日历
                     if looking { ProgressView().frame(maxWidth: .infinity) }
                     Section {
-                        ForEach(hits) { h in
-                            Button { go(h) } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    HStack(spacing: 8) {
-                                        let who = h.mine ? myName.trimmingCharacters(in: .whitespaces) : (home.mind?.name ?? "AI")
-                                        if !who.isEmpty { Text(who).font(.subheadline.weight(.semibold)) }
-                                        if let at = h.at { Text(at.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute())).font(.caption).foregroundStyle(.secondary) }
-                                        Spacer()
-                                    }
-                                    Text(Finder.mark(h.text, words)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-                                    Text(h.title).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
-                                }
-                                .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        ForEach(hits) { h in row(h, when: .dateTime.month().day().hour().minute(), mark: words) }
                     } header: { if !looking { Text(hits.isEmpty ? "无结果" : "\(hits.count) 条结果\(hits.count >= 60 ? "（仅显示最近 60 条）" : "")") } }
                 } else {
                     Section {
                         DatePicker("哪天", selection: $day, in: ...Date.now, displayedComponents: .date)
                             .datePickerStyle(.graphical)
                             .environment(\.locale, Locale(identifier: "zh_CN"))
-                    } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，跳转到当天的第一条消息。") }
-                    if let h = days[Calendar.current.dateComponents([.year, .month, .day], from: day)] {
-                        Button { go(h) } label: { Label("跳转：" + h.title, systemImage: "arrow.right.circle") }
+                    } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，查看当天所有会话的消息，按时间排列。") }
+                    if !line.isEmpty {
+                        Section {
+                            ForEach(line) { h in row(h, when: .dateTime.hour().minute(), mark: "") }
+                        } header: { Text("\(line.count) 条消息\(line.count >= Home.dayCap ? "（仅显示前 \(Home.dayCap) 条）" : "")") }
                     } else if !days.isEmpty {
                         Text("当天没有消息").foregroundStyle(.secondary)
                     }
@@ -62,10 +50,26 @@ struct Finder: View {
                 looking = false
             }
             .task { days = await home.chatDays() }
-            .onChange(of: day) { _, d in      // 点了哪天就直接跳过去
-                if let h = days[Calendar.current.dateComponents([.year, .month, .day], from: d)] { go(h) }
-            }
+            .task(id: Recall.day(day)) { line = await home.dayLines(Recall.day(day)) }
         }
+    }
+
+    /// 一句：谁、什么时候、原话一小段、在哪段聊天，点了跳过去
+    private func row(_ h: Hit, when: Date.FormatStyle, mark: String) -> some View {
+        Button { go(h) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    let who = h.mine ? myName.trimmingCharacters(in: .whitespaces) : (home.mind?.name ?? "AI")
+                    if !who.isEmpty { Text(who).font(.subheadline.weight(.semibold)) }
+                    if let at = h.at { Text(at.formatted(when.locale(Locale(identifier: "zh_CN")))).font(.caption).foregroundStyle(.secondary) }
+                    Spacer()
+                }
+                Text(Finder.mark(h.text, mark)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                Text(h.title).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private func go(_ h: Hit) {
@@ -108,22 +112,29 @@ extension Home {
         }.value
     }
 
-    /// 每天的第一句（有日子的才算）
-    func chatDays() async -> [DateComponents: Finder.Hit] {
+    /// 哪些日子有话（有日子的才算）
+    func chatDays() async -> Set<String> {
         let shelf = shelf, list = entries
-        return await Task.detached { () -> [DateComponents: Finder.Hit] in
-            var out: [DateComponents: Finder.Hit] = [:]
-            let cal = Calendar.current
+        return await Task.detached { () -> Set<String> in
+            Set(list.flatMap { e in shelf.page(e.id)?.lines.compactMap { $0.at.map(Recall.day) } ?? [] })
+        }.value
+    }
+
+    nonisolated static let dayCap = 400
+
+    /// 总时间线：那天（2026-12-07）所有聊天里的话，按时间排在一起
+    func dayLines(_ key: String) async -> [Finder.Hit] {
+        let shelf = shelf, list = entries
+        return await Task.detached { () -> [Finder.Hit] in
+            var out: [Finder.Hit] = []
             for e in list {
                 guard let p = shelf.page(e.id) else { continue }
-                for l in p.lines {
-                    guard let at = l.at else { continue }
-                    let k = cal.dateComponents([.year, .month, .day], from: at)
-                    if let had = out[k], let t = had.at, t <= at { continue }
-                    out[k] = Finder.Hit(chat: e.id, line: l.id, title: e.title, text: l.text, mine: l.mine, at: at)
+                for l in p.lines where !l.text.isEmpty {
+                    guard let at = l.at, Recall.day(at) == key else { continue }
+                    out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " "), mine: l.mine, at: at))
                 }
             }
-            return out
+            return Array(out.sorted { ($0.at ?? .distantPast, $0.line.uuidString) < ($1.at ?? .distantPast, $1.line.uuidString) }.prefix(Home.dayCap))
         }.value
     }
 }

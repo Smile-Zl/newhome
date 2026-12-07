@@ -265,6 +265,21 @@ private struct Composer: View {
     @State private var filing = false
     @AppStorage("returnSends") private var returnSends = true      // 回车直接发送；关了回车是换行
     let said: () -> Void
+    @FocusState private var focused: Bool
+
+    /// 展开：在打字，或者已经有字、有图、挂着引用
+    private var open: Bool { focused || !words.isEmpty || !picked.isEmpty || home.quoting != nil }
+
+    private var plus: some View {
+        Menu {
+            Button("照片", systemImage: "photo.on.rectangle") { choosingPhotos = true }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
+            Button("文件", systemImage: "folder") { filing = true }
+        } label: {
+            Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
+        }
+        .accessibilityLabel("添加")
+    }
 
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -287,30 +302,32 @@ private struct Composer: View {
                 .padding(.horizontal, 20).padding(.top, 10)
             }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
-            if home.minds.count > 0, picked.isEmpty, home.quoting == nil { ModelChip().padding(.leading, 16).padding(.bottom, 6) }
+            // 平时一条：＋、字、发送；点进去打字时展开，字在上面，下面一排＋、模型、发送
             HStack(alignment: .bottom, spacing: 0) {
-                Menu {
-                    Button("照片", systemImage: "photo.on.rectangle") { choosingPhotos = true }
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
-                    Button("文件", systemImage: "folder") { filing = true }
-                } label: {
-                    Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
+                if !open { plus.padding(.leading, 6) }
+                TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical)
+                    .lineLimit(1...7).focused($focused)
+                    .padding(.vertical, 14).padding(.leading, open ? 18 : 0).padding(.trailing, 8)
+                if !open, home.writing || home.holding { dot("停下", "stop.fill", paint.ink) { home.stop() } }
+            }
+            if open {
+                HStack(spacing: 8) {
+                    plus
+                    if home.minds.count > 0 { ModelChip() }
+                    Spacer(minLength: 0)
+                    if !words.isEmpty || !picked.isEmpty {      // 只挂着引用、没写字不发
+                        dot("发送", "arrow.up", paint.accent) { send() }
+                    } else if home.writing || home.holding {
+                        dot("停下", "stop.fill", paint.ink) { home.stop() }
+                    }
                 }
-                .padding(.leading, 6)
-                .accessibilityLabel("添加")
-                TextField("说点什么", text: $text, prompt: Text("说点什么").foregroundStyle(Color(.secondaryLabel)), axis: .vertical).lineLimit(1...7).padding(.vertical, 14).padding(.trailing, 8)
-                if !words.isEmpty || !picked.isEmpty {      // 只挂着引用、没写字不发
-                    dot("发送", "arrow.up", paint.accent) { send() }
-                } else if home.writing || home.holding {
-                    dot("停下", "stop.fill", paint.ink) { home.stop() }
-                }
+                .padding(.leading, 6).padding(.bottom, 4).frame(minHeight: 50)
             }
         }
         .onChange(of: text) { old, now in
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
             // 回车就是发送：刚按的那下回车不留在字里
             if returnSends, now.count == old.count + 1, now.hasSuffix("\n") { text = String(now.dropLast()); send() }
-            // 回车直接发送：刚按的那下回车不留在字里，直接发出去
         }
         .photosPicker(isPresented: $choosingPhotos, selection: $items, maxSelectionCount: 9, matching: .images)
         .fullScreenCover(isPresented: $shooting) { Camera { d in picked = Array((picked + [d]).prefix(9)) }.ignoresSafeArea() }
@@ -340,6 +357,7 @@ private struct Composer: View {
         .animation(.snappy(duration: 0.2), value: words.isEmpty)
         .animation(.snappy(duration: 0.2), value: picked.count)
         .animation(.snappy(duration: 0.2), value: home.writing)
+        .animation(.snappy(duration: 0.25), value: open)
         .sensoryFeedback(.impact(weight: .light), trigger: sent) { _, _ in paint.haptics }
     }
 
@@ -498,7 +516,7 @@ private struct RecapMark: View {
     }
 }
 
-/// 输入框上面的小胶囊：现在是哪家哪个模型，点开换
+/// 输入框里＋旁边的小胶囊：现在是哪家哪个模型，点开换
 struct ModelChip: View {
     @Environment(Home.self) private var home
 
@@ -520,8 +538,8 @@ struct ModelChip: View {
                     Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
                 }
                 .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .padding(.horizontal, 12).frame(minHeight: 32)
+                .background(.fill.tertiary, in: .capsule)
             }
             .accessibilityLabel("换模型，现在是 " + now.model)
         }

@@ -197,7 +197,8 @@ final class WalkTests: XCTestCase {
         app.staticTexts["我想要晚上下雪的背景 雪要真的会飘 安安静静的那种"].firstMatch.tap()
         ask("思考过程就不用给我看啦", "33-说一句就关")
         XCTAssertFalse(app.buttons["思考过程"].exists)
-        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '换模型'")).firstMatch.exists)      // 输入框上面的模型胶囊
+        app.textFields["说点什么"].firstMatch.tap()      // 点进去打字时，输入框展开，＋旁边是模型胶囊
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '换模型'")).firstMatch.waitForExistence(timeout: 5))
         sleep(1)
         shot("34-模型胶囊")
         // 回到会话列表：作品、记忆在最上面，设置在右上角
