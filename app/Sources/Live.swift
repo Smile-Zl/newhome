@@ -21,7 +21,8 @@ import SwiftUI
     }
 
     static func update(_ home: Home) {
-        guard let act = now else { return }
+        guard let a = now else { return }
+        nonisolated(unsafe) let act = a      // 系统的 Activity 没标 Sendable；只在这一个任务里用
         let s = state(home, done: false)
         guard s != last else { return }
         last = s
@@ -29,7 +30,8 @@ import SwiftUI
     }
 
     static func end(_ home: Home) {
-        guard let act = now else { return }
+        guard let a = now else { return }
+        nonisolated(unsafe) let act = a
         let s = state(home, done: true)
         now = nil
         last = nil
@@ -38,7 +40,10 @@ import SwiftUI
 
     /// 关掉 App 时还挂着的（上回没收起来的）都收掉
     static func clear() {
-        for a in Activity<ReplyLive>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+        for one in Activity<ReplyLive>.activities {
+            nonisolated(unsafe) let a = one
+            Task { await a.end(nil, dismissalPolicy: .immediate) }
+        }
         now = nil
     }
 

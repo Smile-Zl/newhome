@@ -125,6 +125,7 @@ import AVFoundation
     @ObservationIgnored var helpDeclined: Set<String> = []      // 这次打开 app 里说过不让问的
     var members: [String] = []                   // 群聊：这段里有哪几家（两家以上才算群）
     var groupName: String?                       // 群聊：起的名字
+    var calling = false                          // 正在语音通话
     var dictateNow = 0                           // 点了小组件「语音提问」：聊天页开始听写
     @ObservationIgnored var savedName: String?
     var crowding = false                         // 开着「群成员」

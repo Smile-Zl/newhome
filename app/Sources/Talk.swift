@@ -75,6 +75,7 @@ struct Talk: View {
                 if home.mind == nil, !home.bubbles.isEmpty { ToolbarItem(placement: .topBarLeading) { Button("连接") { home.choosing = true } } }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        Button("语音通话", systemImage: "phone") { home.calling = true }.disabled(home.mind == nil)
                         Button("查找", systemImage: "magnifyingglass") { home.finding = true }
                         if home.isGroup { Button("成员", systemImage: "person.2") { home.crowding = true } }
                         Button("多选", systemImage: "checkmark.circle") { withAnimation(.smooth) { home.picking = [] } }.disabled(home.bubbles.isEmpty)
@@ -88,6 +89,7 @@ struct Talk: View {
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
         .sheet(isPresented: $home.showingRecap) { RecapSheet().modifier(Follow()) }
         .sheet(isPresented: $home.finding) { Finder().modifier(Follow()) }
+        .fullScreenCover(isPresented: $home.calling) { CallView() }
         .sheet(isPresented: $home.crowding) { CrowdSheet().modifier(Follow()) }
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }

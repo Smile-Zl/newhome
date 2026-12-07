@@ -421,6 +421,17 @@ struct CoreTests {
         #expect(await home.remindAt(["text": "交作业", "at": "2099-01-01 09:00"]) == "只能定一年以内的")
     }
 
+    @Test func 通话里边写边念() {
+        // 到句号为止；第一段十几个字先从逗号念出去；没写完不念半句；写完了剩下的全念
+        #expect(Call.next("好的。我们去西湖吧", from: 0, first: true, done: false)! == ("好的。", 3))
+        #expect(Call.next("好的。我们去西湖吧", from: 3, first: false, done: false) == nil)
+        #expect(Call.next("好的。我们去西湖吧", from: 3, first: false, done: true)! == ("我们去西湖吧", 9))
+        let long = "今天杭州下着小雨，气温八到十四度，出门"
+        #expect(Call.next(long, from: 0, first: true, done: false)! == ("今天杭州下着小雨，气温八到十四度，", 17))
+        #expect(Call.next("真的吗？！好", from: 0, first: false, done: false)! == ("真的吗？！", 5))
+        #expect(Call.plain("**重点**：看 https://a.com 这个") == "重点：看 （链接） 这个")
+    }
+
     @Test func 健康数据不存盘() {
         var h = Act(id: "1", name: "health_read", input: "{}")
         h.result = "〔睡眠〕12月8日：睡了 7 小时"
