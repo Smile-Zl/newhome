@@ -50,6 +50,13 @@ targets:
         # 手机上跑小帮手模型、大一点的游戏：多要点内存
         com.apple.developer.kernel.increased-memory-limit: true
         com.apple.developer.kernel.extended-virtual-addressing: true
+        # 通知：AI 的消息带头像（通信通知）、要紧的提醒专注模式下也弹（限时通知）
+        com.apple.developer.usernotifications.communication: true
+        com.apple.developer.usernotifications.time-sensitive: true
+        com.apple.developer.homekit: true
+        com.apple.developer.weatherkit: true
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.newhome
@@ -68,6 +75,9 @@ targets:
         UILaunchScreen: {}
         # 灵动岛、锁屏上显示 AI 在回复
         NSSupportsLiveActivities: true
+        NSUserActivityTypes: [INSendMessageIntent]
+        NSHomeKitUsageDescription: 你让 AI 查看和控制「家庭」App 里的设备时用
+        NSHealthShareUsageDescription: 你问 AI 睡得怎样、走了多少步时，读取你允许的健康数据（只读，不会修改）
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # 只做 iPhone，可苹果上传时要求写全 iPad 的四个方向，不写就拒收
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

@@ -412,6 +412,15 @@ struct CoreTests {
         #expect(Seek.words([], query: "q").contains("没搜到") && Seek.words([Seek.Hit(title: "T", url: "https://u", text: "x")], query: "q").contains("1. T\nhttps://u\nx"))
     }
 
+    @MainActor @Test func 定提醒要写清楚几点() async {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        #expect(await home.remindAt(["at": "2026-12-08 15:00"]) == "没写提醒什么")
+        #expect(await home.remindAt(["text": "交作业", "at": "明天下午"]).contains("几点几分"))
+        #expect(await home.remindAt(["text": "交作业", "at": "2026-12-08"]).contains("几点几分"))      // 只有日子不行
+        #expect(await home.remindAt(["text": "交作业", "at": "2001-01-01 09:00"]) == "这个时间已经过了")
+        #expect(await home.remindAt(["text": "交作业", "at": "2099-01-01 09:00"]) == "只能定一年以内的")
+    }
+
     @MainActor @Test func 小组件的积木() throws {
         let cal = Calendar.current
         #expect(Board.days(to: cal.date(byAdding: .day, value: 3, to: .now)!) == 3 && Board.days(to: .now) == 0)
@@ -470,7 +479,7 @@ struct CoreTests {
         #expect(Phone.when("2026-12-10T07:00:00Z", now: wed)?.date == Date(timeIntervalSince1970: 1_796_886_000))
         #expect(Phone.when("等她有空", now: wed) == nil && Phone.when("", now: wed) == nil)
         #expect(Phone.when("2026-12-08T15:", now: wed) == nil && Phone.when("明天下午3点", now: wed) == nil)      // 写了几点却认不出：不悄悄当全天
-        #expect(Grip.readPhone.reads && !Grip.writePhone.reads && Grip.writePhone.tools == ["calendar_add", "reminder_add"])
+        #expect(Grip.readPhone.reads && !Grip.writePhone.reads && Grip.writePhone.tools == ["calendar_add", "reminder_add", "remind_at"])
     }
 
     @Test func 家里的设备() {
@@ -530,6 +539,49 @@ struct CoreTests {
         let three = await home.make(["name": "三维", "kind": "page", "html": "<p id=a style=padding:60px>…</p><script type=module>import * as T from '/lib/three.module.js';a.textContent='three r'+T.REVISION</script>"])
         #expect(three.hasPrefix("做好了"), "\(three)")
         #expect(Plug.engines["../secrets"] == nil)
+    }
+
+    @MainActor @Test func 群里让它们自己聊和群名() {
+        let ms = [Mind(id: "a", name: "小树", base: "x", style: .openai, models: ["m"], model: "m"), Mind(id: "b", name: "阿灯", base: "x", style: .openai, models: ["m"], model: "m")]
+        #expect(Crowd.talking("你们俩商量一下周末去哪") && !Crowd.talking("小树你觉得呢"))
+        #expect(Crowd.plan(said: "你们聊聊", members: ["a", "b"], minds: ms, using: "a", recent: []).map(\.who) == ["a", "b", "a", "b"])
+        #expect(Crowd.brief(me: "a", members: ["a", "b"], minds: ms, gate: false, talking: true).contains("自己聊"))
+        // 被请出去、拉进来：记进它自己的经历，单聊时带上
+        let id = "t" + UUID().uuidString
+        #expect(Crowd.news(id) == "")
+        Crowd.tell(id, "被对方请出了群聊「周末」")
+        #expect(Crowd.news(id).contains("被对方请出了群聊「周末」"))
+        #expect(Crowd.news(id, now: .now.addingTimeInterval(20 * 86_400)) == "")      // 两周以前的不带
+        UserDefaults.standard.removeObject(forKey: "crowdNews." + id)
+        // 群名
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        home.seat(ms, using: "a")
+        home.toggleMember("b")
+        #expect(home.isGroup)
+        home.nameGroup("  周末去哪  ")
+        #expect(home.groupName == "周末去哪" && home.entries.first?.title == "周末去哪")
+        home.nameGroup("")
+        #expect(home.groupName == nil)
+        UserDefaults.standard.removeObject(forKey: "crowdNews.b")
+    }
+
+    @MainActor @Test func 大游戏能拆成几个文件() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let html = "<p id=a style=padding:60px>…</p><script src=\"/f/js/game.js\"></script>"
+        let files: [[String: Any]] = [["path": "js/game.js", "content": "fetch('/f/level.json').then(r=>r.json()).then(j=>{a.textContent='第'+j.n+'关'}).catch(e=>console.error('没读到'+e))"],
+                                      ["path": "level.json", "content": "{\"n\":1}"]]
+        let made = await home.make(["name": "闯关", "kind": "page", "html": html, "files": files])
+        #expect(made.hasPrefix("做好了"), "\(made)")
+        let t = try #require(home.made("闯关"))
+        #expect(home.box.read(t.id) == ["js/game.js": files[0]["content"] as! String, "level.json": "{\"n\":1}"])
+        // 只改拆开的一个文件：别的沿用上一版
+        let again = await home.make(["name": "闯关", "edits": [["file": "level.json", "old": "1", "new": "2"]]])
+        #expect(again.hasPrefix("做好了"), "\(again)")
+        let t2 = try #require(home.made("闯关"))
+        #expect(t2.id != t.id && home.box.read(t2.id)["level.json"] == "{\"n\":2}" && home.box.read(t2.id)["js/game.js"] != nil)
+        // 名字不许往上跳、后缀要认得
+        #expect(await home.make(["name": "坏", "kind": "page", "html": "<p>x</p>", "files": [["path": "../x.js", "content": "1"]]]).contains("不行"))
+        #expect(!Box.okPath("a.exe") && !Box.okPath("/a.js") && !Box.okPath("a//b.js") && Box.okPath("levels/1.json"))
     }
 
     @MainActor @Test func 做的东西会试跑会改() async throws {

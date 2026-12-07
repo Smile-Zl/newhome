@@ -16,6 +16,31 @@ nonisolated struct Box: Sendable {
     var list: URL { home.appending(path: "things.json") }
     func page(_ id: Int) -> URL { home.appending(path: "\(id).html") }
     func shot(_ id: Int) -> URL { home.appending(path: "\(id).png") }
+    /// 大一点的小程序、游戏拆开的文件（js、css、json……），页面里用 /f/路径 拿
+    func files(_ id: Int) -> URL { home.appending(path: "\(id)") }
+
+    /// 拆开的文件能用的名字：字母数字、- _ . /，不许往上跳
+    nonisolated static func okPath(_ p: String) -> Bool {
+        let ext = p.split(separator: ".").last.map { String($0).lowercased() } ?? ""
+        return !p.isEmpty && p.count <= 120 && !p.hasPrefix("/") && !p.split(separator: "/").contains("..") && !p.contains("//")
+            && p.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_./".contains($0)) }
+            && Box.kinds[ext] != nil
+    }
+    nonisolated static let kinds = ["js": "text/javascript", "mjs": "text/javascript", "css": "text/css", "json": "application/json", "svg": "image/svg+xml",
+                                    "txt": "text/plain", "glsl": "text/plain", "frag": "text/plain", "vert": "text/plain", "csv": "text/csv", "md": "text/plain"]
+
+    /// 这一版拆开的文件：路径 → 内容
+    func read(_ id: Int) -> [String: String] {
+        let dir = files(id)
+        var out: [String: String] = [:]
+        guard let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil) else { return [:] }
+        let base = dir.standardizedFileURL.path(percentEncoded: false)
+        for case let u as URL in e where !u.hasDirectoryPath {
+            let p = String(u.standardizedFileURL.path(percentEncoded: false).dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if Box.okPath(p), let s = try? String(contentsOf: u, encoding: .utf8) { out[p] = s }
+        }
+        return out
+    }
     /// 小程序存的数据：一个小程序（连同它改过的每一版）一个文件，跟着备份走
     func data(_ root: Int) -> URL { home.appending(path: "data/\(root).json") }
 
@@ -141,6 +166,17 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     nonisolated static let engines = ["phaser.js": "phaser.min", "three.module.js": "three.module.min", "three.core.js": "three.core.min"]
 
     func webView(_ w: WKWebView, start task: any WKURLSchemeTask) {
+        if let u = task.request.url, u.host() == url.host(), u.path().hasPrefix("/f/") {      // 拆开的文件
+            let p = String(u.path().dropFirst(3)).removingPercentEncoding ?? ""
+            let ext = p.split(separator: ".").last.map { String($0).lowercased() } ?? ""
+            guard Box.okPath(p), let kind = Box.kinds[ext], let body = try? Data(contentsOf: box.files(thing.id).appending(path: p)),
+                  let answer = HTTPURLResponse(url: u, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": kind + "; charset=utf-8", "Content-Security-Policy": Plug.law]) else {
+                return task.didFailWithError(URLError(.fileDoesNotExist))
+            }
+            task.didReceive(answer)
+            task.didReceive(body)
+            return task.didFinish()
+        }
         if let u = task.request.url, u.host() == url.host(), u.path().hasPrefix("/lib/") {
             guard let file = Plug.engines[String(u.path().dropFirst(5))],
                   let at = Bundle.main.url(forResource: file, withExtension: "js", subdirectory: "Engines"), let js = try? Data(contentsOf: at),
@@ -168,7 +204,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     func webView(_ w: WKWebView, stop task: any WKURLSchemeTask) {}
 
-    nonisolated private static let law = "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'"
+    nonisolated private static let law = "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; media-src data: blob:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'"
 
     /// 断网、跟着 app 的颜色、按手机的宽度排。放在最前面，它怎么写都绕不开；全写在一行里，报错的行号才对得上。
     nonisolated static func wrap(_ html: String, _ p: Paint, data: [String: String] = [:], keep: Bool = false, carried: (name: String, about: String, text: String)? = nil) -> String {
@@ -579,18 +615,32 @@ extension Home {
         let name = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if name.isEmpty { return "没写名字" }
         let old = made(name)
+        // 拆开的文件：上一版的接着用，这次写了的换掉或者加上
+        var files = draftFiles[name] ?? old.map { box.read($0.id) } ?? [:]
+        let given = d["files"] as? [[String: Any]] ?? []
+        for f in given {
+            guard let p = f["path"] as? String, let c = f["content"] as? String else { return "files 每个都要写 path 和 content" }
+            guard Box.okPath(p) else { return "文件名「\(p)」不行：只能用字母数字和 - _ . /，后缀是 " + Box.kinds.keys.sorted().joined(separator: "、") }
+            files[p] = c
+        }
+        for p in d["remove_files"] as? [String] ?? [] { files[p] = nil }
+        guard files.count <= 40, files.values.reduce(0, { $0 + $1.utf8.count }) <= 8_000_000 else { return "拆开的文件最多 40 个、一共 8MB" }
         var html = d["html"] as? String ?? ""
+        let edits = d["edits"] as? [[String: Any]] ?? []
         if html.isEmpty {
             guard let base = drafts[name] ?? old.flatMap({ try? String(contentsOf: box.page($0.id), encoding: .utf8) }) else { return "还没有叫「\(name)」的，先把 html 写全" }
             html = base
-            let edits = d["edits"] as? [[String: Any]] ?? []
-            if edits.isEmpty { return "没写要改什么" }
-            for e in edits {
-                guard let a = e["old"] as? String, !a.isEmpty, let b = e["new"] as? String else { return "每处都要写 old 和 new，都没改" }
-                let n = html.components(separatedBy: a).count - 1
-                if n != 1 { return "这段在原文里有 \(n) 处，要正好一处，都没改：\(a.prefix(80))" }
-                html = html.replacingOccurrences(of: a, with: b)
-            }
+            if edits.isEmpty && given.isEmpty && d["remove_files"] == nil { return "没写要改什么" }
+        }
+        for e in edits {
+            guard let a = e["old"] as? String, !a.isEmpty, let b = e["new"] as? String else { return "每处都要写 old 和 new，都没改" }
+            let file = (e["file"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            var text = file.map { files[$0] ?? "" } ?? html
+            if let file, files[file] == nil { return "没有「\(file)」这个文件，都没改" }
+            let n = text.components(separatedBy: a).count - 1
+            if n != 1 { return "这段在\(file.map { "「\($0)」" } ?? "原文")里有 \(n) 处，要正好一处，都没改：\(a.prefix(80))" }
+            text = text.replacingOccurrences(of: a, with: b)
+            if let file { files[file] = text } else { html = text }
         }
         let id = UserDefaults.standard.integer(forKey: "thing") + 1
         UserDefaults.standard.set(id, forKey: "thing")
@@ -607,18 +657,26 @@ extension Home {
         do {
             try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
             try html.write(to: box.page(id), atomically: true, encoding: .utf8)
+            for (p, c) in files {
+                let u = box.files(id).appending(path: p)
+                try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try c.write(to: u, atomically: true, encoding: .utf8)
+            }
         } catch { return "手机没地方存了" }
         let (oops, shot) = await Plug.trial(t, Paint(look, dark: UITraitCollection.current.userInterfaceStyle == .dark), stash,
                                             data: false, carry: false)      // 试跑一律用空的：报错原样回给 AI，不能夹带真数据
         if !oops.isEmpty {
             drafts[name] = html
+            draftFiles[name] = files
             try? FileManager.default.removeItem(at: box.page(id))
+            try? FileManager.default.removeItem(at: box.files(id))
             return "跑起来有错，还没给对方：\n" + oops.joined(separator: "\n") + "\n改好再来，只改几处就写 edits"
         }
         drafts[name] = html
         try? shot?.pngData()?.write(to: box.shot(id))
         guard keepThings({ $0.append(t) }) else { return "手机没地方存了" }
         drafts[name] = nil
+        draftFiles[name] = nil
         if let c = carry.flatMap({ id in hold.all().first { $0.id == id } }) { hold.mark(c, used: name) }
         return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用"
     }
@@ -629,6 +687,7 @@ extension Home {
         for one in gone {
             try? FileManager.default.removeItem(at: box.page(one.id))
             try? FileManager.default.removeItem(at: box.shot(one.id))
+            try? FileManager.default.removeItem(at: box.files(one.id))
         }
         stash.drop(t.root)
     }

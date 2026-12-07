@@ -1,0 +1,127 @@
+import Intents
+import SwiftUI
+import UserNotifications
+
+/// 通知：
+/// - App 在后台时 AI 回完了：像聊天软件一样，用那个 AI 的头像和名字发一条（通信通知）
+/// - AI 帮她定的「几点提醒我」：到点发一条，要紧的标成限时通知，专注模式下也能弹出来
+@MainActor enum Notify {
+    static var replies: Bool {
+        get { UserDefaults.standard.object(forKey: "notify.replies") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "notify.replies") }
+    }
+
+    static func allowed() async -> Bool {
+        let s = await UNUserNotificationCenter.current().notificationSettings()
+        return s.authorizationStatus == .authorized || s.authorizationStatus == .provisional
+    }
+
+    /// 问一次要不要通知（只在她在用的时候问）
+    @discardableResult static func ask() async -> Bool {
+        if await allowed() { return true }
+        return (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+    }
+
+    /// 头像画成图：emoji 或者名字头一个字，底色是强调色
+    static func face(_ m: Mind, tint: String) -> INImage? {
+        let s = m.avatar.flatMap { $0.hasPrefix("pic:") || $0.hasPrefix("#") ? nil : $0 } ?? String(m.name.prefix(1))
+        let size = CGSize(width: 120, height: 120)
+        let img = UIGraphicsImageRenderer(size: size).image { _ in
+            UIColor(Color(hex: tint)).setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+            let a: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 56, weight: .semibold), .foregroundColor: UIColor.white]
+            let t = NSAttributedString(string: s, attributes: a), b = t.size()
+            t.draw(at: CGPoint(x: (size.width - b.width) / 2, y: (size.height - b.height) / 2))
+        }
+        return img.pngData().map { INImage(imageData: $0) }
+    }
+
+    /// 包成「某某发来消息」的样子；系统不认就原样发
+    static func styled(_ c: UNMutableNotificationContent, from m: Mind, chat: String, tint: String) async -> UNNotificationContent {
+        let me = INPerson(personHandle: INPersonHandle(value: m.id, type: .unknown), nameComponents: nil, displayName: m.name, image: face(m, tint: tint), contactIdentifier: nil, customIdentifier: m.id)
+        let intent = INSendMessageIntent(recipients: nil, outgoingMessageType: .outgoingMessageText, content: c.body, speakableGroupName: nil, conversationIdentifier: chat, serviceName: nil, sender: me, attachments: nil)
+        let i = INInteraction(intent: intent, response: nil)
+        i.direction = .incoming
+        try? await i.donate()
+        return (try? c.updating(from: intent)) ?? c
+    }
+
+    /// AI 回完了，她不在 App 里：发一条
+    static func reply(_ text: String, from m: Mind, chat: UUID, tint: String) {
+        guard replies, !text.isEmpty else { return }
+        Task {
+            guard await allowed() else { return }
+            let c = UNMutableNotificationContent()
+            c.title = m.name
+            c.body = text.count > 300 ? String(text.prefix(300)) + "…" : text
+            c.sound = .default
+            c.threadIdentifier = chat.uuidString
+            c.userInfo = ["chat": chat.uuidString]
+            let shown = await styled(c, from: m, chat: chat.uuidString, tint: tint)
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: shown, trigger: nil))
+        }
+    }
+
+    /// 定时提醒
+    static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID, tint: String) async -> String? {
+        guard await allowed() else { return "对方没允许新家发通知" }
+        let c = UNMutableNotificationContent()
+        c.title = m?.name ?? "提醒"
+        c.body = text
+        c.sound = .default
+        c.interruptionLevel = urgent ? .timeSensitive : .active
+        c.userInfo = ["chat": chat.uuidString]
+        let shown = m == nil ? c : await styled(c, from: m!, chat: chat.uuidString, tint: tint)
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        let r = UNNotificationRequest(identifier: "later." + UUID().uuidString, content: shown, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+        do { try await UNUserNotificationCenter.current().add(r); return nil } catch { return "没定上：\(error.localizedDescription)" }
+    }
+}
+
+/// 点通知：回到那段对话
+final class Bell: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = Bell()
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let chat = (response.notification.request.content.userInfo["chat"] as? String).flatMap(UUID.init(uuidString:))
+        Task { @MainActor in
+            if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.playing = nil; h.goChat += 1 }
+        }
+        done()
+    }
+
+    /// 在 App 里的时候：提醒照样弹，AI 的回复不弹（她看得见）
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done(n.request.identifier.hasPrefix("later.") ? [.banner, .sound, .list] : [])
+    }
+}
+
+extension Home {
+    /// 工具 remind_at：几点提醒对方
+    func remindAt(_ d: [String: Any]) async -> String {
+        let text = (d["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return "没写提醒什么" }
+        guard let w = Phone.when(d["at"] as? String ?? ""), !w.allDay else { return "时间写成 2026-12-08 15:00 这样，要具体到几点几分" }
+        guard w.date > .now else { return "这个时间已经过了" }
+        guard w.date < .now.addingTimeInterval(366 * 86_400) else { return "只能定一年以内的" }
+        await Notify.ask()
+        if let bad = await Notify.later(String(text.prefix(200)), at: w.date, urgent: d["urgent"] as? Bool ?? false, from: speaker ?? mind, chat: id, tint: paintHex(\.accent)) { return bad }
+        return "定好了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒「\(text)」" + ((d["urgent"] as? Bool ?? false) ? "（限时通知，专注模式下也会弹出）" : "")
+    }
+}
+
+/// 设置 → 聊天 里的通知开关
+struct NotifySection: View {
+    @AppStorage("notify.replies") private var replies = true
+    @State private var off = false
+    var body: some View {
+        Section {
+            Toggle("App 在后台时，AI 回复完成后通知我", isOn: $replies)
+                .onChange(of: replies) { _, on in if on { Task { off = !(await Notify.ask()) } } }
+            if off {
+                Button("在系统设置中开启通知") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
+            }
+        } header: { Text("通知") } footer: { Text("通知会以对应 AI 的头像和名字显示。AI 帮你设定的提醒不受此开关影响。") }
+        .task { off = replies && !(await Notify.allowed()) }
+    }
+}

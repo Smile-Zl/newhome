@@ -101,7 +101,7 @@ struct Talk: View {
     /// 顶上的标题：群聊写成员，单聊写那家的名字
     private var title: String {
         guard home.isGroup else { return home.mind?.name ?? "" }
-        return home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、")
+        return home.groupName ?? home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、")
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
@@ -860,6 +860,9 @@ private struct Steps: View {
                             Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle").foregroundStyle(a.refused ? Color.orange : Color.secondary).font(.caption)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.brief).font(.subheadline)
+                                if a.name == "weather", a.result.contains("来自 Apple 天气") {      // 苹果天气要标出处
+                                    Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.caption2)
+                                }
                                 if !a.result.isEmpty {
                                     let other = a.name == "ask_ai"      // 别家说的整段给她看
                                     Text((other && a.result.hasPrefix(Home.answered) ? String(a.result.dropFirst(Home.answered.count)) : a.result).prefix(other ? 4000 : 120)).font(.caption).foregroundStyle(.secondary).lineLimit(other ? nil : 2).textSelection(.enabled)

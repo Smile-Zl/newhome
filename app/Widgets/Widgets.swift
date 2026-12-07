@@ -69,7 +69,8 @@ struct Feed: AppIntentTimelineProvider {
     private func entry(_ c: PickCard) async -> Entry {
         let cards = Board.cards
         let card = c.card.flatMap { p in cards.first { $0.id == p.id } } ?? cards.first
-        let outside = await card.map { await Outside.fetch(for: $0) } ?? Outside()
+        var outside = Outside()
+        if let card { outside = await Outside.fetch(for: card) }
         return Entry(date: .now, card: card, glance: Board.glance, outside: outside)
     }
 }

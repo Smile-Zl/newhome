@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UserNotifications
 
 @main struct NewhomeApp: App {
     @UIApplicationDelegateAdaptor(Spin.self) private var spin
@@ -11,6 +12,7 @@ import PhotosUI
         Backup.applyAtLaunch()      // 有等着换上的备份，先换，再读
         let h = Home()
         Home.shared = h
+        UNUserNotificationCenter.current().delegate = Bell.shared      // 点通知回到那段对话
         _home = State(initialValue: h)
     }
 
@@ -180,6 +182,7 @@ struct Grips: View {
                 NavigationLink { HassPage() } label: {
                     HStack { Label("Home Assistant", systemImage: "house"); Spacer(); Text(hass.isEmpty ? "未连接" : "已连接").foregroundStyle(.secondary) }
                 }
+                NestRow()
                 NavigationLink { SeekPage() } label: {
                     HStack { Label("联网搜索", systemImage: "magnifyingglass"); Spacer(); Text(Seek.Kind(rawValue: seek)?.name ?? "不使用").foregroundStyle(.secondary) }
                 }
@@ -298,6 +301,7 @@ struct ChatSettings: View {
                 Toggle("回车键发送", isOn: $returnSends)
                 Toggle("显示 Token 用量", isOn: $showUsage)
             } footer: { Text("关闭后，回车键用于换行。") }
+            NotifySection()
         }
         .modifier(Floor())
         .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)

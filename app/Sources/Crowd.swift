@@ -17,6 +17,11 @@ nonisolated enum Crowd {
         }.sorted { $0.0 < $1.0 }.map(\.1)
         let everyone = ["你们", "大家", "各位", "都说说", "每个人", "所有人"].contains { said.contains($0) }
         let first = called.first ?? recent.last(where: { here.contains($0) }) ?? (here.contains(using) ? using : here[0])
+        // 让他们自己聊：轮着说，最多 4 句（她一发话就停）
+        if talking(said) {
+            let order = [first] + here.filter { $0 != first }
+            return (0..<4).map { (who: order[$0 % order.count], gate: false) }
+        }
         if everyone { return [(who: first, gate: false)] + here.filter { $0 != first }.map { (who: $0, gate: false) } }
         if called.count > 1 { return called.map { (who: $0, gate: false) } }      // 点了好几个名：都说
         // 别家里挑最近说得最少的那个，有话才补
@@ -38,11 +43,37 @@ nonisolated enum Crowd {
     }
 
     /// 开头那段里的群聊说明
-    static func brief(me: String, members: [String], minds: [Mind], gate: Bool) -> String {
+    /// 她让它们自己聊：「你们聊聊」「你们俩商量一下」「你们讨论」……
+    static func talking(_ said: String) -> Bool {
+        ["你们聊", "你们俩聊", "你们自己聊", "你们商量", "你们俩商量", "你们讨论", "你们辩论", "你们互相", "你们吵", "你们俩吵"].contains { said.contains($0) }
+    }
+
+    static func brief(me: String, members: [String], minds: [Mind], gate: Bool, talking: Bool = false) -> String {
         let names = members.compactMap { id in minds.first { $0.id == id }?.name }
         let mine = minds.first { $0.id == me }?.name ?? ""
         return "\n\n这是群聊。在这儿的有对方，还有：" + names.joined(separator: "、") + "（你是「\(mine)」）。别家说的话前面写着〔谁 说〕，那是它们说的，不是对方说的；〔谁 用了〕是别家已经动过的手，别重复去做。只替自己说话，不替别家答，别重复别家说过的。"
             + (gate ? "\n\n" + gateNote : "")
+            + (talking ? "\n\n对方让你们自己聊：接着前一位说的往下聊，回应它、补充或者反驳，别重复，也别总结大家说过的；一次说一小段，像群里聊天那样。聊出结果或者没话了，就简短收个尾。" : "")
+    }
+
+    /// 群里发生的、跟这一家有关的事（被拉进去、被请出来），记进它自己的经历：回到单聊它知道
+    static func tell(_ id: String, _ text: String, at: Date = .now) {
+        var all = UserDefaults.standard.array(forKey: "crowdNews." + id) as? [[String: Any]] ?? []
+        all.append(["t": text, "at": at.timeIntervalSince1970])
+        UserDefaults.standard.set(Array(all.suffix(10)), forKey: "crowdNews." + id)
+    }
+
+    /// 单聊时带上：最近两周群里跟它有关的事
+    static func news(_ id: String?, now: Date = .now) -> String {
+        guard let id else { return "" }
+        let all = (UserDefaults.standard.array(forKey: "crowdNews." + id) as? [[String: Any]] ?? []).compactMap { d -> (Date, String)? in
+            guard let t = d["t"] as? String, let at = d["at"] as? Double else { return nil }
+            let when = Date(timeIntervalSince1970: at)
+            return now.timeIntervalSince(when) < 14 * 86_400 ? (when, t) : nil
+        }
+        guard !all.isEmpty else { return "" }
+        let lines = all.suffix(5).map { $0.0.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day()) + " " + $0.1 }
+        return "\n\n最近群聊里你自己经历的事：" + lines.joined(separator: "；") + "。这是你的经历，对方没提就不用急着说，聊到了可以说说你的感受。"
     }
 
     /// 补话的那一家看到的提醒
@@ -102,12 +133,27 @@ extension Home {
     }
 
     /// 群里拉进来、请出去。剩一家就回到普通聊天
+    /// 改群名（她改，或者 AI 改）；空的就回到用成员名字
+    func nameGroup(_ s: String) {
+        let n = String(s.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30))
+        groupName = n.isEmpty ? nil : n
+        if bubbles.isEmpty, isGroup { keepGroup(id, members, name: groupName) } else { save() }
+    }
+
     func toggleMember(_ id: String) {
         var m = members.isEmpty ? [mind?.id].compactMap { $0 } : members
-        if m.contains(id) { m.removeAll { $0 == id } } else { m.append(id) }
+        let title = groupName ?? Crowd.title(m, minds: minds)
+        if m.contains(id) {
+            m.removeAll { $0 == id }
+            if members.count > 1 { Crowd.tell(id, "被对方请出了群聊「\(title)」") }
+        } else {
+            m.append(id)
+            if m.count > 1 { Crowd.tell(id, "被对方拉进了群聊「\(title)」") }
+        }
         members = m.count > 1 ? m : []
         if m.count == 1, let only = minds.first(where: { $0.id == m[0] }) { use(only, only.model) }      // 只剩它了：就跟它聊
-        if bubbles.isEmpty, members.count > 1 { keepGroup(self.id, members) }      // 还没说话的群：直接改存着的那份（平常的存要等有人说话）
+        if members.count < 2 { groupName = nil }
+        if bubbles.isEmpty, members.count > 1 { keepGroup(self.id, members, name: groupName) }      // 还没说话的群：直接改存着的那份（平常的存要等有人说话）
         save()
     }
 }
@@ -161,6 +207,11 @@ struct CrowdSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if home.isGroup {
+                    Section {
+                        TextField(Crowd.title(home.members, minds: home.minds), text: Binding { home.groupName ?? "" } set: { home.nameGroup($0) })
+                    } header: { Text("群名称") }
+                }
                 Section {
                     ForEach(home.minds) { m in
                         Button { home.toggleMember(m.id) } label: {

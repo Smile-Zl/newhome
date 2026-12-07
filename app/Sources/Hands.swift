@@ -69,9 +69,14 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "set_avatar": "换头像"
         case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
         case "start_group": "建群聊"
+        case "name_group": "把群名改成了：" + (d["name"] as? String ?? "")
         case "read_page": "读网页：" + (d["url"] as? String ?? "")
         case "web_search": "搜索：" + (d["query"] as? String ?? "")
         case "weather": "查天气：" + (d["place"] as? String ?? "")
+        case "health_read": "看健康数据"
+        case "apple_home": "看家里的设备"
+        case "apple_home_control": "控制家里的设备：" + (d["action"] as? String ?? "")
+        case "remind_at": "定提醒：" + (d["at"] as? String ?? "") + " " + (d["text"] as? String ?? "")
         case "make_widget": "拼小组件：" + (d["name"] as? String ?? "")
         case "$web_search": "联网搜索"
         case "calendar_read": "看日历"
@@ -85,7 +90,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "$web_search": "在搜索", "weather": "在查天气", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? ""
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "$web_search": "在搜索", "weather": "在查天气", "remind_at": "在定提醒", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? ""
     }
 }
 
@@ -126,10 +131,11 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     case readHome = "看家里的设备", controlHome = "控制家里的设备"
     case readPhone = "看日历和提醒", writePhone = "加日程和提醒"
     case readWeb = "读网页"
+    case readHealth = "看健康数据"
 
     var part: Part { [.remember, .recall, .changeMemory, .carryMemory].contains(self) ? .memory : .make }
     /// 只是看，不动东西
-    var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory, .readHome, .readPhone, .readWeb].contains(self) }
+    var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory, .readHome, .readPhone, .readWeb, .readHealth].contains(self) }
 
     /// 关了它，这些工具就不给 AI
     var tools: [String] {
@@ -144,11 +150,12 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .changeData: ["change_data"]
         case .readCarried: ["read_carried"]
         case .lookAround: ["look_around", "look_at_screen"]
-        case .readHome: ["home_devices"]
-        case .controlHome: ["home_control"]
+        case .readHome: ["home_devices", "apple_home"]
+        case .controlHome: ["home_control", "apple_home_control"]
         case .readPhone: ["calendar_read", "reminders_read"]
-        case .writePhone: ["calendar_add", "reminder_add"]
+        case .writePhone: ["calendar_add", "reminder_add", "remind_at"]
         case .readWeb: ["read_page", "web_search", "$web_search", "weather"]
+        case .readHealth: ["health_read"]
         }
     }
 }
@@ -211,10 +218,12 @@ nonisolated struct Tool {
                 "name": s("名字，短一点"),
                 "kind": ["type": "string", "enum": ["background", "page"]],
                 "html": s("完整的 HTML，样式和代码都写在里面"),
-                "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么")]], "description": "只改几处的时候用，就不用再写 html"],
+                "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么"), "file": s("改拆开的哪个文件，不写是主页面")]], "description": "只改几处的时候用，就不用再写 html"],
+                "files": ["type": "array", "items": ["type": "object", "properties": ["path": s("比如 game.js、levels/1.json"), "content": s("文件全文")]], "description": "大一点的游戏、小程序可以拆成几个文件，页面里用 <script src=\"/f/game.js\"></script>、fetch('/f/levels/1.json') 拿。不写的沿用上一版"],
+                "remove_files": ["type": "array", "items": ["type": "string"], "description": "不要了的拆开的文件"],
                 "carry": s("把哪份带过来的数据倒进这个小程序（写文件名）。先 read_carried 看清格式。小程序里 window.carried.text 是原文（只读），自己解析后存进 localStorage，再存个记号，别每次打开都重复倒"),
             ]),
-            Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。", fields: ["name": s("名字")]),
+            Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。拆开的文件写 file 看。", fields: ["name": s("名字"), "file": s("拆开的文件路径，不写看主页面")]),
             Tool(name: "look_at_screen", about: "截一张现在屏幕上的样子自己看（只截这个 app）。换了样子、排版，做好小程序打开后，看一眼对不对、好不好看，不对就接着改。", fields: [:]),
             Tool(name: "look_around", about: "看看这个 app 现在整个是什么样：样子、开关、做过的东西和每个存了多少数据、带过来还没地方放的数据、记忆和聊天有多少。拿不准现在什么情况就先看一眼。", fields: [:]),
             Tool(part: .make, name: "make_file", about: "写一份能带出去用的文件：文档、清单、表格、网页、日历、代码……存进作品页「带出去的」，对方能预览、分享到别的 app。要在这个 app 里点开就能用的，用 make。", fields: [
@@ -259,6 +268,11 @@ nonisolated struct Tool {
                 "place": s("地点，城市或区县名"),
                 "days": n("看几天，默认 3，最多 7"),
             ]),
+            Tool(part: .make, name: "remind_at", about: "到点给对方发一条通知（用你的头像和名字）。对方说「三点提醒我」「半小时后叫我」时用；要进日历或者提醒事项 App 的用 reminder_add。急的、不能错过的（吃药、出门、截止）urgent 写 true，专注模式下也会弹出来。", fields: [
+                "at": s("几点，2026-12-08 15:00"),
+                "text": s("提醒的话，用你平常说话的口气"),
+                "urgent": ["type": "boolean", "description": "要紧的写 true"],
+            ]),
             Tool(part: .make, name: "calendar_read", about: "看对方手机日历里的日程。不写 from 就是从今天起；第一次用手机会问对方给不给看。", fields: [
                 "from": s("从哪天起，2026-12-08"),
                 "days": n("看几天，默认 7，最多 92"),
@@ -282,6 +296,16 @@ nonisolated struct Tool {
                 "due": s("什么时候，2026-12-08 15:00；只写日子就是那天"),
                 "notes": s("备注"),
             ]),
+            Tool(part: .make, name: "health_read", about: "看对方「健康」App 里的数据（只能看，不能改）：steps 步数、sleep 睡眠、heart 心率、energy 活动能量、weight 体重、workouts 体能训练。第一次会弹系统授权框，对方选给哪些就看得到哪些。对方问起睡得怎样、走了多少、最近身体时用，别主动翻。", fields: [
+                "kind": s("看哪一样"),
+                "days": n("看最近几天，默认 7，最多 30"),
+            ]),
+            Tool(part: .make, name: "apple_home", about: "看对方苹果「家庭」App 里的设备和现在的状态（灯、插座、空调、门锁……）。words 按名字或房间找，不写列全部。", fields: ["words": s("按名字或房间找")]),
+            Tool(part: .make, name: "apple_home_control", about: "控制对方苹果「家庭」App 里的设备。id 写 apple_home 里 hk: 开头的编号，几个用逗号隔开；action：on 开、off 关、brightness 调亮度（value 0 到 100）、temperature 调温度（value 摄氏度）、lock 锁、unlock 开锁、open 开（车库门等）、close 关。开锁、开门每次都会先问对方。", fields: [
+                "id": s("设备编号"),
+                "action": s("做什么"),
+                "value": ["type": "number", "description": "亮度或温度"],
+            ]),
             Tool(part: .make, name: "home_devices", about: "看对方家里接在 Home Assistant 上的设备和现在的状态（灯、空调、插座、窗帘、传感器……）。words 按名字找，domain 只看一类（light、switch、climate、sensor、cover……）。", fields: [
                 "words": s("按名字找，比如 客厅"),
                 "domain": s("只看一类，比如 light"),
@@ -292,6 +316,7 @@ nonisolated struct Tool {
                 "entity_id": s("哪个设备，几个用逗号隔开"),
                 "data": ["type": "object", "description": "别的参数，比如 {\"brightness_pct\": 30}"],
             ]),
+            Tool(name: "name_group", about: "给现在这个群聊改名字（只在群聊里能用）。对方让你起群名、改群名时用。", fields: ["name": s("新群名，空的就回到用成员名字")]),
             Tool(name: "start_group", about: "建一个群聊，把接着的几家 AI 拉进去（会带上你自己）。对方说「建个群」「拉上 Kimi 一起聊」时用。建好会出现在聊天列表的群聊里，聊天里也有个按钮点进去。", fields: [
                 "members": ["type": "array", "items": ["type": "string"], "description": "要拉进来的 AI 名字"],
             ]),
@@ -399,7 +424,9 @@ extension Home {
             return makeFile(d)
         case "read_made":
             guard let t = made(one.thing), let html = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return "没有叫这个的。" + madeBrief }
-            return html
+            let files = box.read(t.id)
+            if let f = d["file"] as? String, !f.isEmpty { return files[f] ?? "没有「\(f)」这个文件。有：" + files.keys.sorted().joined(separator: "、") }
+            return html + (files.isEmpty ? "" : "\n\n〔还有拆开的文件，要看哪个写 file：" + files.keys.sorted().map { "\($0)（\(files[$0]!.count) 字）" }.joined(separator: "、") + "〕")
         case "look_around":
             return await around()
         case "look_at_screen":
@@ -435,12 +462,24 @@ extension Home {
             return await askAI(d, in: b)
         case "start_group":
             return startGroup(d)
+        case "name_group":
+            guard isGroup else { return "这不是群聊" }
+            nameGroup(d["name"] as? String ?? "")
+            return groupName.map { "群名改成了「\($0)」" } ?? "群名回到了用成员名字"
         case "read_page":
             return await readPage(d)
         case "web_search":
             return await webSearch(d)
         case "weather":
             return await weather(d)
+        case "remind_at":
+            return await remindAt(d)
+        case "health_read":
+            return await healthRead(d)
+        case "apple_home":
+            return await appleHome(d)
+        case "apple_home_control":
+            return await appleHomeControl(d)
         case "make_widget":
             return makeCard(d)
         case "$web_search":      // Kimi 自带的搜索：它在自己那边搜，这边把它给的参数原样交回去

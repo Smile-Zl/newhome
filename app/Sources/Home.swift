@@ -83,6 +83,7 @@ import AVFoundation
     var playing: Thing?            // 正开着哪个小程序
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
+    @ObservationIgnored var draftFiles: [String: [String: String]] = [:]      // 跑起来有错的那一版拆开的文件
 
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored let shelf: Shelf
@@ -123,6 +124,8 @@ import AVFoundation
     @ObservationIgnored var helpAnswer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored var helpDeclined: Set<String> = []      // 这次打开 app 里说过不让问的
     var members: [String] = []                   // 群聊：这段里有哪几家（两家以上才算群）
+    var groupName: String?                       // 群聊：起的名字
+    @ObservationIgnored var savedName: String?
     var crowding = false                         // 开着「群成员」
     var loreVersion = 0                          // 知识库改过：页面跟着刷新
     @ObservationIgnored var speaking: String?    // 这一回是哪一家在说（群里用）
@@ -183,10 +186,10 @@ import AVFoundation
     }
 
     /// 存一个还没人说话的群聊（列表里马上有它）
-    func keepGroup(_ g: UUID, _ ms: [String]) {
+    func keepGroup(_ g: UUID, _ ms: [String], name: String? = nil) {
         entries.removeAll { $0.id == g }
-        entries.insert(Entry(id: g, title: Crowd.title(ms, minds: minds), date: .now, group: ms), at: 0)
-        let page = Page(id: g, lines: [], members: ms)
+        entries.insert(Entry(id: g, title: name ?? Crowd.title(ms, minds: minds), date: .now, group: ms), at: 0)
+        let page = Page(id: g, lines: [], members: ms, name: name)
         disk.sync { [shelf, entries] in try? shelf.save(page, entries) }
     }
 
@@ -199,7 +202,7 @@ import AVFoundation
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    func fresh() { endTweak(); stop(); helperReset(); quoting = nil; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = [] }
+    func fresh() { endTweak(); stop(); helperReset(); quoting = nil; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在懒加载的老话里：从那句起都先画出来，才滚得过去
     func jump(chat: UUID, line: UUID) {
@@ -222,6 +225,7 @@ import AVFoundation
         savedRecap = (recap, prompt)
         members = page.members ?? []
         savedMembers = members
+        (groupName, savedName) = (page.name, page.name)
         // 单聊：打开谁的会话就跟谁聊（以前没记的，看最后一句是哪家的地址说的）
         if members.count < 2, let o = page.owner ?? Home.guessOwner(page.lines, minds: minds), o != using, minds.contains(where: { $0.id == o }) {
             using = o
@@ -577,6 +581,8 @@ import AVFoundation
             writing = false
             head = nil
             work = nil
+            // 她不在 App 里：像聊天软件一样发条通知
+            if UIApplication.shared.applicationState != .active, b.trouble == nil, !b.shown.isEmpty, let m = speaker ?? self.mind { Notify.reply(b.shown, from: m, chat: id, tint: paintHex(\.accent)) }
             speaking = nil
             if trouble != nil || b.trouble != nil { queue = [] }      // 这一家出错了：后面的先不接，免得把它做到一半的事再做一遍
             if !older.isEmpty, let last = bubbles.last, !last.mine, !last.text.isEmpty, last.trouble == nil {
@@ -637,7 +643,7 @@ import AVFoundation
         func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
         let me = speaker ?? mind
         return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
-            + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate) : "")
+            + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : Crowd.news(me?.id))
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
@@ -661,15 +667,16 @@ import AVFoundation
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
         let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : $0.acts, raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds) }
-        guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members else { return }      // 没变就不动，免得光看一眼也跑到最前面
+        guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
-        let title = group ? Crowd.title(members, minds: minds) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : String(first.text.prefix(40)).replacing("\n", with: " ")
+        let title = group ? (groupName ?? Crowd.title(members, minds: minds)) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : String(first.text.prefix(40)).replacing("\n", with: " ")
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: title, date: .now, who: group ? nil : mind?.id, group: group ? members : nil), at: 0)
         saved = lines
         savedRecap = (recap, prompt)
         savedMembers = members
-        let page = Page(id: id, lines: lines, recap: recap, prompt: prompt, promptModel: promptModel, members: group ? members : nil, owner: group ? nil : mind?.id)
+        savedName = groupName
+        let page = Page(id: id, lines: lines, recap: recap, prompt: prompt, promptModel: promptModel, members: group ? members : nil, owner: group ? nil : mind?.id, name: group ? groupName : nil)
         disk.async { [shelf, entries] in
             do { try shelf.save(page, entries) } catch { Task { @MainActor in self.saved = [] } }      // 没存上，下回再存
         }
@@ -765,7 +772,7 @@ import AVFoundation
     }
 
     /// 关掉的工具名：总开关关的、细项关的
-    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai", "start_group"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]) }
+    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai", "start_group"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]).union(Nest.on ? [] : ["apple_home", "apple_home_control"]).union(isGroup ? [] : ["name_group"]) }
 
     // MARK: 做的东西
 

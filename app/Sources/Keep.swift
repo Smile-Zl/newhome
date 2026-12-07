@@ -65,6 +65,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
     var promptModel: String? = nil      // 那是哪个模型数的
     var members: [String]? = nil        // 群聊：这段里有哪几家（两家以上才算群）
     var owner: String? = nil            // 单聊：是跟哪个 AI 聊的
+    var name: String? = nil             // 群聊：自己起的群名（没起就用成员名字）
 }
 
 /// 早的一段聊天压成的提要。upTo 之前（含）的原话不再发；那一段里有话被忘掉了，提要作废重压

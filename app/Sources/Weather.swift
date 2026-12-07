@@ -1,6 +1,8 @@
+import CoreLocation
 import Foundation
+import WeatherKit
 
-/// 天气工具：AI 查天气（Sky 在 Shared 里，小组件也用）
+/// 天气工具：AI 查天气。先用苹果天气（WeatherKit，界面上要标出处），不通再用 Open-Meteo（Sky 在 Shared 里，小组件也用）
 extension Home {
     func weather(_ d: [String: Any]) async -> String {
         let name = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -13,7 +15,24 @@ extension Home {
             guard let p = all.first else { return "没找到「\(name)」这个地方，换个写法试试（比如写城市名）" }
             let others = all.dropFirst().map(\.name).filter { $0 != p.name }
             let note = others.isEmpty ? "" : "\n（同名的还有：\(others.joined(separator: "；"))。不是对方说的那个，就问清楚，地名写全再查）"
+            if let apple = await Home.appleWeather(p, days: days) { return apple + note }
             return Sky.text(p, try await Sky.forecast(p, days: days)) + note
         } catch { return "天气没查到，网络可能不通" }
+    }
+
+    /// 苹果天气；没开通、没网就是 nil
+    static func appleWeather(_ p: Sky.Place, days: Int) async -> String? {
+        let loc = CLLocation(latitude: p.lat, longitude: p.lon)
+        guard let w = try? await WeatherService.shared.weather(for: loc, including: .current, .daily) else { return nil }
+        let (now, daily) = w
+        func c(_ m: Measurement<UnitTemperature>) -> Int { Int(m.converted(to: .celsius).value.rounded()) }
+        var out = "〔天气，来自 Apple 天气〕\n地点：\(p.name)"
+        out += "\n现在：\(now.condition.description)，\(c(now.temperature))°C（体感 \(c(now.apparentTemperature))°C），湿度 \(Int(now.humidity * 100))%，风速 \(Int(now.wind.speed.converted(to: .kilometersPerHour).value)) km/h"
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        for day in daily.forecast.prefix(days) {
+            out += "\n\(f.string(from: day.date))：\(day.condition.description)，\(c(day.lowTemperature))~\(c(day.highTemperature))°C，降水概率 \(Int(day.precipitationChance * 100))%，紫外线 \(day.uvIndex.value)"
+        }
+        return out
     }
 }
