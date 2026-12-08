@@ -62,15 +62,24 @@ import UserNotifications
         }
     }
 
+    /// 一段对话删了：给它定的、还没到点的通知一起撤掉（提醒、跟进、回聊）
+    nonisolated static func drop(chat: UUID) async {
+        let c = UNUserNotificationCenter.current()
+        let ids = await c.pendingNotificationRequests().filter { $0.content.userInfo["chat"] as? String == chat.uuidString }.map(\.identifier)
+        c.removePendingNotificationRequests(withIdentifiers: ids)
+        let shown = await c.deliveredNotifications().filter { $0.request.content.userInfo["chat"] as? String == chat.uuidString }.map(\.request.identifier)
+        c.removeDeliveredNotifications(withIdentifiers: shown)
+    }
+
     /// 定时提醒
-    static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID, tint: String) async -> String? {
+    static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID, tint: String, extra: [String: String] = [:]) async -> String? {
         guard await allowed() else { return "对方没允许新家发通知" }
         let c = UNMutableNotificationContent()
         c.title = m?.name ?? "提醒"
         c.body = text
         c.sound = .default
         c.interruptionLevel = urgent ? .timeSensitive : .active
-        c.userInfo = ["chat": chat.uuidString]
+        c.userInfo = extra.merging(["chat": chat.uuidString]) { a, _ in a }      // extra 里的 call：约好的回聊，点开直接接通
         let shown = m == nil ? c : await styled(c, from: m!, chat: chat.uuidString, tint: tint)
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let r = UNNotificationRequest(identifier: "later." + UUID().uuidString, content: shown, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
@@ -86,7 +95,10 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let chat = (response.notification.request.content.userInfo["chat"] as? String).flatMap(UUID.init(uuidString:))
         let brief = response.notification.request.content.userInfo["brief"] as? Bool == true
         let follow = response.notification.request.content.userInfo["follow"] as? String
+        let call = response.notification.request.content.userInfo["call"] as? String
+        let ai = response.notification.request.content.userInfo["ai"] as? String
         Task { @MainActor in
+            if let call { Home.shared?.calledBack(call, chat: chat, ai: ai); return }      // 点了约好的回聊：直接接通
             if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
             if let follow { Home.shared?.followed(follow, chat: chat); return }      // 点了「帮我盯着」的
             if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.playing = nil; h.goChat += 1 }

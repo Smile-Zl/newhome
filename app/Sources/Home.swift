@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import UserNotifications
 
 @Observable final class Bubble: Identifiable {
     let id: UUID
@@ -28,6 +29,8 @@ import AVFoundation
     var pick = 0                                // 现在用的是第几版
     @ObservationIgnored var who = ""            // 群聊里是哪一家说的
     var called = false                          // 在语音通话里说的
+    var cue = false                             // 不是她说的：新家替 AI 起的头（约好的回聊接通时），显示成一行说明
+    var log = ""                                // 通话记录小气泡：「通话时长 03:12」「已取消」「未接通」；这种 text 是空的，不发给 AI
     var voice = ""                              // 她发的语音条（voices/ 里的文件名）；text 是手机转出来的字
     var seconds = 0.0
     var hearing = false                         // 语音条还在转字
@@ -127,6 +130,7 @@ import AVFoundation
     var members: [String] = []                   // 群聊：这段里有哪几家（两家以上才算群）
     var groupName: String?                       // 群聊：起的名字
     var calling = false                          // 正在语音通话
+    @ObservationIgnored var callOpener: (chat: UUID, text: String)?  // 约好的回聊接通时，替 AI 起头的那句（只给那段对话用）
     var dictateNow = 0                           // 点了小组件「语音提问」：聊天页开始听写
     @ObservationIgnored var dictateWaiting = false  // 还没被聊天页接走的那次（冷启动时聊天页还没出来）
     @ObservationIgnored var savedName: String?
@@ -251,12 +255,60 @@ import AVFoundation
             (b.edited, b.versions, b.pick) = ($0.edited ?? false, $0.versions ?? [], $0.pick ?? 0)
             b.who = $0.who ?? ""
             b.called = $0.call ?? false
+            b.cue = $0.cue ?? false
+            b.log = $0.log ?? ""
             (b.voice, b.seconds) = ($0.voice ?? "", $0.seconds ?? 0)
             return b
+        }
+        takeCallLogs()
+    }
+
+    /// 记一条通话记录。是眼前这段就直接摆上；不是（通话中换了对话、没点开的回聊）先存着，打开那段时再摆
+    func logCall(_ words: String, chat: UUID, at: Date = .now) {
+        if chat == id, !bubbles.isEmpty {
+            let b = Bubble(mine: true)
+            (b.log, b.at, b.when) = (words, at, Home.stamp(at))
+            bubbles.append(b)
+            save()
+        } else {
+            var all = UserDefaults.standard.dictionary(forKey: "call.logs") as? [String: [[String: Any]]] ?? [:]
+            all[chat.uuidString, default: []].append(["w": words, "t": at.timeIntervalSince1970])
+            UserDefaults.standard.set(all, forKey: "call.logs")
+        }
+    }
+
+    /// 打开一段对话：之前替它存着的通话记录摆上
+    private func takeCallLogs() {
+        var all = UserDefaults.standard.dictionary(forKey: "call.logs") as? [String: [[String: Any]]] ?? [:]
+        guard let mine = all.removeValue(forKey: id.uuidString), !bubbles.isEmpty else { return }
+        UserDefaults.standard.set(all, forKey: "call.logs")
+        for l in mine {
+            let at = Date(timeIntervalSince1970: l["t"] as? Double ?? Date.now.timeIntervalSince1970)
+            let b = Bubble(mine: true)
+            (b.log, b.at, b.when) = (l["w"] as? String ?? "未接通", at, Home.stamp(at))
+            bubbles.append(b)
+        }
+        save()
+    }
+
+    /// 回到 App：到点了却没点开的回聊，记成「未接听」，通知收掉
+    func missedCalls() async {
+        let c = UNUserNotificationCenter.current()
+        let missed = await Home.missedCallNotes()
+        guard !missed.isEmpty else { return }
+        c.removeDeliveredNotifications(withIdentifiers: missed.map(\.0))
+        for (_, chat, at) in missed { logCall("未接听的预约通话", chat: chat, at: at) }
+    }
+
+    nonisolated static func missedCallNotes() async -> [(String, UUID, Date)] {
+        await UNUserNotificationCenter.current().deliveredNotifications().compactMap { n in
+            guard n.request.content.userInfo["call"] != nil, let c = (n.request.content.userInfo["chat"] as? String).flatMap(UUID.init(uuidString:)) else { return nil }
+            return (n.request.identifier, c, n.date)
         }
     }
 
     func drop(_ one: UUID) {
+        Task { await Notify.drop(chat: one) }
         // 这段聊天里的图一起删（不然留在手机里、还进备份）
         if let page = disk.sync(execute: { shelf.page(one) }) {
             for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
@@ -650,7 +702,7 @@ import AVFoundation
     private func brief(_ speaker: Mind? = nil, gate: Bool = false) -> String {
         func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
         let me = speaker ?? mind
-        return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
+        return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。" + (UserDefaults.standard.bool(forKey: "splitReplies") ? "像日常聊天发消息那样回复：每条消息单独占一行，按内容自然分成几条，不要写成一大段；写代码、列表、表格或长文时照常排版。" : "")
             + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : on(.memory, Crowd.news(me?.id)))
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。")
@@ -674,7 +726,7 @@ import AVFoundation
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil, cue: $0.cue ? true : nil, log: $0.log.isEmpty ? nil : $0.log) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
         let title = group ? (groupName ?? Crowd.title(members, minds: minds)) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : String(first.text.prefix(40)).replacing("\n", with: " ")
@@ -1001,7 +1053,8 @@ extension Home {
         voice.delegate = reader
         let u = AVSpeechUtterance(string: b.text)
         u.prefersAssistiveTechnologySettings = true      // 开着读屏的，用读屏的声音和语速
-        u.voice = AVSpeechSynthesisVoice(language: b.text.unicodeScalars.contains { $0.value > 0x4E00 } ? "zh-CN" : "en-US")
+        u.voice = Wire.voice(for: b.text)      // 装了高质量的就用高质量的，跟通话一样
+        u.prefersAssistiveTechnologySettings = true      // 开着旁白：听旁白的设置
         reading = b.id
         voice.speak(u)
     }

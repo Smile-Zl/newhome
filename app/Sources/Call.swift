@@ -21,6 +21,17 @@ import SwiftUI
     @ObservationIgnored private var cut = false
     @ObservationIgnored private var ended = false      // 认字那边自己停了（太久、出错）
     @ObservationIgnored private var restarts = 0
+    @ObservationIgnored private(set) var chat: UUID?          // 这通电话是哪段对话的
+    @ObservationIgnored private var since: Date?              // 接通（麦克风开好）的时刻
+    @ObservationIgnored private var talked = false            // 真的说上话了
+
+    /// 挂了以后那条小气泡写什么
+    var summary: String {
+        guard let since else { return "未接通" }
+        let secs = Int(Date.now.timeIntervalSince(since).rounded())
+        if !talked, secs < 5 { return "已取消" }
+        return String(format: "通话时长 %02d:%02d", secs / 60, secs % 60)
+    }
     /// 摄像头开着：她说完一句，把那一刻的画面一起发
     private(set) var seeing = false
     @ObservationIgnored let eye = Eye()
@@ -35,11 +46,16 @@ import SwiftUI
     /// 一直打到挂断
     func run(_ home: Home) async {
         home.quiet()      // 正在朗读的停掉，迟到的也不会再放
+        let openFor = home.id
+        chat = openFor
+        var opener = home.callOpener.flatMap { $0.chat == openFor ? $0.text : nil }      // 约好的回聊：接通后先让 AI 开口；一开始就取走，失败了也不留给下次
+        home.callOpener = nil
         guard await Listener.allowed() else { trouble = "需要在「设置 → 新家」中开启麦克风和语音识别"; phase = .ended; return }
         guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { trouble = "当前无法使用语音识别"; phase = .ended; return }
         guard Ability.onDevice(rec) != nil else { trouble = Ability.noDevice; phase = .ended; return }
         recognizer = rec
         do { try wire.open() } catch { trouble = "麦克风暂时无法使用"; phase = .ended; return }
+        since = .now
         defer { wire.close() }
         let meter = Task { [weak self] in      // 音量给动画用，一秒十几次够了
             while let self, !Task.isCancelled, self.phase != .ended {
@@ -50,7 +66,10 @@ import SwiftUI
         defer { meter.cancel() }
 
         let bound = home.id      // 通话绑在开始时那段对话上：中途换了对话就结束，免得话和照片发错地方
+        if bound != openFor { opener = nil }      // 等权限的时候换了对话：不替 AI 起头
         while !Task.isCancelled, phase != .ended {
+            let text: String
+            if let o = opener { opener = nil; text = o } else {
             // 听
             phase = .listening
             said = ""
@@ -74,8 +93,9 @@ import SwiftUI
                 break
             }
             guard phase != .ended, !Task.isCancelled else { return }
-            let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+            text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
             stopListening()
+            }
             guard !text.isEmpty else { continue }
             // 只是在说「说慢点」「别接话」这种：手机当场改了、回一句就行，不用麻烦 AI
             // 只认短短一句就是要求的（「视频太快了怎么办」这种长句交给 AI，它会用 set_voice）
@@ -92,7 +112,10 @@ import SwiftUI
             cut = false
             let frame = seeing ? eye.snapshot() : nil      // 摄像头开着：带上这一刻的画面
             guard home.say(text, pictures: frame.map { [$0] } ?? [], quick: true), let mine = home.bubbles.last(where: \.mine) else { trouble = "没发出去，请先连接 AI"; phase = .ended; return }
-            mine.called = true; home.save()      // 发出去就记上是通话里说的
+            talked = true
+            mine.called = true      // 发出去就记上是通话里说的
+            if text.hasPrefix("〔预约回聊〕") { mine.cue = true }      // 替 AI 起的头：不显示成她说的
+            home.save()
             wire.barge = 0
             wire.speaking = true
             var spoken = 0
@@ -486,7 +509,7 @@ nonisolated final class Wire: @unchecked Sendable {
 
     /// 挑声音：装了高质量的就用高质量的
     static func voice(for text: String) -> AVSpeechSynthesisVoice? {
-        let lang = text.unicodeScalars.contains { $0.value > 0x4E00 } ? "zh-CN" : "en-US"
+        let lang = text.unicodeScalars.contains { (0x3400...0x9FFF).contains($0.value) } ? "zh-CN" : "en-US"
         let all = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == lang }
         return all.first { $0.quality == .premium } ?? all.first { $0.quality == .enhanced } ?? AVSpeechSynthesisVoice(language: lang)
     }
@@ -562,6 +585,7 @@ struct CallView: View {
         .background { Ground().ignoresSafeArea() }
         .task { await call.run(home) }
         .modifier(Asks())      // 通话里要她确认的，在这里问
+        .onDisappear { home.logCall(call.summary, chat: call.chat ?? home.id) }      // 挂了：对话里留一条通话记录
         .onChange(of: home.id) { call.hangUp(); dismiss() }      // 换了对话：通话跟着结束
         .alert("开启摄像头？", isPresented: $askEye) {
             Button("开启") { eyeOK = true; Task { await call.toggleEye() } }

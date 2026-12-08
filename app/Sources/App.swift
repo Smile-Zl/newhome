@@ -39,7 +39,7 @@ import UserNotifications
             .onOpenURL { home.open($0) }      // 点桌面小组件
             .onChange(of: phase) {
                 if phase == .background { home.flush(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
-                if phase == .active { home.freshenModels() }
+                if phase == .active { home.freshenModels(); Task { await home.missedCalls() } }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.helperUnload() }
         }
@@ -305,6 +305,7 @@ struct ChatSettings: View {
     @AppStorage("returnSends") private var returnSends = true
     @AppStorage("showUsage") private var showUsage = true
     @AppStorage("myName") private var myName = ""
+    @AppStorage("splitReplies") private var split = false
 
     var body: some View {
         List {
@@ -313,6 +314,9 @@ struct ChatSettings: View {
                 Toggle("回车键发送", isOn: $returnSends)
                 Toggle("显示 Token 用量", isOn: $showUsage)
             } footer: { Text("关闭后，回车键用于换行。") }
+            Section {
+                Toggle("分条显示回复", isOn: $split)
+            } footer: { Text("开启后，AI 会像日常聊天一样逐条回复，每行显示为一个气泡；代码、列表和表格保持完整显示。") }
             NotifySection()
             BriefSection()
         }

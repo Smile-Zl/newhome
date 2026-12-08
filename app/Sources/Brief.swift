@@ -63,6 +63,37 @@ extension Home {
         return "记下了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方，对方点开后你接着跟进「\(about)」"
     }
 
+    /// 工具 call_back：约个时间打给她。到点来一条通知，她点开就接通，AI 先开口
+    func callBack(_ d: [String: Any]) async -> String {
+        let about = (d["about"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let w = Phone.when(d["at"] as? String ?? ""), !w.allDay else { return "时间写成 2026-12-08 21:00 这样，要具体到几点几分" }
+        guard w.date > .now.addingTimeInterval(30), w.date < .now.addingTimeInterval(30 * 86_400) else { return "时间要在现在到 30 天以内" }
+        guard let m = speaker ?? mind else { return "现在没接着 AI" }
+        let chat = id, tint = paintHex(\.accent)      // 等她点允许的时候可能换了对话：先记下是哪段、哪家
+        await Notify.ask()
+        guard !Task.isCancelled else { return "停下了" }
+        guard w.date > .now.addingTimeInterval(5) else { return "预约时间已过，请重新选时间" }
+        // 锁屏上只显示「时间到了」，聊什么不写出来
+        if let bad = await Notify.later("约好的语音通话时间到了，点开接通。", at: w.date, urgent: false, from: m, chat: chat, tint: tint, extra: ["call": String((about.isEmpty ? "（没说聊什么）" : about).prefix(300)), "ai": m.id]) { return bad }
+        return "已安排：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方接通语音通话，对方点开后接通，由你先开口"
+    }
+
+    /// 她点开了约好的回聊：回到那段对话，接通，让 AI 先说
+    func calledBack(_ about: String, chat: UUID?, ai: String?) {
+        guard let chat, entries.contains(where: { $0.id == chat }) else { return }      // 那段对话删了：不接
+        if id != chat { open(chat) }
+        guard id == chat else { return }      // 没打开成：不在别的对话里接通
+        playing = nil
+        goChat += 1
+        guard !calling, let m = mind, isGroup || ai == nil || m.id == ai else { return }      // 正在通话、或者那段现在接的不是约你的那家：只回到对话，不接通
+        callOpener = (chat, "〔预约回聊〕你之前跟对方约好这个时间打电话，想聊：" + about + "。现在接通了，你先开口，像打电话那样自然地说第一句。")
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))      // 等聊天页出来再接通
+            guard id == chat, !calling else { callOpener = nil; return }      // 这期间换了对话：不接
+            calling = true
+        }
+    }
+
     /// 她点开了跟进的通知：回到那段对话，替她问一句
     func followed(_ about: String, chat: UUID?) {
         if let chat, entries.contains(where: { $0.id == chat }) { open(chat) }

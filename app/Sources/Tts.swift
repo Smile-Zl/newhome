@@ -149,12 +149,39 @@ struct TtsPage: View {
     @State private var said: String?
     @State private var good = false
     @State private var player: AVAudioPlayer?
+    @State private var sample = AVSpeechSynthesizer()
+
+    /// 本机中文声音的档次
+    @State private var voices = 0      // 系统声音变了（下载了新的）：重新看档次
+    private var level: AVSpeechSynthesisVoiceQuality { _ = voices; return Wire.voice(for: "中文")?.quality ?? .default }
+    private var best: Bool { level == .premium }
+    private var quality: String {
+        switch level {
+        case .premium: "高级"
+        case .enhanced: "增强"
+        default: "标准"
+        }
+    }
 
     var body: some View {
         Form {
             Section {
                 Picker("声音", selection: $kind) { ForEach(Tts.Kind.allCases) { Text($0.name).tag($0) } }
             } footer: { Text("语音通话和「朗读」都用这里选的声音。选择声音服务后，要朗读的回复内容会发送给该服务，声音为 AI 合成；需要你自己的密钥，按字数计费；出错时会自动改用 iPhone 自带的声音。") }
+            if kind == .system {
+                Section {
+                    LabeledContent("中文声音", value: quality)
+                    Button("试听") {
+                        let u = AVSpeechUtterance(string: "你好呀，以后我就用这个声音跟你说话啦。")
+                        u.voice = Wire.voice(for: "中文")
+                        sample.stopSpeaking(at: .immediate)
+                        sample.usesApplicationAudioSession = false      // 试听自己用一个音频会话，不动 App 的
+                        sample.speak(u)
+                    }
+                } footer: {
+                    Text((best ? "已使用本机上质量最高的中文声音。" : "可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后新家会自动使用。") + "开启旁白时，朗读优先使用旁白的设置。")
+                }
+            }
             if kind != .system {
                 Section {
                     SecureField(Tts.key(kind).isEmpty ? "API 密钥" : "已保存，留空则不更改", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -167,7 +194,10 @@ struct TtsPage: View {
             }
         }
         .navigationTitle("声音").navigationBarTitleDisplayMode(.inline)
+        .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in voices += 1 }
+        .onDisappear { sample.stopSpeaking(at: .immediate); player?.stop() }
         .onChange(of: kind) { _, k in
+            sample.stopSpeaking(at: .immediate); player?.stop()
             voice = Tts.voice(k); key = ""; said = nil
             if k == .system { Tts.kind = .system }
         }

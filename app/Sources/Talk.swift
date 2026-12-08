@@ -133,15 +133,36 @@ private struct Hello: View {
 }
 
 private struct Row: View {
+    /// 一条回复拆成几个气泡：按行拆；有代码、列表、表格、标题的整条不拆（拆了就散了）
+    static func pieces(_ text: String) -> [String] {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard lines.count > 1, lines.count <= 20, !text.contains("```"),
+              !lines.contains(where: { l in l.hasPrefix("|") || l.hasPrefix("#") || l.hasPrefix("- ") || l.hasPrefix("* ") || l.hasPrefix("> ") || l.first.map { $0.isNumber } == true && l.contains(". ") && l.prefix(4).contains(".") })
+        else { return [text] }
+        return lines
+    }
+
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
     let bubble: Bubble
     let last: Bool
     @AppStorage("showUsage") private var showUsage = true
+    @AppStorage("splitReplies") private var split = false
     @State private var editing = false
 
     var body: some View {
-        if bubble.mine {
+        if !bubble.log.isEmpty {      // 通话记录：居中一个小胶囊
+            Label(bubble.log, systemImage: bubble.log.hasPrefix("通话时长") ? "phone" : "phone.down")
+                .font(.footnote).foregroundStyle(bubble.log.hasPrefix("未接") ? Color.red : Color.secondary)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(.fill.tertiary, in: .capsule)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("语音通话，" + bubble.log)
+        } else if bubble.cue {      // 新家替 AI 起的头：一行说明，不当成她说的
+            Label("约好的语音通话已接通", systemImage: "phone.arrow.down.left")
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+        } else if bubble.mine {
             VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
                 if let q = bubble.quote {
                     Text(q.drop { $0 != "：" }.dropFirst()).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
@@ -170,12 +191,15 @@ private struct Row: View {
                 if home.isGroup { Text(who).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }      // 群里：是哪一家说的
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
                 if !bubble.shown.isEmpty {
-                    Words(text: bubble.shown).foregroundStyle(paint.theirInk.color)
-                        .accessibilityHint(who + "说的")
-                        .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
-                        .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
-                        .contextMenu { if !home.tweaking { copy } }
-                        .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
+                    // 分条显示：一行一个气泡（只是显示，存的还是一整条）
+                    ForEach(Array((split ? Row.pieces(bubble.shown) : [bubble.shown]).enumerated()), id: \.offset) { _, part in
+                        Words(text: part).foregroundStyle(paint.theirInk.color)
+                            .accessibilityHint(who + "说的")
+                            .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
+                            .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
+                            .contextMenu { if !home.tweaking { copy } }
+                            .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
+                    }
                 }
                 if bubble.trouble == nil, bubble.acts.isEmpty, bubble.shown.isEmpty || !bubble.doing.isEmpty {
                     HStack(spacing: 10) {
