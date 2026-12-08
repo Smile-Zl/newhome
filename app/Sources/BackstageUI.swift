@@ -122,6 +122,7 @@ struct Projects: View {
     @State private var linking = false
     @State private var adding = false
     @State private var loading = false
+    @State private var again = false      // 正在取的时候又要刷新（刚批准、刚停止）：取完再取一次，不丢
 
     private var tasks: [[String: Any]] { data?["tasks"] as? [[String: Any]] ?? [] }
     private var runs: [[String: Any]] { data?["runs"] as? [[String: Any]] ?? [] }
@@ -213,8 +214,7 @@ struct Projects: View {
     /// 运行状态：跟执行时间分开说。看最近一次运行
     static func status(_ t: [String: Any], runs: [[String: Any]]) -> String {
         if (t["state"] as? String) == "ended" || (t["state"] as? String) == "paused" { return when(t) }
-        let last = runs.max { ($0["started"] as? String ?? "") < ($1["started"] as? String ?? "") }
-        guard let last else { return "等待执行" }
+        guard let last = runs.first else { return "等待执行" }      // 后台给的新的在前
         return TaskDetail.state(last["state"] as? String)
     }
 
@@ -233,11 +233,15 @@ struct Projects: View {
     }
 
     private func load() async {
-        guard Backstage.paired, !loading else { return }
+        guard Backstage.paired else { return }
+        if loading { again = true; return }
         loading = true
         defer { loading = false }
-        do { data = try await Backstage.call("list", ["since": 0]) as? [String: Any]; trouble = nil }
-        catch { trouble = Backstage.words(error) }
+        repeat {
+            again = false
+            do { data = try await Backstage.call("list", ["since": 0]) as? [String: Any]; trouble = nil }
+            catch { trouble = Backstage.words(error) }
+        } while again
     }
 }
 
@@ -283,8 +287,7 @@ private struct TaskDetail: View {
     let done: () async -> Void
     private var task: [String: Any] { (data?["tasks"] as? [[String: Any]] ?? []).first { $0.rowID == taskID } ?? [:] }
     private var runs: [[String: Any]] {
-        (data?["runs"] as? [[String: Any]] ?? []).filter { $0["task"] as? String == taskID }
-            .sorted { ($0["started"] as? String ?? "") > ($1["started"] as? String ?? "") } // 新的在上面
+        (data?["runs"] as? [[String: Any]] ?? []).filter { $0["task"] as? String == taskID }      // 后台给的新的在前
     }
     @State private var stopping = false
     @State private var stopTrouble: String?

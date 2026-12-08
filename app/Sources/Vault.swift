@@ -477,6 +477,11 @@ actor Vault {
         }
     }
 
+    /// 一个 AI 关于自己记了几条（真事的，在用的，待确认的也算）
+    func selfCount(ai: String) throws -> Int {
+        try db.one("SELECT count(*) AS n FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head WHERE i.ai=? AND v.subject='ai' AND v.status='active' AND v.mode != 'roleplay'", .text(ai))?["n"].i ?? 0
+    }
+
     func count() throws -> Int { try db.one("SELECT count(*) AS n FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head WHERE v.status != 'forgotten'")?["n"].i ?? 0 }
 
     /// 改过的每一版，旧的在前

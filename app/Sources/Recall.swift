@@ -262,8 +262,10 @@ extension Home {
         let selfAll = (try? await vault.usable(nil, limit: 400)) ?? everything
         let mine = selfAll.filter { [.ai, .us].contains($0.head.facts.subject) && $0.head.facts.mode != .roleplay && $0.head.facts.review == .accepted && ($0.ai == me || ($0.ai == Recall.ai && first)) }
             .sorted { ($0.head.facts.proof == .edited ? 0 : 1) < ($1.head.facts.proof == .edited ? 0 : 1) }      // 对方亲手写的先放
-        add(mine, 300)      // 它自己是什么样、跟对方怎么相处：每次都带
-        let close = mine.contains { $0.head.facts.subject == .us }
+        let before = used
+        add(mine.filter { $0.head.facts.subject == .ai }, 800)      // 它自己是什么样：每次都带（8 条 80 字放得下）
+        add(mine.filter { $0.head.facts.subject == .us }, 500)      // 跟对方怎么相处
+        let close = mine.contains { $0.head.facts.subject == .us && used.contains($0.id) && !before.contains($0.id) }
         add(all.filter(\.head.facts.pinned), 600)
         // 别的聊天里刚说的：最多 400 字，从总预算里扣
         let near = await elsewhere(room: min(400, left))
@@ -448,10 +450,9 @@ extension Home {
                 // 它自己的性格、喜好：它说了算。读过网页、外部工具、别的 AI 回的这一回不算（防着被人塞一套设定进来）
                 if about == .ai, f.mode != .roleplay {
                     if text.count > 80 { return "关于你自己的一条写短一点（80 字以内），没记" }
-                    let have = try await vault.usable(nil, limit: 400).filter { $0.head.facts.subject == .ai && $0.ai == memoryOwner }.count
-                    if have >= 8 { return "关于你自己的已经有 8 条了。新的跟哪条意思差不多，就用 change_memory 改那条；没记" }
+                    if try await vault.selfCount(ai: memoryOwner) >= 8 { return "关于你自己的已经有 8 条了。新的跟哪条意思差不多，就用 change_memory 改那条（关于你自己的、不是对方亲手写的，不用 quote）；没记" }
                 }
-                let own = about == .ai && f.mode == .real && !tainted
+                let own = about == .ai && f.mode == .real && !tainted && heard - askedAt > 1
                 if own { f.proof = .reported }
                 f.review = sure || own ? .accepted : .pending
                 f.proactive = sure || own
@@ -557,10 +558,16 @@ extension Home {
                 guard let n = number("id"), let m = try await vault.memo(n: n), m.status != .forgotten, sees(m) else { return "没有这一条" }
                 guard let rev = number("rev") else { return "没写版本：#编号·版本 里点后面那个数" }
                 let action = str("action") ?? ""
-                // 改、撤、忘、情况变了，都要她这一回亲口说的话作证
-                guard let spot = str("quote").flatMap({ Recall.locate($0, chat: turn.chat, in: turn.lines) }), spot.mine else {
-                    return "没对上她这次说的原话，没改。要改，quote 里写她刚才的原话"
+                // 它关于自己的：它说了算，不用她的原话；她亲手写的那几条不动；读过网页、外面回来的话这一回不算
+                let selfOwn = m.head.facts.subject == .ai && m.ai == memoryOwner && m.head.facts.mode != .roleplay
+                if selfOwn, m.head.facts.proof == .edited { return "这条是对方亲手写的，照着做，不改" }
+                if selfOwn, let t = str("text"), t.count > 80 { return "关于你自己的一条写短一点（80 字以内），没改" }
+                let spot = str("quote").flatMap({ Recall.locate($0, chat: turn.chat, in: turn.lines) })
+                // 别的改、撤、忘、情况变了，都要她这一回亲口说的话作证
+                guard spot?.mine == true || (selfOwn && !tainted && heard - askedAt > 1) else {
+                    return selfOwn ? "这一回读过外面的话，关于你自己的先不改" : "没对上她这次说的原话，没改。要改，quote 里写她刚才的原话"
                 }
+                let proofs = spot.map { [$0.quote] } ?? []
                 if Task.isCancelled { return "停下了，没改" }
                 var f = m.head.facts
                 if let t = str("text") { f.text = t }
@@ -574,23 +581,23 @@ extension Home {
                     until = d
                 }
                 if until != nil || action == "update" { f.validTo = until }      // 情况变了：旧的期限不跟过来
-                f.proof = .selfSaid
+                f.proof = spot == nil ? .reported : .selfSaid
                 f.proactive = m.head.facts.review == .accepted ? m.head.facts.proactive : true      // 她设了「不主动提」的，改内容也不改回去
                 f.review = .accepted
                 switch action {
                 case "correct", "update":
                     guard str("text") != nil else { return "没写改成什么" }
                     if action == "update" { f.validFrom = Recall.day(.now) }
-                    let c = try await vault.change(m.id, expect: rev, action == "update" ? .update : .correct, f, quotes: [spot.quote], by: "ai", reason: action)
+                    let c = try await vault.change(m.id, expect: rev, action == "update" ? .update : .correct, f, quotes: proofs, by: "ai", reason: action)
                     memoEdits += 1      // 以前贴过的记忆里还是旧的那版
                     bump()
                     return "改好了：" + Recall.line(c)
                 case "revoke":
-                    try await vault.change(m.id, expect: rev, .revoke, quotes: [spot.quote], by: "ai")
+                    try await vault.change(m.id, expect: rev, .revoke, quotes: proofs, by: "ai")
                     bump()
                     return "这条不算了"
                 case "forget":
-                    try await vault.forget(m.id, expect: rev, purge: false, by: "ai", quotes: [spot.quote])
+                    try await vault.forget(m.id, expect: rev, purge: false, by: "ai", quotes: proofs)
                     bump()
                     return "忘掉了，以后不会再拿出来"
                 default:

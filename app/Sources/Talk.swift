@@ -101,10 +101,14 @@ struct Talk: View {
             if !home.tweaking, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
                 ToolbarItem(placement: .principal) {
                     Button { home.recallAI = m.id; home.recalling = true } label: {
-                        HStack(spacing: 6) {
-                            Avatar(mind: m, side: 22)
-                            Text(m.name).font(.headline).lineLimit(1)
+                        VStack(spacing: 1) {      // 像「信息」那样：头像在上、名字小字在下，一行不挤
+                            Avatar(mind: m, side: 26)
+                            HStack(spacing: 2) {
+                                Text(m.name).font(.caption2.weight(.medium)).lineLimit(1)
+                                Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold)).foregroundStyle(.tertiary)
+                            }
                         }
+                        .frame(maxWidth: 160)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("关于\(m.name)")
@@ -158,9 +162,14 @@ struct Talk: View {
     }
 
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
-        ForEach(some) { b in
-            Row(bubble: b, last: b.id == home.bubbles.last?.id).risen(b.up)
+        let all = home.bubbles
+        let joined = Set(zip(all, all.dropFirst()).compactMap { a, b in      // 同一家连着说的下一段（中间没人插话）
+            !a.mine && !b.mine && a.who == b.who && a.log.isEmpty && b.log.isEmpty && !a.cue && !b.cue ? ObjectIdentifier(b) : nil
+        })
+        return ForEach(some) { b in
+            Row(bubble: b, last: b.id == all.last?.id).risen(b.up)
                 .modifier(Pickable(bubble: b))
+                .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
                 .id(b.id)
             if b.id == home.recap?.upTo { RecapMark() }      // 这句以前的压成了前情提要
         }
@@ -1071,8 +1080,20 @@ private struct Steps: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // 系统的展开收起：做的时候几步以上自动展开、一步步更新；做完收成一行「工具调用 · 2 项」
-            DisclosureGroup(isExpanded: $open) {
+            // 一行小字，箭头跟在字后面：做的时候几步以上自动展开、一步步更新；做完收成一行「工具调用 · 2 项」
+            Button { withAnimation(Motion.pick(Motion.layout)) { open.toggle() } } label: {
+                HStack(spacing: 5) {
+                    if running { ProgressView().controlSize(.mini) } else { Image(systemName: "wrench.and.screwdriver").font(.caption2) }
+                    Text(title).font(.footnote).contentTransition(.opacity)
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 4).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityHint(open ? "收起" : "展开")
+            if open {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(acts) { a in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -1093,14 +1114,14 @@ private struct Steps: View {
                         }
                     }
                 }
-                .padding(.top, 8)
+                .padding(.leading, 12)
+                .overlay(alignment: .leading) { Capsule().fill(.quaternary).frame(width: 2) }      // 左边一道细线：这几步是上面那行展开的
                 .frame(maxWidth: .infinity, alignment: .leading)
-            } label: {
-                Text(title).font(.subheadline).foregroundStyle(.secondary).contentTransition(.opacity)
+                .transition(.opacity)
             }
-            .tint(.secondary)
-            .animation(Motion.pick(Motion.layout), value: acts.count)
-            .onChange(of: running, initial: true) { _, on in
+        }
+        .animation(Motion.pick(Motion.layout), value: acts.count)
+        .onChange(of: running, initial: true) { _, on in
                 if on, acts.count > 1, !open { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = true }; auto = true }
                 if !on, auto { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = false }; auto = false }
             }

@@ -61,6 +61,7 @@ extension Home {
         if Task.isCancelled { return "停下了" }
         let t = got.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return "没问成：\(to.name) 什么也没说" }
+        askedAt = heard      // 别家回的话：这一回关于它自己的不算它自己长出来的
         return Home.answered + "\(to.name) 说：\n" + (t.count > 8000 ? String(t.prefix(8000)) + "…（后面截了）" : t)
     }
 

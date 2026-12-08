@@ -487,24 +487,33 @@ extension Home {
             return "拿好了：" + got.sorted().joined(separator: "、") + "，下一步就能用" + (skip.isEmpty ? "" : "（" + skip.sorted().joined(separator: "、") + " 不用拿，或者没有、关着）")
         case "change_me":
             guard let m = speaker ?? mind else { return "现在没接着 AI，改不了" }
-            var c = Companion.of(m.id), did: [String] = []
-            if let on = d["reach"] as? Bool {
-                c.reach = on ? .auto : .off
-                if on { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); Task { await Notify.ask() } } else { Reach.forget(m.id) }
-                did.append(on ? "打开了主动消息（什么时候去找对方你自己定）" : "关了主动消息")
+            let reach = d["reach"] as? Bool
+            let mem = (d["memory"] as? String).flatMap(Companion.Memory.init)
+            guard reach != nil || mem != nil else { return "没写要改什么" }
+            let order: [Companion.Memory] = [.own, .split, .shared]
+            var memoryOK = true
+            if let mem, (order.firstIndex(of: mem) ?? 0) > (order.firstIndex(of: Companion.of(m.id).memory) ?? 0) {      // 放开要问一声，收紧不用；先问，问完再动手，免得改一半
+                memoryOK = await sure("让「\(m.name)」的记忆改成「\(mem.title)」（别的 AI 能知道更多）")
             }
-            if let raw = d["memory"] as? String, let mem = Companion.Memory(rawValue: raw), mem != c.memory {
-                let wider = [Companion.Memory.own, .split, .shared].firstIndex(of: mem)! > [Companion.Memory.own, .split, .shared].firstIndex(of: c.memory)!
-                if wider, !(await sure("让「\(m.name)」的记忆改成「\(mem.title)」（别的 AI 能知道更多）")) { return "对方没同意放开记忆" + (did.isEmpty ? "" : "；" + did.joined(separator: "，")) }      // 放开要问一声，收紧不用
+            var c = Companion.of(m.id), did: [String] = []      // 问的时候她可能在设置里改过：问完再读一遍
+            let before = c
+            if let on = reach {
+                if !on { c.reach = .off }
+                else if c.reach == .off { c.reach = .auto }      // 已经开着（不管哪种）就不动
+                did.append(c.reach != before.reach ? (on ? "打开了主动消息（什么时候去找对方你自己定）" : "关了主动消息") : (on ? "主动消息本来就开着" : "主动消息本来就关着"))
+            }
+            if let mem, mem != c.memory, memoryOK {
                 c.memory = mem
                 did.append("记忆改成「\(mem.title)」")
             }
-            guard !did.isEmpty else { return "没写要改什么" }
-            let before = Companion.of(m.id).memory
-            Companion.save(m.id, c)
-            if before != c.memory { memorySharingChanged() }
+            if c.reach != before.reach || c.memory != before.memory { Companion.save(m.id, c) }
+            if c.reach != before.reach {      // 存好了再排时间
+                if c.reach == .off { Reach.forget(m.id) } else { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); Task { await Notify.ask() } }
+            }
+            if c.memory != before.memory { memorySharingChanged() }
             Scout.plan()
-            return "改好了：" + did.joined(separator: "，")
+            let said = did.joined(separator: "，")
+            return memoryOK ? "改好了：" + said : "对方没同意放开记忆，记忆没改" + (said.isEmpty ? "" : "；" + said)
         case "set_switch":
             guard let on = d["on"] as? Bool else { return "没写清楚开还是关" }
             // 对方关掉的，它自己要打开：先问一声（关掉不用问）

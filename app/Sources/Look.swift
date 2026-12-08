@@ -428,7 +428,7 @@ struct Trace: View {
             }
         } else if act.name == "start_group", let g = Home.groupMade(act.result) {
             Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.subheadline)
-        } else if act.name == "remember" {
+        } else if act.name == "remember", act.result.hasPrefix("记下了") {
             Button("已保存到记忆", systemImage: "bookmark") {
                 home.recallFocus = (JSON.read(act.input)?["text"] as? String).map { String($0.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(24)) } ?? ""
                 home.recalling = true

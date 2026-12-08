@@ -145,7 +145,7 @@ nonisolated enum Net {
 
 extension Home {
     /// 读过网页以后要先问的：动她的日程、数据、家里设备、记忆，往别家 AI 发东西，建群
-    nonisolated static let sideEffects: Set<String> = ["calendar_add", "reminder_add", "change_data", "home_control", "apple_home_control", "remind_at", "follow_up", "call_back", "hand_off", "music", "remember", "change_memory", "ask_ai", "start_group"]
+    nonisolated static let sideEffects: Set<String> = ["calendar_add", "reminder_add", "change_data", "home_control", "apple_home_control", "remind_at", "follow_up", "call_back", "hand_off", "music", "remember", "change_memory", "ask_ai", "start_group", "change_me"]
 
     /// 读网页：一次最多给一段，长的用 from 接着读
     func readPage(_ d: [String: Any]) async -> String {

@@ -162,6 +162,7 @@ import UserNotifications
     var cloudBusy = false                        // 正在往 iCloud 备份
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
     @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
+    @ObservationIgnored var askedAt = -10        // 问别家 AI 是在她第几句的时候
     @ObservationIgnored var readAt = -10         // 读网页、联网搜是在她第几句的时候
     /// 这一句和下一句里读过网页：网页原文还在聊天里，网页里的话可能在使唤它，动东西先问她
     var tainted: Bool { heard - readAt <= 1 }
