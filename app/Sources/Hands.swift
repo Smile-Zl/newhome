@@ -546,7 +546,7 @@ extension Home {
             wear(next, by: b.key(one))
             return now("换上了，")
         case "undo_look":
-            if d["original"] as? Bool == true { wear(Look(), by: b.key(one)) } else { back() }
+            if d["original"] as? Bool == true { wear(Look(), by: b.key(one), keep: true) } else { back() }
             return now("改回去了，")
         case "make":
             b.doing = "在试跑"

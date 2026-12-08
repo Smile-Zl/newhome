@@ -915,8 +915,10 @@ import UserNotifications
 
     var look: Look { looks.last ?? Look() }
 
-    func wear(_ l: Look, by act: String = "", from spot: CGPoint? = nil) {
+    /// keep：换一整套主题、恢复默认外观时，触感、通话、作品页、各页装饰这些不算外观的照旧
+    func wear(_ new: Look, by act: String = "", from spot: CGPoint? = nil, keep: Bool = false) {
         endTweak()      // 正调着又从别处换了样子：先把调的定下来，历史才不会乱
+        let l = keep ? new.keeping(look) : new
         guard l != look else { return }
         turn(to: Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)), by: act, from: spot)
     }
@@ -982,7 +984,7 @@ import UserNotifications
     }
 
     func pick(_ l: Look, _ act: Act, in b: Bubble, from spot: CGPoint) {
-        wear(l, from: spot)
+        wear(l, from: spot, keep: true)
         if let i = b.acts.firstIndex(of: act) { b.acts[i].result = "对方点了「\(l.name ?? "其中一个")」，已经换上" }
         save()
     }

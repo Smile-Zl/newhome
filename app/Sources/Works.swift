@@ -428,7 +428,7 @@ struct AppearancePage: View {
                     home.goChat += 1
                     Task { try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450)); home.startTweak() }      // 等设置收起、聊天出来
                 }
-                if home.look != Look() { Button("恢复默认外观") { home.wear(Look()) } }
+                if home.look != Look() { Button("恢复默认外观") { home.wear(Look(), keep: true) } }
             } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
             Section {
                 NavigationLink { DecorStudio() } label: { Label("页面装饰", systemImage: "sparkles") }
@@ -444,7 +444,7 @@ struct AppearancePage: View {
             } footer: { Text(tabs ? "底部显示「首页」「对话」「作品」三个标签，对话以全屏打开。" : "打开 App 先显示主屏幕，从右上角进入对话和设置。") }
             Section {
                 ForEach(looks, id: \.name) { l in
-                    Button { home.wear(l) } label: {
+                    Button { home.wear(l, keep: true) } label: {
                         HStack {
                             Circle().fill(LinearGradient(colors: Paint(l, dark: false).ground.map(\.color), startPoint: .top, endPoint: .bottom)).frame(width: 30, height: 30)
                                 .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
