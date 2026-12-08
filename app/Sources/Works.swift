@@ -375,7 +375,6 @@ struct AppearancePage: View {
             Section {
                 NavigationLink { CardsPage() } label: { Label("桌面小组件", systemImage: "square.grid.2x2") }
             } footer: { Text("用积木拼出自己的桌面和锁屏小组件，也可以让 AI 帮你拼。") }
-            AppIconSection()
             Section {
                 ForEach(looks, id: \.name) { l in
                     Button { home.wear(l) } label: {

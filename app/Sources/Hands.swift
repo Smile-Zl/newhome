@@ -67,7 +67,6 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
         case "rename": "改名叫：" + (d["name"] as? String ?? "")
         case "set_avatar": "换头像"
-        case "set_app_icon": "换 App 图标"
         case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
         case "start_group": "建群聊"
         case "name_group": "把群名改成了：" + (d["name"] as? String ?? "")
@@ -358,7 +357,6 @@ nonisolated struct Tool {
             ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
             Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
-            Tool(name: "set_app_icon", about: "换手机桌面上新家 App 的图标颜色。对方想换图标时用；换完系统会弹一句提示。", fields: ["icon": ["type": "string", "enum": AppIcon.allCases.map(\.rawValue), "description": "Default 默认、Dark 深色、Blue 蓝色、Green 绿色、Pink 粉色、Orange 橙色、Purple 紫色"]]),
             Tool(name: "rename", about: "改你在这个 app 里的名字（对方怎么叫你，顶上就显示什么）。对方给你起名、想换个叫法时用。", fields: ["name": s("新名字，短一点")]),
             Tool(name: "set_switch", about: "开关 app 里的功能。对方不想要哪样就关掉，想要了再打开。", fields: [
                 "name": ["type": "string", "enum": Part.allCases.map(\.rawValue) + Grip.allCases.map(\.rawValue), "description": "总开关或者里面的一项"],
@@ -393,8 +391,6 @@ extension Home {
         // 这一回读过网页：网页里的话可能在使唤它。要动她的东西、往外发，先问一声
         if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要她确认）" }
         switch one.name {
-        case "set_app_icon":
-            return await setAppIcon(d)
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }
             let a = (d["avatar"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
