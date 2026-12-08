@@ -65,6 +65,7 @@ struct Tweak: View {
     @State private var importing = false
     @State private var mark = ""
     @State private var cut: PhotosPickerItem?
+    @State private var cutting: CutImage?
 
     @State private var sendMark = ""
     private func useSendMark() {
@@ -225,12 +226,16 @@ struct Tweak: View {
                     photo = nil
                 }
             }
+            .sheet(item: $cutting) { c in
+                CutoutSheet(image: c.image) { png in
+                    guard let name = home.keepCutout(png) else { return }
+                    home.tweak { $0.stickers = Array((($0.stickers ?? []) + [Sticker(mark: "pic:" + name, x: 0.8, y: 0.78, size: 120)]).prefix(12)) }
+                }
+            }
             .onChange(of: cut) { _, item in
                 guard let item else { return }
                 Task {
-                    if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = await home.cutout(small) {
-                        home.tweak { $0.stickers = Array((($0.stickers ?? []) + [Sticker(mark: "pic:" + name, x: 0.8, y: 0.78, size: 120)]).prefix(12)) }
-                    }
+                    if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d, side: 1200) }).value, let img = UIImage(data: small) { cutting = CutImage(image: img) }
                     cut = nil
                 }
             }

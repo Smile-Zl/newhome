@@ -153,8 +153,8 @@ final class WalkTests: XCTestCase {
         ask("我叫小树 最怕吃香菜啦", "19-记住")
         ask("我在做一个卖陶瓷杯的小店网站 首页想用米色 你先记着", "20-记项目")
         ask("哎 首页还是浅灰吧", "21-改主意")
-        app.buttons["记住了"].firstMatch.tap()
-        XCTAssert(app.staticTexts["日常"].waitForExistence(timeout: 8))
+        app.buttons["已保存到记忆"].firstMatch.tap()
+        XCTAssert(app.navigationBars["记忆"].waitForExistence(timeout: 8))      // 直接找到刚记的那条
         sleep(1)
         shot("22-记忆")
         app.navigationBars["记忆"].buttons.firstMatch.tap()

@@ -39,9 +39,10 @@ struct Desk: View {
         .background {
             ZStack {
                 if let p = paint.decor["home"]?.photo { PhotoGround(name: p) } else { Ground().ignoresSafeArea() }
-                if let s = paint.decor["home"]?.stickers, !s.isEmpty { Stickers(stickers: s) }
+                if let s = paint.decor["home"]?.stickers, !s.isEmpty, home.decorating != "home" { Stickers(stickers: s) }
             }
         }
+        .decorEditing("home")
         .safeAreaInset(edge: .bottom) { if !editing { bar } }
         .toolbar {
             if editing {

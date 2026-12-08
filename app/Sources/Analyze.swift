@@ -83,16 +83,16 @@ nonisolated final class LiveAnalyze: @unchecked Sendable {
 
     /// 音频线程送来的一块：换成它要的格式再送进去
     func feed(_ buf: AVAudioPCMBuffer) {
-        let (target, conv) = lock.withLock { () -> (AVAudioFormat?, AVAudioConverter?) in
-            guard let target else { return (nil, nil) }
-            if buf.format == target { return (target, nil) }
-            if converter == nil || converter?.inputFormat != buf.format { converter = AVAudioConverter(from: buf.format, to: target) }
-            return (target, converter)
+        let (want, conv) = lock.withLock { () -> (AVAudioFormat?, AVAudioConverter?) in
+            guard let f = self.target else { return (nil, nil) }
+            if buf.format == f { return (f, nil) }
+            if converter == nil || converter?.inputFormat != buf.format { converter = AVAudioConverter(from: buf.format, to: f) }
+            return (f, converter)
         }
-        guard let target else { return }
-        guard let conv else { if buf.format == target { input.yield(AnalyzerInput(buffer: buf)) }; return }
-        let ratio = target.sampleRate / buf.format.sampleRate
-        guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(Double(buf.frameLength) * ratio) + 16) else { return }
+        guard let want else { return }
+        guard let conv else { if buf.format == want { input.yield(AnalyzerInput(buffer: buf)) }; return }
+        let ratio = want.sampleRate / buf.format.sampleRate
+        guard let out = AVAudioPCMBuffer(pcmFormat: want, frameCapacity: AVAudioFrameCount(Double(buf.frameLength) * ratio) + 16) else { return }
         nonisolated(unsafe) var given = false
         var err: NSError?
         conv.convert(to: out, error: &err) { _, status in

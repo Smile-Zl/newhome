@@ -47,6 +47,16 @@ struct Talk: View {
             // 贴着底的时候跟着长，不加动画（每长一行就起一次弹簧会抖）
             if follow, over > 0 { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { place.scrollTo(edge: .bottom) } }
         }
+        .overlay(alignment: .bottom) {
+            if let t = home.toast {
+                Label(t, systemImage: "checkmark").font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 16).frame(minHeight: 40)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.bottom, 12)
+                    .transition(.opacity)
+                    .accessibilityAddTraits(.isStaticText)
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
             if !follow, !home.tweaking, home.picking == nil {
                 Button {
@@ -291,7 +301,7 @@ private struct Row: View {
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关
     private var copy: some View {
         Group {
-            Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text) }
+            Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash("已拷贝") }
             Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine) }
             Button("编辑", systemImage: "pencil") { editing = true }
             Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.remove(bubble) } }
@@ -453,7 +463,7 @@ private struct Composer: View {
         guard !words.isEmpty || !picked.isEmpty else { return }
         said()
         importing?.cancel()      // 还在导的图不混进下一句
-        if home.say(words, pictures: picked) { text = ""; picked = []; sent += 1 }
+        if home.say(words, pictures: picked) { text = ""; picked = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil }
     }
 
     /// 群聊里打了「@」：后面跟着的字（还没选好是谁）
@@ -476,6 +486,25 @@ private struct Composer: View {
     }
 
     var body: some View {
+        main
+            .onAppear { loadDraft(home.id) }
+            .onDisappear { keepDraft(home.id) }
+            .onChange(of: home.id) { old, new in keepDraft(old); loadDraft(new) }      // 换对话：这段没发的字、图留着，回来还在
+    }
+
+    /// 这段对话里打了一半的字、挑好的图：存着
+    private func keepDraft(_ chat: UUID) {
+        home.typedPictures[chat] = picked.isEmpty ? nil : picked
+        Home.setDraft(chat, text)
+    }
+
+    private func loadDraft(_ chat: UUID) {
+        let t = Home.draft(chat)
+        if t != text { text = t }
+        picked = home.typedPictures[chat] ?? []
+    }
+
+    private var main: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !mentionable.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {

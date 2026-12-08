@@ -710,7 +710,9 @@ struct Notes: View {
                 }
                 CarriedSection(items: carried) { carried = home.hold.all() }
             }
+            .onAppear { if !home.recallFocus.isEmpty { find = home.recallFocus; home.recallFocus = "" } }
             .decorated("notes")
+            .decorEditing("notes")
             .overlay { if loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("暂无记忆", systemImage: "bookmark", description: Text("AI 会自动保存对话中值得记住的信息，也可以点右上角「新建」手动添加。")) } }
             .searchable(text: $find, prompt: "搜记忆")
             .alert("新建记忆", isPresented: $writing) {

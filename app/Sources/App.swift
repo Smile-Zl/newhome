@@ -38,6 +38,7 @@ import UserNotifications
                                 switch r {
                                 case .chat: Talk()
                                 case .past: Past { path = [.past, .chat] }
+                                case .works: Works()
                                 }
                             }
                     }
@@ -59,6 +60,24 @@ import UserNotifications
                 home.switching = false; home.recalling = false; home.playing = nil
                 Task { if busy { try? await Task.sleep(for: .milliseconds(500)) }; chatting = true }
             }
+            .onChange(of: home.pageAsk) {
+                let page = home.pageWanted
+                let open = home.switching || home.recalling || home.playing != nil || chatting
+                home.switching = false; home.recalling = false; home.playing = nil; chatting = false
+                Task {
+                    if open { try? await Task.sleep(for: .milliseconds(500)) }      // 等收起来
+                    switch page {
+                    case "home": if useTabs { tab = 0 } else { path = [] }
+                    case "past": if useTabs { tab = 1 } else { path = [.past] }
+                    case "works": if useTabs { tab = 2 } else { path = [.works] }
+                    case "notes": home.recalling = true
+                    case "settings": home.switching = true
+                    default: break
+                    }
+                    try? await Task.sleep(for: .milliseconds(450))
+                    home.startDecor(page)
+                }
+            }
             .onOpenURL { home.open($0) }      // 点桌面小组件
             .onChange(of: phase) {
                 if phase == .background { home.flush(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
@@ -70,7 +89,7 @@ import UserNotifications
     }
 }
 
-enum Route: Hashable { case chat, past }
+enum Route: Hashable { case chat, past, works }
 
 extension NewhomeApp {
     /// 标签版：底部首页、对话、作品三个系统标签，点开一段对话全屏盖上来
@@ -141,6 +160,7 @@ private struct CloudOffer: ViewModifier {
 struct Past: View {
     @Environment(Home.self) private var home
     @State private var find = ""
+    @State private var lines: [Finder.Hit] = []      // 搜到的原话（各段对话里的）
     @State private var grouping = false
     var tabbed = false      // 标签版：作品有自己的标签，这里不再放
     let enter: () -> Void
@@ -171,11 +191,41 @@ struct Past: View {
             } else {
                 ForEach(shown) { row($0) }
             }
+            // 一个搜索框：对话名字和聊过的原话一起找
+            if !find.isEmpty, !lines.isEmpty {
+                Section("消息") {
+                    ForEach(lines.prefix(40)) { h in
+                        Button { home.jump(chat: h.chat, line: h.line) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(Finder.mark(h.text, find)).font(.subheadline).lineLimit(3)
+                                HStack {
+                                    Text(h.title).lineLimit(1)
+                                    Spacer()
+                                    if let at = h.at { Text(at.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN")))) }
+                                }
+                                .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
         }
         .listStyle(.plain)
+        .task(id: find) {
+            lines = []
+            let w = find.trimmingCharacters(in: .whitespaces)
+            guard !w.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(250))      // 停一下再搜，打字时不一直扫
+            if Task.isCancelled { return }
+            let got = await home.findLines(w)
+            if !Task.isCancelled { lines = got }
+        }
         .decorated("past")
+        .decorEditing("past")
         .navigationTitle("对话").navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
-        .searchable(text: $find, prompt: "搜索对话")
+        .searchable(text: $find, prompt: "搜索对话和消息")
         .overlay {
             if home.entries.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")) }
             else if !find.isEmpty, shown.isEmpty { ContentUnavailableView.search(text: find) }
@@ -314,6 +364,7 @@ struct Switches: View {
                 } header: { Text("数据") }
             }
             .decorated("settings")
+            .decorEditing("settings")
             .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose() }

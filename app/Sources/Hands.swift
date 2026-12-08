@@ -251,7 +251,7 @@ nonisolated struct Tool {
                 "x": ["type": "number", "description": "从左到右 0 到 1"],
                 "y": ["type": "number", "description": "从上到下 0 到 1"],
                 "size": n("大小 24 到 160"),
-                "turn": n("歪一点，-45 到 45 度"),
+                "turn": n("歪一点，-180 到 180 度"),
             ]]],
         ]
         return [

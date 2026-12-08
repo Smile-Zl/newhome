@@ -81,6 +81,7 @@ struct Works: View {
             }
         }
         .modifier(Floor(page: "works"))
+        .decorEditing("works")
         .overlay { empty }
         .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
 

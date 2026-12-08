@@ -80,14 +80,24 @@ import UserNotifications
     private(set) var gripsOff: Set<Grip>  // 总开关开着、里面单独关掉的
     var switching = false          // 正在看开关
     var recalling = false          // 正在看记忆
+    @ObservationIgnored var recallFocus = ""      // 打开记忆时先找这一条（点了「已保存到记忆」）
+    var toast: String?             // 底下一闪而过的一句（已拷贝）
     private(set) var tweaking = false      // 正在自己调样子
     var bit: Bit?                  // 自己调的时候，正在调哪一块
     @ObservationIgnored private var beforeWorn = ""      // 进来调之前，是哪次动手换的
     @ObservationIgnored private var pushed = false       // 这次调已经在换过的样子末尾占了一条
+    var decorating: String?                               // 正在真页面上装饰哪一页
+    var decorSteps: [[String: PageLook]] = []             // 装饰时的每一步（撤销用，只记各页装饰）
+    @ObservationIgnored var decorStart: Look?
+    @ObservationIgnored var decorPushed = false
+    var pageAsk = 0                                       // 设置里点了「装饰某一页」：App 那边跳过去
+    @ObservationIgnored var pageWanted = ""
     private(set) var things: [Thing]
     var playing: Thing?            // 正开着哪个小程序
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
+    @ObservationIgnored var typedPictures: [UUID: [Data]] = [:]   // 每段对话里挑好还没发的图
+    @ObservationIgnored var typedQuotes: [UUID: (text: String, mine: Bool)] = [:]      // 每段对话里挂着的引用
     @ObservationIgnored var draftFiles: [String: [String: String]] = [:]      // 跑起来有错的那一版拆开的文件
 
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -242,7 +252,8 @@ import UserNotifications
         endTweak()
         stop()
         helperReset()
-        quoting = nil      // 在别的聊天里点的引用不带过来
+        if let q = quoting { typedQuotes[id] = q } else { typedQuotes[id] = nil }      // 这段挂着的引用留着，回来还在
+        quoting = typedQuotes.removeValue(forKey: one)
         loadedTools = Home.loaded(page.lines.flatMap { $0.acts ?? [] })      // 这段对话里拿过、用过的，回来还带着
         id = one
         saved = page.lines
@@ -357,6 +368,7 @@ import UserNotifications
     func drop(_ one: UUID) {
         Task { await Notify.drop(chat: one) }
         Scout.remove(chat: one)      // 这段里要跟进的不再替它查
+        Home.setDraft(one, ""); typedPictures[one] = nil; typedQuotes[one] = nil      // 没发的草稿一起扔
         var logs = UserDefaults.standard.dictionary(forKey: "call.logs") ?? [:]      // 替它存着的通话记录也扔掉
         logs[one.uuidString] = nil
         UserDefaults.standard.set(logs, forKey: "call.logs")
@@ -876,8 +888,45 @@ import UserNotifications
         turn(to: Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)), by: act, from: spot)
     }
 
+    /// 底下一闪：「已拷贝」这种，两秒自己收（不震）
+    func flash(_ words: String) {
+        withAnimation(Motion.pick(Motion.fade)) { toast = words }
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            if toast == words { withAnimation(Motion.pick(Motion.fade)) { toast = nil } }
+        }
+    }
+
+    /// 每段对话里打了一半的字（存在手机上，关了 App 再开也在）
+    nonisolated static func draft(_ chat: UUID) -> String { (UserDefaults.standard.dictionary(forKey: "drafts.text") as? [String: String])?[chat.uuidString] ?? "" }
+    nonisolated static func setDraft(_ chat: UUID, _ text: String) {
+        var all = UserDefaults.standard.dictionary(forKey: "drafts.text") as? [String: String] ?? [:]
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : String(text.prefix(4000))
+        guard all[chat.uuidString] != t else { return }
+        all[chat.uuidString] = t
+        UserDefaults.standard.set(all, forKey: "drafts.text")
+    }
+
+    /// 换样子但不走转场（装饰时拖贴纸用）。pushed：这一轮已经在末尾占了一条
+    func setLook(_ l: Look, pushed: inout Bool) {
+        if pushed { looks[looks.count - 1] = l } else { looks = (looks.isEmpty ? [Look()] : looks) + [l]; pushed = true }
+        worn = ""
+    }
+
+    /// 这一轮改完了：存下来
+    func finishLooks(pushed: Bool) {
+        if pushed { looks = Array(looks.suffix(30)); keepLooks() }
+    }
+
+    /// 设置里点了装饰某一页：收起设置，到那一页，进入装饰
+    func decorPage(_ page: String) {
+        pageWanted = page
+        pageAsk += 1
+    }
+
     /// 直接改外观里的一项（通话界面、作品页的显示方式），能改回去
     func restyle(_ change: (inout Look) -> Void) {
+        if decorating != nil { decor(change); return }
         var l = look
         change(&l)
         wear(l)

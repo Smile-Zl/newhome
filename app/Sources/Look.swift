@@ -376,6 +376,7 @@ struct Ground: View {
 /// 列表和表单的底
 struct Floor: ViewModifier {
     @Environment(\.paint) private var paint
+    @Environment(Home.self) private var home
     var page = "settings"      // 用哪一页的装饰（设置里的各个子页面跟设置用同一份）
     func body(content: Content) -> some View {
         let d = paint.decor[page]
@@ -384,7 +385,7 @@ struct Floor: ViewModifier {
             if own {
                 ZStack {
                     if let p = d?.photo { PhotoGround(name: p) } else if paint.own { Ground() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
-                    if let s = d?.stickers, !s.isEmpty { Stickers(stickers: s) }
+                    if let s = d?.stickers, !s.isEmpty, home.decorating != page { Stickers(stickers: s) }
                 }
             }
         }
@@ -428,7 +429,11 @@ struct Trace: View {
         } else if act.name == "start_group", let g = Home.groupMade(act.result) {
             Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.subheadline)
         } else if act.name == "remember" {
-            Button("记住了", systemImage: "bookmark") { home.recalling = true }.font(.subheadline).foregroundStyle(.secondary)
+            Button("已保存到记忆", systemImage: "bookmark") {
+                home.recallFocus = (JSON.read(act.input)?["text"] as? String).map { String($0.prefix(24)) } ?? ""
+                home.recalling = true
+            }
+            .font(.subheadline).foregroundStyle(.secondary)
         } else if home.worn == bubble.key(act) {
             HStack(spacing: 18) {
                 Button("改回去", systemImage: "arrow.uturn.backward") { home.back() }
