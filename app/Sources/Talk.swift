@@ -101,14 +101,9 @@ struct Talk: View {
             if !home.tweaking, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
                 ToolbarItem(placement: .principal) {
                     Button { home.recallAI = m.id; home.recalling = true } label: {
-                        VStack(spacing: 1) {      // 像「信息」那样：头像在上、名字小字在下，一行不挤
-                            Avatar(mind: m, side: 26)
-                            HStack(spacing: 2) {
-                                Text(m.name).font(.caption2.weight(.medium)).lineLimit(1)
-                                Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold)).foregroundStyle(.tertiary)
-                            }
-                        }
-                        .frame(maxWidth: 160)
+                        Text(m.name).font(.headline).lineLimit(1)      // 只放名字：跟系统标题一样，不挤
+                            .frame(maxWidth: 180)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("关于\(m.name)")
