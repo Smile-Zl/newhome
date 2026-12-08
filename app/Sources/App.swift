@@ -25,6 +25,7 @@ import UserNotifications
         Home.shared = h
         UNUserNotificationCenter.current().delegate = Bell.shared      // 点通知回到那段对话
         Scout.register()      // 跟进的事到点前在后台先查好
+        Reach.register()      // 开了主动消息的 AI：到它自己定的时间醒来
         _home = State(initialValue: h)
     }
 

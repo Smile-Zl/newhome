@@ -102,7 +102,7 @@ struct AboutIt: View {
             part("性格与风格", list(one, .ai), .ai, empty: "它会在相处中自己慢慢记，你也可以写一条。")
             part("相处方式", list(one, .us), .us, empty: "你希望它怎么配合你、你们之间的约定。")
                 .task(id: one.id) { c = Companion.of(one.id) }
-                .modifier(Asks(adding: $adding, editing: $editing, draft: $draft, missed: $missed, owner: one.id))
+                .modifier(AboutAsks(adding: $adding, editing: $editing, draft: $draft, missed: $missed, owner: one.id))
         }
     }
 
@@ -110,7 +110,11 @@ struct AboutIt: View {
         memos.filter { $0.head.facts.subject == s && ($0.ai == one.id || $0.ai == Recall.ai) }
     }
 
-    private func save(_ id: String) { Companion.save(id, c) }
+    private func save(_ id: String) {
+        let before = Companion.of(id).memory
+        Companion.save(id, c)
+        if before != c.memory { home.memorySharingChanged() }
+    }
 
     @ViewBuilder private func head(_ one: Mind) -> some View {
         Section {
@@ -129,24 +133,30 @@ struct AboutIt: View {
         } footer: { Text(c.memory.note) }
     }
 
-    /// 主动消息：开不开、多久一次（默认它自己看着办）、晚上打不打扰
+    /// 主动消息：只有开和关，开了什么时候来、多久来一次都是它自己定
     @ViewBuilder private func reach(_ one: Mind) -> some View {
         Section {
-            Toggle("主动消息", isOn: Binding { c.reach != .off } set: { c.reach = $0 ? .auto : .off; save(one.id) })
-            if c.reach != .off {
-                Picker("频率", selection: Binding { c.reach } set: { c.reach = $0; save(one.id) }) {
-                    ForEach(Companion.Reach.allCases.filter { $0 != .off }, id: \.self) { r in Text(r.title).tag(r) }
-                }
-                Toggle("夜间不打扰（22:00–9:00）", isOn: Binding { c.quiet } set: { c.quiet = $0; save(one.id) })
-            }
-        } footer: { Text(c.reach == .off ? "打开后，它有想说的会自己来找你；没什么可说的就不打扰。" : "在后台用你自己的 API 密钥问 AI，会计入用量。") }
+            Toggle("主动消息", isOn: Binding { c.reach != .off } set: { on in
+                c.reach = on ? .auto : .off
+                save(one.id)
+                if on { Reach.set(one.id, .now.addingTimeInterval(Reach.soonest)) } else { Reach.forget(one.id) }      // 刚打开不马上来，过一阵再醒
+            })
+        } footer: { Text(c.reach == .off ? "打开后，它自己决定什么时候来找你；没什么可说的就不打扰。" : "它自己决定什么时候来找你。在后台用你自己的 API 密钥，会计入用量；系统专注模式下照样静音。") }
     }
 
     private func part(_ title: String, _ list: [Memo], _ subject: Memo.Subject, empty: String) -> some View {
         Section {
             ForEach(list) { m in
-                Button { draft = m.text; editing = m } label: { Text(m.text).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading) }
-                    .swipeActions { Button("删除", role: .destructive) { Task { missed = await home.forget(m) } } }
+                Button { draft = m.text; editing = m } label: {
+                    HStack {
+                        Text(m.text).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
+                        if m.head.facts.review != .accepted { Text("待确认").font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+                .swipeActions { Button("删除", role: .destructive) { Task { missed = await home.forget(m) } } }
+                .swipeActions(edge: .leading) {
+                    if m.head.facts.review != .accepted { Button("确认保留") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } }.tint(.green) }
+                }
             }
             Button("添加", systemImage: "plus") { draft = ""; adding = subject }
         } header: { Text(title) } footer: { if list.isEmpty { Text(empty) } }
@@ -154,7 +164,7 @@ struct AboutIt: View {
 }
 
 /// 关于它那一边的几个弹窗（单独拆出来，编译器才算得过来）
-private struct Asks: ViewModifier {
+private struct AboutAsks: ViewModifier {
     @Environment(Home.self) private var home
     @Binding var adding: Memo.Subject?
     @Binding var editing: Memo?

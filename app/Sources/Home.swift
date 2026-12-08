@@ -18,6 +18,7 @@ import UserNotifications
     @ObservationIgnored var raw = ""           // 服务商发来的原样
     @ObservationIgnored var by = ""            // 是谁发的
     @ObservationIgnored var memo = ""          // 她这句发出去时贴的记忆
+    @ObservationIgnored var memoBy = ""        // 替哪个 AI 翻的（群里各家不共用）
     @ObservationIgnored var memoAt = 0         // 贴的时候忘掉过几次
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     @ObservationIgnored var sight = ""         // 手机从图里认出的字
@@ -82,6 +83,7 @@ import UserNotifications
     var recalling = false          // 正在看记忆
     @ObservationIgnored var recallFocus = ""      // 打开记忆时先找这一条（点了「已保存到记忆」）
     @ObservationIgnored var recallAI: String?     // 打开记忆时直接看这个 AI 的「关于它」
+    var orphan = false             // 眼前这段单聊的 AI 已经断开（不让别的 AI 接着这段说）
     var toast: String?             // 底下一闪而过的一句（已拷贝）
     @ObservationIgnored var toastID = UUID()
     private(set) var tweaking = false      // 正在自己调样子
@@ -237,7 +239,7 @@ import UserNotifications
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    func fresh() { finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在懒加载的老话里：从那句起都先画出来，才滚得过去
     func jump(chat: UUID, line: UUID) {
@@ -266,7 +268,9 @@ import UserNotifications
         savedMembers = members
         (groupName, savedName) = (page.name, page.name)
         // 单聊：打开谁的会话就跟谁聊（以前没记的，看最后一句是哪家的地址说的）
-        if members.count < 2, let o = page.owner ?? Home.guessOwner(page.lines, minds: minds), o != using, minds.contains(where: { $0.id == o }) {
+        let owner = members.count < 2 ? (page.owner ?? Home.guessOwner(page.lines, minds: minds)) : nil
+        orphan = owner.map { o in !minds.contains { $0.id == o } } ?? false      // 跟它聊的那个已经断开了
+        if let o = owner, o != using, minds.contains(where: { $0.id == o }) {
             using = o
             keep()
         }
@@ -290,6 +294,7 @@ import UserNotifications
             return b
         }
         takeCallLogs()
+        takeReach()      // 它主动发来、还没放进来的
     }
 
     /// 记一条通话记录。是眼前这段就直接摆上；不是（通话中换了对话、没点开的回聊）先存着，打开那段时再摆
@@ -389,6 +394,7 @@ import UserNotifications
     /// 没接 AI 就先带去接，话留在输入框里
     /// quick：通话里说完就发，不等「她还在打字」那一下
     func say(_ text: String, pictures: [Data] = [], quick: Bool = false, cue: Bool = false) -> Bool {
+        if orphan, !bubbles.isEmpty { flash("这段对话的 AI 已断开，请新建对话"); return false }
         guard mind != nil else {
             // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
             if helperReady {      // 有小帮手：它来带
@@ -604,14 +610,15 @@ import UserNotifications
                 newDay()
                 let edits = memoEdits      // 翻之前是哪一次：翻的时候记忆又改了，这份就当旧的，以后不再贴
                 // 群里前一家已经替她这句翻过了：后面的就用那一份（记忆是一家人共用的，开头也接得上缓存）
-                let had = group && bubbles.last(where: \.mine).map { !$0.memo.isEmpty && $0.memoAt == edits } == true
+                let owner = memoryOwner
+                let had = group && bubbles.last(where: \.mine).map { !$0.memo.isEmpty && $0.memoAt == edits && $0.memoBy == owner } == true
                 // 她让忘掉、盖住的字不拿来翻、不拿来对关键词
                 let hid = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
                 let query = recent.map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) }.joined(separator: "\n")
                 let carry = !off.contains(.memory) && !gripsOff.contains(.carryMemory)
                 let found = had || !carry ? "" : await memoryBlock(query)
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
-                if !had, let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits) }
+                if !had, let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt, m.memoBy) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits, owner) }
                 // 知识库：只跟着她这一句（以后的请求不再带，提到了才有）
                 bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: 800) : ""
                 // 快装不下了：先把早的一半压成前情提要
@@ -902,6 +909,9 @@ import UserNotifications
         }
     }
 
+    /// 某个 AI 的记忆分法改了：已经贴过的记忆都不再用，下次按新的重新翻
+    func memorySharingChanged() { memoEdits += 1; bump() }
+
     /// 每段对话里打了一半的字（存在手机上，关了 App 再开也在）
     nonisolated static func draft(_ chat: UUID) -> String { (UserDefaults.standard.dictionary(forKey: "drafts.text") as? [String: String])?[chat.uuidString] ?? "" }
     nonisolated static func setDraft(_ chat: UUID, _ text: String) {
@@ -1173,6 +1183,7 @@ import UserNotifications
         queue.removeAll { $0.who == mind.id }      // 群里排着要说话的：不让别家顶替
         grants.removeAll { $0.ai == mind.id || $0.ai.hasPrefix(mind.id + "|") }      // 给它的授权收回（以后同名重接要重新问）
         Companion.forget(mind.id)
+        Reach.forget(mind.id)
         keep()
     }
 

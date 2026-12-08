@@ -174,6 +174,7 @@ extension Home {
         scoutLoop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.scout()
+                await self?.reach()      // 开了主动消息、到点了的 AI 也醒一下
                 try? await Task.sleep(for: .seconds(60))
             }
         }

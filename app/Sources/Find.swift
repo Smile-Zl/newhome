@@ -42,7 +42,7 @@ struct Finder: View {
                     } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，查看当天所有会话的消息，按时间排列。") }
                     if !line.isEmpty {
                         Section {
-                            ForEach(line) { h in row(h, when: .dateTime.hour().minute(), mark: "") }
+                            ForEach(line) { h in row(h, when: span ? .dateTime.month().day().hour().minute() : .dateTime.hour().minute(), mark: "") }
                         } header: { Text("\(line.count) 条消息\(line.count >= Home.dayCap ? "（仅显示前 \(Home.dayCap) 条）" : "")") }
                     } else if !days.isEmpty {
                         Text("当天没有消息").foregroundStyle(.secondary)

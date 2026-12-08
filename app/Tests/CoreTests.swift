@@ -839,6 +839,20 @@ struct CoreTests {
         #expect(Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: a)) && !Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: b)))
     }
 
+    @Test func 主动消息自己定() {
+        let r = Reach.parse(#"好的 {"send": true, "text": "降温了，记得拿厚外套", "why": "你说过怕冷", "next": "2099-01-01 09:00"} "#)
+        #expect(r.send && r.text == "降温了，记得拿厚外套" && r.why == "你说过怕冷" && r.next != nil)
+        #expect(!Reach.parse(#"{"send": false, "text": ""}"#).send && !Reach.parse("不是 JSON").send)
+        let saved = Reach.next["测试它"]
+        Reach.set("测试它", Date.now.addingTimeInterval(60))      // 太快：至少隔两小时
+        #expect((Reach.next["测试它"] ?? 0) >= Date.now.addingTimeInterval(Reach.soonest - 5).timeIntervalSince1970)
+        Reach.set("测试它", Date.now.addingTimeInterval(30 * 86_400))      // 太慢：最多三天
+        #expect((Reach.next["测试它"] ?? 0) <= Date.now.addingTimeInterval(Reach.latest + 5).timeIntervalSince1970)
+        Reach.forget("测试它")
+        #expect(Reach.due("测试它"))
+        if let saved { var all = Reach.next; all["测试它"] = saved; Reach.next = all }
+    }
+
     @Test func 密钥进钥匙串() {
         #expect(Keychain.write("试试", "abc"))
         #expect(Keychain.read("试试") == "abc")

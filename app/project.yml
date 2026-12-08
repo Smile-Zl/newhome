@@ -82,7 +82,7 @@ targets:
         # 语音通话锁屏也不断（只在她开着通话时用）
         UIBackgroundModes: [audio, fetch]
         # 「帮我盯着」的事到点前在后台先查好
-        BGTaskSchedulerPermittedIdentifiers: [app.newhome.scout]
+        BGTaskSchedulerPermittedIdentifiers: [app.newhome.scout, app.newhome.reach]
         NSUserActivityTypes: [INSendMessageIntent]
         NSHomeKitUsageDescription: 你让 AI 查看和控制「家庭」App 里的设备时用
         NSAppleMusicUsageDescription: 你让 AI 放歌、切歌时，从你的音乐资料库里挑歌
