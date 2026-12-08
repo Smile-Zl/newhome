@@ -1119,16 +1119,15 @@ private struct Steps: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .transition(.opacity)
             }
-        }
-        .animation(Motion.pick(Motion.layout), value: acts.count)
-        .onChange(of: running, initial: true) { _, on in
-                if on, acts.count > 1, !open { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = true }; auto = true }
-                if !on, auto { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = false }; auto = false }
-            }
-            .onChange(of: open) { if byCode { byCode = false } else { auto = false } }      // 她自己点过：以后不替她收
             if acts.contains(where: { $0.name == "weather" && $0.result.contains("来自 Apple 天气") }) {      // 用了苹果天气：出处要看得见
                 Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.caption2).foregroundStyle(.secondary)
             }
         }
+        .animation(Motion.pick(Motion.layout), value: acts.count)
+        .onChange(of: running, initial: true) { _, on in
+            if on, acts.count > 1, !open { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = true }; auto = true }
+            if !on, auto { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = false }; auto = false }
+        }
+        .onChange(of: open) { if byCode { byCode = false } else { auto = false } }      // 她自己点过：以后不替她收
     }
 }
