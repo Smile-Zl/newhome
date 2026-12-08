@@ -85,15 +85,22 @@ extension Home {
         let recent = page.lines.suffix(16).filter { !$0.text.isEmpty && $0.cue != true }
         let masks = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
         let lines = recent.map { ($0.mine ? "对方：" : "你：") + String(Home.plain(Vault.cover($0.text, masks[$0.id.uuidString] ?? [])).prefix(200)) }
-        var notes: [String] = []
-        if !off.contains(.memory), Home.budget > 0, let vault, let all = try? await vault.usable(nil, limit: 80) {
-            notes = Recall.fit(all.filter { $0.status == .active && Companion.sees(m.id, owner: $0.ai, subject: $0.head.facts.subject) }.map(Recall.line), 1500)
+        var notes: [String] = [], me: [String] = []
+        if !off.contains(.memory), let vault, let all = try? await vault.usable(nil, limit: 400) {
+            let first = minds.first?.id == m.id
+            func own(_ x: Memo) -> Bool { x.ai == m.id || (x.ai == Recall.ai && first) }
+            // 它自己的样子和你们怎么相处：跟聊天里一样带着（不归记忆滑块管）
+            me = Recall.fit(all.filter { [.ai, .us].contains($0.head.facts.subject) && own($0) && $0.head.facts.mode != .roleplay }.map { Recall.line($0, mine: true) }, 1300)
+            // 别的记得的事：滑块开着才带；戏里的、别家的「关于它自己 / 相处」不带
+            if Home.budget > 0 {
+                notes = Recall.fit(Array(all.prefix(80)).filter { $0.status == .active && $0.head.facts.mode != .roleplay && Companion.sees(m.id, owner: $0.ai, subject: $0.head.facts.subject) && (own($0) || ![.ai, .us].contains($0.head.facts.subject)) }.map { Recall.line($0) }, 1500)
+            }
         }
         let lastSaid = page.lines.last(where: { $0.mine })?.at.map { "对方上次说话：" + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
         let now = "现在是 " + Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide).hour().minute()) + "（" + TimeZone.current.identifier + "）"
         let start = Date.now, brain = m.keyID + "|" + m.model
         let plans = readOK("calendar_read") ? await calendarRead(["days": 2]) : ""      // 有日历权限：看看这两天有什么安排
-        let ask = [now, lastSaid, plans.isEmpty ? "" : "这两天的日程：\n" + plans, notes.isEmpty ? "" : "你记得的：\n" + notes.joined(separator: "\n"), lines.isEmpty ? "" : "最近聊的：\n" + lines.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let ask = [now, lastSaid, plans.isEmpty ? "" : "这两天的日程：\n" + plans, me.isEmpty ? "" : "你自己的样子和你们怎么相处：\n" + me.joined(separator: "\n"), notes.isEmpty ? "" : "你记得的：\n" + notes.joined(separator: "\n"), lines.isEmpty ? "" : "最近聊的：\n" + lines.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let system = "你在这里叫「\(m.name)」。" + Reach.rules
         let client = m.client
         let work = Task { @MainActor () throws -> Said? in
