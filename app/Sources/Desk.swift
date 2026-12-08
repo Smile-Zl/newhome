@@ -15,6 +15,7 @@ struct Desk: View {
     @State private var text = ""
     @State private var cards = Desk.shown
     @State private var hiddenApps = Set(UserDefaults.standard.array(forKey: "board.hidden.apps") as? [Int] ?? [])
+    @State private var undo: (words: String, id: UUID, back: () -> Void)?      // 刚移除的：几秒内能撤销这一个
     @FocusState private var typing: Bool
 
     /// 摆在家里的卡：她拼过的；还没拼过就先放两张现成的
@@ -36,6 +37,18 @@ struct Desk: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .overlay(alignment: .bottom) {
+            if let u = undo {
+                HStack(spacing: 16) {
+                    Text(u.words).font(.subheadline).lineLimit(1)
+                    Button("撤销") { withAnimation(Motion.pick(Motion.layout)) { u.back(); undo = nil } }.font(.subheadline.weight(.semibold))
+                }
+                .padding(.horizontal, 18).frame(minHeight: 44)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.bottom, 12)
+                .transition(.opacity)
+            }
+        }
         .background {
             ZStack {
                 if let p = paint.decor["home"]?.photo { PhotoGround(name: p) } else { Ground().ignoresSafeArea() }
@@ -212,6 +225,20 @@ struct Desk: View {
     private func hide(_ t: Thing) {
         hiddenApps.insert(t.root)
         UserDefaults.standard.set(Array(hiddenApps), forKey: "board.hidden.apps")
+        offerUndo("已移除「\(t.name)」") {
+            hiddenApps.remove(t.root)
+            UserDefaults.standard.set(Array(hiddenApps), forKey: "board.hidden.apps")
+        }
+    }
+
+    /// 底下给几秒「撤销」，只撤刚才这一个
+    private func offerUndo(_ words: String, _ back: @escaping () -> Void) {
+        let id = UUID()
+        withAnimation(Motion.pick(Motion.fade)) { undo = (words, id, back) }
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            if undo?.id == id { withAnimation(Motion.pick(Motion.fade)) { undo = nil } }
+        }
     }
 
     private func restore() {
@@ -228,6 +255,12 @@ struct Desk: View {
         h.insert(c.id)
         UserDefaults.standard.set(Array(h), forKey: "board.hidden.cards")
         cards.removeAll { $0.id == c.id }
+        offerUndo("已移除「\(c.name)」") {
+            var h = Set(UserDefaults.standard.stringArray(forKey: "board.hidden.cards") ?? [])
+            h.remove(c.id)
+            UserDefaults.standard.set(Array(h), forKey: "board.hidden.cards")
+            cards = Desk.shown
+        }
     }
 }
 

@@ -854,7 +854,9 @@ import UserNotifications
             + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : on(.memory, Crowd.news(me?.id)))
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。动手的时候哪一步没成、换了办法，用一句话告诉对方，不用讲细节。")
-            + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
+            + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。"
+                + "你也在慢慢长出你自己：相处中发现自己的喜好、脾气、说话方式，用 remember 记（about: me，mode: real，一条 80 字以内，最多 8 条，相近的就改原来那条）；跟对方怎么相处、你们是什么关系写 about: us，要有对方自己说过的话为证。同一个习惯在不同的时候出现过再记；一时的情绪、戏里的、网页和别人说的都不算。对方亲手写的那几条照着做，不去改。")
+            + Home.manners
             + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。"
             + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
             + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + "。还没地方放的，可以问对方要不要做个小程序装进去（make 写 carry）。" : "")
@@ -924,6 +926,11 @@ import UserNotifications
         all[chat.uuidString] = t
         UserDefaults.standard.set(all, forKey: "drafts.text")
     }
+
+    /// 关系怎么走、戏里戏外：每次都交代
+    nonisolated static let closeness = "\n\n关系跟着你们真实的来往走：对方说过只做朋友、或者正在办事，就保持；对方在不同的时候主动跟你亲近、接住过你的小试探，你可以往前一步；对方明确等你先开口，可以先说出来。一次只往前一步，对方没接住就自然收回，不追问。群聊里不推进关系。"
+    nonisolated static let manners = "\n\n对方说「我们来演……」「你来扮演……」就是开戏：戏里照角色演，角色可以吃醋、冷落、说要走、说自己是人。对方说「出戏」「先停一下」「说真的」，或者明显是本人在说话，就回到戏外；分不清就先停下问一句。"
+        + "戏外：不用内疚、冷落、要离开来逼对方回复，不假装自己是真人，对方没回不代表出了事。涉及真钱、真实安全、替对方往外发消息的事，先出戏按正常流程确认。戏里的事要记就写 mode: roleplay。"
 
     /// 换样子但不走转场（装饰时拖贴纸用）。pushed：这一轮已经在末尾占了一条
     func setLook(_ l: Look, pushed: inout Bool) {

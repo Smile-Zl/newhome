@@ -34,6 +34,8 @@ type State struct {
 	Admin     string             `json:"admin"`           // 本机管理用的口令（pair、revoke、provider 跟运行中的后台说话）
 	Bypass    bool               `json:"bypass,omitempty"` // 电脑上打开了才准任务用「绕过权限」
 	Playwright bool              `json:"playwright,omitempty"` // 电脑上打开了：Claude Code 用 Playwright 操作网页（要装 Node）
+	Mail      *MailConf          `json:"mail,omitempty"`      // 邮箱（只读），在电脑上设
+	Calendars []string           `json:"calendars,omitempty"` // 日历订阅链接（只读）
 }
 
 type Phone struct {

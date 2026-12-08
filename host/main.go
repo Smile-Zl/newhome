@@ -43,6 +43,8 @@ func main() {
 	gDir := fs.String("dir", "", "gate：任务文件夹")
 	gMode := fs.String("mode", "auto", "gate：权限模式")
 	gPW := fs.Bool("pw", false, "gate：用的是 Playwright")
+	mServer := fs.String("server", "", "mail：收信服务器（比如 imap.gmail.com）")
+	mUser := fs.String("user", "", "mail：邮箱账号")
 	fs.Parse(args)
 	if abs, err := filepath.Abs(*dir); err == nil {
 		*dir = abs // 子进程（Claude Code 拉起的「先问再做」）在别的目录里跑，也要找得到
@@ -111,6 +113,21 @@ func main() {
 		}
 	case "playwright": // 可选：Claude Code 用 Playwright 操作网页
 		manage("playwright", map[string]string{"on": fs.Arg(0)})
+	case "mail": // 邮箱（只读）：密码从环境变量 NEWHOME_MAIL_PASS 读
+		if fs.Arg(0) == "off" {
+			manage("mail", map[string]string{"off": "1"})
+		} else {
+			manage("mail", map[string]string{"server": *mServer, "user": *mUser, "pass": os.Getenv("NEWHOME_MAIL_PASS")})
+		}
+	case "calendar": // 日历订阅链接（只读）
+		switch fs.Arg(0) {
+		case "add":
+			manage("calendar", map[string]string{"url": fs.Arg(1)})
+		case "off":
+			manage("calendar", map[string]string{"off": "1"})
+		default:
+			fail(fmt.Errorf("newhome-host calendar add 订阅链接  或  newhome-host calendar off"))
+		}
 	case "bypass": // 允许任务用「绕过权限」：只能在电脑上开
 		manage("bypass", map[string]string{"on": fs.Arg(0)})
 	case "gate": // 由 Claude Code 拉起来的「先问再做」
@@ -130,7 +147,7 @@ func askRunning(port int, token, op string, body map[string]string) (string, err
 	b, _ := json.Marshal(body)
 	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/admin/%s", port, op), bytes.NewReader(b))
 	req.Header.Set("X-Admin", token)
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
 		return "", errNotRunning
 	}
@@ -172,6 +189,10 @@ func usage() {
   newhome-host bypass on|off   允许或禁止任务使用「绕过权限」（什么都不问）
   newhome-host browser   打开后台专用的浏览器，登录要用的网站
   newhome-host playwright on|off   可选：Claude Code 改用 Playwright 操作网页（要先装 Node）
+  NEWHOME_MAIL_PASS=应用专用密码 newhome-host mail -server imap.gmail.com -user 邮箱   让 AI 能看邮件（只读）
+  newhome-host mail off   关掉邮箱
+  newhome-host calendar add 订阅链接   让 AI 能看日历（只读，.ics 或 webcal://）
+  newhome-host calendar off   去掉所有日历
 选项：-data 数据目录  -port 端口`)
 }
 

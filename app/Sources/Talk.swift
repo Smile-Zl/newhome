@@ -120,9 +120,13 @@ struct Talk: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { withAnimation(Motion.pick(Motion.layout)) { home.picking = nil } } }
             } else {
                 if home.mind == nil, !home.bubbles.isEmpty { ToolbarItem(placement: .topBarLeading) { Button("连接") { home.choosing = true } } }
+                if home.mind != nil {      // 常用的直接放在外面：打电话
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("语音通话", systemImage: "phone") { home.calling = true }
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("语音通话", systemImage: "phone") { home.calling = true }.disabled(home.mind == nil)
                         Button("查找", systemImage: "magnifyingglass") { home.finding = true }
                         if home.isGroup { Button("成员", systemImage: "person.2") { home.crowding = true } }
                         Button("多选", systemImage: "checkmark.circle") { withAnimation(Motion.pick(Motion.layout)) { home.picking = [] } }.disabled(home.bubbles.isEmpty)

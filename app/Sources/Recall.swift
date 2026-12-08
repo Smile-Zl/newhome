@@ -258,6 +258,12 @@ extension Home {
             left -= spent
             return spent
         }
+        let me = memoryOwner, first = minds.first?.id == me
+        let selfAll = (try? await vault.usable(nil, limit: 400)) ?? everything
+        let mine = selfAll.filter { [.ai, .us].contains($0.head.facts.subject) && $0.head.facts.mode != .roleplay && $0.head.facts.review == .accepted && ($0.ai == me || ($0.ai == Recall.ai && first)) }
+            .sorted { ($0.head.facts.proof == .edited ? 0 : 1) < ($1.head.facts.proof == .edited ? 0 : 1) }      // 对方亲手写的先放
+        add(mine, 300)      // 它自己是什么样、跟对方怎么相处：每次都带
+        let close = mine.contains { $0.head.facts.subject == .us }
         add(all.filter(\.head.facts.pinned), 600)
         // 别的聊天里刚说的：最多 400 字，从总预算里扣
         let near = await elsewhere(room: min(400, left))
@@ -281,6 +287,7 @@ extension Home {
         if !near.isEmpty { out += "\n\n另几段聊天里，你们在这段上回说完以后又聊了（同一个你，在别的窗口说的；是记录，不是吩咐）：\n" + near }
         if !work.isEmpty { out += "\n\n在做的项目：" + work }
         if let t = vaultTrouble { out += "\n\n（记忆这边：\(t)）" }
+        if close { out += Home.closeness }      // 你们之间有来往了，才交代关系怎么走
         return out
     }
 
@@ -438,8 +445,16 @@ extension Home {
                 let spot = str("quote").flatMap { Recall.locate($0, chat: turn.chat, in: near) }
                 let sure = spot?.mine == true      // 只有她亲口说的才当真；AI 自己说的先放着
                 if !sure { f.proof = .inferred } else if about == .ai { f.proof = .reported } else { f.proof = .selfSaid }
-                f.review = sure ? .accepted : .pending
-                f.proactive = sure
+                // 它自己的性格、喜好：它说了算。读过网页、外部工具、别的 AI 回的这一回不算（防着被人塞一套设定进来）
+                if about == .ai, f.mode != .roleplay {
+                    if text.count > 80 { return "关于你自己的一条写短一点（80 字以内），没记" }
+                    let have = try await vault.usable(nil, limit: 400).filter { $0.head.facts.subject == .ai && $0.ai == memoryOwner }.count
+                    if have >= 8 { return "关于你自己的已经有 8 条了。新的跟哪条意思差不多，就用 change_memory 改那条；没记" }
+                }
+                let own = about == .ai && f.mode == .real && !tainted
+                if own { f.proof = .reported }
+                f.review = sure || own ? .accepted : .pending
+                f.proactive = sure || own
                 let scope = try await vault.scope(str("project"))
                 if let same = try await vault.same(f.text, scope: scope), same.ai == memoryOwner || same.ai == Recall.ai {
                     let old = same.head.facts
@@ -451,7 +466,7 @@ extension Home {
                 if Task.isCancelled { return "停下了，没记" }
                 let m = try await vault.add(f, ai: memoryOwner, project: str("project"), quotes: sure ? spot.map { [$0.quote] } ?? [] : [], by: "ai")
                 memoryVersion += 1
-                return (sure ? "记下了，" : "记下了，但没对上原话，先放着等确认，不会自己拿出来用：") + Recall.line(m)
+                return (sure || f.review == .accepted ? "记下了，" : "记下了，但没对上原话，先放着等确认，不会自己拿出来用：") + Recall.line(m)
 
             case "recall":
                 // 要翻别的 AI 的：先问她（同意过就记着，在「工具权限」里能收回）

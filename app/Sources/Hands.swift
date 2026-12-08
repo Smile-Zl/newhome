@@ -70,6 +70,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "load_tools": "拿说明：" + ((d["names"] as? [String]) ?? []).joined(separator: "、")
         case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
         case "rename": "改名叫：" + (d["name"] as? String ?? "")
+        case "change_me": "改自己的设置"
         case "set_avatar": "换头像"
         case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
         case "start_group": "建群聊"
@@ -395,6 +396,10 @@ nonisolated struct Tool {
             ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
             Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
+            Tool(name: "change_me", about: "按对方的意思改你自己的设置：reach 主动消息开不开（开了你自己决定什么时候去找对方）；memory 你的记忆跟别的 AI 分不分（own 互不知道、split 关于对方的事共用、shared 全部共用）。对方说「你可以主动找我」「别主动发消息了」「让你们互相知道我的事」时用。", fields: [
+                "reach": ["type": "boolean", "description": "主动消息：开 true，关 false"],
+                "memory": ["type": "string", "enum": ["own", "split", "shared"], "description": "记忆分不分"],
+            ]),
             Tool(name: "rename", about: "改你在这个 app 里的名字（对方怎么叫你，顶上就显示什么）。对方给你起名、想换个叫法时用。", fields: ["name": s("新名字，短一点")]),
             Tool(name: "set_switch", about: "开关 app 里的功能。对方不想要哪样就关掉，想要了再打开。", fields: [
                 "name": ["type": "string", "enum": Part.allCases.map(\.rawValue) + Grip.allCases.map(\.rawValue), "description": "总开关或者里面的一项"],
@@ -480,6 +485,26 @@ extension Home {
             loadedTools.formUnion(got)
             let skip = want.subtracting(got)
             return "拿好了：" + got.sorted().joined(separator: "、") + "，下一步就能用" + (skip.isEmpty ? "" : "（" + skip.sorted().joined(separator: "、") + " 不用拿，或者没有、关着）")
+        case "change_me":
+            guard let m = speaker ?? mind else { return "现在没接着 AI，改不了" }
+            var c = Companion.of(m.id), did: [String] = []
+            if let on = d["reach"] as? Bool {
+                c.reach = on ? .auto : .off
+                if on { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); Task { await Notify.ask() } } else { Reach.forget(m.id) }
+                did.append(on ? "打开了主动消息（什么时候去找对方你自己定）" : "关了主动消息")
+            }
+            if let raw = d["memory"] as? String, let mem = Companion.Memory(rawValue: raw), mem != c.memory {
+                let wider = [Companion.Memory.own, .split, .shared].firstIndex(of: mem)! > [Companion.Memory.own, .split, .shared].firstIndex(of: c.memory)!
+                if wider, !(await sure("让「\(m.name)」的记忆改成「\(mem.title)」（别的 AI 能知道更多）")) { return "对方没同意放开记忆" + (did.isEmpty ? "" : "；" + did.joined(separator: "，")) }      // 放开要问一声，收紧不用
+                c.memory = mem
+                did.append("记忆改成「\(mem.title)」")
+            }
+            guard !did.isEmpty else { return "没写要改什么" }
+            let before = Companion.of(m.id).memory
+            Companion.save(m.id, c)
+            if before != c.memory { memorySharingChanged() }
+            Scout.plan()
+            return "改好了：" + did.joined(separator: "，")
         case "set_switch":
             guard let on = d["on"] as? Bool else { return "没写清楚开还是关" }
             // 对方关掉的，它自己要打开：先问一声（关掉不用问）

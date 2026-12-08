@@ -184,6 +184,13 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 					tools = child.tools
 				}
 			}
+			if names, err := askRunning(port, token, "inbox", nil); err == nil && names != "" { // 邮箱、日历：设了哪样给哪样
+				for _, t := range inboxTools {
+					if strings.Contains(","+names+",", ","+t.Name+",") {
+						tools = append(append([]tool{}, tools...), t)
+					}
+				}
+			}
 			for _, b := range tools {
 				list = append(list, map[string]any{"name": b.Name, "description": b.About, "inputSchema": b.Params})
 			}
@@ -204,6 +211,15 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 					text = "用户没允许这一步"
 				default:
 					text = child.use(p.Name, p.Raw)
+				}
+				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
+				break
+			}
+			if isInbox(p.Name) { // 只读，不用问
+				raw, _ := json.Marshal(p.Raw)
+				text, err := askRunning(port, token, "inbox", map[string]string{"tool": p.Name, "args": string(raw)})
+				if err != nil {
+					text = "邮箱、日历用不了：" + err.Error()
 				}
 				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
 				break
