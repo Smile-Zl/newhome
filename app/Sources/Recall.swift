@@ -491,18 +491,17 @@ extension Home {
                 return (f.review == .accepted ? "记下了，" : "记下了，但先放着等确认，不会自己拿出来用：") + lineHere(m)
 
             case "recall":
-                // 要翻别的 AI 的：先问她（同意过就记着，在「工具权限」里能收回）
+                // 要翻别的 AI 的：每次都先问对方，写清翻什么（一次同意只管这一次，不长期放开）
                 var wide = false
                 if d["others"] as? Bool == true {
-                    if !granted("peek", "all") {
-                        let name = (speaker ?? mind)?.name ?? "AI"
-                        guard await sure("让「\(name)」翻看你和其他 AI 的聊天记录和记忆") else { return "对方没同意，只翻你自己的" }
-                        grant("peek", "all", name: "和其他 AI 的聊天记录和记忆", to: whoAsks)
-                    }
+                    let name = (speaker ?? mind)?.name ?? "AI"
+                    let what = [str("day").map { "\($0)" + (str("until").map { " 到 \($0)" } ?? "") + " 的" }, str("words").map { "提到「\($0)」的" }, str("project").map { "「\($0)」里的" }].compactMap { $0 }.joined(separator: "、")
+                    guard await sure("让「\(name)」这一次翻看你和其他 AI 的" + (what.isEmpty ? "" : what) + "聊天记录和记忆") else { return "对方没同意，只翻你自己的" }
+                    if Task.isCancelled { return "停下了，没翻" }
                     wide = true
                 }
                 func ok(_ m: Memo) -> Bool { wide || sees(m) }
-                func stillOK() -> Bool { !wide || granted("peek", "all") }      // 翻的时候被收回了：不给
+                func stillOK() -> Bool { !Task.isCancelled }      // 翻的时候停下了：不给
                 let me = memoryOwner
                 let mineChats = wide ? nil : Set(entries.filter { Companion.sees(me, chat: $0) }.map(\.id))
                 if let ds = str("day") {      // 那天（或那一段）所有聊天里说了什么（总时间线）
@@ -571,7 +570,7 @@ extension Home {
                 let masks = try await vault.chatMasks(shelf.entries().flatMap { shelf.page($0.id)?.lines.map(\.id.uuidString) ?? [] })
                 let allowed = mineChats
                 let chats = await Task.detached { [shelf, id] in Recall.chats(w, shelf: shelf, except: id, masks: masks, only: allowed) }.value
-                if wide, !granted("peek", "all") { return "对方刚收回了授权，没给你看" }
+                if !stillOK() { return "停下了，没给你看" }
                 let all = found + old + chats
                 return all.isEmpty ? "没找到" : all.joined(separator: "\n")
 
