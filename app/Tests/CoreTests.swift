@@ -686,6 +686,27 @@ struct CoreTests {
         #expect(all.contains("remember") && !some.contains("remember") && some.contains("set_switch") && some.contains("change_look"))
     }
 
+    @Test func 不常用的按需拿说明() {
+        func names(_ b: [String: Any]) -> [String] { (b["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String ?? ($0["function"] as? [String: Any])?["name"] as? String } }
+        let c = Client(base: "https://a.com/v1", style: .openai, key: "")
+        let lazy = c.body([Turn(mine: true, text: "在吗")], model: "m", system: "s", later: Tool.deferred)
+        let n = names(lazy)
+        #expect(n.contains("remember") && n.contains("load_tools") && !n.contains("set_switch") && !n.contains("calendar_add"))
+        #expect(JSON.write(lazy).contains("- set_switch："))
+        let some = names(c.body([Turn(mine: true, text: "在吗")], model: "m", system: "s", later: Tool.deferred.subtracting(["set_switch"])))
+        #expect(some.contains("set_switch") && some.contains("load_tools"))
+        let none = names(c.body([Turn(mine: true, text: "在吗")], model: "m", system: "s"))
+        #expect(!none.contains("load_tools") && none.contains("set_switch"))
+        #expect(Tool.core.isSubset(of: Set(Tool.all.map(\.name))))
+        #expect(Home.hints("明天下雨吗") == ["weather"] && Home.hints("帮我做个小游戏，换个主题") == ["make", "change_look"] && Home.hints("在吗").isEmpty)
+        let used = [Act(id: "1", name: "load_tools", input: #"{"names":["calendar_add"]}"#, result: "拿好了：calendar_add，下一步就能用"),
+                    Act(id: "2", name: "weather", input: "{}", result: "晴"),
+                    Act(id: "3", name: "music", input: "{}", result: "「music」还没拿说明，没动。先用 load_tools 拿，下一步再用")]
+        let back = Home.loaded(used)
+        #expect(back.contains("calendar_add") && back.contains("weather") && !back.contains("music"))
+        #expect(Tool.gist(Tool(name: "mcp_x", about: "〔MCP 服务「很长很长的名字」的工具 t〕查快递\n第二行", fields: [:])) == "（外部）查快递")
+    }
+
     @Test func 密钥进钥匙串() {
         #expect(Keychain.write("试试", "abc"))
         #expect(Keychain.read("试试") == "abc")

@@ -120,6 +120,9 @@ import UserNotifications
     var picking: Set<UUID>?                      // 正在挑几句分享（挑中的）
     var jumpTo: UUID?                            // 搜到、按日子点到的那句：聊天页滚过去
     var finding = false                          // 开着「找聊过的」
+    @ObservationIgnored var loadedTools: Set<String> = []   // 这段对话里 AI 已经拿过说明、用过的本事
+    @ObservationIgnored var offered: Set<String>?           // 这一步请求里真带了说明的（没带的不让直接调）
+    @ObservationIgnored var hinted: Set<String> = []        // 她这一句看得出要用的：这一回先带上
     var quoting: (text: String, mine: Bool)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
@@ -216,7 +219,7 @@ import UserNotifications
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    func fresh() { endTweak(); stop(); helperReset(); quoting = nil; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { endTweak(); stop(); helperReset(); quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在懒加载的老话里：从那句起都先画出来，才滚得过去
     func jump(chat: UUID, line: UUID) {
@@ -233,6 +236,7 @@ import UserNotifications
         stop()
         helperReset()
         quoting = nil      // 在别的聊天里点的引用不带过来
+        loadedTools = Home.loaded(page.lines.flatMap { $0.acts ?? [] })      // 这段对话里拿过、用过的，回来还带着
         id = one
         saved = page.lines
         (recap, prompt, promptModel) = (page.recap, page.prompt, page.promptModel)
@@ -523,6 +527,7 @@ import UserNotifications
         turn = (id, Home.turnLines(bubbles, head: b))
         save()
         let off = toolsOff, first = b
+        hinted = Home.hints(bubbles.last(where: \.mine)?.text ?? "")      // 她这句看得出要用的，这一回先带上说明
         let recent = Array(bubbles.filter(\.mine).suffix(2))      // 翻记忆、对知识库关键词用她最近两句
         let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
         work = Task {
@@ -562,10 +567,13 @@ import UserNotifications
                     if Task.isCancelled || id != chat { return }
                     try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
                     let system = brief(mind)
-                    let now = blocked
-                    // 开头那段或工具变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
-                    if mind.style == .claude, let s = sent, s.system != system || s.blocked != now { bare = true }
-                    sent = (system, now)
+                    hinted.formUnion(Home.hints(bubbles.last(where: \.mine)?.text ?? ""))      // 中途插进来的话也看
+                    let now = blocked, pool = usableTools, later = Tool.deferred.intersection(pool).subtracting(loadedTools).subtracting(hinted)
+                    offered = pool.subtracting(later).union(later.isEmpty ? [] : ["load_tools"])
+                    // 开头那段或工具（连目录）变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
+                    let shape = offered!.union(later.map { "~" + $0 })
+                    if mind.style == .claude, let s = sent, s.system != system || s.blocked != shape { bare = true }
+                    sent = (system, shape)
                     if minds.first(where: { $0.id == mind.id })?.blind == true { await borrowEyes(for: mind) }      // 它看不了图：问一声，借接着的另一家看
                     await readPictures()      // 剩下的手机自己认：看不了图的模型用
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
@@ -582,22 +590,22 @@ import UserNotifications
                     current = b
                     streaming = true
                     let said: Said
-                    do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: off, blocked: now, blind: blind), into: b, thinking: first) }
+                    do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, thinking: first) }
                     catch Trouble.other(let why) where squeezes < 2 && Home.overflow(why) {
                         // 那一家说装不下：压一次再发（压不动就照实报）
                         guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
                         squeezes += 1; bare = true
                         b.text = ""
                         let system = brief(mind)
-                        sent = (system, now)
+                        sent = (system, now.union(later))
                         let again = gated(try await turnsForModel(me: me, bare: true, claude: mind.style == .claude, speaker: group ? mind.id : nil))
-                        said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
+                        said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later), into: b, thinking: first)
                     }
                     catch Trouble.other(let why) where mind.style == .claude && !retried && !bare && ["signature", "thinking"].contains(where: { why.localizedCaseInsensitiveContains($0) }) {
                         // 思考签名对不上被退回：丢掉这一回合的思考原样，再发一次
                         retried = true; bare = true
                         let again = gated(try await turnsForModel(me: me, bare: true, claude: true, speaker: group ? mind.id : nil))
-                        said = try await ink(client.reply(again, model: mind.model, system: system, off: off, blocked: now), into: b, thinking: first)
+                        said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later), into: b, thinking: first)
                     }
                     streaming = false
                     if said.blind, !blind, let i = minds.firstIndex(where: { $0.id == mind.id }) { minds[i].blind = true; keep() }      // 记住它看不了图
@@ -851,6 +859,40 @@ import UserNotifications
     }
 
     /// 关掉的工具名：总开关关的、细项关的
+    /// 现在真能给 AI 用的（功能开着、没被拦）
+    var usableTools: Set<String> { Set(Tool.all.filter { ($0.part.map { !toolsOff.contains($0) } ?? true) && !blocked.contains($0.name) }.map(\.name)) }
+
+    /// 记录里拿过说明、真用过的本事
+    nonisolated static func loaded(_ acts: [Act]) -> Set<String> {
+        var got = Set<String>()
+        for a in acts {
+            if a.name == "load_tools" {
+                guard a.result.hasPrefix("拿好了：") else { continue }
+                let names = a.result.dropFirst(4).prefix { $0 != "，" }
+                got.formUnion(names.split(separator: "、").map(String.init))
+            } else if !a.result.contains("没动") { got.insert(a.name) }
+        }
+        return got
+    }
+
+    /// 她这句话看得出要用什么：这一回先带上说明（最多两样，不额外问模型）
+    nonisolated static func hints(_ said: String) -> Set<String> {
+        let rules: [(String, [String])] = [
+            ("weather", ["天气", "下雨", "下雪", "气温", "温度", "冷不冷", "热不热", "带伞", "刮风", "降温"]),
+            ("read_page", ["http://", "https://", "www."]),
+            ("web_search", ["搜一下", "搜搜", "查一下", "查查", "最新", "新闻", "热搜", "多少钱", "价格"]),
+            ("change_look", ["外观", "样子", "主题", "配色", "颜色", "背景", "字体", "字有点", "字太", "气泡", "风格"]),
+            ("make", ["做个", "做一个", "写个", "写一个", "小程序", "小游戏", "小工具"]),
+            ("change_memory", ["记错", "别记", "不用记", "忘掉", "忘了吧", "改一下记忆"]),
+            ("call_back", ["打电话", "打个电话", "语音通话", "给我打"]),
+            ("calendar_add", ["日程", "日历", "加个会", "排到"]),
+            ("music", ["放歌", "放首", "听歌", "音乐", "下一首", "暂停"]),
+            ("health_read", ["步数", "睡眠", "心率", "健康数据"]),
+            ("hand_off", ["电脑上", "交给电脑", "后台跑"]),
+        ]
+        return Set(rules.filter { _, words in words.contains { said.localizedCaseInsensitiveContains($0) } }.prefix(2).map(\.0))
+    }
+
     var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai", "start_group"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]).union(Nest.on ? [] : ["apple_home", "apple_home_control"]).union(isGroup ? [] : ["name_group"]) }
 
     // MARK: 做的东西

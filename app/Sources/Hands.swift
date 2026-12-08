@@ -64,6 +64,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "remember": "记下：\(d["text"] as? String ?? "")"
         case "recall": "翻记忆：\(d["words"] as? String ?? d["project"] as? String ?? "日常")"
         case "change_memory": "改记忆"
+        case "load_tools": "拿说明：" + ((d["names"] as? [String]) ?? []).joined(separator: "、")
         case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
         case "rename": "改名叫：" + (d["name"] as? String ?? "")
         case "set_avatar": "换头像"
@@ -95,7 +96,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "$web_search": "在搜索", "weather": "在查天气", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 
@@ -181,6 +182,31 @@ nonisolated struct Tool {
             ? "做像样的游戏可以用装好的引擎（不用联网）：2D 用 <script src=\"/lib/phaser.js\"></script>（全局 Phaser，版本 3.90）；3D 用 <script type=\"module\">import * as THREE from '/lib/three.module.js'</script>（three.js r187）。"
                 + "横屏：newhome.screen('landscape')，回竖屏 'portrait'，跟着手机转 'auto'；newhome.screen({full: true}) 藏起标题栏和状态栏（右上角留关闭按钮），用 resize 事件跟着屏幕大小重排。手柄用标准 Gamepad API（gamepadconnected 事件、navigator.getGamepads()），同时保留触屏按键。"
             : ""
+    }
+
+    /// 每次都带说明的（最常用的）；别的平时只在 load_tools 的目录里留一行，要用时 AI 先拿说明（省 token）
+    static let core: Set<String> = ["remember", "recall", "remind_at", "follow_up"]
+
+    /// 平时不带说明的那些（外接的 MCP 工具也算）
+    static var deferred: Set<String> { Set(all.map(\.name)).subtracting(core) }
+
+    /// 拿说明的那一样：目录里每样只留名字和一句话
+    static func gist(_ t: Tool) -> String {
+        var about = Substring(t.about)
+        var tag = ""
+        if about.hasPrefix("〔MCP"), let end = about.firstIndex(of: "〕") {      // 外接的：标一下是外部工具，用途从原说明里取
+            tag = "（外部）"
+            about = about[about.index(after: end)...]
+        }
+        let first = about.split(whereSeparator: { $0.isNewline || "。；".contains($0) }).first ?? ""
+        return tag + String(first.trimmingCharacters(in: .whitespaces).prefix(30))
+    }
+
+    static func loader(_ later: [Tool]) -> Tool {
+        let list = later.map { "- " + $0.name + "：" + gist($0) }.joined(separator: "\n")
+        return Tool(name: "load_tools", about: "下面这些本事平时不带完整说明。对方要你动手、手上又没有对应的工具时，先用 load_tools 拿说明（可以一次拿几样），下一步就能用，这段对话里一直带着；真做成了才说办好了：\n" + list, fields: [
+            "names": ["type": "array", "items": ["type": "string"], "description": "要用的本事名，可以一次拿几样"],
+        ])
     }
 
     static var all: [Tool] {
@@ -402,6 +428,14 @@ extension Home {
         if let p = Tool.all.first(where: { $0.name == one.name })?.part, toolsOff.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开" }
         if blocked.contains(one.name), let g = Grip.allCases.first(where: { $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
+        if Tool.deferred.contains(one.name) {
+            if let o = offered, !o.contains(one.name) { return "「\(one.name)」还没拿说明，没动。先用 load_tools 拿，下一步再用" }
+            loadedTools.insert(one.name)
+        }
+        if Tool.deferred.contains(one.name) {
+            if let o = offered, !o.contains(one.name) { return "「\(one.name)」还没拿说明，没动。先用 load_tools 拿，下一步再用" }
+            loadedTools.insert(one.name)
+        }
         // 这一回读过网页：网页里的话可能在使唤它。要动她的东西、往外发，先问一声
         if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要她确认）" }
         switch one.name {
@@ -427,6 +461,14 @@ extension Home {
             guard !n.isEmpty, n.count <= 20 else { return "名字要 1 到 20 个字" }
             rename(m, n)
             return "改好了，以后你叫「\(n)」，顶上也显示这个"
+        case "load_tools":
+            let want = Set((d["names"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespaces) }).subtracting([""])
+            let can = Tool.deferred.intersection(usableTools)
+            let got = want.intersection(can)
+            guard !got.isEmpty else { return "没有能拿的。能拿的有：" + can.sorted().joined(separator: "、") }
+            loadedTools.formUnion(got)
+            let skip = want.subtracting(got)
+            return "拿好了：" + got.sorted().joined(separator: "、") + "，下一步就能用" + (skip.isEmpty ? "" : "（" + skip.sorted().joined(separator: "、") + " 不用拿，或者没有、关着）")
         case "set_switch":
             guard let on = d["on"] as? Bool else { return "没写清楚开还是关" }
             // 对方关掉的，它自己要打开：先问一声（关掉不用问）

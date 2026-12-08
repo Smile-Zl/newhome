@@ -195,11 +195,11 @@ nonisolated struct Client: Sendable {
         return list.enumerated().sorted { ($0.element.created ?? 0, -$0.offset) > ($1.element.created ?? 0, -$1.offset) }.map { ($0.element.id, $0.element.max_input_tokens ?? $0.element.context_length) }      // 新的在前
     }
 
-    func reply(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], hands: Bool = true, blind: Bool = false) -> AsyncThrowingStream<News, any Error> {
+    func reply(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], later: Set<String> = [], hands: Bool = true, blind: Bool = false) -> AsyncThrowingStream<News, any Error> {
         AsyncThrowingStream { out in
             let work = Task {
                 do {
-                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, blind: blind, search: hands && !off.contains(.make) && !blocked.contains("web_search"), out)
+                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, blind: blind, search: hands && !off.contains(.make) && !blocked.contains("web_search"), out)
                     out.finish()
                 } catch { out.finish(throwing: error) }
             }
@@ -207,13 +207,13 @@ nonisolated struct Client: Sendable {
         }
     }
 
-    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, search searching: Bool = false, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
+    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], later: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, search searching: Bool = false, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
         var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 300)
         defer { session.finishTasksAndInvalidate() }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if backup(model) { request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
-        var asked = body(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, blind: blind)
+        var asked = body(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, blind: blind)
         let spot = base + "|" + model, search = searching && !Client.noSearch(spot)      // 这家这个模型说过不让搜：这次打开 app 里不再试
         if search { asked = Client.withSearch(asked, style: style, base: base, model: model) }      // 能自己联网搜的那几家：打开
         if style == .openai, count { asked["stream_options"] = ["include_usage": true] }      // 让它最后报一下用了多少
@@ -224,11 +224,11 @@ nonisolated struct Client: Sendable {
             var text = ""
             for try await line in bytes.lines { text += line }
             // 这个账号、这个模型不让联网搜：关掉搜索再发一次
-            if search, [400, 403, 404, 422].contains(status), ["web_search", "enable_search", "search"].contains(where: { text.localizedCaseInsensitiveContains($0) }) { Client.refuse(spot); return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: count, blind: blind, search: false, out) }
+            if search, [400, 403, 404, 422].contains(status), ["web_search", "enable_search", "search"].contains(where: { text.localizedCaseInsensitiveContains($0) }) { Client.refuse(spot); return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: false, out) }
             // 看不了图：图换成手机认出的字再发一次
-            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: count, blind: true, search: search, out) }
-            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, blind: blind, search: false, out) }
-            if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: hands, count: false, blind: blind, search: search, out) }      // 有的服务商不认「顺便报用量」
+            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: true, search: search, out) }
+            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: false, count: count, blind: blind, search: false, out) }
+            if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: false, blind: blind, search: search, out) }      // 有的服务商不认「顺便报用量」
             throw Trouble(status: status, body: text)
         }
         var reader = Reader(style)
@@ -242,7 +242,7 @@ nonisolated struct Client: Sendable {
                 out.yield(n)
             }
         } catch Trouble.other(let why) where hands && !began && Client.clumsy(why) {
-            return try await talk(turns, model: model, system: system, off: off, blocked: blocked, hands: false, count: count, blind: blind, out)
+            return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: false, count: count, blind: blind, out)
         }
         var said = try reader.end()
         said.blind = blind
@@ -315,8 +315,11 @@ nonisolated struct Client: Sendable {
     /// 有的模型不会动手，就只聊天
     private static func clumsy(_ why: String) -> Bool { ["tool", "function", "reasoning"].contains { why.localizedCaseInsensitiveContains($0) } }
 
-    func body(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], hands: Bool = true, blind: Bool = false) -> [String: Any] {
-        let tools = Tool.all.filter { ($0.part.map { !off.contains($0) } ?? true) && !blocked.contains($0.name) }
+    /// later：这一轮先不带完整说明的本事，只在 load_tools 的目录里留一行
+    func body(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], later: Set<String> = [], hands: Bool = true, blind: Bool = false) -> [String: Any] {
+        let usable = Tool.all.filter { ($0.part.map { !off.contains($0) } ?? true) && !blocked.contains($0.name) }
+        let waiting = usable.filter { later.contains($0.name) }
+        let tools = usable.filter { !later.contains($0.name) } + (waiting.isEmpty ? [] : [Tool.loader(waiting)])
         var all: [String: Any] = ["model": model, "stream": true]
         var said: [[String: Any]] = style == .openai ? [["role": "system", "content": system]] : []
         let last = turns.lastIndex(where: \.mine) ?? 0

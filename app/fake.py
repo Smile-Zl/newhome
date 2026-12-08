@@ -48,7 +48,11 @@ class H(BaseHTTPRequestHandler):
         if isinstance(line, str) and line.startswith('〔系统按这句话'): line = line.rsplit('\n\n', 1)[-1]      # 前面贴着翻出来的记忆
         if isinstance(line, str): line = re.sub(r'^〔[^〕]*〕', '', line)      # 前面写着什么时候说的
         slow = '再讲' in line
-        me = ME[line][sum(m['role'] == 'assistant' for m in talk[at:])] if line in ME else {'text': TALK}
+        have = {(t.get('function') or t).get('name') for t in asked.get('tools', [])}
+        fetched = lambda m: m['role'] == 'assistant' and m.get('tool_calls') and all(c['function']['name'] == 'load_tools' for c in m['tool_calls'])
+        me = ME[line][sum(m['role'] == 'assistant' and not fetched(m) for m in talk[at:])] if line in ME else {'text': TALK}
+        need = sorted({n for n, _ in me.get('calls', []) if n not in have})
+        if need and 'load_tools' in have: me = {'calls': [['load_tools', {'names': need}]]}      # 先拿说明，下一步照原样做
         text = me.get('text', '')
         time.sleep(.9)      # 真的服务商也要想一下
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.send_header('Connection', 'close'); self.end_headers()
