@@ -155,7 +155,8 @@ private struct CloudOffer: ViewModifier {
                 // 新手机上 iCloud 的目录可能晚一会儿才同步下来：前半分钟每 5 秒看一次
                 for _ in 0..<6 {
                     if let f = await home.cloudFound() {
-                        if UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f }
+                        // 只在新装、还什么都没有的时候问；用着的时候不弹（设置 → 备份 里看得到、能恢复）
+                        if home.entries.isEmpty, home.minds.isEmpty, UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f }
                         return
                     }
                     guard home.entries.isEmpty else { return }
