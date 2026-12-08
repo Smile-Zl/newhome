@@ -117,21 +117,30 @@ struct Works: View {
         }
     }
 
+    /// 长按一个应用：打开、作品详情（版本、分享）、删除
+    @ViewBuilder private func appMenu(_ t: Thing) -> some View {
+        Button("打开", systemImage: "play") { home.playing = t }
+        Button("作品详情", systemImage: "info.circle") { peek = t }
+        Button("删除", systemImage: "trash", role: .destructive) { binning = t }
+    }
+
     @ViewBuilder private var homeSide: some View {
         let more = Preset.all.filter { p in !home.apps.contains { $0.name == p.name } }
         if !home.apps.isEmpty {
             if paint.worksView == "list" {
                 Section {
                     ForEach(home.apps) { t in
-                        Button { peek = t } label: {
+                        Button { home.playing = t } label: {      // 点一下就打开，跟首页、聊天里一样
                             HStack(spacing: 12) {
                                 Tile(thing: t, label: false).frame(width: 44)
                                 Text(t.name).foregroundStyle(.primary)
                                 Spacer()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                Button("详情", systemImage: "info.circle") { peek = t }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                                    .accessibilityLabel("「\(t.name)」的作品详情")
                             }
                         }
                         .buttonStyle(.plain)
+                        .contextMenu { appMenu(t) }
                         .swipeActions { Button("删除", systemImage: "trash", role: .destructive) { binning = t } }
                     }
                 }
@@ -139,8 +148,8 @@ struct Works: View {
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: paint.worksView == "large" ? 150 : 96), spacing: 14)], spacing: 16) {
                         ForEach(home.apps) { t in
-                            Button { peek = t } label: { Tile(thing: t) }.buttonStyle(.plain)
-                                .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { binning = t } }
+                            Button { home.playing = t } label: { Tile(thing: t) }.buttonStyle(.plain)      // 点一下就打开
+                                .contextMenu { appMenu(t) }
                         }
                     }
                     .listRowInsets(.init(top: 12, leading: 12, bottom: 14, trailing: 12)).listRowBackground(Color.clear)
