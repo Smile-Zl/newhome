@@ -536,7 +536,7 @@ struct Cover: View {
     @State private var binning: Thing?      // 要删：先问一声
 
     var body: some View {
-        Button { home.playing = thing } label: {
+        Button { Talk.hideKeyboard(); home.playing = thing } label: {      // 先收起键盘：关了应用回来不会又弹出来、把卡片挤到输入框底下
             VStack(alignment: .leading, spacing: 8) {
                 LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).frame(height: tall)
                     .overlay {
