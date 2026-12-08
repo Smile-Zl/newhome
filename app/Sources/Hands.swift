@@ -142,6 +142,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     case readPhone = "看日历和提醒", writePhone = "加日程和提醒"
     case readWeb = "读网页"
     case readHealth = "看健康数据"
+    case music = "放歌、切歌", askAI = "找其他 AI 帮忙", handOff = "交给电脑去办"      // 以前没归到细项里的：现在也能单独关
 
     var part: Part { [.remember, .recall, .changeMemory, .carryMemory].contains(self) ? .memory : .make }
     /// 只是看，不动东西
@@ -166,6 +167,9 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .writePhone: ["calendar_add", "reminder_add", "remind_at", "follow_up", "call_back"]
         case .readWeb: ["read_page", "web_search", "$web_search", "weather"]
         case .readHealth: ["health_read"]
+        case .music: ["music"]
+        case .askAI: ["ask_ai"]
+        case .handOff: ["hand_off"]
         }
     }
 }
