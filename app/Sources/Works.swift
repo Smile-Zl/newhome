@@ -163,7 +163,7 @@ struct Works: View {
         if !more.isEmpty {
             Section {
                 ForEach(more) { p in PresetRow(preset: p) }
-            } header: { Text("推荐") } footer: { Text("装好后可以随意修改，也可以让 AI 帮你改，或者直接让 AI 做一个新的。") }
+            } header: { Text("推荐") } footer: { Text("获取后可以自己修改，也可以让 AI 修改或做一个新的。") }
         }
     }
 
@@ -441,7 +441,7 @@ struct AppearancePage: View {
                     home.goChat += 1
                     Task { try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450)); home.startTweak() }      // 等设置收起、聊天出来
                 }
-                if home.look != Look() { Button("恢复默认外观") { home.wear(Look(), keep: true) } }
+                if home.look != Look() { Button("恢复默认外观", role: .destructive) { home.wear(Look(), keep: true) } }
             } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
             Section {
                 NavigationLink { DecorStudio() } label: { Label("页面装饰", systemImage: "sparkles") }
@@ -463,7 +463,7 @@ struct AppearancePage: View {
                                 .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
                             Text(l.name ?? "")
                             Spacer()
-                            if home.look == l { Text("使用中").foregroundStyle(.secondary) } else { Text("应用").foregroundStyle(.tint) }
+                            if home.look == l { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("使用中") }
                         }
                         .contentShape(.rect)
                     }

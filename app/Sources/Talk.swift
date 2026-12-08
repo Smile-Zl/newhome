@@ -335,16 +335,17 @@ private struct Row: View {
             if last, !home.writing, bubble.by != "guide" {      // 重新说只给最后一句：重说前面的，后面就对不上了
                 Button { home.again() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("重新生成")
             }
+            Button { UIPasteboard.general.string = Home.plain(bubble.text); home.flash("已复制") } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("复制")      // 复制不用长按也找得到
             Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2") }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "朗读")
         }
-        .font(.caption).foregroundStyle(.secondary).buttonStyle(.plain)
+        .font(.footnote).frame(minHeight: 32).contentShape(.rect).foregroundStyle(.secondary).buttonStyle(.plain)
         .opacity(home.tweaking ? 0 : 1)
     }
 
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关
     private var copy: some View {
         Group {
-            Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash("已拷贝") }
+            Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash("已复制") }
             Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine) }
             Button("编辑", systemImage: "pencil") { editing = true }
             Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.remove(bubble) } }

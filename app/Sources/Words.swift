@@ -124,7 +124,7 @@ private struct PieceView: View {
                     if !lang.isEmpty { Text(lang).font(.caption.monospaced()).foregroundStyle(.secondary) }
                     Spacer()
                     Button { UIPasteboard.general.string = s; copied = true } label: {
-                        Label(copied ? "已拷贝" : "拷贝", systemImage: copied ? "checkmark" : "doc.on.doc").font(.caption)
+                        Label(copied ? "已复制" : "复制", systemImage: copied ? "checkmark" : "doc.on.doc").font(.caption)
                     }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .task(id: copied) { if copied { try? await Task.sleep(for: .seconds(2)); copied = false } }

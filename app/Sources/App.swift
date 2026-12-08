@@ -410,9 +410,9 @@ struct Switches: View {
                     }
                 } header: { Text("权限与隐私") }
                 Section {
-                    NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left.and.text.bubble.right") }.accessibilityIdentifier("聊天设置")
+                    NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left") }.accessibilityIdentifier("聊天设置")
                     NavigationLink { AppearancePage() } label: { Label("外观", systemImage: "paintbrush") }.accessibilityIdentifier("外观设置")
-                } header: { Text("偏好设置") }
+                } header: { Text("个性化") }
                 Section {
                     NavigationLink { UsagePage() } label: { UsageRow() }
                     NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
