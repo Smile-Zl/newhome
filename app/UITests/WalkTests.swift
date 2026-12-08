@@ -286,6 +286,8 @@ final class WalkTests: XCTestCase {
         shot("39-气泡方一点")
         sheetDone.tap()
         sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "编辑区域")).firstMatch.tap()      // 底下的「编辑区域」菜单
+        XCTAssert(app.buttons["字体"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["字体"].firstMatch.tap()
         XCTAssert(app.steppers.firstMatch.waitForExistence(timeout: 8))
         app.steppers.firstMatch.buttons.element(boundBy: 1).tap()
