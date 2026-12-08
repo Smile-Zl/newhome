@@ -401,7 +401,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         guard !closed else { return }
         // 加载完了却什么都没画出来（网页进程半死）：不算打开，重开一次
         Task { [weak self] in
-            let drawn = (try? await w.evaluateJavaScript("!!document.body && [...document.body.querySelectorAll('*')].some(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 })")) as? Bool ?? false
+            let drawn = (try? await w.evaluateJavaScript("!!document.body && (document.body.innerText.trim().length > 0 || [...document.body.querySelectorAll('*')].some(e => { const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; if (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; if (/^(canvas|svg|img|video|button|input)$/i.test(e.tagName)) return true; const s = getComputedStyle(e); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || s.borderStyle !== 'none' }))")) as? Bool ?? false
             guard let self, !closed else { return }
             if drawn || trial { opened(w) } else { retry(w) }
         }

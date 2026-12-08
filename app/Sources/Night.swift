@@ -29,10 +29,11 @@ nonisolated final class SleepEars: NSObject, SNResultsObserving, @unchecked Send
               let copy = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buf.frameLength), let dst = copy.floatChannelData else { return }
         copy.frameLength = buf.frameLength
         for c in 0..<Int(min(format.channelCount, buf.format.channelCount)) { dst[c].update(from: src[c], count: Int(buf.frameLength)) }
+        let chunk = Chunk(buf: copy)
         queue.async { [self] in
             guard let analyzer else { return }
-            analyzer.analyze(copy, atAudioFramePosition: frame)
-            frame += AVAudioFramePosition(copy.frameLength)
+            analyzer.analyze(chunk.buf, atAudioFramePosition: frame)
+            frame += AVAudioFramePosition(chunk.buf.frameLength)
         }
     }
 
@@ -40,13 +41,17 @@ nonisolated final class SleepEars: NSObject, SNResultsObserving, @unchecked Send
 
     func request(_ request: SNRequest, didProduce result: SNResult) {
         guard let c = result as? SNClassificationResult else { return }
-        for l in SleepEars.labels { if let x = c.classification(forIdentifier: l) { heard(l, x.confidence) } }
+        for l in SleepEars.labels { heard(l, c.classification(forIdentifier: l)?.confidence ?? 0) }
     }
 }
 
+/// 拷出来、只交给分析队列用的一块声音
+nonisolated struct Chunk: @unchecked Sendable { let buf: AVAudioPCMBuffer }
+
 /// 这一晚听到的
 nonisolated struct Night: Sendable {
-    var asleepAt: Date?
+    var asleepAt: Date?        // 第一次睡着
+    var sleeping = false       // 现在睡着没有（醒了还能再睡着）
     var snores: [Date] = []
     var lastSnore: Date?
     var snoreRun = 0
@@ -67,7 +72,7 @@ nonisolated struct Night: Sendable {
             guard snoreRun >= 2 else { return false }
             if lastSnore.map({ now.timeIntervalSince($0) > 90 }) ?? true { snores.append(now) }
             lastSnore = now
-            if asleepAt == nil { asleepAt = now; fell = true }
+            if !sleeping { sleeping = true; fell = true; if asleepAt == nil { asleepAt = now } }
         case "cough":
             guard confidence >= 0.7, lastCough.map({ now.timeIntervalSince($0) > 5 }) ?? true else { return false }
             coughs += 1

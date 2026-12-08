@@ -1,0 +1,446 @@
+import AVFoundation
+import SwiftUI
+
+/// 实时语音：声音直接给服务商的实时模型，它直接用声音回（不经过「认字 → 写 → 念」），快、能插话、语气自然。
+/// 三家：OpenAI（Realtime）、Google Gemini（Live）、阿里通义（Qwen-Omni 实时版）。比普通通话贵，要她自己在通话里打开
+nonisolated enum Realtime {
+    enum Kind: Sendable { case openai, gemini, qwen }
+
+    static var on: Bool {
+        get { UserDefaults.standard.bool(forKey: "call.realtime") }
+        set { UserDefaults.standard.set(newValue, forKey: "call.realtime") }
+    }
+    static let outRate: Double = 24_000      // 三家回来的都是 24k 单声道 16 位
+
+    /// 这家是哪一种（不支持就是 nil）
+    static func kind(_ m: Mind) -> Kind? {
+        guard m.style == .openai, let host = URL(string: m.base)?.host?.lowercased() else { return nil }
+        if host.hasSuffix("api.openai.com") { return .openai }
+        if host.hasSuffix("generativelanguage.googleapis.com") { return .gemini }
+        if host.hasSuffix("dashscope.aliyuncs.com") || host.hasSuffix("dashscope-intl.aliyuncs.com") || host.hasSuffix("maas.aliyuncs.com") { return .qwen }
+        return nil
+    }
+
+    static func fits(_ m: Mind) -> Bool { kind(m) != nil }
+
+    /// 用哪个模型：它那边列出来的实时模型里挑（没列就用各家默认的）
+    static func model(_ m: Mind) -> String {
+        let all = m.models
+        switch kind(m) {
+        case .gemini:
+            let live = all.filter { ($0.contains("live") || $0.contains("native-audio")) && !$0.contains("translate") && !$0.contains("transcribe") }
+            return live.first { !$0.contains("preview") } ?? live.first ?? "gemini-4-live"
+        case .qwen:
+            let rt = all.filter { $0.contains("omni") && $0.contains("realtime") }
+            return rt.first ?? "qwen3-omni-flash-realtime"
+        default:
+            let rt = all.filter { $0.contains("realtime") && !["transcribe", "translate", "whisper"].contains(where: $0.contains) }
+            return rt.first { !$0.contains("preview") && !$0.contains("mini") } ?? rt.first { !$0.contains("preview") } ?? rt.first ?? "gpt-realtime"
+        }
+    }
+
+    /// 她说话送上去的采样率
+    static func inRate(_ k: Kind) -> Double { k == .openai ? 24_000 : 16_000 }
+
+    /// 连哪、怎么带密钥
+    static func request(_ m: Mind, key: String) -> URLRequest? {
+        guard let k = kind(m) else { return nil }
+        var c: URLComponents?
+        switch k {
+        case .openai:
+            c = URLComponents(string: "wss://api.openai.com/v1/realtime")
+            c?.queryItems = [URLQueryItem(name: "model", value: model(m))]
+        case .gemini:
+            c = URLComponents(string: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
+            c?.queryItems = [URLQueryItem(name: "key", value: key)]      // 她自己的密钥，只在她手机上连
+        case .qwen:
+            let host = URL(string: m.base)?.host ?? "dashscope.aliyuncs.com"
+            c = URLComponents(string: "wss://\(host)/api-ws/v1/realtime")
+            c?.queryItems = [URLQueryItem(name: "model", value: model(m))]
+        }
+        guard let url = c?.url else { return nil }
+        var r = URLRequest(url: url)
+        if k != .gemini { r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
+        return r
+    }
+
+    /// 开场的设置：人设、记忆、最近聊的，用什么格式、怎么判断她说完
+    static func setup(_ k: Kind, model: String, instructions: String) -> [String: Any] {
+        switch k {
+        case .openai:
+            return ["type": "session.update", "session": [
+                "type": "realtime",
+                "instructions": instructions,
+                "audio": [
+                    "input": [
+                        "format": ["type": "audio/pcm", "rate": 24_000],
+                        "turn_detection": ["type": "server_vad", "silence_duration_ms": 600],
+                        "transcription": ["model": "gpt-4o-mini-transcribe"],
+                    ],
+                    "output": ["format": ["type": "audio/pcm", "rate": 24_000], "voice": "marin"],
+                ],
+            ] as [String: Any]]
+        case .qwen:
+            return ["type": "session.update", "session": [
+                "modalities": ["text", "audio"],
+                "instructions": instructions,
+                "turn_detection": ["type": "server_vad", "silence_duration_ms": 700],
+                "input_audio_transcription": ["model": "qwen3-asr-flash-realtime"],
+            ] as [String: Any]]
+        case .gemini:
+            return ["setup": [
+                "model": "models/" + model,
+                "generationConfig": ["responseModalities": ["AUDIO"]],
+                "systemInstruction": ["parts": [["text": instructions]]],
+                "inputAudioTranscription": [String: Any](),
+                "outputAudioTranscription": [String: Any](),
+            ] as [String: Any]]
+        }
+    }
+
+    /// 送一小段她的声音
+    static func append(_ k: Kind, _ b64: String) -> [String: Any] {
+        k == .gemini
+            ? ["realtimeInput": ["audio": ["data": b64, "mimeType": "audio/pcm;rate=16000"]]]
+            : ["type": "input_audio_buffer.append", "audio": b64]
+    }
+
+    /// 服务器来的，换成同一种说法
+    enum Event: Sendable {
+        case ready                         // 设置好了，可以开始说
+        case herStarted                    // 她开口了（它要停下来听）
+        case herCommitted(String)          // 她说完一句（编号）
+        case herText(String?, String)      // 认出她说的（编号，可能没有；字）
+        case herPiece(String)              // 认出她说的一小段（要接起来）
+        case audio(String, String?, String?)   // 它说的一小段声音（base64；第几回回复；哪一条）
+        case itsPiece(String, String?)         // 它说的字，一小段（第几回回复）
+        case itsDone(String?, String?)         // 它这一句说完（有的家给整句；第几回回复）
+        case turnDone                      // 这一回合结束
+        case failed(String)
+        case other
+    }
+
+    static func parse(_ k: Kind, _ e: [String: Any]) -> [Event] {
+        if k == .gemini {
+            if e["setupComplete"] != nil { return [.ready] }
+            if let err = e["error"] as? [String: Any] { return [.failed(err["message"] as? String ?? "")] }
+            guard let sc = e["serverContent"] as? [String: Any] else { return [.other] }
+            var out: [Event] = []
+            if sc["interrupted"] as? Bool == true { out.append(.herStarted) }
+            if let t = (sc["inputTranscription"] as? [String: Any])?["text"] as? String { out.append(.herPiece(t)) }
+            if let parts = (sc["modelTurn"] as? [String: Any])?["parts"] as? [[String: Any]] {
+                for p in parts { if let d = (p["inlineData"] as? [String: Any])?["data"] as? String { out.append(.audio(d, nil, nil)) } }
+            }
+            if let t = (sc["outputTranscription"] as? [String: Any])?["text"] as? String { out.append(.itsPiece(t, nil)) }
+            if sc["turnComplete"] as? Bool == true { out.append(.itsDone(nil, nil)); out.append(.turnDone) }
+            return out
+        }
+        let audio = k == .openai ? "response.output_audio.delta" : "response.audio.delta"
+        let piece = k == .openai ? "response.output_audio_transcript.delta" : "response.audio_transcript.delta"
+        let done = k == .openai ? "response.output_audio_transcript.done" : "response.audio_transcript.done"
+        switch e["type"] as? String ?? "" {
+        case "session.updated": return [.ready]
+        case "input_audio_buffer.speech_started": return [.herStarted]
+        case "input_audio_buffer.committed": return [.herCommitted(e["item_id"] as? String ?? "")]
+        case "conversation.item.input_audio_transcription.completed": return [.herText(e["item_id"] as? String, e["transcript"] as? String ?? "")]
+        case audio: return [.audio(e["delta"] as? String ?? "", e["response_id"] as? String, e["item_id"] as? String)]
+        case piece: return [.itsPiece(e["delta"] as? String ?? "", e["response_id"] as? String)]
+        case done: return [.itsDone(e["transcript"] as? String, e["response_id"] as? String)]
+        case "response.done": return [.turnDone]
+        case "error":
+            let msg = (e["error"] as? [String: Any])?["message"] as? String ?? ""
+            return msg.localizedCaseInsensitiveContains("cancel") ? [.other] : [.failed(msg)]      // 打断时取消回复的那种不算
+        default: return [.other]
+        }
+    }
+
+    /// 浮点声音 → 16 位整数
+    static func pcm16(_ buf: AVAudioPCMBuffer) -> Data? {
+        guard let ch = buf.floatChannelData?[0], buf.frameLength > 0 else { return nil }
+        var out = Data(count: Int(buf.frameLength) * 2)
+        out.withUnsafeMutableBytes { raw in
+            let p = raw.bindMemory(to: Int16.self)
+            for i in 0..<Int(buf.frameLength) { p[i] = Int16(max(-1, min(1, ch[i])) * 32_767).littleEndian }
+        }
+        return out
+    }
+
+    /// base64 的 16 位整数 → 可以放的浮点声音
+    static func floats(_ b64: String, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        guard let d = Data(base64Encoded: b64), d.count >= 2,
+              let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(d.count / 2)), let ch = buf.floatChannelData?[0] else { return nil }
+        buf.frameLength = AVAudioFrameCount(d.count / 2)
+        d.withUnsafeBytes { raw in
+            let p = raw.bindMemory(to: Int16.self)
+            for i in 0..<Int(buf.frameLength) { ch[i] = Float(Int16(littleEndian: p[i])) / 32_768 }
+        }
+        return buf
+    }
+}
+
+/// 一通实时语音：一条 WebSocket、一个音频引擎（回声消除），麦克风往上送，回来的声音放出去
+nonisolated final class RealtimeLink: @unchecked Sendable {
+    private let kind: Realtime.Kind
+    private let lock = NSLock()
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private let out = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Realtime.outRate, channels: 1, interleaved: false)!
+    private let up: AVAudioFormat
+    private var socket: URLSessionWebSocketTask?
+    private var converter: AVAudioConverter?
+    private var pending = Data()      // 攒够一小段再发，别一块一个包
+    private var _level: Float = 0
+    private var closed = false
+    private var sending = false       // 设置好之前先不送声音
+    private var outbox: AsyncStream<Data>.Continuation?
+    private var sender: Task<Void, Never>?
+    private var _failed = false
+    var failed: Bool { lock.withLock { _failed } }
+
+    init(_ kind: Realtime.Kind) {
+        self.kind = kind
+        up = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Realtime.inRate(kind), channels: 1, interleaved: false)!
+    }
+
+    var level: Float { lock.withLock { _level } }
+
+    /// 先连上、发设置（声音等服务器说设置好了再送）
+    func connect(_ req: URLRequest, setup: [String: Any]) async throws {
+        let ws = URLSession.shared.webSocketTask(with: req)
+        lock.withLock { socket = ws }
+        ws.resume()
+        try await send(setup)
+    }
+
+    /// 设置好了：开麦克风、开喇叭
+    func start() throws {
+        let s = AVAudioSession.sharedInstance()
+        try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        try s.setActive(true)
+        let input = engine.inputNode
+        try input.setVoiceProcessingEnabled(true)
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: out)
+        RealtimeLink.tap(input, format, self)
+        engine.prepare()
+        try engine.start()
+        player.play()
+        let (stream, box) = AsyncStream.makeStream(of: Data.self, bufferingPolicy: .bufferingNewest(50))
+        let k = kind
+        let task = Task { [weak self] in
+            for await chunk in stream {
+                guard let self else { return }
+                do { try await self.send(Realtime.append(k, chunk.base64EncodedString())) }
+                catch { self.lock.withLock { self._failed = true }; return }
+            }
+        }
+        lock.withLock { sending = true; outbox = box; sender = task }
+    }
+
+    /// 装麦克风的回调（音频线程，不能绑主线程）
+    private static func tap(_ input: AVAudioInputNode, _ format: AVAudioFormat, _ link: RealtimeLink) {
+        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buf, _ in link.heard(buf) }
+    }
+
+    /// 麦克风来的一块：算音量，换成那家要的采样率，攒到 100 毫秒发一次
+    private func heard(_ buf: AVAudioPCMBuffer) {
+        guard let ch = buf.floatChannelData?[0], buf.frameLength > 0 else { return }
+        var sum: Float = 0
+        for i in 0..<Int(buf.frameLength) { sum += ch[i] * ch[i] }
+        let db = 10 * log10(max(sum / Float(buf.frameLength), 1e-10))
+        let conv: AVAudioConverter? = lock.withLock {
+            _level = max(0, min(1, (db + 55) / 45))
+            guard sending, !closed else { return nil }
+            if converter == nil || converter?.inputFormat != buf.format { converter = AVAudioConverter(from: buf.format, to: up) }
+            return converter
+        }
+        guard let conv, let dst = AVAudioPCMBuffer(pcmFormat: up, frameCapacity: AVAudioFrameCount(Double(buf.frameLength) * up.sampleRate / buf.format.sampleRate) + 32) else { return }
+        nonisolated(unsafe) var given = false
+        var err: NSError?
+        conv.convert(to: dst, error: &err) { _, status in
+            if given { status.pointee = .noDataNow; return nil }
+            given = true
+            status.pointee = .haveData
+            return buf
+        }
+        guard err == nil, let d = Realtime.pcm16(dst) else { return }
+        lock.withLock {
+            pending.append(d)
+            guard pending.count >= Int(up.sampleRate * 0.1) * 2 else { return }
+            outbox?.yield(pending)
+            pending = Data()
+        }
+    }
+
+    func send(_ event: [String: Any]) async throws {
+        guard let ws = lock.withLock({ closed ? nil : socket }), let d = try? JSONSerialization.data(withJSONObject: event) else { return }
+        try await ws.send(.string(String(decoding: d, as: UTF8.self)))
+    }
+
+    /// 收下一条服务器消息（断了抛错）
+    func next() async throws -> [String: Any] {
+        guard let ws = lock.withLock({ socket }) else { throw CancellationError() }
+        switch try await ws.receive() {
+        case .string(let s): return JSON.read(s) ?? [:]
+        case .data(let d): return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
+        @unknown default: return [:]
+        }
+    }
+
+    /// 它说的一小段：排着放
+    func play(_ b64: String) {
+        guard let buf = Realtime.floats(b64, format: out) else { return }
+        player.scheduleBuffer(buf)
+    }
+
+    /// 她开口了：它正在放的立刻停。回这一条实际放了多少毫秒
+    @discardableResult func hush() -> Int {
+        let ms: Int = {
+            guard let node = player.lastRenderTime, let t = player.playerTime(forNodeTime: node) else { return 0 }
+            return max(0, Int(Double(t.sampleTime) / t.sampleRate * 1000))
+        }()
+        player.stop()
+        player.play()
+        return ms
+    }
+
+    func close() {
+        let ws: URLSessionWebSocketTask? = lock.withLock {
+            guard !closed else { return nil }
+            closed = true
+            sending = false
+            outbox?.finish()
+            sender?.cancel()
+            return socket
+        }
+        guard let ws else { return }
+        ws.cancel(with: .normalClosure, reason: nil)
+        player.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .default)
+        try? s.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+extension Call {
+    /// 实时语音这一通：一直收服务器的消息，到挂断
+    func runRealtime(_ home: Home, _ m: Mind) async {
+        let bound = home.id, who = m.id      // 一开始就定好是哪段对话、哪一家
+        let key = Keychain.read(m.id)
+        guard let k = Realtime.kind(m), !key.isEmpty, let req = Realtime.request(m, key: key) else { trouble = "实时语音需要这家服务商的 API 密钥"; setPhase(.ended); return }
+        guard await AVAudioApplication.requestRecordPermission() else { trouble = "需要在「设置 → 新家」中开启麦克风"; setPhase(.ended); return }
+        func gone() -> Bool { Task.isCancelled || phase == .ended || home.id != bound || home.mind?.id != who }
+        guard !gone() else { setPhase(.ended); return }      // 等权限的时候挂了、换了对话或 AI：不连
+        let link = RealtimeLink(k)
+        realtime = link
+        var mine: [String: Bubble] = [:]      // 她这一句的编号 → 对话里先占好位置的那句
+        var hers: Bubble?                     // Gemini：她正在说的这句（一小段一小段接起来）
+        var said = "", saidFor: String?       // 它这一回说到的字、是第几回回复
+        var cut = Set<String>()               // 被她打断的那几回回复：迟到的声音和字都不要
+        var playing: (item: String, rid: String)?
+        var started = false
+        func addMine(_ text: String) -> Bubble {
+            let b = Bubble(mine: true, text: text)
+            b.called = true
+            b.at = .now; b.when = Home.stamp(.now)
+            home.place(b)
+            return b
+        }
+        defer {      // 不管怎么结束：认不出字的占位填上、存好
+            link.close()
+            realtime = nil
+            for b in mine.values where b.text.isEmpty { b.text = "（语音）" }
+            if let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            if home.id == bound { home.save() }
+        }
+        do { try await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: home.callBrief(m))) }
+        catch { trouble = "实时语音没有接通，请稍后再试或关闭「实时语音」"; setPhase(.ended); return }
+        let meter = Task { [weak self] in
+            while !Task.isCancelled { self?.setLevel(link.level); try? await Task.sleep(for: .milliseconds(66)) }
+        }
+        defer { meter.cancel() }
+        while !gone() {
+            let raw: [String: Any]
+            do { raw = try await link.next() } catch {
+                if phase != .ended { trouble = started ? "实时语音连接已断开" : "实时语音没有接通，请检查密钥或关闭「实时语音」" }
+                setPhase(.ended)
+                return
+            }
+            if gone() { break }      // 等消息的时候挂了、换了对话
+            if link.failed { trouble = "实时语音连接已断开"; setPhase(.ended); return }
+            for e in Realtime.parse(k, raw) {
+                switch e {
+                case .ready:
+                    guard !started else { break }
+                    do { try link.start() } catch { trouble = "麦克风暂时无法使用"; setPhase(.ended); return }
+                    started = true
+                    began()
+                    setPhase(.listening)
+                case .herStarted:      // 她开口了：它停下来听；这一回没说完的不再放
+                    let ms = link.hush()
+                    if let p = playing {
+                        cut.insert(p.rid)
+                        if k == .openai { Task { try? await link.send(["type": "conversation.item.truncate", "item_id": p.item, "content_index": 0, "audio_end_ms": ms]) } }
+                    }
+                    if !said.isEmpty, let rid = saidFor {      // 它被打断前说到的：留下，标上被打断
+                        cut.insert(rid)
+                        let b = Bubble(mine: false, text: said.trimmingCharacters(in: .whitespacesAndNewlines) + "……")
+                        b.called = true; b.who = m.id; b.at = .now; b.when = Home.stamp(.now)
+                        home.place(b)
+                    }
+                    playing = nil
+                    said = ""; saidFor = nil
+                    if k == .gemini, let b = hers, !b.text.isEmpty { hers = nil }
+                    setPhase(.listening)
+                    setSaid("")
+                case .herCommitted(let id):      // 她说完一句：先在对话里占个位置，认出字再填
+                    mine[id] = addMine("")
+                    setPhase(.thinking)
+                case .herText(let id, let text):
+                    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let b = id.flatMap { mine.removeValue(forKey: $0) } ?? addMine("")
+                    b.text = t.isEmpty ? "（语音）" : t
+                    markTalked()
+                    home.save()
+                case .herPiece(let t):
+                    if let b = hers { b.text += t } else { hers = addMine(t) }
+                    markTalked()
+                case .audio(let d, let rid, let item):
+                    if let rid, cut.contains(rid) { break }
+                    if k == .gemini, let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines); hers = nil; home.save() }      // 它开口了：她那句算说完
+                    if let rid, let item { playing = (item, rid) }
+                    link.play(d)
+                    setPhase(.speaking)
+                case .itsPiece(let t, let rid):
+                    if let rid, cut.contains(rid) { break }
+                    if let rid { saidFor = rid }
+                    said += t
+                    setSaid(said)
+                case .itsDone(let whole, let rid):
+                    if let rid, cut.contains(rid) { break }      // 被打断的那回：前面已经按说到的存了
+                    let t = (whole ?? said).trimmingCharacters(in: .whitespacesAndNewlines)
+                    said = ""; saidFor = nil
+                    guard !t.isEmpty else { break }
+                    let b = Bubble(mine: false, text: t)
+                    b.called = true
+                    b.who = m.id
+                    b.at = .now; b.when = Home.stamp(.now)
+                    home.place(b)
+                    markTalked()
+                case .turnDone:
+                    playing = nil
+                    if phase != .ended { setPhase(.listening) }
+                case .failed(let msg):
+                    trouble = "实时语音出错：" + String(msg.prefix(80))
+                    setPhase(.ended)
+                    return
+                case .other: break
+                }
+            }
+        }
+    }
+}

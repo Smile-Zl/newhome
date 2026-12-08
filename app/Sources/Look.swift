@@ -60,6 +60,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var my_pattern: String? // 对方气泡上的花纹（Pattern）
     var ai_pattern: String? // AI 气泡上的花纹
     var stickers: [Sticker]?      // 贴在聊天背景上的小东西
+    var act: String?        // 括号里的动作、神态：plain 跟正文一样、small 小一号灰字（平常）、italic 灰色斜体、hide 不显示
 
     init() {}
 
@@ -97,6 +98,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         my_pattern = (d["my_pattern"] as? String).flatMap { Pattern(rawValue: $0) }?.rawValue
         ai_pattern = (d["ai_pattern"] as? String).flatMap { Pattern(rawValue: $0) }?.rawValue
         if let list = d["stickers"] as? [[String: Any]] { stickers = Array(list.compactMap(Sticker.init).prefix(12)) }
+        act = (d["act"] as? String).flatMap { ["plain", "small", "italic", "hide"].contains($0) ? $0 : nil }
     }
 
     /// 只改写了的。换了底色就是换一整套颜色，旧颜色不留。
@@ -174,6 +176,7 @@ nonisolated struct Paint: Equatable, Sendable {
     var blur, dim: Double
     var minePattern, theirPattern: String?
     var stickers: [Sticker]
+    var act: String        // 动作、神态那一行怎么显示
 
     init(_ l: Look, dark system: Bool) {
         let c = (l.background ?? []).compactMap { RGB($0) }
@@ -210,6 +213,7 @@ nonisolated struct Paint: Equatable, Sendable {
         minePattern = l.my_pattern
         theirPattern = l.ai_pattern
         stickers = l.stickers ?? []
+        act = l.act ?? "small"
     }
 
     /// 渐变一路上的颜色

@@ -3,7 +3,16 @@ import SwiftUI
 /// AI 的话拆成一段一段的：正在写的只有最后一段，前面的不用重排，长了也不卡
 /// 认得的写法：段落、# 标题（分大小）、- 和 1. 列表（能缩进）、- [ ] 勾选清单、> 引用、``` 代码块、| 表格 |、--- 分隔线；行里的 **粗** *斜* `代码` [链接]() ~~删~~
 nonisolated enum Piece: Equatable {
-    case text(String), title(Int, String), item(String, String, Int), code(String, String), quote(String), table([[String]]), rule
+    case text(String), title(Int, String), item(String, String, Int), code(String, String), quote(String), table([[String]]), rule, act(String)
+
+    /// 这一行是不是动作、神态：（揉了揉眼睛）、(低头笑)。括号里至少两个汉字，(｀・ω・´) 这种颜文字不算
+    static func isAct(_ t: Substring) -> Bool {
+        let s = t.trimmingCharacters(in: .whitespaces)
+        guard s.count >= 4, let a = s.first, let z = s.last, "（(".contains(a), "）)".contains(z) else { return false }
+        let inner = s.dropFirst().dropLast()
+        guard !inner.contains(where: { "（()）".contains($0) }) else { return false }
+        return inner.filter { $0.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) } }.count >= 2
+    }
 
     static func split(_ s: String) -> [Piece] {
         var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", fence = 3, said: [Substring] = [], rows: [[String]] = []
@@ -48,6 +57,8 @@ nonisolated enum Piece: Equatable {
                 flush(); out.append(.item(indent == 0 ? "•" : "◦", String(t[m.range.upperBound...]), indent))
             } else if let m = t.prefixMatch(of: /(\d{1,3}(?:[.)](?= )|、)) */) {
                 flush(); out.append(.item(String(m.1), String(t[m.range.upperBound...]), indent))
+            } else if Piece.isAct(t) {      // 动作、神态单独一行：按外观里定的样子显示
+                flush(); out.append(.act(t.trimmingCharacters(in: .whitespaces)))
             } else {
                 if !said.isEmpty || !raw.isEmpty { flush() }
                 para.append(line)
@@ -70,11 +81,19 @@ struct Words: View {
 
 private struct PieceView: View {
     let piece: Piece
+    @Environment(\.paint) private var paint
     @State private var copied = false
 
     var body: some View {
         switch piece {
         case .text(let s): line(s)
+        case .act(let s):
+            switch paint.act {
+            case "plain": line(s)
+            case "italic": line(s).italic().foregroundStyle(.secondary)
+            case "hide": EmptyView()
+            default: line(s).font(.footnote).foregroundStyle(.secondary)
+            }
         case .title(let level, let s): line(s).font(level == 1 ? .title3.bold() : level == 2 ? .headline : .body.bold()).padding(.top, level <= 2 ? 4 : 0)
         case .item(let mark, let s, let indent):
             HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).monospacedDigit().foregroundStyle(.secondary); line(s) }

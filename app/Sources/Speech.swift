@@ -130,8 +130,9 @@ import SwiftUI
         guard wanted, round == mine else { return }      // 等权限的时候停了、离开了、又点了一次
         guard ok else { wanted = false; trouble = "需要在「设置 → 新家」中开启麦克风和语音识别"; return }
         // 先用苹果新的识别（全在手机上、更快）；用不了再用原来的
-        if let l = await Analyze.locale() {
-            guard wanted, round == mine else { return }
+        let l = await Analyze.locale()
+        guard wanted, round == mine else { return }
+        if let l {
             if await startLive(l, mine) { return }
             guard wanted, round == mine else { return }
         }

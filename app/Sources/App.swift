@@ -378,7 +378,7 @@ struct ChatSettings: View {
     @AppStorage("returnSends") private var returnSends = true
     @AppStorage("showUsage") private var showUsage = false
     @AppStorage("myName") private var myName = ""
-    @AppStorage("splitReplies") private var split = false
+    @AppStorage("split.mode") private var split = Home.splitMode
 
     var body: some View {
         List {
@@ -388,8 +388,12 @@ struct ChatSettings: View {
                 Toggle("显示 Token 用量", isOn: $showUsage)
             } footer: { Text("关闭后，回车键用于换行。") }
             Section {
-                Toggle("分条显示回复", isOn: $split)
-            } footer: { Text("开启后，AI 会像日常聊天一样逐条回复，每行显示为一个气泡；代码、列表和表格保持完整显示。") }
+                Picker("分条回复", selection: $split) {
+                    Text("自动").tag("auto")
+                    Text("多分条").tag("more")
+                    Text("合并为一条").tag("one")
+                }
+            } footer: { Text("自动：闲聊时按自然停顿分成几条，讲解、长文和交付的内容合成一条。") }
             NotifySection()
             BriefSection()
         }

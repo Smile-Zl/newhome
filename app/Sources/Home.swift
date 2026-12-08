@@ -125,6 +125,7 @@ import UserNotifications
     @ObservationIgnored var hinted: Set<String> = []        // 她这一句看得出要用的：这一回先带上
     var removed: (chat: UUID, groups: [(at: Int, lines: [Bubble])], token: UUID)?      // 刚删的：几秒内能撤销
     @ObservationIgnored var held: [UNNotificationRequest] = []      // 刚删的话里先撤下的提醒，撤销时排回去
+    @ObservationIgnored var heldWatches: [Watch] = []
     var quoting: (text: String, mine: Bool)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
@@ -290,6 +291,13 @@ import UserNotifications
             all[chat.uuidString, default: []].append(["w": words, "t": at.timeIntervalSince1970])
             UserDefaults.standard.set(all, forKey: "call.logs")
         }
+    }
+
+    /// 实时语音开场给模型的：人设、记忆，加上最近聊的几句，再说明现在是打电话
+    func callBrief(_ m: Mind) -> String {
+        let recent = bubbles.suffix(20).filter { !$0.text.isEmpty && !$0.cue }.map { ($0.mine ? "对方：" : "你：") + String($0.text.prefix(300)) }.joined(separator: "\n")
+        return brief(m) + (recent.isEmpty ? "" : "\n\n最近的聊天：\n" + recent)
+            + "\n\n现在是语音通话：像打电话那样说话，口语、简短，一次说一两句；不要念符号、列表和链接；对方随时会插话。" + (sleepy ? "对方准备睡了：说话轻一点、慢一点、更短。" : "")
     }
 
     /// 在眼前这段末尾放一句（不发给 AI）
@@ -659,9 +667,12 @@ import UserNotifications
                     }
                     moved = true
                     var acts = said.acts, scrub = false
+                    b.acts = acts      // 先把要做的几步摆出来（还没结果的显示「进行中」）
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at) = (t.id, t.at.timeIntervalSince1970) }
+                        if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }
+                        withAnimation(Motion.pick(Motion.fade)) { b.acts[i] = acts[i] }      // 这一步做完了
                         if let s = shotFor.removeValue(forKey: acts[i].id) { acts[i].shot = s }
                         if Recall.tools.contains(acts[i].name) { stamped[b.key(acts[i])] = epoch }
                         // 撤回、忘掉成功了：它写的参数里有那段话，不再原样发回去
@@ -736,6 +747,7 @@ import UserNotifications
                     let n = max(2, pot.left.count / 6)
                     b.text.append(contentsOf: pot.left.prefix(n))
                     pot.left.removeFirst(min(n, pot.left.count))
+                    if b.text.contains("<split>") { b.text = Home.marks(b.text) }
                 }
                 try? await Task.sleep(for: .milliseconds(33))      // 一秒排三十次就够顺，少重排、不抖
             }
@@ -756,20 +768,65 @@ import UserNotifications
             pot.done = true
             await pen.value
         } onCancel: { pen.cancel() }
+        if b.text.contains("<split>") { b.text = Home.marks(b.text, final: true) }      // 最后那个没跟换行的也换掉
         return said
     }
 
     private final class Pot { var left: [Character] = []; var done = false }
 
+    /// 分条回复：auto 自动（默认）、more 多分条、one 合并。以前打开过「分条显示」的当成多分条
+    nonisolated static var splitMode: String {
+        let d = UserDefaults.standard
+        if let m = d.string(forKey: "split.mode") { return m }
+        return d.object(forKey: "splitReplies") == nil ? "auto" : (d.bool(forKey: "splitReplies") ? "more" : "one")
+    }
+
+    nonisolated static var splitBrief: String {
+        let how = "分条的方法：在两条之间单独写一行 <split>；一条里面可以换行，动作、神态和紧跟着的那句话放在同一条；代码、列表、表格里不用 <split>。分几条按你自己的习惯和当时的情绪来。"
+        switch splitMode {
+        case "one": return ""
+        case "more": return "像日常聊天发消息那样回复，按内容自然分成几条发，不要写成一大段。" + how
+        default: return "闲聊、说心里话的时候，可以像发消息那样在自然停顿处分成几条发；回答问题、讲解、写长文或交付东西时合成一条。" + how
+        }
+    }
+
+    /// 分条记号：存在回复里，显示时在这里切成几个气泡；别处（复制、朗读、记忆）当成空一行
+    nonisolated static let split: Character = "\u{2029}"
+
+    /// 它写的 <split> 换成分条记号（代码块里的不动）。final：写完了，最后一行的也换
+    nonisolated static func marks(_ s: String, final: Bool = false) -> String {
+        let lines = s.components(separatedBy: "\n")
+        var out = "", fence = false, afterMark = false
+        for (i, line) in lines.enumerated() {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("```") { fence.toggle() }
+            if !fence, t == "<split>", i < lines.count - 1 || final {
+                out.append(Home.split)
+                afterMark = true
+                continue
+            }
+            if i > 0, !afterMark { out += "\n" }
+            afterMark = false
+            out += fence || t == "<split>" ? line : line.replacingOccurrences(of: "<split>", with: String(Home.split))      // 整行的那个要等下一行来了再换
+        }
+        return out
+    }
+
+    /// 发回给它的时候换回 <split>（它认得自己写的格式）
+    nonisolated static func unmark(_ s: String) -> String { s.contains(Home.split) ? s.replacingOccurrences(of: String(Home.split), with: "\n<split>\n") : s }
+
+    /// 给人看、复制、朗读：当成空一行
+    nonisolated static func plain(_ s: String) -> String { s.contains(Home.split) ? s.replacingOccurrences(of: String(Home.split), with: "\n\n") : s }
+
     /// 每次说话前交代给 AI 的
     private func brief(_ speaker: Mind? = nil, gate: Bool = false) -> String {
         func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
         let me = speaker ?? mind
-        return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。" + (UserDefaults.standard.bool(forKey: "splitReplies") ? "像日常聊天发消息那样回复：每条消息单独占一行，按内容自然分成几条，不要写成一大段；写代码、列表、表格或长文时照常排版。" : "")
+        return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。" + Home.splitBrief
             + (calling && sleepy ? "对方开着睡眠定时器，准备睡了：说话轻一点、短一点、慢一点，不要问问题，不要主动开新话题，对方不说话就安静陪着。" : "")
             + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : on(.memory, Crowd.news(me?.id)))
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
-            + on(.make, "想要的这里没有，就自己写一个放进来。")
+            + on(.make, "想要的这里没有，就自己写一个放进来。动手的时候哪一步没成、换了办法，用一句话告诉对方，不用讲细节。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。")
             + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。"
             + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
@@ -1126,10 +1183,14 @@ extension Home {
         // 里面排着的提醒先撤（被划掉 App 也不会再响），撤销时原样排回去
         let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap(\.ticket)
         if !tickets.isEmpty {
+            let watches = Scout.list.filter { tickets.contains($0.ticket) }
+            Scout.remove(tickets)
+            heldWatches = watches
             Task {
                 let c = UNUserNotificationCenter.current()
                 let keep = await c.pendingNotificationRequests().filter { tickets.contains($0.identifier) }
-                if removed?.token == token { held = keep }
+                guard removed?.token == token else { return }      // 查的这一会儿已经撤销了：提醒原样留着
+                held = keep
                 c.removePendingNotificationRequests(withIdentifiers: tickets)
             }
         }
@@ -1146,6 +1207,8 @@ extension Home {
         for g in r.groups.sorted(by: { $0.at < $1.at }) { bubbles.insert(contentsOf: g.lines, at: min(g.at, bubbles.count)) }
         let back = held
         held = []
+        for w in heldWatches { Scout.add(w) }
+        heldWatches = []
         Task { for q in back where (q.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map({ $0 > .now }) ?? false { try? await UNUserNotificationCenter.current().add(q) } }
         save()
     }
@@ -1155,6 +1218,7 @@ extension Home {
         guard let r = removed else { return }
         removed = nil
         held = []
+        heldWatches = []
         if r.chat == id, bubbles.isEmpty { drop(id); fresh() }      // 删空了的那段：整段删掉
         let lines = r.groups.flatMap(\.lines)
         for one in lines {

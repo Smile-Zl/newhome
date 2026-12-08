@@ -49,11 +49,11 @@ import SwiftUI
         home.sleepy = minutes > 0      // AI 那边：说话轻、短、慢
         wire.soft = minutes > 0
         sleeper?.cancel()
-        guard minutes > 0 else { sleeper = nil; wire.ears(nil); asleep = false; return }
+        guard minutes > 0 else { sleeper = nil; wire.ears(nil); asleep = false; night.sleeping = false; night.snoreRun = 0; return }
         night.active = .now
         wire.ears { [weak self, weak home] label, confidence in
             Task { @MainActor in
-                guard let self, let home, !self.closing else { return }
+                guard let self, let home, !self.closing, self.sleepAt != nil, self.phase != .ended else { return }
                 if self.night.hear(label, confidence) { self.fallAsleep(home) }
             }
         }
@@ -69,6 +69,7 @@ import SwiftUI
     private func windDown(_ home: Home) async {
         guard phase != .ended, !closing else { return }
         closing = true
+        realtime?.close()
         stopListening()
         if home.writing || home.holding { home.stop() }
         await wire.fade(seconds: 8)
@@ -98,11 +99,26 @@ import SwiftUI
         if !seeing { trouble = "无法打开摄像头，请在「设置 → 新家」中允许使用相机" }
     }
 
+    /// 实时语音那一通（Realtime.swift 里跑）用的
+    @ObservationIgnored var realtime: RealtimeLink?
+    private(set) var live = false      // 这一通是实时语音
+    func began() { since = .now }
+    func setPhase(_ p: Phase) { phase = p }
+    func setLevel(_ l: Float) { level = l }
+    func setSaid(_ s: String) { said = s }
+    func markTalked() { talked = true }
+
     /// 一直打到挂断
     func run(_ home: Home) async {
         home.quiet()      // 正在朗读的停掉，迟到的也不会再放
         let openFor = home.id
         chat = openFor
+        // 打开了实时语音、接的是 OpenAI、不是群聊、不是约好的回聊：走实时语音
+        if Realtime.on, Ability.hear != .device, let m = home.mind, Realtime.fits(m), !home.isGroup, home.callOpener == nil {
+            live = true
+            await runRealtime(home, m)
+            return
+        }
         let openAI = home.callOpener?.ai
         var opener = home.callOpener.flatMap { $0.chat == openFor ? $0.text : nil }      // 约好的回聊：接通后先让 AI 开口；一开始就取走，失败了也不留给下次
         home.callOpener = nil
@@ -167,6 +183,7 @@ import SwiftUI
                 let again = night.talks.last.map { Date.now.timeIntervalSince($0.at) < 60 } ?? false
                 if Night.wakes(text, name: home.mind?.name ?? "") || again {
                     asleep = false
+                    night.sleeping = false
                     if again, !Night.wakes(text, name: home.mind?.name ?? "") { night.talks.removeLast() }      // 刚才那句也不是梦话
                 } else { night.talks.append((at: .now, text: String(text.prefix(80)))); continue }
             }
@@ -274,6 +291,7 @@ import SwiftUI
     func hangUp() {
         if phase != .ended { quit = true }
         phase = .ended
+        realtime?.close()
         stopListening()
         wire.close()
         eye.close()
@@ -385,10 +403,12 @@ nonisolated final class Wire: @unchecked Sendable {
 
     /// 陪睡：开着就把麦克风的声音也送去认（nil 是关）
     func ears(_ heard: (@Sendable (String, Double) -> Void)?) {
+        let f = lock.withLock { tapFormat }
+        let new = heard.flatMap { h in f.flatMap { SleepEars(format: $0, heard: h) } }
         let old = lock.withLock { () -> SleepEars? in
             let o = _ears
             earsHeard = heard
-            _ears = heard.flatMap { h in tapFormat.flatMap { SleepEars(format: $0, heard: h) } }
+            _ears = new
             return o
         }
         old?.stop()
@@ -439,12 +459,9 @@ nonisolated final class Wire: @unchecked Sendable {
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: out)
             input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buf, _ in self?.heard(buf) }
-            let old = lock.withLock { () -> SleepEars? in      // 重接以后格式可能变了：陪睡的耳朵跟着换
-                tapFormat = format
-                let o = _ears
-                _ears = earsHeard.flatMap { SleepEars(format: format, heard: $0) }
-                return o
-            }
+            let h = lock.withLock { () -> (@Sendable (String, Double) -> Void)? in tapFormat = format; return earsHeard }
+            let fresh = h.flatMap { SleepEars(format: format, heard: $0) }      // 重接以后格式可能变了：陪睡的耳朵跟着换
+            let old = lock.withLock { () -> SleepEars? in let o = _ears; _ears = fresh; return o }
             old?.stop()
             engine.prepare()
             try engine.start()
@@ -647,6 +664,7 @@ struct CallView: View {
     @Environment(\.scenePhase) private var phase
     @AppStorage("call.eye.ok") private var eyeOK = false
     @State private var askEye = false
+    @State private var realtimeNote = false
 
     var body: some View {
         VStack(spacing: 28) {
@@ -708,6 +726,11 @@ struct CallView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
             Menu {
+                if let m = home.mind, Realtime.fits(m), !home.isGroup {
+                    Section {
+                        Toggle("实时语音", isOn: Binding { Realtime.on } set: { Realtime.on = $0; realtimeNote = true })
+                    } footer: { Text("通话声音、近期聊天和记忆将直接发送给「\(m.name)」的实时语音模型。延迟更低、可随时插话，费用高于普通通话；「仅在本机」识别时不可用。下次接通时生效。") }
+                }
                 Picker("睡眠定时器", selection: Binding { call.sleepMinutes } set: { call.setSleep($0, home) }) {
                     Text("关闭").tag(0)
                     Text("30 分钟").tag(30)
@@ -748,6 +771,7 @@ struct CallView: View {
 
     private var status: String {
         if call.asleep, call.phase != .ended { return "已入睡 · 安静陪伴中" }
+        if call.live, call.phase == .listening { return "实时语音 · 正在聆听" }
         return switch call.phase {
         case .starting: "正在接通…"
         case .listening: "正在聆听"

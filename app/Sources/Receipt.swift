@@ -164,10 +164,16 @@ extension Home {
         Scout.move(t, to: date)
         do { try await c.add(UNNotificationRequest(identifier: t, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) }
         catch {
-            if let before { Scout.move(t, to: Date(timeIntervalSince1970: before.at)) }
+            if let before { Scout.add(before) }
             return "没改成：\(error.localizedDescription)"
         }
-        guard let j = here(b, a) else {      // 改的那一会儿切走了：存不上，换回原来那条
+        guard let j = here(b, a) else {
+            if let r = removed, r.groups.contains(where: { $0.lines.contains { $0 === b } }) {      // 改的那一会儿被删了：以删除为准
+                c.removePendingNotificationRequests(withIdentifiers: [t])
+                return nil
+            }
+            // 改的那一会儿切走了：存不上，换回原来那条
+            if let before { Scout.add(before) }
             try? await c.add(old)
             return "请回到原对话再操作"
         }

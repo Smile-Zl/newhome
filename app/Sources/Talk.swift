@@ -157,16 +157,19 @@ private struct Hello: View {
 }
 
 private struct Row: View {
-    /// 一条回复拆成几个气泡：按行拆；有代码、列表、表格、标题的整条不拆（拆了就散了）
+    /// 一条回复拆成几个气泡：只在它写的分条处切（一条里的换行、动作和话都留在一起）。已经出来的不会再变
     static func pieces(_ text: String) -> [String] {
-        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        func block(_ l: String) -> Bool {      // 跟排版认的一样：表格、标题、列表、引用
-            if ["|", "#", ">", "- ", "* ", "+ "].contains(where: { l.hasPrefix($0) }) { return true }
-            let head = l.prefix(while: \.isNumber)
-            return !head.isEmpty && head.count <= 3 && [". ", ") "].contains(where: { l.dropFirst(head.count).hasPrefix($0) })
+        var parts = text.split(separator: Home.split, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // 还在写：末尾可能是半截的 <split>，先藏起来
+        if var last = parts.last {
+            for k in stride(from: 7, through: 1, by: -1) where last.hasSuffix(String("<split>".prefix(k))) {
+                last = String(last.dropLast(k)).trimmingCharacters(in: .whitespacesAndNewlines)
+                break
+            }
+            parts[parts.count - 1] = last
         }
-        guard lines.count > 1, lines.count <= 60, !text.contains("```"), !lines.contains(where: block) else { return [text] }
-        return lines
+        let kept = parts.filter { !$0.isEmpty }
+        return kept.isEmpty ? [text] : kept
     }
 
     @Environment(Home.self) private var home
@@ -174,7 +177,6 @@ private struct Row: View {
     let bubble: Bubble
     let last: Bool
     @AppStorage("showUsage") private var showUsage = false
-    @AppStorage("splitReplies") private var split = false
     @State private var editing = false
 
     var body: some View {
@@ -230,7 +232,7 @@ private struct Row: View {
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
                 if !bubble.shown.isEmpty {
                     // 分条显示：一行一个气泡（只是显示，存的还是一整条）
-                    ForEach(Array((split ? Row.pieces(bubble.shown) : [bubble.shown]).enumerated()), id: \.offset) { _, part in
+                    ForEach(Array(Row.pieces(bubble.shown).enumerated()), id: \.offset) { _, part in
                         Words(text: part).foregroundStyle(paint.theirInk.color)
                             .accessibilityHint(who + "说的")
                             .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
@@ -247,7 +249,7 @@ private struct Row: View {
                     .foregroundStyle(.secondary)
                 }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
-                if !bubble.acts.isEmpty { Steps(acts: bubble.acts) }      // 调用了哪些工具收在后面，点开看每一步
+                if !bubble.acts.isEmpty { Steps(acts: bubble.acts, live: home.writing && home.current === bubble) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
                 if !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
@@ -287,7 +289,7 @@ private struct Row: View {
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关
     private var copy: some View {
         Group {
-            Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = bubble.text }
+            Button("拷贝", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text) }
             Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine) }
             Button("编辑", systemImage: "pencil") { editing = true }
             Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.remove(bubble) } }
@@ -980,16 +982,33 @@ private struct ExportCard: View {
 /// 这一步调用了哪些工具：平时收成一行，点开一条条看做了什么、结果怎样
 private struct Steps: View {
     let acts: [Act]
+    var live = false
     @State private var open = false
+    @State private var auto = false      // 是做的时候自动展开的（做完自动收）；她自己点开的不收
+
+    private var running: Bool { live && acts.contains { $0.result.isEmpty } }
+    private var title: String {
+        if running, let now = acts.first(where: { $0.result.isEmpty }) {
+            let i = (acts.firstIndex { $0.id == now.id } ?? 0) + 1
+            return (Act.doing(now.name).isEmpty ? "正在处理" : "正" + Act.doing(now.name)) + (acts.count > 1 ? " · 第 \(i)/\(acts.count) 步" : "")
+        }
+        let bad = acts.filter(\.refused).count
+        return "工具调用 · \(acts.count) 项" + (bad > 0 ? " · \(bad) 项未完成" : "")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // 系统的展开收起：一行「工具调用 · 2 项」，点开在这条消息下面看每一步
+            // 系统的展开收起：做的时候几步以上自动展开、一步步更新；做完收成一行「工具调用 · 2 项」
             DisclosureGroup(isExpanded: $open) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(acts) { a in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle").foregroundStyle(a.refused ? Color.orange : Color.secondary).font(.caption)
+                            Group {
+                                if a.result.isEmpty, live { ProgressView().controlSize(.mini) }
+                                else { Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle").foregroundStyle(a.refused ? Color.orange : Color.secondary) }
+                            }
+                            .font(.caption)
+                            .accessibilityLabel(a.result.isEmpty && live ? "进行中" : a.refused ? "未完成" : "已完成")
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.brief).font(.subheadline)
                                 if !a.result.isEmpty {
@@ -1003,9 +1022,14 @@ private struct Steps: View {
                 .padding(.top, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
-                Text("工具调用 · \(acts.count) 项").font(.subheadline).foregroundStyle(.secondary)
+                Text(title).font(.subheadline).foregroundStyle(.secondary).contentTransition(.opacity)
             }
             .tint(.secondary)
+            .animation(Motion.pick(Motion.layout), value: acts.count)
+            .onChange(of: running, initial: true) { _, on in
+                if on, acts.count > 1, !open { withAnimation(Motion.pick(Motion.layout)) { open = true }; auto = true }
+                if !on, auto { withAnimation(Motion.pick(Motion.layout)) { open = false }; auto = false }
+            }
             if acts.contains(where: { $0.name == "weather" && $0.result.contains("来自 Apple 天气") }) {      // 用了苹果天气：出处要看得见
                 Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.caption2).foregroundStyle(.secondary)
             }

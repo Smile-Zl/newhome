@@ -758,6 +758,43 @@ struct CoreTests {
         #expect(Night.wakes("艾尔你还在吗", name: "艾尔") && Night.wakes("我醒了", name: "") && !Night.wakes("别抢我的蛋糕", name: "艾尔"))
     }
 
+    @Test func 实时语音三家() {
+        let o = Mind(id: "o", name: "o", base: "https://api.openai.com/v1", style: .openai, models: ["gpt-5", "gpt-realtime-mini", "gpt-realtime"], model: "gpt-5")
+        let g = Mind(id: "g", name: "g", base: "https://generativelanguage.googleapis.com/v1beta/openai", style: .openai, models: ["gemini-4-pro", "gemini-4-live-translate", "gemini-4-live"], model: "gemini-4-pro")
+        let q = Mind(id: "q", name: "q", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", style: .openai, models: ["qwen-max"], model: "qwen-max")
+        let c = Mind(id: "c", name: "c", base: "https://api.anthropic.com", style: .claude, models: ["x"], model: "x")
+        #expect(Realtime.kind(o) == .openai && Realtime.kind(g) == .gemini && Realtime.kind(q) == .qwen && Realtime.kind(c) == nil)
+        #expect(Realtime.model(o) == "gpt-realtime" && Realtime.model(g) == "gemini-4-live" && Realtime.model(q) == "qwen3-omni-flash-realtime")
+        #expect(Realtime.request(g, key: "k")?.url?.absoluteString.contains("key=k") == true && Realtime.request(g, key: "k")?.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(Realtime.request(q, key: "k")?.url?.host == "dashscope.aliyuncs.com" && Realtime.request(q, key: "k")?.value(forHTTPHeaderField: "Authorization") == "Bearer k")
+        let ge = Realtime.parse(.gemini, ["serverContent": ["interrupted": true, "outputTranscription": ["text": "嗯"], "turnComplete": true]])
+        #expect(ge.count == 4)
+        if case .herStarted = ge[0] {} else { Issue.record("Gemini 打断没认出来") }
+        let qe = Realtime.parse(.qwen, ["type": "response.audio_transcript.done", "transcript": "好的"])
+        if case .itsDone(let t, _) = qe.first { #expect(t == "好的") } else { Issue.record("通义的整句没认出来") }
+        let oe = Realtime.parse(.openai, ["type": "response.audio.delta", "delta": "x"])
+        if case .other = oe.first {} else { Issue.record("OpenAI 不该认通义的事件名") }
+        #expect(Realtime.inRate(.openai) == 24_000 && Realtime.inRate(.gemini) == 16_000)
+        let o2 = Mind(id: "o", name: "o", base: "https://api.openai.com/v1", style: .openai, models: ["gpt-realtime-translate", "gpt-realtime-whisper", "gpt-realtime-2"], model: "gpt-5")
+        #expect(Realtime.model(o2) == "gpt-realtime-2")      // 翻译、转写的不选
+    }
+
+    @Test func 分条记号() {
+        let m = String(Home.split)
+        #expect(Home.marks("我到了\n<split>\n你在哪？") == "我到了" + m + "你在哪？")
+        #expect(Home.marks("（揉了揉眼睛）\n醒啦\n<split>\n饿不饿") == "（揉了揉眼睛）\n醒啦" + m + "饿不饿")      // 动作和话留在一条
+        #expect(Home.marks("好\n<split>") == "好\n<split>" && Home.marks("好\n<split>", final: true) == "好" + m)      // 还在写的最后一行先不换
+        #expect(Home.marks("```\n<split>\n```") == "```\n<split>\n```")      // 代码里的不动
+        #expect(Home.marks("我到了<split>你在哪") == "我到了" + m + "你在哪")
+        #expect(Home.plain("a" + m + "b") == "a\n\nb" && Home.unmark("a" + m + "b") == "a\n<split>\nb")
+    }
+
+    @Test func 动作神态单独一行() {
+        #expect(Piece.isAct("（揉了揉眼睛）") && Piece.isAct("(低头笑了一下)") && Piece.isAct("  （捏你脸）  "))
+        #expect(!Piece.isAct("(｀・ω・´)ゞ") && !Piece.isAct("（笑）好啊") && !Piece.isAct("（a）") && !Piece.isAct("（他说（不要））"))
+        #expect(Piece.split("（揉了揉眼睛）\n醒啦") ==[.act("（揉了揉眼睛）"), .text("醒啦")])
+    }
+
     @Test func 密钥进钥匙串() {
         #expect(Keychain.write("试试", "abc"))
         #expect(Keychain.read("试试") == "abc")

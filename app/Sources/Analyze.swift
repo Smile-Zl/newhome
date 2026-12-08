@@ -6,8 +6,10 @@ import Speech
 nonisolated enum Analyze {
     /// 现在能不能用新的：设置里没选「Apple 服务器」、这种语言支持、模型已经装好
     static func locale() async -> Locale? {
-        guard Ability.hear != .cloud, SpeechTranscriber.isAvailable,
-              let l = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) ?? SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "zh-CN")) else { return nil }
+        guard Ability.hear != .cloud, SpeechTranscriber.isAvailable else { return nil }
+        var found = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current)
+        if found == nil { found = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "zh-CN")) }
+        guard let l = found else { return nil }
         let installed = await SpeechTranscriber.installedLocales
         guard installed.contains(where: { $0.identifier(.bcp47) == l.identifier(.bcp47) }) else {
             install(l)      // 没装：后台装上，这次先用原来的
@@ -61,7 +63,8 @@ nonisolated final class LiveAnalyze: @unchecked Sendable {
 
     /// 开始：认出来的（已定的 + 正在变的）每次都整句送回来；done 表示认完了
     func start(_ heard: @escaping @Sendable (String, Bool) -> Void) async throws {
-        let f = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+        guard let f = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw CocoaError(.featureUnsupported) }
+        try await analyzer.prepareToAnalyze(in: f)
         lock.withLock { target = f }
         try await analyzer.start(inputSequence: stream)
         let t = transcriber
@@ -87,7 +90,7 @@ nonisolated final class LiveAnalyze: @unchecked Sendable {
             return (target, converter)
         }
         guard let target else { return }
-        guard let conv else { input.yield(AnalyzerInput(buffer: buf)); return }
+        guard let conv else { if buf.format == target { input.yield(AnalyzerInput(buffer: buf)) }; return }
         let ratio = target.sampleRate / buf.format.sampleRate
         guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(Double(buf.frameLength) * ratio) + 16) else { return }
         nonisolated(unsafe) var given = false
