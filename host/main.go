@@ -38,6 +38,10 @@ func main() {
 	base := fs.String("base", "", "provider：API 地址（openai 兼容的可填各家地址）")
 	model := fs.String("model", "", "provider：模型名")
 	name := fs.String("name", "", "provider：起个名字（手机上选它用）")
+	gTask := fs.String("task", "", "gate：任务")
+	gRun := fs.String("run", "", "gate：运行")
+	gDir := fs.String("dir", "", "gate：任务文件夹")
+	gMode := fs.String("mode", "auto", "gate：权限模式")
 	fs.Parse(args)
 	if err := os.MkdirAll(*dir, 0o700); err != nil {
 		fail(err)
@@ -97,6 +101,12 @@ func main() {
 		manage("provider", map[string]string{"name": *name, "style": *style, "base": *base, "model": *model, "key": os.Getenv("NEWHOME_KEY")})
 	case "relay":
 		manage("relay", map[string]string{"relay": strings.TrimSpace(fs.Arg(0))})
+	case "bypass": // 允许任务用「绕过权限」：只能在电脑上开
+		manage("bypass", map[string]string{"on": fs.Arg(0)})
+	case "gate": // 由 Claude Code 拉起来的「先问再做」
+		if err := gateServe(*port, st.adminToken(), *gTask, *gRun, *gDir, *gMode); err != nil {
+			fail(err)
+		}
 	case "version":
 		fmt.Println(version)
 	default:
@@ -149,6 +159,7 @@ func usage() {
   newhome-host provider -style codex            用这台电脑上登录好的 Codex
   NEWHOME_KEY=密钥 newhome-host provider -style openai -base 地址 -model 模型 -name 名字
   newhome-host relay https://网关地址   设推送网关
+  newhome-host bypass on|off   允许或禁止任务使用「绕过权限」（什么都不问）
 选项：-data 数据目录  -port 端口`)
 }
 

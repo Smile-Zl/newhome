@@ -29,8 +29,10 @@ type State struct {
 	Spent     map[string]int     `json:"spent"` // 每天用了多少 token：日期 → 数
 	Pushes    map[string]PushTo  `json:"pushes"`
 	Revoked   []string           `json:"revoked"` // 撤销过的手机编号：不准再拿来配对
-	Relay     string             `json:"relay,omitempty"` // 推送网关（在电脑上设，手机改不了）
+	Relay       string           `json:"relay,omitempty"`        // 新家服务器（中转和推送；在电脑上设，手机改不了）
+	RelaySecret string           `json:"relay_secret,omitempty"` // 在服务器上登记用的口令
 	Admin     string             `json:"admin"`           // 本机管理用的口令（pair、revoke、provider 跟运行中的后台说话）
+	Bypass    bool               `json:"bypass,omitempty"` // 电脑上打开了才准任务用「绕过权限」
 }
 
 type Phone struct {
@@ -94,6 +96,7 @@ type Task struct {
 	NextAt   time.Time `json:"next_at"`
 	Created  time.Time `json:"created"`
 	Key      string    `json:"key,omitempty"` // 手机给的幂等键：同一个任务提交两次只算一个
+	Mode     string    `json:"mode,omitempty"` // 权限模式：auto 自动（默认）| manual 手动 | edits 接受编辑 | plan 计划 | bypass 绕过权限
 }
 
 type Run struct {
@@ -170,6 +173,9 @@ func Open(dir string) (*Store, error) {
 	}
 	if st.s.Admin == "" {
 		st.s.Admin = randomID(24)
+	}
+	if st.s.RelaySecret == "" {
+		st.s.RelaySecret = randomID(24)
 	}
 	return st, nil
 }

@@ -50,6 +50,19 @@ func (h *Host) AddTask(phone string, t Task) (Task, error) {
 			return t, errors.New("这台电脑上还没设置这种干活方式：" + t.Provider)
 		}
 	}
+	switch t.Mode {
+	case "", "auto":
+		t.Mode = "auto"
+	case "manual", "edits", "plan":
+	case "bypass":
+		var ok bool
+		h.st.Read(func(s *State) { ok = s.Bypass })
+		if !ok {
+			return t, errors.New("「绕过权限」要先在电脑上打开：newhome-host bypass on")
+		}
+	default:
+		return t, errors.New("权限模式只能是 auto、manual、edits、plan、bypass")
+	}
 	if t.MaxTurns <= 0 || t.MaxTurns > 30 {
 		t.MaxTurns = 8
 	}
@@ -155,7 +168,8 @@ func (h *Host) Cancel(phone, task string) error {
 
 // 她点了允许或拒绝：只认这台手机自己任务的、还没过期的那一份
 func (h *Host) Answer(phone, id string, yes bool) error {
-	return h.st.Do(func(s *State) error {
+	expired := false
+	err := h.st.Do(func(s *State) error {
 		for i := range s.Approvals {
 			a := &s.Approvals[i]
 			if a.ID != id {
@@ -174,8 +188,9 @@ func (h *Host) Answer(phone, id string, yes bool) error {
 				return errors.New("这个已经处理过了")
 			}
 			if time.Now().After(a.Expires) {
-				a.State = "expired"
-				return errors.New("已经过期")
+				a.State = "expired" // 存下来，再告诉手机过期了
+				expired = true
+				return nil
 			}
 			if yes {
 				a.State = "approved"
@@ -186,11 +201,16 @@ func (h *Host) Answer(phone, id string, yes bool) error {
 		}
 		return errors.New("没有这一项")
 	})
+	if err == nil && expired {
+		return errors.New("已经过期")
+	}
+	return err
 }
 
 // 手机取一份产出的文件
 func (h *Host) File(phone, run, name string) (map[string]any, error) {
 	var ok bool
+	var task string
 	h.st.Read(func(s *State) {
 		for _, r := range s.Runs {
 			if r.ID != run {
@@ -200,7 +220,7 @@ func (h *Host) File(phone, run, name string) (map[string]any, error) {
 				if t.ID == r.Task && t.Phone == phone {
 					for _, f := range r.Files {
 						if f == name {
-							ok = true
+							ok, task = true, t.ID
 						}
 					}
 				}
@@ -214,7 +234,8 @@ func (h *Host) File(phone, run, name string) (map[string]any, error) {
 	if !okName {
 		return nil, errors.New("文件名不对")
 	}
-	root, err := os.OpenRoot(filepath.Join(h.st.Dir(), "runs", filepath.Base(run))) // 只在这次任务的文件夹里取
+	_ = task
+	root, err := os.OpenRoot(filepath.Join(h.st.Dir(), "runs", filepath.Base(run))) // 只在这次运行留的那份里取
 	if err != nil {
 		return nil, errors.New("没有这个文件")
 	}
@@ -474,8 +495,8 @@ func (h *Host) after(t Task, hit bool, err error) (time.Time, string) {
 	return t.NextAt, "ended"
 }
 
-// 要她点头：记下这一份，通知手机，等到批准、拒绝或过期
-func (h *Host) ask(ctx context.Context, t Task, run, kind string, detail map[string]string) (bool, error) {
+// 登记一份要她点头的，通知手机，回编号
+func (h *Host) newApproval(t Task, run, kind string, detail map[string]string) string {
 	id := randomID(8)
 	h.st.Do(func(s *State) error {
 		s.Approvals = append(s.Approvals, Approval{ID: id, Run: run, Task: t.ID, Kind: kind, Detail: detail, State: "pending", Expires: time.Now().Add(24 * time.Hour)})
@@ -488,30 +509,43 @@ func (h *Host) ask(ctx context.Context, t Task, run, kind string, detail map[str
 		return nil
 	})
 	h.notify(t.Phone)
-	h.mark(t.ID, -1) // 等她的时候不占干活的位子
-	defer h.mark(t.ID, +1)
-	for {
-		var state string
-		h.st.Read(func(s *State) {
-			for _, a := range s.Approvals {
-				if a.ID == id {
-					state = a.State
-					if state == "pending" && time.Now().After(a.Expires) {
-						state = "expired"
+	return id
+}
+
+// 这一份现在怎样了；有结果了就把运行改回「进行中」
+func (h *Host) approvalState(id string) string {
+	state := "missing"
+	h.st.Do(func(s *State) error {
+		for i := range s.Approvals {
+			a := &s.Approvals[i]
+			if a.ID != id {
+				continue
+			}
+			if a.State == "pending" && time.Now().After(a.Expires) {
+				a.State = "expired"
+			}
+			state = a.State
+			if state != "pending" {
+				for j := range s.Runs {
+					if s.Runs[j].ID == a.Run && s.Runs[j].State == "waiting" {
+						s.Runs[j].State = "running"
 					}
 				}
 			}
-		})
-		if state != "pending" {
-			h.st.Do(func(s *State) error {
-				for i := range s.Runs {
-					if s.Runs[i].ID == run {
-						s.Runs[i].State = "running"
-					}
-				}
-				return nil
-			})
-			return state == "approved", nil
+		}
+		return nil
+	})
+	return state
+}
+
+// 要她点头：登记、通知，等到批准、拒绝或过期
+func (h *Host) ask(ctx context.Context, t Task, run, kind string, detail map[string]string) (bool, error) {
+	id := h.newApproval(t, run, kind, detail)
+	h.mark(t.ID, -1) // 等她的时候不占干活的位子
+	defer h.mark(t.ID, +1)
+	for {
+		if st := h.approvalState(id); st != "pending" {
+			return st == "approved", nil
 		}
 		select {
 		case <-ctx.Done():

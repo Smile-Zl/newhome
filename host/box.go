@@ -129,6 +129,9 @@ func (st *Store) NewInvite(port int, ttl time.Duration) (string, error) {
 	q.Set("id", st.s.HostID)
 	q.Set("c", code)
 	q.Set("a", strings.Join(addresses(port), ","))
+	if r := st.s.Relay; r != "" {
+		q.Set("r", r) // 出门在外经新家服务器找到这台电脑
+	}
 	return "newhome://host?" + q.Encode(), nil
 }
 

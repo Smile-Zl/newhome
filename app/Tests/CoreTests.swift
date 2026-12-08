@@ -791,3 +791,26 @@ struct ScreenTests {
         #expect(tail?["role"] as? String == "user" && ((tail?["content"] as? [[String: Any]])?.last?["type"] as? String) == "image_url")
     }
 }
+
+import CryptoKit
+
+/// 跟电脑上的新家后台（host/，Go 写的）用同一套加密：同样的钥匙、同样的 nonce，封出来一个字节都不差
+struct BackstageTests {
+    @Test func 跟电脑那边封得一样() throws {
+        let mine = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: Data(base64Encoded: "ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1+f4CBgoM=")!)
+        let k = try Backstage.key(hostPub: "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw", host: "HOST1", phone: "PHONE1", mine: mine)
+        let box = try AES.GCM.seal(Data(#"{"x":1}"#.utf8), using: k, nonce: AES.GCM.Nonce(data: Data(count: 12)), authenticating: Data("PHONE1".utf8))
+        #expect((box.ciphertext + box.tag).base64EncodedString() == "rtWFqpWz1QF/Km7UIkYiKQNufAeolAA=")
+        let back = try Backstage.open(["nonce": Data(count: 12).base64EncodedString(), "box": "rtWFqpWz1QF/Km7UIkYiKQNufAeolAA="], key: k, phone: "PHONE1")
+        #expect(back["x"] as? Int == 1)
+        #expect(throws: (any Error).self) { try Backstage.open(["nonce": Data(count: 12).base64EncodedString(), "box": "rtWFqpWz1QF/Km7UIkYiKQNufAeolAA="], key: k, phone: "别人") }
+    }
+
+    @Test func 认得配对邀请() {
+        let i = Backstage.invite("newhome://host?a=192.168.2.11%3A8787%2C100.80.1.2%3A8787&c=CODE&h=PUB&id=HID&r=https%3A%2F%2Frelay.example.com")
+        #expect(i?.code == "CODE" && i?.id == "HID" && i?.addrs == ["192.168.2.11:8787", "100.80.1.2:8787"] && i?.relay == "https://relay.example.com")
+        #expect(Backstage.invite("newhome://host?c=C&h=P&id=I&r=http%3A%2F%2Fevil")?.relay == nil)      // http 的服务器不认
+        #expect(Backstage.invite("https://example.com/?c=1") == nil)
+        #expect(Backstage.unb64url(Backstage.b64url(Data([251, 255, 0, 1]))) == Data([251, 255, 0, 1]))
+    }
+}

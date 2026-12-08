@@ -76,7 +76,7 @@ struct Works: View {
             case .home: homeSide
             case .out: outSide
             case .media: mediaSide
-            case .project: EmptyView()
+            case .project: Projects()
             }
         }
         .modifier(Floor())
@@ -155,8 +155,6 @@ struct Works: View {
             ContentUnavailableView("没有文档", systemImage: "doc", description: Text("让 AI 把内容写成文档，比如计划、表格、网页，可以预览、编辑、分享。"))
         } else if side == .media, home.media().isEmpty {
             ContentUnavailableView("没有媒体", systemImage: "photo.on.rectangle", description: Text("聊天里的图片会放在这里。"))
-        } else if side == .project {
-            ContentUnavailableView("没有项目", systemImage: "folder", description: Text("连接电脑后，AI 在电脑上做的项目会放在这里。"))
         }
     }
 }

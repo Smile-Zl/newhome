@@ -90,7 +90,7 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CADisableMinimumFrameDurationOnPhone: true
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
-        NSLocalNetworkUsageDescription: 连你自己电脑上跑的模型（Ollama、LM Studio 这些）和家里的 Home Assistant
+        NSLocalNetworkUsageDescription: 连接你自己电脑上的本地模型（Ollama、LM Studio）、新家后台和家里的 Home Assistant
         NSMicrophoneUsageDescription: 用于语音输入、录制语音消息和语音通话
         NSSpeechRecognitionUsageDescription: 用于语音输入、语音消息转写和语音通话。根据所选识别位置和设备支持情况，音频可能发送给 Apple 进行识别
         NSCalendarsFullAccessUsageDescription: 你让 AI 看日程、帮你加日程时用

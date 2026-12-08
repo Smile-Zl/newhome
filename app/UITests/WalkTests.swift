@@ -188,6 +188,7 @@ final class WalkTests: XCTestCase {
             for _ in 0..<10 where !tile.isHittable { usleep(300_000) }      // 关的动画还没走完
             // 关掉以后键盘会回来、输入框展开，把它挤到上面去了：往下划一下收起键盘、露出来
             for _ in 0..<3 where !tile.isHittable { app.scrollViews.firstMatch.swipeDown(); sleep(1) }
+            for _ in 0..<4 where !tile.isHittable { app.scrollViews.firstMatch.swipeUp(); sleep(1) }      // 聊天停在上面了：往下翻，把卡片翻出来
             if tile.isHittable { tile.tap() } else { tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }      // 下半截被输入框盖着：点露出来的上半截
             if !inside.waitForExistence(timeout: 12) {
                 shot("32-反复开关空了")

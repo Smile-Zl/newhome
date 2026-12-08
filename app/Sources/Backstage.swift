@@ -1,0 +1,196 @@
+import CryptoKit
+import Foundation
+
+/// 新家后台：用户自己电脑或 VPS 上一直开着的那个程序（仓库里的 host/）。手机交任务、看进展、点批准，活在那边干。
+/// 每条消息都加密：手机和电脑各有一把 X25519 钥匙，算出同一把 AES 钥匙（跟 host/box.go 一模一样）。
+nonisolated enum Backstage {
+    /// 配好的那台电脑
+    struct Link: Codable, Equatable, Sendable {
+        var id: String          // 电脑的编号
+        var pub: String         // 电脑的公钥（base64url）
+        var addrs: [String]     // 能连的地址（局域网、Tailscale）
+        var phone: String       // 这台手机在那边的编号
+        var name: String        // 显示用
+        var relay: String?      // 新家服务器：家里的地址都连不上时经它递话（它只看得到乱码）
+    }
+
+    enum Trouble: Error, Equatable {
+        case link, unreachable, refused(String), shape
+        var words: String {
+            switch self {
+            case .link: "这不是新家后台的配对邀请"
+            case .unreachable: "连不上电脑。请确认电脑开着、新家后台在运行；不在同一个网络时，电脑上要设置新家服务器（或两边都连着 Tailscale）"
+            case .refused(let m): m.isEmpty ? "电脑拒绝了请求" : m
+            case .shape: "电脑回的内容认不出来"
+            }
+        }
+    }
+
+    static var link: Link? {
+        get { UserDefaults.standard.data(forKey: "host.link").flatMap { try? JSONDecoder().decode(Link.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "host.link") }
+    }
+    static var paired: Bool { link != nil }
+
+    /// 这台手机的钥匙：只在本机钥匙串里，不同步
+    private static func myKey() -> Curve25519.KeyAgreement.PrivateKey {
+        if let raw = Data(base64Encoded: Keychain.read("host.key")), let k = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: raw) { return k }
+        let k = Curve25519.KeyAgreement.PrivateKey()
+        Keychain.write("host.key", k.rawRepresentation.base64EncodedString())
+        return k
+    }
+
+    static func b64url(_ d: Data) -> String {
+        d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    static func unb64url(_ s: String) -> Data? {
+        var t = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while t.count % 4 != 0 { t += "=" }
+        return Data(base64Encoded: t)
+    }
+
+    /// 两边算出同一把钥匙：X25519 → HKDF-SHA256（salt、info 跟电脑那边一样）
+    static func key(hostPub: String, host: String, phone: String, mine: Curve25519.KeyAgreement.PrivateKey) throws -> SymmetricKey {
+        guard let raw = unb64url(hostPub), let pub = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: raw) else { throw Trouble.link }
+        let secret = try mine.sharedSecretFromKeyAgreement(with: pub)
+        return secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data("newhome-host-v1".utf8), sharedInfo: Data((host + "|" + phone).utf8), outputByteCount: 32)
+    }
+
+    static func seal(_ body: [String: Any], key: SymmetricKey, phone: String) throws -> [String: String] {
+        let data = try JSONSerialization.data(withJSONObject: body)
+        let box = try AES.GCM.seal(data, using: key, nonce: AES.GCM.Nonce(), authenticating: Data(phone.utf8))
+        return ["phone": phone, "nonce": Data(box.nonce).base64EncodedString(), "box": (box.ciphertext + box.tag).base64EncodedString()]
+    }
+
+    static func open(_ e: [String: Any], key: SymmetricKey, phone: String) throws -> [String: Any] {
+        guard e["phone"] == nil || e["phone"] as? String == phone,
+              let n = (e["nonce"] as? String).flatMap({ Data(base64Encoded: $0) }), n.count == 12, let b = (e["box"] as? String).flatMap({ Data(base64Encoded: $0) }), b.count >= 16,
+              let nonce = try? AES.GCM.Nonce(data: n) else { throw Trouble.shape }
+        let box = try AES.GCM.SealedBox(nonce: nonce, ciphertext: b.dropLast(16), tag: b.suffix(16))
+        let plain = try AES.GCM.open(box, using: key, authenticating: Data(phone.utf8))
+        guard let out = try JSONSerialization.jsonObject(with: plain) as? [String: Any] else { throw Trouble.shape }
+        return out
+    }
+
+    /// 读邀请：newhome://host?h=公钥&id=编号&c=码&a=地址,地址
+    static func invite(_ raw: String) -> (pub: String, id: String, code: String, addrs: [String], relay: String?)? {
+        guard let u = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)), u.scheme == "newhome", u.host == "host" else { return nil }
+        let q = Dictionary((u.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
+        guard let h = q["h"], let id = q["id"], let c = q["c"], !h.isEmpty, !id.isEmpty, !c.isEmpty else { return nil }
+        let addrs = (q["a"] ?? "").split(separator: ",").map(String.init).filter { !$0.isEmpty && $0.count < 80 }
+        let relay = q["r"].flatMap { URL(string: $0) }.flatMap { $0.scheme == "https" ? $0.absoluteString : nil }      // 只认 https 的服务器
+        return (h, id, c, addrs, relay)
+    }
+
+    /// 配对：用邀请里电脑的公钥封好「码 + 名字」送过去。extra 是用户自己加的地址（比如 Tailscale 的）
+    static func pair(_ raw: String, extra: String = "", name: String) async throws -> Link {
+        guard let inv = invite(raw) else { throw Trouble.link }
+        var addrs = inv.addrs
+        let more = extra.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !more.isEmpty { addrs.insert(more.contains(":") ? more : more + ":8787", at: 0) }
+        let phone = "p" + b64url(Data((0..<9).map { _ in UInt8.random(in: 0...255) }))
+        let mine = myKey()
+        let k = try key(hostPub: inv.pub, host: inv.id, phone: phone, mine: mine)
+        var env = try seal(["code": inv.code, "name": name, "ts": Int(Date.now.timeIntervalSince1970)], key: k, phone: phone)
+        env["pub"] = b64url(mine.publicKey.rawRepresentation)
+        let (reply, at) = try await post("/pair", env, addrs: addrs, relay: inv.relay, host: inv.id)
+        let back = try open(reply, key: k, phone: phone)
+        guard back["ok"] as? Bool == true else { throw Trouble.shape }
+        let l = Link(id: inv.id, pub: inv.pub, addrs: at == "relay" ? addrs : [at] + addrs.filter { $0 != at }, phone: phone, name: "电脑 " + String(inv.id.prefix(4)), relay: inv.relay)
+        link = l
+        return l
+    }
+
+    /// 跟电脑说一件事
+    static func call(_ method: String, _ params: [String: Any] = [:]) async throws -> Any? {
+        guard let l = link else { throw Trouble.refused("还没连接电脑") }
+        let k = try key(hostPub: l.pub, host: l.id, phone: l.phone, mine: myKey())
+        let id = b64url(Data((0..<9).map { _ in UInt8.random(in: 0...255) }))
+        let env = try seal(["ts": Int(Date.now.timeIntervalSince1970), "id": id, "method": method, "params": params], key: k, phone: l.phone)
+        let (reply, at) = try await post("/call", env, addrs: l.addrs, relay: l.relay, host: l.id)
+        if at != "relay", at != l.addrs.first, let now = link, now.phone == l.phone { var m = now; m.addrs = [at] + now.addrs.filter { $0 != at }; link = m }      // 记住这次连上的那个（配对没换过才记）
+        let back = try open(reply, key: k, phone: l.phone)
+        // 回的必须是这一问的答案：编号对得上，而且恰好有 result 或 error（原样弹回来的请求不算）
+        guard back["id"] as? String == id, back["method"] == nil, (back["result"] != nil) != (back["error"] != nil) else { throw Trouble.shape }
+        if let e = back["error"] as? String { throw Trouble.refused(e) }
+        return back["result"] is NSNull ? nil : back["result"]
+    }
+
+    /// 挨个地址试，哪个通用哪个；家里的都不通再经新家服务器
+    private static func post(_ path: String, _ body: [String: String], addrs: [String], relay: String?, host: String) async throws -> ([String: Any], String) {
+        guard !addrs.isEmpty || relay != nil else { throw Trouble.unreachable }
+        let data = try JSONSerialization.data(withJSONObject: body)
+        var refused: Trouble?
+        var tries = addrs.compactMap { a in URL(string: "http://" + a + path).map { (a, $0, 4.0) } }
+        if let relay, let u = URL(string: relay.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/to/" + host + path) { tries.append(("relay", u, 65)) }
+        for (a, u, wait) in tries {
+            var r = URLRequest(url: u, timeoutInterval: wait)
+            r.httpMethod = "POST"
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = data
+            guard let (d, resp) = try? await URLSession.shared.data(for: r), let http = resp as? HTTPURLResponse else { continue }
+            if http.statusCode == 200, let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { return (m, a) }
+            if a == "relay", http.statusCode == 503 || http.statusCode == 504 { continue }      // 服务器说电脑不在线
+            refused = .refused(String(decoding: d.prefix(300), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        throw refused ?? Trouble.unreachable
+    }
+
+    static func words(_ e: Error) -> String { (e as? Trouble)?.words ?? "出错了，请稍后再试" }
+
+    static func modeName(_ m: String) -> String {
+        switch m {
+        case "manual": "手动"
+        case "edits": "接受编辑"
+        case "plan": "计划"
+        case "bypass": "绕过权限"
+        default: "自动"
+        }
+    }
+}
+
+extension Home {
+    /// 工具 hand_off：把长活、定时的活、盯网页的活交给电脑。会把内容发到她自己的电脑，第一次先问她
+    func handOff(_ d: [String: Any]) async -> String {
+        guard Backstage.paired else { return "对方还没连接电脑（设置 → 外部连接 → 新家后台）" }
+        let title = (d["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return "要写任务名" }
+        let mode = ["auto", "manual", "edits", "plan"].contains(d["mode"] as? String ?? "") ? d["mode"] as! String : "auto"
+        let host = Backstage.link?.phone
+        var t: [String: Any] = ["title": String(title.prefix(60)), "key": UUID().uuidString, "chat": id.uuidString, "mode": mode]
+        let parts = (d["time"] as? String ?? "09:00").split(separator: ":").compactMap { Int($0) }
+        let (hour, minute) = (parts.first ?? 9, parts.count > 1 ? parts[1] : 0)
+        switch d["when"] as? String ?? "now" {
+        case "daily": t["schedule"] = ["kind": "daily", "hour": hour, "minute": minute, "tz": TimeZone.current.identifier]
+        case "weekly": t["schedule"] = ["kind": "weekly", "hour": hour, "minute": minute, "weekday": (d["weekday"] as? Int) ?? 1, "tz": TimeZone.current.identifier]
+        case "watch":
+            guard let url = d["url"] as? String, !url.isEmpty else { return "盯网页要写网址" }
+            var w: [String: Any] = ["url": url, "every": 15]
+            if let c = d["contains"] as? String, !c.isEmpty { w["contains"] = c }
+            if let b = (d["below"] as? Double) ?? (d["below"] as? Int).map(Double.init) { w["below"] = b }
+            if let n = d["near"] as? String, !n.isEmpty { w["near"] = n }
+            t["watch"] = w
+            t["schedule"] = ["kind": "once"]
+        default: t["schedule"] = ["kind": "once"]
+        }
+        if d["when"] as? String != "watch" {
+            let prompt = (d["prompt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !prompt.isEmpty else { return "要写清楚让电脑做什么" }
+            t["prompt"] = String(prompt.prefix(8000))
+            // 用电脑上设置的第一种干活方式
+            guard let s = try? await Backstage.call("status") as? [String: Any], let p = (s["providers"] as? [[String: Any]])?.first?["id"] as? String else {
+                return "电脑上还没设置干活方式（在电脑上运行 newhome-host provider）"
+            }
+            t["provider"] = p
+        }
+        // 给她看实际要发出去的东西，点了同意才发；等的时候换了电脑就不发
+        let what = (t["prompt"] as? String).map { "内容：" + String($0.prefix(300)) } ?? ((t["watch"] as? [String: Any])?["url"] as? String).map { "网页：" + $0 } ?? ""
+        guard await sure("交给电脑去办：\(title)\n\(what)\n权限模式：\(Backstage.modeName(mode))\n任务内容会发送到你连接的电脑，由电脑上设置好的 AI 服务处理。") else { return "对方没同意交给电脑" }
+        guard Backstage.link?.phone == host else { return "电脑连接变了，没交" }
+        do {
+            _ = try await Backstage.call("add_task", t)
+            return "交给电脑了：「\(title)」。进度、结果和需要批准的事都在 作品 → 项目 里（推送通知还没接上，不要说会收到通知）"
+        } catch { return "没交成：" + Backstage.words(error) }
+    }
+}

@@ -1,0 +1,429 @@
+import QuickLook
+import SwiftUI
+
+/// 设置 → 外部连接 → 新家后台：粘贴或扫电脑给的邀请，配好以后看它能用哪几种方式干活
+struct BackstagePage: View {
+    @State private var link = Backstage.link
+    @State private var adding = false
+    @State private var status: [String: Any]?
+    @State private var trouble: String?
+    @State private var forgetting = false
+
+    var body: some View {
+        Form {
+            if let l = link {
+                Section {
+                    LabeledContent("电脑", value: l.name)
+                    LabeledContent("状态") {
+                        if status != nil { Label("已连接", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                        else if trouble != nil { Text("连不上").foregroundStyle(.secondary) }
+                        else { ProgressView() }
+                    }
+                    if let p = status?["providers"] as? [[String: Any]] {
+                        LabeledContent("干活方式", value: p.isEmpty ? "未设置" : p.compactMap { Backstage.styleName($0["style"] as? String) }.joined(separator: "、"))
+                    }
+                } footer: { Text(trouble ?? "这台电脑开着，就能替你在后台干活：定时做、盯着网页、跑 Claude Code 或 Codex。进度、结果和需要你批准的事在 作品 → 项目 里查看。") }
+                Section {
+                    Button("断开这台电脑", role: .destructive) { forgetting = true }
+                }
+            } else {
+                Section {
+                    Button("连接电脑") { adding = true }
+                } footer: {
+                    Text("在电脑或服务器上运行新家后台，执行 newhome-host pair，把得到的邀请粘贴或扫码到这里。活在你自己的电脑上干，内容全程加密。")
+                }
+            }
+        }
+        .navigationTitle("新家后台").navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $adding, onDismiss: { link = Backstage.link; Task { await check() } }) { NavigationStack { BackstagePair() }.modifier(Follow()) }
+        .confirmationDialog("断开这台电脑？", isPresented: $forgetting, titleVisibility: .visible) {
+            Button("断开", role: .destructive) { Backstage.link = nil; link = nil; status = nil }
+        } message: { Text("手机这边不再连接它；电脑上已经交代的任务会继续，可在电脑上用 newhome-host revoke 撤销这台手机。") }
+        .task { await check() }
+    }
+
+    private func check() async {
+        guard Backstage.paired else { return }
+        trouble = nil
+        do { status = try await Backstage.call("status") as? [String: Any] }
+        catch { status = nil; trouble = Backstage.words(error) }
+    }
+}
+
+/// 配对：粘贴邀请或扫码，可以再补一个地址（比如电脑的 Tailscale 地址）
+struct BackstagePair: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var extra = ""
+    @State private var scanning = false
+    @State private var busy = false
+    @State private var trouble: String?
+
+    var body: some View {
+        Form {
+            Section {
+                HStack {
+                    TextField("配对邀请", text: $text, axis: .vertical).lineLimit(1...4)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if text.isEmpty {
+                        PasteButton(payloadType: String.self) { got in Task { @MainActor in text = got.first ?? "" } }
+                            .buttonBorderShape(.capsule).labelStyle(.iconOnly)
+                    }
+                    Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }.buttonStyle(.borderless).accessibilityLabel("扫码")
+                }
+                TextField("其他地址（可选，如 Tailscale 地址）", text: $extra)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            } footer: {
+                if let trouble { Text(trouble).foregroundStyle(.red) }
+                else { Text("邀请在电脑上执行 newhome-host pair 得到，5 分钟内有效。出门在外要连回家里的电脑，可以在两边都装 Tailscale，把电脑的 Tailscale 地址填在第二格。") }
+            }
+        }
+        .navigationTitle("连接电脑").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                if busy { ProgressView() } else { Button("连接") { go() }.disabled(Backstage.invite(text) == nil) }
+            }
+        }
+        .sheet(isPresented: $scanning) { Scan { text = $0 } }
+    }
+
+    private func go() {
+        busy = true
+        trouble = nil
+        Task {
+            do { _ = try await Backstage.pair(text, extra: extra, name: UIDevice.current.name); dismiss() }
+            catch { trouble = Backstage.words(error) }
+            busy = false
+        }
+    }
+}
+
+extension Backstage {
+    static func styleName(_ s: String?) -> String? {
+        switch s {
+        case "openai", "anthropic": "API 密钥"
+        case "claude-code": "Claude Code"
+        case "codex": "Codex"
+        default: nil
+        }
+    }
+}
+
+/// 作品 → 项目：电脑那边的任务。等你批准的放最上面
+struct Projects: View {
+    @State private var data: [String: Any]?
+    @State private var trouble: String?
+    @State private var linking = false
+    @State private var adding = false
+
+    private var tasks: [[String: Any]] { data?["tasks"] as? [[String: Any]] ?? [] }
+    private var runs: [[String: Any]] { data?["runs"] as? [[String: Any]] ?? [] }
+    private var asks: [[String: Any]] { data?["approvals"] as? [[String: Any]] ?? [] }
+
+    /// 放在作品页的 List 里：直接出几个 Section
+    var body: some View {
+        Group {
+            if !Backstage.paired {
+                Section {
+                    ContentUnavailableView {
+                        Label("没有项目", systemImage: "folder")
+                    } description: {
+                        Text("连接一台一直开着的电脑或服务器，AI 可以在那边替你长时间干活：定时做、盯着网页、跑 Claude Code 或 Codex。")
+                    } actions: {
+                        Button("连接电脑") { linking = true }.buttonStyle(.borderedProminent)
+                    }
+                }
+                .listRowBackground(Color.clear)
+            } else if data == nil, let trouble {
+                Section {
+                    ContentUnavailableView {
+                        Label("连不上电脑", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
+                    } description: { Text(trouble) } actions: {
+                        Button("重试") { Task { await load() } }
+                    }
+                }
+                .listRowBackground(Color.clear)
+            } else if data == nil {
+                Section { ProgressView().frame(maxWidth: .infinity) }.listRowBackground(Color.clear)
+            } else {
+                if !asks.isEmpty {
+                    Section("等你批准") { ForEach(asks.indices, id: \.self) { i in AskRow(ask: asks[i]) { await load() }.id(asks[i]["id"] as? String ?? "") } }
+                }
+                if tasks.isEmpty {
+                    Section {
+                        ContentUnavailableView("还没有任务", systemImage: "checklist", description: Text("在对话里说「交给电脑去办」，或者在下面新建。"))
+                    }
+                    .listRowBackground(Color.clear)
+                } else {
+                    Section("任务") {
+                        ForEach(tasks.indices, id: \.self) { i in
+                            let t = tasks[i]
+                            NavigationLink { TaskDetail(task: t, runs: runs.filter { $0["task"] as? String == t["id"] as? String }) { await load() } } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(t["title"] as? String ?? "")
+                                    Text(Projects.when(t)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Button("新建任务", systemImage: "plus") { adding = true }
+                    Button("刷新", systemImage: "arrow.clockwise") { Task { await load() } }
+                }
+            }
+        }
+        .task { await load() }
+        .sheet(isPresented: $linking, onDismiss: { Task { await load() } }) { NavigationStack { BackstagePair() }.modifier(Follow()) }
+        .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { NavigationStack { NewBackstageTask() }.modifier(Follow()) }
+    }
+
+    static func when(_ t: [String: Any]) -> String {
+        if (t["state"] as? String) == "ended" { return "已结束" }
+        if (t["state"] as? String) == "paused" { return "已暂停" }
+        if let w = t["watch"] as? [String: Any] {
+            if let b = w["below"] as? Double, b > 0 { return "盯着网页：价格低于 \(b.formatted())" }
+            return "盯着网页：出现「\(w["contains"] as? String ?? "")」"
+        }
+        let s = t["schedule"] as? [String: Any] ?? [:]
+        let hm = String(format: "%02d:%02d", s["hour"] as? Int ?? 0, s["minute"] as? Int ?? 0)
+        switch s["kind"] as? String {
+        case "daily": return "每天 " + hm
+        case "weekly": return "每周" + ["日", "一", "二", "三", "四", "五", "六"][min(6, max(0, s["weekday"] as? Int ?? 0))] + " " + hm
+        default: return "进行中"
+        }
+    }
+
+    private func load() async {
+        guard Backstage.paired else { return }
+        do { data = try await Backstage.call("list", ["since": 0]) as? [String: Any]; trouble = nil }
+        catch { trouble = Backstage.words(error) }
+    }
+}
+
+/// 一项要她批准的：问题写清楚，允许或拒绝
+private struct AskRow: View {
+    let ask: [String: Any]
+    let done: () async -> Void
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text((ask["detail"] as? [String: String])?["question"] ?? (ask["detail"] as? [String: String])?["title"] ?? "")
+            HStack {
+                Button("拒绝", role: .destructive) { answer(false) }.buttonStyle(.bordered)
+                Button("允许") { answer(true) }.buttonStyle(.borderedProminent)
+                if busy { ProgressView() }
+            }
+            .disabled(busy)
+            if let trouble { Text(trouble).font(.footnote).foregroundStyle(.red) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @State private var trouble: String?
+
+    private func answer(_ yes: Bool) {
+        busy = true
+        trouble = nil
+        Task {
+            do { _ = try await Backstage.call("answer", ["approval": ask["id"] as? String ?? "", "yes": yes]) }
+            catch { trouble = Backstage.words(error) }
+            await done()
+            busy = false
+        }
+    }
+}
+
+/// 一个任务：每次跑的结果、产出的文件，可以停止
+private struct TaskDetail: View {
+    @Environment(\.dismiss) private var dismiss
+    let task: [String: Any]
+    let runs: [[String: Any]]
+    let done: () async -> Void
+    @State private var stopping = false
+    @State private var stopTrouble: String?
+    @State private var preview: URL?
+
+    var body: some View {
+        List {
+            Section {
+                if let p = task["prompt"] as? String, !p.isEmpty { Text(p) }
+                if let w = task["watch"] as? [String: Any] { LabeledContent("网页", value: w["url"] as? String ?? "") }
+                LabeledContent("安排", value: Projects.when(task))
+                LabeledContent("权限模式", value: Backstage.modeName(task["mode"] as? String ?? "auto"))
+            }
+            if runs.isEmpty {
+                Section { Text("还没有运行记录").foregroundStyle(.secondary) }
+            }
+            ForEach(runs.indices, id: \.self) { i in
+                let r = runs[i]
+                Section {
+                    if let s = r["summary"] as? String, !s.isEmpty { Text(s).textSelection(.enabled) }
+                    if let e = r["error"] as? String, !e.isEmpty { Text(e).foregroundStyle(.red) }
+                    ForEach(r["files"] as? [String] ?? [], id: \.self) { f in
+                        Button { Task { preview = await fetch(run: r["id"] as? String ?? "", name: f) } } label: { Label(f, systemImage: "doc") }
+                    }
+                } header: { Text(TaskDetail.state(r["state"] as? String)) }
+            }
+            if (task["state"] as? String) == "active" {
+                Section {
+                    Button("停止这个任务", role: .destructive) { stopping = true }
+                } footer: { if let stopTrouble { Text(stopTrouble).foregroundStyle(.red) } }
+            }
+        }
+        .navigationTitle(task["title"] as? String ?? "").navigationBarTitleDisplayMode(.inline)
+        .quickLookPreview($preview)
+        .confirmationDialog("停止这个任务？", isPresented: $stopping, titleVisibility: .visible) {
+            Button("停止", role: .destructive) {
+                Task {
+                    do { _ = try await Backstage.call("cancel", ["task": task["id"] as? String ?? ""]); await done(); dismiss() }
+                    catch { stopTrouble = Backstage.words(error) }
+                }
+            }
+        }
+    }
+
+    static func state(_ s: String?) -> String {
+        switch s {
+        case "running": "进行中"
+        case "waiting": "等待中"
+        case "done": "已完成"
+        case "failed": "失败"
+        case "cancelled": "已停止"
+        case "interrupted": "已中断"
+        default: "记录"
+        }
+    }
+
+    /// 把文件取回手机，放在临时目录给预览和分享
+    private func fetch(run: String, name: String) async -> URL? {
+        guard let r = try? await Backstage.call("file", ["run": run, "name": name]) as? [String: Any],
+              let s = r["data"] as? String, let d = Data(base64Encoded: s) else { return nil }
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return nil }
+        let u = folder.appending(path: (name as NSString).lastPathComponent)
+        guard (try? d.write(to: u, options: .atomic)) != nil else { return nil }
+        return u
+    }
+}
+
+/// 新建任务：做什么、用哪种方式、什么时候
+struct NewBackstageTask: View {
+    @Environment(\.dismiss) private var dismiss
+    enum Kind: String, CaseIterable { case now = "现在", daily = "每天", weekly = "每周", watch = "盯网页" }
+    @State private var title = ""
+    @State private var prompt = ""
+    @State private var kind = Kind.now
+    @State private var at = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now) ?? .now
+    @State private var weekday = 1
+    @State private var url = ""
+    @State private var contains = ""
+    @State private var below = ""
+    @State private var providers: [[String: Any]] = []
+    @State private var provider = ""
+    @State private var busy = false
+    @State private var trouble: String?
+    @State private var key = UUID().uuidString      // 同一次新建：重试也用同一个，电脑那边不会多出一个
+    @State private var mode = "auto"
+    @State private var byPrice = false
+    @State private var near = ""
+    @State private var bypassOK = false
+
+    var body: some View {
+        Form {
+            Section { TextField("名称", text: $title) }
+            Section {
+                Picker("时间", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+                if kind == .daily || kind == .weekly { DatePicker("时刻", selection: $at, displayedComponents: .hourAndMinute) }
+                if kind == .weekly {
+                    Picker("星期", selection: $weekday) { ForEach(0..<7, id: \.self) { Text("周" + ["日", "一", "二", "三", "四", "五", "六"][$0]).tag($0) } }
+                }
+            }
+            if kind == .watch {
+                Section {
+                    TextField("网址", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Picker("条件", selection: $byPrice) { Text("出现文字").tag(false); Text("价格低于").tag(true) }.pickerStyle(.segmented)
+                    if byPrice {
+                        TextField("价格", text: $below).keyboardType(.decimalPad)
+                        TextField("价格旁边的文字（可选，如「现价」）", text: $near)
+                    } else {
+                        TextField("出现这段文字时提醒我", text: $contains)
+                    }
+                } footer: { Text("每 15 分钟看一次，最多盯 30 天。只读公开网页。") }
+            } else {
+                Section {
+                    TextField("要它做什么", text: $prompt, axis: .vertical).lineLimit(3...10)
+                    Picker("干活方式", selection: $provider) {
+                        ForEach(providers.indices, id: \.self) { i in
+                            Text(providers[i]["id"] as? String ?? "").tag(providers[i]["id"] as? String ?? "")
+                        }
+                    }
+                    Picker("权限模式", selection: $mode) {
+                        Text("自动").tag("auto")
+                        Text("手动").tag("manual")
+                        Text("接受编辑").tag("edits")
+                        Text("计划").tag("plan")
+                        if bypassOK { Text("绕过权限").tag("bypass") }
+                    }
+                } footer: { Text(modeNote) }
+            }
+            if let trouble { Section { Text(trouble).foregroundStyle(.red) } }
+        }
+        .navigationTitle("新建任务").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                if busy { ProgressView() } else { Button("添加") { add() }.disabled(title.trimmingCharacters(in: .whitespaces).isEmpty) }
+            }
+        }
+        .task {
+            if let s = try? await Backstage.call("status") as? [String: Any] {
+                providers = s["providers"] as? [[String: Any]] ?? []
+                provider = providers.first?["id"] as? String ?? ""
+                bypassOK = s["bypass"] as? Bool == true
+            }
+        }
+    }
+
+    private var modeNote: String {
+        switch mode {
+        case "manual": "改文件、执行命令前都先在手机上问你。"
+        case "edits": "在任务文件夹里改文件不用问，执行命令前先问你。"
+        case "plan": "只看、只想，给出计划，不改文件、不执行命令。"
+        case "bypass": "什么都不问，直接做。只在你信得过的任务上用。"
+        default: "在任务文件夹里的普通操作直接做；碰文件夹外面、看着危险的先问你。任务内容会发送到你的电脑，由电脑上设置好的 AI 服务处理。"
+        }
+    }
+
+    private func add() {
+        var t: [String: Any] = ["title": title, "key": key, "mode": mode]
+        let c = Calendar.current.dateComponents([.hour, .minute], from: at)
+        switch kind {
+        case .now: t["schedule"] = ["kind": "once"]
+        case .daily: t["schedule"] = ["kind": "daily", "hour": c.hour ?? 9, "minute": c.minute ?? 0, "tz": TimeZone.current.identifier]
+        case .weekly: t["schedule"] = ["kind": "weekly", "hour": c.hour ?? 9, "minute": c.minute ?? 0, "weekday": weekday, "tz": TimeZone.current.identifier]
+        case .watch:
+            var w: [String: Any] = ["url": url.trimmingCharacters(in: .whitespaces), "every": 15]
+            if byPrice {
+                guard let b = Double(below.replacingOccurrences(of: ",", with: ".")), b > 0, b.isFinite else { trouble = "请填写有效的价格"; return }
+                w["below"] = b
+                if !near.isEmpty { w["near"] = near }
+            } else {
+                guard !contains.isEmpty else { trouble = "请填写要出现的文字"; return }
+                w["contains"] = contains
+            }
+            t["watch"] = w
+            t["schedule"] = ["kind": "once"]
+        }
+        if kind != .watch { t["prompt"] = prompt; t["provider"] = provider }
+        busy = true
+        trouble = nil
+        Task {
+            do { _ = try await Backstage.call("add_task", t); dismiss() }
+            catch { trouble = Backstage.words(error) }
+            busy = false
+        }
+    }
+}

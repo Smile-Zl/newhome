@@ -80,6 +80,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "music": "音乐：" + ["play": "放歌", "pause": "暂停", "resume": "接着放", "next": "下一首", "previous": "上一首", "now": "看在放什么"][d["action"] as? String ?? "", default: ""] + ((d["query"] as? String).map { " " + $0 } ?? "")
         case "follow_up": "记下要跟进的：" + (d["about"] as? String ?? "")
         case "call_back": "约好打电话：" + (d["at"] as? String ?? "")
+        case "hand_off": "交给电脑：" + (d["title"] as? String ?? "")
         case "remind_at": "定提醒：" + (d["at"] as? String ?? "") + " " + (d["text"] as? String ?? "")
         case "make_widget": "拼小组件：" + (d["name"] as? String ?? "")
         case "$web_search": "联网搜索"
@@ -94,7 +95,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "$web_search": "在搜索", "weather": "在查天气", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "$web_search": "在搜索", "weather": "在查天气", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 
@@ -367,6 +368,19 @@ nonisolated struct Tool {
                 "query": s("搜什么，写关键词"),
                 "count": n("要几条，默认 5，最多 10"),
             ]),
+        ] : []) + (Backstage.paired ? [
+            Tool(part: .make, name: "hand_off", about: "把一件要花很久、或者要定时、要一直盯着的事交给对方的电脑（新家后台）去办：手机关了它也在干，做完、或者需要对方批准时会通知对方。用于：每天/每周定时做的事、盯网页直到出现某段字或价格降到多少、跑很久的资料整理或写代码。马上就能答的、要用手机上的东西（日历、提醒、家里设备）的不用它。", fields: [
+                "title": s("任务名，短一点"),
+                "prompt": s("要电脑那边的 AI 做什么，写清楚；盯网页时可以不写"),
+                "when": ["type": "string", "enum": ["now", "daily", "weekly", "watch"], "description": "now 现在就做；daily 每天；weekly 每周；watch 盯网页"],
+                "time": s("daily/weekly 的时刻，如 09:00"),
+                "weekday": n("weekly 是周几，0 周日 … 6 周六"),
+                "url": s("watch 盯的网址"),
+                "contains": s("watch：页面出现这段字就通知"),
+                "below": ["type": "number", "description": "watch：页面上的价格低于这个数就通知"],
+                "mode": ["type": "string", "enum": ["auto", "manual", "edits", "plan"], "description": "权限模式：auto 自动（默认，危险的才问）；manual 改文件、执行命令都先问；edits 改文件不问、命令要问；plan 只出计划不动手"],
+                "near": s("watch：价格旁边的字，帮着找对数字，如「现价」"),
+            ]),
         ] : []) + Mcp.tools      // 接上的 MCP 服务的工具
     }
 }
@@ -502,6 +516,8 @@ extension Home {
             return await remindAt(d)
         case "follow_up":
             return await followUp(d)
+        case "hand_off":
+            return await handOff(d)
         case "call_back":
             return await callBack(d)
         case "music":

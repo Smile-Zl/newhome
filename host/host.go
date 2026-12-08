@@ -22,6 +22,7 @@ type Host struct {
 	mu      sync.Mutex
 	running map[string]context.CancelFunc // 正在跑的：运行编号 → 停下它
 	active  int                           // 正在干活（不算等批准的）的个数
+	port    int                           // 自己在哪个端口（给 Claude Code 的「先问再做」回来找）
 	wg      sync.WaitGroup
 	wake    chan struct{}
 }
@@ -41,9 +42,13 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 	if err := h.st.Recover(); err != nil {
 		return err
 	}
+	if _, p, err := net.SplitHostPort(addr); err == nil {
+		h.port, _ = strconv.Atoi(p)
+	}
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10}
 	done := make(chan struct{})
 	go func() { h.loop(ctx); close(done) }()
+	go h.relayLoop(ctx, mux)
 	go func() {
 		<-ctx.Done()
 		sc, c := context.WithTimeout(context.Background(), 10*time.Second)
@@ -86,6 +91,27 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		return "推送网关设好了", h.st.Do(func(s *State) error { s.Relay = body["relay"]; return nil })
 	case "status":
 		return h.Status(), nil
+	case "bypass":
+		on := body["on"] == "on"
+		if !on && body["on"] != "off" {
+			return "", errors.New("写 on 或 off")
+		}
+		return map[bool]string{true: "已允许任务使用「绕过权限」", false: "已禁止「绕过权限」"}[on], h.st.Do(func(s *State) error { s.Bypass = on; return nil })
+	case "gate": // Claude Code 要做的一步需要她点头：登记一份，回编号
+		var t Task
+		h.st.Read(func(s *State) {
+			for _, x := range s.Tasks {
+				if x.ID == body["task"] {
+					t = x
+				}
+			}
+		})
+		if t.ID == "" {
+			return "", errors.New("没有这个任务")
+		}
+		return h.newApproval(t, body["run"], "command", map[string]string{"title": firstLine(body["question"], 100), "question": body["question"]}), nil
+	case "gate_state":
+		return h.approvalState(body["id"]), nil
 	}
 	return "", errors.New("不认得 " + op)
 }
@@ -163,7 +189,7 @@ func (h *Host) handle(phone string, c Call) (any, error) {
 			for _, p := range s.Providers {
 				ps = append(ps, map[string]string{"id": p.ID, "style": p.Style, "model": p.Model})
 			}
-			out = map[string]any{"host": s.HostID, "version": version, "providers": ps, "today_tokens": s.Spent[today()]}
+			out = map[string]any{"host": s.HostID, "version": version, "providers": ps, "today_tokens": s.Spent[today()], "bypass": s.Bypass}
 		})
 		return out, nil
 	case "add_task":
@@ -256,7 +282,7 @@ func (h *Host) List(phone string, since int64) map[string]any {
 		}
 		asks := []Approval{}
 		for _, a := range s.Approvals {
-			if mine[a.Task] && a.State == "pending" {
+			if mine[a.Task] && a.State == "pending" && time.Now().Before(a.Expires) {
 				asks = append(asks, a)
 			}
 		}
