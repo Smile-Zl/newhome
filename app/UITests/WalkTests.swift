@@ -276,9 +276,9 @@ final class WalkTests: XCTestCase {
         // 调某一块的面板上的「完成」（顶上结束自定义的那个也叫完成，用编号分开）
         let sheetDone = app.buttons.matching(NSPredicate(format: "label == '完成' AND identifier != '结束自定义'")).firstMatch
         XCTAssert(app.staticTexts["点选要修改的区域"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.textFields["输入消息"].exists)
         sleep(1)
         shot("38-自己调")
+        XCTAssertFalse(app.textFields["输入消息"].firstMatch.isHittable, "调外观时输入框应该收起来")      // 看的是点不点得到（藏着的还可能留在无障碍树里）
         app.buttons["调我的气泡"].firstMatch.tap()
         XCTAssert(app.sliders.firstMatch.waitForExistence(timeout: 8))
         app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.05)
