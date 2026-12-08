@@ -156,7 +156,7 @@ private struct CloudOffer: ViewModifier {
                 for _ in 0..<6 {
                     if let f = await home.cloudFound() {
                         // 只在新装、还什么都没有的时候问；用着的时候不弹（设置 → 备份 里看得到、能恢复）
-                        if home.entries.isEmpty, home.minds.isEmpty, UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f }
+                        if home.entries.isEmpty, home.minds.isEmpty, home.things.isEmpty, home.hold.all().isEmpty, UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f }
                         return
                     }
                     guard home.entries.isEmpty else { return }
@@ -285,8 +285,8 @@ struct Past: View {
             HStack {
                 Text(e.title).lineLimit(1)
                 Spacer()
-                Group {      // 一分钟以内写「刚刚」，不写「16 秒钟前」
-                    if Date.now.timeIntervalSince(e.date) < 60 { Text("刚刚") } else { Text(e.date, format: .relative(presentation: .named)) }
+                TimelineView(.everyMinute) { ctx in      // 一分钟以内写「刚刚」，不写「16 秒钟前」；过了一分钟自己变
+                    if ctx.date.timeIntervalSince(e.date) < 60 { Text("刚刚") } else { Text(e.date, format: .relative(presentation: .named)) }
                 }
                 .font(.subheadline).foregroundStyle(.secondary)
             }

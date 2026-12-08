@@ -163,7 +163,7 @@ struct Talk: View {
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
         let all = home.bubbles
         let joined = Set(zip(all, all.dropFirst()).compactMap { a, b in      // 同一家连着说的下一段（中间没人插话）
-            !a.mine && !b.mine && a.who == b.who && a.log.isEmpty && b.log.isEmpty && !a.cue && !b.cue ? ObjectIdentifier(b) : nil
+            !a.mine && !b.mine && a.who == b.who && a.log.isEmpty && b.log.isEmpty && !a.cue && !b.cue && (a.at.flatMap { x in b.at.map { abs($0.timeIntervalSince(x)) } } ?? 0) < 300 ? ObjectIdentifier(b) : nil
         })
         // 一个回复里连着几轮只用工具、没说话的：工具合成一行，放到下一段里显示
         var carry: [ObjectIdentifier: [Act]] = [:], folded = Set<ObjectIdentifier>(), pending: [Act] = []
@@ -176,9 +176,21 @@ struct Talk: View {
                 pending = (carry[me] ?? []) + b.acts
             }
         }
-        let goesOn = Set(zip(all, all.dropFirst()).compactMap { a, b in joined.contains(ObjectIdentifier(b)) ? ObjectIdentifier(a) : nil })      // 后面还接着同一个回复的
+        // 一个回复（连着的几段）：朗读、复制这些放在最后一段有字、没出错的那段下面，复制的是整个回复
+        var whole: [ObjectIdentifier: String] = [:], run: [Bubble] = []
+        func close() {
+            if let owner = run.last(where: { !$0.shown.isEmpty && $0.trouble == nil }) {
+                whole[ObjectIdentifier(owner)] = run.map(\.shown).filter { !$0.isEmpty }.joined(separator: "\n\n")
+            }
+            run = []
+        }
+        for b in all {
+            if !joined.contains(ObjectIdentifier(b)) { close() }
+            if !b.mine { run.append(b) } else { close() }
+        }
+        close()
         return ForEach(some) { b in
-            Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), tail: !goesOn.contains(ObjectIdentifier(b))).risen(b.up)
+            Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)]).risen(b.up)
                 .modifier(Pickable(bubble: b))
                 .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
                 .id(b.id)
@@ -230,7 +242,7 @@ private struct Row: View {
     let last: Bool
     var earlier: [Act] = []      // 前面几轮只用了工具的：并到这一段的那行里
     var folded = false           // 这一段的工具并到后面那段去了：这里不再出一行
-    var tail = true              // 这个回复的最后一段：朗读、重说这些按钮只在这里出一次
+    var whole: String? = nil     // 有就是这个回复里放按钮的那段：整个回复的字（复制用）；朗读、重说这些只在这里出一次
     @AppStorage("showUsage") private var showUsage = false
     @State private var editing = false
 
@@ -305,7 +317,7 @@ private struct Row: View {
                 }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
                 if !folded, !bubble.acts.isEmpty { Steps(acts: earlier + bubble.acts, live: home.writing && home.current === bubble) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
-                if tail, !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
+                if whole != nil || bubble.edited || bubble.versions.count > 1, !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)
@@ -333,12 +345,12 @@ private struct Row: View {
                 }
             }
             if last, !home.writing, bubble.by != "guide" {      // 重新说只给最后一句：重说前面的，后面就对不上了
-                Button { home.again() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("重新生成")
+                Button { home.again() } label: { Image(systemName: "arrow.clockwise").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("重新生成")
             }
-            Button { UIPasteboard.general.string = Home.plain(bubble.text); home.flash("已复制") } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("复制")      // 复制不用长按也找得到
-            Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2") }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "朗读")
+            Button { UIPasteboard.general.string = Home.plain(whole ?? bubble.text); home.flash("已复制") } label: { Image(systemName: "doc.on.doc").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("复制")      // 复制整个回复，不用长按也找得到
+            Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "朗读")
         }
-        .font(.footnote).frame(minHeight: 32).contentShape(.rect).foregroundStyle(.secondary).buttonStyle(.plain)
+        .font(.footnote).foregroundStyle(.secondary).buttonStyle(.plain)
         .opacity(home.tweaking ? 0 : 1)
     }
 

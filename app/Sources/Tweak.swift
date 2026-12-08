@@ -16,7 +16,7 @@ extension RGB {
     }
 }
 
-/// 调的时候，能点的地方描一圈虚线，点了打开那一块
+/// 调的时候：只给正在调的那一块描一圈虚线（满屏都是线太乱）；别的块看不见线，点一下照样换过去
 struct Tappable: ViewModifier {
     @Environment(Home.self) private var home
     let bit: Bit
@@ -26,7 +26,7 @@ struct Tappable: ViewModifier {
         content.overlay {
             if home.tweaking {
                 RoundedRectangle(cornerRadius: corner)
-                    .strokeBorder(.tint, style: StrokeStyle(lineWidth: home.bit == bit ? 2 : 1, dash: [5, 4]))
+                    .strokeBorder(home.bit == bit ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                     .padding(-5)
                     .contentShape(.rect)
                     .onTapGesture { home.bit = bit }
@@ -42,18 +42,19 @@ struct Parts: View {
     @Environment(Home.self) private var home
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Bit.allCases) { b in
-                    Button(b.rawValue) { home.bit = b }
-                        .buttonStyle(.glass).controlSize(.large)
-                        .fontWeight(home.bit == b ? .semibold : .regular)
-                }
+        Menu {
+            Picker("编辑区域", selection: Binding { home.bit } set: { home.bit = $0 }) {
+                ForEach(Bit.allCases) { b in Text(b.rawValue).tag(Optional(b)) }
             }
-            .padding(.horizontal, 16)
+        } label: {
+            Label("编辑区域：" + (home.bit?.rawValue ?? "选择"), systemImage: "square.dashed")
+                .frame(maxWidth: .infinity)
         }
-        .scrollClipDisabled()
+        .buttonStyle(.glass).controlSize(.large)
+        .accessibilityIdentifier("编辑区域")
+        .padding(.horizontal, 16)
         .padding(.bottom, 8)
+        .accessibilityHint("选要调的地方，也可以直接点页面上的那一块")
     }
 }
 
