@@ -101,7 +101,7 @@ struct Connect: View {
         }
         Section {
             HStack {
-                TextField(provider.abroad ? "代理或中转地址" : "中转地址", text: $entry, prompt: Text("可不填"))
+                TextField(provider.abroad ? "代理或中转地址" : "中转地址", text: $entry, prompt: Text("https://…"))
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
                     .accessibilityIdentifier("地址")
                 Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
@@ -109,9 +109,9 @@ struct Connect: View {
             }
         } header: { Text(provider.abroad ? "代理或中转地址（可选）" : "中转地址（可选）") } footer: {
             if let t = trouble, t != .key, t != .money, t != .busy {
-                Text(Connect.loopback(entry) ? Connect.loopNote : t.words + (t == .road && provider.abroad && entry.isEmpty ? "，填上代理地址，或者开着 VPN 再试" : "")).foregroundStyle(.red)
+                Text(Connect.loopback(entry) ? Connect.loopNote : t.words + (t == .road && provider.abroad && entry.isEmpty ? "。可以填写自己服务器的地址再试" : "")).foregroundStyle(.red)
             } else if let said { Text(said).foregroundStyle(said.hasPrefix("已填入") ? Color.secondary : Color.red) }
-            else if provider.abroad { Text("在国内用，填自己服务器的代理地址，就不用一直开 VPN。") }
+            else if provider.abroad { Text("如果要通过自己的服务器访问，填写它的地址。") }
         }
         stepList("如何获取 API 密钥", steps)
     }
@@ -126,7 +126,7 @@ struct Connect: View {
         let host = (URL(string: s.contains("://") ? s : "http://" + s)?.host() ?? "").lowercased()
         return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
     }
-    static let loopNote = "连不上：这是手机本机的地址。请填运行服务的那台电脑的地址（比如 192.168.1.5）。"
+    static let loopNote = "无法连接：这是手机本机的地址。请填写运行服务的电脑地址（比如 192.168.1.5）。"
 
     /// 一步一步怎么接：默认收起
     private func stepList(_ title: String, _ steps: [Step]) -> some View {

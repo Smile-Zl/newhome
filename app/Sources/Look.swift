@@ -438,11 +438,11 @@ struct Trace: View {
         } else if act.name == "remember", act.result.hasPrefix("记下了") {
             SavedChip(act: act, bubble: bubble)
         } else if home.worn == bubble.key(act) {
-            HStack(spacing: 18) {
-                Button("改回去", systemImage: "arrow.uturn.backward") { home.back() }
-                Button("自己调一调", systemImage: "slider.horizontal.3") { home.startTweak() }
+            HStack(spacing: 16) {      // 次要的：小字、灰的，不抢正文
+                Button("撤销", systemImage: "arrow.uturn.backward") { home.back() }
+                Button("手动调整", systemImage: "slider.horizontal.3") { home.startTweak() }
             }
-            .font(.subheadline)
+            .font(.footnote).foregroundStyle(.secondary).buttonStyle(.plain)
             .disabled(home.tweaking)
         }
     }

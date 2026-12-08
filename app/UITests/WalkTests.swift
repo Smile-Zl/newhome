@@ -51,7 +51,7 @@ final class WalkTests: XCTestCase {
         fill(app.textFields["地址"], "http://127.0.0.1:8098")
         fill(app.secureTextFields["密钥"], "good")
         app.navigationBars.buttons["连接"].tap()
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '连不上'")).firstMatch.waitForExistence(timeout: 20))
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '连不上' OR label CONTAINS '无法连接'")).firstMatch.waitForExistence(timeout: 20))
         sleep(1)
         shot("4-连不上")
 

@@ -195,8 +195,15 @@ struct Past: View {
                 // 作品、记忆：会话列表最上面两行
                 Section {
                     if !tabbed { NavigationLink { Works() } label: { Label("作品", systemImage: "square.grid.2x2") } }
-                    Button { home.recalling = true } label: { Label("记忆", systemImage: "bookmark").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
-                        .buttonStyle(.plain)
+                    Button { home.recalling = true } label: {      // 跟「作品」一样带个箭头：都是点进去的
+                        HStack {
+                            Label("记忆", systemImage: "bookmark")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .listRowBackground(Color.clear)
             }
@@ -210,8 +217,8 @@ struct Past: View {
                 if !groups.isEmpty { Section("群聊") { ForEach(groups) { row($0) } } }
                 let loose = shown.filter { e in e.group == nil && !home.minds.contains { $0.id == e.who } }
                 if !loose.isEmpty { Section("其他") { ForEach(loose) { row($0) } } }
-            } else {
-                ForEach(shown) { row($0) }
+            } else if !shown.isEmpty {
+                Section("最近") { ForEach(shown) { row($0) } }      // 跟上面的作品、记忆分开
             }
             // 一个搜索框：对话名字和聊过的原话一起找
             if !find.isEmpty, !lines.isEmpty {
@@ -278,7 +285,10 @@ struct Past: View {
             HStack {
                 Text(e.title).lineLimit(1)
                 Spacer()
-                Text(e.date, format: .relative(presentation: .named)).font(.subheadline).foregroundStyle(.secondary)
+                Group {      // 一分钟以内写「刚刚」，不写「16 秒钟前」
+                    if Date.now.timeIntervalSince(e.date) < 60 { Text("刚刚") } else { Text(e.date, format: .relative(presentation: .named)) }
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
             }
             .padding(.vertical, 6).contentShape(.rect)
         }

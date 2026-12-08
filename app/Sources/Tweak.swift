@@ -135,14 +135,14 @@ struct Tweak: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    Picker("动作与神态", selection: Binding { look.act ?? "small" } set: { v in home.tweak { $0.act = v == "small" ? nil : v } }) {
+                    Picker("括号里的动作", selection: Binding { look.act ?? "small" } set: { v in home.tweak { $0.act = v == "small" ? nil : v } }) {
                         Text("小字").tag("small")
                         Text("斜体").tag("italic")
                         Text("与正文相同").tag("plain")
                         Text("不显示").tag("hide")
                     }
                     .pickerStyle(.menu)
-                    Button("导入字体…", systemImage: "textformat") { importing = true }
+                    Button("导入字体…", systemImage: "square.and.arrow.down") { importing = true }      // textformat 在中文里会画成「格式」两个字
                     Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
                         let n = look.text_size ?? 0
                         LabeledContent("字号", value: n == 0 ? "平常" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")

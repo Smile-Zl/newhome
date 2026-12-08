@@ -26,6 +26,7 @@ struct Talk: View {
             .background { if home.tweaking { Color.clear.contentShape(.rect).onTapGesture { home.bit = .ground } } }
         }
         .id(home.id)
+        .scrollEdgeEffectStyle(.hard, for: .top)      // 滚到顶栏下面的字：干脆盖住，不跟标题糊在一起
         .onAppear { home.looking = true; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
         .onChange(of: home.id) { if home.looking { Seen.chat = home.id.uuidString } }
@@ -175,8 +176,9 @@ struct Talk: View {
                 pending = (carry[me] ?? []) + b.acts
             }
         }
+        let goesOn = Set(zip(all, all.dropFirst()).compactMap { a, b in joined.contains(ObjectIdentifier(b)) ? ObjectIdentifier(a) : nil })      // 后面还接着同一个回复的
         return ForEach(some) { b in
-            Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b))).risen(b.up)
+            Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), tail: !goesOn.contains(ObjectIdentifier(b))).risen(b.up)
                 .modifier(Pickable(bubble: b))
                 .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
                 .id(b.id)
@@ -193,8 +195,11 @@ private struct Hello: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            Text(home.mind == nil ? "先接上一个 AI，\n就能聊了。" : "想问什么，\n想做什么？").font(.largeTitle.weight(.semibold)).lineSpacing(5)
-            if home.mind == nil { Button("连接") { home.choosing = true }.buttonStyle(.glassProminent).controlSize(.large) }
+            Text(home.mind == nil ? "连接 AI 服务后，\n就可以开始对话。" : "想问什么，\n想做什么？").font(.largeTitle.weight(.semibold)).lineSpacing(5)
+            if home.mind == nil {      // 主题的字色别盖住按钮上的白字
+                Button { home.choosing = true } label: { Text("添加 AI 连接").foregroundStyle(.white).padding(.horizontal, 8) }
+                    .buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("连接")
+            }
             if home.mind == nil, home.look != Look() { Button("恢复默认外观") { home.wear(Look(), keep: true) } }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
@@ -225,6 +230,7 @@ private struct Row: View {
     let last: Bool
     var earlier: [Act] = []      // 前面几轮只用了工具的：并到这一段的那行里
     var folded = false           // 这一段的工具并到后面那段去了：这里不再出一行
+    var tail = true              // 这个回复的最后一段：朗读、重说这些按钮只在这里出一次
     @AppStorage("showUsage") private var showUsage = false
     @State private var editing = false
 
@@ -299,7 +305,7 @@ private struct Row: View {
                 }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
                 if !folded, !bubble.acts.isEmpty { Steps(acts: earlier + bubble.acts, live: home.writing && home.current === bubble) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
-                if !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
+                if tail, !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
                         Text(t.words).foregroundStyle(.secondary)
@@ -357,10 +363,11 @@ private struct Mull: View {
     var body: some View {
         Button { open = true } label: {
             HStack(spacing: 5) {
+                Image(systemName: "lightbulb").font(.caption2)
                 Text(live ? tail : "思考过程").lineLimit(1).truncationMode(.head).modifier(Shimmer(on: live))
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
             }
-            .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 4).contentShape(.rect)
+            .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 4).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("思考过程")
@@ -647,7 +654,7 @@ private struct Composer: View {
             }
         }
         .frame(minHeight: 50)
-        .modifier(BarShape(flat: paint.flat, glass: paint.glass, tint: paint.accent.color))
+        .modifier(BarShape(flat: paint.flat, glass: paint.glass, tint: paint.accent.color, dark: paint.dark))
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { Veil.mouth = $0 }
         .animation(Motion.pick(Motion.control), value: words.isEmpty)
         .animation(Motion.pick(Motion.control), value: picked.count)
@@ -706,6 +713,7 @@ private struct BarShape: ViewModifier {
     let flat: Bool
     var glass = "regular"
     var tint = Color.accentColor
+    var dark = false      // 主题是深的还是浅的：玻璃、占位字、图标都按主题，不按换主题以前的样子
 
     private var kind: Glass {
         switch glass {
@@ -720,6 +728,7 @@ private struct BarShape: ViewModifier {
         content
             .background(flat ? AnyShapeStyle(.bar) : AnyShapeStyle(.clear))
             .glassEffect(flat ? .identity : kind, in: .rect(cornerRadius: 25))      // 贴底时不要玻璃（同一个修饰，输入框不重建）
+            .environment(\.colorScheme, dark ? .dark : .light)      // 换了主题（或改回去）马上跟着深浅走
             .overlay(alignment: .top) { Divider().opacity(flat ? 1 : 0) }
             .padding(.horizontal, flat ? 0 : 16).padding(.bottom, flat ? 0 : 8)
     }
