@@ -12,11 +12,28 @@ import UserNotifications
     @AppStorage("layout.tabs") private var tabs = true
     @State private var tab = 0
     @State private var chatting = false      // 标签版：聊天全屏盖上来
+    @State private var then: (() -> Void)?   // 等开着的页收下去再做的（系统说收好了才做，不靠固定等多久）
+    @State private var waitChat = false       // 要等的是聊天那层全屏收下去
     private var useTabs: Bool {      // UI 测试用参数指定，不看存着的选择
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-tabs") { return true }
         if args.contains("-chatFirst") || args.contains("-desk") { return false }
         return tabs
+    }
+
+    /// 开着的页收下去以后再做 f：系统说收好了（onDismiss）就做；什么都没开着就马上做；万一没等到，过一会儿也做
+    private func afterClose(chat: Bool, busy: Bool, _ f: @escaping () -> Void) {
+        guard busy else { f(); return }
+        then = f
+        waitChat = chat
+        Task { try? await Task.sleep(for: .seconds(1.5)); fire() }
+    }
+
+    private func fire() {
+        guard let t = then else { return }
+        then = nil
+        waitChat = false
+        t()
     }
 
     init() {
@@ -45,9 +62,9 @@ import UserNotifications
                 }
             }
             // 标签版聊天全屏开着时，这几个由聊天那一层弹（底下这层弹不出来）
-            .sheet(isPresented: Binding { home.switching && !chatting } set: { home.switching = $0 }) { Switches().modifier(Follow()) }
-            .sheet(isPresented: Binding { home.recalling && !chatting } set: { home.recalling = $0 }) { Notes().modifier(Follow()) }
-            .fullScreenCover(item: Binding { chatting ? nil : home.playing } set: { home.playing = $0 }) { Play(thing: $0) }
+            .sheet(isPresented: Binding { home.switching && !chatting } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()) }
+            .sheet(isPresented: Binding { home.recalling && !chatting } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
+            .fullScreenCover(item: Binding { chatting ? nil : home.playing } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
             .modifier(Skin())
             .modifier(CloudOffer())
             .modifier(LiveWatch())
@@ -58,14 +75,14 @@ import UserNotifications
                 // 先把开着的设置、记忆、作品收起来，等它们退下去再盖上聊天
                 let busy = home.switching || home.recalling || home.playing != nil
                 home.switching = false; home.recalling = false; home.playing = nil
-                Task { if busy { try? await Task.sleep(for: .milliseconds(500)) }; chatting = true }
+                afterClose(chat: false, busy: busy) { chatting = true }
             }
             .onChange(of: home.pageAsk) {
                 let page = home.pageWanted
                 let open = home.switching || home.recalling || home.playing != nil || chatting
+                let wasChat = chatting
                 home.switching = false; home.recalling = false; home.playing = nil; chatting = false
-                Task {
-                    if open { try? await Task.sleep(for: .milliseconds(500)) }      // 等收起来
+                afterClose(chat: wasChat, busy: open) { Task {      // 等收起来再去那一页
                     switch page {
                     case "home": if useTabs { tab = 0 } else { path = [] }
                     case "past": if useTabs { tab = 1 } else { path = [.past] }
@@ -76,7 +93,7 @@ import UserNotifications
                     }
                     try? await Task.sleep(for: .milliseconds(450))
                     home.startDecor(page)
-                }
+                } }
             }
             .onOpenURL { home.open($0) }      // 点桌面小组件
             .onChange(of: phase) {
@@ -105,7 +122,7 @@ extension NewhomeApp {
                 NavigationStack { Works() }
             }
         }
-        .fullScreenCover(isPresented: $chatting) {
+        .fullScreenCover(isPresented: $chatting, onDismiss: { fire() }) {
             NavigationStack {
                 Talk()
                     .toolbar {
@@ -114,9 +131,9 @@ extension NewhomeApp {
                         }
                     }
             }
-            .sheet(isPresented: Binding { home.switching && chatting } set: { home.switching = $0 }) { Switches().modifier(Follow()) }
-            .sheet(isPresented: Binding { home.recalling && chatting } set: { home.recalling = $0 }) { Notes().modifier(Follow()) }
-            .fullScreenCover(item: Binding { chatting ? home.playing : nil } set: { home.playing = $0 }) { Play(thing: $0) }
+            .sheet(isPresented: Binding { home.switching && chatting } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()) }
+            .sheet(isPresented: Binding { home.recalling && chatting } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
+            .fullScreenCover(item: Binding { chatting ? home.playing : nil } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
             .environment(home)
         }
     }
