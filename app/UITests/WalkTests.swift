@@ -156,8 +156,9 @@ final class WalkTests: XCTestCase {
         sleep(2)
         shot("26-下雪了")
         ask("帮我做个倒数日 3月8号是我生日", "27-倒数日")
-        app.buttons["思考过程"].firstMatch.tap()
-        sleep(1)
+        let thought = app.buttons.matching(identifier: "思考过程").allElementsBoundByIndex.last(where: { $0.isHittable }) ?? app.buttons["思考过程"].firstMatch      // 好几个同名的：点看得见的最后那个
+        thought.tap()
+        XCTAssert(app.navigationBars["思考过程"].waitForExistence(timeout: 10))
         shot("28-思考过程")
         app.navigationBars["思考过程"].buttons.firstMatch.tap()
         sleep(1)

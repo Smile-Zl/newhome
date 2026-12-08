@@ -7,9 +7,28 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
+
+// Codex 用的：同一个「先问再做」，写成它的 -c 设置
+func codexMCP(dataDir string, port int, task, run, dir, mode string, playwright bool) ([]string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	args := []string{"gate", "-data", dataDir, "-port", fmt.Sprint(port), "-task", task, "-run", run, "-dir", dir, "-mode", mode}
+	if playwright {
+		args = append(args, "-pw")
+	}
+	q := make([]string, len(args))
+	for i, a := range args {
+		q[i] = strconv.Quote(a)
+	}
+	return []string{"-c", "mcp_servers.newhome.command=" + strconv.Quote(self), "-c", "mcp_servers.newhome.args=[" + strings.Join(q, ",") + "]",
+		"-c", "mcp_servers.newhome.env={NEWHOME_DATA=" + strconv.Quote(dataDir) + "}"}, nil
+}
 
 // Claude Code 每要做一件事（读写文件、执行命令），先来问这里（它的 --permission-prompt-tool）。
 // 在任务文件夹里的、普通的：直接放行；碰外面、看着危险的：回手机等她点头。
@@ -61,18 +80,73 @@ func gateCheck(dir, mode, tool string, input map[string]any) (ask string, deny s
 			return "查看任务文件夹外面：\n" + p, ""
 		}
 		return "", ""
-	case "WebFetch", "WebSearch", "TodoWrite", "Task", "ExitPlanMode":
+	case "WebFetch", "WebSearch", "TodoWrite", "Task":
 		return "", ""
+	case "ExitPlanMode":
+		if mode == "plan" {
+			return "", "这是计划任务：只出计划，不退出计划模式"
+		}
+		return "", ""
+	}
+	if pw, ok := strings.CutPrefix(tool, "mcp__playwright__"); ok { // Playwright 的网页操作：跟自带浏览器同一套规矩
+		desc := str(input["element"]) + " " + str(input["text"]) + " " + str(input["key"])
+		switch pw {
+		case "browser_snapshot", "browser_take_screenshot", "browser_navigate_back", "browser_tabs", "browser_wait_for", "browser_console_messages", "browser_network_requests", "browser_network_request", "browser_resize", "browser_close", "browser_install", "browser_find", "browser_emulate_media":
+			if mode == "plan" && pw == "browser_take_screenshot" {
+				return "", "计划模式：不截图"
+			}
+			return "", ""
+		case "browser_navigate":
+			if !publicURL(str(input["url"])) {
+				return "", "不打开内网地址"
+			}
+			return "", ""
+		case "browser_click", "browser_hover", "browser_select_option", "browser_drag", "browser_drop":
+			if mode == "plan" && pw != "browser_hover" {
+				return "", "计划模式：只看不点"
+			}
+			if riskyClick.MatchString(desc) || mode == "manual" {
+				return "在网页上操作：" + strings.TrimSpace(desc), ""
+			}
+			return "", ""
+		case "browser_type", "browser_fill_form", "browser_press_key":
+			if mode == "plan" {
+				return "", "计划模式：只看不填"
+			}
+			if strings.Contains(strings.ToLower(desc), "password") || strings.Contains(desc, "密码") || cardLike.MatchString(desc) {
+				return "", "密码、卡号不填：请用户自己登录或填写"
+			}
+			if input["submit"] == true || strings.Contains(strings.ToLower(desc), "enter") || riskyClick.MatchString(desc) || mode == "manual" {
+				return "在网页上填写并提交：" + strings.TrimSpace(desc), ""
+			}
+			return "", ""
+		case "browser_evaluate", "browser_run_code_unsafe", "browser_file_upload", "browser_handle_dialog":
+			if mode == "plan" {
+				return "", "计划模式：只看不动"
+			}
+			return "在网页上" + map[string]string{"browser_evaluate": "运行脚本", "browser_run_code_unsafe": "运行代码", "browser_file_upload": "上传文件", "browser_handle_dialog": "处理弹窗"}[pw] + "：" + strings.TrimSpace(desc+" "+str(input["function"])+str(input["code"])), ""
+		}
 	}
 	return "使用工具 " + tool, "" // 不认得的：问一声
 }
 
 // MCP 服务（stdio）：只有一个工具 approve
-func gateServe(port int, token, task, run, dir, mode string) error {
-	return gateLoop(os.Stdin, os.Stdout, port, token, task, run, dir, mode)
+func gateServe(port int, token, task, run, dir, mode string, pw bool) error {
+	return gateLoop(os.Stdin, os.Stdout, port, token, task, run, dir, mode, pw)
 }
 
-func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode string) error {
+func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode string, pw ...bool) error {
+	playwright := len(pw) > 0 && pw[0]
+	var child *mcpChild // Playwright：第一次要用时才开，这个会话结束一起关
+	defer func() {
+		if child != nil {
+			child.close()
+		}
+	}()
+	dataDir := ""
+	if playwright {
+		dataDir = os.Getenv("NEWHOME_DATA")
+	}
 	in := bufio.NewScanner(r)
 	in.Buffer(make([]byte, 1<<20), 8<<20)
 	out := json.NewEncoder(w)
@@ -98,7 +172,19 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 				"name": "approve", "description": "新家后台：决定这一步能不能做",
 				"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"tool_name": map[string]any{"type": "string"}, "input": map[string]any{"type": "object"}, "tool_use_id": map[string]any{"type": "string"}}, "required": []string{"tool_name", "input"}},
 			}}
-			for _, b := range browserTools { // 浏览器：用这台电脑上用户登录好的浏览器
+			tools := browserTools // 浏览器：用这台电脑上用户登录好的浏览器
+			if playwright {      // 打开了 Playwright：转交它的工具（每一步还是先过这里的检查）
+				if child == nil {
+					c, err := startPlaywright(dataDir, dir)
+					if err == nil {
+						child = c
+					}
+				}
+				if child != nil {
+					tools = child.tools
+				}
+			}
+			for _, b := range tools {
 				list = append(list, map[string]any{"name": b.Name, "description": b.About, "inputSchema": b.Params})
 			}
 			result = map[string]any{"tools": list}
@@ -108,6 +194,20 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 				Raw  map[string]any `json:"arguments"`
 			}
 			json.Unmarshal(req.Params, &p)
+			if child != nil && child.has(p.Name) { // Playwright 的一步：先检查，要问的回手机问，再交给它
+				text := ""
+				ask, deny := gateCheck(dir, mode, "mcp__playwright__"+p.Name, p.Raw)
+				switch {
+				case deny != "":
+					text = deny
+				case ask != "" && !waitAnswer(port, token, task, run, ask):
+					text = "用户没允许这一步"
+				default:
+					text = child.use(p.Name, p.Raw)
+				}
+				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
+				break
+			}
 			if strings.HasPrefix(p.Name, "browser_") {
 				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": gateBrowse(port, token, task, run, mode, p.Name, p.Raw)}}}
 				break
@@ -134,10 +234,17 @@ func gateDecide(port int, token, task, run, dir, mode, tool string, input map[st
 	if ask == "" {
 		return allow
 	}
-	// 回手机问：后台登记一份待批准，这边隔几秒看一眼结果（最多等一天）
-	id, err := askRunning(port, token, "gate", map[string]string{"task": task, "run": run, "question": ask})
+	if waitAnswer(port, token, task, run, ask) {
+		return allow
+	}
+	return map[string]any{"behavior": "deny", "message": "用户没允许这一步。换一个只在任务文件夹里、不危险的办法，或者跳过这一步"}
+}
+
+// 回手机问：后台登记一份待批准，这边隔几秒看一眼结果（最多等一天）
+func waitAnswer(port int, token, task, run, question string) bool {
+	id, err := askRunning(port, token, "gate", map[string]string{"task": task, "run": run, "question": question})
 	if err != nil {
-		return map[string]any{"behavior": "deny", "message": "没能问到用户：" + err.Error()}
+		return false
 	}
 	for end := time.Now().Add(24 * time.Hour); time.Now().Before(end); time.Sleep(3 * time.Second) {
 		state, err := askRunning(port, token, "gate_state", map[string]string{"id": id})
@@ -146,12 +253,12 @@ func gateDecide(port int, token, task, run, dir, mode, tool string, input map[st
 		}
 		switch state {
 		case "approved":
-			return allow
-		case "denied", "expired":
-			return map[string]any{"behavior": "deny", "message": "用户没允许这一步。换一个只在任务文件夹里、不危险的办法，或者跳过这一步"}
+			return true
+		case "denied", "expired", "missing":
+			return false
 		}
 	}
-	return map[string]any{"behavior": "deny", "message": "等了太久用户没回"}
+	return false
 }
 
 // Claude Code 用浏览器：交给开着的后台办；要问的先回手机问，批准了再办
@@ -190,15 +297,18 @@ func gateBrowse(port int, token, task, run, mode, tool string, args map[string]a
 }
 
 // 给 Claude Code 的 MCP 配置：拉起自己当 gate
-func gateConfig(dataDir string, port int, task, run, dir, mode string) (string, error) {
+func gateConfig(dataDir string, port int, task, run, dir, mode string, playwright bool) (string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	cfg := map[string]any{"mcpServers": map[string]any{"newhome": map[string]any{
-		"command": self,
-		"args":    []string{"gate", "-data", dataDir, "-port", fmt.Sprint(port), "-task", task, "-run", run, "-dir", dir, "-mode", mode},
-	}}}
+	args := []string{"gate", "-data", dataDir, "-port", fmt.Sprint(port), "-task", task, "-run", run, "-dir", dir, "-mode", mode}
+	if playwright {
+		args = append(args, "-pw")
+	}
+	// 只接我们自己这一个：打开了 Playwright 的话由它在里面开、每一步先检查再转交
+	servers := map[string]any{"newhome": map[string]any{"command": self, "args": args, "env": map[string]string{"NEWHOME_DATA": dataDir}}}
+	cfg := map[string]any{"mcpServers": servers}
 	b, _ := json.Marshal(cfg)
 	return string(b), nil
 }

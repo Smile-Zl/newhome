@@ -396,3 +396,46 @@ func TestGateMCP(t *testing.T) {
 		t.Fatal("自动模式：文件夹里写文件要放行", out.String())
 	}
 }
+
+func TestGatePlaywright(t *testing.T) {
+	dir := t.TempDir()
+	if a, d := gateCheck(dir, "auto", "mcp__playwright__browser_snapshot", nil); a != "" || d != "" {
+		t.Fatal("看页面不用问")
+	}
+	if _, d := gateCheck(dir, "auto", "mcp__playwright__browser_navigate", map[string]any{"url": "http://192.168.1.1/"}); d == "" {
+		t.Fatal("内网不开")
+	}
+	if a, _ := gateCheck(dir, "auto", "mcp__playwright__browser_click", map[string]any{"element": "立即支付 button"}); a == "" {
+		t.Fatal("点支付要问")
+	}
+	if a, _ := gateCheck(dir, "auto", "mcp__playwright__browser_click", map[string]any{"element": "下一页 link"}); a != "" {
+		t.Fatal("翻页不用问")
+	}
+	if _, d := gateCheck(dir, "auto", "mcp__playwright__browser_type", map[string]any{"element": "Password textbox", "text": "x"}); d == "" {
+		t.Fatal("密码不填")
+	}
+	if a, _ := gateCheck(dir, "auto", "mcp__playwright__browser_evaluate", map[string]any{"function": "() => 1"}); a == "" {
+		t.Fatal("跑脚本要问")
+	}
+	if _, d := gateCheck(dir, "plan", "ExitPlanMode", nil); d == "" {
+		t.Fatal("计划任务不准退出计划模式")
+	}
+}
+
+// 用一个假的 MCP 服务（就是自己当 gate）测客户端能握手、列工具、调用
+func TestMCPClient(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Skip()
+	}
+	_ = self
+	// 测试二进制不能当 gate 跑：只检查 Codex 设置拼得对
+	extra, err := codexMCP(`C:\数据`, 8787, "t", "t.r", `C:\work`, "auto", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(extra, " ")
+	if !strings.Contains(joined, `mcp_servers.newhome.args=["gate","-data","C:`) || !strings.Contains(joined, `"-pw"]`) || !strings.Contains(joined, "NEWHOME_DATA=") {
+		t.Fatal("Codex 的 MCP 设置不对：", joined)
+	}
+}

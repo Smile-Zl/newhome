@@ -33,6 +33,7 @@ type State struct {
 	RelaySecret string           `json:"relay_secret,omitempty"` // 在服务器上登记用的口令
 	Admin     string             `json:"admin"`           // 本机管理用的口令（pair、revoke、provider 跟运行中的后台说话）
 	Bypass    bool               `json:"bypass,omitempty"` // 电脑上打开了才准任务用「绕过权限」
+	Playwright bool              `json:"playwright,omitempty"` // 电脑上打开了：Claude Code 用 Playwright 操作网页（要装 Node）
 }
 
 type Phone struct {

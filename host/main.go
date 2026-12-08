@@ -42,6 +42,7 @@ func main() {
 	gRun := fs.String("run", "", "gate：运行")
 	gDir := fs.String("dir", "", "gate：任务文件夹")
 	gMode := fs.String("mode", "auto", "gate：权限模式")
+	gPW := fs.Bool("pw", false, "gate：用的是 Playwright")
 	fs.Parse(args)
 	if abs, err := filepath.Abs(*dir); err == nil {
 		*dir = abs // 子进程（Claude Code 拉起的「先问再做」）在别的目录里跑，也要找得到
@@ -108,10 +109,12 @@ func main() {
 		if err := loginBrowser(*dir); err != nil {
 			fail(err)
 		}
+	case "playwright": // 可选：Claude Code 用 Playwright 操作网页
+		manage("playwright", map[string]string{"on": fs.Arg(0)})
 	case "bypass": // 允许任务用「绕过权限」：只能在电脑上开
 		manage("bypass", map[string]string{"on": fs.Arg(0)})
 	case "gate": // 由 Claude Code 拉起来的「先问再做」
-		if err := gateServe(*port, st.adminToken(), *gTask, *gRun, *gDir, *gMode); err != nil {
+		if err := gateServe(*port, st.adminToken(), *gTask, *gRun, *gDir, *gMode, *gPW); err != nil {
 			fail(err)
 		}
 	case "version":
@@ -168,6 +171,7 @@ func usage() {
   newhome-host relay https://网关地址   设推送网关
   newhome-host bypass on|off   允许或禁止任务使用「绕过权限」（什么都不问）
   newhome-host browser   打开后台专用的浏览器，登录要用的网站
+  newhome-host playwright on|off   可选：Claude Code 改用 Playwright 操作网页（要先装 Node）
 选项：-data 数据目录  -port 端口`)
 }
 

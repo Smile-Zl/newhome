@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,12 +25,13 @@ type Host struct {
 	active  int                           // 正在干活（不算等批准的）的个数
 	port    int                           // 自己在哪个端口（给 Claude Code 的「先问再做」回来找）
 	browser *Browser
+	pw      map[string]*mcpChild // 运行编号 → 这次开的 Playwright（API 密钥方式用）
 	wg      sync.WaitGroup
 	wake    chan struct{}
 }
 
 func NewHost(st *Store) *Host {
-	return &Host{st: st, seen: seen{ids: map[string]time.Time{}}, running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1), browser: NewBrowser(st.Dir())}
+	return &Host{st: st, seen: seen{ids: map[string]time.Time{}}, running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1), browser: NewBrowser(st.Dir()), pw: map[string]*mcpChild{}}
 }
 
 func (h *Host) Serve(ctx context.Context, addr string) error {
@@ -92,6 +94,18 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		return "推送网关设好了", h.st.Do(func(s *State) error { s.Relay = body["relay"]; return nil })
 	case "status":
 		return h.Status(), nil
+	case "playwright":
+		on := body["on"] == "on"
+		if !on && body["on"] != "off" {
+			return "", errors.New("写 on 或 off")
+		}
+		if on {
+			if _, err := exec.LookPath("npx"); err != nil {
+				return "", errors.New("这台电脑上没找到 Node（npx）。先装 Node.js（nodejs.org），再打开")
+			}
+		}
+		msg := map[bool]string{true: "已打开：三种干活方式操作网页都改用 Playwright（第一次会自动下载 Playwright）", false: "已关闭 Playwright，改用自带的浏览器"}[on]
+		return msg, h.st.Do(func(s *State) error { s.Playwright = on; return nil })
 	case "bypass":
 		on := body["on"] == "on"
 		if !on && body["on"] != "off" {
