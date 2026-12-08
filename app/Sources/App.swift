@@ -299,14 +299,35 @@ struct Grips: View {
     private var reads: [Grip] { Part.make.grips.filter(\.reads) }
     private var writes: [Grip] { Part.make.grips.filter { !$0.reads } }
 
+    /// 一组里有开有关：「部分开启：已关闭 某某、某某」；全开、全关回 nil
+    private func partly(_ gs: [Grip], look: Bool = false) -> String? {
+        var shut = gs.filter { home.gripsOff.contains($0) }.map(\.rawValue)
+        if look, home.off.contains(.look) { shut.append("调整外观") }
+        let total = gs.count + (look ? 1 : 0)
+        guard !shut.isEmpty, shut.count < total else { return nil }
+        return "部分开启：已关闭" + shut.joined(separator: "、")
+    }
+
     var body: some View {
         List {
             Section {
                 Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(Part.make) } set: { home.flip(Part.make, $0) })
             } footer: { Text("关闭后，AI 不再联网、写应用和文件、查看或修改应用和资料、操作日历和智能家居、找其他 AI 帮忙。记忆和它自己的设置不受这个开关影响。") }
             Section {
-                Toggle("读取", isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } })
-                Toggle("写入", isOn: Binding { writes.allSatisfy { !home.gripsOff.contains($0) } && !home.off.contains(.look) } set: { v in writes.forEach { home.flip($0, v) }; home.flip(.look, v) })
+                Toggle(isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } }) {
+                    Text("读取")
+                    if let note = partly(reads) { Text(note) }      // 部分开着：说清楚关了哪几样，不显示成「关」就完了
+                }
+                Toggle(isOn: Binding { writes.allSatisfy { !home.gripsOff.contains($0) } && !home.off.contains(.look) } set: { v in writes.forEach { home.flip($0, v) }; home.flip(.look, v) }) {
+                    Text("写入")
+                    if let note = partly(writes, look: true) { Text(note) }
+                }
+                DisclosureGroup("逐项设置") {
+                    ForEach(reads + writes, id: \.self) { g in
+                        Toggle(g.rawValue, isOn: Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) })
+                    }
+                    Toggle("调整外观", isOn: Binding { !home.off.contains(.look) } set: { home.flip(.look, $0) })
+                }
             } footer: { Text("读取：查看应用及其数据、导入的资料、日历与提醒事项、智能家居设备。写入：创建应用、修改数据、调整外观、添加日程与提醒事项、控制智能家居设备。") }
             .disabled(home.off.contains(Part.make))
             Section {
