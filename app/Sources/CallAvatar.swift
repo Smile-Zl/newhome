@@ -14,7 +14,7 @@ struct LiveAvatar: View {
     @State private var face: Face?      // 照片和照片上嘴在哪
     @State private var tried = ""       // 认过的是哪张：换了头像再认
 
-    struct Face { let image: UIImage; let mouth: CGPoint?; let chin: CGFloat }      // mouth、chin 都是 0～1 比例（左上为原点）
+    struct Face { let image: UIImage; let mouth: CGPoint?; let chin: CGFloat; let half: CGFloat }      // mouth、chin、half（嘴的半宽）都是 0～1 比例（左上为原点）
 
     var body: some View {
         let a = mind.avatar ?? ""
@@ -56,9 +56,10 @@ struct LiveAvatar: View {
                 if let m = f.mouth {
                     let mouth = CGPoint(x: ox + m.x * w * s, y: oy + m.y * h * s)
                     let down = max(8, (f.chin - m.y) * h * s)
+                    let half = max(6, f.half * w * s * 1.3)
                     Image(uiImage: f.image).resizable().scaledToFit()
                         .frame(width: inner, height: inner)
-                        .distortionEffect(ShaderLibrary.jaw(.float2(mouth), .float2(down * 0.9, down), .float(Float(open))),
+                        .distortionEffect(ShaderLibrary.jaw(.float2(mouth), .float2(half, down), .float(Float(open))),
                                           maxSampleOffset: CGSize(width: 0, height: down * 0.3))
                 } else {
                     Image(uiImage: f.image).resizable().scaledToFit()
@@ -98,19 +99,23 @@ struct LiveAvatar: View {
 
     /// 认一次照片上的嘴和下巴（换了头像才再认）
     private func look(_ a: String) async {
-        guard a.hasPrefix("pic:"), let data = home.picture(String(a.dropFirst(4))), let img = UIImage(data: data) else { face = nil; tried = a; return }
+        guard a.hasPrefix("pic:"), let data = home.picture(String(a.dropFirst(4))), let img = UIImage(data: data) else {
+            if !Task.isCancelled { face = nil; tried = a }
+            return
+        }
         let spots = await Task.detached { LiveAvatar.spots(img) }.value
-        face = Face(image: img, mouth: spots?.mouth, chin: spots?.chin ?? 1)
+        guard !Task.isCancelled, (mind.avatar ?? "") == a else { return }      // 认的时候又换了：这份不要
+        face = Face(image: img, mouth: spots?.mouth, chin: spots?.chin ?? 1, half: spots?.half ?? 0.06)
         tried = a
     }
 
     /// 只认一张清楚的正脸；多张脸、侧得厉害、认不清就不动嘴
-    nonisolated static func spots(_ img: UIImage) -> (mouth: CGPoint, chin: CGFloat)? {
+    nonisolated static func spots(_ img: UIImage) -> (mouth: CGPoint, chin: CGFloat, half: CGFloat)? {
         guard let cg = img.cgImage else { return nil }
         let req = VNDetectFaceLandmarksRequest()
         let orient = CGImagePropertyOrientation(img.imageOrientation)
         try? VNImageRequestHandler(cgImage: cg, orientation: orient).perform([req])
-        guard let faces = req.results, faces.count == 1, let f = faces.first, abs(f.yaw?.doubleValue ?? 0) < 0.45,
+        guard let faces = req.results, faces.count == 1, let f = faces.first, abs(f.yaw?.doubleValue ?? 0) < 0.45, abs(f.roll?.doubleValue ?? 0) < 0.25,      // 侧得厉害、歪着头的不动嘴
               let lips = f.landmarks?.outerLips, lips.pointCount > 0, let contour = f.landmarks?.faceContour, contour.pointCount > 0 else { return nil }
         let box = f.boundingBox      // Vision 的比例坐标，原点在左下
         func flat(_ p: CGPoint) -> CGPoint { CGPoint(x: box.minX + p.x * box.width, y: 1 - (box.minY + p.y * box.height)) }
@@ -118,7 +123,8 @@ struct LiveAvatar: View {
         let mouth = CGPoint(x: lip.map(\.x).reduce(0, +) / CGFloat(lip.count), y: lip.map(\.y).reduce(0, +) / CGFloat(lip.count))
         let chin = contour.normalizedPoints.map(flat).map(\.y).max() ?? mouth.y + 0.1
         guard chin > mouth.y + 0.02 else { return nil }
-        return (mouth, chin)
+        let half = ((lip.map(\.x).max() ?? 0) - (lip.map(\.x).min() ?? 0)) / 2
+        return (mouth, chin, max(half, 0.01))
     }
 }
 

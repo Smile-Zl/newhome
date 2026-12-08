@@ -501,6 +501,7 @@ nonisolated final class Wire: @unchecked Sendable {
         }
         synth.stopSpeaking(at: .immediate)
         player.stop()
+        mouth.reset()      // 播放器从头算了：嘴的时间线也从头
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         if engine.attachedNodes.contains(player) { engine.detach(player) }
@@ -604,16 +605,18 @@ nonisolated final class Wire: @unchecked Sendable {
 
     /// 排一块声音：在锁里核对还是不是这一轮、通话还开着；last＝这一段的最后一块，放完让出占的位
     private func put(_ b: AVAudioPCMBuffer, gen mine: Int, last: Bool) {
+        let env = mouth.envelope(b)      // 多大声在锁外面算
         lock.withLock {
             guard gen == mine, opened else { return }      // 挂断、打断、重接以后回来的：不放
-            mouth.add(b, at: player.nowSample)
+            // 从哪个采样开始放：排的时候定死，跟嘴记下的一样
+            let at = mouth.commit(env, frames: Int(b.frameLength), now: player.nowSample).map { AVAudioTime(sampleTime: $0, atRate: 22050) }
             if last {
-                player.scheduleBuffer(b) { [weak self] in      // 回调换个线程再结账：停播时它可能同步回来，不能跟锁撞上
+                player.scheduleBuffer(b, at: at, options: []) { [weak self] in      // 回调换个线程再结账：停播时它可能同步回来，不能跟锁撞上
                     guard let self else { return }
                     DispatchQueue.global().async { self.lock.withLock { if self.gen == mine { self.queued = max(0, self.queued - 1) } } }
                 }
             } else {
-                player.scheduleBuffer(b, completionHandler: nil)
+                player.scheduleBuffer(b, at: at, options: [], completionHandler: nil)
             }
         }
     }
@@ -652,7 +655,7 @@ nonisolated final class Wire: @unchecked Sendable {
     }
 
     /// 它现在嘴张多大（0 到 1）
-    var mouthLevel: Float { mouth.level(at: player.nowSample) }
+    var mouthLevel: Float { mouth.level(at: player.nowSample, lag: outputLag()) }
 
     /// 挑声音：装了高质量的就用高质量的
     static func voice(for text: String) -> AVSpeechSynthesisVoice? {
@@ -696,8 +699,11 @@ struct CallView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if paint.callStyle == "avatar", let m = home.mind {
                 LiveAvatar(mind: m, call: call, side: 230)      // 跟着它真正放出来的声音动嘴
-                    .overlay { Circle().strokeBorder(paint.accent.color.opacity(call.phase == .listening ? 0.25 + CGFloat(call.level) * 0.5 : 0.15), lineWidth: 3 + (call.phase == .listening ? CGFloat(call.level) * 5 : 0)) }      // 圈：你说话时跟着你
-                    .animation(.easeOut(duration: 0.08), value: call.level)
+                    .overlay {      // 圈：你说话时跟着你（减弱动态效果时只按在不在听变）
+                        let lv = still ? 0 : CGFloat(call.level)
+                        Circle().strokeBorder(paint.accent.color.opacity(call.phase == .listening ? 0.3 + lv * 0.45 : 0.15), lineWidth: 3 + (call.phase == .listening ? lv * 5 : 0))
+                    }
+                    .animation(still ? nil : .easeOut(duration: 0.08), value: call.level)
                     .accessibilityHidden(true)
             } else if paint.callStyle == "minimal" {
                 HStack(spacing: 5) {      // 一排随声音起伏的小竖条

@@ -293,8 +293,8 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     /// 它说的一小段：排着放
     func play(_ b64: String) {
         guard let buf = Realtime.floats(b64, format: out) else { return }
-        mouth.add(buf, at: player.nowSample)
-        player.scheduleBuffer(buf)
+        let at = mouth.commit(mouth.envelope(buf), frames: Int(buf.frameLength), now: player.nowSample).map { AVAudioTime(sampleTime: $0, atRate: Realtime.outRate) }
+        player.scheduleBuffer(buf, at: at, options: [], completionHandler: nil)      // 从哪个采样开始放：跟嘴记下的一样
     }
 
     /// 她开口了：它正在放的立刻停。回这一条实际放了多少毫秒
@@ -310,7 +310,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     }
 
     /// 它现在嘴张多大（0 到 1）
-    var mouthLevel: Float { mouth.level(at: player.nowSample) }
+    var mouthLevel: Float { mouth.level(at: player.nowSample, lag: outputLag()) }
 
     func close() {
         let ws: URLSessionWebSocketTask? = lock.withLock {
