@@ -190,6 +190,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     private var converter: AVAudioConverter?
     private var pending = Data()      // 攒够一小段再发，别一块一个包
     private var _level: Float = 0
+    let mouth = Mouth(rate: Realtime.outRate)      // 它放出来的声音多大：头像动嘴用
     private var closed = false
     private var sending = false       // 设置好之前先不送声音
     private var outbox: AsyncStream<Data>.Continuation?
@@ -292,6 +293,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     /// 它说的一小段：排着放
     func play(_ b64: String) {
         guard let buf = Realtime.floats(b64, format: out) else { return }
+        mouth.add(buf, at: player.nowSample)
         player.scheduleBuffer(buf)
     }
 
@@ -302,9 +304,13 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
             return max(0, Int(Double(t.sampleTime) / t.sampleRate * 1000))
         }()
         player.stop()
+        mouth.reset()
         player.play()
         return ms
     }
+
+    /// 它现在嘴张多大（0 到 1）
+    var mouthLevel: Float { mouth.level(at: player.nowSample) }
 
     func close() {
         let ws: URLSessionWebSocketTask? = lock.withLock {

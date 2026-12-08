@@ -101,6 +101,9 @@ import SwiftUI
 
     /// 实时语音那一通（Realtime.swift 里跑）用的
     @ObservationIgnored var realtime: RealtimeLink?
+
+    /// 它现在嘴张多大（0 到 1）：画头像时每一帧来取，不放进会刷新整页的状态里
+    func mouth() -> Float { realtime?.mouthLevel ?? wire.mouthLevel }
     private(set) var live = false      // 这一通是实时语音
     func began() { since = .now }
     func setPhase(_ p: Phase) { phase = p }
@@ -382,6 +385,7 @@ nonisolated final class Wire: @unchecked Sendable {
     private let player = AVAudioPlayerNode()
     private let synth = AVSpeechSynthesizer()
     private let out = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 22050, channels: 1, interleaved: false)!
+    let mouth = Mouth(rate: 22050)      // 它放出来的声音多大：头像动嘴用
     private var converters: [String: AVAudioConverter] = [:]
     private var req: SFSpeechAudioBufferRecognitionRequest?
     private var ring: [AVAudioPCMBuffer] = []      // 最近 0.3 秒，打断时补给下一句
@@ -602,6 +606,7 @@ nonisolated final class Wire: @unchecked Sendable {
     private func put(_ b: AVAudioPCMBuffer, gen mine: Int, last: Bool) {
         lock.withLock {
             guard gen == mine, opened else { return }      // 挂断、打断、重接以后回来的：不放
+            mouth.add(b, at: player.nowSample)
             if last {
                 player.scheduleBuffer(b) { [weak self] in      // 回调换个线程再结账：停播时它可能同步回来，不能跟锁撞上
                     guard let self else { return }
@@ -641,9 +646,13 @@ nonisolated final class Wire: @unchecked Sendable {
         lock.withLock { jobs.forEach { $0.cancel() }; jobs = []; gen += 1 }
         synth.stopSpeaking(at: .immediate)
         player.stop()
+        mouth.reset()      // 停了就闭嘴，迟到的也不会再张开（时间线从头算）
         if engine.isRunning { player.play() }
         lock.withLock { queued = 0; _barge = 0 }
     }
+
+    /// 它现在嘴张多大（0 到 1）
+    var mouthLevel: Float { mouth.level(at: player.nowSample) }
 
     /// 挑声音：装了高质量的就用高质量的
     static func voice(for text: String) -> AVSpeechSynthesisVoice? {
@@ -686,9 +695,8 @@ struct CallView: View {
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if paint.callStyle == "avatar", let m = home.mind {
-                Avatar(mind: m, side: 200)
-                    .overlay { Circle().strokeBorder(paint.accent.color.opacity(call.phase == .speaking || call.phase == .listening ? 0.6 : 0.2), lineWidth: 3 + CGFloat(call.level) * 6) }
-                    .scaleEffect(call.phase == .listening && !still ? 1 + CGFloat(call.level) * 0.05 : 1)
+                LiveAvatar(mind: m, call: call, side: 230)      // 跟着它真正放出来的声音动嘴
+                    .overlay { Circle().strokeBorder(paint.accent.color.opacity(call.phase == .listening ? 0.25 + CGFloat(call.level) * 0.5 : 0.15), lineWidth: 3 + (call.phase == .listening ? CGFloat(call.level) * 5 : 0)) }      // 圈：你说话时跟着你
                     .animation(.easeOut(duration: 0.08), value: call.level)
                     .accessibilityHidden(true)
             } else if paint.callStyle == "minimal" {
@@ -765,7 +773,7 @@ struct CallView: View {
                 Section("界面") {
                     Picker("样式", selection: Binding { paint.callStyle } set: { v in home.restyle { $0.call_style = v == "orb" ? nil : v } }) {
                         Text("圆形").tag("orb")
-                        Text("头像").tag("avatar")
+                        Text("动态头像").tag("avatar")
                         Text("极简").tag("minimal")
                     }
                     Picker("背景", selection: Binding { paint.callGround } set: { v in home.restyle { $0.call_ground = v == "theme" ? nil : v } }) {

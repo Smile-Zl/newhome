@@ -114,7 +114,7 @@ private struct DecorEditor: View {
                         Spacer()
                         Menu {
                             Picker("样式", selection: Binding { paint.callStyle } set: { v in home.restyle { $0.call_style = v == "orb" ? nil : v } }) {
-                                Text("圆形").tag("orb"); Text("头像").tag("avatar"); Text("极简").tag("minimal")
+                                Text("圆形").tag("orb"); Text("动态头像").tag("avatar"); Text("极简").tag("minimal")
                             }
                             Picker("背景", selection: Binding { paint.callGround } set: { v in home.restyle { $0.call_ground = v == "theme" ? nil : v } }) {
                                 Text("跟随聊天").tag("theme"); Text("深色").tag("dark"); Text("系统").tag("plain")
