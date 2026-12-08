@@ -155,7 +155,8 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 	in := bufio.NewScanner(r)
 	in.Buffer(make([]byte, 1<<20), 8<<20)
 	out := json.NewEncoder(w)
-	inboxed := inboxTainted(dir) // 这个任务读过邮箱或日历：之后往外连的每一步都先问
+	was, _ := askRunning(port, token, "inboxed", map[string]string{"task": task})
+	inboxed := was == "1" // 这个任务读过邮箱或日历：之后往外连的每一步都先问
 	guardAsk := func(tool string, args map[string]any) string {
 		if what := afterInbox(tool, args); inboxed && what != "" && mode != "bypass" {
 			return inboxAsk + what
@@ -241,9 +242,8 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 					break
 				}
 				inboxed = true
-				markInbox(dir)
 				raw, _ := json.Marshal(p.Raw)
-				text, err := askRunning(port, token, "inbox", map[string]string{"tool": p.Name, "args": string(raw)})
+				text, err := askRunning(port, token, "inbox", map[string]string{"task": task, "run": run, "tool": p.Name, "args": string(raw)})
 				if err != nil {
 					text = "邮箱、日历用不了：" + err.Error()
 				}

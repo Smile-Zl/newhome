@@ -169,7 +169,7 @@ struct Projects: View {
                             NavigationLink { TaskDetail(taskID: t.rowID, data: $data) { await load() } } label: {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(t["title"] as? String ?? "")
-                                    Text(Projects.line(t, runs: mine)).font(.caption).foregroundStyle(.secondary)
+                                    Text(Projects.line(t, runs: mine, asks: asks)).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -194,8 +194,6 @@ struct Projects: View {
     }
 
     static func when(_ t: [String: Any]) -> String {
-        if (t["state"] as? String) == "ended" { return "已结束" }
-        if (t["state"] as? String) == "paused" { return "已暂停" }
         if let w = t["watch"] as? [String: Any] {
             if let b = w["below"] as? Double, b > 0 { return "盯着网页：价格低于 \(b.formatted())" }
             return "盯着网页：出现「\(w["contains"] as? String ?? "")」"
@@ -212,16 +210,15 @@ struct Projects: View {
     }
 
     /// 运行状态：跟执行时间分开说。看最近一次运行
-    static func status(_ t: [String: Any], runs: [[String: Any]]) -> String {
-        if (t["state"] as? String) == "ended" || (t["state"] as? String) == "paused" { return when(t) }
-        guard let last = runs.first else { return "等待执行" }      // 后台给的新的在前
-        return TaskDetail.state(last["state"] as? String)
+    static func status(_ t: [String: Any], runs: [[String: Any]], asks: [[String: Any]]) -> String {
+        if (t["state"] as? String) == "paused" { return "已暂停" }
+        guard let last = runs.first else { return (t["state"] as? String) == "ended" ? "已结束" : "等待执行" }      // 后台给的新的在前
+        return TaskDetail.state(last, asks: asks)
     }
 
-    /// 列表里那一行：执行时间 · 运行状态（结束、暂停的只说一次）
-    static func line(_ t: [String: Any], runs: [[String: Any]]) -> String {
-        let a = when(t), b = status(t, runs: runs)
-        return a == b ? a : a + " · " + b
+    /// 列表里那一行：执行时间 · 运行状态
+    static func line(_ t: [String: Any], runs: [[String: Any]], asks: [[String: Any]]) -> String {
+        when(t) + " · " + status(t, runs: runs, asks: asks)
     }
 
     static func date(_ s: String) -> Date? {
@@ -289,6 +286,7 @@ private struct TaskDetail: View {
     private var runs: [[String: Any]] {
         (data?["runs"] as? [[String: Any]] ?? []).filter { $0["task"] as? String == taskID }      // 后台给的新的在前
     }
+    private var asks: [[String: Any]] { data?["approvals"] as? [[String: Any]] ?? [] }
     @State private var stopping = false
     @State private var stopTrouble: String?
     @State private var preview: URL?
@@ -299,7 +297,7 @@ private struct TaskDetail: View {
                 if let p = task["prompt"] as? String, !p.isEmpty { Text(p) }
                 if let w = task["watch"] as? [String: Any] { LabeledContent("网页", value: w["url"] as? String ?? "") }
                 LabeledContent("执行时间", value: Projects.when(task))
-                LabeledContent("运行状态", value: Projects.status(task, runs: runs))
+                LabeledContent("运行状态", value: Projects.status(task, runs: runs, asks: asks))
                 LabeledContent("权限模式", value: Backstage.modeName(task["mode"] as? String ?? "auto"))
             }
             if runs.isEmpty {
@@ -312,7 +310,7 @@ private struct TaskDetail: View {
                     ForEach(r["files"] as? [String] ?? [], id: \.self) { f in
                         Button { Task { preview = await fetch(run: r["id"] as? String ?? "", name: f) } } label: { Label(f, systemImage: "doc") }
                     }
-                } header: { Text(TaskDetail.state(r["state"] as? String)) }
+                } header: { Text(TaskDetail.state(r, asks: asks)) }
             }
             if (task["state"] as? String) == "active" {
                 Section {
@@ -333,10 +331,18 @@ private struct TaskDetail: View {
         }
     }
 
+    /// 一次运行的状态：等着的要分清是等她批准，还是今天额度用完等明天
+    static func state(_ r: [String: Any], asks: [[String: Any]]) -> String {
+        if r["state"] as? String == "waiting" {
+            return asks.contains { $0["run"] as? String == r.rowID } ? "等待批准" : "今天额度用完，明天再跑"
+        }
+        return state(r["state"] as? String)
+    }
+
     static func state(_ s: String?) -> String {
         switch s {
         case "running": "运行中"
-        case "waiting": "等待批准"
+        case "waiting": "等待中"
         case "done": "已完成"
         case "failed": "失败"
         case "cancelled": "已停止"

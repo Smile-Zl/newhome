@@ -494,6 +494,7 @@ extension Home {
             var memoryOK = true
             if let mem, (order.firstIndex(of: mem) ?? 0) > (order.firstIndex(of: Companion.of(m.id).memory) ?? 0) {      // 放开要问一声，收紧不用；先问，问完再动手，免得改一半
                 memoryOK = await sure("让「\(m.name)」的记忆改成「\(mem.title)」（别的 AI 能知道更多）")
+                if Task.isCancelled { return "停下了，什么都没改" }      // 问的时候她点了停下
             }
             var c = Companion.of(m.id), did: [String] = []      // 问的时候她可能在设置里改过：问完再读一遍
             let before = c

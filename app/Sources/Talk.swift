@@ -1078,8 +1078,8 @@ private struct Steps: View {
 
     private var running: Bool { live && acts.contains { $0.result.isEmpty } }
     private var title: String {
-        if running, let now = acts.first(where: { $0.result.isEmpty }) {
-            let i = (acts.firstIndex { $0.id == now.id } ?? 0) + 1
+        if running, let at = acts.firstIndex(where: { $0.result.isEmpty }) {
+            let now = acts[at], i = at + 1
             return (Act.doing(now.name).isEmpty ? "正在处理" : "正" + Act.doing(now.name)) + (acts.count > 1 ? " · 第 \(i)/\(acts.count) 步" : "")
         }
         let bad = acts.filter(\.refused).count
@@ -1103,15 +1103,16 @@ private struct Steps: View {
             .accessibilityHint(open ? "收起" : "展开")
             if open {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(acts) { a in
+                    let doingAt = acts.firstIndex { $0.result.isEmpty }
+                    ForEach(Array(acts.enumerated()), id: \.offset) { k, a in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Group {
-                                if a.result.isEmpty, live, a.id == acts.first(where: { $0.result.isEmpty })?.id { ProgressView().controlSize(.mini) }
+                                if a.result.isEmpty, live, k == doingAt { ProgressView().controlSize(.mini) }
                                 else if a.result.isEmpty, live { Image(systemName: "circle.dotted").foregroundStyle(.tertiary) }
                                 else { Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle").foregroundStyle(a.refused ? Color.orange : Color.secondary) }
                             }
                             .font(.caption)
-                            .accessibilityLabel(a.result.isEmpty && live ? (a.id == acts.first(where: { $0.result.isEmpty })?.id ? "进行中" : "等待中") : a.refused ? "未完成" : "已完成")
+                            .accessibilityLabel(a.result.isEmpty && live ? (k == doingAt ? "进行中" : "等待中") : a.refused ? "未完成" : "已完成")
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.brief).font(.subheadline)
                                 if !a.result.isEmpty {

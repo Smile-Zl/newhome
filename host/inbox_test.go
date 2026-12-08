@@ -330,13 +330,27 @@ func TestICSRound2(t *testing.T) {
 }
 
 func TestInboxMarkCarriesOver(t *testing.T) {
-	dir := t.TempDir()
-	if inboxTainted(dir) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Do(func(s *State) error { s.Tasks = append(s.Tasks, Task{ID: "t1", State: "active"}); return nil })
+	h := NewHost(st)
+	if h.hasRead("t1") {
 		t.Fatal("还没读过")
 	}
-	markInbox(dir)
-	if !inboxTainted(dir) {
-		t.Fatal("读过邮件的任务文件夹要记着")
+	if err := h.markRead("t1"); err != nil || !h.hasRead("t1") {
+		t.Fatal("读过邮件的任务要记着（记在后台数据里）", err)
+	}
+	if h.markRead("nope") == nil {
+		t.Fatal("没有的任务不该记成功")
+	}
+	// 管理口：不是正在跑的运行，不给读
+	if _, err := h.adminInbox("inbox", map[string]string{"task": "t1", "run": "t1.x", "tool": "calendar_upcoming"}); err == nil {
+		t.Fatal("没在跑的运行不该能读邮箱日历")
+	}
+	if out, _ := h.adminInbox("inboxed", map[string]string{"task": "t1"}); out != "1" {
+		t.Fatal("子进程要问得到读过没有")
 	}
 }
 
@@ -360,5 +374,27 @@ func TestReadSkipsFlagNotice(t *testing.T) {
 	c := &imapConn{conn: cli, r: bufio.NewReader(cli)}
 	if body, err := c.read(9); err != nil || !strings.Contains(body, "正文") {
 		t.Fatalf("%q %v", body, err)
+	}
+}
+
+func TestSetPosAndUnknownNote(t *testing.T) {
+	syd, _ := time.LoadLocation("Australia/Sydney")
+	lastWork := event{Start: time.Date(2026, 1, 30, 17, 0, 0, 0, syd), Title: "交周报", Rule: "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1"}
+	got := occurrences(lastWork, time.Date(2027, 1, 1, 0, 0, 0, 0, syd), time.Date(2027, 6, 1, 0, 0, 0, 0, syd))
+	var days []string
+	for _, g := range got {
+		days = append(days, g.Format("01-02"))
+	}
+	if fmt.Sprint(days) != "[01-29 02-26 03-31 04-30 05-31]" {
+		t.Fatalf("每月最后一个工作日：%v", days)
+	}
+	odd := event{Start: time.Date(2026, 12, 1, 9, 0, 0, 0, syd), Title: "按小时的", Rule: "FREQ=HOURLY"}
+	out := upcoming([]event{odd}, time.Date(2026, 12, 9, 0, 0, 0, 0, syd), 7)
+	if !strings.Contains(out, "看不懂") || !strings.Contains(out, "按小时的") {
+		t.Fatalf("看不懂的规则要说一声：%s", out)
+	}
+	many := event{Start: time.Date(2000, 1, 1, 8, 0, 0, 0, syd), Title: "很多次", Rule: "FREQ=DAILY;COUNT=20000"}
+	if len(occurrences(many, time.Date(2026, 12, 1, 0, 0, 0, 0, syd), time.Date(2026, 12, 3, 0, 0, 0, 0, syd))) != 2 {
+		t.Fatal("有次数的也要算到")
 	}
 }

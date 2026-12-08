@@ -8,7 +8,7 @@ struct Choose: View {
         NavigationStack {
             List(Provider.all) { p in NavigationLink(p.name, value: p) }
                 .modifier(Floor())
-                .navigationTitle("添加 AI").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle("添加 AI 连接").navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: Provider.self) { p in Connect(provider: p, done: { dismiss() }) }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
                 .safeAreaInset(edge: .bottom) { HelperBar() }
@@ -30,32 +30,23 @@ struct Connect: View {
     @State private var linked = false
     @State private var site = false        // 开着官网
     @State private var scanning = false
-    @State private var way = Way.api
-    @State private var guide = false       // 「如何连接」展开着没有：没接过这家时展开
-    enum Way: Hashable { case plan, api }
+    @State private var guide = false       // 「如何获取」默认收起：要看再点开
 
     private var ready: Bool { (provider.local ? !entry.trimmingCharacters(in: .whitespaces).isEmpty : !key.isEmpty) && !trying }
 
     var body: some View {
         Form {
-            if provider.plan {
-                Picker("怎么用", selection: $way) { Text("订阅").tag(Way.plan); Text("API").tag(Way.api) }
-                    .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
-            }
-            if provider.local { lan } else if way == .plan && provider.plan { plan } else { api }
+            if provider.local { lan } else { api }      // 订阅还没上线：先不摆出来
         }
         .modifier(Floor())
         .navigationTitle(provider.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if done == nil { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
-            if way == .api || !provider.plan {
-                ToolbarItem(placement: .confirmationAction) {
-                    if trying { ProgressView() } else { Button("连接", action: go).disabled(!ready) }
-                }
+            ToolbarItem(placement: .confirmationAction) {
+                if trying { ProgressView() } else { Button("连接", action: go).disabled(!ready) }
             }
         }
         .animation(Motion.pick(Motion.layout), value: trouble)
-        .animation(Motion.pick(Motion.layout), value: way)
         .sheet(isPresented: Binding { site || home.site?.id == provider.id } set: { if !$0 { site = false; home.site = nil } }) {
             if let u = URL(string: provider.keys) { Site(url: u, proxy: siteProxy, keep: provider.id) }
         }
@@ -63,7 +54,6 @@ struct Connect: View {
         .safeAreaInset(edge: .bottom) { HelperBar() }
         .onAppear {
             if entry.isEmpty { entry = Keychain.read(provider.id + ".proxy") }
-            guide = !home.minds.contains(where: { $0.keyID == provider.id })
         }
         .onChange(of: home.roads) { entry = Keychain.read(provider.id + ".proxy") }      // 小帮手替人填了：这页跟着换
         .onChange(of: entry, initial: true) { said = nil; trouble = nil; home.pageEntry = entry }
@@ -71,66 +61,77 @@ struct Connect: View {
         .sensoryFeedback(.success, trigger: linked)
     }
 
-    /// 用订阅：经电脑或 VPS 上的原版程序，用户自己在那边登录
-    @ViewBuilder private var plan: some View {
-        stepList([Step(text: "电脑上装新家小程序"),
-                  Step(text: "在里面登录你的 \(provider.name)"),
-                  Step(text: "扫它给的二维码")])
-        Section { Text("电脑端即将推出，届时可扫码连接。").foregroundStyle(.secondary) }
-    }
-
     /// 自己电脑上的模型：同一个 Wi-Fi 下填电脑的地址，密钥没设就空着
     @ViewBuilder private var lan: some View {
         Section {
-            TextField("服务器地址（如 192.168.1.5:11434）", text: $entry)
+            TextField("服务器地址", text: $entry, prompt: Text("如 192.168.1.5:11434"))
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
                 .accessibilityIdentifier("地址")
-            SecureField("API 密钥（可选）", text: $key).onSubmit(go)
-        } footer: {
-            if let t = trouble { Text(t == .road ? "无法连接。请确认手机与电脑在同一 Wi-Fi 下，且模型服务已开启局域网访问。" : t.words).foregroundStyle(.red) }
+        } header: { Text("服务器地址") } footer: {
+            if let t = trouble, t != .key { Text(Connect.loopback(entry) ? Connect.loopNote : t == .road ? "无法连接。请确认手机与电脑在同一 Wi-Fi 下，且模型服务已开启局域网访问。" : t.words).foregroundStyle(.red) }
+            else if trying { checking }
+        }
+        Section {
+            SecureField("API 密钥", text: $key, prompt: Text("没设置就留空")).onSubmit(go)
+        } header: { Text("API 密钥（可选）") } footer: {
+            if trouble == .key { Text(Trouble.key.words).foregroundStyle(.red) }
             else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接过本地模型，重新连接将替换原有配置。") }
         }
-        stepList([Step(text: "在电脑上启动 Ollama 或 LM Studio，并加载模型"),
+        stepList("如何设置", [Step(text: "在电脑上启动 Ollama 或 LM Studio，并加载模型"),
                   Step(text: "开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」"),
                   Step(text: "将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后点右上角「连接」"),
                   Step(text: "外出时使用：需通过电脑端程序转发（开发中）")])
     }
 
     @ViewBuilder private var api: some View {
-            Section {
-                HStack {
-                    SecureField("API 密钥", text: $key).onSubmit(go).accessibilityIdentifier("密钥")
-                    if key.isEmpty {
-                        PasteButton(payloadType: String.self) { got in
-                            Task { @MainActor in
-                                let had = entry.isEmpty
-                                take(got.first ?? "", keyFirst: true)
-                                if had && entry.isEmpty { go() }      // 只贴了密钥、没有别的地址：直接接；有地址就等对方看一眼再点「连接」
-                            }
-                        }
-                        .buttonBorderShape(.capsule)
+        Section {
+            HStack {
+                SecureField("API 密钥", text: $key, prompt: Text("粘贴或输入")).onSubmit(go).accessibilityIdentifier("密钥")
+                if key.isEmpty {
+                    PasteButton(payloadType: String.self) { got in
+                        Task { @MainActor in take(got.first ?? "", keyFirst: true) }      // 只填进去：都由「连接」去验证
                     }
+                    .buttonBorderShape(.capsule)
                 }
-                HStack {
-                    TextField(provider.abroad ? "代理或中转地址（可选）" : "中转地址（可选）", text: $entry)
-                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
-                        .accessibilityIdentifier("地址")
-                    Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
-                        .buttonStyle(.borderless).accessibilityLabel("扫码")
-                }
-            } footer: {
-                if let t = trouble {
-                    Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "，第二格填上代理地址，或者开着 VPN 再试" : "")).foregroundStyle(.red)
-                } else if let said { Text(said).foregroundStyle(said.hasPrefix("已填入") ? Color.secondary : Color.red) }
-                else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接 \(provider.name)，重新连接将替换现有配置。") }
             }
-            stepList(steps)
+        } header: { Text("API 密钥") } footer: {
+            if let t = trouble, t == .key || t == .money || t == .busy { Text(t.words).foregroundStyle(.red) }
+            else if trying { checking }
+            else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接 \(provider.name)，重新连接将替换现有配置。") }
+        }
+        Section {
+            HStack {
+                TextField(provider.abroad ? "代理或中转地址" : "中转地址", text: $entry, prompt: Text("可不填"))
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
+                    .accessibilityIdentifier("地址")
+                Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
+                    .buttonStyle(.borderless).accessibilityLabel("扫码")
+            }
+        } header: { Text(provider.abroad ? "代理或中转地址（可选）" : "中转地址（可选）") } footer: {
+            if let t = trouble, t != .key, t != .money, t != .busy {
+                Text(Connect.loopback(entry) ? Connect.loopNote : t.words + (t == .road && provider.abroad && entry.isEmpty ? "，填上代理地址，或者开着 VPN 再试" : "")).foregroundStyle(.red)
+            } else if let said { Text(said).foregroundStyle(said.hasPrefix("已填入") ? Color.secondary : Color.red) }
+            else if provider.abroad { Text("在国内用，填自己服务器的代理地址，就不用一直开 VPN。") }
+        }
+        stepList("如何获取 API 密钥", steps)
     }
 
-    /// 一步一步怎么接
-    private func stepList(_ steps: [Step]) -> some View {
+    /// 正在验证：写在格子下面，不只是右上角转圈
+    private var checking: some View {
+        HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("正在验证…") }
+    }
+
+    /// 填的是 127.0.0.1、localhost：那是手机自己
+    static func loopback(_ s: String) -> Bool {
+        let host = (URL(string: s.contains("://") ? s : "http://" + s)?.host() ?? "").lowercased()
+        return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+    }
+    static let loopNote = "连不上：这是手机本机的地址。请填运行服务的那台电脑的地址（比如 192.168.1.5）。"
+
+    /// 一步一步怎么接：默认收起
+    private func stepList(_ title: String, _ steps: [Step]) -> some View {
             Section {
-                DisclosureGroup("如何连接", isExpanded: $guide) {      // 教程默认收起；还没接过这家时展开
+                DisclosureGroup(title, isExpanded: $guide) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text("\(i + 1)").font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(.tint)
@@ -171,11 +172,10 @@ struct Connect: View {
 
     /// 这一家怎么接，一步一步
     private var steps: [Step] {
-        (provider.abroad ? [Step(text: "推荐在第二格填上代理地址，以后不用开 VPN。不填的话，手机要一直开着 VPN 才能用")] : [])
-        + [Step(text: "在官网登录", label: "打开官网", act: { site = true }),
+        [Step(text: "在官网登录", label: "打开官网", act: { site = true }),
          Step(text: "创建并复制 API 密钥"),
          Step(text: provider.pay),
-         Step(text: "回到这里点「粘贴」；填了代理或中转地址的，再点右上角「连接」")]
+         Step(text: "回到这里点「粘贴」，再点右上角「连接」")]
     }
 
     private func go() {

@@ -100,6 +100,7 @@ type Task struct {
 	Created  time.Time `json:"created"`
 	Key      string    `json:"key,omitempty"` // 手机给的幂等键：同一个任务提交两次只算一个
 	Mode     string    `json:"mode,omitempty"` // 权限模式：auto 自动（默认）| manual 手动 | edits 接受编辑 | plan 计划 | bypass 绕过权限
+	ReadMail bool      `json:"read_mail,omitempty"` // 读过邮件或日历：以后每次运行往外连都先问（记在后台这边，任务删不掉）
 }
 
 type Run struct {

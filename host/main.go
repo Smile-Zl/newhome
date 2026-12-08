@@ -65,6 +65,14 @@ func main() {
 	manage := func(op string, body map[string]string) {
 		out, err := askRunning(*port, st.adminToken(), op, body)
 		if errors.Is(err, errNotRunning) {
+			unlock, lerr := takeLock(*dir) // 跟运行中的后台用同一把锁：它开着（只是没听 127.0.0.1）就别直接改
+			if lerr != nil {
+				fail(fmt.Errorf("后台在运行，但连不上它的管理口（端口 %d）。用跟运行时一样的 -port 再试", *port))
+			}
+			defer unlock()
+			if st, err = Open(*dir); err != nil { // 拿到锁再重新读一遍
+				fail(err)
+			}
 			if err := st.Do(func(*State) error { return nil }); err != nil { // 第一次用：先把钥匙存下
 				fail(err)
 			}

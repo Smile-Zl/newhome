@@ -130,7 +130,7 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		return h.approvalState(body["id"]), nil
 	case "browser":
 		return h.adminBrowse(body)
-	case "mail", "calendar", "inbox":
+	case "mail", "calendar", "inbox", "inboxed":
 		return h.adminInbox(op, body)
 	}
 	return "", errors.New("不认得 " + op)

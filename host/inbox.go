@@ -16,8 +16,6 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -268,19 +266,8 @@ func (c *imapConn) recent(days int, query string) ([]string, error) {
 		}
 	}
 	sort.Sort(sort.Reverse(sort.IntSlice(uids)))
-	if len(uids) > 200 {
-		uids = uids[:200]
-	}
 	if len(uids) == 0 {
 		return nil, nil
-	}
-	set := make([]string, len(uids))
-	for i, u := range uids {
-		set[i] = strconv.Itoa(u)
-	}
-	raw, err = c.cmd("UID FETCH " + strings.Join(set, ",") + " (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
-	if err != nil {
-		return nil, err
 	}
 	type row struct {
 		uid  int
@@ -289,21 +276,35 @@ func (c *imapConn) recent(days int, query string) ([]string, error) {
 	}
 	var rows []row
 	dec := new(mime.WordDecoder)
-	for _, f := range splitFetch(raw) {
-		msg, err := mail.ReadMessage(bytes.NewReader(append(append([]byte{}, f.data...), "\r\n"...)))
+	scanned := 0
+	// 从新到旧一批一批取标题：找到 30 封或者翻完为止；最多翻 2000 封
+	for scanned < len(uids) && scanned < 2000 && len(rows) < 30 {
+		batch := uids[scanned:min(scanned+150, len(uids))]
+		scanned += len(batch)
+		set := make([]string, len(batch))
+		for i, u := range batch {
+			set[i] = strconv.Itoa(u)
+		}
+		raw, err = c.cmd("UID FETCH " + strings.Join(set, ",") + " (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
 		if err != nil {
-			continue
+			return nil, err
 		}
-		subj := decodeHeader(dec, msg.Header.Get("Subject"))
-		from := decodeHeader(dec, msg.Header.Get("From"))
-		if a, err := mail.ParseAddress(from); err == nil {
-			from = strings.TrimSpace(a.Name + " <" + a.Address + ">")
+		for _, f := range splitFetch(raw) {
+			msg, err := mail.ReadMessage(bytes.NewReader(append(append([]byte{}, f.data...), "\r\n"...)))
+			if err != nil {
+				continue
+			}
+			subj := decodeHeader(dec, msg.Header.Get("Subject"))
+			from := decodeHeader(dec, msg.Header.Get("From"))
+			if a, err := mail.ParseAddress(from); err == nil {
+				from = strings.TrimSpace(a.Name + " <" + a.Address + ">")
+			}
+			at, _ := msg.Header.Date()
+			if query != "" && !strings.Contains(strings.ToLower(subj+" "+from), strings.ToLower(query)) {
+				continue
+			}
+			rows = append(rows, row{f.uid, at, fmt.Sprintf("#%d %s · %s · %s", f.uid, at.Local().Format("01-02 15:04"), firstLine(from, 60), firstLine(subj, 100))})
 		}
-		at, _ := msg.Header.Date()
-		if query != "" && !strings.Contains(strings.ToLower(subj+" "+from), strings.ToLower(query)) {
-			continue
-		}
-		rows = append(rows, row{f.uid, at, fmt.Sprintf("#%d %s · %s · %s", f.uid, at.Local().Format("01-02 15:04"), firstLine(from, 60), firstLine(subj, 100))})
 	}
 	sort.Slice(rows, func(a, b int) bool { return rows[a].at.After(rows[b].at) })
 	if len(rows) > 30 {
@@ -312,6 +313,9 @@ func (c *imapConn) recent(days int, query string) ([]string, error) {
 	out := make([]string, len(rows))
 	for i, r := range rows {
 		out[i] = r.line
+	}
+	if scanned < len(uids) && len(rows) < 30 && query != "" { // 没翻完：说清楚只看了一部分
+		out = append(out, fmt.Sprintf("（这段时间一共 %d 封，只翻了最新的 %d 封，更早的可能还有）", len(uids), scanned))
 	}
 	return out, nil
 }
@@ -466,7 +470,17 @@ func fetchICS(ctx context.Context, link string) ([]event, error) {
 	if err != nil {
 		return nil, errors.New("链接格式不对")
 	}
-	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	cl := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("跳转太多")
+		}
+		if r.URL.Scheme != "https" && via[0].URL.Scheme == "https" {
+			return errors.New("不跟去不加密的地址")
+		}
+		r.Header.Del("Referer") // 订阅链接里有私密口令：不带给跳去的网站
+		return nil
+	}}
+	resp, err := cl.Do(req)
 	if err != nil { // 错误里会带完整链接（有私密口令），只说是哪个网站
 		return nil, errors.New("连不上 " + req.URL.Host)
 	}
@@ -673,8 +687,18 @@ func upcoming(all []event, now time.Time, days int) string {
 		}
 	}
 	sort.Slice(in, func(a, b int) bool { return in[a].Start.Before(in[b].Start) })
+	var odd []string // 重复规则看不懂的：只算了第一次，说一声
+	for _, e := range all {
+		if e.Rule != "" && !e.Off && !ruleKnown(e) {
+			odd = append(odd, "「"+firstLine(e.Title, 30)+"」")
+		}
+	}
+	note := ""
+	if len(odd) > 0 {
+		note = fmt.Sprintf("\n（另有 %d 个重复日程的规则看不懂，只算了第一次，可能漏了：%s）", len(odd), strings.Join(odd[:min(5, len(odd))], "、"))
+	}
 	if len(in) == 0 {
-		return fmt.Sprintf("接下来 %d 天没有日程", days)
+		return fmt.Sprintf("接下来 %d 天没有日程", days) + note
 	}
 	if len(in) > 60 {
 		in = in[:60]
@@ -702,7 +726,18 @@ func upcoming(all []event, now time.Time, days int) string {
 		}
 		lines = append(lines, l)
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(lines, "\n") + note
+}
+
+func ruleKnown(e event) bool {
+	rule := map[string]string{}
+	for _, kv := range strings.Split(e.Rule, ";") {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			rule[strings.ToUpper(strings.TrimSpace(k))] = strings.ToUpper(strings.TrimSpace(v))
+		}
+	}
+	_, ok := ruleDays(rule, e.Start)
+	return ok
 }
 
 // 这台电脑上设了哪几样，就给 AI 哪几样
@@ -765,6 +800,8 @@ func (h *Host) adminInbox(op string, body map[string]string) (string, error) {
 			s.Calendars = append(s.Calendars, link)
 			return nil
 		})
+	case "inboxed": // 子进程问：这个任务读过没有
+		return map[bool]string{true: "1", false: ""}[h.hasRead(body["task"])], nil
 	case "inbox":
 		var s State
 		h.st.Read(func(x *State) { s = *x })
@@ -774,6 +811,12 @@ func (h *Host) adminInbox(op string, body map[string]string) (string, error) {
 				names = append(names, t.Name)
 			}
 			return strings.Join(names, ","), nil
+		}
+		if !h.isRunning(body["run"]) || body["task"] == "" || !strings.HasPrefix(body["run"], body["task"]+".") { // 只给正在跑的这次运行用
+			return "", errors.New("这次运行已经结束")
+		}
+		if err := h.markRead(body["task"]); err != nil { // 记下了才交出去
+			return "", errors.New("没记下读信记号，先不读：" + err.Error())
 		}
 		var args map[string]any
 		json.Unmarshal([]byte(body["args"]), &args)
@@ -840,7 +883,7 @@ func occurrences(e event, from, to time.Time) []time.Time {
 	}
 	var out []time.Time
 	n := 0
-	for i := first; i < first+3000; i++ {
+	for i := first; i < first+3000+2*count; i++ {
 		for _, t := range pick(i * step) {
 			if t.Before(e.Start) {
 				continue
@@ -861,7 +904,7 @@ func occurrences(e event, from, to time.Time) []time.Time {
 func ruleDays(rule map[string]string, s time.Time) (func(k int) []time.Time, bool) {
 	for k := range rule {
 		switch k {
-		case "FREQ", "INTERVAL", "COUNT", "UNTIL", "WKST", "BYDAY", "BYMONTHDAY", "BYMONTH":
+		case "FREQ", "INTERVAL", "COUNT", "UNTIL", "WKST", "BYDAY", "BYMONTHDAY", "BYMONTH", "BYSETPOS":
 		default:
 			return nil, false // BYSETPOS、BYHOUR 之类
 		}
@@ -907,11 +950,36 @@ func ruleDays(rule map[string]string, s time.Time) (func(k int) []time.Time, boo
 		}
 		month = time.Month(x)
 	}
+	setpos := 0 // 「每月最后一个工作日」：BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1
+	if b := rule["BYSETPOS"]; b != "" {
+		x, err := strconv.Atoi(b)
+		if err != nil || x == 0 || x < -31 || x > 31 || len(plain) == 0 {
+			return nil, false
+		}
+		setpos = x
+	}
 	at := func(y int, m time.Month, d int) time.Time {
 		return time.Date(y, m, d, s.Hour(), s.Minute(), s.Second(), 0, s.Location())
 	}
-	inMonth := func(y int, m time.Month) []time.Time { // 这个月里那一天
+	inMonth := func(y int, m time.Month) []time.Time { // 这个月里那一天（或那几天）
 		last := time.Date(y, m+1, 0, 0, 0, 0, 0, s.Location()).Day()
+		if len(plain) > 0 { // 这个月里的每个周几；有 BYSETPOS 就挑第几个
+			var all []time.Time
+			for d := 1; d <= last; d++ {
+				if slicesHas(plain, time.Date(y, m, d, 0, 0, 0, 0, s.Location()).Weekday()) {
+					all = append(all, at(y, m, d))
+				}
+			}
+			switch {
+			case setpos > 0 && setpos <= len(all):
+				return []time.Time{all[setpos-1]}
+			case setpos < 0 && -setpos <= len(all):
+				return []time.Time{all[len(all)+setpos]}
+			case setpos != 0:
+				return nil
+			}
+			return all
+		}
 		switch {
 		case nth != 0:
 			if nth > 0 {
@@ -944,7 +1012,7 @@ func ruleDays(rule map[string]string, s time.Time) (func(k int) []time.Time, boo
 	}
 	switch rule["FREQ"] {
 	case "DAILY":
-		if nth != 0 || mday != 0 || month != 0 {
+		if nth != 0 || mday != 0 || month != 0 || setpos != 0 {
 			return nil, false
 		}
 		return func(k int) []time.Time {
@@ -955,7 +1023,7 @@ func ruleDays(rule map[string]string, s time.Time) (func(k int) []time.Time, boo
 			return []time.Time{t}
 		}, true
 	case "WEEKLY":
-		if nth != 0 || mday != 0 || month != 0 {
+		if nth != 0 || mday != 0 || month != 0 || setpos != 0 {
 			return nil, false
 		}
 		days := plain
@@ -976,7 +1044,7 @@ func ruleDays(rule map[string]string, s time.Time) (func(k int) []time.Time, boo
 			return out
 		}, true
 	case "MONTHLY":
-		if len(plain) > 0 || month != 0 || (nth != 0 && mday != 0) {
+		if month != 0 || (nth != 0 && mday != 0) || (len(plain) > 0 && mday != 0) {
 			return nil, false
 		}
 		return func(k int) []time.Time {
@@ -984,7 +1052,7 @@ func ruleDays(rule map[string]string, s time.Time) (func(k int) []time.Time, boo
 			return inMonth(first.Year(), first.Month())
 		}, true
 	case "YEARLY":
-		if len(plain) > 0 || (nth != 0 && mday != 0) || ((nth != 0 || mday != 0) && month == 0) {
+		if (nth != 0 && mday != 0) || (len(plain) > 0 && mday != 0) || ((nth != 0 || mday != 0 || len(plain) > 0) && month == 0) {
 			return nil, false
 		}
 		m := month
@@ -1005,16 +1073,29 @@ func slicesHas(list []time.Weekday, w time.Weekday) bool {
 	return false
 }
 
-// 读过一次邮件、日历，这个任务的文件夹里就可能存了邮件里的东西（甚至是骗它的话）：记下来，以后每次运行都按读过算
-const inboxMark = ".newhome-read-mail"
-
-func markInbox(dir string) {
-	os.WriteFile(filepath.Join(dir, inboxMark), []byte("这个任务读过邮件或日历：之后往外连都要先问\n"), 0o600)
+// 读过一次邮件、日历，这个任务以后都按读过算：记在后台自己的数据里，任务进程改不了
+func (h *Host) markRead(task string) error {
+	return h.st.Do(func(s *State) error {
+		for i := range s.Tasks {
+			if s.Tasks[i].ID == task {
+				s.Tasks[i].ReadMail = true
+				return nil
+			}
+		}
+		return errors.New("没有这个任务")
+	})
 }
 
-func inboxTainted(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, inboxMark))
-	return err == nil
+func (h *Host) hasRead(task string) bool {
+	read := false
+	h.st.Read(func(s *State) {
+		for _, t := range s.Tasks {
+			if t.ID == task {
+				read = t.ReadMail
+			}
+		}
+	})
+	return read
 }
 
 const inboxAsk = "这次刚读过你的邮件或日历。下一步可能把里面的内容带到外面，先问你一声：\n"

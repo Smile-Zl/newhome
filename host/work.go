@@ -68,6 +68,7 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 		// 每一步（读写文件、执行命令）都先问后台的「先问再做」：任务文件夹里普通的放行，碰外面、危险的回手机问
 		var pw, mail bool
 		h.st.Read(func(s *State) { pw = s.Playwright; mail = len(inboxFor(*s)) > 0 })
+		mail = mail || h.hasRead(t.ID)
 		allowed := "WebFetch,WebSearch,TodoWrite,mcp__newhome"
 		if mail {
 			allowed = "TodoWrite,mcp__newhome"
@@ -83,7 +84,7 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 			args = append(args, "--permission-mode", "plan")
 		}
 		if runtime.GOOS != "windows" { // Mac、Linux 再加一层它自带的沙盒；沙盒起不来就不跑
-			args = append(args, "--settings", `{"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}}`)
+			args = append(args, "--settings", `{"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":false}}`)
 		}
 		if p.Model != "" {
 			args = append(args, "--model", p.Model)
@@ -100,6 +101,11 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 		args := []string{"exec", "--json", "--sandbox", box, "--skip-git-repo-check"}
 		if box == "workspace-write" { // 命令不许联网（读过的邮件不会被命令带出去）；要上网走「先问再做」的浏览器
 			args = append(args, "-c", "sandbox_workspace_write.network_access=false")
+		}
+		var mail bool
+		h.st.Read(func(s *State) { mail = len(inboxFor(*s)) > 0 })
+		if (mail || h.hasRead(t.ID)) && box != "danger-full-access" { // 能读邮件的：它自己的联网搜索不经过这里，关掉
+			args = append(args, "-c", `web_search="disabled"`)
 		}
 		var pw bool
 		h.st.Read(func(s *State) { pw = s.Playwright })
@@ -404,12 +410,17 @@ func describe(c toolCall) string {
 func (h *Host) useTool(ctx context.Context, t Task, run, dir string, c toolCall) string {
 	h.mu.Lock()
 	child := h.pw[run]
-	read := h.inboxed[run] || inboxTainted(dir)
-	if isInbox(c.Name) {
-		h.inboxed[run] = true
-		markInbox(dir)
-	}
+	read := h.inboxed[run]
 	h.mu.Unlock()
+	read = read || h.hasRead(t.ID)
+	if isInbox(c.Name) {
+		if err := h.markRead(t.ID); err != nil { // 记下了才交出去
+			return "没记下读信记号，先不读：" + err.Error()
+		}
+		h.mu.Lock()
+		h.inboxed[run] = true
+		h.mu.Unlock()
+	}
 	if what := afterInbox(c.Name, c.Args); read && what != "" && t.Mode != "bypass" { // 读过邮件、日历：往外连的先问，免得邮件里的话骗它把内容带出去
 		if yes, err := h.ask(ctx, t, run, "command", map[string]string{"title": firstLine(what, 100), "question": inboxAsk + what}); err != nil || !yes {
 			return "用户没允许这一步"
