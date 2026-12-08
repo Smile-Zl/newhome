@@ -166,8 +166,19 @@ struct Talk: View {
         let joined = Set(zip(all, all.dropFirst()).compactMap { a, b in      // 同一家连着说的下一段（中间没人插话）
             !a.mine && !b.mine && a.who == b.who && a.log.isEmpty && b.log.isEmpty && !a.cue && !b.cue ? ObjectIdentifier(b) : nil
         })
+        // 一个回复里连着几轮只用工具、没说话的：工具合成一行，放到下一段里显示
+        var carry: [ObjectIdentifier: [Act]] = [:], folded = Set<ObjectIdentifier>(), pending: [Act] = []
+        for (i, b) in all.enumerated() {
+            let me = ObjectIdentifier(b)
+            if !pending.isEmpty { carry[me] = pending; pending = [] }
+            if i + 1 < all.count, joined.contains(ObjectIdentifier(all[i + 1])), !all[i + 1].acts.isEmpty,
+               b.shown.isEmpty, b.trouble == nil, !b.acts.isEmpty, !b.mine {
+                folded.insert(me)
+                pending = (carry[me] ?? []) + b.acts
+            }
+        }
         return ForEach(some) { b in
-            Row(bubble: b, last: b.id == all.last?.id).risen(b.up)
+            Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b))).risen(b.up)
                 .modifier(Pickable(bubble: b))
                 .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
                 .id(b.id)
@@ -214,6 +225,8 @@ private struct Row: View {
     @Environment(\.paint) private var paint
     let bubble: Bubble
     let last: Bool
+    var earlier: [Act] = []      // 前面几轮只用了工具的：并到这一段的那行里
+    var folded = false           // 这一段的工具并到后面那段去了：这里不再出一行
     @AppStorage("showUsage") private var showUsage = false
     @State private var editing = false
 
@@ -287,7 +300,7 @@ private struct Row: View {
                     .foregroundStyle(.secondary)
                 }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
-                if !bubble.acts.isEmpty { Steps(acts: bubble.acts, live: home.writing && home.current === bubble) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
+                if !folded, !bubble.acts.isEmpty { Steps(acts: earlier + bubble.acts, live: home.writing && home.current === bubble) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
                 if !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
