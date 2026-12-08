@@ -110,12 +110,18 @@ extension Backstage {
     }
 }
 
+extension Dictionary where Key == String, Value == Any {
+    /// 后台给的一条记录（任务、运行、待批准）的编号：列表按它认行，刷新重排也不串
+    var rowID: String { self["id"] as? String ?? "" }
+}
+
 /// 作品 → 项目：电脑那边的任务。等你批准的放最上面
 struct Projects: View {
     @State private var data: [String: Any]?
     @State private var trouble: String?
     @State private var linking = false
     @State private var adding = false
+    @State private var loading = false
 
     private var tasks: [[String: Any]] { data?["tasks"] as? [[String: Any]] ?? [] }
     private var runs: [[String: Any]] { data?["runs"] as? [[String: Any]] ?? [] }
@@ -127,11 +133,11 @@ struct Projects: View {
             if !Backstage.paired {
                 Section {
                     ContentUnavailableView {
-                        Label("没有项目", systemImage: "folder")
+                        Label("连接新家后台", systemImage: "desktopcomputer")
                     } description: {
                         Text("连接一台一直开着的电脑或服务器，AI 可以在那边替你长时间干活：定时做、盯着网页、跑 Claude Code 或 Codex。")
                     } actions: {
-                        Button("连接电脑") { linking = true }.buttonStyle(.borderedProminent)
+                        Button("连接") { linking = true }.buttonStyle(.borderedProminent)
                     }
                 }
                 .listRowBackground(Color.clear)
@@ -148,7 +154,7 @@ struct Projects: View {
                 Section { ProgressView().frame(maxWidth: .infinity) }.listRowBackground(Color.clear)
             } else {
                 if !asks.isEmpty {
-                    Section("等你批准") { ForEach(asks.indices, id: \.self) { i in AskRow(ask: asks[i]) { await load() }.id(asks[i]["id"] as? String ?? "") } }
+                    Section("等你批准") { ForEach(asks, id: \.rowID) { a in AskRow(ask: a) { await load() } } }
                 }
                 if tasks.isEmpty {
                     Section {
@@ -157,12 +163,12 @@ struct Projects: View {
                     .listRowBackground(Color.clear)
                 } else {
                     Section("任务") {
-                        ForEach(tasks.indices, id: \.self) { i in
-                            let t = tasks[i]
-                            NavigationLink { TaskDetail(task: t, runs: runs.filter { $0["task"] as? String == t["id"] as? String }) { await load() } } label: {
+                        ForEach(tasks, id: \.rowID) { t in
+                            let mine = runs.filter { $0["task"] as? String == t.rowID }
+                            NavigationLink { TaskDetail(taskID: t.rowID, data: $data) { await load() } } label: {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(t["title"] as? String ?? "")
-                                    Text(Projects.when(t)).font(.caption).foregroundStyle(.secondary)
+                                    Text(Projects.line(t, runs: mine)).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -170,7 +176,14 @@ struct Projects: View {
                 }
                 Section {
                     Button("新建任务", systemImage: "plus") { adding = true }
-                    Button("刷新", systemImage: "arrow.clockwise") { Task { await load() } }
+                    Button { Task { await load() } } label: {
+                        HStack {
+                            Label("刷新", systemImage: "arrow.clockwise")
+                            Spacer()
+                            if loading { ProgressView() }
+                        }
+                    }
+                    .disabled(loading)
                 }
             }
         }
@@ -191,12 +204,38 @@ struct Projects: View {
         switch s["kind"] as? String {
         case "daily": return "每天 " + hm
         case "weekly": return "每周" + ["日", "一", "二", "三", "四", "五", "六"][min(6, max(0, s["weekday"] as? Int ?? 0))] + " " + hm
-        default: return "进行中"
+        default:
+            if let at = (s["at"] as? String).flatMap(Projects.date), at > .now { return "单次 · " + at.formatted(date: .abbreviated, time: .shortened) }
+            return "单次"
         }
     }
 
+    /// 运行状态：跟执行时间分开说。看最近一次运行
+    static func status(_ t: [String: Any], runs: [[String: Any]]) -> String {
+        if (t["state"] as? String) == "ended" || (t["state"] as? String) == "paused" { return when(t) }
+        let last = runs.max { ($0["started"] as? String ?? "") < ($1["started"] as? String ?? "") }
+        guard let last else { return "等待执行" }
+        return TaskDetail.state(last["state"] as? String)
+    }
+
+    /// 列表里那一行：执行时间 · 运行状态（结束、暂停的只说一次）
+    static func line(_ t: [String: Any], runs: [[String: Any]]) -> String {
+        let a = when(t), b = status(t, runs: runs)
+        return a == b ? a : a + " · " + b
+    }
+
+    static func date(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)
+    }
+
     private func load() async {
-        guard Backstage.paired else { return }
+        guard Backstage.paired, !loading else { return }
+        loading = true
+        defer { loading = false }
         do { data = try await Backstage.call("list", ["since": 0]) as? [String: Any]; trouble = nil }
         catch { trouble = Backstage.words(error) }
     }
@@ -239,9 +278,14 @@ private struct AskRow: View {
 /// 一个任务：每次跑的结果、产出的文件，可以停止
 private struct TaskDetail: View {
     @Environment(\.dismiss) private var dismiss
-    let task: [String: Any]
-    let runs: [[String: Any]]
+    let taskID: String
+    @Binding var data: [String: Any]?
     let done: () async -> Void
+    private var task: [String: Any] { (data?["tasks"] as? [[String: Any]] ?? []).first { $0.rowID == taskID } ?? [:] }
+    private var runs: [[String: Any]] {
+        (data?["runs"] as? [[String: Any]] ?? []).filter { $0["task"] as? String == taskID }
+            .sorted { ($0["started"] as? String ?? "") > ($1["started"] as? String ?? "") } // 新的在上面
+    }
     @State private var stopping = false
     @State private var stopTrouble: String?
     @State private var preview: URL?
@@ -251,14 +295,14 @@ private struct TaskDetail: View {
             Section {
                 if let p = task["prompt"] as? String, !p.isEmpty { Text(p) }
                 if let w = task["watch"] as? [String: Any] { LabeledContent("网页", value: w["url"] as? String ?? "") }
-                LabeledContent("安排", value: Projects.when(task))
+                LabeledContent("执行时间", value: Projects.when(task))
+                LabeledContent("运行状态", value: Projects.status(task, runs: runs))
                 LabeledContent("权限模式", value: Backstage.modeName(task["mode"] as? String ?? "auto"))
             }
             if runs.isEmpty {
                 Section { Text("还没有运行记录").foregroundStyle(.secondary) }
             }
-            ForEach(runs.indices, id: \.self) { i in
-                let r = runs[i]
+            ForEach(runs, id: \.rowID) { r in
                 Section {
                     if let s = r["summary"] as? String, !s.isEmpty { Text(s).textSelection(.enabled) }
                     if let e = r["error"] as? String, !e.isEmpty { Text(e).foregroundStyle(.red) }
@@ -274,6 +318,7 @@ private struct TaskDetail: View {
             }
         }
         .navigationTitle(task["title"] as? String ?? "").navigationBarTitleDisplayMode(.inline)
+        .refreshable { await done() }
         .quickLookPreview($preview)
         .confirmationDialog("停止这个任务？", isPresented: $stopping, titleVisibility: .visible) {
             Button("停止", role: .destructive) {
@@ -287,8 +332,8 @@ private struct TaskDetail: View {
 
     static func state(_ s: String?) -> String {
         switch s {
-        case "running": "进行中"
-        case "waiting": "等待中"
+        case "running": "运行中"
+        case "waiting": "等待批准"
         case "done": "已完成"
         case "failed": "失败"
         case "cancelled": "已停止"

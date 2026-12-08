@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -26,8 +27,12 @@ func codexMCP(dataDir string, port int, task, run, dir, mode string, playwright 
 	for i, a := range args {
 		q[i] = strconv.Quote(a)
 	}
+	env := "NEWHOME_DATA=" + strconv.Quote(dataDir)
+	if runtime.GOOS == "windows" && mode != "bypass" { // Windows 上它自己的命令不经过「先问再做」，沙盒也不一定拦得住联网：不给它看邮箱
+		env += `, NEWHOME_NOMAIL="1"`
+	}
 	return []string{"-c", "mcp_servers.newhome.command=" + strconv.Quote(self), "-c", "mcp_servers.newhome.args=[" + strings.Join(q, ",") + "]",
-		"-c", "mcp_servers.newhome.env={NEWHOME_DATA=" + strconv.Quote(dataDir) + "}"}, nil
+		"-c", "mcp_servers.newhome.env={" + env + "}"}, nil
 }
 
 // Claude Code 每要做一件事（读写文件、执行命令），先来问这里（它的 --permission-prompt-tool）。
@@ -150,6 +155,18 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 	in := bufio.NewScanner(r)
 	in.Buffer(make([]byte, 1<<20), 8<<20)
 	out := json.NewEncoder(w)
+	inboxed := inboxTainted(dir) // 这个任务读过邮箱或日历：之后往外连的每一步都先问
+	guardAsk := func(tool string, args map[string]any) string {
+		if what := afterInbox(tool, args); inboxed && what != "" && mode != "bypass" {
+			return inboxAsk + what
+		}
+		return ""
+	}
+	mailGuard := func(tool string, args map[string]any) bool {
+		q := guardAsk(tool, args)
+		return q == "" || waitAnswer(port, token, task, run, q)
+	}
+	noMail := os.Getenv("NEWHOME_NOMAIL") == "1" // Codex 在 Windows 上：它自己的命令不经过这里，拦不住，就不给邮箱
 	for in.Scan() {
 		var req struct {
 			ID     any             `json:"id"`
@@ -184,7 +201,7 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 					tools = child.tools
 				}
 			}
-			if names, err := askRunning(port, token, "inbox", nil); err == nil && names != "" { // 邮箱、日历：设了哪样给哪样
+			if names, err := askRunning(port, token, "inbox", nil); err == nil && names != "" && !noMail { // 邮箱、日历：设了哪样给哪样
 				for _, t := range inboxTools {
 					if strings.Contains(","+names+",", ","+t.Name+",") {
 						tools = append(append([]tool{}, tools...), t)
@@ -204,6 +221,9 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 			if child != nil && child.has(p.Name) { // Playwright 的一步：先检查，要问的回手机问，再交给它
 				text := ""
 				ask, deny := gateCheck(dir, mode, "mcp__playwright__"+p.Name, p.Raw)
+				if g := guardAsk(p.Name, p.Raw); g != "" { // 两件要问的合成一次
+					ask = strings.TrimSpace(g + "\n\n" + ask)
+				}
 				switch {
 				case deny != "":
 					text = deny
@@ -216,6 +236,12 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 				break
 			}
 			if isInbox(p.Name) { // 只读，不用问
+				if noMail {
+					result = map[string]any{"content": []any{map[string]any{"type": "text", "text": "这种干活方式在这台电脑上不能看邮箱和日历"}}}
+					break
+				}
+				inboxed = true
+				markInbox(dir)
 				raw, _ := json.Marshal(p.Raw)
 				text, err := askRunning(port, token, "inbox", map[string]string{"tool": p.Name, "args": string(raw)})
 				if err != nil {
@@ -225,11 +251,15 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 				break
 			}
 			if strings.HasPrefix(p.Name, "browser_") {
-				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": gateBrowse(port, token, task, run, mode, p.Name, p.Raw)}}}
+				text := "用户没允许这一步"
+				if mailGuard(p.Name, p.Raw) {
+					text = gateBrowse(port, token, task, run, mode, p.Name, p.Raw)
+				}
+				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
 				break
 			}
 			input, _ := p.Raw["input"].(map[string]any)
-			decision := gateDecide(port, token, task, run, dir, mode, str(p.Raw["tool_name"]), input)
+			decision := gateDecide(port, token, task, run, dir, mode, str(p.Raw["tool_name"]), input, guardAsk(str(p.Raw["tool_name"]), input))
 			b, _ := json.Marshal(decision)
 			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(b)}}}
 		default:
@@ -241,11 +271,14 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 	return in.Err()
 }
 
-func gateDecide(port int, token, task, run, dir, mode, tool string, input map[string]any) map[string]any {
+func gateDecide(port int, token, task, run, dir, mode, tool string, input map[string]any, extra ...string) map[string]any {
 	allow := map[string]any{"behavior": "allow", "updatedInput": orEmpty(input)}
 	ask, deny := gateCheck(dir, mode, tool, input)
-	if deny != "" {
+	if deny != "" { // 本来就不能做的直接拒，不先问
 		return map[string]any{"behavior": "deny", "message": deny}
+	}
+	if len(extra) > 0 && extra[0] != "" { // 读过邮件后的那一问，跟这一步本来要问的合成一次
+		ask = strings.TrimSpace(extra[0] + "\n\n" + ask)
 	}
 	if ask == "" {
 		return allow

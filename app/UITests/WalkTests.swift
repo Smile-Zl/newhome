@@ -154,7 +154,9 @@ final class WalkTests: XCTestCase {
         ask("我在做一个卖陶瓷杯的小店网站 首页想用米色 你先记着", "20-记项目")
         ask("哎 首页还是浅灰吧", "21-改主意")
         let saved = app.buttons.matching(NSPredicate(format: "label == %@", "已保存到记忆"))   // 点最新的那条（早的已经滚出屏幕）
-        saved.element(boundBy: saved.count - 1).tap()
+        let newest = saved.element(boundBy: saved.count - 1)
+        for _ in 0..<4 where !newest.isHittable { app.swipeDown(velocity: .slow) }   // 后面的回复把它顶出屏幕了：往回翻一点
+        newest.tap()
         XCTAssert(app.navigationBars["记忆"].waitForExistence(timeout: 8))      // 直接找到刚记的那条
         sleep(1)
         shot("22-记忆")

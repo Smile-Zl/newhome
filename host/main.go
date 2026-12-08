@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -149,7 +150,11 @@ func askRunning(port int, token, op string, body map[string]string) (string, err
 	req.Header.Set("X-Admin", token)
 	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
-		return "", errNotRunning
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" { // 连不上才是没开；开着但慢的别当成没开（不然管理命令会自己再写一遍数据）
+			return "", errNotRunning
+		}
+		return "", errors.New("后台没回话，过一会儿再试")
 	}
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))

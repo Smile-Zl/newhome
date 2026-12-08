@@ -66,14 +66,18 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 		// 在任务文件夹里能读写、能执行命令（写代码、装依赖、跑程序都要）；不加载别的 MCP。
 		// Mac、Linux 上打开它自带的沙盒：命令出不了这个文件夹
 		// 每一步（读写文件、执行命令）都先问后台的「先问再做」：任务文件夹里普通的放行，碰外面、危险的回手机问
-		var pw bool
-		h.st.Read(func(s *State) { pw = s.Playwright })
+		var pw, mail bool
+		h.st.Read(func(s *State) { pw = s.Playwright; mail = len(inboxFor(*s)) > 0 })
+		allowed := "WebFetch,WebSearch,TodoWrite,mcp__newhome"
+		if mail {
+			allowed = "TodoWrite,mcp__newhome"
+		}
 		gate, err := gateConfig(h.st.Dir(), h.port, t.ID, run, dir, t.Mode, pw)
 		if err != nil {
 			return Result{}, err
 		}
 		args := []string{"-p", "--output-format", "stream-json", "--verbose", "--max-turns", strconv.Itoa(t.MaxTurns),
-			"--allowedTools", "WebFetch,WebSearch,TodoWrite,mcp__newhome", "--mcp-config", gate, "--strict-mcp-config",
+			"--allowedTools", allowed, "--mcp-config", gate, "--strict-mcp-config",
 			"--permission-prompt-tool", "mcp__newhome__approve"}
 		if t.Mode == "plan" {
 			args = append(args, "--permission-mode", "plan")
@@ -94,6 +98,9 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 			box = "danger-full-access"
 		}
 		args := []string{"exec", "--json", "--sandbox", box, "--skip-git-repo-check"}
+		if box == "workspace-write" { // 命令不许联网（读过的邮件不会被命令带出去）；要上网走「先问再做」的浏览器
+			args = append(args, "-c", "sandbox_workspace_write.network_access=false")
+		}
 		var pw bool
 		h.st.Read(func(s *State) { pw = s.Playwright })
 		if extra, err := codexMCP(h.st.Dir(), h.port, t.ID, run, dir, t.Mode, pw); err == nil { // 浏览器（自带的或 Playwright）经「先问再做」给它
@@ -303,6 +310,7 @@ func (h *Host) loopAPI(ctx context.Context, p Provider, t Task, run, dir string,
 	var pw bool
 	var inbox []tool
 	h.st.Read(func(s *State) { pw = s.Playwright; inbox = inboxFor(*s) })
+	defer func() { h.mu.Lock(); delete(h.inboxed, run); h.mu.Unlock() }()
 	web := browserTools
 	if pw { // 打开了 Playwright：这次运行开一个，用它的工具；每一步照样先检查
 		c, err := startPlaywright(h.st.Dir(), dir)
@@ -396,7 +404,17 @@ func describe(c toolCall) string {
 func (h *Host) useTool(ctx context.Context, t Task, run, dir string, c toolCall) string {
 	h.mu.Lock()
 	child := h.pw[run]
+	read := h.inboxed[run] || inboxTainted(dir)
+	if isInbox(c.Name) {
+		h.inboxed[run] = true
+		markInbox(dir)
+	}
 	h.mu.Unlock()
+	if what := afterInbox(c.Name, c.Args); read && what != "" && t.Mode != "bypass" { // 读过邮件、日历：往外连的先问，免得邮件里的话骗它把内容带出去
+		if yes, err := h.ask(ctx, t, run, "command", map[string]string{"title": firstLine(what, 100), "question": inboxAsk + what}); err != nil || !yes {
+			return "用户没允许这一步"
+		}
+	}
 	if child != nil && child.has(c.Name) { // Playwright 的一步：同一套检查
 		ask, deny := gateCheck(dir, t.Mode, "mcp__playwright__"+c.Name, c.Args)
 		if deny != "" {
