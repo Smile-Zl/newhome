@@ -130,7 +130,7 @@ extension Home {
             hits = found.prefix(5).map { "- " + $0.title + "：" + String($0.text.prefix(300)) + "（" + $0.url + "）" }.joined(separator: "\n")
         }
         if Task.isCancelled { return nil }
-        let client = Client(base: m.base, style: m.style, key: Keychain.read(m.id), proxy: Keychain.read(m.id + ".proxy"))
+        let client = m.client
         let system = "你是「\(m.name)」。你之前答应对方：到时间帮 TA 跟进一件事。现在快到时间了，对方还没打开 App。"
             + "根据下面的资料（你能联网就自己再查），写一条直接发给对方的消息：先说结论，一到三句，像发消息那样；查不到确切结果就直说，并说接下来可以怎么办。不寒暄，不要列表。"
         let others = Set(Tool.all.map(\.name)).subtracting(["web_search"])      // 只留联网搜索（服务商自带的那种）

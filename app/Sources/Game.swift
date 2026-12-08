@@ -22,7 +22,7 @@ extension Home {
             + "看局面，从可选动作里挑一个，像平常一样有自己的性格和打法，可以跟对方斗嘴、逗对方。"
             + "只回一行 JSON：{\"pick\": 动作编号, \"say\": \"想对对方说的一句话，不想说就空着\"}，别的什么都不写。"
         let ask = "局面：\n\(shownState)\n\n可选动作：\n\(menu)" + (note.isEmpty ? "" : "\n\n补充：\(String(note.prefix(1000)))")
-        let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
+        let client = mind.client
         var got = ""
         do {
             for try await news in client.reply([Turn(mine: true, text: ask)], model: mind.model, system: system, hands: false) {

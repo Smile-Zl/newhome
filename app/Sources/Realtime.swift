@@ -330,7 +330,7 @@ extension Call {
     /// 实时语音这一通：一直收服务器的消息，到挂断
     func runRealtime(_ home: Home, _ m: Mind) async {
         let bound = home.id, who = m.id      // 一开始就定好是哪段对话、哪一家
-        let key = Keychain.read(m.id)
+        let key = Keychain.read(m.keyID)
         guard let k = Realtime.kind(m), !key.isEmpty, let req = Realtime.request(m, key: key) else { trouble = "实时语音需要这家服务商的 API 密钥"; setPhase(.ended); return }
         guard await AVAudioApplication.requestRecordPermission() else { trouble = "需要在「设置 → 新家」中开启麦克风"; setPhase(.ended); return }
         func gone() -> Bool { Task.isCancelled || phase == .ended || home.id != bound || home.mind?.id != who }

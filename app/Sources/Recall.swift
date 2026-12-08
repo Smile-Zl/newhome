@@ -846,12 +846,12 @@ struct Story: View {
 
 extension Home {
     /// 自己手写一条：算本人说的、确认过的，放在日常里
-    func write(_ text: String) async -> String? {
+    func write(_ text: String, about: Memo.Subject = .user) async -> String? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
         guard let vault else { return "记忆库没打开" }
         do {
-            _ = try await vault.add(.init(text: t, subject: .user, proof: .edited, review: .accepted), ai: Recall.ai, project: nil, by: "user")
+            _ = try await vault.add(.init(text: t, subject: about, mode: .real, proof: .edited, review: .accepted), ai: Recall.ai, project: nil, by: "user")
             bump()
             return nil
         } catch { return Home.missed(error) }

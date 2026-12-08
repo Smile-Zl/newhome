@@ -10,6 +10,7 @@ struct Talk: View {
     @State private var place = ScrollPosition(edge: .bottom)
     @State private var samples = [Bubble(mine: true, text: "晚上吃什么"), Bubble(mine: false, text: "想吃热的，还是凉的？")]
     @State private var follow = true      // 人往上翻的时候不拽他
+    @State private var archive: String?   // 打开谁的档案
 
     var body: some View {
         @Bindable var home = home
@@ -95,8 +96,21 @@ struct Talk: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: Binding { archive.map(ArchiveID.init) } set: { archive = $0?.id }) { Archive(id: $0.id).modifier(Follow()) }
         .navigationBarBackButtonHidden(home.tweaking)
         .toolbar {
+            if !home.tweaking, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开它的档案
+                ToolbarItem(placement: .principal) {
+                    Button { archive = m.id } label: {
+                        HStack(spacing: 6) {
+                            Avatar(mind: m, side: 22)
+                            Text(m.name).font(.headline).lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(m.name)的档案")
+                }
+            }
             if home.tweaking {
                 ToolbarItem(placement: .principal) { Text("点选要修改的区域").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
                 ToolbarItem(placement: .cancellationAction) { Button("还原") { home.revertTweak() } }
@@ -872,6 +886,8 @@ private struct RecapMark: View {
 }
 
 /// 输入框里＋旁边的小胶囊：现在是哪家哪个模型，点开换
+private struct ArchiveID: Identifiable { let id: String }
+
 /// 删了以后底下那条：几秒内能撤销
 struct UndoBar: View {
     @Environment(Home.self) private var home
@@ -894,11 +910,15 @@ struct ModelChip: View {
     var body: some View {
         if let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || !now.models.contains(now.model) {
             Menu {
-                ForEach(home.minds) { one in
-                    Section(one.name) {
-                        ForEach(one.models.prefix(40), id: \.self) { m in
-                            Button { home.use(one, m) } label: {
-                                if one.id == now.id, m == one.model { Label(m, systemImage: "checkmark") } else { Text(m) }
+                // 按服务商分；挑哪个都是给眼前这个它换大脑
+                let links = home.minds.reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
+                ForEach(links) { src in
+                    Section(Provider.all.first { $0.id == src.keyID }?.name ?? src.name) {
+                        ForEach(src.models.prefix(40), id: \.self) { m in
+                            Button {
+                                if src.keyID == now.keyID { home.use(now, m) } else if !home.isGroup { home.rebrain(now, from: src, model: m) } else { home.use(src, m) }
+                            } label: {
+                                if src.keyID == now.keyID, m == now.model { Label(m, systemImage: "checkmark") } else { Text(m) }
                             }
                         }
                     }

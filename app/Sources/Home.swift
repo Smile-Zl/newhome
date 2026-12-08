@@ -566,7 +566,7 @@ import UserNotifications
         if let who, isGroup, !members.contains(who) { return }      // 排着的时候被请出群了
         guard let mind = who.flatMap({ w in minds.first { $0.id == w } }) ?? mind else { return }
         speaking = mind.id
-        let client = Client(base: mind.base, style: mind.style, key: Keychain.read(mind.id), proxy: Keychain.read(mind.id + ".proxy"))
+        let client = mind.client
         let me = [mind.id, mind.base, mind.model].joined(separator: " ")
         let group = isGroup
         var b = Bubble(mine: false)
@@ -1082,9 +1082,24 @@ import UserNotifications
         guard Keychain.write(p.id + ".proxy", proxy), Keychain.write(p.id, key) else { throw Trouble.other("密钥没存住，再试一次") }
         let name = p.own && !p.local ? (URL(string: base)?.host() ?? p.name) : p.name
         stop()
-        minds.removeAll { $0.id == p.id }
-        minds.append(Mind(id: p.id, name: name, base: base, style: style, models: models, model: model, windows: windows.isEmpty ? nil : windows))
-        using = p.id
+        var fresh = Mind(id: p.id, name: name, base: base, style: style, models: models, model: model, windows: windows.isEmpty ? nil : windows)
+        if let i = minds.firstIndex(where: { $0.keyID == p.id }) {      // 已经有它在用这家的连接：只换密钥和模型名单，名字头像聊天都留着
+            for j in minds.indices where minds[j].keyID == p.id {
+                minds[j].base = base; minds[j].style = style; minds[j].models = models
+                minds[j].windows = windows.isEmpty ? nil : windows
+                minds[j].blind = nil      // 换了连接：看不看得了图重新试
+                if !models.contains(minds[j].model) { minds[j].model = model }
+            }
+            fresh = minds[i]
+        } else {
+            if minds.contains(where: { $0.id == p.id }) {      // 这个编号被一个换了大脑的它占着：新的另起一个（不重名）
+                var n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased()
+                while minds.contains(where: { $0.id == n }) { n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased() }
+                (fresh.id, fresh.link) = (n, p.id)
+            }
+            minds.append(fresh)
+        }
+        if bubbles.isEmpty || mind == nil { using = fresh.id }      // 眼前开着别的对话：不换说话的人
         keep()
         if helperTask == nil { helperUnload() }      // 自己接上的：小帮手用不着了，放掉内存（它替人接的，等它说完再放）
     }
@@ -1095,7 +1110,7 @@ import UserNotifications
         if !force, let at = d.object(forKey: "modelsAt") as? Date, Date.now.timeIntervalSince(at) < 6 * 3600 { return }
         d.set(Date.now, forKey: "modelsAt")
         for one in minds {
-            let client = Client(base: one.base, style: one.style, key: Keychain.read(one.id), proxy: Keychain.read(one.id + ".proxy"))
+            let client = one.client
             Task {
                 guard let got = try? await client.catalog() else { return }
                 let list = Provider.talking(got.map(\.id))
@@ -1149,9 +1164,28 @@ import UserNotifications
 
     func cut(_ mind: Mind) {
         if mind.id == self.mind?.id || mind.id == speaking { stop() }      // 正在说话的那家被断开：这一回停下
-        Keychain.write(mind.id, "")
-        Keychain.write(mind.id + ".proxy", "")
         minds.removeAll { $0.id == mind.id }
+        for k in Set([mind.keyID, mind.id]) where !minds.contains(where: { $0.keyID == k }) {      // 没人再用这家的连接了才清密钥
+            Keychain.write(k, "")
+            Keychain.write(k + ".proxy", "")
+        }
+        queue.removeAll { $0.who == mind.id }      // 群里排着要说话的：不让别家顶替
+        grants.removeAll { $0.ai == mind.id || $0.ai.hasPrefix(mind.id + "|") }      // 给它的授权收回（以后同名重接要重新问）
+        Companion.forget(mind.id)
+        keep()
+    }
+
+    /// 给它换大脑：改用另一家连接里的模型。名字、头像、聊天、设定都不动
+    func rebrain(_ mind: Mind, from source: Mind, model: String? = nil) {
+        guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
+        if mind.id == self.mind?.id || mind.id == speaking { stop() }
+        minds[i].base = source.base
+        minds[i].style = source.style
+        minds[i].models = source.models
+        minds[i].windows = source.windows
+        minds[i].model = model.flatMap { source.models.contains($0) ? $0 : nil } ?? source.model
+        minds[i].link = source.keyID == mind.id ? nil : source.keyID
+        minds[i].blind = nil      // 换了模型：看不看得了图重新试
         keep()
     }
 

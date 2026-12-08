@@ -104,7 +104,7 @@ extension Home {
             let yes = await withCheckedContinuation { c in lookAnswer = c; lookAsk = eyes }
             guard yes, !Task.isCancelled else { if !yes { lookDeclined.insert(Home.eye(eyes)) }; return }
         }
-        let client = Client(base: eyes.base, style: eyes.style, key: Keychain.read(eyes.id), proxy: Keychain.read(eyes.id + ".proxy"))
+        let client = eyes.client
         for b in waiting {
             let pics = b.pictures.compactMap(picture)
             guard !pics.isEmpty else { continue }

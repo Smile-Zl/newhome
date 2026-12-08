@@ -43,7 +43,7 @@ extension Home {
             guard yes else { helpDeclined.insert(Home.eye(to)); return "对方不让把这段发给 \(to.name)，没问" }
         }
         b.doing = "在问 \(to.name)"
-        let client = Client(base: to.base, style: to.style, key: Keychain.read(to.id), proxy: Keychain.read(to.id + ".proxy"))
+        let client = to.client
         let system = "你是「\(to.name)」。另一个 AI「\(speaker?.name ?? "它")」在帮一个人做事，来问你。你看不到他们的聊天，只看得到下面这段。"
             + "直接给你的看法或者做好的东西；挑毛病就具体说哪里不对、怎么改；没问题就说没问题。不寒暄、不客套，用它问你的语言回答。"
         var got = ""
@@ -81,7 +81,7 @@ struct HelpAsk: Equatable {
     var words: Int
     /// 弹窗里写清是哪家、发到哪（名字能改，光看名字会认错）
     var whereTo: String {
-        let maker = Provider.all.first { $0.id == to.id }?.name ?? to.id
+        let maker = Provider.all.first { $0.id == to.keyID }?.name ?? to.keyID
         let u = URL(string: to.base)
         let host = u.flatMap { u in u.host().map { $0 + (u.port.map { ":\($0)" } ?? "") } } ?? to.base
         return maker == to.name ? host : "\(maker)，\(host)"

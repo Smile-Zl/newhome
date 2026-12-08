@@ -65,7 +65,7 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
 
 /// 已经接好的一个。密钥不在这里，在钥匙串。
 nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
-    let id: String
+    var id: String
     var name: String
     var base: String
     var style: Provider.Style
@@ -75,6 +75,12 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     var limit: Int? = nil                  // 对方自己调小的上下文（没调就是上限）
     var blind: Bool? = nil                 // 这个模型试过看不了图：以后直接发认出的字
     var avatar: String? = nil              // 头像：pic:文件名（照片抠的）、一个 emoji、或者 #RRGGBB 纯色（灵动岛、锁屏、通知、小组件上用）
+    var link: String? = nil                // 现在用哪家服务商的连接（密钥存在那里）。没写就是自己那家（最早接上时的）
+
+    /// 用的是哪家的连接：密钥、中转地址按这个存
+    var keyID: String { link ?? id }
+    /// 跟这家说话用的
+    var client: Client { Client(base: base, style: style, key: Keychain.read(keyID), proxy: Keychain.read(keyID + ".proxy")) }
 
     /// 这个模型最多装多少：那一家说了的按它，没说的按常见的
     var window: Int {

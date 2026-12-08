@@ -63,7 +63,7 @@ struct Connect: View {
         .safeAreaInset(edge: .bottom) { HelperBar() }
         .onAppear {
             if entry.isEmpty { entry = Keychain.read(provider.id + ".proxy") }
-            guide = !home.minds.contains(where: { $0.id == provider.id })
+            guide = !home.minds.contains(where: { $0.keyID == provider.id })
         }
         .onChange(of: home.roads) { entry = Keychain.read(provider.id + ".proxy") }      // 小帮手替人填了：这页跟着换
         .onChange(of: entry, initial: true) { said = nil; trouble = nil; home.pageEntry = entry }
@@ -88,7 +88,7 @@ struct Connect: View {
             SecureField("API 密钥（可选）", text: $key).onSubmit(go)
         } footer: {
             if let t = trouble { Text(t == .road ? "无法连接。请确认手机与电脑在同一 Wi-Fi 下，且模型服务已开启局域网访问。" : t.words).foregroundStyle(.red) }
-            else if home.minds.contains(where: { $0.id == provider.id }) { Text("已连接过本地模型，重新连接将替换原有配置。") }
+            else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接过本地模型，重新连接将替换原有配置。") }
         }
         stepList([Step(text: "在电脑上启动 Ollama 或 LM Studio，并加载模型"),
                   Step(text: "开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」"),
@@ -122,7 +122,7 @@ struct Connect: View {
                 if let t = trouble {
                     Text(t.words + (t == .road && provider.abroad && entry.isEmpty ? "，第二格填上代理地址，或者开着 VPN 再试" : "")).foregroundStyle(.red)
                 } else if let said { Text(said).foregroundStyle(said.hasPrefix("已填入") ? Color.secondary : Color.red) }
-                else if home.minds.contains(where: { $0.id == provider.id }) { Text("已连接 \(provider.name)，重新连接将替换现有配置。") }
+                else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接 \(provider.name)，重新连接将替换现有配置。") }
             }
             stepList(steps)
     }

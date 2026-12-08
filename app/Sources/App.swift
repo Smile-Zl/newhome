@@ -383,10 +383,13 @@ struct MindsPage: View {
             ForEach(home.minds) { one in
                 Section {
                     HStack(spacing: 12) {
-                        AvatarPicker(one: one)
-                        TextField("名字", text: Binding { one.name } set: { home.rename(one, $0) })      // 点名字就能改；也能跟 AI 说
+                        Avatar(mind: one, side: 36)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(one.name)
+                            Text(Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
-                    Picker("用哪个模型", selection: Binding { one.model } set: { home.use(one, $0) }) {
+                    Picker("模型", selection: Binding { one.model } set: { home.use(one, $0) }) {
                         ForEach(one.models.prefix(60), id: \.self) { Text($0).tag($0) }
                     }
                     .pickerStyle(.navigationLink)
@@ -403,7 +406,7 @@ struct MindsPage: View {
 }
 
 /// 上下文：默认拉满到这个模型的上限，能往小调（省 token，早的话会更早压成前情提要）
-private struct ContextRow: View {
+struct ContextRow: View {
     @Environment(Home.self) private var home
     let one: Mind
     @State private var n = 0.0
@@ -482,7 +485,7 @@ struct Avatar: View {
     }
 }
 
-private struct AvatarPicker: View {
+struct AvatarPicker: View {
     @Environment(Home.self) private var home
     let one: Mind
     @State private var photo: PhotosPickerItem?

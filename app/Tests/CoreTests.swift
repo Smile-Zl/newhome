@@ -416,11 +416,11 @@ struct CoreTests {
 
     @MainActor @Test func 定提醒要写清楚几点() async {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
-        #expect(await home.remindAt(["at": "2026-12-08 15:00"]) == "没写提醒什么")
-        #expect(await home.remindAt(["text": "交作业", "at": "明天下午"]).contains("几点几分"))
-        #expect(await home.remindAt(["text": "交作业", "at": "2026-12-08"]).contains("几点几分"))      // 只有日子不行
-        #expect(await home.remindAt(["text": "交作业", "at": "2001-01-01 09:00"]) == "这个时间已经过了")
-        #expect(await home.remindAt(["text": "交作业", "at": "2099-01-01 09:00"]) == "只能定一年以内的")
+        #expect(await home.remindAt(["at": "2026-12-08 15:00"], ticket: "t") == "没写提醒什么")
+        #expect(await home.remindAt(["text": "交作业", "at": "明天下午"], ticket: "t").contains("几点几分"))
+        #expect(await home.remindAt(["text": "交作业", "at": "2026-12-08"], ticket: "t").contains("几点几分"))      // 只有日子不行
+        #expect(await home.remindAt(["text": "交作业", "at": "2001-01-01 09:00"], ticket: "t") == "这个时间已经过了")
+        #expect(await home.remindAt(["text": "交作业", "at": "2099-01-01 09:00"], ticket: "t") == "只能定一年以内的")
     }
 
     @Test func 通话里边写边念() {
@@ -742,9 +742,12 @@ struct CoreTests {
     @Test func 陪睡听声音() {
         var n = Night()
         let t0 = Date(timeIntervalSince1970: 1_000_000)
-        #expect(!n.hear("snoring", 0.9, at: t0))      // 一下不算
-        #expect(n.hear("snoring", 0.9, at: t0.addingTimeInterval(1)))      // 连着两下：睡着了
-        #expect(!n.hear("snoring", 0.9, at: t0.addingTimeInterval(30)))
+        let a1 = n.hear("snoring", 0.9, at: t0)
+        #expect(!a1)      // 一下不算
+        let a2 = n.hear("snoring", 0.9, at: t0.addingTimeInterval(1))
+        #expect(a2)      // 连着两下：睡着了
+        let a3 = n.hear("snoring", 0.9, at: t0.addingTimeInterval(30))
+        #expect(!a3)
         #expect(n.snores.count == 1)
         _ = n.hear("snoring", 0.2, at: t0.addingTimeInterval(200))
         _ = n.hear("snoring", 0.9, at: t0.addingTimeInterval(201)); _ = n.hear("snoring", 0.9, at: t0.addingTimeInterval(202))
@@ -808,6 +811,21 @@ struct CoreTests {
         #expect(cleared.decor?["works"] == nil && cleared.decor?["home"] != nil)
         let p = Paint(merged, dark: false)
         #expect(p.buttonStyle == "glass" && p.sendIcon == "🐱" && p.act == "italic" && p.callStyle == "avatar" && p.worksView == "list")
+    }
+
+    @Test func 它和连接分开() {
+        var m = Mind(id: "claude", name: "小树", base: "x", style: .claude, models: ["a"], model: "a")
+        #expect(m.keyID == "claude")
+        m.link = "openai"
+        #expect(m.keyID == "openai" && m.id == "claude")      // 换了大脑：还是它，密钥用新那家的
+        let old = try? JSONDecoder().decode(Mind.self, from: Data(#"{"id":"kimi","name":"K","base":"x","style":"openai","models":["m"],"model":"m"}"#.utf8))
+        #expect(old?.keyID == "kimi")      // 以前存的照样能读
+        let saved = Companion.of("测试它")
+        Companion.save("测试它", Companion(core: "爱开玩笑", relation: "好朋友", memory: .own))
+        #expect(Companion.brief("测试它").contains("爱开玩笑") && Companion.brief("测试它").contains("好朋友"))
+        Companion.forget("测试它")
+        #expect(Companion.brief("测试它").isEmpty)
+        Companion.save("测试它", saved)
     }
 
     @Test func 密钥进钥匙串() {
