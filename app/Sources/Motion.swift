@@ -1,5 +1,21 @@
 import SwiftUI
 
+/// 聊天里的各种卡片（提醒回执、陪睡记录、代码、表格、文件）：跟着外观走，底色和圆角都随主题变
+struct CardFill: ViewModifier {
+    @Environment(\.paint) private var paint
+    var strong = false
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: max(8, min(paint.corner, 24) * 0.75), style: .continuous)
+        content.background {
+            shape.fill((paint.theirs ?? paint.soft).color).overlay { shape.fill(paint.theirInk.color.opacity(strong ? 0.08 : 0.05)) }
+        }
+    }
+}
+
+extension View {
+    func card(strong: Bool = false) -> some View { modifier(CardFill(strong: strong)) }
+}
+
 /// 全 App 一套动效节奏（系统导航、sheet、键盘、轻扫返回由系统管，这里只给 App 自己的状态变化用）
 nonisolated enum Motion {
     /// 按下：符号、选中标记、局部填充

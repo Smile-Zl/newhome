@@ -117,7 +117,7 @@ private struct PieceView: View {
                 .padding(14)
             }
             .scrollIndicators(.hidden)
-            .background(.primary.opacity(0.04), in: .rect(cornerRadius: 16))
+            .card()
         case .code(let lang, let s):
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
@@ -133,7 +133,7 @@ private struct PieceView: View {
                 ScrollView(.horizontal) { Text(s).font(.callout.monospaced()).textSelection(.enabled).padding(14) }
                     .scrollIndicators(.hidden)
             }
-            .background(.primary.opacity(0.06), in: .rect(cornerRadius: 16))
+            .card(strong: true)
         }
     }
 

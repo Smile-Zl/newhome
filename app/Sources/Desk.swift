@@ -36,7 +36,12 @@ struct Desk: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background { Ground().ignoresSafeArea() }
+        .background {
+            ZStack {
+                if let p = paint.decor["home"]?.photo { PhotoGround(name: p) } else { Ground().ignoresSafeArea() }
+                if let s = paint.decor["home"]?.stickers, !s.isEmpty { Stickers(stickers: s) }
+            }
+        }
         .safeAreaInset(edge: .bottom) { if !editing { bar } }
         .toolbar {
             if editing {

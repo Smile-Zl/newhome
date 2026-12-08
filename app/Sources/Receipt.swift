@@ -60,7 +60,7 @@ struct Receipt: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.fill.tertiary, in: .rect(cornerRadius: 16, style: .continuous))
+            .card()
         }
         .task(id: "\(act.at ?? 0)\(phase == .active)\(note ?? "")") {      // 回到聊天、回到前台、操作失败后，核对系统里还有没有这条
             guard let t = act.ticket, act.gone != true, when > .now else { return }

@@ -795,6 +795,21 @@ struct CoreTests {
         #expect(Piece.split("（揉了揉眼睛）\n醒啦") ==[.act("（揉了揉眼睛）"), .text("醒啦")])
     }
 
+    @Test func 每页装饰和按钮() {
+        let ai = Look(["button_style": "glass", "send_icon": "🐱", "act": "italic", "call_style": "avatar", "works_view": "list",
+                       "decor": ["home": ["stickers": [["mark": "⭐", "x": 0.2, "y": 0.2]]], "bogus": ["stickers": [["mark": "x"]]]]] as [String: Any])
+        #expect(ai.button_style == "glass" && ai.send_icon == "🐱" && ai.act == "italic" && ai.call_style == "avatar" && ai.works_view == "list")
+        #expect(ai.decor?["home"]?.stickers?.first?.mark == "⭐" && ai.decor?["bogus"] == nil)
+        #expect(Look(["send_icon": "rm -rf"] as [String: Any]).send_icon == nil)
+        var old = Look(); old.decor = ["works": PageLook(photo: "a.jpg", stickers: nil)]
+        let merged = ai.over(old)
+        #expect(merged.decor?["works"]?.photo == "a.jpg" && merged.decor?["home"]?.stickers?.count == 1)
+        let cleared = Look(["decor": ["works": ["photo": "none"]]] as [String: Any]).over(merged)
+        #expect(cleared.decor?["works"] == nil && cleared.decor?["home"] != nil)
+        let p = Paint(merged, dark: false)
+        #expect(p.buttonStyle == "glass" && p.sendIcon == "🐱" && p.act == "italic" && p.callStyle == "avatar" && p.worksView == "list")
+    }
+
     @Test func 密钥进钥匙串() {
         #expect(Keychain.write("试试", "abc"))
         #expect(Keychain.read("试试") == "abc")

@@ -56,6 +56,7 @@ extension Home {
 /// 作品：AI 干活的成果。应用、文档、媒体、项目四栏，点开先预览（主题、壁纸不算作品，在 设置 → 外观）
 struct Works: View {
     @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
     @State private var side = Side.home
     @State private var peek: Thing?
     @State private var file: URL?
@@ -79,9 +80,24 @@ struct Works: View {
             case .project: Projects()
             }
         }
-        .modifier(Floor())
+        .modifier(Floor(page: "works"))
         .overlay { empty }
         .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
+
+        .toolbar {
+            if side == .home, !home.apps.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("显示方式", selection: Binding { paint.worksView } set: { v in home.restyle { $0.works_view = v == "grid" ? nil : v } }) {
+                            Label("小格子", systemImage: "square.grid.3x3").tag("grid")
+                            Label("大卡片", systemImage: "square.grid.2x2").tag("large")
+                            Label("列表", systemImage: "list.bullet").tag("list")
+                        }
+                    } label: { Image(systemName: paint.worksView == "list" ? "list.bullet" : "square.grid.2x2") }
+                    .accessibilityLabel("显示方式")
+                }
+            }
+        }
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
         .quickLookPreview($file, in: home.files())
         .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
@@ -97,14 +113,31 @@ struct Works: View {
     @ViewBuilder private var homeSide: some View {
         let more = Preset.all.filter { p in !home.apps.contains { $0.name == p.name } }
         if !home.apps.isEmpty {
-            Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 14)], spacing: 16) {
+            if paint.worksView == "list" {
+                Section {
                     ForEach(home.apps) { t in
-                        Button { peek = t } label: { Tile(thing: t) }.buttonStyle(.plain)
-                            .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.bin(t) } } }
+                        Button { peek = t } label: {
+                            HStack(spacing: 12) {
+                                Tile(thing: t, label: false).frame(width: 44)
+                                Text(t.name).foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions { Button("删除", systemImage: "trash", role: .destructive) { withAnimation(Motion.pick(Motion.layout)) { home.bin(t) } } }
                     }
                 }
-                .listRowInsets(.init(top: 12, leading: 12, bottom: 14, trailing: 12)).listRowBackground(Color.clear)
+            } else {
+                Section {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: paint.worksView == "large" ? 150 : 96), spacing: 14)], spacing: 16) {
+                        ForEach(home.apps) { t in
+                            Button { peek = t } label: { Tile(thing: t) }.buttonStyle(.plain)
+                                .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation(Motion.pick(Motion.layout)) { home.bin(t) } } }
+                        }
+                    }
+                    .listRowInsets(.init(top: 12, leading: 12, bottom: 14, trailing: 12)).listRowBackground(Color.clear)
+                }
             }
         }
         if !more.isEmpty {
@@ -164,6 +197,7 @@ private struct Tile: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
     let thing: Thing
+    var label = true
 
     var body: some View {
         VStack(spacing: 6) {
@@ -172,7 +206,7 @@ private struct Tile: View {
                 .aspectRatio(0.7, contentMode: .fit)
                 .clipShape(.rect(cornerRadius: 18))
                 .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Color(.separator), lineWidth: 0.5) }
-            Text(thing.name).font(.footnote).lineLimit(1)
+            if label { Text(thing.name).font(.footnote).lineLimit(1) }
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore).accessibilityLabel(thing.name).accessibilityAddTraits(.isButton)
@@ -285,7 +319,7 @@ struct FileCard: View {
                 ShareLink(item: u) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享")
             }
             .padding(12)
-            .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            .card()
             .quickLookPreview($open)
         }
     }
@@ -306,6 +340,10 @@ extension Home {
         var files: [String: Data] = [:]
         var names = [l.photo].compactMap { $0 }
         names += (l.stickers ?? []).compactMap { $0.mark.hasPrefix("pic:") ? String($0.mark.dropFirst(4)) : nil }
+        for p in (l.decor ?? [:]).values {
+            if let ph = p.photo { names.append(ph) }
+            names += (p.stickers ?? []).compactMap { $0.mark.hasPrefix("pic:") ? String($0.mark.dropFirst(4)) : nil }
+        }
         for n in names { if let d = picture(n) { files[n] = d } }
         var out = l
         out.scene = nil      // 会动的背景是小程序，另外分享
@@ -334,6 +372,19 @@ extension Home {
             guard s.mark.hasPrefix("pic:") else { return s }
             guard let n = renamed[String(s.mark.dropFirst(4))] else { return nil }
             var t = s; t.mark = "pic:" + n; return t
+        }
+        if let all = l.decor {
+            var out: [String: PageLook] = [:]
+            for (k, var p) in all {
+                if let ph = p.photo { p.photo = renamed[ph] }
+                p.stickers = p.stickers?.compactMap { s in
+                    guard s.mark.hasPrefix("pic:") else { return s }
+                    guard let n = renamed[String(s.mark.dropFirst(4))] else { return nil }
+                    var t = s; t.mark = "pic:" + n; return t
+                }
+                if !p.empty { out[k] = p }
+            }
+            l.decor = out.isEmpty ? nil : out
         }
         if let f = l.font, f.hasPrefix("custom:"), l.custom == nil { l.font = nil }      // 对方的字体这边没有：用平常的
         wear(l)
@@ -371,6 +422,9 @@ struct AppearancePage: View {
                 }
                 if home.look != Look() { Button("恢复默认外观") { home.wear(Look()) } }
             } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
+            Section {
+                NavigationLink { DecorStudio() } label: { Label("页面装饰", systemImage: "sparkles") }
+            } footer: { Text("给首页、对话、作品、记忆、设置和通话分别换背景照片、贴贴纸，边看预览边改。") }
             Section {
                 NavigationLink { CardsPage() } label: { Label("桌面小组件", systemImage: "square.grid.2x2") }
             } footer: { Text("用积木拼出自己的桌面和锁屏小组件，也可以让 AI 帮你拼。") }

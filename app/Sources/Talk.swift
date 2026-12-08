@@ -158,10 +158,12 @@ private struct Hello: View {
 
 private struct Row: View {
     /// 一条回复拆成几个气泡：只在它写的分条处切（一条里的换行、动作和话都留在一起）。已经出来的不会再变
-    static func pieces(_ text: String) -> [String] {
+    static func pieces(_ text: String, live: Bool = false, hideActs: Bool = false) -> [String] {
+        if Home.splitMode == "one" { return [Home.plain(text)] }
         var parts = text.split(separator: Home.split, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if hideActs { parts = parts.filter { !$0.split(separator: "\n").allSatisfy { Piece.isAct($0) } } }
         // 还在写：末尾可能是半截的 <split>，先藏起来
-        if var last = parts.last {
+        if live, var last = parts.last {
             for k in stride(from: 7, through: 1, by: -1) where last.hasSuffix(String("<split>".prefix(k))) {
                 last = String(last.dropLast(k)).trimmingCharacters(in: .whitespacesAndNewlines)
                 break
@@ -195,7 +197,7 @@ private struct Row: View {
             .foregroundStyle(.secondary)
             .padding(12)
             .frame(maxWidth: 340, alignment: .leading)
-            .background(.fill.tertiary, in: .rect(cornerRadius: 16, style: .continuous))
+            .card()
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
         } else if bubble.cue {      // 新家替 AI 起的头：一行说明，不当成她说的
@@ -232,7 +234,7 @@ private struct Row: View {
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
                 if !bubble.shown.isEmpty {
                     // 分条显示：一行一个气泡（只是显示，存的还是一整条）
-                    ForEach(Array(Row.pieces(bubble.shown).enumerated()), id: \.offset) { _, part in
+                    ForEach(Array(Row.pieces(bubble.shown, live: home.writing && home.current === bubble, hideActs: paint.act == "hide").enumerated()), id: \.offset) { _, part in
                         Words(text: part).foregroundStyle(paint.theirInk.color)
                             .accessibilityHint(who + "说的")
                             .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
@@ -581,11 +583,23 @@ private struct Composer: View {
     }
 
     private func dot(_ name: String, _ icon: String, _ color: RGB, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
-            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(color.contrast(.white) > 2.5 ? .white : .black)
-                .symbolEffect(.bounce, value: sent)
-                .frame(width: 36, height: 36).background(color.color, in: .circle)
-                .frame(width: 50, height: 50).contentShape(.rect)
+        let solid = paint.buttonStyle == "fill"
+        let mark = name == "发送" ? paint.sendIcon : icon
+        return Button(action: act) {
+            Group {
+                if mark.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { Text(mark).font(.title3) }
+                else { Image(systemName: mark).font(.body.weight(.semibold)).symbolEffect(.bounce, value: sent) }
+            }
+            .foregroundStyle(solid ? (color.contrast(.white) > 2.5 ? Color.white : Color.black) : color.color)
+            .frame(width: 36, height: 36)
+            .background {
+                switch paint.buttonStyle {
+                case "glass": Circle().fill(.clear).glassEffect(.regular.tint(color.color.opacity(0.25)).interactive(), in: .circle)
+                case "outline": Circle().strokeBorder(color.color, lineWidth: 1.5)
+                default: Circle().fill(color.color)
+                }
+            }
+            .frame(width: 50, height: 50).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
@@ -985,6 +999,7 @@ private struct Steps: View {
     var live = false
     @State private var open = false
     @State private var auto = false      // 是做的时候自动展开的（做完自动收）；她自己点开的不收
+    @State private var byCode = false
 
     private var running: Bool { live && acts.contains { $0.result.isEmpty } }
     private var title: String {
@@ -1004,11 +1019,12 @@ private struct Steps: View {
                     ForEach(acts) { a in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Group {
-                                if a.result.isEmpty, live { ProgressView().controlSize(.mini) }
+                                if a.result.isEmpty, live, a.id == acts.first(where: { $0.result.isEmpty })?.id { ProgressView().controlSize(.mini) }
+                                else if a.result.isEmpty, live { Image(systemName: "circle.dotted").foregroundStyle(.tertiary) }
                                 else { Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle").foregroundStyle(a.refused ? Color.orange : Color.secondary) }
                             }
                             .font(.caption)
-                            .accessibilityLabel(a.result.isEmpty && live ? "进行中" : a.refused ? "未完成" : "已完成")
+                            .accessibilityLabel(a.result.isEmpty && live ? (a.id == acts.first(where: { $0.result.isEmpty })?.id ? "进行中" : "等待中") : a.refused ? "未完成" : "已完成")
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.brief).font(.subheadline)
                                 if !a.result.isEmpty {
@@ -1027,9 +1043,10 @@ private struct Steps: View {
             .tint(.secondary)
             .animation(Motion.pick(Motion.layout), value: acts.count)
             .onChange(of: running, initial: true) { _, on in
-                if on, acts.count > 1, !open { withAnimation(Motion.pick(Motion.layout)) { open = true }; auto = true }
-                if !on, auto { withAnimation(Motion.pick(Motion.layout)) { open = false }; auto = false }
+                if on, acts.count > 1, !open { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = true }; auto = true }
+                if !on, auto { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = false }; auto = false }
             }
+            .onChange(of: open) { if byCode { byCode = false } else { auto = false } }      // 她自己点过：以后不替她收
             if acts.contains(where: { $0.name == "weather" && $0.result.contains("来自 Apple 天气") }) {      // 用了苹果天气：出处要看得见
                 Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.caption2).foregroundStyle(.secondary)
             }

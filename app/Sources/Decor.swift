@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import Vision
 import CoreImage
 
@@ -73,6 +74,207 @@ struct BubbleFill: View {
                 for (j, y) in stride(from: 8.0, to: size.height, by: 16).enumerated() { ctx.draw(s, at: CGPoint(x: x + ((i + j) % 2 == 0 ? 0 : 5), y: y)) }
             }
         case .plain: break
+        }
+    }
+}
+
+/// 一页的装饰：自己的照片当背景，贴纸
+nonisolated struct PageLook: Codable, Equatable, Sendable {
+    var photo: String?
+    var stickers: [Sticker]?
+    var empty: Bool { photo == nil && (stickers ?? []).isEmpty }
+    static let pages: Set<String> = ["home", "past", "works", "notes", "settings", "call"]
+}
+
+/// 设置 → 外观 → 页面装饰：挑一页，看着预览改背景、贴纸和这一页自己的选项
+struct DecorStudio: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    @State private var page = "home"
+    @State private var mark = ""
+    @State private var photo: PhotosPickerItem?
+    @State private var cut: PhotosPickerItem?
+
+    static let names: [(String, String)] = [("home", "首页"), ("past", "对话"), ("works", "作品"), ("notes", "记忆"), ("settings", "设置"), ("call", "通话")]
+
+    private func change(_ f: (inout PageLook) -> Void) {
+        home.restyle { l in
+            var all = l.decor ?? [:]
+            var p = all[page] ?? PageLook()
+            f(&p)
+            if p.stickers?.isEmpty == true { p.stickers = nil }
+            all[page] = p.empty ? nil : p
+            l.decor = all.isEmpty ? nil : all
+        }
+    }
+
+    var body: some View {
+        let now = home.look.decor?[page] ?? PageLook()
+        let list = now.stickers ?? []
+        Form {
+            Section {
+                Picker("页面", selection: $page) { ForEach(DecorStudio.names, id: \.0) { Text($0.1).tag($0.0) } }
+                    .pickerStyle(.segmented)
+                PagePreview(page: page)
+                    .frame(height: 340)
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .animation(Motion.pick(Motion.fade), value: page)
+            }
+            Section("背景") {
+                PhotosPicker(selection: $photo, matching: .images) { Label(now.photo == nil ? "使用照片" : "更换照片", systemImage: "photo") }
+                if now.photo != nil { Button("移除照片", systemImage: "xmark", role: .destructive) { change { $0.photo = nil } } }
+                if page == "call" {
+                    Picker("通话背景", selection: Binding { paint.callGround } set: { v in home.restyle { $0.call_ground = v == "theme" ? nil : v } }) {
+                        Text("跟随聊天").tag("theme")
+                        Text("深色").tag("dark")
+                        Text("系统").tag("plain")
+                    }
+                }
+            }
+            Section {
+                ForEach(Array(list.enumerated()), id: \.offset) { i, s in
+                    HStack {
+                        Text(s.mark.hasPrefix("pic:") ? "抠的图" : s.mark.hasPrefix("sf:") ? String(s.mark.dropFirst(3)) : s.mark).lineLimit(1)
+                        Spacer()
+                        Menu("位置") {
+                            ForEach(Tweak.spots, id: \.0) { name, x, y in Button(name) { change { $0.stickers?[i].x = x; $0.stickers?[i].y = y } } }
+                        }
+                        Stepper("大小", value: Binding { s.size } set: { v in change { $0.stickers?[i].size = v } }, in: 24...160, step: 8).labelsHidden()
+                    }
+                    .swipeActions { Button("删除", role: .destructive) { change { $0.stickers?.remove(at: i) } } }
+                }
+                HStack {
+                    TextField("输入 emoji", text: $mark).onSubmit(add)
+                    Button("添加", action: add).disabled(mark.trimmingCharacters(in: .whitespaces).isEmpty || list.count >= 12)
+                }
+                PhotosPicker(selection: $cut, matching: .images) { Label("从照片抠图", systemImage: "scissors") }.disabled(list.count >= 12)
+            } header: { Text("贴纸") } footer: { Text("每一页最多 12 个。也可以让 AI 帮你贴。") }
+            if page == "call" {
+                Section("通话界面") {
+                    Picker("样式", selection: Binding { paint.callStyle } set: { v in home.restyle { $0.call_style = v == "orb" ? nil : v } }) {
+                        Text("圆形").tag("orb")
+                        Text("头像").tag("avatar")
+                        Text("极简").tag("minimal")
+                    }
+                    Toggle("显示字幕", isOn: Binding { paint.callWords } set: { v in home.restyle { $0.call_words = v ? nil : false } })
+                }
+            }
+            if page == "works" {
+                Section("作品页") {
+                    Picker("应用显示方式", selection: Binding { paint.worksView } set: { v in home.restyle { $0.works_view = v == "grid" ? nil : v } }) {
+                        Text("小格子").tag("grid")
+                        Text("大卡片").tag("large")
+                        Text("列表").tag("list")
+                    }
+                }
+            }
+        }
+        .navigationTitle("页面装饰")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            Task {
+                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = home.keepPicture(small) {
+                    change { $0.photo = name }
+                }
+                photo = nil
+            }
+        }
+        .onChange(of: cut) { _, item in
+            guard let item else { return }
+            Task {
+                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = await home.cutout(small) {
+                    change { $0.stickers = Array((($0.stickers ?? []) + [Sticker(mark: "pic:" + name, x: 0.8, y: 0.78, size: 120)]).prefix(12)) }
+                }
+                cut = nil
+            }
+        }
+    }
+
+    private func add() {
+        let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(8))
+        guard !m.isEmpty else { return }
+        change { $0.stickers = Array((($0.stickers ?? []) + [Sticker(mark: m, x: 0.85, y: 0.15, size: 56)]).prefix(12)) }
+        mark = ""
+    }
+}
+
+/// 一页的缩小预览：背景、贴纸，加上那一页大概的样子
+struct PagePreview: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    let page: String
+
+    var body: some View {
+        let d = paint.decor[page]
+        GeometryReader { g in
+            let scale = g.size.height / 760      // 按一台手机的高度缩
+            ZStack {
+                Group {
+                    if let p = d?.photo { PhotoGround(name: p) }
+                    else if page == "call", paint.callGround == "dark" { Color.black }
+                    else if page == "call", paint.callGround == "plain" || ["past", "notes", "settings", "works"].contains(page) && !paint.own { Color(.systemGroupedBackground) }
+                    else { Ground() }
+                }
+                mock.padding(20).frame(width: g.size.height * 0.46 / scale, height: 760).scaleEffect(scale).frame(width: g.size.height * 0.46, height: g.size.height)
+                if let s = d?.stickers, !s.isEmpty { Stickers(stickers: s.map { var t = $0; t.size = max(12, Int(Double(t.size) * scale)); return t }) }
+            }
+            .frame(width: g.size.height * 0.46, height: g.size.height)
+            .clipShape(.rect(cornerRadius: 28 * max(scale, 0.5), style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 28 * max(scale, 0.5), style: .continuous).strokeBorder(Color(.separator), lineWidth: 1) }
+            .frame(maxWidth: .infinity)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("「\(DecorStudio.names.first { $0.0 == page }?.1 ?? "")」页预览")
+    }
+
+    /// 那一页大概的样子（不是真的页面，只给看个意思）
+    @ViewBuilder private var mock: some View {
+        let ink = paint.ink.color
+        VStack(alignment: .leading, spacing: 14) {
+            Text(DecorStudio.names.first { $0.0 == page }?.1 ?? "").font(.title.bold()).foregroundStyle(page == "call" && paint.callGround == "dark" ? .white : ink)
+            switch page {
+            case "home", "works":
+                let cols = page == "works" && paint.worksView == "large" ? 2 : 3
+                LazyVGrid(columns: Array(repeating: GridItem(spacing: 14), count: cols), spacing: 14) {
+                    ForEach(0..<(cols * 3), id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 18).fill(paint.soft.color).aspectRatio(page == "works" ? 0.7 : 1, contentMode: .fit)
+                    }
+                }
+            case "call":
+                Spacer()
+                Circle().fill(paint.accent.color).frame(width: 160, height: 160).frame(maxWidth: .infinity)
+                Spacer()
+            default:
+                ForEach(0..<7, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 12).fill(paint.soft.color.opacity(paint.own ? 0.9 : 1)).frame(height: 54)
+                        .overlay(alignment: .leading) { Capsule().fill(ink.opacity(0.25)).frame(width: CGFloat(120 + i * 17 % 90), height: 10).padding(.leading, 16) }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+extension View {
+    /// 这一页用自己的装饰（在 设置 → 外观 → 页面装饰 里改）
+    func decorated(_ page: String) -> some View { modifier(Floor(page: page)) }
+}
+
+/// 自己的照片铺满当背景（蒙一层，字看得清）
+struct PhotoGround: View {
+    @Environment(Home.self) private var home
+    @Environment(\.colorScheme) private var scheme
+    let name: String
+    var body: some View {
+        if let d = home.picture(name), let img = UIImage(data: d) {
+            Color.clear
+                .overlay { Image(uiImage: img).resizable().scaledToFill() }
+                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(0.35) }
+                .clipped()
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
         }
     }
 }

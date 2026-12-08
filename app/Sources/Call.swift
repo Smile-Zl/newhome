@@ -319,7 +319,7 @@ import SwiftUI
         let all = Array(text)
         guard from < all.count else { return nil }
         let rest = all[from...]
-        let ends: Set<Character> = ["。", "！", "？", "；", "…", "!", "?", ";", "\n"]
+        let ends: Set<Character> = ["。", "！", "？", "；", "…", "!", "?", ";", "\n", Home.split]
         if let i = rest.firstIndex(where: { ends.contains($0) }) {
             var j = i
             while j + 1 < all.count, ends.contains(all[j + 1]) { j += 1 }      // ……、？！ 连着的一起
@@ -665,6 +665,7 @@ struct CallView: View {
     @AppStorage("call.eye.ok") private var eyeOK = false
     @State private var askEye = false
     @State private var realtimeNote = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 28) {
@@ -684,6 +685,23 @@ struct CallView: View {
                         Text("发送语音转写文本时，将附上当前画面，发送给当前 AI 服务").font(.caption).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).glassEffect(in: .capsule).padding(12)
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else if paint.callStyle == "avatar", let m = home.mind {
+                Avatar(mind: m, side: 200)
+                    .overlay { Circle().strokeBorder(paint.accent.color.opacity(call.phase == .speaking || call.phase == .listening ? 0.6 : 0.2), lineWidth: 3 + CGFloat(call.level) * 6) }
+                    .scaleEffect(call.phase == .listening && !still ? 1 + CGFloat(call.level) * 0.05 : 1)
+                    .animation(.easeOut(duration: 0.08), value: call.level)
+                    .accessibilityHidden(true)
+            } else if paint.callStyle == "minimal" {
+                HStack(spacing: 5) {      // 一排随声音起伏的小竖条
+                    ForEach(0..<7, id: \.self) { i in
+                        let wave = [0.5, 0.75, 0.9, 1, 0.9, 0.75, 0.5][i]
+                        Capsule().fill(paint.accent.color)
+                            .frame(width: 6, height: 12 + CGFloat(call.level) * 60 * wave)
+                    }
+                }
+                .frame(height: 80)
+                .animation(still ? nil : .easeOut(duration: 0.08), value: call.level)
+                .accessibilityHidden(true)
             } else {
             ZStack {
                 Circle().fill(paint.accent.color.opacity(0.18)).frame(width: 220, height: 220)
@@ -704,9 +722,11 @@ struct CallView: View {
                     Label("将于 \(s.formatted(date: .omitted, time: .shortened)) 结束通话", systemImage: "moon.fill").font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            Text(words).font(.body).multilineTextAlignment(.center).lineLimit(4).foregroundStyle(.secondary)
-                .frame(maxWidth: 320, minHeight: 90, alignment: .top)
-                .animation(Motion.pick(Motion.layout), value: words)
+            if paint.callWords {
+                Text(words).font(.body).multilineTextAlignment(.center).lineLimit(4).foregroundStyle(.secondary)
+                    .frame(maxWidth: 320, minHeight: 90, alignment: .top)
+                    .animation(Motion.pick(Motion.layout), value: words)
+            }
             Spacer()
             HStack(spacing: 36) {
                 round(call.seeing ? "video.slash.fill" : "video.fill", call.seeing ? "关闭相机" : "相机", tint: Color(.secondarySystemFill), on: true) {
@@ -724,8 +744,37 @@ struct CallView: View {
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            ZStack {
+                if let p = paint.decor["call"]?.photo { PhotoGround(name: p) }
+                else {
+                    switch paint.callGround {
+                    case "dark": Color.black.ignoresSafeArea()
+                    case "plain": Color(.systemBackground).ignoresSafeArea()
+                    default: Ground().ignoresSafeArea()
+                    }
+                }
+                if let s = paint.decor["call"]?.stickers, !s.isEmpty { Stickers(stickers: s) }
+            }
+        }
+
+        .environment(\.colorScheme, paint.callGround == "dark" ? .dark : paint.callGround == "theme" ? (paint.dark ? .dark : .light) : scheme)
+        .foregroundStyle(paint.callGround == "theme" && paint.decor["call"]?.photo == nil ? paint.ink.color : Color.primary)
         .overlay(alignment: .topTrailing) {
             Menu {
+                Section("界面") {
+                    Picker("样式", selection: Binding { paint.callStyle } set: { v in home.restyle { $0.call_style = v == "orb" ? nil : v } }) {
+                        Text("圆形").tag("orb")
+                        Text("头像").tag("avatar")
+                        Text("极简").tag("minimal")
+                    }
+                    Picker("背景", selection: Binding { paint.callGround } set: { v in home.restyle { $0.call_ground = v == "theme" ? nil : v } }) {
+                        Text("跟随聊天").tag("theme")
+                        Text("深色").tag("dark")
+                        Text("系统").tag("plain")
+                    }
+                    Toggle("显示字幕", isOn: Binding { paint.callWords } set: { v in home.restyle { $0.call_words = v ? nil : false } })
+                }
                 if let m = home.mind, Realtime.fits(m), !home.isGroup {
                     Section {
                         Toggle("实时语音", isOn: Binding { Realtime.on } set: { Realtime.on = $0; realtimeNote = true })

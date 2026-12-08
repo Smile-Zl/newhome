@@ -61,8 +61,18 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var ai_pattern: String? // AI 气泡上的花纹
     var stickers: [Sticker]?      // 贴在聊天背景上的小东西
     var act: String?        // 括号里的动作、神态：plain 跟正文一样、small 小一号灰字（平常）、italic 灰色斜体、hide 不显示
+    var call_style: String? // 通话界面：orb 一个会动的圆（平常）、avatar 大头像、minimal 只有名字和声音条
+    var call_ground: String? // 通话背景：theme 跟聊天一样（平常）、dark 深色、plain 系统底色
+    var call_words: Bool?   // 通话时显示字幕（平常开着）
+    var works_view: String? // 作品页的应用：grid 小格子（平常）、large 大卡片、list 列表
+    var button_style: String?         // 按钮：fill 实心圆（平常）、glass 玻璃、outline 描边
+    var send_icon: String?            // 发送按钮的图标：苹果符号名（arrow.up 平常），或者一个 emoji
+    var decor: [String: PageLook]?    // 每一页的装饰：home 首页、past 对话、works 作品、notes 记忆、settings 设置、call 通话
 
     init() {}
+
+    /// 发送按钮能挑的图标
+    static let sendIcons = ["arrow.up", "paperplane.fill", "heart.fill", "star.fill", "sparkles", "pawprint.fill", "moon.fill", "leaf.fill"]
 
     /// AI 写来的，认得的留下
     init(_ d: [String: Any]) {
@@ -99,6 +109,26 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         ai_pattern = (d["ai_pattern"] as? String).flatMap { Pattern(rawValue: $0) }?.rawValue
         if let list = d["stickers"] as? [[String: Any]] { stickers = Array(list.compactMap(Sticker.init).prefix(12)) }
         act = (d["act"] as? String).flatMap { ["plain", "small", "italic", "hide"].contains($0) ? $0 : nil }
+        call_style = (d["call_style"] as? String).flatMap { ["orb", "avatar", "minimal"].contains($0) ? $0 : nil }
+        call_ground = (d["call_ground"] as? String).flatMap { ["theme", "dark", "plain"].contains($0) ? $0 : nil }
+        call_words = d["call_words"] as? Bool
+        works_view = (d["works_view"] as? String).flatMap { ["grid", "large", "list"].contains($0) ? $0 : nil }
+        button_style = (d["button_style"] as? String).flatMap { ["fill", "glass", "outline"].contains($0) ? $0 : nil }
+        send_icon = (d["send_icon"] as? String).flatMap { s in
+            let s = s.trimmingCharacters(in: .whitespaces)
+            return Look.sendIcons.contains(s) || (s.count == 1 && s.unicodeScalars.contains { $0.properties.isEmojiPresentation }) ? s : nil
+        }
+        if let pages = d["decor"] as? [String: Any] {
+            var out: [String: PageLook] = [:]
+            for (k, v) in pages where PageLook.pages.contains(k) {
+                guard let v = v as? [String: Any] else { continue }
+                var p = PageLook()
+                if let list = v["stickers"] as? [[String: Any]] { p.stickers = Array(list.compactMap(Sticker.init).prefix(12)) }
+                if v["photo"] as? String == "none" { p.photo = "none" }      // AI 只能撤掉照片，换照片要她自己挑
+                out[k] = p
+            }
+            decor = out.isEmpty ? nil : out
+        }
     }
 
     /// 只改写了的。换了底色就是换一整套颜色，旧颜色不留。
@@ -131,6 +161,28 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         if l.my_pattern == "plain" { l.my_pattern = nil }
         if l.ai_pattern == "plain" { l.ai_pattern = nil }
         if let s = stickers { l.stickers = s.isEmpty ? nil : s }      // AI 写一整份；空的就是都撕掉
+        l.act = act ?? l.act
+        l.call_style = call_style ?? l.call_style
+        l.call_ground = call_ground ?? l.call_ground
+        l.call_words = call_words ?? l.call_words
+        l.works_view = works_view ?? l.works_view
+        if l.act == "small" { l.act = nil }
+        if l.call_style == "orb" { l.call_style = nil }
+        if l.call_ground == "theme" { l.call_ground = nil }
+        if l.call_words == true { l.call_words = nil }
+        if l.works_view == "grid" { l.works_view = nil }
+        l.button_style = button_style ?? l.button_style
+        l.send_icon = send_icon ?? l.send_icon
+        if l.button_style == "fill" { l.button_style = nil }
+        if l.send_icon == "arrow.up" { l.send_icon = nil }
+        for (k, p) in decor ?? [:] {      // 写到的页才改，没写到的照旧
+            var now = l.decor?[k] ?? PageLook()
+            if let s = p.stickers { now.stickers = s.isEmpty ? nil : s }
+            if let ph = p.photo { now.photo = ph == "none" ? nil : ph }
+            var all = l.decor ?? [:]
+            all[k] = now.empty ? nil : now
+            l.decor = all.isEmpty ? nil : all
+        }
         if l.glass == "regular" { l.glass = nil }
         if l.shimmer == true { l.shimmer = nil }
         if l.haptics == true { l.haptics = nil }
@@ -177,6 +229,10 @@ nonisolated struct Paint: Equatable, Sendable {
     var minePattern, theirPattern: String?
     var stickers: [Sticker]
     var act: String        // 动作、神态那一行怎么显示
+    var callStyle, callGround, worksView: String
+    var callWords: Bool
+    var decor: [String: PageLook]
+    var buttonStyle, sendIcon: String
 
     init(_ l: Look, dark system: Bool) {
         let c = (l.background ?? []).compactMap { RGB($0) }
@@ -214,6 +270,13 @@ nonisolated struct Paint: Equatable, Sendable {
         theirPattern = l.ai_pattern
         stickers = l.stickers ?? []
         act = l.act ?? "small"
+        callStyle = l.call_style ?? "orb"
+        callGround = l.call_ground ?? "theme"
+        callWords = l.call_words ?? true
+        worksView = l.works_view ?? "grid"
+        decor = l.decor ?? [:]
+        buttonStyle = l.button_style ?? "fill"
+        sendIcon = l.send_icon ?? "arrow.up"
     }
 
     /// 渐变一路上的颜色
@@ -313,8 +376,18 @@ struct Ground: View {
 /// 列表和表单的底
 struct Floor: ViewModifier {
     @Environment(\.paint) private var paint
+    var page = "settings"      // 用哪一页的装饰（设置里的各个子页面跟设置用同一份）
     func body(content: Content) -> some View {
-        content.scrollContentBackground(paint.own ? .hidden : .automatic).background { if paint.own { Ground() } }
+        let d = paint.decor[page]
+        let own = paint.own || d != nil
+        content.scrollContentBackground(own ? .hidden : .automatic).background {
+            if own {
+                ZStack {
+                    if let p = d?.photo { PhotoGround(name: p) } else if paint.own { Ground() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
+                    if let s = d?.stickers, !s.isEmpty { Stickers(stickers: s) }
+                }
+            }
+        }
     }
 }
 

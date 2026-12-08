@@ -522,6 +522,7 @@ import UserNotifications
         writing = false
         head = nil
         bubbles.last?.doing = ""
+        for x in bubbles where !x.mine && x.acts.contains(where: { $0.result.isEmpty }) { x.acts.removeAll { $0.result.isEmpty } }      // 还没做的那几步不算
         bubbles.removeAll { !$0.mine && $0.empty && $0.trouble == nil }      // 一个字没写的都收走（她插话时前面那个空的也算）
         save()
     }
@@ -682,11 +683,10 @@ import UserNotifications
                             scrub = true
                             forgets += 1      // 以前贴过的记忆里可能有这条：都不再贴
                         }
+                        b.acts[i] = acts[i]      // 清理过参数的也写回去
                         if Task.isCancelled {
-                            if acts[...i].contains(where: { $0.ticket != nil }) {
-                                if bubbles.contains(where: { $0 === b }) { b.acts = Array(acts[...i]); save() }
-                                else { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
-                            }
+                            if bubbles.contains(where: { $0 === b }) { b.acts = Array(acts[...i]); save() }      // 只留做完的几步
+                            else { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
                             return
                         }
                         if !first.thought.isEmpty || acts[i].name == "make" { first.thought += "\n\n- \(acts[i].brief)\n\n" }
@@ -747,7 +747,7 @@ import UserNotifications
                     let n = max(2, pot.left.count / 6)
                     b.text.append(contentsOf: pot.left.prefix(n))
                     pot.left.removeFirst(min(n, pot.left.count))
-                    if b.text.contains("<split>") { b.text = Home.marks(b.text) }
+                    if Home.splitMode != "one", b.text.contains("<split>") { b.text = Home.marks(b.text) }
                 }
                 try? await Task.sleep(for: .milliseconds(33))      // 一秒排三十次就够顺，少重排、不抖
             }
@@ -768,7 +768,7 @@ import UserNotifications
             pot.done = true
             await pen.value
         } onCancel: { pen.cancel() }
-        if b.text.contains("<split>") { b.text = Home.marks(b.text, final: true) }      // 最后那个没跟换行的也换掉
+        if Home.splitMode != "one", b.text.contains("<split>") { b.text = Home.marks(b.text, final: true) }      // 最后那个没跟换行的也换掉
         return said
     }
 
@@ -795,25 +795,27 @@ import UserNotifications
 
     /// 它写的 <split> 换成分条记号（代码块里的不动）。final：写完了，最后一行的也换
     nonisolated static func marks(_ s: String, final: Bool = false) -> String {
-        let lines = s.components(separatedBy: "\n")
-        var out = "", fence = false, afterMark = false
-        for (i, line) in lines.enumerated() {
-            let t = line.trimmingCharacters(in: .whitespaces)
+        // 按「换行」和「分条记号」切成行（两样后面都是行首），代码块里的不动
+        var parts: [(line: String, end: Character?)] = [], cur = ""
+        for ch in s { if ch == "\n" || ch == Home.split { parts.append((cur, ch)); cur = "" } else { cur.append(ch) } }
+        parts.append((cur, nil))
+        var out = "", fence = false
+        for (i, p) in parts.enumerated() {
+            let t = p.line.trimmingCharacters(in: .whitespaces)
             if t.hasPrefix("```") { fence.toggle() }
-            if !fence, t == "<split>", i < lines.count - 1 || final {
-                out.append(Home.split)
-                afterMark = true
+            if !fence, t == "<split>", i < parts.count - 1 || final {
+                if out.hasSuffix("\n") { out.removeLast() }
+                if !out.hasSuffix(String(Home.split)) { out.append(Home.split) }
                 continue
             }
-            if i > 0, !afterMark { out += "\n" }
-            afterMark = false
-            out += fence || t == "<split>" ? line : line.replacingOccurrences(of: "<split>", with: String(Home.split))      // 整行的那个要等下一行来了再换
+            out += fence || t == "<split>" ? p.line : p.line.replacingOccurrences(of: "<split>", with: String(Home.split))      // 整行的那个要等下一行来了再换
+            if let e = p.end { out.append(e) }
         }
         return out
     }
 
     /// 发回给它的时候换回 <split>（它认得自己写的格式）
-    nonisolated static func unmark(_ s: String) -> String { s.contains(Home.split) ? s.replacingOccurrences(of: String(Home.split), with: "\n<split>\n") : s }
+    nonisolated static func unmark(_ s: String) -> String { s.contains(Home.split) ? s.replacingOccurrences(of: String(Home.split), with: splitMode == "one" ? "\n\n" : "\n<split>\n") : s }      // 合并模式：旧的分条也不让它学
 
     /// 给人看、复制、朗读：当成空一行
     nonisolated static func plain(_ s: String) -> String { s.contains(Home.split) ? s.replacingOccurrences(of: String(Home.split), with: "\n\n") : s }
@@ -872,6 +874,13 @@ import UserNotifications
         endTweak()      // 正调着又从别处换了样子：先把调的定下来，历史才不会乱
         guard l != look else { return }
         turn(to: Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)), by: act, from: spot)
+    }
+
+    /// 直接改外观里的一项（通话界面、作品页的显示方式），能改回去
+    func restyle(_ change: (inout Look) -> Void) {
+        var l = look
+        change(&l)
+        wear(l)
     }
 
     func back() {

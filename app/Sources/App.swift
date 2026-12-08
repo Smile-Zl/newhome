@@ -173,7 +173,7 @@ struct Past: View {
             }
         }
         .listStyle(.plain)
-        .modifier(Floor())
+        .decorated("past")
         .navigationTitle("对话").navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
         .searchable(text: $find, prompt: "搜索对话")
         .overlay {
@@ -313,7 +313,7 @@ struct Switches: View {
                     NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 } header: { Text("数据") }
             }
-            .modifier(Floor())
+            .decorated("settings")
             .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose() }

@@ -66,6 +66,13 @@ struct Tweak: View {
     @State private var mark = ""
     @State private var cut: PhotosPickerItem?
 
+    @State private var sendMark = ""
+    private func useSendMark() {
+        guard let c = sendMark.trimmingCharacters(in: .whitespaces).first, String(c).unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) else { sendMark = ""; return }
+        home.tweak { $0.send_icon = String(c) }
+        sendMark = ""
+    }
+
     static let spots: [(String, Double, Double)] = [("左上", 0.15, 0.14), ("右上", 0.85, 0.14), ("左下", 0.15, 0.78), ("右下", 0.85, 0.78), ("中间", 0.5, 0.45)]
 
     private func addMark() {
@@ -191,6 +198,21 @@ struct Tweak: View {
                 case .accent:
                     let picked = look.accent.flatMap { RGB($0) } ?? p.accent
                     ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("强调色", picked, p.accent) }
+                    Picker("按钮样式", selection: Binding { look.button_style ?? "fill" } set: { v in home.tweak { $0.button_style = v == "fill" ? nil : v } }) {
+                        Text("实心").tag("fill")
+                        Text("玻璃").tag("glass")
+                        Text("描边").tag("outline")
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("发送按钮图标", selection: Binding { look.send_icon ?? "arrow.up" } set: { v in home.tweak { $0.send_icon = v == "arrow.up" ? nil : v } }) {
+                        ForEach(Look.sendIcons, id: \.self) { Image(systemName: $0).tag($0) }
+                        if let own = look.send_icon, !Look.sendIcons.contains(own) { Text(own).tag(own) }
+                    }
+                    .pickerStyle(.menu)
+                    HStack {
+                        TextField("或输入一个 emoji", text: $sendMark).onSubmit(useSendMark)
+                        Button("使用", action: useSendMark).disabled(sendMark.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
                 }
             }
             .modifier(Floor())
