@@ -75,9 +75,11 @@ function tick(){
   document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',+b.dataset.m===st.mins));
   if(st.end)requestAnimationFrame(()=>setTimeout(tick,250));
 }
-$('#go').onclick=()=>{if(st.end){st.left=remain();st.end=0}else{st.end=Date.now()+remain()*1000}newhome.haptic('medium');save();tick()};
-$('#reset').onclick=()=>{st.end=0;st.left=st.mins*60;newhome.haptic('light');save();tick()};
-document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{st.mins=+b.dataset.m;st.end=0;st.left=st.mins*60;newhome.haptic('select');save();tick()});
+// 锁屏了也要响：开始时定一条系统提醒，暂停、重来、换模式就取消
+function bell(){try{if(st.end)newhome.remind(st.end,st.mins===25?'专注时间到了，休息一下吧':'休息结束，开始下一个专注','timer');else newhome.unremind('timer')}catch(e){}}
+$('#go').onclick=()=>{if(st.end){st.left=remain();st.end=0}else{st.end=Date.now()+remain()*1000}newhome.haptic('medium');save();bell();tick()};
+$('#reset').onclick=()=>{st.end=0;st.left=st.mins*60;newhome.haptic('light');save();bell();tick()};
+document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{st.mins=+b.dataset.m;st.end=0;st.left=st.mins*60;newhome.haptic('select');save();bell();tick()});
 document.addEventListener('visibilitychange',tick);
 tick();
 </script>

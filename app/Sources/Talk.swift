@@ -297,6 +297,12 @@ private struct Composer: View {
     @Environment(\.paint) private var paint
     @State private var text = ""
     @State private var sent = 0
+    /// 别处放进来的话（跟进的那件事原对话没了）：她没在打字才放
+    private func takePrefill() {
+        guard !home.prefill.isEmpty else { return }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { text = home.prefill }
+        home.prefill = ""
+    }
     @State private var items: [PhotosPickerItem] = []
     @State private var picked: [Data] = []
     @State private var importing: Task<Void, Never>?
@@ -338,6 +344,8 @@ private struct Composer: View {
         .buttonStyle(.plain)
         .accessibilityLabel(ears.on ? "停止语音输入" : "语音输入")
         .onChange(of: home.dictateNow) { listenFromWidget() }      // 点了小组件的「语音提问」
+        .onChange(of: home.prefillTurn) { takePrefill() }
+        .onAppear { takePrefill() }
         .onAppear { here = true; listenFromWidget() }      // 从主屏幕、冷启动进来：聊天页这时才出来
         .onDisappear { here = false }
     }

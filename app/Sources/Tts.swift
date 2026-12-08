@@ -62,7 +62,7 @@ nonisolated enum Tts {
     }
 
     /// 念一段：回 24kHz、16 位、单声道的 PCM
-    static func pcm(_ text: String, kind: Kind = kind, key: String? = nil, voice: String? = nil) async throws -> Data {
+    static func pcm(_ text: String, kind: Kind = kind, key: String? = nil, voice: String? = nil, pace: Double = Voice.pace) async throws -> Data {
         let k = key ?? Tts.key(kind), v = voice ?? Tts.voice(kind)
         var r: URLRequest
         switch kind {
@@ -70,17 +70,17 @@ nonisolated enum Tts {
         case .openai:
             r = URLRequest(url: URL(string: "https://api.openai.com/v1/audio/speech")!)
             r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization")
-            r.httpBody = Data(JSON.write(["model": "gpt-4o-mini-tts", "voice": v, "input": text, "response_format": "pcm", "speed": min(max(Voice.pace, 0.5), 2)]).utf8)
+            r.httpBody = Data(JSON.write(["model": "gpt-4o-mini-tts", "voice": v, "input": text, "response_format": "pcm", "speed": min(max(pace, 0.5), 2)]).utf8)
         case .elevenlabs:
             r = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/text-to-speech/\(v.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? v)?output_format=pcm_24000")!)
             r.setValue(k, forHTTPHeaderField: "xi-api-key")
-            r.httpBody = Data(JSON.write(["text": text, "model_id": "eleven_flash_v2_5", "voice_settings": ["speed": min(max(Voice.pace, 0.7), 1.2)] as [String: Any]]).utf8)
+            r.httpBody = Data(JSON.write(["text": text, "model_id": "eleven_flash_v2_5", "voice_settings": ["speed": min(max(pace, 0.7), 1.2)] as [String: Any]]).utf8)
         case .minimax:
             r = URLRequest(url: URL(string: "https://api.minimaxi.com/v1/t2a_v2")!)
             r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization")
             r.httpBody = Data(JSON.write([
                 "model": "speech-02-hd", "text": text, "stream": false,
-                "voice_setting": ["voice_id": v, "speed": min(max(Voice.pace, 0.5), 2), "vol": 1, "pitch": 0] as [String: Any],
+                "voice_setting": ["voice_id": v, "speed": min(max(pace, 0.5), 2), "vol": 1, "pitch": 0] as [String: Any],
                 "audio_setting": ["sample_rate": 24000, "format": "pcm", "channel": 1] as [String: Any],
             ]).utf8)
         }

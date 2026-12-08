@@ -21,7 +21,7 @@ nonisolated struct McpTool: Codable, Equatable, Sendable {
 /// 用过的 MCP 会话：五分钟内接着用；同时来的几个请求共用一次握手
 actor McpSessions {
     static let shared = McpSessions()
-    struct Live: Sendable { let session: String?; let version: String; let gen: Int; var at: Date }
+    struct Live: Sendable { let session: String?; let version: String; let gen: Int; var at: Date; var busy = 0 }      // busy：正在用它的请求数；at：最后一次用完的时刻
     private var known: [String: Live] = [:]
     private var making: [String: Task<Live, any Error>] = [:]
     private var n = 10, made = 0
@@ -30,19 +30,36 @@ actor McpSessions {
     func get(_ k: String, hello: @escaping @Sendable () async throws -> (session: String?, version: String)) async throws -> (live: Live, expired: Live?) {
         var expired: Live?
         if let v = known[k] {
-            if Date.now.timeIntervalSince(v.at) < 300 { known[k]?.at = .now; return (v, nil) }
-            expired = v
+            if v.busy > 0 || Date.now.timeIntervalSince(v.at) < 300 { known[k]?.busy += 1; return (v, nil) }      // 有人在用、或者刚用完：接着用
+            expired = v      // 闲了五分钟以上：换新的，旧的交给调用方关掉
             known[k] = nil
         }
-        if let t = making[k] { return (try await t.value, expired) }      // 别人正在握手：等它
+        if let t = making[k] { let live = try await t.value; take(k, live.gen); return (live, expired) }      // 别人正在握手：等它
         made += 1
         let gen = made
-        let t = Task { let h = try await hello(); return Live(session: h.session, version: h.version, gen: gen, at: .now) }
+        // 握手在 actor 里收尾：先写进缓存、清掉「正在握」，再交给所有等它的人
+        let t = Task { () async throws -> Live in
+            defer { self.finish(k) }
+            let h = try await hello()
+            let live = Live(session: h.session, version: h.version, gen: gen, at: .now)
+            self.store(k, live)
+            return live
+        }
         making[k] = t
-        defer { making[k] = nil }
         let live = try await t.value
-        if (known[k]?.gen ?? 0) < live.gen { known[k] = live }      // 只让更新的那次握手留下
+        take(k, live.gen)
         return (live, expired)
+    }
+
+    private func store(_ k: String, _ live: Live) { if (known[k]?.gen ?? 0) < live.gen { known[k] = live } }      // 只让更新的那次握手留下
+    private func finish(_ k: String) { making[k] = nil }
+    private func take(_ k: String, _ gen: Int) { if known[k]?.gen == gen { known[k]?.busy += 1 } }
+
+    /// 一个请求用完了：从最后一个用完的时刻开始算闲了多久
+    func release(_ k: String, gen: Int) {
+        guard known[k]?.gen == gen else { return }
+        known[k]?.busy = max(0, (known[k]?.busy ?? 1) - 1)
+        known[k]?.at = .now
     }
 
     /// 这个会话服务器说没了：只在它还是现在用的那个时才扔（别把别人刚握好的扔了）
@@ -115,7 +132,7 @@ nonisolated enum Mcp {
 
     /// 一次 JSON-RPC 请求。回 result 和会话编号
     /// 认得的协议版本（握手时对方回的要在这里面）
-    static let versions = ["2025-06-18", "2025-03-26", "2024-11-05"]
+    static let versions = ["2025-06-18", "2025-03-26"]      // 2024-11-05 是另一种接法（先开 SSE 再拿发送地址），没做
 
     /// 发一条 JSON-RPC 出去（请求、通知、回应都走这里）；回的状态不对就报错
     private static func post(_ url: URL, key: String, session: String?, version: String?, body: [String: Any]) async throws -> (URLSession.AsyncBytes, HTTPURLResponse, URLSession) {
@@ -129,7 +146,9 @@ nonisolated enum Mcp {
         if !key.isEmpty { r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
         if let session { r.setValue(session, forHTTPHeaderField: "Mcp-Session-Id") }
         r.httpBody = Data(JSON.write(body).utf8)
-        let s = URLSession(configuration: .ephemeral, delegate: Seek.Stay(), delegateQueue: nil)      // 不跟跳转：密钥不能被带去别处
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForResource = 180      // 一直发心跳也最多三分钟
+        let s = URLSession(configuration: config, delegate: Seek.Stay(), delegateQueue: nil)      // 不跟跳转：密钥不能被带去别处
         let bytes: URLSession.AsyncBytes, response: URLResponse
         do { (bytes, response) = try await s.bytes(for: r) } catch { s.invalidateAndCancel(); throw Trouble.net }
         guard let http = response as? HTTPURLResponse else { s.invalidateAndCancel(); throw Trouble.net }
@@ -146,12 +165,13 @@ nonisolated enum Mcp {
         defer { s.invalidateAndCancel() }      // 拿到了就走：剩下的连接直接断掉
         let sid = http.value(forHTTPHeaderField: "Mcp-Session-Id") ?? session
         guard let id else { return (nil, sid) }      // 通知：不等回话
-        let stream = (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("text/event-stream")
-        var found: [String: Any]?, size = 0, line: [UInt8] = [], all: [UInt8] = [], data = ""
+        let stream = (http.value(forHTTPHeaderField: "Content-Type") ?? "").split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased() == "text/event-stream"
+        var found: [String: Any]?, size = 0, line: [UInt8] = [], all: [UInt8] = [], data = "", lastCR = false, pongs = 0
         /// 收到一条完整的消息：是这一问的回答才收下；服务器来问 ping 就回它；别的（通知、它的请求）跳过
         func take(_ m: [String: Any]) {
             if let method = m["method"] as? String {
-                if method == "ping" {
+                if method == "ping", pongs < 5 {      // 回几次就够了，不让它刷
+                    pongs += 1
                     if let n = m["id"] as? Int { Task { try? await pong(url, key: key, session: sid, version: version, id: n) } }
                     else if let t = m["id"] as? String { Task { try? await pong(url, key: key, session: sid, version: version, id: t) } }
                 }
@@ -164,8 +184,11 @@ nonisolated enum Mcp {
                 size += 1
                 guard size <= 4_000_000 else { throw Trouble.said("回的内容太大") }
                 guard stream else { all.append(b); continue }
-                guard b == 10 else { line.append(b); continue }
-                if line.last == 13 { line.removeLast() }
+                // 行尾可能是 LF、CR 或 CRLF
+                if b == 10, lastCR { lastCR = false; continue }
+                lastCR = b == 13
+                guard b == 10 || b == 13 else { line.append(b); continue }
+                if size == line.count + 1 || size == line.count + 4, line.starts(with: [0xEF, 0xBB, 0xBF]) { line.removeFirst(3) }      // 流开头的 BOM
                 let text = String(decoding: line, as: UTF8.self)
                 line.removeAll(keepingCapacity: true)
                 if text.isEmpty {      // 空行：一个事件完了，把攒的 data 拼起来读
@@ -219,6 +242,7 @@ nonisolated enum Mcp {
     /// 它有哪些工具
     static func list(_ url: URL, key: String) async throws -> [McpTool] {
         let (sid, version) = try await hello(url, key: key)
+        defer { if let sid { Task { await end(url, key: key, session: sid, version: version) } } }      // 只为看一眼工具列表开的会话：用完就关
         var out: [McpTool] = [], cursor: String?, n = 2
         repeat {
             let (r, _) = try await rpc(url, key: key, session: sid, method: "tools/list", params: cursor.map { ["cursor": $0] }, id: n, version: version)
@@ -247,10 +271,17 @@ nonisolated enum Mcp {
         var r: [String: Any]? = nil
         do {
             (r, _) = try await rpc(url, key: key, session: live.session, method: "tools/call", params: ["name": t.name, "arguments": args], id: await McpSessions.shared.next(), version: live.version)
+            await McpSessions.shared.release(k, gen: live.gen)
         } catch Trouble.status(404) where live.session != nil {      // 会话过期了：重新握手再来一次
             await McpSessions.shared.invalidate(k, gen: live.gen)
             let (again, _) = try await McpSessions.shared.get(k, hello: greet)
-            (r, _) = try await rpc(url, key: key, session: again.session, method: "tools/call", params: ["name": t.name, "arguments": args], id: await McpSessions.shared.next(), version: again.version)
+            do {
+                (r, _) = try await rpc(url, key: key, session: again.session, method: "tools/call", params: ["name": t.name, "arguments": args], id: await McpSessions.shared.next(), version: again.version)
+                await McpSessions.shared.release(k, gen: again.gen)
+            } catch { await McpSessions.shared.release(k, gen: again.gen); throw error }
+        } catch {
+            await McpSessions.shared.release(k, gen: live.gen)
+            throw error
         }
         let parts = (r?["content"] as? [[String: Any]] ?? []).compactMap { c -> String? in
             switch c["type"] as? String {

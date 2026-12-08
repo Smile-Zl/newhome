@@ -103,12 +103,18 @@ extension Home {
 
     /// 她点开了跟进的通知：回到那段对话，替她问一句
     func followed(_ about: String, chat: UUID?) {
-        if let chat, entries.contains(where: { $0.id == chat }) { open(chat) }
-        else if !bubbles.isEmpty { fresh() }      // 原来那段对话删了：开一段新的，不混进眼前这段
+        let ask = "〔跟进〕你之前说到时间帮我盯着：" + about + "。现在帮我看看怎么样了。"
         playing = nil
         goChat += 1
-        guard mind != nil else { return }
-        _ = say("〔跟进〕你之前说到时间帮我盯着：" + about + "。现在帮我看看怎么样了。", quick: true)
+        guard let chat, entries.contains(where: { $0.id == chat }) else {
+            // 原来那段对话删了：不替她发，放进输入框，她看一眼、想发到眼前这段再发
+            prefill = "帮我看看这件事现在怎么样了：" + about
+            prefillTurn += 1
+            return
+        }
+        open(chat)
+        guard id == chat, mind != nil else { return }
+        _ = say(ask, quick: true)
     }
 }
 

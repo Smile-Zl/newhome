@@ -67,7 +67,9 @@ input.amt{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;paddi
 <script>
 const OUT=['餐饮','交通','购物','娱乐','生活','其他'], IN=['工资','红包','其他'];
 let items=JSON.parse(localStorage.getItem('items')||'[]'), kind='out', cat='餐饮', view=new Date(), sure=null;
-const $=s=>document.querySelector(s), money=n=>n.toFixed(2);
+// 金额按「分」存成整数，加起来不会有小数误差；以前按元存的换算一次
+items.forEach(x=>{if(x.f==null){x.f=Math.round((+x.a||0)*100);delete x.a}});
+const $=s=>document.querySelector(s), money=f=>(f/100).toFixed(2);
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
 function save(){localStorage.setItem('items',JSON.stringify(items))}
 function cats(){const list=kind==='out'?OUT:IN;if(!list.includes(cat))cat=list[0];
@@ -76,22 +78,22 @@ function cats(){const list=kind==='out'?OUT:IN;if(!list.includes(cat))cat=list[0
 function draw(){
   const m=key(view), mine=items.filter(x=>x.d.startsWith(m));
   $('#mon').textContent=view.getFullYear()+' 年 '+(view.getMonth()+1)+' 月';
-  const out=mine.filter(x=>x.k==='out').reduce((a,x)=>a+x.a,0), inc=mine.filter(x=>x.k==='in').reduce((a,x)=>a+x.a,0);
+  const out=mine.filter(x=>x.k==='out').reduce((a,x)=>a+x.f,0), inc=mine.filter(x=>x.k==='in').reduce((a,x)=>a+x.f,0);
   $('#out').textContent=money(out); $('#inc').textContent=inc?'收入 '+money(inc):'';
-  const by={}; mine.filter(x=>x.k==='out').forEach(x=>by[x.c]=(by[x.c]||0)+x.a);
+  const by={}; mine.filter(x=>x.k==='out').forEach(x=>by[x.c]=(by[x.c]||0)+x.f);
   const top=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   $('#bars').innerHTML=top.map(([c,v])=>`<div class="bar"><span>${c}</span><i><u style="width:${out?v/out*100:0}%"></u></i><em>${money(v)}</em></div>`).join('');
   if(!mine.length){$('#list').innerHTML='<div class="empty">这个月还没有记录</div>';}
   else{const days={};mine.slice().sort((a,b)=>b.t-a.t).forEach(x=>(days[x.d]=days[x.d]||[]).push(x));
-    $('#list').innerHTML=Object.entries(days).map(([d,xs])=>`<div class="cap">${+d.slice(5,7)} 月 ${+d.slice(8)} 日</div><div class="group">`+xs.map(x=>`<div class="row"><div class="c">${x.c.slice(0,1)}</div><div class="t"><div>${x.n?x.n.replace(/</g,'&lt;'):x.c}</div><small>${x.c}</small></div><div class="m ${x.k}">${x.k==='in'?'+':'-'}${money(x.a)}</div><button class="x ${sure===x.t?'sure':''}" data-t="${x.t}" aria-label="删除">${sure===x.t?'删除':'×'}</button></div>`).join('')+'</div>').join('');
+    $('#list').innerHTML=Object.entries(days).map(([d,xs])=>`<div class="cap">${+d.slice(5,7)} 月 ${+d.slice(8)} 日</div><div class="group">`+xs.map(x=>`<div class="row"><div class="c">${x.c.slice(0,1)}</div><div class="t"><div>${x.n?x.n.replace(/</g,'&lt;'):x.c}</div><small>${x.c}</small></div><div class="m ${x.k}">${x.k==='in'?'+':'-'}${money(x.f)}</div><button class="x ${sure===x.t?'sure':''}" data-t="${x.t}" aria-label="删除">${sure===x.t?'删除':'×'}</button></div>`).join('')+'</div>').join('');
     document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const t=+b.dataset.t;if(sure===t){items=items.filter(x=>x.t!==t);save();sure=null;newhome.haptic('warning')}else{sure=t;setTimeout(()=>{if(sure===t){sure=null;draw()}},3000)}draw()})}
   if(m===key(new Date()))try{newhome.widget('本月支出','¥'+money(out))}catch(e){}
 }
 document.querySelectorAll('.kind button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;document.querySelectorAll('.kind button').forEach(x=>x.classList.toggle('on',x===b));newhome.haptic('select');cats()});
 $('#prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);draw()};
 $('#next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);draw()};
-$('#f').onsubmit=e=>{e.preventDefault();const v=$('#amt').value.trim().replace(/^(\d*)[,，](\d{1,2})$/,'$1.$2'),a=/^(\d{1,9}(\.\d{0,2})?|\.\d{1,2})$/.test(v)?Math.round(parseFloat(v)*100)/100:0;if(!(a>=0.01)){$('#amt').focus();newhome.haptic('error');return}
-  const now=new Date();items.push({t:Date.now()+Math.random(),d:now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'),k:kind,c:cat,a:Math.round(a*100)/100,n:$('#note').value.trim()});
+$('#f').onsubmit=e=>{e.preventDefault();const v=$('#amt').value.trim().replace(/^(\d*)[,，](\d{1,2})$/,'$1.$2'),a=/^(\d{1,9}(\.\d{0,2})?|\.\d{1,2})$/.test(v)?Math.round(parseFloat(v)*100):0;if(!(a>=1)){$('#amt').focus();newhome.haptic('error');return}
+  const now=new Date();items.push({t:Date.now()+Math.random(),d:now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'),k:kind,c:cat,f:a,n:$('#note').value.trim()});
   save();$('#amt').value='';$('#note').value='';view=new Date();newhome.haptic('success');draw()};
 cats();draw();
 </script>

@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import UserNotifications
 
 /// AI 做的一个东西：会动的背景，或者点开就能用的小程序。改一次留一版，改回去才有得回。
 nonisolated struct Thing: Codable, Identifiable, Hashable, Sendable {
@@ -282,8 +283,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       Object.defineProperty(window,'__home',{value:(d,id,r)=>{if(d!==doc)return;const p=pend.get(id);if(!p)return;pend.delete(id);r&&r.error?p.reject(new Error(r.error)):p.resolve(r)}});
       const turn=o=>new Promise((res,rej)=>{o=o||{};const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'turn',id,doc,state:typeof o.state==='string'?o.state:JSON.stringify(o.state??''),actions:JSON.stringify(o.actions||[]),note:String(o.note||'')})){pend.delete(id);rej(new Error('这里用不了'))}});
       const widget=(t,v)=>{post({op:'note',title:String(t??''),value:String(v??'')})};
+      const remind=(at,text,key)=>{post({op:'remind',at:Number(at)||0,text:String(text??''),key:String(key??'main')})};
+      const unremind=key=>{post({op:'unremind',key:String(key??'main')})};
       const screen=o=>{o=typeof o==='string'?{orient:o}:(o||{});post({op:'screen',orient:String(o.orient||''),full:'full' in o?!!o.full:null})};
-      Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,ai:Object.freeze({turn})})});
+      Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,ai:Object.freeze({turn})})});
     })()
     """#
 
@@ -317,6 +320,15 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard !trial, !thing.scene, Date.now.timeIntervalSince(noted) > 1, let home else { return }
             noted = .now
             home.note(thing.root, title: d["title"] as? String ?? "", value: d["value"] as? String ?? "")
+        case "remind":      // 到点发一条通知（锁屏也响）：同一个 key 再定就换掉；一个小程序最多 8 条，一天以内
+            guard !trial, !thing.scene, let at = d["at"] as? Double, let key = d["key"] as? String, key.count <= 40 else { return }
+            let when = Date(timeIntervalSince1970: at / 1000), text = String((d["text"] as? String ?? "").prefix(120))
+            guard when > .now, when < .now.addingTimeInterval(86_400), !text.isEmpty else { return }
+            let root = thing.root, name = thing.name
+            Task { await Notify.app(root: root, name: name, key: key, text: text, at: when) }
+        case "unremind":
+            guard !trial, let key = d["key"] as? String else { return }
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Notify.appID(thing.root, key)])
         case "screen":      // 只有正在全屏玩的那个能转屏、藏标题栏；预览、试跑、背景都不行
             guard !trial, !thing.scene, let home, home.playing?.root == thing.root else { return }
             if let m = Spin.mask(d["orient"] as? String ?? "") { Spin.set(m) }

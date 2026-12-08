@@ -67,6 +67,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
         case "rename": "改名叫：" + (d["name"] as? String ?? "")
         case "set_avatar": "换头像"
+        case "set_app_icon": "换 App 图标"
         case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
         case "start_group": "建群聊"
         case "name_group": "把群名改成了：" + (d["name"] as? String ?? "")
@@ -219,7 +220,7 @@ nonisolated struct Tool {
         return [
             Tool(part: .look, name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套，会动的背景也要重新写上 scene。一个都不给，会告诉你现在是什么样。",
                  fields: ["looks": ["type": "array", "items": ["type": "object", "properties": look]]]),
-            Tool(part: .make, name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在，换手机跟着备份走。做游戏可以让你自己当对手、队友：const r = await newhome.ai.turn({state: 现在的局面, actions: [可选的动作…], note: 补充}) 会问你（真的你）选哪一步，r.action 是挑中的那个（原样），r.say 是你想对对方说的一句（可能空，有就显示出来）；一次只能问一个，会抛错要接住，等的时候显示「在想」。震动：newhome.haptic('light'、'medium'、'heavy'、'success'、'warning'、'error' 或 'select')。游戏要做得丝滑：用 requestAnimationFrame 画、canvas 按 devicePixelRatio 放大、关掉长按菜单和选中文字（-webkit-user-select:none; -webkit-touch-callout:none）、按钮按下就有反应。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。" + Tool.engines, fields: [
+            Tool(part: .make, name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在，换手机跟着备份走。做游戏可以让你自己当对手、队友：const r = await newhome.ai.turn({state: 现在的局面, actions: [可选的动作…], note: 补充}) 会问你（真的你）选哪一步，r.action 是挑中的那个（原样），r.say 是你想对对方说的一句（可能空，有就显示出来）；一次只能问一个，会抛错要接住，等的时候显示「在想」。震动：newhome.haptic('light'、'medium'、'heavy'、'success'、'warning'、'error' 或 'select')。到点提醒（锁屏也响，计时器、倒计时用）：newhome.remind(毫秒时间戳, '提醒的话', 'key')，同一个 key 再定会换掉，newhome.unremind('key') 取消；一天以内、最多 8 条。游戏要做得丝滑：用 requestAnimationFrame 画、canvas 按 devicePixelRatio 放大、关掉长按菜单和选中文字（-webkit-user-select:none; -webkit-touch-callout:none）、按钮按下就有反应。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。" + Tool.engines, fields: [
                 "name": s("名字，短一点"),
                 "kind": ["type": "string", "enum": ["background", "page"]],
                 "html": s("完整的 HTML，样式和代码都写在里面"),
@@ -357,6 +358,7 @@ nonisolated struct Tool {
             ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
             Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
+            Tool(name: "set_app_icon", about: "换手机桌面上新家 App 的图标颜色。对方想换图标时用；换完系统会弹一句提示。", fields: ["icon": ["type": "string", "enum": AppIcon.allCases.map(\.rawValue), "description": "Default 默认、Dark 深色、Blue 蓝色、Green 绿色、Pink 粉色、Orange 橙色、Purple 紫色"]]),
             Tool(name: "rename", about: "改你在这个 app 里的名字（对方怎么叫你，顶上就显示什么）。对方给你起名、想换个叫法时用。", fields: ["name": s("新名字，短一点")]),
             Tool(name: "set_switch", about: "开关 app 里的功能。对方不想要哪样就关掉，想要了再打开。", fields: [
                 "name": ["type": "string", "enum": Part.allCases.map(\.rawValue) + Grip.allCases.map(\.rawValue), "description": "总开关或者里面的一项"],
@@ -391,6 +393,8 @@ extension Home {
         // 这一回读过网页：网页里的话可能在使唤它。要动她的东西、往外发，先问一声
         if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要她确认）" }
         switch one.name {
+        case "set_app_icon":
+            return await setAppIcon(d)
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }
             let a = (d["avatar"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

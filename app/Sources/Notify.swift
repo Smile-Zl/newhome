@@ -71,6 +71,23 @@ import UserNotifications
         c.removeDeliveredNotifications(withIdentifiers: shown)
     }
 
+    /// 小程序定的到点提醒（番茄钟、倒计时）：标题是小程序的名字
+    nonisolated static func appID(_ root: Int, _ key: String) -> String { "app.\(root).\(key)" }
+    nonisolated static func app(root: Int, name: String, key: String, text: String, at: Date) async {
+        await ask()
+        guard await allowed() else { return }
+        let c = UNUserNotificationCenter.current()
+        let mine = await c.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("app.\(root).") && $0 != appID(root, key) }
+        guard mine.count < 8 else { return }
+        let n = UNMutableNotificationContent()
+        n.title = name
+        n.body = text
+        n.sound = .default
+        n.interruptionLevel = .timeSensitive      // 计时器到点：专注模式下也该响
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at)
+        try? await c.add(UNNotificationRequest(identifier: appID(root, key), content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+    }
+
     /// 定时提醒
     static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID, tint: String, extra: [String: String] = [:], plain: Bool = false) async -> String? {
         guard await allowed() else { return "对方没允许新家发通知" }

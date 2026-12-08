@@ -154,6 +154,8 @@ import UserNotifications
     @ObservationIgnored var shotFor: [String: String] = [:]
     @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
     @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
+    @ObservationIgnored var prefill = ""              // 要放进输入框、让她自己决定发不发的话
+    var prefillTurn = 0
     @ObservationIgnored var typedAt = Date.distantPast      // 最后一次按键
     @ObservationIgnored private var waiting: Task<Void, Never>?      // 发完一句，等她说完再开口
     private(set) var holding = false                  // 正在等她说完（这时也能点停下）
@@ -536,7 +538,7 @@ import UserNotifications
             // 「重新说」留下了上一次动过的手：那时的思考跟着的是那时的开头，这次不带
             // 群里只看自己留下的（别家动过手不影响它）
             var bare = mind.style == .claude && bubbles.last(where: \.mine).map { m in bubbles.drop(while: { $0 !== m }).contains { !$0.mine && !$0.raw.isEmpty && (!group || $0.who == mind.id) } } ?? false
-            var sent: (system: String, blocked: Set<String>)?, retried = false, squeezes = 0
+            var sent: (system: String, blocked: Set<String>)?, retried = false, squeezes = 0, reEyed = false
             let chat = id
             do {
                 // 记忆这一回只翻一次，贴在她这句前面，以后也原样贴着：开头和前面的聊天都不变，缓存一直命中
@@ -604,6 +606,14 @@ import UserNotifications
                     if measured > 0 { (prompt, promptModel) = (measured, mind.model) }
                     spend(said.usage, on: b, model: mind.model, base: mind.base)
                     if Task.isCancelled { return }
+                    // 刚发现它看不了图、这一回只能靠手机认字：设置里允许借的话，借能看图的那家看一眼，这一句重说一次
+                    if said.blind, !blind, !reEyed, said.acts.isEmpty, Ability.eyes != "none",
+                       minds.contains(where: { $0.id != mind.id && $0.blind != true }),
+                       live().contains(where: { $0.mine && !$0.pictures.isEmpty && !$0.sight.contains("帮忙看的）") }) {
+                        reEyed = true
+                        b.text = ""
+                        continue
+                    }
                     // Claude 在官方那边搜到一半暂停了（pause_turn）：把这一段原样带上再发一次，让它接着说
                     if said.acts.isEmpty && !said.paused {
                         if moved { (b.raw, b.by) = (said.raw, me) }
