@@ -121,7 +121,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
             if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
             if Scout.found(ticket) != nil { Home.shared?.foundFollow(ticket, chat: chat); return }      // 后台已经查好了：直接给结果
             if let follow { Home.shared?.followed(follow, chat: chat); return }      // 点了「帮我盯着」的
-            if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.playing = nil; h.goChat += 1 }
+            if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.goChat += 1 }
         }
         done()
     }

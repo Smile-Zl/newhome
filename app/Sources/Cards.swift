@@ -66,10 +66,8 @@ extension Home {
         case "chat":
             let ai = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ai" }?.value
             if let ai, let m = minds.first(where: { $0.id == ai }), m.id != mind?.id || isGroup { fresh(); use(m, m.model) }
-            playing = nil
-            goChat += 1
+            goChat += 1      // 开着的作品由 App 收起，收好了再开聊天
         case "ask":
-            playing = nil
             goChat += 1
             dictateWaiting = true
             dictateNow += 1      // 聊天页接到就开始听

@@ -130,16 +130,20 @@ struct Works: View {
             if paint.worksView == "list" {
                 Section {
                     ForEach(home.apps) { t in
-                        Button { home.playing = t } label: {      // 点一下就打开，跟首页、聊天里一样
-                            HStack(spacing: 12) {
-                                Tile(thing: t, label: false).frame(width: 44)
-                                Text(t.name).foregroundStyle(.primary)
-                                Spacer()
-                                Button("详情", systemImage: "info.circle") { peek = t }.labelStyle(.iconOnly).buttonStyle(.borderless)
-                                    .accessibilityLabel("「\(t.name)」的作品详情")
+                        HStack(spacing: 4) {
+                            Button { home.playing = t } label: {      // 点一下就打开，跟首页、聊天里一样
+                                HStack(spacing: 12) {
+                                    Tile(thing: t, label: false).frame(width: 44)
+                                    Text(t.name).foregroundStyle(.primary)
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(.rect)      // 名字和右边之间的空白也点得到
                             }
+                            .buttonStyle(.borderless)
+                            Button { peek = t } label: { Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(.rect) }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("「\(t.name)」的作品详情")
                         }
-                        .buttonStyle(.plain)
                         .contextMenu { appMenu(t) }
                         .swipeActions { Button("删除", systemImage: "trash", role: .destructive) { binning = t } }
                     }

@@ -7,7 +7,7 @@ nonisolated final class Mouth: @unchecked Sendable {
     private var windows: [(start: Int64, rms: Float)] = []      // 按时间排好的
     private var cursor: Int64 = 0          // 排着的声音放到哪为止
     private var shown: Float = 0           // 平滑以后的开合
-    private var lastRead = Date.distantPast
+    private var lastRead: ContinuousClock.Instant?
     private let step: Int64
     let rate: Double
 
@@ -41,14 +41,16 @@ nonisolated final class Mouth: @unchecked Sendable {
     func commit(_ env: [Float], frames: Int, now: Int64?) -> Int64? {
         guard frames > 0 else { return nil }
         return lock.withLock {
-            let lead = Int64(rate * 0.03)
-            let start = now.map { max(cursor, $0 + lead) } ?? cursor
+            // 前面的还没放完：紧接着排（at 为 nil，播放器自己接上），嘴也从前面的末尾接着记；
+            // 放完了（断粮）才定一个明确的起点：现在稍后一点
+            let drained = now.map { $0 >= cursor } ?? false
+            let start = drained ? now! + Int64(rate * 0.03) : cursor
             for (i, r) in env.enumerated() { windows.append((start + Int64(i) * step, r)) }
             cursor = start + Int64(frames)
             if let now, windows.count > 400, let cut = windows.firstIndex(where: { $0.start + step >= now - Int64(rate) }), cut > 0 {
                 windows.removeFirst(cut)      // 放过一秒以上的扔掉
             }
-            return now == nil ? nil : start
+            return drained ? start : nil
         }
     }
 
@@ -64,9 +66,10 @@ nonisolated final class Mouth: @unchecked Sendable {
                 }
             }
             // 按真过了多久平滑：起得快、收得慢一点；好一阵没来取（相机挡着、切走了）就直接跳到现在的
-            let dt = Date.now.timeIntervalSince(lastRead)
-            lastRead = .now
-            if dt > 0.25 { shown = raw } else {
+            let clock = ContinuousClock.now
+            let dt = lastRead.map { d in let x = (clock - d).components; return Double(x.seconds) + Double(x.attoseconds) / 1e18 } ?? 1
+            lastRead = clock
+            if dt > 0.25 || dt < 0 { shown = raw } else {
                 let k = Float(1 - exp(-dt / (raw > shown ? 0.025 : 0.08)))
                 shown += (raw - shown) * k
             }

@@ -87,7 +87,7 @@ extension Home {
         guard let chat, entries.contains(where: { $0.id == chat }) else { return }      // 那段对话删了：不接
         if Date.now.timeIntervalSince(at) > 600 {      // 过了十分钟才点开：不接通，记成未接听
             if id != chat { open(chat) }
-            playing = nil; goChat += 1
+            goChat += 1
             logCall("未接听", chat: chat, at: at)
             return
         }

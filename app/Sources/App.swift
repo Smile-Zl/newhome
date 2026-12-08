@@ -14,6 +14,7 @@ import UserNotifications
     @State private var chatting = false      // 标签版：聊天全屏盖上来
     @State private var then: (() -> Void)?   // 等开着的页收下去再做的（系统说收好了才做，不靠固定等多久）
     @State private var waitChat = false       // 要等的是聊天那层全屏收下去
+    @State private var hop = 0                // 第几次跳转：兜底的计时只管自己那次
     private var useTabs: Bool {      // UI 测试用参数指定，不看存着的选择
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-tabs") { return true }
@@ -23,10 +24,12 @@ import UserNotifications
 
     /// 开着的页收下去以后再做 f：系统说收好了（onDismiss）就做；什么都没开着就马上做；万一没等到，过一会儿也做
     private func afterClose(chat: Bool, busy: Bool, _ f: @escaping () -> Void) {
-        guard busy else { f(); return }
+        hop += 1
+        let mine = hop
+        guard busy else { then = nil; f(); return }
         then = f
         waitChat = chat
-        Task { try? await Task.sleep(for: .seconds(1.5)); fire() }
+        Task { try? await Task.sleep(for: .seconds(1.5)); if hop == mine { fire() } }
     }
 
     private func fire() {
@@ -70,8 +73,8 @@ import UserNotifications
             .modifier(LiveWatch())
             .environment(home)
             .onChange(of: home.goChat) {
-                guard useTabs else { if path.last != .chat { path = [.chat] }; return }
-                guard !chatting else { return }
+                guard useTabs else { home.playing = nil; if path.last != .chat { path = [.chat] }; return }
+                guard !chatting else { home.playing = nil; home.switching = false; home.recalling = false; return }      // 聊天已经开着：把上面盖着的收起就行
                 // 先把开着的设置、记忆、作品收起来，等它们退下去再盖上聊天
                 let busy = home.switching || home.recalling || home.playing != nil
                 home.switching = false; home.recalling = false; home.playing = nil
