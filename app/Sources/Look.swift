@@ -429,8 +429,10 @@ struct Trace: View {
         } else if act.name == "start_group", let g = Home.groupMade(act.result) {
             Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.subheadline)
         } else if act.name == "remember", act.result.hasPrefix("记下了") {
-            Button("已保存到记忆", systemImage: "bookmark") {
-                home.recallFocus = (JSON.read(act.input)?["text"] as? String).map { String($0.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(24)) } ?? ""
+            let input = JSON.read(act.input)
+            Button(act.result.hasPrefix("记下了，但") ? "已保存 · 待确认" : "已保存到记忆", systemImage: "bookmark") {
+                home.recallFocus = (input?["text"] as? String).map { String($0.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(24)) } ?? ""
+                if ["me", "us"].contains(input?["about"] as? String ?? "") { home.recallAI = bubble.who.isEmpty ? home.mind?.id : bubble.who }      // 关于它自己、你们俩的：直接看「关于它」
                 home.recalling = true
             }
             .font(.subheadline).foregroundStyle(.secondary)

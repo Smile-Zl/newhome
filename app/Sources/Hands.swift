@@ -234,7 +234,7 @@ nonisolated struct Tool {
             "send_icon": s("发送按钮的图标：arrow.up（平常）、paperplane.fill、heart.fill、star.fill、sparkles、pawprint.fill、moon.fill、leaf.fill，或者一个 emoji"),
             "decor": ["type": "object", "description": "聊天以外各页的装饰。键是页面：home 首页、past 对话列表、works 作品、notes 记忆、settings 设置、call 语音通话；值是 {stickers: [写法和 stickers 一样，写一整份，空数组是都撕掉], photo: \"none\" 撤掉背景照片（换照片要对方自己挑）}。只写要改的页"],
             "corner": n("气泡的圆角，0 到 28，平常是 22"),
-            "scene": s("铺在后面会动的背景，写 make 做的名字，none 是撤掉"),
+            "scene": s("铺在后面动态背景，写 make 做的名字，none 是撤掉"),
             "gap": n("布局：一句和一句隔多远，8 到 40，平常 26"),
             "align": ["type": "string", "enum": ["sides", "left"], "description": "布局：sides 对方的话在右、你的在左（平常）；left 都靠左，像读一篇"],
             "bar": ["type": "string", "enum": ["float", "flat"], "description": "布局：输入框 float 浮在下面（平常）；flat 贴底一整条"],
@@ -256,27 +256,27 @@ nonisolated struct Tool {
             ]]],
         ]
         return [
-            Tool(part: .look, name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套，会动的背景也要重新写上 scene。一个都不给，会告诉你现在是什么样。",
+            Tool(part: .look, name: "change_look", about: "换这个 app 的样子，整个 app 一起变。给一个，就直接换上；对方没说定要什么样，就给四个差别大的，会摆成小图让对方点。只写要变的，没写的保持原样；写了 background 就是换一整套，动态背景也要重新写上 scene。一个都不给，会告诉你现在是什么样。",
                  fields: ["looks": ["type": "array", "items": ["type": "object", "properties": look]]]),
-            Tool(part: .make, name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面会动的背景；page 是点开就能用的小程序，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在，换手机跟着备份走。做游戏可以让你自己当对手、队友：const r = await newhome.ai.turn({state: 现在的局面, actions: [可选的动作…], note: 补充}) 会问你（真的你）选哪一步，r.action 是挑中的那个（原样），r.say 是你想对对方说的一句（可能空，有就显示出来）；一次只能问一个，会抛错要接住，等的时候显示「在想」。震动：newhome.haptic('light'、'medium'、'heavy'、'success'、'warning'、'error' 或 'select')。到点提醒（锁屏也响，计时器、倒计时用）：newhome.remind(毫秒时间戳, '提醒的话', 'key')，同一个 key 再定会换掉，newhome.unremind('key') 取消；一天以内、最多 8 条。游戏要做得丝滑：用 requestAnimationFrame 画、canvas 按 devicePixelRatio 放大、关掉长按菜单和选中文字（-webkit-user-select:none; -webkit-touch-callout:none）、按钮按下就有反应。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。" + Tool.engines, fields: [
+            Tool(part: .make, name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面动态背景；page 是点开就能用的应用，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在，换手机跟着备份走。做游戏可以让你自己当对手、队友：const r = await newhome.ai.turn({state: 现在的局面, actions: [可选的动作…], note: 补充}) 会问你（真的你）选哪一步，r.action 是挑中的那个（原样），r.say 是你想对对方说的一句（可能空，有就显示出来）；一次只能问一个，会抛错要接住，等的时候显示「在想」。震动：newhome.haptic('light'、'medium'、'heavy'、'success'、'warning'、'error' 或 'select')。到点提醒（锁屏也响，计时器、倒计时用）：newhome.remind(毫秒时间戳, '提醒的话', 'key')，同一个 key 再定会换掉，newhome.unremind('key') 取消；一天以内、最多 8 条。游戏要做得丝滑：用 requestAnimationFrame 画、canvas 按 devicePixelRatio 放大、关掉长按菜单和选中文字（-webkit-user-select:none; -webkit-touch-callout:none）、按钮按下就有反应。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。" + Tool.engines, fields: [
                 "name": s("名字，短一点"),
                 "kind": ["type": "string", "enum": ["background", "page"]],
                 "html": s("完整的 HTML，样式和代码都写在里面"),
                 "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么"), "file": s("改拆开的哪个文件，不写是主页面")]], "description": "只改几处的时候用，就不用再写 html"],
-                "files": ["type": "array", "items": ["type": "object", "properties": ["path": s("比如 game.js、levels/1.json"), "content": s("文件全文")]], "description": "大一点的游戏、小程序可以拆成几个文件，页面里用 <script src=\"/f/game.js\"></script>、fetch('/f/levels/1.json') 拿。不写的沿用上一版"],
+                "files": ["type": "array", "items": ["type": "object", "properties": ["path": s("比如 game.js、levels/1.json"), "content": s("文件全文")]], "description": "大一点的游戏、应用可以拆成几个文件，页面里用 <script src=\"/f/game.js\"></script>、fetch('/f/levels/1.json') 拿。不写的沿用上一版"],
                 "remove_files": ["type": "array", "items": ["type": "string"], "description": "不要了的拆开的文件"],
-                "carry": s("把哪份带过来的数据倒进这个小程序（写文件名）。先 read_carried 看清格式。小程序里 window.carried.text 是原文（只读），自己解析后存进 localStorage，再存个记号，别每次打开都重复倒"),
+                "carry": s("把哪份带过来的数据倒进这个应用（写文件名）。先 read_carried 看清格式。应用里 window.carried.text 是原文（只读），自己解析后存进 localStorage，再存个记号，别每次打开都重复倒"),
             ]),
             Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。拆开的文件写 file 看。", fields: ["name": s("名字"), "file": s("拆开的文件路径，不写看主页面")]),
-            Tool(name: "look_at_screen", about: "截一张现在屏幕上的样子自己看（只截这个 app）。换了样子、排版，做好小程序打开后，看一眼对不对、好不好看，不对就接着改。", fields: [:]),
+            Tool(name: "look_at_screen", about: "截一张现在屏幕上的样子自己看（只截这个 app）。换了样子、排版，做好应用打开后，看一眼对不对、好不好看，不对就接着改。", fields: [:]),
             Tool(name: "look_around", about: "看看这个 app 现在整个是什么样：样子、开关、做过的东西和每个存了多少数据、带过来还没地方放的数据、记忆和聊天有多少。拿不准现在什么情况就先看一眼。", fields: [:]),
             Tool(part: .make, name: "make_file", about: "写一份能带出去用的文件：文档、清单、表格、网页、日历、代码……存进作品页「带出去的」，对方能预览、分享到别的 app。要在这个 app 里点开就能用的，用 make。", fields: [
                 "name": s("文件名，带后缀，比如 旅行计划.md、账单.csv、邀请函.html、会议.ics"),
                 "content": s("文件的全部内容（文字）"),
             ]),
-            Tool(part: .make, name: "read_data", about: "看一个小程序存的数据（它 localStorage 里的全部）。", fields: ["name": s("小程序的名字")]),
-            Tool(part: .make, name: "change_data", about: "直接改一个小程序存的数据，比如对方说某笔记错了。改之前原来的会留一份，开着的页面当场跟着变。先 read_data 看清楚它怎么存的再改，值要照它原来的格式写（多半是 JSON 字符串）。", fields: [
-                "name": s("小程序的名字"),
+            Tool(part: .make, name: "read_data", about: "看一个应用存的数据（它 localStorage 里的全部）。", fields: ["name": s("应用的名字")]),
+            Tool(part: .make, name: "change_data", about: "直接改一个应用存的数据，比如对方说某笔记错了。改之前原来的会留一份，开着的页面当场跟着变。先 read_data 看清楚它怎么存的再改，值要照它原来的格式写（多半是 JSON 字符串）。", fields: [
+                "name": s("应用的名字"),
                 "set": ["type": "object", "additionalProperties": ["type": "string"], "description": "要写的键和值"],
                 "remove": ["type": "array", "items": ["type": "string"], "description": "要删的键"],
                 "clear": ["type": "boolean", "description": "true 是全部清空（先清再写 set）"],
@@ -284,7 +284,7 @@ nonisolated struct Tool {
             Tool(part: .make, name: "read_carried", about: "看对方带过来、还没地方放的数据里写了什么，一次一段。", fields: ["name": s("文件名"), "from": n("从第几行看，默认 1"), "lines": n("看几行，默认 60，最多 400")]),
             Tool(part: .memory, name: "remember", about: "记住一件以后用得上的事。一条只写一件，写得以后单看也懂。quote 抄这件事出自哪句话（一字不差抄一小段），对得上原话才当真，对不上的先放着等对方确认。关于这个人和平常日子的不写 project；一件长期在做的事写项目名，新名字会自动开一份。", fields: [
                 "text": s("要记的事"),
-                "about": ["type": "string", "enum": ["her", "me", "us"], "description": "关于谁：对方、你自己、你们俩"],
+                "about": ["type": "string", "enum": ["user", "me", "us"], "description": "关于谁：对方、你自己、你们俩"],
                 "kind": ["type": "string", "enum": ["event", "fact", "preference", "agreement", "state", "boundary"]],
                 "mode": ["type": "string", "enum": ["real", "roleplay", "hypothetical", "quote"], "description": "真事、戏里的、假如、引用别人的"],
                 "lasting": ["type": "string", "enum": ["once", "period", "ongoing"], "description": "只这一次、一阵子、一直"],
@@ -295,7 +295,7 @@ nonisolated struct Tool {
                 "quote": s("出自哪句话的原文"),
             ]),
             Tool(part: .memory, name: "recall", about: "翻记忆。写 words 在记忆和以前的聊天里找；写 day 看那天所有聊天按时间排的原话，再写 until 就是从 day 到 until 这一段（可以同时写 words 只看提到它的）；只写 project 拿出那个项目记着的全部；都不写，拿出日常的。默认只翻你自己的聊天和记忆；要翻对方跟别的 AI 的聊天、别的 AI 记的，写 others: true（会先问对方同不同意）。", fields: ["words": s("找什么，写关键的词"), "day": s("哪天，写具体日期 2026-12-07；对方说「前天」「上周三」就按今天换算"), "until": s("看一段时间时写到哪天（含），比如 2026-12-09"), "project": s("项目名"), "others": ["type": "boolean", "description": "要翻对方和别的 AI 的聊天、别的 AI 记的就写 true（先问对方）"]]),
-            Tool(part: .memory, name: "change_memory", about: "对方说记的不对、情况变了、或者不要记了，就改。id 和 rev 照记忆前面的 #编号·版本 写。correct：记错了，改成 text；update：以前对，现在变了（做完了、搬家了），写现在的 text；revoke：这条不算了；forget：对方不想让你记着。quote 抄对方这次说的原话，对不上不改。", fields: [
+            Tool(part: .memory, name: "change_memory", about: "对方说记的不对、情况变了、或者不要记了，就改。id 和 rev 照记忆前面的 #编号·版本 写。correct：记错了，改成 text；update：以前对，现在变了（做完了、搬家了），写现在的 text；revoke：这条不算了；forget：对方不想让你记着。quote 抄对方这次说的原话，对不上不改。关于你自己的（about: me）那几条你自己说了算，不用 quote；对方亲手写的不改。", fields: [
                 "id": n("编号"),
                 "rev": n("版本"),
                 "action": ["type": "string", "enum": ["correct", "update", "revoke", "forget"]],
@@ -373,11 +373,11 @@ nonisolated struct Tool {
                 "entity_id": s("哪个设备，几个用逗号隔开"),
                 "data": ["type": "object", "description": "别的参数，比如 {\"brightness_pct\": 30}"],
             ]),
-            Tool(name: "set_voice", about: "改语音通话里你说话的方式：对方嫌你说太快太慢、声音太大太小、不想你在她说话时接话、想你等她说完再开口时用。会记住，下次通话也这样。", fields: [
+            Tool(name: "set_voice", about: "改语音通话里你说话的方式：对方嫌你说太快太慢、声音太大太小、不想你在对方说话时接话、想你等对方说完再开口时用。会记住，下次通话也这样。", fields: [
                 "pace": ["type": "string", "enum": ["slower", "faster", "normal"]],
                 "volume": ["type": "string", "enum": ["louder", "softer", "normal"]],
-                "backchannel": ["type": "boolean", "description": "她说话时要不要轻声接话"],
-                "patience": ["type": "string", "enum": ["more", "normal"], "description": "more 是多等等她"],
+                "backchannel": ["type": "boolean", "description": "对方说话时要不要轻声接话"],
+                "patience": ["type": "string", "enum": ["more", "normal"], "description": "more 是多等等对方"],
             ]),
             Tool(name: "name_group", about: "给现在这个群聊改名字（只在群聊里能用）。对方让你起群名、改群名时用。", fields: ["name": s("新群名，空的就回到用成员名字")]),
             Tool(name: "start_group", about: "建一个群聊，把接着的几家 AI 拉进去（会带上你自己）。对方说「建个群」「拉上 Kimi 一起聊」时用。建好会出现在聊天列表的群聊里，聊天里也有个按钮点进去。", fields: [
@@ -388,9 +388,9 @@ nonisolated struct Tool {
                 "ask": s("要问的，连同要它看的东西一起写全"),
                 "model": s("用它的哪个模型，不写用它现在的"),
             ]),
-            Tool(part: .look, name: "make_widget", about: "拼一个桌面或锁屏小组件（用积木拼，不是写代码）。同名的会被换掉。积木 kind：text 一段文字（text）、reply 某个 AI 最近一句（ai 可不写）、chat 点了和某个 AI 对话（ai）、ask 语音提问入口、weather 天气（text 写地点）、agenda 今天的日程、usage 今天和本月用了多少 token、app 小程序入口（app 写小程序名）、countdown 倒数日（text 名字，date 写 2026-12-25）、note 小程序放上来的数据（app）。小号显示前 2 块，中号前 3 块，大号最多 6 块，锁屏显示第 1 块。", fields: [
+            Tool(part: .look, name: "make_widget", about: "拼一个桌面或锁屏小组件（用积木拼，不是写代码）。同名的会被换掉。积木 kind：text 一段文字（text）、reply 某个 AI 最近一句（ai 可不写）、chat 点了和某个 AI 对话（ai）、ask 语音提问入口、weather 天气（text 写地点）、agenda 今天的日程、usage 今天和本月用了多少 token、app 应用入口（app 写应用名）、countdown 倒数日（text 名字，date 写 2026-12-25）、note 应用放上来的数据（app）。小号显示前 2 块，中号前 3 块，大号最多 6 块，锁屏显示第 1 块。", fields: [
                 "name": s("小组件的名字"),
-                "bricks": ["type": "array", "items": ["type": "object", "properties": ["kind": s("积木种类"), "text": s("文字、地点或名字"), "date": s("倒数到哪天"), "ai": s("哪个 AI 的名字"), "app": s("小程序名")]], "description": "从上到下的积木，最多 6 块"],
+                "bricks": ["type": "array", "items": ["type": "object", "properties": ["kind": s("积木种类"), "text": s("文字、地点或名字"), "date": s("倒数到哪天"), "ai": s("哪个 AI 的名字"), "app": s("应用名")]], "description": "从上到下的积木，最多 6 块"],
                 "tint": s("强调色 #RRGGBB，不写跟着 App"),
                 "ground": s("底色 #RRGGBB，不写跟着 App"),
             ]),
@@ -411,7 +411,7 @@ nonisolated struct Tool {
                 "count": n("要几条，默认 5，最多 10"),
             ]),
         ] : []) + (Backstage.paired ? [
-            Tool(part: .make, name: "hand_off", about: "把一件要花很久、或者要定时、要一直盯着的事交给对方的电脑（新家后台）去办：手机关了它也在干，做完、或者需要对方批准时会通知对方。用于：每天/每周定时做的事、盯网页直到出现某段字或价格降到多少、跑很久的资料整理或写代码、在网站上办事（电脑上有对方登录好的浏览器，能查订单、比价、填表；付钱提交前会先问对方）。马上就能答的、要用手机上的东西（日历、提醒、家里设备）的不用它。", fields: [
+            Tool(part: .make, name: "hand_off", about: "把一件要花很久、或者要定时、要一直盯着的事交给对方的电脑（新家后台）去办：手机关了它也在干，进度、结果和要对方批准的事都在「作品 → 项目」里看（现在还不会推送通知，别说会通知）。用于：每天/每周定时做的事、盯网页直到出现某段字或价格降到多少、跑很久的资料整理或写代码、在网站上办事（电脑上有对方登录好的浏览器，能查订单、比价、填表；付钱提交前会先问对方）。马上就能答的、要用手机上的东西（日历、提醒、家里设备）的不用它。", fields: [
                 "title": s("任务名，短一点"),
                 "prompt": s("要电脑那边的 AI 做什么，写清楚；盯网页时可以不写"),
                 "when": ["type": "string", "enum": ["now", "daily", "weekly", "watch"], "description": "now 现在就做；daily 每天；weekly 每周；watch 盯网页"],
@@ -441,7 +441,7 @@ extension Home {
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
         }
         guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
-        if let p = Tool.all.first(where: { $0.name == one.name })?.part, toolsOff.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开" }
+        if let p = Tool.all.first(where: { $0.name == one.name })?.part, toolsOff.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开（name 写「\(p.title)」）" }
         if blocked.contains(one.name), let g = Grip.allCases.first(where: { $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if Tool.deferred.contains(one.name) {
@@ -453,7 +453,7 @@ extension Home {
             loadedTools.insert(one.name)
         }
         // 这一回读过网页：网页里的话可能在使唤它。要动她的东西、往外发，先问一声
-        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要她确认）" }
+        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
         switch one.name {
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }
@@ -491,19 +491,24 @@ extension Home {
             let mem = (d["memory"] as? String).flatMap(Companion.Memory.init)
             guard reach != nil || mem != nil else { return "没写要改什么" }
             let order: [Companion.Memory] = [.own, .split, .shared]
-            var memoryOK = true
-            if let mem, (order.firstIndex(of: mem) ?? 0) > (order.firstIndex(of: Companion.of(m.id).memory) ?? 0) {      // 放开要问一声，收紧不用；先问，问完再动手，免得改一半
-                memoryOK = await sure("让「\(m.name)」的记忆改成「\(mem.title)」（别的 AI 能知道更多）")
-                if Task.isCancelled { return "停下了，什么都没改" }      // 问的时候她点了停下
+            let now = Companion.of(m.id)
+            // 放开的事（在后台花钱、让别的 AI 知道更多）先问一声，列在一起问一次；收紧的不用问。拒了就都不改，免得改一半
+            var wider: [String] = []
+            if reach == true, now.reach == .off { wider.append("打开主动消息（它在后台用你的 API 密钥，自己决定什么时候来找你，会计入用量）") }
+            if let mem, (order.firstIndex(of: mem) ?? 0) > (order.firstIndex(of: now.memory) ?? 0) { wider.append("记忆改成「\(mem.title)」（别的 AI 能知道更多）") }
+            if !wider.isEmpty {
+                let ok = await sure("让「\(m.name)」" + wider.joined(separator: "；"))
+                if Task.isCancelled { return "停下了，什么都没改" }      // 问的时候对方点了停下
+                if !ok { return "对方没同意，什么都没改" }
             }
-            var c = Companion.of(m.id), did: [String] = []      // 问的时候她可能在设置里改过：问完再读一遍
+            var c = Companion.of(m.id), did: [String] = []      // 问的时候对方可能在设置里改过：问完再读一遍
             let before = c
             if let on = reach {
                 if !on { c.reach = .off }
                 else if c.reach == .off { c.reach = .auto }      // 已经开着（不管哪种）就不动
                 did.append(c.reach != before.reach ? (on ? "打开了主动消息（什么时候去找对方你自己定）" : "关了主动消息") : (on ? "主动消息本来就开着" : "主动消息本来就关着"))
             }
-            if let mem, mem != c.memory, memoryOK {
+            if let mem, mem != c.memory {
                 c.memory = mem
                 did.append("记忆改成「\(mem.title)」")
             }
@@ -513,16 +518,16 @@ extension Home {
             }
             if c.memory != before.memory { memorySharingChanged() }
             Scout.plan()
-            let said = did.joined(separator: "，")
-            return memoryOK ? "改好了：" + said : "对方没同意放开记忆，记忆没改" + (said.isEmpty ? "" : "；" + said)
+            return "改好了：" + did.joined(separator: "，")
         case "set_switch":
             guard let on = d["on"] as? Bool else { return "没写清楚开还是关" }
             // 对方关掉的，它自己要打开：先问一声（关掉不用问）
             let name = d["name"] as? String ?? ""
-            let wasOff = Part(rawValue: name).map(off.contains) ?? Grip(rawValue: name).map(gripsOff.contains) ?? false
-            if on, wasOff, !(await sure("重新开启你已关闭的「\(Part(rawValue: name)?.title ?? name)」")) { return "对方没让打开「\(name)」" }
-            if let p = (d["name"] as? String).flatMap(Part.init) { flip(p, on) }
-            else if let g = (d["name"] as? String).flatMap(Grip.init) {
+            let part = Part(rawValue: name) ?? Part.allCases.first { $0.title == name }      // 界面上的名字（工具）也认
+            let wasOff = part.map(off.contains) ?? Grip(rawValue: name).map(gripsOff.contains) ?? false
+            if on, wasOff, !(await sure("重新开启你已关闭的「\(part?.title ?? name)」")) { return "对方没让打开「\(name)」" }
+            if let p = part { flip(p, on) }
+            else if let g = Grip(rawValue: name) {
                 flip(g, on)
                 if on, off.contains(g.part) { return "打开了「\(g.rawValue)」，不过「\(g.part.title)」总开关还关着，要对方说一声才开" }
             }

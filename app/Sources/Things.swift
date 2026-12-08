@@ -676,7 +676,7 @@ extension Home {
             guard let found = hold.find(c) else { return "没有叫「\(c)」的带过来的数据。" + carriedBrief }
             guard found.text else { return "「\(found.name)」不是文字，现在读不了" }
             guard granted("carried", found.id) else { return asking(found.about, kind: "carried", id: found.id) }
-            guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），小程序一次装不下，现在还倒不进去" }
+            guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），应用一次装不下，现在还倒不进去" }
             carry = found.id
         }
         let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry)

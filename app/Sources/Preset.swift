@@ -19,7 +19,7 @@ extension Home {
     /// 装一个现成的：跟 AI 做的一样走一遍试跑，装好就在作品页里
     func install(_ p: Preset) async -> String {
         guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"),
-              let html = try? String(contentsOf: u, encoding: .utf8) else { return "找不到这个小程序" }
+              let html = try? String(contentsOf: u, encoding: .utf8) else { return "找不到这个应用" }
         guard made(p.name) == nil, draftFiles[p.name] == nil else { return "已有同名作品「\(p.name)」，请先在作品中重命名或删除" }      // 不覆盖她自己的
         return await make(["name": p.name, "kind": "page", "html": html])
     }

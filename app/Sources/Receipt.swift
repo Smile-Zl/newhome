@@ -56,6 +56,7 @@ struct Receipt: View {
                     .disabled(busy)
                 }
                 if lost, !gone { Text("系统中已找不到这条通知，可以让 AI 重新设定。").font(.caption).foregroundStyle(.secondary) }
+                if open, act.name == "follow_up" { Text("到时间前，系统允许时会先在后台查好，会计入用量。").font(.caption).foregroundStyle(.secondary) }
                 if let note { Text(note).font(.caption).foregroundStyle(.red) }
             }
             .padding(12)

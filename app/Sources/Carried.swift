@@ -187,7 +187,7 @@ extension Home {
             return (took, missed)
         }.value
         bump()
-        return (took.isEmpty ? "" : "放进来了：" + took.joined(separator: "、") + "。跟 AI 说一声，它能帮你做个小程序装进去。")
+        return (took.isEmpty ? "" : "放进来了：" + took.joined(separator: "、") + "。跟 AI 说一声，它能帮你做个应用装进去。")
             + (missed.isEmpty ? "" : (took.isEmpty ? "" : "\n") + "没放进来：" + missed.joined(separator: "、"))
     }
 }
@@ -215,7 +215,7 @@ struct CarriedSection: View {
             } header: {
                 Text("资料")
             } footer: {
-                Text("导入的文件原样收着。AI 先看到标题，用到了再翻开（会先问你）。跟它说一声，也能做个小程序装进去。")
+                Text("导入的文件原样收着。AI 先看到标题，用到了再翻开（会先问你）。跟它说一声，也能做个应用装进去。")
             }
         }
     }

@@ -335,7 +335,7 @@ struct BackupSection: View {
         } header: {
             Text("备份")
         } footer: {
-            Text(pending ? "已选择要恢复的备份，完全退出并重新打开 App 后生效。" : "备份包含对话、记忆、小程序及其数据和外观设置，不包含已连接的 AI 服务和密钥。")
+            Text(pending ? "已选择要恢复的备份，完全退出并重新打开 App 后生效。" : "备份包含对话、记忆、应用及其数据和外观设置，不包含已连接的 AI 服务和密钥。")
         }
         .disabled(busy)
         .fileMover(isPresented: $moving, file: made) { r in

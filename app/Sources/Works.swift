@@ -65,6 +65,8 @@ struct Works: View {
     enum Side: String, CaseIterable { case home = "应用", out = "文档", media = "媒体", project = "项目" }
     @State private var editing: URL?
     @State private var showing: String?
+    @State private var binning: Thing?      // 要删的应用：先问一声
+    @State private var tossing: URL?        // 要删的文档
 
     var body: some View {
         let _ = home.filesVersion
@@ -83,6 +85,10 @@ struct Works: View {
         .modifier(Floor(page: "works"))
         .decorEditing("works")
         .overlay { empty }
+        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
+        .askDelete($tossing, title: { "删除「\($0.deletingPathExtension().lastPathComponent)」？" }, message: { _ in DeleteNote.file }) { u in
+            try? FileManager.default.removeItem(at: u); home.filesVersion += 1
+        }
         .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
 
         .toolbar {
@@ -126,7 +132,7 @@ struct Works: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        .swipeActions { Button("删除", systemImage: "trash", role: .destructive) { withAnimation(Motion.pick(Motion.layout)) { home.bin(t) } } }
+                        .swipeActions { Button("删除", systemImage: "trash", role: .destructive) { binning = t } }
                     }
                 }
             } else {
@@ -134,7 +140,7 @@ struct Works: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: paint.worksView == "large" ? 150 : 96), spacing: 14)], spacing: 16) {
                         ForEach(home.apps) { t in
                             Button { peek = t } label: { Tile(thing: t) }.buttonStyle(.plain)
-                                .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation(Motion.pick(Motion.layout)) { home.bin(t) } } }
+                                .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { binning = t } }
                         }
                     }
                     .listRowInsets(.init(top: 12, leading: 12, bottom: 14, trailing: 12)).listRowBackground(Color.clear)
@@ -173,7 +179,7 @@ struct Works: View {
                 ForEach(all, id: \.self) { u in
                     Button { file = u } label: { FileRow(url: u) }.buttonStyle(.plain)
                         .swipeActions {
-                            Button("删除", role: .destructive) { try? FileManager.default.removeItem(at: u); home.filesVersion += 1 }
+                            Button("删除", role: .destructive) { tossing = u }
                             Button("编辑") { editing = u }.tint(.orange)
                             ShareLink(item: u) { Label("分享", systemImage: "square.and.arrow.up") }.tint(.blue)
                         }
@@ -401,6 +407,7 @@ struct AppearancePage: View {
     @State private var sharing: Works.Shared?
     @State private var taking = false
     @State private var note: String?
+    @State private var binning: Thing?      // 要删的动态背景：先问一声
 
     private var scenes: [Thing] {
         var seen = Set<Int>()
@@ -466,13 +473,14 @@ struct AppearancePage: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.bin(t) } } }
+                        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { binning = t } }
                     }
                 }
             }
         }
         .modifier(Floor())
         .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
+        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
         .sheet(item: $sharing) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in

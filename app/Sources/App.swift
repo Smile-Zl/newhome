@@ -162,6 +162,7 @@ struct Past: View {
     @State private var find = ""
     @State private var lines: [Finder.Hit] = []      // 搜到的原话（各段对话里的）
     @State private var grouping = false
+    @State private var dropping: Entry?      // 要删的那段：先问一声
     var tabbed = false      // 标签版：作品有自己的标签，这里不再放
     let enter: () -> Void
 
@@ -245,6 +246,7 @@ struct Past: View {
             }
         }
         .sheet(isPresented: $grouping) { NewGroup { g in home.open(g); enter() }.modifier(Follow()) }
+        .askDelete($dropping, title: { "删除「\($0.title)」？" }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }
     }
 
     /// 两家以上，或者有群聊：按 AI 分栏
@@ -261,8 +263,8 @@ struct Past: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
-        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
+        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
     }
 }
 
@@ -281,11 +283,11 @@ struct Grips: View {
         List {
             Section {
                 Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(Part.make) } set: { home.flip(Part.make, $0) })
-            } footer: { Text("关闭后，AI 只能进行对话。") }
+            } footer: { Text("关闭后，AI 不再联网、写应用和文件、查看或修改应用和资料、操作日历和智能家居、找其他 AI 帮忙。记忆和它自己的设置不受这个开关影响。") }
             Section {
                 Toggle("读取", isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } })
                 Toggle("写入", isOn: Binding { writes.allSatisfy { !home.gripsOff.contains($0) } && !home.off.contains(.look) } set: { v in writes.forEach { home.flip($0, v) }; home.flip(.look, v) })
-            } footer: { Text("读取：查看小程序及其数据、导入的资料、日历与提醒事项、智能家居设备。写入：创建小程序、修改数据、调整外观、添加日程与提醒事项、控制智能家居设备。") }
+            } footer: { Text("读取：查看应用及其数据、导入的资料、日历与提醒事项、智能家居设备。写入：创建应用、修改数据、调整外观、添加日程与提醒事项、控制智能家居设备。") }
             .disabled(home.off.contains(Part.make))
             Section {
                 Toggle("游戏开发", isOn: $engines)
@@ -441,7 +443,9 @@ struct ChatSettings: View {
                 TextField("你的昵称", text: $myName)
                 Toggle("回车键发送", isOn: $returnSends)
                 Toggle("显示 Token 用量", isOn: $showUsage)
-            } footer: { Text("关闭后，回车键用于换行。") }
+                Toggle("显示思考过程", isOn: Binding { !home.off.contains(.thought) } set: { home.flip(.thought, $0) })
+                Toggle("播放动态背景", isOn: Binding { !home.off.contains(.motion) } set: { home.flip(.motion, $0) })
+            } footer: { Text("回车键发送关闭后，回车键用于换行。动态背景关闭后显示静止的画面。") }
             Section {
                 Picker("分条回复", selection: $split) {
                     Text("自动").tag("auto")

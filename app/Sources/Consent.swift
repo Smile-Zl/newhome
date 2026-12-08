@@ -86,7 +86,7 @@ extension Home {
         guard let d = try? Data(contentsOf: file), let before = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = "改之前那份已经清掉了（放了一个月以上），撤不回"; return }
         guard let d = try? Data(contentsOf: Stash.after(file)), let after = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = "对不上改完时的样子，怕冲掉后来的，没撤"; return }
         await stash.prepare(root, first: first(root))
-        guard stash.state(root) == after else { undoNote = "这之后它又被改过（小程序里用过，或者又改了一次），撤回去会把后来的也冲掉，没撤"; return }
+        guard stash.state(root) == after else { undoNote = "这之后它又被改过（应用里用过，或者又改了一次），撤回去会把后来的也冲掉，没撤"; return }
         guard stash.restore(root, before) else { undoNote = "手机没写进去，没撤成"; return }
         if let i = b.acts.firstIndex(where: { $0.id == a.id }) { b.acts[i].result += "（对方撤销了，已经换回改之前的）" }
         save()

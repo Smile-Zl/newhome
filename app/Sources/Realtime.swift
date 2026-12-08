@@ -357,7 +357,8 @@ extension Call {
             if let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines) }
             if home.id == bound { home.save() }
         }
-        do { try await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: home.callBrief(m))) }
+        let opening = await home.callBrief(m)
+        do { try await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: opening)) }
         catch { trouble = "实时语音没有接通，请稍后再试或关闭「实时语音」"; setPhase(.ended); return }
         let meter = Task { [weak self] in
             while !Task.isCancelled { self?.setLevel(link.level); try? await Task.sleep(for: .milliseconds(66)) }

@@ -137,7 +137,11 @@ enum Hass {
 
 extension Home {
     /// 写进开头的一句：接着 Home Assistant 就告诉它能用
-    var hassBrief: String { Hass.linked ? "\n\n对方家里的智能设备接在 Home Assistant 上：home_devices 看有什么、现在什么状态，home_control 开关、调节。" : "" }
+    func hassBrief(_ pool: Set<String>) -> String {
+        let see = pool.contains("home_devices"), touch = pool.contains("home_control")
+        guard Hass.linked, see || touch else { return "" }
+        return "\n\n对方家里的智能设备接在 Home Assistant 上：" + [see ? "home_devices 看有什么、现在什么状态" : nil, touch ? "home_control 开关、调节" : nil].compactMap { $0 }.joined(separator: "，") + "。"
+    }
 
     func homeDevices(_ d: [String: Any], key: String = "") async -> String {
         lifeEra[key] = Hass.era      // 读的是第几次连的那个（换了以后旧的不再带）

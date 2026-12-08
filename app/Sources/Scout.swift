@@ -135,7 +135,7 @@ extension Home {
         }
         if Task.isCancelled { return nil }
         let client = m.client
-        let system = "你是「\(m.name)」。你之前答应对方：到时间帮 TA 跟进一件事。现在快到时间了，对方还没打开 App。"
+        let system = "你是「\(m.name)」。你之前答应对方：到时间帮对方跟进一件事。现在快到时间了，对方还没打开 App。"
             + "根据下面的资料（你能联网就自己再查），写一条直接发给对方的消息：先说结论，一到三句，像发消息那样；查不到确切结果就直说，并说接下来可以怎么办。不寒暄，不要列表。"
         let others = Set(Tool.all.map(\.name)).subtracting(["web_search"])      // 只留联网搜索（服务商自带的那种）
         let turns = [Turn(mine: true, text: Scout.ask(w.about, hits: hits, now: .now))]

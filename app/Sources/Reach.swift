@@ -86,7 +86,7 @@ extension Home {
         let masks = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
         let lines = recent.map { ($0.mine ? "对方：" : "你：") + String(Home.plain(Vault.cover($0.text, masks[$0.id.uuidString] ?? [])).prefix(200)) }
         var notes: [String] = []
-        if !off.contains(.memory), !gripsOff.contains(.carryMemory), let vault, let all = try? await vault.usable(nil, limit: 80) {
+        if !off.contains(.memory), Home.budget > 0, let vault, let all = try? await vault.usable(nil, limit: 80) {
             notes = Recall.fit(all.filter { $0.status == .active && Companion.sees(m.id, owner: $0.ai, subject: $0.head.facts.subject) }.map(Recall.line), 1500)
         }
         let lastSaid = page.lines.last(where: { $0.mine })?.at.map { "对方上次说话：" + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
@@ -128,8 +128,10 @@ extension Home {
             all[chat.uuidString, default: []].append(["text": text, "why": why, "who": m.id, "at": String(Date.now.timeIntervalSince1970)])
             Reach.waiting = all
         }
+        if chat == id, looking, UIApplication.shared.applicationState == .active { return }      // 正看着这段：消息已经在眼前，不再弹通知
         let tint = paintHex(\.accent)
-        Task { _ = await Notify.later(String(text.prefix(200)), at: .now.addingTimeInterval(5), urgent: false, from: m, chat: chat, tint: tint, id: "later.reach." + UUID().uuidString) }
+        // 普通通知：跟着系统的专注模式走（不用通信通知，不突破专注）
+        Task { _ = await Notify.later(String(text.prefix(200)), at: .now.addingTimeInterval(5), urgent: false, from: m, chat: chat, tint: tint, plain: true, id: "later.reach." + UUID().uuidString) }
     }
 
     /// 打开一段对话：它主动发来、还没放进来的，放进来

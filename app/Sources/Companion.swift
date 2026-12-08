@@ -91,6 +91,7 @@ struct AboutIt: View {
     @State private var editing: Memo?
     @State private var draft = ""
     @State private var missed: String?
+    @State private var erasing: Memo?      // 要彻底删的那条：先问一声
     @State private var c = Companion()
 
     private var one: Mind? { home.minds.first { $0.id == who } ?? home.mind ?? home.minds.first }
@@ -103,6 +104,7 @@ struct AboutIt: View {
             part("相处方式", list(one, .us), .us, empty: "你希望它怎么配合你、你们之间的约定。")
                 .task(id: one.id) { c = Companion.of(one.id) }
                 .modifier(AboutAsks(adding: $adding, editing: $editing, draft: $draft, missed: $missed, owner: one.id))
+                .askDelete($erasing, title: { _ in "删除这条记忆？" }, message: { _ in DeleteNote.memory }) { m in Task { missed = await home.forget(m) } }
         }
     }
 
@@ -139,8 +141,15 @@ struct AboutIt: View {
             Toggle("主动消息", isOn: Binding { c.reach != .off } set: { on in
                 c.reach = on ? .auto : .off
                 save(one.id)
-                if on { Reach.set(one.id, .now.addingTimeInterval(Reach.soonest)); Task { await Notify.ask() } } else { Reach.forget(one.id) }      // 刚打开不马上来，过一阵再醒
+                if on { Reach.set(one.id, .now.addingTimeInterval(Reach.soonest)) } else { Reach.forget(one.id) }      // 刚打开不马上来，过一阵再醒
                 Scout.plan()
+                if on {
+                    Task {      // 没有通知权限：消息来了也看不见，还在后台花钱。关回去，说清楚
+                        if await Notify.ask() { return }
+                        c.reach = .off; save(one.id); Reach.forget(one.id); Scout.plan()
+                        missed = "新家没有通知权限，主动消息先关上了。到系统「设置 → 新家 → 通知」打开后再开。"
+                    }
+                }
             })
         } footer: { Text(c.reach == .off ? "打开后，它自己决定什么时候来找你；没什么可说的就不打扰。" : "它自己决定什么时候来找你。在后台用你自己的 API 密钥，会计入用量；系统专注模式下照样静音。") }
     }
@@ -154,7 +163,7 @@ struct AboutIt: View {
                         if m.head.facts.review != .accepted { Text("待确认").font(.caption).foregroundStyle(.secondary) }
                     }
                 }
-                .swipeActions { Button("删除", role: .destructive) { Task { missed = await home.forget(m) } } }
+                .swipeActions { Button("删除", role: .destructive) { erasing = m } }
                 .swipeActions(edge: .leading) {
                     if m.head.facts.review != .accepted { Button("确认保留") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } }.tint(.green) }
                 }

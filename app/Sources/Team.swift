@@ -17,7 +17,7 @@ extension Home {
         let o = others
         guard !o.isEmpty else { return "" }
         return "\n\n能叫来帮忙的 AI（用 ask_ai）：" + o.map { "\($0.name)（\(Home.short($0.model))）" }.joined(separator: "、")
-            + "。做完小程序、文件这种要交给对方的成品，先叫一个帮手挑毛病，有问题改好再交（最多来回两次，对方说不用就别叫）。拿不准想听第二个意见、或者对方想听听别家怎么说，也问它们。它们看不到这里的聊天，问的时候把要看的东西写全。"
+            + "。做完应用、文件这种要交给对方的成品，先叫一个帮手挑毛病，有问题改好再交（最多来回两次，对方说不用就别叫）。拿不准想听第二个意见、或者对方想听听别家怎么说，也问它们。它们看不到这里的聊天，问的时候把要看的东西写全。"
     }
 
     func askAI(_ d: [String: Any], in b: Bubble) async -> String {

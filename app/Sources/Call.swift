@@ -368,8 +368,8 @@ nonisolated enum Voice {
         var did: [String] = []
         switch d["pace"] as? String { case "slower": pace -= 0.15; did.append("说慢了"); case "faster": pace += 0.15; did.append("说快了"); case "normal": pace = 1; did.append("语速回到平常"); default: break }
         switch d["volume"] as? String { case "louder": loud += 0.25; did.append("大声了"); case "softer": loud -= 0.25; did.append("小声了"); case "normal": loud = 1; did.append("音量回到平常"); default: break }
-        if let n = d["backchannel"] as? Bool { nod = n; did.append(n ? "接话暂不支持，她说话时仍保持安静" : "她说话时不出声") }
-        switch d["patience"] as? String { case "more": patience += 0.4; did.append("等她说完再接"); case "normal": patience = 1; did.append("等待回到平常"); default: break }
+        if let n = d["backchannel"] as? Bool { nod = n; did.append(n ? "接话暂不支持，对方说话时仍保持安静" : "对方说话时不出声") }
+        switch d["patience"] as? String { case "more": patience += 0.4; did.append("等对方说完再接"); case "normal": patience = 1; did.append("等待回到平常"); default: break }
         return did.isEmpty ? "没改什么" : "改好了：" + did.joined(separator: "，") + "。下次通话也这样"
     }
 }
@@ -778,7 +778,7 @@ struct CallView: View {
                 if let m = home.mind, Realtime.fits(m), !home.isGroup {
                     Section {
                         Toggle("实时语音", isOn: Binding { Realtime.on } set: { Realtime.on = $0; realtimeNote = true })
-                    } footer: { Text("通话声音、近期聊天和记忆将直接发送给「\(m.name)」的实时语音模型。延迟更低、可随时插话，费用高于普通通话；「仅在本机」识别时不可用。下次接通时生效。") }
+                    } footer: { Text("通话声音、近期聊天和「\(m.name)」的性格与相处方式将直接发送给它的实时语音模型；通话中不能使用工具、不能翻看以前的记录。延迟更低、可随时插话，费用高于普通通话；「仅在本机」识别时不可用。下次接通时生效。") }
                 }
                 Picker("睡眠定时器", selection: Binding { call.sleepMinutes } set: { call.setSleep($0, home) }) {
                     Text("关闭").tag(0)

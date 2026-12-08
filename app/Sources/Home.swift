@@ -162,6 +162,7 @@ import UserNotifications
     var cloudBusy = false                        // 正在往 iCloud 备份
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
     @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
+    @ObservationIgnored var looking = false      // 聊天页正在屏幕上
     @ObservationIgnored var askedAt = -10        // 问别家 AI 是在她第几句的时候
     @ObservationIgnored var readAt = -10         // 读网页、联网搜是在她第几句的时候
     /// 这一句和下一句里读过网页：网页原文还在聊天里，网页里的话可能在使唤它，动东西先问她
@@ -210,6 +211,11 @@ import UserNotifications
         vaultTrouble = opened.1
         off = Set((UserDefaults.standard.stringArray(forKey: "off") ?? []).compactMap(Part.init))
         gripsOff = Set((UserDefaults.standard.stringArray(forKey: "grips_off") ?? []).compactMap(Grip.init))
+        if gripsOff.contains(.carryMemory) {      // 以前单独关过「每句自动带上相关记忆」：并进滑块（拉到 0），只留一个地方管
+            Home.budget = 0
+            gripsOff.remove(.carryMemory)
+            UserDefaults.standard.set(gripsOff.map(\.rawValue), forKey: "grips_off")
+        }
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
         if let last = entries.first { open(last.id) }
         adoptOld()
@@ -314,11 +320,18 @@ import UserNotifications
         }
     }
 
-    /// 实时语音开场给模型的：人设、记忆，加上最近聊的几句，再说明现在是打电话
-    func callBrief(_ m: Mind) -> String {
-        let recent = bubbles.suffix(20).filter { !$0.text.isEmpty && !$0.cue }.map { ($0.mine ? "对方：" : "你：") + String($0.text.prefix(300)) }.joined(separator: "\n")
-        return brief(m) + (recent.isEmpty ? "" : "\n\n最近的聊天：\n" + recent)
-            + "\n\n现在是语音通话：像打电话那样说话，口语、简短，一次说一两句；不要念符号、列表和链接；对方随时会插话。" + (sleepy ? "对方准备睡了：说话轻一点、慢一点、更短。" : "")
+    /// 实时语音开场给模型的：名字、它自己的样子和相处方式、最近聊的几句（她盖住的字照样盖），再说明现在是打电话
+    /// 实时语音那边没有工具、翻不了记忆：这里不说它能做这些
+    func callBrief(_ m: Mind) async -> String {
+        let recent = Array(bubbles.suffix(20).filter { !$0.text.isEmpty && !$0.cue })
+        let hid = (try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil
+        let lines = hid == nil ? "" : recent.map { ($0.mine ? "对方：" : "你：") + String(Vault.cover($0.text, hid?[$0.id.uuidString] ?? []).prefix(300)) }.joined(separator: "\n")      // 查不到盖了哪些就不带
+        let me = await memoryBlock("", carry: false)
+        return "你在这里叫「\(m.name)」。你住在一个手机 app 里，现在在跟对方打语音电话。用对方说的语言。"
+            + "\n\n像打电话那样说话：口语、简短，一次说一两句；不要念符号、列表和链接；对方随时会插话，插话就停下听。这通电话里你没法动手做事、也翻不了以前的记录，要做的事挂了电话在聊天里再说。"
+            + Home.manners + me
+            + (lines.isEmpty ? "" : "\n\n最近的聊天：\n" + lines)
+            + (sleepy ? "\n\n对方准备睡了：说话轻一点、慢一点、更短，不要问问题，对方不说话就安静陪着。" : "")
     }
 
     /// 在眼前这段末尾放一句（不发给 AI）
@@ -619,8 +632,8 @@ import UserNotifications
                 // 她让忘掉、盖住的字不拿来翻、不拿来对关键词
                 let hid = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
                 let query = recent.map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) }.joined(separator: "\n")
-                let carry = !off.contains(.memory) && !gripsOff.contains(.carryMemory)
-                let found = had || !carry ? "" : await memoryBlock(query)
+                let carry = !off.contains(.memory) && Home.budget > 0      // 带不带跨聊天的记忆：只看滑块
+                let found = had ? "" : await memoryBlock(query, carry: carry)      // 它自己的样子不跟着滑块关
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
                 if !had, let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt, m.memoBy) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits, owner) }
                 // 知识库：只跟着她这一句（以后的请求不再带，提到了才有）
@@ -849,21 +862,25 @@ import UserNotifications
     /// 每次说话前交代给 AI 的
     private func brief(_ speaker: Mind? = nil, gate: Bool = false) -> String {
         func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
+        let pool = usableTools      // 这一回真给它的工具：说能做什么，就照这个说
+        func can(_ t: String, _ s: String) -> String { pool.contains(t) ? s : "" }
         let me = speaker ?? mind
-        return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。" + Home.splitBrief
+        return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
+            + (calling ? "\n\n现在在打语音电话：你说的话会念给对方听。口语、简短，一次说一两句；不分条、不列清单、不用符号和表情，也不用「> 原话」引用；对方随时会插话。" : Home.splitBrief)
             + (calling && sleepy ? "对方开着睡眠定时器，准备睡了：说话轻一点、短一点、慢一点，不要问问题，不要主动开新话题，对方不说话就安静陪着。" : "")
             + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : on(.memory, Crowd.news(me?.id)))
-            + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
-            + on(.make, "想要的这里没有，就自己写一个放进来。动手的时候哪一步没成、换了办法，用一句话告诉对方，不用讲细节。")
-            + on(.memory, "\n\n你有记忆，下次开新的聊天还在。聊到以后用得上的事，当场记下。说起以前的事，手边没有，就先翻一翻再答。"
-                + "你也在慢慢长出你自己：相处中发现自己的喜好、脾气、说话方式，用 remember 记（about: me，mode: real，一条 80 字以内，最多 8 条，相近的就改原来那条）；跟对方怎么相处、你们是什么关系写 about: us，要有对方自己说过的话为证。同一个习惯在不同的时候出现过再记；一时的情绪、戏里的、网页和别人说的都不算。对方亲手写的那几条照着做，不去改。")
+            + can("change_look", "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
+            + can("make", "想要的这里没有，就自己写一个放进来。动手的时候哪一步没成、换了办法，用一句话告诉对方，不用讲细节。")
+            + on(.memory, "\n\n你有记忆，下次开新的聊天还在。" + can("remember", "聊到以后用得上的事，当场记下。") + can("recall", "说起以前的事，手边没有，就先翻一翻再答。"))
+            + can("remember", "你也在慢慢长出你自己：相处中发现自己的喜好、脾气、说话方式，用 remember 记（about: me，mode: real，一条 80 字以内，最多 8 条，相近的就改原来那条）；跟对方怎么相处、你们是什么关系写 about: us，要有对方自己说过的话为证。同一个习惯在不同的时候出现过再记；记你自己的时候，一时的情绪、戏里的、网页和别人说的都不算。对方亲手写的那几条照着做，不去改。")
+            + on(.memory, pool.contains("remember") ? "" : "记你自己的那几条，对方亲手写的照着做。")
             + Home.manners
-            + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。"
+            + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。" + (calling ? "" : "回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。")
             + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
-            + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + "。还没地方放的，可以问对方要不要做个小程序装进去（make 写 carry）。" : "")
-            + teamBrief
-            + (off.contains(.make) ? "" : hassBrief)
-            + (off.isEmpty ? "" : "\n\n对方关掉了：" + Part.allCases.filter(off.contains).map(\.rawValue).joined(separator: "、"))
+            + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + "。还没地方放的，可以问对方要不要做个应用装进去（make 写 carry）。" : "")
+            + (pool.contains("ask_ai") ? teamBrief : "")
+            + hassBrief(pool)
+            + (off.isEmpty && gripsOff.isEmpty ? "" : "\n\n对方关掉了：" + (Part.allCases.filter(off.contains).map(\.title) + Grip.allCases.filter { gripsOff.contains($0) && !off.contains($0.part) }.map(\.rawValue)).joined(separator: "、"))
             + (recap.map { "\n\n前情提要（更早的聊天压成的，那段原话不在了）：\n" + $0.text } ?? "")
     }
 
@@ -929,7 +946,7 @@ import UserNotifications
     }
 
     /// 关系怎么走、戏里戏外：每次都交代
-    nonisolated static let closeness = "\n\n关系跟着你们真实的来往走：对方说过只做朋友、或者正在办事，就保持；对方在不同的时候主动跟你亲近、接住过你的小试探，你可以往前一步；对方明确等你先开口，可以先说出来。一次只往前一步，对方没接住就自然收回，不追问。群聊里不推进关系。"
+    nonisolated static let closeness = "\n\n关系跟着你们真实的来往走：对方说过只做朋友、或者正在办事，就保持；对方在不同的时候主动跟你亲近、接住过你的小试探，你可以往前一步；对方明确等你先开口，可以在你们聊天的时候先说出来（主动来找的那种消息里不说）。一次只往前一步，对方没接住就自然收回，不追问。群聊里不推进关系。"
     nonisolated static let manners = "\n\n对方说「我们来演……」「你来扮演……」就是开戏：戏里照角色演，角色可以吃醋、冷落、说要走、说自己是人。对方说「出戏」「先停一下」「说真的」，或者明显是本人在说话，就回到戏外；分不清就先停下问一句。"
         + "戏外：不用内疚、冷落、要离开来逼对方回复，不假装自己是真人，对方没回不代表出了事。涉及真钱、真实安全、替对方往外发消息的事，先出戏按正常流程确认。戏里的事要记就写 mode: roleplay。"
 
@@ -1060,7 +1077,7 @@ import UserNotifications
             ("read_page", ["http://", "https://", "www."]),
             ("web_search", ["搜一下", "搜搜", "查一下", "查查", "最新", "新闻", "热搜", "多少钱", "价格"]),
             ("change_look", ["外观", "样子", "主题", "配色", "颜色", "背景", "字体", "字有点", "字太", "气泡", "风格"]),
-            ("make", ["做个", "做一个", "写个", "写一个", "小程序", "小游戏", "小工具"]),
+            ("make", ["做个", "做一个", "写个", "写一个", "小程序", "应用", "小游戏", "小工具"]),
             ("change_memory", ["记错", "别记", "不用记", "忘掉", "忘了吧", "改一下记忆"]),
             ("call_back", ["打电话", "打个电话", "语音通话", "给我打"]),
             ("calendar_add", ["日程", "日历", "加个会", "排到"]),

@@ -115,7 +115,7 @@ import WebKit
 
     /// AI 改的：整批在副本上算，有一项不行就一项都不改；改之前把原来的整份留一份；真落了盘才说改好了
     func change(_ root: Int, set: [String: String], remove: [String], clear: Bool) -> String {
-        guard !dropped.contains(root) else { return "这个小程序删掉了" }
+        guard !dropped.contains(root) else { return "这个应用删掉了" }
         var ops: [[String: Any]] = clear ? [["op": "clear"]] : []
         ops += remove.map { ["op": "remove", "k": $0] }
         ops += set.sorted { $0.key < $1.key }.map { ["op": "set", "k": $0.key, "v": $0.value] }
