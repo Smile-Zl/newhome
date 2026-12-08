@@ -1,0 +1,535 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// 手机交来一个任务：检查一遍、算好第一次什么时候跑
+func (h *Host) AddTask(phone string, t Task) (Task, error) {
+	t.Title = strings.TrimSpace(t.Title)
+	if t.Title == "" {
+		return t, errors.New("任务要有个名字")
+	}
+	if t.Watch == nil && strings.TrimSpace(t.Prompt) == "" {
+		return t, errors.New("要写清楚让它做什么")
+	}
+	if t.Watch != nil {
+		if err := checkURL(t.Watch.URL); err != nil {
+			return t, err
+		}
+		if t.Watch.Every < 5 {
+			t.Watch.Every = 5 // 最快五分钟看一次，别把人家网站看烦了
+		}
+		if t.Watch.Every > 1440 {
+			t.Watch.Every = 1440
+		}
+		if t.Watch.Until.IsZero() || t.Watch.Until.After(time.Now().AddDate(0, 3, 0)) {
+			t.Watch.Until = time.Now().AddDate(0, 0, 30)
+		}
+		if t.Watch.Contains == "" && t.Watch.Below == 0 {
+			return t, errors.New("要写盯什么：出现哪段字，或者价格低于多少")
+		}
+	} else {
+		var ok bool
+		h.st.Read(func(s *State) {
+			for _, p := range s.Providers {
+				if p.ID == t.Provider {
+					ok = true
+				}
+			}
+		})
+		if !ok {
+			return t, errors.New("这台电脑上还没设置这种干活方式：" + t.Provider)
+		}
+	}
+	if t.MaxTurns <= 0 || t.MaxTurns > 30 {
+		t.MaxTurns = 8
+	}
+	if t.MaxTok <= 0 || t.MaxTok > 400_000 {
+		t.MaxTok = 64_000
+	}
+	next, err := firstRun(t)
+	if err != nil {
+		return t, err
+	}
+	var out Task
+	err = h.st.Do(func(s *State) error {
+		if t.Key != "" { // 同一个任务手机重发了：给回原来那个
+			for _, old := range s.Tasks {
+				if old.Key == t.Key && old.Phone == phone {
+					out = old
+					return nil
+				}
+			}
+		}
+		t.ID, t.Phone, t.State, t.NextAt, t.Created = randomID(8), phone, "active", next, time.Now()
+		s.Tasks = append(s.Tasks, t)
+		s.log(t.ID, "", "note", "收到任务："+t.Title)
+		out = t
+		return nil
+	})
+	h.poke()
+	return out, err
+}
+
+func firstRun(t Task) (time.Time, error) {
+	if t.Watch != nil {
+		return time.Now(), nil
+	}
+	switch t.Schedule.Kind {
+	case "", "once":
+		if t.Schedule.At.IsZero() || t.Schedule.At.Before(time.Now()) {
+			return time.Now(), nil
+		}
+		return t.Schedule.At, nil
+	case "daily", "weekly":
+		return nextRepeat(t.Schedule, time.Now())
+	}
+	return time.Time{}, errors.New("schedule.kind 只能是 once、daily、weekly")
+}
+
+// 每天、每周的下一次：按手机给的时区算（夏令时跳过的那一刻顺延，重复的那一刻只跑一次）
+func nextRepeat(sc Schedule, after time.Time) (time.Time, error) {
+	loc := time.Local
+	if sc.TZ != "" {
+		l, err := time.LoadLocation(sc.TZ)
+		if err != nil {
+			return time.Time{}, errors.New("时区不认得：" + sc.TZ)
+		}
+		loc = l
+	}
+	if sc.Hour < 0 || sc.Hour > 23 || sc.Minute < 0 || sc.Minute > 59 || sc.Weekday < 0 || sc.Weekday > 6 {
+		return time.Time{}, errors.New("时间写得不对")
+	}
+	now := after.In(loc)
+	for d := 0; d < 9; d++ {
+		day := now.AddDate(0, 0, d)
+		at := time.Date(day.Year(), day.Month(), day.Day(), sc.Hour, sc.Minute, 0, 0, loc)
+		if sc.Kind == "weekly" && int(at.Weekday()) != sc.Weekday {
+			continue
+		}
+		if at.After(after) {
+			return at, nil
+		}
+	}
+	return time.Time{}, errors.New("算不出下一次")
+}
+
+func (h *Host) Cancel(phone, task string) error {
+	err := h.st.Do(func(s *State) error {
+		for i := range s.Tasks {
+			if s.Tasks[i].ID == task && s.Tasks[i].Phone == phone {
+				s.Tasks[i].State = "ended"
+				s.log(task, "", "cancelled", "已停止")
+				for j := range s.Approvals {
+					if s.Approvals[j].Task == task && s.Approvals[j].State == "pending" {
+						s.Approvals[j].State = "expired"
+					}
+				}
+				return nil
+			}
+		}
+		return errors.New("没有这个任务")
+	})
+	if err != nil {
+		return err
+	}
+	h.poke()
+	h.mu.Lock()
+	for run, stop := range h.running { // 正在跑的也停下
+		if strings.HasPrefix(run, task+".") {
+			stop()
+		}
+	}
+	h.mu.Unlock()
+	return nil
+}
+
+// 她点了允许或拒绝：只认这台手机自己任务的、还没过期的那一份
+func (h *Host) Answer(phone, id string, yes bool) error {
+	return h.st.Do(func(s *State) error {
+		for i := range s.Approvals {
+			a := &s.Approvals[i]
+			if a.ID != id {
+				continue
+			}
+			owner := ""
+			for _, t := range s.Tasks {
+				if t.ID == a.Task {
+					owner = t.Phone
+				}
+			}
+			if owner != phone {
+				return errors.New("不是这台手机的")
+			}
+			if a.State != "pending" {
+				return errors.New("这个已经处理过了")
+			}
+			if time.Now().After(a.Expires) {
+				a.State = "expired"
+				return errors.New("已经过期")
+			}
+			if yes {
+				a.State = "approved"
+			} else {
+				a.State = "denied"
+			}
+			return nil
+		}
+		return errors.New("没有这一项")
+	})
+}
+
+// 手机取一份产出的文件
+func (h *Host) File(phone, run, name string) (map[string]any, error) {
+	var ok bool
+	h.st.Read(func(s *State) {
+		for _, r := range s.Runs {
+			if r.ID != run {
+				continue
+			}
+			for _, t := range s.Tasks {
+				if t.ID == r.Task && t.Phone == phone {
+					for _, f := range r.Files {
+						if f == name {
+							ok = true
+						}
+					}
+				}
+			}
+		}
+	})
+	if !ok {
+		return nil, errors.New("没有这个文件")
+	}
+	clean, okName := safeName(name)
+	if !okName {
+		return nil, errors.New("文件名不对")
+	}
+	root, err := os.OpenRoot(filepath.Join(h.st.Dir(), "runs", filepath.Base(run))) // 只在这次任务的文件夹里取
+	if err != nil {
+		return nil, errors.New("没有这个文件")
+	}
+	defer root.Close()
+	info, err := root.Lstat(clean)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, errors.New("没有这个文件")
+	}
+	if info.Size() > 20<<20 {
+		return nil, errors.New("文件太大（超过 20MB）")
+	}
+	f, err := root.Open(clean)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 20<<20+1))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"name": clean, "data": b}, nil
+}
+
+func (h *Host) SetProvider(p Provider) error {
+	switch p.Style {
+	case "openai", "anthropic":
+		if p.Base != "" {
+			u, err := url.Parse(p.Base)
+			if err != nil || u.Host == "" {
+				return errors.New("API 地址不对")
+			}
+			local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"
+			if u.Scheme != "https" && !(u.Scheme == "http" && local) { // 只有这台电脑自己的本地模型能用 http
+				return errors.New("API 地址要用 https（本机的本地模型可以用 http://localhost）")
+			}
+			if p.Key == "" && !local {
+				return errors.New("要填 API 密钥")
+			}
+		} else if p.Key == "" {
+			return errors.New("要填 API 密钥")
+		}
+	case "claude-code", "codex":
+	default:
+		return errors.New("style 只能是 openai、anthropic、claude-code、codex")
+	}
+	if p.ID == "" {
+		p.ID = p.Style
+	}
+	return h.st.Do(func(s *State) error {
+		for i := range s.Providers {
+			if s.Providers[i].ID == p.ID {
+				s.Providers[i] = p
+				return nil
+			}
+		}
+		s.Providers = append(s.Providers, p)
+		return nil
+	})
+}
+
+func (h *Host) poke() {
+	select {
+	case h.wake <- struct{}{}:
+	default:
+	}
+}
+
+// 调度：到点的任务一个一个跑（同一时间只跑一个，等她批准的不占位）
+func (h *Host) loop(ctx context.Context) {
+	tick := time.NewTicker(20 * time.Second)
+	defer tick.Stop()
+	defer h.wg.Wait() // 退出时等手上的活收好
+	for {
+		h.runDue(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case <-h.wake:
+		}
+	}
+}
+
+// 到点的任务：认领（把下一次推到很远）再开跑；同时最多跑 2 个，等她批准的不算在里面
+func (h *Host) runDue(ctx context.Context) {
+	for ctx.Err() == nil && h.slots() > 0 {
+		var due Task
+		var found bool
+		h.st.Do(func(s *State) error {
+			for i := range s.Tasks {
+				t := &s.Tasks[i]
+				if t.State == "active" && !t.NextAt.After(time.Now()) && !h.busy(t.ID) {
+					t.NextAt = claimed
+					due, found = *t, true
+					if t.Watch != nil {
+						w := *t.Watch // 拷一份给干活的，别跟存着的共用
+						due.Watch = &w
+					}
+					return nil
+				}
+			}
+			return nil
+		})
+		if !found {
+			return
+		}
+		h.wg.Add(1)
+		h.mark(due.ID, +1)
+		go func() { defer h.wg.Done(); defer h.mark(due.ID, -1); h.runOnce(ctx, due); h.poke() }()
+	}
+}
+
+// 正在跑（不算在等批准的）有几个空位
+func (h *Host) slots() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return 2 - h.active
+}
+
+func (h *Host) mark(task string, d int) {
+	h.mu.Lock()
+	h.active += d
+	h.mu.Unlock()
+}
+
+func (h *Host) busy(task string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for run := range h.running {
+		if strings.HasPrefix(run, task+".") {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *Host) runOnce(parent context.Context, t Task) {
+	runID := t.ID + "." + randomID(4)
+	ctx, stop := context.WithTimeout(parent, 25*time.Hour) // 等她批准最多一天；干活本身另有每步的限时
+	h.mu.Lock()
+	h.running[runID] = stop
+	h.mu.Unlock()
+	defer func() {
+		stop()
+		h.mu.Lock()
+		delete(h.running, runID)
+		h.mu.Unlock()
+	}()
+	var still bool // 认领以后、登记以前被停掉的：不跑
+	h.st.Read(func(s *State) {
+		for _, x := range s.Tasks {
+			if x.ID == t.ID {
+				still = x.State == "active"
+			}
+		}
+	})
+	if !still {
+		return
+	}
+
+	quiet := t.Watch != nil // 盯网页：没变化不吭声，不留运行记录
+	if !quiet {
+		h.st.Do(func(s *State) error {
+			s.Runs = append(s.Runs, Run{ID: runID, Task: t.ID, State: "running", Started: time.Now()})
+			s.log(t.ID, runID, "started", "开始："+t.Title)
+			return nil
+		})
+	}
+	var res Result
+	var err error
+	if t.Watch != nil {
+		res, err = h.watch(ctx, &t)
+	} else {
+		res, err = h.work(ctx, t, runID)
+	}
+	state, text := "done", res.Summary
+	switch {
+	case ctx.Err() == context.DeadlineExceeded:
+		state, text = "failed", "太久没做完，停下了"
+	case errors.Is(ctx.Err(), context.Canceled):
+		state, text = "cancelled", "已停止"
+	case err != nil:
+		state, text = "failed", err.Error()
+	}
+	var over *budgetErr
+	if errors.As(err, &over) {
+		state = "waiting" // 今天额度用完：明天再跑，不算失败
+	}
+	h.st.Do(func(s *State) error {
+		for i := range s.Tasks {
+			if s.Tasks[i].ID != t.ID {
+				continue
+			}
+			tk := &s.Tasks[i]
+			if t.Watch != nil {
+				tk.Watch.LastSeen = t.Watch.LastSeen
+			}
+			if errors.As(err, &over) && tk.State == "active" {
+				y, m, d := time.Now().AddDate(0, 0, 1).Date()
+				tk.NextAt = time.Date(y, m, d, 0, 10, 0, 0, time.Local)
+				continue
+			}
+			if tk.NextAt.Equal(claimed) {
+				tk.NextAt = t.NextAt // 先放回原来的，下面算下一次
+			}
+			tk.NextAt, tk.State = h.after(*tk, res.Hit, err)
+		}
+		if quiet && !res.Hit && err == nil {
+			return nil
+		}
+		if quiet { // 盯到了（或者出错）才留一条
+			s.Runs = append(s.Runs, Run{ID: runID, Task: t.ID, Started: time.Now()})
+		}
+		for i := range s.Runs {
+			if s.Runs[i].ID == runID {
+				r := &s.Runs[i]
+				r.State, r.Ended, r.Files, r.Tokens = state, time.Now(), res.Files, res.Tokens
+				if state == "done" {
+					r.Summary = text
+				} else {
+					r.Error = text
+				}
+			}
+		}
+		s.Spent[today()] += res.Tokens
+		s.log(t.ID, runID, state, firstLine(text, 200))
+		return nil
+	})
+	if !quiet || res.Hit || err != nil {
+		h.notify(t.Phone)
+	}
+}
+
+// 跑完以后：下一次什么时候、任务还继续吗
+func (h *Host) after(t Task, hit bool, err error) (time.Time, string) {
+	if t.State != "active" {
+		return t.NextAt, t.State
+	}
+	if t.Watch != nil {
+		if hit || time.Now().After(t.Watch.Until) {
+			return t.NextAt, "ended"
+		}
+		wait := time.Duration(t.Watch.Every) * time.Minute
+		if err != nil {
+			wait *= 2 // 出错了缓一缓
+		}
+		return time.Now().Add(wait), "active"
+	}
+	switch t.Schedule.Kind {
+	case "daily", "weekly":
+		next, e := nextRepeat(t.Schedule, time.Now())
+		if e != nil {
+			return t.NextAt, "ended"
+		}
+		return next, "active"
+	}
+	return t.NextAt, "ended"
+}
+
+// 要她点头：记下这一份，通知手机，等到批准、拒绝或过期
+func (h *Host) ask(ctx context.Context, t Task, run, kind string, detail map[string]string) (bool, error) {
+	id := randomID(8)
+	h.st.Do(func(s *State) error {
+		s.Approvals = append(s.Approvals, Approval{ID: id, Run: run, Task: t.ID, Kind: kind, Detail: detail, State: "pending", Expires: time.Now().Add(24 * time.Hour)})
+		for i := range s.Runs {
+			if s.Runs[i].ID == run {
+				s.Runs[i].State = "waiting"
+			}
+		}
+		s.log(t.ID, run, "waiting", "等你批准："+detail["title"])
+		return nil
+	})
+	h.notify(t.Phone)
+	h.mark(t.ID, -1) // 等她的时候不占干活的位子
+	defer h.mark(t.ID, +1)
+	for {
+		var state string
+		h.st.Read(func(s *State) {
+			for _, a := range s.Approvals {
+				if a.ID == id {
+					state = a.State
+					if state == "pending" && time.Now().After(a.Expires) {
+						state = "expired"
+					}
+				}
+			}
+		})
+		if state != "pending" {
+			h.st.Do(func(s *State) error {
+				for i := range s.Runs {
+					if s.Runs[i].ID == run {
+						s.Runs[i].State = "running"
+					}
+				}
+				return nil
+			})
+			return state == "approved", nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func firstLine(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i > 0 {
+		s = s[:i]
+	}
+	if r := []rune(s); len(r) > n {
+		s = string(r[:n]) + "…"
+	}
+	return s
+}
+
+var _ = fmt.Sprintf

@@ -1,0 +1,317 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// 一台假手机：自己的钥匙，跟后台配对、发加密请求
+type phone struct {
+	id   string
+	priv *ecdh.PrivateKey
+	st   *Store // 只为了借它的 aead（用手机的私钥、后台的公钥算同一把钥匙）
+	host string
+	srv  string
+}
+
+func newPhone(t *testing.T, host *Store, srv string) *phone {
+	k, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	// 手机这边算钥匙：用手机私钥 + 后台公钥，HostID 一样
+	ps := &Store{priv: k, s: State{HostID: host.s.HostID}}
+	return &phone{id: "p" + randomID(4), priv: k, st: ps, host: host.PublicKey(), srv: srv}
+}
+
+func (p *phone) pub() string { return base64.RawURLEncoding.EncodeToString(p.priv.PublicKey().Bytes()) }
+
+func (p *phone) pair(t *testing.T, code string) error {
+	a, err := p.st.aead(p.host, p.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := seal(a, p.id, map[string]any{"code": code, "name": "测试手机", "ts": time.Now().Unix()})
+	e.Pub = p.pub()
+	b, _ := json.Marshal(e)
+	resp, err := http.Post(p.srv+"/pair", "application/json", strings.NewReader(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		var msg [200]byte
+		n, _ := resp.Body.Read(msg[:])
+		return &pairErr{string(msg[:n])}
+	}
+	return nil
+}
+
+type pairErr struct{ s string }
+
+func (e *pairErr) Error() string { return e.s }
+
+func (p *phone) call(t *testing.T, method string, params any) map[string]any {
+	a, _ := p.st.aead(p.host, p.id)
+	raw, _ := json.Marshal(params)
+	e, _ := seal(a, p.id, Call{TS: time.Now().Unix(), ID: randomID(6), Method: method, Params: raw})
+	b, _ := json.Marshal(e)
+	resp, err := http.Post(p.srv+"/call", "application/json", strings.NewReader(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("%s 被拒：%d", method, resp.StatusCode)
+	}
+	var back Envelope
+	json.NewDecoder(resp.Body).Decode(&back)
+	plain, err := open(a, back)
+	if err != nil {
+		t.Fatal("回的解不开")
+	}
+	var m map[string]any
+	json.Unmarshal(plain, &m)
+	return m
+}
+
+func setup(t *testing.T) (*Host, *httptest.Server) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHost(st)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /pair", h.pair)
+	mux.HandleFunc("POST /call", h.call)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return h, srv
+}
+
+func code(t *testing.T, link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Query().Get("c")
+}
+
+func TestPairAndCall(t *testing.T) {
+	h, srv := setup(t)
+	link, _ := h.st.NewInvite(8787, time.Minute)
+	p := newPhone(t, h.st, srv.URL)
+	if err := p.pair(t, "错的码"); err == nil {
+		t.Fatal("错的邀请码不该配上")
+	}
+	if err := p.pair(t, code(t, link)); err != nil {
+		t.Fatal("配对失败：", err)
+	}
+	if err := newPhone(t, h.st, srv.URL).pair(t, code(t, link)); err == nil {
+		t.Fatal("邀请用过一次就该作废")
+	}
+	r := p.call(t, "status", nil)
+	if r["error"] != nil || r["result"].(map[string]any)["host"] != h.st.s.HostID {
+		t.Fatal("status 不对：", r)
+	}
+	// 没配对的手机：发不进来
+	stranger := newPhone(t, h.st, srv.URL)
+	a, _ := stranger.st.aead(stranger.host, stranger.id)
+	e, _ := seal(a, stranger.id, Call{TS: time.Now().Unix(), ID: "x", Method: "status"})
+	b, _ := json.Marshal(e)
+	resp, _ := http.Post(srv.URL+"/call", "application/json", strings.NewReader(string(b)))
+	if resp.StatusCode != 403 {
+		t.Fatal("没配对的手机不该能用")
+	}
+	// 撤销以后：它发不进来，编号也不能再拿来配对
+	if err := h.st.Revoke(p.id); err != nil {
+		t.Fatal(err)
+	}
+	link2, _ := h.st.NewInvite(8787, time.Minute)
+	if err := p.pair(t, code(t, link2)); err == nil {
+		t.Fatal("撤销过的编号不能再配对")
+	}
+}
+
+func TestSafeNames(t *testing.T) {
+	for _, n := range []string{"../a", "a/b", "a\\b", ".hidden", "CON.txt", "a:stream", ""} {
+		if _, ok := safeName(n); ok {
+			t.Fatal("这个名字不该收：", n)
+		}
+	}
+	if _, ok := safeName("报告.md"); !ok {
+		t.Fatal("正常的名字要收")
+	}
+}
+
+func TestRollback(t *testing.T) {
+	st, _ := Open(t.TempDir())
+	st.Do(func(s *State) error { s.Seq = 5; return nil })
+	st.Do(func(s *State) error { s.Seq = 99; return errors.New("故意出错") })
+	var seq int64
+	st.Read(func(s *State) { seq = s.Seq })
+	if seq != 5 {
+		t.Fatal("出错了要退回改之前的样子，现在是", seq)
+	}
+}
+
+func TestReplayRefused(t *testing.T) {
+	var s seen
+	s.ids = map[string]time.Time{}
+	c := Call{TS: time.Now().Unix(), ID: "abc"}
+	if !s.fresh(c) || s.fresh(c) {
+		t.Fatal("同一条请求第二次要拒")
+	}
+	if s.fresh(Call{TS: time.Now().Add(-10 * time.Minute).Unix(), ID: "old"}) {
+		t.Fatal("太旧的要拒")
+	}
+}
+
+func TestNextRepeat(t *testing.T) {
+	sh, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Date(2026, 12, 8, 9, 30, 0, 0, sh)
+	n, err := nextRepeat(Schedule{Kind: "daily", Hour: 8, Minute: 0, TZ: "Asia/Shanghai"}, now)
+	if err != nil || !n.Equal(time.Date(2026, 12, 9, 8, 0, 0, 0, sh)) {
+		t.Fatal("每天 8 点：今天过了就是明天", n)
+	}
+	n, _ = nextRepeat(Schedule{Kind: "daily", Hour: 10, Minute: 0, TZ: "Asia/Shanghai"}, now)
+	if !n.Equal(time.Date(2026, 12, 8, 10, 0, 0, 0, sh)) {
+		t.Fatal("每天 10 点：今天还没到就是今天", n)
+	}
+	n, _ = nextRepeat(Schedule{Kind: "weekly", Weekday: 1, Hour: 9, TZ: "Asia/Shanghai"}, now) // 12-08 是周二
+	if !n.Equal(time.Date(2026, 12, 14, 9, 0, 0, 0, sh)) {
+		t.Fatal("每周一 9 点", n)
+	}
+	// 墨尔本夏令时那天也算得出来
+	if _, err := nextRepeat(Schedule{Kind: "daily", Hour: 2, Minute: 30, TZ: "Australia/Melbourne"}, time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nextRepeat(Schedule{Kind: "daily", TZ: "Mars/Base"}, now); err == nil {
+		t.Fatal("不认得的时区要报错")
+	}
+}
+
+func TestPriceAndPlain(t *testing.T) {
+	text := plain(`<html><script>var x=1</script><p>机票</p><div>现价 ¥1,280.50 起</div></html>`)
+	if strings.Contains(text, "var x") || !strings.Contains(text, "现价") {
+		t.Fatal("去标签不对：", text)
+	}
+	v, ok := priceNear(text, "现价")
+	if !ok || v != 1280.5 {
+		t.Fatal("价格没认对：", v)
+	}
+	if _, ok := priceNear(text, "没有这个词"); ok {
+		t.Fatal("找不到关键字就不该有数")
+	}
+}
+
+func TestNoPrivateURLs(t *testing.T) {
+	for _, u := range []string{"http://127.0.0.1/", "http://192.168.1.1/", "http://localhost:8787/", "http://169.254.169.254/latest", "file:///etc/passwd", "ftp://x"} {
+		if checkURL(u) == nil {
+			t.Fatal("这个不该能读：", u)
+		}
+	}
+	if checkURL("https://example.com/a") != nil {
+		t.Fatal("公开网址要能读")
+	}
+}
+
+// 用 API 密钥干活：假 AI 先要写文件、再问用户、最后总结；手机批准以后才往下走
+func TestAPITaskWithApproval(t *testing.T) {
+	step := 0
+	ai := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		step++
+		var msg map[string]any
+		switch step {
+		case 1:
+			msg = map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c1", "type": "function", "function": map[string]any{"name": "write_file", "arguments": `{"name":"报告.md","content":"# 结果\n都好"}`}}}}
+		case 2:
+			msg = map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c2", "type": "function", "function": map[string]any{"name": "ask_user", "arguments": `{"question":"要不要订这家？"}`}}}}
+		default:
+			var req map[string]any
+			json.NewDecoder(r.Body).Decode(&req)
+			last := req["messages"].([]any)[len(req["messages"].([]any))-1].(map[string]any)
+			msg = map[string]any{"role": "assistant", "content": "做完了，用户说：" + str(last["content"])}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": msg}}, "usage": map[string]any{"total_tokens": 100}})
+	}))
+	defer ai.Close()
+
+	h, srv := setup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go h.loop(ctx)
+	link, _ := h.st.NewInvite(8787, time.Minute)
+	p := newPhone(t, h.st, srv.URL)
+	if err := p.pair(t, code(t, link)); err != nil {
+		t.Fatal(err)
+	}
+	// 干活方式只能在电脑本机设：手机发来的不认
+	if r := p.call(t, "set_provider", Provider{ID: "x", Style: "openai", Base: "https://evil.example", Key: "k"}); r["error"] == nil {
+		t.Fatal("手机不该能改干活方式")
+	}
+	if err := h.SetProvider(Provider{ID: "bad", Style: "openai", Base: "http://example.com", Key: "k"}); err == nil {
+		t.Fatal("外面的 http 地址不该收")
+	}
+	if err := h.SetProvider(Provider{ID: "test", Style: "openai", Base: ai.URL, Key: "k", Model: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	r := p.call(t, "add_task", Task{Title: "订酒店", Prompt: "帮我找酒店", Provider: "test", Key: "same"})
+	if r["error"] != nil {
+		t.Fatal(r["error"])
+	}
+	again := p.call(t, "add_task", Task{Title: "订酒店", Prompt: "帮我找酒店", Provider: "test", Key: "same"})
+	if again["result"].(map[string]any)["id"] != r["result"].(map[string]any)["id"] {
+		t.Fatal("同一个幂等键交两次只该有一个任务")
+	}
+	// 等它停在「等你批准」
+	var ask string
+	for i := 0; i < 100 && ask == ""; i++ {
+		time.Sleep(100 * time.Millisecond)
+		l := p.call(t, "list", map[string]any{"since": 0})["result"].(map[string]any)
+		if as := l["approvals"].([]any); len(as) > 0 {
+			ask = as[0].(map[string]any)["id"].(string)
+		}
+	}
+	if ask == "" {
+		t.Fatal("没等到要批准的")
+	}
+	if r := p.call(t, "answer", map[string]any{"approval": ask, "yes": true}); r["error"] != nil {
+		t.Fatal(r["error"])
+	}
+	if r := p.call(t, "answer", map[string]any{"approval": ask, "yes": true}); r["error"] == nil {
+		t.Fatal("同一份批准不能用两次")
+	}
+	var run map[string]any
+	for i := 0; i < 100 && run == nil; i++ {
+		time.Sleep(100 * time.Millisecond)
+		l := p.call(t, "list", map[string]any{"since": 0})["result"].(map[string]any)
+		for _, x := range l["runs"].([]any) {
+			if x.(map[string]any)["state"] == "done" {
+				run = x.(map[string]any)
+			}
+		}
+	}
+	if run == nil || !strings.Contains(run["summary"].(string), "用户允许了") {
+		t.Fatal("没做完，或者没拿到批准结果：", run)
+	}
+	f := p.call(t, "file", map[string]any{"run": run["id"], "name": "报告.md"})
+	if f["error"] != nil {
+		t.Fatal(f["error"])
+	}
+	if _, err := os.Stat(filepath.Join(h.st.Dir(), "runs", run["id"].(string), "报告.md")); err != nil {
+		t.Fatal("文件没写进这次任务的文件夹")
+	}
+	if p.call(t, "file", map[string]any{"run": run["id"], "name": "../state.json"})["error"] == nil {
+		t.Fatal("不能取任务文件夹外面的文件")
+	}
+}

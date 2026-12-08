@@ -39,10 +39,10 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
         Provider(id: "openai", name: "GPT", base: "https://api.openai.com/v1", keys: "https://platform.openai.com/api-keys", abroad: true, likes: ["gpt-"], words: ["gpt", "openai"]),
         Provider(id: "gemini", name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", keys: "https://aistudio.google.com/apikey", abroad: true, likes: ["models/gemini-pro-latest", "models/gemini-flash-latest", "models/gemini"], words: ["gemini", "谷歌"], pay: "有免费额度"),
         Provider(id: "kimi", name: "Kimi", base: "https://api.moonshot.cn/v1", keys: "https://platform.moonshot.cn/console/api-keys", likes: ["kimi-latest", "kimi"], words: ["kimi", "月之暗面"]),
-        Provider(id: "qwen", name: "通义千问", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", keys: "https://bailian.console.aliyun.com/?tab=model#/api-key", likes: ["qwen-max-latest", "qwen-max", "qwen-plus"], words: ["qwen", "千问", "通义"]),
-        Provider(id: "glm", name: "智谱", base: "https://open.bigmodel.cn/api/paas/v4", keys: "https://open.bigmodel.cn/usercenter/apikeys", likes: ["glm"], words: ["glm", "智谱"], pay: "有免费的模型"),
+        Provider(id: "qwen", name: "Qwen", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", keys: "https://bailian.console.aliyun.com/?tab=model#/api-key", likes: ["qwen-max-latest", "qwen-max", "qwen-plus"], words: ["qwen", "千问", "通义"]),
+        Provider(id: "glm", name: "GLM", base: "https://open.bigmodel.cn/api/paas/v4", keys: "https://open.bigmodel.cn/usercenter/apikeys", likes: ["glm"], words: ["glm", "智谱"], pay: "有免费的模型"),
         Provider(id: "minimax", name: "MiniMax", base: "https://api.minimaxi.com/v1", keys: "https://platform.minimaxi.com/user-center/basic-information/interface-key", likes: ["MiniMax"], words: ["minimax"]),
-        Provider(id: "silicon", name: "硅基流动", base: "https://api.siliconflow.cn/v1", keys: "https://cloud.siliconflow.cn/account/ak", likes: ["deepseek-ai/"], words: ["硅基", "silicon"]),
+        Provider(id: "silicon", name: "SiliconFlow", base: "https://api.siliconflow.cn/v1", keys: "https://cloud.siliconflow.cn/account/ak", likes: ["deepseek-ai/"], words: ["硅基", "silicon"]),
         Provider(id: "local", name: "本地模型", base: "", words: ["本地模型", "本地部署", "ollama", "lm studio", "lmstudio"], pay: "", local: true),
     ]
 

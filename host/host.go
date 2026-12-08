@@ -1,0 +1,274 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Host：开着 HTTP 给手机连，后面一个调度器到点就干活
+type Host struct {
+	st      *Store
+	seen    seen
+	mu      sync.Mutex
+	running map[string]context.CancelFunc // 正在跑的：运行编号 → 停下它
+	active  int                           // 正在干活（不算等批准的）的个数
+	wg      sync.WaitGroup
+	wake    chan struct{}
+}
+
+func NewHost(st *Store) *Host {
+	return &Host{st: st, seen: seen{ids: map[string]time.Time{}}, running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1)}
+}
+
+func (h *Host) Serve(ctx context.Context, addr string) error {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /pair", h.pair)
+	mux.HandleFunc("POST /call", h.call)
+	mux.HandleFunc("POST /admin/{op}", h.admin)
+	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) {      // 手机找后台用：只说是谁，别的不说
+		json.NewEncoder(w).Encode(map[string]string{"app": "newhome-host", "id": h.st.s.HostID, "pub": h.st.PublicKey()})
+	})
+	if err := h.st.Recover(); err != nil {
+		return err
+	}
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10}
+	done := make(chan struct{})
+	go func() { h.loop(ctx); close(done) }()
+	go func() {
+		<-ctx.Done()
+		sc, c := context.WithTimeout(context.Background(), 10*time.Second)
+		defer c()
+		srv.Shutdown(sc)
+	}()
+	err := srv.ListenAndServe()
+	<-done // 等手上的活收好、存好再退
+	return err
+}
+
+// 本机管理：pair、revoke、provider、status 跟开着的后台说话（只认这台电脑自己、带口令的）
+func (h *Host) admin(w http.ResponseWriter, r *http.Request) {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() || r.Header.Get("X-Admin") != h.st.adminToken() {
+		http.Error(w, "只能在这台电脑上用", 403)
+		return
+	}
+	var body map[string]string
+	json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body)
+	out, err := h.Admin(r.PathValue("op"), body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	io.WriteString(w, out)
+}
+
+func (h *Host) Admin(op string, body map[string]string) (string, error) {
+	switch op {
+	case "invite":
+		port, _ := strconv.Atoi(body["port"])
+		return h.st.NewInvite(port, 5*time.Minute)
+	case "revoke":
+		return "已撤销", h.st.Revoke(body["id"])
+	case "provider":
+		p := Provider{ID: body["name"], Style: body["style"], Base: body["base"], Model: body["model"], Key: body["key"]}
+		return "设置好了：" + orDefault(p.ID, p.Style), h.SetProvider(p)
+	case "relay":
+		return "推送网关设好了", h.st.Do(func(s *State) error { s.Relay = body["relay"]; return nil })
+	case "status":
+		return h.Status(), nil
+	}
+	return "", errors.New("不认得 " + op)
+}
+
+func (h *Host) pair(w http.ResponseWriter, r *http.Request) {
+	var e Envelope
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&e); err != nil {
+		http.Error(w, "格式不对", 400)
+		return
+	}
+	out, err := h.st.Pair(e)
+	if err != nil {
+		http.Error(w, err.Error(), 403)
+		return
+	}
+	json.NewEncoder(w).Encode(out)
+}
+
+// 一条加密的请求：认出是哪台手机、解开、办、封好回去
+func (h *Host) call(w http.ResponseWriter, r *http.Request) {
+	var e Envelope
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&e); err != nil {
+		http.Error(w, "格式不对", 400)
+		return
+	}
+	var pub string
+	h.st.Read(func(s *State) {
+		for _, p := range s.Phones {
+			if p.ID == e.Phone {
+				pub = p.Pub
+			}
+		}
+	})
+	if pub == "" {
+		http.Error(w, "这台手机没配对或者被撤销了", 403)
+		return
+	}
+	a, err := h.st.aead(pub, e.Phone)
+	if err != nil {
+		http.Error(w, "钥匙不对", 403)
+		return
+	}
+	b, err := open(a, e)
+	if err != nil {
+		http.Error(w, "解不开", 403)
+		return
+	}
+	var c Call
+	if err := json.Unmarshal(b, &c); err != nil || !h.seen.fresh(c) {
+		http.Error(w, "请求过期或重复", 403)
+		return
+	}
+	res, err := h.handle(e.Phone, c)
+	reply := map[string]any{"id": c.ID}
+	if err != nil {
+		reply["error"] = err.Error()
+	} else {
+		reply["result"] = res
+	}
+	out, err := seal(a, e.Phone, reply)
+	if err != nil {
+		http.Error(w, "封不上", 500)
+		return
+	}
+	json.NewEncoder(w).Encode(out)
+}
+
+// 手机能做的事
+func (h *Host) handle(phone string, c Call) (any, error) {
+	switch c.Method {
+	case "status":
+		var out map[string]any
+		h.st.Read(func(s *State) {
+			ps := []map[string]string{}
+			for _, p := range s.Providers {
+				ps = append(ps, map[string]string{"id": p.ID, "style": p.Style, "model": p.Model})
+			}
+			out = map[string]any{"host": s.HostID, "version": version, "providers": ps, "today_tokens": s.Spent[today()]}
+		})
+		return out, nil
+	case "add_task":
+		var t Task
+		if err := json.Unmarshal(c.Params, &t); err != nil {
+			return nil, errors.New("任务格式不对")
+		}
+		return h.AddTask(phone, t)
+	case "list":
+		var p struct {
+			Since int64 `json:"since"`
+		}
+		json.Unmarshal(c.Params, &p)
+		return h.List(phone, p.Since), nil
+	case "cancel":
+		var p struct {
+			Task string `json:"task"`
+		}
+		json.Unmarshal(c.Params, &p)
+		return nil, h.Cancel(phone, p.Task)
+	case "answer":
+		var p struct {
+			Approval string `json:"approval"`
+			Yes      bool   `json:"yes"`
+		}
+		json.Unmarshal(c.Params, &p)
+		return nil, h.Answer(phone, p.Approval, p.Yes)
+	case "file":
+		var p struct {
+			Run  string `json:"run"`
+			Name string `json:"name"`
+		}
+		json.Unmarshal(c.Params, &p)
+		return h.File(phone, p.Run, p.Name)
+	case "set_push": // 手机只给推送用的令牌；推到哪个网关是电脑上设的，手机改不了
+		var p PushTo
+		json.Unmarshal(c.Params, &p)
+		if len(p.Token) > 512 {
+			return nil, errors.New("令牌太长")
+		}
+		return nil, h.st.Do(func(s *State) error { s.Pushes[phone] = p; return nil })
+	}
+	return nil, fmt.Errorf("不认得 %s", c.Method)
+}
+
+func (h *Host) Status() string {
+	var b strings.Builder
+	h.st.Read(func(s *State) {
+		fmt.Fprintf(&b, "后台编号 %s，版本 %s\n", s.HostID, version)
+		fmt.Fprintf(&b, "配对的手机 %d 台：\n", len(s.Phones))
+		for _, p := range s.Phones {
+			fmt.Fprintf(&b, "  %s  %s（%s）\n", p.ID, p.Name, p.Added.Format("2006-01-02"))
+		}
+		fmt.Fprintf(&b, "干活方式 %d 种：\n", len(s.Providers))
+		for _, p := range s.Providers {
+			fmt.Fprintf(&b, "  %s  %s %s\n", p.ID, p.Style, p.Model)
+		}
+		active := 0
+		for _, t := range s.Tasks {
+			if t.State == "active" {
+				active++
+			}
+		}
+		fmt.Fprintf(&b, "进行中的任务 %d 个，今天用了 %d token\n", active, s.Spent[today()])
+	})
+	return b.String()
+}
+
+// 列出这台手机的任务、最近的运行、待批准、新事件
+func (h *Host) List(phone string, since int64) map[string]any {
+	var out map[string]any
+	h.st.Read(func(s *State) {
+		mine := map[string]bool{}
+		tasks := []Task{}
+		for _, t := range s.Tasks {
+			if t.Phone == phone {
+				mine[t.ID] = true
+				tasks = append(tasks, t)
+			}
+		}
+		runs := []Run{}
+		for _, r := range s.Runs {
+			if mine[r.Task] {
+				runs = append(runs, r)
+			}
+		}
+		sort.Slice(runs, func(i, j int) bool { return runs[i].Started.After(runs[j].Started) })
+		if len(runs) > 100 {
+			runs = runs[:100]
+		}
+		asks := []Approval{}
+		for _, a := range s.Approvals {
+			if mine[a.Task] && a.State == "pending" {
+				asks = append(asks, a)
+			}
+		}
+		events := []Event{}
+		for _, e := range s.Events {
+			if e.Seq > since && (e.Task == "" || mine[e.Task]) {
+				events = append(events, e)
+			}
+		}
+		out = map[string]any{"tasks": tasks, "runs": runs, "approvals": asks, "events": events, "seq": s.Seq}
+	})
+	return out
+}
+
+func today() string { return time.Now().Format("2006-01-02") }

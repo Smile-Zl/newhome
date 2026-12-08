@@ -201,7 +201,7 @@ struct SeekPage: View {
             Section {
                 Picker("搜索服务", selection: $kind) { ForEach(Seek.Kind.allCases) { Text($0.name).tag($0) } }
             } footer: {
-                Text("Claude、通义千问、智谱、Kimi 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、硅基流动、本地模型）通过此处配置的搜索服务联网。")
+                Text("Claude、Qwen、GLM、Kimi 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、SiliconFlow、本地模型）通过此处配置的搜索服务联网。")
             }
             if kind == .searxng {
                 Section {

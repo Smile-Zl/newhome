@@ -1,0 +1,325 @@
+package main
+
+import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+)
+
+// 存的东西都在一个 state.json 里（单机、量不大）：写的时候先写临时文件再换上，断电也不坏
+type State struct {
+	HostID    string             `json:"host_id"`
+	Key       string             `json:"key"` // 这台机器的 X25519 私钥（base64）
+	Phones    []Phone            `json:"phones"`
+	Invites   []Invite           `json:"invites"`
+	Providers []Provider         `json:"providers"`
+	Tasks     []Task             `json:"tasks"`
+	Runs      []Run              `json:"runs"`
+	Approvals []Approval         `json:"approvals"`
+	Events    []Event            `json:"events"`
+	Seq       int64              `json:"seq"`
+	Spent     map[string]int     `json:"spent"` // 每天用了多少 token：日期 → 数
+	Pushes    map[string]PushTo  `json:"pushes"`
+	Revoked   []string           `json:"revoked"` // 撤销过的手机编号：不准再拿来配对
+	Relay     string             `json:"relay,omitempty"` // 推送网关（在电脑上设，手机改不了）
+	Admin     string             `json:"admin"`           // 本机管理用的口令（pair、revoke、provider 跟运行中的后台说话）
+}
+
+type Phone struct {
+	ID    string    `json:"id"`
+	Name  string    `json:"name"`
+	Pub   string    `json:"pub"`
+	Added time.Time `json:"added"`
+}
+
+type PushTo struct {
+	Token string `json:"token"`
+}
+
+type Invite struct {
+	Code    string    `json:"code"`
+	Expires time.Time `json:"expires"`
+}
+
+// 用哪家 AI：API 密钥（openai 兼容或 anthropic），或者这台机器上装好、用户自己登录的 claude / codex
+type Provider struct {
+	ID    string `json:"id"`
+	Style string `json:"style"` // openai | anthropic | claude-code | codex
+	Base  string `json:"base,omitempty"`
+	Key   string `json:"key,omitempty"`
+	Model string `json:"model,omitempty"`
+}
+
+type Schedule struct {
+	Kind    string    `json:"kind"` // once | daily | weekly
+	At      time.Time `json:"at,omitempty"`
+	Hour    int       `json:"hour,omitempty"`
+	Minute  int       `json:"minute,omitempty"`
+	Weekday int       `json:"weekday,omitempty"` // 0 是周日
+	TZ      string    `json:"tz,omitempty"`
+}
+
+// 盯着一个网页，直到出现（或不再出现）某段字、或者价格低于多少
+type Watch struct {
+	URL      string    `json:"url"`
+	Contains string    `json:"contains,omitempty"`
+	Gone     bool      `json:"gone,omitempty"`  // true：等这段字消失
+	Below    float64   `json:"below,omitempty"` // 页面里 Near 附近的数字低于这个
+	Near     string    `json:"near,omitempty"`
+	Every    int       `json:"every"` // 几分钟看一次
+	Until    time.Time `json:"until"`
+	LastSeen string    `json:"last_seen,omitempty"`
+}
+
+type Task struct {
+	ID       string    `json:"id"`
+	Title    string    `json:"title"`
+	Prompt   string    `json:"prompt,omitempty"`
+	Provider string    `json:"provider,omitempty"`
+	Schedule Schedule  `json:"schedule"`
+	Watch    *Watch    `json:"watch,omitempty"`
+	MaxTurns int       `json:"max_turns"`
+	MaxTok   int       `json:"max_tokens"`
+	Phone    string    `json:"phone"`
+	Chat     string    `json:"chat,omitempty"` // 手机上从哪段对话交代的
+	State    string    `json:"state"`          // active | paused | ended
+	NextAt   time.Time `json:"next_at"`
+	Created  time.Time `json:"created"`
+	Key      string    `json:"key,omitempty"` // 手机给的幂等键：同一个任务提交两次只算一个
+}
+
+type Run struct {
+	ID      string    `json:"id"`
+	Task    string    `json:"task"`
+	State   string    `json:"state"` // running | waiting | done | failed | cancelled | interrupted
+	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended,omitempty"`
+	Summary string    `json:"summary,omitempty"`
+	Error   string    `json:"error,omitempty"`
+	Files   []string  `json:"files,omitempty"`
+	Tokens  int       `json:"tokens"`
+}
+
+// 要她点头的一个动作：内容、去处都定死，批准只对这一份有效
+type Approval struct {
+	ID      string            `json:"id"`
+	Run     string            `json:"run"`
+	Task    string            `json:"task"`
+	Kind    string            `json:"kind"` // save_file
+	Detail  map[string]string `json:"detail"`
+	State   string            `json:"state"` // pending | approved | denied | expired
+	Expires time.Time         `json:"expires"`
+}
+
+type Event struct {
+	Seq  int64     `json:"seq"`
+	At   time.Time `json:"at"`
+	Task string    `json:"task,omitempty"`
+	Run  string    `json:"run,omitempty"`
+	Kind string    `json:"kind"` // started | step | waiting | done | failed | cancelled | note
+	Text string    `json:"text"`
+}
+
+type Store struct {
+	mu   sync.Mutex
+	dir  string
+	s    State
+	priv *ecdh.PrivateKey
+}
+
+func Open(dir string) (*Store, error) {
+	st := &Store{dir: dir}
+	b, err := os.ReadFile(filepath.Join(dir, "state.json"))
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(b, &st.s); err != nil {
+			return nil, fmt.Errorf("state.json 读不出来：%w", err)
+		}
+	case errors.Is(err, os.ErrNotExist):
+	default:
+		return nil, err
+	}
+	if st.s.Key == "" {
+		k, err := ecdh.X25519().GenerateKey(rand.Reader)
+		if err != nil {
+			return nil, err
+		}
+		st.s.Key = base64.StdEncoding.EncodeToString(k.Bytes())
+		st.s.HostID = randomID(8)
+	}
+	raw, err := base64.StdEncoding.DecodeString(st.s.Key)
+	if err != nil {
+		return nil, err
+	}
+	if st.priv, err = ecdh.X25519().NewPrivateKey(raw); err != nil {
+		return nil, err
+	}
+	if st.s.Spent == nil {
+		st.s.Spent = map[string]int{}
+	}
+	if st.s.Pushes == nil {
+		st.s.Pushes = map[string]PushTo{}
+	}
+	if st.s.Admin == "" {
+		st.s.Admin = randomID(24)
+	}
+	return st, nil
+}
+
+// 开着后台的那个进程启动时调用一次：上次没跑完就断了的记成中断，认领了没跑完的任务排好下一次
+func (st *Store) Recover() error {
+	return st.Do(func(s *State) error {
+		for i := range s.Runs {
+			if r := &s.Runs[i]; r.State == "running" || r.State == "waiting" {
+				r.State, r.Ended, r.Error = "interrupted", time.Now(), "后台重启，这次没跑完"
+			}
+		}
+		for i := range s.Approvals {
+			if s.Approvals[i].State == "pending" {
+				s.Approvals[i].State = "expired"
+			}
+		}
+		for i := range s.Tasks {
+			t := &s.Tasks[i]
+			if t.State != "active" || !t.NextAt.After(claimed) {
+				continue
+			}
+			switch { // 认领了但没跑完：一次性的就算中断，重复的排到下一次
+			case t.Watch != nil:
+				t.NextAt = time.Now().Add(time.Duration(t.Watch.Every) * time.Minute)
+			case t.Schedule.Kind == "daily" || t.Schedule.Kind == "weekly":
+				if n, err := nextRepeat(t.Schedule, time.Now()); err == nil {
+					t.NextAt = n
+				} else {
+					t.State = "ended"
+				}
+			default:
+				t.State = "ended"
+				s.log(t.ID, "", "failed", "后台重启，这次没跑完，需要的话请重新交代")
+			}
+		}
+		return nil
+	})
+}
+
+// 跑起来的任务先把下一次推到很远（认领了），跑完再排真正的下一次；重启时认得出哪些是跑到一半的
+var claimed = time.Date(2200, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// Do 在锁里改，改完落盘；改的时候出错、或者存不上，就退回改之前的样子
+func (st *Store) Do(f func(s *State) error) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	before, err := json.Marshal(st.s)
+	if err != nil {
+		return err
+	}
+	err = f(&st.s)
+	if err == nil {
+		err = st.saveLocked()
+	}
+	if err != nil {
+		var back State
+		if json.Unmarshal(before, &back) == nil {
+			st.s = back
+		}
+	}
+	return err
+}
+
+// Read 在锁里读一份拷贝
+func (st *Store) Read(f func(s *State)) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	f(&st.s)
+}
+
+func (st *Store) saveLocked() error {
+	if len(st.s.Events) > 3000 {
+		st.s.Events = st.s.Events[len(st.s.Events)-3000:]
+	}
+	if len(st.s.Runs) > 1000 {
+		sort.Slice(st.s.Runs, func(i, j int) bool { return st.s.Runs[i].Started.Before(st.s.Runs[j].Started) })
+		st.s.Runs = st.s.Runs[len(st.s.Runs)-1000:]
+	}
+	b, err := json.MarshalIndent(st.s, "", " ")
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(st.dir, "state-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	f.Close()
+	if err := os.Rename(tmp, filepath.Join(st.dir, "state.json")); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// 记一条事件（调用方已经在锁里）
+func (s *State) log(task, run, kind, text string) {
+	s.Seq++
+	s.Events = append(s.Events, Event{Seq: s.Seq, At: time.Now(), Task: task, Run: run, Kind: kind, Text: text})
+}
+
+func (st *Store) Revoke(id string) error {
+	return st.Do(func(s *State) error {
+		n := len(s.Phones)
+		kept := s.Phones[:0]
+		for _, p := range s.Phones {
+			if p.ID != id {
+				kept = append(kept, p)
+			}
+		}
+		s.Phones = kept
+		if len(kept) == n {
+			return fmt.Errorf("没有这台手机：%s", id)
+		}
+		s.Revoked = append(s.Revoked, id)
+		delete(s.Pushes, id)
+		for i := range s.Approvals {      // 它没用完的批准一起作废
+			if s.Approvals[i].State == "pending" {
+				for _, t := range s.Tasks {
+					if t.ID == s.Approvals[i].Task && t.Phone == id {
+						s.Approvals[i].State = "expired"
+					}
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func (st *Store) Dir() string { return st.dir }
+
+func (st *Store) adminToken() string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.s.Admin
+}
+
+func randomID(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}

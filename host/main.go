@@ -1,0 +1,165 @@
+// 新家后台：装在用户自己的电脑或 VPS 上，替手机一直干活。
+// 手机下任务、看进展、点批准；活在这台机器上跑，做完通知手机。
+// 只用 Go 标准库：一个文件就能在 Mac、Windows、Linux 上跑。
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	_ "time/tzdata" // 带上时区库：没装系统时区数据的机器也算得对
+)
+
+const version = "0.1.0"
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		return
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	dir := fs.String("data", defaultDir(), "数据放哪")
+	port := fs.Int("port", 8787, "监听的端口")
+	addr := fs.String("listen", "", "只在这个地址上听（比如 100.x.x.x:8787）；不写就是所有网卡")
+	style := fs.String("style", "", "provider：openai | anthropic | claude-code | codex")
+	base := fs.String("base", "", "provider：API 地址（openai 兼容的可填各家地址）")
+	model := fs.String("model", "", "provider：模型名")
+	name := fs.String("name", "", "provider：起个名字（手机上选它用）")
+	fs.Parse(args)
+	if err := os.MkdirAll(*dir, 0o700); err != nil {
+		fail(err)
+	}
+	listen := *addr
+	if listen == "" {
+		listen = fmt.Sprintf(":%d", *port)
+	}
+	st, err := Open(*dir)
+	if err != nil {
+		fail(err)
+	}
+	// 后台开着的话，管理命令交给它办（只有它一个在写数据）；没开才直接改文件
+	manage := func(op string, body map[string]string) {
+		out, err := askRunning(*port, st.adminToken(), op, body)
+		if errors.Is(err, errNotRunning) {
+			if err := st.Do(func(*State) error { return nil }); err != nil { // 第一次用：先把钥匙存下
+				fail(err)
+			}
+			out, err = NewHost(st).Admin(op, body)
+		}
+		if err != nil {
+			fail(err)
+		}
+		if op == "invite" {
+			fmt.Println("在手机上打开新家 → 设置 → 外部连接 → 新家后台 → 添加，粘贴下面这一行（5 分钟内有效）：")
+			fmt.Println()
+		}
+		fmt.Println(out)
+	}
+	switch cmd {
+	case "run":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		lock, err := takeLock(*dir)
+		if err != nil {
+			fail(err)
+		}
+		defer lock()
+		h := NewHost(st)
+		fmt.Printf("新家后台 %s 在运行，地址 %s，数据在 %s\n", version, listen, *dir)
+		if err := h.Serve(ctx, listen); err != nil && ctx.Err() == nil {
+			fail(err)
+		}
+	case "pair":
+		manage("invite", map[string]string{"port": strconv.Itoa(*port)})
+	case "status":
+		manage("status", nil)
+	case "revoke":
+		id := strings.TrimSpace(fs.Arg(0))
+		if id == "" {
+			fail(fmt.Errorf("要写撤销哪台手机：newhome-host revoke <编号>（编号看 status）"))
+		}
+		manage("revoke", map[string]string{"id": id})
+	case "provider":
+		// API 密钥从环境变量 NEWHOME_KEY 读，不写在命令里（免得留在命令历史）
+		manage("provider", map[string]string{"name": *name, "style": *style, "base": *base, "model": *model, "key": os.Getenv("NEWHOME_KEY")})
+	case "relay":
+		manage("relay", map[string]string{"relay": strings.TrimSpace(fs.Arg(0))})
+	case "version":
+		fmt.Println(version)
+	default:
+		usage()
+	}
+}
+
+var errNotRunning = errors.New("后台没开")
+
+func askRunning(port int, token, op string, body map[string]string) (string, error) {
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/admin/%s", port, op), bytes.NewReader(b))
+	req.Header.Set("X-Admin", token)
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return "", errNotRunning
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode != 200 {
+		return "", errors.New(strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// 同一个数据目录只准开一个后台
+func takeLock(dir string) (func(), error) {
+	path := filepath.Join(dir, "running.lock")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		if b, e := os.ReadFile(path); e == nil && !alive(strings.TrimSpace(string(b))) { // 上次没正常退出留下的
+			os.Remove(path)
+			return takeLock(dir)
+		}
+		return nil, errors.New("这个数据目录已经有一个后台在运行")
+	}
+	fmt.Fprint(f, os.Getpid())
+	f.Close()
+	return func() { os.Remove(path) }, nil
+}
+
+func usage() {
+	fmt.Println(`新家后台 ` + version + `
+用法：
+  newhome-host run      开始干活（一直开着）
+  newhome-host pair     给手机一个配对邀请
+  newhome-host status   看配对的手机和任务
+  newhome-host revoke 编号   撤销一台手机
+  newhome-host provider -style claude-code      用这台电脑上登录好的 Claude Code
+  newhome-host provider -style codex            用这台电脑上登录好的 Codex
+  NEWHOME_KEY=密钥 newhome-host provider -style openai -base 地址 -model 模型 -name 名字
+  newhome-host relay https://网关地址   设推送网关
+选项：-data 数据目录  -port 端口`)
+}
+
+func defaultDir() string {
+	if d, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(d, "newhome-host")
+	}
+	return "newhome-host"
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "出错了：", err)
+	os.Exit(1)
+}
