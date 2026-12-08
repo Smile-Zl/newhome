@@ -1,11 +1,52 @@
 import SwiftUI
 
-/// 「它」：一个 AI 自己的设置。它是什么样、怎么跟你配合，都记在它的档案里（就是记忆里「关于它」「相处方式」的那几条）。
+/// 「它」：一个 AI 自己的设置（记忆分不分）。它是什么样、怎么跟你配合，都在记忆里「关于它」那一边。
 /// 跟用哪家服务商分开：换了大脑（模型）还是它
 nonisolated struct Companion: Codable, Equatable, Sendable {
-    var memory = Memory.split     // 记忆怎么分（下一步按这个分开取）
+    var memory = Memory.own       // 记忆分不分：默认每个 AI 之间互不知道
+    var reach = Reach.off         // 主动消息：默认关；开了默认它自己看着办
+    var quiet = true              // 夜间不打扰
 
-    enum Memory: String, Codable, Sendable, CaseIterable { case split, shared, own }
+    enum Reach: String, Codable, Sendable, CaseIterable {
+        case off, auto, sometimes, daily
+        var title: String {
+            switch self {
+            case .off: "关闭"
+            case .auto: "它自己决定"
+            case .sometimes: "偶尔"
+            case .daily: "每天"
+            }
+        }
+    }
+
+    init() {}
+    init(memory: Memory) { self.memory = memory }
+
+    /// 少了哪项就用默认（以后加的设置，旧存档也能读）
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        memory = (try? c.decodeIfPresent(Memory.self, forKey: .memory)) ?? .own
+        reach = (try? c.decodeIfPresent(Reach.self, forKey: .reach)) ?? .off
+        quiet = (try? c.decodeIfPresent(Bool.self, forKey: .quiet)) ?? true
+    }
+
+    enum Memory: String, Codable, Sendable, CaseIterable {
+        case own, split, shared
+        var title: String {
+            switch self {
+            case .own: "互不知道"
+            case .split: "关于你的事共用"
+            case .shared: "全部共用"
+            }
+        }
+        var note: String {
+            switch self {
+            case .own: "它记的只有它自己知道，它也不知道别的 AI 记了什么。"
+            case .split: "你的生日、口味、在忙的事，别的 AI 也能知道；它自己的事、跟你的约定只有它知道。"
+            case .shared: "它记的别的 AI 都能知道（会知道是谁记的）。"
+            }
+        }
+    }
 
     private static var all: [String: Companion] {
         get { (UserDefaults.standard.data(forKey: "companions")).flatMap { try? JSONDecoder().decode([String: Companion].self, from: $0) } ?? [:] }
@@ -23,54 +64,82 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
     static func forget(_ id: String) { var a = all; a[id] = nil; all = a }
 }
 
-/// 它的档案：名字头像，「关于它」「相处方式」两栏（对谁都适用：做事的人写工作习惯，陪伴的人写关系）。它自己在相处中记，你也能写、能改、能删
-struct Archive: View {
+extension Companion {
+    /// 这条记忆，这个 AI 能不能看到。以前（还没分 AI 时）记的、你在记忆页自己写的「关于你」，谁都能看到
+    static func sees(_ me: String, owner: String, subject: Memo.Subject) -> Bool {
+        if owner == me || owner == Recall.ai { return true }
+        let mine = of(me).memory, theirs = of(owner).memory
+        guard mine != .own, theirs != .own else { return false }      // 有一边要互不知道：不给
+        if mine == .shared, theirs == .shared { return true }
+        return subject == .user      // 有一边只共用「关于你」
+    }
+
+    /// 这段聊天，这个 AI 能不能翻到：跟它聊的、它在的群、以前没分 AI 的；两边都全部共用才看得到别家的
+    static func sees(_ me: String, chat e: Entry) -> Bool {
+        if e.who == me || e.group?.contains(me) == true || (e.who == nil && e.group == nil) { return true }
+        guard let owner = e.who else { return false }
+        return of(me).memory == .shared && of(owner).memory == .shared
+    }
+}
+
+/// 记忆页「关于它」那一边：挑哪个 AI，名字头像，它的性格、怎么配合你，记忆分不分、主动消息
+struct AboutIt: View {
     @Environment(Home.self) private var home
-    @Environment(\.dismiss) private var dismiss
-    let id: String
-    @State private var mine: [Memo] = []
-    @State private var ours: [Memo] = []
+    @Binding var who: String
+    let memos: [Memo]
     @State private var adding: Memo.Subject?
     @State private var editing: Memo?
     @State private var draft = ""
     @State private var missed: String?
+    @State private var c = Companion()
 
-    private var one: Mind? { home.minds.first { $0.id == id } }
+    private var one: Mind? { home.minds.first { $0.id == who } ?? home.mind ?? home.minds.first }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let one {
-                    Section {
-                        HStack(spacing: 12) {
-                            AvatarPicker(one: one)
-                            TextField("名字", text: Binding { one.name } set: { home.rename(one, $0) })
-                        }
-                    }
-                    part("关于它", mine, .ai, empty: "它的性格、喜好和说话风格。它会自己慢慢记，你也可以写一条。")
-                    part("相处方式", ours, .us, empty: "你希望它怎么配合你、你们之间的约定。它会自己慢慢记，你也可以写一条。")
+        if let one {
+            head(one)
+            reach(one)
+            part("性格与风格", list(one, .ai), .ai, empty: "它会在相处中自己慢慢记，你也可以写一条。")
+            part("相处方式", list(one, .us), .us, empty: "你希望它怎么配合你、你们之间的约定。")
+                .task(id: one.id) { c = Companion.of(one.id) }
+                .modifier(Asks(adding: $adding, editing: $editing, draft: $draft, missed: $missed, owner: one.id))
+        }
+    }
+
+    private func list(_ one: Mind, _ s: Memo.Subject) -> [Memo] {
+        memos.filter { $0.head.facts.subject == s && ($0.ai == one.id || $0.ai == Recall.ai) }
+    }
+
+    private func save(_ id: String) { Companion.save(id, c) }
+
+    @ViewBuilder private func head(_ one: Mind) -> some View {
+        Section {
+            if home.minds.count > 1 {
+                Picker("哪个 AI", selection: $who) {
+                    ForEach(home.minds) { m in Text(m.name).tag(m.id) }
                 }
             }
-            .navigationTitle((one?.name ?? "") + "的档案")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-            .task(id: home.memoryVersion) {
-                let all = await home.memoryGroups().flatMap(\.memos).filter { $0.head.facts.mode != .roleplay }
-                mine = all.filter { $0.head.facts.subject == .ai }
-                ours = all.filter { $0.head.facts.subject == .us }
+            HStack(spacing: 12) {
+                AvatarPicker(one: one)
+                TextField("名字", text: Binding { one.name } set: { home.rename(one, $0) })
             }
-            .alert(adding == .ai ? "关于它" : "相处方式", isPresented: Binding { adding != nil } set: { if !$0 { adding = nil } }) {
-                TextField(adding == .ai ? "比如：说话简洁，偶尔幽默" : "比如：先说结论，再讲细节", text: $draft)
-                Button("添加") { if let s = adding { Task { missed = await home.write(draft, about: s) } } }
-                Button("取消", role: .cancel) {}
+            Picker("记忆", selection: Binding { c.memory } set: { c.memory = $0; save(one.id) }) {
+                ForEach(Companion.Memory.allCases, id: \.self) { m in Text(m.title).tag(m) }
             }
-            .alert("修改", isPresented: Binding { editing != nil } set: { if !$0 { editing = nil } }) {
-                TextField("", text: $draft)
-                Button("保存") { if let m = editing { let t = draft; Task { missed = await home.touch(m) { $0.text = t } } } }
-                Button("取消", role: .cancel) {}
+        } footer: { Text(c.memory.note) }
+    }
+
+    /// 主动消息：开不开、多久一次（默认它自己看着办）、晚上打不打扰
+    @ViewBuilder private func reach(_ one: Mind) -> some View {
+        Section {
+            Toggle("主动消息", isOn: Binding { c.reach != .off } set: { c.reach = $0 ? .auto : .off; save(one.id) })
+            if c.reach != .off {
+                Picker("频率", selection: Binding { c.reach } set: { c.reach = $0; save(one.id) }) {
+                    ForEach(Companion.Reach.allCases.filter { $0 != .off }, id: \.self) { r in Text(r.title).tag(r) }
+                }
+                Toggle("夜间不打扰（22:00–9:00）", isOn: Binding { c.quiet } set: { c.quiet = $0; save(one.id) })
             }
-            .alert("没有完成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好") {} } message: { Text(missed ?? "") }
-        }
+        } footer: { Text(c.reach == .off ? "打开后，它有想说的会自己来找你；没什么可说的就不打扰。" : "在后台用你自己的 API 密钥问 AI，会计入用量。") }
     }
 
     private func part(_ title: String, _ list: [Memo], _ subject: Memo.Subject, empty: String) -> some View {
@@ -81,5 +150,42 @@ struct Archive: View {
             }
             Button("添加", systemImage: "plus") { draft = ""; adding = subject }
         } header: { Text(title) } footer: { if list.isEmpty { Text(empty) } }
+    }
+}
+
+/// 关于它那一边的几个弹窗（单独拆出来，编译器才算得过来）
+private struct Asks: ViewModifier {
+    @Environment(Home.self) private var home
+    @Binding var adding: Memo.Subject?
+    @Binding var editing: Memo?
+    @Binding var draft: String
+    @Binding var missed: String?
+    let owner: String
+
+    func body(content: Content) -> some View {
+        content
+            .alert(adding == .ai ? "性格与风格" : "相处方式", isPresented: Binding { adding != nil } set: { if !$0 { adding = nil } }) {
+                TextField(adding == .ai ? "比如：说话简洁，偶尔幽默" : "比如：先说结论，再讲细节", text: $draft)
+                Button("添加") { add() }
+                Button("取消", role: .cancel) {}
+            }
+            .alert("修改", isPresented: Binding { editing != nil } set: { if !$0 { editing = nil } }) {
+                TextField("", text: $draft)
+                Button("保存") { change() }
+                Button("取消", role: .cancel) {}
+            }
+            .alert("操作未完成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("确定") {} } message: { Text(missed ?? "") }
+    }
+
+    private func add() {
+        guard let s = adding else { return }
+        let t = draft, o = owner
+        Task { missed = await home.write(t, about: s, owner: o) }
+    }
+
+    private func change() {
+        guard let m = editing else { return }
+        let t = draft
+        Task { missed = await home.touch(m) { $0.text = t } }
     }
 }

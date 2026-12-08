@@ -820,12 +820,23 @@ struct CoreTests {
         #expect(m.keyID == "openai" && m.id == "claude")      // 换了大脑：还是它，密钥用新那家的
         let old = try? JSONDecoder().decode(Mind.self, from: Data(#"{"id":"kimi","name":"K","base":"x","style":"openai","models":["m"],"model":"m"}"#.utf8))
         #expect(old?.keyID == "kimi")      // 以前存的照样能读
-        let saved = Companion.of("测试它")
-        Companion.save("测试它", Companion(core: "爱开玩笑", relation: "好朋友", memory: .own))
-        #expect(Companion.brief("测试它").contains("爱开玩笑") && Companion.brief("测试它").contains("好朋友"))
-        Companion.forget("测试它")
-        #expect(Companion.brief("测试它").isEmpty)
-        Companion.save("测试它", saved)
+    }
+
+    @Test func 每个AI的记忆默认互不知道() {
+        let (a, b) = ("测试甲", "测试乙")
+        let (sa, sb) = (Companion.of(a), Companion.of(b))
+        defer { Companion.save(a, sa); Companion.save(b, sb) }
+        Companion.forget(a); Companion.forget(b)
+        #expect(Companion.sees(a, owner: a, subject: .us))                  // 自己的
+        #expect(Companion.sees(a, owner: Recall.ai, subject: .user))        // 以前没分的
+        #expect(!Companion.sees(a, owner: b, subject: .user))               // 默认互不知道
+        Companion.save(a, Companion(memory: .split)); Companion.save(b, Companion(memory: .split))
+        #expect(Companion.sees(a, owner: b, subject: .user) && !Companion.sees(a, owner: b, subject: .us))
+        Companion.save(a, Companion(memory: .shared)); Companion.save(b, Companion(memory: .shared))
+        #expect(Companion.sees(a, owner: b, subject: .us))
+        Companion.save(b, Companion(memory: .own))
+        #expect(!Companion.sees(a, owner: b, subject: .user))               // 对方要互不知道：不给
+        #expect(Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: a)) && !Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: b)))
     }
 
     @Test func 密钥进钥匙串() {

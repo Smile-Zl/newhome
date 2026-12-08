@@ -81,6 +81,7 @@ import UserNotifications
     var switching = false          // 正在看开关
     var recalling = false          // 正在看记忆
     @ObservationIgnored var recallFocus = ""      // 打开记忆时先找这一条（点了「已保存到记忆」）
+    @ObservationIgnored var recallAI: String?     // 打开记忆时直接看这个 AI 的「关于它」
     var toast: String?             // 底下一闪而过的一句（已拷贝）
     @ObservationIgnored var toastID = UUID()
     private(set) var tweaking = false      // 正在自己调样子

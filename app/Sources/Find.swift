@@ -8,6 +8,8 @@ struct Finder: View {
     @State private var hits: [Hit] = []
     @State private var days: Set<String> = []      // 有话的日子
     @State private var day = Date.now
+    @State private var span = false            // 看一段时间
+    @State private var until = Date.now
     @State private var line: [Hit] = []      // 那天的总时间线
     @State private var looking = false
     @AppStorage("myName") private var myName = ""
@@ -25,9 +27,18 @@ struct Finder: View {
                     } header: { if !looking { Text(hits.isEmpty ? "无结果" : "\(hits.count) 条结果\(hits.count >= 60 ? "（仅显示最近 60 条）" : "")") } }
                 } else {
                     Section {
-                        DatePicker("哪天", selection: $day, in: ...Date.now, displayedComponents: .date)
-                            .datePickerStyle(.graphical)
-                            .environment(\.locale, Locale(identifier: "zh_CN"))
+                        Picker("范围", selection: $span) { Text("某一天").tag(false); Text("一段时间").tag(true) }
+                            .pickerStyle(.segmented)
+                        if span {
+                            DatePicker("从", selection: $day, in: ...until, displayedComponents: .date)
+                            DatePicker("到", selection: $until, in: day...Date.now, displayedComponents: .date)
+                        } else {
+                            DatePicker("哪天", selection: $day, in: ...Date.now, displayedComponents: .date)
+                                .datePickerStyle(.graphical)
+                        }
+                    }
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                    Section {
                     } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，查看当天所有会话的消息，按时间排列。") }
                     if !line.isEmpty {
                         Section {
@@ -50,9 +61,9 @@ struct Finder: View {
                 looking = false
             }
             .task { days = await home.chatDays() }
-            .task(id: Recall.day(day)) {
+            .task(id: Recall.day(day) + (span ? "~" + Recall.day(until) : "")) {
                 line = []
-                let got = await home.dayLines(Recall.day(day))
+                let got = span ? await home.rangeLines(Recall.day(day), Recall.day(max(day, until))) : await home.dayLines(Recall.day(day))
                 if !Task.isCancelled { line = got }
             }
         }
@@ -125,8 +136,11 @@ extension Home {
     nonisolated static let dayCap = 400
 
     /// 总时间线：那天（2026-12-07）所有聊天里的话，按时间排在一起
-    func dayLines(_ key: String) async -> [Finder.Hit] {
-        let shelf = shelf, list = entries
+    func dayLines(_ key: String) async -> [Finder.Hit] { await rangeLines(key, key) }
+
+    /// 从哪天到哪天（都含），所有聊天按时间排。only：只看这几段
+    func rangeLines(_ from: String, _ to: String, only: Set<UUID>? = nil, cap: Int = Home.dayCap) async -> [Finder.Hit] {
+        let shelf = shelf, list = entries.filter { only?.contains($0.id) ?? true }
         return await Task.detached { () -> [Finder.Hit] in
             var out: [Finder.Hit] = [], order: [UUID: Int] = [:]      // 同一时间的，照原来的先后
             for e in list {
@@ -135,12 +149,14 @@ extension Home {
                 for l in p.lines {
                     let at = l.at ?? (l.mine ? nil : prev)      // 以前 AI 的回复没记时间：算在它回的那句的时候
                     prev = at ?? prev
-                    guard !l.text.isEmpty, l.cue != true, let at, Recall.day(at) == key else { continue }
+                    guard !l.text.isEmpty, l.cue != true, let at else { continue }
+                    let d = Recall.day(at)
+                    guard d >= from, d <= to else { continue }
                     order[l.id] = order.count
                     out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " "), mine: l.mine, at: at))
                 }
             }
-            return Array(out.sorted { ($0.at ?? .distantPast, order[$0.line] ?? 0) < ($1.at ?? .distantPast, order[$1.line] ?? 0) }.prefix(Home.dayCap))
+            return Array(out.sorted { ($0.at ?? .distantPast, order[$0.line] ?? 0) < ($1.at ?? .distantPast, order[$1.line] ?? 0) }.prefix(cap))
         }.value
     }
 }

@@ -10,7 +10,6 @@ struct Talk: View {
     @State private var place = ScrollPosition(edge: .bottom)
     @State private var samples = [Bubble(mine: true, text: "晚上吃什么"), Bubble(mine: false, text: "想吃热的，还是凉的？")]
     @State private var follow = true      // 人往上翻的时候不拽他
-    @State private var archive: String?   // 打开谁的档案
 
     var body: some View {
         @Bindable var home = home
@@ -96,19 +95,19 @@ struct Talk: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: Binding { archive.map(ArchiveID.init) } set: { archive = $0?.id }) { Archive(id: $0.id).modifier(Follow()) }
+
         .navigationBarBackButtonHidden(home.tweaking)
         .toolbar {
-            if !home.tweaking, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开它的档案
+            if !home.tweaking, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
                 ToolbarItem(placement: .principal) {
-                    Button { archive = m.id } label: {
+                    Button { home.recallAI = m.id; home.recalling = true } label: {
                         HStack(spacing: 6) {
                             Avatar(mind: m, side: 22)
                             Text(m.name).font(.headline).lineLimit(1)
                         }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(m.name)的档案")
+                    .accessibilityLabel("关于\(m.name)")
                 }
             }
             if home.tweaking {
@@ -886,8 +885,6 @@ private struct RecapMark: View {
 }
 
 /// 输入框里＋旁边的小胶囊：现在是哪家哪个模型，点开换
-private struct ArchiveID: Identifiable { let id: String }
-
 /// 删了以后底下那条：几秒内能撤销
 struct UndoBar: View {
     @Environment(Home.self) private var home

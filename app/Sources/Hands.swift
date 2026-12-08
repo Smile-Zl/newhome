@@ -293,7 +293,7 @@ nonisolated struct Tool {
                 "project": s("项目名，跟已有的是同一件事就用原来的名字"),
                 "quote": s("出自哪句话的原文"),
             ]),
-            Tool(part: .memory, name: "recall", about: "翻记忆。写 words 在记忆和以前的聊天里找；写 day 看那天所有聊天按时间排的原话；只写 project 拿出那个项目记着的全部；都不写，拿出日常的。", fields: ["words": s("找什么，写关键的词"), "day": s("哪天，写具体日期 2026-12-07；对方说「前天」「上周三」就按今天换算"), "project": s("项目名")]),
+            Tool(part: .memory, name: "recall", about: "翻记忆。写 words 在记忆和以前的聊天里找；写 day 看那天所有聊天按时间排的原话，再写 until 就是从 day 到 until 这一段（可以同时写 words 只看提到它的）；只写 project 拿出那个项目记着的全部；都不写，拿出日常的。默认只翻你自己的聊天和记忆；要翻对方跟别的 AI 的聊天、别的 AI 记的，写 others: true（会先问对方同不同意）。", fields: ["words": s("找什么，写关键的词"), "day": s("哪天，写具体日期 2026-12-07；对方说「前天」「上周三」就按今天换算"), "until": s("看一段时间时写到哪天（含），比如 2026-12-09"), "project": s("项目名"), "others": ["type": "boolean", "description": "要翻对方和别的 AI 的聊天、别的 AI 记的就写 true（先问对方）"]]),
             Tool(part: .memory, name: "change_memory", about: "对方说记的不对、情况变了、或者不要记了，就改。id 和 rev 照记忆前面的 #编号·版本 写。correct：记错了，改成 text；update：以前对，现在变了（做完了、搬家了），写现在的 text；revoke：这条不算了；forget：对方不想让你记着。quote 抄对方这次说的原话，对不上不改。", fields: [
                 "id": n("编号"),
                 "rev": n("版本"),
