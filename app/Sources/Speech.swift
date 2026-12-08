@@ -114,6 +114,7 @@ import SwiftUI
     @ObservationIgnored private var engine: AVAudioEngine?
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
+    @ObservationIgnored private var live: LiveAnalyze?      // 用苹果新识别的那一次
     @ObservationIgnored private var round = 0      // 第几次开：上一次晚到的结果不算
     @ObservationIgnored private var wanted = false // 还要不要开（等权限的时候被停了就不开）
 
@@ -128,6 +129,12 @@ import SwiftUI
         let ok = await Listener.allowed()
         guard wanted, round == mine else { return }      // 等权限的时候停了、离开了、又点了一次
         guard ok else { wanted = false; trouble = "需要在「设置 → 新家」中开启麦克风和语音识别"; return }
+        // 先用苹果新的识别（全在手机上、更快）；用不了再用原来的
+        if let l = await Analyze.locale() {
+            guard wanted, round == mine else { return }
+            if await startLive(l, mine) { return }
+            guard wanted, round == mine else { return }
+        }
         guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { wanted = false; trouble = "当前无法使用语音识别"; return }
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
@@ -159,6 +166,37 @@ import SwiftUI
         }
     }
 
+    /// 新识别：接上麦克风，一边说一边出字。开不起来回 false（换原来的）
+    private func startLive(_ l: Locale, _ mine: Int) async -> Bool {
+        let live = LiveAnalyze(l)
+        do {
+            try await live.start { [weak self] text, done in
+                Task { @MainActor in
+                    guard let self, self.round == mine else { return }
+                    self.heard = text
+                    if done, self.on { self.stop() }
+                }
+            }
+        } catch { live.cancel(); return false }
+        guard wanted, round == mine else { live.cancel(); return true }
+        let session = AVAudioSession.sharedInstance()
+        let engine = AVAudioEngine()
+        do {
+            try session.setCategory(.record, mode: .measurement)
+            try session.setActive(true)
+            try Listener.tap(engine, into: live)
+        } catch {
+            live.cancel()
+            Listener.release()
+            wanted = false
+            trouble = "麦克风暂时无法使用"
+            return true
+        }
+        heard = ""
+        (self.engine, self.live, on) = (engine, live, true)
+        return true
+    }
+
     /// 停下：麦克风关掉，已经说的那点还会把最后一句认完送回来
     func stop() {
         wanted = false
@@ -168,7 +206,8 @@ import SwiftUI
         engine?.inputNode.removeTap(onBus: 0)
         request?.endAudio()
         task?.finish()
-        (engine, request) = (nil, nil)
+        if let live { Task { await live.finish() } }
+        (engine, request, live) = (nil, nil, nil)
         Listener.release()
     }
 
@@ -200,9 +239,21 @@ import SwiftUI
         try engine.start()
     }
 
+    /// 同上，喂给新识别
+    nonisolated static func tap(_ engine: AVAudioEngine, into live: LiveAnalyze) throws {
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buf, _ in live.feed(buf) }
+        engine.prepare()
+        try engine.start()
+    }
+
     /// 一段录好的语音转成字（能本机认就只在本机）。认不出回空
     static func transcribe(_ url: URL) async -> String {
-        guard await Listener.allowed(),
+        guard await Listener.allowed() else { return "" }
+        if let l = await Analyze.locale(), let t = await Analyze.file(url, l) { return t }      // 新识别：全在手机上，长语音也稳
+        guard
               let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { return "" }
         let req = SFSpeechURLRecognitionRequest(url: url)
         req.shouldReportPartialResults = false

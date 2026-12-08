@@ -160,8 +160,13 @@ extension Home {
             n.userInfo["found"] = nil
             content = n
         }
+        let before = Scout.watch(t)
+        Scout.move(t, to: date)
         do { try await c.add(UNNotificationRequest(identifier: t, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) }
-        catch { return "没改成：\(error.localizedDescription)" }
+        catch {
+            if let before { Scout.move(t, to: Date(timeIntervalSince1970: before.at)) }
+            return "没改成：\(error.localizedDescription)"
+        }
         guard let j = here(b, a) else {      // 改的那一会儿切走了：存不上，换回原来那条
             try? await c.add(old)
             return "请回到原对话再操作"
@@ -171,7 +176,6 @@ extension Home {
             return nil
         }
         b.acts[j].at = date.timeIntervalSince1970
-        Scout.move(t, to: date)
         b.acts[j].result = Home.restate(b.acts[j].result, "（对方改到了 \(date.formatted(date: .abbreviated, time: .shortened))，以这个为准）")
         save()
         return nil

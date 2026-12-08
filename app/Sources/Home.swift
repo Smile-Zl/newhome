@@ -124,6 +124,7 @@ import UserNotifications
     @ObservationIgnored var offered: Set<String>?           // 这一步请求里真带了说明的（没带的不让直接调）
     @ObservationIgnored var hinted: Set<String> = []        // 她这一句看得出要用的：这一回先带上
     var removed: (chat: UUID, groups: [(at: Int, lines: [Bubble])], token: UUID)?      // 刚删的：几秒内能撤销
+    @ObservationIgnored var held: [UNNotificationRequest] = []      // 刚删的话里先撤下的提醒，撤销时排回去
     var quoting: (text: String, mine: Bool)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
@@ -289,6 +290,21 @@ import UserNotifications
             all[chat.uuidString, default: []].append(["w": words, "t": at.timeIntervalSince1970])
             UserDefaults.standard.set(all, forKey: "call.logs")
         }
+    }
+
+    /// 在眼前这段末尾放一句（不发给 AI）
+    func place(_ b: Bubble) {
+        bubbles.append(b)
+        save()
+    }
+
+    /// 陪睡听到的：留一行在对话里（不当成她说的话），AI 下次聊天时看得到
+    func sleepNote(_ text: String, chat: UUID) {
+        guard chat == id, !bubbles.isEmpty else { return }
+        let b = Bubble(mine: true, text: text)
+        (b.cue, b.at, b.when) = (true, .now, Home.stamp(.now))
+        bubbles.append(b)
+        save()
     }
 
     /// 打开一段对话：之前替它存着的通话记录摆上
@@ -1084,7 +1100,12 @@ extension Home {
     /// 删几句：先从聊天里拿掉，底下给几秒「撤销」；过了才真删图、撤提醒
     func remove(_ picked: [Bubble]) {
         finishRemove()
-        // 先按原来的位置算好每段删到哪（她的话连着后面它回的）
+        // 删的是这一回里的（或者正等着回的那句）才停；删以前的不打断它。先停：停的时候会收走空着的回复
+        let start = turn.flatMap { t in t.lines.first.flatMap { f in bubbles.firstIndex { $0.id == f.id } } } ?? bubbles.count
+        let lastMine = bubbles.lastIndex(where: \.mine) ?? bubbles.count
+        let idx = picked.compactMap { b in bubbles.firstIndex { $0 === b } }
+        if (writing && idx.contains { $0 >= start }) || (holding && idx.contains { $0 >= lastMine }) { stop() }
+        // 再按现在的位置算好每段删到哪（她的话连着后面它回的）
         var spans: [Range<Int>] = []
         for b in picked {
             guard let i = bubbles.firstIndex(where: { $0 === b }) else { continue }
@@ -1096,21 +1117,22 @@ extension Home {
         spans.sort { $0.lowerBound < $1.lowerBound }
         var merged: [Range<Int>] = []
         for s in spans { if let l = merged.last, s.lowerBound <= l.upperBound { merged[merged.count - 1] = l.lowerBound..<max(l.upperBound, s.upperBound) } else { merged.append(s) } }
-        // 删的是这一回里的（或者正等着回的那句）才停；删以前的不打断它
-        let start = turn.flatMap { t in t.lines.first.flatMap { f in bubbles.firstIndex { $0.id == f.id } } } ?? bubbles.count
-        if (writing && merged.contains { $0.upperBound > start }) || (holding && merged.contains { $0.upperBound > (bubbles.lastIndex(where: \.mine) ?? bubbles.count) }) { stop() }
         for s in merged { touched(bubbles[s.lowerBound]) }
         let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }
         for s in merged.reversed() { bubbles.removeSubrange(s) }
-        if bubbles.isEmpty {      // 整段都删空了：照原来整段删掉（不留撤销）
-            removed = (id, groups, UUID())
-            finishRemove()
-            drop(id)
-            return
-        }
-        save()
+        save()      // 删空了不存（盘上还是原来那段），撤销时间过了再整段删
         let token = UUID()
         removed = (id, groups, token)
+        // 里面排着的提醒先撤（被划掉 App 也不会再响），撤销时原样排回去
+        let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap(\.ticket)
+        if !tickets.isEmpty {
+            Task {
+                let c = UNUserNotificationCenter.current()
+                let keep = await c.pendingNotificationRequests().filter { tickets.contains($0.identifier) }
+                if removed?.token == token { held = keep }
+                c.removePendingNotificationRequests(withIdentifiers: tickets)
+            }
+        }
         Task {
             try? await Task.sleep(for: .seconds(6))
             if removed?.token == token { finishRemove() }
@@ -1122,6 +1144,9 @@ extension Home {
         guard let r = removed, r.chat == id else { return }
         removed = nil
         for g in r.groups.sorted(by: { $0.at < $1.at }) { bubbles.insert(contentsOf: g.lines, at: min(g.at, bubbles.count)) }
+        let back = held
+        held = []
+        Task { for q in back where (q.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map({ $0 > .now }) ?? false { try? await UNUserNotificationCenter.current().add(q) } }
         save()
     }
 
@@ -1129,6 +1154,8 @@ extension Home {
     func finishRemove() {
         guard let r = removed else { return }
         removed = nil
+        held = []
+        if r.chat == id, bubbles.isEmpty { drop(id); fresh() }      // 删空了的那段：整段删掉
         let lines = r.groups.flatMap(\.lines)
         for one in lines {
             for n in one.pictures + one.acts.compactMap(\.shot) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }

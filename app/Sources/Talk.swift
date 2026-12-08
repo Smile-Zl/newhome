@@ -37,7 +37,10 @@ struct Talk: View {
         .onTapGesture { if !home.tweaking { Talk.hideKeyboard() } }      // 点聊天里空的地方收起键盘（点到气泡上的按钮、链接，它们自己先接）
         .onScrollPhaseChange { old, new, c in
             if new == .interacting { follow = false }
-            if new == .idle, old == .interacting || old == .decelerating { follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80 }
+            if new == .idle, old == .interacting || old == .decelerating {
+                follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80
+                if follow { withAnimation(Motion.pick(Motion.settle)) { place.scrollTo(edge: .bottom) } }      // 差一点到底：补到底，最后一句露全
+            }
         }
         // 没超出屏幕就不滚：收键盘的时候还往下滚，系统会漏画最后一句
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height } action: { _, over in
@@ -74,7 +77,7 @@ struct Talk: View {
                 if home.picking != nil { PickBar() } else {
                     Composer { follow = true }.opacity(home.tweaking ? 0 : 1).disabled(home.tweaking).accessibilityHidden(home.tweaking)
                 }
-                if home.tweaking { Parts().transition(.move(edge: .bottom).combined(with: .opacity)) }
+                if home.tweaking { Parts().transition(UIAccessibility.isReduceMotionEnabled ? .opacity : .move(edge: .bottom).combined(with: .opacity)) }
             }
         }
         .onChange(of: home.tweaking) { _, on in
@@ -182,6 +185,17 @@ private struct Row: View {
                 .background(.fill.tertiary, in: .capsule)
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("语音通话，" + bubble.log)
+        } else if bubble.cue, bubble.text.hasPrefix(Night.mark) {      // 陪睡记录：一张小卡
+            VStack(alignment: .leading, spacing: 4) {
+                Label("陪睡记录", systemImage: "moon.zzz").font(.footnote.weight(.semibold))
+                Text(bubble.text.dropFirst(Night.mark.count).replacingOccurrences(of: "；", with: "\n")).font(.footnote)
+            }
+            .foregroundStyle(.secondary)
+            .padding(12)
+            .frame(maxWidth: 340, alignment: .leading)
+            .background(.fill.tertiary, in: .rect(cornerRadius: 16, style: .continuous))
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
         } else if bubble.cue {      // 新家替 AI 起的头：一行说明，不当成她说的
             Label("预约的语音通话已接通", systemImage: "phone.arrow.down.left")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -825,7 +839,7 @@ struct ModelChip: View {
     @Environment(Home.self) private var home
 
     var body: some View {
-        if let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 {
+        if let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || !now.models.contains(now.model) {
             Menu {
                 ForEach(home.minds) { one in
                     Section(one.name) {

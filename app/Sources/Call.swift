@@ -31,6 +31,17 @@ import SwiftUI
     private(set) var sleepMinutes = 0
     @ObservationIgnored private var sleeper: Task<Void, Never>?
     @ObservationIgnored private(set) var closing = false      // 到点了，正在淡出：不再听、不再发
+    /// 陪睡：听出她在打鼾（睡着了）就不再说话，梦话记下来。不出声不算睡着（可能在发呆、看东西）
+    private(set) var asleep = false
+    @ObservationIgnored private var night = Night()
+    var nightNote: String? { night.note() }
+
+    private func fallAsleep(_ home: Home) {
+        guard !asleep, phase != .ended else { return }
+        asleep = true
+        if night.asleepAt == nil { night.asleepAt = .now }
+        if phase == .speaking || phase == .thinking || home.writing || home.holding { interrupt(home) }
+    }
     func setSleep(_ minutes: Int, _ home: Home) {
         guard !closing, phase != .ended else { return }
         sleepMinutes = minutes
@@ -38,7 +49,15 @@ import SwiftUI
         home.sleepy = minutes > 0      // AI 那边：说话轻、短、慢
         wire.soft = minutes > 0
         sleeper?.cancel()
-        guard minutes > 0 else { sleeper = nil; return }
+        guard minutes > 0 else { sleeper = nil; wire.ears(nil); asleep = false; return }
+        night.active = .now
+        wire.ears { [weak self, weak home] label, confidence in
+            Task { @MainActor in
+                guard let self, let home, !self.closing else { return }
+                if self.night.hear(label, confidence) { self.fallAsleep(home) }
+            }
+        }
+
         sleeper = Task { [weak self, weak home] in      // 单独一个计时：通话卡在哪一步都按时结束
             try? await Task.sleep(for: .seconds(Double(minutes) * 60), clock: .continuous)
             guard !Task.isCancelled, let self, let home else { return }
@@ -144,6 +163,14 @@ import SwiftUI
             text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             guard !text.isEmpty else { continue }
+            if asleep {      // 睡着以后听到的话：叫它、说醒了、一分钟里接连说了两句，都当醒了；单独一句当梦话记下来
+                let again = night.talks.last.map { Date.now.timeIntervalSince($0.at) < 60 } ?? false
+                if Night.wakes(text, name: home.mind?.name ?? "") || again {
+                    asleep = false
+                    if again, !Night.wakes(text, name: home.mind?.name ?? "") { night.talks.removeLast() }      // 刚才那句也不是梦话
+                } else { night.talks.append((at: .now, text: String(text.prefix(80)))); continue }
+            }
+            night.active = .now
             // 只是在说「说慢点」「别接话」这种：手机当场改了、回一句就行，不用麻烦 AI
             // 只认短短一句就是要求的（「视频太快了怎么办」这种长句交给 AI，它会用 set_voice）
             guard home.id == bound else { trouble = "对话已切换，通话已结束"; phase = .ended; return }
@@ -187,6 +214,7 @@ import SwiftUI
                 try? await Task.sleep(for: .milliseconds(20))      // 打断要快
             }
             wire.speaking = false
+            night.active = .now
             home.markCall(from: mine); home.save()
         }
     }
@@ -351,6 +379,20 @@ nonisolated final class Wire: @unchecked Sendable {
     private var reset = false                      // 系统的媒体服务重置过：这通电话结束，她重新打
     private var gen = 0                            // 第几轮声音：挂断、打断、重接以后，旧的回来一律不放
     private var watchers: [NSObjectProtocol] = []
+    private var tapFormat: AVAudioFormat?
+    private var _ears: SleepEars?
+    private var earsHeard: (@Sendable (String, Double) -> Void)?
+
+    /// 陪睡：开着就把麦克风的声音也送去认（nil 是关）
+    func ears(_ heard: (@Sendable (String, Double) -> Void)?) {
+        let old = lock.withLock { () -> SleepEars? in
+            let o = _ears
+            earsHeard = heard
+            _ears = heard.flatMap { h in tapFormat.flatMap { SleepEars(format: $0, heard: h) } }
+            return o
+        }
+        old?.stop()
+    }
 
     /// 被来电打断、换了耳机：引擎停了，要重新接
     var broken: Bool { lock.withLock { _broken } }
@@ -397,6 +439,13 @@ nonisolated final class Wire: @unchecked Sendable {
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: out)
             input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buf, _ in self?.heard(buf) }
+            let old = lock.withLock { () -> SleepEars? in      // 重接以后格式可能变了：陪睡的耳朵跟着换
+                tapFormat = format
+                let o = _ears
+                _ears = earsHeard.flatMap { SleepEars(format: format, heard: $0) }
+                return o
+            }
+            old?.stop()
             engine.prepare()
             try engine.start()
         } catch {      // 半路失败：装上的都拆掉、会话让出来，不留半开的麦克风
@@ -438,6 +487,7 @@ nonisolated final class Wire: @unchecked Sendable {
     }
 
     func close() {
+        ears(nil)
         let was = lock.withLock { let o = opened; opened = false; req?.endAudio(); req = nil; jobs.forEach { $0.cancel() }; jobs = []; gen += 1; return o }
         guard was else { return }
         synth.stopSpeaking(at: .immediate)
@@ -482,6 +532,7 @@ nonisolated final class Wire: @unchecked Sendable {
                 floor = floor * 0.95 + db * 0.05     // 只在没人说话时跟着环境走
             }
             _level = max(0, min(1, (db + 55) / 45))
+            _ears?.feed(buf)
             req?.append(buf)
             ring.append(buf)
             let keep = Int(0.3 / max(secs, 0.005)) + 1
@@ -662,6 +713,7 @@ struct CallView: View {
                     Text("30 分钟").tag(30)
                     Text("1 小时").tag(60)
                     Text("2 小时").tag(120)
+                    Text("8 小时").tag(480)
                 }
             } label: {
                 Image(systemName: call.sleepAt == nil ? "moon" : "moon.fill").font(.title3).foregroundStyle(.primary)
@@ -673,7 +725,10 @@ struct CallView: View {
         .background { Ground().ignoresSafeArea() }
         .task { await call.run(home); if call.trouble == nil { dismiss() } }      // 到点挂断、正常结束：关掉通话页
         .modifier(Asks())      // 通话里要她确认的，在这里问
-        .onDisappear { home.logCall(call.summary, chat: call.chat ?? home.id) }      // 挂了：对话里留一条通话记录
+        .onDisappear {      // 挂了：对话里留一条通话记录；陪睡听到的也留一条，AI 下次看得到
+            home.logCall(call.summary, chat: call.chat ?? home.id)
+            if let n = call.nightNote { home.sleepNote(n, chat: call.chat ?? home.id) }
+        }
         .onChange(of: home.id) { call.hangUp(); dismiss() }      // 换了对话：通话跟着结束
         .alert("开启相机？", isPresented: $askEye) {
             Button("开启") { eyeOK = true; Task { await call.toggleEye() } }
@@ -692,7 +747,8 @@ struct CallView: View {
     }
 
     private var status: String {
-        switch call.phase {
+        if call.asleep, call.phase != .ended { return "已入睡 · 安静陪伴中" }
+        return switch call.phase {
         case .starting: "正在接通…"
         case .listening: "正在聆听"
         case .thinking: "正在思考"

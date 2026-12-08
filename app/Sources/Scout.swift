@@ -116,6 +116,13 @@ extension Home {
 
     /// 替它去查一次：手机上配了搜索就先搜好塞进去，模型自己能联网的也让它搜。两样都没有就不查（查不到新东西，白花钱）
     private func look(_ w: Watch) async -> String? {
+        let work = Task { @MainActor in await lookNow(w) }
+        let timer = Task { try? await Task.sleep(for: .seconds(25)); work.cancel() }      // 后台时间有限：搜索加问模型一共最多 25 秒
+        defer { timer.cancel() }
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+    }
+
+    private func lookNow(_ w: Watch) async -> String? {
         guard let m = minds.first(where: { $0.id == w.ai }) else { return nil }      // 原来那家断开了：不换别家去查，到点照常提醒
         guard !blocked.contains("web_search"), !toolsOff.contains(.make) else { return nil }      // 她关了联网搜索
         var hits = ""
@@ -135,9 +142,7 @@ extension Home {
             }
             return said
         }
-        let timer = Task { try? await Task.sleep(for: .seconds(25)); ask.cancel() }      // 后台时间有限：最多等 25 秒
-        let got = try? await ask.value
-        timer.cancel()
+        let got = try? await withTaskCancellationHandler { try await ask.value } onCancel: { ask.cancel() }
         guard let said = got ?? nil, !Task.isCancelled else { return nil }
         spend(said.usage, on: nil, model: m.model, base: m.base)
         // 半路停的、想调工具的、没搜到任何新东西的：都不算查好
@@ -159,8 +164,7 @@ extension Home {
         b.at = .now
         b.who = w.ai.isEmpty ? using : w.ai
         b.when = Home.stamp(.now)
-        bubbles.append(b)
-        save()
+        place(b)
     }
 
     /// App 开着的时候，每分钟看一眼有没有快到点的

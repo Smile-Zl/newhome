@@ -739,6 +739,25 @@ struct CoreTests {
         #expect(Scout.ask("快递", hits: "", now: now).hasPrefix("要跟进的事：快递"))
     }
 
+    @Test func 陪睡听声音() {
+        var n = Night()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        #expect(!n.hear("snoring", 0.9, at: t0))      // 一下不算
+        #expect(n.hear("snoring", 0.9, at: t0.addingTimeInterval(1)))      // 连着两下：睡着了
+        #expect(!n.hear("snoring", 0.9, at: t0.addingTimeInterval(30)))
+        #expect(n.snores.count == 1)
+        _ = n.hear("snoring", 0.2, at: t0.addingTimeInterval(200))
+        _ = n.hear("snoring", 0.9, at: t0.addingTimeInterval(201)); _ = n.hear("snoring", 0.9, at: t0.addingTimeInterval(202))
+        #expect(n.snores.count == 2)      // 隔了一分半钟：新的一回
+        _ = n.hear("cough", 0.9, at: t0); _ = n.hear("cough", 0.9, at: t0.addingTimeInterval(2))
+        #expect(n.coughs == 1)
+        n.talks.append((at: t0, text: "别抢我的蛋糕"))
+        let note = n.note() ?? ""
+        #expect(note.hasPrefix(Night.mark) && note.contains("打鼾 2 次") && note.contains("别抢我的蛋糕") && note.contains("咳嗽 1 次"))
+        #expect(Night().note() == nil)
+        #expect(Night.wakes("艾尔你还在吗", name: "艾尔") && Night.wakes("我醒了", name: "") && !Night.wakes("别抢我的蛋糕", name: "艾尔"))
+    }
+
     @Test func 密钥进钥匙串() {
         #expect(Keychain.write("试试", "abc"))
         #expect(Keychain.read("试试") == "abc")
