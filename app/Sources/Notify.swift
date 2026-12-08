@@ -72,7 +72,7 @@ import UserNotifications
     }
 
     /// 定时提醒
-    static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID, tint: String, extra: [String: String] = [:]) async -> String? {
+    static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID, tint: String, extra: [String: String] = [:], plain: Bool = false) async -> String? {
         guard await allowed() else { return "对方没允许新家发通知" }
         let c = UNMutableNotificationContent()
         c.title = m?.name ?? "提醒"
@@ -80,7 +80,7 @@ import UserNotifications
         c.sound = .default
         c.interruptionLevel = urgent ? .timeSensitive : .active
         c.userInfo = extra.merging(["chat": chat.uuidString]) { a, _ in a }      // extra 里的 call：约好的回聊，点开直接接通
-        let shown = m == nil ? c : await styled(c, from: m!, chat: chat.uuidString, tint: tint)
+        let shown = m == nil || plain ? c : await styled(c, from: m!, chat: chat.uuidString, tint: tint)      // plain：普通通知，不走通信通知（不突破专注模式）
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let r = UNNotificationRequest(identifier: "later." + UUID().uuidString, content: shown, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
         do { try await UNUserNotificationCenter.current().add(r); return nil } catch { return "没定上：\(error.localizedDescription)" }
@@ -97,8 +97,9 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let follow = response.notification.request.content.userInfo["follow"] as? String
         let call = response.notification.request.content.userInfo["call"] as? String
         let ai = response.notification.request.content.userInfo["ai"] as? String
+        let at = response.notification.date
         Task { @MainActor in
-            if let call { Home.shared?.calledBack(call, chat: chat, ai: ai); return }      // 点了约好的回聊：直接接通
+            if let call { Home.shared?.calledBack(call, chat: chat, ai: ai, at: at); return }      // 点了约好的回聊：直接接通
             if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
             if let follow { Home.shared?.followed(follow, chat: chat); return }      // 点了「帮我盯着」的
             if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.playing = nil; h.goChat += 1 }

@@ -135,10 +135,13 @@ private struct Hello: View {
 private struct Row: View {
     /// 一条回复拆成几个气泡：按行拆；有代码、列表、表格、标题的整条不拆（拆了就散了）
     static func pieces(_ text: String) -> [String] {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard lines.count > 1, lines.count <= 20, !text.contains("```"),
-              !lines.contains(where: { l in l.hasPrefix("|") || l.hasPrefix("#") || l.hasPrefix("- ") || l.hasPrefix("* ") || l.hasPrefix("> ") || l.first.map { $0.isNumber } == true && l.contains(". ") && l.prefix(4).contains(".") })
-        else { return [text] }
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        func block(_ l: String) -> Bool {      // 跟排版认的一样：表格、标题、列表、引用
+            if ["|", "#", ">", "- ", "* ", "+ "].contains(where: { l.hasPrefix($0) }) { return true }
+            let head = l.prefix(while: \.isNumber)
+            return !head.isEmpty && head.count <= 3 && [". ", ") "].contains(where: { l.dropFirst(head.count).hasPrefix($0) })
+        }
+        guard lines.count > 1, lines.count <= 60, !text.contains("```"), !lines.contains(where: block) else { return [text] }
         return lines
     }
 
@@ -153,13 +156,13 @@ private struct Row: View {
     var body: some View {
         if !bubble.log.isEmpty {      // 通话记录：居中一个小胶囊
             Label(bubble.log, systemImage: bubble.log.hasPrefix("通话时长") ? "phone" : "phone.down")
-                .font(.footnote).foregroundStyle(bubble.log.hasPrefix("未接") ? Color.red : Color.secondary)
+                .font(.footnote).foregroundStyle(.secondary)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(.fill.tertiary, in: .capsule)
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("语音通话，" + bubble.log)
         } else if bubble.cue {      // 新家替 AI 起的头：一行说明，不当成她说的
-            Label("约好的语音通话已接通", systemImage: "phone.arrow.down.left")
+            Label("预约的语音通话已接通", systemImage: "phone.arrow.down.left")
                 .font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
         } else if bubble.mine {

@@ -30,6 +30,7 @@ import UserNotifications
     @ObservationIgnored var who = ""            // 群聊里是哪一家说的
     var called = false                          // 在语音通话里说的
     var cue = false                             // 不是她说的：新家替 AI 起的头（约好的回聊接通时），显示成一行说明
+    @ObservationIgnored var tone = ""           // 通话里手机听出的语气（跟她平时比），只附这一句
     var log = ""                                // 通话记录小气泡：「通话时长 03:12」「已取消」「未接通」；这种 text 是空的，不发给 AI
     var voice = ""                              // 她发的语音条（voices/ 里的文件名）；text 是手机转出来的字
     var seconds = 0.0
@@ -130,7 +131,8 @@ import UserNotifications
     var members: [String] = []                   // 群聊：这段里有哪几家（两家以上才算群）
     var groupName: String?                       // 群聊：起的名字
     var calling = false                          // 正在语音通话
-    @ObservationIgnored var callOpener: (chat: UUID, text: String)?  // 约好的回聊接通时，替 AI 起头的那句（只给那段对话用）
+    @ObservationIgnored var sleepy = false       // 通话开着睡眠定时器：她准备睡了
+    @ObservationIgnored var callOpener: (chat: UUID, ai: String, text: String)?  // 约好的回聊接通时，替 AI 起头的那句（只给那段对话用）
     var dictateNow = 0                           // 点了小组件「语音提问」：聊天页开始听写
     @ObservationIgnored var dictateWaiting = false  // 还没被聊天页接走的那次（冷启动时聊天页还没出来）
     @ObservationIgnored var savedName: String?
@@ -265,7 +267,8 @@ import UserNotifications
 
     /// 记一条通话记录。是眼前这段就直接摆上；不是（通话中换了对话、没点开的回聊）先存着，打开那段时再摆
     func logCall(_ words: String, chat: UUID, at: Date = .now) {
-        if chat == id, !bubbles.isEmpty {
+        guard entries.contains(where: { $0.id == chat }) || (chat == id && !bubbles.isEmpty) else { return }      // 空白对话、删掉的对话：不记
+        if chat == id {
             let b = Bubble(mine: true)
             (b.log, b.at, b.when) = (words, at, Home.stamp(at))
             bubbles.append(b)
@@ -297,18 +300,22 @@ import UserNotifications
         let missed = await Home.missedCallNotes()
         guard !missed.isEmpty else { return }
         c.removeDeliveredNotifications(withIdentifiers: missed.map(\.0))
-        for (_, chat, at) in missed { logCall("未接听的预约通话", chat: chat, at: at) }
+        for (_, chat, at) in missed { logCall("未接听", chat: chat, at: at) }
     }
 
     nonisolated static func missedCallNotes() async -> [(String, UUID, Date)] {
         await UNUserNotificationCenter.current().deliveredNotifications().compactMap { n in
-            guard n.request.content.userInfo["call"] != nil, let c = (n.request.content.userInfo["chat"] as? String).flatMap(UUID.init(uuidString:)) else { return nil }
+            guard n.request.content.userInfo["call"] != nil, Date.now.timeIntervalSince(n.date) > 600,      // 到点十分钟内还算能接
+                  let c = (n.request.content.userInfo["chat"] as? String).flatMap(UUID.init(uuidString:)) else { return nil }
             return (n.request.identifier, c, n.date)
         }
     }
 
     func drop(_ one: UUID) {
         Task { await Notify.drop(chat: one) }
+        var logs = UserDefaults.standard.dictionary(forKey: "call.logs") ?? [:]      // 替它存着的通话记录也扔掉
+        logs[one.uuidString] = nil
+        UserDefaults.standard.set(logs, forKey: "call.logs")
         // 这段聊天里的图一起删（不然留在手机里、还进备份）
         if let page = disk.sync(execute: { shelf.page(one) }) {
             for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
@@ -322,7 +329,7 @@ import UserNotifications
 
     /// 没接 AI 就先带去接，话留在输入框里
     /// quick：通话里说完就发，不等「她还在打字」那一下
-    func say(_ text: String, pictures: [Data] = [], quick: Bool = false) -> Bool {
+    func say(_ text: String, pictures: [Data] = [], quick: Bool = false, cue: Bool = false) -> Bool {
         guard mind != nil else {
             // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
             if helperReady {      // 有小帮手：它来带
@@ -345,7 +352,8 @@ import UserNotifications
         let b = Bubble(mine: true, text: text)
         b.at = .now
         b.when = Home.stamp(.now)
-        if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
+        b.cue = cue      // 新家替 AI 起的头：一创建就标上，取证、保存都认得
+        if !cue, let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
         b.pictures = pictures.compactMap { keepPicture($0) }
         // 它正在动手干活、还没开口：这句插进去，它下一步就看得到，不用从头来
         // 只往后面接，不插到它已经说过、动过的手前面（Claude 的思考是跟着前面原样走的）
@@ -703,6 +711,7 @@ import UserNotifications
         func on(_ p: Part, _ s: String) -> String { off.contains(p) ? "" : s }
         let me = speaker ?? mind
         return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。" + (UserDefaults.standard.bool(forKey: "splitReplies") ? "像日常聊天发消息那样回复：每条消息单独占一行，按内容自然分成几条，不要写成一大段；写代码、列表、表格或长文时照常排版。" : "")
+            + (calling && sleepy ? "对方开着睡眠定时器，准备睡了：说话轻一点、短一点、慢一点，不要问问题，不要主动开新话题，对方不说话就安静陪着。" : "")
             + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : on(.memory, Crowd.news(me?.id)))
             + on(.look, "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + on(.make, "想要的这里没有，就自己写一个放进来。")

@@ -16,6 +16,8 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var _front = false
     private var _beauty = true
     private var shown = Date.distantPast
+    private var gen = 0                              // 第几次开：关了、切镜了，旧的那次作废
+    private weak var current: AVCaptureVideoDataOutput?      // 现在用的输出：别的输出来的帧不要
     private var _onFrame: (@Sendable (CGImage) -> Void)?
     /// 每一帧处理好的画面送给谁
     var onFrame: (@Sendable (CGImage) -> Void)? { get { lock.withLock { _onFrame } } set { lock.withLock { _onFrame = newValue } } }
@@ -43,7 +45,18 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// 开摄像头（第一次会问权限）
     func open(front: Bool) async -> Bool {
         guard await AVCaptureDevice.requestAccess(for: .video) else { return false }
-        lock.withLock { _front = front }
+        let mine = lock.withLock { gen += 1; _front = front; last = nil; current = nil; return gen }
+        // 配置和开关都在同一个队列里排着做，不会一边配一边停
+        return await withCheckedContinuation { c in
+            queue.async { [self] in
+                guard lock.withLock({ gen == mine }) else { c.resume(returning: false); return }      // 等权限的时候已经关了
+                c.resume(returning: configure(front: front, gen: mine))
+            }
+        }
+    }
+
+    /// 在 queue 上：配好输入输出、开始采集
+    private func configure(front: Bool, gen mine: Int) -> Bool {
         session.beginConfiguration()
         session.automaticallyConfiguresApplicationAudioSession = false      // 别动通话的声音
         session.sessionPreset = .hd1280x720
@@ -58,17 +71,19 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         out.setSampleBufferDelegate(self, queue: queue)
         if session.canAddOutput(out) { session.addOutput(out) }
         if let c = out.connection(with: .video) {
-            c.videoRotationAngle = 90      // 竖着拿
+            if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }      // 竖着拿
             if front, c.isVideoMirroringSupported { c.isVideoMirrored = true }      // 前置像照镜子
         }
         session.commitConfiguration()
-        queue.async { [self] in session.startRunning() }
+        guard lock.withLock({ () -> Bool in guard gen == mine else { return false }; current = out; return true }) else { return false }
+        session.startRunning()
+        if !lock.withLock({ gen == mine }) { session.stopRunning(); return false }      // 刚开就被关了
         return true
     }
 
     func close() {
+        lock.withLock { gen += 1; last = nil; current = nil }
         queue.async { [self] in session.stopRunning() }
-        lock.withLock { last = nil }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -76,7 +91,7 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         let (pretty, send, how) = lock.withLock { (_front && _beauty, _onFrame, _look) }
         var img = CIImage(cvPixelBuffer: px)
         if pretty { img = Eye.beautify(img, how) }
-        lock.withLock { last = img; lastAt = .now }
+        guard lock.withLock({ () -> Bool in guard output === current else { return false }; last = img; lastAt = .now; return true }) else { return }      // 旧输出迟到的帧：不要
         // 画面一秒最多 30 帧送去显示
         guard let send, Date.now.timeIntervalSince(shown) > 1.0 / 30 else { return }
         shown = .now

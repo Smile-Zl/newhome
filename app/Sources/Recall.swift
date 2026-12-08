@@ -185,7 +185,7 @@ nonisolated enum Recall {
     static func chats(_ words: String, shelf: Shelf, except: UUID, masks: [String: [Range<Int>]]) -> [String] {
         var hits: [(Double, String)] = []
         for e in shelf.entries() where e.id != except {
-            for l in shelf.page(e.id)?.lines ?? [] where !l.text.isEmpty {
+            for l in shelf.page(e.id)?.lines ?? [] where !l.text.isEmpty && l.cue != true {      // 新家替 AI 起的头不算谁说的
                 let text = Vault.cover(l.text, masks[l.id.uuidString] ?? [])
                 let c = Array(text), cuts = stride(from: 0, to: max(1, c.count - 60), by: 140).map { String(c[$0..<min($0 + 200, c.count)]) }
                 let best = cuts.map { (Cut.alike(words, $0), $0) }.max { $0.0 < $1.0 } ?? (0, "")
@@ -324,7 +324,7 @@ extension Home {
         for (i, b) in shown.enumerated() {
             // 语音条：告诉它是语音、多长；字是手机转的，可能有错
             let heardNote = b.voice.isEmpty ? "" : "〔对方发了一条 \(max(1, Int(b.seconds.rounded()))) 秒的语音，" + (b.text.isEmpty ? "手机没听清说了什么〕" : "下面是手机转的字，可能有听错的〕\n")
-            let text = (b.cue ? "〔这句不是对方说的，是新家替你起的头〕" : "") + (b.edited ? "〔这句对方改过〕" : "") + heardNote + Vault.cover(b.text, masks[b.id.uuidString] ?? [])
+            let text = (b.tone.isEmpty ? "" : "〔手机从语音里听出：\(b.tone)。只作参考，不要直接说出来，也不要下情绪结论〕") + (b.cue ? "〔这句不是对方说的，是新家替你起的头〕" : "") + (b.edited ? "〔这句对方改过〕" : "") + heardNote + Vault.cover(b.text, masks[b.id.uuidString] ?? [])
             // 群里别家说的：只给它看说了什么（不带它们动的手、原样），前面写上是谁
             if let speaker, !b.mine, Crowd.author(b, members: members) != speaker {
                 let who = Crowd.name(Crowd.author(b, members: members), minds: minds)
@@ -386,12 +386,12 @@ extension Home {
         while at > 0, !bubbles[at - 1].mine { at -= 1 }      // 点「重新说」时，前面可能还留着上一回动过手的那几句
         var i = at
         while i > 0, bubbles[i - 1].mine { i -= 1 }
-        return bubbles[i..<at].map { ($0.id, $0.mine, $0.text) }
+        return bubbles[i..<at].filter { !$0.cue }.map { ($0.id, $0.mine, $0.text) }      // 新家替 AI 起的头不算她的原话
     }
 
     /// 最近的几句，找原话用。在原文上找（位置才准）；碰到忘掉过的那段，记忆库会拒绝
     private func recent(_ n: Int = 20) -> [(id: UUID, mine: Bool, text: String)] {
-        bubbles.suffix(n).filter { !$0.text.isEmpty }.map { ($0.id, $0.mine, $0.text) }
+        bubbles.suffix(n).filter { !$0.text.isEmpty && !$0.cue }.map { ($0.id, $0.mine, $0.text) }
     }
 
     // MARK: AI 动记忆

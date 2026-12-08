@@ -18,6 +18,38 @@ nonisolated struct McpTool: Codable, Equatable, Sendable {
     var readOnly: Bool? = nil      // 服务说这个工具只读（不改东西）
 }
 
+/// 用过的 MCP 会话：五分钟内接着用；同时来的几个请求共用一次握手
+actor McpSessions {
+    static let shared = McpSessions()
+    struct Live: Sendable { let session: String?; let version: String; let gen: Int; var at: Date }
+    private var known: [String: Live] = [:]
+    private var making: [String: Task<Live, any Error>] = [:]
+    private var n = 10, made = 0
+
+    /// 拿一个能用的会话：有就用（顺带续期），没有就握手。放太久的旧会话交还给调用方去关掉
+    func get(_ k: String, hello: @escaping @Sendable () async throws -> (session: String?, version: String)) async throws -> (live: Live, expired: Live?) {
+        var expired: Live?
+        if let v = known[k] {
+            if Date.now.timeIntervalSince(v.at) < 300 { known[k]?.at = .now; return (v, nil) }
+            expired = v
+            known[k] = nil
+        }
+        if let t = making[k] { return (try await t.value, expired) }      // 别人正在握手：等它
+        made += 1
+        let gen = made
+        let t = Task { let h = try await hello(); return Live(session: h.session, version: h.version, gen: gen, at: .now) }
+        making[k] = t
+        defer { making[k] = nil }
+        let live = try await t.value
+        if (known[k]?.gen ?? 0) < live.gen { known[k] = live }      // 只让更新的那次握手留下
+        return (live, expired)
+    }
+
+    /// 这个会话服务器说没了：只在它还是现在用的那个时才扔（别把别人刚握好的扔了）
+    func invalidate(_ k: String, gen: Int) { if known[k]?.gen == gen { known[k] = nil } }
+    func next() -> Int { n += 1; return n }      // 同一个会话里每次请求编号不一样
+}
+
 nonisolated enum Mcp {
     static let prefix = "mcp_"
 
@@ -82,62 +114,114 @@ nonisolated enum Mcp {
     }
 
     /// 一次 JSON-RPC 请求。回 result 和会话编号
-    static func rpc(_ url: URL, key: String, session: String?, method: String, params: [String: Any]?, id: Int?) async throws -> (result: [String: Any]?, session: String?) {
+    /// 认得的协议版本（握手时对方回的要在这里面）
+    static let versions = ["2025-06-18", "2025-03-26", "2024-11-05"]
+
+    /// 发一条 JSON-RPC 出去（请求、通知、回应都走这里）；回的状态不对就报错
+    private static func post(_ url: URL, key: String, session: String?, version: String?, body: [String: Any]) async throws -> (URLSession.AsyncBytes, HTTPURLResponse, URLSession) {
         if !key.isEmpty, url.scheme?.lowercased() != "https" { throw Trouble.said("带密钥的服务必须用 https 地址") }
         var r = URLRequest(url: url)
         r.httpMethod = "POST"
         r.timeoutInterval = 60
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-        r.setValue("2025-06-18", forHTTPHeaderField: "MCP-Protocol-Version")
+        if let version { r.setValue(version, forHTTPHeaderField: "MCP-Protocol-Version") }      // 握手以后才带：商量好的版本
         if !key.isEmpty { r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
         if let session { r.setValue(session, forHTTPHeaderField: "Mcp-Session-Id") }
+        r.httpBody = Data(JSON.write(body).utf8)
+        let s = URLSession(configuration: .ephemeral, delegate: Seek.Stay(), delegateQueue: nil)      // 不跟跳转：密钥不能被带去别处
+        let bytes: URLSession.AsyncBytes, response: URLResponse
+        do { (bytes, response) = try await s.bytes(for: r) } catch { s.invalidateAndCancel(); throw Trouble.net }
+        guard let http = response as? HTTPURLResponse else { s.invalidateAndCancel(); throw Trouble.net }
+        if [401, 403].contains(http.statusCode) { s.invalidateAndCancel(); throw Trouble.key }
+        guard (200..<300).contains(http.statusCode) else { s.invalidateAndCancel(); throw Trouble.status(http.statusCode) }
+        return (bytes, http, s)
+    }
+
+    static func rpc(_ url: URL, key: String, session: String?, method: String, params: [String: Any]?, id: Int?, version: String? = nil) async throws -> (result: [String: Any]?, session: String?) {
         var body: [String: Any] = ["jsonrpc": "2.0", "method": method]
         if let params { body["params"] = params }
         if let id { body["id"] = id }
-        r.httpBody = Data(JSON.write(body).utf8)
-        let s = URLSession(configuration: .ephemeral, delegate: Seek.Stay(), delegateQueue: nil)      // 不跟跳转：密钥不能被带去别处
-        defer { s.finishTasksAndInvalidate() }
-        let data: Data, response: URLResponse
-        do { (data, response) = try await s.data(for: r) } catch { throw Trouble.net }
-        let http = response as? HTTPURLResponse
-        let status = http?.statusCode ?? 0
-        if [401, 403].contains(status) { throw Trouble.key }
-        guard (200..<300).contains(status) else { throw Trouble.status(status) }
-        let sid = http?.value(forHTTPHeaderField: "Mcp-Session-Id") ?? session
+        let (bytes, http, s) = try await post(url, key: key, session: session, version: version, body: body)
+        defer { s.invalidateAndCancel() }      // 拿到了就走：剩下的连接直接断掉
+        let sid = http.value(forHTTPHeaderField: "Mcp-Session-Id") ?? session
         guard let id else { return (nil, sid) }      // 通知：不等回话
-        let text = String(decoding: data, as: UTF8.self)
-        let messages: [[String: Any]]
-        if (http?.value(forHTTPHeaderField: "Content-Type") ?? "").contains("text/event-stream") {
-            // 一个事件可能有好几行 data:，空行隔开
-            messages = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n").compactMap { ev in
-                let data = ev.split(separator: "\n").filter { $0.hasPrefix("data:") }.map { String($0.dropFirst(5)).trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
-                return data.isEmpty ? nil : JSON.read(data)
+        let stream = (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("text/event-stream")
+        var found: [String: Any]?, size = 0, line: [UInt8] = [], all: [UInt8] = [], data = ""
+        /// 收到一条完整的消息：是这一问的回答才收下；服务器来问 ping 就回它；别的（通知、它的请求）跳过
+        func take(_ m: [String: Any]) {
+            if let method = m["method"] as? String {
+                if method == "ping" {
+                    if let n = m["id"] as? Int { Task { try? await pong(url, key: key, session: sid, version: version, id: n) } }
+                    else if let t = m["id"] as? String { Task { try? await pong(url, key: key, session: sid, version: version, id: t) } }
+                }
+                return
             }
-        } else {
-            messages = JSON.read(text).map { [$0] } ?? []
+            if (m["id"] as? Int) == id, (m["result"] != nil) != (m["error"] != nil) { found = m }
         }
-        guard let m = messages.first(where: { ($0["id"] as? Int) == id }) else { throw Trouble.shape }
+        do {
+            for try await b in bytes {      // 边收边看，按收到的字节数限大小
+                size += 1
+                guard size <= 4_000_000 else { throw Trouble.said("回的内容太大") }
+                guard stream else { all.append(b); continue }
+                guard b == 10 else { line.append(b); continue }
+                if line.last == 13 { line.removeLast() }
+                let text = String(decoding: line, as: UTF8.self)
+                line.removeAll(keepingCapacity: true)
+                if text.isEmpty {      // 空行：一个事件完了，把攒的 data 拼起来读
+                    if !data.isEmpty, let m = JSON.read(data) { take(m) }
+                    data = ""
+                    if found != nil { break }      // 等到回这一问的那条就走，不等服务器关连接
+                } else if !text.hasPrefix(":") {      // 冒号开头是注释
+                    let field = text.firstIndex(of: ":").map { String(text[..<$0]) } ?? text
+                    var value = text.firstIndex(of: ":").map { String(text[text.index(after: $0)...]) } ?? ""
+                    if value.hasPrefix(" ") { value.removeFirst() }      // 冒号后只去掉一个空格
+                    if field == "data" { data += (data.isEmpty ? "" : "\n") + value }
+                }
+            }
+        } catch let t as Trouble { throw t } catch { throw Trouble.net }
+        if !stream, let m = JSON.read(String(decoding: all, as: UTF8.self)) { take(m) }
+        guard let m = found else { throw Trouble.shape }
         if let e = m["error"] as? [String: Any] { throw Trouble.said(e["message"] as? String ?? "出错了") }
         return (m["result"] as? [String: Any] ?? [:], sid)
     }
 
-    /// 打招呼：回会话编号
-    static func hello(_ url: URL, key: String) async throws -> String? {
+    /// 结束一个会话（规范里的 DELETE；服务器不支持回 405 也没关系）
+    static func end(_ url: URL, key: String, session: String, version: String) async {
+        var r = URLRequest(url: url)
+        r.httpMethod = "DELETE"
+        r.timeoutInterval = 15
+        r.setValue(session, forHTTPHeaderField: "Mcp-Session-Id")
+        r.setValue(version, forHTTPHeaderField: "MCP-Protocol-Version")
+        if !key.isEmpty { r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
+        let s = URLSession(configuration: .ephemeral, delegate: Seek.Stay(), delegateQueue: nil)
+        defer { s.invalidateAndCancel() }
+        _ = try? await s.data(for: r)
+    }
+
+    /// 回服务器的 ping
+    private static func pong<T: Sendable>(_ url: URL, key: String, session: String?, version: String?, id: T) async throws {
+        let (_, _, s) = try await post(url, key: key, session: session, version: version, body: ["jsonrpc": "2.0", "id": id, "result": [String: Any]()])
+        s.invalidateAndCancel()
+    }
+
+    /// 打招呼：回会话编号和商量好的版本
+    static func hello(_ url: URL, key: String) async throws -> (session: String?, version: String) {
         let (r, sid) = try await rpc(url, key: key, session: nil, method: "initialize", params: [
-            "protocolVersion": "2025-06-18", "capabilities": [String: Any](), "clientInfo": ["name": "newhome", "version": "1.0"],
+            "protocolVersion": versions[0], "capabilities": [String: Any](), "clientInfo": ["name": "newhome", "version": "1.0"],
         ], id: 1)
-        guard r?["protocolVersion"] != nil || r?["serverInfo"] != nil else { throw Trouble.shape }
-        _ = try? await rpc(url, key: key, session: sid, method: "notifications/initialized", params: nil, id: nil)
-        return sid
+        guard let version = r?["protocolVersion"] as? String else { throw Trouble.shape }
+        guard versions.contains(version) else { throw Trouble.said("这个服务的 MCP 版本（\(version)）暂不支持") }
+        _ = try await rpc(url, key: key, session: sid, method: "notifications/initialized", params: nil, id: nil, version: version)
+        return (sid, version)
     }
 
     /// 它有哪些工具
     static func list(_ url: URL, key: String) async throws -> [McpTool] {
-        let sid = try await hello(url, key: key)
+        let (sid, version) = try await hello(url, key: key)
         var out: [McpTool] = [], cursor: String?, n = 2
         repeat {
-            let (r, _) = try await rpc(url, key: key, session: sid, method: "tools/list", params: cursor.map { ["cursor": $0] }, id: n)
+            let (r, _) = try await rpc(url, key: key, session: sid, method: "tools/list", params: cursor.map { ["cursor": $0] }, id: n, version: version)
             for t in r?["tools"] as? [[String: Any]] ?? [] {
                 guard let name = t["name"] as? String else { continue }
                 let schema = JSON.write(t["inputSchema"] as? [String: Any] ?? ["type": "object"])
@@ -155,8 +239,19 @@ nonisolated enum Mcp {
         guard let url = tidy(s.url) else { throw Trouble.address }
         let key = Mcp.key(s.id)
         if !key.isEmpty, url.scheme?.lowercased() != "https" { throw Trouble.said("带密钥的服务必须用 https 地址") }
-        let sid = try await hello(url, key: key)
-        let (r, _) = try await rpc(url, key: key, session: sid, method: "tools/call", params: ["name": t.name, "arguments": args], id: 2)
+        // 五分钟内用过这个服务：接着用上次的会话，不每次重新握手（服务器那边不会攒一堆会话）
+        let k = s.id + "|" + url.absoluteString + "|" + String(key.hashValue)
+        let greet: @Sendable () async throws -> (session: String?, version: String) = { try await hello(url, key: key) }
+        let (live, old) = try await McpSessions.shared.get(k, hello: greet)
+        if let old, let sid = old.session { Task { await end(url, key: key, session: sid, version: old.version) } }      // 放太久的旧会话：告诉服务器关掉
+        var r: [String: Any]? = nil
+        do {
+            (r, _) = try await rpc(url, key: key, session: live.session, method: "tools/call", params: ["name": t.name, "arguments": args], id: await McpSessions.shared.next(), version: live.version)
+        } catch Trouble.status(404) where live.session != nil {      // 会话过期了：重新握手再来一次
+            await McpSessions.shared.invalidate(k, gen: live.gen)
+            let (again, _) = try await McpSessions.shared.get(k, hello: greet)
+            (r, _) = try await rpc(url, key: key, session: again.session, method: "tools/call", params: ["name": t.name, "arguments": args], id: await McpSessions.shared.next(), version: again.version)
+        }
         let parts = (r?["content"] as? [[String: Any]] ?? []).compactMap { c -> String? in
             switch c["type"] as? String {
             case "text": c["text"] as? String

@@ -226,4 +226,11 @@ import SwiftUI
             got(result?.bestTranscription.formattedString, error != nil || result?.isFinal == true)
         }
     }
+
+    /// 同上，说完那一下顺带给语速、停顿、音高（通话听语气用）
+    nonisolated static func listen(_ rec: SFSpeechRecognizer, _ req: SFSpeechAudioBufferRecognitionRequest, tone got: @escaping @Sendable (String?, Bool, Tone?) -> Void) -> SFSpeechRecognitionTask {
+        rec.recognitionTask(with: req) { result, error in
+            got(result?.bestTranscription.formattedString, error != nil || result?.isFinal == true, result?.isFinal == true ? Tone(result?.speechRecognitionMetadata) : nil)
+        }
+    }
 }

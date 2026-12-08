@@ -36,6 +36,7 @@ struct AbilityPage: View {
     @Environment(Home.self) private var home
     @AppStorage("ability.hear") private var hear = Ability.Hear.auto.rawValue
     @AppStorage("ability.eyes") private var eyes = ""
+    @AppStorage("ability.tone") private var tone = true
     @AppStorage("search.kind") private var seek = "none"
     @AppStorage("tts.kind") private var tts = Tts.Kind.system.rawValue
 
@@ -55,6 +56,11 @@ struct AbilityPage: View {
                 }
             } header: { Text("图片识别") } footer: {
                 Text("当前对话的 AI 支持图片时，原图直接发送给它。不支持时，会先询问你，再把原图发送给这里选择的备用服务识别，识别结果随消息发送给当前 AI。不使用备用服务、或所选服务不可用时，只在本机识别图片中的文字和画面内容，识别结果随消息发送给当前 AI。")
+            }
+            Section {
+                Toggle("语气识别", isOn: $tone)
+            } footer: {
+                Text("语音通话时，在本机根据语速、停顿和音高，与你平时的说话习惯比较，把明显的变化作为参考提供给 AI。录音不会为此上传。")
             }
             Section {
                 NavigationLink { TtsPage() } label: {
@@ -78,5 +84,52 @@ struct AbilityPage: View {
         case .device: return local ? "语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。" : "此设备暂不支持当前语言的本机识别，语音输入、语音消息转写和语音通话将无法使用。请改为「自动」。"
         case .cloud: return "优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。"
         }
+    }
+}
+
+/// 听语气：识别结果里带的语速、停顿、音高，跟她自己平时比。都在手机上算，不上传录音
+nonisolated struct Tone: Sendable {
+    var rate: Double        // 语速（每分钟词数，系统算的）
+    var pause: Double       // 平均停顿（秒）
+    var pitch: Double?      // 平均音高（系统给的对数值，只跟她自己比）
+    var seconds: Double     // 这句说了多久
+
+    init?(_ m: SFSpeechRecognitionMetadata?) {
+        guard let m, m.speechDuration > 0 else { return nil }
+        rate = m.speakingRate
+        pause = m.averagePauseDuration
+        seconds = m.speechDuration
+        if let v = m.voiceAnalytics {
+            let p = v.pitch.acousticFeatureValuePerFrame, on = v.voicing.acousticFeatureValuePerFrame
+            let voiced = p.indices.filter { $0 < on.count ? on[$0] > 0.5 : true }.map { p[$0] }
+            pitch = voiced.count >= 10 ? voiced.reduce(0, +) / Double(voiced.count) : nil
+        } else { pitch = nil }
+    }
+
+    static var on: Bool { UserDefaults.standard.object(forKey: "ability.tone") as? Bool ?? true }
+
+    /// 跟平时比，有明显不一样的写出来（最多两项）；顺便把这句算进「平时」。攒够 10 句以前不下结论
+    static func note(_ t: Tone, text: String) -> String {
+        guard on, t.seconds >= 2, text.count >= 6, t.rate > 0 else { return "" }
+        let d = UserDefaults.standard
+        var b = d.dictionary(forKey: "tone.base") as? [String: Double] ?? [:]
+        let n = b["n"] ?? 0
+        var out: [String] = []
+        if n >= 10 {
+            let rate = b["rate"] ?? t.rate, pause = b["pause"] ?? t.pause
+            if t.rate > rate * 1.3 { out.append("比平时说得快") } else if t.rate < rate * 0.72 { out.append("比平时说得慢") }
+            if t.pause > max(pause * 1.8, 0.35) { out.append("停顿比平时多") }
+            if let p = t.pitch, let mean = b["pitch"], let dev = b["pitchDev"], dev > 0 {
+                if p > mean + 2.2 * dev { out.append("声音比平时高") } else if p < mean - 2.2 * dev { out.append("声音比平时低") }
+            }
+        }
+        // 平时：慢慢跟着走（新的一句占十分之一）
+        let w = n < 10 ? 1 / (n + 1) : 0.1
+        func mix(_ k: String, _ v: Double) { b[k] = (b[k] ?? v) * (1 - w) + v * w }
+        if let p = t.pitch { b["pitchDev"] = (b["pitchDev"] ?? 0) * (1 - w) + abs(p - (b["pitch"] ?? p)) * w; mix("pitch", p) }
+        mix("rate", t.rate); mix("pause", t.pause)
+        b["n"] = n + 1
+        d.set(b, forKey: "tone.base")
+        return out.prefix(2).joined(separator: "、")
     }
 }

@@ -135,7 +135,7 @@ extension Home {
                 for l in p.lines {
                     let at = l.at ?? (l.mine ? nil : prev)      // 以前 AI 的回复没记时间：算在它回的那句的时候
                     prev = at ?? prev
-                    guard !l.text.isEmpty, let at, Recall.day(at) == key else { continue }
+                    guard !l.text.isEmpty, l.cue != true, let at, Recall.day(at) == key else { continue }
                     order[l.id] = order.count
                     out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " "), mine: l.mine, at: at))
                 }
