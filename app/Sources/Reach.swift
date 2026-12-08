@@ -7,7 +7,7 @@ import UserNotifications
 nonisolated enum Reach {
     static let task = "app.newhome.reach"
     static let fallback: TimeInterval = 24 * 3600      // 没定下次：一天后
-    static let soonest: TimeInterval = 2 * 3600        // 再快也隔两小时
+    static let soonest: TimeInterval = 15 * 60         // 再快也隔一刻钟（多久来一次它自己看：对方喜欢常来就常来）
     static let latest: TimeInterval = 3 * 86_400       // 再慢也不超过三天
 
     /// 每个 AI 下次醒的时间
@@ -37,27 +37,10 @@ nonisolated enum Reach {
 
     static func forget(_ ai: String) { var all = next; all[ai] = nil; next = all }
 
-    /// 请系统在最早要醒的那个时间叫一下
-    static func plan(_ on: [String]) {
-        let times = on.compactMap { next[$0] }
-        guard !on.isEmpty else { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: task); return }
-        let r = BGAppRefreshTaskRequest(identifier: task)
-        r.earliestBeginDate = Date(timeIntervalSince1970: times.min() ?? Date.now.timeIntervalSince1970)
-        try? BGTaskScheduler.shared.submit(r)
-    }
-
-    static func register() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: task, using: .main) { t in
-            nonisolated(unsafe) let bg = t
-            let work = Task { @MainActor in
-                await Home.shared?.reach()
-                Scout.finish(bg, ok: !Task.isCancelled)
-            }
-            bg.expirationHandler = {
-                work.cancel()
-                Task { @MainActor in Scout.finish(bg, ok: false) }
-            }
-        }
+    /// 开了的 AI 里最早要醒的时间（给后台叫醒用）
+    static var earliest: Double? {
+        let on = Set((UserDefaults.standard.data(forKey: "companions")).flatMap { try? JSONDecoder().decode([String: Companion].self, from: $0) }?.filter { $0.value.reach != .off }.map(\.key) ?? [])
+        return next.filter { on.contains($0.key) }.map(\.value).min()
     }
 
     /// 它回的那一段：{"send": true, "text": "...", "why": "...", "next": "2026-12-10 20:00"}
@@ -71,8 +54,9 @@ nonisolated enum Reach {
 
     static let rules = "你开着「主动消息」，现在是你自己醒来的时候，对方没在找你。你可以不发：没有想说的、对方在忙、时候不合适，就不发。"
         + "要发就像平常发消息那样，一两句，接得上你们聊过的事，用你平时跟对方说话的样子；不列选项，不写报告。"
+        + "先看你们是怎么相处的：对方主要找你做事、你们之间没有聊天陪伴的来往，就只看有没有安排：日程、快到的截止日、答应过的跟进，有才来，没有就不发，下次醒的时间往后放（一两天以上）；你们平时就常聊天、对方喜欢你来找，就按你们的习惯来。"
         + "只用下面给你的事实，不编造经历。不要用内疚、冷落、要离开来逼对方回复；对方没回不代表出了事，别乱猜；不要假装自己是真人。"
-        + "再定下次什么时候醒来看看（2 小时到 3 天以内，看你们的情况和你自己想不想念）。"
+        + "再定下次什么时候醒来看看（15 分钟到 3 天以内）：对方喜欢你常来找、你们正聊得热，就早点；对方忙、不太回，就晚点；也看你自己想不想念。"
         + "只回一段 JSON，不要别的字：{\"send\": true 或 false, \"text\": \"要发的话\", \"why\": \"为什么这时候找对方（一句，对方能看到）\", \"next\": \"yyyy-MM-dd HH:mm\"}"
 }
 
@@ -80,10 +64,13 @@ extension Home {
     /// 开了主动消息、到点了的 AI：醒来想一想
     func reach() async {
         let on = minds.filter { Companion.of($0.id).reach != .off }
-        defer { Reach.plan(minds.filter { Companion.of($0.id).reach != .off }.map(\.id)) }
-        for m in on where Reach.due(m.id) {
+        defer { Scout.plan() }
+        for m in on where Reach.due(m.id) && !reaching.contains(m.id) {
             if Task.isCancelled { return }
+            reaching.insert(m.id)      // 前台、后台同时进来只醒一回
+            Reach.set(m.id, .now.addingTimeInterval(Reach.soonest))      // 先占上：醒的这会儿别处不会再来
             await wake(m)
+            reaching.remove(m.id)
         }
     }
 
@@ -92,16 +79,20 @@ extension Home {
         guard let e = entries.filter({ $0.who == m.id && $0.group == nil }).max(by: { $0.date < $1.date }) else { Reach.set(m.id, nil); return }
         let shelf = shelf
         guard let page = await Task.detached(operation: { shelf.page(e.id) }).value else { Reach.set(m.id, nil); return }
-        // 对方刚刚还在聊：先不打扰，过两小时再看
-        if let last = page.lines.last(where: { $0.mine })?.at, Date.now.timeIntervalSince(last) < 45 * 60 { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); return }
-        let lines = page.lines.suffix(16).filter { !$0.text.isEmpty && $0.cue != true }.map { ($0.mine ? "对方：" : "你：") + String(Home.plain($0.text).prefix(200)) }
+        // 对方这几分钟正在跟它聊：不插一条进去，过一会儿再看
+        if let last = page.lines.last(where: { $0.mine })?.at, Date.now.timeIntervalSince(last) < 5 * 60 { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); return }
+        let recent = page.lines.suffix(16).filter { !$0.text.isEmpty && $0.cue != true }
+        let masks = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
+        let lines = recent.map { ($0.mine ? "对方：" : "你：") + String(Home.plain(Vault.cover($0.text, masks[$0.id.uuidString] ?? [])).prefix(200)) }
         var notes: [String] = []
-        if let vault, let all = try? await vault.usable(nil, limit: 80) {
+        if !off.contains(.memory), !gripsOff.contains(.carryMemory), let vault, let all = try? await vault.usable(nil, limit: 80) {
             notes = Recall.fit(all.filter { $0.status == .active && Companion.sees(m.id, owner: $0.ai, subject: $0.head.facts.subject) }.map(Recall.line), 1500)
         }
         let lastSaid = page.lines.last(where: { $0.mine })?.at.map { "对方上次说话：" + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
-        let now = "现在是 " + Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide).hour().minute())
-        let ask = [now, lastSaid, notes.isEmpty ? "" : "你记得的：\n" + notes.joined(separator: "\n"), lines.isEmpty ? "" : "最近聊的：\n" + lines.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let now = "现在是 " + Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide).hour().minute()) + "（" + TimeZone.current.identifier + "）"
+        let start = Date.now, brain = m.keyID + "|" + m.model
+        let plans = readOK("calendar_read") ? await calendarRead(["days": 2]) : ""      // 有日历权限：看看这两天有什么安排
+        let ask = [now, lastSaid, plans.isEmpty ? "" : "这两天的日程：\n" + plans, notes.isEmpty ? "" : "你记得的：\n" + notes.joined(separator: "\n"), lines.isEmpty ? "" : "最近聊的：\n" + lines.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let system = "你在这里叫「\(m.name)」。" + Reach.rules
         let client = m.client
         let work = Task { @MainActor () throws -> Said? in
@@ -112,11 +103,15 @@ extension Home {
         let timer = Task { try? await Task.sleep(for: .seconds(25)); work.cancel() }      // 后台时间有限
         let got = try? await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
         timer.cancel()
-        guard let said = got ?? nil else { Reach.set(m.id, nil); return }
+        guard let said = got ?? nil else { Reach.set(m.id, Task.isCancelled ? .now.addingTimeInterval(Reach.soonest) : nil); return }      // 被打断的：过一会儿再来
         spend(said.usage, on: nil, model: m.model, base: m.base)
         let r = Reach.parse(said.text)
         Reach.set(m.id, r.next)
-        guard r.send, Companion.of(m.id).reach != .off, minds.contains(where: { $0.id == m.id }) else { return }
+        guard r.send, Companion.of(m.id).reach != .off,
+              let now = minds.first(where: { $0.id == m.id }), now.keyID + "|" + now.model == brain,      // 没换大脑
+              entries.contains(where: { $0.id == e.id }),      // 那段还在
+              !spoke(in: e.id, since: start)      // 想的这会儿她没开口
+        else { return }
         deliver(r.text, why: r.why, from: m, chat: e.id)
     }
 
@@ -133,21 +128,28 @@ extension Home {
             Reach.waiting = all
         }
         let tint = paintHex(\.accent)
-        Task { _ = await Notify.later(String(text.prefix(200)), at: .now.addingTimeInterval(1), urgent: false, from: m, chat: chat, tint: tint, id: "later.reach." + UUID().uuidString) }
+        Task { _ = await Notify.later(String(text.prefix(200)), at: .now.addingTimeInterval(5), urgent: false, from: m, chat: chat, tint: tint, id: "later.reach." + UUID().uuidString) }
     }
 
     /// 打开一段对话：它主动发来、还没放进来的，放进来
     func takeReach() {
-        var all = Reach.waiting
-        guard let list = all.removeValue(forKey: id.uuidString) else { return }
-        Reach.waiting = all
+        guard let list = Reach.waiting[id.uuidString], !list.isEmpty else { return }
         for x in list {
             let at = Double(x["at"] ?? "").map(Date.init(timeIntervalSince1970:)) ?? .now
             let b = Bubble(mine: false, text: x["text"] ?? "")
             (b.at, b.when, b.who) = (at, Home.stamp(at), x["who"] ?? "")
             if let w = x["why"], !w.isEmpty { b.thought = "主动来找你：" + w }
-            bubbles.append(b)
+            place(b)
         }
         save()
+        var all = Reach.waiting
+        all[id.uuidString] = nil
+        Reach.waiting = all
+    }
+
+    /// 她在这段里，这个时候以后说过话没有（开着的看眼前的，没开的从手机里读）
+    private func spoke(in chat: UUID, since: Date) -> Bool {
+        if chat == id { return bubbles.contains { $0.mine && ($0.at ?? .distantPast) > since } }
+        return shelf.page(chat)?.lines.contains { $0.mine && ($0.at ?? .distantPast) > since } ?? false
     }
 }

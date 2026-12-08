@@ -43,11 +43,14 @@ nonisolated enum Scout {
     }
 
     /// 下一次请系统叫醒：最早那件的前 15 分钟（提交失败就留着原来那次）
+    /// 跟进下一次要早查的时间
+    static var nextCheck: Double? { list.filter { $0.found == nil && $0.tries < maxTries && $0.at > Date.now.timeIntervalSince1970 }.map { $0.at - ahead }.min() }
+
+    /// 请系统叫醒一次：跟进和主动消息共用这一个（iOS 一次只排一个），取两边最早的
     static func plan() {
-        let next = list.filter { $0.found == nil && $0.tries < maxTries && $0.at > Date.now.timeIntervalSince1970 }.map(\.at).min()
-        guard let next else { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: task); return }
+        guard let next = [nextCheck, Reach.earliest].compactMap({ $0 }).min() else { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: task); return }
         let r = BGAppRefreshTaskRequest(identifier: task)
-        r.earliestBeginDate = max(Date.now, Date(timeIntervalSince1970: next - ahead))
+        r.earliestBeginDate = max(Date.now, Date(timeIntervalSince1970: next))
         try? BGTaskScheduler.shared.submit(r)      // 同一个标识再提交会替换原来那次
     }
 
@@ -57,6 +60,7 @@ nonisolated enum Scout {
             nonisolated(unsafe) let bg = t
             let work = Task { @MainActor in
                 await Home.shared?.scout()
+                await Home.shared?.reach()      // 主动消息也在这一次里醒
                 Scout.finish(bg, ok: !Task.isCancelled)
             }
             bg.expirationHandler = {

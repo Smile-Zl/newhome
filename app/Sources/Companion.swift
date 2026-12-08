@@ -139,7 +139,8 @@ struct AboutIt: View {
             Toggle("主动消息", isOn: Binding { c.reach != .off } set: { on in
                 c.reach = on ? .auto : .off
                 save(one.id)
-                if on { Reach.set(one.id, .now.addingTimeInterval(Reach.soonest)) } else { Reach.forget(one.id) }      // 刚打开不马上来，过一阵再醒
+                if on { Reach.set(one.id, .now.addingTimeInterval(Reach.soonest)); Task { await Notify.ask() } } else { Reach.forget(one.id) }      // 刚打开不马上来，过一阵再醒
+                Scout.plan()
             })
         } footer: { Text(c.reach == .off ? "打开后，它自己决定什么时候来找你；没什么可说的就不打扰。" : "它自己决定什么时候来找你。在后台用你自己的 API 密钥，会计入用量；系统专注模式下照样静音。") }
     }

@@ -465,6 +465,7 @@ extension Home {
                     wide = true
                 }
                 func ok(_ m: Memo) -> Bool { wide || sees(m) }
+                func stillOK() -> Bool { !wide || granted("peek", "all") }      // 翻的时候被收回了：不给
                 let me = memoryOwner
                 let mineChats = wide ? nil : Set(entries.filter { Companion.sees(me, chat: $0) }.map(\.id))
                 if let ds = str("day") {      // 那天（或那一段）所有聊天里说了什么（总时间线）
@@ -494,6 +495,7 @@ extension Home {
                         if x.place != last { lines.append(x.place); last = x.place }
                         lines.append(x.line)
                     }
+                    guard stillOK() else { return "对方刚收回了授权，没给你看" }
                     var out = span + (end == key ? " 这天的聊天（按时间）：\n" : " 这段时间的聊天（按时间）：\n"), left = 3000
                     for l in lines where l.count <= left { out += l + "\n"; left -= l.count + 1 }
                     if left < 100 { out += "（太多了，后面的没放下，缩短时间段或加 words 找）" }
@@ -507,6 +509,7 @@ extension Home {
                         for q in try await vault.projects() { if try await vault.all(q).contains(where: ok) { ps.append(q) } }
                         return "没有叫这个的。" + (ps.isEmpty ? "还没有项目" : "有：" + ps.joined(separator: "、"))
                     }
+                    guard stillOK() else { return "对方刚收回了授权，没给你看" }
                     return p + "：\n" + Recall.fit(ms.filter { $0.status == .active }.map(Recall.line), 3000).joined(separator: "\n")
                 }
                 guard let w = str("words") else { return "日常：\n" + Recall.fit(try await vault.all(nil).filter { $0.status == .active && ok($0) }.map(Recall.line), 3000).joined(separator: "\n") }

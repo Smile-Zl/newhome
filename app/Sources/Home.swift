@@ -174,6 +174,7 @@ import UserNotifications
     @ObservationIgnored var shotFor: [String: String] = [:]
     @ObservationIgnored var scouting: Set<String> = []                 // 正在替它查的跟进（前后台不重复查）
     @ObservationIgnored var scoutLoop: Task<Void, Never>?
+    @ObservationIgnored var reaching: Set<String> = []                 // 正在醒着的（主动消息）
     @ObservationIgnored var ticketFor: [String: (id: String, at: Date)] = [:]      // 这一步排上的通知：给聊天里的回执用
     @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
     @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
@@ -377,6 +378,7 @@ import UserNotifications
         Task { await Notify.drop(chat: one) }
         Scout.remove(chat: one)      // 这段里要跟进的不再替它查
         Home.setDraft(one, ""); typedPictures[one] = nil; typedQuotes[one] = nil      // 没发的草稿一起扔
+        var waiting = Reach.waiting; waiting[one.uuidString] = nil; Reach.waiting = waiting      // 排着的主动消息也扔
         var logs = UserDefaults.standard.dictionary(forKey: "call.logs") ?? [:]      // 替它存着的通话记录也扔掉
         logs[one.uuidString] = nil
         UserDefaults.standard.set(logs, forKey: "call.logs")
@@ -560,6 +562,7 @@ import UserNotifications
 
     /// 谁来回：群里按点名、轮流排好，一家一家说；不是群就现在接着的那一家
     func respond() {
+        if orphan, !isGroup { flash("这段对话的 AI 已断开，请新建对话"); return }
         guard isGroup else { queue = []; answer(); return }
         let plan = Crowd.plan(said: bubbles.last(where: \.mine)?.text ?? "", members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine }.map(\.who))
         guard let first = plan.first else { answer(); return }
@@ -1184,6 +1187,7 @@ import UserNotifications
         grants.removeAll { $0.ai == mind.id || $0.ai.hasPrefix(mind.id + "|") }      // 给它的授权收回（以后同名重接要重新问）
         Companion.forget(mind.id)
         Reach.forget(mind.id)
+        if !isGroup, !bubbles.isEmpty, (entries.first { $0.id == id }?.who ?? mind.id) == mind.id { orphan = true }
         keep()
     }
 
