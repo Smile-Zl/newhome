@@ -82,6 +82,7 @@ import UserNotifications
     var recalling = false          // 正在看记忆
     @ObservationIgnored var recallFocus = ""      // 打开记忆时先找这一条（点了「已保存到记忆」）
     var toast: String?             // 底下一闪而过的一句（已拷贝）
+    @ObservationIgnored var toastID = UUID()
     private(set) var tweaking = false      // 正在自己调样子
     var bit: Bit?                  // 自己调的时候，正在调哪一块
     @ObservationIgnored private var beforeWorn = ""      // 进来调之前，是哪次动手换的
@@ -235,10 +236,11 @@ import UserNotifications
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    func fresh() { finishRemove(); endTweak(); stop(); helperReset(); quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在懒加载的老话里：从那句起都先画出来，才滚得过去
     func jump(chat: UUID, line: UUID) {
+        guard chat == id || entries.contains(where: { $0.id == chat }) else { return }      // 那段已经删了
         recalling = false
         if chat != id { open(chat) }
         if let i = bubbles.firstIndex(where: { $0.id == line }), i < fold { fold = i }
@@ -890,10 +892,12 @@ import UserNotifications
 
     /// 底下一闪：「已拷贝」这种，两秒自己收（不震）
     func flash(_ words: String) {
+        let mine = UUID()
+        toastID = mine
         withAnimation(Motion.pick(Motion.fade)) { toast = words }
         Task {
             try? await Task.sleep(for: .seconds(1.6))
-            if toast == words { withAnimation(Motion.pick(Motion.fade)) { toast = nil } }
+            if toastID == mine { withAnimation(Motion.pick(Motion.fade)) { toast = nil } }
         }
     }
 

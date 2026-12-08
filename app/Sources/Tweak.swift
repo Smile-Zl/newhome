@@ -235,7 +235,7 @@ struct Tweak: View {
             .onChange(of: cut) { _, item in
                 guard let item else { return }
                 Task {
-                    if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d, side: 1200) }).value, let img = UIImage(data: small) { cutting = CutImage(image: img) }
+                    if let d = try? await item.loadTransferable(type: Data.self), let img = await Task.detached(operation: { Home.shrink(d) }).value { cutting = CutImage(image: img) }
                     cut = nil
                 }
             }

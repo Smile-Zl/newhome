@@ -46,6 +46,7 @@ private struct DecorEditor: View {
     @Environment(Home.self) private var home
     let page: String
     @State private var picked: Int?
+    @State private var inspecting = false      // 选中的那个的面板开着
     @State private var photo: PhotosPickerItem?
     @State private var cut: PhotosPickerItem?
     @State private var cutting: CutImage?
@@ -81,6 +82,7 @@ private struct DecorEditor: View {
                     ForEach(Array(list.enumerated()), id: \.offset) { i, s in
                         Handle(sticker: s, area: g.size, selected: picked == i, snap: snap,
                                pick: { picked = i },
+                               open: { picked = i; inspecting = true },
                                guides: { guides = $0 },
                                commit: { x, y, size, turn in change { $0.stickers?[i] = Sticker(mark: s.mark, x: x, y: y, size: size, turn: turn) } })
                     }
@@ -128,7 +130,7 @@ private struct DecorEditor: View {
                 }
             }
             .containerBackground(.clear, for: .navigation)
-            .sheet(isPresented: Binding { picked != nil && (picked ?? 0) < list.count } set: { if !$0 { picked = nil } }) { inspector }
+            .sheet(isPresented: Binding { inspecting && picked != nil && (picked ?? 0) < list.count } set: { if !$0 { inspecting = false } }) { inspector }
         }
         .sensoryFeedback(.alignment, trigger: guides.v || guides.h) { _, on in on }
         .alert("添加 Emoji", isPresented: $asking) {
@@ -146,7 +148,7 @@ private struct DecorEditor: View {
         .onChange(of: cut) { _, item in
             guard let item else { return }
             Task {
-                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d, side: 1200) }).value, let img = UIImage(data: small) { cutting = CutImage(image: img) }
+                if let d = try? await item.loadTransferable(type: Data.self), let img = await Task.detached(operation: { Home.shrink(d) }).value { cutting = CutImage(image: img) }
                 cut = nil
             }
         }
@@ -255,6 +257,7 @@ private struct Handle: View {
     let selected: Bool
     var snap = true
     let pick: () -> Void
+    var open: () -> Void = {}
     let guides: ((v: Bool, h: Bool)) -> Void
     let commit: (Double, Double, Int, Int) -> Void
     @State private var move = CGSize.zero
@@ -319,7 +322,7 @@ private struct Handle: View {
                         commit(sticker.x, sticker.y, min(max(size, 24), 160), turn)
                     }
             )
-            .onTapGesture { pick() }
+            .onTapGesture { open() }
             .accessibilityLabel("贴纸")
             .accessibilityAddTraits(.isButton)
     }

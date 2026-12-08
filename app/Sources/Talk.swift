@@ -345,6 +345,7 @@ private struct Composer: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
     @State private var text = ""
+    @State private var restoring = false      // 正在放回草稿：这次变化不是她打的
     @State private var sent = 0
     /// 别处放进来的话（跟进的那件事原对话没了）：她没在打字才放
     private func takePrefill() {
@@ -494,13 +495,14 @@ private struct Composer: View {
 
     /// 这段对话里打了一半的字、挑好的图：存着
     private func keepDraft(_ chat: UUID) {
+        guard chat == home.id || home.entries.contains(where: { $0.id == chat }) else { return }      // 刚删掉的那段：不写回去
         home.typedPictures[chat] = picked.isEmpty ? nil : picked
         Home.setDraft(chat, text)
     }
 
     private func loadDraft(_ chat: UUID) {
         let t = Home.draft(chat)
-        if t != text { text = t }
+        if t != text { restoring = true; text = t }
         picked = home.typedPictures[chat] ?? []
     }
 
@@ -572,6 +574,8 @@ private struct Composer: View {
         .onDisappear { ears.stop(); _ = tape.stop(keep: false); Player.shared.stop() }
         .animation(Motion.pick(Motion.control), value: tape.on)
         .onChange(of: text) { old, now in
+            if restoring { restoring = false; return }
+            Home.setDraft(home.id, now)      // 边打边存：退出 App 也不丢
             if dictating, now != lastFill { dictating = false; ears.stop() }      // 她自己改了框里的字：不再拿识别结果盖掉
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
             // 回车就是发送：刚按的那下回车不留在字里
@@ -583,14 +587,17 @@ private struct Composer: View {
         .fullScreenCover(isPresented: $shooting) { Camera { d in picked = Array((picked + [d]).prefix(9)) }.ignoresSafeArea() }
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, !urls.isEmpty else { return }
+            let chat = home.id
             Task {
                 let note = await home.carry(urls)      // 放进「资料」，AI 能读（私人的照样先问）
-                text += (text.isEmpty ? "" : " ") + note
+                if home.id == chat { text += (text.isEmpty ? "" : " ") + note }
+                else { let t = Home.draft(chat); Home.setDraft(chat, t + (t.isEmpty ? "" : " ") + note) }      // 导完已经换了对话：放回原来那段
             }
         }
         .onChange(of: items) { _, now in
             guard !now.isEmpty else { return }
             items = []
+            let chat = home.id
             importing = Task {
                 var got: [Data] = []
                 for i in now {
@@ -598,7 +605,8 @@ private struct Composer: View {
                     if let small = await Task.detached(operation: { Home.slim(d) }).value { got.append(small) }      // 先缩小再留着
                     if Task.isCancelled { return }
                 }
-                picked = Array((picked + got).prefix(9))
+                if home.id == chat { picked = Array((picked + got).prefix(9)) }
+                else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)) }      // 导完已经换了对话：放回原来那段
             }
         }
         .frame(minHeight: 50)

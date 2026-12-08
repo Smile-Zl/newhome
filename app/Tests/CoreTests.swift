@@ -792,7 +792,7 @@ struct CoreTests {
     @Test func 动作神态单独一行() {
         #expect(Piece.isAct("（揉了揉眼睛）") && Piece.isAct("(低头笑了一下)") && Piece.isAct("  （捏你脸）  "))
         #expect(!Piece.isAct("(｀・ω・´)ゞ") && !Piece.isAct("（笑）好啊") && !Piece.isAct("（a）") && !Piece.isAct("（他说（不要））"))
-        #expect(Piece.split("（揉了揉眼睛）\n醒啦") ==[.act("（揉了揉眼睛）"), .text("醒啦")])
+        #expect(Piece.split("（揉了揉眼睛）\n醒啦") == [.act("（揉了揉眼睛）"), .text("醒啦")])
     }
 
     @Test func 每页装饰和按钮() {

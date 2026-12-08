@@ -28,6 +28,16 @@ extension Home {
     func picture(_ name: String) -> Data? { pictureURL(name).flatMap { try? Data(contentsOf: $0) } }
 
     /// 不整张解开，直接按长边 1600 取缩略再压成 JPEG（九张大图也不撑爆内存）
+    /// 缩小但保住透明（抠图用：不转成 JPEG）
+    nonisolated static func shrink(_ data: Data, side: CGFloat = 1200) -> UIImage? {
+        guard let img = UIImage(data: data) else { return nil }
+        let k = min(1, side / max(img.size.width, img.size.height))
+        guard k < 1 else { return img }
+        let size = CGSize(width: img.size.width * k, height: img.size.height * k)
+        let f = UIGraphicsImageRendererFormat.default(); f.scale = 1; f.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: f).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+
     nonisolated static func slim(_ data: Data, side: Int = 1600) -> Data? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,

@@ -430,7 +430,7 @@ struct Trace: View {
             Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.subheadline)
         } else if act.name == "remember" {
             Button("已保存到记忆", systemImage: "bookmark") {
-                home.recallFocus = (JSON.read(act.input)?["text"] as? String).map { String($0.prefix(24)) } ?? ""
+                home.recallFocus = (JSON.read(act.input)?["text"] as? String).map { String($0.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(24)) } ?? ""
                 home.recalling = true
             }
             .font(.subheadline).foregroundStyle(.secondary)

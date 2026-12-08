@@ -213,7 +213,7 @@ struct Past: View {
             }
         }
         .listStyle(.plain)
-        .task(id: find) {
+        .task(id: "\(find)|\(home.entries.count)") {
             lines = []
             let w = find.trimmingCharacters(in: .whitespaces)
             guard !w.isEmpty else { return }
@@ -228,6 +228,7 @@ struct Past: View {
         .searchable(text: $find, prompt: "搜索对话和消息")
         .overlay {
             if home.entries.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")) }
+            else if !find.isEmpty, shown.isEmpty, lines.isEmpty { ContentUnavailableView.search(text: find) }
             else if !find.isEmpty, shown.isEmpty { ContentUnavailableView.search(text: find) }
         }
         .toolbar {

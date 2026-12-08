@@ -46,7 +46,7 @@ struct CutoutSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { if let d = export() { done(d) }; dismiss() }
-                        .disabled(mode != .whole && chosen.isEmpty && strokes.allSatisfy(\.erase))
+                        .disabled(mode != .whole && chosen.isEmpty && !strokes.contains { !$0.erase })
                 }
             }
             .task { await find() }
@@ -113,13 +113,17 @@ struct CutoutSheet: View {
     /// 选中的主体，加上画的（擦掉的抠掉、恢复的补上）
     private func maskView(_ size: CGSize) -> some View {
         ZStack {
-            ForEach(Array(chosen.sorted()), id: \.self) { i in
-                if i < masks.count { Image(decorative: masks[i], scale: 1).resizable().frame(width: size.width, height: size.height).luminanceToAlpha() }
-            }
             Canvas { ctx, s in
+                for i in chosen.sorted() where i < masks.count {      // 先铺选中的主体（亮的地方留下）
+                    ctx.drawLayer { l in
+                        l.addFilter(.luminanceToAlpha)
+                        l.draw(Image(decorative: masks[i], scale: 1), in: CGRect(origin: .zero, size: s))
+                    }
+                }
                 for st in strokes + (drawing.map { [$0] } ?? []) {
                     var path = Path()
-                    path.addLines(st.points.map { CGPoint(x: $0.x * s.width, y: $0.y * s.height) })
+                    let pts = st.points.map { CGPoint(x: $0.x * s.width, y: $0.y * s.height) }
+                    path.addLines(pts.count == 1 ? [pts[0], CGPoint(x: pts[0].x + 0.1, y: pts[0].y)] : pts)      // 点一下也画出一个圆点
                     if st.erase { ctx.blendMode = .destinationOut } else { ctx.blendMode = .normal }
                     ctx.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: st.width * s.width, lineCap: .round, lineJoin: .round))
                 }
@@ -155,7 +159,7 @@ struct CutoutSheet: View {
         masks = found
         chosen = Set(found.indices)
         finding = false
-        if found.isEmpty { mode = .fix; erase = false }      // 没认出来：直接让她自己画
+        if found.isEmpty, mode == .auto { mode = .fix; erase = false }      // 没认出来：直接让她自己画（她已经换了别的方式就不动）
     }
 
     /// 按原图大小画出来，存成带透明的 PNG（最长边 512）
@@ -171,11 +175,13 @@ struct CutoutSheet: View {
 
     /// 四周透明的地方裁掉
     private func trimmed(_ img: UIImage) -> UIImage {
-        guard let cg = img.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return img }
-        let w = cg.width, h = cg.height, row = cg.bytesPerRow, step = cg.bitsPerPixel / 8
-        let alphaAt: Int = [.premultipliedFirst, .first, .noneSkipFirst].contains(cg.alphaInfo) ? 0 : step - 1
+        guard let cg = img.cgImage else { return img }
+        let w = cg.width, h = cg.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return img }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))      // RGBA，透明度在第 4 个字节
         var (minX, minY, maxX, maxY) = (w, h, -1, -1)
-        for y in 0..<h { for x in 0..<w where bytes[y * row + x * step + alphaAt] > 8 { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) } }
+        for y in 0..<h { for x in 0..<w where px[(y * w + x) * 4 + 3] > 8 { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) } }
         guard maxX >= minX, maxY >= minY, let cut = cg.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)) else { return img }
         return UIImage(cgImage: cut)
     }
