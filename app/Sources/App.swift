@@ -8,8 +8,8 @@ import UserNotifications
     /// 打开就是「家」；聊天、对话列表从家里进去（UI 测试照老样子从聊天开始）
     @State private var path: [Route] = ProcessInfo.processInfo.arguments.contains("-chatFirst") ? [.past, .chat] : []
     @Environment(\.scenePhase) private var phase
-    /// 导航方式：主屏幕（默认）或底部三个标签（首页、对话、作品）。设置 → 外观 里换
-    @AppStorage("layout.tabs") private var tabs = false
+    /// 导航方式：底部三个标签（首页、对话、作品，默认）或主屏幕。设置 → 外观 里换
+    @AppStorage("layout.tabs") private var tabs = true
     @State private var tab = 0
     @State private var chatting = false      // 标签版：聊天全屏盖上来
     private var useTabs: Bool {      // UI 测试用参数指定，不看存着的选择
@@ -78,7 +78,7 @@ extension NewhomeApp {
                 NavigationStack { Desk(chat: { chatting = true }, past: { tab = 1 }, tabbed: true, addApp: { tab = 2 }) }
             }
             Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
-                NavigationStack { Past { chatting = true } }
+                NavigationStack { Past(tabbed: true) { chatting = true } }
             }
             Tab("作品", systemImage: "square.grid.2x2", value: 2) {
                 NavigationStack { Works() }
@@ -140,6 +140,7 @@ struct Past: View {
     @Environment(Home.self) private var home
     @State private var find = ""
     @State private var grouping = false
+    var tabbed = false      // 标签版：作品有自己的标签，这里不再放
     let enter: () -> Void
 
     private var shown: [Entry] { find.isEmpty ? home.entries : home.entries.filter { $0.title.localizedCaseInsensitiveContains(find) } }
@@ -149,7 +150,7 @@ struct Past: View {
             if find.isEmpty {
                 // 作品、记忆：会话列表最上面两行
                 Section {
-                    NavigationLink { Works() } label: { Label("作品", systemImage: "square.grid.2x2") }
+                    if !tabbed { NavigationLink { Works() } label: { Label("作品", systemImage: "square.grid.2x2") } }
                     Button { home.recalling = true } label: { Label("记忆", systemImage: "bookmark").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
                         .buttonStyle(.plain)
                 }

@@ -188,7 +188,7 @@ final class WalkTests: XCTestCase {
             for _ in 0..<10 where !tile.isHittable { usleep(300_000) }      // 关的动画还没走完
             // 关掉以后键盘会回来、输入框展开，把它挤到上面去了：往下划一下收起键盘、露出来
             for _ in 0..<3 where !tile.isHittable { app.scrollViews.firstMatch.swipeDown(); sleep(1) }
-            tile.tap()
+            if tile.isHittable { tile.tap() } else { tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }      // 下半截被输入框盖着：点露出来的上半截
             if !inside.waitForExistence(timeout: 12) {
                 shot("32-反复开关空了")
                 XCTAssert(inside.waitForExistence(timeout: 20), "反复开关会空（等了 32 秒）")
@@ -275,7 +275,7 @@ final class WalkTests: XCTestCase {
     /// 「家」：打开 App 先看到的那一屏，拍下来看样子
     @MainActor func testDesk() {
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk"]
         app.launch()
         XCTAssert(app.staticTexts["应用"].waitForExistence(timeout: 20))
         sleep(2)

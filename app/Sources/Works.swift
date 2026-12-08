@@ -346,7 +346,7 @@ extension Home {
 /// 设置 → 外观：自定义外观、主题、动态壁纸
 struct AppearancePage: View {
     @Environment(Home.self) private var home
-    @AppStorage("layout.tabs") private var tabs = false
+    @AppStorage("layout.tabs") private var tabs = true
     @State private var peek: Thing?
     @State private var sharing: Works.Shared?
     @State private var taking = false
@@ -369,7 +369,7 @@ struct AppearancePage: View {
                 Button("自定义外观") {
                     home.switching = false
                     home.goChat += 1
-                    Task { try? await Task.sleep(for: .milliseconds(UserDefaults.standard.bool(forKey: "layout.tabs") ? 1000 : 450)); home.startTweak() }      // 等设置收起、聊天出来
+                    Task { try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450)); home.startTweak() }      // 等设置收起、聊天出来
                 }
                 if home.look != Look() { Button("恢复默认外观") { home.wear(Look()) } }
             } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
