@@ -40,7 +40,7 @@ struct Desk: View {
         .safeAreaInset(edge: .bottom) { if !editing { bar } }
         .toolbar {
             if editing {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { withAnimation(.smooth) { editing = false } } }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { withAnimation(Motion.pick(Motion.layout)) { editing = false } } }
                 ToolbarItem(placement: .topBarLeading) {
                     Menu("添加", systemImage: "plus") {
                         Button("添加小组件", systemImage: "square.grid.2x2") { adding = true }
@@ -50,7 +50,7 @@ struct Desk: View {
                     }
                 }
             } else {
-                ToolbarItem(placement: .topBarLeading) { Button("编辑") { withAnimation(.smooth) { editing = true } } }
+                ToolbarItem(placement: .topBarLeading) { Button("编辑") { withAnimation(Motion.pick(Motion.layout)) { editing = true } } }
                 if !tabbed { ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() } } }
                 ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }
             }
@@ -93,7 +93,7 @@ struct Desk: View {
                     .frame(height: 158)
                     .overlay(alignment: .topLeading) { if editing { remove { hideCard(c) } } }
                     .wiggle(editing)
-                    .onLongPressGesture(minimumDuration: 0.4) { withAnimation(.smooth) { editing = true } }
+                    .onLongPressGesture(minimumDuration: 0.4) { withAnimation(Motion.pick(Motion.layout)) { editing = true } }
             }
         }
     }
@@ -110,7 +110,7 @@ struct Desk: View {
                         .buttonStyle(.plain)
                         .overlay(alignment: .topLeading) { if editing { remove { hide(t) } } }
                         .wiggle(editing)
-                        .onLongPressGesture(minimumDuration: 0.4) { withAnimation(.smooth) { editing = true } }
+                        .onLongPressGesture(minimumDuration: 0.4) { withAnimation(Motion.pick(Motion.layout)) { editing = true } }
                 }
                 Button { if let addApp { addApp() } else { works = true } } label: {
                     VStack(spacing: 6) {
@@ -194,7 +194,7 @@ struct Desk: View {
     // MARK: 编辑
 
     private func remove(_ act: @escaping () -> Void) -> some View {
-        Button { withAnimation(.smooth) { act() } } label: {
+        Button { withAnimation(Motion.pick(Motion.layout)) { act() } } label: {
             Image(systemName: "minus").font(.caption.weight(.bold)).foregroundStyle(.primary)
                 .frame(width: 24, height: 24).glassEffect(in: .circle)
         }
@@ -209,7 +209,7 @@ struct Desk: View {
     }
 
     private func restore() {
-        withAnimation(.smooth) {
+        withAnimation(Motion.pick(Motion.layout)) {
             hiddenApps = []
             UserDefaults.standard.removeObject(forKey: "board.hidden.apps")
             UserDefaults.standard.removeObject(forKey: "board.hidden.cards")

@@ -24,6 +24,7 @@ import UserNotifications
         let h = Home()
         Home.shared = h
         UNUserNotificationCenter.current().delegate = Bell.shared      // 点通知回到那段对话
+        Scout.register()      // 跟进的事到点前在后台先查好
         _home = State(initialValue: h)
     }
 
@@ -62,6 +63,7 @@ import UserNotifications
             .onChange(of: phase) {
                 if phase == .background { home.flush(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
                 if phase == .active { home.freshenModels(); Task { await home.missedCalls() } }
+                home.keepScouting(phase == .active)      // 开着的时候每分钟看一眼快到点的跟进
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.helperUnload() }
         }
@@ -374,7 +376,7 @@ private struct ContextRow: View {
 struct ChatSettings: View {
     @Environment(Home.self) private var home
     @AppStorage("returnSends") private var returnSends = true
-    @AppStorage("showUsage") private var showUsage = true
+    @AppStorage("showUsage") private var showUsage = false
     @AppStorage("myName") private var myName = ""
     @AppStorage("splitReplies") private var split = false
 

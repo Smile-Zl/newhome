@@ -15,7 +15,21 @@ nonisolated enum Crowd {
             guard !n.isEmpty, let r = t.range(of: n) else { return nil }
             return (t.distance(from: t.startIndex, to: r.lowerBound), id)
         }.sorted { $0.0 < $1.0 }.map(\.1)
-        let everyone = ["你们", "大家", "各位", "都说说", "每个人", "所有人"].contains { said.contains($0) }
+        // 用 @ 点了名的：只有被点到的说，别家不插话（「@Kimi Pro」不算点到「Kimi」）
+        var taken: [Range<String.Index>] = [], hits: [(String.Index, String)] = []
+        for id in here.sorted(by: { name($0).count > name($1).count }) where !name(id).isEmpty {
+            var from = t.startIndex
+            while let r = t.range(of: "@" + name(id), range: from..<t.endIndex) {
+                if !taken.contains(where: { $0.overlaps(r) }) { taken.append(r); hits.append((r.lowerBound, id)); break }
+                from = r.upperBound
+            }
+        }
+        let tagged = hits.sorted { $0.0 < $1.0 }.map(\.1)
+        if !tagged.isEmpty {
+            if talking(said), tagged.count > 1 { return (0..<4).map { (who: tagged[$0 % tagged.count], gate: false) } }
+            return tagged.map { (who: $0, gate: false) }
+        }
+        let everyone = ["你们", "大家", "各位", "都说说", "每个人", "所有人", "@所有人"].contains { said.contains($0) }
         let first = called.first ?? recent.last(where: { here.contains($0) }) ?? (here.contains(using) ? using : here[0])
         // 让他们自己聊：轮着说，最多 4 句（她一发话就停）
         if talking(said) {

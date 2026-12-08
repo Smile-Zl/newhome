@@ -266,6 +266,8 @@ struct CoreTests {
         #expect(plan("随便聊聊", recent: ["kimi"]) == ["kimi", "deepseek?"])      // 没点名：正在聊的那家先
         #expect(plan("通义千问和 Kimi 怎么看") == ["qwen", "kimi"])      // 点了两个名：都说
         #expect(plan("你们觉得呢") == ["deepseek", "kimi", "qwen"])      // 你们：每家都说
+        #expect(plan("@Kimi 你怎么看", recent: ["deepseek"]) == ["kimi"])      // @ 了谁就只有谁说，别家不补
+        #expect(plan("@通义千问 @kimi 你俩说说") == ["qwen", "kimi"])
         #expect(Crowd.plan(said: "嗨", members: ["deepseek"], minds: ms, using: "deepseek", recent: []).isEmpty)      // 一家不算群
         #expect(Crowd.strip("SAY\n我不同意") == "我不同意" && Crowd.strip("SAY：补一句") == "补一句")
         #expect(Crowd.strip("PASS") == "" && Crowd.strip("SA") == "" && Crowd.strip("PA") == "" && Crowd.strip("我觉得") == "我觉得")
@@ -705,6 +707,36 @@ struct CoreTests {
         let back = Home.loaded(used)
         #expect(back.contains("calendar_add") && back.contains("weather") && !back.contains("music"))
         #expect(Tool.gist(Tool(name: "mcp_x", about: "〔MCP 服务「很长很长的名字」的工具 t〕查快递\n第二行", fields: [:])) == "（外部）查快递")
+    }
+
+    @Test func 提醒回执() {
+        let cal = Calendar.current
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 10))!
+        let time = { (d: Date) in d.formatted(date: .omitted, time: .shortened) }
+        let t1 = cal.date(byAdding: .hour, value: 3, to: now)!, t2 = cal.date(byAdding: .day, value: 1, to: now)!
+        #expect(Receipt.label(t1, now: now) == "今天 " + time(t1))
+        #expect(Receipt.label(t2, now: now) == "明天 " + time(t2))
+        #expect(!Receipt.label(cal.date(byAdding: .day, value: 9, to: now)!, now: now).hasPrefix("明天"))
+        #expect(Act(id: "1", name: "remind_at", input: #"{"at":"x","text":" 起床 "}"#).gist == "起床")
+        #expect(Act(id: "2", name: "follow_up", input: #"{"about":"快递"}"#).gist == "快递")
+        let old = try? JSONDecoder().decode(Act.self, from: Data(#"{"id":"1","name":"remind_at","input":"{}","result":"定好了"}"#.utf8))
+        #expect(old != nil && old?.ticket == nil)
+        let moved = Home.restate(Home.restate("定好了：明天 8:00 提醒「起床」", "（对方改到了 9:00，以这个为准）"), "（对方改到了 10:00，以这个为准）")
+        #expect(moved == "定好了：明天 8:00 提醒「起床」（对方改到了 10:00，以这个为准）")
+        #expect(Home.restate(moved, "（对方在聊天里取消了）") == "定好了：明天 8:00 提醒「起床」（对方在聊天里取消了）")
+    }
+
+    @Test func 跟进提前查() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let soon = Watch(ticket: "a", about: "快递", chat: "c", ai: "x", at: now.timeIntervalSince1970 + 600)
+        let later = Watch(ticket: "b", about: "比分", chat: "c", ai: "x", at: now.timeIntervalSince1970 + 7200)
+        var done = soon; done.ticket = "c"; done.found = "到了"
+        let saved = Scout.list
+        Scout.list = [soon, later, done]
+        #expect(Scout.due(now: now).map(\.ticket) == ["a"])
+        #expect(Scout.found("c") == "到了")
+        Scout.list = saved
+        #expect(Scout.ask("快递", hits: "", now: now).hasPrefix("要跟进的事：快递"))
     }
 
     @Test func 密钥进钥匙串() {

@@ -7,6 +7,9 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var input: String
     var result = ""
     var shot: String? = nil      // look_at_screen 截的那张（pictures/ 里的文件名）
+    var ticket: String? = nil    // 提醒、跟进、预约通话排上的那条通知
+    var at: Double? = nil        // 它几点到
+    var gone: Bool? = nil        // 她在聊天里取消了
 
     var looks: [Look] {
         guard name == "change_look", let d = JSON.read(input) else { return [] }
@@ -413,7 +416,7 @@ nonisolated struct Tool {
 
 extension Home {
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
         || a.name == "start_group" && Home.groupMade(a.result) != nil }
 
@@ -554,14 +557,13 @@ extension Home {
             return await webSearch(d)
         case "weather":
             return await weather(d)
-        case "remind_at":
-            return await remindAt(d)
-        case "follow_up":
-            return await followUp(d)
+        case "remind_at", "follow_up", "call_back":
+            let ticket = (one.name == "follow_up" ? "later.follow." : "later.") + UUID().uuidString
+            let r = one.name == "remind_at" ? await remindAt(d, ticket: ticket) : one.name == "follow_up" ? await followUp(d, ticket: ticket) : await callBack(d, ticket: ticket)
+            if ["定好了", "记下了", "已安排"].contains(where: r.hasPrefix), let w = Phone.when(d["at"] as? String ?? "") { ticketFor[one.id] = (ticket, w.date) }
+            return r
         case "hand_off":
             return await handOff(d)
-        case "call_back":
-            return await callBack(d)
         case "music":
             return await music(d)
         case "health_read":

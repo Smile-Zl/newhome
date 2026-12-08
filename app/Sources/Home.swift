@@ -123,6 +123,7 @@ import UserNotifications
     @ObservationIgnored var loadedTools: Set<String> = []   // 这段对话里 AI 已经拿过说明、用过的本事
     @ObservationIgnored var offered: Set<String>?           // 这一步请求里真带了说明的（没带的不让直接调）
     @ObservationIgnored var hinted: Set<String> = []        // 她这一句看得出要用的：这一回先带上
+    var removed: (chat: UUID, groups: [(at: Int, lines: [Bubble])], token: UUID)?      // 刚删的：几秒内能撤销
     var quoting: (text: String, mine: Bool)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
@@ -155,6 +156,9 @@ import UserNotifications
     var sureAsk: String?                         // 正在问能不能动家里要紧的设备（门锁、安防、车库门）
     @ObservationIgnored var sureAnswer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored var shotFor: [String: String] = [:]
+    @ObservationIgnored var scouting: Set<String> = []                 // 正在替它查的跟进（前后台不重复查）
+    @ObservationIgnored var scoutLoop: Task<Void, Never>?
+    @ObservationIgnored var ticketFor: [String: (id: String, at: Date)] = [:]      // 这一步排上的通知：给聊天里的回执用
     @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
     @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
     @ObservationIgnored var prefill = ""              // 要放进输入框、让她自己决定发不发的话
@@ -219,7 +223,7 @@ import UserNotifications
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    func fresh() { endTweak(); stop(); helperReset(); quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { finishRemove(); endTweak(); stop(); helperReset(); quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在懒加载的老话里：从那句起都先画出来，才滚得过去
     func jump(chat: UUID, line: UUID) {
@@ -232,6 +236,7 @@ import UserNotifications
 
     func open(_ one: UUID) {
         guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
+        finishRemove()
         endTweak()
         stop()
         helperReset()
@@ -317,8 +322,17 @@ import UserNotifications
         }
     }
 
+    /// 这些话里排着、还没取消的提醒撤掉
+    static func unschedule(_ bs: ArraySlice<Bubble>) { unschedule(bs.flatMap(\.acts)[...]) }
+
+    static func unschedule(_ acts: ArraySlice<Act>) {
+        let left = acts.filter { $0.gone != true }.compactMap(\.ticket)
+        if !left.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: left); Scout.remove(left) }
+    }
+
     func drop(_ one: UUID) {
         Task { await Notify.drop(chat: one) }
+        Scout.remove(chat: one)      // 这段里要跟进的不再替它查
         var logs = UserDefaults.standard.dictionary(forKey: "call.logs") ?? [:]      // 替它存着的通话记录也扔掉
         logs[one.uuidString] = nil
         UserDefaults.standard.set(logs, forKey: "call.logs")
@@ -493,7 +507,7 @@ import UserNotifications
         b[keyPath: part] = false
         Task {
             try? await Task.sleep(for: .milliseconds(20))
-            withAnimation(.smooth(duration: 0.4)) { b[keyPath: part] = true }
+            withAnimation(Motion.pick(Motion.settle)) { b[keyPath: part] = true }
         }
         return b
     }
@@ -631,6 +645,7 @@ import UserNotifications
                     var acts = said.acts, scrub = false
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
+                        if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at) = (t.id, t.at.timeIntervalSince1970) }
                         if let s = shotFor.removeValue(forKey: acts[i].id) { acts[i].shot = s }
                         if Recall.tools.contains(acts[i].name) { stamped[b.key(acts[i])] = epoch }
                         // 撤回、忘掉成功了：它写的参数里有那段话，不再原样发回去
@@ -640,7 +655,13 @@ import UserNotifications
                             scrub = true
                             forgets += 1      // 以前贴过的记忆里可能有这条：都不再贴
                         }
-                        if Task.isCancelled { return }
+                        if Task.isCancelled {
+                            if acts[...i].contains(where: { $0.ticket != nil }) {
+                                if bubbles.contains(where: { $0 === b }) { b.acts = Array(acts[...i]); save() }
+                                else { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
+                            }
+                            return
+                        }
                         if !first.thought.isEmpty || acts[i].name == "make" { first.thought += "\n\n- \(acts[i].brief)\n\n" }
                     }
                     b.doing = ""
@@ -696,11 +717,11 @@ import UserNotifications
         let pen = Task {
             while !Task.isCancelled, !(pot.done && pot.left.isEmpty) {
                 if !pot.left.isEmpty {
-                    let n = max(1, pot.left.count / 10)
+                    let n = max(2, pot.left.count / 6)
                     b.text.append(contentsOf: pot.left.prefix(n))
-                    pot.left.removeFirst(n)
+                    pot.left.removeFirst(min(n, pot.left.count))
                 }
-                try? await Task.sleep(for: .milliseconds(16))
+                try? await Task.sleep(for: .milliseconds(33))      // 一秒排三十次就够顺，少重排、不抖
             }
         }
         defer { pot.done = true }
@@ -798,7 +819,7 @@ import UserNotifications
         (a.ai_bubble, b.ai_bubble) = (RGB(a.ai_bubble ?? "") == nil ? nil : "有", RGB(b.ai_bubble ?? "") == nil ? nil : "有")
         let go = { self.looks = all; self.worn = act }
         // 只动几个颜色，就在原地慢慢变；动到底色、字体、字号，整个画面一起换
-        if a == b { withAnimation(.smooth(duration: 0.6), go) } else { Veil.part(from: spot, go) }
+        if a == b { withAnimation(Motion.pick(Motion.settle), go) } else { Veil.part(from: spot, go) }
         keepLooks()
     }
 
@@ -812,7 +833,7 @@ import UserNotifications
     func startTweak() {
         guard !tweaking else { return }
         (beforeWorn, pushed) = (worn, false)
-        withAnimation(.smooth(duration: 0.3)) { tweaking = true }
+        withAnimation(Motion.pick(Motion.layout)) { tweaking = true }
     }
 
     /// 定下来：这次调的算一条，超出的老样子这时候才丢
@@ -821,13 +842,13 @@ import UserNotifications
         bit = nil
         if pushed { looks = Array(looks.suffix(30)); keepLooks() }
         pushed = false
-        withAnimation(.smooth(duration: 0.3)) { tweaking = false }
+        withAnimation(Motion.pick(Motion.layout)) { tweaking = false }
     }
 
     /// 回到进来时的样子，人还在调
     func revertTweak() {
         guard tweaking, pushed else { return }
-        withAnimation(.smooth(duration: 0.4)) { looks.removeLast(); worn = beforeWorn }
+        withAnimation(Motion.pick(Motion.settle)) { looks.removeLast(); worn = beforeWorn }
         pushed = false
         keepLooks()
     }
@@ -842,14 +863,14 @@ import UserNotifications
             if self.pushed { self.looks[self.looks.count - 1] = l } else { self.looks = (self.looks.isEmpty ? [Look()] : self.looks) + [l] }
             self.worn = ""
         }
-        if animated { withAnimation(.smooth(duration: 0.25), go) } else { go() }
+        if animated { withAnimation(Motion.pick(Motion.layout), go) } else { go() }
         pushed = true
     }
 
     // MARK: 开关
 
     func flip(_ p: Part, _ on: Bool) {
-        withAnimation(.smooth(duration: 0.3)) { if on { off.remove(p) } else { off.insert(p) } }
+        withAnimation(Motion.pick(Motion.layout)) { if on { off.remove(p) } else { off.insert(p) } }
         UserDefaults.standard.set(off.map(\.rawValue), forKey: "off")
     }
 
@@ -1050,6 +1071,7 @@ extension Home {
         n.edited = !b.mine || b.edited
         bubbles[i] = n
         if again, n.mine {
+            Home.unschedule(bubbles[(i + 1)...])
             bubbles.removeSubrange((i + 1)...)
             save()
             respond()
@@ -1057,20 +1079,62 @@ extension Home {
     }
 
     /// 删一句（她的话连同后面它回的那几句一起删，免得对不上）
-    func remove(_ b: Bubble) {
-        guard let i = bubbles.firstIndex(where: { $0 === b }) else { return }
+    func remove(_ b: Bubble) { remove([b]) }
+
+    /// 删几句：先从聊天里拿掉，底下给几秒「撤销」；过了才真删图、撤提醒
+    func remove(_ picked: [Bubble]) {
+        finishRemove()
+        // 先按原来的位置算好每段删到哪（她的话连着后面它回的）
+        var spans: [Range<Int>] = []
+        for b in picked {
+            guard let i = bubbles.firstIndex(where: { $0 === b }) else { continue }
+            var end = i + 1
+            if b.mine { while end < bubbles.count, !bubbles[end].mine { end += 1 } }
+            spans.append(i..<end)
+        }
+        guard !spans.isEmpty else { return }
+        spans.sort { $0.lowerBound < $1.lowerBound }
+        var merged: [Range<Int>] = []
+        for s in spans { if let l = merged.last, s.lowerBound <= l.upperBound { merged[merged.count - 1] = l.lowerBound..<max(l.upperBound, s.upperBound) } else { merged.append(s) } }
         // 删的是这一回里的（或者正等着回的那句）才停；删以前的不打断它
         let start = turn.flatMap { t in t.lines.first.flatMap { f in bubbles.firstIndex { $0.id == f.id } } } ?? bubbles.count
-        if (writing && i >= start) || (holding && i >= (bubbles.lastIndex(where: \.mine) ?? bubbles.count)) { stop() }
-        touched(b)
-        var end = i + 1
-        if b.mine { while end < bubbles.count, !bubbles[end].mine { end += 1 } }
-        for one in bubbles[i..<end] {
+        if (writing && merged.contains { $0.upperBound > start }) || (holding && merged.contains { $0.upperBound > (bubbles.lastIndex(where: \.mine) ?? bubbles.count) }) { stop() }
+        for s in merged { touched(bubbles[s.lowerBound]) }
+        let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }
+        for s in merged.reversed() { bubbles.removeSubrange(s) }
+        if bubbles.isEmpty {      // 整段都删空了：照原来整段删掉（不留撤销）
+            removed = (id, groups, UUID())
+            finishRemove()
+            drop(id)
+            return
+        }
+        save()
+        let token = UUID()
+        removed = (id, groups, token)
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if removed?.token == token { finishRemove() }
+        }
+    }
+
+    /// 撤销刚才的删除：放回原位
+    func undoRemove() {
+        guard let r = removed, r.chat == id else { return }
+        removed = nil
+        for g in r.groups.sorted(by: { $0.at < $1.at }) { bubbles.insert(contentsOf: g.lines, at: min(g.at, bubbles.count)) }
+        save()
+    }
+
+    /// 撤销的时间过了（或者又删了别的、换了对话）：真删图和录音，撤掉里面排着的提醒
+    func finishRemove() {
+        guard let r = removed else { return }
+        removed = nil
+        let lines = r.groups.flatMap(\.lines)
+        for one in lines {
             for n in one.pictures + one.acts.compactMap(\.shot) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
             if let u = voiceURL(one.voice) { try? FileManager.default.removeItem(at: u) }
         }
-        bubbles.removeSubrange(i..<end)
-        if bubbles.isEmpty { drop(id) } else { save() }
+        Home.unschedule(lines[...])
     }
 
     /// 通话里这一来一回：她那句之后、她下一句之前 AI 回的，都记上「语音通话」（存由调用的地方定）

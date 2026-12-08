@@ -368,10 +368,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private func watch() {
         let n = tries
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(n == 0 ? 4 : 8))
+            try? await Task.sleep(for: .seconds(n == 0 ? 3 : 5))
             guard let self, let view, !closed, !ready, tries == n else { return }
             if committed {      // 已经在画，只是慢：再给一回，还不行才重开
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: .seconds(5))
                 guard !closed, !ready, tries == n else { return }
             }
             retry(view)
@@ -398,6 +398,16 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) { committed = true }
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
+        guard !closed else { return }
+        // 加载完了却什么都没画出来（网页进程半死）：不算打开，重开一次
+        Task { [weak self] in
+            let drawn = (try? await w.evaluateJavaScript("!!document.body && document.body.children.length > 0")) as? Bool ?? true
+            guard let self, !closed else { return }
+            if drawn || trial { opened(w) } else { retry(w) }
+        }
+    }
+
+    private func opened(_ w: WKWebView) {
         ready = true
         if !trial { stash.resync(thing.root, self) }
         UIView.animate(withDuration: thing.scene ? 0.6 : 0.2) { w.alpha = 1 }
@@ -408,6 +418,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     }
 
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        guard !closed else { return }      // 已经关了：不再重开（不然关掉以后还在后台加载）
         died += 1
         oops.append("跑着跑着崩了，可能太费内存")
         ready = false
@@ -419,6 +430,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     /// 页面收起来了：不再收它报来的，也不再告诉它
     func close() {
         closed = true
+        view?.navigationDelegate = nil      // 关了：之后的加载回调都不再理
         stash.leave(thing.root, self)
         // 关掉了：在问的不再等；正在问她要不要一起玩的那句也收回
         if asking != nil, let h = home, h.sureAsk?.hasPrefix("「\(thing.name)」想和") == true { h.answerSure(false) }
@@ -445,7 +457,11 @@ struct Web: View {
     @State private var ready = false
 
     var body: some View {
-        Group { if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home) } else { Color.clear } }
+        Group {
+            if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home) }
+            else if thing.scene { Color.clear }
+            else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }      // 搬数据的这一会儿：看得出在打开
+        }
             .task(id: thing.root) {
                 await home.stash.prepare(thing.root, first: home.first(thing.root))
                 ready = true

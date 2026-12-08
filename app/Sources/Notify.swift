@@ -89,7 +89,7 @@ import UserNotifications
     }
 
     /// 定时提醒
-    static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID, tint: String, extra: [String: String] = [:], plain: Bool = false) async -> String? {
+    static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID, tint: String, extra: [String: String] = [:], plain: Bool = false, id: String = "later." + UUID().uuidString) async -> String? {
         guard await allowed() else { return "对方没允许新家发通知" }
         let c = UNMutableNotificationContent()
         c.title = m?.name ?? "提醒"
@@ -99,7 +99,7 @@ import UserNotifications
         c.userInfo = extra.merging(["chat": chat.uuidString]) { a, _ in a }      // extra 里的 call：约好的回聊，点开直接接通
         let shown = m == nil || plain ? c : await styled(c, from: m!, chat: chat.uuidString, tint: tint)      // plain：普通通知，不走通信通知（不突破专注模式）
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        let r = UNNotificationRequest(identifier: "later." + UUID().uuidString, content: shown, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+        let r = UNNotificationRequest(identifier: id, content: shown, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
         do { try await UNUserNotificationCenter.current().add(r); return nil } catch { return "没定上：\(error.localizedDescription)" }
     }
 }
@@ -112,12 +112,14 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let chat = (response.notification.request.content.userInfo["chat"] as? String).flatMap(UUID.init(uuidString:))
         let brief = response.notification.request.content.userInfo["brief"] as? Bool == true
         let follow = response.notification.request.content.userInfo["follow"] as? String
+        let ticket = response.notification.request.identifier
         let call = response.notification.request.content.userInfo["call"] as? String
         let ai = response.notification.request.content.userInfo["ai"] as? String
         let at = response.notification.date
         Task { @MainActor in
             if let call { Home.shared?.calledBack(call, chat: chat, ai: ai, at: at); return }      // 点了约好的回聊：直接接通
             if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
+            if Scout.found(ticket) != nil { Home.shared?.foundFollow(ticket, chat: chat); return }      // 后台已经查好了：直接给结果
             if let follow { Home.shared?.followed(follow, chat: chat); return }      // 点了「帮我盯着」的
             if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.playing = nil; h.goChat += 1 }
         }
@@ -132,14 +134,17 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
 
 extension Home {
     /// 工具 remind_at：几点提醒对方
-    func remindAt(_ d: [String: Any]) async -> String {
+    func remindAt(_ d: [String: Any], ticket: String) async -> String {
         let text = (d["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return "没写提醒什么" }
         guard let w = Phone.when(d["at"] as? String ?? ""), !w.allDay else { return "时间写成 2026-12-08 15:00 这样，要具体到几点几分" }
         guard w.date > .now else { return "这个时间已经过了" }
         guard w.date < .now.addingTimeInterval(366 * 86_400) else { return "只能定一年以内的" }
+        let chat = id, who = speaker ?? mind, tint = paintHex(\.accent)      // 等她点允许的时候可能换了对话：先记下
         await Notify.ask()
-        if let bad = await Notify.later(String(text.prefix(200)), at: w.date, urgent: d["urgent"] as? Bool ?? false, from: speaker ?? mind, chat: id, tint: paintHex(\.accent)) { return bad }
+        guard !Task.isCancelled else { return "停下了" }
+        guard w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }
+        if let bad = await Notify.later(String(text.prefix(200)), at: w.date, urgent: d["urgent"] as? Bool ?? false, from: who, chat: chat, tint: tint, id: ticket) { return bad }
         let urgent = d["urgent"] as? Bool ?? false
         let sensitive = await UNUserNotificationCenter.current().notificationSettings().timeSensitiveSetting == .enabled
         return "定好了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒「\(text)」" + (urgent ? (sensitive ? "（限时通知，专注模式下也会弹出）" : "（对方关了限时通知，专注模式下可能不弹）") : "")

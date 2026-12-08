@@ -54,8 +54,8 @@ struct Connect: View {
                 }
             }
         }
-        .animation(.smooth, value: trouble)
-        .animation(.smooth, value: way)
+        .animation(Motion.pick(Motion.layout), value: trouble)
+        .animation(Motion.pick(Motion.layout), value: way)
         .sheet(isPresented: Binding { site || home.site?.id == provider.id } set: { if !$0 { site = false; home.site = nil } }) {
             if let u = URL(string: provider.keys) { Site(url: u, proxy: siteProxy, keep: provider.id) }
         }

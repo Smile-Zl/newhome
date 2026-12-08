@@ -630,14 +630,14 @@ struct CallView: View {
             }
             VStack(spacing: 8) {
                 Text(home.mind?.name ?? "").font(.title2.weight(.semibold))
-                Text(status).font(.subheadline).foregroundStyle(.secondary).contentTransition(.opacity).animation(.smooth, value: call.phase)
+                Text(status).font(.subheadline).foregroundStyle(.secondary).contentTransition(.opacity).animation(Motion.pick(Motion.layout), value: call.phase)
                 if let s = call.sleepAt {
                     Label("将于 \(s.formatted(date: .omitted, time: .shortened)) 结束通话", systemImage: "moon.fill").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             Text(words).font(.body).multilineTextAlignment(.center).lineLimit(4).foregroundStyle(.secondary)
                 .frame(maxWidth: 320, minHeight: 90, alignment: .top)
-                .animation(.smooth, value: words)
+                .animation(Motion.pick(Motion.layout), value: words)
             Spacer()
             HStack(spacing: 36) {
                 round(call.seeing ? "video.slash.fill" : "video.fill", call.seeing ? "关闭相机" : "相机", tint: Color(.secondarySystemFill), on: true) {

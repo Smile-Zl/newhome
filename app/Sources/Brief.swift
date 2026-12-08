@@ -44,27 +44,30 @@ extension Home {
 
 extension Home {
     /// 工具 follow_up：她让它「帮我盯着」的事，到点发通知；她点开，它接着去查、去跟进
-    func followUp(_ d: [String: Any]) async -> String {
+    func followUp(_ d: [String: Any], ticket: String) async -> String {
         let about = (d["about"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !about.isEmpty else { return "没写要盯什么" }
         guard let w = Phone.when(d["at"] as? String ?? ""), !w.allDay else { return "时间写成 2026-12-08 15:00 这样，要具体到几点几分" }
         guard w.date > .now, w.date < .now.addingTimeInterval(366 * 86_400) else { return "时间要在现在到一年以内" }
+        let chat = id, who = speaker ?? mind      // 等她点允许的时候可能换了对话：先记下
         await Notify.ask()
+        guard !Task.isCancelled else { return "停下了" }
         guard await Notify.allowed() else { return "对方没允许新家发通知" }
         guard w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }      // 等她点允许的时候可能过了点
         let n = UNMutableNotificationContent()
-        n.title = (speaker ?? mind)?.name ?? "跟进"
-        n.body = "到时间了：" + String(about.prefix(120)) + "。点开我接着帮你看。"
+        n.title = who?.name ?? "跟进"
+        n.body = Scout.plain(about)
         n.sound = .default
-        n.userInfo = ["chat": id.uuidString, "follow": String(about.prefix(300))]
+        n.userInfo = ["chat": chat.uuidString, "follow": String(about.prefix(300)), "ai": who?.id ?? ""]
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: w.date)
-        do { try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "later.follow." + UUID().uuidString, content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) }
+        do { try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: ticket, content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) }
         catch { return "没定上" }
-        return "记下了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方，对方点开后你接着跟进「\(about)」"
+        Scout.add(Watch(ticket: ticket, about: String(about.prefix(300)), chat: chat.uuidString, ai: who?.id ?? "", at: w.date.timeIntervalSince1970))
+        return "记下了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方（系统有机会时会提前替你查一次，查到了通知里直接带结果），对方点开后你接着跟进「\(about)」"
     }
 
     /// 工具 call_back：约个时间打给她。到点来一条通知，她点开就接通，AI 先开口
-    func callBack(_ d: [String: Any]) async -> String {
+    func callBack(_ d: [String: Any], ticket: String) async -> String {
         let about = (d["about"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard let w = Phone.when(d["at"] as? String ?? ""), !w.allDay else { return "时间写成 2026-12-08 21:00 这样，要具体到几点几分" }
         guard w.date > .now.addingTimeInterval(30), w.date < .now.addingTimeInterval(30 * 86_400) else { return "时间要在现在到 30 天以内" }
@@ -75,7 +78,7 @@ extension Home {
         guard !Task.isCancelled else { return "停下了" }
         guard w.date > .now.addingTimeInterval(5) else { return "预约时间已过，请重新选时间" }
         // 锁屏上只显示「时间到了」，聊什么不写出来
-        if let bad = await Notify.later("预约的语音通话时间已到，轻点以接通。", at: w.date, urgent: false, from: m, chat: chat, tint: tint, extra: ["call": String((about.isEmpty ? "（没说聊什么）" : about).prefix(300)), "ai": m.id], plain: true) { return bad }
+        if let bad = await Notify.later("预约的语音通话时间已到，轻点以接通。", at: w.date, urgent: false, from: m, chat: chat, tint: tint, extra: ["call": String((about.isEmpty ? "（没说聊什么）" : about).prefix(300)), "ai": m.id], plain: true, id: ticket) { return bad }
         return "已安排：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方接通语音通话，对方点开后接通，由你先开口"
     }
 

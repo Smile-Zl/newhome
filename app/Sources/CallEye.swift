@@ -163,7 +163,7 @@ struct EyeView: View {
         .overlay(alignment: .topLeading) {
             if eye.front {
                 VStack(alignment: .leading, spacing: 8) {
-                    Button { withAnimation(.smooth) { tuning.toggle() } } label: {
+                    Button { withAnimation(Motion.pick(Motion.layout)) { tuning.toggle() } } label: {
                         Label("美颜", systemImage: beauty ? "sparkles" : "sparkles.slash").font(.footnote.weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 12).frame(height: 36).glassEffect(in: .capsule)
                     }

@@ -1,4 +1,5 @@
 # 测试时演服务商的：密钥是 good 才让进，说话一坨一坨地吐。me.json 里有的话，照里面的原话答、原样动手
+import datetime
 import json, os, re, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -63,7 +64,7 @@ class H(BaseHTTPRequestHandler):
             for i in range(0, len(text), 9):
                 self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'content': text[i:i + 9]}}]}, ensure_ascii=False) + '\n\n').encode()); self.wfile.flush(); time.sleep(.7 if slow else .15)
             for n, (name, args) in enumerate(me.get('calls', [])):
-                args = json.dumps(args, ensure_ascii=False)
+                args = json.dumps(args, ensure_ascii=False).replace('{明天}', (datetime.date.today() + datetime.timedelta(days=1)).isoformat())
                 for k in range(0, len(args), 40):
                     if len(args) > 2000: time.sleep(.012)      # 写代码要写一会儿
                     one = {'index': n, 'function': {'arguments': args[k:k + 40]}}

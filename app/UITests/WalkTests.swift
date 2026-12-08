@@ -129,7 +129,24 @@ final class WalkTests: XCTestCase {
         shot("16-以前的也变了")
         app.staticTexts["这里好素呀 给我换个好看的样子"].firstMatch.tap()
         ask("还是改回去吧", "17-改回去")
-        ask("明天早上八点叫我起床", "18-做不到的")
+        // 定提醒：系统问能不能发通知，点允许；聊天里出现回执，能改时间、能取消
+        fill(say, "明天早上八点叫我起床")
+        app.buttons["发送"].tap()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for name in ["允许", "Allow"] where board.buttons[name].waitForExistence(timeout: 8) { board.buttons[name].tap(); break }
+        XCTAssert(app.buttons["停下"].waitForNonExistence(timeout: 60))
+        sleep(1)
+        XCTAssert(app.buttons["更改时间"].firstMatch.waitForExistence(timeout: 10), "提醒回执没出来")
+        shot("18-提醒回执")
+        app.buttons["更改时间"].firstMatch.tap()
+        XCTAssert(app.navigationBars["更改时间"].waitForExistence(timeout: 8))
+        sleep(1)
+        shot("18b-更改时间")
+        app.navigationBars["更改时间"].buttons["完成"].tap()
+        XCTAssert(app.navigationBars["更改时间"].waitForNonExistence(timeout: 10), "改时间没成功")
+        app.buttons["取消提醒"].firstMatch.tap()      // 回执上的按钮（标识也是这个）
+        XCTAssert(app.staticTexts["提醒 · 已取消"].firstMatch.waitForExistence(timeout: 10), "取消后回执没变")
+        shot("18c-已取消")
 
         // 记得住，新开一个聊天也还在
         newChat()

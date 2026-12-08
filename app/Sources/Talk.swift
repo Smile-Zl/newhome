@@ -41,15 +41,36 @@ struct Talk: View {
         }
         // 没超出屏幕就不滚：收键盘的时候还往下滚，系统会漏画最后一句
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height } action: { _, over in
-            if follow, over > 0 { withAnimation(.smooth(duration: 0.25)) { place.scrollTo(edge: .bottom) } }
+            // 贴着底的时候跟着长，不加动画（每长一行就起一次弹簧会抖）
+            if follow, over > 0 { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { place.scrollTo(edge: .bottom) } }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if !follow, !home.tweaking, home.picking == nil {
+                Button {
+                    follow = true
+                    withAnimation(Motion.pick(Motion.settle)) { place.scrollTo(edge: .bottom) }
+                } label: {
+                    Image(systemName: "arrow.down").font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("回到最新")
+                .padding(.trailing, 16).padding(.bottom, 8)
+                .transition(.opacity)
+            }
+        }
+        .animation(Motion.pick(Motion.fade), value: follow)
         .overlay {
             let on = home.bubbles.isEmpty && !home.tweaking
             Hello().frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect).onTapGesture { Talk.hideKeyboard() }
-                .opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(.smooth(duration: 0.25), value: on)
+                .opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(Motion.pick(Motion.layout), value: on)
         }
         .safeAreaBar(edge: .bottom) {
             ZStack(alignment: .bottom) {
+                if let r = home.removed, r.chat == home.id, home.picking == nil, !home.tweaking {
+                    UndoBar(count: r.groups.reduce(0) { $0 + $1.lines.count }).alignmentGuide(.bottom) { $0[.top] - 8 }
+                        .transition(.opacity)
+                }
                 if home.picking != nil { PickBar() } else {
                     Composer { follow = true }.opacity(home.tweaking ? 0 : 1).disabled(home.tweaking).accessibilityHidden(home.tweaking)
                 }
@@ -70,7 +91,7 @@ struct Talk: View {
             } else if let p = home.picking {
                 // 像微信那样多选：顶上取消，底下导出、删掉
                 ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选择消息" : "已选择 \(p.count) 条").font(.headline) }
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { withAnimation(.smooth) { home.picking = nil } } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { withAnimation(Motion.pick(Motion.layout)) { home.picking = nil } } }
             } else {
                 if home.mind == nil, !home.bubbles.isEmpty { ToolbarItem(placement: .topBarLeading) { Button("连接") { home.choosing = true } } }
                 ToolbarItem(placement: .primaryAction) {
@@ -78,7 +99,7 @@ struct Talk: View {
                         Button("语音通话", systemImage: "phone") { home.calling = true }.disabled(home.mind == nil)
                         Button("查找", systemImage: "magnifyingglass") { home.finding = true }
                         if home.isGroup { Button("成员", systemImage: "person.2") { home.crowding = true } }
-                        Button("多选", systemImage: "checkmark.circle") { withAnimation(.smooth) { home.picking = [] } }.disabled(home.bubbles.isEmpty)
+                        Button("多选", systemImage: "checkmark.circle") { withAnimation(Motion.pick(Motion.layout)) { home.picking = [] } }.disabled(home.bubbles.isEmpty)
                     } label: { Image(systemName: "ellipsis") }
                     .accessibilityLabel("更多")
                 }
@@ -94,7 +115,7 @@ struct Talk: View {
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
             follow = false      // 跳到以前那句，别又被拽回最下面
-            withAnimation(.smooth) { place.scrollTo(id: to, anchor: .center) }
+            withAnimation(Motion.pick(Motion.layout)) { place.scrollTo(id: to, anchor: .center) }
             home.jumpTo = nil
         }
         .modifier(Asks())      // 几个「可以吗」的弹窗：单独放，链子太长编译器算不过来
@@ -149,7 +170,7 @@ private struct Row: View {
     @Environment(\.paint) private var paint
     let bubble: Bubble
     let last: Bool
-    @AppStorage("showUsage") private var showUsage = true
+    @AppStorage("showUsage") private var showUsage = false
     @AppStorage("splitReplies") private var split = false
     @State private var editing = false
 
@@ -211,8 +232,8 @@ private struct Row: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-                if !bubble.acts.isEmpty { Steps(acts: bubble.acts) }      // 像 Claude Code 那样：调用了几个工具，点开看每一步
-                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }
+                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
+                if !bubble.acts.isEmpty { Steps(acts: bubble.acts) }      // 调用了哪些工具收在后面，点开看每一步
                 if !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
@@ -417,8 +438,46 @@ private struct Composer: View {
         if home.say(words, pictures: picked) { text = ""; picked = []; sent += 1 }
     }
 
+    /// 群聊里打了「@」：后面跟着的字（还没选好是谁）
+    private var mentioning: String? {
+        guard home.isGroup, let r = text.range(of: "@", options: .backwards) else { return nil }
+        let after = text[r.upperBound...]
+        return after.count <= 12 && !after.contains(where: \.isWhitespace) ? String(after) : nil
+    }
+
+    private var mentionable: [Mind] {
+        guard let q = mentioning else { return [] }
+        let here = home.members.compactMap { id in home.minds.first { $0.id == id } }
+        return q.isEmpty ? here : here.filter { $0.name.localizedCaseInsensitiveContains(q) }
+    }
+
+    /// 选了谁：把「@半截」换成「@名字 」
+    private func mention(_ m: Mind) {
+        guard let r = text.range(of: "@", options: .backwards) else { return }
+        text = String(text[..<r.lowerBound]) + "@" + m.name + " "
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !mentionable.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(mentionable) { m in
+                            Button { mention(m) } label: {
+                                HStack(spacing: 6) {
+                                    Avatar(mind: m, side: 24)
+                                    Text(m.name).font(.subheadline)
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(.fill.tertiary, in: .capsule)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("提及 \(m.name)")
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.top, 10)
+                }
+            }
             if let q = home.quoting {
                 HStack(spacing: 8) {
                     Capsule().fill(.tint.opacity(0.6)).frame(width: 3, height: 28)
@@ -464,7 +523,7 @@ private struct Composer: View {
         }
         .alert("无法使用语音输入", isPresented: Binding { ears.trouble != nil } set: { if !$0 { ears.trouble = nil } }) { Button("确定") {} } message: { Text(ears.trouble ?? "") }
         .onDisappear { ears.stop(); _ = tape.stop(keep: false); Player.shared.stop() }
-        .animation(.snappy(duration: 0.2), value: tape.on)
+        .animation(Motion.pick(Motion.control), value: tape.on)
         .onChange(of: text) { old, now in
             if dictating, now != lastFill { dictating = false; ears.stop() }      // 她自己改了框里的字：不再拿识别结果盖掉
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
@@ -498,10 +557,10 @@ private struct Composer: View {
         .frame(minHeight: 50)
         .modifier(BarShape(flat: paint.flat, glass: paint.glass, tint: paint.accent.color))
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { Veil.mouth = $0 }
-        .animation(.snappy(duration: 0.2), value: words.isEmpty)
-        .animation(.snappy(duration: 0.2), value: picked.count)
-        .animation(.snappy(duration: 0.2), value: home.writing)
-        .animation(.snappy(duration: 0.25), value: open)
+        .animation(Motion.pick(Motion.control), value: words.isEmpty)
+        .animation(Motion.pick(Motion.control), value: picked.count)
+        .animation(Motion.pick(Motion.control), value: home.writing)
+        .animation(Motion.pick(Motion.control), value: open)
         .sensoryFeedback(.impact(weight: .light), trigger: sent) { _, _ in paint.haptics }
     }
 
@@ -746,11 +805,27 @@ private struct RecapMark: View {
 }
 
 /// 输入框里＋旁边的小胶囊：现在是哪家哪个模型，点开换
+/// 删了以后底下那条：几秒内能撤销
+struct UndoBar: View {
+    @Environment(Home.self) private var home
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text("已删除 \(count) 条消息").font(.subheadline)
+            Button("撤销") { withAnimation(Motion.pick(Motion.layout)) { home.undoRemove() } }.font(.subheadline.weight(.semibold))
+        }
+        .padding(.horizontal, 18).frame(minHeight: 44)
+        .glassEffect(.regular, in: .capsule)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 struct ModelChip: View {
     @Environment(Home.self) private var home
 
     var body: some View {
-        if let now = home.mind {
+        if let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 {
             Menu {
                 ForEach(home.minds) { one in
                     Section(one.name) {
@@ -796,7 +871,7 @@ private struct Pickable: ViewModifier {
                     .accessibilityElement().accessibilityLabel(picked ? "已选这句" : "选这句").accessibilityAddTraits(.isButton)
                 }
             }
-            .animation(.smooth(duration: 0.2), value: on)
+            .animation(Motion.pick(Motion.fade), value: on)
     }
 }
 
@@ -829,8 +904,8 @@ private struct PickBar: View {
         .sheet(item: $sharing) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
         .confirmationDialog("删除所选的 \(chosen.count) 条消息？", isPresented: $asking, titleVisibility: .visible) {
             Button("删除", role: .destructive) {
-                for b in chosen { home.remove(b) }
-                withAnimation(.smooth) { home.picking = nil }
+                home.remove(Array(chosen))
+                withAnimation(Motion.pick(Motion.layout)) { home.picking = nil }
             }
         }
     }

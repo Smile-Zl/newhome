@@ -332,6 +332,8 @@ struct Trace: View {
             }
             .disabled(home.tweaking)
             .sensoryFeedback(.selection, trigger: home.look) { _, new in new.haptics != false }
+        } else if act.ticket != nil {
+            Receipt(bubble: bubble, act: act)
         } else if act.result.hasPrefix("对方还没同意"), let w = Home.asked(act.result) {
             AskCard(act: act, kind: w.kind, id: w.id, ai: w.ai, name: w.kind == "carried" ? (home.hold.all().first { $0.id == w.id }?.about ?? "这份资料") : w.kind == "mcp" ? (Mcp.servers.first { $0.id == w.id }?.name ?? "MCP 服务") : (home.things.first { "\($0.root)" == w.id }.map { $0.name + " 里存的数据" } ?? "这份数据"))
         } else if act.name == "make_file", let name = Home.madeFile(act.result) {
@@ -339,7 +341,7 @@ struct Trace: View {
         } else if act.name == "make" {
             if let t = home.made(act.thing) { Cover(thing: t) }
         } else if act.name == "change_data", act.result.hasPrefix("改好了") {
-            if act.result.contains("对方撤销了") { Label("已撤销，已恢复为修改前的外观", systemImage: "arrow.uturn.backward").font(.subheadline).foregroundStyle(.secondary) }
+            if act.result.contains("对方撤销了") { Label("已撤销，已恢复修改前的数据", systemImage: "arrow.uturn.backward").font(.subheadline).foregroundStyle(.secondary) }
             else {
                 VStack(alignment: .leading, spacing: 4) {
                     Button("撤销这次修改", systemImage: "arrow.uturn.backward") { Task { await home.undoData(act, in: bubble) } }.font(.subheadline)
