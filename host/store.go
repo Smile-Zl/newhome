@@ -107,6 +107,7 @@ type Run struct {
 	ID      string    `json:"id"`
 	Task    string    `json:"task"`
 	State   string    `json:"state"` // running | waiting | done | failed | cancelled | interrupted
+	Wait    string    `json:"wait,omitempty"` // 等着的是什么：approval 等批准 | quota 今天额度用完（旧版本没有这一项）
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended,omitempty"`
 	Summary string    `json:"summary,omitempty"`

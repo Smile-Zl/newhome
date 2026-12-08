@@ -334,7 +334,11 @@ private struct TaskDetail: View {
     /// 一次运行的状态：等着的要分清是等她批准，还是今天额度用完等明天
     static func state(_ r: [String: Any], asks: [[String: Any]]) -> String {
         if r["state"] as? String == "waiting" {
-            return asks.contains { $0["run"] as? String == r.rowID } ? "等待批准" : "今天额度用完，明天再跑"
+            switch r["wait"] as? String {      // 新版后台写明了等什么；旧版的按有没有待批准的猜
+            case "approval": return "等待批准"
+            case "quota": return "今天额度用完，明天再跑"
+            default: return asks.contains { $0["run"] as? String == r.rowID } ? "等待批准" : "等待中"
+            }
         }
         return state(r["state"] as? String)
     }

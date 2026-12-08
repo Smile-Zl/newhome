@@ -453,6 +453,7 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 			if s.Runs[i].ID == runID {
 				r := &s.Runs[i]
 				r.State, r.Ended, r.Files, r.Tokens = state, time.Now(), res.Files, res.Tokens
+				r.Wait = map[bool]string{true: "quota", false: ""}[state == "waiting"]
 				if state == "done" {
 					r.Summary = text
 				} else {
@@ -502,7 +503,7 @@ func (h *Host) newApproval(t Task, run, kind string, detail map[string]string) s
 		s.Approvals = append(s.Approvals, Approval{ID: id, Run: run, Task: t.ID, Kind: kind, Detail: detail, State: "pending", Expires: time.Now().Add(24 * time.Hour)})
 		for i := range s.Runs {
 			if s.Runs[i].ID == run {
-				s.Runs[i].State = "waiting"
+				s.Runs[i].State, s.Runs[i].Wait = "waiting", "approval"
 			}
 		}
 		s.log(t.ID, run, "waiting", "等你批准："+detail["title"])
@@ -528,7 +529,7 @@ func (h *Host) approvalState(id string) string {
 			if state != "pending" {
 				for j := range s.Runs {
 					if s.Runs[j].ID == a.Run && s.Runs[j].State == "waiting" {
-						s.Runs[j].State = "running"
+						s.Runs[j].State, s.Runs[j].Wait = "running", ""
 					}
 				}
 			}
