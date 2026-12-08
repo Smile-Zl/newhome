@@ -192,16 +192,13 @@ struct Grips: View {
                     HStack { Label("Home Assistant", systemImage: "house"); Spacer(); Text(hass.isEmpty ? "未连接" : "已连接").foregroundStyle(.secondary) }
                 }
                 NestRow()
-                NavigationLink { TtsPage() } label: {
-                    HStack { Label("声音", systemImage: "waveform"); Spacer(); Text(Tts.kind.name).foregroundStyle(.secondary) }
-                }
                 NavigationLink { McpPage() } label: {
                     HStack { Label("MCP 服务", systemImage: "puzzlepiece.extension"); Spacer(); Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个").foregroundStyle(.secondary) }
                 }
-                NavigationLink { SeekPage() } label: {
-                    HStack { Label("联网搜索", systemImage: "magnifyingglass"); Spacer(); Text(Seek.Kind(rawValue: seek)?.name ?? "不使用").foregroundStyle(.secondary) }
-                }
             } header: { Text("连接") }
+            Section {
+                NavigationLink { AbilityPage() } label: { Label("能力", systemImage: "sparkles") }
+            } footer: { Text("分别选择语音识别、图片识别、语音朗读和联网搜索使用哪项服务。") }
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in

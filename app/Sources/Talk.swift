@@ -160,6 +160,7 @@ private struct Row: View {
                         .contextMenu { if !home.tweaking { copy } }
                         .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
                 }
+                if bubble.called { Label("语音通话", systemImage: "phone").font(.caption2).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
@@ -203,6 +204,7 @@ private struct Row: View {
     private var foot: some View {
         HStack(spacing: 14) {
             if showUsage, let u = bubble.usage { Text(u.words) }
+            if bubble.called { Label("语音通话", systemImage: "phone").labelStyle(.titleAndIcon) }
             if bubble.edited { Text("已编辑") }
             if bubble.versions.count > 1 {
                 HStack(spacing: 4) {

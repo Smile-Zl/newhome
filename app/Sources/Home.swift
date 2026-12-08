@@ -27,6 +27,7 @@ import AVFoundation
     var versions: [String] = []                 // 「重新说」以后，以前那几版也留着（连同现在这版）
     var pick = 0                                // 现在用的是第几版
     @ObservationIgnored var who = ""            // 群聊里是哪一家说的
+    var called = false                          // 在语音通话里说的
     var voice = ""                              // 她发的语音条（voices/ 里的文件名）；text 是手机转出来的字
     var seconds = 0.0
     var hearing = false                         // 语音条还在转字
@@ -249,6 +250,7 @@ import AVFoundation
             b.quote = $0.quote
             (b.edited, b.versions, b.pick) = ($0.edited ?? false, $0.versions ?? [], $0.pick ?? 0)
             b.who = $0.who ?? ""
+            b.called = $0.call ?? false
             (b.voice, b.seconds) = ($0.voice ?? "", $0.seconds ?? 0)
             return b
         }
@@ -672,7 +674,7 @@ import AVFoundation
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
         let title = group ? (groupName ?? Crowd.title(members, minds: minds)) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : String(first.text.prefix(40)).replacing("\n", with: " ")
@@ -956,6 +958,12 @@ extension Home {
         }
         bubbles.removeSubrange(i..<end)
         if bubbles.isEmpty { drop(id) } else { save() }
+    }
+
+    /// 通话里这一来一回：她那句之后、她下一句之前 AI 回的，都记上「语音通话」（存由调用的地方定）
+    func markCall(from mine: Bubble) {
+        guard let i = bubbles.firstIndex(where: { $0 === mine }) else { return }
+        for b in bubbles[(i + 1)...].prefix(while: { !$0.mine }) where !b.called { b.called = true }
     }
 
     /// 停下朗读：正在念的停掉，还在取声音的回来也不放

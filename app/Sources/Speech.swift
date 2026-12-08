@@ -131,7 +131,8 @@ import SwiftUI
         guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { wanted = false; trouble = "当前无法使用语音识别"; return }
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
-        if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }      // 能在本机认就只在本机
+        guard let local = Ability.onDevice(rec) else { wanted = false; trouble = Ability.noDevice; return }
+        req.requiresOnDeviceRecognition = local      // 在哪认：设置 → 能力，自动＝能在本机认就只在本机
         let session = AVAudioSession.sharedInstance()
         let engine = AVAudioEngine()
         do {
@@ -205,7 +206,8 @@ import SwiftUI
               let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { return "" }
         let req = SFSpeechURLRecognitionRequest(url: url)
         req.shouldReportPartialResults = false
-        if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
+        guard let local = Ability.onDevice(rec) else { return "" }      // 选了仅在本机、这台认不了：不转写，录音照样留着
+        req.requiresOnDeviceRecognition = local
         return await withCheckedContinuation { c in Listener.once(rec, req) { c.resume(returning: $0) } }
     }
 

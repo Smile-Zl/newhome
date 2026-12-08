@@ -57,6 +57,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var who: String?          // 群聊里是哪一家说的（接着的那一家的编号）
         var voice: String?        // 语音条（voices/ 里的文件名）
         var seconds: Double?      // 语音条多长
+        var call: Bool?           // 在语音通话里说的
     }
     var id: UUID
     var lines: [Line]

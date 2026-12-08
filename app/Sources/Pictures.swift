@@ -85,7 +85,10 @@ extension Home {
     /// 现在这个看不了图：找接着的另一家（没试出看不了的），先问她，允许了就让它写几句描述
     func borrowEyes(for mind: Mind) async {
         let waiting = live().filter { $0.mine && !$0.pictures.isEmpty && !$0.sight.contains("帮忙看的）") }
-        guard !waiting.isEmpty, let eyes = minds.first(where: { $0.id != mind.id && $0.blind != true }), !lookDeclined.contains(Home.eye(eyes)) else { return }
+        let pick = Ability.eyes      // 设置 → 能力 → 图片识别：自动、指定一家、不借
+        guard pick != "none" else { return }
+        let can = minds.filter { $0.id != mind.id && $0.blind != true }
+        guard !waiting.isEmpty, let eyes = pick.isEmpty ? can.first : can.first(where: { $0.id == pick }), !lookDeclined.contains(Home.eye(eyes)) else { return }
         if !lookers.contains(Home.eye(eyes)) {
             guard lookAnswer == nil, !Task.isCancelled else { return }      // 停了就别再挂弹窗
             let yes = await withCheckedContinuation { c in lookAnswer = c; lookAsk = eyes }
