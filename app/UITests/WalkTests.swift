@@ -156,8 +156,11 @@ final class WalkTests: XCTestCase {
         let saved = app.buttons.matching(NSPredicate(format: "label == %@", "已保存到记忆"))   // 点最新的那条（早的已经滚出屏幕）
         let newest = saved.element(boundBy: saved.count - 1)
         // 后面的回复把它顶上去了（压在顶栏下面点不到）：往回翻到屏幕上面两成以下再点。顶栏是浮着的玻璃，报的高度靠不住，用固定的线
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.24)).tap()      // 先点空白处收起键盘：聊天区变高，它就落下来了
+        sleep(1)
         let line = max(app.navigationBars.firstMatch.frame.maxY, app.windows.firstMatch.frame.height * 0.2)
         for _ in 0..<6 where !newest.isHittable || newest.frame.minY < line { app.swipeDown(velocity: .slow) }
+        shot("21b-点之前")      // 点不开时看得出它在哪
         newest.tap()
         XCTAssert(app.navigationBars["记忆"].waitForExistence(timeout: 8))      // 直接找到刚记的那条
         sleep(1)
