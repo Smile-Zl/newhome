@@ -126,10 +126,17 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         done()
     }
 
-    /// 在 App 里的时候：提醒照样弹，AI 的回复不弹（她看得见）
+    /// 在 App 里的时候：提醒照样弹，AI 的回复不弹（对方看得见）；主动消息到的时候正看着那段，也不弹
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done(n.request.identifier.hasPrefix("later.") || n.request.identifier == "brief.daily" ? [.banner, .sound, .list] : [])
+        let id = n.request.identifier
+        if id.hasPrefix("later.reach."), let chat = n.request.content.userInfo["chat"] as? String, chat == Seen.chat { done([]); return }
+        done(id.hasPrefix("later.") || id == "brief.daily" ? [.banner, .sound, .list] : [])
     }
+}
+
+/// 现在屏幕上开着的是哪段聊天（通知那边要看，不在主线程上）
+enum Seen {
+    nonisolated(unsafe) static var chat: String?
 }
 
 extension Home {

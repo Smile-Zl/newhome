@@ -561,7 +561,7 @@ struct CoreTests {
 
     @MainActor @Test func 没接家里就没有这两样() {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
-        if !Hass.linked { #expect(home.blocked.isSuperset(of: ["home_devices", "home_control"]) && home.hassBrief.isEmpty) }
+        if !Hass.linked { #expect(home.blocked.isSuperset(of: ["home_devices", "home_control"]) && home.hassBrief(home.usableTools).isEmpty) }
         #expect(Grip.readHome.reads && !Grip.controlHome.reads && Grip.controlHome.part == .make)
     }
 

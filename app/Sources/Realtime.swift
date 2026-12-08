@@ -335,6 +335,8 @@ extension Call {
         guard await AVAudioApplication.requestRecordPermission() else { trouble = "需要在「设置 → 新家」中开启麦克风"; setPhase(.ended); return }
         func gone() -> Bool { Task.isCancelled || phase == .ended || home.id != bound || home.mind?.id != who }
         guard !gone() else { setPhase(.ended); return }      // 等权限的时候挂了、换了对话或 AI：不连
+        let opening = await home.callBrief(m)      // 开场先备好（要翻记忆、查盖住的字），备好了再看一眼还要不要连
+        guard !gone() else { setPhase(.ended); return }
         let link = RealtimeLink(k)
         realtime = link
         var mine: [String: Bubble] = [:]      // 她这一句的编号 → 对话里先占好位置的那句
@@ -357,7 +359,6 @@ extension Call {
             if let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines) }
             if home.id == bound { home.save() }
         }
-        let opening = await home.callBrief(m)
         do { try await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: opening)) }
         catch { trouble = "实时语音没有接通，请稍后再试或关闭「实时语音」"; setPhase(.ended); return }
         let meter = Task { [weak self] in

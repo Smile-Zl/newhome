@@ -26,8 +26,9 @@ struct Talk: View {
             .background { if home.tweaking { Color.clear.contentShape(.rect).onTapGesture { home.bit = .ground } } }
         }
         .id(home.id)
-        .onAppear { home.looking = true }
-        .onDisappear { home.looking = false }
+        .onAppear { home.looking = true; Seen.chat = home.id.uuidString }
+        .onDisappear { home.looking = false; Seen.chat = nil }
+        .onChange(of: home.id) { if home.looking { Seen.chat = home.id.uuidString } }
         .background {
             Ground()
             Backdrop()

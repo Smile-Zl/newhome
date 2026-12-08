@@ -533,6 +533,7 @@ struct Cover: View {
     @Environment(\.paint) private var paint
     let thing: Thing
     var tall = CGFloat(210)
+    @State private var binning: Thing?      // 要删：先问一声
 
     var body: some View {
         Button { home.playing = thing } label: {
@@ -549,7 +550,8 @@ struct Cover: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore).accessibilityLabel(thing.name).accessibilityAddTraits(.isButton)
-        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.bin(thing) } } }
+        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { binning = thing } }
+        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
     }
 }
 

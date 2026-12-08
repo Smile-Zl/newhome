@@ -513,7 +513,8 @@ extension Home {
                     }
                     var hits = await rangeLines(key, end, only: mineChats, cap: 2000)
                     if let w = str("words") { hits = hits.filter { $0.text.localizedCaseInsensitiveContains(w) } }
-                    let old = end == key ? try await vault.archiveDay(key) : []
+                    var old = end == key ? try await vault.archiveDay(key) : []
+                    if let w = str("words") { old = old.filter { $0.text.localizedCaseInsensitiveContains(w) } }
                     let span = end == key ? key : key + " 到 " + end
                     if hits.isEmpty && old.isEmpty { return span + " 没有" + (str("words").map { "提到「\($0)」的" } ?? "") + "聊天记录（早先的消息没记日期，用 words 找）" }
                     let masks = try await vault.chatMasks(hits.map(\.line.uuidString))
@@ -546,9 +547,9 @@ extension Home {
                         return "没有叫这个的。" + (ps.isEmpty ? "还没有项目" : "有：" + ps.joined(separator: "、"))
                     }
                     guard stillOK() else { return "对方刚收回了授权，没给你看" }
-                    return p + "：\n" + Recall.fit(ms.filter { $0.status == .active }.map(Recall.line), 3000).joined(separator: "\n")
+                    return p + "：\n" + Recall.fit(ms.filter { $0.status == .active }.map(lineHere), 3000).joined(separator: "\n")
                 }
-                guard let w = str("words") else { return "日常：\n" + Recall.fit(try await vault.all(nil).filter { $0.status == .active && ok($0) }.map(Recall.line), 3000).joined(separator: "\n") }
+                guard let w = str("words") else { return "日常：\n" + Recall.fit(try await vault.all(nil).filter { $0.status == .active && ok($0) }.map(lineHere), 3000).joined(separator: "\n") }
                 // 现在的说法，加上情况变了以前的说法（问以前的事也找得到）
                 func look(_ scopes: [String]) async throws -> [String] {
                     var ms = Array(try await vault.search(w, scopes: scopes, limit: 40).filter(ok).prefix(10))

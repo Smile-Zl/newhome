@@ -71,10 +71,10 @@ nonisolated struct Look: Codable, Equatable, Sendable {
 
     init() {}
 
-    /// 不算外观的几样（触感、通话的样子和字幕、作品页显示方式、各页装饰）：换主题、恢复默认外观时照旧留着
+    /// 不算外观的几样（触感、通话的样子和字幕、作品页显示方式、各页装饰）：换主题、恢复默认外观时，新的没写就照旧留着
     func keeping(_ old: Look) -> Look {
         var l = self
-        (l.haptics, l.call_style, l.call_ground, l.call_words, l.works_view, l.decor) = (old.haptics, old.call_style, old.call_ground, old.call_words, old.works_view, old.decor)
+        (l.haptics, l.call_style, l.call_ground, l.call_words, l.works_view, l.decor) = (haptics ?? old.haptics, call_style ?? old.call_style, call_ground ?? old.call_ground, call_words ?? old.call_words, works_view ?? old.works_view, decor ?? old.decor)
         return l
     }
 
@@ -436,13 +436,7 @@ struct Trace: View {
         } else if act.name == "start_group", let g = Home.groupMade(act.result) {
             Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.subheadline)
         } else if act.name == "remember", act.result.hasPrefix("记下了") {
-            let input = JSON.read(act.input)
-            Button(act.result.hasPrefix("记下了，但") ? "已保存 · 待确认" : "已保存到记忆", systemImage: "bookmark") {
-                home.recallFocus = (input?["text"] as? String).map { String($0.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(24)) } ?? ""
-                if ["me", "us"].contains(input?["about"] as? String ?? "") { home.recallAI = bubble.who.isEmpty ? home.mind?.id : bubble.who }      // 关于它自己、你们俩的：直接看「关于它」
-                home.recalling = true
-            }
-            .font(.subheadline).foregroundStyle(.secondary)
+            SavedChip(act: act, bubble: bubble)
         } else if home.worn == bubble.key(act) {
             HStack(spacing: 18) {
                 Button("改回去", systemImage: "arrow.uturn.backward") { home.back() }
@@ -500,5 +494,28 @@ private struct Sample: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore).accessibilityLabel(look.name ?? "样子").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// 「已保存到记忆」：按这条记忆现在的样子显示（在记忆页确认保留了，这里也跟着变）
+private struct SavedChip: View {
+    @Environment(Home.self) private var home
+    let act: Act
+    let bubble: Bubble
+    @State private var pending: Bool?
+
+    var body: some View {
+        let input = JSON.read(act.input)
+        Button((pending ?? act.result.hasPrefix("记下了，但")) ? "已保存 · 待确认" : "已保存到记忆", systemImage: "bookmark") {
+            home.recallFocus = (input?["text"] as? String).map { String($0.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(24)) } ?? ""
+            if ["me", "us"].contains(input?["about"] as? String ?? "") { home.recallAI = bubble.who.isEmpty ? home.mind?.id : bubble.who }      // 关于它自己、你们俩的：直接看「关于它」
+            home.recalling = true
+        }
+        .font(.subheadline).foregroundStyle(.secondary)
+        .task(id: home.memoryVersion) {      // 回执里写着编号：按编号看它现在确认了没有
+            guard let hit = act.result.firstMatch(of: /#(\d+)·/), let n = Int(hit.output.1), let vault = home.vault,
+                  let m = try? await vault.memo(n: n) else { return }
+            pending = m.head.facts.review != .accepted
+        }
     }
 }

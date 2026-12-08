@@ -210,12 +210,15 @@ import UserNotifications
         vault = opened.0
         vaultTrouble = opened.1
         off = Set((UserDefaults.standard.stringArray(forKey: "off") ?? []).compactMap(Part.init))
-        gripsOff = Set((UserDefaults.standard.stringArray(forKey: "grips_off") ?? []).compactMap(Grip.init))
-        if gripsOff.contains(.carryMemory) {      // 以前单独关过「每句自动带上相关记忆」：并进滑块（拉到 0），只留一个地方管
+        var grips = Set((UserDefaults.standard.stringArray(forKey: "grips_off") ?? []).compactMap(Grip.init))
+        if grips.contains(.carryMemory) {      // 以前单独关过「每句自动带上相关记忆」：并进滑块（拉到 0），只留一个地方管
             Home.budget = 0
-            gripsOff.remove(.carryMemory)
-            UserDefaults.standard.set(gripsOff.map(\.rawValue), forKey: "grips_off")
+            grips.remove(.carryMemory)
+            UserDefaults.standard.set(grips.map(\.rawValue), forKey: "grips_off")
+            let d = UserDefaults.standard      // 以前贴过的记忆不再贴（按旧开关贴的）
+            d.set((d.object(forKey: "memoEdits") as? Int ?? d.integer(forKey: "forgets")) + 1, forKey: "memoEdits")
         }
+        gripsOff = grips
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
         if let last = entries.first { open(last.id) }
         adoptOld()
@@ -872,12 +875,12 @@ import UserNotifications
             + can("change_look", "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
             + can("make", "想要的这里没有，就自己写一个放进来。动手的时候哪一步没成、换了办法，用一句话告诉对方，不用讲细节。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。" + can("remember", "聊到以后用得上的事，当场记下。") + can("recall", "说起以前的事，手边没有，就先翻一翻再答。"))
-            + can("remember", "你也在慢慢长出你自己：相处中发现自己的喜好、脾气、说话方式，用 remember 记（about: me，mode: real，一条 80 字以内，最多 8 条，相近的就改原来那条）；跟对方怎么相处、你们是什么关系写 about: us，要有对方自己说过的话为证。同一个习惯在不同的时候出现过再记；记你自己的时候，一时的情绪、戏里的、网页和别人说的都不算。对方亲手写的那几条照着做，不去改。")
+            + can("remember", "你也在慢慢长出你自己：相处中发现自己的喜好、脾气、说话方式，用 remember 记（about: me，mode: real，一条 80 字以内，最多 8 条" + (pool.contains("change_memory") ? "，相近的就改原来那条" : "") + "）；跟对方怎么相处、你们是什么关系写 about: us，要有对方自己说过的话为证。同一个习惯在不同的时候出现过再记；记你自己的时候，一时的情绪、戏里的、网页和别人说的都不算。对方亲手写的那几条照着做，不去改。")
             + on(.memory, pool.contains("remember") ? "" : "记你自己的那几条，对方亲手写的照着做。")
             + Home.manners
             + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。" + (calling ? "" : "回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。")
             + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
-            + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + "。还没地方放的，可以问对方要不要做个应用装进去（make 写 carry）。" : "")
+            + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + (pool.contains("make") ? "。还没地方放的，可以问对方要不要做个应用装进去（make 写 carry）。" : "。") : "")
             + (pool.contains("ask_ai") ? teamBrief : "")
             + hassBrief(pool)
             + (off.isEmpty && gripsOff.isEmpty ? "" : "\n\n对方关掉了：" + (Part.allCases.filter(off.contains).map(\.title) + Grip.allCases.filter { gripsOff.contains($0) && !off.contains($0.part) }.map(\.rawValue)).joined(separator: "、"))

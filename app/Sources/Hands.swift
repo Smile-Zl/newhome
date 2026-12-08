@@ -441,7 +441,7 @@ extension Home {
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
         }
         guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
-        if let p = Tool.all.first(where: { $0.name == one.name })?.part, toolsOff.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开（name 写「\(p.title)」）" }
+        if let p = Tool.all.first(where: { $0.name == one.name })?.part, toolsOff.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开（name 写「\(p.rawValue)」）" }
         if blocked.contains(one.name), let g = Grip.allCases.first(where: { $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if Tool.deferred.contains(one.name) {
@@ -497,9 +497,12 @@ extension Home {
             if reach == true, now.reach == .off { wider.append("打开主动消息（它在后台用你的 API 密钥，自己决定什么时候来找你，会计入用量）") }
             if let mem, (order.firstIndex(of: mem) ?? 0) > (order.firstIndex(of: now.memory) ?? 0) { wider.append("记忆改成「\(mem.title)」（别的 AI 能知道更多）") }
             if !wider.isEmpty {
-                let ok = await sure("让「\(m.name)」" + wider.joined(separator: "；"))
+                let ok = await sure((tainted ? "读过网页后，AI 要" : "") + "让「\(m.name)」" + wider.joined(separator: "；"))
                 if Task.isCancelled { return "停下了，什么都没改" }      // 问的时候对方点了停下
                 if !ok { return "对方没同意，什么都没改" }
+            }
+            if reach == true, now.reach == .off, !(await Notify.ask()) {      // 没有通知权限：来了也看不见，还在后台花钱
+                return "新家没有通知权限，主动消息没开。对方要在系统「设置 → 新家 → 通知」里打开" + (mem == nil ? "" : "；记忆也先没改，再说一次")
             }
             var c = Companion.of(m.id), did: [String] = []      // 问的时候对方可能在设置里改过：问完再读一遍
             let before = c
@@ -514,7 +517,7 @@ extension Home {
             }
             if c.reach != before.reach || c.memory != before.memory { Companion.save(m.id, c) }
             if c.reach != before.reach {      // 存好了再排时间
-                if c.reach == .off { Reach.forget(m.id) } else { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); Task { await Notify.ask() } }
+                if c.reach == .off { Reach.forget(m.id) } else { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)) }
             }
             if c.memory != before.memory { memorySharingChanged() }
             Scout.plan()
@@ -527,6 +530,12 @@ extension Home {
             let wasOff = part.map(off.contains) ?? Grip(rawValue: name).map(gripsOff.contains) ?? false
             if on, wasOff, !(await sure("重新开启你已关闭的「\(part?.title ?? name)」")) { return "对方没让打开「\(name)」" }
             if let p = part { flip(p, on) }
+            else if Grip(rawValue: name) == .carryMemory {      // 并进了记忆滑块：开就回到平常的量，关就拉到 0
+                if on, Home.budget == 0, !(await sure("重新开启「每句自动带上相关记忆」")) { return "对方没让打开" }
+                Home.budget = on ? (Home.budget == 0 ? 3500 : Home.budget) : 0
+                memoEdits += 1
+                return on ? "打开了：每句会自动带上相关记忆" : "关掉了：以后不自动带别的聊天里的记忆（它自己的样子照样带）"
+            }
             else if let g = Grip(rawValue: name) {
                 flip(g, on)
                 if on, off.contains(g.part) { return "打开了「\(g.rawValue)」，不过「\(g.part.title)」总开关还关着，要对方说一声才开" }
