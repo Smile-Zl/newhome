@@ -306,6 +306,7 @@ struct Skin: ViewModifier {
 
     func body(content: Content) -> some View {
         let look = home.look, p = Paint(look, dark: scheme == .dark)
+        let want: ColorScheme? = look.background == nil && look.photo == nil ? nil : p.dark ? .dark : .light
         content
             .environment(\.paint, p)
             .tint(p.accent.color)
@@ -313,7 +314,16 @@ struct Skin: ViewModifier {
             .fontDesign(look.design)
             .modifier(OwnFont(name: look.custom))
             .dynamicTypeSize(look.size(from: size))
-            .preferredColorScheme(look.background == nil && look.photo == nil ? nil : p.dark ? .dark : .light)
+            .preferredColorScheme(want)
+            // 窗口的深浅也马上换：不然键盘、输入框的玻璃会慢一拍，停在换主题以前的样子
+            .onChange(of: want, initial: true) { _, w in Skin.window(w) }
+    }
+
+    static func window(_ w: ColorScheme?) {
+        let style: UIUserInterfaceStyle = w == .dark ? .dark : w == .light ? .light : .unspecified
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for win in scene.windows where win.overrideUserInterfaceStyle != style { win.overrideUserInterfaceStyle = style }
+        }
     }
 }
 
