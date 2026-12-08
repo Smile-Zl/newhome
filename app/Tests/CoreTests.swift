@@ -439,7 +439,7 @@ struct CoreTests {
         let keep = (Voice.pace, Voice.nod, Voice.patience)
         Voice.pace = 1
         #expect(Voice.heard("你说慢点") != nil && abs(Voice.pace - 0.85) < 0.001)
-        #expect(Voice.heard("别接话") != nil && !Voice.nod)
+        #expect(Voice.heard("视频太快了吧") == nil && Voice.heard("说慢点吧。") != nil)      // 整句才算
         #expect(Voice.heard("今天好累") == nil)
         #expect(Voice.set(["patience": "more"]).hasPrefix("改好了") && Voice.patience > 1)
         #expect(Voice.heard("恢复正常") != nil && Voice.pace == 1 && Voice.nod)
@@ -448,14 +448,14 @@ struct CoreTests {
 
     @Test func MCP工具的名字和地址() {
         let s = McpServer(id: "ABCD-1234", name: "地图", url: "https://m.example.com/mcp", tools: [McpTool(name: "search.places", about: "找地方", schema: #"{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}"#)])
-        #expect(Mcp.toolName(s, "search.places") == "mcp_abcd_search_places")
+        #expect(Mcp.toolName(s, "search.places") == "mcp_abcd1234_search_places")
         #expect(Mcp.toolName(s, String(repeating: "x", count: 100)).count == 64)
         #expect(Mcp.tidy("https://m.example.com/mcp") != nil && Mcp.tidy("http://m.example.com/mcp") == nil && Mcp.tidy("http://192.168.1.5:8000/mcp") != nil && Mcp.tidy("ftp://x") == nil)
         let keep = Mcp.servers
         Mcp.servers = [s]
-        #expect(Mcp.find("mcp_abcd_search_places")?.1.name == "search.places")
+        #expect(Mcp.find("mcp_abcd1234_search_places")?.1.name == "search.places")
         let t = Mcp.tools.first
-        #expect(t?.name == "mcp_abcd_search_places" && (t?.schema["required"] as? [String]) == ["q"] && t?.about.contains("地图") == true)
+        #expect(t?.name == "mcp_abcd1234_search_places" && (t?.schema["required"] as? [String]) == ["q"] && t?.about.contains("地图") == true)
         Mcp.servers = keep
     }
 
