@@ -7,6 +7,8 @@ struct Desk: View {
     @Environment(\.paint) private var paint
     let chat: () -> Void
     let past: () -> Void
+    var tabbed = false      // 标签版：对话有自己的标签，右上角不放「对话」
+    var addApp: (() -> Void)?      // 标签版：「添加」去「作品」标签
     @State private var editing = false
     @State private var adding = false
     @State private var works = false
@@ -49,7 +51,7 @@ struct Desk: View {
                 }
             } else {
                 ToolbarItem(placement: .topBarLeading) { Button("编辑") { withAnimation(.smooth) { editing = true } } }
-                ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() } }
+                if !tabbed { ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() } } }
                 ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }
             }
         }
@@ -110,10 +112,10 @@ struct Desk: View {
                         .wiggle(editing)
                         .onLongPressGesture(minimumDuration: 0.4) { withAnimation(.smooth) { editing = true } }
                 }
-                Button { works = true } label: {
+                Button { if let addApp { addApp() } else { works = true } } label: {
                     VStack(spacing: 6) {
                         Image(systemName: "plus").font(.title2.weight(.medium)).foregroundStyle(.secondary)
-                            .frame(width: 60, height: 60).glassEffect(in: .rect(cornerRadius: 14))
+                            .frame(width: 60, height: 60).background(.fill.tertiary, in: .rect(cornerRadius: 14, style: .continuous))
                         Text("添加").font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -148,7 +150,7 @@ struct Desk: View {
                         if e.id != last.last?.id { Divider().padding(.leading, 16) }
                     }
                 }
-                .glassEffect(in: .rect(cornerRadius: 22))
+                .background(.fill.tertiary, in: .rect(cornerRadius: 22, style: .continuous))      // 内容区用系统填充色，玻璃只留给浮在上面的输入框
             }
         }
     }
@@ -240,7 +242,7 @@ private struct BoardCard: View {
         CardFace(card: card, glance: glance, size: card.bricks.count > 2 ? .medium : .small, outside: outside)
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .glassEffect(in: .rect(cornerRadius: 22))
+            .background(.fill.tertiary, in: .rect(cornerRadius: 22, style: .continuous))      // 内容区用系统填充色，玻璃只留给浮在上面的输入框
             .task(id: card) { outside = await Outside.fetch(for: card) }
     }
 }

@@ -322,7 +322,7 @@ extension Home {
     }
 }
 
-/// 设置 → 工具 → 连接 → MCP
+/// 设置 → 外部连接 → MCP
 struct McpPage: View {
     @State private var servers = Mcp.servers
     @State private var adding = false

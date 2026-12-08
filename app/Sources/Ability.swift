@@ -25,13 +25,13 @@ enum Ability {
         case .cloud: false
         }
     }
-    static let noDevice = "此设备不支持本机语音识别，可在「设置 → 工具 → 能力」中更改识别位置"
+    static let noDevice = "此设备不支持本机语音识别，可在「设置 → 服务配置」中更改识别位置"
 
     /// 看图：正在聊的 AI 看不了图时向谁借。空＝自动（第一家能看图的），none＝不借、只在手机上认字
     static var eyes: String { UserDefaults.standard.string(forKey: "ability.eyes") ?? "" }
 }
 
-/// 设置 → 工具 → 能力
+/// 设置 → 服务配置
 struct AbilityPage: View {
     @Environment(Home.self) private var home
     @AppStorage("ability.hear") private var hear = Ability.Hear.auto.rawValue
@@ -74,7 +74,7 @@ struct AbilityPage: View {
             }
         }
         .modifier(Floor())
-        .navigationTitle("能力").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("服务配置").navigationBarTitleDisplayMode(.inline)
     }
 
     private var hearNote: String {

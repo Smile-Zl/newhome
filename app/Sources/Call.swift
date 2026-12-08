@@ -684,7 +684,6 @@ struct CallView: View {
         .alert("无法通话", isPresented: Binding { call.trouble != nil } set: { if !$0 { call.trouble = nil; dismiss() } }) {
             Button("确定", role: .cancel) {}
         } message: { Text(call.trouble ?? "") }
-        .sensoryFeedback(.selection, trigger: call.phase)
     }
 
     private var mark: String {

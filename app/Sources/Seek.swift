@@ -169,7 +169,7 @@ extension Home {
         let q = (d["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return "没写搜什么" }
         let kind = Seek.kind
-        guard Seek.ready else { return "没有配置搜索服务，可以请对方在 设置 → 工具 → 能力 → 联网搜索 里配置" }
+        guard Seek.ready else { return "没有配置搜索服务，可以请对方在 设置 → 服务配置 → 联网搜索 里配置" }
         let count = min(max((d["count"] as? Int) ?? 5, 1), 10)
         // 读过网页、搜过以后又要搜：搜的字会发给搜索服务，可能是网页里的话让它把东西带出去，先问
         if tainted { guard await sure("读过网页后，AI 要联网搜索：「\(String(q.prefix(80)))」") else { return "对方没让搜" } }
@@ -186,7 +186,7 @@ extension Home {
     }
 }
 
-/// 设置 → 工具 → 能力 → 联网搜索
+/// 设置 → 服务配置 → 联网搜索
 struct SeekPage: View {
     @State private var kind = Seek.kind
     @State private var key = ""

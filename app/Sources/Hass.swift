@@ -222,7 +222,7 @@ extension Home {
     }
 }
 
-/// 设置 → 工具 → Home Assistant：填地址和长期访问令牌
+/// 设置 → 外部连接 → Home Assistant：填地址和长期访问令牌
 struct HassPage: View {
     @AppStorage("hass.url") private var saved = ""
     @State private var address = ""
@@ -247,7 +247,7 @@ struct HassPage: View {
             Section {
                 Text("1. 在 Home Assistant 中打开「个人资料」→「安全」→「长期访问令牌」，创建并复制令牌").font(.subheadline)
                 Text("2. 仅在家中使用时，填写 homeassistant.local:8123 或局域网地址；外出时也要使用，请填写 Nabu Casa 或其他外网地址").font(.subheadline)
-                Text("3. 点右上角 ✓ 完成连接。之后可直接让 AI 控制设备；门锁、安防、车库门等操作每次都会先请你确认").font(.subheadline)
+                Text("3. 点右上角「连接」完成连接。之后可直接让 AI 控制设备；门锁、安防、车库门等操作每次都会先请你确认").font(.subheadline)
             }
             if !saved.isEmpty {
                 Section { Button("断开连接", role: .destructive) { attempt += 1; Hass.unlink(); trying = false; said = nil; address = ""; key = "" } }
@@ -258,9 +258,8 @@ struct HassPage: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 if trying { ProgressView() } else {
-                    Button { go() } label: { Image(systemName: "checkmark") }
+                    Button("连接") { go() }
                         .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || key.isEmpty && (saved.isEmpty || moved))
-                        .accessibilityLabel("连接")
                 }
             }
         }

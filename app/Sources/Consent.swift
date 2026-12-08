@@ -104,7 +104,7 @@ struct AskCard: View {
 
     private var mcpNote: String {
         let host = Mcp.servers.first { $0.id == id }.flatMap { URL(string: $0.url)?.host() } ?? "该服务"
-        return "AI 填写的参数（可能包含对话内容）将发送到 \(host)，服务返回的内容将发送给当前 AI 服务。服务标为只读的工具将直接使用，其他工具每次使用前都会询问你。可在“设置 → 工具”中撤销。"
+        return "AI 填写的参数（可能包含对话内容）将发送到 \(host)，服务返回的内容将发送给当前 AI 服务。服务标为只读的工具将直接使用，其他工具每次使用前都会询问你。可在“设置 → 工具权限”中撤销。"
     }
 
     var body: some View {
@@ -118,7 +118,7 @@ struct AskCard: View {
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text(kind == "mcp" ? "允许 AI 使用 MCP 服务「\(name)」？" : "允许 AI 读取「\(name)」？").font(.subheadline.weight(.medium))
-                Text(kind == "mcp" ? mcpNote : "内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在“设置 → 工具”中撤销。").font(.caption).foregroundStyle(.secondary)
+                Text(kind == "mcp" ? mcpNote : "内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在“设置 → 工具权限”中撤销。").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 18) {
                     Button("允许") { home.grant(kind, id, name: name, to: ai) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     Button("不了") { home.declined.insert(act.id) }.foregroundStyle(.secondary)

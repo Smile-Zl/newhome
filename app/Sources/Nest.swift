@@ -2,7 +2,7 @@ import HomeKit
 import SwiftUI
 
 /// 苹果「家庭」（HomeKit）：不用 Home Assistant，也能让 AI 看、开关家里接进「家庭」App 的设备。
-/// 设置 → 工具 → 连接 里打开；门锁、车库门、安防每次都先问她
+/// 设置 → 外部连接 里打开；门锁、车库门、安防每次都先问她
 @MainActor final class Nest: NSObject, HMHomeManagerDelegate {
     static let shared = Nest()
     static var on: Bool {
@@ -55,7 +55,7 @@ import SwiftUI
 extension Home {
     /// 工具 apple_home：看家里接进「家庭」App 的设备
     func appleHome(_ d: [String: Any]) async -> String {
-        guard Nest.on else { return "苹果家庭没打开，可以请对方在 设置 → 工具 → 连接 里打开" }
+        guard Nest.on else { return "苹果家庭没打开，可以请对方在 设置 → 外部连接 里打开" }
         let words = (d["words"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         // 设备名、房间要发给这家 AI：先在聊天里问她
         guard granted("homekit", "all") else { return asking("「家庭」App 里的设备", kind: "homekit", id: "all") }
@@ -110,7 +110,7 @@ extension Home {
     }
 }
 
-/// 设置 → 工具 → 连接 → 苹果家庭
+/// 设置 → 外部连接 → 苹果家庭
 struct NestRow: View {
     @AppStorage("homekit") private var on = false
     @State private var note: String?

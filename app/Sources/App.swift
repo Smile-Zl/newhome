@@ -8,6 +8,16 @@ import UserNotifications
     /// 打开就是「家」；聊天、对话列表从家里进去（UI 测试照老样子从聊天开始）
     @State private var path: [Route] = ProcessInfo.processInfo.arguments.contains("-chatFirst") ? [.past, .chat] : []
     @Environment(\.scenePhase) private var phase
+    /// 导航方式：主屏幕（默认）或底部三个标签（首页、对话、作品）。设置 → 外观 里换
+    @AppStorage("layout.tabs") private var tabs = false
+    @State private var tab = 0
+    @State private var chatting = false      // 标签版：聊天全屏盖上来
+    private var useTabs: Bool {      // UI 测试用参数指定，不看存着的选择
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-tabs") { return true }
+        if args.contains("-chatFirst") || args.contains("-desk") { return false }
+        return tabs
+    }
 
     init() {
         Backup.applyAtLaunch()      // 有等着换上的备份，先换，再读
@@ -19,23 +29,35 @@ import UserNotifications
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack(path: $path) {
-                Desk(chat: { path = [.chat] }, past: { path = [.past] })
-                    .navigationDestination(for: Route.self) { r in
-                        switch r {
-                        case .chat: Talk()
-                        case .past: Past { path = [.past, .chat] }
-                        }
+            Group {
+                if useTabs { tabbed } else {
+                    NavigationStack(path: $path) {
+                        Desk(chat: { path = [.chat] }, past: { path = [.past] })
+                            .navigationDestination(for: Route.self) { r in
+                                switch r {
+                                case .chat: Talk()
+                                case .past: Past { path = [.past, .chat] }
+                                }
+                            }
                     }
+                }
             }
-            .sheet(isPresented: $home.switching) { Switches().modifier(Follow()) }
-            .sheet(isPresented: $home.recalling) { Notes().modifier(Follow()) }
-            .fullScreenCover(item: $home.playing) { Play(thing: $0) }
+            // 标签版聊天全屏开着时，这几个由聊天那一层弹（底下这层弹不出来）
+            .sheet(isPresented: Binding { home.switching && !chatting } set: { home.switching = $0 }) { Switches().modifier(Follow()) }
+            .sheet(isPresented: Binding { home.recalling && !chatting } set: { home.recalling = $0 }) { Notes().modifier(Follow()) }
+            .fullScreenCover(item: Binding { chatting ? nil : home.playing } set: { home.playing = $0 }) { Play(thing: $0) }
             .modifier(Skin())
             .modifier(CloudOffer())
             .modifier(LiveWatch())
             .environment(home)
-            .onChange(of: home.goChat) { if path.last != .chat { path = [.chat] } }
+            .onChange(of: home.goChat) {
+                guard useTabs else { if path.last != .chat { path = [.chat] }; return }
+                guard !chatting else { return }
+                // 先把开着的设置、记忆、作品收起来，等它们退下去再盖上聊天
+                let busy = home.switching || home.recalling || home.playing != nil
+                home.switching = false; home.recalling = false; home.playing = nil
+                Task { if busy { try? await Task.sleep(for: .milliseconds(500)) }; chatting = true }
+            }
             .onOpenURL { home.open($0) }      // 点桌面小组件
             .onChange(of: phase) {
                 if phase == .background { home.flush(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
@@ -47,6 +69,37 @@ import UserNotifications
 }
 
 enum Route: Hashable { case chat, past }
+
+extension NewhomeApp {
+    /// 标签版：底部首页、对话、作品三个系统标签，点开一段对话全屏盖上来
+    private var tabbed: some View {
+        TabView(selection: $tab) {
+            Tab("首页", systemImage: "house", value: 0) {
+                NavigationStack { Desk(chat: { chatting = true }, past: { tab = 1 }, tabbed: true, addApp: { tab = 2 }) }
+            }
+            Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
+                NavigationStack { Past { chatting = true } }
+            }
+            Tab("作品", systemImage: "square.grid.2x2", value: 2) {
+                NavigationStack { Works() }
+            }
+        }
+        .fullScreenCover(isPresented: $chatting) {
+            NavigationStack {
+                Talk()
+                    .toolbar {
+                        if !home.tweaking, home.picking == nil {
+                            ToolbarItem(placement: .topBarLeading) { Button(role: .close) { chatting = false } }
+                        }
+                    }
+            }
+            .sheet(isPresented: Binding { home.switching && chatting } set: { home.switching = $0 }) { Switches().modifier(Follow()) }
+            .sheet(isPresented: Binding { home.recalling && chatting } set: { home.recalling = $0 }) { Notes().modifier(Follow()) }
+            .fullScreenCover(item: Binding { chatting ? home.playing : nil } set: { home.playing = $0 }) { Play(thing: $0) }
+            .environment(home)
+        }
+    }
+}
 
 /// 新手机第一次打开：iCloud 里有备份就问一声要不要换上（说过「暂不」的那份不再问）
 private struct CloudOffer: ViewModifier {
@@ -106,14 +159,7 @@ struct Past: View {
                 // 每个 AI 一栏，下面是跟它的会话；群聊一栏；以前没记是谁的放最后
                 ForEach(home.minds) { m in
                     let mine = shown.filter { $0.group == nil && $0.who == m.id }
-                    Section { ForEach(mine) { row($0) } } header: {
-                        HStack {
-                            Text(m.name)
-                            Spacer()
-                            Button { home.use(m, m.model); home.fresh(); enter() } label: { Image(systemName: "square.and.pencil") }
-                                .accessibilityLabel("新建与 \(m.name) 的对话")
-                        }
-                    }
+                    if !mine.isEmpty { Section(m.name) { ForEach(mine) { row($0) } } }      // 新建放在右上角的菜单里，这里只列
                 }
                 let groups = shown.filter { $0.group != nil }
                 if !groups.isEmpty { Section("群聊") { ForEach(groups) { row($0) } } }
@@ -125,9 +171,12 @@ struct Past: View {
         }
         .listStyle(.plain)
         .modifier(Floor())
-        .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
-        .searchable(text: $find, prompt: "搜索")
-        .overlay { if home.entries.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble") } }
+        .navigationTitle("对话").navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
+        .searchable(text: $find, prompt: "搜索对话")
+        .overlay {
+            if home.entries.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")) }
+            else if !find.isEmpty, shown.isEmpty { ContentUnavailableView.search(text: find) }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("设置", systemImage: "gearshape") { home.switching = true }
@@ -159,6 +208,7 @@ struct Past: View {
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
         .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.drop(e.id) } } }
     }
 }
 
@@ -187,18 +237,6 @@ struct Grips: View {
                 Toggle("游戏开发", isOn: $engines)
             } header: { Text("开发") } footer: { Text("开启后，AI 制作游戏时可以使用内置的 Phaser（2D）和 three.js（3D）引擎，并支持横屏、全屏和游戏手柄。不制作游戏时建议关闭，以减少发送给 AI 的内容。") }
             .disabled(home.off.contains(Part.make))
-            Section {
-                NavigationLink { HassPage() } label: {
-                    HStack { Label("Home Assistant", systemImage: "house"); Spacer(); Text(hass.isEmpty ? "未连接" : "已连接").foregroundStyle(.secondary) }
-                }
-                NestRow()
-                NavigationLink { McpPage() } label: {
-                    HStack { Label("MCP 服务", systemImage: "puzzlepiece.extension"); Spacer(); Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个").foregroundStyle(.secondary) }
-                }
-            } header: { Text("连接") }
-            Section {
-                NavigationLink { AbilityPage() } label: { Label("能力", systemImage: "sparkles") }
-            } footer: { Text("分别选择语音识别、图片识别、语音朗读和联网搜索使用哪项服务。") }
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
@@ -209,7 +247,30 @@ struct Grips: View {
             }
         }
         .modifier(Floor())
-        .navigationTitle("工具").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("工具权限").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 外部连接：新家接了哪些外面的系统（智能家居、MCP）
+struct Links: View {
+    @AppStorage("hass.url") private var hass = ""
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink { HassPage() } label: {
+                    LabeledContent { Text(hass.isEmpty ? "未连接" : "已连接") } label: { Label("Home Assistant", systemImage: "house") }
+                }
+                NestRow()
+            } header: { Text("智能家居") }
+            Section {
+                NavigationLink { McpPage() } label: {
+                    LabeledContent { Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个") } label: { Label("MCP 服务", systemImage: "puzzlepiece.extension") }
+                }
+            } header: { Text("工具服务") } footer: { Text("通过 MCP 接入网络上的工具服务，AI 可以调用它们完成任务。") }
+        }
+        .modifier(Floor())
+        .navigationTitle("外部连接").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -223,22 +284,26 @@ struct Switches: View {
             List {
                 Section {
                     NavigationLink { MindsPage() } label: {
-                        HStack { Label("AI 连接", systemImage: "link"); Spacer(); Text(home.minds.isEmpty ? "还没接" : "\(home.minds.count) 个").foregroundStyle(.secondary) }
+                        LabeledContent { Text(home.minds.isEmpty ? "未连接" : "\(home.minds.count) 个") } label: { Label("AI 连接", systemImage: "link") }
                     }
+                    NavigationLink { AbilityPage() } label: { Label("服务配置", systemImage: "slider.horizontal.3") }
+                    NavigationLink { Links() } label: { Label("外部连接", systemImage: "point.3.connected.trianglepath.dotted") }
+                } header: { Text("AI 与服务") }
+                Section {
                     NavigationLink { Grips(part: .make) } label: {
-                        HStack {
-                            Label("工具", systemImage: "hammer")
-                            Spacer()
-                            Text(home.off.contains(.make) ? "关" : Part.make.grips.contains(where: home.gripsOff.contains) || home.off.contains(.look) ? "部分开" : "开").foregroundStyle(.secondary)
-                        }
+                        LabeledContent {
+                            Text(home.off.contains(.make) ? "关闭" : Part.make.grips.contains(where: home.gripsOff.contains) || home.off.contains(.look) ? "部分允许" : "允许")
+                        } label: { Label("工具权限", systemImage: "hand.raised") }
                     }
-                }
+                } header: { Text("权限与隐私") }
                 Section {
                     NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left.and.text.bubble.right") }.accessibilityIdentifier("聊天设置")
                     NavigationLink { AppearancePage() } label: { Label("外观", systemImage: "paintbrush") }.accessibilityIdentifier("外观设置")
+                } header: { Text("偏好设置") }
+                Section {
                     NavigationLink { UsagePage() } label: { UsageRow() }
                     NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
-                }
+                } header: { Text("数据") }
             }
             .modifier(Floor())
             .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)

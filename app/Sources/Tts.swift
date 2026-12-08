@@ -140,7 +140,7 @@ nonisolated enum Tts {
     }
 }
 
-/// 设置 → 工具 → 连接 → 声音
+/// 设置 → 服务配置 → 语音朗读
 struct TtsPage: View {
     @State private var kind = Tts.kind
     @State private var key = ""

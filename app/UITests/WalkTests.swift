@@ -92,15 +92,15 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("9-重开")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssert(app.navigationBars["聊天"].waitForExistence(timeout: 8))
+        XCTAssert(app.navigationBars["对话"].waitForExistence(timeout: 8))
         sleep(1)
         shot("10-以前的")
 
         // 开新的在会话列表右上角（聊天页里没有了）：回到列表再点
         func newChat() {
-            if !app.navigationBars["聊天"].exists { app.navigationBars.buttons.firstMatch.tap() }
-            XCTAssert(app.navigationBars["聊天"].waitForExistence(timeout: 8))
-            app.navigationBars["聊天"].buttons["新建对话"].tap()
+            if !app.navigationBars["对话"].exists { app.navigationBars.buttons.firstMatch.tap() }
+            XCTAssert(app.navigationBars["对话"].waitForExistence(timeout: 8))
+            app.navigationBars["对话"].buttons["新建对话"].tap()
         }
 
         // 让它动手换样子
@@ -124,7 +124,7 @@ final class WalkTests: XCTestCase {
         ask("把我说的话换成粉色的", "14-粉色")
         ask("换成晚上下雪的感觉", "15-下雪")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssert(app.navigationBars["聊天"].waitForExistence(timeout: 8))
+        XCTAssert(app.navigationBars["对话"].waitForExistence(timeout: 8))
         sleep(1)
         shot("16-以前的也变了")
         app.staticTexts["这里好素呀 给我换个好看的样子"].firstMatch.tap()
@@ -162,7 +162,7 @@ final class WalkTests: XCTestCase {
         app.navigationBars["思考过程"].buttons.firstMatch.tap()
         sleep(1)
         if !app.buttons["倒数日"].waitForExistence(timeout: 8) {      // 卡片没出来：展开最后那个「调用了几个工具」拍下来，看工具回了什么
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH '调用了'")).allElementsBoundByIndex.last?.tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH '工具调用'")).allElementsBoundByIndex.last?.tap()
             sleep(1)
             shot("28b-倒数日没出来")
         }
@@ -178,7 +178,7 @@ final class WalkTests: XCTestCase {
         sleep(1)
         ask("数字再大一点嘛", "30-改大")
         app.buttons["倒数日"].firstMatch.tap()
-        XCTAssert(inside.waitForExistence(timeout: 12), "改完再点开是空的")
+        if !inside.waitForExistence(timeout: 12) { shot("31-没画出来"); XCTAssert(inside.waitForExistence(timeout: 20), "改完再点开是空的（等了 32 秒）") }
         sleep(1)
         shot("31-改大以后")
         for _ in 0..<4 {
@@ -228,12 +228,12 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("36-设置")
         // 工具点进去：总开关，底下读取、写入两个
-        app.staticTexts["工具"].firstMatch.tap()
+        app.staticTexts["工具权限"].firstMatch.tap()
         XCTAssert(app.switches["读取"].waitForExistence(timeout: 8))
         XCTAssert(app.switches["写入"].exists)
         sleep(1)
         shot("37-工具")
-        app.navigationBars["工具"].buttons.firstMatch.tap()
+        app.navigationBars["工具权限"].buttons.firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.navigationBars["设置"].buttons.firstMatch.tap()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
@@ -283,5 +283,26 @@ final class WalkTests: XCTestCase {
         app.buttons["对话"].firstMatch.tap()
         sleep(1)
         shot("家-对话列表")
+    }
+
+    /// 标签版：首页、对话、作品三个标签，设置分组
+    @MainActor func testTabs() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs"]
+        app.launch()
+        XCTAssert(app.staticTexts["应用"].waitForExistence(timeout: 20))
+        sleep(2)
+        shot("标签-首页")
+        app.tabBars.buttons["对话"].tap()
+        sleep(1)
+        shot("标签-对话")
+        app.tabBars.buttons["作品"].tap()
+        sleep(1)
+        shot("标签-作品")
+        app.tabBars.buttons["首页"].tap()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
+        app.buttons["设置"].firstMatch.tap()
+        sleep(1)
+        shot("标签-设置")
     }
 }

@@ -557,7 +557,6 @@ private struct BarShape: ViewModifier {
         content
             .background(flat ? AnyShapeStyle(.bar) : AnyShapeStyle(.clear))
             .glassEffect(flat ? .identity : kind, in: .rect(cornerRadius: 25))      // 贴底时不要玻璃（同一个修饰，输入框不重建）
-            .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(Color(.separator), lineWidth: 0.5).opacity(flat ? 0 : 1).allowsHitTesting(false) }
             .overlay(alignment: .top) { Divider().opacity(flat ? 1 : 0) }
             .padding(.horizontal, flat ? 0 : 16).padding(.bottom, flat ? 0 : 8)
     }
@@ -895,20 +894,9 @@ private struct Steps: View {
     @State private var open = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { withAnimation(.smooth(duration: 0.25)) { open.toggle() } } label: {
-                HStack(spacing: 5) {
-                    Text("调用了 \(acts.count) 个工具")
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 90 : 0))
-                }
-                .font(.subheadline).foregroundStyle(.secondary).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("调用了 \(acts.count) 个工具，\(open ? "收起" : "展开")")
-            if acts.contains(where: { $0.name == "weather" && $0.result.contains("来自 Apple 天气") }) {      // 用了苹果天气：出处要看得见
-                Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.caption2).foregroundStyle(.secondary)
-            }
-            if open {
+        VStack(alignment: .leading, spacing: 6) {
+            // 系统的展开收起：一行「工具调用 · 2 项」，点开在这条消息下面看每一步
+            DisclosureGroup(isExpanded: $open) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(acts) { a in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -923,10 +911,14 @@ private struct Steps: View {
                         }
                     }
                 }
-                .padding(12)
+                .padding(.top, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.primary.opacity(0.05), in: .rect(cornerRadius: 14))
-                .transition(.opacity.combined(with: .move(edge: .top)))
+            } label: {
+                Text("工具调用 · \(acts.count) 项").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .tint(.secondary)
+            if acts.contains(where: { $0.name == "weather" && $0.result.contains("来自 Apple 天气") }) {      // 用了苹果天气：出处要看得见
+                Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.caption2).foregroundStyle(.secondary)
             }
         }
     }

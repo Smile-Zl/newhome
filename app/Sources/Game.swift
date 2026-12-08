@@ -8,7 +8,7 @@ extension Home {
         guard let mind else { return ["error": "还没接 AI"] }
         // 授权认的是真正要发去的这一家（群里正在说话的那家不算），问完回来它还得是这一家
         let to = mind.id + "|" + Home.mark(mind.base)
-        // 第一次：游戏要把局面发给这家 AI，先问她；允许过就记住（设置 → 工具里能撤回）
+        // 第一次：游戏要把局面发给这家 AI，先问她；允许过就记住（设置 → 工具权限里能撤回）
         if !grants.contains(where: { $0.kind == "play2" && $0.id == "\(root)" && $0.ai == to }) {
             guard await sure(Home.playAsk(game, mind.name)) else { return ["error": "对方没有允许"] }
             guard let now = self.mind, now.id + "|" + Home.mark(now.base) == to else { return ["error": "AI 换了，再试一次"] }
@@ -34,7 +34,7 @@ extension Home {
     }
 
     static func playAsk(_ game: String, _ ai: String) -> String {
-        "「\(game)」想和 \(ai) 一起玩，会把游戏里的局面发送给 \(ai)。允许后不再询问，可在「设置 → 工具」中撤回。"
+        "「\(game)」想和 \(ai) 一起玩，会把游戏里的局面发送给 \(ai)。允许后不再询问，可在「设置 → 工具权限」中撤回。"
     }
 
     /// 从它回的话里找 {"pick": n, "say": "..."}；找不到编号就当选了第一个

@@ -346,6 +346,7 @@ extension Home {
 /// 设置 → 外观：自定义外观、主题、动态壁纸
 struct AppearancePage: View {
     @Environment(Home.self) private var home
+    @AppStorage("layout.tabs") private var tabs = false
     @State private var peek: Thing?
     @State private var sharing: Works.Shared?
     @State private var taking = false
@@ -368,13 +369,19 @@ struct AppearancePage: View {
                 Button("自定义外观") {
                     home.switching = false
                     home.goChat += 1
-                    Task { try? await Task.sleep(for: .milliseconds(450)); home.startTweak() }
+                    Task { try? await Task.sleep(for: .milliseconds(UserDefaults.standard.bool(forKey: "layout.tabs") ? 1000 : 450)); home.startTweak() }      // 等设置收起、聊天出来
                 }
                 if home.look != Look() { Button("恢复默认外观") { home.wear(Look()) } }
             } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
             Section {
                 NavigationLink { CardsPage() } label: { Label("桌面小组件", systemImage: "square.grid.2x2") }
             } footer: { Text("用积木拼出自己的桌面和锁屏小组件，也可以让 AI 帮你拼。") }
+            Section {
+                Picker("导航方式", selection: $tabs) {
+                    Text("主屏幕").tag(false)
+                    Text("标签栏").tag(true)
+                }
+            } footer: { Text(tabs ? "底部显示「首页」「对话」「作品」三个标签，对话以全屏打开。" : "打开 App 先显示主屏幕，从右上角进入对话和设置。") }
             Section {
                 ForEach(looks, id: \.name) { l in
                     Button { home.wear(l) } label: {
