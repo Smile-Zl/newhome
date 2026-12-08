@@ -23,12 +23,13 @@ type Host struct {
 	running map[string]context.CancelFunc // 正在跑的：运行编号 → 停下它
 	active  int                           // 正在干活（不算等批准的）的个数
 	port    int                           // 自己在哪个端口（给 Claude Code 的「先问再做」回来找）
+	browser *Browser
 	wg      sync.WaitGroup
 	wake    chan struct{}
 }
 
 func NewHost(st *Store) *Host {
-	return &Host{st: st, seen: seen{ids: map[string]time.Time{}}, running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1)}
+	return &Host{st: st, seen: seen{ids: map[string]time.Time{}}, running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1), browser: NewBrowser(st.Dir())}
 }
 
 func (h *Host) Serve(ctx context.Context, addr string) error {
@@ -112,6 +113,8 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		return h.newApproval(t, body["run"], "command", map[string]string{"title": firstLine(body["question"], 100), "question": body["question"]}), nil
 	case "gate_state":
 		return h.approvalState(body["id"]), nil
+	case "browser":
+		return h.adminBrowse(body)
 	}
 	return "", errors.New("不认得 " + op)
 }

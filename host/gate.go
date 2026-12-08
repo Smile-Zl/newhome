@@ -94,19 +94,26 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 			json.Unmarshal(req.Params, &p)
 			result = map[string]any{"protocolVersion": orDefault(p.Version, "2025-06-18"), "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "newhome", "version": version}}
 		case "tools/list":
-			result = map[string]any{"tools": []any{map[string]any{
+			list := []any{map[string]any{
 				"name": "approve", "description": "新家后台：决定这一步能不能做",
 				"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"tool_name": map[string]any{"type": "string"}, "input": map[string]any{"type": "object"}, "tool_use_id": map[string]any{"type": "string"}}, "required": []string{"tool_name", "input"}},
-			}}}
+			}}
+			for _, b := range browserTools { // 浏览器：用这台电脑上用户登录好的浏览器
+				list = append(list, map[string]any{"name": b.Name, "description": b.About, "inputSchema": b.Params})
+			}
+			result = map[string]any{"tools": list}
 		case "tools/call":
 			var p struct {
-				Args struct {
-					Tool  string         `json:"tool_name"`
-					Input map[string]any `json:"input"`
-				} `json:"arguments"`
+				Name string         `json:"name"`
+				Raw  map[string]any `json:"arguments"`
 			}
 			json.Unmarshal(req.Params, &p)
-			decision := gateDecide(port, token, task, run, dir, mode, p.Args.Tool, p.Args.Input)
+			if strings.HasPrefix(p.Name, "browser_") {
+				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": gateBrowse(port, token, task, run, mode, p.Name, p.Raw)}}}
+				break
+			}
+			input, _ := p.Raw["input"].(map[string]any)
+			decision := gateDecide(port, token, task, run, dir, mode, str(p.Raw["tool_name"]), input)
 			b, _ := json.Marshal(decision)
 			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(b)}}}
 		default:
@@ -145,6 +152,41 @@ func gateDecide(port int, token, task, run, dir, mode, tool string, input map[st
 		}
 	}
 	return map[string]any{"behavior": "deny", "message": "等了太久用户没回"}
+}
+
+// Claude Code 用浏览器：交给开着的后台办；要问的先回手机问，批准了再办
+func gateBrowse(port int, token, task, run, mode, tool string, args map[string]any) string {
+	if mode == "plan" && (tool == "browser_click" || tool == "browser_type") {
+		return "现在是计划模式：只看不点不填"
+	}
+	raw, _ := json.Marshal(args)
+	body := map[string]string{"task": task, "run": run, "tool": tool, "args": string(raw)}
+	out, err := askRunning(port, token, "browser", body)
+	if err != nil {
+		return "浏览器用不了：" + err.Error()
+	}
+	if q, ok := strings.CutPrefix(out, "NEED_ASK "); ok {
+		id, err := askRunning(port, token, "gate", map[string]string{"task": task, "run": run, "question": q})
+		if err != nil {
+			return "没能问到用户"
+		}
+		for end := time.Now().Add(24 * time.Hour); time.Now().Before(end); time.Sleep(3 * time.Second) {
+			st, _ := askRunning(port, token, "gate_state", map[string]string{"id": id})
+			if st == "approved" {
+				body["approved"] = "1"
+				out, err = askRunning(port, token, "browser", body)
+				if err != nil {
+					return "浏览器用不了：" + err.Error()
+				}
+				return out
+			}
+			if st == "denied" || st == "expired" {
+				return "用户没允许这一步"
+			}
+		}
+		return "等了太久用户没回"
+	}
+	return out
 }
 
 // 给 Claude Code 的 MCP 配置：拉起自己当 gate

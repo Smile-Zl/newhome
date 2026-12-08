@@ -50,6 +50,7 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 		return Result{}, &budgetErr{over}
 	}
 	dir := workDir(h.st.Dir(), t.ID) // 每个任务一个自己的文件夹，下次接着用（写了一半的代码还在）
+	defer h.browser.done(run)        // 用过浏览器的：关掉这次的标签页
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Result{}, err
 	}
@@ -351,6 +352,12 @@ func describe(c toolCall) string {
 		return "在看文件：" + str(c.Args["path"])
 	case "ask_user":
 		return "在问你：" + str(c.Args["question"])
+	case "browser_open":
+		return "在打开网页：" + str(c.Args["url"])
+	case "browser_click", "browser_type", "browser_read":
+		return "在操作网页"
+	case "browser_shot":
+		return "在截图"
 	}
 	return c.Name
 }
@@ -395,6 +402,18 @@ func (h *Host) useTool(ctx context.Context, t Task, run, dir string, c toolCall)
 			return "没写成：" + err.Error()
 		}
 		return "写好了：" + name
+	case "browser_open", "browser_read", "browser_click", "browser_type", "browser_shot":
+		if t.Mode == "plan" && (c.Name == "browser_click" || c.Name == "browser_type" || c.Name == "browser_shot") {
+			return "现在是计划模式：只看不点不填，把计划写在最后的总结里"
+		}
+		ask := func(q string) bool {
+			if t.Mode == "bypass" {
+				return true
+			}
+			yes, err := h.ask(ctx, t, run, "browser", map[string]string{"title": firstLine(q, 100), "question": "允许吗？\n" + q})
+			return err == nil && yes
+		}
+		return h.browse(ctx, run, dir, c.Name, c.Args, ask)
 	case "run_command":
 		if t.Mode == "plan" {
 			return "现在是计划模式：不执行命令，把计划写在最后的总结里"
@@ -438,7 +457,7 @@ func chat(ctx context.Context, p Provider, sys string, msgs []map[string]any) (s
 		hdr["x-api-key"] = p.Key
 		hdr["anthropic-version"] = "2023-06-01"
 		ts := []map[string]any{}
-		for _, t := range tools {
+		for _, t := range append(tools, browserTools...) {
 			ts = append(ts, map[string]any{"name": t.Name, "description": t.About, "input_schema": t.Params})
 		}
 		body = map[string]any{"model": p.Model, "max_tokens": 4096, "system": sys, "messages": msgs, "tools": ts}
@@ -449,7 +468,7 @@ func chat(ctx context.Context, p Provider, sys string, msgs []map[string]any) (s
 			hdr["Authorization"] = "Bearer " + p.Key
 		}
 		ts := []map[string]any{}
-		for _, t := range tools {
+		for _, t := range append(tools, browserTools...) {
 			ts = append(ts, map[string]any{"type": "function", "function": map[string]any{"name": t.Name, "description": t.About, "parameters": t.Params}})
 		}
 		all := append([]map[string]any{{"role": "system", "content": sys}}, msgs...)
@@ -699,12 +718,13 @@ func private(ip net.IP) bool {
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() || cgnat.Contains(ip) {
 		return true
 	}
-	if v4 := ip.To4(); v4 != nil && (v4[0] == 0 || v4[0] >= 240 || (v4[0] == 198 && (v4[1] == 18 || v4[1] == 19))) { // 0.x、保留段、测试段（代理软件的虚拟网卡常用）
+	// 198.18.0.0/15 不算：Clash 这类代理的「假地址」模式会把所有网站都解析到这里（国内用户很常见）
+	if v4 := ip.To4(); v4 != nil && (v4[0] == 0 || v4[0] >= 240) { // 0.x、保留段
 		return true
 	}
-	addrs, _ := net.InterfaceAddrs() // 这台机器自己的公网地址也不行
+	addrs, _ := net.InterfaceAddrs() // 这台机器自己的公网地址也不行（代理虚拟网卡的 198.18 地址除外）
 	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) && !(ip.To4() != nil && ip.To4()[0] == 198 && (ip.To4()[1] == 18 || ip.To4()[1] == 19)) {
 			return true
 		}
 	}

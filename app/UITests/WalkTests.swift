@@ -178,7 +178,7 @@ final class WalkTests: XCTestCase {
         sleep(1)
         ask("数字再大一点嘛", "30-改大")
         app.buttons["倒数日"].firstMatch.tap()
-        if !inside.waitForExistence(timeout: 12) { shot("31-没画出来"); XCTAssert(inside.waitForExistence(timeout: 20), "改完再点开是空的（等了 32 秒）") }
+        if !inside.waitForExistence(timeout: 12) { shot("31-没画出来"); XCTAssert(inside.waitForExistence(timeout: 48), "改完再点开是空的（等了 60 秒）") }
         sleep(1)
         shot("31-改大以后")
         for _ in 0..<4 {

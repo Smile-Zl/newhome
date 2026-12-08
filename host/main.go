@@ -43,6 +43,9 @@ func main() {
 	gDir := fs.String("dir", "", "gate：任务文件夹")
 	gMode := fs.String("mode", "auto", "gate：权限模式")
 	fs.Parse(args)
+	if abs, err := filepath.Abs(*dir); err == nil {
+		*dir = abs // 子进程（Claude Code 拉起的「先问再做」）在别的目录里跑，也要找得到
+	}
 	if err := os.MkdirAll(*dir, 0o700); err != nil {
 		fail(err)
 	}
@@ -101,6 +104,10 @@ func main() {
 		manage("provider", map[string]string{"name": *name, "style": *style, "base": *base, "model": *model, "key": os.Getenv("NEWHOME_KEY")})
 	case "relay":
 		manage("relay", map[string]string{"relay": strings.TrimSpace(fs.Arg(0))})
+	case "browser": // 打开专用浏览器给用户登录网站
+		if err := loginBrowser(*dir); err != nil {
+			fail(err)
+		}
 	case "bypass": // 允许任务用「绕过权限」：只能在电脑上开
 		manage("bypass", map[string]string{"on": fs.Arg(0)})
 	case "gate": // 由 Claude Code 拉起来的「先问再做」
@@ -160,6 +167,7 @@ func usage() {
   NEWHOME_KEY=密钥 newhome-host provider -style openai -base 地址 -model 模型 -name 名字
   newhome-host relay https://网关地址   设推送网关
   newhome-host bypass on|off   允许或禁止任务使用「绕过权限」（什么都不问）
+  newhome-host browser   打开后台专用的浏览器，登录要用的网站
 选项：-data 数据目录  -port 端口`)
 }
 
