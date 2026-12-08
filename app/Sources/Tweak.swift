@@ -3,7 +3,7 @@ import PhotosUI
 
 /// 自己调样子时能点的几块
 enum Bit: String, CaseIterable, Identifiable {
-    case ground = "背景", mine = "我的气泡", theirs = "AI 气泡", words = "字体", accent = "强调色", layout = "布局", feel = "材质", decor = "贴纸"
+    case ground = "背景", mine = "我的气泡", theirs = "AI 回复", words = "字体", accent = "强调色", layout = "布局", feel = "材质", decor = "贴纸"
     var id: Self { self }
 }
 

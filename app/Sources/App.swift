@@ -323,7 +323,7 @@ struct Grips: View {
         List {
             Section {
                 Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(Part.make) } set: { home.flip(Part.make, $0) })
-            } footer: { Text("关闭后，AI 不再联网、写应用和文件、查看或修改应用和资料、操作日历和智能家居、找其他 AI 帮忙。记忆和它自己的设置不受这个开关影响。") }
+            } footer: { Text("关闭后 AI 只聊天：不联网、不做应用和文件、不动日历和设备。记忆不受影响。") }
             Section {
                 Toggle(isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } }) {
                     Text("读取")
@@ -339,11 +339,11 @@ struct Grips: View {
                     }
                     Toggle("调整外观", isOn: Binding { !home.off.contains(.look) } set: { home.flip(.look, $0) })
                 }
-            } footer: { Text("读取：查看应用及其数据、导入的资料、日历与提醒事项、智能家居设备。写入：创建应用、修改数据、调整外观、添加日程与提醒事项、控制智能家居设备。") }
+            } footer: { Text("读取是查看应用、资料、日历和设备；写入是创建、修改和控制它们。") }
             .disabled(home.off.contains(Part.make))
             Section {
                 Toggle("游戏开发", isOn: $engines)
-            } header: { Text("开发") } footer: { Text("开启后，AI 制作游戏时可以使用内置的 Phaser（2D）和 three.js（3D）引擎，并支持横屏、全屏和游戏手柄。不制作游戏时建议关闭，以减少发送给 AI 的内容。") }
+            } header: { Text("开发") } footer: { Text("开启后 AI 可以做 2D、3D 游戏，支持横屏和手柄。不做游戏时关掉，发给 AI 的内容更少。") }
             .disabled(home.off.contains(Part.make))
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
