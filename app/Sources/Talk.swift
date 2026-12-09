@@ -736,12 +736,19 @@ private struct BarShape: ViewModifier {
         }
     }
 
+    @State private var rev = 0      // 换了深浅以后，玻璃那一层重新做一次
+
     // 同一个输入框，只换外面的壳：切换时正在打的字、输入法里没上屏的都不丢
     func body(content: Content) -> some View {
         content
             .background(flat ? AnyShapeStyle(.bar) : AnyShapeStyle(.clear))
-            .glassEffect(flat ? .identity : kind, in: .rect(cornerRadius: 25))      // 贴底时不要玻璃（同一个修饰，输入框不重建）
-            .environment(\.colorScheme, dark ? .dark : .light)      // 换了主题（或改回去）马上跟着深浅走
+            .background {      // 玻璃放在底下单独一层：换主题深浅时只重做这一层，输入框不动（不然玻璃会停在上一个主题的深浅）
+                if !flat { Color.clear.glassEffect(kind, in: .rect(cornerRadius: 25)).id(rev) }
+            }
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .onChange(of: dark) {      // 等窗口换好深浅再重做（同一帧里做，拿到的还是旧的）
+                Task { @MainActor in try? await Task.sleep(for: .milliseconds(80)); rev += 1 }
+            }
             .overlay(alignment: .top) { Divider().opacity(flat ? 1 : 0) }
             .padding(.horizontal, flat ? 0 : 16).padding(.bottom, flat ? 0 : 8)
     }
