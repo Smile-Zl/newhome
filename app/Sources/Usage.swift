@@ -103,7 +103,7 @@ struct UsageRow: View {
 
     var body: some View {
         HStack {
-            Label("用量", systemImage: "chart.bar")
+            Label("用量", systemImage: "chart.bar.fill").labelStyle(Tiled(.teal))
             Spacer()
             if !month.isEmpty { Text("本月 " + month.words).foregroundStyle(.secondary) }
         }

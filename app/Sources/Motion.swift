@@ -16,6 +16,23 @@ extension View {
     func card(strong: Bool = false) -> some View { modifier(CardFill(strong: strong)) }
 }
 
+/// 跟系统「设置」一样：彩色圆角小方块里一个白色图标
+struct Tiled: LabelStyle {
+    let color: Color
+    init(_ color: Color) { self.color = color }
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 14) {
+            configuration.icon
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 29, height: 29)
+                .background(color.gradient, in: .rect(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
+            configuration.title
+        }
+    }
+}
+
 /// 按下去轻轻一缩、松手弹回（弹簧动画）。开了「减弱动态效果」只变淡
 struct Press: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var still

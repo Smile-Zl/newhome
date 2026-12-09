@@ -479,27 +479,28 @@ struct Switches: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {      // 最上面一张：现在用的 AI（像系统设置顶上的账户卡）
+                    NavigationLink { MindsPage() } label: { MindCard() }
+                        .accessibilityIdentifier("AI 连接")
+                }
                 Section {
-                    NavigationLink { MindsPage() } label: {
-                        LabeledContent { Text(home.minds.isEmpty ? "未连接" : "\(home.minds.count) 个") } label: { Label("AI 连接", systemImage: "link") }
-                    }
-                    NavigationLink { AbilityPage() } label: { Label("服务配置", systemImage: "slider.horizontal.3") }
-                    NavigationLink { Links() } label: { Label("外部连接", systemImage: "point.3.connected.trianglepath.dotted") }
+                    NavigationLink { AbilityPage() } label: { Label("服务配置", systemImage: "slider.horizontal.3").labelStyle(Tiled(.gray)) }
+                    NavigationLink { Links() } label: { Label("外部连接", systemImage: "point.3.connected.trianglepath.dotted").labelStyle(Tiled(.indigo)) }
                 } header: { Text("AI 与服务") }
                 Section {
                     NavigationLink { Grips(part: .make) } label: {
                         LabeledContent {
                             Text(home.off.contains(.make) ? "关闭" : Part.make.grips.contains(where: home.gripsOff.contains) || home.off.contains(.look) ? "部分允许" : "允许")
-                        } label: { Label("工具权限", systemImage: "hand.raised") }
+                        } label: { Label("工具权限", systemImage: "hand.raised.fill").labelStyle(Tiled(.orange)) }
                     }
                 } header: { Text("权限与隐私") }
                 Section {
-                    NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left") }.accessibilityIdentifier("聊天设置")
-                    NavigationLink { AppearancePage() } label: { Label("外观", systemImage: "paintbrush") }.accessibilityIdentifier("外观设置")
+                    NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left.fill").labelStyle(Tiled(.green)) }.accessibilityIdentifier("聊天设置")
+                    NavigationLink { AppearancePage() } label: { Label("外观", systemImage: "paintbrush.fill").labelStyle(Tiled(.pink)) }.accessibilityIdentifier("外观设置")
                 } header: { Text("个性化") }
                 Section {
                     NavigationLink { UsagePage() } label: { UsageRow() }
-                    NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
+                    NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive.fill").labelStyle(Tiled(.cyan)) }
                 } header: { Text("数据") }
             }
             .decorated("settings")
@@ -509,6 +510,31 @@ struct Switches: View {
             .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose() }
         }
         .presentationDetents([.large])
+    }
+}
+
+/// 设置最上面那张：现在聊天用的 AI，头像、名字、哪家的什么模型；还没连就是「添加 AI 连接」
+private struct MindCard: View {
+    @Environment(Home.self) private var home
+    var body: some View {
+        HStack(spacing: 14) {
+            if let m = home.mind ?? home.minds.first {
+                Avatar(mind: m, side: 58)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(m.name).font(.title3.weight(.semibold)).lineLimit(1)
+                    Text((Provider.all.first { $0.id == m.keyID }?.name ?? m.keyID) + " · " + Home.short(m.model)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    if home.minds.count > 1 { Text("共 \(home.minds.count) 个 AI 连接").font(.footnote).foregroundStyle(.secondary) }
+                }
+            } else {
+                Image(systemName: "plus").font(.title2.weight(.semibold)).foregroundStyle(.white)
+                    .frame(width: 58, height: 58).background(Color.accentColor.gradient, in: .circle)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("添加 AI 连接").font(.title3.weight(.semibold))
+                    Text("连接后就可以开始对话").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 6)
     }
 }
 
