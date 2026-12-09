@@ -1,0 +1,15 @@
+编号: 20261210-054210-28717
+提交: 4a9f3be91dce5ad2901c95bd1e15817a167f5159
+运行: 48377061710-1
+走到: 传上去了
+版本: 0.1.0 (1796842074)
+工具: Version: 0.73.2
+结果: 成功
+---- 报错（只挑报错的行，抹过）
+security: SecKeychainItemImport: The specified item already exists in the keychain.
+[33m▸[0m [39;1mCompiling[0m error.cpp
+[33m⚠️  [[长串].swift:1:1: [33madd '@preconcurrency' to treat 'Sendable'-related errors from module 'AVFAudio' as warnings[0m
+UPLOAD SUCCEEDED with no errors, 1 warning
+  "success-message" : "No errors, 1 warnings, uploading archive at '[长串].ipa'.",
+      "underlying-errors" : [
+[32mNo errors uploading "[长串].ipa".[0m
