@@ -196,11 +196,15 @@ struct Talk: View {
             if !b.mine { run.append(b) } else { close() }
         }
         close()
+        let stamps = Talk.stamps(all, mode: paint.time, owners: Set(whole.keys))
+        let left = paint.left
         return ForEach(some) { b in
-            Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)]).risen(b.up)
+            if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center) }      // 隔了一阵：中间标一下时间
+            Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b))).risen(b.up)
                 .modifier(Pickable(bubble: b))
                 .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
                 .id(b.id)
+            if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading).padding(.top, 4 - paint.gap) }      // 这一段最下面的时间
             if b.id == home.recap?.upTo { RecapMark() }      // 这句以前的压成了前情提要
         }
     }
@@ -208,6 +212,41 @@ struct Talk: View {
 
 private extension View {
     func risen(_ up: Bool) -> some View { opacity(up ? 1 : 0).offset(y: up ? 0 : 14) }
+}
+
+/// 聊天里的时间：今天只写几点几分，别的日子带上日期
+private struct TimeMark: View {
+    let date: Date
+    let edge: Alignment
+    var body: some View {
+        Text(Calendar.current.isDateInToday(date) ? date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "zh_CN")))
+                                                  : date.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN"))))
+            .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: edge)
+    }
+}
+
+extension Talk {
+    /// 时间标在哪：gap＝跟上一句隔了十分钟以上，在这句上面的中间标一下；group＝每一段（你连着发的几句、AI 的一个回复）最下面标；none＝不标
+    static func stamps(_ all: [Bubble], mode: String, owners: Set<ObjectIdentifier>) -> (above: [ObjectIdentifier: Date], below: [ObjectIdentifier: Date]) {
+        var above: [ObjectIdentifier: Date] = [:], below: [ObjectIdentifier: Date] = [:]
+        if mode == "gap" {
+            var prev: Date?
+            for b in all {
+                guard let at = b.at, b.log.isEmpty, !b.cue else { continue }
+                if let p = prev, at.timeIntervalSince(p) >= 600 { above[ObjectIdentifier(b)] = at }
+                prev = at
+            }
+        } else if mode == "group" {
+            for (i, b) in all.enumerated() {
+                guard let at = b.at, b.log.isEmpty, !b.cue else { continue }
+                if b.mine {
+                    if i + 1 >= all.count || !all[i + 1].mine { below[ObjectIdentifier(b)] = at }      // 你连着发的最后一句
+                } else if owners.contains(ObjectIdentifier(b)) { below[ObjectIdentifier(b)] = at }     // AI 这个回复里放按钮的那段
+            }
+        }
+        return (above, below)
+    }
 }
 private struct Hello: View {
     @Environment(Home.self) private var home
@@ -250,6 +289,7 @@ private struct Row: View {
     var earlier: [Act] = []      // 前面几轮只用了工具的：并到这一段的那行里
     var folded = false           // 这一段的工具并到后面那段去了：这里不再出一行
     var whole: String? = nil     // 有就是这个回复里放按钮的那段：整个回复的字（复制用）；朗读、重说这些只在这里出一次
+    var head = true              // 是这个回复的头一段（头像、名字只在这里标一次）
     @AppStorage("showUsage") private var showUsage = false
     @State private var editing = false
     @State private var asking = 0      // 要删的不止这一条（连着后面的回复）：先说清删几条
@@ -288,10 +328,10 @@ private struct Row: View {
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures) }
                 if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
                 else if !bubble.text.isEmpty {
-                    Text(bubble.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
+                    Text(bubble.text).lineSpacing(paint.line).foregroundStyle(paint.mineInk.color)
                         .accessibilityHint("你说的")      // 读屏读完原话再说是谁说的（原话不改，找得到）
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner) }
+                        .padding(.horizontal, paint.pad).padding(.vertical, (paint.pad * 0.62).rounded())
+                        .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha) }
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
                         .contextMenu { if !home.editingChat { copy } }
                         .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
@@ -304,15 +344,15 @@ private struct Row: View {
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || !bubble.acts.isEmpty {
             let who = home.isGroup ? Crowd.name(Crowd.author(bubble, members: home.members), minds: home.minds) : (home.mind?.name ?? "AI")
             VStack(alignment: .leading, spacing: 10) {
-                if home.isGroup { Text(who).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }      // 群里：是哪一家说的
+                if home.isGroup || (head && (paint.names || paint.avatar)) { header(who) }      // 群里：是哪一家说的；单聊里要显示头像、名字时，每个回复开头标一次
                 if thinks { Mull(bubble: bubble, live: home.head === bubble) }
                 if !bubble.shown.isEmpty {
                     // 分条显示：一行一个气泡（只是显示，存的还是一整条）
                     ForEach(Array(Row.pieces(bubble.shown, live: home.writing && home.current === bubble, hideActs: paint.act == "hide").enumerated()), id: \.offset) { _, part in
                         Words(text: part).foregroundStyle(paint.theirInk.color)
                             .accessibilityHint(who + "说的")
-                            .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
-                            .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
+                            .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : (paint.pad * 0.62).rounded())
+                            .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha) } }
                             .contextMenu { if !home.editingChat { copy } }
                             .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
                     }
@@ -337,6 +377,15 @@ private struct Row: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
+        }
+    }
+
+    /// 回复开头：头像、名字
+    private func header(_ who: String) -> some View {
+        let speaker: Mind? = home.isGroup ? home.minds.first { $0.id == Crowd.author(bubble, members: home.members) } : home.mind
+        return HStack(spacing: 6) {
+            if paint.avatar, let speaker { Avatar(mind: speaker, side: 22).accessibilityHidden(true) }
+            if home.isGroup || paint.names { Text(who).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
         }
     }
 

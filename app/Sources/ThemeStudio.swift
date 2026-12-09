@@ -205,16 +205,10 @@ struct ThemePreview: View {
             Ground()
             if !paint.stickers.isEmpty { Stickers(stickers: paint.stickers, scale: 0.5) }
             VStack(alignment: .leading, spacing: 10) {
-                Text("今晚想听点轻松的歌")
-                    .font(.subheadline).foregroundStyle(paint.mineInk.color)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(paint.mine.color, in: .rect(cornerRadius: min(paint.corner, 18)))
-                    .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing)
-                Text(home.mind?.name ?? "AI").font(.caption2).foregroundStyle(paint.ink.color.opacity(0.6))
-                Text("好呀，我把灯调暗一点，我们就坐在这里听一会儿。")
-                    .font(.subheadline).foregroundStyle(paint.theirInk.color)
-                    .padding(.horizontal, paint.theirs == nil ? 0 : 12).padding(.vertical, paint.theirs == nil ? 0 : 8)
-                    .background((paint.theirs ?? .white).color.opacity(paint.theirs == nil ? 0 : 1), in: .rect(cornerRadius: min(paint.corner, 18)))
+                mineLine
+                if paint.avatar || paint.names { who }
+                theirLine
+                if paint.time == "group" { Text("22:41").font(.caption2).foregroundStyle(paint.ink.color.opacity(0.55)) }
                 Spacer(minLength: 0)
                 HStack {
                     Text("输入消息").font(.footnote).foregroundStyle(.secondary)
@@ -232,5 +226,29 @@ struct ThemePreview: View {
         .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color(.separator), lineWidth: 0.5) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("外观预览")
+    }
+
+    private var small: Double { paint.pad * 0.75 }
+
+    private var mineLine: some View {
+        Text("今晚想听点轻松的歌")
+            .font(.subheadline).lineSpacing(paint.line).foregroundStyle(paint.mineInk.color)
+            .padding(.horizontal, small).padding(.vertical, (small * 0.62).rounded())
+            .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: min(paint.corner, 18), style: paint.bubbleStyle, alpha: paint.alpha) }
+            .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing)
+    }
+
+    private var who: some View {
+        HStack(spacing: 5) {
+            if paint.avatar, let m = home.mind { Avatar(mind: m, side: 16) }
+            if paint.names { Text(home.mind?.name ?? "AI").font(.caption2.weight(.semibold)).foregroundStyle(paint.ink.color.opacity(0.6)) }
+        }
+    }
+
+    private var theirLine: some View {
+        Text("好呀，我把灯调暗一点，我们就坐在这里听一会儿。")
+            .font(.subheadline).lineSpacing(paint.line).foregroundStyle(paint.theirInk.color)
+            .padding(.horizontal, paint.theirs == nil ? 0 : small).padding(.vertical, paint.theirs == nil ? 0 : (small * 0.62).rounded())
+            .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: min(paint.corner, 18), style: paint.bubbleStyle, alpha: paint.alpha) } }
     }
 }

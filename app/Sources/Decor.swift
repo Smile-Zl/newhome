@@ -47,10 +47,22 @@ struct BubbleFill: View {
     let ink: Color
     let pattern: String?
     let corner: Double
+    var style = "solid"      // solid 实色、material 系统磨砂、glass 液态玻璃
+    var alpha = 1.0
+
+    /// 气泡的底子：三种都是系统自带的材质
+    @ViewBuilder private var base: some View {
+        let shape = RoundedRectangle(cornerRadius: corner)
+        switch style {
+        case "material": shape.fill(.ultraThinMaterial).overlay { shape.fill(color.opacity(0.4 * alpha)) }
+        case "glass": Color.clear.glassEffect(.regular.tint(color.opacity(0.45 * alpha)), in: .rect(cornerRadius: corner))
+        default: shape.fill(color.opacity(alpha))
+        }
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner)
-        shape.fill(color)
+        base
             .overlay {
                 if let p = pattern.flatMap(Pattern.init), p != .plain {
                     Canvas { ctx, size in BubbleFill.draw(p, in: &ctx, size: size, ink: ink) }

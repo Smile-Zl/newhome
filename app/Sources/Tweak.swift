@@ -163,6 +163,11 @@ struct Tweak: View {
             let ends = raw.isEmpty ? [p.ground[0], p.ground[2]] : [raw[0], raw[raw.count - 1]]
             ColorPicker("顶部颜色", selection: shade(ends[0]) { l, c in l.background = Tweak.ends(raw, top: c, bottom: nil, fallback: ends) }, supportsOpacity: false)
             ColorPicker("底部颜色", selection: shade(ends[1]) { l, c in l.background = Tweak.ends(raw, top: nil, bottom: c, fallback: ends) }, supportsOpacity: false)
+            if look.photo == nil, look.mesh == nil {
+                LabeledContent("渐变方向") {
+                    Slider(value: Binding<Double> { p.angle } set: { v in home.tweak(animated: false) { $0.angle = Int(v.rounded()) == 180 ? nil : Int(v.rounded()) } }, in: 0...360, step: 15) { Text("渐变方向") }
+                }
+            }
             if look.scene != nil { Button("移除动态壁纸") { home.tweak { $0.scene = nil } } }
             if look.background != nil { Button("恢复系统背景") { home.tweak { $0.background = nil } } }
             PhotosPicker(selection: $photo, matching: .images) { Label(look.photo == nil ? "选择照片作为背景" : "更换照片", systemImage: "photo") }
@@ -175,6 +180,7 @@ struct Tweak: View {
             ColorPicker("颜色", selection: shade(p.mine) { $0.my_bubble = $1 }, supportsOpacity: false)
             pattern(look.my_pattern) { l, v in l.my_pattern = v }
             round(p)
+            shape(p)
         case .theirs:
             Toggle("显示气泡", isOn: Binding { p.theirs != nil } set: { on in home.tweak { $0.ai_bubble = on ? p.soft.hex : "none" } })
             if p.theirs != nil {
@@ -205,6 +211,9 @@ struct Tweak: View {
             }
             .pickerStyle(.menu)
             Button("导入字体…", systemImage: "square.and.arrow.down") { importing = true }      // textformat 在中文里会画成「格式」两个字
+            LabeledContent("行距") {
+                Slider(value: Binding<Double> { p.line } set: { v in home.tweak(animated: false) { $0.line = Int(v.rounded()) == 4 ? nil : Int(v.rounded()) } }, in: 0...12, step: 1) { Text("行距") }
+            }
             Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
                 let n = look.text_size ?? 0
                 LabeledContent("字号", value: n == 0 ? "标准" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
@@ -215,6 +224,14 @@ struct Tweak: View {
                     Text("间距")
                 } minimumValueLabel: { Image(systemName: "arrow.down.right.and.arrow.up.left") } maximumValueLabel: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
             }
+            Picker("时间", selection: Binding<String> { look.time ?? "gap" } set: { v in home.tweak { $0.time = v == "gap" ? nil : v } }) {
+                Text("隔一阵标一次").tag("gap")
+                Text("每段下面").tag("group")
+                Text("不显示").tag("none")
+            }
+            .pickerStyle(.menu)
+            Toggle("显示 AI 头像", isOn: Binding<Bool> { look.avatar ?? false } set: { v in home.tweak { $0.avatar = v ? true : nil } })
+            Toggle("显示 AI 名字", isOn: Binding<Bool> { look.names ?? false } set: { v in home.tweak { $0.names = v ? true : nil } })
             Picker("消息对齐", selection: Binding { look.align ?? "sides" } set: { a in home.tweak { $0.align = a == "sides" ? nil : a } }) {
                 Text("左右").tag("sides")
                 Text("左对齐").tag("left")
@@ -304,6 +321,22 @@ struct Tweak: View {
             Slider(value: Binding { p.corner } set: { v in home.tweak(animated: false) { $0.corner = Int(v.rounded()) } }, in: 0...28, step: 1) {
                 Text("圆角")
             } minimumValueLabel: { Image(systemName: "square") } maximumValueLabel: { Image(systemName: "circle") }
+        }
+    }
+
+    /// 气泡的材质、留白、不透明度（你的和 AI 的气泡一起变）
+    @ViewBuilder private func shape(_ p: Paint) -> some View {
+        Picker("材质", selection: Binding<String> { p.bubbleStyle } set: { v in home.tweak { $0.bubble_style = v == "solid" ? nil : v } }) {
+            Text("实色").tag("solid")
+            Text("磨砂").tag("material")
+            Text("液态玻璃").tag("glass")
+        }
+        .pickerStyle(.segmented)
+        LabeledContent("留白") {
+            Slider(value: Binding<Double> { p.pad } set: { v in home.tweak(animated: false) { $0.pad = Int(v.rounded()) == 16 ? nil : Int(v.rounded()) } }, in: 8...22, step: 1) { Text("留白") }
+        }
+        LabeledContent("不透明度") {
+            Slider(value: Binding<Double> { p.alpha * 100 } set: { v in home.tweak(animated: false) { $0.bubble_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 30...100, step: 5) { Text("不透明度") }
         }
     }
 

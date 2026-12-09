@@ -50,6 +50,14 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var gap: Int?           // 布局：一句和一句隔多远（8 到 40，平常 26）
     var align: String?      // 布局：sides 对方右、AI 左（平常）；left 都靠左，像读一篇
     var bar: String?        // 布局：输入框 float 浮着（平常）；flat 贴底一整条
+    var pad: Int?           // 气泡留白：8 到 22（平常 16）
+    var bubble_alpha: Int?  // 气泡不透明度：30 到 100（平常 100）
+    var bubble_style: String?   // 气泡材质：solid 实色（平常）、material 磨砂、glass 液态玻璃
+    var line: Int?          // 行距：0 到 12（平常 4）
+    var angle: Int?         // 底色渐变的方向：0 到 360 度（平常 180，从上到下）
+    var avatar: Bool?       // 每个回复前面放 AI 的头像（平常不放）
+    var names: Bool?        // 每个回复上面写 AI 的名字（平常不写；群聊一直写）
+    var time: String?       // 时间：gap 隔了一阵才在中间标一下（平常）、group 每段下面、none 不显示
     var mesh: String?       // 质感：底色 flow 是流动的网格渐变，still 是不动的网格；不写是普通上下渐变
     var glass: String?      // 质感：输入框的玻璃 regular（平常）、clear 更透、tinted 染上按钮色
     var shimmer: Bool?      // 质感：在想的时候那行字有流光（平常开着）
@@ -104,6 +112,14 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         corner = number("corner", 0...28)
         scene = (d["scene"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         gap = number("gap", 8...40)
+        pad = number("pad", 8...22)
+        bubble_alpha = number("bubble_alpha", 30...100)
+        bubble_style = (d["bubble_style"] as? String).flatMap { ["solid", "material", "glass"].contains($0) ? $0 : nil }
+        line = number("line", 0...12)
+        angle = number("angle", 0...360)
+        avatar = d["avatar"] as? Bool
+        names = d["names"] as? Bool
+        time = (d["time"] as? String).flatMap { ["gap", "group", "none"].contains($0) ? $0 : nil }
         align = (d["align"] as? String).flatMap { ["sides", "left"].contains($0) ? $0 : nil }
         bar = (d["bar"] as? String).flatMap { ["float", "flat"].contains($0) ? $0 : nil }
         mesh = (d["mesh"] as? String).flatMap { ["flow", "still", "none"].contains($0) ? $0 : nil }
@@ -159,6 +175,14 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.corner = corner ?? l.corner
         l.scene = scene == "none" ? nil : scene ?? l.scene
         l.gap = gap ?? l.gap
+        l.pad = pad ?? l.pad
+        l.bubble_alpha = bubble_alpha ?? l.bubble_alpha
+        l.bubble_style = bubble_style ?? l.bubble_style
+        l.line = line ?? l.line
+        l.angle = angle ?? l.angle
+        l.avatar = avatar ?? l.avatar
+        l.names = names ?? l.names
+        l.time = time ?? l.time
         l.align = align ?? l.align
         l.bar = bar ?? l.bar
         l.mesh = mesh == "none" ? nil : mesh ?? l.mesh
@@ -203,6 +227,14 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         if l.gap == 26 { l.gap = nil }      // 跟平常一样的不记（不然没变也算换过一次）
         if l.align == "sides" { l.align = nil }
         if l.bar == "float" { l.bar = nil }
+        if l.pad == 16 { l.pad = nil }
+        if l.bubble_alpha == 100 { l.bubble_alpha = nil }
+        if l.bubble_style == "solid" { l.bubble_style = nil }
+        if l.line == 4 { l.line = nil }
+        if l.angle == 180 { l.angle = nil }
+        if l.avatar == false { l.avatar = nil }
+        if l.names == false { l.names = nil }
+        if l.time == "gap" { l.time = nil }
         return l
     }
 
@@ -238,6 +270,9 @@ nonisolated struct Paint: Equatable, Sendable {
     var mesh: String?      // 网格渐变：flow 流动、still 不动
     var glass: String      // 输入框玻璃
     var shimmer, haptics: Bool
+    var pad, alpha, line, angle: Double      // 气泡留白、不透明度（0 到 1）、行距、渐变方向
+    var bubbleStyle, time: String
+    var avatar, names: Bool
     var photo: String?
     var blur, dim: Double
     var minePattern, theirPattern: String?
@@ -264,9 +299,13 @@ nonisolated struct Paint: Equatable, Sendable {
         ink = (l.text.flatMap { RGB($0) } ?? mid.mix(pole, own ? 0.9 : 1)).clear(on: all)
         soft = mid.mix(ink, dark ? 0.12 : 0.055)
         mine = l.my_bubble.flatMap { RGB($0) } ?? soft
-        mineInk = ink.clear(on: [mine])
         theirs = l.ai_bubble.flatMap { RGB($0) }
-        theirInk = ink.clear(on: theirs.map { [$0] } ?? all)
+        // 气泡半透明、磨砂、玻璃的时候，后面的底色会透上来：字按透出来以后的颜色配，照样看得清
+        alpha = Double(l.bubble_alpha ?? 100) / 100
+        bubbleStyle = l.bubble_style ?? "solid"
+        let through = bubbleStyle == "solid" ? alpha : alpha * 0.45
+        mineInk = ink.clear(on: [mid.mix(mine, through)])
+        theirInk = ink.clear(on: theirs.map { [mid.mix($0, through)] } ?? all)
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         corner = Double(l.corner ?? 22)
         face = ["round": "ui-rounded", "serif": "ui-serif", "mono": "ui-monospace"][l.font ?? ""] ?? "-apple-system"
@@ -291,6 +330,18 @@ nonisolated struct Paint: Equatable, Sendable {
         decor = l.decor ?? [:]
         buttonStyle = l.button_style ?? "fill"
         sendIcon = l.send_icon ?? "arrow.up"
+        pad = Double(l.pad ?? 16)
+        line = Double(l.line ?? 4)
+        angle = Double(l.angle ?? 180)
+        avatar = l.avatar ?? false
+        names = l.names ?? false
+        time = l.time ?? "gap"
+    }
+
+    /// 渐变从哪到哪（180 度是从上到下，90 度是从左到右）
+    var sweep: (from: UnitPoint, to: UnitPoint) {
+        let a = angle * .pi / 180, dx = sin(a) / 2, dy = -cos(a) / 2
+        return (UnitPoint(x: 0.5 - dx, y: 0.5 - dy), UnitPoint(x: 0.5 + dx, y: 0.5 + dy))
     }
 
     /// 渐变一路上的颜色
@@ -368,7 +419,7 @@ struct Ground: View {
                     Ground.mesh(paint, 0)
                 }
             } else {
-                LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: paint.ground.map(\.color), startPoint: paint.sweep.from, endPoint: paint.sweep.to)
             }
         }
         .ignoresSafeArea()

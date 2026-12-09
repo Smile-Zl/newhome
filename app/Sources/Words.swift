@@ -140,7 +140,7 @@ private struct PieceView: View {
 
     private func line(_ s: String) -> some View {
         Text((try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s))
-            .lineSpacing(5)
+            .lineSpacing(paint.line + 1)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
