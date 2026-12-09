@@ -281,22 +281,55 @@ struct Past: View {
     /// 两家以上，或者有群聊：按 AI 分栏
     private var split: Bool { find.isEmpty && (home.minds.count > 1 || home.entries.contains { $0.group != nil }) }
 
+    /// 一段对话：像「信息」那样，左边头像，名字和时间一行，下面一行最后说的话
     private func row(_ e: Entry) -> some View {
         Button { home.open(e.id); enter() } label: {
-            HStack {
-                Text(e.title).lineLimit(1)
-                Spacer()
-                TimelineView(.everyMinute) { ctx in      // 一分钟以内写「刚刚」，不写「16 秒钟前」；过了一分钟自己变
-                    if ctx.date.timeIntervalSince(e.date) < 60 { Text("刚刚") } else { Text(e.date, format: .relative(presentation: .named)) }
+            HStack(alignment: .center, spacing: 12) {
+                face(e)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(e.title).font(.body.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        when(e.date)
+                    }
+                    if let last = e.last, !last.isEmpty {
+                        Text(last).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    }
                 }
-                .font(.subheadline).foregroundStyle(.secondary)
             }
-            .padding(.vertical, 6).contentShape(.rect)
+            .padding(.vertical, 4).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
         .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
+    }
+
+    /// 时间：一分钟以内写「刚刚」，不写「16 秒钟前」；过了一分钟自己变
+    private func when(_ d: Date) -> some View {
+        TimelineView(.everyMinute) { ctx in
+            if ctx.date.timeIntervalSince(d) < 60 { Text("刚刚") } else { Text(d, format: .relative(presentation: .named)) }
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+    }
+
+    /// 头像：单聊是那个 AI；群聊是前两位叠在一起
+    @ViewBuilder private func face(_ e: Entry) -> some View {
+        if let g = e.group {
+            let ms = g.compactMap { id in home.minds.first { $0.id == id } }.prefix(2)
+            ZStack(alignment: .bottomTrailing) {
+                if let a = ms.first { Avatar(mind: a, side: 32).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+                if ms.count > 1 { Avatar(mind: ms[ms.startIndex + 1], side: 32).overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 2) } }
+            }
+            .frame(width: 46, height: 46)
+            .accessibilityHidden(true)
+        } else if let m = home.minds.first(where: { $0.id == e.who }) {
+            Avatar(mind: m, side: 46).accessibilityHidden(true)
+        } else {
+            Image(systemName: "bubble.left.fill").font(.title3).foregroundStyle(.secondary)
+                .frame(width: 46, height: 46).background(.fill.tertiary, in: .circle)
+                .accessibilityHidden(true)
+        }
     }
 }
 

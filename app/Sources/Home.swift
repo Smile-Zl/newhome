@@ -245,6 +245,15 @@ import UserNotifications
         disk.sync { [shelf, entries] in try? shelf.save(page, entries) }
     }
 
+    /// 列表里标题下面那行：最后一句说了什么（图片、语音写成一个词）
+    static func preview(_ bs: [Bubble]) -> String? {
+        guard let b = bs.last(where: { !$0.text.isEmpty || !$0.voice.isEmpty || !$0.pictures.isEmpty }) else { return nil }
+        let words = Home.plain(b.text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !Piece.isAct(Substring($0)) }.joined(separator: " ")
+        let body = !words.isEmpty ? words : !b.voice.isEmpty ? "[语音]" : "[图片]"
+        return String((b.mine ? "你：" : "") + body).prefix(80).description
+    }
+
     /// 列表里那条还没说过话的空对话拿掉（人还留在这段里）
     func forgetEmpty(_ g: UUID) {
         guard bubbles.isEmpty || g != id, entries.contains(where: { $0.id == g }) else { return }
@@ -913,7 +922,7 @@ import UserNotifications
         let group = isGroup
         let title = group ? (groupName ?? Crowd.title(members, minds: minds)) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : String(first.text.prefix(40)).replacing("\n", with: " ")
         entries.removeAll { $0.id == id }
-        entries.insert(Entry(id: id, title: title, date: .now, who: group ? nil : mind?.id, group: group ? members : nil), at: 0)
+        entries.insert(Entry(id: id, title: title, date: .now, who: group ? nil : mind?.id, group: group ? members : nil, last: Home.preview(bubbles)), at: 0)
         saved = lines
         savedRecap = (recap, prompt)
         savedMembers = members

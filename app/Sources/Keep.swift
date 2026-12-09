@@ -85,6 +85,7 @@ nonisolated struct Entry: Codable, Identifiable, Equatable, Sendable {
     var date: Date
     var who: String? = nil         // 单聊：是跟哪个 AI 聊的（列表按它分栏）
     var group: [String]? = nil     // 群聊：有哪几家
+    var last: String? = nil        // 最后一句（列表里标题下面那行灰字）
 }
 
 /// 聊天存在手机里：一段一个文件，另有一张目录，打开时只读目录
