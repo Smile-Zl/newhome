@@ -357,7 +357,7 @@ struct Past: View {
             .padding(.vertical, 5).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
+        .themedRow(clear: true)
         .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
     }
@@ -486,6 +486,7 @@ struct Switches: View {
     var body: some View {
         NavigationStack {
             List {
+              Group {
                 Section {      // 最上面一张：现在用的 AI（像系统设置顶上的账户卡）
                     NavigationLink { MindsPage() } label: { MindCard() }
                         .accessibilityIdentifier("AI 连接")
@@ -509,6 +510,8 @@ struct Switches: View {
                     NavigationLink { UsagePage() } label: { UsageRow() }
                     NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 } header: { Text("数据") }
+              }
+              .themedRow()      // 行底跟着「表面」走
             }
             .decorated("settings")
             .decorEditing("settings")

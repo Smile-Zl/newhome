@@ -280,6 +280,8 @@ nonisolated struct Tool {
             "time": ["type": "string", "enum": ["gap", "group", "none"], "description": "时间怎么显示：gap 隔了十分钟以上才在中间标一下（平常）、group 每一段最下面都标、none 不显示"],
             "home_ground": ["type": "string", "enum": ["theme", "flow"], "description": "首页的底：theme 跟聊天页一样（平常）、flow 跟着主色慢慢流动的颜色。要换成照片、纯色，用 decor 里的 home"],
             "mesh": ["type": "string", "enum": ["flow", "still", "none"], "description": "质感：底色用网格渐变，flow 会慢慢流动，still 不动，none 回到普通渐变"],
+            "surface": ["type": "string", "enum": ["native", "solid", "frosted", "liquid", "clear"], "description": "表面：全 app 的卡片、列表的行用什么材质。native 原生（平常）、solid 实色、frosted 磨砂、liquid 液态玻璃、clear 透明（只留一圈细线）。页面的底是另一回事，可以随便搭，比如照片背景配磨砂卡片"],
+            "surface_alpha": n("表面的浓淡，0 到 100，平常 100：实色是不透明度，磨砂和玻璃是染上底色的强度"),
             "glass": ["type": "string", "enum": ["regular", "clear", "tinted"], "description": "质感：输入框的玻璃，regular 平常，clear 更透，tinted 染上按钮色"],
             "shimmer": ["type": "boolean", "description": "质感：在想的时候那行字有流光，平常开着"],
             "haptics": ["type": "boolean", "description": "质感：发送、选中时轻轻震一下，平常开着"],

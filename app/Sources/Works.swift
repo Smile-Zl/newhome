@@ -258,7 +258,7 @@ struct Works: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.fill.tertiary, in: .rect(cornerRadius: 18, style: .continuous))
+            .surface(18)
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(Press())
@@ -289,7 +289,7 @@ struct Works: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(.fill.tertiary, in: .rect(cornerRadius: 18, style: .continuous))
+            .surface(18)
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(Press())

@@ -249,6 +249,19 @@ struct Tweak: View {
                 Text("动态网格").tag("flow")
             }
             .pickerStyle(.segmented)
+            Picker("卡片和列表", selection: Binding<String> { look.surface ?? "native" } set: { v in home.tweak { $0.surface = v == "native" ? nil : v } }) {
+                Text("原生").tag("native")
+                Text("实色").tag("solid")
+                Text("磨砂").tag("frosted")
+                Text("液态玻璃").tag("liquid")
+                Text("透明").tag("clear")
+            }
+            .pickerStyle(.menu)
+            if let s = look.surface, s != "clear" {
+                LabeledContent(s == "solid" ? "不透明度" : "染色强度") {
+                    Slider(value: Binding<Double> { p.surfaceAlpha * 100 } set: { v in home.tweak(animated: false) { $0.surface_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 0...100, step: 5) { Text(s == "solid" ? "不透明度" : "染色强度") }
+                }
+            }
             Picker("输入框材质", selection: Binding { look.glass ?? "regular" } set: { g in home.tweak { $0.glass = g == "regular" ? nil : g } }) {
                 Text("标准").tag("regular")
                 Text("透明").tag("clear")

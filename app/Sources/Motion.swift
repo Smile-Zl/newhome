@@ -7,7 +7,8 @@ struct CardFill: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: max(8, min(paint.corner, 24) * 0.75), style: .continuous)
         content.background {
-            shape.fill((paint.theirs ?? paint.soft).color).overlay { shape.fill(paint.theirInk.color.opacity(strong ? 0.08 : 0.05)) }
+            if paint.surface == "native" { shape.fill((paint.theirs ?? paint.soft).color).overlay { shape.fill(paint.theirInk.color.opacity(strong ? 0.08 : 0.05)) } }
+            else { SurfaceFill(shape: shape, dense: true) }      // 选了表面材质：卡片跟着走（聊天里卡片多，不用真玻璃）
         }
     }
 }
