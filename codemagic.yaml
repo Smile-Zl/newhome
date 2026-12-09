@@ -24,6 +24,8 @@ workflows:
         - app/build/Build/Products
         - app/build/ModuleCache.noindex
     scripts:
+      - name: 装上编译头像特效要用的 Metal 工具（这边的机器没带）
+        script: xcodebuild -downloadComponent MetalToolchain || true
       - name: 编译、测试、截图
         script: bash tools/citest.sh
         ignore_failure: true      # 没过也要把结果交回去
