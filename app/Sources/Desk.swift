@@ -173,9 +173,9 @@ struct Desk: View {
             Text("应用").font(.headline)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 18) {
                 ForEach(list) { t in
-                    Button { if !editing { home.playing = t } } label: { AppIcon(thing: t) }
-                        .buttonStyle(Press())
-                        .zoomSource("app.\(t.root)")
+                    Button { if !editing { home.zoomFrom = "desk.\(t.root)"; home.playing = t } } label: { AppIcon(thing: t) }
+                        .buttonStyle(Press(on: !editing))
+                        .zoomSource("desk.\(t.root)")
                         .overlay(alignment: .topLeading) { if editing { remove { hide(t) } } }
                         .wiggle(editing && dragging != "a:\(t.root)")
                         .contentShape(.dragPreview, .rect(cornerRadius: 14, style: .continuous))

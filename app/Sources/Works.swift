@@ -58,6 +58,7 @@ extension Home {
 struct Works: View {
     @Environment(Home.self) private var home
     var only: Side? = nil      // 有就是资料库里点进来的那一类
+    @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.paint) private var paint
     @State private var side = Side.home
     @State private var peek: Thing?
@@ -160,7 +161,7 @@ struct Works: View {
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: paint.worksView == "large" ? 150 : 96), spacing: 14)], spacing: 16) {
                         ForEach(home.apps) { t in
-                            Button { home.playing = t } label: { Tile(thing: t).zoomSource("app.\(t.root)") }.buttonStyle(Press())      // 点一下就打开
+                            Button { home.zoomFrom = "tile.\(t.root)"; home.playing = t } label: { Tile(thing: t).zoomSource("tile.\(t.root)") }.buttonStyle(Press())      // 点一下就打开
                                 .contextMenu { appMenu(t) }
                         }
                     }
@@ -204,15 +205,15 @@ struct Works: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("让 AI 新建应用")
                     ForEach(home.apps.prefix(12)) { t in
-                        Button { home.playing = t } label: {
+                        Button { home.zoomFrom = "row.\(t.root)"; home.playing = t } label: {
                             VStack(spacing: 6) {
-                                AppGlyph(thing: t, side: 60).zoomSource("app.\(t.root)")
+                                AppGlyph(thing: t, side: 60).zoomSource("row.\(t.root)")
                                 Text(t.name).font(.caption).lineLimit(1).frame(width: 68)
                             }
                             .contentShape(.rect)
                         }
                         .buttonStyle(Press())
-                        .scrollTransition(.interactive, axis: .horizontal) { v, phase in      // 划到边上的淡一点、小一点
+                        .scrollTransition(still ? .identity : .interactive, axis: .horizontal) { v, phase in      // 划到边上的淡一点、小一点
                             v.opacity(phase.isIdentity ? 1 : 0.5).scaleEffect(phase.isIdentity ? 1 : 0.88)
                         }
                         .accessibilityLabel(t.name)
@@ -245,7 +246,7 @@ struct Works: View {
             HStack {
                 Label(s.rawValue, systemImage: icon)
                 Spacer()
-                if let count { Text("\(count)").foregroundStyle(.secondary).contentTransition(.numericText()).animation(Motion.pick(Motion.layout), value: count) }
+                if let count { Text("\(count)").foregroundStyle(.secondary).contentTransition(still ? .identity : .numericText(value: Double(count))).animation(still ? nil : Motion.layout, value: count) }
             }
         }
         .accessibilityIdentifier("library." + s.rawValue)

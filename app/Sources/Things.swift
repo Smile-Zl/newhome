@@ -536,9 +536,10 @@ struct Cover: View {
     let thing: Thing
     var tall = CGFloat(210)
     @State private var binning: Thing?      // 要删：先问一声
+    @State private var spot = UUID()      // 同一个应用在聊天里有好几张卡：各自放大、各自缩回
 
     var body: some View {
-        Button { Talk.hideKeyboard(); home.playing = thing } label: {      // 先收起键盘：关了应用回来不会又弹出来、把卡片挤到输入框底下
+        Button { Talk.hideKeyboard(); home.zoomFrom = "card.\(thing.id).\(spot)"; home.playing = thing } label: {      // 先收起键盘：关了应用回来不会又弹出来、把卡片挤到输入框底下
             VStack(alignment: .leading, spacing: 8) {
                 LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).frame(height: tall)
                     .overlay {
@@ -546,7 +547,7 @@ struct Cover: View {
                     }
                     .clipShape(.rect(cornerRadius: 22))
                     .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color(.separator), lineWidth: 0.5) }
-                    .zoomSource("app.\(thing.root)")
+                    .zoomSource("card.\(thing.id).\(spot)")
                 Text(thing.name).font(.subheadline).lineLimit(1)
             }
             .contentShape(.rect)
@@ -575,7 +576,8 @@ struct Play: View {
         }
         .statusBarHidden(home.playFull)
         .persistentSystemOverlays(home.playFull ? .hidden : .automatic)
-        .zoomTarget("app.\(thing.root)")      // 从点的那个图标放大出来
+        .zoomTarget(home.zoomFrom)      // 从点的那个图标放大出来
+        .onDisappear { home.zoomFrom = nil }
         .onDisappear { home.playFull = false; Spin.set(.portrait) }      // 关掉游戏：回竖屏、回到有标题栏
     }
 

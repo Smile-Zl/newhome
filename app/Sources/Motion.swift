@@ -20,18 +20,20 @@ extension View {
 struct Press: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var still
     var depth: CGFloat = 0.95
+    var on = true      // 编辑、拖动的时候关掉（不然拖起来的样子是缩小那一下）
     func makeBody(configuration: Configuration) -> some View {
+        let down = on && configuration.isPressed
         configuration.label
-            .scaleEffect(still ? 1 : (configuration.isPressed ? depth : 1))
-            .opacity(still && configuration.isPressed ? 0.7 : 1)
-            .animation(.spring(duration: 0.28, bounce: 0.35), value: configuration.isPressed)
+            .scaleEffect(still ? 1 : (down ? depth : 1))
+            .opacity(still && down ? 0.7 : 1)
+            .animation(still ? .easeOut(duration: 0.12) : .spring(duration: 0.28, bounce: 0.35), value: down)
     }
 }
 
 /// 共享元素转场：点应用图标，图标放大成整个应用；关的时候缩回那个图标里
-private struct ZoomSpaceKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
+private nonisolated struct ZoomSpaceKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
 extension EnvironmentValues {
-    var zoomSpace: Namespace.ID? {
+    nonisolated var zoomSpace: Namespace.ID? {
         get { self[ZoomSpaceKey.self] }
         set { self[ZoomSpaceKey.self] = newValue }
     }
@@ -52,18 +54,19 @@ struct ZoomSource<ID: Hashable>: ViewModifier {
     }
 }
 
-/// 放大成的那一页
-struct ZoomTarget<ID: Hashable>: ViewModifier {
+/// 放大成的那一页（不知道从哪点进来的、或者开了减弱动态效果：用平常的转场）
+struct ZoomTarget: ViewModifier {
     @Environment(\.zoomSpace) private var ns
-    let id: ID
+    @Environment(\.accessibilityReduceMotion) private var still
+    let id: String?
     func body(content: Content) -> some View {
-        if let ns { content.navigationTransition(.zoom(sourceID: id, in: ns)) } else { content }
+        if let ns, let id, !still { content.navigationTransition(.zoom(sourceID: id, in: ns)) } else { content }
     }
 }
 
 extension View {
     func zoomSource(_ id: some Hashable) -> some View { modifier(ZoomSource(id: id)) }
-    func zoomTarget(_ id: some Hashable) -> some View { modifier(ZoomTarget(id: id)) }
+    func zoomTarget(_ id: String?) -> some View { modifier(ZoomTarget(id: id)) }
 }
 
 /// 全 App 一套动效节奏（系统导航、sheet、键盘、轻扫返回由系统管，这里只给 App 自己的状态变化用）
