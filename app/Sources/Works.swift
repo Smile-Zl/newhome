@@ -598,6 +598,7 @@ extension Home {
 
 /// 设置 → 外观：编辑外观（只这一个入口）、主题、动态壁纸、导航方式
 struct AppearancePage: View {
+    @State private var cardsOpen = false
     @Environment(Home.self) private var home
     @AppStorage("layout.tabs") private var tabs = true
     @AppStorage("appearance.mode") private var mode = "system"
@@ -650,6 +651,18 @@ struct AppearancePage: View {
                 NavigationLink { ThemeStudio() } label: { Label("编辑外观", systemImage: "paintbrush.pointed") }
                     .accessibilityIdentifier("编辑外观")
             } footer: { Text("选一个主色就能换一整套，也可以一项项细调，上面一直有预览。也可以直接让 AI 帮你改。") }
+            Section {
+                Picker("首页背景", selection: Binding<String> { home.look.home_ground ?? "theme" } set: { v in home.restyle { $0.home_ground = v == "theme" ? nil : v } }) {
+                    Text("跟随整体外观").tag("theme")
+                    Text("流动的颜色").tag("flow")
+                }
+                Button { cardsOpen = true } label: {      // 跟以前从首页进一样，从下面升上来
+                    HStack { Label("桌面小组件", systemImage: "square.grid.2x2").foregroundStyle(.primary); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $cardsOpen) { NavigationStack { CardsPage() }.modifier(Follow()) }
+            } footer: { Text("桌面小组件显示在 iPhone 主屏幕和锁屏上，在这里拼好后到主屏幕添加。") }
             Section {
                 ForEach(looks, id: \.name) { l in
                     Button { apply(l, "已应用「\(l.name ?? "")」") } label: {

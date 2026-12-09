@@ -246,9 +246,8 @@ final class WalkTests: XCTestCase {
         shot("35-会话列表")
         // 作品页：从首页进（对话页不再放作品）
         app.navigationBars["对话"].buttons.firstMatch.tap()      // 对话 → 首页
-        XCTAssert(app.buttons["编辑"].waitForExistence(timeout: 8))
-        for _ in 0..<3 where !(app.buttons["添加应用"].firstMatch.exists && app.buttons["添加应用"].firstMatch.isHittable) { app.swipeUp(); sleep(1) }      // 应用在第一屏下面：往上划出来
-        app.buttons["添加应用"].firstMatch.tap()
+        XCTAssert(app.buttons["作品"].waitForExistence(timeout: 8))      // 首页右上角
+        app.buttons["作品"].firstMatch.tap()
         XCTAssert(app.buttons["library.文档"].waitForExistence(timeout: 8))
         sleep(1)
         shot("35a-作品")

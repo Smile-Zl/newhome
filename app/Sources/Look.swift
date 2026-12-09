@@ -80,8 +80,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var avatar: Bool?       // 每个回复前面放 AI 的头像（平常不放）
     var names: Bool?        // 每个回复上面写 AI 的名字（平常不写；群聊一直写）
     var time: String?       // 时间：gap 隔了一阵才在中间标一下（平常）、group 每段下面、none 不显示
-    var home_ground: String?    // 首页的底：flow 跟着主色慢慢流动（平常）、theme 跟聊天页一样
-    var home_hide: [String]?    // 首页第一屏不显示的：hello 问候语、reply AI 最近说的话、chips 日程和天气
+    var home_ground: String?    // 首页的底：theme 跟聊天页一样（平常）、flow 跟着主色慢慢流动的颜色
     var mesh: String?       // 质感：底色 flow 是流动的网格渐变，still 是不动的网格；不写是普通上下渐变
     var glass: String?      // 质感：输入框的玻璃 regular（平常）、clear 更透、tinted 染上按钮色
     var shimmer: Bool?      // 质感：在想的时候那行字有流光（平常开着）
@@ -107,7 +106,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     func keeping(_ old: Look) -> Look {
         var l = self
         (l.haptics, l.call_style, l.call_ground, l.call_words, l.works_view, l.decor) = (haptics ?? old.haptics, call_style ?? old.call_style, call_ground ?? old.call_ground, call_words ?? old.call_words, works_view ?? old.works_view, decor ?? old.decor)
-        (l.home_ground, l.home_hide) = (home_ground ?? old.home_ground, home_hide ?? old.home_hide)
+        l.home_ground = home_ground ?? old.home_ground
         return l
     }
 
@@ -146,7 +145,6 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         names = d["names"] as? Bool
         time = (d["time"] as? String).flatMap { ["gap", "group", "none"].contains($0) ? $0 : nil }
         home_ground = (d["home_ground"] as? String).flatMap { ["flow", "theme"].contains($0) ? $0 : nil }
-        home_hide = (d["home_hide"] as? [String]).map { $0.filter { ["hello", "reply", "chips"].contains($0) } }
         align = (d["align"] as? String).flatMap { ["sides", "left"].contains($0) ? $0 : nil }
         bar = (d["bar"] as? String).flatMap { ["float", "flat"].contains($0) ? $0 : nil }
         mesh = (d["mesh"] as? String).flatMap { ["flow", "still", "none"].contains($0) ? $0 : nil }
@@ -211,7 +209,6 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.names = names ?? l.names
         l.time = time ?? l.time
         l.home_ground = home_ground ?? l.home_ground
-        l.home_hide = home_hide ?? l.home_hide
         l.align = align ?? l.align
         l.bar = bar ?? l.bar
         l.mesh = mesh == "none" ? nil : mesh ?? l.mesh
@@ -264,8 +261,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         if l.avatar == false { l.avatar = nil }
         if l.names == false { l.names = nil }
         if l.time == "gap" { l.time = nil }
-        if l.home_ground == "flow" { l.home_ground = nil }
-        if l.home_hide?.isEmpty == true { l.home_hide = nil }
+        if l.home_ground == "theme" { l.home_ground = nil }
         return l
     }
 
@@ -306,7 +302,6 @@ nonisolated struct Paint: Equatable, Sendable {
     var bubbleStyle, time: String
     var avatar, names: Bool
     var homeFlow: Bool             // 首页的底是流动的颜色
-    var homeHide: Set<String>      // 首页第一屏不显示的
     var photo: String?
     var blur, dim: Double
     var minePattern, theirPattern: String?
@@ -372,8 +367,7 @@ nonisolated struct Paint: Equatable, Sendable {
         avatar = l.avatar ?? false
         names = l.names ?? false
         time = l.time ?? "gap"
-        homeFlow = l.home_ground != "theme"
-        homeHide = Set(l.home_hide ?? [])
+        homeFlow = l.home_ground == "flow"
     }
 
     /// 渐变从哪到哪（180 度是从上到下，90 度是从左到右）
