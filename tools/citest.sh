@@ -28,6 +28,7 @@ xcrun simctl io "$UDID" screenshot "$PWD/../out/dark.png"
 cd ..
 # 编译错误先放（编译命令那几行很长、很多，不要；不然错误会被挤出前 150 行）
 grep -E "error:" out/full.log | grep -v "builtin-" | sort -u | head -60 > out/log.txt
+grep -A 8 "recorded an issue" out/full.log | head -80 >> out/log.txt      # 没过的测试后面那几行是原因，一起留着
 grep -E "warning: .*Sources|✘|✔|Test Case|TEST|BUILD|Testing failed|recorded an issue" out/full.log | grep -v "builtin-" | sort -u | head -150 >> out/log.txt
 tail -40 out/full.log >> out/log.txt
 cat out/asked.txt >> out/log.txt 2>/dev/null
