@@ -60,6 +60,14 @@ extension Home {
     }
 
     /// 点小组件打开的地址
+    /// 控制中心点的按钮：记着要去哪（chat 新建对话、ask 语音提问），拿出来照着走
+    func takeControl() {
+        guard let to = ControlInbox.pending else { return }
+        ControlInbox.pending = nil
+        if to == "chat" { fresh() }      // 新建：空的群聊也换成新的单聊
+        if let url = URL(string: "newhome://" + to) { open(url) }
+    }
+
     func open(_ url: URL) {
         guard url.scheme == "newhome" else { return }
         switch url.host() {

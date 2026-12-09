@@ -7,6 +7,8 @@ import WidgetKit
     var body: some Widget {
         CardWidget()
         ReplyLiveWidget()
+        ChatControl()
+        AskControl()
     }
 }
 

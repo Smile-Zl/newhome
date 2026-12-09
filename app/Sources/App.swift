@@ -102,6 +102,8 @@ import UserNotifications
                 } }
             }
             .onOpenURL { home.open($0) }      // 点桌面小组件
+            .onReceive(NotificationCenter.default.publisher(for: ControlInbox.note)) { _ in home.takeControl() }      // 点控制中心的按钮
+            .task { home.takeControl() }      // App 是被控制中心叫起来的：一醒就照着走
             .onChange(of: phase) {
                 if phase == .background { home.flush(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
                 if phase == .active { home.freshenModels(); Task { await home.missedCalls() } }
