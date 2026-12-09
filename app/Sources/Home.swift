@@ -1088,12 +1088,13 @@ import UserNotifications
             ("calendar_add", ["日程", "日历", "加个会", "排到"]),
             ("music", ["放歌", "放首", "听歌", "音乐", "下一首", "暂停"]),
             ("health_read", ["步数", "睡眠", "心率", "健康数据"]),
+            ("location", ["附近", "我在哪", "这附近", "周边", "离我近", "怎么走"]),
             ("hand_off", ["电脑上", "交给电脑", "后台跑"]),
         ]
         return Set(rules.filter { _, words in words.contains { said.localizedCaseInsensitiveContains($0) } }.prefix(2).map(\.0))
     }
 
-    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai", "start_group"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]).union(Nest.on ? [] : ["apple_home", "apple_home_control"]).union(isGroup ? [] : ["name_group"]) }
+    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai", "start_group"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]).union(Nest.on ? [] : ["apple_home", "apple_home_control"]).union(isGroup ? [] : ["name_group"]).union(Spot.shared.usable && !off.contains(.make) ? [] : ["location"]) }
 
     // MARK: 做的东西
 

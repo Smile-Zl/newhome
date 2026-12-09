@@ -95,9 +95,10 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         NSLocalNetworkUsageDescription: 连接你自己电脑上的本地模型（Ollama、LM Studio）、新家后台和家里的 Home Assistant
-        NSMicrophoneUsageDescription: 用于语音输入、录制语音消息和语音通话
-        NSSpeechRecognitionUsageDescription: 用于语音输入、语音消息转写和语音通话。根据所选识别位置和设备支持情况，音频可能发送给 Apple 进行识别
+        NSMicrophoneUsageDescription: 用于录制语音消息和语音通话
+        NSSpeechRecognitionUsageDescription: 用于语音消息转写和语音通话。根据所选识别位置和设备支持情况，音频可能发送给 Apple 进行识别
         NSCalendarsFullAccessUsageDescription: 你让 AI 看日程、帮你加日程时用
+        NSLocationWhenInUseUsageDescription: 开启「位置」后，你问到附近、当地天气等问题时获取一次当前位置，地名会发送给你使用的 AI
         NSRemindersFullAccessUsageDescription: 你让 AI 看待办、帮你加提醒时用
         NSCameraUsageDescription: 拍照发给 AI，或者扫中转站、服务器给的二维码
         ITSAppUsesNonExemptEncryption: false

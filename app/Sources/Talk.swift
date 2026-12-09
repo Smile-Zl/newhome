@@ -424,19 +424,15 @@ private struct Composer: View {
     let said: () -> Void
     @FocusState private var focused: Bool
     @State private var keyboard = false      // 有的系统版本焦点不更新，键盘起来也算在打字
-    @State private var ears = Listener()     // 说话转字
-    @State private var base = ""             // 开始说话前框里已经有的字
-    @State private var dictating = false     // 识别出的字往框里填（她自己动了框里的字就不填了）
-    @State private var lastFill = ""
-
-    private func startDictation() { base = words; dictating = true; lastFill = text }
+    /// 点了小组件的「语音提问」：进来直接开始录语音消息（说话转文字用键盘自带的）
     private func listenFromWidget() {
-        guard home.dictateWaiting, !ears.on, !tape.on, !tapeStarting else { return }
+        guard home.dictateWaiting else { return }
+        guard canRecord else { if here { home.dictateWaiting = false }; return }      // 正忙着：这次不录，也别留到下次
         Task {
             try? await Task.sleep(for: .milliseconds(600))
-            guard here, home.dictateWaiting, !ears.on, !tape.on, !tapeStarting else { return }      // 这期间离开了聊天页、或者已经在录：不开
+            guard here, home.dictateWaiting, canRecord else { return }      // 这期间离开了聊天页、或者已经在录：不开
             home.dictateWaiting = false
-            startDictation(); await ears.start()
+            recordVoice()
         }
     }
     @State private var here = false
@@ -444,18 +440,13 @@ private struct Composer: View {
     @State private var micFailed = false
     @State private var voiceFailed = false
 
-    @State private var tapeStarting = false      // 按住了、在等麦克风权限：这期间别的都不开
-    private func dictate() {
-        guard !tape.on, !tapeStarting else { return }
-        Task { if ears.on { ears.stop() } else { startDictation(); await ears.start() } }
-    }
+    @State private var tapeStarting = false      // 点了、在等麦克风权限：这期间不再开第二次
     private var canRecord: Bool { !tape.on && !tapeStarting && !(home.writing || home.holding) }
-    /// 按住：录语音消息（整条输入框换成录音条）
+    /// 录语音消息（整条输入框换成录音条）
     private func recordVoice() {
         guard canRecord else { return }
         tapeStarting = true
-        ears.stop(); dictating = false
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Talk.hideKeyboard()
         Task {
             let ok = await tape.start(into: Recorder.drafts)
             tapeStarting = false
@@ -463,20 +454,15 @@ private struct Composer: View {
         }
     }
 
-    /// 麦克风：点一下说话转字，再点一下停；按住录语音消息
+    /// 麦克风：点一下录语音消息
     private var mic: some View {
-        Image(systemName: ears.on ? "waveform" : "mic").font(.body.weight(.medium))
-            .foregroundStyle(ears.on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-            .symbolEffect(.variableColor.iterative, isActive: ears.on)
-            .frame(width: 44, height: 50).contentShape(.rect)
-            // 按够 0.4 秒算按住；没按够才算点一下（两个不会同时触发）
-            .gesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in recordVoice() }.exclusively(before: TapGesture().onEnded { dictate() }))
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(ears.on ? "停止语音输入" : "语音输入")
-            .accessibilityHint(canRecord ? "按住可录制语音消息" : "")
-            .accessibilityAction { dictate() }
-            .accessibilityActions { if canRecord { Button("录制语音消息") { recordVoice() } } }
+        Button { recordVoice() } label: {
+            Image(systemName: "mic").font(.body.weight(.medium)).foregroundStyle(.secondary)
+                .frame(width: 44, height: 50).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canRecord)
+        .accessibilityLabel("录制语音消息")
         .onChange(of: home.dictateNow) { listenFromWidget() }      // 点了小组件的「语音提问」
         .onChange(of: home.prefillTurn) { takePrefill() }
         .onAppear { takePrefill() }
@@ -530,8 +516,6 @@ private struct Composer: View {
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func send() {
-        ears.stop()      // 说着话点发送（或者还在等权限）：先停下，认出的字照发
-        dictating = false
         guard !words.isEmpty || !picked.isEmpty else { return }
         said()
         importing?.cancel()      // 还在导的图不混进下一句
@@ -631,24 +615,16 @@ private struct Composer: View {
             }
             }
         }
-        .onChange(of: ears.heard) { _, h in      // 边说边填进框里（停下以后最后那一句也填）
-            guard dictating, !h.isEmpty else { return }
-            let t = base.isEmpty ? h : base + " " + h
-            lastFill = t
-            text = t
-        }
         .alert("无法录音", isPresented: $micFailed) {
             Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
             Button("取消", role: .cancel) {}
         } message: { Text("请确认已在“设置”中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
         .alert("语音消息未发送", isPresented: $voiceFailed) { Button("确定", role: .cancel) {} } message: { Text("请先连接 AI 服务，或检查设备存储空间后重新录制。") }
-        .alert("无法使用语音输入", isPresented: Binding { ears.trouble != nil } set: { if !$0 { ears.trouble = nil } }) { Button("确定") {} } message: { Text(ears.trouble ?? "") }
-        .onDisappear { ears.stop(); _ = tape.stop(keep: false); Player.shared.stop() }
+        .onDisappear { _ = tape.stop(keep: false); Player.shared.stop() }
         .animation(Motion.pick(Motion.control), value: tape.on)
         .onChange(of: text) { old, now in
             if restoring { restoring = false; return }
             Home.setDraft(home.id, now)      // 边打边存：退出 App 也不丢
-            if dictating, now != lastFill { dictating = false; ears.stop() }      // 她自己改了框里的字：不再拿识别结果盖掉
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
             // 回车就是发送：刚按的那下回车不留在字里
             if returnSends, now.count == old.count + 1, now.hasSuffix("\n") { text = String(now.dropLast()); send() }

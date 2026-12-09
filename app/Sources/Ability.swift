@@ -57,6 +57,7 @@ struct AbilityPage: View {
             } header: { Text("图片识别") } footer: {
                 Text("当前对话的 AI 支持图片时，原图直接发送给它。不支持时，会先询问你，再把原图发送给这里选择的备用服务识别，识别结果随消息发送给当前 AI。不使用备用服务、或所选服务不可用时，只在本机识别图片中的文字和画面内容，识别结果随消息发送给当前 AI。")
             }
+            SpotSection()
             Section {
                 Toggle("语气识别", isOn: $tone)
             } footer: {
@@ -80,8 +81,8 @@ struct AbilityPage: View {
     private var hearNote: String {
         let local = (SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")))?.supportsOnDeviceRecognition == true
         switch Ability.Hear(rawValue: hear) ?? .auto {
-        case .auto: return "用于语音输入、语音消息和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。"
-        case .device: return local ? "语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。" : "此设备暂不支持当前语言的本机识别，语音输入、语音消息转写和语音通话将无法使用。请改为「自动」。"
+        case .auto: return "用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。"
+        case .device: return local ? "语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。" : "此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。"
         case .cloud: return "优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。"
         }
     }

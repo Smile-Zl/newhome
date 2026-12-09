@@ -78,7 +78,8 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "set_voice": "改了说话的方式"
         case "read_page": "读网页：" + (d["url"] as? String ?? "")
         case "web_search": "搜索：" + (d["query"] as? String ?? "")
-        case "weather": "查天气：" + (d["place"] as? String ?? "")
+        case "weather": "查天气：" + ((d["place"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "当前位置")
+        case "location": "获取位置"
         case "health_read": "看健康数据"
         case "apple_home": "看家里的设备"
         case "apple_home_control": "控制家里的设备：" + (d["action"] as? String ?? "")
@@ -100,7 +101,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 
@@ -312,10 +313,11 @@ nonisolated struct Tool {
                 "url": s("网址"),
                 "from": n("从第几个字接着读，默认 0"),
             ]),
-            Tool(part: .make, name: "weather", about: "查天气：现在怎样、往后几天（最多 7 天）。写城市或区县名；不知道对方在哪就先问，问过的记下来。", fields: [
+            Tool(part: .make, name: "weather", about: "查天气：现在怎样、往后几天（最多 7 天）。写城市或区县名；对方开了位置时不写就查对方现在所在的地方；不知道对方在哪就先问，问过的记下来。", fields: [
                 "place": s("地点，城市或区县名"),
                 "days": n("看几天，默认 3，最多 7"),
             ]),
+            Tool(part: .make, name: "location", about: "看对方现在在哪（对方在设置里开了位置才有）。对方问附近有什么、我这儿怎么走、要按当地查东西时用，别主动查。对方给的是精确位置就到街道，给的是大致位置就只到城市。", fields: [:]),
             Tool(part: .make, name: "music", about: "控制手机的「音乐」App：play 从对方资料库里按歌手、歌名、专辑、风格挑歌放（query 不写就随便放），pause 暂停，resume 接着放，next 下一首，previous 上一首，now 看现在放的是什么。对方想听歌、嫌吵、问这首是什么时用。", fields: [
                 "action": ["type": "string", "enum": ["play", "pause", "resume", "next", "previous", "now"]],
                 "query": s("歌手、歌名、专辑或风格"),
@@ -618,6 +620,8 @@ extension Home {
             return await webSearch(d)
         case "weather":
             return await weather(d)
+        case "location":
+            return await location()
         case "remind_at", "follow_up", "call_back":
             let ticket = (one.name == "follow_up" ? "later.follow." : "later.") + UUID().uuidString
             let r = one.name == "remind_at" ? await remindAt(d, ticket: ticket) : one.name == "follow_up" ? await followUp(d, ticket: ticket) : await callBack(d, ticket: ticket)
