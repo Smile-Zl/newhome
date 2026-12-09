@@ -213,9 +213,6 @@ struct Works: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(Press())
-                        .scrollTransition(still ? .identity : .interactive, axis: .horizontal) { v, phase in      // 划到边上的淡一点、小一点
-                            v.opacity(phase.isIdentity ? 1 : 0.5).scaleEffect(phase.isIdentity ? 1 : 0.88)
-                        }
                         .accessibilityLabel(t.name)
                         .contextMenu { appMenu(t) }
                     }

@@ -121,7 +121,7 @@ struct CardFace: View {
                     }
                     Text(r.text).font(.subheadline).foregroundStyle(ink).lineLimit(size == .large ? 5 : 3)
                 }
-            } else { faint("还没有回复", "text.bubble") }
+            } else { faint("AI 的最新回复会显示在这里", "text.bubble") }
         case .chat, .ask, .app:
             tile(b)
         case .weather:
@@ -136,7 +136,7 @@ struct CardFace: View {
                 }
             } else { faint((b.text ?? "").isEmpty ? "天气：请设置地点" : "\(b.text ?? "") 天气暂不可用", "cloud.sun") }
         case .agenda:
-            if !outside.calendar { faint("在新家中允许访问日历", "calendar") }
+            if !outside.calendar { faint("允许访问日历后显示今日日程", "calendar") }
             else if outside.agenda.isEmpty { faint("今天没有更多日程", "calendar") }
             else {
                 VStack(alignment: .leading, spacing: 3) {
@@ -206,8 +206,13 @@ struct CardFace: View {
             .frame(width: d, height: d).background(accent, in: .circle)
     }
 
+    /// 没有内容时：跟系统的空状态一样，居中一个图标、一行说明
     private func faint(_ s: String, _ icon: String) -> some View {
-        Label(s, systemImage: icon).font(.caption).foregroundStyle(ink.opacity(0.55)).lineLimit(2)
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(size == .small ? .title2 : .title3).foregroundStyle(ink.opacity(0.35))
+            Text(s).font(.footnote).foregroundStyle(ink.opacity(0.6)).multilineTextAlignment(.center).lineLimit(3)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: 锁屏（系统会染成一种颜色）

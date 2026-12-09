@@ -19,6 +19,7 @@ struct Desk: View {
     @State private var undo: (words: String, id: UUID, back: () -> Void)?      // 刚移除的：几秒内能撤销这一个
     @FocusState private var typing: Bool
     @State private var dragging: String?      // 正在拖的：a:应用编号 / c:卡片编号
+    @State private var fresh = 0              // 刚给了日历权限：卡片重新取一次
     @State private var appOrder = UserDefaults.standard.array(forKey: "board.order.apps") as? [Int] ?? []
 
     /// 摆在家里的卡：她拼过的；还没拼过就先放两张现成的。按她拖好的顺序
@@ -64,6 +65,16 @@ struct Desk: View {
         let c = cards.remove(at: i)
         cards.insert(c, at: j)
         UserDefaults.standard.set(cards.map(\.id), forKey: "board.order.cards")
+    }
+
+    /// 点一张卡：空着的回复卡去聊天；日程卡还没权限就去要
+    private func tap(_ c: Card) {
+        guard c.bricks.count == 1, let b = c.bricks.first else { return }
+        switch b.kind {
+        case .reply where Board.glance.reply(b.ai) == nil: chat()
+        case .agenda: Task { _ = await Phone.allow(.event); fresh += 1 }
+        default: break
+        }
     }
 
     private var shownApps: [Thing] { Desk.arrange(home.apps.filter { !hiddenApps.contains($0.root) }, appOrder, \.root) }
@@ -155,7 +166,10 @@ struct Desk: View {
         return LazyVGrid(columns: cols, spacing: 14) {
             ForEach(cards) { c in
                 BoardCard(card: c, glance: Board.glance)
+                    .id("\(c.id)-\(fresh)")
                     .frame(height: 158)
+                    .contentShape(.rect(cornerRadius: 22))
+                    .onTapGesture { if !editing { tap(c) } }
                     .overlay(alignment: .topLeading) { if editing { remove { hideCard(c) } } }
                     .wiggle(editing && dragging != "c:" + c.id)
                     .contentShape(.dragPreview, .rect(cornerRadius: 22, style: .continuous))
