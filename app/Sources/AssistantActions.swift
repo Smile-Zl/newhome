@@ -1,0 +1,74 @@
+import AppIntents
+import EventKit
+import UserNotifications
+
+/// 不经过 AI 的系统动作：对 Siri 说一句、在快捷指令里点一下就办成。不用等模型，也不花 token。
+/// 「添加待办」进系统的「提醒事项」；「定时提醒」到点由新家发一条通知
+
+struct AddTodoIntent: AppIntent {
+    static let title: LocalizedStringResource = "添加待办"
+    static let description = IntentDescription("向「提醒事项」添加一条待办，可以指定提醒时间。")
+
+    @Parameter(title: "内容", requestValueDialog: "要记什么？")
+    var text: String
+    @Parameter(title: "提醒时间")
+    var due: Date?
+
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return .result(dialog: "没有收到内容") }
+        if let no = await Phone.addTodo(t, due: due) { return .result(dialog: IntentDialog(stringLiteral: no)) }
+        let when = due.map { "，" + Phone.stamp($0) + " 提醒" } ?? ""
+        return .result(dialog: IntentDialog(stringLiteral: "已添加待办「\(t)」\(when)"))
+    }
+}
+
+struct RemindLaterIntent: AppIntent {
+    static let title: LocalizedStringResource = "定时提醒"
+    static let description = IntentDescription("到指定时间由新家发送一条提醒通知。")
+
+    @Parameter(title: "提醒内容", requestValueDialog: "提醒什么？")
+    var text: String
+    @Parameter(title: "时间", requestValueDialog: "什么时候提醒？")
+    var at: Date
+
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return .result(dialog: "没有收到提醒内容") }
+        guard at > Date.now.addingTimeInterval(5) else { return .result(dialog: "这个时间已经过了") }
+        guard at < Date.now.addingTimeInterval(366 * 86_400) else { return .result(dialog: "只能设置一年以内的提醒") }
+        guard await Notify.allowed() else { return .result(dialog: "新家还没有通知权限。请打开新家，在「设置 → 聊天」里允许通知") }
+        // 点通知回到现在这段对话；没开着 App 就只提醒
+        let failed = await Notify.later(String(t.prefix(200)), at: at, urgent: false, from: nil, chat: Home.shared?.id ?? UUID(), tint: "", plain: true)
+        if failed != nil { return .result(dialog: "未能设置提醒，请稍后重试") }
+        return .result(dialog: IntentDialog(stringLiteral: "好，\(Phone.stamp(at)) 提醒你「\(t)」"))
+    }
+}
+
+extension Phone {
+    /// 直接加一条待办（Siri、快捷指令用，不经过 AI）。加上了是 nil，没加上是给用户看的原因
+    static func addTodo(_ title: String, due: Date?) async -> String? {
+        switch EKEventStore.authorizationStatus(for: .reminder) {
+        case .fullAccess: break
+        case .notDetermined:      // 还没问过：在后台问不出来，问到了就接着加
+            if await allow(.reminder) != nil { return "新家还没有「提醒事项」的权限。请打开新家，让 AI 添加一次待办并选择允许" }
+        default: return "新家没有「提醒事项」的权限。请到 iPhone 的「设置 → 新家」里打开"
+        }
+        guard let into = store.defaultCalendarForNewReminders() else { return "手机上没有可以添加待办的列表" }
+        let r = EKReminder(eventStore: store)
+        r.title = title
+        r.calendar = into
+        if let due {
+            // 系统要的是公历的年月日时分（手机用别的历法也一样），截止要配上开始
+            var greg = Calendar(identifier: .gregorian)
+            greg.timeZone = .current
+            var parts = greg.dateComponents([.year, .month, .day, .hour, .minute], from: due)
+            parts.calendar = greg
+            r.startDateComponents = parts
+            r.dueDateComponents = parts
+            r.addAlarm(EKAlarm(absoluteDate: due))      // 到点响
+        }
+        do { try store.save(r, commit: true) } catch { return "未能添加待办，请稍后重试" }
+        return nil
+    }
+}

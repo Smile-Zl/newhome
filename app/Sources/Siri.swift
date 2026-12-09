@@ -37,6 +37,8 @@ struct NewhomeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AskIntent(), phrases: ["问\(.applicationName)", "在\(.applicationName)中提问"], shortTitle: "询问 AI", systemImageName: "bubble.left.and.text.bubble.right")
         AppShortcut(intent: NewChatIntent(), phrases: ["在\(.applicationName)中新建对话"], shortTitle: "新建对话", systemImageName: "square.and.pencil")
+        AppShortcut(intent: AddTodoIntent(), phrases: ["用\(.applicationName)添加待办", "\(.applicationName)记个待办"], shortTitle: "添加待办", systemImageName: "checklist")
+        AppShortcut(intent: RemindLaterIntent(), phrases: ["用\(.applicationName)定时提醒", "让\(.applicationName)提醒我"], shortTitle: "定时提醒", systemImageName: "bell")
     }
 }
 
