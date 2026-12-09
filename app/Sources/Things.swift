@@ -546,11 +546,12 @@ struct Cover: View {
                     }
                     .clipShape(.rect(cornerRadius: 22))
                     .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color(.separator), lineWidth: 0.5) }
+                    .zoomSource("app.\(thing.root)")
                 Text(thing.name).font(.subheadline).lineLimit(1)
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press(depth: 0.97))
         .accessibilityElement(children: .ignore).accessibilityLabel(thing.name).accessibilityAddTraits(.isButton)
         .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { binning = thing } }
         .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
@@ -574,6 +575,7 @@ struct Play: View {
         }
         .statusBarHidden(home.playFull)
         .persistentSystemOverlays(home.playFull ? .hidden : .automatic)
+        .zoomTarget("app.\(thing.root)")      // 从点的那个图标放大出来
         .onDisappear { home.playFull = false; Spin.set(.portrait) }      // 关掉游戏：回竖屏、回到有标题栏
     }
 

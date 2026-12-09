@@ -174,7 +174,8 @@ struct Desk: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 18) {
                 ForEach(list) { t in
                     Button { if !editing { home.playing = t } } label: { AppIcon(thing: t) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(Press())
+                        .zoomSource("app.\(t.root)")
                         .overlay(alignment: .topLeading) { if editing { remove { hide(t) } } }
                         .wiggle(editing && dragging != "a:\(t.root)")
                         .contentShape(.dragPreview, .rect(cornerRadius: 14, style: .continuous))

@@ -76,7 +76,7 @@ struct Works: View {
             .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
             .quickLookPreview($file, in: home.files())
             .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
-            .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in picture(p.name) }
+            .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in picture(p.name).zoomTarget("pic." + p.name) }
     }
 
     /// 看一张图：黑底铺满，右上角关
@@ -160,7 +160,7 @@ struct Works: View {
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: paint.worksView == "large" ? 150 : 96), spacing: 14)], spacing: 16) {
                         ForEach(home.apps) { t in
-                            Button { home.playing = t } label: { Tile(thing: t) }.buttonStyle(.plain)      // 点一下就打开
+                            Button { home.playing = t } label: { Tile(thing: t).zoomSource("app.\(t.root)") }.buttonStyle(Press())      // 点一下就打开
                                 .contextMenu { appMenu(t) }
                         }
                     }
@@ -206,12 +206,15 @@ struct Works: View {
                     ForEach(home.apps.prefix(12)) { t in
                         Button { home.playing = t } label: {
                             VStack(spacing: 6) {
-                                AppGlyph(thing: t, side: 60)
+                                AppGlyph(thing: t, side: 60).zoomSource("app.\(t.root)")
                                 Text(t.name).font(.caption).lineLimit(1).frame(width: 68)
                             }
                             .contentShape(.rect)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(Press())
+                        .scrollTransition(.interactive, axis: .horizontal) { v, phase in      // 划到边上的淡一点、小一点
+                            v.opacity(phase.isIdentity ? 1 : 0.5).scaleEffect(phase.isIdentity ? 1 : 0.88)
+                        }
                         .accessibilityLabel(t.name)
                         .contextMenu { appMenu(t) }
                     }
@@ -242,7 +245,7 @@ struct Works: View {
             HStack {
                 Label(s.rawValue, systemImage: icon)
                 Spacer()
-                if let count { Text("\(count)").foregroundStyle(.secondary) }
+                if let count { Text("\(count)").foregroundStyle(.secondary).contentTransition(.numericText()).animation(Motion.pick(Motion.layout), value: count) }
             }
         }
         .accessibilityIdentifier("library." + s.rawValue)
@@ -257,6 +260,7 @@ struct Works: View {
                         if let d = home.picture(n), let img = UIImage(data: d) {
                             Image(uiImage: img).resizable().scaledToFill().frame(minWidth: 0, maxWidth: .infinity).frame(height: 110).clipped()
                                 .contentShape(.rect).onTapGesture { showing = n }
+                                .zoomSource("pic." + n)
                                 .accessibilityLabel("图片").accessibilityAddTraits(.isButton)
                         }
                     }

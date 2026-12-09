@@ -61,7 +61,7 @@ struct FeaturedCard: View {
                     .font(.body.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
                     .foregroundStyle(deep).background(.white, in: .capsule)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(Press(depth: 0.97))
             .disabled(busy)
             .accessibilityLabel(busy ? "正在获取\(preset.name)" : "获取\(preset.name)")
         }

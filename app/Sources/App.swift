@@ -69,6 +69,7 @@ import UserNotifications
             .sheet(isPresented: Binding { home.recalling && !chatting } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
             .fullScreenCover(item: Binding { chatting ? nil : home.playing } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
             .modifier(Skin())
+            .modifier(ZoomSpace())
             .modifier(CloudOffer())
             .modifier(LiveWatch())
             .environment(home)

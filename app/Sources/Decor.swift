@@ -159,7 +159,7 @@ struct DecorStudio: View {
         let own: Bool = home.look.decor?[key] != nil
         let label: String = name + "，" + (own ? "已单独设置" : "跟随整体")
         return Button { open(key) } label: { tile(key, name) }
-            .buttonStyle(.plain)
+            .buttonStyle(Press())
             .accessibilityLabel(label)
             .accessibilityAction(named: "恢复跟随整体") { if own { clearing = key } }
             .contextMenu { if own { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }

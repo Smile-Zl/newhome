@@ -16,6 +16,56 @@ extension View {
     func card(strong: Bool = false) -> some View { modifier(CardFill(strong: strong)) }
 }
 
+/// 按下去轻轻一缩、松手弹回（弹簧动画）。开了「减弱动态效果」只变淡
+struct Press: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var still
+    var depth: CGFloat = 0.95
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(still ? 1 : (configuration.isPressed ? depth : 1))
+            .opacity(still && configuration.isPressed ? 0.7 : 1)
+            .animation(.spring(duration: 0.28, bounce: 0.35), value: configuration.isPressed)
+    }
+}
+
+/// 共享元素转场：点应用图标，图标放大成整个应用；关的时候缩回那个图标里
+private struct ZoomSpaceKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
+extension EnvironmentValues {
+    var zoomSpace: Namespace.ID? {
+        get { self[ZoomSpaceKey.self] }
+        set { self[ZoomSpaceKey.self] = newValue }
+    }
+}
+
+/// 套在最外面：整个 App 共用一个转场空间
+struct ZoomSpace: ViewModifier {
+    @Namespace private var ns
+    func body(content: Content) -> some View { content.environment(\.zoomSpace, ns) }
+}
+
+/// 从哪儿放大出来（图标、卡片）
+struct ZoomSource<ID: Hashable>: ViewModifier {
+    @Environment(\.zoomSpace) private var ns
+    let id: ID
+    func body(content: Content) -> some View {
+        if let ns { content.matchedTransitionSource(id: id, in: ns) } else { content }
+    }
+}
+
+/// 放大成的那一页
+struct ZoomTarget<ID: Hashable>: ViewModifier {
+    @Environment(\.zoomSpace) private var ns
+    let id: ID
+    func body(content: Content) -> some View {
+        if let ns { content.navigationTransition(.zoom(sourceID: id, in: ns)) } else { content }
+    }
+}
+
+extension View {
+    func zoomSource(_ id: some Hashable) -> some View { modifier(ZoomSource(id: id)) }
+    func zoomTarget(_ id: some Hashable) -> some View { modifier(ZoomTarget(id: id)) }
+}
+
 /// 全 App 一套动效节奏（系统导航、sheet、键盘、轻扫返回由系统管，这里只给 App 自己的状态变化用）
 nonisolated enum Motion {
     /// 按下：符号、选中标记、局部填充
