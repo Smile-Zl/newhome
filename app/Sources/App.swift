@@ -41,6 +41,7 @@ import UserNotifications
 
     init() {
         Backup.applyAtLaunch()      // 有等着换上的备份，先换，再读
+        if Brief.on { Brief.on = false; Task { await Brief.schedule() } }      // 早间简报不做了：以前开过的，那条每天的通知撤掉
         let h = Home()
         Home.shared = h
         UNUserNotificationCenter.current().delegate = Bell.shared      // 点通知回到那段对话
@@ -623,8 +624,8 @@ struct ChatSettings: View {
                     Text("合并为一条").tag("one")
                 }
             } footer: { Text("自动：闲聊时按自然停顿分成几条，讲解、长文和交付的内容合成一条。") }
+            ReachSection()
             NotifySection()
-            BriefSection()
         }
         .modifier(Floor())
         .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)

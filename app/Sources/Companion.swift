@@ -82,6 +82,51 @@ extension Companion {
     }
 }
 
+/// 设置 → 聊天：每个 AI 一个「主动消息」开关（只在这一处）
+struct ReachSection: View {
+    @Environment(Home.self) private var home
+    @State private var on: [String: Bool] = [:]
+    @State private var missed: String?
+
+    var body: some View {
+        if !home.minds.isEmpty {
+            Section {
+                ForEach(home.minds) { m in
+                    Toggle(isOn: Binding { on[m.id] ?? (Companion.of(m.id).reach != .off) } set: { flip(m, $0) }) {
+                        HStack(spacing: 10) {
+                            Avatar(mind: m, side: 28)
+                            Text(m.name)
+                        }
+                    }
+                }
+            } header: { Text("主动消息") } footer: {
+                Text("打开后，它自己决定什么时候来找你，没什么可说的就不打扰。在后台用你的 API 密钥，会计入用量。什么时候能在后台醒来由 iPhone 决定，可能隔几个小时。")
+            }
+            .alert("主动消息没有打开", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }
+        }
+    }
+
+    private func flip(_ m: Mind, _ v: Bool) {
+        var c = Companion.of(m.id)
+        c.reach = v ? .auto : .off
+        Companion.save(m.id, c)
+        on[m.id] = v
+        if v { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)) } else { Reach.forget(m.id) }      // 刚打开不马上来，过一阵再醒
+        Scout.plan()
+        guard v else { return }
+        Task {      // 没有通知权限：消息来了也看不见，还在后台花钱。关回去，说清楚
+            if await Notify.ask() { return }
+            var c = Companion.of(m.id)
+            c.reach = .off
+            Companion.save(m.id, c)
+            on[m.id] = false
+            Reach.forget(m.id)
+            Scout.plan()
+            missed = "新家没有通知权限。到系统「设置 → 新家 → 通知」打开后再开。"
+        }
+    }
+}
+
 /// 记忆页「关于它」那一边：挑哪个 AI，名字头像，它的性格、怎么配合你，记忆分不分、主动消息
 struct AboutIt: View {
     @Environment(Home.self) private var home
@@ -99,7 +144,6 @@ struct AboutIt: View {
     var body: some View {
         if let one {
             head(one)
-            reach(one)
             part("性格与风格", list(one, .ai), .ai, empty: "它会在相处中自己慢慢记，你也可以写一条。")
             part("相处方式", list(one, .us), .us, empty: "你希望它怎么配合你、你们之间的约定。")
                 .task(id: one.id) { c = Companion.of(one.id) }
