@@ -101,167 +101,186 @@ struct Tweak: View {
         }
     }
 
+    var sections: [Bit]? = nil      // 主题页里：一次摆好几块，不弹小框
+
     var body: some View {
-        let look = home.look, p = Paint(look, dark: scheme == .dark), bit = home.bit ?? .ground
-        NavigationStack {
-            Form {
-                switch bit {
-                case .ground:
-                    // 按存着的颜色改，只动这一头；算出来的颜色会为了看得清收一收，不能拿它回写
-                    let raw = (look.background ?? []).compactMap { RGB($0) }
-                    let ends = raw.isEmpty ? [p.ground[0], p.ground[2]] : [raw[0], raw[raw.count - 1]]
-                    ColorPicker("顶部颜色", selection: shade(ends[0]) { l, c in l.background = Tweak.ends(raw, top: c, bottom: nil, fallback: ends) }, supportsOpacity: false)
-                    ColorPicker("底部颜色", selection: shade(ends[1]) { l, c in l.background = Tweak.ends(raw, top: nil, bottom: c, fallback: ends) }, supportsOpacity: false)
-                    if look.scene != nil { Button("移除动态壁纸") { home.tweak { $0.scene = nil } } }
-                    if look.background != nil { Button("恢复系统背景") { home.tweak { $0.background = nil } } }
-                    PhotosPicker(selection: $photo, matching: .images) { Label(look.photo == nil ? "选择照片作为背景" : "更换照片", systemImage: "photo") }
-                    if look.photo != nil {
-                        LabeledContent("模糊") { Slider(value: Binding { p.blur } set: { v in home.tweak(animated: false) { $0.photo_blur = Int(v.rounded()) } }, in: 0...30) }
-                        LabeledContent("遮罩") { Slider(value: Binding { p.dim * 100 } set: { v in home.tweak(animated: false) { $0.photo_dim = Int(v.rounded()) } }, in: 0...90) }
-                        Button("移除照片") { home.tweak { $0.photo = nil; $0.photo_blur = nil; $0.photo_dim = nil } }
-                    }
-                case .mine:
-                    ColorPicker("颜色", selection: shade(p.mine) { $0.my_bubble = $1 }, supportsOpacity: false)
-                    pattern(look.my_pattern) { l, v in l.my_pattern = v }
-                    round(p)
-                case .theirs:
-                    Toggle("显示气泡", isOn: Binding { p.theirs != nil } set: { on in home.tweak { $0.ai_bubble = on ? p.soft.hex : "none" } })
-                    if p.theirs != nil {
-                        ColorPicker("颜色", selection: shade(p.theirs ?? p.soft) { $0.ai_bubble = $1 }, supportsOpacity: false)
-                        pattern(look.ai_pattern) { l, v in l.ai_pattern = v }
-                        round(p)
-                    }
-                case .words:
-                    // 色块显示自己选的；屏幕上为了看得清可能深一点浅一点，旁边说一声
-                    let picked = look.text.flatMap { RGB($0) } ?? p.ink
-                    ColorPicker(selection: shade(picked) { $0.text = $1 }, supportsOpacity: false) { shown("颜色", picked, p.ink) }
-                    Picker("字体", selection: Binding { look.font ?? "plain" } set: { f in home.tweak { $0.font = f == "plain" ? nil : f } }) {
-                        Text("默认").tag("plain")
-                        Text("圆体").tag("round")
-                        Text("衬线").tag("serif")
-                        Text("等宽").tag("mono")
-                        ForEach(home.fonts, id: \.self) { (name: String) in
-                            let tag: String = "custom:" + name
-                            Text(name).tag(tag)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    Picker("括号里的动作", selection: Binding { look.act ?? "small" } set: { v in home.tweak { $0.act = v == "small" ? nil : v } }) {
-                        Text("小字").tag("small")
-                        Text("斜体").tag("italic")
-                        Text("与正文相同").tag("plain")
-                        Text("不显示").tag("hide")
-                    }
-                    .pickerStyle(.menu)
-                    Button("导入字体…", systemImage: "square.and.arrow.down") { importing = true }      // textformat 在中文里会画成「格式」两个字
-                    Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
-                        let n = look.text_size ?? 0
-                        LabeledContent("字号", value: n == 0 ? "标准" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
-                    }
-                case .layout:
-                    LabeledContent("消息间距") {
-                        Slider(value: Binding { p.gap } set: { v in home.tweak(animated: false) { $0.gap = Int(v.rounded()) == 26 ? nil : Int(v.rounded()) } }, in: 8...40, step: 2) {
-                            Text("间距")
-                        } minimumValueLabel: { Image(systemName: "arrow.down.right.and.arrow.up.left") } maximumValueLabel: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
-                    }
-                    Picker("消息对齐", selection: Binding { look.align ?? "sides" } set: { a in home.tweak { $0.align = a == "sides" ? nil : a } }) {
-                        Text("左右").tag("sides")
-                        Text("左对齐").tag("left")
-                    }
-                    .pickerStyle(.segmented)
-                    Picker("输入框", selection: Binding { look.bar ?? "float" } set: { b in home.tweak { $0.bar = b == "float" ? nil : b } }) {
-                        Text("悬浮").tag("float")
-                        Text("底栏").tag("flat")
-                    }
-                    .pickerStyle(.segmented)
-                case .feel:
-                    Picker("背景", selection: Binding { look.mesh ?? "none" } set: { m in home.tweak { $0.mesh = m == "none" ? nil : m } }) {
-                        Text("渐变").tag("none")
-                        Text("网格渐变").tag("still")
-                        Text("动态网格").tag("flow")
-                    }
-                    .pickerStyle(.segmented)
-                    Picker("输入框材质", selection: Binding { look.glass ?? "regular" } set: { g in home.tweak { $0.glass = g == "regular" ? nil : g } }) {
-                        Text("标准").tag("regular")
-                        Text("透明").tag("clear")
-                        Text("着色").tag("tinted")
-                    }
-                    .pickerStyle(.segmented)
-                    Toggle("思考流光效果", isOn: Binding { look.shimmer ?? true } set: { v in home.tweak { $0.shimmer = v ? nil : false } })
-                    Toggle("触感反馈", isOn: Binding { look.haptics ?? true } set: { v in home.tweak { $0.haptics = v ? nil : false } })
-                case .decor:
-                    let list = look.stickers ?? []
-                    ForEach(Array(list.enumerated()), id: \.offset) { i, s in
-                        HStack {
-                            Text(s.mark.hasPrefix("pic:") ? "抠的图" : s.mark.hasPrefix("sf:") ? String(s.mark.dropFirst(3)) : s.text ?? s.mark).lineLimit(1)
-                            Spacer()
-                            Menu("样式") {
-                                Toggle("白边", isOn: Binding { s.border == true } set: { v in home.tweak { $0.stickers?[i].border = v ? true : nil } })
-                                Toggle("阴影", isOn: Binding { s.shadow == true } set: { v in home.tweak { $0.stickers?[i].shadow = v ? true : nil } })
-                            }
-                            Menu("位置") {
-                                ForEach(Tweak.spots, id: \.0) { name, x, y in Button(name) { home.tweak { $0.stickers?[i].x = x; $0.stickers?[i].y = y } } }
-                            }
-                            Stepper("贴纸大小", value: Binding { s.size } set: { v in home.tweak(animated: false) { $0.stickers?[i].size = v } }, in: 24...160, step: 8).labelsHidden()
-                        }
-                        .swipeActions { Button("删除", role: .destructive) { home.tweak { $0.stickers?.remove(at: i); if $0.stickers?.isEmpty == true { $0.stickers = nil } } } }
-                    }
-                    HStack {
-                        TextField("输入 emoji", text: $mark).onSubmit(addMark)
-                        Button("添加", action: addMark).disabled(mark.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                    PhotosPicker(selection: $cut, matching: .images) { Label("从照片抠图", systemImage: "scissors") }
-                case .accent:
-                    let picked = look.accent.flatMap { RGB($0) } ?? p.accent
-                    ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("强调色", picked, p.accent) }
-                    Picker("按钮样式", selection: Binding { look.button_style ?? "fill" } set: { v in home.tweak { $0.button_style = v == "fill" ? nil : v } }) {
-                        Text("实心").tag("fill")
-                        Text("玻璃").tag("glass")
-                        Text("描边").tag("outline")
-                    }
-                    .pickerStyle(.segmented)
-                    Picker("发送按钮图标", selection: Binding { look.send_icon ?? "arrow.up" } set: { v in home.tweak { $0.send_icon = v == "arrow.up" ? nil : v } }) {
-                        ForEach(Look.sendIcons, id: \.self) { Label(Look.sendIconNames[$0] ?? $0, systemImage: $0).tag($0) }
-                        if let own = look.send_icon, !Look.sendIcons.contains(own) { Text(own).tag(own) }
-                    }
-                    .pickerStyle(.menu)
-                    HStack {
-                        TextField("或输入一个 emoji", text: $sendMark).onSubmit(useSendMark)
-                        Button("使用", action: useSendMark).disabled(sendMark.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
+        if let sections {
+            form(sections)
+        } else {
+            let bit = home.bit ?? .ground
+            NavigationStack {
+                form([bit])
+                    .navigationTitle(bit.rawValue).navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { home.bit = nil } } }
             }
-            .modifier(Floor())
-            .onChange(of: photo) { _, item in
-                guard let item else { return }
-                Task {
-                    if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = home.keepPicture(small) {
-                        home.tweak { $0.photo = name }
-                    }
-                    photo = nil
-                }
-            }
-            .sheet(item: $cutting) { c in
-                CutoutSheet(image: c.image) { png in
-                    guard let name = home.keepCutout(png) else { return }
-                    home.tweak { $0.stickers = Array((($0.stickers ?? []) + [Sticker(mark: "pic:" + name, x: 0.8, y: 0.78, size: 120)]).prefix(12)) }
-                }
-            }
-            .onChange(of: cut) { _, item in
-                guard let item else { return }
-                Task {
-                    if let d = try? await item.loadTransferable(type: Data.self), let img = await Task.detached(operation: { Home.shrink(d) }).value { cutting = CutImage(image: img) }
-                    cut = nil
-                }
-            }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.font]) { r in
-                if case .success(let u) = r, let name = home.importFont(u) { home.tweak { $0.font = "custom:" + name } }
-            }
-            .navigationTitle(bit.rawValue).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { home.bit = nil } } }
+            .presentationDetents([.height(300), .medium])
+            .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
         }
-        .presentationDetents([.height(300), .medium])
-        .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
+    }
+
+    /// 几块控件摆成一张表（主题页一栏放好几块，每块一个小标题）
+    private func form(_ bits: [Bit]) -> some View {
+        Form {
+            ForEach(bits) { bit in
+                Section { fields(bit) } header: { if bits.count > 1 { Text(bit.rawValue) } }
+            }
+        }
+        .modifier(Floor())
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            Task {
+                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = home.keepPicture(small) {
+                    home.tweak { $0.photo = name }
+                }
+                photo = nil
+            }
+        }
+        .sheet(item: $cutting) { c in
+            CutoutSheet(image: c.image) { png in
+                guard let name = home.keepCutout(png) else { return }
+                home.tweak { $0.stickers = Array((($0.stickers ?? []) + [Sticker(mark: "pic:" + name, x: 0.8, y: 0.78, size: 120)]).prefix(12)) }
+            }
+        }
+        .onChange(of: cut) { _, item in
+            guard let item else { return }
+            Task {
+                if let d = try? await item.loadTransferable(type: Data.self), let img = await Task.detached(operation: { Home.shrink(d) }).value { cutting = CutImage(image: img) }
+                cut = nil
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.font]) { r in
+            if case .success(let u) = r, let name = home.importFont(u) { home.tweak { $0.font = "custom:" + name } }
+        }
+    }
+
+    /// 一块的控件
+    @ViewBuilder private func fields(_ bit: Bit) -> some View {
+        let look = home.look, p = Paint(look, dark: scheme == .dark)
+        switch bit {
+        case .ground:
+            // 按存着的颜色改，只动这一头；算出来的颜色会为了看得清收一收，不能拿它回写
+            let raw = (look.background ?? []).compactMap { RGB($0) }
+            let ends = raw.isEmpty ? [p.ground[0], p.ground[2]] : [raw[0], raw[raw.count - 1]]
+            ColorPicker("顶部颜色", selection: shade(ends[0]) { l, c in l.background = Tweak.ends(raw, top: c, bottom: nil, fallback: ends) }, supportsOpacity: false)
+            ColorPicker("底部颜色", selection: shade(ends[1]) { l, c in l.background = Tweak.ends(raw, top: nil, bottom: c, fallback: ends) }, supportsOpacity: false)
+            if look.scene != nil { Button("移除动态壁纸") { home.tweak { $0.scene = nil } } }
+            if look.background != nil { Button("恢复系统背景") { home.tweak { $0.background = nil } } }
+            PhotosPicker(selection: $photo, matching: .images) { Label(look.photo == nil ? "选择照片作为背景" : "更换照片", systemImage: "photo") }
+            if look.photo != nil {
+                LabeledContent("模糊") { Slider(value: Binding { p.blur } set: { v in home.tweak(animated: false) { $0.photo_blur = Int(v.rounded()) } }, in: 0...30) }
+                LabeledContent("遮罩") { Slider(value: Binding { p.dim * 100 } set: { v in home.tweak(animated: false) { $0.photo_dim = Int(v.rounded()) } }, in: 0...90) }
+                Button("移除照片") { home.tweak { $0.photo = nil; $0.photo_blur = nil; $0.photo_dim = nil } }
+            }
+        case .mine:
+            ColorPicker("颜色", selection: shade(p.mine) { $0.my_bubble = $1 }, supportsOpacity: false)
+            pattern(look.my_pattern) { l, v in l.my_pattern = v }
+            round(p)
+        case .theirs:
+            Toggle("显示气泡", isOn: Binding { p.theirs != nil } set: { on in home.tweak { $0.ai_bubble = on ? p.soft.hex : "none" } })
+            if p.theirs != nil {
+                ColorPicker("颜色", selection: shade(p.theirs ?? p.soft) { $0.ai_bubble = $1 }, supportsOpacity: false)
+                pattern(look.ai_pattern) { l, v in l.ai_pattern = v }
+                round(p)
+            }
+        case .words:
+            // 色块显示自己选的；屏幕上为了看得清可能深一点浅一点，旁边说一声
+            let picked = look.text.flatMap { RGB($0) } ?? p.ink
+            ColorPicker(selection: shade(picked) { $0.text = $1 }, supportsOpacity: false) { shown("颜色", picked, p.ink) }
+            Picker("字体", selection: Binding { look.font ?? "plain" } set: { f in home.tweak { $0.font = f == "plain" ? nil : f } }) {
+                Text("默认").tag("plain")
+                Text("圆体").tag("round")
+                Text("衬线").tag("serif")
+                Text("等宽").tag("mono")
+                ForEach(home.fonts, id: \.self) { (name: String) in
+                    let tag: String = "custom:" + name
+                    Text(name).tag(tag)
+                }
+            }
+            .pickerStyle(.menu)
+            Picker("括号里的动作", selection: Binding { look.act ?? "small" } set: { v in home.tweak { $0.act = v == "small" ? nil : v } }) {
+                Text("小字").tag("small")
+                Text("斜体").tag("italic")
+                Text("与正文相同").tag("plain")
+                Text("不显示").tag("hide")
+            }
+            .pickerStyle(.menu)
+            Button("导入字体…", systemImage: "square.and.arrow.down") { importing = true }      // textformat 在中文里会画成「格式」两个字
+            Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
+                let n = look.text_size ?? 0
+                LabeledContent("字号", value: n == 0 ? "标准" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
+            }
+        case .layout:
+            LabeledContent("消息间距") {
+                Slider(value: Binding { p.gap } set: { v in home.tweak(animated: false) { $0.gap = Int(v.rounded()) == 26 ? nil : Int(v.rounded()) } }, in: 8...40, step: 2) {
+                    Text("间距")
+                } minimumValueLabel: { Image(systemName: "arrow.down.right.and.arrow.up.left") } maximumValueLabel: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+            }
+            Picker("消息对齐", selection: Binding { look.align ?? "sides" } set: { a in home.tweak { $0.align = a == "sides" ? nil : a } }) {
+                Text("左右").tag("sides")
+                Text("左对齐").tag("left")
+            }
+            .pickerStyle(.segmented)
+            Picker("输入框", selection: Binding { look.bar ?? "float" } set: { b in home.tweak { $0.bar = b == "float" ? nil : b } }) {
+                Text("悬浮").tag("float")
+                Text("底栏").tag("flat")
+            }
+            .pickerStyle(.segmented)
+        case .feel:
+            Picker("背景", selection: Binding { look.mesh ?? "none" } set: { m in home.tweak { $0.mesh = m == "none" ? nil : m } }) {
+                Text("渐变").tag("none")
+                Text("网格渐变").tag("still")
+                Text("动态网格").tag("flow")
+            }
+            .pickerStyle(.segmented)
+            Picker("输入框材质", selection: Binding { look.glass ?? "regular" } set: { g in home.tweak { $0.glass = g == "regular" ? nil : g } }) {
+                Text("标准").tag("regular")
+                Text("透明").tag("clear")
+                Text("着色").tag("tinted")
+            }
+            .pickerStyle(.segmented)
+            Toggle("思考流光效果", isOn: Binding { look.shimmer ?? true } set: { v in home.tweak { $0.shimmer = v ? nil : false } })
+            Toggle("触感反馈", isOn: Binding { look.haptics ?? true } set: { v in home.tweak { $0.haptics = v ? nil : false } })
+        case .decor:
+            let list = look.stickers ?? []
+            ForEach(Array(list.enumerated()), id: \.offset) { i, s in
+                HStack {
+                    Text(s.mark.hasPrefix("pic:") ? "抠的图" : s.mark.hasPrefix("sf:") ? String(s.mark.dropFirst(3)) : s.text ?? s.mark).lineLimit(1)
+                    Spacer()
+                    Menu("样式") {
+                        Toggle("白边", isOn: Binding { s.border == true } set: { v in home.tweak { $0.stickers?[i].border = v ? true : nil } })
+                        Toggle("阴影", isOn: Binding { s.shadow == true } set: { v in home.tweak { $0.stickers?[i].shadow = v ? true : nil } })
+                    }
+                    Menu("位置") {
+                        ForEach(Tweak.spots, id: \.0) { name, x, y in Button(name) { home.tweak { $0.stickers?[i].x = x; $0.stickers?[i].y = y } } }
+                    }
+                    Stepper("贴纸大小", value: Binding { s.size } set: { v in home.tweak(animated: false) { $0.stickers?[i].size = v } }, in: 24...160, step: 8).labelsHidden()
+                }
+                .swipeActions { Button("删除", role: .destructive) { home.tweak { $0.stickers?.remove(at: i); if $0.stickers?.isEmpty == true { $0.stickers = nil } } } }
+            }
+            HStack {
+                TextField("输入 emoji", text: $mark).onSubmit(addMark)
+                Button("添加", action: addMark).disabled(mark.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            PhotosPicker(selection: $cut, matching: .images) { Label("从照片抠图", systemImage: "scissors") }
+        case .accent:
+            let picked = look.accent.flatMap { RGB($0) } ?? p.accent
+            ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("强调色", picked, p.accent) }
+            Picker("按钮样式", selection: Binding { look.button_style ?? "fill" } set: { v in home.tweak { $0.button_style = v == "fill" ? nil : v } }) {
+                Text("实心").tag("fill")
+                Text("玻璃").tag("glass")
+                Text("描边").tag("outline")
+            }
+            .pickerStyle(.segmented)
+            Picker("发送按钮图标", selection: Binding { look.send_icon ?? "arrow.up" } set: { v in home.tweak { $0.send_icon = v == "arrow.up" ? nil : v } }) {
+                ForEach(Look.sendIcons, id: \.self) { Label(Look.sendIconNames[$0] ?? $0, systemImage: $0).tag($0) }
+                if let own = look.send_icon, !Look.sendIcons.contains(own) { Text(own).tag(own) }
+            }
+            .pickerStyle(.menu)
+            HStack {
+                TextField("或输入一个 emoji", text: $sendMark).onSubmit(useSendMark)
+                Button("使用", action: useSendMark).disabled(sendMark.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+                }
     }
 
     /// 只换一头，另一头和中间照旧

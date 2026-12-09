@@ -589,9 +589,9 @@ struct AppearancePage: View {
                 if home.look.background != nil || home.look.photo != nil { Text("当前主题使用自己的配色，深浅色由主题的颜色决定。换回默认外观后可以在这里选择。") }
             }
             Section {
-                NavigationLink { DecorStudio() } label: { Label("编辑外观", systemImage: "paintbrush.pointed") }
+                NavigationLink { ThemeStudio() } label: { Label("编辑外观", systemImage: "paintbrush.pointed") }
                     .accessibilityIdentifier("编辑外观")
-            } footer: { Text("选一页，直接在那一页上修改颜色、字体、背景和贴纸。也可以让 AI 修改。") }
+            } footer: { Text("选一个主色就能换一整套，也可以一项项细调，上面一直有预览。也可以直接让 AI 帮你改。") }
             Section {
                 ForEach(looks, id: \.name) { l in
                     Button { apply(l, "已应用「\(l.name ?? "")」") } label: {

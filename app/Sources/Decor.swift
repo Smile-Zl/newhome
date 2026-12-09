@@ -109,11 +109,13 @@ struct DecorStudio: View {
     @Environment(\.paint) private var paint
     @State private var staging = false
     @State private var clearing: String?      // 要恢复跟随整体的那一页
+    var embedded = false      // 放在主题页「页面」栏里：不再放整体外观和聊天（主题页自己有）
 
     static let names: [(String, String)] = [("home", "首页"), ("past", "对话列表"), ("works", "作品"), ("notes", "记忆"), ("settings", "设置"), ("call", "通话")]
 
     var body: some View {
         List {
+            if !embedded {
             Section {
                 Button { editChat(nil) } label: {      // 回到聊天里点哪块改哪块
                     HStack(spacing: 16) {
@@ -131,9 +133,10 @@ struct DecorStudio: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("编辑整体外观")
             }
+            }
             Section {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
-                    ForEach([("chat", "聊天")] + DecorStudio.names, id: \.0) { key, name in pageButton(key, name) }
+                    ForEach((embedded ? [] : [("chat", "聊天")]) + DecorStudio.names, id: \.0) { key, name in pageButton(key, name) }
                 }
                 .padding(.vertical, 6)
                 .listRowBackground(Color.clear).listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))

@@ -281,35 +281,24 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("37a-外观")
         app.buttons["编辑外观"].firstMatch.tap()
-        XCTAssert(app.buttons["编辑整体外观"].waitForExistence(timeout: 8))
+        // 主题页：上面一直有预览，下面分栏；先点一个主色
+        let seed = app.buttons["主色 #e8dcc8"]
+        XCTAssert(seed.waitForExistence(timeout: 8), "主题页没打开")
         sleep(1)
         shot("37b-编辑外观")
-        app.buttons["编辑整体外观"].firstMatch.tap()
-        // 调某一块的面板上的「完成」（顶上结束自定义的那个也叫完成，用编号分开）
-        let sheetDone = app.buttons.matching(NSPredicate(format: "label == '关闭'")).firstMatch
-        XCTAssert(app.staticTexts["点选要修改的区域"].waitForExistence(timeout: 8))
+        seed.tap()
         sleep(1)
-        shot("38-自己调")
-        XCTAssertFalse(app.textFields["输入消息"].firstMatch.isHittable, "调外观时输入框应该收起来")      // 看的是点不点得到（藏着的还可能留在无障碍树里）
-        app.buttons["编辑你的消息气泡"].firstMatch.tap()
+        shot("38-换主色")
+        app.buttons["聊天"].firstMatch.tap()      // 分栏：聊天
         XCTAssert(app.sliders.firstMatch.waitForExistence(timeout: 8))
         app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.05)
         sleep(1)
         shot("39-气泡方一点")
-        sheetDone.tap()
+        app.buttons["方案"].firstMatch.tap()
         sleep(1)
-        XCTAssert(app.buttons["编辑区域"].waitForExistence(timeout: 5))
-        app.buttons["编辑区域"].firstMatch.tap()      // 底下的「编辑区域」菜单
-        XCTAssert(app.buttons["字体"].firstMatch.waitForExistence(timeout: 5))
-        app.buttons["字体"].firstMatch.tap()
-        XCTAssert(app.steppers.firstMatch.waitForExistence(timeout: 8))
-        app.steppers.firstMatch.buttons.element(boundBy: 1).tap()
-        sleep(1)
-        shot("40-字大一号")
-        sheetDone.tap()
-        sleep(1)
-        app.buttons["结束自定义"].firstMatch.tap()
-        XCTAssert(app.textFields["输入消息"].waitForExistence(timeout: 8))
+        shot("40-方案")
+        app.navigationBars["编辑外观"].buttons["完成"].tap()
+        XCTAssert(app.buttons["编辑外观"].waitForExistence(timeout: 8), "点完成没回到外观页")
         sleep(1)
         shot("41-调好了")
     }
