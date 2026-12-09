@@ -94,7 +94,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             stash.join(thing.root, self)
         }
         c.allowsInlineMediaPlayback = true
-        if trial { c.websiteDataStore = .nonPersistent() }      // 试跑不碰已经存的东西
+        if trial {
+            c.websiteDataStore = .nonPersistent()      // 试跑不碰已经存的东西
+            c.preferences.inactiveSchedulingPolicy = .none      // 试跑垫在最底下看不见：别让系统当它在后台、把网页进程冻住（冻住就一直「像是卡死了」）
+        }
         let w = WKWebView(frame: .zero, configuration: c)
         w.navigationDelegate = self
         w.isOpaque = false
