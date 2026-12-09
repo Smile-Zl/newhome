@@ -185,17 +185,29 @@ struct Past: View {
     @State private var lines: [Finder.Hit] = []      // 搜到的原话（各段对话里的）
     @State private var grouping = false
     @State private var dropping: Entry?      // 要删的那段：先问一声
-    var tabbed = false      // 标签版：作品有自己的标签，这里不再放
+    var tabbed = false
+    var folder: Folder? = nil      // 点进某个 AI（或群聊）那一栏：只列它的
     let enter: () -> Void
 
-    private var shown: [Entry] { find.isEmpty ? home.entries : home.entries.filter { $0.title.localizedCaseInsensitiveContains(find) } }
+    /// 对话按谁分：每个 AI 一个文件夹，群聊一个，找不到是谁的放「其他」
+    enum Folder: Hashable { case ai(String), groups, loose }
+
+    private func inFolder(_ e: Entry, _ f: Folder) -> Bool {
+        switch f {
+        case .ai(let id): e.group == nil && e.who == id
+        case .groups: e.group != nil
+        case .loose: e.group == nil && !home.minds.contains { $0.id == e.who }
+        }
+    }
+
+    private var pool: [Entry] { folder.map { f in home.entries.filter { inFolder($0, f) } } ?? home.entries }
+    private var shown: [Entry] { find.isEmpty ? pool : pool.filter { $0.title.localizedCaseInsensitiveContains(find) } }
 
     var body: some View {
         List {
-            if find.isEmpty {
-                // 作品、记忆：会话列表最上面两行
+            if find.isEmpty, folder == nil {
+                // 记忆：会话列表最上面一行（作品在首页和底部标签里，这里不放）
                 Section {
-                    if !tabbed { NavigationLink { Works() } label: { Label("作品", systemImage: "square.grid.2x2") } }
                     Button { home.recalling = true } label: {      // 跟「作品」一样带个箭头：都是点进去的
                         HStack {
                             Label("记忆", systemImage: "bookmark")
@@ -209,17 +221,18 @@ struct Past: View {
                 .listRowBackground(Color.clear)
             }
             if split {
-                // 每个 AI 一栏，下面是跟它的会话；群聊一栏；以前没记是谁的放最后
-                ForEach(home.minds) { m in
-                    let mine = shown.filter { $0.group == nil && $0.who == m.id }
-                    if !mine.isEmpty { Section(m.name) { ForEach(mine) { row($0) } } }      // 新建放在右上角的菜单里，这里只列
+                // 每个 AI 一个文件夹（像「备忘录」的文件夹），点进去是跟它的那些对话
+                Section {
+                    ForEach(home.minds) { m in folderLink(.ai(m.id), name: m.name) { Avatar(mind: m, side: 46) } }
+                    if home.entries.contains(where: { inFolder($0, .groups) }) {
+                        folderLink(.groups, name: "群聊") { symbol("person.2.fill") }
+                    }
+                    if home.entries.contains(where: { inFolder($0, .loose) }) {
+                        folderLink(.loose, name: "其他") { symbol("tray.fill") }
+                    }
                 }
-                let groups = shown.filter { $0.group != nil }
-                if !groups.isEmpty { Section("群聊") { ForEach(groups) { row($0) } } }
-                let loose = shown.filter { e in e.group == nil && !home.minds.contains { $0.id == e.who } }
-                if !loose.isEmpty { Section("其他") { ForEach(loose) { row($0) } } }
             } else if !shown.isEmpty {
-                Section("最近") { ForEach(shown) { row($0) } }      // 跟上面的作品、记忆分开
+                Section(folder == nil ? "最近" : "") { ForEach(shown) { row($0) } }
             }
             // 一个搜索框：对话名字和聊过的原话一起找
             if !find.isEmpty, !lines.isEmpty {
@@ -253,18 +266,22 @@ struct Past: View {
             if !Task.isCancelled { lines = got }
         }
         .decorated("past")
-        .decorEditing("past")
-        .navigationTitle("对话").navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
+        .modifier(DecorIf(page: folder == nil ? "past" : nil))
+        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
         .searchable(text: $find, prompt: "搜索对话和消息")
         .overlay {
-            if home.entries.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")) }
+            if pool.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")) }
             else if !find.isEmpty, shown.isEmpty, lines.isEmpty { ContentUnavailableView.search(text: find) }
             else if !find.isEmpty, shown.isEmpty { ContentUnavailableView.search(text: find) }
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("设置", systemImage: "gearshape") { home.switching = true }
-                if home.minds.count > 1 {
+                if folder == nil { Button("设置", systemImage: "gearshape") { home.switching = true } }
+                if case .ai(let id) = folder, let m = home.minds.first(where: { $0.id == id }) {      // 在某个 AI 的文件夹里：直接跟它新建
+                    Button("新建对话", systemImage: "square.and.pencil") { home.use(m, m.model); home.fresh(); enter() }
+                } else if folder == .groups {
+                    Button("新建群聊", systemImage: "square.and.pencil") { grouping = true }
+                } else if home.minds.count > 1 {
                     Menu {
                         ForEach(home.minds) { m in Button("新建与 \(m.name) 的对话") { home.use(m, m.model); home.fresh(); enter() } }
                         Button("新建群聊", systemImage: "person.2") { grouping = true }
@@ -278,8 +295,41 @@ struct Past: View {
         .askDelete($dropping, title: { "删除「\($0.title)」？" }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }
     }
 
-    /// 两家以上，或者有群聊：按 AI 分栏
-    private var split: Bool { find.isEmpty && (home.minds.count > 1 || home.entries.contains { $0.group != nil }) }
+    /// 两家以上，或者有群聊：按 AI 分文件夹（搜索时、在文件夹里面时不分）
+    private var split: Bool { find.isEmpty && folder == nil && (home.minds.count > 1 || home.entries.contains { $0.group != nil }) }
+
+    private var title: String {
+        switch folder {
+        case .ai(let id): home.minds.first { $0.id == id }?.name ?? "对话"
+        case .groups: "群聊"
+        case .loose: "其他"
+        case nil: "对话"
+        }
+    }
+
+    /// 一个文件夹：头像、名字、几段对话和最近一句；点进去是它的对话
+    private func folderLink<Icon: View>(_ f: Folder, name: String, @ViewBuilder icon: () -> Icon) -> some View {
+        let list = home.entries.filter { inFolder($0, f) }
+        return NavigationLink { Past(tabbed: tabbed, folder: f, enter: enter) } label: {
+            HStack(spacing: 12) {
+                icon()
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.body.weight(.semibold)).lineLimit(1)
+                    Text(list.isEmpty ? "还没有对话" : (list.first?.last.flatMap { $0.isEmpty ? nil : $0 } ?? "\(list.count) 段对话"))
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .listRowBackground(Color.clear)
+        .badge(list.count)
+        .accessibilityIdentifier("folder." + name)
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name).font(.title3).foregroundStyle(.tint)
+            .frame(width: 46, height: 46).background(.tint.opacity(0.12), in: .circle)
+    }
 
     /// 一段对话：像「信息」那样，左边头像，名字和时间一行，下面一行最后说的话
     private func row(_ e: Entry) -> some View {

@@ -242,8 +242,10 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
         sleep(1)
         shot("35-会话列表")
-        // 作品页：家里用的、带出去的分开
-        app.staticTexts["作品"].firstMatch.tap()
+        // 作品页：从首页进（对话页不再放作品）
+        app.navigationBars["对话"].buttons.firstMatch.tap()      // 对话 → 首页
+        XCTAssert(app.buttons["添加应用"].waitForExistence(timeout: 8))
+        app.buttons["添加应用"].firstMatch.tap()
         XCTAssert(app.buttons["library.文档"].waitForExistence(timeout: 8))
         sleep(1)
         shot("35a-作品")
