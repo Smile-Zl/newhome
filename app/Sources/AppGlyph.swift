@@ -10,13 +10,14 @@ struct AppGlyph: View {
     var side: CGFloat = 60
 
     var body: some View {
-        let c = thing.tint.flatMap { RGB($0) } ?? paint.accent
+        let own = thing.tint.flatMap { RGB($0) }      // 自己挑过颜色的照挑的来；没挑过就是单色（深色模式白、浅色模式黑）
+        let c = own ?? paint.ink
         let m = AppGlyph.mark(thing)
         ZStack {
             if let n = thing.icon, n.hasPrefix("pic:"), let d = home.picture(String(n.dropFirst(4))), let img = UIImage(data: d) {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
-                c.color.opacity(0.14)
+                c.color.opacity(own == nil ? 0.09 : 0.14)
                 if AppGlyph.isSymbol(m) {
                     Image(systemName: m).font(.system(size: side * 0.42, weight: .regular)).foregroundStyle(c.color)
                 } else if AppGlyph.isEmoji(m) {

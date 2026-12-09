@@ -276,6 +276,8 @@ nonisolated struct Tool {
             "avatar": ["type": "boolean", "description": "每个回复前面放你的头像，平常不放"],
             "names": ["type": "boolean", "description": "每个回复上面写你的名字，平常不写"],
             "time": ["type": "string", "enum": ["gap", "group", "none"], "description": "时间怎么显示：gap 隔了十分钟以上才在中间标一下（平常）、group 每一段最下面都标、none 不显示"],
+            "home_ground": ["type": "string", "enum": ["flow", "theme"], "description": "首页的底：flow 跟着主色慢慢流动的颜色（平常）、theme 跟聊天页一样。要换成照片、纯色，用 decor 里的 home"],
+            "home_hide": ["type": "array", "items": ["type": "string", "enum": ["hello", "reply", "chips"]], "description": "首页第一屏不显示哪些：hello 问候语、reply 你最近说的那句话、chips 日程和天气。全都显示就给空数组"],
             "mesh": ["type": "string", "enum": ["flow", "still", "none"], "description": "质感：底色用网格渐变，flow 会慢慢流动，still 不动，none 回到普通渐变"],
             "glass": ["type": "string", "enum": ["regular", "clear", "tinted"], "description": "质感：输入框的玻璃，regular 平常，clear 更透，tinted 染上按钮色"],
             "shimmer": ["type": "boolean", "description": "质感：在想的时候那行字有流光，平常开着"],

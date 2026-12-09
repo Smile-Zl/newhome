@@ -194,7 +194,10 @@ struct Past: View {
     @State private var dropping: Entry?      // 要删的那段：先问一声
     var tabbed = false
     var folder: Folder? = nil      // 点进某个 AI（或群聊）那一栏：只列它的
+    @State private var pick: Folder?      // 顶上那排头像点了谁：只看它的（不点是全部）
     let enter: () -> Void
+
+    private var scope: Folder? { folder ?? pick }
 
     /// 对话按谁分：每个 AI 一个文件夹，群聊一个，找不到是谁的放「其他」
     enum Folder: Hashable { case ai(String), groups, loose }
@@ -207,40 +210,27 @@ struct Past: View {
         }
     }
 
-    private var pool: [Entry] { folder.map { f in home.entries.filter { inFolder($0, f) } } ?? home.entries }
+    private var pool: [Entry] { (find.isEmpty ? scope : folder).map { f in home.entries.filter { inFolder($0, f) } } ?? home.entries }      // 搜索时不管顶上点了谁，都在全部里找
     private var shown: [Entry] { find.isEmpty ? pool : pool.filter { $0.title.localizedCaseInsensitiveContains(find) } }
 
     var body: some View {
         List {
-            if find.isEmpty, folder == nil {
-                // 记忆：会话列表最上面一行（作品在首页和底部标签里，这里不放）
-                Section {
-                    Button { home.recalling = true } label: {      // 跟「作品」一样带个箭头：都是点进去的
-                        HStack {
-                            Label("记忆", systemImage: "bookmark")
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .listRowBackground(Color.clear)
-            }
             if split {
-                // 每个 AI 一个文件夹（像「备忘录」的文件夹），点进去是跟它的那些对话
+                // 顶上一排头像：全部、每个 AI、群聊。点谁，下面就只列它的对话（不跳页）
                 Section {
-                    ForEach(home.minds) { m in folderLink(.ai(m.id), name: m.name) { Avatar(mind: m, side: 46) } }
-                    if home.entries.contains(where: { inFolder($0, .groups) }) {
-                        folderLink(.groups, name: "群聊") { symbol("person.2.fill") }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 16) {
+                            chip(nil, name: "全部") { symbol("bubble.left.and.bubble.right") }
+                            ForEach(home.minds) { m in chip(.ai(m.id), name: m.name) { Avatar(mind: m, side: 52) } }
+                            if home.entries.contains(where: { inFolder($0, .groups) }) { chip(.groups, name: "群聊") { symbol("person.2") } }
+                            if home.entries.contains(where: { inFolder($0, .loose) }) { chip(.loose, name: "其他") { symbol("tray") } }
+                        }
+                        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 14)
                     }
-                    if home.entries.contains(where: { inFolder($0, .loose) }) {
-                        folderLink(.loose, name: "其他") { symbol("tray.fill") }
-                    }
+                    .listRowInsets(.init()).listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
-            } else if !shown.isEmpty {
-                Section(folder == nil ? "最近" : "") { ForEach(shown) { row($0) } }
             }
+            if !shown.isEmpty { Section { ForEach(shown) { row($0) } } }
             // 一个搜索框：对话名字和聊过的原话一起找
             if !find.isEmpty, !lines.isEmpty {
                 Section("消息") {
@@ -283,10 +273,11 @@ struct Past: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if folder == nil { Button("记忆", systemImage: "bookmark") { home.recalling = true } }
                 if folder == nil { Button("设置", systemImage: "gearshape") { home.switching = true } }
-                if case .ai(let id) = folder, let m = home.minds.first(where: { $0.id == id }) {      // 在某个 AI 的文件夹里：直接跟它新建
+                if case .ai(let id) = scope, let m = home.minds.first(where: { $0.id == id }) {      // 正看着某个 AI 的对话：直接跟它新建
                     Button("新建对话", systemImage: "square.and.pencil") { home.use(m, m.model); home.fresh(); enter() }
-                } else if folder == .groups {
+                } else if scope == .groups {
                     Button("新建群聊", systemImage: "square.and.pencil") { grouping = true }
                 } else if home.minds.count > 1 {
                     Menu {
@@ -302,7 +293,7 @@ struct Past: View {
         .askDelete($dropping, title: { "删除「\($0.title)」？" }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }
     }
 
-    /// 两家以上，或者有群聊：按 AI 分文件夹（搜索时、在文件夹里面时不分）
+    /// 两家以上，或者有群聊：顶上出一排头像，按 AI 筛（搜索时不出）
     private var split: Bool { find.isEmpty && folder == nil && (home.minds.count > 1 || home.entries.contains { $0.group != nil }) }
 
     private var title: String {
@@ -314,28 +305,27 @@ struct Past: View {
         }
     }
 
-    /// 一个文件夹：头像、名字、几段对话和最近一句；点进去是它的对话
-    private func folderLink<Icon: View>(_ f: Folder, name: String, @ViewBuilder icon: () -> Icon) -> some View {
-        let list = home.entries.filter { inFolder($0, f) }
-        return NavigationLink(value: Route.folder(f)) {
-            HStack(spacing: 12) {
+    /// 顶上的一个圈：头像、名字；选中的外面多一圈
+    private func chip<Icon: View>(_ f: Folder?, name: String, @ViewBuilder icon: () -> Icon) -> some View {
+        let on = pick == f
+        return Button { withAnimation(Motion.pick(Motion.layout)) { pick = f } } label: {
+            VStack(spacing: 6) {
                 icon()
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.body.weight(.semibold)).lineLimit(1)
-                    Text(list.isEmpty ? "还没有对话" : (list.first?.last.flatMap { $0.isEmpty ? nil : $0 } ?? "\(list.count) 段对话"))
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                }
+                    .padding(4)
+                    .overlay { Circle().strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 2) }
+                Text(name).font(.caption).foregroundStyle(on ? .primary : .secondary).lineLimit(1).frame(width: 64)
             }
-            .padding(.vertical, 4)
+            .contentShape(.rect)
         }
-        .listRowBackground(Color.clear)
-        .badge(list.count)
+        .buttonStyle(.plain)
         .accessibilityIdentifier("folder." + name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.title3).foregroundStyle(.tint)
-            .frame(width: 46, height: 46).background(.tint.opacity(0.12), in: .circle)
+        Image(systemName: name).font(.title3).foregroundStyle(.primary)
+            .frame(width: 52, height: 52).background(.fill.tertiary, in: .circle)
     }
 
     /// 一段对话：像「信息」那样，左边头像，名字和时间一行，下面一行最后说的话
@@ -343,7 +333,7 @@ struct Past: View {
         Button { home.open(e.id); enter() } label: {
             HStack(alignment: .center, spacing: 12) {
                 face(e)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(e.title).font(.body.weight(.semibold)).lineLimit(1)
                         Spacer(minLength: 8)
@@ -354,10 +344,11 @@ struct Past: View {
                     }
                 }
             }
-            .padding(.vertical, 4).contentShape(.rect)
+            .padding(.vertical, 9).contentShape(.rect)      // 行与行之间靠留白分开，不画分隔线
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
         .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
     }

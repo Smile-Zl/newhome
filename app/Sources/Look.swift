@@ -24,6 +24,28 @@ nonisolated struct RGB: Equatable, Sendable {
 
     func contrast(_ o: RGB) -> Double { (max(light, o.light) + 0.05) / (min(light, o.light) + 0.05) }
 
+    /// 有多鲜艳（0 是灰）
+    var vivid: Double { let hi = max(r, g, b); return hi == 0 ? 0 : (hi - min(r, g, b)) / hi }
+
+    /// 色相转过去多少度（明暗、鲜艳程度不变）
+    func turned(_ degrees: Double) -> RGB {
+        let hi = max(r, g, b), lo = min(r, g, b), d = hi - lo
+        guard d > 0 else { return self }
+        var h = hi == r ? (g - b) / d : hi == g ? 2 + (b - r) / d : 4 + (r - g) / d
+        h = (h * 60 + degrees).truncatingRemainder(dividingBy: 360)
+        if h < 0 { h += 360 }
+        let c = d, x = c * (1 - abs((h / 60).truncatingRemainder(dividingBy: 2) - 1))
+        let (r1, g1, b1): (Double, Double, Double) = switch Int(h / 60) {
+        case 0: (c, x, 0)
+        case 1: (x, c, 0)
+        case 2: (0, c, x)
+        case 3: (0, x, c)
+        case 4: (x, 0, c)
+        default: (c, 0, x)
+        }
+        return RGB(r: r1 + lo, g: g1 + lo, b: b1 + lo)
+    }
+
     /// 放在这些底色上看不清，就往黑或白靠，靠到看得清
     func clear(on grounds: [RGB], _ need: Double = 4.5) -> RGB {
         func worst(_ c: RGB) -> Double { grounds.map(c.contrast).min() ?? 21 }
@@ -58,6 +80,8 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var avatar: Bool?       // 每个回复前面放 AI 的头像（平常不放）
     var names: Bool?        // 每个回复上面写 AI 的名字（平常不写；群聊一直写）
     var time: String?       // 时间：gap 隔了一阵才在中间标一下（平常）、group 每段下面、none 不显示
+    var home_ground: String?    // 首页的底：flow 跟着主色慢慢流动（平常）、theme 跟聊天页一样
+    var home_hide: [String]?    // 首页第一屏不显示的：hello 问候语、reply AI 最近说的话、chips 日程和天气
     var mesh: String?       // 质感：底色 flow 是流动的网格渐变，still 是不动的网格；不写是普通上下渐变
     var glass: String?      // 质感：输入框的玻璃 regular（平常）、clear 更透、tinted 染上按钮色
     var shimmer: Bool?      // 质感：在想的时候那行字有流光（平常开着）
@@ -83,6 +107,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     func keeping(_ old: Look) -> Look {
         var l = self
         (l.haptics, l.call_style, l.call_ground, l.call_words, l.works_view, l.decor) = (haptics ?? old.haptics, call_style ?? old.call_style, call_ground ?? old.call_ground, call_words ?? old.call_words, works_view ?? old.works_view, decor ?? old.decor)
+        (l.home_ground, l.home_hide) = (home_ground ?? old.home_ground, home_hide ?? old.home_hide)
         return l
     }
 
@@ -120,6 +145,8 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         avatar = d["avatar"] as? Bool
         names = d["names"] as? Bool
         time = (d["time"] as? String).flatMap { ["gap", "group", "none"].contains($0) ? $0 : nil }
+        home_ground = (d["home_ground"] as? String).flatMap { ["flow", "theme"].contains($0) ? $0 : nil }
+        home_hide = (d["home_hide"] as? [String]).map { $0.filter { ["hello", "reply", "chips"].contains($0) } }
         align = (d["align"] as? String).flatMap { ["sides", "left"].contains($0) ? $0 : nil }
         bar = (d["bar"] as? String).flatMap { ["float", "flat"].contains($0) ? $0 : nil }
         mesh = (d["mesh"] as? String).flatMap { ["flow", "still", "none"].contains($0) ? $0 : nil }
@@ -183,6 +210,8 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.avatar = avatar ?? l.avatar
         l.names = names ?? l.names
         l.time = time ?? l.time
+        l.home_ground = home_ground ?? l.home_ground
+        l.home_hide = home_hide ?? l.home_hide
         l.align = align ?? l.align
         l.bar = bar ?? l.bar
         l.mesh = mesh == "none" ? nil : mesh ?? l.mesh
@@ -235,6 +264,8 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         if l.avatar == false { l.avatar = nil }
         if l.names == false { l.names = nil }
         if l.time == "gap" { l.time = nil }
+        if l.home_ground == "flow" { l.home_ground = nil }
+        if l.home_hide?.isEmpty == true { l.home_hide = nil }
         return l
     }
 
@@ -274,6 +305,8 @@ nonisolated struct Paint: Equatable, Sendable {
     var pad, alpha, line, angle: Double      // 气泡留白、不透明度（0 到 1）、行距、渐变方向
     var bubbleStyle, time: String
     var avatar, names: Bool
+    var homeFlow: Bool             // 首页的底是流动的颜色
+    var homeHide: Set<String>      // 首页第一屏不显示的
     var photo: String?
     var blur, dim: Double
     var minePattern, theirPattern: String?
@@ -338,6 +371,8 @@ nonisolated struct Paint: Equatable, Sendable {
         avatar = l.avatar ?? false
         names = l.names ?? false
         time = l.time ?? "gap"
+        homeFlow = l.home_ground != "theme"
+        homeHide = Set(l.home_hide ?? [])
     }
 
     /// 渐变从哪到哪（180 度是从上到下，90 度是从左到右）
@@ -390,6 +425,48 @@ struct OwnFont: ViewModifier {
     let name: String?
     func body(content: Content) -> some View {
         if let name { content.font(.custom(name, size: 17, relativeTo: .body)) } else { content }
+    }
+}
+
+/// 首页的底：跟着主色慢慢流动的颜色（主色、它两边的邻近色、底色），早上偏暖一点，夜里压深一点。开了「减弱动态效果」就不动
+struct Flow: View {
+    @Environment(\.paint) private var paint
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        let c = Flow.colors(paint, hour: Calendar.current.component(.hour, from: .now))
+        Group {
+            if still { Flow.mesh(c, 0) }
+            else { TimelineView(.animation(minimumInterval: 1 / 24)) { t in Flow.mesh(c, t.date.timeIntervalSinceReferenceDate) } }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    /// 四个颜色：主色、两个邻近色、底色。都往底色里掺，字照样看得清
+    static func colors(_ p: Paint, hour: Int) -> [RGB] {
+        let base = p.ground[1]
+        let seed = p.accent.vivid > 0.2 ? p.accent : RGB(r: 0.42, g: 0.36, b: 0.9)      // 主色是黑白灰的时候，用一个默认的靛色
+        let pole = p.dark ? RGB.black : .white
+        let k = p.dark ? 0.6 : 0.42
+        func tone(_ x: RGB, _ k: Double) -> RGB { base.mix(x.mix(pole, p.dark ? 0.3 : 0.4), k) }
+        var all = [tone(seed, k), tone(seed.turned(48), k * 0.92), tone(seed.turned(-42), k * 0.85), base]
+        if (5..<11).contains(hour) { all = all.map { $0.mix(RGB(r: 1, g: 0.72, b: 0.5), 0.1) } }                 // 早上：暖一点
+        else if hour >= 22 || hour < 5 { all = all.map { $0.mix(p.dark ? RGB(r: 0.04, g: 0.03, b: 0.12) : RGB(r: 0.86, g: 0.86, b: 0.96), 0.16) } }      // 深夜：沉一点
+        return all
+    }
+
+    static func mesh(_ c: [RGB], _ t: Double) -> MeshGradient {
+        func w(_ k: Double, _ s: Double = 0.12) -> Float { Float(sin(t / 5 + k) * s) }
+        let pts: [SIMD2<Float>] = [
+            [0, 0], [0.5 + w(1), 0], [1, 0],
+            [0, 0.5 + w(2)], [0.5 + w(3, 0.2), 0.5 + w(4, 0.2)], [1, 0.5 + w(5)],
+            [0, 1], [0.5 + w(6), 1], [1, 1],
+        ]
+        let cols = [c[0], c[3].mix(c[0], 0.35), c[1],
+                    c[3].mix(c[0], 0.5), c[1].mix(c[2], 0.5), c[3].mix(c[1], 0.3),
+                    c[2], c[3].mix(c[2], 0.45), c[0].mix(c[1], 0.5)]
+        return MeshGradient(width: 3, height: 3, points: pts, colors: cols.map(\.color))
     }
 }
 

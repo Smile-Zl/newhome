@@ -247,6 +247,7 @@ final class WalkTests: XCTestCase {
         // 作品页：从首页进（对话页不再放作品）
         app.navigationBars["对话"].buttons.firstMatch.tap()      // 对话 → 首页
         XCTAssert(app.buttons["添加应用"].waitForExistence(timeout: 8))
+        if !app.buttons["添加应用"].firstMatch.isHittable { app.swipeUp(); sleep(1) }      // 应用在第一屏下面：往上划出来
         app.buttons["添加应用"].firstMatch.tap()
         XCTAssert(app.buttons["library.文档"].waitForExistence(timeout: 8))
         sleep(1)
@@ -313,6 +314,9 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.staticTexts["应用"].waitForExistence(timeout: 20))
         sleep(2)
         shot("家-打开")
+        app.swipeUp()
+        sleep(1)
+        shot("家-往上划")
         app.buttons["对话"].firstMatch.tap()
         sleep(1)
         shot("家-对话列表")

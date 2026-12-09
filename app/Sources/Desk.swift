@@ -21,6 +21,10 @@ struct Desk: View {
     @State private var dragging: String?      // 正在拖的：a:应用编号 / c:卡片编号
     @State private var fresh = 0              // 刚给了日历权限：卡片重新取一次
     @State private var appOrder = UserDefaults.standard.array(forKey: "board.order.apps") as? [Int] ?? []
+    @State private var glance = Board.glance      // AI 最近说的话
+    @State private var agenda: Outside.Line?      // 今天接下来的头一件事
+    @State private var sky: Sky.Brief?            // 天气（摆了天气卡才有）
+    @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 40
 
     /// 摆在家里的卡：她拼过的；还没拼过就先放两张现成的。按她拖好的顺序
     static var shown: [Card] {
@@ -80,16 +84,18 @@ struct Desk: View {
     private var shownApps: [Thing] { Desk.arrange(home.apps.filter { !hiddenApps.contains($0.root) }, appOrder, \.root) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                header
-                widgets
-                apps
-                recent
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    hero(geo.size.height)      // 第一屏：只有问候、AI 的一句话；小组件、应用往上划才出来（编辑时收起来，直接看得到下面）
+                    widgets
+                    apps
+                    recent
+                }
+                .frame(maxWidth: Talk.column).frame(maxWidth: .infinity)      // iPad：居中一栏
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
             }
-            .frame(maxWidth: Talk.column).frame(maxWidth: .infinity)      // iPad：居中一栏
-            .padding(.horizontal, 20)
-            .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
         .onDrop(of: [.text], isTargeted: nil) { _ in dragging = nil; return true }      // 松在空处：拖完了
@@ -108,7 +114,7 @@ struct Desk: View {
         }
         .background {
             ZStack {
-                if let d = paint.decor["home"], d.ground { PageGround(look: d) } else { Ground().ignoresSafeArea() }
+                if let d = paint.decor["home"], d.ground { PageGround(look: d) } else if paint.homeFlow { Flow() } else { Ground().ignoresSafeArea() }
                 if let s = paint.decor["home"]?.stickers, !s.isEmpty, home.decorating != "home" { Stickers(stickers: s) }
             }
         }
@@ -120,6 +126,16 @@ struct Desk: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu("添加", systemImage: "plus") {
                         Button("添加小组件", systemImage: "square.grid.2x2") { adding = true }
+                        Menu("第一屏显示", systemImage: "rectangle.portrait") {
+                            Toggle("问候语", isOn: showing("hello"))
+                            Toggle("AI 最近说的话", isOn: showing("reply"))
+                            Toggle("日程和天气", isOn: showing("chips"))
+                        }
+                        Picker("背景", selection: Binding<String> { home.look.home_ground ?? "flow" } set: { v in home.restyle { $0.home_ground = v == "flow" ? nil : v } }) {
+                            Text("流动的颜色").tag("flow")
+                            Text("跟随整体外观").tag("theme")
+                        }
+                        .pickerStyle(.menu)
                         if !hiddenApps.isEmpty || !(UserDefaults.standard.stringArray(forKey: "board.hidden.cards") ?? []).isEmpty {
                             Button("恢复已移除的项目", systemImage: "arrow.uturn.backward") { restore() }
                         }
@@ -134,19 +150,81 @@ struct Desk: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $adding, onDismiss: { cards = Desk.shown }) { NavigationStack { CardsPage() }.modifier(Follow()) }
         .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
-        .onAppear { cards = Desk.shown; home.publishGlance() }
+        .onAppear { cards = Desk.shown; home.publishGlance(); glance = Board.glance }
+        .task(id: fresh) {
+            agenda = Outside.today().0.first
+            let place = Board.cards.flatMap(\.bricks).first { $0.kind == .weather && !($0.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty }?.text
+            if let place, let w = await Sky.brief(place.trimmingCharacters(in: .whitespaces)) { sky = w }
+        }
     }
 
-    // MARK: 今天
+    // MARK: 第一屏
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func showing(_ part: String) -> Binding<Bool> {
+        Binding { !paint.homeHide.contains(part) } set: { on in
+            home.restyle { l in
+                var h = Set(l.home_hide ?? [])
+                if on { h.remove(part) } else { h.insert(part) }
+                l.home_hide = h.isEmpty ? nil : h.sorted()
+            }
+        }
+    }
+
+    /// 第一屏：日期、一句大的问候、AI 最近说的那句话；最下面是今天要紧的事。占满一屏，往上划才是小组件和应用
+    private func hero(_ screen: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             Text(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).weekday(.wide).month().day()))
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            Text(Desk.hello).font(.largeTitle.bold())
+                .padding(.top, 8)
+            if !editing { Spacer().frame(height: max(screen * 0.17, 28)) }
+            if !paint.homeHide.contains("hello") {
+                Text(Desk.hello).font(.system(size: big, weight: .bold)).padding(.top, editing ? 4 : 0)
+            }
+            if !editing, !paint.homeHide.contains("reply") { words.padding(.top, 18) }
+            if !editing {
+                Spacer(minLength: 24)
+                if !paint.homeHide.contains("chips") { chips }
+                Image(systemName: "chevron.compact.up").font(.title3).foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 2)
+                    .accessibilityHidden(true)
+            }
         }
-        .padding(.top, 8)
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, minHeight: editing ? nil : max(screen - 24, 300), alignment: .topLeading)
+    }
+
+    /// AI 最近说的那句话：点一下回到对话。还没聊过就写一句怎么开始
+    @ViewBuilder private var words: some View {
+        if let r = glance.reply(nil), !r.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button { chat() } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    if let m = home.minds.first(where: { $0.id == r.ai }) ?? home.mind { Avatar(mind: m, side: 26).accessibilityHidden(true) }
+                    Text(Home.plain(r.text)).font(.title3).lineSpacing(5).lineLimit(4).multilineTextAlignment(.leading)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(r.name + "最近说：" + Home.plain(r.text))
+            .accessibilityHint("回到对话")
+        } else {
+            Text(home.mind == nil ? "连接一个 AI 服务，就可以开始对话。" : "想聊什么、想做什么，在下面说一句。")
+                .font(.title3).lineSpacing(5).foregroundStyle(.secondary)
+        }
+    }
+
+    /// 今天要紧的：接下来的头一件事、天气
+    @ViewBuilder private var chips: some View {
+        if agenda != nil || sky != nil {
+            HStack(spacing: 8) {
+                if let a = agenda { chip("calendar", a.time.isEmpty ? a.title : a.time + " " + a.title) }
+                if let s = sky { chip("cloud", "\(s.place) \(s.temp)°") }
+            }
+        }
+    }
+
+    private func chip(_ icon: String, _ words: String) -> some View {
+        Label(words, systemImage: icon).font(.footnote).lineLimit(1)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(.ultraThinMaterial, in: .capsule)
     }
 
     static var hello: String {
