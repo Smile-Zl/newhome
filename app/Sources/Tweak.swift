@@ -3,7 +3,7 @@ import PhotosUI
 
 /// 自己调样子时能点的几块
 enum Bit: String, CaseIterable, Identifiable {
-    case ground = "背景", mine = "我的气泡", theirs = "AI 回复", words = "字体", accent = "强调色", layout = "布局", feel = "材质", decor = "贴纸"
+    case ground = "背景", mine = "你的消息气泡", theirs = "AI 回复", words = "字体", accent = "强调色", layout = "布局", feel = "材质", decor = "贴纸"
     var id: Self { self }
 }
 
@@ -30,7 +30,7 @@ struct Tappable: ViewModifier {
                     .padding(-5)
                     .contentShape(.rect)
                     .onTapGesture { home.bit = bit }
-                    .accessibilityElement().accessibilityLabel("调" + bit.rawValue).accessibilityAddTraits(.isButton)
+                    .accessibilityElement().accessibilityLabel("编辑" + bit.rawValue).accessibilityAddTraits(.isButton)
                     .transition(.opacity)
             }
         }
@@ -42,19 +42,29 @@ struct Parts: View {
     @Environment(Home.self) private var home
 
     var body: some View {
-        Menu {
-            Picker("编辑区域", selection: Binding { home.bit } set: { home.bit = $0 }) {
-                ForEach(Bit.allCases) { b in Text(b.rawValue).tag(Optional(b)) }
+        HStack(spacing: 10) {
+            Button("撤销", systemImage: "arrow.uturn.backward") { home.undoTweak() }
+                .labelStyle(.iconOnly).buttonStyle(.glass).controlSize(.large)
+                .disabled(home.tweakSteps.isEmpty)
+            Menu {
+                Picker("编辑区域", selection: Binding { home.bit } set: { home.bit = $0 }) {
+                    ForEach(Bit.allCases) { b in Text(b.rawValue).tag(Optional(b)) }
+                }
+            } label: {
+                Label("编辑区域：" + (home.bit?.rawValue ?? "选择"), systemImage: "square.dashed")
+                    .frame(maxWidth: .infinity)
             }
-        } label: {
-            Label("编辑区域：" + (home.bit?.rawValue ?? "选择"), systemImage: "square.dashed")
-                .frame(maxWidth: .infinity)
+            .buttonStyle(.glass).controlSize(.large)
+            .accessibilityIdentifier("编辑区域")
+            .accessibilityHint("选要调的地方，也可以直接点页面上的那一块")
+            Menu {
+                Button("还原本次更改", systemImage: "arrow.counterclockwise", role: .destructive) { home.revertTweak() }
+                    .disabled(!home.canRevertTweak)
+            } label: { Label("更多", systemImage: "ellipsis") }
+            .labelStyle(.iconOnly).buttonStyle(.glass).controlSize(.large)
         }
-        .buttonStyle(.glass).controlSize(.large)
-        .accessibilityIdentifier("编辑区域")
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
-        .accessibilityHint("选要调的地方，也可以直接点页面上的那一块")
     }
 }
 
@@ -146,7 +156,7 @@ struct Tweak: View {
                     Button("导入字体…", systemImage: "square.and.arrow.down") { importing = true }      // textformat 在中文里会画成「格式」两个字
                     Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
                         let n = look.text_size ?? 0
-                        LabeledContent("字号", value: n == 0 ? "平常" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
+                        LabeledContent("字号", value: n == 0 ? "标准" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
                     }
                 case .layout:
                     LabeledContent("消息间距") {
@@ -192,7 +202,7 @@ struct Tweak: View {
                             Menu("位置") {
                                 ForEach(Tweak.spots, id: \.0) { name, x, y in Button(name) { home.tweak { $0.stickers?[i].x = x; $0.stickers?[i].y = y } } }
                             }
-                            Stepper("", value: Binding { s.size } set: { v in home.tweak(animated: false) { $0.stickers?[i].size = v } }, in: 24...160, step: 8).labelsHidden()
+                            Stepper("贴纸大小", value: Binding { s.size } set: { v in home.tweak(animated: false) { $0.stickers?[i].size = v } }, in: 24...160, step: 8).labelsHidden()
                         }
                         .swipeActions { Button("删除", role: .destructive) { home.tweak { $0.stickers?.remove(at: i); if $0.stickers?.isEmpty == true { $0.stickers = nil } } } }
                     }
@@ -211,7 +221,7 @@ struct Tweak: View {
                     }
                     .pickerStyle(.segmented)
                     Picker("发送按钮图标", selection: Binding { look.send_icon ?? "arrow.up" } set: { v in home.tweak { $0.send_icon = v == "arrow.up" ? nil : v } }) {
-                        ForEach(Look.sendIcons, id: \.self) { Image(systemName: $0).tag($0) }
+                        ForEach(Look.sendIcons, id: \.self) { Image(systemName: $0).accessibilityLabel(Look.sendIconNames[$0] ?? $0).tag($0) }
                         if let own = look.send_icon, !Look.sendIcons.contains(own) { Text(own).tag(own) }
                     }
                     .pickerStyle(.menu)

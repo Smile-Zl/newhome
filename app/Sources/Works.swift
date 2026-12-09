@@ -271,7 +271,7 @@ struct ThingPreview: View {
                 }
                 if thing.scene {
                     let on = home.thing(home.look.scene)?.root == thing.root
-                    Button(on ? "不用了" : "用上") {
+                    Button(on ? "停用动态壁纸" : "设为动态壁纸") {
                         var l = home.look
                         l.scene = on ? nil : "#\(thing.id)"
                         home.wear(l)
@@ -469,6 +469,7 @@ struct AppearancePage: View {
     @State private var taking = false
     @State private var note: String?
     @State private var binning: Thing?      // 要删的动态背景：先问一声
+    @State private var undo: (look: Look, words: String)?      // 刚换的主题：几秒内能撤销
 
     private var scenes: [Thing] {
         var seen = Set<Int>()
@@ -481,6 +482,20 @@ struct AppearancePage: View {
         return home.looks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
     }
 
+    /// 换上一个主题，底下留几秒「撤销」
+    private func apply(_ l: Look, _ words: String) {
+        let before = home.look
+        guard before != l else { return }
+        home.wear(l, keep: true)
+        undo = (before, words)
+        drop()
+    }
+
+    private func drop() {
+        let w = undo?.words
+        Task { try? await Task.sleep(for: .seconds(6)); if undo?.words == w { undo = nil } }
+    }
+
     var body: some View {
         List {
             Section {
@@ -489,7 +504,7 @@ struct AppearancePage: View {
             } footer: { Text("选一页，直接在那一页上修改颜色、字体、背景和贴纸。也可以让 AI 修改。") }
             Section {
                 ForEach(looks, id: \.name) { l in
-                    Button { home.wear(l, keep: true) } label: {
+                    Button { apply(l, "已应用「\(l.name ?? "")」") } label: {
                         HStack {
                             Circle().fill(LinearGradient(colors: Paint(l, dark: false).ground.map(\.color), startPoint: .top, endPoint: .bottom)).frame(width: 30, height: 30)
                                 .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
@@ -504,7 +519,7 @@ struct AppearancePage: View {
                 }
                 Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Works.Shared.init) }
                 Button("导入主题", systemImage: "square.and.arrow.down") { taking = true }
-                if home.look != Look() { Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { home.wear(Look(), keep: true) } }
+                if home.look != Look() { Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { apply(Look(), "已恢复默认外观") } }
             } header: { Text("主题") } footer: { if let note { Text(note) } }
             if !scenes.isEmpty {
                 Section("动态壁纸") {
@@ -525,18 +540,35 @@ struct AppearancePage: View {
             }
             Section {
                 Picker("导航方式", selection: $tabs) {
-                    Text("主屏幕").tag(false)
+                    Text("首页导航").tag(false)
                     Text("标签栏").tag(true)
                 }
-            } footer: { Text(tabs ? "底部显示「首页」「对话」「作品」三个标签，对话以全屏打开。" : "打开 App 先显示主屏幕，从右上角进入对话和设置。") }
+            } footer: { Text(tabs ? "底部显示「首页」「对话」「作品」三个标签，对话以全屏打开。" : "打开 App 先显示首页，从右上角进入对话和设置。") }
         }
         .modifier(Floor())
         .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
+        .overlay(alignment: .bottom) {
+            if let u = undo {
+                HStack(spacing: 16) {
+                    Text(u.words).font(.subheadline).lineLimit(1)
+                    Button("撤销") { home.wear(u.look, keep: true); undo = nil }.font(.subheadline.weight(.semibold))
+                }
+                .padding(.horizontal, 18).frame(minHeight: 44)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.bottom, 12)
+                .transition(.opacity)
+            }
+        }
+        .animation(Motion.pick(Motion.fade), value: undo?.words)
         .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
         .share($sharing)
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
-            if case .success(let u) = r { note = home.unpackLook(u) }
+            if case .success(let u) = r {
+                let before = home.look
+                note = home.unpackLook(u)
+                if home.look != before { undo = (before, "已导入主题"); drop() }
+            }
         }
     }
 }
@@ -570,7 +602,7 @@ private struct DocEditor: View {
             TextEditor(text: $text).font(.body.monospaced()).padding(.horizontal, 12)
                 .navigationTitle(url.lastPathComponent).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("保存") {
                             if (try? Data(text.utf8).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; dismiss() } else { failed = true }
@@ -597,7 +629,7 @@ struct CodeEditor: View {
             TextEditor(text: $code).font(.footnote.monospaced()).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 8)
                 .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         if saving { ProgressView() } else {
                             Button("保存") {

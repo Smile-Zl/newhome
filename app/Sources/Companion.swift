@@ -34,7 +34,7 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
         case own, split, shared
         var title: String {
             switch self {
-            case .own: "互不知道"
+            case .own: "各自保留"
             case .split: "关于你的事共用"
             case .shared: "全部共用"
             }

@@ -85,7 +85,7 @@ struct Receipt: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { moving = false } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") {
+                        Button("保存") {
                             busy = true
                             Task {
                                 moveNote = await home.moveTicket(act, in: bubble, to: pick)

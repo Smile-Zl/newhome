@@ -53,7 +53,7 @@ import UserNotifications
             Group {
                 if useTabs { tabbed } else {
                     NavigationStack(path: $path) {
-                        Desk(chat: { path = [.chat] }, past: { path = [.past] })
+                        Desk(chat: { path = [.chat] }, past: { path = [.past] }, addApp: { path = [.works] })
                             .navigationDestination(for: Route.self) { r in
                                 switch r {
                                 case .chat: Talk()
@@ -312,7 +312,7 @@ struct Grips: View {
 
     /// 一组里有开有关：「部分开启：已关闭 某某、某某」；全开、全关回 nil
     private func partly(_ gs: [Grip], look: Bool = false) -> String? {
-        var shut = gs.filter { home.gripsOff.contains($0) }.map(\.rawValue)
+        var shut = gs.filter { home.gripsOff.contains($0) }.map(\.title)
         if look, home.off.contains(.look) { shut.append("调整外观") }
         let total = gs.count + (look ? 1 : 0)
         guard !shut.isEmpty, shut.count < total else { return nil }
@@ -335,7 +335,7 @@ struct Grips: View {
                 }
                 DisclosureGroup("逐项设置") {
                     ForEach(reads + writes, id: \.self) { g in
-                        Toggle(g.rawValue, isOn: Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) })
+                        Toggle(g.title, isOn: Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) })
                     }
                     Toggle("调整外观", isOn: Binding { !home.off.contains(.look) } set: { home.flip(.look, $0) })
                 }
@@ -452,7 +452,7 @@ struct MindsPage: View {
                     Button("断开连接", role: .destructive) { cutting = one }
                 }
             }
-            Section { Button { home.choosing = true } label: { Label("添加 AI", systemImage: "plus") } }
+            Section { Button { home.choosing = true } label: { Label("添加 AI 连接", systemImage: "plus") } }
         }
         .modifier(Floor())
         .navigationTitle("AI 连接").navigationBarTitleDisplayMode(.inline)
@@ -553,14 +553,14 @@ struct AvatarPicker: View {
 
     var body: some View {
         Menu {
-            Button("从照片选", systemImage: "photo") { choosing = true }
-            Button("用一个 emoji", systemImage: "face.smiling") { typing = true }
+            Button("选择照片", systemImage: "photo") { choosing = true }
+            Button("使用 Emoji", systemImage: "face.smiling") { typing = true }
             Menu("纯色", systemImage: "circle.fill") {
                 ForEach(["#5B8CFF", "#FF7AA8", "#34C759", "#FF9F0A", "#AF52DE", "#1C1C1E"], id: \.self) { c in
                     Button(["#5B8CFF": "蓝", "#FF7AA8": "粉", "#34C759": "绿", "#FF9F0A": "橙", "#AF52DE": "紫", "#1C1C1E": "黑"][c] ?? c) { home.setAvatar(one, c) }
                 }
             }
-            if one.avatar != nil { Button("用回默认", systemImage: "arrow.uturn.backward") { home.setAvatar(one, nil) } }
+            if one.avatar != nil { Button("恢复默认头像", systemImage: "arrow.uturn.backward") { home.setAvatar(one, nil) } }
         } label: { Avatar(mind: one) }
         .accessibilityLabel("换头像")
         .photosPicker(isPresented: $choosing, selection: $photo, matching: .images)

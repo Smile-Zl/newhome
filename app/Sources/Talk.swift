@@ -106,24 +106,26 @@ struct Talk: View {
             if !home.tweaking, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
                 ToolbarItem(placement: .principal) {
                     Button { home.recallAI = m.id; home.recalling = true } label: {
-                        Text(m.name).font(.headline).lineLimit(1)      // 只放名字：跟系统标题一样，不挤
-                            .frame(maxWidth: 180)
-                            .contentShape(.rect)
+                        HStack(spacing: 3) {      // 只放名字（和一个小箭头，看得出能点开）：跟系统标题一样，不挤
+                            Text(m.name).font(.headline).lineLimit(1)
+                            Image(systemName: "chevron.forward").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: 200)
+                        .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("关于\(m.name)")
+                    .accessibilityLabel(m.name)
+                    .accessibilityHint("查看 AI 资料")
                 }
             }
             if home.tweaking {
                 ToolbarItem(placement: .principal) { Text("点选要修改的区域").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
-                ToolbarItem(placement: .cancellationAction) { Button("还原") { home.revertTweak() } }
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { home.endTweak() }.buttonStyle(.glassProminent).accessibilityIdentifier("结束自定义") }
             } else if let p = home.picking {
                 // 像微信那样多选：顶上取消，底下导出、删掉
                 ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选择消息" : "已选择 \(p.count) 条").font(.headline) }
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { withAnimation(Motion.pick(Motion.layout)) { home.picking = nil } } }
             } else {
-                if home.mind == nil, !home.bubbles.isEmpty { ToolbarItem(placement: .topBarLeading) { Button("连接") { home.choosing = true } } }
                 if home.mind != nil {      // 常用的直接放在外面：打电话
                     ToolbarItem(placement: .primaryAction) {
                         Button("语音通话", systemImage: "phone") { home.calling = true }
@@ -131,6 +133,7 @@ struct Talk: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        if home.mind == nil, !home.bubbles.isEmpty { Button("添加 AI 连接", systemImage: "plus") { home.choosing = true } }
                         Button("查找", systemImage: "magnifyingglass") { home.finding = true }
                         if home.isGroup { Button("成员", systemImage: "person.2") { home.crowding = true } }
                         Button("多选", systemImage: "checkmark.circle") { withAnimation(Motion.pick(Motion.layout)) { home.picking = [] } }.disabled(home.bubbles.isEmpty)
@@ -316,7 +319,7 @@ private struct Row: View {
                 }
                 if bubble.trouble == nil, bubble.acts.isEmpty, bubble.shown.isEmpty || !bubble.doing.isEmpty {
                     HStack(spacing: 10) {
-                        Image(systemName: "ellipsis").font(.title2).symbolEffect(.variableColor.iterative).accessibilityLabel("在想")
+                        Image(systemName: "ellipsis").font(.title2).symbolEffect(.variableColor.iterative).accessibilityLabel("正在思考")
                         if !bubble.doing.isEmpty { Text(bubble.doing).font(.subheadline).monospacedDigit().contentTransition(.numericText()).modifier(Shimmer(on: true)) }
                     }
                     .foregroundStyle(.secondary)
@@ -394,7 +397,7 @@ private struct Mull: View {
     let live: Bool
     @State private var open = false
 
-    private var tail: String { String(bubble.thought.suffix(160).split(whereSeparator: \.isNewline).last?.trimmingPrefix("- ") ?? "在想") }
+    private var tail: String { String(bubble.thought.suffix(160).split(whereSeparator: \.isNewline).last?.trimmingPrefix("- ") ?? "正在思考") }
 
     var body: some View {
         Button { open = true } label: {
@@ -606,7 +609,7 @@ private struct Composer: View {
                     Capsule().fill(.tint.opacity(0.6)).frame(width: 3, height: 28)
                     Text(q.text).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
-                    Button { home.quoting = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("不引用了")
+                    Button { home.quoting = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("取消引用")
                 }
                 .padding(.horizontal, 20).padding(.top, 10)
             }
@@ -618,7 +621,7 @@ private struct Composer: View {
                 TextField("输入消息", text: $text, prompt: Text("输入消息").foregroundStyle(Color(.secondaryLabel)), axis: .vertical)
                     .lineLimit(1...7).focused($focused)
                     .padding(.vertical, 14).padding(.leading, open ? 18 : 0).padding(.trailing, 8)
-                if !open, home.writing || home.holding { dot("停下", "stop.fill", paint.ink) { home.stop() } }
+                if !open, home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.stop() } }
                 else if !open { mic.padding(.trailing, 4) }
             }
             if open {
@@ -627,7 +630,7 @@ private struct Composer: View {
                     if home.minds.count > 0 { ModelChip() }
                     Spacer(minLength: 0)
                     mic
-                    if home.writing || home.holding { dot("停下", "stop.fill", paint.ink) { home.stop() } }      // 打着字也能先停下它
+                    if home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.stop() } }      // 打着字也能先停下它
                     if !words.isEmpty || !picked.isEmpty { dot("发送", "arrow.up", paint.accent) { send() } }      // 只挂着引用、没写字不发
                 }
                 .padding(.leading, 6).padding(.bottom, 4).frame(minHeight: 50)
@@ -1028,7 +1031,7 @@ private struct Pickable: ViewModifier {
                     Color.clear.contentShape(.rect).onTapGesture {
                         if picked { home.picking?.remove(bubble.id) } else { home.picking?.insert(bubble.id) }
                     }
-                    .accessibilityElement().accessibilityLabel(picked ? "已选这句" : "选这句").accessibilityAddTraits(.isButton)
+                    .accessibilityElement().accessibilityLabel(picked ? "已选择" : "选择消息").accessibilityAddTraits(.isButton)
                 }
             }
             .animation(Motion.pick(Motion.fade), value: on)

@@ -41,7 +41,7 @@ struct Connect: View {
         .modifier(Floor())
         .navigationTitle(provider.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if done == nil { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+            if done == nil { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
             ToolbarItem(placement: .confirmationAction) {
                 if trying { ProgressView() } else { Button("连接", action: go).disabled(!ready) }
             }
@@ -206,7 +206,6 @@ struct Site: View {
                 .navigationTitle(url.host() ?? "").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.buttonStyle(.glassProminent) }
                 }
         }
     }

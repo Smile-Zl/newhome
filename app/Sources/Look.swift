@@ -80,6 +80,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
 
     /// 发送按钮能挑的图标
     static let sendIcons = ["arrow.up", "paperplane.fill", "heart.fill", "star.fill", "sparkles", "pawprint.fill", "moon.fill", "leaf.fill"]
+    static let sendIconNames = ["arrow.up": "箭头", "paperplane.fill": "纸飞机", "heart.fill": "爱心", "star.fill": "星星", "sparkles": "闪光", "pawprint.fill": "爪印", "moon.fill": "月亮", "leaf.fill": "叶子"]
 
     /// AI 写来的，认得的留下
     init(_ d: [String: Any]) {

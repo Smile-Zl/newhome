@@ -125,9 +125,6 @@ private struct DecorEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.visible, for: .navigationBar, .bottomBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("还原") { home.revertDecor(); picked = nil }.disabled(home.decorStart?.decor == home.look.decor)
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { picked = nil; home.endDecor() }.buttonStyle(.glassProminent)
                 }
@@ -157,6 +154,8 @@ private struct DecorEditor: View {
                     Spacer()
                     Menu {
                         Toggle("自动对齐", systemImage: "dot.squareshape.split.2x2", isOn: $snap)
+                        Button("还原本次更改", systemImage: "arrow.counterclockwise") { home.revertDecor(); picked = nil }
+                            .disabled(home.decorStart?.decor == home.look.decor)
                         Button("应用到所有页面", systemImage: "square.on.square") { spreading = true }
                             .disabled(now.empty)
                         Button("恢复跟随整体", systemImage: "arrow.counterclockwise", role: .destructive) { change { $0 = PageLook() }; picked = nil }
@@ -232,7 +231,7 @@ private struct DecorEditor: View {
                             })
                             ColorPicker("颜色", selection: Binding { s.color.flatMap { RGB($0) }?.color ?? paint.ink.color } set: { c in change { $0.stickers?[i].color = AppGlyph.hex(c) } }, supportsOpacity: false)
                             Picker("字体", selection: Binding { s.font ?? "plain" } set: { v in change { $0.stickers?[i].font = v == "plain" ? nil : v } }) {
-                                Text("平常").tag("plain"); Text("圆体").tag("round"); Text("衬线").tag("serif"); Text("等宽").tag("mono")
+                                Text("默认").tag("plain"); Text("圆体").tag("round"); Text("衬线").tag("serif"); Text("等宽").tag("mono")
                             }
                         }
                         Toggle("白边", isOn: Binding { s.border == true } set: { v in change { $0.stickers?[i].border = v ? true : nil } })
@@ -343,9 +342,9 @@ private struct DecorEditor: View {
                 if kind == "photo" {
                     Section {
                         LabeledContent("模糊") { Slider(value: Binding { Double(now.blur ?? 0) } set: { v in change { $0.blur = Int(v) == 0 ? nil : Int(v) } }, in: 0...30, step: 1) }
-                        LabeledContent("蒙层") { Slider(value: Binding { Double(now.dim ?? 35) } set: { v in change { $0.dim = Int(v) == 35 ? nil : Int(v) } }, in: 0...80, step: 1) }
+                        LabeledContent("遮罩") { Slider(value: Binding { Double(now.dim ?? 35) } set: { v in change { $0.dim = Int(v) == 35 ? nil : Int(v) } }, in: 0...80, step: 1) }
                         Button("移除照片", systemImage: "trash", role: .destructive) { change { $0.photo = nil; $0.blur = nil; $0.dim = nil } }
-                    } footer: { Text("蒙层让照片上的字更清楚。") }
+                    } footer: { Text("遮罩让照片上的文字更清楚。") }
                 }
             }
             .modifier(Floor(page: ""))

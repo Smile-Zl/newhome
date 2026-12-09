@@ -20,7 +20,7 @@ struct BackstagePage: View {
                         else { ProgressView() }
                     }
                     if let p = status?["providers"] as? [[String: Any]] {
-                        LabeledContent("干活方式", value: p.isEmpty ? "未设置" : p.compactMap { Backstage.styleName($0["style"] as? String) }.joined(separator: "、"))
+                        LabeledContent("执行服务", value: p.isEmpty ? "未设置" : p.compactMap { Backstage.styleName($0["style"] as? String) }.joined(separator: "、"))
                     }
                 } footer: { Text(trouble ?? "这台电脑开着，就能替你在后台干活：定时做、盯着网页、跑 Claude Code 或 Codex。进度、结果和需要你批准的事在 作品 → 项目 里查看。") }
                 Section {
@@ -82,7 +82,7 @@ struct BackstagePair: View {
         .modifier(Floor())
         .navigationTitle("连接电脑").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 if busy { ProgressView() } else { Button("连接") { go() }.disabled(Backstage.invite(text) == nil) }
             }
@@ -147,7 +147,7 @@ struct Projects: View {
             } else if data == nil, let trouble {
                 Section {
                     ContentUnavailableView {
-                        Label("连不上电脑", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
+                        Label("无法连接电脑", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
                     } description: { Text(trouble) } actions: {
                         Button("重试") { Task { await load() } }
                     }
@@ -415,8 +415,8 @@ struct NewBackstageTask: View {
                 } footer: { Text("每 15 分钟看一次，最多盯 30 天。只读公开网页。") }
             } else {
                 Section {
-                    TextField("要它做什么", text: $prompt, axis: .vertical).lineLimit(3...10)
-                    Picker("干活方式", selection: $provider) {
+                    TextField("任务说明", text: $prompt, axis: .vertical).lineLimit(3...10)
+                    Picker("执行服务", selection: $provider) {
                         ForEach(providers.indices, id: \.self) { i in
                             Text(providers[i]["id"] as? String ?? "").tag(providers[i]["id"] as? String ?? "")
                         }
@@ -435,9 +435,9 @@ struct NewBackstageTask: View {
         .modifier(Floor())
         .navigationTitle("新建任务").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                if busy { ProgressView() } else { Button("添加") { add() }.disabled(title.trimmingCharacters(in: .whitespaces).isEmpty) }
+                if busy { ProgressView() } else { Button("创建") { add() }.disabled(title.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
         }
         .task {

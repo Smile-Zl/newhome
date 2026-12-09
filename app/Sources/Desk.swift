@@ -270,7 +270,7 @@ struct Desk: View {
         }
         .buttonStyle(.plain)
         .offset(x: -8, y: -8)
-        .accessibilityLabel("从主屏幕移除")
+        .accessibilityLabel("从首页移除")
     }
 
     private func hide(_ t: Thing) {

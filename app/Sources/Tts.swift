@@ -194,7 +194,7 @@ struct TtsPage: View {
             }
         }
         .modifier(Floor())
-        .navigationTitle("声音").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("语音朗读").navigationBarTitleDisplayMode(.inline)
         .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in voices += 1 }
         .onDisappear { sample.stopSpeaking(at: .immediate); player?.stop() }
         .onChange(of: kind) { _, k in

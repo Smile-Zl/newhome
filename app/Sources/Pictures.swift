@@ -240,7 +240,7 @@ struct PendingPictures: View {
                         Image(uiImage: img).resizable().scaledToFill().frame(width: 60, height: 60).clipShape(.rect(cornerRadius: 12))
                             .overlay(alignment: .topTrailing) {
                                 Button { picked.remove(at: i) } label: { Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6)) }
-                                    .buttonStyle(.plain).padding(3).accessibilityLabel("不发这张")
+                                    .buttonStyle(.plain).padding(3).accessibilityLabel("移除待发送图片")
                             }
                     }
                 }

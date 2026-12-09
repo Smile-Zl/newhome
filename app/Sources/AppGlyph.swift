@@ -68,6 +68,8 @@ struct IconEdit: View {
     @State private var mark: String
     @State private var color: Color
     @State private var photo: PhotosPickerItem?
+    @State private var pic: String?          // 选好的照片（还没保存）
+    @State private var reset = false         // 点了恢复默认（还没保存）
 
     init(thing: Thing) {
         self.thing = thing
@@ -77,6 +79,8 @@ struct IconEdit: View {
 
     private var sample: Thing {
         var t = thing
+        if reset { t.icon = nil; t.tint = nil; return t }
+        if let pic { t.icon = "pic:" + pic; t.tint = AppGlyph.hex(color); return t }
         let m = mark.trimmingCharacters(in: .whitespaces)
         t.icon = m.isEmpty ? (thing.icon?.hasPrefix("pic:") == true ? thing.icon : nil) : m      // 没输新的：照片图标留着
         t.tint = AppGlyph.hex(color)
@@ -89,13 +93,16 @@ struct IconEdit: View {
                 Section { AppGlyph(thing: sample, side: 96).frame(maxWidth: .infinity).padding(.vertical, 8) }.listRowBackground(Color.clear)
                 Section {
                     TextField("图标", text: $mark, prompt: Text("输入一个 Emoji，例如 💧"))
-                        .onChange(of: mark) { _, v in if v.count > 1 { mark = String(v.suffix(1)) } }      // 只留一个（新输入的那个）
-                    ColorPicker("底色", selection: $color, supportsOpacity: false)
+                        .onChange(of: mark) { _, v in
+                            if v.count > 1 { mark = String(v.suffix(1)) }      // 只留一个（新输入的那个）
+                            if !mark.isEmpty { pic = nil; reset = false }
+                        }
+                    ColorPicker("底色", selection: Binding { color } set: { color = $0; reset = false }, supportsOpacity: false)
                 } footer: { Text("也可以让 AI 帮你换图标。") }
                 Section {
-                    PhotosPicker(selection: $photo, matching: .images) { Label("使用照片", systemImage: "photo") }
-                    if thing.icon != nil || thing.tint != nil {
-                        Button("恢复默认图标", systemImage: "arrow.counterclockwise") { home.setIcon(thing.root, icon: nil, tint: nil); dismiss() }
+                    PhotosPicker(selection: $photo, matching: .images) { Label("选择照片", systemImage: "photo") }
+                    if thing.icon != nil || thing.tint != nil || pic != nil {
+                        Button("恢复默认图标", systemImage: "arrow.counterclockwise") { reset = true; pic = nil; mark = AppGlyph.mark(Thing(id: thing.id, root: thing.root, name: thing.name, scene: thing.scene, date: thing.date)) }
                     }
                 }
             }
@@ -104,7 +111,7 @@ struct IconEdit: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { home.setIcon(thing.root, icon: sample.icon, tint: sample.tint); dismiss() }
+                    Button("保存") { home.setIcon(thing.root, icon: sample.icon, tint: sample.tint); dismiss() }
                 }
             }
             .onChange(of: photo) { _, item in
@@ -112,8 +119,7 @@ struct IconEdit: View {
                 Task {
                     if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d, side: 512) }).value,
                        let name = home.keepPicture(small) {
-                        home.setIcon(thing.root, icon: "pic:" + name, tint: AppGlyph.hex(color))
-                        dismiss()
+                        pic = name; reset = false; mark = ""
                     }
                     photo = nil
                 }

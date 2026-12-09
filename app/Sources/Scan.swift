@@ -94,11 +94,11 @@ struct Scan: View {
                     Camera(got: { code in got(code); dismiss() }, broken: { broken = true }).ignoresSafeArea()
                 } else {
                     ContentUnavailableView {
-                        Label("扫不了", systemImage: "qrcode.viewfinder")
+                        Label("无法扫码", systemImage: "qrcode.viewfinder")
                     } description: {
                         Text("此设备无法扫码，或未授予相机权限。可在“设置”中开启相机权限，或复制二维码内容后粘贴到此处。")
                     } actions: {
-                        Button("去设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
+                        Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
                     }
                 }
             }

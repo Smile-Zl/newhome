@@ -801,7 +801,7 @@ struct Notes: View {
             List {
                 if !home.minds.isEmpty {
                     Section {
-                        Picker("看谁的", selection: $side) { Text("关于你").tag(0); Text("关于它").tag(1) }
+                        Picker("记忆对象", selection: $side) { Text("关于你").tag(0); Text("关于它").tag(1) }
                             .pickerStyle(.segmented)
                     }
                     .listRowBackground(Color.clear).listRowInsets(.init())
@@ -824,7 +824,7 @@ struct Notes: View {
             .decorated("notes")
             .decorEditing("notes")
             .overlay { if loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("暂无记忆", systemImage: "bookmark", description: Text("AI 会自动保存对话中值得记住的信息，也可以点右上角「新建」手动添加。")) } }
-            .searchable(text: $find, prompt: "搜记忆")
+            .searchable(text: $find, prompt: "搜索记忆")
             .alert("新建记忆", isPresented: $writing) {
                 TextField("例如：我每周三休息", text: $draft)
                 Button("保存") { Task { missed = await home.write(draft) } }
@@ -840,6 +840,7 @@ struct Notes: View {
                         NavigationLink { LoreList() } label: { Label("知识库", systemImage: "books.vertical") }
                         NavigationLink { MemorySettings() } label: { Label("记忆设置", systemImage: "slider.horizontal.3") }
                     } label: { Image(systemName: "ellipsis") }
+                    .accessibilityLabel("更多")
                 }
             }
             // 一个入口：搬家包就搬记忆和聊天，别的文件、文件夹原样收进「带过来的」
@@ -871,9 +872,9 @@ struct Notes: View {
     private func row(_ m: Memo) -> some View {
         let f = m.head.facts, unsure = f.review != .accepted, past = Notes.expired(f)
         let quiet = !unsure && !f.proactive && m.status == .active
-        let tags = [unsure ? "待确认" : nil, f.pinned ? "每次都带着" : nil, quiet ? "不主动提及" : nil,
+        let tags = [unsure ? "待确认" : nil, f.pinned ? "始终参考" : nil, quiet ? "不主动提及" : nil,
                     past ? "已过期" : f.validTo.map { "有效期至 \($0)" },
-                    m.status == .revoked ? "不算了" : m.status == .ended ? "以前的" : nil].compactMap { $0 }
+                    m.status == .revoked ? "已撤销" : m.status == .ended ? "已结束" : nil].compactMap { $0 }
         return NavigationLink { Story(memo: m) } label: { VStack(alignment: .leading, spacing: 4) {
             Text(m.text).foregroundStyle(m.status == .active && !past ? .primary : .secondary)
             if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
@@ -882,7 +883,7 @@ struct Notes: View {
         .contextMenu {
             if unsure && m.status == .active { Button("确认保留", systemImage: "checkmark") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } } }
             if m.status == .active {
-                Button(f.pinned ? "不用每次带着" : "每次都带着", systemImage: f.pinned ? "pin.slash" : "pin") { Task { missed = await home.touch(m) { $0.pinned.toggle(); if $0.pinned { $0.proactive = true } } } }
+                Button(f.pinned ? "取消始终参考" : "始终参考", systemImage: f.pinned ? "pin.slash" : "pin") { Task { missed = await home.touch(m) { $0.pinned.toggle(); if $0.pinned { $0.proactive = true } } } }
                 // 少提：还记着，问起来答得上，只是不自己拿出来说（每次都带着也一起取消）
                 if !unsure { Button(f.proactive ? "不主动提及" : "允许主动提及", systemImage: f.proactive ? "speaker.slash" : "speaker.wave.2") { Task { missed = await home.touch(m) { $0.proactive.toggle(); if !$0.proactive { $0.pinned = false } } } } }
                 // 过期：期限设成昨天，以后不自己拿出来，以前的事照样翻得到
@@ -937,19 +938,19 @@ struct Story: View {
             }
         }
         .modifier(Floor())
-        .navigationTitle("来历").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("记忆来源").navigationBarTitleDisplayMode(.inline)
         .task(id: home.memoryVersion) { story = await home.story(memo) }
     }
 
     static func words(_ v: Memo.Version) -> String {
         let how: String = switch v.action {
-        case .create: "记下"
-        case .imported: "搬过来"
-        case .correct: "改正"
-        case .update: "情况变了"
-        case .revoke: "不算了"
-        case .forget: "忘掉"
-        case .edit: "你改的"
+        case .create: "新建"
+        case .imported: "导入"
+        case .correct: "更正"
+        case .update: "更新"
+        case .revoke: "撤销"
+        case .forget: "删除"
+        case .edit: "你编辑"
         }
         return how + (v.by == "user" ? "" : v.by == "ai" ? "（它）" : "")
     }
@@ -978,7 +979,7 @@ struct MemorySettings: View {
     var body: some View {
         List {
             Section {
-                Toggle("跨聊天记忆", isOn: Binding { !home.off.contains(.memory) } set: { home.flip(.memory, $0) })
+                Toggle("跨对话记忆", isOn: Binding { !home.off.contains(.memory) } set: { home.flip(.memory, $0) })
             } footer: { Text("开着的时候，AI 在新聊天里也认得你，记得以前的事。") }
             Section {
                 Toggle("自动记下新事情", isOn: Binding { !home.gripsOff.contains(.remember) } set: { home.flip(.remember, $0) })
@@ -997,7 +998,7 @@ struct MemorySettings: View {
             if old.contains(where: home.gripsOff.contains) {
                 Section {
                     ForEach(old, id: \.self) { g in
-                        Toggle(g.rawValue, isOn: Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) })
+                        Toggle(g.title, isOn: Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) })
                     }
                 } header: { Text("原有设置") } footer: { Text("此前单独关闭的项目，可在此重新开启。") }
                 .disabled(home.off.contains(.memory))

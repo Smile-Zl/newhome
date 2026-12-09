@@ -102,7 +102,7 @@ private struct LoreEdit: View {
             .modifier(Floor())
             .navigationTitle(home.lore.contains { $0.id == lore.id } ? "编辑条目" : "添加条目").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         var l = lore

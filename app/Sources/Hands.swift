@@ -146,6 +146,31 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     case music = "放歌、切歌", askAI = "找其他 AI 帮忙", handOff = "交给电脑去办"      // 以前没归到细项里的：现在也能单独关
 
     var part: Part { [.remember, .recall, .changeMemory, .carryMemory].contains(self) ? .memory : .make }
+
+    /// 界面上显示的名字（rawValue 存在设置里、AI 也用，不能改）
+    var title: String {
+        switch self {
+        case .remember: "保存记忆"
+        case .recall: "读取记忆"
+        case .changeMemory: "修改和删除记忆"
+        case .carryMemory: "自动参考相关记忆"
+        case .readMade: "查看应用和动态壁纸的代码"
+        case .make: "创建和修改应用、动态壁纸"
+        case .readData: "读取应用数据"
+        case .changeData: "修改应用数据"
+        case .readCarried: "读取导入资料"
+        case .lookAround: "查看 App 概况"
+        case .readHome: "查看家居设备"
+        case .controlHome: "控制家居设备"
+        case .readPhone: "读取日历和提醒事项"
+        case .writePhone: "添加日程和提醒事项"
+        case .readWeb: "读取网页和联网搜索"
+        case .readHealth: "读取健康数据"
+        case .music: "播放和切换音乐"
+        case .askAI: "咨询其他 AI"
+        case .handOff: "交给电脑处理"
+        }
+    }
     /// 只是看，不动东西
     var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory, .readHome, .readPhone, .readWeb, .readHealth].contains(self) }
 

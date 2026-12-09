@@ -90,6 +90,9 @@ import UserNotifications
     var bit: Bit?                  // 自己调的时候，正在调哪一块
     @ObservationIgnored private var beforeWorn = ""      // 进来调之前，是哪次动手换的
     @ObservationIgnored private var pushed = false       // 这次调已经在换过的样子末尾占了一条
+    private(set) var tweakSteps: [Look] = []             // 这次调的每一步之前的样子：撤销一步退一步
+    @ObservationIgnored private var tweakStart = Look()  // 进来时的样子：「还原本次更改」回到这儿
+    @ObservationIgnored private var stepAt = Date.distantPast      // 拖着滑块那一阵只算一步
     var decorating: String?                               // 正在真页面上装饰哪一页
     var decorSteps: [[String: PageLook]] = []             // 装饰时的每一步（撤销用，只记各页装饰）
     @ObservationIgnored var decorStart: Look?
@@ -1012,6 +1015,8 @@ import UserNotifications
     func startTweak() {
         guard !tweaking else { return }
         (beforeWorn, pushed) = (worn, false)
+        tweakSteps = []
+        tweakStart = look
         withAnimation(Motion.pick(Motion.layout)) { tweaking = true }
     }
 
@@ -1019,17 +1024,27 @@ import UserNotifications
     func endTweak() {
         guard tweaking else { return }
         bit = nil
-        if pushed { looks = Array(looks.suffix(30)); keepLooks() }
+        if pushed, look == tweakStart { looks.removeLast(); worn = beforeWorn; keepLooks() }      // 改了又退回原样：不算换过
+        else if pushed { looks = Array(looks.suffix(30)); keepLooks() }
         pushed = false
+        tweakSteps = []
         withAnimation(Motion.pick(Motion.layout)) { tweaking = false }
     }
 
-    /// 回到进来时的样子，人还在调
+    /// 回到进来时的样子，人还在调（这一下也能撤销）
     func revertTweak() {
-        guard tweaking, pushed else { return }
-        withAnimation(Motion.pick(Motion.settle)) { looks.removeLast(); worn = beforeWorn }
-        pushed = false
-        keepLooks()
+        guard tweaking, pushed, look != tweakStart else { return }
+        tweakSteps.append(look)
+        withAnimation(Motion.pick(Motion.settle)) { looks[looks.count - 1] = tweakStart }
+    }
+
+    var canRevertTweak: Bool { tweaking && pushed && look != tweakStart }
+
+    /// 撤销一步
+    func undoTweak() {
+        guard tweaking, pushed, let prev = tweakSteps.popLast() else { return }
+        withAnimation(Motion.pick(Motion.settle)) { looks[looks.count - 1] = prev }
+        stepAt = .distantPast
     }
 
     /// 整次调只占一条：第一下在末尾加一条，之后都改这一条。拖着的时候不动画、不存，定下来再存
@@ -1038,6 +1053,8 @@ import UserNotifications
         var l = look
         change(&l)
         guard l != look else { return }
+        if animated || Date.now.timeIntervalSince(stepAt) > 0.8 { tweakSteps.append(look) }      // 拖着的那一阵并成一步
+        stepAt = animated ? .distantPast : .now
         let go = {
             if self.pushed { self.looks[self.looks.count - 1] = l } else { self.looks = (self.looks.isEmpty ? [Look()] : self.looks) + [l] }
             self.worn = ""

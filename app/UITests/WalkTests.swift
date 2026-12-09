@@ -81,7 +81,7 @@ final class WalkTests: XCTestCase {
         fill(say, "再讲一遍")
         app.buttons["发送"].tap()
         sleep(2)
-        app.buttons["停下"].tap()
+        app.buttons["停止回复"].tap()
         sleep(1)
         shot("8-停下")
 
@@ -109,7 +109,7 @@ final class WalkTests: XCTestCase {
             fill(say, line)
             app.buttons["发送"].tap()
             sleep(1)
-            XCTAssert(app.buttons["停下"].waitForNonExistence(timeout: 60))
+            XCTAssert(app.buttons["停止回复"].waitForNonExistence(timeout: 60))
             sleep(1)
             shot(name)
         }
@@ -134,7 +134,7 @@ final class WalkTests: XCTestCase {
         app.buttons["发送"].tap()
         let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for name in ["允许", "Allow"] where board.buttons[name].waitForExistence(timeout: 8) { board.buttons[name].tap(); break }
-        XCTAssert(app.buttons["停下"].waitForNonExistence(timeout: 60))
+        XCTAssert(app.buttons["停止回复"].waitForNonExistence(timeout: 60))
         sleep(1)
         XCTAssert(app.buttons["更改时间"].firstMatch.waitForExistence(timeout: 10), "提醒回执没出来")
         shot("18-提醒回执")
@@ -285,7 +285,7 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("38-自己调")
         XCTAssertFalse(app.textFields["输入消息"].firstMatch.isHittable, "调外观时输入框应该收起来")      // 看的是点不点得到（藏着的还可能留在无障碍树里）
-        app.buttons["调我的气泡"].firstMatch.tap()
+        app.buttons["编辑你的消息气泡"].firstMatch.tap()
         XCTAssert(app.sliders.firstMatch.waitForExistence(timeout: 8))
         app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.05)
         sleep(1)

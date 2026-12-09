@@ -51,7 +51,7 @@ struct Finder: View {
             }
             .modifier(Floor())
             .navigationTitle("查找").navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索聊天记录")
+            .searchable(text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索消息")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .task(id: words) {
                 try? await Task.sleep(for: .milliseconds(250))      // 停一下再搜，打字时不一直扫

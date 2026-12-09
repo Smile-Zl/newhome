@@ -117,6 +117,7 @@ extension Home {
 /// 设置 → 外观 → 桌面小组件
 struct CardsPage: View {
     @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
     @State private var cards = Board.cards
     @State private var editing: Card?
     @State private var binning: Card?
@@ -134,11 +135,11 @@ struct CardsPage: View {
                             .swipeActions(allowsFullSwipe: false) { Button("删除", role: .destructive) { binning = c } }
                     }
                     .onMove { cards.move(fromOffsets: $0, toOffset: $1); Board.save(cards) }
-                } header: { Text("我的小组件") } footer: { Text("长按桌面空白处 → 编辑 → 添加小组件 → 新家，放上以后长按它选择要显示哪一张。") }
+                } header: { Text("我的小组件") } footer: { Text("长按 iOS 主屏幕空白处 → 编辑 → 添加小组件 → 新家，添加后长按它选择要显示的小组件。") }
             }
             Section {
                 ForEach(Card.presets(home)) { p in
-                    Button { var c = p; c.id = UUID().uuidString; cards.append(c); Board.save(cards); editing = c } label: { Row(card: p) }.buttonStyle(.plain)
+                    Button { var c = p; c.id = UUID().uuidString; editing = c } label: { Row(card: p) }.buttonStyle(.plain)      // 先看、先改，点「添加小组件」才加上
                 }
             } header: { Text("添加") } footer: { Text("也可以在对话里说「帮我做一个显示天气和日程的小组件」。") }
             Section {
@@ -151,11 +152,15 @@ struct CardsPage: View {
         .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in "这个小组件会从首页和 iOS 主屏幕上移除，删除后无法恢复。" }, button: "删除小组件") { c in
             cards.removeAll { $0.id == c.id }; Board.save(cards)
         }
-        .toolbar { if !cards.isEmpty { EditButton() } }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+            if !cards.isEmpty { ToolbarItem(placement: .primaryAction) { EditButton() } }
+        }
         .sheet(item: $editing) { c in
             NavigationStack {
-                CardEdit(card: c) { new in
-                    if let i = cards.firstIndex(where: { $0.id == new.id }) { cards[i] = new; Board.save(cards) }
+                CardEdit(card: c, adding: !cards.contains { $0.id == c.id }) { new in
+                    if let i = cards.firstIndex(where: { $0.id == new.id }) { cards[i] = new } else { cards.append(new) }
+                    Board.save(cards)
                 }
             }
             .modifier(Follow())
@@ -184,6 +189,7 @@ struct CardEdit: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     @State var card: Card
+    var adding = false      // 从现成的里挑的：还没加上
     let done: (Card) -> Void
     @State private var size: CardSize = .small
     @State private var outside = Outside()
@@ -219,7 +225,7 @@ struct CardEdit: View {
         .navigationTitle(card.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) { Button("完成") { done(card); dismiss() }.disabled(card.name.trimmingCharacters(in: .whitespaces).isEmpty) }
+            ToolbarItem(placement: .confirmationAction) { Button(adding ? "添加小组件" : "保存") { done(card); dismiss() }.disabled(card.name.trimmingCharacters(in: .whitespaces).isEmpty) }
         }
         .task(id: card) { outside = await Outside.fetch(for: card) }
     }

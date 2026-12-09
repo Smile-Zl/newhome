@@ -146,7 +146,7 @@ struct BriefSection: View {
                     at = (c.hour ?? 8) * 60 + (c.minute ?? 0)
                     Task { await Brief.schedule() }
                 }, displayedComponents: .hourAndMinute)
-                Button("现在试一下") { home.switching = false; home.morning() }
+                Button("试用早间简报") { home.switching = false; home.morning() }
             }
         } header: { Text("主动服务") } footer: {
             Text(denied ? "未能开启：请在「设置 → 通知 → 新家」中允许通知后再试。" : "每天到点发一条通知，点开后 AI 会帮你看今天的天气、日程和待办。没点开就不会调用 AI，不产生费用。")

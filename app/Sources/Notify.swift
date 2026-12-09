@@ -164,7 +164,7 @@ struct NotifySection: View {
     @State private var status: UNAuthorizationStatus = .authorized
     var body: some View {
         Section {
-            Toggle("App 在后台时，AI 回复完成后通知我", isOn: $replies)
+            Toggle("在后台接收回复完成通知", isOn: $replies)
                 .onChange(of: replies) { _, on in if on { Task { await Notify.ask(); await check() } } }
             if replies, status == .notDetermined {
                 Button("允许通知") { Task { await Notify.ask(); await check() } }

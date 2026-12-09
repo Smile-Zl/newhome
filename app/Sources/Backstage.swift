@@ -19,7 +19,7 @@ nonisolated enum Backstage {
         var words: String {
             switch self {
             case .link: "这不是新家后台的配对邀请"
-            case .unreachable: "连不上电脑。请确认电脑开着、新家后台在运行；不在同一个网络时，电脑上要设置新家服务器（或两边都连着 Tailscale）"
+            case .unreachable: "无法连接电脑。请确认电脑开着、新家后台在运行；不在同一个网络时，电脑上要设置新家服务器（或两边都连着 Tailscale）"
             case .refused(let m): m.isEmpty ? "电脑拒绝了请求" : m
             case .shape: "电脑回的内容认不出来"
             }
@@ -180,7 +180,7 @@ extension Home {
             t["prompt"] = String(prompt.prefix(8000))
             // 用电脑上设置的第一种干活方式
             guard let s = try? await Backstage.call("status") as? [String: Any], let p = (s["providers"] as? [[String: Any]])?.first?["id"] as? String else {
-                return "电脑上还没设置干活方式（在电脑上运行 newhome-host provider）"
+                return "电脑上还没设置执行服务（在电脑上运行 newhome-host provider）"
             }
             t["provider"] = p
         }
