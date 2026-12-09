@@ -196,15 +196,19 @@ struct Talk: View {
             if !b.mine { run.append(b) } else { close() }
         }
         close()
-        let stamps = Talk.stamps(all, mode: paint.time, owners: Set(whole.keys))
+        var owners = Set(whole.keys)
+        if home.writing, let live = all.last { owners.remove(ObjectIdentifier(live)) }      // 还在写的那个回复：写完再标时间，不跟着跳
+        let stamps = Talk.stamps(all, mode: paint.time, owners: owners)
         let left = paint.left
         return ForEach(some) { b in
-            if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center) }      // 隔了一阵：中间标一下时间
-            Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b))).risen(b.up)
-                .modifier(Pickable(bubble: b))
-                .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
-                .id(b.id)
-            if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading).padding(.top, 4 - paint.gap) }      // 这一段最下面的时间
+            VStack(spacing: 4) {
+                if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center).padding(.bottom, 8) }      // 隔了一阵：中间标一下时间
+                Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b))).risen(b.up)
+                    .modifier(Pickable(bubble: b))
+                if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading) }      // 这一段最下面的时间
+            }
+            .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
+            .id(b.id)
             if b.id == home.recap?.upTo { RecapMark() }      // 这句以前的压成了前情提要
         }
     }
@@ -931,7 +935,7 @@ private struct VoiceNote: View {
                 .foregroundStyle(paint.mineInk.color)
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .frame(minWidth: 96 + CGFloat(min(secs, 60)) * 2, alignment: .leading)      // 越长越宽一点，像微信
-                .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner) }
+                .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("语音 \(secs) 秒")
@@ -1162,9 +1166,9 @@ private struct ExportCard: View {
         VStack(alignment: .leading, spacing: min(paint.gap, 22)) {
             ForEach(bubbles) { b in
                 if b.mine {
-                    Text(b.text).lineSpacing(4).foregroundStyle(paint.mineInk.color)
+                    Text(b.text).lineSpacing(4).foregroundStyle(paint.mineFlat.color)
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner) }
+                        .background { BubbleFill(color: paint.mine.color, ink: paint.mineFlat.color, pattern: paint.minePattern, corner: paint.corner) }
                         .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
                 } else {
                     Words(text: b.text).foregroundStyle(paint.theirInk.color)

@@ -259,6 +259,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
 nonisolated struct Paint: Equatable, Sendable {
     var ground: [RGB]      // 总是三个，换的时候能平滑过渡
     var ink, mine, mineInk, accent, soft: RGB
+    var mineFlat: RGB      // 你的气泡画成实色时（导出的图、候选预览）字用的颜色
     var theirs: RGB?
     var theirInk: RGB
     var corner: Double
@@ -303,9 +304,10 @@ nonisolated struct Paint: Equatable, Sendable {
         // 气泡半透明、磨砂、玻璃的时候，后面的底色会透上来：字按透出来以后的颜色配，照样看得清
         alpha = Double(l.bubble_alpha ?? 100) / 100
         bubbleStyle = l.bubble_style ?? "solid"
-        let through = bubbleStyle == "solid" ? alpha : alpha * 0.45
-        mineInk = ink.clear(on: [mid.mix(mine, through)])
-        theirInk = ink.clear(on: theirs.map { [mid.mix($0, through)] } ?? all)
+        let through = bubbleStyle == "solid" ? alpha : alpha * 0.4
+        mineFlat = ink.clear(on: [mine])
+        mineInk = ink.clear(on: all.map { $0.mix(mine, through) })      // 渐变一路上每一处都要看得清，不只看中间
+        theirInk = ink.clear(on: theirs.map { t in all.map { $0.mix(t, through) } } ?? all)
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         corner = Double(l.corner ?? 22)
         face = ["round": "ui-rounded", "serif": "ui-serif", "mono": "ui-monospace"][l.font ?? ""] ?? "-apple-system"
@@ -529,7 +531,7 @@ private struct Sample: View {
     var body: some View {
         VStack(spacing: 9) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("晚上吃什么").foregroundStyle(paint.mineInk.color)
+                Text("晚上吃什么").foregroundStyle(paint.mineFlat.color)
                     .padding(.horizontal, 11).padding(.vertical, 7)
                     .background(paint.mine.color, in: .rect(cornerRadius: min(paint.corner, 16)))
                     .frame(maxWidth: .infinity, alignment: .trailing)
