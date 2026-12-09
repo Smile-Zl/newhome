@@ -221,7 +221,7 @@ struct Tweak: View {
                     }
                     .pickerStyle(.segmented)
                     Picker("发送按钮图标", selection: Binding { look.send_icon ?? "arrow.up" } set: { v in home.tweak { $0.send_icon = v == "arrow.up" ? nil : v } }) {
-                        ForEach(Look.sendIcons, id: \.self) { Image(systemName: $0).accessibilityLabel(Look.sendIconNames[$0] ?? $0).tag($0) }
+                        ForEach(Look.sendIcons, id: \.self) { Label(Look.sendIconNames[$0] ?? $0, systemImage: $0).tag($0) }
                         if let own = look.send_icon, !Look.sendIcons.contains(own) { Text(own).tag(own) }
                     }
                     .pickerStyle(.menu)
@@ -258,7 +258,7 @@ struct Tweak: View {
                 if case .success(let u) = r, let name = home.importFont(u) { home.tweak { $0.font = "custom:" + name } }
             }
             .navigationTitle(bit.rawValue).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", systemImage: "checkmark") { home.bit = nil } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { home.bit = nil } } }
         }
         .presentationDetents([.height(300), .medium])
         .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))

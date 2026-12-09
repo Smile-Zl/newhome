@@ -70,6 +70,7 @@ struct IconEdit: View {
     @State private var photo: PhotosPickerItem?
     @State private var pic: String?          // 选好的照片（还没保存）
     @State private var reset = false         // 点了恢复默认（还没保存）
+    @State private var loading = 0           // 第几次选照片：晚到的旧那张不要
 
     init(thing: Thing) {
         self.thing = thing
@@ -95,14 +96,14 @@ struct IconEdit: View {
                     TextField("图标", text: $mark, prompt: Text("输入一个 Emoji，例如 💧"))
                         .onChange(of: mark) { _, v in
                             if v.count > 1 { mark = String(v.suffix(1)) }      // 只留一个（新输入的那个）
-                            if !mark.isEmpty { pic = nil; reset = false }
+                            if !mark.isEmpty { pic = nil; reset = false; loading += 1 }
                         }
                     ColorPicker("底色", selection: Binding { color } set: { color = $0; reset = false }, supportsOpacity: false)
                 } footer: { Text("也可以让 AI 帮你换图标。") }
                 Section {
                     PhotosPicker(selection: $photo, matching: .images) { Label("选择照片", systemImage: "photo") }
                     if thing.icon != nil || thing.tint != nil || pic != nil {
-                        Button("恢复默认图标", systemImage: "arrow.counterclockwise") { reset = true; pic = nil; mark = AppGlyph.mark(Thing(id: thing.id, root: thing.root, name: thing.name, scene: thing.scene, date: thing.date)) }
+                        Button("恢复默认图标", systemImage: "arrow.counterclockwise") { loading += 1; mark = ""; pic = nil; reset = true }
                     }
                 }
             }
@@ -116,9 +117,11 @@ struct IconEdit: View {
             }
             .onChange(of: photo) { _, item in
                 guard let item else { return }
+                loading += 1
+                let mine = loading
                 Task {
                     if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d, side: 512) }).value,
-                       let name = home.keepPicture(small) {
+                       mine == loading, let name = home.keepPicture(small) {
                         pic = name; reset = false; mark = ""
                     }
                     photo = nil

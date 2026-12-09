@@ -1017,6 +1017,7 @@ import UserNotifications
         (beforeWorn, pushed) = (worn, false)
         tweakSteps = []
         tweakStart = look
+        stepAt = .distantPast
         withAnimation(Motion.pick(Motion.layout)) { tweaking = true }
     }
 
@@ -1028,6 +1029,7 @@ import UserNotifications
         else if pushed { looks = Array(looks.suffix(30)); keepLooks() }
         pushed = false
         tweakSteps = []
+        stepAt = .distantPast
         withAnimation(Motion.pick(Motion.layout)) { tweaking = false }
     }
 
@@ -1035,6 +1037,7 @@ import UserNotifications
     func revertTweak() {
         guard tweaking, pushed, look != tweakStart else { return }
         tweakSteps.append(look)
+        stepAt = .distantPast
         withAnimation(Motion.pick(Motion.settle)) { looks[looks.count - 1] = tweakStart }
     }
 

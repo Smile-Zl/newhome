@@ -324,6 +324,7 @@ extension Home {
 
 /// 设置 → 外部连接 → MCP
 struct McpPage: View {
+    @Environment(Home.self) private var home
     @State private var servers = Mcp.servers
     @State private var adding = false
     @State private var busy: String?
@@ -366,6 +367,7 @@ struct McpPage: View {
         .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in "这个服务和保存的密钥会删除，AI 将无法再使用它的工具。" }, button: "删除服务") { s in
             Keychain.write("mcp." + s.id, "")
             servers.removeAll { $0.id == s.id }
+            for g in home.grants where g.kind == "mcp" && g.id == s.id { home.revoke(g) }      // 它的授权也撤掉
         }
         .onChange(of: servers) { _, v in Mcp.servers = v }
         .sheet(isPresented: $adding) { NavigationStack { McpAdd { servers.append($0) } }.modifier(Follow()) }

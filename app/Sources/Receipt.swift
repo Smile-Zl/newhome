@@ -24,8 +24,21 @@ struct Receipt: View {
     }
 
     var body: some View {
+        card
+            .confirmationDialog(kind.cancel + "？", isPresented: $cancelling, titleVisibility: .visible) {
+                Button(kind.cancel, role: .destructive) {
+                    cancelling = false
+                    guard act.gone != true else { return }
+                    busy = true
+                    Task { note = await home.cancelTicket(act, in: bubble); busy = false }
+                }
+                Button("保留", role: .cancel) {}
+            } message: { Text("「\(act.gist)」将不再提醒。之后可以让 AI 重新设定。") }
+    }
+
+    private var card: some View {
         let when = act.at.map { Date(timeIntervalSince1970: $0) } ?? .now
-        TimelineView(.everyMinute) { ctx in      // 到点、跨了天都跟着变
+        return TimelineView(.everyMinute) { ctx in      // 到点、跨了天都跟着变
             let gone = act.gone == true
             let past = !gone && when <= ctx.date
             let open = !gone && !past && !lost
@@ -47,13 +60,6 @@ struct Receipt: View {
                             .accessibilityLabel("更改「\(act.gist)」的时间")
                             .accessibilityIdentifier("更改时间")
                         Button(kind.cancel, systemImage: "xmark", role: .destructive) { cancelling = true }
-                        .confirmationDialog(kind.cancel + "？", isPresented: $cancelling, titleVisibility: .visible) {
-                            Button(kind.cancel, role: .destructive) {
-                                busy = true
-                                Task { note = await home.cancelTicket(act, in: bubble); busy = false }
-                            }
-                            Button("保留", role: .cancel) {}
-                        } message: { Text("「\(act.gist)」将不再提醒。之后可以让 AI 重新设定。") }
                         .accessibilityLabel("取消「\(act.gist)」")
                         .accessibilityIdentifier("取消提醒")
                     }

@@ -72,7 +72,7 @@ struct CutoutSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { if let d = export() { done(d) }; dismiss() }.disabled(!kept || finding)
+                    Button("应用") { if let d = export() { done(d) }; dismiss() }.disabled(!kept || finding)
                 }
             }
             .task { await find() }

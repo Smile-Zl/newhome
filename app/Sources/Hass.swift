@@ -256,13 +256,13 @@ struct HassPage: View {
             }
             if !saved.isEmpty {
                 Section { Button("断开连接", role: .destructive) { unlinking = true } }
-                    .confirmationDialog("断开 Home Assistant？", isPresented: $unlinking, titleVisibility: .visible) {
-                        Button("断开连接", role: .destructive) { attempt += 1; Hass.unlink(); trying = false; said = nil; address = ""; key = "" }
-                    } message: { Text("保存的地址和令牌会删除，AI 将无法查看和控制家里的设备。") }
             }
         }
         .modifier(Floor())
         .navigationTitle("Home Assistant").navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("断开 Home Assistant？", isPresented: $unlinking, titleVisibility: .visible) {
+            Button("断开连接", role: .destructive) { unlinking = false; attempt += 1; Hass.unlink(); trying = false; said = nil; address = ""; key = "" }
+        } message: { Text("保存的地址和令牌会删除，AI 将无法查看和控制家里的设备。") }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 if trying { ProgressView() } else {

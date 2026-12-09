@@ -576,7 +576,7 @@ struct AvatarPicker: View {
         }
         .alert("设置表情头像", isPresented: $typing) {
             TextField("例如 🌙", text: $mark)
-            Button("完成") { let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(2)); if !m.isEmpty { home.setAvatar(one, m) }; mark = "" }
+            Button("保存") { let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(2)); if !m.isEmpty { home.setAvatar(one, m) }; mark = "" }
             Button("取消", role: .cancel) { mark = "" }
         }
     }

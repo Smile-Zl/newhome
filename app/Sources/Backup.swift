@@ -158,8 +158,8 @@ nonisolated enum Backup {
             try verify(tmp, m)
             try sane(tmp)
             try Data().write(to: tmp.appending(path: "staged"))
-            try? fm.removeItem(at: ready)
-            try fm.moveItem(at: tmp, to: ready)
+            if fm.fileExists(atPath: ready.path(percentEncoded: false)) { _ = try fm.replaceItemAt(ready, withItemAt: tmp) }      // 换不成就留着原来那份
+            else { try fm.moveItem(at: tmp, to: ready) }
         } catch {
             try? fm.removeItem(at: tmp)
             throw error
@@ -359,7 +359,7 @@ struct BackupSection: View {
                 }
             }
             Button("取消", role: .cancel) { chosen = nil }
-        } message: { Text("当前的对话、记忆、应用和外观设置会换成这份备份，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。") }
+        } message: { Text((pending ? "之前选择的待恢复备份会被这份替换。" : "") + "当前的对话、记忆、应用和外观设置会换成这份备份，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。") }
         .alert("备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }
 

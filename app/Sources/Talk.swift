@@ -386,7 +386,10 @@ private struct RemoveAsk: ViewModifier {
     let bubble: Bubble
     func body(content: Content) -> some View {
         content.confirmationDialog("删除 \(count) 条消息？", isPresented: Binding { count > 0 } set: { if !$0 { count = 0 } }, titleVisibility: .visible) {
-            Button("删除 \(count) 条消息", role: .destructive) { withAnimation { home.remove(bubble) } }
+            Button("删除 \(count) 条消息", role: .destructive) {
+                let n = home.removalCount([bubble])
+                if n == count { withAnimation { home.remove(bubble) } } else { Task { try? await Task.sleep(for: .milliseconds(400)); count = n } }      // 这期间又多了回复：按新的条数再问一次
+            }
         } message: { Text("这条消息和它后面的 AI 回复会一起删除，其中的提醒和预约也会取消。删除后几秒内可以撤销。") }
     }
 }

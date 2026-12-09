@@ -154,6 +154,29 @@ extension Home {
         if bubbles.isEmpty, isGroup { keepGroup(id, members, name: groupName) } else { save() }
     }
 
+    /// 群成员和群名一次定下（成员页点「保存」）：只认还连着的 AI；剩一个就转回单聊
+    func setMembers(_ ids: [String], name: String) {
+        let final = ids.filter { id in minds.contains { $0.id == id } }
+        guard !final.isEmpty else { return }
+        let before = members.isEmpty ? [mind?.id].compactMap { $0 } : members
+        let title = groupName ?? Crowd.title(before, minds: minds)
+        if final.count > 1 { for id in final where !before.contains(id) { Crowd.tell(id, "被对方拉进了群聊「\(title)」") } }
+        if before.count > 1 { for id in before where !final.contains(id) { Crowd.tell(id, "被对方请出了群聊「\(title)」") } }
+        members = final.count > 1 ? final : []
+        if final.count == 1, let only = minds.first(where: { $0.id == final[0] }) { use(only, only.model) }      // 只剩它了：就跟它聊
+        let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30))
+        groupName = members.count > 1 && !n.isEmpty ? n : nil
+        if bubbles.isEmpty {
+            if members.count > 1 { keepGroup(self.id, members, name: groupName) }      // 还没说话的群：直接改存着的那份
+            else if entries.contains(where: { $0.id == self.id }) {      // 没说过话的群转成单聊：列表里那条空群不留
+                let gone = self.id
+                entries.removeAll { $0.id == gone }
+                disk.sync { [shelf, entries] in try? shelf.drop(gone, entries) }
+            }
+        }
+        save()
+    }
+
     func toggleMember(_ id: String) {
         var m = members.isEmpty ? [mind?.id].compactMap { $0 } : members
         let title = groupName ?? Crowd.title(m, minds: minds)
@@ -224,6 +247,7 @@ struct CrowdSheet: View {
     @State private var leaving = false
 
     private var before: [String] { home.members.isEmpty ? [home.mind?.id].compactMap { $0 } : home.members }
+    private var valid: [String] { picked.filter { id in home.minds.contains { $0.id == id } } }      // 断开了的不算
     private var added: [String] { picked.filter { !before.contains($0) } }
     private var removed: [String] { before.filter { !picked.contains($0) } }
     private var changed: Bool { ready && (!added.isEmpty || !removed.isEmpty || name != (home.groupName ?? "")) }
@@ -259,14 +283,14 @@ struct CrowdSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { if changed { leaving = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { if !added.isEmpty || (picked.count == 1 && before.count > 1) { asking = true } else { save() } }
-                        .disabled(!changed || picked.isEmpty)
+                    Button("保存") { if (!added.isEmpty && valid.count > 1) || (valid.count == 1 && home.isGroup) { asking = true } else { save() } }
+                        .disabled(!changed || valid.isEmpty)
                 }
             }
-            .confirmationDialog(picked.count == 1 ? "转为单聊？" : "添加新成员？", isPresented: $asking, titleVisibility: .visible) {
+            .confirmationDialog(valid.count == 1 ? "转为单聊？" : "添加新成员？", isPresented: $asking, titleVisibility: .visible) {
                 Button("保存") { save() }
             } message: {
-                Text(picked.count == 1 ? "只剩一个成员，群聊将转为和它的单聊。" : "新成员可以查看此前的群聊记录。")
+                Text(valid.count == 1 ? "只剩一个成员，群聊将转为和它的单聊。" : "新成员可以查看此前的群聊记录。")
             }
             .confirmationDialog("放弃更改？", isPresented: $leaving, titleVisibility: .visible) {
                 Button("放弃更改", role: .destructive) { dismiss() }
@@ -281,11 +305,9 @@ struct CrowdSheet: View {
         .presentationDetents([.medium, .large])
     }
 
-    /// 先拉人再请人：中间不会掉到一个人、提前变回单聊
+    /// 按最后的名单和名字一次保存
     private func save() {
-        for id in added { home.toggleMember(id) }
-        for id in removed { home.toggleMember(id) }
-        if home.isGroup, name != (home.groupName ?? "") { home.nameGroup(name) }
+        home.setMembers(valid, name: name)
         dismiss()
     }
 }

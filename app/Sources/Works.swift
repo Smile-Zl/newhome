@@ -246,6 +246,7 @@ struct ThingPreview: View {
     @State private var iconing = false
     @State private var rolling: Thing?      // 要退回的那一版：先问
     @State private var rollNote: String?
+    @State private var rollingBusy = false
 
     private var page: URL? {
         guard let html = try? String(contentsOf: home.box.page(thing.id), encoding: .utf8) else { return nil }
@@ -308,8 +309,11 @@ struct ThingPreview: View {
         .alert("恢复此版本？", isPresented: Binding { rolling != nil } set: { if !$0 { rolling = nil } }, presenting: rolling) { v in
             Button("恢复此版本") {
                 rolling = nil
+                guard !rollingBusy else { return }
+                rollingBusy = true
                 Task {
                     let r = await home.restore(v, as: thing)
+                    rollingBusy = false
                     if r.hasPrefix("做好了") { dismiss() } else { rollNote = r }
                 }
             }
@@ -469,7 +473,7 @@ struct AppearancePage: View {
     @State private var taking = false
     @State private var note: String?
     @State private var binning: Thing?      // 要删的动态背景：先问一声
-    @State private var undo: (look: Look, words: String)?      // 刚换的主题：几秒内能撤销
+    @State private var undo: (look: Look, words: String, id: UUID)?      // 刚换的主题：几秒内能撤销
 
     private var scenes: [Thing] {
         var seen = Set<Int>()
@@ -487,13 +491,13 @@ struct AppearancePage: View {
         let before = home.look
         guard before != l else { return }
         home.wear(l, keep: true)
-        undo = (before, words)
+        undo = (before, words, UUID())
         drop()
     }
 
     private func drop() {
-        let w = undo?.words
-        Task { try? await Task.sleep(for: .seconds(6)); if undo?.words == w { undo = nil } }
+        let w = undo?.id
+        Task { try? await Task.sleep(for: .seconds(6)); if undo?.id == w { undo = nil } }
     }
 
     var body: some View {
@@ -551,7 +555,7 @@ struct AppearancePage: View {
             if let u = undo {
                 HStack(spacing: 16) {
                     Text(u.words).font(.subheadline).lineLimit(1)
-                    Button("撤销") { home.wear(u.look, keep: true); undo = nil }.font(.subheadline.weight(.semibold))
+                    Button("撤销") { home.wear(u.look); undo = nil }.font(.subheadline.weight(.semibold))
                 }
                 .padding(.horizontal, 18).frame(minHeight: 44)
                 .glassEffect(.regular, in: .capsule)
@@ -559,7 +563,7 @@ struct AppearancePage: View {
                 .transition(.opacity)
             }
         }
-        .animation(Motion.pick(Motion.fade), value: undo?.words)
+        .animation(Motion.pick(Motion.fade), value: undo?.id)
         .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
         .share($sharing)
@@ -567,7 +571,7 @@ struct AppearancePage: View {
             if case .success(let u) = r {
                 let before = home.look
                 note = home.unpackLook(u)
-                if home.look != before { undo = (before, "已导入主题"); drop() }
+                if home.look != before { undo = (before, "已导入主题", UUID()); note = nil; drop() }
             }
         }
     }
