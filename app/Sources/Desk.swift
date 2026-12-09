@@ -20,6 +20,7 @@ struct Desk: View {
     @State private var visible = true      // 首页露着没有（被聊天盖住时，流动的底停下）
     @State private var works = false
     @State private var tick = 0            // 要重新取一次
+    @State private var keptDay = Date.distantPast      // 留着的「刚勾掉的」是哪天的
 
     /// 摆了天气小组件的话，顶上顺带写那个地方的天气
     private var place: String { Board.cards.flatMap(\.bricks).first { $0.kind == .weather }?.text?.trimmingCharacters(in: .whitespaces) ?? "" }
@@ -52,7 +53,16 @@ struct Desk: View {
         .onDisappear { visible = false }
         .onChange(of: phase) { _, p in if p == .active { tick += 1 } }      // 回到前台：日历可能变了
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in tick += 1 }
-        .task(id: tick) { await load() }
+        .task(id: tick) {
+            try? await Task.sleep(for: .milliseconds(150))      // 连着几次变动只取一回
+            if !Task.isCancelled { await load() }
+        }
+        .task(id: visible) {      // 首页一直开着：每分钟看一眼（过了半夜、提醒到点、后台查到了结果）
+            while visible, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                if !Task.isCancelled { tick += 1 }
+            }
+        }
         .task(id: place) { await loadSky() }
     }
 
@@ -66,8 +76,10 @@ struct Desk: View {
     private func load() async {
         let fresh = await Today.all()
         if Task.isCancelled { return }
-        // 刚勾掉的待办先留在原处（划掉的样子），不然一勾就没了，想反悔都找不到
-        let kept = items.filter { old in old.done && !fresh.contains { $0.id == old.id } }
+        // 刚勾掉的待办先留在原处（划掉的样子），不然一勾就没了，想反悔都找不到。只留今天勾的、系统里确实还在而且是做完的
+        let today = Calendar.current.startOfDay(for: .now)
+        if keptDay != today { keptDay = today; items.removeAll { $0.done } }
+        let kept = items.filter { old in old.done && !fresh.contains { $0.id == old.id } && Today.isDone(old.id) }
         items = (fresh + kept).sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.title < $1.title }
         watches = Scout.list.filter { $0.at > Date.now.timeIntervalSince1970 - 3600 }.sorted { $0.at < $1.at }
         loaded = true
@@ -98,18 +110,26 @@ struct Desk: View {
     @ViewBuilder private var timeline: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 20) { ForEach(items) { row($0) } }
-        } else if loaded {
+        } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
             VStack(alignment: .leading, spacing: 12) {
-                if Today.canSeeEvents || Today.canSeeTodos {
-                    Text("今天没有安排").font(.title3).foregroundStyle(.secondary)
-                    Text("在下面说一句，比如「下午三点提醒我取快递」。").font(.subheadline).foregroundStyle(.tertiary)
-                } else if Today.neverAsked {
-                    Text("允许访问日历和提醒事项后，这里会按时间列出今天的日程和待办。").font(.subheadline).foregroundStyle(.secondary)
-                    Button("允许访问") { Task { _ = await Phone.allow(.event); _ = await Phone.allow(.reminder); tick += 1 } }
-                        .buttonStyle(.glass)
-                } else {
-                    Text("在 iPhone 的「设置 → 新家」里打开日历和提醒事项后，这里会按时间列出今天的日程和待办。").font(.subheadline).foregroundStyle(.secondary)
-                }
+                Text("今天没有安排").font(.title3).foregroundStyle(.secondary)
+                Text("在下面说一句，比如「下午三点提醒我取快递」。").font(.subheadline).foregroundStyle(.tertiary)
+            }
+        }
+        if loaded, !(Today.canSeeEvents && Today.canSeeTodos) { access }
+    }
+
+    /// 日历、提醒事项少了哪样的权限，就提示哪样
+    private var access: some View {
+        let missing = [Today.canSeeEvents ? nil : "日历", Today.canSeeTodos ? nil : "提醒事项"].compactMap { $0 }.joined(separator: "和")
+        let shows = Today.canSeeEvents ? "待办" : Today.canSeeTodos ? "日程" : "日程和待办"
+        return VStack(alignment: .leading, spacing: 12) {
+            if Today.neverAsked {
+                Text("允许访问\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(.secondary)
+                Button("允许访问") { Task { _ = await Phone.allow(.event); _ = await Phone.allow(.reminder); tick += 1 } }
+                    .buttonStyle(.glass)
+            } else {
+                Text("在 iPhone 的「设置 → 新家」里打开\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(.secondary)
             }
         }
     }
@@ -126,6 +146,9 @@ struct Desk: View {
             Spacer(minLength: 0)
         }
         .opacity(gone ? 0.45 : 1)
+        .accessibilityElement(children: .combine)      // 待办：整行就是那个勾选按钮
+        .accessibilityLabel((i.kind == .event ? "日程，" : i.kind == .todo ? "待办，" : "提醒，") + Today.stamp(i) + "，" + i.title)
+        .accessibilityValue(i.kind == .todo ? (i.done ? "已完成" : "未完成") : "")
     }
 
     @ViewBuilder private func mark(_ i: TodayItem) -> some View {
@@ -138,17 +161,19 @@ struct Desk: View {
             Button { toggle(i) } label: {
                 Image(systemName: i.done ? "checkmark.circle.fill" : "circle").font(.title3)
                     .foregroundStyle(i.done ? AnyShapeStyle(paint.accent.color) : AnyShapeStyle(.secondary))
-                    .frame(width: 22, height: 22).contentShape(.rect.inset(by: -11))      // 点得到的地方有 44
+                    .frame(width: 22, height: 22).contentShape(Rectangle().inset(by: -11))      // 点得到的地方有 44
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(i.done ? "标记为未完成" : "标记为已完成")
+            .accessibilityHint(i.done ? "轻点两下标记为未完成" : "轻点两下标记为已完成")
         }
     }
 
     private func toggle(_ i: TodayItem) {
-        guard let k = items.firstIndex(where: { $0.id == i.id }), Today.setDone(i.id, !i.done) else { return }
+        guard let k = items.firstIndex(where: { $0.id == i.id }) else { return }
+        guard Today.setDone(i.id, !i.done) else { home.flash("未能更新待办"); return }
         if home.look.haptics != false { Home.buzz("light") }
         withAnimation(Motion.pick(Motion.fade)) { items[k].done.toggle() }
+        tick += 1      // 勾之前发出去的查询作废：晚到的旧结果不能把这一下盖回去
     }
 
     // MARK: 在帮你盯的事
@@ -186,7 +211,10 @@ struct Desk: View {
     /// 点一件在跟进的事：回到当时那段对话；后台已经查好的直接给结果
     private func open(_ w: Watch) {
         let id = UUID(uuidString: w.chat)
-        if w.found != nil { home.foundFollow(w.ticket, chat: id) } else if let id, home.entries.contains(where: { $0.id == id }) { home.open(id) }
+        let now = Scout.watch(w.ticket) ?? w      // 可能刚查到结果：按现在的来
+        if now.found != nil { home.foundFollow(now.ticket, chat: id) }
+        else if now.at <= Date.now.timeIntervalSince1970 { home.followed(now.about, chat: id) }      // 到点了还没查：让 AI 接着办
+        else if let id, home.entries.contains(where: { $0.id == id }) { home.open(id) }
         chat()
     }
 

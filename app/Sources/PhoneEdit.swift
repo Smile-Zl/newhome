@@ -46,6 +46,7 @@ extension Home {
         let before = Phone.line(e), repeats = e.hasRecurrenceRules
         if delete {
             guard await sure("AI 要删除日程：\n\(before)" + (repeats ? "\n这是重复日程，只删除这一次。" : "")) else { return "对方没让删，日程还在" }
+            guard e.refresh(), Phone.line(e) == before else { return "对方确认的这会儿，这个日程被改了或者删了，没动。再看一眼现在的日程" }
             do { try Phone.store.remove(e, span: .thisEvent) } catch { return "没删掉：\(error.localizedDescription)" }
             return "删掉了：" + before + (repeats ? "（重复日程，只删了这一次）" : "")
         }
@@ -53,10 +54,14 @@ extension Home {
             let wasAllDay = e.isAllDay, length = e.endDate.timeIntervalSince(e.startDate)
             e.isAllDay = s.allDay
             e.startDate = s.date
-            e.endDate = s.allDay ? s.date : s.date.addingTimeInterval(wasAllDay || length <= 0 ? 3600 : length)      // 原来多长还是多长；全天改成有钟点的先算一小时
+            // 原来多长还是多长（跨几天的全天日程照样跨几天）；全天改成有钟点的先算一小时，有钟点的改成全天就是那一天
+            e.endDate = s.allDay ? s.date.addingTimeInterval(wasAllDay ? max(length, 0) : 0) : s.date.addingTimeInterval(wasAllDay || length <= 0 ? 3600 : length)
         }
         if let newEnd { e.endDate = newEnd }
-        else if let minutes, !e.isAllDay { e.endDate = e.startDate.addingTimeInterval(Double(minutes) * 60) }
+        else if let minutes {
+            guard !e.isAllDay else { e.reset(); return "这是全天的日程，没有时长，minutes 用不上；要改成有钟点的，start 写上几点" }
+            e.endDate = e.startDate.addingTimeInterval(Double(minutes) * 60)
+        }
         guard e.isAllDay || e.endDate > e.startDate else { e.reset(); return "结束比开始还早，没改" }
         if let title, !title.isEmpty { e.title = title }
         if let location { e.location = location.isEmpty ? nil : location }
@@ -100,6 +105,7 @@ extension Home {
         guard r.calendar?.allowsContentModifications == true else { return show(hit) + " 在只读的列表里，改不了" }
         if delete {
             guard await sure("AI 要删除待办：\n\(show(hit))") else { return "对方没让删，待办还在" }
+            guard r.refresh(), (r.title ?? "（没标题）") == hit.title, !r.isCompleted else { return "对方确认的这会儿，这条待办被改了、做完了或者删了，没动" }
             do { try Phone.store.remove(r, commit: true) } catch { return "没删掉：\(error.localizedDescription)" }
             return "删掉了：" + show(hit)
         }
@@ -109,16 +115,17 @@ extension Home {
         if clearDue {
             r.startDateComponents = nil
             r.dueDateComponents = nil
-            for a in r.alarms ?? [] { r.removeAlarm(a) }
+            for a in r.alarms ?? [] where a.absoluteDate != nil { r.removeAlarm(a) }      // 到地方才响的那种留着
             did.append("不设时间了")
         } else if let w = newDue {
             var greg = Calendar(identifier: .gregorian)
             greg.timeZone = .current
             var parts = greg.dateComponents(w.allDay ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: w.date)
             parts.calendar = greg
-            r.startDateComponents = parts
+            // 原来单独写了开始时间的留着（比到期还晚了才跟着挪）
+            if let old = r.startDateComponents.flatMap({ greg.date(from: $0) }) { if old > w.date { r.startDateComponents = parts } } else { r.startDateComponents = parts }
             r.dueDateComponents = parts
-            for a in r.alarms ?? [] { r.removeAlarm(a) }      // 旧的到点响换成新的
+            for a in r.alarms ?? [] where a.absoluteDate != nil { r.removeAlarm(a) }      // 旧的到点响换成新的；到地方才响的那种留着
             if !w.allDay { r.addAlarm(EKAlarm(absoluteDate: w.date)) }
             did.append("时间改到 " + Phone.stamp(w.date, allDay: w.allDay))
         }

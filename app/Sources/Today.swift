@@ -76,6 +76,12 @@ enum Today {
         do { try Phone.store.save(r, commit: true); return true } catch { r.reset(); return false }
     }
 
+    /// 这条待办在系统里还在，而且确实是做完的
+    static func isDone(_ id: String) -> Bool {
+        guard id.hasPrefix("t."), let r = Phone.store.calendarItem(withIdentifier: String(id.dropFirst(2))) as? EKReminder else { return false }
+        return r.isCompleted
+    }
+
     /// 时间线左边那一格写什么
     static func stamp(_ i: TodayItem) -> String {
         if i.late { return "逾期" }
