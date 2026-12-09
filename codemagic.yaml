@@ -36,4 +36,9 @@ workflows:
           find out -size +90M -delete
           cd out && git init -q -b ci && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$CM_COMMIT"
-          git push -qf "https://x-access-token:${GH_PUSH}@github.com/Smile-Zl/newhome.git" ci
+          grep -E "error:|Test Case|TEST|BUILD" log.txt | head -60 || true      # 结果万一交不回去，这里也看得到
+          # 令牌粘贴时可能带进了空格、换行：去掉；放在请求头里，不拼进地址
+          T=$(printf %s "$GH_PUSH" | tr -d '[:space:]')
+          AUTH=$(printf 'x-access-token:%s' "$T" | base64 | tr -d '
+')
+          git -c http.extraheader="Authorization: Basic $AUTH" push -qf https://github.com/Smile-Zl/newhome.git ci
