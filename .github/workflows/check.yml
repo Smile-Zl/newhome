@@ -26,6 +26,8 @@ jobs:
         run: |
           set +e
           FILM=$(git log -1 --format=%s | grep -c 录像)      # 说明里写了录像才录，录一次七十兆
+          QUICK=$(git log -1 --format=%s | grep -c 快测)      # 说明里写了快测：只编译、跑单元测试，不走那三段模拟点屏幕的（中间几轮用，打包前跑全套）
+          SKIP=""; [ "$QUICK" = 1 ] && SKIP="-skip-testing:NewhomeUITests"
           mkdir -p out
           { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
           command -v xcodegen || brew install xcodegen
@@ -37,10 +39,10 @@ jobs:
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           if [ "$FILM" = 1 ]; then xcrun simctl io "$UDID" recordVideo --codec h264 --force out.mov > /dev/null 2>&1 & film=$!; fi
-          xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1500 -resultBundlePath r.xcresult > ../out/full.log 2>&1
+          xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build $SKIP -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1500 -resultBundlePath r.xcresult > ../out/full.log 2>&1
           code=$?
           echo "测完假 AI 还在不在：$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer good' http://127.0.0.1:8099/v1/models)" >> ../out/fake.txt
-          python3 ../tools/asked_check.py ../out/asked.jsonl > ../out/asked.txt 2>&1 || { [ "$code" = 0 ] && code=1; }
+          [ "$QUICK" = 1 ] || python3 ../tools/asked_check.py ../out/asked.jsonl > ../out/asked.txt 2>&1 || { [ "$code" = 0 ] && code=1; }      # 快测没走模拟对话，不查请求
           [ -n "$film" ] && kill -INT $film && for i in $(seq 20); do kill -0 $film 2>/dev/null || break; sleep 1; done; avconvert -s out.mov -p Preset960x540 -o ../out/walk.mov > /dev/null 2>&1
           xcrun xcresulttool export attachments --path r.xcresult --output-path ../out/shots
           xcrun simctl ui "$UDID" appearance dark
