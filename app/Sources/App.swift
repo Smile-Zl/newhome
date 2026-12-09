@@ -58,6 +58,7 @@ import UserNotifications
                                 switch r {
                                 case .chat: Talk()
                                 case .past: Past { path = [.past, .chat] }
+                                case .folder(let f): Past(folder: f) { path.append(.chat) }      // 从文件夹点进去的：返回还回到这个文件夹
                                 case .works: Works()
                                 }
                             }
@@ -110,7 +111,7 @@ import UserNotifications
     }
 }
 
-enum Route: Hashable { case chat, past, works }
+enum Route: Hashable { case chat, past, works, folder(Past.Folder) }
 
 extension NewhomeApp {
     /// 标签版：底部首页、对话、作品三个系统标签，点开一段对话全屏盖上来
@@ -120,7 +121,12 @@ extension NewhomeApp {
                 NavigationStack { Desk(chat: { chatting = true }, past: { tab = 1 }, tabbed: true, addApp: { tab = 2 }) }
             }
             Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
-                NavigationStack { Past(tabbed: true) { chatting = true } }
+                NavigationStack {
+                    Past(tabbed: true) { chatting = true }
+                        .navigationDestination(for: Route.self) { r in
+                            if case .folder(let f) = r { Past(tabbed: true, folder: f) { chatting = true } }
+                        }
+                }
             }
             Tab("作品", systemImage: "square.grid.2x2", value: 2) {
                 NavigationStack { Works() }
@@ -310,7 +316,7 @@ struct Past: View {
     /// 一个文件夹：头像、名字、几段对话和最近一句；点进去是它的对话
     private func folderLink<Icon: View>(_ f: Folder, name: String, @ViewBuilder icon: () -> Icon) -> some View {
         let list = home.entries.filter { inFolder($0, f) }
-        return NavigationLink { Past(tabbed: tabbed, folder: f, enter: enter) } label: {
+        return NavigationLink(value: Route.folder(f)) {
             HStack(spacing: 12) {
                 icon()
                 VStack(alignment: .leading, spacing: 3) {
