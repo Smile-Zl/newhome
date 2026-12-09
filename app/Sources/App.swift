@@ -219,13 +219,13 @@ struct Past: View {
                 // 顶上一排头像：全部、每个 AI、群聊。点谁，下面就只列它的对话（不跳页）
                 Section {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 16) {
+                        HStack(alignment: .top, spacing: 10) {
                             chip(nil, name: "全部") { symbol("bubble.left.and.bubble.right") }
-                            ForEach(home.minds) { m in chip(.ai(m.id), name: m.name) { Avatar(mind: m, side: 52) } }
+                            ForEach(home.minds) { m in chip(.ai(m.id), name: m.name) { Avatar(mind: m, side: 40) } }
                             if home.entries.contains(where: { inFolder($0, .groups) }) { chip(.groups, name: "群聊") { symbol("person.2") } }
                             if home.entries.contains(where: { inFolder($0, .loose) }) { chip(.loose, name: "其他") { symbol("tray") } }
                         }
-                        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 14)
+                        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
                     }
                     .listRowInsets(.init()).listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
@@ -265,7 +265,7 @@ struct Past: View {
         .decorated("past")
         .modifier(DecorIf(page: folder == nil ? "past" : nil))
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
-        .searchable(text: $find, prompt: "搜索对话和消息")
+        .searchable(text: $find, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索对话和消息")      // 平常收着，列表往下拉才出来
         .overlay {
             if pool.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")) }
             else if !find.isEmpty, shown.isEmpty, lines.isEmpty { ContentUnavailableView.search(text: find) }
@@ -311,9 +311,9 @@ struct Past: View {
         return Button { withAnimation(Motion.pick(Motion.layout)) { pick = f } } label: {
             VStack(spacing: 6) {
                 icon()
-                    .padding(4)
-                    .overlay { Circle().strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 2) }
-                Text(name).font(.caption).foregroundStyle(on ? .primary : .secondary).lineLimit(1).frame(width: 64)
+                    .padding(3)
+                    .overlay { Circle().strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 1.5) }
+                Text(name).font(.caption2).foregroundStyle(on ? .primary : .secondary).lineLimit(1).frame(width: 56)
             }
             .contentShape(.rect)
         }
@@ -324,8 +324,8 @@ struct Past: View {
     }
 
     private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.title3).foregroundStyle(.primary)
-            .frame(width: 52, height: 52).background(.fill.tertiary, in: .circle)
+        Image(systemName: name).font(.callout).foregroundStyle(.primary)
+            .frame(width: 40, height: 40).background(.fill.tertiary, in: .circle)
     }
 
     /// 一段对话：像「信息」那样，左边头像，名字和时间一行，下面一行最后说的话
@@ -344,11 +344,10 @@ struct Past: View {
                     }
                 }
             }
-            .padding(.vertical, 9).contentShape(.rect)      // 行与行之间靠留白分开，不画分隔线
+            .padding(.vertical, 5).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
         .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
     }
