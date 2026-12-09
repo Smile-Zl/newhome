@@ -542,6 +542,7 @@ extension Home {
 struct AppearancePage: View {
     @Environment(Home.self) private var home
     @AppStorage("layout.tabs") private var tabs = true
+    @AppStorage("appearance.mode") private var mode = "system"
     @State private var peek: Thing?
     @State private var sharing: Works.Shared?
     @State private var taking = false
@@ -576,6 +577,17 @@ struct AppearancePage: View {
 
     var body: some View {
         List {
+            Section {
+                Picker("外观模式", selection: $mode) {
+                    Text("跟随系统").tag("system")
+                    Text("浅色").tag("light")
+                    Text("深色").tag("dark")
+                }
+                .pickerStyle(.segmented)
+                .disabled(home.look.background != nil || home.look.photo != nil)
+            } header: { Text("外观模式") } footer: {
+                if home.look.background != nil || home.look.photo != nil { Text("当前主题使用自己的配色，深浅色由主题的颜色决定。换回默认外观后可以在这里选择。") }
+            }
             Section {
                 NavigationLink { DecorStudio() } label: { Label("编辑外观", systemImage: "paintbrush.pointed") }
                     .accessibilityIdentifier("编辑外观")

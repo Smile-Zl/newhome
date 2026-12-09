@@ -308,6 +308,7 @@ extension EnvironmentValues {
 /// 套在最外面，整个 app 一起变
 struct Skin: ViewModifier {
     @Environment(Home.self) private var home
+    @AppStorage("appearance.mode") private var mode = "system"      // 外观模式：跟随系统、浅色、深色（自己配色的主题由主题颜色定）
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var size
 
@@ -320,7 +321,7 @@ struct Skin: ViewModifier {
             .fontDesign(look.design)
             .modifier(OwnFont(name: look.custom))
             .dynamicTypeSize(look.size(from: size))
-            .preferredColorScheme(look.background == nil && look.photo == nil ? nil : p.dark ? .dark : .light)
+            .preferredColorScheme(look.background == nil && look.photo == nil ? (mode == "light" ? .light : mode == "dark" ? .dark : nil) : p.dark ? .dark : .light)
     }
 }
 
