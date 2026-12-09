@@ -35,11 +35,12 @@ struct RemindLaterIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return .result(dialog: "没有收到提醒内容") }
-        guard at > Date.now.addingTimeInterval(5) else { return .result(dialog: "这个时间已经过了") }
+        guard at > Date.now.addingTimeInterval(5) else { throw $at.needsValueError("这个时间已经过了，请说一个之后的时间") }      // 当场再问一遍，不用从头来
         guard at < Date.now.addingTimeInterval(366 * 86_400) else { return .result(dialog: "只能设置一年以内的提醒") }
         guard await Notify.allowed() else { return .result(dialog: "新家还没有通知权限。请打开新家，在「设置 → 聊天」里允许通知") }
-        // 点通知回到现在这段对话；没开着 App 就只提醒
-        let failed = await Notify.later(String(t.prefix(200)), at: at, urgent: false, from: nil, chat: Home.shared?.id ?? UUID(), tint: "", plain: true)
+        // 点通知回到现在这段对话（要是存过的）；没有就只提醒
+        let chat = Home.shared.flatMap { h in h.entries.contains { $0.id == h.id } ? h.id : nil }
+        let failed = await Notify.later(String(t.prefix(200)), at: at, urgent: false, from: nil, chat: chat, tint: "", plain: true)
         if failed != nil { return .result(dialog: "未能设置提醒，请稍后重试") }
         return .result(dialog: IntentDialog(stringLiteral: "好，\(Phone.stamp(at)) 提醒你「\(t)」"))
     }

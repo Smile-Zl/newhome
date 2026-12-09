@@ -89,15 +89,15 @@ import UserNotifications
     }
 
     /// 定时提醒
-    static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID, tint: String, extra: [String: String] = [:], plain: Bool = false, id: String = "later." + UUID().uuidString) async -> String? {
+    static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID?, tint: String, extra: [String: String] = [:], plain: Bool = false, id: String = "later." + UUID().uuidString) async -> String? {
         guard await allowed() else { return "对方没允许新家发通知" }
         let c = UNMutableNotificationContent()
         c.title = m?.name ?? "提醒"
         c.body = text
         c.sound = .default
         c.interruptionLevel = urgent ? .timeSensitive : .active
-        c.userInfo = extra.merging(["chat": chat.uuidString]) { a, _ in a }      // extra 里的 call：约好的回聊，点开直接接通
-        let shown = m == nil || plain ? c : await styled(c, from: m!, chat: chat.uuidString, tint: tint)      // plain：普通通知，不走通信通知（不突破专注模式）
+        c.userInfo = extra.merging(chat.map { ["chat": $0.uuidString] } ?? [:]) { a, _ in a }      // extra 里的 call：约好的回聊，点开直接接通；chat 没有就只提醒、不跳对话
+        let shown = m == nil || plain ? c : await styled(c, from: m!, chat: chat?.uuidString ?? "", tint: tint)      // plain：普通通知，不走通信通知（不突破专注模式）
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let r = UNNotificationRequest(identifier: id, content: shown, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
         do { try await UNUserNotificationCenter.current().add(r); return nil } catch { return "没定上：\(error.localizedDescription)" }
@@ -130,7 +130,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         let id = n.request.identifier
         if id.hasPrefix("later.reach."), let chat = n.request.content.userInfo["chat"] as? String, chat == Seen.chat { done([]); return }
-        done(id.hasPrefix("later.") || id == "brief.daily" ? [.banner, .sound, .list] : [])
+        done(id.hasPrefix("later.") || id.hasPrefix("app.") || id == "brief.daily" ? [.banner, .sound, .list] : [])      // app.：小应用定的到点提醒（番茄钟），开着 App 也要响
     }
 }
 

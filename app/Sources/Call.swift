@@ -41,7 +41,8 @@ import SwiftUI
         asleep = true
         if night.asleepAt == nil { night.asleepAt = .now }
         if phase == .speaking || phase == .thinking || home.writing || home.holding { interrupt(home) }
-        realtime?.deaf = true      // 实时语音：睡着以后的声音不再送给 AI
+        realtime?.deaf = true      // 实时语音：睡着以后的声音不再送给 AI，它正说着的也停下
+        realtime?.hush()
     }
     func setSleep(_ minutes: Int, _ home: Home) {
         guard !closing, phase != .ended else { return }
@@ -50,7 +51,7 @@ import SwiftUI
         home.sleepy = minutes > 0      // AI 那边：说话轻、短、慢
         wire.soft = minutes > 0
         sleeper?.cancel()
-        guard minutes > 0 else { sleeper = nil; wire.ears(nil); realtime?.ears(nil); realtime?.deaf = false; asleep = false; night.sleeping = false; night.snoreRun = 0; return }
+        guard minutes > 0 else { sleeper = nil; hearing = nil; wire.ears(nil); realtime?.ears(nil); realtime?.deaf = false; asleep = false; night.sleeping = false; night.snoreRun = 0; return }
         night.active = .now
         let hear: @Sendable (String, Double) -> Void = { [weak self, weak home] label, confidence in
             Task { @MainActor in
@@ -58,6 +59,7 @@ import SwiftUI
                 if self.night.hear(label, confidence) { self.fallAsleep(home) }
             }
         }
+        hearing = hear
         wire.ears(hear)
         realtime?.ears(hear)      // 实时语音的麦克风在它那条线上：那边也接上
 
@@ -103,7 +105,10 @@ import SwiftUI
     }
 
     /// 实时语音那一通（Realtime.swift 里跑）用的
-    @ObservationIgnored var realtime: RealtimeLink?
+    @ObservationIgnored var realtime: RealtimeLink? {
+        didSet { realtime?.ears(hearing); realtime?.deaf = asleep }      // 陪睡先开、实时语音后接上的：这时候补上
+    }
+    @ObservationIgnored private var hearing: (@Sendable (String, Double) -> Void)?      // 陪睡时听到声音往哪报
 
     /// 它现在嘴张多大（0 到 1）：画头像时每一帧来取，不放进会刷新整页的状态里
     func mouth() -> Float { realtime?.mouthLevel ?? wire.mouthLevel }

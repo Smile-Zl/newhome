@@ -62,8 +62,8 @@ extension Home {
     /// 点小组件打开的地址
     /// 控制中心点的按钮：记着要去哪（chat 新建对话、ask 语音提问），拿出来照着走
     func takeControl() {
-        guard let to = ControlInbox.pending else { return }
-        ControlInbox.pending = nil
+        guard let to = ControlInbox.pending.last else { return }      // 连点了几下：照最后那一下
+        ControlInbox.pending = []
         if to == "chat" { fresh() }      // 新建：空的群聊也换成新的单聊
         if let url = URL(string: "newhome://" + to) { open(url) }
     }

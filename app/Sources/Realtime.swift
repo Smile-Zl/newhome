@@ -196,18 +196,31 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     private var _deaf = false         // 陪睡时听出睡着了：麦克风的声音不再送给 AI（鼾声、梦话不该引它说话）
     private var _ears: SleepEars?     // 陪睡：麦克风的声音也送去认（打鼾、咳嗽、说话）
     private var earsHeard: (@Sendable (String, Double) -> Void)?
+    private var micFormat: AVAudioFormat?      // 麦克风送来的声音是什么格式（开了麦才知道）
 
     var deaf: Bool { get { lock.withLock { _deaf } } set { lock.withLock { _deaf = newValue } } }
 
     /// 陪睡：开着就把麦克风的声音也送去认（nil 是关）。跟普通通话那边一样，只在手机上认，不上传
     func ears(_ heard: (@Sendable (String, Double) -> Void)?) {
+        let format = lock.withLock { micFormat }
+        let new = heard.flatMap { h in format.flatMap { SleepEars(format: $0, heard: h) } }      // 麦克风还没开就先记着，开的时候再建（不在音频线程上建）
         let old = lock.withLock { () -> SleepEars? in
             let o = _ears
             earsHeard = heard
-            _ears = nil      // 下一块声音来的时候按它的格式新建
+            _ears = new
             return o
         }
         old?.stop()
+    }
+
+    /// 麦克风开了：记下格式；陪睡已经开着就把耳朵接上
+    private func noteMic(_ format: AVAudioFormat) {
+        let waiting = lock.withLock { () -> (@Sendable (String, Double) -> Void)? in
+            micFormat = format
+            return _ears == nil ? earsHeard : nil
+        }
+        guard let waiting, let made = SleepEars(format: format, heard: waiting) else { return }
+        lock.withLock { if _ears == nil, !closed { _ears = made } }
     }
     private var outbox: AsyncStream<Data>.Continuation?
     private var sender: Task<Void, Never>?
@@ -240,6 +253,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
         guard format.sampleRate > 0, format.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: out)
+        noteMic(format)
         RealtimeLink.tap(input, format, self)
         engine.prepare()
         try engine.start()
@@ -264,11 +278,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     /// 麦克风来的一块：算音量，换成那家要的采样率，攒到 100 毫秒发一次
     private func heard(_ buf: AVAudioPCMBuffer) {
         guard let ch = buf.floatChannelData?[0], buf.frameLength > 0 else { return }
-        let ear: SleepEars? = lock.withLock {
-            if _ears == nil, !closed, let h = earsHeard { _ears = SleepEars(format: buf.format, heard: h) }
-            return _ears
-        }
-        ear?.feed(buf)
+        lock.withLock { _ears }?.feed(buf)      // 陪睡开着：也送去认
         var sum: Float = 0
         for i in 0..<Int(buf.frameLength) { sum += ch[i] * ch[i] }
         let db = 10 * log10(max(sum / Float(buf.frameLength), 1e-10))
