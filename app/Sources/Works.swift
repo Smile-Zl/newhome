@@ -212,7 +212,7 @@ struct Works: View {
     }
 }
 
-/// 小程序的方块：截图 + 名字
+/// 小程序的方块：图标 + 名字（「大卡片」显示截图）
 private struct Tile: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
@@ -221,11 +221,15 @@ private struct Tile: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
-                .overlay { Still(thing: thing) }
-                .aspectRatio(0.7, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 18))
-                .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Color(.separator), lineWidth: 0.5) }
+            if paint.worksView == "large" {
+                LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
+                    .overlay { Still(thing: thing) }
+                    .aspectRatio(0.7, contentMode: .fit)
+                    .clipShape(.rect(cornerRadius: 18))
+                    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Color(.separator), lineWidth: 0.5) }
+            } else {
+                AppGlyph(thing: thing, side: label ? 64 : 44)
+            }
             if label { Text(thing.name).font(.footnote).lineLimit(1) }
         }
         .contentShape(.rect)
@@ -239,6 +243,7 @@ struct ThingPreview: View {
     @Environment(\.dismiss) private var dismiss
     let thing: Thing
     @State private var coding = false
+    @State private var iconing = false
 
     private var page: URL? {
         guard let html = try? String(contentsOf: home.box.page(thing.id), encoding: .utf8) else { return nil }
@@ -253,6 +258,15 @@ struct ThingPreview: View {
                     .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Color(.separator), lineWidth: 0.5) }
                     .frame(maxHeight: .infinity)
                 Text(thing.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 做的").font(.footnote).foregroundStyle(.secondary)
+                if !thing.scene {
+                    Button { iconing = true } label: {
+                        HStack(spacing: 10) {
+                            AppGlyph(thing: home.apps.first { $0.root == thing.root } ?? thing, side: 36)
+                            Text("更换图标")
+                        }
+                    }
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                }
                 if thing.scene {
                     let on = home.thing(home.look.scene)?.root == thing.root
                     Button(on ? "不用了" : "用上") {
@@ -291,6 +305,7 @@ struct ThingPreview: View {
             }
         }
         .sheet(isPresented: $coding) { CodeEditor(thing: thing).modifier(Follow()) }
+        .sheet(isPresented: $iconing) { IconEdit(thing: home.apps.first { $0.root == thing.root } ?? thing).modifier(Follow()) }
         .presentationDetents([.large])
     }
 }
@@ -434,7 +449,7 @@ extension Home {
     }
 }
 
-/// 设置 → 外观：自定义外观、主题、动态壁纸
+/// 设置 → 外观：编辑外观（只这一个入口）、主题、动态壁纸、导航方式
 struct AppearancePage: View {
     @Environment(Home.self) private var home
     @AppStorage("layout.tabs") private var tabs = true
@@ -458,25 +473,9 @@ struct AppearancePage: View {
     var body: some View {
         List {
             Section {
-                Button("自定义外观") {
-                    home.switching = false
-                    home.goChat += 1
-                    Task { try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450)); home.startTweak() }      // 等设置收起、聊天出来
-                }
-                if home.look != Look() { Button("恢复默认外观", role: .destructive) { home.wear(Look(), keep: true) } }
-            } footer: { Text("在聊天页点选要修改的区域，也可以直接让 AI 修改。") }
-            Section {
-                NavigationLink { DecorStudio() } label: { Label("页面装饰", systemImage: "sparkles") }
-            } footer: { Text("给首页、对话、作品、记忆、设置和通话分别换背景照片、贴贴纸，边看预览边改。") }
-            Section {
-                NavigationLink { CardsPage() } label: { Label("桌面小组件", systemImage: "square.grid.2x2") }
-            } footer: { Text("用积木拼出自己的桌面和锁屏小组件，也可以让 AI 帮你拼。") }
-            Section {
-                Picker("导航方式", selection: $tabs) {
-                    Text("主屏幕").tag(false)
-                    Text("标签栏").tag(true)
-                }
-            } footer: { Text(tabs ? "底部显示「首页」「对话」「作品」三个标签，对话以全屏打开。" : "打开 App 先显示主屏幕，从右上角进入对话和设置。") }
+                NavigationLink { DecorStudio() } label: { Label("编辑外观", systemImage: "paintbrush.pointed") }
+                    .accessibilityIdentifier("编辑外观")
+            } footer: { Text("选一页，直接在那一页上修改颜色、字体、背景和贴纸。也可以让 AI 修改。") }
             Section {
                 ForEach(looks, id: \.name) { l in
                     Button { home.wear(l, keep: true) } label: {
@@ -494,6 +493,7 @@ struct AppearancePage: View {
                 }
                 Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Works.Shared.init) }
                 Button("导入主题", systemImage: "square.and.arrow.down") { taking = true }
+                if home.look != Look() { Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { home.wear(Look(), keep: true) } }
             } header: { Text("主题") } footer: { if let note { Text(note) } }
             if !scenes.isEmpty {
                 Section("动态壁纸") {
@@ -512,6 +512,12 @@ struct AppearancePage: View {
                     }
                 }
             }
+            Section {
+                Picker("导航方式", selection: $tabs) {
+                    Text("主屏幕").tag(false)
+                    Text("标签栏").tag(true)
+                }
+            } footer: { Text(tabs ? "底部显示「首页」「对话」「作品」三个标签，对话以全屏打开。" : "打开 App 先显示主屏幕，从右上角进入对话和设置。") }
         }
         .modifier(Floor())
         .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)

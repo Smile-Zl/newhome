@@ -1094,7 +1094,7 @@ import UserNotifications
         return Set(rules.filter { _, words in words.contains { said.localizedCaseInsensitiveContains($0) } }.prefix(2).map(\.0))
     }
 
-    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai", "start_group"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]).union(Nest.on ? [] : ["apple_home", "apple_home_control"]).union(isGroup ? [] : ["name_group"]).union(Spot.shared.usable && !off.contains(.make) ? [] : ["location"]) }
+    var blocked: Set<String> { Set(Grip.allCases.filter { gripsOff.contains($0) || off.contains($0.part) }.flatMap(\.tools)).union(others.isEmpty ? ["ask_ai", "start_group"] : []).union(Hass.linked ? [] : ["home_devices", "home_control"]).union(Nest.on ? [] : ["apple_home", "apple_home_control"]).union(isGroup ? [] : ["name_group"]).union(Locator.shared.usable && !off.contains(.make) ? [] : ["location"]) }
 
     // MARK: 做的东西
 

@@ -75,7 +75,7 @@ extension Home {
         case "home_devices": return !gripsOff.contains(.readHome) && Hass.linked && (key.map { lifeEra[$0] == Hass.era } ?? true)      // 读完又换了一个 Home Assistant：旧的不带
         case "apple_home": return !gripsOff.contains(.readHome) && Nest.on
         case "health_read": return !gripsOff.contains(.readHealth)
-        case "location": return Spot.shared.usable
+        case "location": return Locator.shared.usable
         default: return true
         }
     }

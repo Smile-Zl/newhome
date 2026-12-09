@@ -86,7 +86,7 @@ nonisolated struct PageLook: Codable, Equatable, Sendable {
     static let pages: Set<String> = ["home", "past", "works", "notes", "settings", "call"]
 }
 
-/// 设置 → 外观 → 页面装饰：点一页，就到那一页本身去装饰（拖贴纸、换背景）
+/// 设置 → 外观 → 编辑外观：点一页，就到那一页本身去改（聊天改颜色字体气泡；别的页换背景、拖贴纸）
 struct DecorStudio: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
@@ -97,6 +97,25 @@ struct DecorStudio: View {
     var body: some View {
         List {
             Section {
+                Button {      // 聊天：回到聊天里点哪块改哪块
+                    home.switching = false
+                    home.goChat += 1
+                    Task { try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450)); home.startTweak() }      // 等设置收起、聊天出来
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "bubble.left.and.text.bubble.right").font(.title3).foregroundStyle(.tint)
+                            .frame(width: 46, height: 100).background(.fill.tertiary, in: .rect(cornerRadius: 8))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("聊天")
+                            Text("颜色、字体、气泡、背景").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("编辑聊天外观")
                 ForEach(DecorStudio.names, id: \.0) { key, name in
                     if key == "call" {
                         Button { staging = true } label: { row(key, name) }.buttonStyle(.plain)
@@ -104,17 +123,10 @@ struct DecorStudio: View {
                         Button { home.decorPage(key) } label: { row(key, name) }.buttonStyle(.plain)
                     }
                 }
-            } footer: { Text("点一页，直接在那一页上拖贴纸、换背景。靠近中线会自动对齐；选中贴纸后可以一点点挪、调大小和角度。") }
-            Section("作品页") {
-                Picker("应用显示方式", selection: Binding { paint.worksView } set: { v in home.restyle { $0.works_view = v == "grid" ? nil : v } }) {
-                    Text("小格子").tag("grid")
-                    Text("大卡片").tag("large")
-                    Text("列表").tag("list")
-                }
-            }
+            } footer: { Text("点一页，直接在那一页上修改。聊天页点选要改的区域；其他页面可以换背景照片、添加贴纸。") }
         }
         .modifier(Floor())
-        .navigationTitle("页面装饰")
+        .navigationTitle("编辑外观")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $staging) { CallStage() }
     }

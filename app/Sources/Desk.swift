@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 家：打开 App 先看到的地方，像 iPhone 桌面——今天的日期、小组件、小程序、最近的对话，底下一条输入框说一句就进聊天。
 /// 长按进入编辑：拿掉不想摆的、去加小组件。东西都是系统样式，跟着她的外观走
@@ -17,13 +18,55 @@ struct Desk: View {
     @State private var hiddenApps = Set(UserDefaults.standard.array(forKey: "board.hidden.apps") as? [Int] ?? [])
     @State private var undo: (words: String, id: UUID, back: () -> Void)?      // 刚移除的：几秒内能撤销这一个
     @FocusState private var typing: Bool
+    @State private var dragging: String?      // 正在拖的：a:应用编号 / c:卡片编号
+    @State private var appOrder = UserDefaults.standard.array(forKey: "board.order.apps") as? [Int] ?? []
 
-    /// 摆在家里的卡：她拼过的；还没拼过就先放两张现成的
+    /// 摆在家里的卡：她拼过的；还没拼过就先放两张现成的。按她拖好的顺序
     static var shown: [Card] {
-        guard Board.cards.isEmpty else { return Desk.onBoard }
         let hidden = Set(UserDefaults.standard.stringArray(forKey: "board.hidden.cards") ?? [])
-        return [Card(id: "home.reply", name: "最近回复", bricks: [Brick(kind: .reply)]), Card(id: "home.agenda", name: "今日日程", bricks: [Brick(kind: .agenda)])].filter { !hidden.contains($0.id) }
+        let all = Board.cards.isEmpty
+            ? [Card(id: "home.reply", name: "最近回复", bricks: [Brick(kind: .reply)]), Card(id: "home.agenda", name: "今日日程", bricks: [Brick(kind: .agenda)])].filter { !hidden.contains($0.id) }
+            : Desk.onBoard
+        let order = UserDefaults.standard.stringArray(forKey: "board.order.cards") ?? []
+        return Desk.arrange(all, order, \.id)
     }
+
+    /// 按存好的顺序排：排过的在前，新来的按原来的先后跟在后面
+    static func arrange<T, K: Hashable>(_ list: [T], _ order: [K], _ key: (T) -> K) -> [T] {
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        return list.enumerated().sorted { a, b in
+            let ra = rank[key(a.element)] ?? Int.max, rb = rank[key(b.element)] ?? Int.max
+            return ra != rb ? ra < rb : a.offset < b.offset
+        }.map(\.element)
+    }
+
+    /// 长按一下就能拖（同时进入编辑）：拖到哪个上面，就跟它换位置
+    private func begin(_ id: String) -> NSItemProvider {
+        dragging = id
+        if !editing { withAnimation(Motion.pick(Motion.layout)) { editing = true } }
+        return NSItemProvider(object: id as NSString)
+    }
+
+    private func moveApp(_ from: String, before to: String) {
+        guard from.hasPrefix("a:"), to.hasPrefix("a:"), let a = Int(from.dropFirst(2)), let b = Int(to.dropFirst(2)) else { return }
+        var ids = shownApps.map(\.root)
+        guard let i = ids.firstIndex(of: a), let j = ids.firstIndex(of: b), i != j else { return }
+        ids.remove(at: i)
+        ids.insert(a, at: j)
+        appOrder = ids
+        UserDefaults.standard.set(ids, forKey: "board.order.apps")
+    }
+
+    private func moveCard(_ from: String, before to: String) {
+        guard from.hasPrefix("c:"), to.hasPrefix("c:") else { return }
+        let a = String(from.dropFirst(2)), b = String(to.dropFirst(2))
+        guard let i = cards.firstIndex(where: { $0.id == a }), let j = cards.firstIndex(where: { $0.id == b }), i != j else { return }
+        let c = cards.remove(at: i)
+        cards.insert(c, at: j)
+        UserDefaults.standard.set(cards.map(\.id), forKey: "board.order.cards")
+    }
+
+    private var shownApps: [Thing] { Desk.arrange(home.apps.filter { !hiddenApps.contains($0.root) }, appOrder, \.root) }
 
     var body: some View {
         ScrollView {
@@ -38,6 +81,7 @@ struct Desk: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onDrop(of: [.text], isTargeted: nil) { _ in dragging = nil; return true }      // 松在空处：拖完了
         .overlay(alignment: .bottom) {
             if let u = undo {
                 HStack(spacing: 16) {
@@ -112,8 +156,10 @@ struct Desk: View {
                 BoardCard(card: c, glance: Board.glance)
                     .frame(height: 158)
                     .overlay(alignment: .topLeading) { if editing { remove { hideCard(c) } } }
-                    .wiggle(editing)
-                    .onLongPressGesture(minimumDuration: 0.4) { withAnimation(Motion.pick(Motion.layout)) { editing = true } }
+                    .wiggle(editing && dragging != "c:" + c.id)
+                    .contentShape(.dragPreview, .rect(cornerRadius: 22, style: .continuous))
+                    .onDrag { begin("c:" + c.id) }
+                    .onDrop(of: [.text], delegate: Swap(target: "c:" + c.id, dragging: $dragging, move: moveCard))
             }
         }
     }
@@ -121,7 +167,7 @@ struct Desk: View {
     // MARK: 小程序
 
     @ViewBuilder private var apps: some View {
-        let list = home.apps.filter { !hiddenApps.contains($0.root) }
+        let list = shownApps
         VStack(alignment: .leading, spacing: 12) {
             Text("应用").font(.headline)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 18) {
@@ -129,8 +175,10 @@ struct Desk: View {
                     Button { if !editing { home.playing = t } } label: { AppIcon(thing: t) }
                         .buttonStyle(.plain)
                         .overlay(alignment: .topLeading) { if editing { remove { hide(t) } } }
-                        .wiggle(editing)
-                        .onLongPressGesture(minimumDuration: 0.4) { withAnimation(Motion.pick(Motion.layout)) { editing = true } }
+                        .wiggle(editing && dragging != "a:\(t.root)")
+                        .contentShape(.dragPreview, .rect(cornerRadius: 14, style: .continuous))
+                        .onDrag { begin("a:\(t.root)") }
+                        .onDrop(of: [.text], delegate: Swap(target: "a:\(t.root)", dragging: $dragging, move: moveApp))
                 }
                 Button { if let addApp { addApp() } else { works = true } } label: {
                     VStack(spacing: 6) {
@@ -274,6 +322,21 @@ extension Desk {
     }
 }
 
+/// 拖到别的图标、卡片上面：跟它换位置（同一类才换）
+private struct Swap: DropDelegate {
+    let target: String
+    @Binding var dragging: String?
+    let move: (String, String) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let d = dragging, d != target, d.prefix(2) == target.prefix(2) else { return }
+        withAnimation(Motion.pick(Motion.layout)) { move(d, target) }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool { dragging = nil; return true }
+}
+
 /// 家里的一张卡：跟桌面小组件画法一样，玻璃底
 private struct BoardCard: View {
     let card: Card
@@ -288,24 +351,14 @@ private struct BoardCard: View {
     }
 }
 
-/// 小程序的图标：它自己的截图缩成圆角方块，没有截图用名字头一个字
+/// 小程序的图标：它自己的图标（Emoji 或照片放在色块上）加名字
 private struct AppIcon: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
     let thing: Thing
     var body: some View {
         VStack(spacing: 6) {
-            Group {
-                if let img = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) {
-                    Image(uiImage: img).resizable().scaledToFill()
-                } else {
-                    Text(String(thing.name.prefix(1))).font(.title2.weight(.semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(paint.accent.color)
-                }
-            }
-            .frame(width: 60, height: 60)
-            .clipShape(.rect(cornerRadius: 14, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+            AppGlyph(thing: thing, side: 60)
             Text(thing.name).font(.caption).lineLimit(1)
         }
         .accessibilityElement(children: .ignore)

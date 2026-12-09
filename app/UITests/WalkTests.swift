@@ -269,10 +269,14 @@ final class WalkTests: XCTestCase {
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.buttons["外观设置"].firstMatch.tap()
-        XCTAssert(app.buttons["自定义外观"].waitForExistence(timeout: 8))
+        XCTAssert(app.buttons["编辑外观"].waitForExistence(timeout: 8))
         sleep(1)
         shot("37a-外观")
-        app.buttons["自定义外观"].firstMatch.tap()
+        app.buttons["编辑外观"].firstMatch.tap()
+        XCTAssert(app.buttons["编辑聊天外观"].waitForExistence(timeout: 8))
+        sleep(1)
+        shot("37b-编辑外观")
+        app.buttons["编辑聊天外观"].firstMatch.tap()
         // 调某一块的面板上的「完成」（顶上结束自定义的那个也叫完成，用编号分开）
         let sheetDone = app.buttons.matching(NSPredicate(format: "label == '完成' AND identifier != '结束自定义'")).firstMatch
         XCTAssert(app.staticTexts["点选要修改的区域"].waitForExistence(timeout: 8))

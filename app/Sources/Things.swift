@@ -10,6 +10,8 @@ nonisolated struct Thing: Codable, Identifiable, Hashable, Sendable {
     var scene: Bool        // 是背景
     var date: Date
     var carry: String?     // 倒进来的那份「带过来的」数据（Carried.id）
+    var icon: String? = nil      // 图标：一个 Emoji，或 pic:照片名；没有就按名字挑
+    var tint: String? = nil      // 图标底色 #RRGGBB
 }
 
 nonisolated struct Box: Sendable {
@@ -655,6 +657,13 @@ extension Home {
         guard files.count <= 40, files.values.reduce(0, { $0 + $1.utf8.count }) <= 8_000_000 else { return "拆开的文件最多 40 个、一共 8MB" }
         var html = d["html"] as? String ?? ""
         let edits = d["edits"] as? [[String: Any]] ?? []
+        let icon = (d["icon"] as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2)) }.flatMap { $0.isEmpty ? nil : $0 }
+        let tint = (d["color"] as? String).flatMap { RGB($0) == nil ? nil : $0 }
+        // 只换图标：不出新版本
+        if html.isEmpty, edits.isEmpty, given.isEmpty, d["remove_files"] == nil, let old, icon != nil || tint != nil {
+            setIcon(old.root, icon: icon ?? old.icon, tint: tint ?? old.tint)
+            return "换好了「\(name)」的图标"
+        }
         if html.isEmpty {
             guard let base = drafts[name] ?? old.flatMap({ try? String(contentsOf: box.page($0.id), encoding: .utf8) }) else { return "还没有叫「\(name)」的，先把 html 写全" }
             html = base
@@ -681,7 +690,7 @@ extension Home {
             guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），应用一次装不下，现在还倒不进去" }
             carry = found.id
         }
-        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry)
+        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry, icon: icon ?? old?.icon, tint: tint ?? old?.tint)
         do {
             try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
             try html.write(to: box.page(id), atomically: true, encoding: .utf8)

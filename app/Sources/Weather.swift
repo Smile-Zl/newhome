@@ -8,7 +8,7 @@ extension Home {
         let name = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let days = min(max((d["days"] as? Int) ?? 3, 1), 7)
         if name.isEmpty {      // 没写地点：对方开了位置就查现在所在的地方
-            guard Spot.shared.usable else { return "没写哪里。不知道对方在哪就先问一句" }
+            guard Locator.shared.usable else { return "没写哪里。不知道对方在哪就先问一句" }
             if tainted { guard await sure("读过网页后，AI 要按你现在的位置查询天气") else { return "对方没让查" } }
             guard let p = await herePlace() else { return "没定到对方的位置，问一句对方在哪" }
             if let apple = await Home.appleWeather(p, days: days) { return apple }
