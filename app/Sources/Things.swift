@@ -664,7 +664,9 @@ extension Home {
         guard files.count <= 40, files.values.reduce(0, { $0 + $1.utf8.count }) <= 8_000_000 else { return "拆开的文件最多 40 个、一共 8MB" }
         var html = d["html"] as? String ?? ""
         let edits = d["edits"] as? [[String: Any]] ?? []
-        let icon = (d["icon"] as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2)) }.flatMap { $0.isEmpty ? nil : $0 }
+        let icon: String? = (d["icon"] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { i in
+            AppGlyph.isSymbol(i) ? i : AppGlyph.isEmoji(i) ? String(i.prefix(2)) : nil      // 线条图标名（最好），或者一个 Emoji
+        }
         let tint = (d["color"] as? String).flatMap { RGB($0) == nil ? nil : $0 }
         // 只换图标：不出新版本
         if html.isEmpty, edits.isEmpty, given.isEmpty, d["remove_files"] == nil, let old, icon != nil || tint != nil {

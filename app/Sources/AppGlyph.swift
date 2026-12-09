@@ -1,49 +1,56 @@
 import SwiftUI
 import PhotosUI
 
-/// 应用自己的图标：一个 Emoji（或照片）放在一块圆角色块上。AI 做应用时会起一个；没起的按名字挑一个、颜色按编号配
+/// 应用自己的图标：跟整个 App 一样的线条图标，放在主题色的浅底上（自己挑的颜色、照片也行）。
+/// AI 做应用时会挑一个；没挑的按名字猜一个，猜不到写名字头一个字
 struct AppGlyph: View {
     @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
     let thing: Thing
     var side: CGFloat = 60
 
     var body: some View {
-        let c = thing.tint.flatMap { RGB($0) } ?? AppGlyph.color(thing.root)
+        let c = thing.tint.flatMap { RGB($0) } ?? paint.accent
+        let m = AppGlyph.mark(thing)
         ZStack {
             if let n = thing.icon, n.hasPrefix("pic:"), let d = home.picture(String(n.dropFirst(4))), let img = UIImage(data: d) {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
-                LinearGradient(colors: [c.mix(.white, 0.22).color, c.color], startPoint: .top, endPoint: .bottom)
-                let m = AppGlyph.mark(thing)
-                if AppGlyph.isEmoji(m) {
-                    Text(m).font(.system(size: side * 0.5))
+                c.color.opacity(0.14)
+                if AppGlyph.isSymbol(m) {
+                    Image(systemName: m).font(.system(size: side * 0.42, weight: .regular)).foregroundStyle(c.color)
+                } else if AppGlyph.isEmoji(m) {
+                    Text(m).font(.system(size: side * 0.48))      // 以前挑过的 Emoji：照旧
                 } else {
-                    Text(m).font(.system(size: side * 0.42, weight: .semibold, design: .rounded))
-                        .foregroundStyle(c.contrast(.white) >= 3 ? Color.white : Color.black.opacity(0.75))
+                    Text(m).font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(c.color)
                 }
             }
         }
         .frame(width: side, height: side)
         .clipShape(.rect(cornerRadius: side * 0.23, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: side * 0.23, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
         .accessibilityHidden(true)
     }
 
     static func isEmoji(_ s: String) -> Bool { s.unicodeScalars.contains { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x2000) } }
+    static func isSymbol(_ s: String) -> Bool { s.count > 1 && s.allSatisfy { $0.isASCII } && UIImage(systemName: s) != nil }
 
-    /// 图标上画什么：自己起的；没起就按名字猜一个；猜不到用名字第一个字
+    /// 按名字猜图标用的：关键词 → 线条图标
+    static let guesses: [(String, [String])] = [
+        ("yensign.circle", ["记账", "账本", "花销", "存钱", "预算"]), ("book.closed", ["日记", "手账"]), ("checklist", ["待办", "清单", "任务", "todo"]),
+        ("hourglass", ["倒数", "倒计时", "纪念日"]), ("timer", ["计时", "番茄", "秒表"]), ("drop", ["喝水"]), ("cloud.sun", ["天气"]),
+        ("calendar", ["打卡", "习惯", "日历", "课表"]), ("checkerboard.rectangle", ["棋"]), ("gamecontroller", ["游戏", "闯关", "消除", "跑酷"]),
+        ("music.note", ["音乐", "歌", "节拍"]), ("books.vertical", ["读书", "书单", "阅读"]), ("character.book.closed", ["单词", "背词", "英语"]),
+        ("figure.run", ["健身", "运动", "跑步", "锻炼"]), ("moon.zzz", ["睡眠", "睡觉", "晚安"]), ("wind", ["冥想", "呼吸", "放松"]),
+        ("fork.knife", ["菜谱", "食谱", "做饭", "吃什么"]), ("cart", ["购物", "买菜"]), ("airplane", ["旅行", "行程"]),
+        ("paintpalette", ["画", "涂鸦", "配色"]), ("note.text", ["笔记", "便签", "备忘"]), ("function", ["计算", "汇率", "换算"]),
+        ("dice", ["抽签", "骰子", "随机", "转盘"]), ("pawprint", ["猫", "宠物", "狗"]), ("face.smiling", ["心情", "情绪"]),
+        ("envelope", ["情书", "信"]), ("drop.circle", ["经期", "姨妈"]),
+    ]
+
+    /// 图标上画什么：自己挑的；没挑就按名字猜一个；猜不到用名字第一个字
     static func mark(_ t: Thing) -> String {
         if let i = t.icon, !i.isEmpty, !i.hasPrefix("pic:") { return i }
-        let rules: [(String, [String])] = [
-            ("💰", ["记账", "账本", "花销", "存钱", "预算"]), ("📔", ["日记", "手账"]), ("✅", ["待办", "清单", "任务", "todo"]),
-            ("⏳", ["倒数", "倒计时", "纪念日"]), ("⏱️", ["计时", "番茄", "秒表"]), ("💧", ["喝水"]), ("🌤️", ["天气"]),
-            ("📅", ["打卡", "习惯", "日历", "课表"]), ("♟️", ["棋"]), ("🎮", ["游戏", "闯关", "消除", "跑酷"]), ("🎵", ["音乐", "歌", "节拍"]),
-            ("📚", ["读书", "书单", "阅读"]), ("🔤", ["单词", "背词", "英语"]), ("🏃", ["健身", "运动", "跑步", "锻炼"]), ("🌙", ["睡眠", "睡觉", "晚安"]),
-            ("🧘", ["冥想", "呼吸", "放松"]), ("🍳", ["菜谱", "食谱", "做饭", "吃什么"]), ("🛒", ["购物", "买菜"]), ("✈️", ["旅行", "行程"]),
-            ("🎨", ["画", "涂鸦", "配色"]), ("📝", ["笔记", "便签", "备忘"]), ("🧮", ["计算", "汇率", "换算"]), ("🎲", ["抽签", "骰子", "随机", "转盘"]),
-            ("🐱", ["猫", "宠物", "狗"]), ("😊", ["心情", "情绪"]), ("💌", ["情书", "信"]), ("🌸", ["经期", "姨妈"]),
-        ]
-        for (e, words) in rules where words.contains(where: { t.name.localizedCaseInsensitiveContains($0) }) { return e }
+        for (sym, words) in guesses where words.contains(where: { t.name.localizedCaseInsensitiveContains($0) }) { return sym }
         return String(t.name.prefix(1))
     }
 
@@ -60,59 +67,75 @@ struct AppGlyph: View {
     }
 }
 
-/// 作品详情里「更换图标」：Emoji、底色，或者用一张照片
+/// 作品详情里「更换图标」：挑一个线条图标、换颜色，或者用一张照片。都是草稿，点「保存」才算
 struct IconEdit: View {
     @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
     @Environment(\.dismiss) private var dismiss
     let thing: Thing
     @State private var mark: String
-    @State private var color: Color
+    @State private var color: Color?
     @State private var photo: PhotosPickerItem?
     @State private var pic: String?          // 选好的照片（还没保存）
-    @State private var reset = false         // 点了恢复默认（还没保存）
     @State private var loading = 0           // 第几次选照片：晚到的旧那张不要
 
     init(thing: Thing) {
         self.thing = thing
-        _mark = State(initialValue: thing.icon?.hasPrefix("pic:") == true ? "" : AppGlyph.mark(thing))      // 用的是照片：框里空着
-        _color = State(initialValue: (thing.tint.flatMap { RGB($0) } ?? AppGlyph.color(thing.root)).color)
+        _mark = State(initialValue: thing.icon?.hasPrefix("pic:") == true ? "" : AppGlyph.mark(thing))
+        _color = State(initialValue: thing.tint.flatMap { RGB($0) }?.color)
     }
+
+    private static let symbols = Array(Set(AppGlyph.guesses.map(\.0))).sorted() + ["heart", "star", "sparkles", "leaf", "flame", "bolt", "house", "camera", "photo", "map", "graduationcap", "briefcase"]
 
     private var sample: Thing {
         var t = thing
-        if reset { t.icon = nil; t.tint = nil; return t }
-        if let pic { t.icon = "pic:" + pic; t.tint = AppGlyph.hex(color); return t }
-        let m = mark.trimmingCharacters(in: .whitespaces)
-        t.icon = m.isEmpty ? (thing.icon?.hasPrefix("pic:") == true ? thing.icon : nil) : m      // 没输新的：照片图标留着
-        t.tint = AppGlyph.hex(color)
+        if let pic { t.icon = "pic:" + pic } else { t.icon = mark.isEmpty ? (thing.icon?.hasPrefix("pic:") == true ? thing.icon : nil) : mark }
+        t.tint = color.map(AppGlyph.hex)
         return t
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section { AppGlyph(thing: sample, side: 96).frame(maxWidth: .infinity).padding(.vertical, 8) }.listRowBackground(Color.clear)
-                Section {
-                    TextField("图标", text: $mark, prompt: Text("输入一个 Emoji，例如 💧"))
-                        .onChange(of: mark) { _, v in
-                            if v.count > 1 { mark = String(v.suffix(1)) }      // 只留一个（新输入的那个）
-                            if !mark.isEmpty { pic = nil; reset = false; loading += 1 }
+                Section { AppGlyph(thing: sample, side: 88).frame(maxWidth: .infinity).padding(.vertical, 8) }.listRowBackground(Color.clear)
+                Section("图标") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 14) {
+                        ForEach(IconEdit.symbols, id: \.self) { s in
+                            Button { mark = s; pic = nil; loading += 1 } label: {
+                                Image(systemName: s).font(.title3).frame(width: 40, height: 40)
+                                    .foregroundStyle(mark == s && pic == nil ? Color.white : (color ?? paint.accent.color))
+                                    .background(mark == s && pic == nil ? (color ?? paint.accent.color) : Color.clear, in: .rect(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(s)
+                            .accessibilityAddTraits(mark == s && pic == nil ? .isSelected : [])
                         }
-                    ColorPicker("底色", selection: Binding { color } set: { color = $0; reset = false }, supportsOpacity: false)
-                } footer: { Text("也可以让 AI 帮你换图标。") }
+                    }
+                    .padding(.vertical, 4)
+                }
+                Section {
+                    ColorPicker("颜色", selection: Binding { color ?? paint.accent.color } set: { color = $0 }, supportsOpacity: false)
+                    if color != nil { Button("跟随主题色") { color = nil } }
+                }
                 Section {
                     PhotosPicker(selection: $photo, matching: .images) { Label("选择照片", systemImage: "photo") }
-                    if thing.icon != nil || thing.tint != nil || pic != nil {
-                        Button("恢复默认图标", systemImage: "arrow.counterclockwise") { loading += 1; mark = ""; pic = nil; reset = true }
+                    Button("恢复默认图标", systemImage: "arrow.counterclockwise") {
+                        loading += 1; pic = nil; color = nil
+                        mark = AppGlyph.mark(Thing(id: thing.id, root: thing.root, name: thing.name, scene: thing.scene, date: thing.date))
                     }
-                }
+                } footer: { Text("也可以让 AI 帮你换图标。") }
             }
             .modifier(Floor())
             .navigationTitle("更换图标").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { home.setIcon(thing.root, icon: sample.icon, tint: sample.tint); dismiss() }
+                    Button("保存") {
+                        let s = sample
+                        let auto = AppGlyph.mark(Thing(id: thing.id, root: thing.root, name: thing.name, scene: thing.scene, date: thing.date))
+                        home.setIcon(thing.root, icon: s.icon == auto ? nil : s.icon, tint: s.tint)      // 跟猜的一样：不记，名字改了还能跟着猜
+                        dismiss()
+                    }
                 }
             }
             .onChange(of: photo) { _, item in
@@ -122,7 +145,7 @@ struct IconEdit: View {
                 Task {
                     if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d, side: 512) }).value,
                        mine == loading, let name = home.keepPicture(small) {
-                        pic = name; reset = false; mark = ""
+                        pic = name
                     }
                     photo = nil
                 }

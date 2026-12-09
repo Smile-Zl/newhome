@@ -295,8 +295,8 @@ nonisolated struct Tool {
             Tool(part: .make, name: "make", about: "自己写一个东西放进这个 app，app 里没有的都能这样做。background 是铺在聊天后面动态背景；page 是点开就能用的应用，记账、倒数日、小游戏都行。写成一个完整的网页，手机竖屏跑，宽 390 左右，标题和关闭按钮 app 会给。没有网，图和声音用代码画，没有 alert 和 prompt。颜色用 var(--ink) 字、var(--soft) 浅块、var(--accent) 按钮，字体用 var(--font)，底色不用写，都会跟着 app 的样子变。要留住的数据放 localStorage，各存各的，改了也还在，换手机跟着备份走。做游戏可以让你自己当对手、队友：const r = await newhome.ai.turn({state: 现在的局面, actions: [可选的动作…], note: 补充}) 会问你（真的你）选哪一步，r.action 是挑中的那个（原样），r.say 是你想对对方说的一句（可能空，有就显示出来）；一次只能问一个，会抛错要接住，等的时候显示「在想」。震动：newhome.haptic('light'、'medium'、'heavy'、'success'、'warning'、'error' 或 'select')。到点提醒（锁屏也响，计时器、倒计时用）：newhome.remind(毫秒时间戳, '提醒的话', 'key')，同一个 key 再定会换掉，newhome.unremind('key') 取消；一天以内、最多 8 条。游戏要做得丝滑：用 requestAnimationFrame 画、canvas 按 devicePixelRatio 放大、关掉长按菜单和选中文字（-webkit-user-select:none; -webkit-touch-callout:none）、按钮按下就有反应。背景上面会盖着聊天的字，画得安静些，底子留透明，透出 app 的底色。做完会先跑一下，有错会告诉你。改做过的，写同样的名字。" + Tool.engines, fields: [
                 "name": s("名字，短一点"),
                 "kind": ["type": "string", "enum": ["background", "page"]],
-                "icon": s("应用图标：一个贴切的 Emoji，比如 💧。只换图标就只写 name 和 icon、color"),
-                "color": s("图标底色，#RRGGBB"),
+                "icon": s("应用图标：一个贴切的 SF Symbols 线条图标名（不带 .fill），比如 drop、hourglass、gamecontroller、book.closed。只换图标就只写 name 和 icon、color"),
+                "color": s("图标颜色 #RRGGBB，不写就跟主题色"),
                 "html": s("完整的 HTML，样式和代码都写在里面"),
                 "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么"), "file": s("改拆开的哪个文件，不写是主页面")]], "description": "只改几处的时候用，就不用再写 html"],
                 "files": ["type": "array", "items": ["type": "object", "properties": ["path": s("比如 game.js、levels/1.json"), "content": s("文件全文")]], "description": "大一点的游戏、应用可以拆成几个文件，页面里用 <script src=\"/f/game.js\"></script>、fetch('/f/levels/1.json') 拿。不写的沿用上一版"],

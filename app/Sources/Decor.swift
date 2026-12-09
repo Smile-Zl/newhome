@@ -110,16 +110,12 @@ struct DecorStudio: View {
     @State private var staging = false
     @State private var clearing: String?      // 要恢复跟随整体的那一页
 
-    static let names: [(String, String)] = [("home", "首页"), ("past", "对话"), ("works", "作品"), ("notes", "记忆"), ("settings", "设置"), ("call", "通话")]
+    static let names: [(String, String)] = [("home", "首页"), ("past", "对话列表"), ("works", "作品"), ("notes", "记忆"), ("settings", "设置"), ("call", "通话")]
 
     var body: some View {
         List {
             Section {
-                Button {      // 聊天：回到聊天里点哪块改哪块
-                    home.switching = false
-                    home.goChat += 1
-                    Task { try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450)); home.startTweak() }      // 等设置收起、聊天出来
-                } label: {
+                Button { editChat(nil) } label: {      // 回到聊天里点哪块改哪块
                     HStack(spacing: 16) {
                         ChatSwatch().frame(width: 76, height: 76)
                         VStack(alignment: .leading, spacing: 4) {
@@ -137,7 +133,7 @@ struct DecorStudio: View {
             }
             Section {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
-                    ForEach(DecorStudio.names, id: \.0) { key, name in pageButton(key, name) }
+                    ForEach([("chat", "聊天")] + DecorStudio.names, id: \.0) { key, name in pageButton(key, name) }
                 }
                 .padding(.vertical, 6)
                 .listRowBackground(Color.clear).listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -157,7 +153,7 @@ struct DecorStudio: View {
     /// 网格里的一格：点进去改，长按（或读屏动作）恢复跟随整体
     private func pageButton(_ key: String, _ name: String) -> some View {
         let own: Bool = home.look.decor?[key] != nil
-        let label: String = name + "，" + (own ? "已单独设置" : "跟随整体")
+        let label: String = name + "，" + (key == "chat" ? "背景和贴纸" : own ? "已单独设置" : "跟随整体")
         return Button { open(key) } label: { tile(key, name) }
             .buttonStyle(Press())
             .accessibilityLabel(label)
@@ -166,16 +162,31 @@ struct DecorStudio: View {
     }
 
     private func open(_ key: String) {
-        if key == "call" { staging = true } else { home.decorPage(key) }
+        switch key {
+        case "chat": editChat(.ground)      // 聊天页：直接从背景开始改
+        case "call": staging = true
+        default: home.decorPage(key)
+        }
+    }
+
+    /// 回到聊天页、进入自定义（bit：先打开哪一块）
+    private func editChat(_ bit: Bit?) {
+        home.switching = false
+        home.goChat += 1
+        Task {
+            try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450))      // 等设置收起、聊天出来
+            home.startTweak()
+            if let bit { home.bit = bit }
+        }
     }
 
     /// 一页一个缩略图：样子、名字、设置了没有
     private func tile(_ key: String, _ name: String) -> some View {
         let d = home.look.decor?[key]
         return VStack(spacing: 6) {
-            PagePreview(page: key).frame(height: 168)
+            if key == "chat" { ChatSwatch().frame(width: 77, height: 168) } else { PagePreview(page: key).frame(height: 168) }
             Text(name).font(.subheadline.weight(.medium))
-            Text(d == nil ? "跟随整体" : "已单独设置").font(.caption2).foregroundStyle(d == nil ? Color.secondary : Color.accentColor)
+            Text(key == "chat" ? "背景和贴纸" : d == nil ? "跟随整体" : "已单独设置").font(.caption2).foregroundStyle(key == "chat" || d == nil ? Color.secondary : Color.accentColor)
         }
         .frame(maxWidth: .infinity)
         .contentShape(.rect)

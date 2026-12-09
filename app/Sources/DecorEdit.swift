@@ -275,7 +275,7 @@ private struct DecorEditor: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { picked = nil } } }
             }
-            .presentationDetents([.height(340), .large])
+            .presentationDetents([.height(340)])      // 只开这么高：上面的贴纸一直看得见
             .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
             .presentationDragIndicator(.visible)
         }
@@ -359,7 +359,7 @@ private struct DecorEditor: View {
             .navigationTitle("背景").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { grounding = false } } }
         }
-        .presentationDetents([.height(360), .large])
+        .presentationDetents([.height(360)])      // 只开这么高：上面的页面一直看得见
         .presentationBackgroundInteraction(.enabled(upThrough: .height(360)))
         .presentationDragIndicator(.visible)
     }

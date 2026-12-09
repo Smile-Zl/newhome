@@ -180,12 +180,8 @@ struct Works: View {
         return all[day % all.count]
     }
 
-    /// 作品首页：今日推荐、我的应用、资料库、更多推荐
+    /// 作品首页：我的应用、资料库（不放推荐：要什么跟 AI 说，它做）
     @ViewBuilder private var overview: some View {
-        if let f = featured {
-            Section { FeaturedCard(preset: f).id(f.name) }
-                .listRowInsets(.init()).listRowBackground(Color.clear)
-        }
         Section {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
@@ -229,12 +225,6 @@ struct Works: View {
             library(.out, "doc.text", home.files().count)
             library(.media, "photo.on.rectangle", nil)
             library(.project, "desktopcomputer", nil)
-        }
-        let rest = notInstalled.filter { $0.name != featured?.name }
-        if !rest.isEmpty {
-            Section {
-                ForEach(rest) { p in PresetRow(preset: p) }
-            } header: { Text("更多推荐") } footer: { Text("获取后可以自己修改，也可以让 AI 修改或做一个新的。") }
         }
     }
 

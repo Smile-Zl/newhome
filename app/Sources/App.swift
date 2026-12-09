@@ -382,7 +382,7 @@ struct Past: View {
         } else if let m = home.minds.first(where: { $0.id == e.who }) {
             Avatar(mind: m, side: 46).accessibilityHidden(true)
         } else {
-            Image(systemName: "bubble.left.fill").font(.title3).foregroundStyle(.secondary)
+            Image(systemName: "bubble.left").font(.title3).foregroundStyle(.secondary)
                 .frame(width: 46, height: 46).background(.fill.tertiary, in: .circle)
                 .accessibilityHidden(true)
         }
@@ -457,18 +457,18 @@ struct Links: View {
         List {
             Section {
                 NavigationLink { HassPage() } label: {
-                    LabeledContent { Text(hass.isEmpty ? "未连接" : "已连接") } label: { Label("Home Assistant", systemImage: "house.fill").labelStyle(Tiled(.blue)) }
+                    LabeledContent { Text(hass.isEmpty ? "未连接" : "已连接") } label: { Label("Home Assistant", systemImage: "house") }
                 }
                 NestRow()
             } header: { Text("智能家居") }
             Section {
                 NavigationLink { McpPage() } label: {
-                    LabeledContent { Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个") } label: { Label("MCP 服务", systemImage: "puzzlepiece.extension.fill").labelStyle(Tiled(.purple)) }
+                    LabeledContent { Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个") } label: { Label("MCP 服务", systemImage: "puzzlepiece.extension") }
                 }
             } header: { Text("工具服务") } footer: { Text("通过 MCP 接入网络上的工具服务，AI 可以调用它们完成任务。") }
             Section {
                 NavigationLink { BackstagePage() } label: {
-                    LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("新家后台", systemImage: "desktopcomputer").labelStyle(Tiled(.gray)) }
+                    LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("新家后台", systemImage: "desktopcomputer") }
                 }
             } header: { Text("电脑") } footer: { Text("连接一台一直开着的电脑或服务器，让 AI 在那边长时间替你干活。") }
         }
@@ -490,23 +490,23 @@ struct Switches: View {
                         .accessibilityIdentifier("AI 连接")
                 }
                 Section {
-                    NavigationLink { AbilityPage() } label: { Label("服务配置", systemImage: "slider.horizontal.3").labelStyle(Tiled(.gray)) }
-                    NavigationLink { Links() } label: { Label("外部连接", systemImage: "point.3.connected.trianglepath.dotted").labelStyle(Tiled(.indigo)) }
+                    NavigationLink { AbilityPage() } label: { Label("服务配置", systemImage: "slider.horizontal.3") }
+                    NavigationLink { Links() } label: { Label("外部连接", systemImage: "point.3.connected.trianglepath.dotted") }
                 } header: { Text("AI 与服务") }
                 Section {
                     NavigationLink { Grips(part: .make) } label: {
                         LabeledContent {
                             Text(home.off.contains(.make) ? "关闭" : Part.make.grips.contains(where: home.gripsOff.contains) || home.off.contains(.look) ? "部分允许" : "允许")
-                        } label: { Label("工具权限", systemImage: "hand.raised.fill").labelStyle(Tiled(.orange)) }
+                        } label: { Label("工具权限", systemImage: "hand.raised") }
                     }
                 } header: { Text("权限与隐私") }
                 Section {
-                    NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left.fill").labelStyle(Tiled(.green)) }.accessibilityIdentifier("聊天设置")
-                    NavigationLink { AppearancePage() } label: { Label("外观", systemImage: "paintbrush.fill").labelStyle(Tiled(.pink)) }.accessibilityIdentifier("外观设置")
+                    NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left") }.accessibilityIdentifier("聊天设置")
+                    NavigationLink { AppearancePage() } label: { Label("外观", systemImage: "paintbrush") }.accessibilityIdentifier("外观设置")
                 } header: { Text("个性化") }
                 Section {
                     NavigationLink { UsagePage() } label: { UsageRow() }
-                    NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive.fill").labelStyle(Tiled(.cyan)) }
+                    NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 } header: { Text("数据") }
             }
             .decorated("settings")
