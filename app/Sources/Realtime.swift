@@ -193,6 +193,22 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     let mouth = Mouth(rate: Realtime.outRate)      // 它放出来的声音多大：头像动嘴用
     private var closed = false
     private var sending = false       // 设置好之前先不送声音
+    private var _deaf = false         // 陪睡时听出睡着了：麦克风的声音不再送给 AI（鼾声、梦话不该引它说话）
+    private var _ears: SleepEars?     // 陪睡：麦克风的声音也送去认（打鼾、咳嗽、说话）
+    private var earsHeard: (@Sendable (String, Double) -> Void)?
+
+    var deaf: Bool { get { lock.withLock { _deaf } } set { lock.withLock { _deaf = newValue } } }
+
+    /// 陪睡：开着就把麦克风的声音也送去认（nil 是关）。跟普通通话那边一样，只在手机上认，不上传
+    func ears(_ heard: (@Sendable (String, Double) -> Void)?) {
+        let old = lock.withLock { () -> SleepEars? in
+            let o = _ears
+            earsHeard = heard
+            _ears = nil      // 下一块声音来的时候按它的格式新建
+            return o
+        }
+        old?.stop()
+    }
     private var outbox: AsyncStream<Data>.Continuation?
     private var sender: Task<Void, Never>?
     private var _failed = false
@@ -248,12 +264,17 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     /// 麦克风来的一块：算音量，换成那家要的采样率，攒到 100 毫秒发一次
     private func heard(_ buf: AVAudioPCMBuffer) {
         guard let ch = buf.floatChannelData?[0], buf.frameLength > 0 else { return }
+        let ear: SleepEars? = lock.withLock {
+            if _ears == nil, !closed, let h = earsHeard { _ears = SleepEars(format: buf.format, heard: h) }
+            return _ears
+        }
+        ear?.feed(buf)
         var sum: Float = 0
         for i in 0..<Int(buf.frameLength) { sum += ch[i] * ch[i] }
         let db = 10 * log10(max(sum / Float(buf.frameLength), 1e-10))
         let conv: AVAudioConverter? = lock.withLock {
             _level = max(0, min(1, (db + 55) / 45))
-            guard sending, !closed else { return nil }
+            guard sending, !closed, !_deaf else { return nil }
             if converter == nil || converter?.inputFormat != buf.format { converter = AVAudioConverter(from: buf.format, to: up) }
             return converter
         }
@@ -313,6 +334,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     var mouthLevel: Float { mouth.level(at: player.nowSample, lag: outputLag()) }
 
     func close() {
+        ears(nil)      // 陪睡的监听跟着停
         let ws: URLSessionWebSocketTask? = lock.withLock {
             guard !closed else { return nil }
             closed = true

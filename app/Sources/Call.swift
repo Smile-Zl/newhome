@@ -41,6 +41,7 @@ import SwiftUI
         asleep = true
         if night.asleepAt == nil { night.asleepAt = .now }
         if phase == .speaking || phase == .thinking || home.writing || home.holding { interrupt(home) }
+        realtime?.deaf = true      // 实时语音：睡着以后的声音不再送给 AI
     }
     func setSleep(_ minutes: Int, _ home: Home) {
         guard !closing, phase != .ended else { return }
@@ -49,14 +50,16 @@ import SwiftUI
         home.sleepy = minutes > 0      // AI 那边：说话轻、短、慢
         wire.soft = minutes > 0
         sleeper?.cancel()
-        guard minutes > 0 else { sleeper = nil; wire.ears(nil); asleep = false; night.sleeping = false; night.snoreRun = 0; return }
+        guard minutes > 0 else { sleeper = nil; wire.ears(nil); realtime?.ears(nil); realtime?.deaf = false; asleep = false; night.sleeping = false; night.snoreRun = 0; return }
         night.active = .now
-        wire.ears { [weak self, weak home] label, confidence in
+        let hear: @Sendable (String, Double) -> Void = { [weak self, weak home] label, confidence in
             Task { @MainActor in
                 guard let self, let home, !self.closing, self.sleepAt != nil, self.phase != .ended else { return }
                 if self.night.hear(label, confidence) { self.fallAsleep(home) }
             }
         }
+        wire.ears(hear)
+        realtime?.ears(hear)      // 实时语音的麦克风在它那条线上：那边也接上
 
         sleeper = Task { [weak self, weak home] in      // 单独一个计时：通话卡在哪一步都按时结束
             try? await Task.sleep(for: .seconds(Double(minutes) * 60), clock: .continuous)
@@ -743,8 +746,10 @@ struct CallView: View {
             }
             Spacer()
             HStack(spacing: 36) {
-                round(call.seeing ? "video.slash.fill" : "video.fill", call.seeing ? "关闭相机" : "相机", tint: Color(.secondarySystemFill), on: true) {
-                    if call.seeing || eyeOK { Task { await call.toggleEye() } } else { askEye = true }
+                if !call.live || call.seeing {      // 实时语音那条线路发不了画面：不摆相机按钮
+                    round(call.seeing ? "video.slash.fill" : "video.fill", call.seeing ? "关闭相机" : "相机", tint: Color(.secondarySystemFill), on: true) {
+                        if call.seeing || eyeOK { Task { await call.toggleEye() } } else { askEye = true }
+                    }
                 }
                 round("hand.raised.fill", "打断", tint: Color(.secondarySystemFill), on: call.phase == .speaking || call.phase == .thinking) { call.interrupt(home) }
                 round("phone.down.fill", "挂断", tint: .red, on: true) {
