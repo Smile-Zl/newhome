@@ -201,6 +201,7 @@ struct NewGroup: View {
     var body: some View {
         NavigationStack {
             List {
+              Group {
                 Section {
                     ForEach(home.minds) { m in
                         Button { if picked.contains(m.id) { picked.removeAll { $0 == m.id } } else { picked.append(m.id) } } label: {
@@ -218,6 +219,8 @@ struct NewGroup: View {
                 } footer: {
                     Text("至少选择两个 AI。发送消息后，被提及的 AI 优先回复；未提及时由最近发言的 AI 回复，其他成员有补充时再发言。消息中包含「你们」「大家」时，所有成员都会回复。也可以直接让 AI 创建群聊。")
                 }
+              }
+              .themedRow()      // 行底跟着「表面」走
             }
             .modifier(Floor())
             .navigationTitle("新建群聊").navigationBarTitleDisplayMode(.inline)
@@ -251,6 +254,7 @@ struct CrowdSheet: View {
     var body: some View {
         NavigationStack {
             List {
+              Group {
                 if home.isGroup {
                     Section {
                         TextField(Crowd.title(picked, minds: home.minds), text: $name)
@@ -273,6 +277,8 @@ struct CrowdSheet: View {
                 } footer: {
                     Text("新成员可以查看此前的群聊记录。成员只剩一个时，群聊将转为单聊。")
                 }
+              }
+              .themedRow()      // 行底跟着「表面」走
             }
             .modifier(Floor())
             .navigationTitle("成员").navigationBarTitleDisplayMode(.inline)

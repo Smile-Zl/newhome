@@ -144,6 +144,7 @@ struct UsagePage: View {
 
     var body: some View {
         List {
+          Group {
             Section {
                 Picker("多久", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
@@ -179,6 +180,8 @@ struct UsagePage: View {
                     HStack { Text(r.model).font(.subheadline); Spacer(); Text(Usage.count(r.usage.total)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary) }
                 }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("用量").navigationBarTitleDisplayMode(.inline)

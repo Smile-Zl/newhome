@@ -165,6 +165,7 @@ struct TtsPage: View {
 
     var body: some View {
         Form {
+          Group {
             Section {
                 Picker("声音", selection: $kind) { ForEach(Tts.Kind.allCases) { Text($0.name).tag($0) } }
             } footer: { Text("语音通话和「朗读」都用这里选的声音。选择声音服务后，要朗读的回复内容会发送给该服务，声音为 AI 合成；需要你自己的密钥，按字数计费；出错时会自动改用 iPhone 自带的声音。") }
@@ -192,6 +193,8 @@ struct TtsPage: View {
                     Button(busy ? "正在试听…" : "试听并保存") { Task { await check() } }.disabled(busy)
                 } footer: { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("语音朗读").navigationBarTitleDisplayMode(.inline)

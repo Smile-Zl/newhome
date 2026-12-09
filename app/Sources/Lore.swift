@@ -56,6 +56,7 @@ struct LoreList: View {
         let _ = home.loreVersion
         let all = home.lore
         List {
+          Group {
             Section {
                 ForEach(all) { l in
                     Button { editing = l } label: {
@@ -74,6 +75,8 @@ struct LoreList: View {
             } footer: {
                 Text("对话中出现某条的关键词时，AI 会自动参考这条内容；没有出现时不会占用上下文。")
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .overlay { if all.isEmpty { ContentUnavailableView("暂无条目", systemImage: "books.vertical", description: Text("点右上角 + 添加。适合放菜单、规则、设定、常用资料等。")) } }
@@ -95,9 +98,12 @@ private struct LoreEdit: View {
     var body: some View {
         NavigationStack {
             Form {
+              Group {
                 Section { TextField("标题", text: $title) }
                 Section { TextField("关键词，用逗号分隔", text: $keys, axis: .vertical) } footer: { Text("对话中出现任意一个关键词时生效。") }
                 Section("内容") { TextEditor(text: $text).frame(minHeight: 180) }
+              }
+              .themedRow()      // 行底跟着「表面」走
             }
             .modifier(Floor())
             .navigationTitle(home.lore.contains { $0.id == lore.id } ? "编辑条目" : "添加条目").navigationBarTitleDisplayMode(.inline)

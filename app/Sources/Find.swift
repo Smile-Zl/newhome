@@ -20,6 +20,7 @@ struct Finder: View {
     var body: some View {
         NavigationStack {
             List {
+              Group {
                 if !words.trimmingCharacters(in: .whitespaces).isEmpty {      // 搜栏里有字：出搜到的；没字：日历
                     if looking { ProgressView().frame(maxWidth: .infinity) }
                     Section {
@@ -48,6 +49,8 @@ struct Finder: View {
                         Text("当天没有消息").foregroundStyle(.secondary)
                     }
                 }
+              }
+              .themedRow()      // 行底跟着「表面」走
             }
             .modifier(Floor())
             .navigationTitle("查找").navigationBarTitleDisplayMode(.inline)

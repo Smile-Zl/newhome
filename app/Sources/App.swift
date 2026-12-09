@@ -225,6 +225,7 @@ struct Past: View {
 
     var body: some View {
         List {
+          Group {
             if split {
                 // 顶上一排头像：全部、每个 AI、群聊。点谁，下面就只列它的对话（不跳页）
                 Section {
@@ -261,6 +262,8 @@ struct Past: View {
                     }
                 }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .listStyle(.plain)
         .task(id: "\(find)|\(home.entries.count)") {
@@ -412,6 +415,7 @@ struct Grips: View {
 
     var body: some View {
         List {
+          Group {
             Section {
                 Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(Part.make) } set: { home.flip(Part.make, $0) })
             } footer: { Text("关闭后 AI 只聊天：不联网、不做应用和文件、不动日历和设备。记忆不受影响。") }
@@ -444,6 +448,8 @@ struct Grips: View {
                 } header: { Text("已授权的内容") } footer: { Text("向左轻扫可撤销授权。撤销后，AI 再次读取时会重新请求许可。") }
                 .id(home.consentVersion)
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("工具权限").navigationBarTitleDisplayMode(.inline)
@@ -456,6 +462,7 @@ struct Links: View {
 
     var body: some View {
         List {
+          Group {
             Section {
                 NavigationLink { HassPage() } label: {
                     LabeledContent { Text(hass.isEmpty ? "未连接" : "已连接") } label: { Label("Home Assistant", systemImage: "house") }
@@ -472,6 +479,8 @@ struct Links: View {
                     LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("新家后台", systemImage: "desktopcomputer") }
                 }
             } header: { Text("电脑") } footer: { Text("连接一台一直开着的电脑或服务器，让 AI 在那边长时间替你干活。") }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("外部连接").navigationBarTitleDisplayMode(.inline)
@@ -508,7 +517,7 @@ struct Switches: View {
                 } header: { Text("个性化") }
                 Section {
                     NavigationLink { UsagePage() } label: { UsageRow() }
-                    NavigationLink { List { BackupSection() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
+                    NavigationLink { List { BackupSection().themedRow() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 } header: { Text("数据") }
               }
               .themedRow()      // 行底跟着「表面」走
@@ -555,6 +564,7 @@ struct MindsPage: View {
 
     var body: some View {
         List {
+          Group {
             ForEach(home.minds) { one in
                 Section {
                     HStack(spacing: 12) {
@@ -573,6 +583,8 @@ struct MindsPage: View {
                 }
             }
             Section { Button { home.choosing = true } label: { Label("添加 AI 连接", systemImage: "plus") } }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("AI 连接").navigationBarTitleDisplayMode(.inline)
@@ -613,6 +625,7 @@ struct ChatSettings: View {
 
     var body: some View {
         List {
+          Group {
             Section {
                 TextField("你的昵称", text: $myName)
                 Toggle("回车键发送", isOn: $returnSends)
@@ -629,6 +642,8 @@ struct ChatSettings: View {
             } footer: { Text("自动：闲聊时按自然停顿分成几条，讲解、长文和交付的内容合成一条。") }
             ReachSection()
             NotifySection()
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("聊天").navigationBarTitleDisplayMode(.inline)

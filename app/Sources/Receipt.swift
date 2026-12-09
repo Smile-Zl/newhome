@@ -81,9 +81,12 @@ struct Receipt: View {
         .sheet(isPresented: $moving) {
             NavigationStack {
                 Form {
+                  Group {
                     DatePicker("时间", selection: $pick, in: Date.now.addingTimeInterval(60)...Home.ticketLimit(act.name), displayedComponents: [.date, .hourAndMinute])
                         .datePickerStyle(.graphical)
                     if let moveNote { Text(moveNote).foregroundStyle(.red) }
+                  }
+                  .themedRow()      // 行底跟着「表面」走
                 }
                 .modifier(Floor())
                 .navigationTitle("更改时间")

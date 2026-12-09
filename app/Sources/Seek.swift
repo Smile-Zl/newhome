@@ -198,6 +198,7 @@ struct SeekPage: View {
 
     var body: some View {
         Form {
+          Group {
             Section {
                 Picker("搜索服务", selection: $kind) { ForEach(Seek.Kind.allCases) { Text($0.name).tag($0) } }
             } footer: {
@@ -220,6 +221,8 @@ struct SeekPage: View {
                     Button(busy ? "正在测试…" : "测试并保存") { Task { await check() } }.disabled(busy || (kind == .searxng && address.isEmpty))
                 } footer: { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("联网搜索").navigationBarTitleDisplayMode(.inline)

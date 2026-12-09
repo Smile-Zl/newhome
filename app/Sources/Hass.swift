@@ -241,6 +241,7 @@ struct HassPage: View {
 
     var body: some View {
         Form {
+          Group {
             Section {
                 TextField("服务器地址（如 homeassistant.local:8123）", text: $address)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -257,6 +258,8 @@ struct HassPage: View {
             if !saved.isEmpty {
                 Section { Button("断开连接", role: .destructive) { unlinking = true } }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("Home Assistant").navigationBarTitleDisplayMode(.inline)

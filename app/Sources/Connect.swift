@@ -6,7 +6,7 @@ struct Choose: View {
 
     var body: some View {
         NavigationStack {
-            List(Provider.all) { p in NavigationLink(p.name, value: p) }
+            List(Provider.all) { p in NavigationLink(p.name, value: p).themedRow() }
                 .modifier(Floor())
                 .navigationTitle("添加 AI 连接").navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: Provider.self) { p in Connect(provider: p, done: { dismiss() }) }
@@ -36,7 +36,10 @@ struct Connect: View {
 
     var body: some View {
         Form {
+          Group {
             if provider.local { lan } else { api }      // 订阅还没上线：先不摆出来
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle(provider.name).navigationBarTitleDisplayMode(.inline)

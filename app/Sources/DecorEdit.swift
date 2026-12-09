@@ -224,6 +224,7 @@ private struct DecorEditor: View {
             let s = list[i]
             NavigationStack {
                 Form {
+                  Group {
                     Section {
                         LabeledContent("大小") {
                             Slider(value: Binding { Double(s.size) } set: { v in change { $0.stickers?[i].size = Int(v) } }, in: 24...160, step: 2)
@@ -269,6 +270,8 @@ private struct DecorEditor: View {
                     Section {
                         Button("删除贴纸", systemImage: "trash", role: .destructive) { change { $0.stickers?.remove(at: i) }; picked = nil }
                     }
+                  }
+                  .themedRow()      // 行底跟着「表面」走
                 }
                 .modifier(Floor(page: ""))      // 只跟主题：不带哪一页的装饰
                 .navigationTitle("贴纸")
@@ -323,6 +326,7 @@ private struct DecorEditor: View {
         }
         return NavigationStack {
             Form {
+              Group {
                 Section {
                     Picker("背景", selection: Binding { kind } set: { v in
                         change { p in
@@ -354,6 +358,8 @@ private struct DecorEditor: View {
                         Button("移除照片", systemImage: "trash", role: .destructive) { change { $0.photo = nil; $0.blur = nil; $0.dim = nil } }
                     } footer: { Text("遮罩让照片上的文字更清楚。") }
                 }
+              }
+              .themedRow()      // 行底跟着「表面」走
             }
             .modifier(Floor(page: ""))
             .navigationTitle("背景").navigationBarTitleDisplayMode(.inline)

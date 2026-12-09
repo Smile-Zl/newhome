@@ -333,6 +333,7 @@ struct McpPage: View {
 
     var body: some View {
         List {
+          Group {
             if servers.isEmpty {
                 Section { Text("接上 MCP 服务后，AI 就能使用它提供的工具，比如查 Notion、管 GitHub、查地图。服务地址一般在对方的文档里能找到。").foregroundStyle(.secondary) }
             }
@@ -361,6 +362,8 @@ struct McpPage: View {
             Section {
                 Button("添加 MCP 服务", systemImage: "plus") { adding = true }
             } footer: { Text("AI 第一次使用某个服务时会先征得你的同意。服务返回的内容会发给你接的 AI。密钥只保存在本机钥匙串中。") }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("MCP 服务").navigationBarTitleDisplayMode(.inline)
@@ -397,11 +400,14 @@ private struct McpAdd: View {
 
     var body: some View {
         Form {
+          Group {
             Section {
                 TextField("名称，例如 Notion", text: $name)
                 TextField("地址，例如 https://mcp.example.com/mcp", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("密钥（没有可不填）", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
             } footer: { if let said { Text(said).foregroundStyle(.red) } }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("添加 MCP 服务").navigationBarTitleDisplayMode(.inline)

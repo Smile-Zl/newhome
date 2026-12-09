@@ -127,6 +127,7 @@ struct DecorStudio: View {
 
     var body: some View {
         List {
+          Group {
             if !embedded {
             Section {
                 Button { editChat(nil) } label: {      // 回到聊天里点哪块改哪块
@@ -155,6 +156,8 @@ struct DecorStudio: View {
             } header: { Text("单独设置某一页") } footer: {
                 Text("给某一页换背景、贴贴纸，只影响这一页。长按可以恢复跟随整体。")
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .confirmationDialog("恢复跟随整体？", isPresented: Binding { clearing != nil } set: { if !$0 { clearing = nil } }, titleVisibility: .visible, presenting: clearing) { key in
             Button("恢复跟随整体", role: .destructive) { home.restyle { l in l.decor?[key] = nil; if l.decor?.isEmpty == true { l.decor = nil } } }

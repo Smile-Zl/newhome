@@ -134,6 +134,7 @@ struct CardsPage: View {
 
     var body: some View {
         List {
+          Group {
             if cards.isEmpty {
                 Section { Text("还没有小组件。从下面选一款现成的，或者直接让 AI 帮你拼一个。").foregroundStyle(.secondary) }
             } else {
@@ -154,6 +155,8 @@ struct CardsPage: View {
                 Toggle("在灵动岛和锁屏显示回复进度", isOn: $live)
                 if live { Toggle("同时显示回复内容", isOn: $preview) }
             } footer: { Text("AI 回复超过 3 秒时显示，回复完成后一分钟收起。显示内容时，锁屏上的人也能看到。") }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("小组件").navigationBarTitleDisplayMode(.inline)
@@ -204,6 +207,7 @@ struct CardEdit: View {
 
     var body: some View {
         Form {
+          Group {
             Section {
                 Picker("预览大小", selection: $size) { ForEach(CardSize.allCases) { Text($0.name).tag($0) } }
                 preview.frame(maxWidth: .infinity).listRowBackground(Color.clear)
@@ -228,6 +232,8 @@ struct CardEdit: View {
                     ColorPicker("底色", selection: color(\.ground), supportsOpacity: false)
                 }
             } header: { Text("颜色") }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle(card.name).navigationBarTitleDisplayMode(.inline)

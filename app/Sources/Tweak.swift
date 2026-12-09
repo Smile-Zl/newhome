@@ -121,9 +121,12 @@ struct Tweak: View {
     /// 几块控件摆成一张表（主题页一栏放好几块，每块一个小标题）
     private func form(_ bits: [Bit]) -> some View {
         Form {
+          Group {
             ForEach(bits) { bit in
                 Section { fields(bit) } header: { if bits.count > 1 { Text(bit.rawValue) } }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .onChange(of: photo) { _, item in

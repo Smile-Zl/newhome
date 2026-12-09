@@ -74,6 +74,7 @@ struct ThemeStudio: View {
             return home.savedLooks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
         }()
         return List {
+          Group {
             Section {
                 Button("保存为方案", systemImage: "square.and.arrow.down") { planName = home.look.name ?? ""; naming = true }
             }
@@ -97,6 +98,8 @@ struct ThemeStudio: View {
             Section {
                 Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { home.tweak { $0 = Look().keeping($0) } }
             } footer: { Text("分享和导入主题在上一页「主题」里。") }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
     }

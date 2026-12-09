@@ -11,6 +11,7 @@ struct BackstagePage: View {
 
     var body: some View {
         Form {
+          Group {
             if let l = link {
                 Section {
                     LabeledContent("电脑", value: l.name)
@@ -36,6 +37,8 @@ struct BackstagePage: View {
                     Text("在电脑或服务器上运行新家后台，执行 newhome-host pair，把得到的邀请粘贴或扫码到这里。活在你自己的电脑上干，内容全程加密。")
                 }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("新家后台").navigationBarTitleDisplayMode(.inline)
@@ -62,6 +65,7 @@ struct BackstagePair: View {
 
     var body: some View {
         Form {
+          Group {
             Section {
                 HStack {
                     TextField("配对邀请", text: $text, axis: .vertical).lineLimit(1...4)
@@ -78,6 +82,8 @@ struct BackstagePair: View {
                 if let trouble { Text(trouble).foregroundStyle(.red) }
                 else { Text("邀请在电脑上执行 newhome-host pair 得到，5 分钟内有效。出门在外要连回家里的电脑，可以在两边都装 Tailscale，把电脑的 Tailscale 地址填在第二格。") }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("连接电脑").navigationBarTitleDisplayMode(.inline)
@@ -295,6 +301,7 @@ private struct TaskDetail: View {
 
     var body: some View {
         List {
+          Group {
             Section {
                 if let p = task["prompt"] as? String, !p.isEmpty { Text(p) }
                 if let w = task["watch"] as? [String: Any] { LabeledContent("网页", value: w["url"] as? String ?? "") }
@@ -327,6 +334,8 @@ private struct TaskDetail: View {
                         }
                 } footer: { if let stopTrouble { Text(stopTrouble).foregroundStyle(.red) } }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle(task["title"] as? String ?? "").navigationBarTitleDisplayMode(.inline)
@@ -394,6 +403,7 @@ struct NewBackstageTask: View {
 
     var body: some View {
         Form {
+          Group {
             Section { TextField("名称", text: $title) }
             Section {
                 Picker("时间", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
@@ -431,6 +441,8 @@ struct NewBackstageTask: View {
                 } footer: { Text(modeNote) }
             }
             if let trouble { Section { Text(trouble).foregroundStyle(.red) } }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("新建任务").navigationBarTitleDisplayMode(.inline)

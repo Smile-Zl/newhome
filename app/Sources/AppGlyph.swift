@@ -98,6 +98,7 @@ struct IconEdit: View {
     var body: some View {
         NavigationStack {
             Form {
+              Group {
                 Section { AppGlyph(thing: sample, side: 88).frame(maxWidth: .infinity).padding(.vertical, 8) }.listRowBackground(Color.clear)
                 Section("图标") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 14) {
@@ -125,6 +126,8 @@ struct IconEdit: View {
                         mark = AppGlyph.mark(Thing(id: thing.id, root: thing.root, name: thing.name, scene: thing.scene, date: thing.date))
                     }
                 } footer: { Text("也可以让 AI 帮你换图标。") }
+              }
+              .themedRow()      // 行底跟着「表面」走
             }
             .modifier(Floor())
             .navigationTitle("更换图标").navigationBarTitleDisplayMode(.inline)

@@ -42,6 +42,7 @@ struct AbilityPage: View {
 
     var body: some View {
         Form {
+          Group {
             Section {
                 Picker("识别位置", selection: $hear) { ForEach(Ability.Hear.allCases) { Text($0.name).tag($0.rawValue) } }
             } header: { Text("语音识别") } footer: {
@@ -73,6 +74,8 @@ struct AbilityPage: View {
             } footer: {
                 Text("当前对话的 AI 自带联网搜索时会优先使用；外部搜索服务供其他 AI 使用。")
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("服务配置").navigationBarTitleDisplayMode(.inline)

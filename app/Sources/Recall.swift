@@ -799,6 +799,7 @@ struct Notes: View {
     var body: some View {
         NavigationStack {
             List {
+              Group {
                 if !home.minds.isEmpty {
                     Section {
                         Picker("记忆对象", selection: $side) { Text("关于你").tag(0); Text("关于它").tag(1) }
@@ -815,6 +816,8 @@ struct Notes: View {
                     }
                     CarriedSection(items: carried) { carried = home.hold.all() }
                 }
+              }
+              .themedRow()      // 行底跟着「表面」走
             }
             .onAppear {
                 if !home.recallFocus.isEmpty { find = home.recallFocus; home.recallFocus = "" }
@@ -914,6 +917,7 @@ struct Story: View {
 
     var body: some View {
         List {
+          Group {
             ForEach(story, id: \.version.rev) { s in
                 Section {
                     Text(s.version.facts.text.isEmpty ? "（删掉了）" : s.version.facts.text)
@@ -936,6 +940,8 @@ struct Story: View {
                     if !when.isEmpty { Text(when.joined(separator: " · ")) }
                 }
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("记忆来源").navigationBarTitleDisplayMode(.inline)
@@ -978,6 +984,7 @@ struct MemorySettings: View {
 
     var body: some View {
         List {
+          Group {
             Section {
                 Toggle("跨对话记忆", isOn: Binding { !home.off.contains(.memory) } set: { home.flip(.memory, $0) })
             } footer: { Text("开着的时候，AI 在新聊天里也认得你，记得以前的事。") }
@@ -1003,6 +1010,8 @@ struct MemorySettings: View {
                 } header: { Text("原有设置") } footer: { Text("此前单独关闭的项目，可在此重新开启。") }
                 .disabled(home.off.contains(.memory))
             }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("记忆设置").navigationBarTitleDisplayMode(.inline)

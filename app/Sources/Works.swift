@@ -117,6 +117,7 @@ struct Works: View {
 
     private var lists: some View {
         List {
+          Group {
             if let only {
                 switch only {
                 case .home: homeSide
@@ -125,6 +126,8 @@ struct Works: View {
                 case .project: Projects()
                 }
             } else { overview }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor(page: "works"))
         .modifier(DecorIf(page: only == nil ? "works" : nil))
@@ -636,6 +639,7 @@ struct AppearancePage: View {
 
     var body: some View {
         List {
+          Group {
             Section {
                 Picker("外观模式", selection: $mode) {
                     Text("跟随系统").tag("system")
@@ -705,6 +709,8 @@ struct AppearancePage: View {
                     Text("标签栏").tag(true)
                 }
             } footer: { Text(tabs ? "底部显示「首页」「对话」「作品」三个标签，对话以全屏打开。" : "打开 App 先显示首页，从右上角进入对话和设置。") }
+          }
+          .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
         .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
