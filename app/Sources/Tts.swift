@@ -193,6 +193,7 @@ struct TtsPage: View {
                 } footer: { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }
             }
         }
+        .modifier(Floor())
         .navigationTitle("声音").navigationBarTitleDisplayMode(.inline)
         .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in voices += 1 }
         .onDisappear { sample.stopSpeaking(at: .immediate); player?.stop() }

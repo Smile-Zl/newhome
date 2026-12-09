@@ -684,7 +684,7 @@ struct CallView: View {
             Spacer()
             if call.seeing {
                 EyeView(eye: call.eye)
-                    .frame(maxWidth: .infinity).frame(height: 360)
+                    .frame(maxWidth: .infinity).frame(minHeight: 160, maxHeight: 360).layoutPriority(1)      // 窗口矮（iPad 分屏）就缩一点
                     .clipShape(.rect(cornerRadius: 28))
                     .overlay(alignment: .topTrailing) {
                         Button { Task { await call.toggleEye(front: !call.eye.front) } } label: {

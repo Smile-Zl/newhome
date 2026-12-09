@@ -56,6 +56,26 @@ jobs:
           rm out/full.log
           echo "$code" > out/code.txt
           exit $code
+      # iPad 上看一眼：首页、聊天（新装的，没接 AI）。截不到写进 ipad.txt，不影响测试结果
+      - name: iPad 截图
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          mkdir -p out; cd app
+          APP=build/Build/Products/Debug-iphonesimulator/Newhome.app
+          IPAD=$(xcrun simctl list devices available | grep -E 'iPad Pro' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          { [ -d "$APP" ] || { echo "没有编好的 $APP"; exit 1; }
+            [ -n "$IPAD" ] || { echo "没有 iPad 模拟器"; exit 1; }
+            xcrun simctl shutdown all
+            xcrun simctl boot "$IPAD" && xcrun simctl bootstatus "$IPAD" -b > /dev/null || exit 1
+            xcrun simctl install "$IPAD" "$APP" || { echo 装不上; exit 1; }
+            xcrun simctl launch "$IPAD" app.newhome -AppleLanguages "(zh-Hans)" || exit 1; sleep 8
+            xcrun simctl io "$IPAD" screenshot "$PWD/../out/ipad-home.png" || exit 1
+            xcrun simctl terminate "$IPAD" app.newhome
+            xcrun simctl launch "$IPAD" app.newhome -AppleLanguages "(zh-Hans)" -chatFirst || exit 1; sleep 6
+            xcrun simctl io "$IPAD" screenshot "$PWD/../out/ipad-chat.png" || exit 1
+            echo 截好了; } > ../out/ipad.txt 2>&1
       - name: 卡住了也留个记录
         if: always()
         run: |

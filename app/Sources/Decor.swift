@@ -113,6 +113,7 @@ struct DecorStudio: View {
                 }
             }
         }
+        .modifier(Floor())
         .navigationTitle("页面装饰")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $staging) { CallStage() }

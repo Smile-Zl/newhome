@@ -21,7 +21,7 @@ struct Talk: View {
                 if home.tweaking, home.bubbles.isEmpty { ForEach(samples) { Row(bubble: $0, last: false) } }
             }
             .scrollTargetLayout()      // 每句都能被「跳到这句」找到
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity)      // iPad 上一句话别拉满整个屏幕
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
             .background { if home.tweaking { Color.clear.contentShape(.rect).onTapGesture { home.bit = .ground } } }
         }
@@ -90,6 +90,7 @@ struct Talk: View {
                 }
                 if home.picking != nil { PickBar() } else {
                     Composer { follow = true }.opacity(home.tweaking ? 0 : 1).disabled(home.tweaking).accessibilityHidden(home.tweaking)
+                        .frame(maxWidth: paint.flat ? .infinity : Talk.column + 40)
                 }
                 if home.tweaking { Parts().transition(UIAccessibility.isReduceMotionEnabled ? .opacity : .move(edge: .bottom).combined(with: .opacity)) }
             }
@@ -154,6 +155,9 @@ struct Talk: View {
         .modifier(Asks())      // 几个「可以吗」的弹窗：单独放，链子太长编译器算不过来
     }
 
+    /// 聊天那一栏最宽多少（iPad、横屏时居中）
+    static let column: CGFloat = 720
+
     /// 顶上的标题：群聊写成员，单聊写那家的名字
     private var title: String {
         guard home.isGroup else { return home.mind?.name ?? "" }
@@ -214,7 +218,7 @@ private struct Hello: View {
             }
             if home.mind == nil, home.look != Look() { Button("恢复默认外观") { home.wear(Look(), keep: true) } }
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
+        .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity).padding(.horizontal, 24)
     }
 }
 
@@ -427,10 +431,10 @@ private struct Composer: View {
 
     private func startDictation() { base = words; dictating = true; lastFill = text }
     private func listenFromWidget() {
-        guard home.dictateWaiting, !ears.on, !tape.on else { return }
+        guard home.dictateWaiting, !ears.on, !tape.on, !tapeStarting else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(600))
-            guard here, home.dictateWaiting, !ears.on, !tape.on else { return }      // 这期间离开了聊天页、或者已经在录：不开
+            guard here, home.dictateWaiting, !ears.on, !tape.on, !tapeStarting else { return }      // 这期间离开了聊天页、或者已经在录：不开
             home.dictateWaiting = false
             startDictation(); await ears.start()
         }
@@ -440,34 +444,44 @@ private struct Composer: View {
     @State private var micFailed = false
     @State private var voiceFailed = false
 
-    /// 麦克风：点一下说话转字，再点一下停
-    private var mic: some View {
-        Button { Task { if ears.on { ears.stop() } else { startDictation(); await ears.start() } } } label: {
-            Image(systemName: ears.on ? "waveform" : "mic").font(.body.weight(.medium))
-                .foregroundStyle(ears.on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .symbolEffect(.variableColor.iterative, isActive: ears.on)
-                .frame(width: 44, height: 50).contentShape(.rect)
+    @State private var tapeStarting = false      // 按住了、在等麦克风权限：这期间别的都不开
+    private func dictate() {
+        guard !tape.on, !tapeStarting else { return }
+        Task { if ears.on { ears.stop() } else { startDictation(); await ears.start() } }
+    }
+    private var canRecord: Bool { !tape.on && !tapeStarting && !(home.writing || home.holding) }
+    /// 按住：录语音消息（整条输入框换成录音条）
+    private func recordVoice() {
+        guard canRecord else { return }
+        tapeStarting = true
+        ears.stop(); dictating = false
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Task {
+            let ok = await tape.start(into: Recorder.drafts)
+            tapeStarting = false
+            if ok { UIAccessibility.post(notification: .screenChanged, argument: nil) } else { micFailed = true }      // 读屏跳到录音条
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(ears.on ? "停止语音输入" : "语音输入")
+    }
+
+    /// 麦克风：点一下说话转字，再点一下停；按住录语音消息
+    private var mic: some View {
+        Image(systemName: ears.on ? "waveform" : "mic").font(.body.weight(.medium))
+            .foregroundStyle(ears.on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .symbolEffect(.variableColor.iterative, isActive: ears.on)
+            .frame(width: 44, height: 50).contentShape(.rect)
+            // 按够 0.4 秒算按住；没按够才算点一下（两个不会同时触发）
+            .gesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in recordVoice() }.exclusively(before: TapGesture().onEnded { dictate() }))
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(ears.on ? "停止语音输入" : "语音输入")
+            .accessibilityHint(canRecord ? "按住可录制语音消息" : "")
+            .accessibilityAction { dictate() }
+            .accessibilityActions { if canRecord { Button("录制语音消息") { recordVoice() } } }
         .onChange(of: home.dictateNow) { listenFromWidget() }      // 点了小组件的「语音提问」
         .onChange(of: home.prefillTurn) { takePrefill() }
         .onAppear { takePrefill() }
         .onAppear { here = true; listenFromWidget() }      // 从主屏幕、冷启动进来：聊天页这时才出来
         .onDisappear { here = false }
-    }
-
-    /// 语音消息：点一下开始录（框里没字的时候在发送键的位置）
-    private var voice: some View {
-        dot("录制语音消息", "waveform", paint.ink) {
-            ears.stop()
-            Task { if !(await tape.start(into: Recorder.drafts)) { micFailed = true } }
-        }
-        .alert("无法录音", isPresented: $micFailed) {
-            Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
-            Button("取消", role: .cancel) {}
-        } message: { Text("请确认已在“设置”中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
-        .alert("语音消息未发送", isPresented: $voiceFailed) { Button("确定", role: .cancel) {} } message: { Text("请先连接 AI 服务，或检查设备存储空间后重新录制。") }
     }
 
     /// 录的时候整条输入框换成这样：取消、秒数和往左滚的音量、发送
@@ -602,10 +616,7 @@ private struct Composer: View {
                     .lineLimit(1...7).focused($focused)
                     .padding(.vertical, 14).padding(.leading, open ? 18 : 0).padding(.trailing, 8)
                 if !open, home.writing || home.holding { dot("停下", "stop.fill", paint.ink) { home.stop() } }
-                else if !open {
-                    mic
-                    voice.padding(.trailing, 4)
-                }
+                else if !open { mic.padding(.trailing, 4) }
             }
             if open {
                 HStack(spacing: 8) {
@@ -615,7 +626,6 @@ private struct Composer: View {
                     mic
                     if home.writing || home.holding { dot("停下", "stop.fill", paint.ink) { home.stop() } }      // 打着字也能先停下它
                     if !words.isEmpty || !picked.isEmpty { dot("发送", "arrow.up", paint.accent) { send() } }      // 只挂着引用、没写字不发
-                    else if !(home.writing || home.holding) { voice }
                 }
                 .padding(.leading, 6).padding(.bottom, 4).frame(minHeight: 50)
             }
@@ -627,6 +637,11 @@ private struct Composer: View {
             lastFill = t
             text = t
         }
+        .alert("无法录音", isPresented: $micFailed) {
+            Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
+            Button("取消", role: .cancel) {}
+        } message: { Text("请确认已在“设置”中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
+        .alert("语音消息未发送", isPresented: $voiceFailed) { Button("确定", role: .cancel) {} } message: { Text("请先连接 AI 服务，或检查设备存储空间后重新录制。") }
         .alert("无法使用语音输入", isPresented: Binding { ears.trouble != nil } set: { if !$0 { ears.trouble = nil } }) { Button("确定") {} } message: { Text(ears.trouble ?? "") }
         .onDisappear { ears.stop(); _ = tape.stop(keep: false); Player.shared.stop() }
         .animation(Motion.pick(Motion.control), value: tape.on)
@@ -1032,19 +1047,19 @@ private struct PickBar: View {
             .accessibilityLabel("导出")
             Button { asking = true } label: { Image(systemName: "trash").font(.title3).frame(maxWidth: .infinity, minHeight: 44) }
                 .foregroundStyle(.red).accessibilityLabel("删除")
+                .confirmationDialog("删除所选的 \(chosen.count) 条消息？", isPresented: $asking, titleVisibility: .visible) {
+                    Button("删除", role: .destructive) {
+                        home.remove(Array(chosen))
+                        withAnimation(Motion.pick(Motion.layout)) { home.picking = nil }
+                    }
+                }
         }
         .buttonStyle(.plain)
         .disabled(chosen.isEmpty)
         .padding(.horizontal, 10).frame(height: 54)
         .glassEffect(.regular, in: .rect(cornerRadius: 25))
         .padding(.horizontal, 16).padding(.bottom, 8)
-        .sheet(item: $sharing) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
-        .confirmationDialog("删除所选的 \(chosen.count) 条消息？", isPresented: $asking, titleVisibility: .visible) {
-            Button("删除", role: .destructive) {
-                home.remove(Array(chosen))
-                withAnimation(Motion.pick(Motion.layout)) { home.picking = nil }
-            }
-        }
+        .share($sharing)
     }
 
     /// 按现在的样子拼成一张长图

@@ -346,10 +346,32 @@ struct FileCard: View {
 }
 
 /// 系统的分享面板
-struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
-    func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
+/// 系统分享面板：从最上面那一页弹出（iPad 上是屏幕中间的小窗，iPhone 上从底下升起）
+enum Share {
+    static func present(_ url: URL) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              var top = scene.keyWindow?.rootViewController else { return }
+        while let p = top.presentedViewController, !p.isBeingDismissed { top = p }
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let pop = vc.popoverPresentationController {
+            pop.sourceView = top.view
+            pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+            pop.permittedArrowDirections = []
+        }
+        top.present(vc, animated: true)
+    }
+}
+
+extension View {
+    /// 有了要分享的文件就弹系统分享面板
+    func share(_ item: Binding<Works.Shared?>) -> some View {
+        onChange(of: item.wrappedValue?.id) {
+            guard let u = item.wrappedValue?.url else { return }
+            item.wrappedValue = nil
+            Task { try? await Task.sleep(for: .milliseconds(250)); Share.present(u) }      // 等菜单收起来
+        }
+    }
 }
 
 /// 样子打成一个文件发给别人：颜色排版这些 + 用到的照片、贴纸图（字体不打包，对方没有就用平常的）
@@ -495,7 +517,7 @@ struct AppearancePage: View {
         .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
         .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
-        .sheet(item: $sharing) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
+        .share($sharing)
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
             if case .success(let u) = r { note = home.unpackLook(u) }
         }

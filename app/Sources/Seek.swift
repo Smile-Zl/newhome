@@ -221,6 +221,7 @@ struct SeekPage: View {
                 } footer: { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }
             }
         }
+        .modifier(Floor())
         .navigationTitle("联网搜索").navigationBarTitleDisplayMode(.inline)
         .onChange(of: kind) { _, k in
             key = ""; said = nil; tries += 1

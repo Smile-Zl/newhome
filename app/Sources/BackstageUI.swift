@@ -25,6 +25,9 @@ struct BackstagePage: View {
                 } footer: { Text(trouble ?? "这台电脑开着，就能替你在后台干活：定时做、盯着网页、跑 Claude Code 或 Codex。进度、结果和需要你批准的事在 作品 → 项目 里查看。") }
                 Section {
                     Button("断开这台电脑", role: .destructive) { forgetting = true }
+                        .confirmationDialog("断开这台电脑？", isPresented: $forgetting, titleVisibility: .visible) {
+                            Button("断开", role: .destructive) { Backstage.link = nil; link = nil; status = nil }
+                        } message: { Text("手机这边不再连接它；电脑上已经交代的任务会继续，可在电脑上用 newhome-host revoke 撤销这台手机。") }
                 }
             } else {
                 Section {
@@ -34,11 +37,9 @@ struct BackstagePage: View {
                 }
             }
         }
+        .modifier(Floor())
         .navigationTitle("新家后台").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $adding, onDismiss: { link = Backstage.link; Task { await check() } }) { NavigationStack { BackstagePair() }.modifier(Follow()) }
-        .confirmationDialog("断开这台电脑？", isPresented: $forgetting, titleVisibility: .visible) {
-            Button("断开", role: .destructive) { Backstage.link = nil; link = nil; status = nil }
-        } message: { Text("手机这边不再连接它；电脑上已经交代的任务会继续，可在电脑上用 newhome-host revoke 撤销这台手机。") }
         .task { await check() }
     }
 
@@ -78,6 +79,7 @@ struct BackstagePair: View {
                 else { Text("邀请在电脑上执行 newhome-host pair 得到，5 分钟内有效。出门在外要连回家里的电脑，可以在两边都装 Tailscale，把电脑的 Tailscale 地址填在第二格。") }
             }
         }
+        .modifier(Floor())
         .navigationTitle("连接电脑").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
@@ -315,20 +317,21 @@ private struct TaskDetail: View {
             if (task["state"] as? String) == "active" {
                 Section {
                     Button("停止这个任务", role: .destructive) { stopping = true }
+                        .confirmationDialog("停止这个任务？", isPresented: $stopping, titleVisibility: .visible) {
+                            Button("停止", role: .destructive) {
+                                Task {
+                                    do { _ = try await Backstage.call("cancel", ["task": task["id"] as? String ?? ""]); await done(); dismiss() }
+                                    catch { stopTrouble = Backstage.words(error) }
+                                }
+                            }
+                        }
                 } footer: { if let stopTrouble { Text(stopTrouble).foregroundStyle(.red) } }
             }
         }
+        .modifier(Floor())
         .navigationTitle(task["title"] as? String ?? "").navigationBarTitleDisplayMode(.inline)
         .refreshable { await done() }
         .quickLookPreview($preview)
-        .confirmationDialog("停止这个任务？", isPresented: $stopping, titleVisibility: .visible) {
-            Button("停止", role: .destructive) {
-                Task {
-                    do { _ = try await Backstage.call("cancel", ["task": task["id"] as? String ?? ""]); await done(); dismiss() }
-                    catch { stopTrouble = Backstage.words(error) }
-                }
-            }
-        }
     }
 
     /// 一次运行的状态：等着的要分清是等她批准，还是今天额度用完等明天
@@ -429,6 +432,7 @@ struct NewBackstageTask: View {
             }
             if let trouble { Section { Text(trouble).foregroundStyle(.red) } }
         }
+        .modifier(Floor())
         .navigationTitle("新建任务").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }

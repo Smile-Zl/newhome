@@ -7,7 +7,7 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    TARGETED_DEVICE_FAMILY: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"      # iPhone 和 iPad
 packages:
   # 手机上跑小帮手（千问小模型）用的：苹果的 MLX，加上读切字表的 swift-transformers
   MLXLM: { url: https://github.com/ml-explore/mlx-swift-lm, from: 3.33.0 }
@@ -90,7 +90,7 @@ targets:
         # 苹果要求开了「健康」就两句都写，哪怕只读
         NSHealthUpdateUsageDescription: 新家只读取你允许的健康数据，不会往「健康」里写入或修改任何内容
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        # 只做 iPhone，可苹果上传时要求写全 iPad 的四个方向，不写就拒收
+        # iPad 四个方向都能转（分屏、台前调度也要求写全）
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CADisableMinimumFrameDurationOnPhone: true
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }

@@ -363,6 +363,7 @@ struct McpPage: View {
                 Button("添加 MCP 服务", systemImage: "plus") { adding = true }
             } footer: { Text("AI 第一次使用某个服务时会先征得你的同意。服务返回的内容会发给你接的 AI。密钥只保存在本机钥匙串中。") }
         }
+        .modifier(Floor())
         .navigationTitle("MCP 服务").navigationBarTitleDisplayMode(.inline)
         .onChange(of: servers) { _, v in Mcp.servers = v }
         .sheet(isPresented: $adding) { NavigationStack { McpAdd { servers.append($0) } }.modifier(Follow()) }
@@ -398,6 +399,7 @@ private struct McpAdd: View {
                 SecureField("密钥（没有可不填）", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
             } footer: { if let said { Text(said).foregroundStyle(.red) } }
         }
+        .modifier(Floor())
         .navigationTitle("添加 MCP 服务").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }

@@ -7,13 +7,22 @@ struct AskDelete<T>: ViewModifier {
     let message: (T) -> String
     var button = "删除"
     let action: (T) -> Void
+    @Environment(\.horizontalSizeClass) private var width
 
     func body(content: Content) -> some View {
-        content.confirmationDialog(item.map(title) ?? "", isPresented: Binding { item != nil } set: { if !$0 { item = nil } },
-                                   titleVisibility: .visible, presenting: item) { t in
-            Button(button, role: .destructive) { withAnimation(Motion.pick(Motion.layout)) { action(t) } }
-            Button("取消", role: .cancel) {}
-        } message: { t in Text(message(t)) }
+        let on = Binding { item != nil } set: { if !$0 { item = nil } }
+        // iPad 上整页挂的操作菜单会指着整页弹出来：改成屏幕中间的提示框
+        if width == .regular {
+            content.alert(item.map(title) ?? "", isPresented: on, presenting: item) { t in
+                Button(button, role: .destructive) { withAnimation(Motion.pick(Motion.layout)) { action(t) } }
+                Button("取消", role: .cancel) {}
+            } message: { t in Text(message(t)) }
+        } else {
+            content.confirmationDialog(item.map(title) ?? "", isPresented: on, titleVisibility: .visible, presenting: item) { t in
+                Button(button, role: .destructive) { withAnimation(Motion.pick(Motion.layout)) { action(t) } }
+                Button("取消", role: .cancel) {}
+            } message: { t in Text(message(t)) }
+        }
     }
 }
 

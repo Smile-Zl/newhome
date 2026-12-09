@@ -200,6 +200,7 @@ private struct DecorEditor: View {
                         Button("删除贴纸", systemImage: "trash", role: .destructive) { change { $0.stickers?.remove(at: i) }; picked = nil }
                     }
                 }
+                .modifier(Floor(page: ""))      // 只跟主题：不带哪一页的装饰
                 .navigationTitle("贴纸")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { picked = nil } } }

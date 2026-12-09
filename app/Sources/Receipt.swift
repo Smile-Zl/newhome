@@ -74,6 +74,7 @@ struct Receipt: View {
                         .datePickerStyle(.graphical)
                     if let moveNote { Text(moveNote).foregroundStyle(.red) }
                 }
+                .modifier(Floor())
                 .navigationTitle("更改时间")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

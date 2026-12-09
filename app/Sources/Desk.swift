@@ -33,6 +33,7 @@ struct Desk: View {
                 apps
                 recent
             }
+            .frame(maxWidth: Talk.column).frame(maxWidth: .infinity)      // iPad：居中一栏
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
@@ -197,6 +198,7 @@ struct Desk: View {
         .padding(.trailing, 8)
         .frame(height: 50)
         .glassEffect(in: .capsule)
+        .frame(maxWidth: Talk.column + 40)
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
     }

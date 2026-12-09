@@ -145,6 +145,7 @@ struct CardsPage: View {
                 if live { Toggle("同时显示回复内容", isOn: $preview) }
             } footer: { Text("AI 回复超过 3 秒时显示，回复完成后一分钟收起。显示内容时，锁屏上的人也能看到。") }
         }
+        .modifier(Floor())
         .navigationTitle("桌面小组件").navigationBarTitleDisplayMode(.inline)
         .toolbar { if !cards.isEmpty { EditButton() } }
         .sheet(item: $editing) { c in
@@ -210,6 +211,7 @@ struct CardEdit: View {
                 }
             } header: { Text("颜色") }
         }
+        .modifier(Floor())
         .navigationTitle(card.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }

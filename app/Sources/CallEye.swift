@@ -18,6 +18,8 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var shown = Date.distantPast
     private var gen = 0                              // 第几次开：关了、切镜了，旧的那次作废
     private weak var current: AVCaptureVideoDataOutput?      // 现在用的输出：别的输出来的帧不要
+    private var rotator: AVCaptureDevice.RotationCoordinator?      // iPad：跟着怎么拿转正画面（只在 queue 上动）
+    private var turning: NSKeyValueObservation?
     private var _onFrame: (@Sendable (CGImage, Int) -> Void)?
     /// 每一帧处理好的画面送给谁（带着是第几次开的：切了镜头，旧的那次的帧不显示）
     var onFrame: (@Sendable (CGImage, Int) -> Void)? { get { lock.withLock { _onFrame } } set { lock.withLock { _onFrame = newValue } } }
@@ -49,18 +51,19 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     func open(front: Bool) async -> (ok: Bool, ticket: Int) {
         let mine = lock.withLock { () -> Int in gen += 1; _front = front; last = nil; current = nil; return gen }      // 先领号再等权限
         guard await AVCaptureDevice.requestAccess(for: .video), lock.withLock({ gen == mine }) else { return (false, mine) }
+        let pad = await MainActor.run { UIDevice.current.userInterfaceIdiom == .pad }      // iPad 能横着用；iPhone 界面只竖着
         // 配置和开关都在同一个队列里排着做，不会一边配一边停
         let ok = await withCheckedContinuation { c in
             queue.async { [self] in
                 guard lock.withLock({ gen == mine }) else { c.resume(returning: false); return }      // 等权限的时候已经关了
-                c.resume(returning: configure(front: front, gen: mine))
+                c.resume(returning: configure(front: front, gen: mine, pad: pad))
             }
         }
         return (ok, mine)
     }
 
     /// 在 queue 上：配好输入输出、开始采集
-    private func configure(front: Bool, gen mine: Int) -> Bool {
+    private func configure(front: Bool, gen mine: Int, pad: Bool) -> Bool {
         session.beginConfiguration()
         session.automaticallyConfiguresApplicationAudioSession = false      // 别动通话的声音
         session.sessionPreset = .hd1280x720
@@ -76,7 +79,18 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         guard session.canAddOutput(out) else { session.commitConfiguration(); return false }
         session.addOutput(out)
         if let c = out.connection(with: .video) {
-            if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }      // 竖着拿
+            turning = nil; rotator = nil
+            if pad {
+                let r = AVCaptureDevice.RotationCoordinator(device: cam, previewLayer: nil)
+                nonisolated(unsafe) let conn = c
+                let turn: @Sendable (CGFloat) -> Void = { a in if conn.isVideoRotationAngleSupported(a) { conn.videoRotationAngle = a } }
+                turn(r.videoRotationAngleForHorizonLevelCapture)
+                turning = r.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { [queue] r, _ in
+                    let a = r.videoRotationAngleForHorizonLevelCapture
+                    queue.async { turn(a) }
+                }
+                rotator = r
+            } else if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }      // 竖着拿
             if front, c.isVideoMirroringSupported { c.isVideoMirrored = true }      // 前置像照镜子
         }
         session.commitConfiguration()
@@ -88,7 +102,7 @@ nonisolated final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     func close() {
         lock.withLock { gen += 1; last = nil; current = nil }
-        queue.async { [self] in session.stopRunning() }
+        queue.async { [self] in session.stopRunning(); turning = nil; rotator = nil }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
