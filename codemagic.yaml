@@ -1,0 +1,39 @@
+# 备用的测试线：GitHub 的苹果机器排不上的时候用。
+# 把要测的提交推到 cm 分支（git push -f origin main:cm），Codemagic 的苹果机器就跑同一套编译和测试，
+# 结果照样放到 ci 分支，tools/run.sh 等的就是它。每月 500 分钟免费，所以只在推 cm 分支时才跑
+workflows:
+  check:
+    name: check
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: 26.6      # 跟 GitHub 那边用的同一个版本
+      groups:
+        - push         # 里面一个变量 GH_PUSH：能往这个仓库写的 GitHub 令牌，只用来把结果放到 ci 分支
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: cm
+          include: true
+      cancel_previous_builds: true
+    cache:
+      cache_paths:
+        - app/build/SourcePackages
+        - app/build/Build/Intermediates.noindex
+        - app/build/Build/Products
+        - app/build/ModuleCache.noindex
+    scripts:
+      - name: 编译、测试、截图
+        script: bash tools/citest.sh
+        ignore_failure: true      # 没过也要把结果交回去
+      - name: 结果放到 ci 分支
+        script: |
+          mkdir -p out
+          [ -f out/code.txt ] || echo 卡住 > out/code.txt
+          [ -f out/log.txt ] || { [ -f out/full.log ] && tail -80 out/full.log > out/log.txt; }
+          rm -f out/full.log
+          find out -size +90M -delete
+          cd out && git init -q -b ci && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$CM_COMMIT"
+          git push -qf "https://x-access-token:${GH_PUSH}@github.com/Smile-Zl/newhome.git" ci

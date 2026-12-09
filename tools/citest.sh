@@ -1,0 +1,37 @@
+#!/bin/bash
+# 编译、测试、截图（从 .github/workflows/check.yml 那一步原样搬来，给备用的测试线 Codemagic 用）。
+# 在仓库根目录跑；结果都放进 out/，out/code.txt 是退出码。两边的步骤要改就一起改
+set +e
+FILM=$(git log -1 --format=%s | grep -c 录像)      # 说明里写了录像才录，录一次七十兆
+QUICK=$(git log -1 --format=%s | grep -c 快测)      # 说明里写了快测：只编译、跑单元测试，不走那三段模拟点屏幕的（中间几轮用，打包前跑全套）
+SKIP=""; [ "$QUICK" = 1 ] && SKIP="-skip-testing:NewhomeUITests"
+mkdir -p out
+{ sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
+command -v xcodegen || brew install xcodegen
+cd app && xcodegen generate || exit 1
+python3 -u fake.py > ../out/fake.txt 2>&1 &
+for i in $(seq 30); do curl -s -o /dev/null -H "Authorization: Bearer good" http://127.0.0.1:8099/v1/models && break; sleep 1; done
+echo "假 AI 起来了没：$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer good' http://127.0.0.1:8099/v1/models)" >> ../out/fake.txt
+UDID=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+if [ "$FILM" = 1 ]; then xcrun simctl io "$UDID" recordVideo --codec h264 --force out.mov > /dev/null 2>&1 & film=$!; fi
+xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build $SKIP -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1500 -resultBundlePath r.xcresult > ../out/full.log 2>&1
+code=$?
+echo "测完假 AI 还在不在：$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer good' http://127.0.0.1:8099/v1/models)" >> ../out/fake.txt
+[ "$QUICK" = 1 ] || python3 ../tools/asked_check.py ../out/asked.jsonl > ../out/asked.txt 2>&1 || { [ "$code" = 0 ] && code=1; }      # 快测没走模拟对话，不查请求
+[ -n "$film" ] && kill -INT $film && for i in $(seq 20); do kill -0 $film 2>/dev/null || break; sleep 1; done; avconvert -s out.mov -p Preset960x540 -o ../out/walk.mov > /dev/null 2>&1
+xcrun xcresulttool export attachments --path r.xcresult --output-path ../out/shots
+xcrun simctl ui "$UDID" appearance dark
+xcrun simctl launch "$UDID" app.newhome -AppleLanguages "(zh-Hans)"; sleep 6
+xcrun simctl io "$UDID" screenshot "$PWD/../out/dark.png"
+cd ..
+# 编译错误先放（编译命令那几行很长、很多，不要；不然错误会被挤出前 150 行）
+grep -E "error:" out/full.log | grep -v "builtin-" | sort -u | head -60 > out/log.txt
+grep -E "warning: .*Sources|✘|✔|Test Case|TEST|BUILD|Testing failed|recorded an issue" out/full.log | grep -v "builtin-" | sort -u | head -150 >> out/log.txt
+tail -40 out/full.log >> out/log.txt
+cat out/asked.txt >> out/log.txt 2>/dev/null
+tail -20 out/fake.txt >> out/log.txt 2>/dev/null
+rm out/full.log
+echo "$code" > out/code.txt
+exit $code
