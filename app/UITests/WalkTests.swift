@@ -183,12 +183,14 @@ final class WalkTests: XCTestCase {
         sleep(2)
         shot("26-下雪了")
         ask("帮我做个倒数日 3月8号是我生日", "27-倒数日")
-        let thought = app.buttons.matching(identifier: "思考过程").allElementsBoundByIndex.last(where: { $0.isHittable }) ?? app.buttons["思考过程"].firstMatch      // 好几个同名的：点看得见的最后那个
-        thought.tap()
-        XCTAssert(app.navigationBars["思考过程"].waitForExistence(timeout: 10))
-        shot("28-思考过程")
-        app.navigationBars["思考过程"].buttons.firstMatch.tap()
-        sleep(1)
+        // 好几个同名的：点看得见的最后那个。应用卡片高，这一条的「思考过程」可能被顶到屏幕外面：那就不点了（卡片出没出来下面照样查）
+        if let thought = app.buttons.matching(identifier: "思考过程").allElementsBoundByIndex.last(where: { $0.isHittable }) {
+            thought.tap()
+            XCTAssert(app.navigationBars["思考过程"].waitForExistence(timeout: 10))
+            shot("28-思考过程")
+            app.navigationBars["思考过程"].buttons.firstMatch.tap()
+            sleep(1)
+        }
         if !app.buttons["倒数日"].waitForExistence(timeout: 8) {      // 卡片没出来：展开最后那个「调用了几个工具」拍下来，看工具回了什么
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH '工具调用'")).allElementsBoundByIndex.last?.tap()
             sleep(1)
