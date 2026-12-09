@@ -88,11 +88,12 @@ private struct PieceView: View {
         switch piece {
         case .text(let s): line(s)
         case .act(let s):
+            let bare = String(s.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)      // 小字、斜体已经看得出是动作：括号不要了
             switch paint.act {
-            case "plain": line(s)
-            case "italic": line(s).italic().foregroundStyle(.secondary)
+            case "plain": line(s)      // 跟正文一样：留着括号，不然分不出
+            case "italic": line(bare).italic().foregroundStyle(.secondary)
             case "hide": EmptyView()
-            default: line(s).font(.footnote).foregroundStyle(.secondary)
+            default: line(bare).font(.footnote).foregroundStyle(.secondary)
             }
         case .title(let level, let s): line(s).font(level == 1 ? .title3.bold() : level == 2 ? .headline : .body.bold()).padding(.top, level <= 2 ? 4 : 0)
         case .item(let mark, let s, let indent):
