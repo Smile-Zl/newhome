@@ -72,6 +72,45 @@ struct Works: View {
 
     var body: some View {
         let _ = home.filesVersion
+        page
+            .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
+            .quickLookPreview($file, in: home.files())
+            .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
+            .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in picture(p.name) }
+    }
+
+    /// 看一张图：黑底铺满，右上角关
+    private func picture(_ name: String) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            if let d = home.picture(name), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            Button(role: .close) { showing = nil }.padding()
+        }
+    }
+
+    /// 列表本身和它的标题、工具栏、删除确认（拆开写：一串太长编译器算不过来）
+    private var page: some View {
+        lists
+            .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
+            .askDelete($tossing, title: { "删除「\($0.deletingPathExtension().lastPathComponent)」？" }, message: { _ in DeleteNote.file }) { u in
+                try? FileManager.default.removeItem(at: u); home.filesVersion += 1
+            }
+            .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(only == nil ? .large : .inline)
+            .toolbar { if only == .home, !home.apps.isEmpty { ToolbarItem(placement: .topBarTrailing) { viewMenu } } }
+    }
+
+    private var viewMenu: some View {
+        Menu {
+            Picker("显示方式", selection: Binding { paint.worksView } set: { v in home.restyle { $0.works_view = v == "grid" ? nil : v } }) {
+                Label("小格子", systemImage: "square.grid.3x3").tag("grid")
+                Label("大卡片", systemImage: "square.grid.2x2").tag("large")
+                Label("列表", systemImage: "list.bullet").tag("list")
+            }
+        } label: { Image(systemName: paint.worksView == "list" ? "list.bullet" : "square.grid.2x2") }
+        .accessibilityLabel("显示方式")
+    }
+
+    private var lists: some View {
         List {
             if let only {
                 switch only {
@@ -85,36 +124,6 @@ struct Works: View {
         .modifier(Floor(page: "works"))
         .modifier(DecorIf(page: only == nil ? "works" : nil))
         .overlay { empty }
-        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
-        .askDelete($tossing, title: { "删除「\($0.deletingPathExtension().lastPathComponent)」？" }, message: { _ in DeleteNote.file }) { u in
-            try? FileManager.default.removeItem(at: u); home.filesVersion += 1
-        }
-        .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(only == nil ? .large : .inline)
-
-        .toolbar {
-            if only == .home, !home.apps.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("显示方式", selection: Binding { paint.worksView } set: { v in home.restyle { $0.works_view = v == "grid" ? nil : v } }) {
-                            Label("小格子", systemImage: "square.grid.3x3").tag("grid")
-                            Label("大卡片", systemImage: "square.grid.2x2").tag("large")
-                            Label("列表", systemImage: "list.bullet").tag("list")
-                        }
-                    } label: { Image(systemName: paint.worksView == "list" ? "list.bullet" : "square.grid.2x2") }
-                    .accessibilityLabel("显示方式")
-                }
-            }
-        }
-        .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
-        .quickLookPreview($file, in: home.files())
-        .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
-        .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in
-            ZStack(alignment: .topTrailing) {
-                Color.black.ignoresSafeArea()
-                if let d = home.picture(p.name), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                Button(role: .close) { showing = nil }.padding()
-            }
-        }
     }
 
     /// 长按一个应用：打开、作品详情（版本、分享）、删除
