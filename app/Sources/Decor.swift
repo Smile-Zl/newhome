@@ -138,9 +138,12 @@ struct DecorStudio: View {
             Section {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
                     ForEach(DecorStudio.names, id: \.0) { key, name in
+                        let own = home.look.decor?[key] != nil
                         Button { if key == "call" { staging = true } else { home.decorPage(key) } } label: { tile(key, name) }
                             .buttonStyle(.plain)
-                            .contextMenu { if home.look.decor?[key] != nil { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
+                            .accessibilityLabel(name + "，" + (own ? "已单独设置" : "跟随整体"))
+                            .accessibilityAction(named: "恢复跟随整体") { if own { clearing = key } }
+                            .contextMenu { if own { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
                     }
                 }
                 .padding(.vertical, 6)
@@ -169,8 +172,6 @@ struct DecorStudio: View {
         .frame(maxWidth: .infinity)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name + "，" + (d == nil ? "跟随整体" : "已单独设置"))
-        .accessibilityAddTraits(.isButton)
     }
 }
 

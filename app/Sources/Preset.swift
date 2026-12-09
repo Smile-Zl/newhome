@@ -36,16 +36,16 @@ struct FeaturedCard: View {
 
     var body: some View {
         let c = tint
-        let dark = c.contrast(.white) >= 3
-        let ink: Color = dark ? .white : .black.opacity(0.8)
+        let ink: Color = c.contrast(.white) >= c.contrast(.black) ? .white : .black
+        let deep = c.clear(on: [.white]).color      // 白底上的图标和「获取」：够深才看得清
         VStack(alignment: .leading, spacing: 14) {
-            Text("今日推荐").font(.footnote.weight(.semibold)).foregroundStyle(ink.opacity(0.75))
+            Text("今日推荐").font(.footnote.weight(.semibold)).foregroundStyle(ink)
             HStack(spacing: 14) {
-                Image(systemName: preset.icon).font(.system(size: 30, weight: .medium)).foregroundStyle(c.color)
+                Image(systemName: preset.icon).font(.system(size: 30, weight: .medium)).foregroundStyle(deep)
                     .frame(width: 64, height: 64).background(.white, in: .rect(cornerRadius: 15, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(preset.name).font(.title2.weight(.bold)).foregroundStyle(ink)
-                    Text(said ?? preset.about).font(.subheadline).foregroundStyle(ink.opacity(0.8)).lineLimit(2)
+                    Text(said ?? preset.about).font(.subheadline).foregroundStyle(ink).lineLimit(2)
                 }
                 Spacer(minLength: 0)
             }
@@ -59,11 +59,11 @@ struct FeaturedCard: View {
             } label: {
                 Group { if busy { ProgressView() } else { Text("获取") } }
                     .font(.body.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
-                    .foregroundStyle(c.color).background(.white, in: .capsule)
+                    .foregroundStyle(deep).background(.white, in: .capsule)
             }
             .buttonStyle(.plain)
             .disabled(busy)
-            .accessibilityLabel("获取\(preset.name)")
+            .accessibilityLabel(busy ? "正在获取\(preset.name)" : "获取\(preset.name)")
         }
         .padding(20)
         .background(LinearGradient(colors: [c.mix(.white, 0.12).color, c.color], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24, style: .continuous))

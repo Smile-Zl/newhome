@@ -173,24 +173,12 @@ struct Works: View {
     /// 作品首页：今日推荐、我的应用、资料库、更多推荐
     @ViewBuilder private var overview: some View {
         if let f = featured {
-            Section { FeaturedCard(preset: f) }
+            Section { FeaturedCard(preset: f).id(f.name) }
                 .listRowInsets(.init()).listRowBackground(Color.clear)
         }
         Section {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
-                    ForEach(home.apps.prefix(12)) { t in
-                        Button { home.playing = t } label: {
-                            VStack(spacing: 6) {
-                                AppGlyph(thing: t, side: 60)
-                                Text(t.name).font(.caption).lineLimit(1).frame(width: 68)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(t.name)
-                        .contextMenu { appMenu(t) }
-                    }
                     Button {
                         home.prefill = "帮我做一个应用："
                         home.prefillTurn += 1
@@ -206,20 +194,30 @@ struct Works: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("让 AI 新建应用")
+                    ForEach(home.apps.prefix(12)) { t in
+                        Button { home.playing = t } label: {
+                            VStack(spacing: 6) {
+                                AppGlyph(thing: t, side: 60)
+                                Text(t.name).font(.caption).lineLimit(1).frame(width: 68)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(t.name)
+                        .contextMenu { appMenu(t) }
+                    }
                 }
                 .padding(.vertical, 4)
             }
             .listRowBackground(Color.clear).listRowInsets(.init(top: 4, leading: 20, bottom: 4, trailing: 20))
-        } header: {
-            HStack {
-                Text("我的应用")
-                Spacer()
-                if home.apps.count > 4 { NavigationLink("全部") { Works(only: .home) }.font(.subheadline).textCase(nil) }
+            if !home.apps.isEmpty {
+                NavigationLink { Works(only: .home) } label: { HStack { Text("全部应用"); Spacer(); Text("\(home.apps.count)").foregroundStyle(.secondary) } }
+                    .accessibilityIdentifier("library.应用")
             }
-        } footer: { if home.apps.isEmpty { Text("让 AI 做一个，比如「做个喝水打卡」，做好的应用放在这里。") } }
+        } header: { Text("我的应用") } footer: { if home.apps.isEmpty { Text("让 AI 做一个，比如「做个喝水打卡」，做好的应用放在这里。") } }
         Section("资料库") {
             library(.out, "doc.text", home.files().count)
-            library(.media, "photo.on.rectangle", home.media().count)
+            library(.media, "photo.on.rectangle", nil)
             library(.project, "desktopcomputer", nil)
         }
         let rest = notInstalled.filter { $0.name != featured?.name }
@@ -238,7 +236,7 @@ struct Works: View {
                 if let count { Text("\(count)").foregroundStyle(.secondary) }
             }
         }
-        .accessibilityIdentifier(s.rawValue)
+        .accessibilityIdentifier("library." + s.rawValue)
     }
 
     @ViewBuilder private var mediaSide: some View {
@@ -277,7 +275,7 @@ struct Works: View {
 
     @ViewBuilder private var empty: some View {
         let side = only ?? .home
-        if only == nil, home.apps.isEmpty, Preset.all.isEmpty {
+        if only == .home, home.apps.isEmpty {
             ContentUnavailableView("没有应用", systemImage: "square.grid.2x2", description: Text("让 AI 做一个，比如「做个记账的」「做个喝水打卡」。"))
         } else if side == .out, home.files().isEmpty {
             ContentUnavailableView("没有文档", systemImage: "doc", description: Text("让 AI 把内容写成文档，比如计划、表格、网页，可以预览、编辑、分享。"))
