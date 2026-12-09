@@ -25,12 +25,16 @@ extension View {
 /// 贴纸本身的样子（贴着的、正在拖的都用它）。scale：缩小预览里按比例画
 struct StickerFace: View {
     @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
     let sticker: Sticker
     var scale: CGFloat = 1
     var body: some View {
         let side = CGFloat(sticker.size) * scale
         Group {
-            if sticker.mark.hasPrefix("sf:") {
+            if let t = sticker.text {
+                Text(t).font(.system(size: side * 0.42, weight: .semibold, design: sticker.design)).fixedSize()
+                    .foregroundStyle(sticker.color.flatMap { RGB($0) }.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(paint.ink.color))
+            } else if sticker.mark.hasPrefix("sf:") {
                 Image(systemName: String(sticker.mark.dropFirst(3))).resizable().scaledToFit().frame(width: side, height: side).foregroundStyle(.tint).symbolRenderingMode(.hierarchical)
             } else if sticker.mark.hasPrefix("pic:"), let d = home.picture(String(sticker.mark.dropFirst(4))), let img = UIImage(data: d) {
                 Image(uiImage: img).resizable().scaledToFit().frame(width: side, height: side)
@@ -38,7 +42,27 @@ struct StickerFace: View {
                 Text(sticker.mark).font(.system(size: side * 0.8))
             }
         }
+        .modifier(Edge(on: sticker.border == true, width: max(1.5, side * 0.035)))
+        .shadow(color: .black.opacity(sticker.shadow == true ? 0.28 : 0), radius: side * 0.05, y: side * 0.03)
         .rotationEffect(.degrees(Double(sticker.turn)))
+    }
+}
+
+/// 白边：同一个形状染白，往八个方向各挪一点垫在底下
+private struct Edge: ViewModifier {
+    let on: Bool
+    let width: CGFloat
+    func body(content: Content) -> some View {
+        if on {
+            content.background {
+                ZStack {
+                    ForEach(0..<8, id: \.self) { i in
+                        let a = Double(i) * .pi / 4
+                        content.brightness(1).offset(x: cos(a) * width, y: sin(a) * width)
+                    }
+                }
+            }
+        } else { content }
     }
 }
 
@@ -54,6 +78,10 @@ private struct DecorEditor: View {
     @State private var mark = ""
     @State private var guides: (v: Bool, h: Bool) = (false, false)
     @AppStorage("decor.snap") private var snap = true      // 自动对齐：想随手摆就关掉
+    @State private var spreading = false      // 「应用到所有页面」先问一声
+    @State private var writing = false        // 加文字贴纸
+    @State private var words = ""
+    @State private var grounding = false      // 背景面板
     @Environment(\.paint) private var paint
 
     private var now: PageLook { home.look.decor?[page] ?? PageLook() }
@@ -82,9 +110,13 @@ private struct DecorEditor: View {
                     ForEach(Array(list.enumerated()), id: \.offset) { i, s in
                         Handle(sticker: s, area: g.size, selected: picked == i, snap: snap,
                                pick: { picked = i },
-                               open: { picked = i; inspecting = true },
+                               open: { picked = i; if !grounding { inspecting = true } },      // 背景面板开着：先不弹贴纸面板
                                guides: { guides = $0 },
-                               commit: { x, y, size, turn in change { $0.stickers?[i] = Sticker(mark: s.mark, x: x, y: y, size: size, turn: turn) } })
+                               commit: { x, y, size, turn in change { l in
+                                   guard var t = l.stickers?[i] else { return }
+                                   t.x = min(max(x, 0), 1); t.y = min(max(y, 0), 1); t.size = min(max(size, 24), 160); t.turn = min(max(turn, -180), 180)
+                                   l.stickers?[i] = t
+                               } })
                     }
                 }
             }
@@ -100,13 +132,11 @@ private struct DecorEditor: View {
                     Button("完成") { picked = nil; home.endDecor() }.buttonStyle(.glassProminent)
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
-                    Menu {
-                        PhotosPicker(selection: $photo, matching: .images) { Label(now.photo == nil ? "选择照片" : "更换照片", systemImage: "photo.on.rectangle") }
-                        if now.photo != nil { Button("移除照片", systemImage: "trash", role: .destructive) { change { $0.photo = nil } } }
-                    } label: { Label("背景", systemImage: "photo") }
+                    Button("背景", systemImage: "photo") { picked = nil; grounding = true }
                     Spacer()
                     Menu {
                         Button("Emoji", systemImage: "face.smiling") { asking = true }
+                        Button("文字", systemImage: "textformat") { writing = true }
                         PhotosPicker(selection: $cut, matching: .images) { Label("从照片抠图", systemImage: "scissors") }
                     } label: { Label("添加贴纸", systemImage: "plus") }
                     .disabled(list.count >= 12)
@@ -125,14 +155,34 @@ private struct DecorEditor: View {
                     Spacer()
                     Button("撤销", systemImage: "arrow.uturn.backward") { home.undoDecor(); picked = nil }.disabled(!home.canUndoDecor)
                     Spacer()
-                    Button(snap ? "关闭自动对齐" : "开启自动对齐", systemImage: snap ? "dot.squareshape.split.2x2" : "squareshape.dotted.split.2x2") { snap.toggle() }
-                        .tint(snap ? Color.accentColor : Color.secondary)
+                    Menu {
+                        Toggle("自动对齐", systemImage: "dot.squareshape.split.2x2", isOn: $snap)
+                        Button("应用到所有页面", systemImage: "square.on.square") { spreading = true }
+                            .disabled(now.empty)
+                        Button("恢复跟随整体", systemImage: "arrow.counterclockwise", role: .destructive) { change { $0 = PageLook() }; picked = nil }
+                            .disabled(now.empty)
+                    } label: { Label("更多", systemImage: "ellipsis.circle") }
                 }
             }
             .containerBackground(.clear, for: .navigation)
             .sheet(isPresented: Binding { inspecting && picked != nil && (picked ?? 0) < list.count } set: { if !$0 { inspecting = false } }) { inspector }
         }
         .sensoryFeedback(.alignment, trigger: guides.v || guides.h) { _, on in on }
+        .confirmationDialog("应用到所有页面？", isPresented: $spreading, titleVisibility: .visible) {
+            Button("应用到所有页面") { spread() }
+        } message: { Text("首页、对话、作品、记忆、设置和通话都会换成这一页的背景照片和贴纸，之后还可以每页单独再改。") }
+        .alert("添加文字", isPresented: $writing) {
+            TextField("例如 今天也要好好吃饭", text: $words)
+            Button("添加") {
+                let t = String(words.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+                words = ""
+                guard !t.isEmpty else { return }
+                change { $0.stickers = Array((($0.stickers ?? []) + [Sticker(mark: "txt:" + t, x: 0.5, y: 0.5, size: 56)]).prefix(12)) }
+                picked = list.count - 1
+            }
+            Button("取消", role: .cancel) { words = "" }
+        }
+        .sheet(isPresented: $grounding) { groundPanel }
         .alert("添加 Emoji", isPresented: $asking) {
             TextField("例如 🌙", text: $mark)
             Button("添加") { add() }
@@ -141,7 +191,7 @@ private struct DecorEditor: View {
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
-                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = home.keepPicture(small) { change { $0.photo = name } }
+                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = home.keepPicture(small) { change { $0.photo = name; $0.colors = nil } }
                 photo = nil
             }
         }
@@ -174,6 +224,19 @@ private struct DecorEditor: View {
                         LabeledContent("角度") {
                             Slider(value: Binding { Double(s.turn) } set: { v in change { $0.stickers?[i].turn = Int(v) } }, in: -180...180, step: 1)
                         }
+                    }
+                    Section {
+                        if s.text != nil {
+                            TextField("文字", text: Binding { s.text ?? "" } set: { v in
+                                let t = String(v.prefix(40)); if !t.isEmpty { change { $0.stickers?[i].mark = "txt:" + t } }
+                            })
+                            ColorPicker("颜色", selection: Binding { s.color.flatMap { RGB($0) }?.color ?? paint.ink.color } set: { c in change { $0.stickers?[i].color = AppGlyph.hex(c) } }, supportsOpacity: false)
+                            Picker("字体", selection: Binding { s.font ?? "plain" } set: { v in change { $0.stickers?[i].font = v == "plain" ? nil : v } }) {
+                                Text("平常").tag("plain"); Text("圆体").tag("round"); Text("衬线").tag("serif"); Text("等宽").tag("mono")
+                            }
+                        }
+                        Toggle("白边", isOn: Binding { s.border == true } set: { v in change { $0.stickers?[i].border = v ? true : nil } })
+                        Toggle("阴影", isOn: Binding { s.shadow == true } set: { v in change { $0.stickers?[i].shadow = v ? true : nil } })
                     }
                     Section("微调位置") {
                         HStack {
@@ -240,6 +303,70 @@ private struct DecorEditor: View {
         .buttonBorderShape(.circle)
         .frame(width: 52, height: 44)
         .buttonRepeatBehavior(.enabled)      // 按住一直挪
+    }
+
+    /// 背景面板：跟随整体、照片（模糊、蒙层）、纯色、渐变。开着的时候还能看到底下的页面跟着变
+    private var groundPanel: some View {
+        let kind = now.photo != nil ? "photo" : (now.colors ?? []).count > 1 ? "gradient" : (now.colors ?? []).count == 1 ? "solid" : "none"
+        let c = (now.colors ?? []).compactMap { RGB($0) }
+        func color(_ i: Int) -> Binding<Color> {
+            Binding { (i < c.count ? c[i] : paint.ground[min(i, 2)]).color } set: { v in
+                change { p in var all = p.colors ?? []; while all.count <= i { all.append(all.last ?? AppGlyph.hex(v)) }; all[i] = AppGlyph.hex(v); p.colors = all }
+            }
+        }
+        return NavigationStack {
+            Form {
+                Section {
+                    Picker("背景", selection: Binding { kind } set: { v in
+                        change { p in
+                            switch v {
+                            case "none": p.photo = nil; p.colors = nil
+                            case "solid": p.photo = nil; p.colors = [c.first.map { AppGlyph.hex($0.color) } ?? AppGlyph.hex(paint.ground[1].color)]
+                            case "gradient": p.photo = nil; p.colors = c.count > 1 ? p.colors : [AppGlyph.hex(paint.ground[0].color), AppGlyph.hex(paint.ground[2].color)]
+                            default: break
+                            }
+                        }
+                    }) {
+                        Text("跟随整体").tag("none"); Text("纯色").tag("solid"); Text("渐变").tag("gradient")
+                        if now.photo != nil { Text("照片").tag("photo") }
+                    }
+                    .pickerStyle(.segmented)
+                    PhotosPicker(selection: $photo, matching: .images) { Label(now.photo == nil ? "使用照片" : "更换照片", systemImage: "photo.on.rectangle") }
+                }
+                if kind == "solid" { Section { ColorPicker("颜色", selection: color(0), supportsOpacity: false) } }
+                if kind == "gradient" {
+                    Section {
+                        ColorPicker("上", selection: color(0), supportsOpacity: false)
+                        ColorPicker("下", selection: color(1), supportsOpacity: false)
+                    }
+                }
+                if kind == "photo" {
+                    Section {
+                        LabeledContent("模糊") { Slider(value: Binding { Double(now.blur ?? 0) } set: { v in change { $0.blur = Int(v) == 0 ? nil : Int(v) } }, in: 0...30, step: 1) }
+                        LabeledContent("蒙层") { Slider(value: Binding { Double(now.dim ?? 35) } set: { v in change { $0.dim = Int(v) == 35 ? nil : Int(v) } }, in: 0...80, step: 1) }
+                        Button("移除照片", systemImage: "trash", role: .destructive) { change { $0.photo = nil; $0.blur = nil; $0.dim = nil } }
+                    } footer: { Text("蒙层让照片上的字更清楚。") }
+                }
+            }
+            .modifier(Floor(page: ""))
+            .navigationTitle("背景").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { grounding = false } } }
+        }
+        .presentationDetents([.height(360), .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .height(360)))
+        .presentationDragIndicator(.visible)
+    }
+
+    /// 这一页的背景和贴纸，给每一页都来一份（之后每页还能单独改）
+    private func spread() {
+        guard home.decorating == page else { return }
+        let mine = now
+        home.decor { l in
+            var all = l.decor ?? [:]
+            for (key, _) in DecorStudio.names { all[key] = mine }
+            l.decor = all
+        }
+        picked = nil
     }
 
     private func add() {

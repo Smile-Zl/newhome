@@ -183,8 +183,12 @@ struct Tweak: View {
                     let list = look.stickers ?? []
                     ForEach(Array(list.enumerated()), id: \.offset) { i, s in
                         HStack {
-                            Text(s.mark.hasPrefix("pic:") ? "抠的图" : s.mark.hasPrefix("sf:") ? String(s.mark.dropFirst(3)) : s.mark).lineLimit(1)
+                            Text(s.mark.hasPrefix("pic:") ? "抠的图" : s.mark.hasPrefix("sf:") ? String(s.mark.dropFirst(3)) : s.text ?? s.mark).lineLimit(1)
                             Spacer()
+                            Menu("样式") {
+                                Toggle("白边", isOn: Binding { s.border == true } set: { v in home.tweak { $0.stickers?[i].border = v ? true : nil } })
+                                Toggle("阴影", isOn: Binding { s.shadow == true } set: { v in home.tweak { $0.stickers?[i].shadow = v ? true : nil } })
+                            }
                             Menu("位置") {
                                 ForEach(Tweak.spots, id: \.0) { name, x, y in Button(name) { home.tweak { $0.stickers?[i].x = x; $0.stickers?[i].y = y } } }
                             }

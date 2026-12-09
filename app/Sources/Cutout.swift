@@ -35,7 +35,7 @@ struct CutoutSheet: View {
     enum Outline: String, CaseIterable { case plain = "原样", circle = "圆形", round = "圆角" }
     enum Step { case stroke, toggle(Int) }
     struct Stroke { var points: [CGPoint]; var width: CGFloat; var erase: Bool }      // 点是 0～1 的比例
-    struct Bits: Sendable { let w: Int; let h: Int; let px: [UInt8] }
+    nonisolated struct Bits: Sendable { let w: Int; let h: Int; let px: [UInt8] }
 
     private var kept: Bool { tool == .whole || !chosen.isEmpty || strokes.contains { !$0.erase } }
 

@@ -760,7 +760,7 @@ struct CallView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             ZStack {
-                if let p = paint.decor["call"]?.photo { PhotoGround(name: p) }
+                if let d = paint.decor["call"], d.ground { PageGround(look: d) }
                 else {
                     switch paint.callGround {
                     case "dark": Color.black.ignoresSafeArea()
@@ -773,7 +773,7 @@ struct CallView: View {
         }
 
         .environment(\.colorScheme, paint.callGround == "dark" ? .dark : paint.callGround == "theme" ? (paint.dark ? .dark : .light) : scheme)
-        .foregroundStyle(paint.callGround == "theme" && paint.decor["call"]?.photo == nil ? paint.ink.color : Color.primary)
+        .foregroundStyle(paint.callGround == "theme" && paint.decor["call"]?.ground != true ? paint.ink.color : Color.primary)
         .overlay(alignment: .topTrailing) {
             Menu {
                 Section("界面") {

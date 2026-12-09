@@ -18,7 +18,8 @@ struct AppGlyph: View {
                 if AppGlyph.isEmoji(m) {
                     Text(m).font(.system(size: side * 0.5))
                 } else {
-                    Text(m).font(.system(size: side * 0.42, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                    Text(m).font(.system(size: side * 0.42, weight: .semibold, design: .rounded))
+                        .foregroundStyle(c.contrast(.white) >= 3 ? Color.white : Color.black.opacity(0.75))
                 }
             }
         }
@@ -70,13 +71,14 @@ struct IconEdit: View {
 
     init(thing: Thing) {
         self.thing = thing
-        _mark = State(initialValue: AppGlyph.mark(thing))
+        _mark = State(initialValue: thing.icon?.hasPrefix("pic:") == true ? "" : AppGlyph.mark(thing))      // 用的是照片：框里空着
         _color = State(initialValue: (thing.tint.flatMap { RGB($0) } ?? AppGlyph.color(thing.root)).color)
     }
 
     private var sample: Thing {
         var t = thing
-        t.icon = mark.trimmingCharacters(in: .whitespaces).isEmpty ? nil : mark
+        let m = mark.trimmingCharacters(in: .whitespaces)
+        t.icon = m.isEmpty ? (thing.icon?.hasPrefix("pic:") == true ? thing.icon : nil) : m      // 没输新的：照片图标留着
         t.tint = AppGlyph.hex(color)
         return t
     }
@@ -87,7 +89,7 @@ struct IconEdit: View {
                 Section { AppGlyph(thing: sample, side: 96).frame(maxWidth: .infinity).padding(.vertical, 8) }.listRowBackground(Color.clear)
                 Section {
                     TextField("图标", text: $mark, prompt: Text("输入一个 Emoji，例如 💧"))
-                        .onChange(of: mark) { _, v in if v.count > 2 { mark = String(v.suffix(1)) } }      // 只留一个（新输入的那个）
+                        .onChange(of: mark) { _, v in if v.count > 1 { mark = String(v.suffix(1)) } }      // 只留一个（新输入的那个）
                     ColorPicker("底色", selection: $color, supportsOpacity: false)
                 } footer: { Text("也可以让 AI 帮你换图标。") }
                 Section {

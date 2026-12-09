@@ -82,6 +82,7 @@ struct Desk: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .onDrop(of: [.text], isTargeted: nil) { _ in dragging = nil; return true }      // 松在空处：拖完了
+        .onChange(of: editing) { _, on in if !on { dragging = nil } }      // 长按了没拖就松手：系统不告诉，点「完成」时清掉
         .overlay(alignment: .bottom) {
             if let u = undo {
                 HStack(spacing: 16) {
@@ -96,7 +97,7 @@ struct Desk: View {
         }
         .background {
             ZStack {
-                if let p = paint.decor["home"]?.photo { PhotoGround(name: p) } else { Ground().ignoresSafeArea() }
+                if let d = paint.decor["home"], d.ground { PageGround(look: d) } else { Ground().ignoresSafeArea() }
                 if let s = paint.decor["home"]?.stickers, !s.isEmpty, home.decorating != "home" { Stickers(stickers: s) }
             }
         }

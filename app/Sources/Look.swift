@@ -127,12 +127,17 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         }
         if let pages = d["decor"] as? [String: Any] {
             var out: [String: PageLook] = [:]
-            for (k, v) in pages where PageLook.pages.contains(k) {
-                guard let v = v as? [String: Any] else { continue }
-                var p = PageLook()
+            func read(_ v: [String: Any], into base: PageLook = PageLook()) -> PageLook {
+                var p = base
                 if let list = v["stickers"] as? [[String: Any]] { p.stickers = Array(list.compactMap(Sticker.init).prefix(12)) }
                 if v["photo"] as? String == "none" { p.photo = "none" }      // AI 只能撤掉照片，换照片要她自己挑
-                out[k] = p
+                if let c = v["colors"] as? [String] { p.colors = Array(c.filter { RGB($0) != nil }.prefix(3)) }      // 空数组：撤掉颜色
+                return p
+            }
+            if let all = pages["all"] as? [String: Any] { for k in PageLook.pages { out[k] = read(all) } }      // all：每一页都这样，下面写到的页再单独改
+            for (k, v) in pages where PageLook.pages.contains(k) {
+                guard let v = v as? [String: Any] else { continue }
+                out[k] = read(v, into: out[k] ?? PageLook())      // 在 all 的基础上改这一页
             }
             decor = out.isEmpty ? nil : out
         }
@@ -186,6 +191,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
             var now = l.decor?[k] ?? PageLook()
             if let s = p.stickers { now.stickers = s.isEmpty ? nil : s }
             if let ph = p.photo { now.photo = ph == "none" ? nil : ph }
+            if let c = p.colors { now.colors = c.isEmpty ? nil : c }
             var all = l.decor ?? [:]
             all[k] = now.empty ? nil : now
             l.decor = all.isEmpty ? nil : all
@@ -391,7 +397,7 @@ struct Floor: ViewModifier {
         content.scrollContentBackground(own ? .hidden : .automatic).background {
             if own {
                 ZStack {
-                    if let p = d?.photo { PhotoGround(name: p) } else if paint.own { Ground() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
+                    if let d, d.ground { PageGround(look: d) } else if paint.own { Ground() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
                     if let s = d?.stickers, !s.isEmpty, home.decorating != page { Stickers(stickers: s) }
                 }
             }

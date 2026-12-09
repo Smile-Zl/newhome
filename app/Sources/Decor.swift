@@ -3,13 +3,19 @@ import PhotosUI
 import Vision
 import CoreImage
 
-/// 贴在聊天背景上的小东西：emoji、苹果的符号，或者从照片里抠出来的
+/// 贴在聊天背景上的小东西：emoji、苹果的符号、一句话，或者从照片里抠出来的
 nonisolated struct Sticker: Codable, Equatable, Hashable, Sendable {
-    var mark: String       // 「🌙」这种 emoji；sf:star.fill 是苹果符号；pic:文件名 是抠出来的图
+    var mark: String       // 「🌙」这种 emoji；sf:star.fill 是苹果符号；pic:文件名 是抠出来的图；txt:一句话 是文字
     var x: Double          // 0 到 1，从左到右
     var y: Double          // 0 到 1，从上到下
     var size: Int          // 24 到 160
     var turn: Int = 0      // 歪一点：-45 到 45 度
+    var border: Bool? = nil      // 白边（像真贴纸）
+    var shadow: Bool? = nil      // 底下一点影子
+    var color: String? = nil     // 文字贴纸的颜色 #RRGGBB，不写跟字色
+    var font: String? = nil      // 文字贴纸的字体：plain、round、serif、mono
+
+    var text: String? { mark.hasPrefix("txt:") ? String(mark.dropFirst(4)) : nil }
 
     init(mark: String, x: Double, y: Double, size: Int, turn: Int = 0) {
         (self.mark, self.x, self.y, self.size, self.turn) = (mark, min(max(x, 0), 1), min(max(y, 0), 1), min(max(size, 24), 160), min(max(turn, -180), 180))
@@ -20,7 +26,13 @@ nonisolated struct Sticker: Codable, Equatable, Hashable, Sendable {
         guard let m = (d["mark"] as? String)?.trimmingCharacters(in: .whitespaces), !m.isEmpty, m.count <= 60, !m.hasPrefix("pic:") else { return nil }
         func num(_ k: String, _ v: Double) -> Double { (d[k] as? NSNumber)?.doubleValue ?? (d[k] as? String).flatMap(Double.init) ?? v }
         self.init(mark: m, x: num("x", 0.85), y: num("y", 0.15), size: Int(num("size", 56)), turn: Int(num("turn", 0)))
+        border = (d["border"] as? Bool).flatMap { $0 ? true : nil }
+        shadow = (d["shadow"] as? Bool).flatMap { $0 ? true : nil }
+        color = (d["color"] as? String).flatMap { RGB($0) == nil ? nil : $0 }
+        font = (d["font"] as? String).flatMap { ["plain", "round", "serif", "mono"].contains($0) ? $0 : nil }
     }
+
+    var design: Font.Design { switch font { case "round": .rounded; case "serif": .serif; case "mono": .monospaced; default: .default } }
 }
 
 /// 气泡上的花纹
@@ -78,19 +90,25 @@ struct BubbleFill: View {
     }
 }
 
-/// 一页的装饰：自己的照片当背景，贴纸
+/// 一页的装饰：自己的照片或颜色当背景，贴纸
 nonisolated struct PageLook: Codable, Equatable, Sendable {
     var photo: String?
     var stickers: [Sticker]?
-    var empty: Bool { photo == nil && (stickers ?? []).isEmpty }
+    var colors: [String]? = nil      // 纯色（一个）或渐变（两三个，从上到下）
+    var blur: Int? = nil             // 照片模糊 0～30
+    var dim: Int? = nil              // 照片上蒙一层 0～80（%），不写是 35
+    var ground: Bool { photo != nil || !(colors ?? []).isEmpty }
+    var empty: Bool { !ground && (stickers ?? []).isEmpty }
     static let pages: Set<String> = ["home", "past", "works", "notes", "settings", "call"]
 }
 
-/// 设置 → 外观 → 编辑外观：点一页，就到那一页本身去改（聊天改颜色字体气泡；别的页换背景、拖贴纸）
+/// 设置 → 外观 → 编辑外观：上面是「整体外观」（颜色、字体、气泡、背景，所有页面一起变，在聊天页上点选着改）；
+/// 下面是「单独设置某一页」（换背景照片、贴贴纸，只管这一页；没设置的页面跟着整体走）
 struct DecorStudio: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
     @State private var staging = false
+    @State private var clearing: String?      // 要恢复跟随整体的那一页
 
     static let names: [(String, String)] = [("home", "首页"), ("past", "对话"), ("works", "作品"), ("notes", "记忆"), ("settings", "设置"), ("call", "通话")]
 
@@ -106,7 +124,7 @@ struct DecorStudio: View {
                         Image(systemName: "bubble.left.and.text.bubble.right").font(.title3).foregroundStyle(.tint)
                             .frame(width: 46, height: 100).background(.fill.tertiary, in: .rect(cornerRadius: 8))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("聊天")
+                            Text("整体外观")
                             Text("颜色、字体、气泡、背景").font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -115,16 +133,27 @@ struct DecorStudio: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("编辑聊天外观")
+                .accessibilityIdentifier("编辑整体外观")
+            } footer: { Text("所有页面一起变。在聊天页上点选要改的区域。") }
+            Section {
                 ForEach(DecorStudio.names, id: \.0) { key, name in
-                    if key == "call" {
-                        Button { staging = true } label: { row(key, name) }.buttonStyle(.plain)
-                    } else {
-                        Button { home.decorPage(key) } label: { row(key, name) }.buttonStyle(.plain)
+                    Group {
+                        if key == "call" {
+                            Button { staging = true } label: { row(key, name) }.buttonStyle(.plain)
+                        } else {
+                            Button { home.decorPage(key) } label: { row(key, name) }.buttonStyle(.plain)
+                        }
                     }
+                    .swipeActions { if home.look.decor?[key] != nil { Button("恢复跟随整体") { clearing = key }.tint(.orange) } }
+                    .contextMenu { if home.look.decor?[key] != nil { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
                 }
-            } footer: { Text("点一页，直接在那一页上修改。聊天页点选要改的区域；其他页面可以换背景照片、添加贴纸。") }
+            } header: { Text("单独设置某一页") } footer: {
+                Text("给某一页换背景照片、贴贴纸，只影响这一页；没设置的页面跟随整体外观。在某一页里可以「应用到所有页面」。")
+            }
         }
+        .confirmationDialog("恢复跟随整体？", isPresented: Binding { clearing != nil } set: { if !$0 { clearing = nil } }, titleVisibility: .visible, presenting: clearing) { key in
+            Button("恢复跟随整体", role: .destructive) { home.restyle { l in l.decor?[key] = nil; if l.decor?.isEmpty == true { l.decor = nil } } }
+        } message: { _ in Text("这一页的背景照片和贴纸会移除，改回跟随整体外观。") }
         .modifier(Floor())
         .navigationTitle("编辑外观")
         .navigationBarTitleDisplayMode(.inline)
@@ -137,7 +166,7 @@ struct DecorStudio: View {
             Text(name)
             Spacer()
             let d = home.look.decor?[key]
-            Text(d == nil ? "未装饰" : "\((d?.stickers ?? []).count) 个贴纸" + (d?.photo == nil ? "" : " · 照片")).font(.footnote).foregroundStyle(.secondary)
+            Text(d == nil ? "跟随整体" : "\((d?.stickers ?? []).count) 个贴纸" + (d?.photo != nil ? " · 照片" : d?.ground == true ? " · 颜色" : "")).font(.footnote).foregroundStyle(.secondary)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .contentShape(.rect)
@@ -168,7 +197,7 @@ struct CallStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             ZStack {
-                if let p = paint.decor["call"]?.photo { PhotoGround(name: p) }
+                if let d = paint.decor["call"], d.ground { PageGround(look: d) }
                 else {
                     switch paint.callGround {
                     case "dark": Color.black.ignoresSafeArea()
@@ -198,7 +227,7 @@ struct PagePreview: View {
             let scale = g.size.height / 760      // 按一台手机的高度缩
             ZStack {
                 Group {
-                    if let p = d?.photo { PhotoGround(name: p) }
+                    if let d, d.ground { PageGround(look: d) }
                     else if page == "call", paint.callGround == "dark" { Color.black }
                     else if page == "call", paint.callGround == "plain" || ["past", "notes", "settings", "works"].contains(page) && !paint.own { Color(.systemGroupedBackground) }
                     else { Ground() }
@@ -249,15 +278,35 @@ extension View {
 }
 
 /// 自己的照片铺满当背景（蒙一层，字看得清）
+/// 一页自己的背景：照片（能糊一点、蒙一层），或者纯色、渐变。颜色跟字色深浅反着时蒙一层，字照样看得清
+struct PageGround: View {
+    @Environment(\.colorScheme) private var scheme
+    let look: PageLook
+    var body: some View {
+        if let p = look.photo {
+            PhotoGround(name: p, blur: Double(min(max(look.blur ?? 0, 0), 30)), dim: Double(min(max(look.dim ?? 35, 0), 80)) / 100)
+        } else if let c = look.colors?.compactMap({ RGB($0) }), !c.isEmpty {
+            let mid = c[c.count / 2]
+            let darkPage = mid.contrast(.white) > mid.contrast(.black)
+            LinearGradient(colors: c.count == 1 ? [c[0].color, c[0].color] : c.map(\.color), startPoint: .top, endPoint: .bottom)
+                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(darkPage == (scheme == .dark) ? 0 : 0.45) }
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 struct PhotoGround: View {
     @Environment(Home.self) private var home
     @Environment(\.colorScheme) private var scheme
     let name: String
+    var blur: Double = 0
+    var dim: Double = 0.35
     var body: some View {
         if let d = home.picture(name), let img = UIImage(data: d) {
             Color.clear
-                .overlay { Image(uiImage: img).resizable().scaledToFill() }
-                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(0.35) }
+                .overlay { Image(uiImage: img).resizable().scaledToFill().blur(radius: blur, opaque: true) }
+                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(dim) }
                 .clipped()
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
@@ -283,7 +332,8 @@ struct Stickers: View {
     }
 
     @ViewBuilder private func one(_ s: Sticker) -> some View {
-        StickerFace(sticker: Sticker(mark: s.mark, x: s.x, y: s.y, size: s.size), scale: scale)      // 角度外面转
+        let flat = { () -> Sticker in var t = s; t.turn = 0; return t }()      // 角度外面转
+        StickerFace(sticker: flat, scale: scale)
     }
 }
 
