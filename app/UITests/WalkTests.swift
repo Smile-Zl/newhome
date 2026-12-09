@@ -142,7 +142,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.navigationBars["更改时间"].waitForExistence(timeout: 8))
         sleep(1)
         shot("18b-更改时间")
-        app.navigationBars["更改时间"].buttons["完成"].tap()
+        app.navigationBars["更改时间"].buttons["保存"].tap()
         XCTAssert(app.navigationBars["更改时间"].waitForNonExistence(timeout: 10), "改时间没成功")
         app.buttons["取消提醒"].firstMatch.tap()      // 回执上的按钮（标识也是这个）
         let sure = app.buttons.matching(NSPredicate(format: "label == '取消提醒' AND identifier != '取消提醒'")).firstMatch      // 确认框里的那个
