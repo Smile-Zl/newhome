@@ -244,6 +244,13 @@ import UserNotifications
         disk.sync { [shelf, entries] in try? shelf.save(page, entries) }
     }
 
+    /// 列表里那条还没说过话的空对话拿掉（人还留在这段里）
+    func forgetEmpty(_ g: UUID) {
+        guard bubbles.isEmpty || g != id, entries.contains(where: { $0.id == g }) else { return }
+        entries.removeAll { $0.id == g }
+        disk.sync { [shelf, entries] in try? shelf.drop(g, entries) }
+    }
+
     /// 只给测试摆好接着哪几家（不存）
     func seat(_ ms: [Mind], using u: String) { minds = ms; using = u; seated = true }
     @ObservationIgnored private var seated = false

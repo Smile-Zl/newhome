@@ -168,11 +168,7 @@ extension Home {
         groupName = members.count > 1 && !n.isEmpty ? n : nil
         if bubbles.isEmpty {
             if members.count > 1 { keepGroup(self.id, members, name: groupName) }      // 还没说话的群：直接改存着的那份
-            else if entries.contains(where: { $0.id == self.id }) {      // 没说过话的群转成单聊：列表里那条空群不留
-                let gone = self.id
-                entries.removeAll { $0.id == gone }
-                disk.sync { [shelf, entries] in try? shelf.drop(gone, entries) }
-            }
+            else { forgetEmpty(self.id) }      // 没说过话的群转成单聊：列表里那条空群不留
         }
         save()
     }
