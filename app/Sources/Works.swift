@@ -58,6 +58,7 @@ extension Home {
 struct Works: View {
     @Environment(Home.self) private var home
     var only: Side? = nil      // 有就是资料库里点进来的那一类
+    var tabbed = false         // 标签版：底下的标签已经写着「作品」，顶上不放标题栏
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.paint) private var paint
     @State private var side = Side.home
@@ -97,7 +98,8 @@ struct Works: View {
             .askDelete($tossing, title: { "删除「\($0.deletingPathExtension().lastPathComponent)」？" }, message: { _ in DeleteNote.file }) { u in
                 try? FileManager.default.removeItem(at: u); home.filesVersion += 1
             }
-            .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(only == nil ? .large : .inline)
+            .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(.inline)
+            .toolbar(tabbed && only == nil ? .hidden : .automatic, for: .navigationBar)
             .navigationDestination(item: $opened) { Works(only: $0) }
             .toolbar { if only == .home, !home.apps.isEmpty { ToolbarItem(placement: .topBarTrailing) { viewMenu } } }
     }
@@ -216,8 +218,9 @@ struct Works: View {
                 .accessibilityLabel("让 AI 新建应用")
             }
             .padding(.vertical, 6)
+            .frame(maxWidth: 560).frame(maxWidth: .infinity)      // iPad：不摊满一整行
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
-            if home.apps.count > 11 {
+            if !home.apps.isEmpty {      // 全部应用：能换显示方式（小格子、大卡片、列表）
                 NavigationLink { Works(only: .home) } label: { HStack { Text("全部应用"); Spacer(); Text("\(home.apps.count)").foregroundStyle(.secondary) } }
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("library.应用")
@@ -233,6 +236,7 @@ struct Works: View {
                 }
             }
             .frame(height: 200)
+            .frame(maxWidth: 560).frame(maxWidth: .infinity)
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 20, bottom: 12, trailing: 20))
         } header: { Text("资料库") }
     }

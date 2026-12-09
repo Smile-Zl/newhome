@@ -432,12 +432,14 @@ struct OwnFont: ViewModifier {
 struct Flow: View {
     @Environment(\.paint) private var paint
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.scenePhase) private var phase
+    var paused = false      // 页面被盖住、切到别的标签时停下，不白耗电
 
     var body: some View {
         let c = Flow.colors(paint, hour: Calendar.current.component(.hour, from: .now))
         Group {
             if still { Flow.mesh(c, 0) }
-            else { TimelineView(.animation(minimumInterval: 1 / 24)) { t in Flow.mesh(c, t.date.timeIntervalSinceReferenceDate) } }
+            else { TimelineView(.animation(minimumInterval: 1 / 24, paused: paused || phase != .active)) { t in Flow.mesh(c, t.date.timeIntervalSinceReferenceDate) } }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

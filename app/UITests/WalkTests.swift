@@ -246,8 +246,8 @@ final class WalkTests: XCTestCase {
         shot("35-会话列表")
         // 作品页：从首页进（对话页不再放作品）
         app.navigationBars["对话"].buttons.firstMatch.tap()      // 对话 → 首页
-        XCTAssert(app.buttons["添加应用"].waitForExistence(timeout: 8))
-        if !app.buttons["添加应用"].firstMatch.isHittable { app.swipeUp(); sleep(1) }      // 应用在第一屏下面：往上划出来
+        XCTAssert(app.buttons["编辑"].waitForExistence(timeout: 8))
+        for _ in 0..<3 where !(app.buttons["添加应用"].firstMatch.exists && app.buttons["添加应用"].firstMatch.isHittable) { app.swipeUp(); sleep(1) }      // 应用在第一屏下面：往上划出来
         app.buttons["添加应用"].firstMatch.tap()
         XCTAssert(app.buttons["library.文档"].waitForExistence(timeout: 8))
         sleep(1)
@@ -311,7 +311,7 @@ final class WalkTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk"]
         app.launch()
-        XCTAssert(app.staticTexts["应用"].waitForExistence(timeout: 20))
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
         sleep(2)
         shot("家-打开")
         app.swipeUp()
@@ -327,7 +327,7 @@ final class WalkTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs"]
         app.launch()
-        XCTAssert(app.staticTexts["应用"].waitForExistence(timeout: 20))
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
         sleep(2)
         shot("标签-首页")
         app.tabBars.buttons["对话"].tap()

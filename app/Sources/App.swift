@@ -130,7 +130,7 @@ extension NewhomeApp {
                 }
             }
             Tab("作品", systemImage: "square.grid.2x2", value: 2) {
-                NavigationStack { Works() }
+                NavigationStack { Works(tabbed: true) }
             }
         }
         .fullScreenCover(isPresented: $chatting, onDismiss: { fire() }) {
@@ -197,7 +197,15 @@ struct Past: View {
     @State private var pick: Folder?      // 顶上那排头像点了谁：只看它的（不点是全部）
     let enter: () -> Void
 
-    private var scope: Folder? { folder ?? pick }
+    /// 现在只看谁的：点进来的那一栏，或者顶上点的那个圈（它要是没了——AI 断开了、群聊删光了——就回到全部）
+    private var scope: Folder? {
+        if let folder { return folder }
+        guard split, let pick else { return nil }
+        switch pick {
+        case .ai(let id): return home.minds.contains { $0.id == id } ? pick : nil
+        case .groups, .loose: return home.entries.contains { inFolder($0, pick) } ? pick : nil
+        }
+    }
 
     /// 对话按谁分：每个 AI 一个文件夹，群聊一个，找不到是谁的放「其他」
     enum Folder: Hashable { case ai(String), groups, loose }
@@ -269,9 +277,9 @@ struct Past: View {
         .overlay {
             if pool.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")) }
             else if !find.isEmpty, shown.isEmpty, lines.isEmpty { ContentUnavailableView.search(text: find) }
-            else if !find.isEmpty, shown.isEmpty { ContentUnavailableView.search(text: find) }
         }
         .toolbar {
+            if tabbed, folder == nil { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }      // 底下的标签已经写着「对话」，顶上不再写一遍
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if folder == nil { Button("记忆", systemImage: "bookmark") { home.recalling = true } }
                 if folder == nil { Button("设置", systemImage: "gearshape") { home.switching = true } }
@@ -307,7 +315,7 @@ struct Past: View {
 
     /// 顶上的一个圈：头像、名字；选中的外面多一圈
     private func chip<Icon: View>(_ f: Folder?, name: String, @ViewBuilder icon: () -> Icon) -> some View {
-        let on = pick == f
+        let on = scope == f
         return Button { withAnimation(Motion.pick(Motion.layout)) { pick = f } } label: {
             VStack(spacing: 6) {
                 icon()

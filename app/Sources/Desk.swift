@@ -25,6 +25,13 @@ struct Desk: View {
     @State private var agenda: Outside.Line?      // 今天接下来的头一件事
     @State private var sky: Sky.Brief?            // 天气（摆了天气卡才有）
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 40
+    @State private var tall: CGFloat = 0          // 第一屏的高度（打字时键盘顶上来，不跟着缩）
+    @State private var visible = true             // 首页露着没有（被聊天盖住、切到别的标签时，流动的底停下）
+
+    /// 底是流动的颜色（没有单独给首页换照片、纯色）
+    private var flowing: Bool { paint.homeFlow && !(paint.decor["home"]?.ground ?? false) }
+    /// 摆出来的天气卡写的地方
+    private var place: String { cards.flatMap(\.bricks).first { $0.kind == .weather }?.text?.trimmingCharacters(in: .whitespaces) ?? "" }
 
     /// 摆在家里的卡：她拼过的；还没拼过就先放两张现成的。按她拖好的顺序
     static var shown: [Card] {
@@ -87,15 +94,17 @@ struct Desk: View {
         GeometryReader { geo in
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    hero(geo.size.height)      // 第一屏：只有问候、AI 的一句话；小组件、应用往上划才出来（编辑时收起来，直接看得到下面）
+                    hero(typing && tall > 0 ? tall : geo.size.height)      // 第一屏：只有问候、AI 的一句话；小组件、应用往上划才出来（编辑时收起来，直接看得到下面）
                     widgets
                     apps
                     recent
                 }
+                .modifier(FlowInk(on: flowing))
                 .frame(maxWidth: Talk.column).frame(maxWidth: .infinity)      // iPad：居中一栏
                 .padding(.horizontal, 24)
                 .padding(.bottom, 24)
             }
+            .onChange(of: geo.size.height, initial: true) { _, h in if !typing { tall = h } }
         }
         .scrollDismissesKeyboard(.interactively)
         .onDrop(of: [.text], isTargeted: nil) { _ in dragging = nil; return true }      // 松在空处：拖完了
@@ -114,7 +123,7 @@ struct Desk: View {
         }
         .background {
             ZStack {
-                if let d = paint.decor["home"], d.ground { PageGround(look: d) } else if paint.homeFlow { Flow() } else { Ground().ignoresSafeArea() }
+                if let d = paint.decor["home"], d.ground { PageGround(look: d) } else if paint.homeFlow { Flow(paused: !visible) } else { Ground().ignoresSafeArea() }
                 if let s = paint.decor["home"]?.stickers, !s.isEmpty, home.decorating != "home" { Stickers(stickers: s) }
             }
         }
@@ -150,11 +159,14 @@ struct Desk: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $adding, onDismiss: { cards = Desk.shown }) { NavigationStack { CardsPage() }.modifier(Follow()) }
         .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
-        .onAppear { cards = Desk.shown; home.publishGlance(); glance = Board.glance }
-        .task(id: fresh) {
+        .onAppear { cards = Desk.shown; home.publishGlance(); glance = Board.glance; visible = true }
+        .onDisappear { visible = false }
+        .task(id: "\(fresh)|\(place)") {
             agenda = Outside.today().0.first
-            let place = Board.cards.flatMap(\.bricks).first { $0.kind == .weather && !($0.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty }?.text
-            if let place, let w = await Sky.brief(place.trimmingCharacters(in: .whitespaces)) { sky = w }
+            let p = place
+            guard !p.isEmpty else { sky = nil; return }      // 天气卡拿掉了：胶囊也不留
+            let w = await Sky.brief(p)
+            if !Task.isCancelled { sky = w }
         }
     }
 
@@ -189,13 +201,17 @@ struct Desk: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: editing ? nil : max(screen - 24, 300), alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: editing ? nil : max(screen - 24, 0), alignment: .topLeading)
     }
 
     /// AI 最近说的那句话：点一下回到对话。还没聊过就写一句怎么开始
     @ViewBuilder private var words: some View {
         if let r = glance.reply(nil), !r.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Button { chat() } label: {
+            Button {
+                // 这句话可能是别的对话里说的：先回到跟它最近的那段
+                if home.mind?.id != r.ai || home.isGroup, let e = home.entries.first(where: { $0.group == nil && $0.who == r.ai }) { home.open(e.id) }
+                chat()
+            } label: {
                 HStack(alignment: .top, spacing: 10) {
                     if let m = home.minds.first(where: { $0.id == r.ai }) ?? home.mind { Avatar(mind: m, side: 26).accessibilityHidden(true) }
                     Text(Home.plain(r.text)).font(.title3).lineSpacing(5).lineLimit(4).multilineTextAlignment(.leading)
@@ -446,6 +462,16 @@ private struct BoardCard: View {
 }
 
 /// 小程序的图标：它自己的图标（Emoji 或照片放在色块上）加名字
+/// 流动的底色上：字按流动的那几个颜色配，保证看得清
+private struct FlowInk: ViewModifier {
+    @Environment(\.paint) private var paint
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.foregroundStyle(paint.ink.clear(on: Flow.colors(paint, hour: Calendar.current.component(.hour, from: .now))).color) }
+        else { content }
+    }
+}
+
 private struct AppIcon: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
