@@ -137,14 +137,7 @@ struct DecorStudio: View {
             }
             Section {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
-                    ForEach(DecorStudio.names, id: \.0) { key, name in
-                        let own = home.look.decor?[key] != nil
-                        Button { if key == "call" { staging = true } else { home.decorPage(key) } } label: { tile(key, name) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(name + "，" + (own ? "已单独设置" : "跟随整体"))
-                            .accessibilityAction(named: "恢复跟随整体") { if own { clearing = key } }
-                            .contextMenu { if own { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
-                    }
+                    ForEach(DecorStudio.names, id: \.0) { key, name in pageButton(key, name) }
                 }
                 .padding(.vertical, 6)
                 .listRowBackground(Color.clear).listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -159,6 +152,21 @@ struct DecorStudio: View {
         .navigationTitle("编辑外观")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $staging) { CallStage() }
+    }
+
+    /// 网格里的一格：点进去改，长按（或读屏动作）恢复跟随整体
+    private func pageButton(_ key: String, _ name: String) -> some View {
+        let own: Bool = home.look.decor?[key] != nil
+        let label: String = name + "，" + (own ? "已单独设置" : "跟随整体")
+        return Button { open(key) } label: { tile(key, name) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+            .accessibilityAction(named: "恢复跟随整体") { if own { clearing = key } }
+            .contextMenu { if own { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
+    }
+
+    private func open(_ key: String) {
+        if key == "call" { staging = true } else { home.decorPage(key) }
     }
 
     /// 一页一个缩略图：样子、名字、设置了没有
