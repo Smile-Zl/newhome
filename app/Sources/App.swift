@@ -451,18 +451,18 @@ struct Links: View {
         List {
             Section {
                 NavigationLink { HassPage() } label: {
-                    LabeledContent { Text(hass.isEmpty ? "未连接" : "已连接") } label: { Label("Home Assistant", systemImage: "house") }
+                    LabeledContent { Text(hass.isEmpty ? "未连接" : "已连接") } label: { Label("Home Assistant", systemImage: "house.fill").labelStyle(Tiled(.blue)) }
                 }
                 NestRow()
             } header: { Text("智能家居") }
             Section {
                 NavigationLink { McpPage() } label: {
-                    LabeledContent { Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个") } label: { Label("MCP 服务", systemImage: "puzzlepiece.extension") }
+                    LabeledContent { Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个") } label: { Label("MCP 服务", systemImage: "puzzlepiece.extension.fill").labelStyle(Tiled(.purple)) }
                 }
             } header: { Text("工具服务") } footer: { Text("通过 MCP 接入网络上的工具服务，AI 可以调用它们完成任务。") }
             Section {
                 NavigationLink { BackstagePage() } label: {
-                    LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("新家后台", systemImage: "desktopcomputer") }
+                    LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("新家后台", systemImage: "desktopcomputer").labelStyle(Tiled(.gray)) }
                 }
             } header: { Text("电脑") } footer: { Text("连接一台一直开着的电脑或服务器，让 AI 在那边长时间替你干活。") }
         }
