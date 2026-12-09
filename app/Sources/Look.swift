@@ -338,8 +338,9 @@ nonisolated struct Paint: Equatable, Sendable {
         alpha = Double(l.bubble_alpha ?? 100) / 100
         bubbleStyle = l.bubble_style ?? "solid"
         let through = bubbleStyle == "solid" ? alpha : alpha * 0.4
-        mineFlat = ink.clear(on: [mine])
-        mineInk = ink.clear(on: all.map { $0.mix(mine, through) })      // 渐变一路上每一处都要看得清，不只看中间
+        let mineNow = mine      // 闭包里不能碰还没填完的自己：先拿出来
+        mineFlat = ink.clear(on: [mineNow])
+        mineInk = ink.clear(on: all.map { $0.mix(mineNow, through) })      // 渐变一路上每一处都要看得清，不只看中间
         theirInk = ink.clear(on: theirs.map { t in all.map { $0.mix(t, through) } } ?? all)
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         corner = Double(l.corner ?? 22)
