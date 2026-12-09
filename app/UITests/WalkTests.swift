@@ -145,6 +145,8 @@ final class WalkTests: XCTestCase {
         app.navigationBars["更改时间"].buttons["完成"].tap()
         XCTAssert(app.navigationBars["更改时间"].waitForNonExistence(timeout: 10), "改时间没成功")
         app.buttons["取消提醒"].firstMatch.tap()      // 回执上的按钮（标识也是这个）
+        let sure = app.buttons.matching(NSPredicate(format: "label == '取消提醒' AND identifier != '取消提醒'")).firstMatch      // 确认框里的那个
+        if sure.waitForExistence(timeout: 5) { sure.tap() } else { app.buttons.matching(NSPredicate(format: "label == '取消提醒'")).firstMatch.tap() }
         XCTAssert(app.staticTexts["提醒 · 已取消"].firstMatch.waitForExistence(timeout: 10), "取消后回执没变")
         shot("18c-已取消")
 

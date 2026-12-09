@@ -249,6 +249,7 @@ private struct Row: View {
     var whole: String? = nil     // 有就是这个回复里放按钮的那段：整个回复的字（复制用）；朗读、重说这些只在这里出一次
     @AppStorage("showUsage") private var showUsage = false
     @State private var editing = false
+    @State private var asking = 0      // 要删的不止这一条（连着后面的回复）：先说清删几条
 
     var body: some View {
         if !bubble.log.isEmpty {      // 通话记录：居中一个小胶囊
@@ -296,6 +297,7 @@ private struct Row: View {
             }
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
+            .modifier(askRemove)
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || !bubble.acts.isEmpty {
             let who = home.isGroup ? Crowd.name(Crowd.author(bubble, members: home.members), minds: home.minds) : (home.mind?.name ?? "AI")
             VStack(alignment: .leading, spacing: 10) {
@@ -364,8 +366,25 @@ private struct Row: View {
             Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash("已复制") }
             Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine) }
             Button("编辑", systemImage: "pencil") { editing = true }
-            Button("删除", systemImage: "trash", role: .destructive) { withAnimation { home.remove(bubble) } }
+            Button("删除", systemImage: "trash", role: .destructive) {
+                let n = home.removalCount([bubble])
+                if n > 1 { asking = n } else { withAnimation { home.remove(bubble) } }
+            }
         }
+    }
+
+    /// 删自己的话会连着后面的回复：确认框
+    fileprivate var askRemove: some ViewModifier { RemoveAsk(count: $asking, bubble: bubble) }
+}
+
+private struct RemoveAsk: ViewModifier {
+    @Environment(Home.self) private var home
+    @Binding var count: Int
+    let bubble: Bubble
+    func body(content: Content) -> some View {
+        content.confirmationDialog("删除 \(count) 条消息？", isPresented: Binding { count > 0 } set: { if !$0 { count = 0 } }, titleVisibility: .visible) {
+            Button("删除 \(count) 条消息", role: .destructive) { withAnimation { home.remove(bubble) } }
+        } message: { Text("这条消息和它后面的 AI 回复会一起删除，其中的提醒和预约也会取消。删除后几秒内可以撤销。") }
     }
 }
 
@@ -774,28 +793,41 @@ private struct EditSheet: View {
     @Environment(\.dismiss) private var dismiss
     let bubble: Bubble
     @State private var text = ""
+    @State private var leaving = false      // 改了没保存就要走：先问
+    @State private var redoing = false      // 重新生成会删掉后面的：先问
+
+    private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var changed: Bool { text != bubble.text }
 
     var body: some View {
         NavigationStack {
             TextEditor(text: $text).padding(.horizontal, 16).scrollContentBackground(.hidden)
                 .navigationTitle("编辑消息").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { if changed { leaving = true } else { dismiss() } } }
                     ToolbarItem(placement: .confirmationAction) {
-                        if bubble.mine {
-                            Menu("保存") {
-                                Button("保存并重新生成") { home.edit(bubble, to: text, again: true); dismiss() }
-                                Button("仅保存") { home.edit(bubble, to: text, again: false); dismiss() }
-                            }
-                        } else {
-                            Button("保存") { home.edit(bubble, to: text, again: false); dismiss() }
-                        }
+                        Button("保存") { home.edit(bubble, to: text, again: false); dismiss() }.disabled(blank)
                     }
                 }
                 .safeAreaInset(edge: .bottom) {
-                    if !bubble.mine { Text("AI 会知道这条消息被你编辑过。").font(.footnote).foregroundStyle(.secondary).padding() }
+                    if bubble.mine {
+                        Button {
+                            if home.countAfter(bubble) > 0 { redoing = true } else { home.edit(bubble, to: text, again: true); dismiss() }
+                        } label: { Text("保存并重新生成").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(blank).padding()
+                    } else {
+                        Text("AI 会知道这条消息被你编辑过。").font(.footnote).foregroundStyle(.secondary).padding()
+                    }
                 }
+                .confirmationDialog("放弃更改？", isPresented: $leaving, titleVisibility: .visible) {
+                    Button("放弃更改", role: .destructive) { dismiss() }
+                    Button("继续编辑", role: .cancel) {}
+                }
+                .confirmationDialog("重新生成回复？", isPresented: $redoing, titleVisibility: .visible) {
+                    Button("保存并重新生成", role: .destructive) { home.edit(bubble, to: text, again: true); dismiss() }
+                } message: { Text("这条消息后面的 \(home.countAfter(bubble)) 条消息会删除，其中的提醒和预约也会取消，之后 AI 会重新回复。") }
         }
+        .interactiveDismissDisabled(changed)
         .onAppear { text = bubble.text }
         .presentationDetents([.medium, .large])
     }
@@ -867,7 +899,7 @@ struct Asks: ViewModifier {
             } message: { Text(lookWords) }
             .alert("确认操作", isPresented: Binding { home.sureAsk != nil } set: { if !$0, home.sureAsk != nil { home.answerSure(false) } }) {
                 Button("允许") { home.answerSure(true) }
-                Button("取消", role: .cancel) { home.answerSure(false) }
+                Button("不允许", role: .cancel) { home.answerSure(false) }
             } message: { Text(home.sureAsk ?? "") }
             .alert(helpTitle, isPresented: Binding { home.helpAsk != nil } set: { if !$0, home.helpAsk != nil { home.answerHelp(false) } }) {
                 Button("允许") { home.answerHelp(true) }
@@ -1023,11 +1055,14 @@ private struct PickBar: View {
             .accessibilityLabel("导出")
             Button { asking = true } label: { Image(systemName: "trash").font(.title3).frame(maxWidth: .infinity, minHeight: 44) }
                 .foregroundStyle(.red).accessibilityLabel("删除")
-                .confirmationDialog("删除所选的 \(chosen.count) 条消息？", isPresented: $asking, titleVisibility: .visible) {
-                    Button("删除", role: .destructive) {
+                .confirmationDialog("删除 \(home.removalCount(chosen)) 条消息？", isPresented: $asking, titleVisibility: .visible) {
+                    Button("删除 \(home.removalCount(chosen)) 条消息", role: .destructive) {
                         home.remove(Array(chosen))
                         withAnimation(Motion.pick(Motion.layout)) { home.picking = nil }
                     }
+                } message: {
+                    let extra = home.removalCount(chosen) - chosen.count
+                    Text((extra > 0 ? "包括你的消息后面的 \(extra) 条 AI 回复。" : "") + "其中的提醒和预约也会取消。删除后几秒内可以撤销。")
                 }
         }
         .buttonStyle(.plain)

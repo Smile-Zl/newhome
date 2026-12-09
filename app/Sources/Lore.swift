@@ -50,6 +50,7 @@ extension Home {
 struct LoreList: View {
     @Environment(Home.self) private var home
     @State private var editing: Lore?
+    @State private var binning: Lore?
 
     var body: some View {
         let _ = home.loreVersion
@@ -65,8 +66,8 @@ struct LoreList: View {
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .swipeActions {
-                        Button("删除", role: .destructive) { home.lore.removeAll { $0.id == l.id } }
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("删除", role: .destructive) { binning = l }
                         Button(l.on ? "停用" : "启用") { if let i = home.lore.firstIndex(where: { $0.id == l.id }) { home.lore[i].on.toggle() } }
                     }
                 }
@@ -77,6 +78,7 @@ struct LoreList: View {
         .modifier(Floor())
         .overlay { if all.isEmpty { ContentUnavailableView("暂无条目", systemImage: "books.vertical", description: Text("点右上角 + 添加。适合放菜单、规则、设定、常用资料等。")) } }
         .navigationTitle("知识库").navigationBarTitleDisplayMode(.inline)
+        .askDelete($binning, title: { "删除「\($0.title)」？" }, message: { _ in "这条内容会从知识库删除，删除后无法恢复。" }) { l in home.lore.removeAll { $0.id == l.id } }
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("添加", systemImage: "plus") { editing = Lore(title: "", keys: [], text: "") } } }
         .sheet(item: $editing) { l in LoreEdit(lore: l).modifier(Follow()) }
     }

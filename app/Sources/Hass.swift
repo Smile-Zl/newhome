@@ -235,6 +235,7 @@ struct HassPage: View {
     @State private var said: String?
     @State private var bad = false
     @State private var attempt = 0      // 第几次点连接：晚回来的旧那次不管转圈、不改表单
+    @State private var unlinking = false
 
     private var moved: Bool { Hass.tidy(address) != saved }
 
@@ -254,7 +255,10 @@ struct HassPage: View {
                 Text("3. 点右上角「连接」完成连接。之后可直接让 AI 控制设备；门锁、安防、车库门等操作每次都会先请你确认").font(.subheadline)
             }
             if !saved.isEmpty {
-                Section { Button("断开连接", role: .destructive) { attempt += 1; Hass.unlink(); trying = false; said = nil; address = ""; key = "" } }
+                Section { Button("断开连接", role: .destructive) { unlinking = true } }
+                    .confirmationDialog("断开 Home Assistant？", isPresented: $unlinking, titleVisibility: .visible) {
+                        Button("断开连接", role: .destructive) { attempt += 1; Hass.unlink(); trying = false; said = nil; address = ""; key = "" }
+                    } message: { Text("保存的地址和令牌会删除，AI 将无法查看和控制家里的设备。") }
             }
         }
         .modifier(Floor())

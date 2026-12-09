@@ -244,6 +244,8 @@ struct ThingPreview: View {
     let thing: Thing
     @State private var coding = false
     @State private var iconing = false
+    @State private var rolling: Thing?      // 要退回的那一版：先问
+    @State private var rollNote: String?
 
     private var page: URL? {
         guard let html = try? String(contentsOf: home.box.page(thing.id), encoding: .utf8) else { return nil }
@@ -293,9 +295,7 @@ struct ThingPreview: View {
                         Menu {
                             Section("历史版本") {
                                 ForEach(older.prefix(20)) { v in
-                                    Button(v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute())) {
-                                        Task { await home.restore(v, as: thing); dismiss() }
-                                    }
+                                    Button(v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute())) { rolling = v }
                                 }
                             }
                         } label: { Image(systemName: "clock.arrow.circlepath") }
@@ -305,6 +305,17 @@ struct ThingPreview: View {
             }
         }
         .sheet(isPresented: $coding) { CodeEditor(thing: thing).modifier(Follow()) }
+        .alert("恢复此版本？", isPresented: Binding { rolling != nil } set: { if !$0 { rolling = nil } }, presenting: rolling) { v in
+            Button("恢复此版本") {
+                rolling = nil
+                Task {
+                    let r = await home.restore(v, as: thing)
+                    if r.hasPrefix("做好了") { dismiss() } else { rollNote = r }
+                }
+            }
+            Button("取消", role: .cancel) { rolling = nil }
+        } message: { v in Text("当前的代码和配套文件会换成 " + v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 的版本。当前版本会留在历史版本里。应用里存的数据不受影响。") }
+        .alert("没有恢复", isPresented: Binding { rollNote != nil } set: { if !$0 { rollNote = nil } }) { Button("好", role: .cancel) {} } message: { Text(rollNote ?? "") }
         .sheet(isPresented: $iconing) { IconEdit(thing: home.apps.first { $0.root == thing.root } ?? thing).modifier(Follow()) }
         .presentationDetents([.large])
     }

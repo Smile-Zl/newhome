@@ -1297,6 +1297,21 @@ extension Home {
     /// 删一句（她的话连同后面它回的那几句一起删，免得对不上）
     func remove(_ b: Bubble) { remove([b]) }
 
+    /// 真删的话一共删掉几条（她的话会连着后面它回的）
+    func removalCount(_ picked: [Bubble]) -> Int {
+        var gone = Set<Int>()
+        for b in picked {
+            guard let i = bubbles.firstIndex(where: { $0 === b }) else { continue }
+            var end = i + 1
+            if b.mine { while end < bubbles.count, !bubbles[end].mine { end += 1 } }
+            gone.formUnion(i..<end)
+        }
+        return gone.count
+    }
+
+    /// 这句后面还有几条（重新生成会删掉它们）
+    func countAfter(_ b: Bubble) -> Int { bubbles.firstIndex(where: { $0 === b }).map { bubbles.count - $0 - 1 } ?? 0 }
+
     /// 删几句：先从聊天里拿掉，底下给几秒「撤销」；过了才真删图、撤提醒
     func remove(_ picked: [Bubble]) {
         finishRemove()

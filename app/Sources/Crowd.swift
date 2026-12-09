@@ -203,7 +203,7 @@ struct NewGroup: View {
             .modifier(Floor())
             .navigationTitle("新建群聊").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("创建") { if let g = home.newGroup(picked) { dismiss(); done(g) } }.disabled(picked.count < 2)
                 }
@@ -213,32 +213,42 @@ struct NewGroup: View {
     }
 }
 
-/// 群聊右上角 ⋯ → 群成员：拉人、请出去
+/// 群聊右上角 ⋯ → 群成员：先改草稿，点「保存」才生效（拉人、请人、改名）
 struct CrowdSheet: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
+    @State private var picked: [String] = []
+    @State private var name = ""
+    @State private var ready = false
+    @State private var asking = false
+    @State private var leaving = false
+
+    private var before: [String] { home.members.isEmpty ? [home.mind?.id].compactMap { $0 } : home.members }
+    private var added: [String] { picked.filter { !before.contains($0) } }
+    private var removed: [String] { before.filter { !picked.contains($0) } }
+    private var changed: Bool { ready && (!added.isEmpty || !removed.isEmpty || name != (home.groupName ?? "")) }
 
     var body: some View {
         NavigationStack {
             List {
                 if home.isGroup {
                     Section {
-                        TextField(Crowd.title(home.members, minds: home.minds), text: Binding { home.groupName ?? "" } set: { home.nameGroup($0) })
+                        TextField(Crowd.title(picked, minds: home.minds), text: $name)
                     } header: { Text("群名称") }
                 }
                 Section {
                     ForEach(home.minds) { m in
-                        Button { home.toggleMember(m.id) } label: {
+                        Button { if picked.contains(m.id) { picked.removeAll { $0 == m.id } } else { picked.append(m.id) } } label: {
                             HStack {
                                 Text(m.name)
                                 Text(Home.short(m.model)).font(.footnote).foregroundStyle(.secondary)
                                 Spacer()
-                                if home.inChat(m.id) { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                                if picked.contains(m.id) { Image(systemName: "checkmark").foregroundStyle(.tint) }
                             }
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityAddTraits(home.inChat(m.id) ? .isSelected : [])
+                        .accessibilityAddTraits(picked.contains(m.id) ? .isSelected : [])
                     }
                 } footer: {
                     Text("新成员可以查看此前的群聊记录。成员只剩一个时，群聊将转为单聊。")
@@ -246,8 +256,36 @@ struct CrowdSheet: View {
             }
             .modifier(Floor())
             .navigationTitle("成员").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { if changed { leaving = true } else { dismiss() } } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { if !added.isEmpty || (picked.count == 1 && before.count > 1) { asking = true } else { save() } }
+                        .disabled(!changed || picked.isEmpty)
+                }
+            }
+            .confirmationDialog(picked.count == 1 ? "转为单聊？" : "添加新成员？", isPresented: $asking, titleVisibility: .visible) {
+                Button("保存") { save() }
+            } message: {
+                Text(picked.count == 1 ? "只剩一个成员，群聊将转为和它的单聊。" : "新成员可以查看此前的群聊记录。")
+            }
+            .confirmationDialog("放弃更改？", isPresented: $leaving, titleVisibility: .visible) {
+                Button("放弃更改", role: .destructive) { dismiss() }
+                Button("继续编辑", role: .cancel) {}
+            }
+        }
+        .interactiveDismissDisabled(changed)
+        .onAppear {
+            guard !ready else { return }
+            picked = before; name = home.groupName ?? ""; ready = true
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// 先拉人再请人：中间不会掉到一个人、提前变回单聊
+    private func save() {
+        for id in added { home.toggleMember(id) }
+        for id in removed { home.toggleMember(id) }
+        if home.isGroup, name != (home.groupName ?? "") { home.nameGroup(name) }
+        dismiss()
     }
 }

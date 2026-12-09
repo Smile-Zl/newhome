@@ -254,7 +254,7 @@ private struct AskRow: View {
         VStack(alignment: .leading, spacing: 10) {
             Text((ask["detail"] as? [String: String])?["question"] ?? (ask["detail"] as? [String: String])?["title"] ?? "")
             HStack {
-                Button("拒绝", role: .destructive) { answer(false) }.buttonStyle(.bordered)
+                Button("不允许") { answer(false) }.buttonStyle(.bordered)
                 Button("允许") { answer(true) }.buttonStyle(.borderedProminent)
                 if busy { ProgressView() }
             }

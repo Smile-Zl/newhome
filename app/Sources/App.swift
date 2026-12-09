@@ -165,12 +165,12 @@ private struct CloudOffer: ViewModifier {
                 }
             }
             .alert("发现 iCloud 中的备份", isPresented: Binding { found != nil && !busy } set: { if !$0 { found = nil } }) {
-                Button("恢复") {
+                Button("恢复备份") {
                     guard let f = found else { return }
                     busy = true
                     Task { said = await home.cloudRestore(f); busy = false; found = nil }
                 }
-                Button("暂不", role: .cancel) { UserDefaults.standard.set(found?.lastPathComponent, forKey: "cloudOffered"); found = nil }
+                Button("暂不恢复", role: .cancel) { UserDefaults.standard.set(found?.lastPathComponent, forKey: "cloudOffered"); found = nil }
             } message: {
                 Text((found.flatMap(Cloud.when).map { "备份时间：" + $0.formatted(date: .abbreviated, time: .shortened) + "。" } ?? "") + "恢复后，聊天、记忆、作品和设置会换成这份备份。")
             }
@@ -348,7 +348,7 @@ struct Grips: View {
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
-                        Text(g.name + " · 给 " + home.aiName(g.ai)).swipeActions { Button("撤回", role: .destructive) { home.revoke(g) } }
+                        Text(g.name + " · 给 " + home.aiName(g.ai)).swipeActions { Button("撤销授权", role: .destructive) { home.revoke(g) } }
                     }
                 } header: { Text("已授权的内容") } footer: { Text("向左轻扫可撤销授权。撤销后，AI 再次读取时会重新请求许可。") }
                 .id(home.consentVersion)
@@ -431,6 +431,7 @@ struct Switches: View {
 /// 接着的 AI：点一个换模型、断开；最下面添加
 struct MindsPage: View {
     @Environment(Home.self) private var home
+    @State private var cutting: Mind?      // 要断开的：先问
 
     var body: some View {
         List {
@@ -448,13 +449,14 @@ struct MindsPage: View {
                     }
                     .pickerStyle(.navigationLink)
                     ContextRow(one: one)
-                    Button("断开", role: .destructive) { home.cut(one) }
+                    Button("断开连接", role: .destructive) { cutting = one }
                 }
             }
             Section { Button { home.choosing = true } label: { Label("添加 AI", systemImage: "plus") } }
         }
         .modifier(Floor())
         .navigationTitle("AI 连接").navigationBarTitleDisplayMode(.inline)
+        .askDelete($cutting, title: { "断开「\($0.name)」？" }, message: { _ in "和它的单独对话将无法继续发送消息，它的授权会撤销。对话记录和记忆会保留；之后重新连接可以继续使用。" }, button: "断开连接") { home.cut($0) }
         .onAppear { home.freshenModels(force: true) }      // 点进来就去问一次有没有新模型
     }
 }

@@ -302,6 +302,7 @@ struct BackupSection: View {
 
     @State private var cloudOn = UserDefaults.standard.object(forKey: "cloudBackup") as? Bool ?? true
     @State private var cloudSaid: String?
+    @State private var chosen: URL?      // 选好的备份：先确认再换
 
     var body: some View {
         Section {
@@ -344,13 +345,21 @@ struct BackupSection: View {
         } onCancellation: { tidy() }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in
             guard case .success(let dir) = r else { return }
-            busy = true
-            Task {
-                said = await home.stageRestore(dir)
-                pending = Backup.pending(root: .applicationSupportDirectory)
-                busy = false
-            }
+            chosen = dir
         }
+        .alert("恢复这份备份？", isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } }) {
+            Button("恢复备份", role: .destructive) {
+                guard let dir = chosen else { return }
+                chosen = nil
+                busy = true
+                Task {
+                    said = await home.stageRestore(dir)
+                    pending = Backup.pending(root: .applicationSupportDirectory)
+                    busy = false
+                }
+            }
+            Button("取消", role: .cancel) { chosen = nil }
+        } message: { Text("当前的对话、记忆、应用和外观设置会换成这份备份，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。") }
         .alert("备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }
 

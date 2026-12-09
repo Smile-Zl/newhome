@@ -328,6 +328,7 @@ struct McpPage: View {
     @State private var adding = false
     @State private var busy: String?
     @State private var said: String?
+    @State private var binning: McpServer?
 
     var body: some View {
         List {
@@ -353,10 +354,7 @@ struct McpPage: View {
                         }
                     }
                     Button(busy == s.id ? "正在刷新…" : "刷新工具列表") { Task { await refresh(s) } }.disabled(busy != nil)
-                    Button("删除", role: .destructive) {
-                        Keychain.write("mcp." + s.id, "")
-                        servers.removeAll { $0.id == s.id }
-                    }
+                    Button("删除服务", role: .destructive) { binning = s }
                 }
             }
             Section {
@@ -365,6 +363,10 @@ struct McpPage: View {
         }
         .modifier(Floor())
         .navigationTitle("MCP 服务").navigationBarTitleDisplayMode(.inline)
+        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in "这个服务和保存的密钥会删除，AI 将无法再使用它的工具。" }, button: "删除服务") { s in
+            Keychain.write("mcp." + s.id, "")
+            servers.removeAll { $0.id == s.id }
+        }
         .onChange(of: servers) { _, v in Mcp.servers = v }
         .sheet(isPresented: $adding) { NavigationStack { McpAdd { servers.append($0) } }.modifier(Follow()) }
         .alert("刷新工具", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定", role: .cancel) {} } message: { Text(said ?? "") }

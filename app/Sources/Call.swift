@@ -816,9 +816,9 @@ struct CallView: View {
             if let n = call.nightNote { home.sleepNote(n, chat: call.chat ?? home.id) }
         }
         .onChange(of: home.id) { call.hangUp(); dismiss() }      // 换了对话：通话跟着结束
-        .alert("开启相机？", isPresented: $askEye) {
-            Button("开启") { eyeOK = true; Task { await call.toggleEye() } }
-            Button("取消", role: .cancel) {}
+        .alert("向 AI 发送相机画面？", isPresented: $askEye) {
+            Button("不允许", role: .cancel) {}
+            Button("允许") { eyeOK = true; Task { await call.toggleEye() } }
         } message: { Text("开启后，每次发送语音转写文本时，将附上当前画面，发送给\(home.isGroup ? "这个群聊中各个 AI 使用的服务" : "「\(home.mind?.name ?? "AI")」使用的 AI 服务")。") }
         .onChange(of: phase) { _, p in if p != .active { call.closeEye() } }      // 锁屏、切走：相机关掉（正在开的也作废）
         .onDisappear { call.hangUp(); home.sleepy = false }

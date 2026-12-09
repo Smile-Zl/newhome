@@ -119,6 +119,7 @@ struct CardsPage: View {
     @Environment(Home.self) private var home
     @State private var cards = Board.cards
     @State private var editing: Card?
+    @State private var binning: Card?
     @AppStorage("live") private var live = true
     @AppStorage("live.preview") private var preview = false
 
@@ -130,8 +131,8 @@ struct CardsPage: View {
                 Section {
                     ForEach(cards) { c in
                         Button { editing = c } label: { Row(card: c) }.buttonStyle(.plain)
+                            .swipeActions(allowsFullSwipe: false) { Button("删除", role: .destructive) { binning = c } }
                     }
-                    .onDelete { cards.remove(atOffsets: $0); Board.save(cards) }
                     .onMove { cards.move(fromOffsets: $0, toOffset: $1); Board.save(cards) }
                 } header: { Text("我的小组件") } footer: { Text("长按桌面空白处 → 编辑 → 添加小组件 → 新家，放上以后长按它选择要显示哪一张。") }
             }
@@ -146,7 +147,10 @@ struct CardsPage: View {
             } footer: { Text("AI 回复超过 3 秒时显示，回复完成后一分钟收起。显示内容时，锁屏上的人也能看到。") }
         }
         .modifier(Floor())
-        .navigationTitle("桌面小组件").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("小组件").navigationBarTitleDisplayMode(.inline)
+        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in "这个小组件会从首页和 iOS 主屏幕上移除，删除后无法恢复。" }, button: "删除小组件") { c in
+            cards.removeAll { $0.id == c.id }; Board.save(cards)
+        }
         .toolbar { if !cards.isEmpty { EditButton() } }
         .sheet(item: $editing) { c in
             NavigationStack {

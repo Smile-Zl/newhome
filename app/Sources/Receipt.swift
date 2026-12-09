@@ -11,6 +11,7 @@ struct Receipt: View {
     @State private var note: String?
     @State private var moveNote: String?
     @State private var busy = false
+    @State private var cancelling = false
     @State private var lost = false      // 系统里已经没有这条了（被清掉、或者别的原因）
     @Environment(\.scenePhase) private var phase
 
@@ -45,10 +46,14 @@ struct Receipt: View {
                         Button("更改时间", systemImage: "clock") { pick = when; moveNote = nil; moving = true }
                             .accessibilityLabel("更改「\(act.gist)」的时间")
                             .accessibilityIdentifier("更改时间")
-                        Button(kind.cancel, systemImage: "xmark", role: .destructive) {
-                            busy = true
-                            Task { note = await home.cancelTicket(act, in: bubble); busy = false }
-                        }
+                        Button(kind.cancel, systemImage: "xmark", role: .destructive) { cancelling = true }
+                        .confirmationDialog(kind.cancel + "？", isPresented: $cancelling, titleVisibility: .visible) {
+                            Button(kind.cancel, role: .destructive) {
+                                busy = true
+                                Task { note = await home.cancelTicket(act, in: bubble); busy = false }
+                            }
+                            Button("保留", role: .cancel) {}
+                        } message: { Text("「\(act.gist)」将不再提醒。之后可以让 AI 重新设定。") }
                         .accessibilityLabel("取消「\(act.gist)」")
                         .accessibilityIdentifier("取消提醒")
                     }
