@@ -17,6 +17,14 @@ struct DecorEditing: ViewModifier {
     }
 }
 
+/// 只有某些情况才能装饰（比如作品首页能，资料库点进去的子页不能）
+struct DecorIf: ViewModifier {
+    let page: String?
+    func body(content: Content) -> some View {
+        if let page { content.decorEditing(page) } else { content }
+    }
+}
+
 extension View {
     /// 这一页能在真页面上装饰
     func decorEditing(_ page: String) -> some View { modifier(DecorEditing(page: page)) }

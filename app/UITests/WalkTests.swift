@@ -247,9 +247,11 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["文档"].waitForExistence(timeout: 8))
         sleep(1)
         shot("35a-作品")
-        app.buttons["文档"].tap()
+        app.buttons["文档"].firstMatch.tap()
         sleep(1)
         shot("35b-带出去的")
+        app.navigationBars["文档"].buttons.firstMatch.tap()      // 文档页 → 作品
+        XCTAssert(app.navigationBars["作品"].waitForExistence(timeout: 8))
         app.navigationBars["作品"].buttons.firstMatch.tap()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
         app.buttons["设置"].firstMatch.tap()

@@ -25,6 +25,51 @@ extension Home {
     }
 }
 
+/// 作品页最上面那张：今天推荐的现成应用
+struct FeaturedCard: View {
+    @Environment(Home.self) private var home
+    let preset: Preset
+    @State private var busy = false
+    @State private var said: String?
+
+    private var tint: RGB { AppGlyph.color(abs(preset.name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) })) }
+
+    var body: some View {
+        let c = tint
+        let dark = c.contrast(.white) >= 3
+        let ink: Color = dark ? .white : .black.opacity(0.8)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("今日推荐").font(.footnote.weight(.semibold)).foregroundStyle(ink.opacity(0.75))
+            HStack(spacing: 14) {
+                Image(systemName: preset.icon).font(.system(size: 30, weight: .medium)).foregroundStyle(c.color)
+                    .frame(width: 64, height: 64).background(.white, in: .rect(cornerRadius: 15, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(preset.name).font(.title2.weight(.bold)).foregroundStyle(ink)
+                    Text(said ?? preset.about).font(.subheadline).foregroundStyle(ink.opacity(0.8)).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            Button {
+                busy = true
+                Task {
+                    let r = await home.install(preset)
+                    busy = false
+                    said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? r : "没有获取成功，请稍后再试")
+                }
+            } label: {
+                Group { if busy { ProgressView() } else { Text("获取") } }
+                    .font(.body.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
+                    .foregroundStyle(c.color).background(.white, in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
+            .accessibilityLabel("获取\(preset.name)")
+        }
+        .padding(20)
+        .background(LinearGradient(colors: [c.mix(.white, 0.12).color, c.color], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24, style: .continuous))
+    }
+}
+
 struct PresetRow: View {
     @Environment(Home.self) private var home
     let preset: Preset

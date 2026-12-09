@@ -120,35 +120,33 @@ struct DecorStudio: View {
                     home.goChat += 1
                     Task { try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450)); home.startTweak() }      // 等设置收起、聊天出来
                 } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "bubble.left.and.text.bubble.right").font(.title3).foregroundStyle(.tint)
-                            .frame(width: 46, height: 100).background(.fill.tertiary, in: .rect(cornerRadius: 8))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("整体外观")
-                            Text("颜色、字体、气泡、背景").font(.footnote).foregroundStyle(.secondary)
+                    HStack(spacing: 16) {
+                        ChatSwatch().frame(width: 76, height: 76)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("整体外观").font(.headline)
+                            Text("颜色、字体、气泡、背景，所有页面一起变").font(.footnote).foregroundStyle(.secondary)
                         }
-                        Spacer()
+                        Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
+                    .padding(.vertical, 4)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("编辑整体外观")
-            } footer: { Text("所有页面一起变。在聊天页上点选要改的区域。") }
+            }
             Section {
-                ForEach(DecorStudio.names, id: \.0) { key, name in
-                    Group {
-                        if key == "call" {
-                            Button { staging = true } label: { row(key, name) }.buttonStyle(.plain)
-                        } else {
-                            Button { home.decorPage(key) } label: { row(key, name) }.buttonStyle(.plain)
-                        }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
+                    ForEach(DecorStudio.names, id: \.0) { key, name in
+                        Button { if key == "call" { staging = true } else { home.decorPage(key) } } label: { tile(key, name) }
+                            .buttonStyle(.plain)
+                            .contextMenu { if home.look.decor?[key] != nil { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
                     }
-                    .swipeActions { if home.look.decor?[key] != nil { Button("恢复跟随整体") { clearing = key }.tint(.orange) } }
-                    .contextMenu { if home.look.decor?[key] != nil { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
                 }
+                .padding(.vertical, 6)
+                .listRowBackground(Color.clear).listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
             } header: { Text("单独设置某一页") } footer: {
-                Text("给某一页换背景照片、贴贴纸，只影响这一页；没设置的页面跟随整体外观。在某一页里可以「应用到所有页面」。")
+                Text("给某一页换背景、贴贴纸，只影响这一页。长按可以恢复跟随整体。")
             }
         }
         .confirmationDialog("恢复跟随整体？", isPresented: Binding { clearing != nil } set: { if !$0 { clearing = nil } }, titleVisibility: .visible, presenting: clearing) { key in
@@ -160,16 +158,39 @@ struct DecorStudio: View {
         .fullScreenCover(isPresented: $staging) { CallStage() }
     }
 
-    private func row(_ key: String, _ name: String) -> some View {
-        HStack(spacing: 14) {
-            PagePreview(page: key).frame(width: 46, height: 100)
-            Text(name)
-            Spacer()
-            let d = home.look.decor?[key]
-            Text(d == nil ? "跟随整体" : "\((d?.stickers ?? []).count) 个贴纸" + (d?.photo != nil ? " · 照片" : d?.ground == true ? " · 颜色" : "")).font(.footnote).foregroundStyle(.secondary)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+    /// 一页一个缩略图：样子、名字、设置了没有
+    private func tile(_ key: String, _ name: String) -> some View {
+        let d = home.look.decor?[key]
+        return VStack(spacing: 6) {
+            PagePreview(page: key).frame(height: 168)
+            Text(name).font(.subheadline.weight(.medium))
+            Text(d == nil ? "跟随整体" : "已单独设置").font(.caption2).foregroundStyle(d == nil ? Color.secondary : Color.accentColor)
         }
+        .frame(maxWidth: .infinity)
         .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name + "，" + (d == nil ? "跟随整体" : "已单独设置"))
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// 整体外观的小样：底色上两句话（她的、AI 的），用现在的颜色和圆角
+private struct ChatSwatch: View {
+    @Environment(\.paint) private var paint
+    var body: some View {
+        ZStack {
+            Ground()
+            VStack(spacing: 6) {
+                Capsule().fill((paint.theirs ?? paint.soft).color).frame(width: 40, height: 12).frame(maxWidth: .infinity, alignment: .leading)
+                Capsule().fill(paint.mine.color).frame(width: 34, height: 12).frame(maxWidth: .infinity, alignment: .trailing)
+                Capsule().fill((paint.theirs ?? paint.soft).color).frame(width: 46, height: 12).frame(maxWidth: .infinity, alignment: .leading)
+                Circle().fill(paint.accent.color).frame(width: 12, height: 12).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(10)
+        }
+        .clipShape(.rect(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(.separator), lineWidth: 0.5) }
+        .accessibilityHidden(true)
     }
 }
 

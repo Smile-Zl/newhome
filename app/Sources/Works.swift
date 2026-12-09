@@ -53,16 +53,18 @@ extension Home {
     }
 }
 
-/// 作品：AI 干活的成果。应用、文档、媒体、项目四栏，点开先预览（主题、壁纸不算作品，在 设置 → 外观）
+/// 作品：AI 干活的成果。首页上面一张今日推荐，下面「我的应用」一排、「资料库」（文档、媒体、项目）各进一页
+/// （主题、壁纸不算作品，在 设置 → 外观）
 struct Works: View {
     @Environment(Home.self) private var home
+    var only: Side? = nil      // 有就是资料库里点进来的那一类
     @Environment(\.paint) private var paint
     @State private var side = Side.home
     @State private var peek: Thing?
     @State private var file: URL?
     struct Shared: Identifiable { let id = UUID(); let url: URL }
 
-    enum Side: String, CaseIterable { case home = "应用", out = "文档", media = "媒体", project = "项目" }
+    enum Side: String, CaseIterable, Hashable { case home = "应用", out = "文档", media = "媒体", project = "项目" }
     @State private var editing: URL?
     @State private var showing: String?
     @State private var binning: Thing?      // 要删的应用：先问一声
@@ -71,28 +73,26 @@ struct Works: View {
     var body: some View {
         let _ = home.filesVersion
         List {
-            Section {
-                Picker("哪一类", selection: $side) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
-            }
-            switch side {
-            case .home: homeSide
-            case .out: outSide
-            case .media: mediaSide
-            case .project: Projects()
-            }
+            if let only {
+                switch only {
+                case .home: homeSide
+                case .out: outSide
+                case .media: mediaSide
+                case .project: Projects()
+                }
+            } else { overview }
         }
         .modifier(Floor(page: "works"))
-        .decorEditing("works")
+        .modifier(DecorIf(page: only == nil ? "works" : nil))
         .overlay { empty }
         .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
         .askDelete($tossing, title: { "删除「\($0.deletingPathExtension().lastPathComponent)」？" }, message: { _ in DeleteNote.file }) { u in
             try? FileManager.default.removeItem(at: u); home.filesVersion += 1
         }
-        .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(only == nil ? .large : .inline)
 
         .toolbar {
-            if side == .home, !home.apps.isEmpty {
+            if only == .home, !home.apps.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Picker("显示方式", selection: Binding { paint.worksView } set: { v in home.restyle { $0.works_view = v == "grid" ? nil : v } }) {
@@ -125,7 +125,6 @@ struct Works: View {
     }
 
     @ViewBuilder private var homeSide: some View {
-        let more = Preset.all.filter { p in !home.apps.contains { $0.name == p.name } }
         if !home.apps.isEmpty {
             if paint.worksView == "list" {
                 Section {
@@ -160,11 +159,86 @@ struct Works: View {
                 }
             }
         }
-        if !more.isEmpty {
-            Section {
-                ForEach(more) { p in PresetRow(preset: p) }
-            } header: { Text("推荐") } footer: { Text("获取后可以自己修改，也可以让 AI 修改或做一个新的。") }
+    }
+
+    /// 还没装的现成应用：每天换一个放在最上面
+    private var notInstalled: [Preset] { Preset.all.filter { p in !home.apps.contains { $0.name == p.name } } }
+    private var featured: Preset? {
+        let all = notInstalled
+        guard !all.isEmpty else { return nil }
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: .now) ?? 0
+        return all[day % all.count]
+    }
+
+    /// 作品首页：今日推荐、我的应用、资料库、更多推荐
+    @ViewBuilder private var overview: some View {
+        if let f = featured {
+            Section { FeaturedCard(preset: f) }
+                .listRowInsets(.init()).listRowBackground(Color.clear)
         }
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(home.apps.prefix(12)) { t in
+                        Button { home.playing = t } label: {
+                            VStack(spacing: 6) {
+                                AppGlyph(thing: t, side: 60)
+                                Text(t.name).font(.caption).lineLimit(1).frame(width: 68)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(t.name)
+                        .contextMenu { appMenu(t) }
+                    }
+                    Button {
+                        home.prefill = "帮我做一个应用："
+                        home.prefillTurn += 1
+                        home.goChat += 1
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "plus").font(.title2.weight(.medium)).foregroundStyle(.secondary)
+                                .frame(width: 60, height: 60)
+                                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
+                            Text("新建").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("让 AI 新建应用")
+                }
+                .padding(.vertical, 4)
+            }
+            .listRowBackground(Color.clear).listRowInsets(.init(top: 4, leading: 20, bottom: 4, trailing: 20))
+        } header: {
+            HStack {
+                Text("我的应用")
+                Spacer()
+                if home.apps.count > 4 { NavigationLink("全部") { Works(only: .home) }.font(.subheadline).textCase(nil) }
+            }
+        } footer: { if home.apps.isEmpty { Text("让 AI 做一个，比如「做个喝水打卡」，做好的应用放在这里。") } }
+        Section("资料库") {
+            library(.out, "doc.text", home.files().count)
+            library(.media, "photo.on.rectangle", home.media().count)
+            library(.project, "desktopcomputer", nil)
+        }
+        let rest = notInstalled.filter { $0.name != featured?.name }
+        if !rest.isEmpty {
+            Section {
+                ForEach(rest) { p in PresetRow(preset: p) }
+            } header: { Text("更多推荐") } footer: { Text("获取后可以自己修改，也可以让 AI 修改或做一个新的。") }
+        }
+    }
+
+    private func library(_ s: Side, _ icon: String, _ count: Int?) -> some View {
+        NavigationLink { Works(only: s) } label: {
+            HStack {
+                Label(s.rawValue, systemImage: icon)
+                Spacer()
+                if let count { Text("\(count)").foregroundStyle(.secondary) }
+            }
+        }
+        .accessibilityIdentifier(s.rawValue)
     }
 
     @ViewBuilder private var mediaSide: some View {
@@ -202,7 +276,8 @@ struct Works: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if side == .home, home.apps.isEmpty, Preset.all.isEmpty {
+        let side = only ?? .home
+        if only == nil, home.apps.isEmpty, Preset.all.isEmpty {
             ContentUnavailableView("没有应用", systemImage: "square.grid.2x2", description: Text("让 AI 做一个，比如「做个记账的」「做个喝水打卡」。"))
         } else if side == .out, home.files().isEmpty {
             ContentUnavailableView("没有文档", systemImage: "doc", description: Text("让 AI 把内容写成文档，比如计划、表格、网页，可以预览、编辑、分享。"))
