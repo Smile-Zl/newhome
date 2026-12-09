@@ -185,13 +185,13 @@ struct Works: View {
     /// 作品首页：我的应用、资料库（不放推荐：要什么跟 AI 说，它做）
     @ViewBuilder private var overview: some View {
         Section {
-            // 三列大图标：最近的八个，最后一格是「新建」；再多的在「全部应用」里
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 22) {
-                ForEach(home.apps.prefix(8)) { t in
+            // 四列图标：最近的十一个，最后一格是「新建」；再多的在「全部应用」里
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 18) {
+                ForEach(home.apps.prefix(11)) { t in
                     Button { home.zoomFrom = "row.\(t.root)"; home.playing = t } label: {
-                        VStack(spacing: 8) {
-                            AppGlyph(thing: t, side: 68).zoomSource("row.\(t.root)")
-                            Text(t.name).font(.footnote).lineLimit(1)
+                        VStack(spacing: 6) {
+                            AppGlyph(thing: t, side: 60).zoomSource("row.\(t.root)")
+                            Text(t.name).font(.caption).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity).contentShape(.rect)
                     }
@@ -204,34 +204,68 @@ struct Works: View {
                     home.prefillTurn += 1
                     home.goChat += 1
                 } label: {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 6) {
                         Image(systemName: "plus").font(.title2.weight(.medium)).foregroundStyle(.secondary)
-                            .frame(width: 68, height: 68)
-                            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
-                        Text("新建").font(.footnote).foregroundStyle(.secondary)
+                            .frame(width: 60, height: 60)
+                            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
+                        Text("新建").font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("让 AI 新建应用")
             }
-            .padding(.top, 14).padding(.bottom, 8)
-            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 20, bottom: 4, trailing: 20))
-            if home.apps.count > 8 {
+            .padding(.vertical, 6)
+            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
+            if home.apps.count > 11 {
                 NavigationLink { Works(only: .home) } label: { HStack { Text("全部应用"); Spacer(); Text("\(home.apps.count)").foregroundStyle(.secondary) } }
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("library.应用")
             }
-        } footer: { if home.apps.isEmpty { Text("让 AI 做一个，比如「做个喝水打卡」，做好的应用放在这里。") } }
+        } header: { Text("应用") } footer: { if home.apps.isEmpty { Text("让 AI 做一个，比如「做个喝水打卡」，做好的应用放在这里。") } }
         Section {
+            // 左边一张大卡是媒体（最近四张的缩略图），右边上下两张小卡是文档、项目
             HStack(spacing: 10) {
-                library(.media, "photo.on.rectangle", home.media().count)
-                library(.out, "doc.text", home.files().count)
-                library(.project, "desktopcomputer", nil)
+                mediaCard
+                VStack(spacing: 10) {
+                    library(.out, "doc.text", home.files().count)
+                    library(.project, "desktopcomputer", nil)
+                }
             }
-            .padding(.top, 6)
+            .frame(height: 200)
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 20, bottom: 12, trailing: 20))
         } header: { Text("资料库") }
+    }
+
+    /// 资料库里的媒体：一张大卡，上面是最近四张的缩略图
+    private var mediaCard: some View {
+        let all = home.media()
+        return Button { opened = .media } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                    GridRow { thumb(all, 0); thumb(all, 1) }
+                    GridRow { thumb(all, 2); thumb(all, 3) }
+                }
+                HStack {
+                    Text(Side.media.rawValue).font(.subheadline.weight(.medium))
+                    Spacer()
+                    Text("\(all.count)").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.fill.tertiary, in: .rect(cornerRadius: 18, style: .continuous))
+            .contentShape(.rect(cornerRadius: 18))
+        }
+        .buttonStyle(Press())
+        .accessibilityLabel("媒体，\(all.count) 项")
+        .accessibilityIdentifier("library." + Side.media.rawValue)
+    }
+
+    private func thumb(_ all: [String], _ i: Int) -> some View {
+        Color.primary.opacity(0.06)
+            .overlay { if i < all.count, let d = home.picture(all[i]), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFill() } }
+            .clipShape(.rect(cornerRadius: 8, style: .continuous))
     }
 
     /// 资料库的一张小卡：图标、名字、有几个；点进去是那一类
@@ -239,13 +273,18 @@ struct Works: View {
         Button { opened = s } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Image(systemName: icon).font(.title3).foregroundStyle(.primary)
-                Spacer(minLength: 14)
-                Text(s.rawValue).font(.subheadline.weight(.medium))
-                Text(count.map { "\($0)" } ?? " ").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                    .contentTransition(still ? .identity : .numericText(value: Double(count ?? 0))).animation(still ? nil : Motion.layout, value: count)
+                Spacer(minLength: 8)
+                HStack {
+                    Text(s.rawValue).font(.subheadline.weight(.medium))
+                    Spacer()
+                    if let count {
+                        Text("\(count)").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                            .contentTransition(still ? .identity : .numericText(value: Double(count))).animation(still ? nil : Motion.layout, value: count)
+                    }
+                }
             }
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(.fill.tertiary, in: .rect(cornerRadius: 18, style: .continuous))
             .contentShape(.rect(cornerRadius: 18))
         }
