@@ -137,7 +137,7 @@ extension NewhomeApp {
             NavigationStack {
                 Talk()
                     .toolbar {
-                        if !home.tweaking, home.picking == nil {
+                        if !home.editingChat, home.picking == nil {
                             ToolbarItem(placement: .topBarLeading) { Button(role: .close) { chatting = false } }
                         }
                     }

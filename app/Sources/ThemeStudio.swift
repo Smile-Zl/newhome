@@ -21,6 +21,7 @@ struct ThemeStudio: View {
                 .padding(.horizontal, 16).padding(.top, 4)
             Picker("分栏", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 .pickerStyle(.segmented)
+                .accessibilityIdentifier("主题分栏")
                 .padding(.horizontal, 16).padding(.vertical, 10)
             Group {
                 switch tab {
@@ -40,7 +41,7 @@ struct ThemeStudio: View {
             ToolbarItem(placement: .primaryAction) {
                 Button("撤销", systemImage: "arrow.uturn.backward") { home.undoTweak() }.disabled(home.tweakSteps.isEmpty)
             }
-            ToolbarItem(placement: .confirmationAction) { Button("完成") { close(keep: true) }.buttonStyle(.glassProminent) }
+            ToolbarItem(placement: .confirmationAction) { Button("完成") { close(keep: true) }.buttonStyle(.glassProminent).accessibilityIdentifier("主题完成") }
         }
         .confirmationDialog("放弃这次的更改？", isPresented: $leaving, titleVisibility: .visible) {
             Button("放弃更改", role: .destructive) { close(keep: false) }
@@ -56,8 +57,8 @@ struct ThemeStudio: View {
             }
             Button("取消", role: .cancel) { planName = "" }
         } message: { Text("保存后可以在「方案」里随时换回来，也可以分享给别人。") }
-        .onAppear { home.startTweak() }
-        .onDisappear { if home.tweaking { home.endTweak() } }      // 滑回去、被别处关掉：改的照样存下
+        .onAppear { home.startTweak(inChat: false) }
+        .onDisappear { if home.tweaking, !home.tweakInChat { home.revertTweak(); home.endTweak() } }      // 没点「完成」就被关掉（比如整个设置被收起）：当作取消
     }
 
     private func close(keep: Bool) {
@@ -70,7 +71,7 @@ struct ThemeStudio: View {
     private var plans: some View {
         let saved: [Look] = {
             var seen = Set<String>()
-            return home.looks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
+            return home.savedLooks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
         }()
         return List {
             Section {
@@ -79,7 +80,7 @@ struct ThemeStudio: View {
             if !saved.isEmpty {
                 Section("我的方案") {
                     ForEach(saved, id: \.name) { l in
-                        Button { var n = l; n.name = l.name; home.tweak { $0 = n } } label: {
+                        Button { home.tweak { $0 = l.keeping($0) } } label: {      // 只换样子，页面装饰、通话这些自己的设置留着
                             HStack {
                                 Circle().fill(LinearGradient(colors: Paint(l, dark: scheme == .dark).ground.map(\.color), startPoint: .top, endPoint: .bottom))
                                     .frame(width: 28, height: 28).overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
@@ -94,7 +95,7 @@ struct ThemeStudio: View {
                 }
             }
             Section {
-                Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { home.tweak { $0 = Look() } }
+                Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { home.tweak { $0 = Look().keeping($0) } }
             } footer: { Text("分享和导入主题在上一页「主题」里。") }
         }
         .modifier(Floor())

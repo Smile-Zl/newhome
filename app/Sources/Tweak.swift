@@ -24,7 +24,7 @@ struct Tappable: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay {
-            if home.tweaking {
+            if home.editingChat {
                 RoundedRectangle(cornerRadius: corner)
                     .strokeBorder(home.bit == bit ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                     .padding(-5)

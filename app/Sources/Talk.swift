@@ -18,12 +18,12 @@ struct Talk: View {
             VStack(alignment: .leading, spacing: paint.gap) {
                 if home.fold > 0 { LazyVStack(alignment: .leading, spacing: paint.gap) { rows(home.bubbles.prefix(home.fold)) }.scrollTargetLayout() }
                 rows(home.bubbles.dropFirst(home.fold))
-                if home.tweaking, home.bubbles.isEmpty { ForEach(samples) { Row(bubble: $0, last: false) } }
+                if home.editingChat, home.bubbles.isEmpty { ForEach(samples) { Row(bubble: $0, last: false) } }
             }
             .scrollTargetLayout()      // 每句都能被「跳到这句」找到
             .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity)      // iPad 上一句话别拉满整个屏幕
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
-            .background { if home.tweaking { Color.clear.contentShape(.rect).onTapGesture { home.bit = .ground } } }
+            .background { if home.editingChat { Color.clear.contentShape(.rect).onTapGesture { home.bit = .ground } } }
         }
         .id(home.id)
         .scrollEdgeEffectStyle(.hard, for: .top)      // 滚到顶栏下面的字：干脆盖住，不跟标题糊在一起
@@ -38,7 +38,7 @@ struct Talk: View {
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
-        .onTapGesture { if !home.tweaking { Talk.hideKeyboard() } }      // 点聊天里空的地方收起键盘（点到气泡上的按钮、链接，它们自己先接）
+        .onTapGesture { if !home.editingChat { Talk.hideKeyboard() } }      // 点聊天里空的地方收起键盘（点到气泡上的按钮、链接，它们自己先接）
         .onScrollPhaseChange { old, new, c in
             if new == .interacting { follow = false }
             if new == .idle, old == .interacting || old == .decelerating {
@@ -62,7 +62,7 @@ struct Talk: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if !follow, !home.tweaking, home.picking == nil {
+            if !follow, !home.editingChat, home.picking == nil {
                 Button {
                     follow = true
                     withAnimation(Motion.pick(Motion.settle)) { place.scrollTo(edge: .bottom) }
@@ -78,32 +78,32 @@ struct Talk: View {
         }
         .animation(Motion.pick(Motion.fade), value: follow)
         .overlay {
-            let on = home.bubbles.isEmpty && !home.tweaking
+            let on = home.bubbles.isEmpty && !home.editingChat
             Hello().frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect).onTapGesture { Talk.hideKeyboard() }
                 .opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(Motion.pick(Motion.layout), value: on)
         }
         .safeAreaBar(edge: .bottom) {
             ZStack(alignment: .bottom) {
-                if let r = home.removed, r.chat == home.id, home.picking == nil, !home.tweaking {
+                if let r = home.removed, r.chat == home.id, home.picking == nil, !home.editingChat {
                     UndoBar(count: r.groups.reduce(0) { $0 + $1.lines.count }).alignmentGuide(.bottom) { $0[.top] - 8 }
                         .transition(.opacity)
                 }
                 if home.picking != nil { PickBar() } else {
-                    Composer { follow = true }.opacity(home.tweaking ? 0 : 1).disabled(home.tweaking).accessibilityHidden(home.tweaking)
+                    Composer { follow = true }.opacity(home.editingChat ? 0 : 1).disabled(home.editingChat).accessibilityHidden(home.editingChat)
                         .frame(maxWidth: paint.flat ? .infinity : Talk.column + 40)
                 }
-                if home.tweaking { Parts().transition(UIAccessibility.isReduceMotionEnabled ? .opacity : .move(edge: .bottom).combined(with: .opacity)) }
+                if home.editingChat { Parts().transition(UIAccessibility.isReduceMotionEnabled ? .opacity : .move(edge: .bottom).combined(with: .opacity)) }
             }
         }
-        .onChange(of: home.tweaking) { _, on in
+        .onChange(of: home.editingChat) { _, on in
             if on { Talk.hideKeyboard() }
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
 
-        .navigationBarBackButtonHidden(home.tweaking)
+        .navigationBarBackButtonHidden(home.editingChat)
         .toolbar {
-            if !home.tweaking, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
+            if !home.editingChat, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
                 ToolbarItem(placement: .principal) {
                     Button { home.recallAI = m.id; home.recalling = true } label: {
                         HStack(spacing: 3) {      // 只放名字（和一个小箭头，看得出能点开）：跟系统标题一样，不挤
@@ -118,7 +118,7 @@ struct Talk: View {
                     .accessibilityHint("查看 AI 资料")
                 }
             }
-            if home.tweaking {
+            if home.editingChat {
                 ToolbarItem(placement: .principal) { Text("点选要修改的区域").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { home.endTweak() }.buttonStyle(.glassProminent).accessibilityIdentifier("结束自定义") }
             } else if let p = home.picking {
@@ -293,7 +293,7 @@ private struct Row: View {
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner) }
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
-                        .contextMenu { if !home.tweaking { copy } }
+                        .contextMenu { if !home.editingChat { copy } }
                         .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
                 }
                 if bubble.called { Label("语音通话", systemImage: "phone").font(.caption2).foregroundStyle(.secondary) }
@@ -313,7 +313,7 @@ private struct Row: View {
                             .accessibilityHint(who + "说的")
                             .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
                             .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
-                            .contextMenu { if !home.tweaking { copy } }
+                            .contextMenu { if !home.editingChat { copy } }
                             .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
                     }
                 }
@@ -360,7 +360,7 @@ private struct Row: View {
             Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "朗读")
         }
         .font(.footnote).foregroundStyle(.secondary).buttonStyle(.plain)
-        .opacity(home.tweaking ? 0 : 1)
+        .opacity(home.editingChat ? 0 : 1)
     }
 
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关

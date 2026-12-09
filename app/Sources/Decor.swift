@@ -165,6 +165,7 @@ struct DecorStudio: View {
     }
 
     private func open(_ key: String) {
+        if embedded, home.tweaking { home.endTweak() }      // 从主题页去装饰某一页：前面调好的先定下来
         switch key {
         case "chat": editChat(.ground)      // 聊天页：直接从背景开始改
         case "call": staging = true

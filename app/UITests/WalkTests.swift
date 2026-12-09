@@ -289,15 +289,15 @@ final class WalkTests: XCTestCase {
         seed.tap()
         sleep(1)
         shot("38-换主色")
-        app.buttons["聊天"].firstMatch.tap()      // 分栏：聊天
+        app.segmentedControls["主题分栏"].buttons["聊天"].tap()      // 分栏：聊天
         XCTAssert(app.sliders.firstMatch.waitForExistence(timeout: 8))
         app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.05)
         sleep(1)
         shot("39-气泡方一点")
-        app.buttons["方案"].firstMatch.tap()
+        app.segmentedControls["主题分栏"].buttons["方案"].tap()
         sleep(1)
         shot("40-方案")
-        app.navigationBars["编辑外观"].buttons["完成"].tap()
+        app.buttons["主题完成"].tap()
         XCTAssert(app.buttons["编辑外观"].waitForExistence(timeout: 8), "点完成没回到外观页")
         sleep(1)
         shot("41-调好了")

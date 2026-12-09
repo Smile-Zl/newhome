@@ -91,6 +91,11 @@ import UserNotifications
     @ObservationIgnored private var beforeWorn = ""      // 进来调之前，是哪次动手换的
     @ObservationIgnored private var pushed = false       // 这次调已经在换过的样子末尾占了一条
     private(set) var tweakSteps: [Look] = []             // 这次调的每一步之前的样子：撤销一步退一步
+    private(set) var tweakInChat = true                  // 这次调是在聊天页上点着调（主题页里调的话，聊天页不进编辑样子）
+    /// 聊天页正在被就地编辑（主题页开着时不算）
+    var editingChat: Bool { tweaking && tweakInChat }
+    /// 已经定下的那些样子（不含正在调、还没点完成的那条）
+    var savedLooks: [Look] { tweaking && pushed ? Array(looks.dropLast()) : looks }
     @ObservationIgnored private var tweakStart = Look()  // 进来时的样子：「还原本次更改」回到这儿
     @ObservationIgnored private var stepAt = Date.distantPast      // 拖着滑块那一阵只算一步
     var decorating: String?                               // 正在真页面上装饰哪一页
@@ -995,6 +1000,7 @@ import UserNotifications
     /// 直接改外观里的一项（通话界面、作品页的显示方式），能改回去
     func restyle(_ change: (inout Look) -> Void) {
         if decorating != nil { decor(change); return }
+        if tweaking { tweak(change); return }      // 主题页开着：算进这次调里，能撤销、能取消
         var l = look
         change(&l)
         wear(l)
@@ -1029,8 +1035,9 @@ import UserNotifications
 
     // MARK: 自己调
 
-    func startTweak() {
+    func startTweak(inChat: Bool = true) {
         guard !tweaking else { return }
+        tweakInChat = inChat
         (beforeWorn, pushed) = (worn, false)
         tweakSteps = []
         tweakStart = look
