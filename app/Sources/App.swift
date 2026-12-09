@@ -286,8 +286,12 @@ struct Past: View {
         .toolbar {
             if tabbed, folder == nil { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }      // 底下的标签已经写着「对话」，顶上不再写一遍
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if folder == nil { Button("记忆", systemImage: "bookmark") { home.recalling = true } }
-                if folder == nil { Button("设置", systemImage: "gearshape") { home.switching = true } }
+                if folder == nil {      // 右上角只留「新建」，记忆和设置收进「更多」
+                    Menu {
+                        Button("记忆", systemImage: "bookmark") { home.recalling = true }
+                        Button("设置", systemImage: "gearshape") { home.switching = true }
+                    } label: { Label("更多", systemImage: "ellipsis") }
+                }
                 if case .ai(let id) = scope, let m = home.minds.first(where: { $0.id == id }) {      // 正看着某个 AI 的对话：直接跟它新建
                     Button("新建对话", systemImage: "square.and.pencil") { home.use(m, m.model); home.fresh(); enter() }
                 } else if scope == .groups {
@@ -378,13 +382,13 @@ struct Past: View {
         if let g = e.group {
             let ms = g.compactMap { id in home.minds.first { $0.id == id } }.prefix(2)
             ZStack(alignment: .bottomTrailing) {
-                if let a = ms.first { Avatar(mind: a, side: 32).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
-                if ms.count > 1 { Avatar(mind: ms[ms.startIndex + 1], side: 32).overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 2) } }
+                if let a = ms.first { Avatar(mind: a, side: 28).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+                if ms.count > 1 { Avatar(mind: ms[ms.startIndex + 1], side: 28).overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 2) } }
             }
-            .frame(width: 46, height: 46)
+            .frame(width: 40, height: 40)
             .accessibilityHidden(true)
         } else if let m = home.minds.first(where: { $0.id == e.who }) {
-            Avatar(mind: m, side: 46).accessibilityHidden(true)
+            Avatar(mind: m, side: 40).accessibilityHidden(true)
         } else {
             Image(systemName: "bubble.left").font(.title3).foregroundStyle(.secondary)
                 .frame(width: 46, height: 46).background(.fill.tertiary, in: .circle)
@@ -656,6 +660,14 @@ struct Avatar: View {
     let mind: Mind
     var side: CGFloat = 40
 
+    /// 按编号挑一个颜色：同一个 AI 每次都是同一个，几种都不刺眼
+    static func shade(_ id: String) -> Color {
+        let all: [RGB] = [RGB(r: 0.42, g: 0.37, b: 0.88), RGB(r: 0.20, g: 0.46, b: 0.58), RGB(r: 0.78, g: 0.42, b: 0.58),
+                          RGB(r: 0.82, g: 0.54, b: 0.30), RGB(r: 0.30, g: 0.58, b: 0.45), RGB(r: 0.46, g: 0.48, b: 0.60)]
+        let n = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 1_000_003 }
+        return all[n % all.count].color
+    }
+
     var body: some View {
         let a = mind.avatar ?? ""
         ZStack {
@@ -668,7 +680,7 @@ struct Avatar: View {
                 Circle().fill(.quaternary)
                 Text(a).font(.system(size: side * 0.55))
             } else {
-                Circle().fill(.tint)
+                Circle().fill(Avatar.shade(mind.id))      // 没设头像的：每个 AI 一个固定的颜色，排在一起分得开
                 Text(String(mind.name.prefix(1))).font(.system(size: side * 0.45, weight: .semibold)).foregroundStyle(.white)
             }
         }

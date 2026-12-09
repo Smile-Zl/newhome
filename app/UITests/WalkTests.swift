@@ -241,7 +241,7 @@ final class WalkTests: XCTestCase {
         shot("34-模型胶囊")
         // 回到会话列表：作品、记忆在最上面，设置在右上角
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
+        XCTAssert(app.buttons["更多"].waitForExistence(timeout: 8))      // 设置、记忆收进「更多」了
         sleep(1)
         shot("35-会话列表")
         // 作品页：从首页进（对话页不再放作品）
