@@ -19,6 +19,9 @@ struct Talk: View {
                 if home.fold > 0 { LazyVStack(alignment: .leading, spacing: paint.gap) { rows(home.bubbles.prefix(home.fold)) }.scrollTargetLayout() }
                 rows(home.bubbles.dropFirst(home.fold))
                 if home.editingChat, home.bubbles.isEmpty { ForEach(samples) { Row(bubble: $0, last: false) } }
+                if !home.editingChat, home.bubbles.contains(where: { !$0.mine && !$0.shown.isEmpty }) {      // AI 生成内容的标识：最底下一行小字
+                    Text("内容由 AI 生成").font(.caption2).foregroundStyle(.tertiary).frame(maxWidth: .infinity).padding(.top, 14 - paint.gap)
+                }
             }
             .scrollTargetLayout()      // 每句都能被「跳到这句」找到
             .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity)      // iPad 上一句话别拉满整个屏幕
