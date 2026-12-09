@@ -94,6 +94,8 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "calendar_add": "加日程：" + (d["title"] as? String ?? "")
         case "reminders_read": "看提醒事项"
         case "reminder_add": "加提醒：" + (d["title"] as? String ?? "")
+        case "calendar_change": (d["delete"] as? Bool == true ? "删日程：" : "改日程：") + (d["find"] as? String ?? "")
+        case "reminder_change": (d["delete"] as? Bool == true ? "删待办：" : d["done"] as? Bool == true ? "完成待办：" : "改待办：") + (d["find"] as? String ?? "")
         case "home_devices": "看家里的设备"
         case "home_control": "控制家里的设备：" + (d["domain"] as? String ?? "") + "." + (d["service"] as? String ?? "") + " " + (JSON.text(d["entity_id"] ?? ""))
         default: name.hasPrefix(Mcp.prefix) ? Mcp.brief(name) : name
@@ -163,7 +165,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readHome: "查看家居设备"
         case .controlHome: "控制家居设备"
         case .readPhone: "读取日历和提醒事项"
-        case .writePhone: "添加日程和提醒事项"
+        case .writePhone: "添加和修改日程、提醒事项"
         case .readWeb: "读取网页和联网搜索"
         case .readHealth: "读取健康数据"
         case .music: "播放和切换音乐"
@@ -190,7 +192,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readHome: ["home_devices", "apple_home"]
         case .controlHome: ["home_control", "apple_home_control"]
         case .readPhone: ["calendar_read", "reminders_read"]
-        case .writePhone: ["calendar_add", "reminder_add", "remind_at", "follow_up", "call_back"]
+        case .writePhone: ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "remind_at", "follow_up", "call_back"]
         case .readWeb: ["read_page", "web_search", "$web_search", "weather"]
         case .readHealth: ["health_read"]
         case .music: ["music"]
@@ -391,6 +393,17 @@ nonisolated struct Tool {
                 "notes": s("备注"),
                 "alarm": n("提前几分钟提醒，不写不提醒"),
             ]),
+            Tool(part: .make, name: "calendar_change", about: "改或删对方手机日历里已有的一个日程：改时间、标题、地点，或者删掉。用 find 写标题里的字来找，可能重名的加 on 写清哪天；找到不止一个不会动，会把候选列给你，你问清楚再来。重复日程只动这一次。删之前对方会看到确认。", fields: [
+                "find": s("要改的那个日程标题里的字"),
+                "on": s("它在哪天，2026-12-08；不写就在今天起 92 天里找"),
+                "start": s("新的开始，2026-12-08 15:00；原来多长还是多长"),
+                "end": s("新的结束"),
+                "minutes": n("改成多长"),
+                "title": s("新标题"),
+                "location": s("新地点，写空字符串是去掉"),
+                "notes": s("新备注，写空字符串是去掉"),
+                "delete": ["type": "boolean", "description": "true 是删掉这个日程"],
+            ]),
             Tool(part: .make, name: "reminders_read", about: "看对方手机「提醒事项」里没做完的事（done 写 true 看最近 30 天做完的）。", fields: [
                 "words": s("按内容找"),
                 "done": ["type": "boolean", "description": "true 看做完的"],
@@ -399,6 +412,14 @@ nonisolated struct Tool {
                 "title": s("要提醒什么"),
                 "due": s("什么时候，2026-12-08 15:00；只写日子就是那天"),
                 "notes": s("备注"),
+            ]),
+            Tool(part: .make, name: "reminder_change", about: "动对方手机「提醒事项」里一条没做完的待办：标成做完、改时间、改名，或者删掉。用 find 写那条里的字来找；找到不止一条不会动，会把候选列给你。对方说「那个做完了」「把买菜改到明天」时用。删之前对方会看到确认。", fields: [
+                "find": s("那条待办里的字"),
+                "done": ["type": "boolean", "description": "true 是标成做完了"],
+                "due": s("新的时间，2026-12-08 15:00；只写日子就是那天；不要时间了写 none"),
+                "title": s("新的内容"),
+                "notes": s("新备注，写空字符串是去掉"),
+                "delete": ["type": "boolean", "description": "true 是删掉这条"],
             ]),
             Tool(part: .make, name: "health_read", about: "看对方「健康」App 里的数据（只能看，不能改）：steps 步数、sleep 睡眠、heart 心率、energy 活动能量、weight 体重、workouts 体能训练。第一次会弹系统授权框，对方选给哪些就看得到哪些。对方问起睡得怎样、走了多少、最近身体时用，别主动翻。", fields: [
                 "kind": s("看哪一样"),
@@ -691,6 +712,10 @@ extension Home {
             return await remindersRead(d)
         case "reminder_add":
             return await reminderAdd(d)
+        case "calendar_change":
+            return await calendarChange(d)
+        case "reminder_change":
+            return await reminderChange(d)
         case "home_devices":
             return await homeDevices(d, key: b.key(one))
         case "home_control":

@@ -1,0 +1,134 @@
+import EventKit
+import Foundation
+
+/// 改已有的日程和待办：改期、改名、勾完成、删掉。
+/// 都是按标题里的字去找；找到不止一个就不动，把候选列给 AI，让它问清楚。删之前让对方确认。重复日程只动这一次
+extension Home {
+    /// 改或删一个日程
+    func calendarChange(_ d: [String: Any]) async -> String {
+        let find = (d["find"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !find.isEmpty else { return "find 没写：写要改的那个日程标题里的字" }
+        // 先把要改成什么都认出来；认不出就不碰日历
+        var newStart: (date: Date, allDay: Bool)?
+        if let raw = d["start"] as? String, !raw.isEmpty {
+            guard let w = Phone.when(raw) else { return "start 认不出是什么时候，写成 2026-12-08 15:00（只有日子就是全天）" }
+            newStart = w
+        }
+        var newEnd: Date?
+        if let raw = d["end"] as? String, !raw.isEmpty {
+            guard let w = Phone.when(raw) else { return "end 认不出是什么时候，写成 2026-12-08 16:00" }
+            newEnd = w.date
+        }
+        let minutes = (d["minutes"] as? Int).flatMap { $0 > 0 ? $0 : nil }
+        let title = (d["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let location = d["location"] as? String, notes = d["notes"] as? String
+        let delete = d["delete"] as? Bool == true
+        guard delete || newStart != nil || newEnd != nil || minutes != nil || !(title ?? "").isEmpty || location != nil || notes != nil else {
+            return "没写要改什么：start、end、minutes、title、location、notes 里至少写一样，或者 delete 写 true"
+        }
+        if let no = await Phone.allow(.event) { return no }
+        let cal = Calendar.current
+        var from = cal.startOfDay(for: .now), days = 92
+        if let on = d["on"] as? String, !on.isEmpty {
+            guard let w = Phone.when(on) else { return "on 认不出是哪天，写成 2026-12-08" }
+            from = cal.startOfDay(for: w.date)
+            days = 1
+        }
+        guard let to = cal.date(byAdding: .day, value: days, to: from) else { return "日子不对" }
+        let found = Phone.store.events(matching: Phone.store.predicateForEvents(withStart: from, end: to, calendars: nil))
+            .filter { ($0.title ?? "").localizedCaseInsensitiveContains(find) }
+            .sorted { $0.startDate < $1.startDate }
+        guard let e = found.first else { return "没找到标题里有「\(find)」的日程（" + (days == 1 ? Recall.day(from) + " 这天" : "今天起 92 天里") + "）" }
+        if found.count > 1 {
+            return "找到 \(found.count) 个，不知道是哪个，没动。加上 on 写清是哪天，或者把 find 写得更准：\n" + found.prefix(12).map(Phone.line).joined(separator: "\n")
+        }
+        guard e.calendar?.allowsContentModifications == true else { return "「\(e.title ?? "")」在只读的日历里（订阅的或别人共享的），改不了" }
+        let before = Phone.line(e), repeats = e.hasRecurrenceRules
+        if delete {
+            guard await sure("AI 要删除日程：\n\(before)" + (repeats ? "\n这是重复日程，只删除这一次。" : "")) else { return "对方没让删，日程还在" }
+            do { try Phone.store.remove(e, span: .thisEvent) } catch { return "没删掉：\(error.localizedDescription)" }
+            return "删掉了：" + before + (repeats ? "（重复日程，只删了这一次）" : "")
+        }
+        if let s = newStart {
+            let wasAllDay = e.isAllDay, length = e.endDate.timeIntervalSince(e.startDate)
+            e.isAllDay = s.allDay
+            e.startDate = s.date
+            e.endDate = s.allDay ? s.date : s.date.addingTimeInterval(wasAllDay || length <= 0 ? 3600 : length)      // 原来多长还是多长；全天改成有钟点的先算一小时
+        }
+        if let newEnd { e.endDate = newEnd }
+        else if let minutes, !e.isAllDay { e.endDate = e.startDate.addingTimeInterval(Double(minutes) * 60) }
+        guard e.isAllDay || e.endDate > e.startDate else { e.reset(); return "结束比开始还早，没改" }
+        if let title, !title.isEmpty { e.title = title }
+        if let location { e.location = location.isEmpty ? nil : location }
+        if let notes { e.notes = notes.isEmpty ? nil : notes }
+        do { try Phone.store.save(e, span: .thisEvent) } catch { e.reset(); return "没改成：\(error.localizedDescription)" }
+        return "改好了：" + Phone.line(e) + "\n原来是：" + before + (repeats ? "\n（重复日程，只改了这一次）" : "")
+    }
+
+    /// 改一条没做完的待办：勾完成、改期、改名、删掉
+    func reminderChange(_ d: [String: Any]) async -> String {
+        let find = (d["find"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !find.isEmpty else { return "find 没写：写那条待办里的字" }
+        var newDue: (date: Date, allDay: Bool)?, clearDue = false
+        if let raw = d["due"] as? String, !raw.isEmpty {
+            if raw == "none" { clearDue = true }
+            else {
+                guard let w = Phone.when(raw) else { return "due 认不出是什么时候，写成 2026-12-08 15:00；不要时间了写 none" }
+                newDue = w
+            }
+        }
+        let done = d["done"] as? Bool == true, delete = d["delete"] as? Bool == true
+        let title = (d["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let notes = d["notes"] as? String
+        guard done || delete || newDue != nil || clearDue || !(title ?? "").isEmpty || notes != nil else {
+            return "没写要改什么：done、due、title、notes 里至少写一样，或者 delete 写 true"
+        }
+        if let no = await Phone.allow(.reminder) { return no }
+        let pred = Phone.store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+        let hits: [Phone.Hit] = await withCheckedContinuation { c in
+            let got: @Sendable ([EKReminder]?) -> Void = { rs in
+                c.resume(returning: (rs ?? []).filter { ($0.title ?? "").localizedCaseInsensitiveContains(find) }.map { r in
+                    Phone.Hit(id: r.calendarItemIdentifier, title: r.title ?? "（没标题）", due: r.dueDateComponents.flatMap { Calendar.current.date(from: $0) })
+                })
+            }
+            Phone.store.fetchReminders(matching: pred, completion: got)
+        }
+        func show(_ h: Phone.Hit) -> String { "「\(h.title)」" + (h.due.map { "（" + Phone.stamp($0) + "）" } ?? "") }
+        guard let hit = hits.first else { return "没做完的待办里没找到有「\(find)」的" }
+        if hits.count > 1 { return "找到 \(hits.count) 条，不知道是哪条，没动。把 find 写得更准：\n" + hits.prefix(12).map { "- " + show($0) }.joined(separator: "\n") }
+        guard let r = Phone.store.calendarItem(withIdentifier: hit.id) as? EKReminder else { return "刚找到的那条又不见了，再试一次" }
+        guard r.calendar?.allowsContentModifications == true else { return show(hit) + " 在只读的列表里，改不了" }
+        if delete {
+            guard await sure("AI 要删除待办：\n\(show(hit))") else { return "对方没让删，待办还在" }
+            do { try Phone.store.remove(r, commit: true) } catch { return "没删掉：\(error.localizedDescription)" }
+            return "删掉了：" + show(hit)
+        }
+        var did: [String] = []
+        if let title, !title.isEmpty { r.title = title; did.append("改名为「\(title)」") }
+        if let notes { r.notes = notes.isEmpty ? nil : notes; did.append("备注改了") }
+        if clearDue {
+            r.startDateComponents = nil
+            r.dueDateComponents = nil
+            for a in r.alarms ?? [] { r.removeAlarm(a) }
+            did.append("不设时间了")
+        } else if let w = newDue {
+            var greg = Calendar(identifier: .gregorian)
+            greg.timeZone = .current
+            var parts = greg.dateComponents(w.allDay ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: w.date)
+            parts.calendar = greg
+            r.startDateComponents = parts
+            r.dueDateComponents = parts
+            for a in r.alarms ?? [] { r.removeAlarm(a) }      // 旧的到点响换成新的
+            if !w.allDay { r.addAlarm(EKAlarm(absoluteDate: w.date)) }
+            did.append("时间改到 " + Phone.stamp(w.date, allDay: w.allDay))
+        }
+        if done { r.isCompleted = true; did.append("标成做完了") }
+        do { try Phone.store.save(r, commit: true) } catch { r.reset(); return "没改成：\(error.localizedDescription)" }
+        return show(hit) + "：" + did.joined(separator: "，")
+    }
+}
+
+extension Phone {
+    /// 找到的一条待办：编号拿回主线程再取原件
+    nonisolated struct Hit: Sendable { var id: String; var title: String; var due: Date? }
+}
