@@ -96,6 +96,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "reminder_add": "加提醒：" + (d["title"] as? String ?? "")
         case "calendar_change": (d["delete"] as? Bool == true ? "删日程：" : "改日程：") + (d["find"] as? String ?? "")
         case "reminder_change": (d["delete"] as? Bool == true ? "删待办：" : d["done"] as? Bool == true ? "完成待办：" : "改待办：") + (d["find"] as? String ?? "")
+        case "remind_near": "到地方提醒：" + (d["place"] as? String ?? "")
         case "pending": ["cancel": "取消提醒：", "move": "提醒改期："][d["action"] as? String ?? ""].map { $0 + (d["find"] as? String ?? "") } ?? "看排着的提醒"
         case "home_devices": "看家里的设备"
         case "home_control": "控制家里的设备：" + (d["domain"] as? String ?? "") + "." + (d["service"] as? String ?? "") + " " + (JSON.text(d["entity_id"] ?? ""))
@@ -193,7 +194,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readHome: ["home_devices", "apple_home"]
         case .controlHome: ["home_control", "apple_home_control"]
         case .readPhone: ["calendar_read", "reminders_read"]
-        case .writePhone: ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "remind_at", "follow_up", "call_back", "pending"]
+        case .writePhone: ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "remind_at", "remind_near", "follow_up", "call_back", "pending"]
         case .readWeb: ["read_page", "web_search", "$web_search", "weather"]
         case .readHealth: ["health_read"]
         case .music: ["music"]
@@ -381,7 +382,13 @@ nonisolated struct Tool {
                 "text": s("提醒的话，用你平常说话的口气"),
                 "urgent": ["type": "boolean", "description": "要紧的写 true"],
             ]),
-            Tool(part: .make, name: "pending", about: "看、取消、改期你自己排着还没到点的事：remind_at 定的提醒、follow_up 的跟进、call_back 约的通话。对方问「我定了哪些提醒」「你还帮我盯着什么」时 list；说「三点那个不用了」时 cancel；说「改到明天」时 move。用 find 写那条里的字，找到不止一条不会动。系统「提醒事项」App 里的待办不归这个管，用 reminders_read / reminder_change。", fields: [
+            Tool(part: .make, name: "remind_near", about: "到了（或者离开）某个地方时给对方发一条通知。对方说「到超市提醒我买牛奶」「离开公司提醒我打卡」时用。地方按名字在对方附近找、挑最近的一个，结果里会写找到的是哪里、多远，你要告诉对方。要对方开了位置才能用。按钟点提醒用 remind_at。", fields: [
+                "text": s("提醒什么"),
+                "place": s("地方的名字或地址，比如 超市、盒马、杭州东站、文一西路 969 号"),
+                "when": ["type": "string", "enum": ["arrive", "leave"], "description": "arrive 到的时候（平常）、leave 离开的时候"],
+                "radius": n("多近算到了，单位米，100 到 1000，平常 200"),
+            ]),
+            Tool(part: .make, name: "pending", about: "看、取消、改期你自己排着还没到点的事：remind_at 定的提醒、remind_near 到地方的提醒、follow_up 的跟进、call_back 约的通话。对方问「我定了哪些提醒」「你还帮我盯着什么」时 list；说「三点那个不用了」时 cancel；说「改到明天」时 move。用 find 写那条里的字，找到不止一条不会动。系统「提醒事项」App 里的待办不归这个管，用 reminders_read / reminder_change。", fields: [
                 "action": ["type": "string", "enum": ["list", "cancel", "move"], "description": "list 看有哪些（平常）、cancel 取消一条、move 改时间"],
                 "find": s("那一条里的字（cancel、move 时写它或者写 id）"),
                 "id": s("list 里每条后面的编号；几条的字一样、或者对方说的是「三点那个」时用它"),
@@ -720,6 +727,8 @@ extension Home {
             return await remindersRead(d)
         case "reminder_add":
             return await reminderAdd(d)
+        case "remind_near":
+            return await remindNear(d)
         case "pending":
             return await pending(d)
         case "calendar_change":

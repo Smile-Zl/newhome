@@ -1,0 +1,66 @@
+import CoreLocation
+import MapKit
+import UserNotifications
+
+/// 到地方提醒：到了（或者离开）某个地方的时候提醒。地方按名字在对方附近找，挑最近的那个；到没到由系统盯着，新家不在后台定位
+nonisolated struct Spot: Sendable, Equatable {
+    var name: String
+    var address: String
+    var lat: Double
+    var lon: Double
+    var meters: Double?      // 离对方现在多远
+
+    /// 「800 米」「3.2 公里」
+    static func far(_ m: Double) -> String { m < 1000 ? "\(Int((m / 10).rounded()) * 10) 米" : String(format: "%.1f 公里", m / 1000) }
+}
+
+extension Home {
+    /// 按名字找地方：有对方现在的位置就在附近三十公里里找、挑最近的；没有就用搜到的头一个
+    static func findPlace(_ words: String, near: CLLocation?) async -> Spot? {
+        let r = MKLocalSearch.Request()
+        r.naturalLanguageQuery = words
+        if let near { r.region = MKCoordinateRegion(center: near.coordinate, latitudinalMeters: 30_000, longitudinalMeters: 30_000) }
+        guard let found = try? await MKLocalSearch(request: r).start() else { return nil }
+        let all: [Spot] = found.mapItems.map { i in
+            let c = i.placemark.coordinate
+            return Spot(name: i.name ?? words, address: i.placemark.title ?? "", lat: c.latitude, lon: c.longitude,
+                        meters: near.map { $0.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) })
+        }
+        return all.min { ($0.meters ?? 0) < ($1.meters ?? 0) } ?? all.first
+    }
+
+    /// 工具 remind_near
+    func remindNear(_ d: [String: Any]) async -> String {
+        let text = (d["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return "没写提醒什么" }
+        let place = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !place.isEmpty else { return "没写是哪个地方" }
+        let leaving = d["when"] as? String == "leave"
+        let radius = Double(min(max((d["radius"] as? Int) ?? 200, 100), 1000))
+        guard Locator.on else { return "对方没开「位置」。到地方提醒要用它：请对方到 设置 → 服务配置 里打开位置" }
+        let chat = id, who = speaker ?? mind      // 等对方点允许的时候可能换了对话：先记下
+        guard await Locator.shared.ask() else { return "对方没让新家用位置。请对方到 iPhone 的 设置 → 新家 → 位置 里选「使用 App 期间」" }
+        await Notify.ask()
+        guard !Task.isCancelled else { return "停下了" }
+        guard await Notify.allowed() else { return "对方没允许新家发通知" }
+        let c = UNUserNotificationCenter.current()
+        let watching = await c.pendingNotificationRequests().filter { $0.trigger is UNLocationNotificationTrigger }.count
+        guard watching < 15 else { return "到地方的提醒已经排了 \(watching) 条，系统同时盯的地方有限。先用 pending 取消几条不用的" }
+        let here = await Locator.shared.here()
+        guard let spot = await Home.findPlace(place, near: here) else { return "没找到「\(place)」这个地方。换个更具体的名字或者地址再试" }
+        let ticket = "later.near." + UUID().uuidString
+        let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: spot.lat, longitude: spot.lon), radius: radius, identifier: ticket)
+        region.notifyOnEntry = !leaving
+        region.notifyOnExit = leaving
+        let n = UNMutableNotificationContent()
+        n.title = who?.name ?? "提醒"
+        n.body = String(text.prefix(200))
+        n.sound = .default
+        n.categoryIdentifier = "remind"      // 长按能点「晚点再提醒」「完成」
+        n.userInfo = ["chat": chat.uuidString, "place": spot.name]
+        do { try await c.add(UNNotificationRequest(identifier: ticket, content: n, trigger: UNLocationNotificationTrigger(region: region, repeats: false))) }
+        catch { return "没定上：\(error.localizedDescription)" }
+        let found = "找到的地方是「\(spot.name)」" + (spot.address.isEmpty ? "" : "（\(spot.address)）") + (spot.meters.map { "，离对方现在 " + Spot.far($0) } ?? "")
+        return "定好了：\(leaving ? "离开" : "到")那里 \(Int(radius)) 米以内时提醒「\(text)」。" + found + "。把这个地方告诉对方；不是对方说的那个，就用 pending 取消了、问清楚再定。到没到由手机系统判断，可能晚一两分钟"
+    }
+}

@@ -4,21 +4,24 @@ import UserNotifications
 /// 新家自己排着、还没到点的一件事：提醒、帮着盯的跟进、约好的通话
 nonisolated struct Queued: Sendable, Equatable {
     var id: String
-    var kind: String        // remind 提醒 / follow 跟进 / call 预约通话
+    var kind: String        // remind 提醒 / follow 跟进 / call 预约通话 / near 到地方提醒
     var text: String
-    var at: Date
+    var at: Date            // 到地方的那种没有钟点：记成很久以后，排在最后
+    var place: String? = nil
 
-    var name: String { ["remind": "提醒", "follow": "跟进", "call": "预约通话"][kind] ?? "提醒" }
+    var name: String { ["remind": "提醒", "follow": "跟进", "call": "预约通话", "near": "到地方提醒"][kind] ?? "提醒" }
     var code: String { String(id.suffix(6)) }      // 给 AI 认的短编号：几条字一样（比如两通预约通话）时靠它分
-    var line: String { "- 〔\(name)〕" + Phone.stamp(at) + "  " + text + "（编号 \(code)）" }
+    var line: String { "- 〔\(name)〕" + (place.map { "「\($0)」附近" } ?? Phone.stamp(at)) + "  " + text + "（编号 \(code)）" }
 
-    /// 从排着的通知里挑出新家定的（主动消息、小应用的提醒不算），按时间先后
-    static func from(_ all: [(id: String, body: String, follow: String?, call: Bool, at: Date?)]) -> [Queued] {
+    /// 从排着的通知里挑出新家定的（主动消息、小应用的提醒不算），按时间先后；到地方的排最后
+    static func from(_ all: [(id: String, body: String, follow: String?, call: Bool, at: Date?, place: String?)]) -> [Queued] {
         all.compactMap { r in
-            guard r.id.hasPrefix("later."), !r.id.hasPrefix("later.reach."), let at = r.at else { return nil }
+            guard r.id.hasPrefix("later."), !r.id.hasPrefix("later.reach.") else { return nil }
+            if let p = r.place { return Queued(id: r.id, kind: "near", text: r.body, at: .distantFuture, place: p) }
+            guard let at = r.at else { return nil }
             return Queued(id: r.id, kind: r.call ? "call" : r.id.hasPrefix("later.follow.") ? "follow" : "remind", text: r.follow ?? r.body, at: at)
         }
-        .sorted { $0.at < $1.at }
+        .sorted { $0.at != $1.at ? $0.at < $1.at : $0.id < $1.id }
     }
 }
 
@@ -27,7 +30,8 @@ extension Home {
     static func queued() async -> [Queued] {
         let reqs = await UNUserNotificationCenter.current().pendingNotificationRequests()
         return Queued.from(reqs.map { r in
-            (r.identifier, r.content.body, r.content.userInfo["follow"] as? String, r.content.userInfo["call"] != nil, (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate())
+            (r.identifier, r.content.body, r.content.userInfo["follow"] as? String, r.content.userInfo["call"] != nil, (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
+             r.trigger is UNLocationNotificationTrigger ? (r.content.userInfo["place"] as? String ?? "某个地方") : nil)
         })
     }
 
@@ -36,7 +40,7 @@ extension Home {
         let action = d["action"] as? String ?? "list"
         let all = await Home.queued()
         if action == "list" {
-            return all.isEmpty ? "现在没有排着的提醒、跟进和预约通话" : all.prefix(40).map(\.line).joined(separator: "\n")
+            return all.isEmpty ? "现在没有排着的提醒、跟进、预约通话和到地方提醒" : all.prefix(40).map(\.line).joined(separator: "\n")
         }
         guard action == "cancel" || action == "move" else { return "action 只能写 list、cancel、move" }
         let find = (d["find"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -54,6 +58,7 @@ extension Home {
             markTicket(one.id) { a in a.gone = true; a.result = Home.restate(a.result, "（对方在聊天里取消了）") }
             return "取消了：" + one.line
         }
+        guard one.kind != "near" else { return "到地方的提醒没有时间可改。要换地方，先取消这条再用 remind_near 重新定" }
         guard let w = Phone.when(d["to"] as? String ?? ""), !w.allDay else { return "to 写成 2026-12-08 15:00 这样，要具体到几点几分" }
         guard w.date > .now.addingTimeInterval(30) else { return "这个时间已经过了" }
         guard w.date <= .now.addingTimeInterval((one.kind == "call" ? 30 : 366) * 86_400) else { return one.kind == "call" ? "预约通话只能排 30 天以内" : "只能排一年以内" }
