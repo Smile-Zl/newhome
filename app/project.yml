@@ -1,6 +1,6 @@
 name: Newhome
 options:
-  deploymentTarget: { iOS: "26.0" }
+  deploymentTarget: { iOS: "26.0", watchOS: "26.0" }
   developmentLanguage: zh-Hans
 settings:
   base:
@@ -42,6 +42,9 @@ targets:
       - package: Transformers
         product: Tokenizers
       - target: NewhomeWidgets
+        embed: true
+      # 手表上的新家：跟着手机 App 一起装到配对的手表上
+      - target: NewhomeWatch
         embed: true
     entitlements:
       path: Sources/Newhome.entitlements
@@ -88,7 +91,7 @@ targets:
         NSAppleMusicUsageDescription: 你让 AI 放歌、切歌时，从你的音乐资料库里挑歌
         NSHealthShareUsageDescription: 你问 AI 睡得怎样、走了多少步时，读取你允许的健康数据（只读，不会修改）
         # 苹果要求开了「健康」就两句都写，哪怕只读
-        NSHealthUpdateUsageDescription: 新家只读取你允许的健康数据，不会往「健康」里写入或修改任何内容
+        NSHealthUpdateUsageDescription: 在手表上开启「实时心率」时，需要临时开始一次体能训练来持续测量，关闭后不保存记录。除此之外新家不会写入或修改「健康」里的内容
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # iPad 四个方向都能转（分屏、台前调度也要求写全）
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -101,6 +104,38 @@ targets:
         NSLocationWhenInUseUsageDescription: 开启「位置」后，你问到附近、当地天气等问题时获取一次当前位置，地名会发送给你使用的 AI；你让 AI 到某个地方提醒你时，由系统判断是否到了那里
         NSRemindersFullAccessUsageDescription: 你让 AI 看待办、帮你加提醒时用
         NSCameraUsageDescription: 拍照发给 AI，或者扫中转站、服务器给的二维码
+        ITSAppUsesNonExemptEncryption: false
+  # 手表上的新家：说一句、今天的事、实时心率。自己不连网，都问配对的 iPhone（Sources/Wrist.swift）
+  NewhomeWatch:
+    type: application
+    platform: watchOS
+    sources: [Watch]
+    entitlements:
+      path: Watch/Watch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.newhome.watchkitapp
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "4"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: 新家
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: app.newhome
+        # 实时心率开着时，抬腕放下也接着测
+        WKBackgroundModes: [workout-processing]
+        NSHealthShareUsageDescription: 开启「实时心率」后读取你的心率，让 AI 可以看到你现在的心率
+        NSHealthUpdateUsageDescription: 开启「实时心率」时，需要临时开始一次体能训练来持续测量，关闭后不保存记录
         ITSAppUsesNonExemptEncryption: false
   # 桌面、锁屏小组件：画用户在 App 里拼好的卡
   NewhomeWidgets:
