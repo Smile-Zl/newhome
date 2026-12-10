@@ -27,11 +27,13 @@ struct SurfaceFill<S: Shape>: View {
 /// 列表里的一行（或者一整组）：原生档不动系统的行底；选了别的档，行底跟着表面走
 private struct ThemedRow: ViewModifier {
     @Environment(\.paint) private var paint
+    @Environment(\.ownGround) private var ownGround
     let clear: Bool      // 原生档下这一行本来就是透明的（对话列表那种直接铺在页面上的行）
 
     func body(content: Content) -> some View {
         if paint.surface != "native" { content.listRowBackground(SurfaceFill(shape: Rectangle(), dense: true)) }
         else if clear { content.listRowBackground(Color.clear) }
+        else if ownGround { content.listRowBackground(paint.soft.color) }      // 底是自己画的：系统的白卡片落在白底上看不见，换成比底色深一点点的
         else { content }
     }
 }

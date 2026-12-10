@@ -24,6 +24,25 @@ nonisolated struct RGB: Equatable, Sendable {
 
     func contrast(_ o: RGB) -> Double { (max(light, o.light) + 0.05) / (min(light, o.light) + 0.05) }
 
+    /// 同一个色相，换成指定的鲜艳程度和明暗（都是 0 到 1）。灰色没有色相，只改明暗
+    func toned(vivid s: Double, bright v: Double) -> RGB {
+        let hi = max(r, g, b), lo = min(r, g, b), d = hi - lo
+        guard d > 0.01 else { return RGB(r: v, g: v, b: v) }
+        var h = hi == r ? (g - b) / d : hi == g ? 2 + (b - r) / d : 4 + (r - g) / d
+        h = (h * 60).truncatingRemainder(dividingBy: 360)
+        if h < 0 { h += 360 }
+        let c = v * s, x = c * (1 - abs((h / 60).truncatingRemainder(dividingBy: 2) - 1)), m = v - c
+        let (r1, g1, b1): (Double, Double, Double) = switch Int(h / 60) {
+        case 0: (c, x, 0)
+        case 1: (x, c, 0)
+        case 2: (0, c, x)
+        case 3: (0, x, c)
+        case 4: (x, 0, c)
+        default: (c, 0, x)
+        }
+        return RGB(r: r1 + m, g: g1 + m, b: b1 + m)
+    }
+
     /// 有多鲜艳（0 是灰）
     var vivid: Double { let hi = max(r, g, b); return hi == 0 ? 0 : (hi - min(r, g, b)) / hi }
 
@@ -393,10 +412,16 @@ nonisolated struct Paint: Equatable, Sendable {
 }
 
 private nonisolated struct PaintKey: EnvironmentKey { static let defaultValue = Paint(Look(), dark: false) }
+private nonisolated struct OwnGroundKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     nonisolated var paint: Paint {
         get { self[PaintKey.self] }
         set { self[PaintKey.self] = newValue }
+    }
+    /// 这一页的底是自己画的（主题的底、单独设的底），不是系统的灰底
+    nonisolated var ownGround: Bool {
+        get { self[OwnGroundKey.self] }
+        set { self[OwnGroundKey.self] = newValue }
     }
 }
 
@@ -532,11 +557,12 @@ struct Floor: ViewModifier {
     @Environment(\.paint) private var paint
     @Environment(Home.self) private var home
     var page = "settings"      // 用哪一页的装饰（设置里的各个子页面跟设置用同一份）
+    var bare = false           // 嵌在别的页面里（主题页下半截）：自己不画底，跟外面用同一个底
     func body(content: Content) -> some View {
         let d = paint.decor[page]
         let own = paint.own || d != nil
-        content.scrollContentBackground(own ? .hidden : .automatic).background {
-            if own {
+        content.scrollContentBackground(own || bare ? .hidden : .automatic).environment(\.ownGround, own || bare).background {
+            if own, !bare {
                 ZStack {
                     if let d, d.ground { PageGround(look: d) } else if paint.own { Ground() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
                     if let s = d?.stickers, !s.isEmpty, home.decorating != page { Stickers(stickers: s) }

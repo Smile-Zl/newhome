@@ -128,7 +128,7 @@ struct Tweak: View {
           }
           .themedRow()      // 行底跟着「表面」走
         }
-        .modifier(Floor())
+        .modifier(Floor(bare: sections != nil))
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
@@ -239,19 +239,19 @@ struct Tweak: View {
                 Text("左右").tag("sides")
                 Text("左对齐").tag("left")
             }
-            .pickerStyle(.segmented)
-            Picker("输入框", selection: Binding { look.bar ?? "float" } set: { b in home.tweak { $0.bar = b == "float" ? nil : b } }) {
+            .pickerStyle(.menu)
+            Picker("输入框位置", selection: Binding { look.bar ?? "float" } set: { b in home.tweak { $0.bar = b == "float" ? nil : b } }) {
                 Text("悬浮").tag("float")
                 Text("底栏").tag("flat")
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
         case .feel:
-            Picker("背景", selection: Binding { look.mesh ?? "none" } set: { m in home.tweak { $0.mesh = m == "none" ? nil : m } }) {
+            Picker("背景样式", selection: Binding { look.mesh ?? "none" } set: { m in home.tweak { $0.mesh = m == "none" ? nil : m } }) {
                 Text("渐变").tag("none")
                 Text("网格渐变").tag("still")
                 Text("动态网格").tag("flow")
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             Picker("卡片和列表", selection: Binding<String> { look.surface ?? "native" } set: { v in home.tweak { $0.surface = v == "native" ? nil : v } }) {
                 Text("原生").tag("native")
                 Text("实色").tag("solid")
@@ -270,7 +270,7 @@ struct Tweak: View {
                 Text("透明").tag("clear")
                 Text("着色").tag("tinted")
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             Toggle("思考流光效果", isOn: Binding { look.shimmer ?? true } set: { v in home.tweak { $0.shimmer = v ? nil : false } })
             Toggle("触感反馈", isOn: Binding { look.haptics ?? true } set: { v in home.tweak { $0.haptics = v ? nil : false } })
         case .decor:
@@ -303,7 +303,7 @@ struct Tweak: View {
                 Text("玻璃").tag("glass")
                 Text("描边").tag("outline")
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             Picker("发送按钮图标", selection: Binding { look.send_icon ?? "arrow.up" } set: { v in home.tweak { $0.send_icon = v == "arrow.up" ? nil : v } }) {
                 ForEach(Look.sendIcons, id: \.self) { Label(Look.sendIconNames[$0] ?? $0, systemImage: $0).tag($0) }
                 if let own = look.send_icon, !Look.sendIcons.contains(own) { Text(own).tag(own) }
@@ -342,12 +342,12 @@ struct Tweak: View {
 
     /// 气泡的材质、留白、不透明度（你的和 AI 的气泡一起变）
     @ViewBuilder private func shape(_ p: Paint) -> some View {
-        Picker("材质", selection: Binding<String> { p.bubbleStyle } set: { v in home.tweak { $0.bubble_style = v == "solid" ? nil : v } }) {
+        Picker("气泡材质", selection: Binding<String> { p.bubbleStyle } set: { v in home.tweak { $0.bubble_style = v == "solid" ? nil : v } }) {
             Text("实色").tag("solid")
             Text("磨砂").tag("material")
             Text("液态玻璃").tag("glass")
         }
-        .pickerStyle(.segmented)
+        .pickerStyle(.menu)
         LabeledContent("留白") {
             Slider(value: Binding<Double> { p.pad } set: { v in home.tweak(animated: false) { $0.pad = Int(v.rounded()) == 16 ? nil : Int(v.rounded()) } }, in: 8...22, step: 1) { Text("留白") }
         }

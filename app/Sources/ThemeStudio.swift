@@ -101,7 +101,7 @@ struct ThemeStudio: View {
           }
           .themedRow()      // 行底跟着「表面」走
         }
-        .modifier(Floor())
+        .modifier(Floor(bare: true))
     }
 }
 
@@ -116,27 +116,31 @@ private struct SeedStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("主色").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            Text("主色").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 28)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(Array((picked + SeedStrip.seeds).enumerated()), id: \.offset) { _, c in
                         Button { use(c) } label: {
                             Circle().fill(c.color).frame(width: 34, height: 34)
                                 .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
+                                .padding(4)
+                                .overlay { if isOn(c) { Circle().strokeBorder(Color.primary, lineWidth: 2) } }      // 现在用的是哪个
                         }
                         .buttonStyle(Press())
                         .accessibilityLabel("主色 " + c.hex)
+                        .accessibilityAddTraits(isOn(c) ? .isSelected : [])
                     }
                     PhotosPicker(selection: $photo, matching: .images) {
                         Image(systemName: "photo").font(.body).frame(width: 34, height: 34)
                             .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
+                            .padding(4)
                     }
                     .accessibilityLabel("从照片取色")
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, 2).padding(.horizontal, 24)
             }
         }
-        .padding(.horizontal, 20).padding(.bottom, 6)
+        .padding(.bottom, 6)
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
@@ -151,6 +155,12 @@ private struct SeedStrip: View {
     }
 
     /// 一个主色配一整套：浅色底就配浅的，深色模式下配深的；字的颜色交给 Paint 自动算，保证看得清
+    /// 现在的底色是不是从这个主色配出来的
+    private func isOn(_ c: RGB) -> Bool {
+        guard let b = home.look.background?.first else { return false }
+        return b == c.mix(.white, 0.55).hex || b == c.mix(.black, 0.72).hex
+    }
+
     private func use(_ c: RGB) {
         let darkSeed = c.contrast(.white) > c.contrast(.black)
         let dark = scheme == .dark || darkSeed
@@ -162,7 +172,8 @@ private struct SeedStrip: View {
                 l.background = [c.mix(.white, 0.55).hex, c.mix(.white, 0.25).hex]
                 l.my_bubble = c.mix(.white, 0.35).hex
             }
-            l.accent = (darkSeed ? c.mix(.white, 0.35) : c.mix(.black, 0.35)).hex
+            // 按钮、开关的颜色：保住主色的色相，提到够鲜艳（浅色主色直接压暗会发灰，开关看着像没开）
+            l.accent = c.toned(vivid: max(0.55, min(c.vivid * 2.4, 0.8)), bright: dark ? 0.86 : 0.6).hex
             l.text = nil
             if l.ai_bubble != "none" { l.ai_bubble = nil }
         }
@@ -213,16 +224,12 @@ struct ThemePreview: View {
                 theirLine
                 if paint.time == "group" { Text("22:41").font(.caption2).foregroundStyle(paint.ink.color.opacity(0.55)) }
                 Spacer(minLength: 0)
-                HStack {
-                    Text("输入消息").font(.footnote).foregroundStyle(.secondary)
-                    Spacer()
-                    Image(systemName: paint.sendIcon.count > 2 ? paint.sendIcon : "arrow.up").font(.caption.weight(.bold)).foregroundStyle(.white)
-                        .frame(width: 24, height: 24).background(paint.accent.color, in: .circle)
-                }
-                .padding(.horizontal, 12).frame(height: 36)
-                .glassEffect(in: .capsule)
+                if !paint.flat { bar.glassEffect(in: .capsule) }
             }
-            .padding(14)
+            .padding(14).padding(.bottom, paint.flat ? 36 : 0)
+            if paint.flat {      // 输入框选了「底栏」：贴着底一整条
+                bar.padding(.horizontal, 6).background(.bar).frame(maxHeight: .infinity, alignment: .bottom)
+            }
         }
         .fontDesign(home.look.design)
         .clipShape(.rect(cornerRadius: 22, style: .continuous))
@@ -232,6 +239,16 @@ struct ThemePreview: View {
     }
 
     private var small: Double { paint.pad * 0.75 }
+
+    private var bar: some View {
+        HStack {
+            Text("输入消息").font(.footnote).foregroundStyle(.secondary)
+            Spacer()
+            Image(systemName: paint.sendIcon.count > 2 ? paint.sendIcon : "arrow.up").font(.caption.weight(.bold)).foregroundStyle(.white)
+                .frame(width: 24, height: 24).background(paint.accent.color, in: .circle)
+        }
+        .padding(.horizontal, 12).frame(height: 36)
+    }
 
     private var mineLine: some View {
         Text("今晚想听点轻松的歌")
@@ -243,7 +260,8 @@ struct ThemePreview: View {
 
     private var who: some View {
         HStack(spacing: 5) {
-            if paint.avatar, let m = home.mind { Avatar(mind: m, side: 16) }
+            if paint.avatar, let m = home.mind ?? home.minds.first { Avatar(mind: m, side: 18) }
+            else if paint.avatar { Circle().fill(.tint).frame(width: 18, height: 18) }      // 还没接 AI：放个圆点示意
             if paint.names { Text(home.mind?.name ?? "AI").font(.caption2.weight(.semibold)).foregroundStyle(paint.ink.color.opacity(0.6)) }
         }
     }

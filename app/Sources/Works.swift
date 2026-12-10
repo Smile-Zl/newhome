@@ -99,7 +99,7 @@ struct Works: View {
                 try? FileManager.default.removeItem(at: u); home.filesVersion += 1
             }
             .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(.inline)
-            .toolbar(tabbed && only == nil ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(tabbed && only == nil && home.decorating != "works" ? .hidden : .automatic, for: .navigationBar)      // 装饰这一页时顶栏要在：「完成」在上面
             .navigationDestination(item: $opened) { Works(only: $0) }
             .toolbar { if only == .home, !home.apps.isEmpty { ToolbarItem(placement: .topBarTrailing) { viewMenu } } }
     }

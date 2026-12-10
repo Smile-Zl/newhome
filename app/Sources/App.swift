@@ -676,7 +676,7 @@ struct Avatar: View {
                 Image(uiImage: img).resizable().scaledToFit().padding(side * 0.08)
             } else if a.hasPrefix("#"), let c = RGB(a) {
                 Circle().fill(c.color)
-            } else if !a.isEmpty {
+            } else if !a.isEmpty, !a.hasPrefix("pic:") {
                 Circle().fill(.quaternary)
                 Text(a).font(.system(size: side * 0.55))
             } else {

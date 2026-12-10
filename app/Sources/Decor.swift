@@ -162,7 +162,7 @@ struct DecorStudio: View {
         .confirmationDialog("恢复跟随整体？", isPresented: Binding { clearing != nil } set: { if !$0 { clearing = nil } }, titleVisibility: .visible, presenting: clearing) { key in
             Button("恢复跟随整体", role: .destructive) { home.restyle { l in l.decor?[key] = nil; if l.decor?.isEmpty == true { l.decor = nil } } }
         } message: { _ in Text("这一页的背景照片和贴纸会移除，改回跟随整体外观。") }
-        .modifier(Floor())
+        .modifier(Floor(bare: embedded))
         .navigationTitle("编辑外观")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $staging) { CallStage() }
@@ -349,7 +349,7 @@ struct PageGround: View {
             let mid = c[c.count / 2]
             let darkPage = mid.contrast(.white) > mid.contrast(.black)
             LinearGradient(colors: c.count == 1 ? [c[0].color, c[0].color] : c.map(\.color), startPoint: .top, endPoint: .bottom)
-                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(darkPage == (scheme == .dark) ? 0 : 0.45) }
+                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(darkPage == (scheme == .dark) ? 0 : scheme == .dark ? 0.8 : 0.72) }      // 浅底遇上深色模式（或反过来）：压到跟模式一致，字才看得清
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         }
