@@ -27,7 +27,7 @@ struct Talk: View {
         }
         .id(home.id)
         .scrollEdgeEffectStyle(.hard, for: .top)      // 滚到顶栏下面的字：干脆盖住，不跟标题糊在一起
-        .onAppear { home.looking = true; Seen.chat = home.id.uuidString }
+        .onAppear { home.looking = true; home.front = "chat"; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
         .onChange(of: home.id) { if home.looking { Seen.chat = home.id.uuidString } }
         .background {

@@ -165,13 +165,9 @@ struct DecorStudio: View {
             }
             }
             Section {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
-                    ForEach((embedded ? [] : [("chat", "聊天")]) + DecorStudio.names, id: \.0) { key, name in pageButton(key, name) }
-                }
-                .padding(.vertical, 6)
-                .listRowBackground(Color.clear).listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
-            } header: { Text("单独设置某一页") } footer: {
-                Text("给某一页换背景、贴贴纸，只影响这一页。长按可以恢复跟随整体。")
+                ForEach([("chat", "聊天")] + DecorStudio.names, id: \.0) { key, name in pageRow(key, name) }
+            } header: { Text("到页面上改") } footer: {
+                Text("会回到那一页，点到哪里改哪里。背景和贴纸只影响那一页，长按可以恢复跟随整体。")
             }
           }
           .themedRow()      // 行底跟着「表面」走
@@ -185,23 +181,34 @@ struct DecorStudio: View {
         .fullScreenCover(isPresented: $staging) { CallStage() }
     }
 
-    /// 网格里的一格：点进去改，长按（或读屏动作）恢复跟随整体
-    private func pageButton(_ key: String, _ name: String) -> some View {
-        let own: Bool = home.look.decor?[key] != nil
-        let label: String = name + "，" + (key == "chat" ? "背景和贴纸" : own ? "已单独设置" : "跟随整体")
-        return Button { open(key) } label: { tile(key, name) }
-            .buttonStyle(Press())
-            .accessibilityLabel(label)
-            .accessibilityAction(named: "恢复跟随整体") { if own { clearing = key } }
-            .contextMenu { if own { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
+    static let icons = ["chat": "bubble.left", "home": "house", "past": "bubble.left.and.bubble.right", "works": "square.grid.2x2", "notes": "bookmark", "settings": "gearshape", "call": "phone"]
+
+    /// 一页一行：图标、名字、现在是跟随整体还是单独设置过；点进去到那一页上改，长按（或读屏动作）恢复跟随整体
+    private func pageRow(_ key: String, _ name: String) -> some View {
+        let own: Bool = key == "chat" ? !(home.look.stickers ?? []).isEmpty : home.look.decor?[key] != nil
+        let status: String = key == "chat" ? (own ? "有贴纸" : "") : own ? "已单独设置" : "跟随整体"
+        return Button { open(key) } label: {
+            HStack {
+                Label(name, systemImage: DecorStudio.icons[key] ?? "rectangle").foregroundStyle(.primary)
+                Spacer()
+                Text(status).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(status.isEmpty ? name : name + "，" + status)
+        .accessibilityIdentifier("page." + key)
+        .accessibilityAction(named: "恢复跟随整体") { if own, key != "chat" { clearing = key } }
+        .contextMenu { if own, key != "chat" { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
     }
 
     private func open(_ key: String) {
         if embedded, home.tweaking { home.endTweak() }      // 从主题页去装饰某一页：前面调好的先定下来
         switch key {
-        case "chat": editChat(.ground)      // 聊天页：直接从背景开始改
+        case "chat", "home", "past", "works": home.tweakPage(key)      // 这四页：到页面上点哪里改哪里
         case "call": staging = true
-        default: home.decorPage(key)
+        default: home.decorPage(key)      // 记忆、设置：先只能换背景、摆贴纸
         }
     }
 
@@ -217,17 +224,6 @@ struct DecorStudio: View {
     }
 
     /// 一页一个缩略图：样子、名字、设置了没有
-    private func tile(_ key: String, _ name: String) -> some View {
-        let d = home.look.decor?[key]
-        return VStack(spacing: 6) {
-            if key == "chat" { ChatSwatch().frame(width: 77, height: 168) } else { PagePreview(page: key).frame(height: 168) }
-            Text(name).font(.subheadline.weight(.medium))
-            Text(key == "chat" ? "背景和贴纸" : d == nil ? "跟随整体" : "已单独设置").font(.caption2).foregroundStyle(key == "chat" || d == nil ? Color.secondary : Color.accentColor)
-        }
-        .frame(maxWidth: .infinity)
-        .contentShape(.rect)
-        .accessibilityElement(children: .ignore)
-    }
 }
 
 /// 整体外观的小样：底色上两句话（她的、AI 的），用现在的颜色和圆角

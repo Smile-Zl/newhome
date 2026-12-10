@@ -25,7 +25,7 @@ struct ThemeStudio: View {
                 .padding(.horizontal, 16).padding(.vertical, 10)
             Group {
                 switch tab {
-                case .look: VStack(spacing: 0) { SeedStrip(); Tweak(sections: [.ground, .words, .accent, .feel]) }
+                case .look: VStack(spacing: 0) { SeedStrip(); Tweak(sections: [.ground, .words, .accent, .feel, .surface]) }
                 case .chat: Tweak(sections: [.mine, .theirs, .layout, .decor])
                 case .pages: DecorStudio(embedded: true)
                 case .plans: plans

@@ -99,7 +99,7 @@ struct Works: View {
                 try? FileManager.default.removeItem(at: u); home.filesVersion += 1
             }
             .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(.inline)
-            .toolbar(tabbed && only == nil && home.decorating != "works" ? .hidden : .automatic, for: .navigationBar)      // 装饰这一页时顶栏要在：「完成」在上面
+            .toolbar(tabbed && only == nil && home.decorating != "works" && !home.editing("works") ? .hidden : .automatic, for: .navigationBar)      // 装饰这一页时顶栏要在：「完成」在上面
             .navigationDestination(item: $opened) { Works(only: $0) }
             .toolbar { if only == .home, !home.apps.isEmpty { ToolbarItem(placement: .topBarTrailing) { viewMenu } } }
     }
@@ -131,6 +131,7 @@ struct Works: View {
         }
         .modifier(Floor(page: "works"))
         .modifier(DecorIf(page: only == nil ? "works" : nil))
+        .modifier(TweakHost(page: only == nil ? "works" : nil))
         .overlay { empty }
     }
 
@@ -265,6 +266,7 @@ struct Works: View {
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(Press())
+        .modifier(Tappable(bit: .surface, page: "works", corner: 18))
         .accessibilityLabel("媒体，\(all.count) 项")
         .accessibilityIdentifier("library." + Side.media.rawValue)
     }
@@ -296,6 +298,7 @@ struct Works: View {
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(Press())
+        .modifier(Tappable(bit: .surface, page: "works", corner: 18))
         .accessibilityLabel(count.map { "\(s.rawValue)，\($0) 项" } ?? s.rawValue)
         .accessibilityIdentifier("library." + s.rawValue)
     }
@@ -655,6 +658,18 @@ struct AppearancePage: View {
                 NavigationLink { ThemeStudio() } label: { Label("编辑外观", systemImage: "paintbrush.pointed") }
                     .accessibilityIdentifier("编辑外观")
             } footer: { Text("选一个主色就能换一整套，也可以一项项细调，上面一直有预览。也可以直接让 AI 帮你改。") }
+            Section {
+                Button { home.tweakPage(home.front) } label: {      // 收起设置，回到刚才那一页，点到哪里改哪里
+                    HStack {
+                        Label("在页面上直接改", systemImage: "hand.tap").foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("在页面上改")
+            } footer: { Text("回到刚才的页面，点到哪里改哪里：气泡、卡片、文字、背景。改完点右上角的「完成」。") }
             Section {
                 Picker("首页背景", selection: Binding<String> { home.look.home_ground ?? "theme" } set: { v in home.restyle { $0.home_ground = v == "theme" ? nil : v } }) {
                     Text("跟随整体外观").tag("theme")

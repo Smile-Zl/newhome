@@ -98,7 +98,7 @@ import UserNotifications
                     default: break
                     }
                     try? await Task.sleep(for: .milliseconds(450))
-                    home.startDecor(page)
+                    if home.tweakWanted { home.tweakWanted = false; home.startTweak(on: page) } else { home.startDecor(page) }
                 } }
             }
             .onOpenURL { home.open($0) }      // 点桌面小组件
@@ -276,6 +276,7 @@ struct Past: View {
             if !Task.isCancelled { lines = got }
         }
         .decorated("past")
+        .modifier(TweakHost(page: folder == nil ? "past" : nil))
         .modifier(DecorIf(page: folder == nil ? "past" : nil))
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
         .searchable(text: $find, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索对话和消息")      // 平常收着，列表往下拉才出来
@@ -364,6 +365,7 @@ struct Past: View {
             .padding(.vertical, 5).contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .modifier(Tappable(bit: .surface, page: "past", corner: 10))
         .themedRow(clear: true)
         .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }

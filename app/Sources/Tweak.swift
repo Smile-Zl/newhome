@@ -3,7 +3,7 @@ import PhotosUI
 
 /// 自己调样子时能点的几块
 enum Bit: String, CaseIterable, Identifiable {
-    case ground = "背景", mine = "你的消息气泡", theirs = "AI 回复", words = "字体", accent = "强调色", layout = "布局", feel = "材质", decor = "贴纸"
+    case ground = "背景", mine = "你的消息气泡", theirs = "AI 回复", words = "字体", accent = "强调色", layout = "布局", feel = "材质", surface = "卡片和列表", page = "这一页的背景和贴纸", decor = "贴纸"
     var id: Self { self }
 }
 
@@ -20,11 +20,12 @@ extension RGB {
 struct Tappable: ViewModifier {
     @Environment(Home.self) private var home
     let bit: Bit
+    var page = "chat"      // 这一块在哪一页上
     var corner: Double = 12
 
     func body(content: Content) -> some View {
         content.overlay {
-            if home.editingChat {
+            if home.editing(page) {
                 RoundedRectangle(cornerRadius: corner)
                     .strokeBorder(home.bit == bit ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                     .padding(-5)
@@ -40,6 +41,12 @@ struct Tappable: ViewModifier {
 /// 调的时候顶替输入框：能调的几块都在这儿，点一下就开
 struct Parts: View {
     @Environment(Home.self) private var home
+    var page = "chat"
+
+    /// 这一页上能改的几块
+    static func bits(on page: String) -> [Bit] {
+        page == "chat" ? [.ground, .mine, .theirs, .words, .accent, .layout, .feel, .surface, .decor] : [.page, .ground, .surface, .words, .accent, .feel]
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -48,7 +55,7 @@ struct Parts: View {
                 .disabled(home.tweakSteps.isEmpty)
             Menu {
                 Picker("编辑区域", selection: Binding { home.bit } set: { home.bit = $0 }) {
-                    ForEach(Bit.allCases) { b in Text(b.rawValue).tag(Optional(b)) }
+                    ForEach(Parts.bits(on: page)) { b in Text(b == .ground && page != "chat" ? "整体背景" : b.rawValue).tag(Optional(b)) }
                 }
             } label: {
                 Label("编辑区域：" + (home.bit?.rawValue ?? "选择"), systemImage: "square.dashed")
@@ -65,6 +72,27 @@ struct Parts: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+    }
+}
+
+/// 除聊天页以外的页面：进了「点着改」以后，底下出那一条（撤销、选区域、更多），右上角出「完成」，点到哪块就出哪块的小框
+struct TweakHost: ViewModifier {
+    @Environment(Home.self) private var home
+    let page: String?
+
+    func body(content: Content) -> some View {
+        if let page {
+            let on = home.editing(page)
+            content
+                .safeAreaInset(edge: .bottom) { if on { Parts(page: page).transition(.move(edge: .bottom).combined(with: .opacity)) } }
+                .toolbar(on ? .hidden : .automatic, for: .tabBar)
+                .toolbar { if on { ToolbarItem(placement: .confirmationAction) { Button("完成") { home.endTweak() }.buttonStyle(.glassProminent).accessibilityIdentifier("改完了") } } }
+                .sheet(isPresented: Binding { on && home.bit != nil } set: { if !$0 { home.bit = nil } }) { Tweak().modifier(Follow()) }
+                .onAppear { home.front = page }
+                .onDisappear { if home.editing(page) { home.endTweak() } }      // 离开这一页：改的照样存下
+        } else {
+            content
+        }
     }
 }
 
@@ -102,6 +130,7 @@ struct Tweak: View {
     }
 
     var sections: [Bit]? = nil      // 主题页里：一次摆好几块，不弹小框
+    @State private var height: PresentationDetent = .height(300)
 
     var body: some View {
         if let sections {
@@ -113,8 +142,9 @@ struct Tweak: View {
                     .navigationTitle(bit.rawValue).navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { home.bit = nil } } }
             }
-            .presentationDetents([.height(300), .medium])
+            .presentationDetents([.height(64), .height(300), .medium], selection: $height)      // 往下一拨收成一条（只剩名字），整页都看得见
             .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
+            .presentationDragIndicator(.visible)
         }
     }
 
@@ -252,19 +282,6 @@ struct Tweak: View {
                 Text("动态网格").tag("flow")
             }
             .pickerStyle(.menu)
-            Picker("卡片和列表", selection: Binding<String> { look.surface ?? "native" } set: { v in home.tweak { $0.surface = v == "native" ? nil : v } }) {
-                Text("原生").tag("native")
-                Text("实色").tag("solid")
-                Text("磨砂").tag("frosted")
-                Text("液态玻璃").tag("liquid")
-                Text("透明").tag("clear")
-            }
-            .pickerStyle(.menu)
-            if let s = look.surface, s != "clear" {
-                LabeledContent(s == "solid" ? "不透明度" : "染色强度") {
-                    Slider(value: Binding<Double> { p.surfaceAlpha * 100 } set: { v in home.tweak(animated: false) { $0.surface_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 0...100, step: 5) { Text(s == "solid" ? "不透明度" : "染色强度") }
-                }
-            }
             Picker("输入框材质", selection: Binding { look.glass ?? "regular" } set: { g in home.tweak { $0.glass = g == "regular" ? nil : g } }) {
                 Text("标准").tag("regular")
                 Text("透明").tag("clear")
@@ -273,6 +290,23 @@ struct Tweak: View {
             .pickerStyle(.menu)
             Toggle("思考流光效果", isOn: Binding { look.shimmer ?? true } set: { v in home.tweak { $0.shimmer = v ? nil : false } })
             Toggle("触感反馈", isOn: Binding { look.haptics ?? true } set: { v in home.tweak { $0.haptics = v ? nil : false } })
+        case .surface:
+            surfaceFields(look, p)
+        case .page:
+            let page = home.tweakOn ?? "home"
+            let own = look.decor?[page] != nil
+            Button { home.endTweak(); home.startDecor(page) } label: {
+                HStack {
+                    Label("背景和贴纸", systemImage: "photo.on.rectangle").foregroundStyle(.primary)
+                    Spacer()
+                    Text(own ? "已单独设置" : "跟随整体").foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            Text("只影响这一页：换背景照片或颜色，摆贴纸。别的页面不变。").font(.footnote).foregroundStyle(.secondary)
+            if own { Button("恢复跟随整体", role: .destructive) { home.tweak { l in l.decor?[page] = nil; if l.decor?.isEmpty == true { l.decor = nil } } } }
         case .decor:
             let n = (look.stickers ?? []).count
             Button { home.decorateChat() } label: {
@@ -329,6 +363,24 @@ struct Tweak: View {
                 Text("圆角")
             } minimumValueLabel: { Image(systemName: "square") } maximumValueLabel: { Image(systemName: "circle") }
         }
+    }
+
+    /// 卡片和列表用什么材质（全 app 一起变）
+    @ViewBuilder private func surfaceFields(_ look: Look, _ p: Paint) -> some View {
+        Picker("材质", selection: Binding<String> { look.surface ?? "native" } set: { v in home.tweak { $0.surface = v == "native" ? nil : v } }) {
+            Text("原生").tag("native")
+            Text("实色").tag("solid")
+            Text("磨砂").tag("frosted")
+            Text("液态玻璃").tag("liquid")
+            Text("透明").tag("clear")
+        }
+        .pickerStyle(.menu)
+        if let s = look.surface, s != "clear" {
+            LabeledContent(s == "solid" ? "不透明度" : "染色强度") {
+                Slider(value: Binding<Double> { p.surfaceAlpha * 100 } set: { v in home.tweak(animated: false) { $0.surface_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 0...100, step: 5) { Text(s == "solid" ? "不透明度" : "染色强度") }
+            }
+        }
+        Text("全 app 的卡片、列表一起变。").font(.footnote).foregroundStyle(.secondary)
     }
 
     /// 气泡的材质、留白、不透明度（你的和 AI 的气泡一起变）

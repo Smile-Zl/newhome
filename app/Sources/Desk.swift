@@ -39,7 +39,8 @@ struct Desk: View {
         .scrollDismissesKeyboard(.interactively)
         .background { ground }
         .decorEditing("home")
-        .safeAreaInset(edge: .bottom) { bar }
+        .safeAreaInset(edge: .bottom) { if !home.editing("home") { bar } }      // 点着改的时候，输入框让给底下那条编辑栏
+        .modifier(TweakHost(page: "home"))
         .toolbar {
             if !tabbed {
                 ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() } }
@@ -103,6 +104,7 @@ struct Desk: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .modifier(Tappable(bit: .words, page: "home"))
     }
 
     // MARK: 时间线
@@ -110,6 +112,7 @@ struct Desk: View {
     @ViewBuilder private var timeline: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 20) { ForEach(items) { row($0) } }
+                .modifier(Tappable(bit: .accent, page: "home"))      // 圆点、勾选圈用的是强调色
         } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
             VStack(alignment: .leading, spacing: 12) {
                 Text("今天没有安排").font(.title3).foregroundStyle(.secondary)

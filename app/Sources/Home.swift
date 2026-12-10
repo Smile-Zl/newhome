@@ -91,9 +91,15 @@ import UserNotifications
     @ObservationIgnored private var beforeWorn = ""      // 进来调之前，是哪次动手换的
     @ObservationIgnored private var pushed = false       // 这次调已经在换过的样子末尾占了一条
     private(set) var tweakSteps: [Look] = []             // 这次调的每一步之前的样子：撤销一步退一步
-    private(set) var tweakInChat = true                  // 这次调是在聊天页上点着调（主题页里调的话，聊天页不进编辑样子）
+    private(set) var tweakOn: String? = "chat"           // 这次是在哪一页上点着改：chat、home、past、works；nil 是在主题页里改
+    var tweakInChat: Bool { tweakOn == "chat" }
+    var front = "home"                                    // 现在露在最前面的是哪一页（从设置进「在页面上改」时就改它）
+    @ObservationIgnored var tweakWanted = false           // 跳到某一页以后是进「点着改」，不是进贴纸装饰
+    private var unusedTweakInChat = true                  // 这次调是在聊天页上点着调（主题页里调的话，聊天页不进编辑样子）
     /// 聊天页正在被就地编辑（主题页开着时不算）
-    var editingChat: Bool { tweaking && tweakInChat }
+    var editingChat: Bool { tweaking && tweakOn == "chat" }
+    /// 正在这一页上点着改
+    func editing(_ page: String) -> Bool { tweaking && tweakOn == page }
     /// 已经定下的那些样子（不含正在调、还没点完成的那条）
     var savedLooks: [Look] { tweaking && pushed ? Array(looks.dropLast()) : looks }
     @ObservationIgnored private var tweakStart = Look()  // 进来时的样子：「还原本次更改」回到这儿
@@ -993,6 +999,24 @@ import UserNotifications
 
     /// 设置里点了装饰某一页：收起设置，到那一页，进入装饰
     func decorPage(_ page: String) {
+        tweakWanted = false
+        pageWanted = page
+        pageAsk += 1
+    }
+
+    /// 去某一页上点着改外观（设置、主题页会先收起来）
+    func tweakPage(_ page: String) {
+        endTweak()      // 主题页里调好的先定下来
+        if page == "chat" {
+            switching = false
+            goChat += 1
+            Task {
+                try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450))      // 等设置收起、聊天出来
+                startTweak(on: "chat")
+            }
+            return
+        }
+        tweakWanted = true
         pageWanted = page
         pageAsk += 1
     }
@@ -1035,9 +1059,12 @@ import UserNotifications
 
     // MARK: 自己调
 
-    func startTweak(inChat: Bool = true) {
+    func startTweak(inChat: Bool = true) { startTweak(on: inChat ? "chat" : nil) }
+
+    /// 开始改外观。page：在哪一页上点着改；nil 是在主题页里改
+    func startTweak(on page: String?) {
         guard !tweaking else { return }
-        tweakInChat = inChat
+        tweakOn = page
         (beforeWorn, pushed) = (worn, false)
         tweakSteps = []
         tweakStart = look
