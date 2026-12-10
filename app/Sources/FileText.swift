@@ -9,7 +9,7 @@ import Vision
 /// RTF、网页去掉格式；图片认字。实在读不出来是 nil
 nonisolated enum FileText {
     static let most = 2_000_000      // 取出来的字最多留这么多字节
-    static let pages = 30            // 扫描件最多认这么多页
+    static let pages = 40            // 一份 PDF 里最多认这么多页图片
 
     static func text(_ data: Data, name: String) -> String? {
         let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
@@ -38,20 +38,27 @@ nonisolated enum FileText {
 
     // MARK: PDF
 
+    /// 一页一页看：这一页有文字层就取文字，没有（扫描的、拍照存的、整页是图）就画出来认字。
+    /// 一份里有的页是字、有的页是图也都读得到
     static func pdf(_ d: Data) -> String? {
         guard let doc = PDFDocument(data: d), doc.pageCount > 0 else { return nil }
-        if let s = doc.string, s.filter({ !$0.isWhitespace }).count > 20 { return s }
-        // 没有文字层（扫描的、拍照存的）：一页页画出来认字
-        var out: [String] = []
-        for i in 0..<min(doc.pageCount, pages) {
+        var out: [String] = [], seen = 0, skipped = 0
+        for i in 0..<doc.pageCount {
             guard let page = doc.page(at: i) else { continue }
-            let box = page.bounds(for: .mediaBox)
-            let k = 1600 / max(box.width, box.height, 1)
-            guard let cg = page.thumbnail(of: CGSize(width: box.width * k, height: box.height * k), for: .mediaBox).cgImage else { continue }
-            let t = words(in: cg)
-            if !t.isEmpty { out.append("第 \(i + 1) 页\n" + t) }
+            var t = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.filter({ !$0.isWhitespace }).count < 8 {      // 这一页没什么字：当成图来认
+                guard seen < pages else { skipped += 1; continue }
+                seen += 1
+                let box = page.bounds(for: .mediaBox)
+                let k = 1600 / max(box.width, box.height, 1)
+                if let cg = page.thumbnail(of: CGSize(width: box.width * k, height: box.height * k), for: .mediaBox).cgImage {
+                    let read = words(in: cg)
+                    if read.count > t.count { t = read }
+                }
+            }
+            if !t.isEmpty { out.append(doc.pageCount > 1 ? "第 \(i + 1) 页\n" + t : t) }
         }
-        if doc.pageCount > pages, !out.isEmpty { out.append("（一共 \(doc.pageCount) 页，后面的没有认）") }
+        if skipped > 0, !out.isEmpty { out.append("（还有 \(skipped) 页是图片，没有认）") }
         return out.isEmpty ? nil : out.joined(separator: "\n\n")
     }
 
