@@ -383,7 +383,8 @@ nonisolated struct Tool {
             ]),
             Tool(part: .make, name: "pending", about: "看、取消、改期你自己排着还没到点的事：remind_at 定的提醒、follow_up 的跟进、call_back 约的通话。对方问「我定了哪些提醒」「你还帮我盯着什么」时 list；说「三点那个不用了」时 cancel；说「改到明天」时 move。用 find 写那条里的字，找到不止一条不会动。系统「提醒事项」App 里的待办不归这个管，用 reminders_read / reminder_change。", fields: [
                 "action": ["type": "string", "enum": ["list", "cancel", "move"], "description": "list 看有哪些（平常）、cancel 取消一条、move 改时间"],
-                "find": s("那一条里的字（cancel、move 时要写）"),
+                "find": s("那一条里的字（cancel、move 时写它或者写 id）"),
+                "id": s("list 里每条后面的编号；几条的字一样、或者对方说的是「三点那个」时用它"),
                 "to": s("改到什么时候，2026-12-08 15:00（move 时要写）"),
             ]),
             Tool(part: .make, name: "calendar_read", about: "看对方手机日历里的日程。不写 from 就是从今天起；第一次用手机会问对方给不给看。", fields: [

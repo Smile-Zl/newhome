@@ -85,7 +85,8 @@ import UserNotifications
                 afterClose(chat: false, busy: busy) { chatting = true }
             }
             .onChange(of: home.pageAsk) {
-                let page = home.pageWanted
+                let page = home.pageWanted, tweak = home.tweakWanted      // 这一刻就记下是去改外观还是去摆贴纸：等的时候来了下一个请求也不会串
+                home.tweakWanted = false
                 let open = home.switching || home.recalling || home.playing != nil || chatting
                 let wasChat = chatting
                 home.switching = false; home.recalling = false; home.playing = nil; chatting = false
@@ -99,7 +100,7 @@ import UserNotifications
                     default: break
                     }
                     try? await Task.sleep(for: .milliseconds(450))
-                    if home.tweakWanted { home.tweakWanted = false; home.startTweak(on: page) } else { home.startDecor(page) }
+                    if tweak { home.startTweak(on: page) } else { home.startDecor(page) }
                 } }
             }
             .onOpenURL { home.open($0) }      // 点桌面小组件

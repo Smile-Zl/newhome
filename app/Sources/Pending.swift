@@ -9,7 +9,8 @@ nonisolated struct Queued: Sendable, Equatable {
     var at: Date
 
     var name: String { ["remind": "提醒", "follow": "跟进", "call": "预约通话"][kind] ?? "提醒" }
-    var line: String { "- 〔\(name)〕" + Phone.stamp(at) + "  " + text }
+    var code: String { String(id.suffix(6)) }      // 给 AI 认的短编号：几条字一样（比如两通预约通话）时靠它分
+    var line: String { "- 〔\(name)〕" + Phone.stamp(at) + "  " + text + "（编号 \(code)）" }
 
     /// 从排着的通知里挑出新家定的（主动消息、小应用的提醒不算），按时间先后
     static func from(_ all: [(id: String, body: String, follow: String?, call: Bool, at: Date?)]) -> [Queued] {
@@ -39,12 +40,13 @@ extension Home {
         }
         guard action == "cancel" || action == "move" else { return "action 只能写 list、cancel、move" }
         let find = (d["find"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !find.isEmpty else { return "find 没写：写那条里的字" }
-        let hits = all.filter { $0.text.localizedCaseInsensitiveContains(find) }
+        let code = (d["id"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !find.isEmpty || !code.isEmpty else { return "find 和 id 至少写一个：find 写那条里的字，id 写 list 里看到的编号" }
+        let hits = all.filter { code.isEmpty ? $0.text.localizedCaseInsensitiveContains(find) : $0.code == code }
         guard let one = hits.first else {
-            return "排着的里面没找到有「\(find)」的" + (all.isEmpty ? "，现在什么都没排" : "。现在排着的：\n" + all.prefix(12).map(\.line).joined(separator: "\n"))
+            return "排着的里面没找到" + (code.isEmpty ? "有「\(find)」的" : "编号 \(code)") + (all.isEmpty ? "，现在什么都没排" : "。现在排着的：\n" + all.prefix(12).map(\.line).joined(separator: "\n"))
         }
-        if hits.count > 1 { return "找到 \(hits.count) 条，不知道是哪条，没动。把 find 写得更准：\n" + hits.prefix(12).map(\.line).joined(separator: "\n") }
+        if hits.count > 1 { return "找到 \(hits.count) 条，不知道是哪条，没动。用 id 写清是哪个编号：\n" + hits.prefix(12).map(\.line).joined(separator: "\n") }
         let c = UNUserNotificationCenter.current()
         if action == "cancel" {
             c.removePendingNotificationRequests(withIdentifiers: [one.id])
@@ -63,9 +65,13 @@ extension Home {
             content = n
         }
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: w.date)
+        let before = Scout.watch(one.id)
+        Scout.move(one.id, to: w.date)      // 先改这边记的时间：后台正好在查的话，不会拿旧时间把通知排回去
         do { try await c.add(UNNotificationRequest(identifier: one.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) }
-        catch { return "没改成：\(error.localizedDescription)" }
-        Scout.move(one.id, to: w.date)
+        catch {
+            if let before { Scout.add(before) }
+            return "没改成：\(error.localizedDescription)"
+        }
         markTicket(one.id) { a in a.at = w.date.timeIntervalSince1970 }
         return "改好了：" + Phone.stamp(w.date) + "  " + one.text + "（原来是 " + Phone.stamp(one.at) + "）"
     }
@@ -89,13 +95,28 @@ extension Notify {
         UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: "remind", actions: [soon, hour, done], intentIdentifiers: [])])
     }
 
-    /// 点了「晚点再提醒」：同一条换个时间重新排（回执、跟进的时间跟着改）
-    nonisolated static func snooze(_ req: UNNotificationRequest, minutes: Double) {
+    /// 点了「晚点再提醒」：同一条换个时间重新排。排上了才改跟进和回执的时间，都弄完再告诉系统处理好了
+    nonisolated static func snooze(_ req: UNNotificationRequest, minutes: Double, done: @escaping () -> Void) {
         let at = Date.now.addingTimeInterval(minutes * 60)
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at)
         let id = req.identifier
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: req.content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+        var content: UNNotificationContent = req.content
+        if req.content.userInfo["found"] != nil, let n = req.content.mutableCopy() as? UNMutableNotificationContent {      // 带着后台查好的旧结果：换回普通提醒，到新时间再查
+            n.body = Scout.plain(n.userInfo["follow"] as? String ?? n.body)
+            n.userInfo["found"] = nil
+            content = n
+        }
+        let before = Scout.watch(id)
         Scout.move(id, to: at)
-        Task { @MainActor in Home.shared?.markTicket(id) { a in a.at = at.timeIntervalSince1970 } }
+        nonisolated(unsafe) let finish = done      // 系统给的回调，只调一次
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) { error in
+            if error != nil {
+                if let before { Scout.add(before) }      // 没排上：记的时间改回去
+            } else {
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])      // 通知中心里那条旧的收掉，到点出新的
+                Task { @MainActor in Home.shared?.markTicket(id) { a in a.at = at.timeIntervalSince1970 } }
+            }
+            finish()
+        }
     }
 }

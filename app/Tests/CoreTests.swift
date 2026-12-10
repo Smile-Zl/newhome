@@ -604,7 +604,7 @@ struct CoreTests {
         ])
         #expect(got.map(\.kind) == ["call", "follow", "remind"])      // 按时间先后
         #expect(got.map(\.text) == ["预约的语音通话时间已到，轻点以接通。", "机票降价没有", "取快递"])      // 跟进写的是盯的那件事，不是通知上的客套话
-        #expect(got[2].line.hasPrefix("- 〔提醒〕") && got[2].line.hasSuffix("取快递"))
+        #expect(got[2].line.hasPrefix("- 〔提醒〕") && got[2].line.contains("取快递") && got[2].line.hasSuffix("（编号 er.aaa）"))      // 编号是通知标识的后六位
     }
 
     @MainActor @Test func 小程序能用装好的游戏引擎() async throws {

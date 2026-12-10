@@ -119,6 +119,7 @@ extension Look {
     var allDecor: [String: PageLook] {
         get {
             var d = decor ?? [:]
+            d["chat"] = nil      // 「chat」只从 stickers 来：旧数据里万一有同名的也不认
             if let s = stickers, !s.isEmpty { d["chat"] = PageLook(photo: nil, stickers: s) }
             return d
         }

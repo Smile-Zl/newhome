@@ -58,7 +58,7 @@ struct ThemeStudio: View {
             Button("取消", role: .cancel) { planName = "" }
         } message: { Text("保存后可以在「方案」里随时换回来，也可以分享给别人。") }
         .onAppear { home.startTweak(inChat: false) }
-        .onDisappear { if home.tweaking, !home.tweakInChat { home.revertTweak(); home.endTweak() } }      // 没点「完成」就被关掉（比如整个设置被收起）：当作取消
+        .onDisappear { if home.tweaking, home.tweakOn == nil { home.revertTweak(); home.endTweak() } }      // 没点「完成」就被关掉（比如整个设置被收起）：当作取消
     }
 
     private func close(keep: Bool) {

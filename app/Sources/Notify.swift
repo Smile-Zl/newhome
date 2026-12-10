@@ -96,7 +96,7 @@ import UserNotifications
         c.body = text
         c.sound = .default
         c.interruptionLevel = urgent ? .timeSensitive : .active
-        if extra["call"] == nil { c.categoryIdentifier = "remind" }      // 长按能点「晚点再提醒」「完成」（约好的通话不放：那是点了就接通的）
+        if extra["call"] == nil, !id.hasPrefix("later.reach.") { c.categoryIdentifier = "remind" }      // 长按能点「晚点再提醒」「完成」（约好的通话、AI 主动发的消息不放）
         c.userInfo = extra.merging(chat.map { ["chat": $0.uuidString] } ?? [:]) { a, _ in a }      // extra 里的 call：约好的回聊，点开直接接通；chat 没有就只提醒、不跳对话
         let shown = m == nil || plain ? c : await styled(c, from: m!, chat: chat?.uuidString ?? "", tint: tint)      // plain：普通通知，不走通信通知（不突破专注模式）
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
@@ -119,9 +119,9 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let at = response.notification.date
         // 通知上直接点的动作：不打开 App
         switch response.actionIdentifier {
-        case "done": done(); return
-        case "snooze10": Notify.snooze(response.notification.request, minutes: 10); done(); return
-        case "snooze60": Notify.snooze(response.notification.request, minutes: 60); done(); return
+        case "done": Scout.remove([ticket]); done(); return      // 跟进的：首页「正在跟进」里也不留了
+        case "snooze10": Notify.snooze(response.notification.request, minutes: 10, done: done); return
+        case "snooze60": Notify.snooze(response.notification.request, minutes: 60, done: done); return
         default: break
         }
         Task { @MainActor in
