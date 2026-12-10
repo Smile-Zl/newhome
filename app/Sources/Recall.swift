@@ -830,7 +830,7 @@ struct Notes: View {
             }
             .decorated("notes")
             .decorEditing("notes")
-            .overlay { if loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("暂无记忆", systemImage: "bookmark", description: Text("AI 会自动保存对话中值得记住的信息，也可以点右上角「新建」手动添加。")) } }
+            .overlay { if side == 0 && loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("暂无记忆", systemImage: "bookmark", description: Text("AI 会自动保存对话中值得记住的信息，也可以点右上角「新建」手动添加。")) } }
             .searchable(text: $find, prompt: "搜索记忆")
             .alert("新建记忆", isPresented: $writing) {
                 TextField("例如：我每周三休息", text: $draft)
