@@ -142,6 +142,14 @@ struct Works: View {
         Button("删除", systemImage: "trash", role: .destructive) { binning = t }
     }
 
+    /// 格子里的一个应用：点一下打开，长按出它自己的菜单。
+    /// 这些格子整个在列表的一行里：用 contextMenu 的话系统当成「按这一行」，整块被提起来，菜单也认成头一个
+    private func appCell<L: View>(_ t: Thing, zoom: String, @ViewBuilder label: () -> L) -> some View {
+        Menu { appMenu(t) } label: { label() } primaryAction: { home.zoomFrom = zoom; home.playing = t }
+            .menuStyle(.button).buttonStyle(.plain).menuOrder(.fixed)
+            .accessibilityLabel(t.name)
+    }
+
     @ViewBuilder private var homeSide: some View {
         if !home.apps.isEmpty {
             if paint.worksView == "list" {
@@ -169,8 +177,7 @@ struct Works: View {
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: paint.worksView == "large" ? 150 : 96), spacing: 14)], spacing: 16) {
                         ForEach(home.apps) { t in
-                            Button { home.zoomFrom = "tile.\(t.root)"; home.playing = t } label: { Tile(thing: t).zoomSource("tile.\(t.root)") }.buttonStyle(Press())      // 点一下就打开
-                                .contextMenu { appMenu(t) }
+                            appCell(t, zoom: "tile.\(t.root)") { Tile(thing: t).zoomSource("tile.\(t.root)") }
                         }
                     }
                     .listRowInsets(.init(top: 12, leading: 12, bottom: 14, trailing: 12)).listRowBackground(Color.clear)
@@ -194,16 +201,13 @@ struct Works: View {
             // 四列图标：最近的十一个，最后一格是「新建」；再多的在「全部应用」里
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 18) {
                 ForEach(home.apps.prefix(11)) { t in
-                    Button { home.zoomFrom = "row.\(t.root)"; home.playing = t } label: {
+                    appCell(t, zoom: "row.\(t.root)") {
                         VStack(spacing: 6) {
                             AppGlyph(thing: t, side: 60).zoomSource("row.\(t.root)")
-                            Text(t.name).font(.caption).lineLimit(1)
+                            Text(t.name).font(.caption).lineLimit(1).foregroundStyle(.primary)
                         }
                         .frame(maxWidth: .infinity).contentShape(.rect)
                     }
-                    .buttonStyle(Press())
-                    .accessibilityLabel(t.name)
-                    .contextMenu { appMenu(t) }
                 }
                 Button {
                     home.prefill = "帮我做一个应用："
