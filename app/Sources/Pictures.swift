@@ -162,6 +162,24 @@ extension Home {
         return "截好了，图就在这次结果里（\(w.traitCollection.userInterfaceStyle == .dark ? "深色" : "浅色")模式，竖着 \(Int(w.bounds.width))×\(Int(w.bounds.height))）" + note
     }
 
+    /// 工具 look_at_file：把文件的一页、一帧拿给 AI 亲眼看（跟截屏走同一条路，图跟着这次结果发过去）
+    func lookAtFile(_ one: Act, _ d: [String: Any], in b: Bubble) async -> String {
+        guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
+        guard granted("carried", c.id) else { return asking(c.about, kind: "carried", id: c.id) }
+        guard let f = hold.named(c) else { return "「\(c.name)」打不开" }
+        let page = max((d["page"] as? Int) ?? 1, 1)
+        let second = max((d["second"] as? Double) ?? Double((d["second"] as? Int) ?? 0), 0)
+        guard let got = await FileText.picture(of: f, name: c.name, page: page, second: second),
+              let small = await Task.detached(operation: { Home.slim(got.data, side: 1800) }).value, let name = keepPicture(small) else {
+            return "「\(c.name)」没有能看的画面：不是 PDF、图片、视频，或者页数超了，或者是加了密的 PDF"
+        }
+        if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
+        shotFor[one.id] = name
+        seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about))
+        let note = mind?.blind == true ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(small) }.value) : ""
+        return "看到了，图就在这次结果里：" + got.note + note
+    }
+
     /// 导入的字体放 chats/fonts/，每次打开 app 登记一遍（只在这个 app 里能用）
     var fontDir: URL { shelf.home.appending(path: "fonts") }
 

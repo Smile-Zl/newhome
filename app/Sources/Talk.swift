@@ -562,6 +562,7 @@ private struct Composer: View {
     @State private var items: [PhotosPickerItem] = []
     @State private var picked: [Data] = []
     @State private var docs: [String] = []      // 挑好还没发的文件（「资料」里的文件名）
+    @State private var reading = false          // 正在读刚挑的文件（长的 PDF、录音要一会儿）
     @State private var importing: Task<Void, Never>?
     @State private var choosingPhotos = false
     @State private var shooting = false
@@ -740,7 +741,7 @@ private struct Composer: View {
                 .padding(.horizontal, 20).padding(.top, 10)
             }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
-            if !docs.isEmpty { PendingFiles(names: $docs) }
+            if !docs.isEmpty || reading { PendingFiles(names: $docs, reading: reading) }
             if tape.on { recording } else {
             // 平时一条：＋、字、发送；点进去打字时展开，字在上面，下面一排＋、模型、发送
             HStack(alignment: .bottom, spacing: 0) {
@@ -786,10 +787,17 @@ private struct Composer: View {
             guard case .success(let urls) = r, !urls.isEmpty else { return }
             let chat = home.id
             Task {
-                let got = await home.carryFiles(urls)      // 放进「资料」，AI 能读
+                reading = true
+                let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
+                reading = false
                 if !got.missed.isEmpty { home.flash("未添加：" + got.missed.joined(separator: "、")) }
-                if home.id == chat { docs = Array((docs + got.took.filter { !docs.contains($0) }).prefix(9)) }
-                else { home.typedFiles[chat] = Array(((home.typedFiles[chat] ?? []) + got.took).prefix(9)) }      // 导完已经换了对话：放回原来那段
+                if home.id == chat {
+                    picked = Array((picked + got.pictures).prefix(9))
+                    docs = Array((docs + got.took.filter { !docs.contains($0) }).prefix(9))
+                } else {      // 导完已经换了对话：放回原来那段
+                    home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got.pictures).prefix(9))
+                    home.typedFiles[chat] = Array(((home.typedFiles[chat] ?? []) + got.took).prefix(9))
+                }
             }
         }
         .onChange(of: items) { _, now in

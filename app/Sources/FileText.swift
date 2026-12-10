@@ -1,3 +1,4 @@
+import AVFoundation
 import Compression
 import Foundation
 import PDFKit
@@ -9,7 +10,6 @@ import Vision
 /// RTF、网页去掉格式；图片认字。实在读不出来是 nil
 nonisolated enum FileText {
     static let most = 2_000_000      // 取出来的字最多留这么多字节
-    static let pages = 40            // 一份 PDF 里最多认这么多页图片
 
     static func text(_ data: Data, name: String) -> String? {
         let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
@@ -39,27 +39,78 @@ nonisolated enum FileText {
     // MARK: PDF
 
     /// 一页一页看：这一页有文字层就取文字，没有（扫描的、拍照存的、整页是图）就画出来认字。
-    /// 一份里有的页是字、有的页是图也都读得到
-    static func pdf(_ d: Data) -> String? {
-        guard let doc = PDFDocument(data: d), doc.pageCount > 0 else { return nil }
-        var out: [String] = [], seen = 0, skipped = 0
+    /// 一份里有的页是字、有的页是图也都读得到；多少页都读完。加了密的要给密码，不给读不了
+    static func pdf(_ d: Data, password: String? = nil) -> String? {
+        guard let doc = PDFDocument(data: d), doc.pageCount > 0 || doc.isLocked else { return nil }
+        if doc.isLocked { guard let password, doc.unlock(withPassword: password) else { return nil } }
+        var out: [String] = []
         for i in 0..<doc.pageCount {
-            guard let page = doc.page(at: i) else { continue }
-            var t = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if t.filter({ !$0.isWhitespace }).count < 8 {      // 这一页没什么字：当成图来认
-                guard seen < pages else { skipped += 1; continue }
-                seen += 1
-                let box = page.bounds(for: .mediaBox)
-                let k = 1600 / max(box.width, box.height, 1)
-                if let cg = page.thumbnail(of: CGSize(width: box.width * k, height: box.height * k), for: .mediaBox).cgImage {
+            autoreleasepool {
+                guard let page = doc.page(at: i) else { return }
+                var t = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if t.filter({ !$0.isWhitespace }).count < 8, let cg = image(page, side: 1600).cgImage {      // 这一页没什么字：当成图来认
                     let read = words(in: cg)
                     if read.count > t.count { t = read }
                 }
+                if !t.isEmpty { out.append(doc.pageCount > 1 ? "第 \(i + 1) 页\n" + t : t) }
             }
-            if !t.isEmpty { out.append(doc.pageCount > 1 ? "第 \(i + 1) 页\n" + t : t) }
         }
-        if skipped > 0, !out.isEmpty { out.append("（还有 \(skipped) 页是图片，没有认）") }
         return out.isEmpty ? nil : out.joined(separator: "\n\n")
+    }
+
+    /// 这份 PDF 是不是加了密、还没解开
+    static func locked(_ d: Data) -> Bool { PDFDocument(data: d)?.isLocked == true }
+
+    /// 把一页画成图，长边 side 个点
+    static func image(_ page: PDFPage, side: CGFloat) -> UIImage {
+        let box = page.bounds(for: .mediaBox)
+        let k = side / max(box.width, box.height, 1)
+        return page.thumbnail(of: CGSize(width: box.width * k, height: box.height * k), for: .mediaBox)
+    }
+
+    nonisolated enum Kind: Sendable { case audio, video }
+
+    /// 是不是录音、视频（这两样要转写，不在 text() 里取）
+    static func media(_ name: String) -> Kind? {
+        switch name.split(separator: ".").last.map({ $0.lowercased() }) ?? "" {
+        case "mp3", "m4a", "wav", "aac", "caf", "aiff", "flac": .audio
+        case "mp4", "mov", "m4v": .video
+        default: nil
+        }
+    }
+
+    static func isImage(_ name: String) -> Bool {
+        ["png", "jpg", "jpeg", "heic", "heif", "gif", "webp", "bmp", "tiff"].contains(name.split(separator: ".").last.map { $0.lowercased() } ?? "")
+    }
+
+    /// 一份文件的画面，给 AI 亲眼看：PDF 的第几页、视频的第几秒、图片本身。回来的是图和一句说明；没有画面可看是 nil。
+    /// url 要带着原来的后缀名（系统靠后缀认类型）
+    static func picture(of url: URL, name: String, page: Int, second: Double) async -> (data: Data, note: String)? {
+        if isImage(name) { return (try? Data(contentsOf: url)).map { ($0, "图片「\(name)」") } }
+        if name.lowercased().hasSuffix(".pdf") {
+            guard let doc = PDFDocument(url: url), !doc.isLocked, let p = doc.page(at: page - 1), let d = image(p, side: 1800).jpegData(compressionQuality: 0.85) else { return nil }
+            return (d, "「\(name)」第 \(page) 页，一共 \(doc.pageCount) 页")
+        }
+        guard media(name) == .video else { return nil }
+        let asset = AVURLAsset(url: url)
+        guard let long = try? await asset.load(.duration).seconds, long > 0 else { return nil }
+        let maker = AVAssetImageGenerator(asset: asset)
+        maker.appliesPreferredTrackTransform = true
+        maker.maximumSize = CGSize(width: 1600, height: 1600)
+        let at = min(max(second, 0), max(long - 0.1, 0))
+        guard let cg = try? await maker.image(at: CMTime(seconds: at, preferredTimescale: 600)).image, let d = UIImage(cgImage: cg).jpegData(compressionQuality: 0.85) else { return nil }
+        return (d, "「\(name)」第 \(Int(at)) 秒，全长 \(Int(long)) 秒")
+    }
+
+    /// 视频里的声音单独存成一份录音（转写用）。没有声音、存不出来是 nil
+    static func sound(of video: URL) async -> URL? {
+        let asset = AVURLAsset(url: video)
+        guard let tracks = try? await asset.loadTracks(withMediaType: .audio), !tracks.isEmpty,
+              let out = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else { return nil }
+        let to = video.deletingPathExtension().appendingPathExtension("m4a")
+        try? FileManager.default.removeItem(at: to)
+        do { try await out.export(to: to, as: .m4a) } catch { return nil }
+        return to
     }
 
     /// 一张图里的字

@@ -100,6 +100,27 @@ nonisolated struct Hold: Sendable {
         return t
     }
 
+    /// 给一份文件补上取出来的字（录音转写好了、加密的输对密码了）
+    func keepText(_ c: Carried, _ t: String) {
+        guard let f = file(c), !t.isEmpty else { return }
+        try? Data(Hold.cut(t, FileText.most).utf8).write(to: f.deletingLastPathComponent().appending(path: "text"), options: .atomic)
+        var l = all()
+        guard let i = l.firstIndex(where: { $0.id == c.id }) else { return }
+        (l[i].text, l[i].lines) = (true, t.split(whereSeparator: \.isNewline).count)
+        try? keep(l)
+    }
+
+    /// 按原来的名字抄一份到临时文件夹（存着的那份没有后缀名，系统的预览、取画面、转写都靠后缀认类型）
+    func named(_ c: Carried) -> URL? {
+        guard let from = file(c) else { return nil }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appending(path: "preview").appending(path: c.id)
+        let to = dir.appending(path: c.name.replacingOccurrences(of: "/", with: "_"))
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if !fm.fileExists(atPath: to.path) { try? fm.copyItem(at: from, to: to) }
+        return fm.fileExists(atPath: to.path) ? to : nil
+    }
+
     func mark(_ c: Carried, used thing: String) {
         var l = all()
         guard let i = l.firstIndex(where: { $0.id == c.id }), !l[i].used.contains(thing) else { return }
@@ -205,8 +226,43 @@ extension Home {
             }
             return (took, missed)
         }.value
+        // 录音、视频：把里面说的话转成字（全在手机上认），AI 读的是这一份
+        for name in took {
+            guard let c = hold.find(name), !c.text, let kind = FileText.media(name), let f = hold.named(c) else { continue }
+            let audio = kind == .video ? await FileText.sound(of: f) : f
+            guard let audio else { continue }
+            let said = await Listener.transcribe(audio)
+            if !said.isEmpty { hold.keepText(c, (kind == .video ? "（视频里说的话。画面用 look_at_file 按秒看）\n" : "（录音里说的话）\n") + said) }
+        }
         bump()
         return (took, missed)
+    }
+
+    /// 从「文件」里挑的：图片当图片发（AI 亲眼看），别的收进资料
+    func sortPicked(_ urls: [URL]) async -> (pictures: [Data], took: [String], missed: [String]) {
+        let images = urls.filter { FileText.isImage($0.lastPathComponent) }
+        let pictures = await Task.detached { () -> [Data] in
+            images.prefix(9).compactMap { u in
+                let open = u.startAccessingSecurityScopedResource()
+                defer { if open { u.stopAccessingSecurityScopedResource() } }
+                return (try? Data(contentsOf: u)).flatMap { Home.slim($0) }
+            }
+        }.value
+        let rest = urls.filter { !FileText.isImage($0.lastPathComponent) }
+        let got: (took: [String], missed: [String]) = rest.isEmpty ? ([], []) : await carryFiles(rest)
+        return (pictures, got.took, got.missed)
+    }
+
+    /// 加了密的 PDF：密码对了就把字取出来存下，AI 之后能读。密码不存
+    func unlock(_ c: Carried, password: String) async -> Bool {
+        let hold = hold
+        let ok = await Task.detached { () -> Bool in
+            guard let f = hold.file(c), let d = try? Data(contentsOf: f), let t = FileText.pdf(d, password: password) else { return false }
+            hold.keepText(c, t)
+            return true
+        }.value
+        if ok { bump() }
+        return ok
     }
 }
 

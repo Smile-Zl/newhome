@@ -32,7 +32,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var slim: Act {
         var a = self
         if name == "read_made" { a.result = "看过了" }
-        if name == "look_at_screen" { a.shot = nil }      // 以前截的屏不跟着发
+        if name == "look_at_screen" || name == "look_at_file" { a.shot = nil }      // 以前截的屏、看过的画面不跟着发
         if name == "ask_ai", !result.hasPrefix(Home.answered) {      // 没问成（不让发、停了）：那段原文不留在聊天里往后发
             var d = JSON.read(input) ?? [:]
             d["ask"] = "（没发出去，内容不带）"
@@ -58,6 +58,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "make_file": "写文件：" + (d["name"] as? String ?? "")
         case "look_around": "看了看整个 app"
         case "look_at_screen": "看了一眼屏幕"
+        case "look_at_file": "看「\(d["name"] as? String ?? "")」的画面"
         case "read_data": "看「\(thing)」存的数据"
         case "change_data": "改「\(thing)」存的数据"
         case "read_carried": "看带过来的「\(d["name"] as? String ?? "")」"
@@ -105,7 +106,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 
@@ -189,7 +190,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .make: ["make", "make_file"]
         case .readData: ["read_data"]
         case .changeData: ["change_data"]
-        case .readCarried: ["read_carried"]
+        case .readCarried: ["read_carried", "look_at_file"]
         case .lookAround: ["look_around", "look_at_screen"]
         case .readHome: ["home_devices", "apple_home"]
         case .controlHome: ["home_control", "apple_home_control"]
@@ -332,6 +333,7 @@ nonisolated struct Tool {
                 "remove": ["type": "array", "items": ["type": "string"], "description": "要删的键"],
                 "clear": ["type": "boolean", "description": "true 是全部清空（先清再写 set）"],
             ]),
+            Tool(part: .make, name: "look_at_file", about: "亲眼看资料里一份文件的画面：PDF 的某一页、视频的某一秒、图片本身。read_carried 读到的只是认出来的字；图表、照片、版式、手写要看这个。", fields: ["name": s("文件名"), "page": n("PDF 第几页，默认 1"), "second": n("视频第几秒，默认 0")]),
             Tool(part: .make, name: "read_carried", about: "看对方带过来、还没地方放的数据里写了什么，一次一段。", fields: ["name": s("文件名"), "from": n("从第几行看，默认 1"), "lines": n("看几行，默认 60，最多 400")]),
             Tool(part: .memory, name: "remember", about: "记住一件以后用得上的事。一条只写一件，写得以后单看也懂。quote 抄这件事出自哪句话（一字不差抄一小段），对得上原话才当真，对不上的先放着等对方确认。关于这个人和平常日子的不写 project；一件长期在做的事写项目名，新名字会自动开一份。", fields: [
                 "text": s("要记的事"),
@@ -674,10 +676,12 @@ extension Home {
             let clear = d["clear"] as? Bool ?? false
             if set.isEmpty, remove.isEmpty, !clear { return "没写要改什么" }
             return stash.change(t.root, set: set, remove: remove, clear: clear)
+        case "look_at_file":
+            return await lookAtFile(one, d, in: b)
         case "read_carried":
             guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
             guard granted("carried", c.id) else { return asking(c.about, kind: "carried", id: c.id) }
-            guard let text = hold.read(c) else { return "「\(c.name)」里没有读得出来的字（可能是加密的、空的，或者是音视频这类）" }
+            guard let text = hold.read(c) else { return "「\(c.name)」里没有读得出来的字（加了密的要对方在聊天里点那张文件卡片输密码；也可能是空的，或者录音里没人说话）。有画面的可以用 look_at_file 看" }
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about))
             return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
         case "remember", "recall", "change_memory":

@@ -266,11 +266,12 @@ struct Desk: View {
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, !urls.isEmpty else { return }
             Task {
-                let got = await home.carryFiles(urls)      // 放进「资料」，AI 能读
+                let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
                 if !got.missed.isEmpty { home.flash("未添加：" + got.missed.joined(separator: "、")) }
-                guard !got.took.isEmpty else { return }
+                guard !got.took.isEmpty || !got.pictures.isEmpty else { return }
                 if !home.bubbles.isEmpty { home.fresh() }
-                home.typedFiles[home.id] = Array(got.took.prefix(9))
+                if !got.pictures.isEmpty { home.typedPictures[home.id] = got.pictures }
+                if !got.took.isEmpty { home.typedFiles[home.id] = Array(got.took.prefix(9)) }
                 typing = false
                 chat()
             }

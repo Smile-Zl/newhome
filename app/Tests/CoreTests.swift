@@ -632,6 +632,12 @@ struct CoreTests {
         #expect(Zip.list(Data("不是压缩包".utf8)).isEmpty && FileText.text(Data("不是压缩包".utf8), name: "坏的.docx") == nil)
     }
 
+    @Test func 文件按后缀分得对() {
+        #expect(FileText.media("会议录音.M4A") == .audio && FileText.media("旅行.mov") == .video && FileText.media("表.xlsx") == nil)
+        #expect(FileText.isImage("截图.PNG") && !FileText.isImage("合同.pdf"))
+        #expect(FileCard.icon("合同.pdf") == "doc.richtext" && FileCard.icon("没有后缀") == "doc")
+    }
+
     @Test func 一块恢复默认不动别的块() {
         var l = Look()
         (l.my_bubble, l.corner, l.font, l.shimmer, l.avatar, l.bar, l.surface) = ("#5C5140", 4, "round", false, true, "flat", "frosted")

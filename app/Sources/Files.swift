@@ -1,31 +1,61 @@
 import QuickLook
 import SwiftUI
 
-/// 消息上的一份文件：图标、名字、大小。点开用系统的预览看。底跟着「卡片」的材质走
+/// 消息上的一份文件：图标、名字、大小。点开用系统的预览看。底跟着「卡片」的材质走。
+/// 加了密的 PDF：下面多一行「输入密码」，输对了 AI 才读得到里面的字（密码不存）
 struct FileCard: View {
     @Environment(Home.self) private var home
     let name: String
     @State private var info: Carried?
+    @State private var locked = false
     @State private var showing: URL?
+    @State private var asking = false
+    @State private var password = ""
+    @State private var wrong = false
 
     var body: some View {
-        Button { showing = info.flatMap(copy) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: FileCard.icon(name)).font(.title3).foregroundStyle(.secondary).frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.subheadline).lineLimit(1).truncationMode(.middle)
-                    Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? "文件").font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Button { showing = info.flatMap(home.hold.named) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: locked ? "lock.doc" : FileCard.icon(name)).font(.title3).foregroundStyle(.secondary).frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                        Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? "文件").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .frame(maxWidth: 260, alignment: .leading)
+                .surface(14)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("文件，" + name)
+            if locked { Button("输入密码", systemImage: "lock.open") { (password, wrong, asking) = ("", false, true) }.font(.footnote) }
+        }
+        .quickLookPreview($showing)
+        .task(id: name) { await load() }
+        .alert(wrong ? "密码不正确" : "输入密码", isPresented: $asking) {
+            SecureField("密码", text: $password)
+            Button("确定") {
+                guard let c = info else { return }
+                let p = password
+                password = ""
+                Task {
+                    if await home.unlock(c, password: p) { await load() } else { (wrong, asking) = (true, true) }
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .frame(maxWidth: 260, alignment: .leading)
-            .surface(14)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("文件，" + name)
-        .quickLookPreview($showing)
-        .task(id: name) { info = home.hold.find(name) }
+            Button("取消", role: .cancel) { password = "" }
+        } message: { Text("解锁后 AI 可以读取这份文件。密码不会保存。") }
+    }
+
+    private func load() async {
+        let hold = home.hold, n = name
+        let got = await Task.detached { () -> (Carried?, Bool) in
+            guard let c = hold.find(n) else { return (nil, false) }
+            let shut = !c.text && n.lowercased().hasSuffix(".pdf") && (hold.file(c).flatMap { try? Data(contentsOf: $0) }.map(FileText.locked) ?? false)
+            return (c, shut)
+        }.value
+        (info, locked) = got
     }
 
     /// 按后缀挑图标
@@ -35,26 +65,18 @@ struct FileCard: View {
         case "png", "jpg", "jpeg", "heic", "gif", "webp": "photo"
         case "zip", "rar", "7z": "doc.zipper"
         case "txt", "md", "json", "csv", "log": "doc.text"
-        case "mp3", "m4a", "wav": "waveform"
-        case "mp4", "mov": "film"
+        case "mp3", "m4a", "wav", "aac", "flac": "waveform"
+        case "mp4", "mov", "m4v": "film"
+        case "xlsx", "xls", "numbers": "tablecells"
         default: "doc"
         }
     }
-
-    /// 存着的那份没有后缀名（系统预览靠后缀认类型）：按原来的名字抄一份到临时文件夹再打开
-    private func copy(_ c: Carried) -> URL? {
-        guard let from = home.hold.file(c) else { return nil }
-        let dir = FileManager.default.temporaryDirectory.appending(path: "preview").appending(path: c.id)
-        let to = dir.appending(path: c.name.replacingOccurrences(of: "/", with: "_"))
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if !FileManager.default.fileExists(atPath: to.path) { try? FileManager.default.copyItem(at: from, to: to) }
-        return FileManager.default.fileExists(atPath: to.path) ? to : nil
-    }
 }
 
-/// 输入框上面：挑好还没发的文件，一份一个小条，点叉去掉
+/// 输入框上面：挑好还没发的文件，一份一个小条，点叉去掉。reading：还有文件正在读
 struct PendingFiles: View {
     @Binding var names: [String]
+    var reading = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -69,6 +91,11 @@ struct PendingFiles: View {
                     }
                     .padding(.horizontal, 10).frame(height: 34)
                     .background(.fill.tertiary, in: .capsule)
+                }
+                if reading {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("正在读取").font(.footnote).foregroundStyle(.secondary) }
+                        .padding(.horizontal, 10).frame(height: 34)
+                        .background(.fill.tertiary, in: .capsule)
                 }
             }
             .padding(.horizontal, 14).padding(.top, 10)
