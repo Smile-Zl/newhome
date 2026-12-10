@@ -231,16 +231,26 @@ struct Works: View {
             }
         } header: { Text("应用") } footer: { if home.apps.isEmpty { Text("让 AI 做一个，比如「做个喝水打卡」，做好的应用放在这里。") } }
         Section {
-            // 左边一张大卡是媒体（最近四张的缩略图），右边上下两张小卡是文档、项目
-            HStack(spacing: 10) {
-                mediaCard
-                VStack(spacing: 10) {
+            // 有 AI 做的图：左边一张大卡是媒体（最近四张的缩略图），右边上下两张小卡是文档、项目。
+            // 还没有：媒体那张不摆（空着一大块没用），文档、项目并排
+            if home.media().isEmpty {
+                HStack(spacing: 10) {
                     library(.out, "doc.text", home.files().count)
                     library(.project, "desktopcomputer", nil)
                 }
+                .frame(height: 95)
+                .frame(maxWidth: 560).frame(maxWidth: .infinity)
+            } else {
+                HStack(spacing: 10) {
+                    mediaCard
+                    VStack(spacing: 10) {
+                        library(.out, "doc.text", home.files().count)
+                        library(.project, "desktopcomputer", nil)
+                    }
+                }
+                .frame(height: 200)
+                .frame(maxWidth: 560).frame(maxWidth: .infinity)
             }
-            .frame(height: 200)
-            .frame(maxWidth: 560).frame(maxWidth: .infinity)
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 20, bottom: 12, trailing: 20))
         } header: { Text("资料库") }
     }
@@ -781,11 +791,11 @@ private struct Doc: Identifiable { var id: URL { url }; let url: URL }
 private struct Pic: Identifiable { var id: String { name }; let name: String }
 
 extension Home {
-    /// 聊天里的图片，新的在前（截屏、主题用的图不算）
+    /// 作品里的媒体：AI 做出来的图，新的在前。对方自己发给 AI 的照片不是作品，不放这儿（截屏、主题用的图也不算）
     func media() -> [String] {
         var out: [String] = [], seen = Set<String>()
         for e in entries {
-            let lines = e.id == id ? bubbles.map { $0.pictures } : (shelf.page(e.id)?.lines.map { $0.pictures ?? [] } ?? [])
+            let lines = e.id == id ? bubbles.filter { !$0.mine }.map { $0.pictures } : (shelf.page(e.id)?.lines.filter { !$0.mine }.map { $0.pictures ?? [] } ?? [])
             for n in lines.joined().reversed() where seen.insert(n).inserted { out.append(n) }
             if out.count > 300 { break }
         }
