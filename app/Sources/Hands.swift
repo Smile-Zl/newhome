@@ -96,6 +96,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "reminder_add": "加提醒：" + (d["title"] as? String ?? "")
         case "calendar_change": (d["delete"] as? Bool == true ? "删日程：" : "改日程：") + (d["find"] as? String ?? "")
         case "reminder_change": (d["delete"] as? Bool == true ? "删待办：" : d["done"] as? Bool == true ? "完成待办：" : "改待办：") + (d["find"] as? String ?? "")
+        case "pending": ["cancel": "取消提醒：", "move": "提醒改期："][d["action"] as? String ?? ""].map { $0 + (d["find"] as? String ?? "") } ?? "看排着的提醒"
         case "home_devices": "看家里的设备"
         case "home_control": "控制家里的设备：" + (d["domain"] as? String ?? "") + "." + (d["service"] as? String ?? "") + " " + (JSON.text(d["entity_id"] ?? ""))
         default: name.hasPrefix(Mcp.prefix) ? Mcp.brief(name) : name
@@ -192,7 +193,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readHome: ["home_devices", "apple_home"]
         case .controlHome: ["home_control", "apple_home_control"]
         case .readPhone: ["calendar_read", "reminders_read"]
-        case .writePhone: ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "remind_at", "follow_up", "call_back"]
+        case .writePhone: ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "remind_at", "follow_up", "call_back", "pending"]
         case .readWeb: ["read_page", "web_search", "$web_search", "weather"]
         case .readHealth: ["health_read"]
         case .music: ["music"]
@@ -379,6 +380,11 @@ nonisolated struct Tool {
                 "at": s("几点，2026-12-08 15:00"),
                 "text": s("提醒的话，用你平常说话的口气"),
                 "urgent": ["type": "boolean", "description": "要紧的写 true"],
+            ]),
+            Tool(part: .make, name: "pending", about: "看、取消、改期你自己排着还没到点的事：remind_at 定的提醒、follow_up 的跟进、call_back 约的通话。对方问「我定了哪些提醒」「你还帮我盯着什么」时 list；说「三点那个不用了」时 cancel；说「改到明天」时 move。用 find 写那条里的字，找到不止一条不会动。系统「提醒事项」App 里的待办不归这个管，用 reminders_read / reminder_change。", fields: [
+                "action": ["type": "string", "enum": ["list", "cancel", "move"], "description": "list 看有哪些（平常）、cancel 取消一条、move 改时间"],
+                "find": s("那一条里的字（cancel、move 时要写）"),
+                "to": s("改到什么时候，2026-12-08 15:00（move 时要写）"),
             ]),
             Tool(part: .make, name: "calendar_read", about: "看对方手机日历里的日程。不写 from 就是从今天起；第一次用手机会问对方给不给看。", fields: [
                 "from": s("从哪天起，2026-12-08"),
@@ -713,6 +719,8 @@ extension Home {
             return await remindersRead(d)
         case "reminder_add":
             return await reminderAdd(d)
+        case "pending":
+            return await pending(d)
         case "calendar_change":
             return await calendarChange(d)
         case "reminder_change":

@@ -1,0 +1,101 @@
+import Foundation
+import UserNotifications
+
+/// 新家自己排着、还没到点的一件事：提醒、帮着盯的跟进、约好的通话
+nonisolated struct Queued: Sendable, Equatable {
+    var id: String
+    var kind: String        // remind 提醒 / follow 跟进 / call 预约通话
+    var text: String
+    var at: Date
+
+    var name: String { ["remind": "提醒", "follow": "跟进", "call": "预约通话"][kind] ?? "提醒" }
+    var line: String { "- 〔\(name)〕" + Phone.stamp(at) + "  " + text }
+
+    /// 从排着的通知里挑出新家定的（主动消息、小应用的提醒不算），按时间先后
+    static func from(_ all: [(id: String, body: String, follow: String?, call: Bool, at: Date?)]) -> [Queued] {
+        all.compactMap { r in
+            guard r.id.hasPrefix("later."), !r.id.hasPrefix("later.reach."), let at = r.at else { return nil }
+            return Queued(id: r.id, kind: r.call ? "call" : r.id.hasPrefix("later.follow.") ? "follow" : "remind", text: r.follow ?? r.body, at: at)
+        }
+        .sorted { $0.at < $1.at }
+    }
+}
+
+extension Home {
+    /// 现在还排着的
+    static func queued() async -> [Queued] {
+        let reqs = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        return Queued.from(reqs.map { r in
+            (r.identifier, r.content.body, r.content.userInfo["follow"] as? String, r.content.userInfo["call"] != nil, (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate())
+        })
+    }
+
+    /// 工具 pending：看排着哪些、取消一条、改个时间。对方说「我定了哪些提醒」「三点那个不用了」「改到明天」时用
+    func pending(_ d: [String: Any]) async -> String {
+        let action = d["action"] as? String ?? "list"
+        let all = await Home.queued()
+        if action == "list" {
+            return all.isEmpty ? "现在没有排着的提醒、跟进和预约通话" : all.prefix(40).map(\.line).joined(separator: "\n")
+        }
+        guard action == "cancel" || action == "move" else { return "action 只能写 list、cancel、move" }
+        let find = (d["find"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !find.isEmpty else { return "find 没写：写那条里的字" }
+        let hits = all.filter { $0.text.localizedCaseInsensitiveContains(find) }
+        guard let one = hits.first else {
+            return "排着的里面没找到有「\(find)」的" + (all.isEmpty ? "，现在什么都没排" : "。现在排着的：\n" + all.prefix(12).map(\.line).joined(separator: "\n"))
+        }
+        if hits.count > 1 { return "找到 \(hits.count) 条，不知道是哪条，没动。把 find 写得更准：\n" + hits.prefix(12).map(\.line).joined(separator: "\n") }
+        let c = UNUserNotificationCenter.current()
+        if action == "cancel" {
+            c.removePendingNotificationRequests(withIdentifiers: [one.id])
+            Scout.remove([one.id])
+            markTicket(one.id) { a in a.gone = true; a.result = Home.restate(a.result, "（对方在聊天里取消了）") }
+            return "取消了：" + one.line
+        }
+        guard let w = Phone.when(d["to"] as? String ?? ""), !w.allDay else { return "to 写成 2026-12-08 15:00 这样，要具体到几点几分" }
+        guard w.date > .now.addingTimeInterval(30) else { return "这个时间已经过了" }
+        guard w.date <= .now.addingTimeInterval((one.kind == "call" ? 30 : 366) * 86_400) else { return one.kind == "call" ? "预约通话只能排 30 天以内" : "只能排一年以内" }
+        guard let old = await c.pendingNotificationRequests().first(where: { $0.identifier == one.id }) else { return "这条刚到点或者已经没了，改不了" }
+        var content: UNNotificationContent = old.content
+        if old.content.userInfo["found"] != nil, let n = old.content.mutableCopy() as? UNMutableNotificationContent {      // 后台查好的结果是按旧时间查的：换回普通提醒，到新时间再查
+            n.body = Scout.plain(one.text)
+            n.userInfo["found"] = nil
+            content = n
+        }
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: w.date)
+        do { try await c.add(UNNotificationRequest(identifier: one.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) }
+        catch { return "没改成：\(error.localizedDescription)" }
+        Scout.move(one.id, to: w.date)
+        markTicket(one.id) { a in a.at = w.date.timeIntervalSince1970 }
+        return "改好了：" + Phone.stamp(w.date) + "  " + one.text + "（原来是 " + Phone.stamp(one.at) + "）"
+    }
+
+    /// 眼前这段对话里那张回执跟着变（别的对话里的回执，打开时自己会去对通知还在不在）
+    func markTicket(_ id: String, _ change: (inout Act) -> Void) {
+        var touched = false
+        for b in bubbles {
+            if let i = b.acts.firstIndex(where: { $0.ticket == id }) { change(&b.acts[i]); touched = true }
+        }
+        if touched { save() }
+    }
+}
+
+extension Notify {
+    /// 提醒弹出来时，长按（或下拉）能直接点的动作：晚点再提醒、完成。不用打开 App
+    static func registerActions() {
+        let soon = UNNotificationAction(identifier: "snooze10", title: "10 分钟后再提醒")
+        let hour = UNNotificationAction(identifier: "snooze60", title: "1 小时后再提醒")
+        let done = UNNotificationAction(identifier: "done", title: "完成")
+        UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: "remind", actions: [soon, hour, done], intentIdentifiers: [])])
+    }
+
+    /// 点了「晚点再提醒」：同一条换个时间重新排（回执、跟进的时间跟着改）
+    nonisolated static func snooze(_ req: UNNotificationRequest, minutes: Double) {
+        let at = Date.now.addingTimeInterval(minutes * 60)
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at)
+        let id = req.identifier
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: req.content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+        Scout.move(id, to: at)
+        Task { @MainActor in Home.shared?.markTicket(id) { a in a.at = at.timeIntervalSince1970 } }
+    }
+}

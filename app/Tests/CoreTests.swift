@@ -539,7 +539,7 @@ struct CoreTests {
         #expect(Phone.when("2026-12-10T07:00:00Z", now: wed)?.date == Date(timeIntervalSince1970: 1_796_886_000))
         #expect(Phone.when("等她有空", now: wed) == nil && Phone.when("", now: wed) == nil)
         #expect(Phone.when("2026-12-08T15:", now: wed) == nil && Phone.when("明天下午3点", now: wed) == nil)      // 写了几点却认不出：不悄悄当全天
-        #expect(Grip.readPhone.reads && !Grip.writePhone.reads && Grip.writePhone.tools == ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "remind_at", "follow_up", "call_back"])
+        #expect(Grip.readPhone.reads && !Grip.writePhone.reads && Grip.writePhone.tools == ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "remind_at", "follow_up", "call_back", "pending"])
     }
 
     @Test func 家里的设备() {
@@ -590,6 +590,21 @@ struct CoreTests {
         #expect(got.map(\.text) == ["早上喝了豆浆", "中午改了首页", "好，改成浅灰", "晚上去跑步"])      // 没记时间的 AI 回复跟着它回的那句
         #expect(got.map(\.title) == ["日常", "新家", "新家", "日常"])
         #expect(await home.chatDays().isSuperset(of: ["2026-12-05", "2026-12-06"]))
+    }
+
+    @Test func 排着的提醒挑得对() {
+        let now = Date.now
+        let got = Queued.from([
+            ("later.aaa", "取快递", nil, false, now.addingTimeInterval(7200)),
+            ("later.follow.bbb", "到时间了：机票降价没有。点开我接着帮你看。", "机票降价没有", false, now.addingTimeInterval(3600)),
+            ("later.ccc", "预约的语音通话时间已到，轻点以接通。", nil, true, now.addingTimeInterval(600)),
+            ("later.reach.ddd", "在吗", nil, false, now.addingTimeInterval(60)),      // 主动消息：不算
+            ("app.3.timer", "专注时间到了", nil, false, now.addingTimeInterval(60)),      // 小应用的提醒：不算
+            ("later.eee", "没有时间的", nil, false, nil),
+        ])
+        #expect(got.map(\.kind) == ["call", "follow", "remind"])      // 按时间先后
+        #expect(got.map(\.text) == ["预约的语音通话时间已到，轻点以接通。", "机票降价没有", "取快递"])      // 跟进写的是盯的那件事，不是通知上的客套话
+        #expect(got[2].line.hasPrefix("- 〔提醒〕") && got[2].line.hasSuffix("取快递"))
     }
 
     @MainActor @Test func 小程序能用装好的游戏引擎() async throws {

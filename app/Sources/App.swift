@@ -45,6 +45,7 @@ import UserNotifications
         let h = Home()
         Home.shared = h
         UNUserNotificationCenter.current().delegate = Bell.shared      // 点通知回到那段对话
+        Notify.registerActions()      // 提醒上的「晚点再提醒」「完成」
         Scout.register()      // 跟进的事到点前在后台先查好
         _home = State(initialValue: h)
     }

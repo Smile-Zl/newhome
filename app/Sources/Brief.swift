@@ -59,6 +59,7 @@ extension Home {
         n.body = Scout.plain(about)
         n.sound = .default
         n.userInfo = ["chat": chat.uuidString, "follow": String(about.prefix(300)), "ai": who?.id ?? ""]
+        n.categoryIdentifier = "remind"      // 长按能点「晚点再提醒」「完成」
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: w.date)
         do { try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: ticket, content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) }
         catch { return "没定上" }
