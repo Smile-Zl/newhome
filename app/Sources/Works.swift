@@ -231,26 +231,16 @@ struct Works: View {
             }
         } header: { Text("应用") } footer: { if home.apps.isEmpty { Text("让 AI 做一个，比如「做个喝水打卡」，做好的应用放在这里。") } }
         Section {
-            // 有 AI 做的图：左边一张大卡是媒体（最近四张的缩略图），右边上下两张小卡是文档、项目。
-            // 还没有：媒体那张不摆（空着一大块没用），文档、项目并排
-            if home.media().isEmpty {
-                HStack(spacing: 10) {
+            // 左边一张大卡是媒体（AI 做的图，最近四张的缩略图；还没有也摆着），右边上下两张小卡是文档、项目
+            HStack(spacing: 10) {
+                mediaCard
+                VStack(spacing: 10) {
                     library(.out, "doc.text", home.files().count)
                     library(.project, "desktopcomputer", nil)
                 }
-                .frame(height: 95)
-                .frame(maxWidth: 560).frame(maxWidth: .infinity)
-            } else {
-                HStack(spacing: 10) {
-                    mediaCard
-                    VStack(spacing: 10) {
-                        library(.out, "doc.text", home.files().count)
-                        library(.project, "desktopcomputer", nil)
-                    }
-                }
-                .frame(height: 200)
-                .frame(maxWidth: 560).frame(maxWidth: .infinity)
             }
+            .frame(height: 200)
+            .frame(maxWidth: 560).frame(maxWidth: .infinity)
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 20, bottom: 12, trailing: 20))
         } header: { Text("资料库") }
     }
