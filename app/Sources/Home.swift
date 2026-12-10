@@ -263,10 +263,10 @@ import UserNotifications
 
     /// 列表里标题下面那行：最后一句说了什么（图片、语音写成一个词）
     static func preview(_ bs: [Bubble]) -> String? {
-        guard let b = bs.last(where: { !$0.text.isEmpty || !$0.voice.isEmpty || !$0.pictures.isEmpty || !$0.files.isEmpty || !$0.meme.isEmpty }) else { return nil }
+        guard let b = bs.last(where: { !$0.text.isEmpty || !$0.voice.isEmpty || !$0.pictures.isEmpty || !$0.files.isEmpty || !$0.meme.isEmpty || $0.acts.contains { $0.meme != nil } }) else { return nil }
         let words = Home.plain(b.text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !Piece.isAct(Substring($0)) }.joined(separator: " ")
-        let body = !words.isEmpty ? words : !b.voice.isEmpty ? "[语音]" : !b.files.isEmpty ? "[文件]" : !b.meme.isEmpty ? "[表情]" : "[图片]"
+        let body = !words.isEmpty ? words : !b.voice.isEmpty ? "[语音]" : !b.files.isEmpty ? "[文件]" : !b.meme.isEmpty || b.acts.contains { $0.meme != nil } ? "[表情]" : "[图片]"
         return String((b.mine ? "你：" : "") + body).prefix(80).description
     }
 
@@ -368,7 +368,8 @@ import UserNotifications
         let hid = (try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil
         let lines = hid == nil ? "" : recent.map { ($0.mine ? "对方：" : "你：") + String(Vault.cover($0.text, hid?[$0.id.uuidString] ?? []).prefix(300)) }.joined(separator: "\n")      // 查不到盖了哪些就不带
         let me = await memoryBlock("", carry: false)
-        return "你在这里叫「\(m.name)」。你住在一个手机 app 里，现在在跟对方打语音电话。用对方说的语言。"
+        return "你在这里叫「\(m.name)」。你住在一个手机 app 里，现在在跟对方打语音电话。用对方说的语言。" + Home.wish(m.id)
+            + ""
             + "\n\n像打电话那样说话：口语、简短，一次说一两句；不要念符号、列表和链接；对方随时会插话，插话就停下听。这通电话里你没法动手做事、也翻不了以前的记录，要做的事挂了电话在聊天里再说。"
             + Home.manners + me
             + (lines.isEmpty ? "" : "\n\n最近的聊天：\n" + lines)
@@ -829,7 +830,7 @@ import UserNotifications
     /// 网上来的字一坨一坨的，匀开了写出来
     private func ink(_ stream: AsyncThrowingStream<News, any Error>, into b: Bubble, thinking first: Bubble) async throws -> Said {
         let pot = Pot()
-        let show = Home.replyShow, rate = Home.replyRate
+        let show = calling || Home.asking ? "live" : Home.replyShow, rate = Home.replyRate
         let pen = Task {
             var owed = 0.0      // 匀速：攒够一个字出一个字
             while !Task.isCancelled, !(pot.done && pot.left.isEmpty) {
@@ -838,7 +839,7 @@ import UserNotifications
                     let n: Int
                     switch show {
                     case "steady":
-                        owed += rate / 30
+                        owed += (pot.done ? rate * 5 : rate) / 30      // 它已经写完了：剩下的字加快出，不让后面要动的手干等
                         n = Int(owed)
                         owed -= Double(n)
                     case "fade": n = pot.done ? pot.left.count : Home.wholeParts(pot.left)
@@ -856,6 +857,8 @@ import UserNotifications
         }
         defer { pot.done = true }
         var said = Said()
+        var failed = true
+        defer { if failed { pen.cancel() } }      // 中途断了：笔停下，别把剩的字接着往气泡里写（后面可能清掉重来）
         try await withTaskCancellationHandler {
             for try await n in stream {
                 switch n {
@@ -870,11 +873,18 @@ import UserNotifications
             pot.done = true
             await pen.value
         } onCancel: { pen.cancel() }
+        failed = false
         if Home.splitMode != "one", b.text.contains("<split>") { b.text = Home.marks(b.text, final: true) }      // 最后那个没跟换行的也换掉
         return said
     }
 
     private final class Pot { var left: [Character] = []; var done = false }
+
+    /// 对方亲手给这个 AI 写的 Prompt，放进开头那段话里。聊天、语音通话、主动消息都带上；没写是空的
+    nonisolated static func wish(_ id: String?) -> String {
+        let asked = (id.map { Companion.of($0).prompt } ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return asked.isEmpty ? "" : "\n\n对方给你写的 Prompt（对方亲手写的，照着做；你是什么样、怎么说话听这里的）：\n" + String(asked.prefix(Companion.promptMost)) + "\n\n"
+    }
 
     /// 回复怎么出来：live 实时（默认）、steady 匀速、fade 一段段淡入
     nonisolated static var replyShow: String { UserDefaults.standard.string(forKey: "reply.show") ?? "live" }
@@ -950,9 +960,7 @@ import UserNotifications
         let pool = usableTools      // 这一回真给它的工具：说能做什么，就照这个说
         func can(_ t: String, _ s: String) -> String { pool.contains(t) ? s : "" }
         let me = speaker ?? mind
-        // 对方亲手写的 Prompt：放在最前面，说话方式、性格照它来
-        let asked = (me.map { Companion.of($0.id).prompt } ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let wish = asked.isEmpty ? "" : "\n\n对方给你写的 Prompt（对方亲手写的，照着做；你是什么样、怎么说话听这里的）：\n" + String(asked.prefix(Companion.promptMost)) + "\n\n"
+        let wish = Home.wish(me?.id)
         return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。" + wish
             + ""
             + (calling ? "\n\n现在在打语音电话：你说的话会念给对方听。口语、简短，一次说一两句；不分条、不列清单、不用符号和表情，也不用「> 原话」引用；对方随时会插话。" : Home.splitBrief)

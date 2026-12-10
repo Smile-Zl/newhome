@@ -661,6 +661,7 @@ struct CoreTests {
         #expect(["a", "c"].contains(MemeBox.pick("委屈", from: all)?.id ?? ""))      // 一样对得上：随手拿一张，不避开发过的
         #expect(MemeBox.pick("得意", from: all)?.id == "b")
         #expect(MemeBox.pick("生气", from: all) == nil)              // 对不上：不随便甩一张
+        #expect(MemeBox.pick("不要委屈", from: all) == nil)          // 只沾了两个字、意思可能是反的：不发
         #expect(MemeBox.pick("", from: all) == nil && MemeBox.score("笑", "得意地笑") == 6)
         #expect(MemeBox.ok(String(repeating: "a1", count: 32)) && !MemeBox.ok("../x") && !MemeBox.ok("a1"))
     }

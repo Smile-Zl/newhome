@@ -20,10 +20,12 @@ struct MindPage: View {
                         TextField("名字", text: Binding { one.name } set: { home.rename(one, $0) })
                     }
                 }
-                Section("Prompt") {
+                Section {
                     TextEditor(text: $prompt)
                         .frame(minHeight: 180)
                         .accessibilityIdentifier("Prompt")
+                } header: { Text("Prompt") } footer: {
+                    if prompt.count > Companion.promptMost * 9 / 10 { Text("\(prompt.count) / \(Companion.promptMost)") }
                 }
                 Section {
                     Picker("模型", selection: Binding { one.model } set: { home.use(one, $0) }) {
@@ -46,9 +48,10 @@ struct MindPage: View {
             }
             .onChange(of: prompt) { _, now in
                 guard loaded else { return }
+                if now.count > Companion.promptMost { prompt = String(now.prefix(Companion.promptMost)); return }      // 太长：当场截住，框里看到的就是存下的
                 var c = Companion.of(id)
                 guard c.prompt != now else { return }
-                c.prompt = String(now.prefix(Companion.promptMost))
+                c.prompt = now
                 Companion.save(id, c)
             }
             .alert("主动消息没有打开", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }

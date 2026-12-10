@@ -101,7 +101,7 @@ extension Home {
         let start = Date.now, brain = m.keyID + "|" + m.model
         let plans = readOK("calendar_read") ? await calendarRead(["days": 2]) : ""      // 有日历权限：看看这两天有什么安排
         let ask = [now, lastSaid, plans.isEmpty ? "" : "这两天的日程：\n" + plans, me.isEmpty ? "" : "你自己的样子和你们怎么相处：\n" + me.joined(separator: "\n"), notes.isEmpty ? "" : "你记得的：\n" + notes.joined(separator: "\n"), lines.isEmpty ? "" : "最近聊的：\n" + lines.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n")
-        let system = "你在这里叫「\(m.name)」。" + Reach.rules
+        let system = "你在这里叫「\(m.name)」。" + Home.wish(m.id) + Reach.rules
         let client = m.client
         let work = Task { @MainActor () throws -> Said? in
             var said: Said?

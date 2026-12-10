@@ -405,11 +405,13 @@ extension Home {
             // 时间跟手机现在的时区走（换了时区，以前那几句也按新时区写；那一次缓存接不上，不要紧）
             let when = b.at.map(Home.stamp) ?? b.when
             let filed = b.mine && !b.files.isEmpty ? "〔附了文件：" + b.files.joined(separator: "、") + "。在资料里，用 read_carried 按名字读〕\n" : ""
-            let faced = b.mine && !b.meme.isEmpty ? "〔对方发了个表情：" + memeWords(b.meme) + "〕" : ""
+            let said0 = b.mine && !b.meme.isEmpty ? memeWords(b.meme) : ""
+            let faced = b.mine && !b.meme.isEmpty ? "〔对方发了个表情" + (said0.isEmpty ? "" : "：" + said0) + "〕" : ""
             let quoted = filed + faced + (b.mine ? (b.quote.map { "〔引用" + $0 + "〕\n" } ?? "") : "")
             let said = b.mine && !when.isEmpty ? "〔" + when + "〕" + quoted + text : quoted + text
             // 图最多带最近 20 张原图，再早的只带手机看出的字（一次请求别太大）
-            let images = b.mine && recentPictures.contains(b.id) ? b.pictures.compactMap(picture) : []
+            let face = b.mine && !b.meme.isEmpty && i + 6 >= shown.count ? [memes.frame(b.meme)].compactMap { $0 } : []      // 近几句里发的表情：图也带上，它自己看
+            let images = (b.mine && recentPictures.contains(b.id) ? b.pictures.compactMap(picture) : []) + face
             let words = b.mine && !b.pictures.isEmpty && images.isEmpty ? "〔这里发过 \(b.pictures.count) 张图，太早了原图不再带：\(b.sight.isEmpty ? "没记下看到了什么" : b.sight)〕" + said : said
             // 这一回截的屏带上原图（以前回合的不带）
             let shots = i > last ? Dictionary(acts.compactMap { a in a.shot.flatMap(picture).map { (a.id, $0) } }, uniquingKeysWith: { x, _ in x }) : [:]
