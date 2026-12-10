@@ -666,6 +666,17 @@ struct CoreTests {
         #expect(MemeBox.ok(String(repeating: "a1", count: 32)) && !MemeBox.ok("../x") && !MemeBox.ok("a1"))
     }
 
+    @Test func 以前回合想过的不再带回去() {
+        let c = Client(base: "https://api.deepseek.com/v1", style: .openai, key: "")
+        let call = "{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"很长的草稿\",\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"make\",\"arguments\":\"{}\"}}]}"
+        let made = Turn(mine: false, text: "", acts: [Act(id: "c1", name: "make", input: "{}", result: "做好了")], raw: call)
+        func thoughts(_ turns: [Turn]) -> [String] {
+            ((c.body(turns, model: "m", system: "s")["messages"] as? [[String: Any]]) ?? []).compactMap { $0["reasoning_content"] as? String }
+        }
+        #expect(thoughts([Turn(mine: true, text: "写个应用"), made]) == ["很长的草稿"])      // 这一回合里连着动手：原样还回去
+        #expect(thoughts([Turn(mine: true, text: "写个应用"), made, Turn(mine: false, text: "写好了"), Turn(mine: true, text: "谢谢")]).isEmpty)      // 对方说了下一句：不再带
+    }
+
     @Test func 思考那一行不摆代码不留空() {
         #expect(Talk.thinkingLine("先看看对方要什么
 - 经期记录，要能标开始和结束") == "经期记录，要能标开始和结束")

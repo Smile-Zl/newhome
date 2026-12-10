@@ -530,8 +530,9 @@ private struct Mull: View {
     let live: Bool
     @State private var open = false
 
-    /// 它想到哪儿了：思考里最后一行有字的话。空着的不显示成空白；它在思考里打草稿写代码时，不把一行代码摆出来
-    private var tail: String { Mull.line(bubble.thought) }
+    /// 它想到哪儿了：思考里最后一行有字的话。空着的不显示成空白；它在思考里打草稿写代码时，不把一行代码摆出来。
+    /// 一秒多才换一次：它想得快的时候一秒几十个字，跟着换就是一直在闪
+    @State private var tail = "正在思考"
 
     nonisolated static func line(_ thought: String) -> String {
         let last = thought.suffix(400).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
@@ -552,13 +553,20 @@ private struct Mull: View {
         Button { open = true } label: {
             HStack(spacing: 5) {
                 Image(systemName: "lightbulb").font(.caption2)
-                Text(verbatim: live ? tail : "思考过程").lineLimit(1).truncationMode(.head).modifier(Shimmer(on: live))      // verbatim：不把里面的点号、网址样的字当成链接染蓝
+                Text(verbatim: live ? tail : "思考过程").lineLimit(1).truncationMode(.head).contentTransition(.opacity).modifier(Shimmer(on: live))      // verbatim：不把里面的点号、网址样的字当成链接染蓝
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
             }
             .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 4).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("思考过程")
+        .task(id: live) {
+            while live, !Task.isCancelled {
+                let now = Mull.line(bubble.thought)
+                if now != tail { withAnimation(.easeInOut(duration: 0.3)) { tail = now } }
+                try? await Task.sleep(for: .milliseconds(1300))
+            }
+        }
         .sheet(isPresented: $open) {
             NavigationStack {
                 ScrollView { Words(text: bubble.thought).frame(maxWidth: .infinity, alignment: .leading).padding(22) }

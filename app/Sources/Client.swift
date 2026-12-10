@@ -336,6 +336,9 @@ nonisolated struct Client: Sendable {
             }
             // 原样还回去；Claude 想过的东西只在这一轮里有用，以前的不带
             var raw = hands && (style == .openai || i > last) ? JSON.read(t.raw) : nil
+            // 它想过的那一大段（DeepSeek 这类会把整份代码在思考里打一遍草稿）：只在这一回合里连着动手时要原样还回去，
+            // 对方说了下一句以后就不再带。不然以后每一句都把那一大段重发一遍，白花钱
+            if i < last { raw?["reasoning_content"] = nil; raw?["reasoning"] = nil }
             if i < near, acts != t.acts, var calls = raw?["tool_calls"] as? [[String: Any]], calls.count == acts.count {
                 for j in calls.indices where acts[j].input != t.acts[j].input {
                     var f = calls[j]["function"] as? [String: Any] ?? [:]
