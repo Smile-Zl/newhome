@@ -290,6 +290,9 @@ struct Tweak: View {
                 }
                 .swipeActions { Button("删除", role: .destructive) { home.tweak { $0.stickers?.remove(at: i); if $0.stickers?.isEmpty == true { $0.stickers = nil } } } }
             }
+            if sections != nil, !(look.stickers ?? []).isEmpty {
+                Text("在上面的预览里可以直接拖动贴纸，放到想放的位置。").font(.footnote).foregroundStyle(.secondary)
+            }
             HStack {
                 TextField("输入 emoji", text: $mark).onSubmit(addMark)
                 Button("添加", action: addMark).disabled(mark.trimmingCharacters(in: .whitespaces).isEmpty)

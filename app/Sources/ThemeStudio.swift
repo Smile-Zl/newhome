@@ -209,6 +209,33 @@ private struct SeedStrip: View {
     }
 }
 
+/// 预览里的贴纸：用手指直接拖。拖的时候只是跟着动，松手才记成一步（能撤销）
+private struct DragStickers: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    @State private var moving: (i: Int, x: Double, y: Double)?
+
+    var body: some View {
+        GeometryReader { g in
+            ForEach(Array(paint.stickers.enumerated()), id: \.offset) { i, s in
+                let x = moving?.i == i ? moving!.x : Double(s.x), y = moving?.i == i ? moving!.y : Double(s.y)
+                StickerFace(sticker: { var t = s; t.turn = 0; return t }(), scale: 0.5)
+                    .rotationEffect(.degrees(Double(s.turn)))
+                    .contentShape(.rect)
+                    .position(x: g.size.width * x, y: g.size.height * y)
+                    .gesture(DragGesture(minimumDistance: 2)
+                        .onChanged { v in
+                            moving = (i, min(max(Double(v.location.x / g.size.width), 0.02), 0.98), min(max(Double(v.location.y / g.size.height), 0.02), 0.98))
+                        }
+                        .onEnded { _ in
+                            if let m = moving, m.i < paint.stickers.count { home.tweak(animated: false) { $0.stickers?[m.i].x = m.x; $0.stickers?[m.i].y = m.y } }
+                            moving = nil
+                        })
+            }
+        }
+    }
+}
+
 /// 主题页顶上的预览：底色或照片、两句对话、一个输入框，都用现在的颜色、字体、圆角
 struct ThemePreview: View {
     @Environment(\.paint) private var paint
@@ -217,7 +244,6 @@ struct ThemePreview: View {
     var body: some View {
         ZStack {
             Ground()
-            if !paint.stickers.isEmpty { Stickers(stickers: paint.stickers, scale: 0.5) }
             VStack(alignment: .leading, spacing: 10) {
                 mineLine
                 if paint.avatar || paint.names { who }
@@ -227,6 +253,7 @@ struct ThemePreview: View {
                 if !paint.flat { bar.glassEffect(in: .capsule) }
             }
             .padding(14).padding(.bottom, paint.flat ? 36 : 0)
+            if !paint.stickers.isEmpty { DragStickers() }      // 贴纸在最上面：直接拖到想放的地方
             if paint.flat {      // 输入框选了「底栏」：贴着底一整条
                 bar.padding(.horizontal, 6).background(.bar).frame(maxHeight: .infinity, alignment: .bottom)
             }
