@@ -1,0 +1,278 @@
+import CryptoKit
+import ImageIO
+import PhotosUI
+import SwiftUI
+import UIKit
+
+/// 表情包里的一张
+nonisolated struct Meme: Codable, Identifiable, Equatable, Sendable {
+    var id: String          // 内容的指纹：同一张图导两次只留一张
+    var gif: Bool           // 会动的
+    var words = ""          // 它表达什么（AI 按这个挑；图上有字照抄在里面）
+    var used = 0            // AI 发过几次：一样对得上的，先发少用的
+    var at = Date.now
+}
+
+/// 表情包库：存在手机里（chats/memes），跟着备份走。图是对方自己导的，描述是 AI 看图写的、对方也能改
+nonisolated struct MemeBox: Sendable {
+    let home: URL
+    static let most = 300                    // 最多存这么多张
+    static let biggest = 8 * 1024 * 1024     // 单张最大
+
+    var list: URL { home.appending(path: "memes.json") }
+    static func ok(_ id: String) -> Bool { id.count == 64 && id.allSatisfy(\.isHexDigit) }
+    func file(_ id: String) -> URL? { MemeBox.ok(id) ? home.appending(path: id) : nil }
+
+    func all() -> [Meme] {
+        ((try? JSONDecoder().decode([Meme].self, from: Data(contentsOf: list))) ?? []).filter { MemeBox.ok($0.id) }
+    }
+
+    private func keep(_ l: [Meme]) {
+        try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(l).write(to: list, options: .atomic)
+    }
+
+    /// 收一张。动图原样留着（会动）；别的缩到长边 512（透明底留着）。收过的、太大的、不是图的不收
+    @discardableResult func add(_ data: Data) -> Meme? {
+        guard !data.isEmpty, data.count <= MemeBox.biggest else { return nil }
+        let gif = data.starts(with: [0x47, 0x49, 0x46, 0x38])      // GIF8
+        let kept: Data? = gif ? data : Home.shrink(data, side: 512)?.pngData()
+        guard let kept, UIImage(data: kept) != nil else { return nil }
+        let id = SHA256.hash(data: kept).map { String(format: "%02x", $0) }.joined()
+        var l = all()
+        if let had = l.first(where: { $0.id == id }) { return had }
+        guard l.count < MemeBox.most, let f = file(id) else { return nil }
+        try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        guard (try? kept.write(to: f, options: .atomic)) != nil else { return nil }
+        let m = Meme(id: id, gif: gif)
+        l.append(m)
+        keep(l)
+        return m
+    }
+
+    func setWords(_ id: String, _ words: String) {
+        var l = all()
+        guard let i = l.firstIndex(where: { $0.id == id }) else { return }
+        l[i].words = String(words.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        keep(l)
+    }
+
+    func bump(_ id: String) {
+        var l = all()
+        guard let i = l.firstIndex(where: { $0.id == id }) else { return }
+        l[i].used += 1
+        keep(l)
+    }
+
+    func remove(_ id: String) {
+        var l = all()
+        l.removeAll { $0.id == id }
+        keep(l)
+        if let f = file(id) { try? FileManager.default.removeItem(at: f) }
+    }
+
+    /// 想表达的意思和一张表情的描述对得上多少：整句在里面最高，再数连着的两个字有几处对上。0 是对不上
+    static func score(_ intent: String, _ words: String) -> Int {
+        let a = Array(intent.filter { !$0.isWhitespace && !$0.isPunctuation })
+        guard !a.isEmpty, !words.isEmpty else { return 0 }
+        var s = words.contains(String(a)) ? 6 : 0
+        if a.count >= 2 { for i in 0..<(a.count - 1) where words.contains(String(a[i...(i + 1)])) { s += 2 } }
+        return s
+    }
+
+    /// 按意思挑一张：对得上最多的；一样多的挑发得少的。都对不上是 nil（不随便甩一张）
+    static func pick(_ intent: String, from all: [Meme]) -> Meme? {
+        all.map { ($0, score(intent, $0.words)) }.filter { $0.1 > 0 }
+            .max { a, b in a.1 != b.1 ? a.1 < b.1 : a.0.used > b.0.used }?.0
+    }
+
+    /// 给 AI 看、给手机认字用的一帧（动图取第一帧），JPEG
+    func frame(_ id: String) -> Data? {
+        guard let f = file(id), let d = try? Data(contentsOf: f), let img = UIImage(data: d) else { return nil }
+        let side = max(img.size.width, img.size.height, 1), k = min(1, 512 / side)
+        let size = CGSize(width: img.size.width * k, height: img.size.height * k)
+        let flat = UIGraphicsImageRenderer(size: size).image { ctx in      // 透明底垫成白的，不然 JPEG 里是黑的
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            img.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return flat.jpegData(compressionQuality: 0.85)
+    }
+
+    /// 画出来用的图：动图拆成一帧帧（最多 80 帧、缩到长边 320），不动的就是它自己
+    func picture(_ m: Meme) -> UIImage? {
+        guard let f = file(m.id), let d = try? Data(contentsOf: f) else { return nil }
+        guard m.gif, let src = CGImageSourceCreateWithData(d as CFData, nil) else { return UIImage(data: d) }
+        let n = min(CGImageSourceGetCount(src), 80)
+        guard n > 1 else { return UIImage(data: d) }
+        var frames: [UIImage] = [], long = 0.0
+        let small: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320, kCGImageSourceCreateThumbnailWithTransform: true]
+        for i in 0..<n {
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, i, small as CFDictionary) else { continue }
+            frames.append(UIImage(cgImage: cg))
+            let info = (CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+            let t = (info?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (info?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
+            long += t < 0.02 ? 0.1 : t
+        }
+        return frames.isEmpty ? UIImage(data: d) : UIImage.animatedImage(with: frames, duration: long)
+    }
+}
+
+extension Home {
+    var memes: MemeBox { MemeBox(home: shelf.home.appending(path: "memes")) }
+
+    /// 导进来几张，回来真收进去几张。收完在后台挨张写描述
+    func addMemes(_ datas: [Data]) async -> Int {
+        let box = memes
+        let got = await Task.detached { datas.compactMap { box.add($0) } }.value
+        memeTurn += 1
+        let fresh = got.filter(\.words.isEmpty)
+        if !fresh.isEmpty { Task { for m in fresh { await describe(m) } } }
+        return got.count
+    }
+
+    /// 给一张表情写描述：接着能看图的 AI 就让它看一眼写；不然手机自己认图上的字
+    func describe(_ m: Meme) async {
+        let box = memes
+        guard let frame = await Task.detached(operation: { box.frame(m.id) }).value else { return }
+        var words = ""
+        if let mind, mind.blind != true {
+            let ask = "这是对方存的一张表情包。用一句话（20 字以内）写它表达的情绪或意思，像「委屈巴巴」「得意地笑」「抱抱」这样的词放前面；图上有字就照抄在后面。只写这一句。"
+            do {
+                for try await news in mind.client.reply([Turn(mine: true, text: ask, pictures: [frame])], model: mind.model, system: "你在给表情包写描述，只写描述本身。", hands: false) {
+                    if case .end(let said) = news { spend(said.usage, on: nil, model: mind.model, base: mind.base); words = said.text }
+                }
+            } catch { words = "" }
+        }
+        if words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let seen = await Task.detached { Home.letters(frame) }.value
+            words = seen.split(whereSeparator: \.isNewline).first { $0.hasPrefix("图里的字：") }.map { String($0.dropFirst(5)) } ?? ""
+        }
+        guard !words.isEmpty, box.all().first(where: { $0.id == m.id })?.words.isEmpty == true else { return }      // 这期间对方自己写了：不盖
+        box.setWords(m.id, words.split(whereSeparator: \.isNewline).joined(separator: " "))
+        memeTurn += 1
+    }
+
+    /// 这张表情的描述（给 AI 看的那句里用）
+    func memeWords(_ id: String) -> String {
+        let w = memes.all().first { $0.id == id }?.words ?? ""
+        return w.isEmpty ? "还没有描述" : w
+    }
+
+    /// 工具 send_sticker：按意思挑一张发出去
+    func sendMeme(_ one: Act, _ d: [String: Any], in b: Bubble) -> String {
+        let intent = (d["intent"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let all = memes.all()
+        guard !all.isEmpty else { return "对方还没有存表情包" }
+        guard let m = MemeBox.pick(intent, from: all) else {
+            let some = all.shuffled().prefix(12).map(\.words).filter { !$0.isEmpty }.joined(separator: "、")
+            return "没有对得上「\(intent)」的表情。" + (some.isEmpty ? "" : "有的大概是：\(some)。") + "换个意思再挑，或者不发"
+        }
+        memes.bump(m.id)
+        memeFor[one.id] = m.id
+        if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].meme = m.id }
+        return "发出去了一张：\(m.words)。对方已经看到这张图了，不用再用文字描述它"
+    }
+}
+
+/// 一张表情：不套气泡，动图会动
+struct MemeView: View {
+    @Environment(Home.self) private var home
+    let id: String
+    var side: CGFloat = 132
+    @State private var image: UIImage?
+    @State private var words = ""
+
+    var body: some View {
+        Group {
+            if let image { Moving(image: image).aspectRatio(image.size.width / max(image.size.height, 1), contentMode: .fit) }
+            else { RoundedRectangle(cornerRadius: 12).fill(.fill.tertiary) }
+        }
+        .frame(maxWidth: side, maxHeight: side)
+        .accessibilityElement().accessibilityLabel("表情" + (words.isEmpty ? "" : "：" + words))
+        .task(id: id) {
+            let box = home.memes
+            let got = await Task.detached { () -> (UIImage?, String) in
+                guard let m = box.all().first(where: { $0.id == id }) else { return (nil, "") }
+                return (box.picture(m), m.words)
+            }.value
+            (image, words) = got
+        }
+    }
+}
+
+/// 能放动图的图片框（SwiftUI 自己的 Image 不会动）
+private struct Moving: UIViewRepresentable {
+    let image: UIImage
+
+    func makeUIView(context: Context) -> UIImageView {
+        let v = UIImageView()
+        v.contentMode = .scaleAspectFit
+        v.clipsToBounds = true
+        v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        v.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        v.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        v.setContentHuggingPriority(.defaultLow, for: .vertical)
+        return v
+    }
+
+    func updateUIView(_ v: UIImageView, context: Context) {
+        if v.image !== image { v.image = image }
+    }
+}
+
+/// 输入框加号里的「表情」：你存的表情包。第一格是加号（从相册导，动图也行），点一张就发；长按改描述、删除
+struct MemePanel: View {
+    @Environment(Home.self) private var home
+    let send: (String) -> Void
+    @State private var all: [Meme] = []
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var busy = false
+    @State private var naming: Meme?
+    @State private var words = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                    PhotosPicker(selection: $picked, maxSelectionCount: 20, matching: .images) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            if busy { ProgressView() } else { Image(systemName: "plus").font(.title3).foregroundStyle(.secondary) }
+                        }
+                        .aspectRatio(1, contentMode: .fit)
+                    }
+                    .accessibilityLabel("添加表情")
+                    ForEach(all.reversed()) { m in
+                        Button { send(m.id) } label: { MemeView(id: m.id, side: 96).frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit) }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("描述", systemImage: "pencil") { words = m.words; naming = m }
+                                Button("删除", systemImage: "trash", role: .destructive) { home.memes.remove(m.id); home.memeTurn += 1 }
+                            }
+                    }
+                }
+                .padding(16)
+            }
+            .navigationTitle("表情").navigationBarTitleDisplayMode(.inline)
+            .alert("描述", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }) {
+                TextField("它表达什么", text: $words)
+                Button("保存") { if let m = naming { home.memes.setWords(m.id, words); home.memeTurn += 1 } }
+                Button("取消", role: .cancel) {}
+            }
+        }
+        .task(id: home.memeTurn) { all = home.memes.all() }
+        .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
+            picked = []
+            busy = true
+            Task {
+                var datas: [Data] = []
+                for i in items { if let d = try? await i.loadTransferable(type: Data.self) { datas.append(d) } }
+                let n = await home.addMemes(datas)
+                busy = false
+                if n < datas.count { home.flash("有 \(datas.count - n) 张没有添加") }
+            }
+        }
+    }
+}

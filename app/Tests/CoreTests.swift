@@ -654,6 +654,17 @@ struct CoreTests {
         #expect((try? JSONDecoder().decode(Companion.self, from: Data("{}".utf8)))?.prompt == "")      // 以前存的没有这一项：当成没写
     }
 
+    @Test func 表情按意思挑() {
+        let all = [Meme(id: "a", gif: false, words: "委屈巴巴 要抱抱", used: 3), Meme(id: "b", gif: true, words: "得意地笑", used: 0),
+                   Meme(id: "c", gif: false, words: "委屈 快哭了", used: 0), Meme(id: "d", gif: false, words: "", used: 0)]
+        #expect(MemeBox.pick("委屈巴巴", from: all)?.id == "a")      // 整句对上的最高
+        #expect(MemeBox.pick("委屈", from: all)?.id == "c")          // 一样对得上：挑发得少的
+        #expect(MemeBox.pick("得意", from: all)?.id == "b")
+        #expect(MemeBox.pick("生气", from: all) == nil)              // 对不上：不随便甩一张
+        #expect(MemeBox.pick("", from: all) == nil && MemeBox.score("笑", "得意地笑") == 6)
+        #expect(MemeBox.ok(String(repeating: "a1", count: 32)) && !MemeBox.ok("../x") && !MemeBox.ok("a1"))
+    }
+
     @Test func 文件按后缀分得对() {
         #expect(FileText.media("会议录音.M4A") == .audio && FileText.media("旅行.mov") == .video && FileText.media("表.xlsx") == nil)
         #expect(FileText.isImage("截图.PNG") && !FileText.isImage("合同.pdf"))

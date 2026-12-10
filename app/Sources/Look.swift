@@ -599,7 +599,9 @@ struct Trace: View {
 
     var body: some View {
         let looks = act.looks
-        if looks.count > 1, !act.refused {
+        if let m = act.meme {
+            MemeView(id: m)
+        } else if looks.count > 1, !act.refused {
             LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
                 ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
                     let next = home.fixed(l).over(home.look)

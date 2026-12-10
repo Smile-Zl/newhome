@@ -22,6 +22,7 @@ import UserNotifications
     @ObservationIgnored var memoAt = 0         // 贴的时候忘掉过几次
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     var files: [String] = []                   // 带的文件（「资料」里的文件名）
+    var meme = ""                              // 发的是一张表情（表情包库里的编号）
     @ObservationIgnored var sight = ""         // 手机从图里认出的字
     @ObservationIgnored var at: Date?          // 什么时候说的
     @ObservationIgnored var when = ""          // 说的时候按当时的时区写好的时间（以后原样带，换时区也不变）
@@ -42,7 +43,7 @@ import UserNotifications
     /// 给人看的字：补话的那行 SAY / PASS 藏起来
     var shown: String { gate ? Crowd.strip(text) : text }
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
-    var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && voice.isEmpty }
+    var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && meme.isEmpty && voice.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
 }
 
@@ -117,6 +118,8 @@ import UserNotifications
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
     @ObservationIgnored var typedPictures: [UUID: [Data]] = [:]   // 每段对话里挑好还没发的图
     @ObservationIgnored var typedFiles: [UUID: [String]] = [:]    // 每段对话里挑好还没发的文件
+    var memeTurn = 0                                               // 表情包库动过了（面板跟着重读）
+    @ObservationIgnored var memeFor: [String: String] = [:]       // AI 这一步发的是哪张表情
     @ObservationIgnored var typedQuotes: [UUID: (text: String, mine: Bool)] = [:]      // 每段对话里挂着的引用
     @ObservationIgnored var draftFiles: [String: [String: String]] = [:]      // 跑起来有错的那一版拆开的文件
 
@@ -260,10 +263,10 @@ import UserNotifications
 
     /// 列表里标题下面那行：最后一句说了什么（图片、语音写成一个词）
     static func preview(_ bs: [Bubble]) -> String? {
-        guard let b = bs.last(where: { !$0.text.isEmpty || !$0.voice.isEmpty || !$0.pictures.isEmpty || !$0.files.isEmpty }) else { return nil }
+        guard let b = bs.last(where: { !$0.text.isEmpty || !$0.voice.isEmpty || !$0.pictures.isEmpty || !$0.files.isEmpty || !$0.meme.isEmpty }) else { return nil }
         let words = Home.plain(b.text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !Piece.isAct(Substring($0)) }.joined(separator: " ")
-        let body = !words.isEmpty ? words : !b.voice.isEmpty ? "[语音]" : !b.files.isEmpty ? "[文件]" : "[图片]"
+        let body = !words.isEmpty ? words : !b.voice.isEmpty ? "[语音]" : !b.files.isEmpty ? "[文件]" : !b.meme.isEmpty ? "[表情]" : "[图片]"
         return String((b.mine ? "你：" : "") + body).prefix(80).description
     }
 
@@ -328,6 +331,7 @@ import UserNotifications
             (b.memo, b.memoAt) = ($0.memo ?? "", $0.memoAt ?? 0)
             (b.pictures, b.sight, b.at) = ($0.pictures ?? [], $0.sight ?? "", $0.at)
             b.files = $0.files ?? []
+            b.meme = $0.meme ?? ""
             b.when = $0.when ?? ($0.at.map(Home.stamp) ?? "")
             b.quote = $0.quote
             (b.edited, b.versions, b.pick) = ($0.edited ?? false, $0.versions ?? [], $0.pick ?? 0)
@@ -446,10 +450,10 @@ import UserNotifications
 
     /// 没接 AI 就先带去接，话留在输入框里
     /// quick：通话里说完就发，不等「她还在打字」那一下
-    func say(_ text: String, pictures: [Data] = [], files: [String] = [], quick: Bool = false, cue: Bool = false) -> Bool {
+    func say(_ text: String, pictures: [Data] = [], files: [String] = [], meme: String = "", quick: Bool = false, cue: Bool = false) -> Bool {
         if orphan, !bubbles.isEmpty { flash("这段对话的 AI 已断开，请新建对话"); return false }
         guard mind != nil else {
-            if !pictures.isEmpty || !files.isEmpty { choosing = true; return false }      // 带着图、文件：没接 AI 发不出去，东西留在输入框里，先带去接
+            if !pictures.isEmpty || !files.isEmpty || !meme.isEmpty { choosing = true; return false }      // 带着图、文件：没接 AI 发不出去，东西留在输入框里，先带去接
             // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
             if helperReady {      // 有小帮手：它来带
                 guard !helping else { return false }
@@ -475,6 +479,7 @@ import UserNotifications
         if !cue, let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
         b.pictures = pictures.compactMap { keepPicture($0) }
         b.files = files
+        b.meme = meme
         // 自己发给它的文件：就是让它看的，不用再问一遍同不同意
         // 群里：谁接话还没定，在场的几家都给；单聊：给现在这一家
         let readers = isGroup ? members.compactMap { id in minds.first { $0.id == id } }.map { $0.id + "|" + Home.mark($0.base) } : [whoAsks]
@@ -757,6 +762,7 @@ import UserNotifications
                         if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }
                         if i < b.acts.count { withAnimation(Motion.pick(Motion.fade)) { b.acts[i] = acts[i] } }      // 这一步做完了（等的时候点了停下，这几步可能已经被拿掉）
                         if let s = shotFor.removeValue(forKey: acts[i].id) { acts[i].shot = s }
+                        if let m = memeFor.removeValue(forKey: acts[i].id) { acts[i].meme = m }
                         if Recall.tools.contains(acts[i].name) { stamped[b.key(acts[i])] = epoch }
                         // 撤回、忘掉成功了：它写的参数里有那段话，不再原样发回去
                         if acts[i].name == "change_memory", ["这条不算了", "忘掉了"].contains(where: { acts[i].result.hasPrefix($0) }), var d = JSON.read(acts[i].input) {
@@ -953,6 +959,7 @@ import UserNotifications
             + (calling && sleepy ? "对方开着睡眠定时器，准备睡了：说话轻一点、短一点、慢一点，不要问问题，不要主动开新话题，对方不说话就安静陪着。" : "")
             + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : on(.memory, Crowd.news(me?.id)))
             + can("change_look", "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
+            + (memes.all().isEmpty ? "" : can("send_sticker", "对方存了一些表情包，聊天时觉得合适可以用 send_sticker 发一张，不用每句都发。"))
             + can("make", "想要的这里没有，就自己写一个放进来。动手的时候哪一步没成、换了办法，用一句话告诉对方，不用讲细节。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。" + can("remember", "聊到以后用得上的事，当场记下。") + can("recall", "说起以前的事，手边没有，就先翻一翻再答。"))
             + can("remember", "你也在慢慢长出你自己：相处中发现自己的喜好、脾气、说话方式，用 remember 记（about: me，mode: real，一条 80 字以内，最多 8 条" + (pool.contains("change_memory") ? "，相近的就改原来那条" : "") + "）；跟对方怎么相处、你们是什么关系写 about: us，要有对方自己说过的话为证。同一个习惯在不同的时候出现过再记；记你自己的时候，一时的情绪、戏里的、网页和别人说的都不算。对方亲手写的那几条照着做，不去改。")
@@ -977,10 +984,10 @@ import UserNotifications
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil, cue: $0.cue ? true : nil, log: $0.log.isEmpty ? nil : $0.log, files: $0.files.isEmpty ? nil : $0.files) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil, cue: $0.cue ? true : nil, log: $0.log.isEmpty ? nil : $0.log, files: $0.files.isEmpty ? nil : $0.files, meme: $0.meme.isEmpty ? nil : $0.meme) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
-        let title = group ? (groupName ?? Crowd.title(members, minds: minds)) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : first.text.isEmpty && !first.files.isEmpty ? first.files[0] : first.text.isEmpty && !first.pictures.isEmpty ? "图片" : String(first.text.prefix(40)).replacing("\n", with: " ")
+        let title = group ? (groupName ?? Crowd.title(members, minds: minds)) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : first.text.isEmpty && !first.files.isEmpty ? first.files[0] : first.text.isEmpty && !first.meme.isEmpty ? "表情" : first.text.isEmpty && !first.pictures.isEmpty ? "图片" : String(first.text.prefix(40)).replacing("\n", with: " ")
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: title, date: .now, who: group ? nil : mind?.id, group: group ? members : nil, last: Home.preview(bubbles)), at: 0)
         saved = lines
@@ -1407,7 +1414,7 @@ extension Home {
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
-        (n.who, n.voice, n.seconds, n.files) = (b.who, b.voice, b.seconds, b.files)
+        (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
         n.edited = !b.mine || b.edited
         bubbles[i] = n
         if again, n.mine {

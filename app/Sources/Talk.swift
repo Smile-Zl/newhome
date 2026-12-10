@@ -403,6 +403,7 @@ private struct Row: View {
                         .accessibilityLabel("引用：" + q)
                 }
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .mine, corner: paint.corner + 5)) }
+                if !bubble.meme.isEmpty { MemeView(id: bubble.meme).allowsHitTesting(false) }
                 ForEach(bubble.files, id: \.self) { AttachmentCard(name: $0).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .surface, corner: 16)) }
                 if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
                 else if !bubble.text.isEmpty {
@@ -571,6 +572,7 @@ private struct Composer: View {
     @State private var picked: [Data] = []
     @State private var docs: [String] = []      // 挑好还没发的文件（「资料」里的文件名）
     @State private var reading = false          // 正在读刚挑的文件（长的 PDF、录音要一会儿）
+    @State private var memeOpen = false         // 表情面板开着
     @State private var importing: Task<Void, Never>?
     @State private var choosingPhotos = false
     @State private var shooting = false
@@ -662,6 +664,7 @@ private struct Composer: View {
             Button("照片", systemImage: "photo.on.rectangle") { choosingPhotos = true }
             if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
             Button("文件", systemImage: "folder") { filing = true }
+            Button("表情", systemImage: "face.smiling") { memeOpen = true }
         } label: {
             Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
         }
@@ -830,6 +833,15 @@ private struct Composer: View {
         .animation(Motion.pick(Motion.control), value: words.isEmpty)
         .animation(Motion.pick(Motion.control), value: picked.count)
         .animation(Motion.pick(Motion.control), value: docs.count)
+        .sheet(isPresented: $memeOpen) {
+            MemePanel { id in
+                memeOpen = false
+                said()
+                if home.say("", meme: id) { sent += 1 }
+            }
+            .presentationDetents([.medium, .large])
+            .modifier(Follow())
+        }
         .animation(Motion.pick(Motion.control), value: home.writing)
         .animation(Motion.pick(Motion.control), value: open)
         .sensoryFeedback(.impact(weight: .light), trigger: sent) { _, _ in paint.haptics }

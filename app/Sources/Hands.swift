@@ -10,6 +10,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var ticket: String? = nil    // 提醒、跟进、预约通话排上的那条通知
     var at: Double? = nil        // 它几点到
     var gone: Bool? = nil        // 她在聊天里取消了
+    var meme: String? = nil      // send_sticker 发出去的那张表情
 
     var looks: [Look] {
         guard name == "change_look", let d = JSON.read(input) else { return [] }
@@ -58,6 +59,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "make_file": "写文件：" + (d["name"] as? String ?? "")
         case "look_around": "看了看整个 app"
         case "look_at_screen": "看了一眼屏幕"
+        case "send_sticker": "发了个表情"
         case "look_at_file": "看「\(d["name"] as? String ?? "")」的画面"
         case "read_data": "看「\(thing)」存的数据"
         case "change_data": "改「\(thing)」存的数据"
@@ -106,7 +108,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 
@@ -333,6 +335,7 @@ nonisolated struct Tool {
                 "remove": ["type": "array", "items": ["type": "string"], "description": "要删的键"],
                 "clear": ["type": "boolean", "description": "true 是全部清空（先清再写 set）"],
             ]),
+            Tool(name: "send_sticker", about: "发一张对方存的表情包。写想表达的意思（比如 委屈、得意、抱抱、笑死），会挑一张对得上的发出去，对方直接看到图。可以连着发几张；挑不到合适的就不发。", fields: ["intent": s("想表达的意思，几个字")]),
             Tool(part: .make, name: "look_at_file", about: "亲眼看资料里一份文件的画面：PDF 的某一页、视频的某一秒、图片本身。read_carried 读到的只是认出来的字；图表、照片、版式、手写要看这个。", fields: ["name": s("文件名"), "page": n("PDF 第几页，默认 1"), "second": n("视频第几秒，默认 0")]),
             Tool(part: .make, name: "read_carried", about: "看对方带过来、还没地方放的数据里写了什么，一次一段。", fields: ["name": s("文件名"), "from": n("从第几行看，默认 1"), "lines": n("看几行，默认 60，最多 400")]),
             Tool(part: .memory, name: "remember", about: "记住一件以后用得上的事。一条只写一件，写得以后单看也懂。quote 抄这件事出自哪句话（一字不差抄一小段），对得上原话才当真，对不上的先放着等对方确认。关于这个人和平常日子的不写 project；一件长期在做的事写项目名，新名字会自动开一份。", fields: [
@@ -515,7 +518,7 @@ nonisolated struct Tool {
 
 extension Home {
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
         || a.name == "start_group" && Home.groupMade(a.result) != nil }
 
@@ -678,6 +681,8 @@ extension Home {
             return stash.change(t.root, set: set, remove: remove, clear: clear)
         case "look_at_file":
             return await lookAtFile(one, d, in: b)
+        case "send_sticker":
+            return sendMeme(one, d, in: b)
         case "read_carried":
             guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
             guard granted("carried", c.id) else { return asking(c.about, kind: "carried", id: c.id) }
