@@ -666,6 +666,22 @@ struct CoreTests {
         #expect(MemeBox.ok(String(repeating: "a1", count: 32)) && !MemeBox.ok("../x") && !MemeBox.ok("a1"))
     }
 
+    @Test func 思考那一行不摆代码不留空() {
+        #expect(Talk.thinkingLine("先看看对方要什么
+- 经期记录，要能标开始和结束") == "经期记录，要能标开始和结束")
+        #expect(Talk.thinkingLine("想好了
+
+   
+") == "想好了")      // 最后几行是空的：往上找有字的
+        #expect(Talk.thinkingLine("") == "正在思考" && Talk.thinkingLine("
+
+") == "正在思考")
+        #expect(Talk.thinkingLine("好，开始写
+function endOf(p){return p.end||addDays(p.start,data.") == "正在写代码")
+        #expect(Talk.thinkingLine("<div class=\"card\">") == "正在写代码" && Talk.thinkingLine(".toast{position:fixed;left:50%;bottom:8px}") == "正在写代码")
+        #expect(Talk.thinkingLine("对方可能想要（日历那种）的样子") == "对方可能想要（日历那种）的样子")      // 平常话里带括号：不算代码
+    }
+
     @Test func 文件按后缀分得对() {
         #expect(FileText.media("会议录音.M4A") == .audio && FileText.media("旅行.mov") == .video && FileText.media("表.xlsx") == nil)
         #expect(FileText.isImage("截图.PNG") && !FileText.isImage("合同.pdf"))

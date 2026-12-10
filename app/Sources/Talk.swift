@@ -530,13 +530,29 @@ private struct Mull: View {
     let live: Bool
     @State private var open = false
 
-    private var tail: String { String(bubble.thought.suffix(160).split(whereSeparator: \.isNewline).last?.trimmingPrefix("- ") ?? "正在思考") }
+    /// 它想到哪儿了：思考里最后一行有字的话。空着的不显示成空白；它在思考里打草稿写代码时，不把一行代码摆出来
+    private var tail: String { Mull.line(bubble.thought) }
+
+    nonisolated static func line(_ thought: String) -> String {
+        let last = thought.suffix(400).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
+        let words = String(last.trimmingPrefix("- "))
+        if words.isEmpty { return "正在思考" }
+        return codey(words) ? "正在写代码" : words
+    }
+
+    /// 像不像一行代码：以标签、花括号这类开头，以 function、const 这类词开头，或者 { } ; = < > | & 占了不少
+    nonisolated static func codey(_ s: String) -> Bool {
+        if let f = s.first, "<{}#@$/".contains(f) { return true }
+        if ["function ", "const ", "let ", "var ", "return ", "import ", "class ", "if (", "for (", "} else", "def ", "public ", "private "].contains(where: { s.hasPrefix($0) }) { return true }
+        let hard = s.filter { "{};=<>|&".contains($0) }.count
+        return hard >= 2 && hard * 15 >= s.count
+    }
 
     var body: some View {
         Button { open = true } label: {
             HStack(spacing: 5) {
                 Image(systemName: "lightbulb").font(.caption2)
-                Text(live ? tail : "思考过程").lineLimit(1).truncationMode(.head).modifier(Shimmer(on: live))
+                Text(verbatim: live ? tail : "思考过程").lineLimit(1).truncationMode(.head).modifier(Shimmer(on: live))      // verbatim：不把里面的点号、网址样的字当成链接染蓝
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
             }
             .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 4).contentShape(.rect)
@@ -1359,4 +1375,9 @@ private struct Steps: View {
         }
         .onChange(of: open) { if byCode { byCode = false } else { auto = false } }      // 她自己点过：以后不替她收
     }
+}
+
+extension Talk {
+    /// 正在想的时候那一行显示什么（测试从这儿进）
+    nonisolated static func thinkingLine(_ thought: String) -> String { Mull.line(thought) }
 }
