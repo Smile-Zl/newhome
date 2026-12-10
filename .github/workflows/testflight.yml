@@ -81,7 +81,8 @@ jobs:
             keychain initialize
             # 没注册过的 bundle id、证书、描述文件，它都会先找、没有再建
             # App 和桌面小组件各要一份（两个都要在开发者后台开通 App Groups：group.app.newhome）
-            for id in "$BUNDLE_ID" "$BUNDLE_ID.widgets"; do
+            # 手表 App 也要一份（要在开发者后台给它开通 HealthKit：实时心率用）
+            for id in "$BUNDLE_ID" "$BUNDLE_ID.widgets" "$BUNDLE_ID.watchkitapp"; do
               app-store-connect fetch-signing-files "$id" --type IOS_APP_STORE --strict-match-identifier --certificate-key @env:CERTIFICATE_PRIVATE_KEY --create
             done
             keychain add-certificates
@@ -106,6 +107,10 @@ jobs:
             unzip -p "${ipas[0]}" Payload/Newhome.app/Info.plist > "$P"
             [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$P")" = "$BUNDLE_ID" ] || { echo "bundle id 不对"; exit 1; }
             [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$P")" = "$(cat "$RUNNER_TEMP/bn.txt")" ] || { echo "构建号不对"; exit 1; }
+            # 手表 App 要真在包里，构建号跟手机的一样（不一样苹果不收）
+            W="$RUNNER_TEMP/WatchInfo.plist"
+            unzip -p "${ipas[0]}" Payload/Newhome.app/Watch/NewhomeWatch.app/Info.plist > "$W" || { echo "包里没有手表 App"; exit 1; }
+            [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$W")" = "$(cat "$RUNNER_TEMP/bn.txt")" ] || { echo "手表 App 的构建号不对"; exit 1; }
             # 带了模型的，包里要真有：少一样都不算
             if [ "$(cat "$RUNNER_TEMP/guide.txt")" = 0 ]; then
               for f in config.json model.safetensors tokenizer.json tokenizer_config.json guide.json; do
