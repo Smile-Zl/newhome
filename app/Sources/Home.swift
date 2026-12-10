@@ -823,13 +823,27 @@ import UserNotifications
     /// 网上来的字一坨一坨的，匀开了写出来
     private func ink(_ stream: AsyncThrowingStream<News, any Error>, into b: Bubble, thinking first: Bubble) async throws -> Said {
         let pot = Pot()
+        let show = Home.replyShow, rate = Home.replyRate
         let pen = Task {
+            var owed = 0.0      // 匀速：攒够一个字出一个字
             while !Task.isCancelled, !(pot.done && pot.left.isEmpty) {
                 if !pot.left.isEmpty {
-                    let n = max(2, pot.left.count / 6)
-                    b.text.append(contentsOf: pot.left.prefix(n))
-                    pot.left.removeFirst(min(n, pot.left.count))
-                    if Home.splitMode != "one", b.text.contains("<split>") { b.text = Home.marks(b.text) }
+                    // 实时：来多少出多少（稍微匀一下）；匀速：按人打字的快慢；淡入：一段写完了整段出
+                    let n: Int
+                    switch show {
+                    case "steady":
+                        owed += rate / 30
+                        n = Int(owed)
+                        owed -= Double(n)
+                    case "fade": n = pot.done ? pot.left.count : Home.wholeParts(pot.left)
+                    default: n = max(2, pot.left.count / 6)
+                    }
+                    if n > 0 {
+                        let piece = pot.left.prefix(n)
+                        if show == "fade" { withAnimation(.easeIn(duration: 0.45)) { b.text.append(contentsOf: piece) } } else { b.text.append(contentsOf: piece) }
+                        pot.left.removeFirst(min(n, pot.left.count))
+                        if Home.splitMode != "one", b.text.contains("<split>") { b.text = Home.marks(b.text) }
+                    }
                 }
                 try? await Task.sleep(for: .milliseconds(33))      // 一秒排三十次就够顺，少重排、不抖
             }
@@ -855,6 +869,28 @@ import UserNotifications
     }
 
     private final class Pot { var left: [Character] = []; var done = false }
+
+    /// 回复怎么出来：live 实时（默认）、steady 匀速、fade 一段段淡入
+    nonisolated static var replyShow: String { UserDefaults.standard.string(forKey: "reply.show") ?? "live" }
+
+    /// 匀速时一秒出几个字：慢 10、中 22、快 45
+    nonisolated static var replyRate: Double {
+        switch UserDefaults.standard.string(forKey: "reply.speed") ?? "mid" {
+        case "slow": 10
+        case "fast": 45
+        default: 22
+        }
+    }
+
+    /// 淡入：还没出的这些字里，写完整的段落到哪儿为止（到最后一个空行、最后一个分条记号）。一段都没写完是 0
+    nonisolated static func wholeParts(_ left: [Character]) -> Int {
+        let s = String(left)
+        var end = s.startIndex
+        for mark in ["\n\n", "<split>"] {
+            if let r = s.range(of: mark, options: .backwards), r.upperBound > end { end = r.upperBound }
+        }
+        return s.distance(from: s.startIndex, to: end)
+    }
 
     /// 分条回复：auto 自动（默认）、more 多分条、one 合并。以前打开过「分条显示」的当成多分条
     nonisolated static var splitMode: String {
@@ -908,7 +944,11 @@ import UserNotifications
         let pool = usableTools      // 这一回真给它的工具：说能做什么，就照这个说
         func can(_ t: String, _ s: String) -> String { pool.contains(t) ? s : "" }
         let me = speaker ?? mind
-        return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。"
+        // 对方亲手写的 Prompt：放在最前面，说话方式、性格照它来
+        let asked = (me.map { Companion.of($0.id).prompt } ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let wish = asked.isEmpty ? "" : "\n\n对方给你写的 Prompt（对方亲手写的，照着做；你是什么样、怎么说话听这里的）：\n" + String(asked.prefix(Companion.promptMost)) + "\n\n"
+        return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。" + wish
+            + ""
             + (calling ? "\n\n现在在打语音电话：你说的话会念给对方听。口语、简短，一次说一两句；不分条、不列清单、不用符号和表情，也不用「> 原话」引用；对方随时会插话。" : Home.splitBrief)
             + (calling && sleepy ? "对方开着睡眠定时器，准备睡了：说话轻一点、短一点、慢一点，不要问问题，不要主动开新话题，对方不说话就安静陪着。" : "")
             + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : on(.memory, Crowd.news(me?.id)))

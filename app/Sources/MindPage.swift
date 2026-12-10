@@ -1,0 +1,78 @@
+import SwiftUI
+
+/// 一个 AI 自己的一页：名字头像、Prompt、用哪个模型、主动消息。
+/// 从聊天页顶上点它的名字，或者 设置 → AI 连接 里点它进来。它记下的事在「记忆」里，不放这儿
+struct MindPage: View {
+    @Environment(Home.self) private var home
+    let id: String
+    @State private var prompt = ""
+    @State private var reach = false
+    @State private var loaded = false
+    @State private var missed: String?
+
+    var body: some View {
+        if let one = home.minds.first(where: { $0.id == id }) {
+            Form {
+              Group {
+                Section {
+                    HStack(spacing: 12) {
+                        AvatarPicker(one: one)
+                        TextField("名字", text: Binding { one.name } set: { home.rename(one, $0) })
+                    }
+                }
+                Section("Prompt") {
+                    TextEditor(text: $prompt)
+                        .frame(minHeight: 180)
+                        .accessibilityIdentifier("Prompt")
+                }
+                Section {
+                    Picker("模型", selection: Binding { one.model } set: { home.use(one, $0) }) {
+                        ForEach(one.models.prefix(60), id: \.self) { Text($0).tag($0) }
+                    }
+                    .pickerStyle(.navigationLink)
+                    ContextRow(one: one)
+                }
+                Section {
+                    Toggle("主动消息", isOn: Binding { reach } set: { flip(one, $0) })
+                }
+              }
+              .themedRow()      // 行底跟着「表面」走
+            }
+            .modifier(Floor())
+            .navigationTitle(one.name).navigationBarTitleDisplayMode(.inline)
+            .task(id: id) {
+                let c = Companion.of(id)
+                (prompt, reach, loaded) = (c.prompt, c.reach != .off, true)
+            }
+            .onChange(of: prompt) { _, now in
+                guard loaded else { return }
+                var c = Companion.of(id)
+                guard c.prompt != now else { return }
+                c.prompt = String(now.prefix(Companion.promptMost))
+                Companion.save(id, c)
+            }
+            .alert("主动消息没有打开", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }
+        }
+    }
+
+    /// 开、关主动消息。没有通知权限的：消息来了也看不见，还在后台花钱，关回去并说清楚
+    private func flip(_ m: Mind, _ v: Bool) {
+        var c = Companion.of(m.id)
+        c.reach = v ? .auto : .off
+        Companion.save(m.id, c)
+        reach = v
+        if v { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)) } else { Reach.forget(m.id) }      // 刚打开不马上来，过一阵再醒
+        Scout.plan()
+        guard v else { return }
+        Task {
+            if await Notify.ask() { return }
+            var c = Companion.of(m.id)
+            c.reach = .off
+            Companion.save(m.id, c)
+            reach = false
+            Reach.forget(m.id)
+            Scout.plan()
+            missed = "Uwo 没有通知权限。到系统「设置 → Uwo → 通知」打开后再开。"
+        }
+    }
+}

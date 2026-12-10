@@ -576,18 +576,15 @@ struct MindsPage: View {
           Group {
             ForEach(home.minds) { one in
                 Section {
-                    HStack(spacing: 12) {
-                        Avatar(mind: one, side: 36)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(one.name)
-                            Text(Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID).font(.footnote).foregroundStyle(.secondary)
+                    NavigationLink { MindPage(id: one.id) } label: {
+                        HStack(spacing: 12) {
+                            Avatar(mind: one, side: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(one.name)
+                                Text((Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID) + " · " + one.model).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
                     }
-                    Picker("模型", selection: Binding { one.model } set: { home.use(one, $0) }) {
-                        ForEach(one.models.prefix(60), id: \.self) { Text($0).tag($0) }
-                    }
-                    .pickerStyle(.navigationLink)
-                    ContextRow(one: one)
                     Button("断开连接", role: .destructive) { cutting = one }
                 }
             }
@@ -631,6 +628,8 @@ struct ChatSettings: View {
     @AppStorage("showUsage") private var showUsage = false
     @AppStorage("myName") private var myName = ""
     @AppStorage("split.mode") private var split = Home.splitMode
+    @AppStorage("reply.show") private var show = "live"
+    @AppStorage("reply.speed") private var speed = "mid"
 
     var body: some View {
         List {
@@ -644,13 +643,24 @@ struct ChatSettings: View {
                 Toggle("触感反馈", isOn: Binding { home.look.haptics ?? true } set: { v in home.restyle { $0.haptics = v ? nil : false } })
             } footer: { Text("回车键发送关闭后，回车键用于换行。动态背景关闭后显示静止的画面。") }
             Section {
+                Picker("回复显示", selection: $show) {
+                    Text("实时").tag("live")
+                    Text("匀速").tag("steady")
+                    Text("淡入").tag("fade")
+                }
+                if show == "steady" {
+                    Picker("速度", selection: $speed) {
+                        Text("慢").tag("slow")
+                        Text("中").tag("mid")
+                        Text("快").tag("fast")
+                    }
+                }
                 Picker("分条回复", selection: $split) {
                     Text("自动").tag("auto")
                     Text("多分条").tag("more")
                     Text("合并为一条").tag("one")
                 }
-            } footer: { Text("自动：闲聊时按自然停顿分成几条，讲解、长文和交付的内容合成一条。") }
-            ReachSection()
+            }
             NotifySection()
           }
           .themedRow()      // 行底跟着「表面」走

@@ -9,6 +9,7 @@ struct Talk: View {
     @Environment(Home.self) private var home
     @State private var place = ScrollPosition(edge: .bottom)
     @State private var follow = true      // 人往上翻的时候不拽他
+    @State private var profile: String?    // 点了顶上的名字：看哪个 AI 的那一页
 
     var body: some View {
         @Bindable var home = home
@@ -106,10 +107,17 @@ struct Talk: View {
         .navigationBarTitleDisplayMode(.inline)
 
         .navigationBarBackButtonHidden(home.editingChat)
+        .sheet(isPresented: Binding { profile != nil } set: { if !$0 { profile = nil } }) {
+            NavigationStack {
+                MindPage(id: profile ?? "")
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { profile = nil } } }
+            }
+            .modifier(Follow())
+        }
         .toolbar {
             if !home.editingChat, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
                 ToolbarItem(placement: .principal) {
-                    Button { home.recallAI = m.id; home.recalling = true } label: {
+                    Button { profile = m.id } label: {
                         HStack(spacing: 3) {      // 只放名字（和一个小箭头，看得出能点开）：跟系统标题一样，不挤
                             Text(m.name).font(.headline).lineLimit(1)
                             Image(systemName: "chevron.forward").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)

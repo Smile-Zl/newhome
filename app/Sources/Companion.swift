@@ -6,6 +6,9 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
     var memory = Memory.own       // 记忆分不分：默认每个 AI 之间互不知道
     var reach = Reach.off         // 主动消息：默认关；开了默认它自己看着办
     var quiet = true              // 夜间不打扰
+    var prompt = ""               // 对方给它写的 Prompt：想让它是什么样、怎么说话、怎么配合
+
+    static let promptMost = 6000
 
     enum Reach: String, Codable, Sendable, CaseIterable {
         case off, auto, sometimes, daily
@@ -28,6 +31,7 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
         memory = (try? c.decodeIfPresent(Memory.self, forKey: .memory)) ?? .own
         reach = (try? c.decodeIfPresent(Reach.self, forKey: .reach)) ?? .off
         quiet = (try? c.decodeIfPresent(Bool.self, forKey: .quiet)) ?? true
+        prompt = (try? c.decodeIfPresent(String.self, forKey: .prompt)) ?? ""
     }
 
     enum Memory: String, Codable, Sendable, CaseIterable {
@@ -144,8 +148,8 @@ struct AboutIt: View {
     var body: some View {
         if let one {
             head(one)
-            part("性格与风格", list(one, .ai), .ai, empty: "它会在相处中自己慢慢记，你也可以写一条。")
-            part("相处方式", list(one, .us), .us, empty: "你希望它怎么配合你、你们之间的约定。")
+            part("性格与风格", list(one, .ai), .ai, empty: "它会在相处中自己记。")
+            part("相处方式", list(one, .us), .us, empty: "它会记下你们之间的约定。")
                 .task(id: one.id) { c = Companion.of(one.id) }
                 .modifier(AboutAsks(adding: $adding, editing: $editing, draft: $draft, missed: $missed, owner: one.id))
                 .askDelete($erasing, title: { _ in "删除这条记忆？" }, message: { _ in DeleteNote.memory }) { m in Task { missed = await home.forget(m) } }
@@ -168,10 +172,6 @@ struct AboutIt: View {
                 Picker("哪个 AI", selection: $who) {
                     ForEach(home.minds) { m in Text(m.name).tag(m.id) }
                 }
-            }
-            HStack(spacing: 12) {
-                AvatarPicker(one: one)
-                TextField("名字", text: Binding { one.name } set: { home.rename(one, $0) })
             }
             Picker("记忆", selection: Binding { c.memory } set: { c.memory = $0; save(one.id) }) {
                 ForEach(Companion.Memory.allCases, id: \.self) { m in Text(m.title).tag(m) }
@@ -212,7 +212,6 @@ struct AboutIt: View {
                     if m.head.facts.review != .accepted { Button("确认保留") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } }.tint(.green) }
                 }
             }
-            Button("添加", systemImage: "plus") { draft = ""; adding = subject }
         } header: { Text(title) } footer: { if list.isEmpty { Text(empty) } }
     }
 }

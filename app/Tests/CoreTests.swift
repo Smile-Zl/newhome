@@ -643,6 +643,17 @@ struct CoreTests {
         #expect(Zip.list(Data("不是压缩包".utf8)).isEmpty && FileText.text(Data("不是压缩包".utf8), name: "坏的.docx") == nil)
     }
 
+    @Test func 淡入只出写完整的段落() {
+        #expect(Home.wholeParts(Array("第一段还没写完")) == 0)
+        #expect(Home.wholeParts(Array("第一段。\n\n第二段写到一半")) == 6)      // 「第一段。」加一个空行
+        #expect(Home.wholeParts(Array("好呀<split>\n再说一句<spl")) == 9)      // 到分条记号为止，半截的记号不出
+        var c = Companion()
+        c.prompt = "说话短一点"
+        let back = try? JSONDecoder().decode(Companion.self, from: JSONEncoder().encode(c))
+        #expect(back?.prompt == "说话短一点")
+        #expect((try? JSONDecoder().decode(Companion.self, from: Data("{}".utf8)))?.prompt == "")      // 以前存的没有这一项：当成没写
+    }
+
     @Test func 文件按后缀分得对() {
         #expect(FileText.media("会议录音.M4A") == .audio && FileText.media("旅行.mov") == .video && FileText.media("表.xlsx") == nil)
         #expect(FileText.isImage("截图.PNG") && !FileText.isImage("合同.pdf"))
