@@ -6,6 +6,7 @@ ims = []
 for t in json.loads(g('shots/manifest.json')):
     for a in t['attachments']:
         n = a['suggestedHumanReadableName'].split('_')[0]
+        n = ''.join('-' if c in '<>:"/\|?*' or ord(c) < 32 else c for c in n).strip() or 'shot'      # Windows 上不能当文件名的字换掉
         # 名字不是数字开头的（家-、标签- 那几张）也取下来，排在后面
         p = f'{out}/{n}.png'; open(p, 'wb').write(g('shots/' + a['exportedFileName'])); ims.append(((int(''.join(c for c in n.split('-')[0] if c.isdigit()) or 0) if n[0].isdigit() else 1000), p))
 def ok(p):

@@ -5,6 +5,8 @@ set +e
 FILM=$(git log -1 --format=%s | grep -c 录像)      # 说明里写了录像才录，录一次七十兆
 QUICK=$(git log -1 --format=%s | grep -c 快测)      # 说明里写了快测：只编译、跑单元测试，不走那三段模拟点屏幕的（中间几轮用，打包前跑全套）
 SKIP=""; [ "$QUICK" = 1 ] && SKIP="-skip-testing:NewhomeUITests"
+LOOK=$(git log -1 --format=%s | grep -c 看外观)      # 说明里写了看外观：只跑外观那一段模拟点屏幕的，几分钟出截图
+[ "$LOOK" = 1 ] && { SKIP="-only-testing:NewhomeUITests/WalkTests/testZLook"; QUICK=1; }
 mkdir -p out
 { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
 command -v xcodegen || brew install xcodegen

@@ -215,7 +215,7 @@ final class WalkTests: XCTestCase {
         for _ in 0..<4 {
             app.navigationBars["倒数日"].buttons.firstMatch.tap()
             sleep(1)
-            let tile = app.buttons["倒数日"].firstMatch
+            var tile: XCUIElement { app.buttons.matching(identifier: "倒数日").allElementsBoundByIndex.last(where: { $0.isHittable }) ?? app.buttons["倒数日"].firstMatch }
             for _ in 0..<10 where !tile.isHittable { usleep(300_000) }      // 关的动画还没走完
             // 关掉以后键盘会回来、输入框展开，把它挤到上面去了：往下划一下收起键盘、露出来
             for _ in 0..<3 where !tile.isHittable { app.scrollViews.firstMatch.swipeDown(); sleep(1) }
@@ -275,8 +275,51 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.navigationBars["设置"].buttons.firstMatch.tap()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
+    }
 
-        // 自己动手调：设置 → 聊天 → 自己调样子，回到聊天里点哪块调哪块
+    /// 「家」：打开 App 先看到的那一屏，拍下来看样子
+    @MainActor func testDesk() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk"]
+        app.launch()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
+        sleep(2)
+        shot("家-打开")
+        app.swipeUp()
+        sleep(1)
+        shot("家-往上划")
+        app.buttons["对话"].firstMatch.tap()
+        sleep(1)
+        shot("家-对话列表")
+    }
+
+    /// 标签版：首页、对话、作品三个标签，设置分组
+    @MainActor func testTabs() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs"]
+        app.launch()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
+        sleep(2)
+        shot("标签-首页")
+        app.tabBars.buttons["对话"].tap()
+        sleep(1)
+        shot("标签-对话")
+        app.tabBars.buttons["作品"].tap()
+        sleep(1)
+        shot("标签-作品")
+        app.tabBars.buttons["首页"].tap()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
+        app.buttons["设置"].firstMatch.tap()
+        sleep(1)
+        shot("标签-设置")
+    }
+
+    /// 外观：主题一排、新主题、去聊天页自定义（上面摆着一整套样例）。名字带 Z：排在最后跑，不影响前面几段的样子
+    @MainActor func testZLook() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk"]
+        app.launch()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.buttons["外观设置"].firstMatch.tap()
@@ -330,42 +373,5 @@ final class WalkTests: XCTestCase {
         XCTAssertFalse(done.waitForExistence(timeout: 3), "点完成没退出自定义")
         sleep(1)
         shot("46-改完了")
-    }
-
-    /// 「家」：打开 App 先看到的那一屏，拍下来看样子
-    @MainActor func testDesk() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk"]
-        app.launch()
-        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
-        sleep(2)
-        shot("家-打开")
-        app.swipeUp()
-        sleep(1)
-        shot("家-往上划")
-        app.buttons["对话"].firstMatch.tap()
-        sleep(1)
-        shot("家-对话列表")
-    }
-
-    /// 标签版：首页、对话、作品三个标签，设置分组
-    @MainActor func testTabs() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs"]
-        app.launch()
-        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
-        sleep(2)
-        shot("标签-首页")
-        app.tabBars.buttons["对话"].tap()
-        sleep(1)
-        shot("标签-对话")
-        app.tabBars.buttons["作品"].tap()
-        sleep(1)
-        shot("标签-作品")
-        app.tabBars.buttons["首页"].tap()
-        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
-        app.buttons["设置"].firstMatch.tap()
-        sleep(1)
-        shot("标签-设置")
     }
 }
