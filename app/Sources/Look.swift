@@ -566,13 +566,15 @@ struct Floor: ViewModifier {
     @Environment(Home.self) private var home
     var page = "settings"      // 用哪一页的装饰（设置里的各个子页面跟设置用同一份）
     var bare = false           // 嵌在别的页面里（主题页下半截）：自己不画底，跟外面用同一个底
+    var top = false            // 标签上的顶层页（作品）：默认外观下也跟首页、对话页用同一个底，不用分组列表自带的灰底，三个标签切过去底色不跳
     func body(content: Content) -> some View {
         let d = paint.decor[page]
         let own = paint.own || d != nil
-        content.scrollContentBackground(own || bare ? .hidden : .automatic).environment(\.ownGround, own || bare).background {
-            if own, !bare {
+        let flat = top && !own
+        content.scrollContentBackground(own || bare || flat ? .hidden : .automatic).environment(\.ownGround, own || bare).background {
+            if own || flat, !bare {
                 ZStack {
-                    if let d, d.ground { PageGround(look: d) } else if paint.own { Ground() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
+                    if let d, d.ground { PageGround(look: d) } else if paint.own || flat { Ground().ignoresSafeArea() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
                     if let s = d?.stickers, !s.isEmpty, home.decorating != page { Stickers(stickers: s) }
                 }
             }

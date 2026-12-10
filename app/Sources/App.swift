@@ -282,7 +282,7 @@ struct Past: View {
         .modifier(TweakHost(page: folder == nil ? "past" : nil))
         .modifier(DecorIf(page: folder == nil ? "past" : nil))
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
-        .searchable(text: $find, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索对话和消息")      // 平常收着，列表往下拉才出来
+        .modifier(SearchIf(on: !pool.isEmpty, text: $find))      // 平常收着，列表往下拉才出来；一条对话都没有时不摆
         .overlay {
             if pool.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")) }
             else if !find.isEmpty, shown.isEmpty, lines.isEmpty { ContentUnavailableView.search(text: find) }
@@ -731,5 +731,14 @@ struct AvatarPicker: View {
             Button("保存") { let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(2)); if !m.isEmpty { home.setAvatar(one, m) }; mark = "" }
             Button("取消", role: .cancel) { mark = "" }
         }
+    }
+}
+
+/// 对话列表的搜索框。没有对话的时候不摆：没东西可搜，空页面上它反倒成了最显眼的东西
+private struct SearchIf: ViewModifier {
+    let on: Bool
+    @Binding var text: String
+    func body(content: Content) -> some View {
+        if on { content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索对话和消息") } else { content }
     }
 }

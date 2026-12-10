@@ -129,7 +129,7 @@ struct Works: View {
           }
           .themedRow()      // 行底跟着「表面」走
         }
-        .modifier(Floor(page: "works"))
+        .modifier(Floor(page: "works", top: only == nil))
         .modifier(DecorIf(page: only == nil ? "works" : nil))
         .modifier(TweakHost(page: only == nil ? "works" : nil))
         .overlay { empty }

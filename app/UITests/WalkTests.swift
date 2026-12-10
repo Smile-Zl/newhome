@@ -303,6 +303,28 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["编辑外观"].waitForExistence(timeout: 8), "点完成没回到外观页")
         sleep(1)
         shot("41-调好了")
+
+        // 在页面上直接改：收起设置回到刚才那一页，底下出一条，点一块出那一块的小框
+        app.buttons["在页面上改"].firstMatch.tap()
+        let done = app.buttons["改完了"]
+        XCTAssert(done.waitForExistence(timeout: 12), "没进到在页面上改")
+        sleep(1)
+        shot("42-在页面上改")
+        app.buttons["编辑区域"].firstMatch.tap()
+        let pick = app.buttons["卡片和列表"]
+        XCTAssert(pick.waitForExistence(timeout: 8), "编辑区域的菜单没出来")
+        sleep(1)
+        shot("43-选编辑区域")
+        pick.tap()
+        XCTAssert(app.navigationBars["卡片和列表"].waitForExistence(timeout: 8), "点了一块没出小框")
+        sleep(1)
+        shot("44-改卡片和列表")
+        app.navigationBars["卡片和列表"].buttons["关闭"].tap()
+        sleep(1)
+        done.tap()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8), "点完成没回到平常的样子")
+        sleep(1)
+        shot("45-改完了")
     }
 
     /// 「家」：打开 App 先看到的那一屏，拍下来看样子

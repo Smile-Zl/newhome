@@ -6,8 +6,8 @@ ims = []
 for t in json.loads(g('shots/manifest.json')):
     for a in t['attachments']:
         n = a['suggestedHumanReadableName'].split('_')[0]
-        if not n[0].isdigit(): continue
-        p = f'{out}/{n}.png'; open(p, 'wb').write(g('shots/' + a['exportedFileName'])); ims.append((int(''.join(c for c in n.split('-')[0] if c.isdigit()) or 0), p))
+        # 名字不是数字开头的（家-、标签- 那几张）也取下来，排在后面
+        p = f'{out}/{n}.png'; open(p, 'wb').write(g('shots/' + a['exportedFileName'])); ims.append(((int(''.join(c for c in n.split('-')[0] if c.isdigit()) or 0) if n[0].isdigit() else 1000), p))
 def ok(p):
     try: return Image.open(p).convert('RGB')
     except Exception: return None

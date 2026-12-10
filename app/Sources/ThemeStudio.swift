@@ -159,7 +159,13 @@ private struct SeedStrip: View {
     /// 现在的底色是不是从这个主色配出来的
     private func isOn(_ c: RGB) -> Bool {
         guard let b = home.look.background?.first else { return false }
-        return b == c.mix(.white, 0.55).hex || b == c.mix(.black, 0.72).hex
+        return b == c.mix(.white, 0.55).hex || b == SeedStrip.deep(c, 0.17).hex
+    }
+
+    /// 深色的一套里用的颜色：留住主色的色相、带一点颜色，压到很暗。
+    /// （直接往主色里掺黑，浅的主色会变成发灰发浑的一片，米色出来是灰褐色）
+    static func deep(_ c: RGB, _ bright: Double) -> RGB {
+        c.toned(vivid: min(c.vivid * 2.4, 0.45), bright: bright)
     }
 
     private func use(_ c: RGB) {
@@ -167,8 +173,8 @@ private struct SeedStrip: View {
         let dark = scheme == .dark || darkSeed
         home.tweak { l in
             if dark {
-                l.background = [c.mix(.black, 0.72).hex, c.mix(.black, 0.82).hex]
-                l.my_bubble = c.mix(.black, 0.45).hex
+                l.background = [SeedStrip.deep(c, 0.17).hex, SeedStrip.deep(c, 0.1).hex]
+                l.my_bubble = SeedStrip.deep(c, 0.36).hex
             } else {
                 l.background = [c.mix(.white, 0.55).hex, c.mix(.white, 0.25).hex]
                 l.my_bubble = c.mix(.white, 0.35).hex
