@@ -949,7 +949,7 @@ private struct BarShape: ViewModifier {
     }
 }
 
-/// 思考流光：在想的那行字上，一道按钮色的光慢慢扫过去。样子里能关；「减弱动态效果」时不动
+/// 思考流光：在想的那行字上，一道白光慢慢扫过去（她定的：就要白的，不跟主题色走）。样子里能关；「减弱动态效果」时不动
 struct Shimmer: ViewModifier {
     @Environment(\.paint) private var paint
     @Environment(\.accessibilityReduceMotion) private var still
@@ -960,7 +960,7 @@ struct Shimmer: ViewModifier {
             content.overlay {
                 TimelineView(.animation(minimumInterval: 1 / 30)) { t in
                     let x = (t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4)) / 2.4
-                    LinearGradient(stops: [.init(color: .clear, location: x - 0.25), .init(color: paint.ink.color, location: x), .init(color: .clear, location: x + 0.25)],
+                    LinearGradient(stops: [.init(color: .clear, location: x - 0.25), .init(color: .white, location: x), .init(color: .clear, location: x + 0.25)],
                                    startPoint: .leading, endPoint: .trailing)
                 }
                 .mask(content)
