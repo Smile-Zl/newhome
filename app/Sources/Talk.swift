@@ -552,7 +552,6 @@ private struct Mull: View {
     var body: some View {
         Button { open = true } label: {
             HStack(spacing: 5) {
-                Image(systemName: "lightbulb").font(.caption2)
                 Text(verbatim: live ? tail : "思考过程").lineLimit(1).truncationMode(.head).contentTransition(.opacity).modifier(Shimmer(on: live))      // verbatim：不把里面的点号、网址样的字当成链接染蓝
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
             }
@@ -961,7 +960,7 @@ struct Shimmer: ViewModifier {
             content.overlay {
                 TimelineView(.animation(minimumInterval: 1 / 30)) { t in
                     let x = (t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4)) / 2.4
-                    LinearGradient(stops: [.init(color: .clear, location: x - 0.25), .init(color: paint.accent.color, location: x), .init(color: .clear, location: x + 0.25)],
+                    LinearGradient(stops: [.init(color: .clear, location: x - 0.25), .init(color: paint.ink.color, location: x), .init(color: .clear, location: x + 0.25)],
                                    startPoint: .leading, endPoint: .trailing)
                 }
                 .mask(content)
