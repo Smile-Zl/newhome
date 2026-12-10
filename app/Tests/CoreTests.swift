@@ -683,7 +683,7 @@ struct CoreTests {
         // 试过不认的模型：记住，请求里不再带，菜单里也不摆
         var old = Client(base: "https://relay.example/v1", style: .openai, key: "")
         old.effort = "low"
-        Client.refuse(Client.effortSpot(old.base, "旧模型"))
+        Client.refuse(Client.effortSpot(old.base, "旧模型", "low"))
         #expect(old.body([Turn(mine: true, text: "在吗")], model: "旧模型", system: "s")["reasoning_effort"] == nil)
         #expect(Client.effortless("Unsupported parameter: 'reasoning_effort'") && !Client.effortless("rate limit"))
     }
@@ -826,6 +826,7 @@ struct CoreTests {
         try shelf.save(Page(id: id, lines: [Page.Line(id: UUID(), mine: true, text: "番茄钟怎么设时间", at: then)]), [Entry(id: id, title: "番茄钟怎么设时间", date: then)])
         let home = Home(shelf: shelf)
         home.fresh()      // 开着的是另一段：改的是没开着的那段
+        #expect(Home.sameReply(Bubble(mine: false, text: "一"), Bubble(mine: false, text: "二")) && !Home.sameReply(Bubble(mine: true, text: "一"), Bubble(mine: false, text: "二")))
         home.rename(id, to: "  番茄钟  ")
         #expect(home.entries.first { $0.id == id }?.title == "番茄钟")
         #expect(home.entries.first { $0.id == id }?.date == then)      // 改名不算聊过

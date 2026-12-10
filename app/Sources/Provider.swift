@@ -88,11 +88,12 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
 
     /// 这一家能调的思考强度：发给它的原样的值、界面上的叫法（各家的档不一样，照它们文档来）。空的是调不了
     var efforts: [(value: String, title: String)] {
-        if Client.refusedEffort(base, model) { return [] }      // 试过了，这个模型不认：不摆
-        if style == .claude { return Client.aloud(base, model) ? [("low", "低"), ("medium", "中"), ("high", "高"), ("xhigh", "超高"), ("max", "最高")] : [] }      // 跟请求里真带上的对上
-        if onDeepSeek { return [("none", "关闭"), ("low", "低"), ("high", "高"), ("max", "最高")] }
-        if URL(string: base)?.host()?.lowercased() == "api.openai.com" { return [("low", "低"), ("medium", "中"), ("high", "高")] }      // 别的档各个型号认的不一样，只摆都认的
-        return []
+        let all: [(value: String, title: String)]
+        if style == .claude { all = Client.aloud(base, model) ? [("low", "低"), ("medium", "中"), ("high", "高"), ("xhigh", "超高"), ("max", "最高")] : [] }      // 跟请求里真带上的对上
+        else if onDeepSeek { all = [("none", "关闭"), ("low", "低"), ("high", "高"), ("max", "最高")] }
+        else if URL(string: base)?.host()?.lowercased() == "api.openai.com" { all = [("low", "低"), ("medium", "中"), ("high", "高")] }      // 别的档各个型号认的不一样，只摆都认的
+        else { all = [] }
+        return all.filter { !Client.refusedEffort(base, model, $0.value) }      // 试过不认的那一档不摆
     }
 
     /// 对方给它选的那一档（这一家不认的值不带）

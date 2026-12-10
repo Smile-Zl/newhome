@@ -709,7 +709,10 @@ import UserNotifications
                     let shape = offered!.union(later.map { "~" + $0 })
                     if mind.style == .claude, let s = sent, s.system != system || s.blocked != shape { bare = true }
                     sent = (system, shape)
-                    if let k = minds.firstIndex(where: { $0.id == mind.id }), minds[k].blind == nil, mind.textOnly { minds[k].blind = true; keep() }
+                    if let k = minds.firstIndex(where: { $0.id == mind.id }) {
+                        if minds[k].blind == nil, mind.textOnly { minds[k].blind = true; keep() }
+                        else if minds[k].blind == true, mind.onDeepSeek, !mind.textOnly { minds[k].blind = nil; keep() }      // Flash 能看图：它从不报错，这个记号只可能是以前判错留下的
+                    }
                     if minds.first(where: { $0.id == mind.id })?.blind == true { await borrowEyes(for: mind) }      // 它看不了图：问一声，借接着的另一家看
                     await readPictures()      // 剩下的手机自己认：看不了图的模型用
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
@@ -893,9 +896,16 @@ import UserNotifications
     private func reply(of b: Bubble) -> [Bubble] {
         guard !b.mine, let i = bubbles.firstIndex(where: { $0 === b }) else { return [b] }
         var lo = i, hi = i
-        while lo > 0, !bubbles[lo - 1].mine, bubbles[lo - 1].who == b.who { lo -= 1 }
-        while hi + 1 < bubbles.count, !bubbles[hi + 1].mine, bubbles[hi + 1].who == b.who { hi += 1 }
+        while lo > 0, Home.sameReply(bubbles[lo - 1], bubbles[lo]) { lo -= 1 }
+        while hi + 1 < bubbles.count, Home.sameReply(bubbles[hi], bubbles[hi + 1]) { hi += 1 }
         return Array(bubbles[lo...hi])
+    }
+
+    /// 挨着的两段是不是同一个回复：都是 AI 说的、同一个 AI、中间没隔开（隔了五分钟以上的、新家替 AI 起头的、通话里说的，各算各的）
+    static func sameReply(_ a: Bubble, _ b: Bubble) -> Bool {
+        guard !a.mine, !b.mine, a.who == b.who, !a.cue, !b.cue, a.called == b.called else { return false }
+        if let x = a.at, let y = b.at, y.timeIntervalSince(x) > 300 { return false }
+        return true
     }
 
     /// 多选时这一段前面给不给圈：有字有图的给；整个回复只动了手、一句话没说的，圈给它头一段
@@ -1041,14 +1051,12 @@ import UserNotifications
     /// 给一段对话改名（对话列表里）。改名不算聊过：时间、位置都不动
     func rename(_ one: UUID, to name: String) {
         let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
-        guard !n.isEmpty, let i = entries.firstIndex(where: { $0.id == one }) else { return }
-        if one == id { groupName = n }
-        if one == id, bubbles.contains(where: \.mine) { save(); return }      // 开着的这段：照常存（标题跟着换）
-        guard var page = disk.sync(execute: { shelf.page(one) }) else { return }
+        guard !n.isEmpty, let i = entries.firstIndex(where: { $0.id == one }), var page = disk.sync(execute: { shelf.page(one) }) else { return }
         page.name = n
         entries[i].title = n
-        if one == id { savedName = n }
-        disk.async { [shelf, entries] in try? shelf.save(page, entries) }
+        if one == id { groupName = n; savedName = n }      // 开着的这段：之后照常存的时候带着新名字
+        let named = page
+        disk.async { [shelf, entries] in try? shelf.save(named, entries) }
     }
 
     /// 一段对话算什么时候聊的：最后一句话的时间。老的聊天没记每句的时间：沿用原来的；连原来的也没有（新的）才算现在
@@ -1069,9 +1077,9 @@ import UserNotifications
         let group = isGroup
         let title = groupName ?? (group ? Crowd.title(members, minds: minds) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : first.text.isEmpty && !first.files.isEmpty ? first.files[0] : first.text.isEmpty && !first.meme.isEmpty ? "表情" : first.text.isEmpty && !first.pictures.isEmpty ? "图片" : String(first.text.prefix(40)).replacing("\n", with: " "))
         // 列表上的时间是最后一句话的时间，不是这次存盘的时间：点进去看一眼、后台记了条记忆、改了标题，都不算「刚聊过」
-        let was = entries.first { $0.id == id }?.date
-        entries.removeAll { $0.id == id }
-        entries.append(Entry(id: id, title: title, date: Home.spoke(bubbles.map(\.at), was: was), who: group ? nil : mind?.id, group: group ? members : nil, last: Home.preview(bubbles)))
+        let at = entries.firstIndex { $0.id == id }
+        let entry = Entry(id: id, title: title, date: Home.spoke(bubbles.filter { !$0.empty }.map(\.at), was: at.map { entries[$0].date }), who: group ? nil : mind?.id, group: group ? members : nil, last: Home.preview(bubbles))
+        if let at { entries[at] = entry } else { entries.insert(entry, at: 0) }
         entries = Home.recent(entries)
         saved = lines
         savedRecap = (recap, prompt)

@@ -230,7 +230,7 @@ nonisolated struct Client: Sendable {
             if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: true, search: search, out) }
             // 这个模型不认思考强度：去掉再发一次（要排在下面那条前面，不然会被当成「不会用工具」把工具关掉）
             if !effort.isEmpty, [400, 422].contains(status), Client.effortless(text) {
-                Client.refuse(Client.effortSpot(base, model))      // 记住：后面几步、下回都不带了，菜单里那一栏也收起
+                Client.refuse(Client.effortSpot(base, model, effort))      // 记住：后面几步、下回都不带了，菜单里那一栏也收起
                 var plain = self
                 plain.effort = ""
                 return try await plain.talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, out)
@@ -251,7 +251,7 @@ nonisolated struct Client: Sendable {
             }
         } catch Trouble.other(let why) where !effort.isEmpty && !began && Client.effortless(why) {
             // 有的中转先回 200、在流里才说不认：一样去掉再发（排在「不会用工具」前面）
-            Client.refuse(Client.effortSpot(base, model))
+            Client.refuse(Client.effortSpot(base, model, effort))
             var plain = self
             plain.effort = ""
             return try await plain.talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, out)
@@ -268,8 +268,8 @@ nonisolated struct Client: Sendable {
     static func noSearch(_ spot: String) -> Bool { refusedLock.withLock { refused.contains(spot) } }
     static func refuse(_ spot: String) { refusedLock.withLock { _ = refused.insert(spot) } }
     /// 思考强度：哪个地址的哪个模型试过不认
-    static func effortSpot(_ base: String, _ model: String) -> String { "effort|" + base + "|" + model }
-    static func refusedEffort(_ base: String, _ model: String) -> Bool { noSearch(effortSpot(base, model)) }
+    static func effortSpot(_ base: String, _ model: String, _ level: String) -> String { "effort|" + base + "|" + model + "|" + level }
+    static func refusedEffort(_ base: String, _ model: String, _ level: String) -> Bool { noSearch(effortSpot(base, model, level)) }
     /// 这句报错说的是不认思考强度
     static func effortless(_ why: String) -> Bool { ["reasoning_effort", "effort", "output_config"].contains { why.localizedCaseInsensitiveContains($0) } }
     /// Claude 新一代：会把想的写出来，也认思考强度
@@ -389,7 +389,7 @@ nonisolated struct Client: Sendable {
                 if !seen.isEmpty { said.append(["role": "user", "content": ([["type": "text", "text": "（刚才截的屏）"]] as [[String: Any]]) + seen.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0.base64EncodedString()]] as [String: Any] }]) }
             }
         }
-        if style == .openai, !effort.isEmpty, !Client.refusedEffort(base, model) { all["reasoning_effort"] = effort }
+        if style == .openai, !effort.isEmpty, !Client.refusedEffort(base, model, effort) { all["reasoning_effort"] = effort }
         all["messages"] = said
         switch style {
         case .claude:
@@ -397,7 +397,7 @@ nonisolated struct Client: Sendable {
             all["system"] = [["type": "text", "text": system, "cache_control": base.hasPrefix("https://api.anthropic.com") ? ["type": "ephemeral", "ttl": "1h"] : ["type": "ephemeral"]] as [String: Any]]
             all["max_tokens"] = aloud(model) ? 64000 : 32000
             if aloud(model) { all["thinking"] = ["type": "adaptive", "display": "summarized"] }
-            if aloud(model), !effort.isEmpty, !Client.refusedEffort(base, model) { all["output_config"] = ["effort": effort] }      // 想多深、做多细      // 不专门要，它不把想的写出来
+            if aloud(model), !effort.isEmpty, !Client.refusedEffort(base, model, effort) { all["output_config"] = ["effort": effort] }      // 想多深、做多细      // 不专门要，它不把想的写出来
             all["cache_control"] = base.hasPrefix("https://api.anthropic.com") ? ["type": "ephemeral", "ttl": "1h"] : ["type": "ephemeral"]      // 官方的存一小时（隔一会儿再聊还命中）；中转不一定认 ttl
             if hands { all["tools"] = tools.map { (["name": $0.name, "description": $0.about, "input_schema": $0.schema] as [String: Any]).merging(aloud(model) ? ["eager_input_streaming": true] : [:]) { $1 } } }
             if backup(model) { all["fallbacks"] = "default" }
