@@ -215,12 +215,18 @@ final class WalkTests: XCTestCase {
         for _ in 0..<4 {
             app.navigationBars["倒数日"].buttons.firstMatch.tap()
             sleep(1)
-            var tile: XCUIElement { app.buttons.matching(identifier: "倒数日").allElementsBoundByIndex.last(where: { $0.isHittable }) ?? app.buttons["倒数日"].firstMatch }
-            for _ in 0..<10 where !tile.isHittable { usleep(300_000) }      // 关的动画还没走完
-            // 关掉以后键盘会回来、输入框展开，把它挤到上面去了：往下划一下收起键盘、露出来
-            for _ in 0..<3 where !tile.isHittable { app.scrollViews.firstMatch.swipeDown(); sleep(1) }
-            for _ in 0..<4 where !tile.isHittable { app.scrollViews.firstMatch.swipeUp(); sleep(1) }      // 聊天停在上面了：往下翻，把卡片翻出来
-            if tile.isHittable { tile.tap() } else { tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }      // 下半截被输入框盖着：点露出来的上半截
+            // 聊天里有两张同名的卡：挑一张中心露在顶栏和输入框之间的来点（滚到顶栏下面的、被输入框盖着的，点了没反应）
+            func seen() -> XCUIElement? {
+                let top = app.navigationBars.firstMatch.frame.maxY + 20
+                let field = app.textFields["输入消息"].firstMatch
+                let bottom = (field.exists ? field.frame.minY : app.frame.maxY) - 20
+                return app.buttons.matching(identifier: "倒数日").allElementsBoundByIndex.last { $0.exists && $0.frame.midY > top && $0.frame.midY < bottom }
+            }
+            var tile = seen()
+            for _ in 0..<10 where tile == nil { usleep(300_000); tile = seen() }      // 关的动画还没走完
+            for _ in 0..<3 where tile == nil { app.scrollViews.firstMatch.swipeDown(); sleep(1); tile = seen() }
+            for _ in 0..<4 where tile == nil { app.scrollViews.firstMatch.swipeUp(); sleep(1); tile = seen() }
+            (tile ?? app.buttons["倒数日"].firstMatch).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             if !inside.waitForExistence(timeout: 12) {
                 shot("32-反复开关空了")
                 XCTAssert(inside.waitForExistence(timeout: 20), "反复开关会空（等了 32 秒）")
