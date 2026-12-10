@@ -681,7 +681,8 @@ extension Home {
         case "read_carried":
             guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
             guard granted("carried", c.id) else { return asking(c.about, kind: "carried", id: c.id) }
-            guard let text = hold.read(c) else { return "「\(c.name)」里没有读得出来的字（加了密的要对方在聊天里点那张文件卡片输密码；也可能是空的，或者录音里没人说话）。有画面的可以用 look_at_file 看" }
+            let shelf = hold      // 读盘、认字放到后台，不卡界面
+            guard let text = await Task.detached(operation: { shelf.read(c) }).value else { return "「\(c.name)」里没有读得出来的字（加了密的要对方在聊天里点那张文件卡片输密码；也可能是空的，或者录音里没人说话）。有画面的可以用 look_at_file 看" }
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about))
             return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
         case "remember", "recall", "change_memory":

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 消息上的一份文件：图标、名字、大小。点开用系统的预览看。底跟着「卡片」的材质走。
 /// 加了密的 PDF：下面多一行「输入密码」，输对了 AI 才读得到里面的字（密码不存）
-struct FileCard: View {
+struct AttachmentCard: View {
     @Environment(Home.self) private var home
     let name: String
     @State private var info: Carried?
@@ -17,7 +17,7 @@ struct FileCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { showing = info.flatMap(home.hold.named) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: locked ? "lock.doc" : FileCard.icon(name)).font(.title3).foregroundStyle(.secondary).frame(width: 28)
+                    Image(systemName: locked ? "lock.doc" : AttachmentCard.icon(name)).font(.title3).foregroundStyle(.secondary).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name).font(.subheadline).lineLimit(1).truncationMode(.middle)
                         Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? "文件").font(.caption).foregroundStyle(.secondary)
@@ -83,7 +83,7 @@ struct PendingFiles: View {
             HStack(spacing: 8) {
                 ForEach(names, id: \.self) { n in
                     HStack(spacing: 6) {
-                        Image(systemName: FileCard.icon(n)).foregroundStyle(.secondary)
+                        Image(systemName: AttachmentCard.icon(n)).foregroundStyle(.secondary)
                         Text(n).font(.footnote).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160)
                         Button { names.removeAll { $0 == n } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
                             .buttonStyle(.plain)

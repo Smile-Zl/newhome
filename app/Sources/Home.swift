@@ -260,10 +260,10 @@ import UserNotifications
 
     /// 列表里标题下面那行：最后一句说了什么（图片、语音写成一个词）
     static func preview(_ bs: [Bubble]) -> String? {
-        guard let b = bs.last(where: { !$0.text.isEmpty || !$0.voice.isEmpty || !$0.pictures.isEmpty }) else { return nil }
+        guard let b = bs.last(where: { !$0.text.isEmpty || !$0.voice.isEmpty || !$0.pictures.isEmpty || !$0.files.isEmpty }) else { return nil }
         let words = Home.plain(b.text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !Piece.isAct(Substring($0)) }.joined(separator: " ")
-        let body = !words.isEmpty ? words : !b.voice.isEmpty ? "[语音]" : "[图片]"
+        let body = !words.isEmpty ? words : !b.voice.isEmpty ? "[语音]" : !b.files.isEmpty ? "[文件]" : "[图片]"
         return String((b.mine ? "你：" : "") + body).prefix(80).description
     }
 
@@ -449,6 +449,7 @@ import UserNotifications
     func say(_ text: String, pictures: [Data] = [], files: [String] = [], quick: Bool = false, cue: Bool = false) -> Bool {
         if orphan, !bubbles.isEmpty { flash("这段对话的 AI 已断开，请新建对话"); return false }
         guard mind != nil else {
+            if !pictures.isEmpty || !files.isEmpty { choosing = true; return false }      // 带着图、文件：没接 AI 发不出去，东西留在输入框里，先带去接
             // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
             if helperReady {      // 有小帮手：它来带
                 guard !helping else { return false }
@@ -475,7 +476,9 @@ import UserNotifications
         b.pictures = pictures.compactMap { keepPicture($0) }
         b.files = files
         // 自己发给它的文件：就是让它看的，不用再问一遍同不同意
-        for c in files.compactMap(hold.find) { grant("carried", c.id, name: c.about, to: whoAsks) }
+        // 群里：谁接话还没定，在场的几家都给；单聊：给现在这一家
+        let readers = isGroup ? members.compactMap { id in minds.first { $0.id == id } }.map { $0.id + "|" + Home.mark($0.base) } : [whoAsks]
+        for c in files.compactMap(hold.find) { for r in readers { grant("carried", c.id, name: c.about, to: r) } }
         // 它正在动手干活、还没开口：这句插进去，它下一步就看得到，不用从头来
         // 只往后面接，不插到它已经说过、动过的手前面（Claude 的思考是跟着前面原样走的）
         if writing, !streaming {
@@ -752,7 +755,7 @@ import UserNotifications
                         acts[i].result = await act(acts[i], in: b)
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at) = (t.id, t.at.timeIntervalSince1970) }
                         if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }
-                        withAnimation(Motion.pick(Motion.fade)) { b.acts[i] = acts[i] }      // 这一步做完了
+                        if i < b.acts.count { withAnimation(Motion.pick(Motion.fade)) { b.acts[i] = acts[i] } }      // 这一步做完了（等的时候点了停下，这几步可能已经被拿掉）
                         if let s = shotFor.removeValue(forKey: acts[i].id) { acts[i].shot = s }
                         if Recall.tools.contains(acts[i].name) { stamped[b.key(acts[i])] = epoch }
                         // 撤回、忘掉成功了：它写的参数里有那段话，不再原样发回去
@@ -762,7 +765,7 @@ import UserNotifications
                             scrub = true
                             forgets += 1      // 以前贴过的记忆里可能有这条：都不再贴
                         }
-                        b.acts[i] = acts[i]      // 清理过参数的也写回去
+                        if i < b.acts.count { b.acts[i] = acts[i] }      // 清理过参数的也写回去
                         if Task.isCancelled {
                             if bubbles.contains(where: { $0 === b }) { b.acts = Array(acts[...i]); save() }      // 只留做完的几步
                             else { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
@@ -937,7 +940,7 @@ import UserNotifications
         let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil, cue: $0.cue ? true : nil, log: $0.log.isEmpty ? nil : $0.log, files: $0.files.isEmpty ? nil : $0.files) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
-        let title = group ? (groupName ?? Crowd.title(members, minds: minds)) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : String(first.text.prefix(40)).replacing("\n", with: " ")
+        let title = group ? (groupName ?? Crowd.title(members, minds: minds)) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : first.text.isEmpty && !first.files.isEmpty ? first.files[0] : first.text.isEmpty && !first.pictures.isEmpty ? "图片" : String(first.text.prefix(40)).replacing("\n", with: " ")
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, title: title, date: .now, who: group ? nil : mind?.id, group: group ? members : nil, last: Home.preview(bubbles)), at: 0)
         saved = lines

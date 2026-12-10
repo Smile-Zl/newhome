@@ -54,13 +54,22 @@ nonisolated struct Hold: Sendable {
     @discardableResult func take(_ url: URL, about: String? = nil, from: String) throws -> Carried {
         let fm = FileManager.default
         let d = try Hold.load(url)
-        let name = String(url.lastPathComponent.prefix(120))
-        var l = all()
+        var name = String(url.lastPathComponent.prefix(120))
         let sum = Move.sha(d)
-        if let had = l.first(where: { $0.name == name && $0.size == d.count && file($0).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }) { return had }
-        // 不是纯文字的（PDF、Word、表格、图片…）：把里面的字取出来另存一份，AI 读的是这一份
-        let pulled = String(data: d, encoding: .utf8) == nil ? FileText.text(d, name: name) : nil
-        let s = String(data: d, encoding: .utf8) ?? pulled
+        let before = all()
+        if let had = before.first(where: { $0.name == name && $0.size == d.count && file($0).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }) { return had }
+        // 同名但不是同一份：名字后面排个号。消息里记的是名字，重名了旧消息会指到新文件上
+        if before.contains(where: { $0.name == name }) {
+            let dot = name.lastIndex(of: "."), stem = dot.map { String(name[..<$0]) } ?? name, ext = dot.map { String(name[$0...]) } ?? ""
+            var k = 2
+            while before.contains(where: { $0.name == "\(stem) \(k)\(ext)" }) { k += 1 }
+            name = "\(stem) \(k)\(ext)"
+        }
+        // 不是纯文字的（PDF、Word、表格、图片…），还有网页、RTF：把里面的字取出来另存一份，AI 读的是这一份
+        let raw = String(data: d, encoding: .utf8)
+        let pulled = raw == nil || FileText.marked(name) ? FileText.text(d, name: name) : nil
+        let s = pulled ?? raw
+        var l = all()      // 取字可能要一会儿：这期间别处可能收了别的、删了别的，重新读一遍目录再往里加
         let c = Carried(id: UUID().uuidString.lowercased(), name: name, about: String((about ?? name).prefix(80)), from: String(from.prefix(60)), size: d.count,
                         text: s != nil, lines: s.map { $0.split(whereSeparator: \.isNewline).count } ?? 0, at: .now)
         guard let f = file(c) else { throw Carried.Trouble.unreadable(name) }
@@ -91,10 +100,11 @@ nonisolated struct Hold: Sendable {
 
     /// 里面的字。纯文字原样；别的读收进来时取好的那份，以前收的没取过就现在取一次
     func read(_ c: Carried) -> String? {
-        guard let f = file(c), let d = try? Data(contentsOf: f) else { return nil }
-        if let s = String(data: d, encoding: .utf8) { return s }
+        guard let f = file(c) else { return nil }
         let side = f.deletingLastPathComponent().appending(path: "text")
-        if let t = try? String(contentsOf: side, encoding: .utf8) { return t }
+        if let t = try? String(contentsOf: side, encoding: .utf8) { return t }      // 取好的那份优先
+        guard let d = try? Data(contentsOf: f) else { return nil }
+        if !FileText.marked(c.name), let s = String(data: d, encoding: .utf8) { return s }
         guard let t = FileText.text(d, name: c.name) else { return nil }
         try? Data(t.utf8).write(to: side, options: .atomic)
         return t
@@ -230,8 +240,9 @@ extension Home {
         for name in took {
             guard let c = hold.find(name), !c.text, let kind = FileText.media(name), let f = hold.named(c) else { continue }
             let audio = kind == .video ? await FileText.sound(of: f) : f
-            guard let audio else { continue }
-            let said = await Listener.transcribe(audio)
+            // 只在手机上认：还没点发送的东西，不往苹果的服务器传
+            guard let audio, await Listener.allowed(), let l = await Analyze.locale() else { continue }
+            let said = await Analyze.file(audio, l) ?? ""
             if !said.isEmpty { hold.keepText(c, (kind == .video ? "（视频里说的话。画面用 look_at_file 按秒看）\n" : "（录音里说的话）\n") + said) }
         }
         bump()
@@ -241,24 +252,27 @@ extension Home {
     /// 从「文件」里挑的：图片当图片发（AI 亲眼看），别的收进资料
     func sortPicked(_ urls: [URL]) async -> (pictures: [Data], took: [String], missed: [String]) {
         let images = urls.filter { FileText.isImage($0.lastPathComponent) }
-        let pictures = await Task.detached { () -> [Data] in
-            images.prefix(9).compactMap { u in
+        let (pictures, lost) = await Task.detached { () -> ([Data], [String]) in
+            var ok: [Data] = [], lost: [String] = []
+            for (i, u) in images.enumerated() {
+                guard i < 9 else { lost.append(u.lastPathComponent + "（一次最多 9 张）"); continue }
                 let open = u.startAccessingSecurityScopedResource()
                 defer { if open { u.stopAccessingSecurityScopedResource() } }
-                return (try? Data(contentsOf: u)).flatMap { Home.slim($0) }
+                if let small = (try? Data(contentsOf: u)).flatMap({ Home.slim($0) }) { ok.append(small) } else { lost.append(u.lastPathComponent + "（读不出来）") }
             }
+            return (ok, lost)
         }.value
         let rest = urls.filter { !FileText.isImage($0.lastPathComponent) }
         let got: (took: [String], missed: [String]) = rest.isEmpty ? ([], []) : await carryFiles(rest)
-        return (pictures, got.took, got.missed)
+        return (pictures, got.took, got.missed + lost)
     }
 
-    /// 加了密的 PDF：密码对了就把字取出来存下，AI 之后能读。密码不存
+    /// 加了密的 PDF：密码对了就把字取出来存下，AI 之后能读。密码不存。回来的是密码对不对
     func unlock(_ c: Carried, password: String) async -> Bool {
         let hold = hold
         let ok = await Task.detached { () -> Bool in
-            guard let f = hold.file(c), let d = try? Data(contentsOf: f), let t = FileText.pdf(d, password: password) else { return false }
-            hold.keepText(c, t)
+            guard let f = hold.file(c), let d = try? Data(contentsOf: f), FileText.opens(d, password: password) else { return false }
+            hold.keepText(c, FileText.pdf(d, password: password) ?? "（这份 PDF 里没有认出字）")      // 密码对了但里面没有字：也算解开了，不再一直要密码
             return true
         }.value
         if ok { bump() }

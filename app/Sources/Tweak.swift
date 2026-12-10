@@ -200,7 +200,6 @@ struct Tweak: View {
             if p.theirs != nil {
                 ColorPicker("颜色", selection: shade(p.theirs ?? p.soft) { $0.ai_bubble = $1 }, supportsOpacity: false)
                 pattern(look.ai_pattern) { l, v in l.ai_pattern = v }
-                round(p)
             }
         case .words: wordsFields(look, p)
         case .thinking:
@@ -292,6 +291,7 @@ struct Tweak: View {
         if look.photo != nil {
             LabeledContent("模糊") { Slider(value: Binding { p.blur } set: { v in home.tweak(animated: false) { $0.photo_blur = Int(v.rounded()) } }, in: 0...30) }
             LabeledContent("遮罩") { Slider(value: Binding { p.dim * 100 } set: { v in home.tweak(animated: false) { $0.photo_dim = Int(v.rounded()) } }, in: 0...90) }
+            Button("移除照片") { home.tweak { ($0.photo, $0.photo_blur, $0.photo_dim) = (nil, nil, nil) } }
         }
     }
 
@@ -361,7 +361,7 @@ struct Tweak: View {
     nonisolated static func restore(_ bit: Bit, _ l: inout Look, page: String? = nil) {
         switch bit {
         case .ground:
-            l.plainGround()
+            if l.background != nil { l.plainGround() }      // 有背景颜色才连着配色一起回；只改过按钮颜色的，不算背景改过
             (l.photo, l.photo_blur, l.photo_dim, l.angle, l.mesh, l.scene) = (nil, nil, nil, nil, nil, nil)
             if page == "home" { l.home_ground = nil }
         case .mine: (l.my_bubble, l.my_pattern, l.bubble_style, l.corner, l.pad, l.bubble_alpha) = (nil, nil, nil, nil, nil, nil)
@@ -389,11 +389,11 @@ struct Tweak: View {
     private func setGround(_ kind: String, raw: [RGB], ends: [RGB], dark: Bool) {
         home.tweak { l in
             switch kind {
-            case "solid": (l.background, l.mesh) = ([ends[0].hex], nil)
+            case "solid": (l.background, l.mesh, l.photo) = ([ends[0].hex], nil, nil)      // 照片盖在颜色上面：选了颜色就把照片拿掉，不然看不出变化
             case "gradient":
                 let two = raw.count > 1 && ends[1].hex != ends[0].hex
-                (l.background, l.mesh) = ([ends[0].hex, (two ? ends[1] : ends[0].mix(dark ? .black : .white, 0.3)).hex], nil)
-            case "still", "flow": l.mesh = kind
+                (l.background, l.mesh, l.photo) = ([ends[0].hex, (two ? ends[1] : ends[0].mix(dark ? .black : .white, 0.3)).hex], nil, nil)
+            case "still", "flow": (l.mesh, l.photo) = (kind, nil)
             default: l.plainGround(); l.mesh = nil
             }
         }

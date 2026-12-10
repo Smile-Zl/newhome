@@ -88,18 +88,20 @@ nonisolated enum FileText {
     static func picture(of url: URL, name: String, page: Int, second: Double) async -> (data: Data, note: String)? {
         if isImage(name) { return (try? Data(contentsOf: url)).map { ($0, "图片「\(name)」") } }
         if name.lowercased().hasSuffix(".pdf") {
-            guard let doc = PDFDocument(url: url), !doc.isLocked, let p = doc.page(at: page - 1), let d = image(p, side: 1800).jpegData(compressionQuality: 0.85) else { return nil }
+            guard let doc = PDFDocument(url: url), !doc.isLocked, page >= 1, page <= doc.pageCount,      // 页数先查：越界了系统会直接崩
+                  let p = doc.page(at: page - 1), let d = image(p, side: 1800).jpegData(compressionQuality: 0.85) else { return nil }
             return (d, "「\(name)」第 \(page) 页，一共 \(doc.pageCount) 页")
         }
         guard media(name) == .video else { return nil }
         let asset = AVURLAsset(url: url)
-        guard let long = try? await asset.load(.duration).seconds, long > 0 else { return nil }
+        guard let long = try? await asset.load(.duration).seconds, long.isFinite, long > 0, second.isFinite else { return nil }
         let maker = AVAssetImageGenerator(asset: asset)
         maker.appliesPreferredTrackTransform = true
         maker.maximumSize = CGSize(width: 1600, height: 1600)
         let at = min(max(second, 0), max(long - 0.1, 0))
-        guard let cg = try? await maker.image(at: CMTime(seconds: at, preferredTimescale: 600)).image, let d = UIImage(cgImage: cg).jpegData(compressionQuality: 0.85) else { return nil }
-        return (d, "「\(name)」第 \(Int(at)) 秒，全长 \(Int(long)) 秒")
+        guard let got = try? await maker.image(at: CMTime(seconds: at, preferredTimescale: 600)), let d = UIImage(cgImage: got.image).jpegData(compressionQuality: 0.85) else { return nil }
+        let real = got.actualTime.seconds.isFinite ? got.actualTime.seconds : at      // 系统给的是最近的一帧：报它真的时间
+        return (d, "「\(name)」第 \(Int(real)) 秒，全长 \(Int(long)) 秒")
     }
 
     /// 视频里的声音单独存成一份录音（转写用）。没有声音、存不出来是 nil
@@ -152,15 +154,36 @@ nonisolated enum FileText {
         let out = sheets.enumerated().compactMap { i, n -> String? in
             guard let e = list[n], let x = Zip.read(d, e) else { return nil }
             let rows = all("<row[^>]*>(.*?)</row>", String(decoding: x, as: UTF8.self)).prefix(5000).map { r in
-                all("<c([^>]*?)(?:/>|>(.*?)</c>)", r[1]).map { c -> String in
-                    let v = all("<v>([^<]*)</v>", c[2]).first?[1] ?? all("<t[^>]*>([^<]*)</t>", c[2]).map { $0[1] }.joined()
-                    if c[1].contains("t=\"s\""), let k = Int(v), shared.indices.contains(k) { return shared[k] }
-                    return unescape(v)
-                }.joined(separator: "\t")
+                // 空着的格子文件里不写：按每格的位置（A1、C1…）放回原来那一列
+                var cells: [String] = []
+                for c in all("<c([^>]*?)(?:/>|>(.*?)</c>)", r[1]) {
+                    let raw = all("<v>([^<]*)</v>", c[2]).first?[1] ?? all("<t[^>]*>([^<]*)</t>", c[2]).map { $0[1] }.joined()
+                    let v: String = if c[1].contains("t=\"s\""), let k = Int(raw), shared.indices.contains(k) { shared[k] } else { unescape(raw) }
+                    let at = all("r=\"([A-Z]+)[0-9]+\"", c[1]).first.map { column($0[1]) } ?? cells.count
+                    while cells.count < min(at, 200) { cells.append("") }
+                    cells.append(v)
+                }
+                return cells.joined(separator: "\t")
             }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             return rows.isEmpty ? nil : (sheets.count > 1 ? "工作表 \(i + 1)\n" : "") + rows.joined(separator: "\n")
         }
         return out.isEmpty ? nil : out.joined(separator: "\n\n")
+    }
+
+    /// 列的字母换成第几列（A → 0，C → 2，AA → 26）
+    static func column(_ letters: String) -> Int {
+        letters.unicodeScalars.reduce(0) { $0 * 26 + Int($1.value) - 64 } - 1
+    }
+
+    /// 这些格式就算读得成 UTF-8，也要去掉格式再给 AI（不然读到的是一堆标签、控制码）
+    static func marked(_ name: String) -> Bool {
+        ["html", "htm", "rtf"].contains(name.split(separator: ".").last.map { $0.lowercased() } ?? "")
+    }
+
+    /// 加密的 PDF：这个密码打不打得开
+    static func opens(_ d: Data, password: String) -> Bool {
+        guard let doc = PDFDocument(data: d) else { return false }
+        return !doc.isLocked || doc.unlock(withPassword: password)
     }
 
     /// 文件名里的数字（slide12.xml → 12），排顺序用

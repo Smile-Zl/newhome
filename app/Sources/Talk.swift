@@ -395,7 +395,7 @@ private struct Row: View {
                         .accessibilityLabel("引用：" + q)
                 }
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .mine, corner: paint.corner + 5)) }
-                ForEach(bubble.files, id: \.self) { FileCard(name: $0).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .surface, corner: 16)) }
+                ForEach(bubble.files, id: \.self) { AttachmentCard(name: $0).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .surface, corner: 16)) }
                 if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
                 else if !bubble.text.isEmpty {
                     Text(bubble.text).lineSpacing(paint.line).foregroundStyle(paint.mineInk.color)
@@ -664,6 +664,7 @@ private struct Composer: View {
 
     private func send() {
         guard !words.isEmpty || !picked.isEmpty || !docs.isEmpty else { return }
+        guard !reading else { home.flash("文件还在读取"); return }      // 等读完一起发，不把字和文件拆成两条
         said()
         importing?.cancel()      // 还在导的图不混进下一句
         if home.say(words, pictures: picked, files: docs) { text = ""; picked = []; docs = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil; home.typedFiles[home.id] = nil }

@@ -270,8 +270,9 @@ struct Desk: View {
                 if !got.missed.isEmpty { home.flash("未添加：" + got.missed.joined(separator: "、")) }
                 guard !got.took.isEmpty || !got.pictures.isEmpty else { return }
                 if !home.bubbles.isEmpty { home.fresh() }
-                if !got.pictures.isEmpty { home.typedPictures[home.id] = got.pictures }
-                if !got.took.isEmpty { home.typedFiles[home.id] = Array(got.took.prefix(9)) }
+                carryText()
+                if !got.pictures.isEmpty { home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + got.pictures).prefix(9)) }
+                if !got.took.isEmpty { home.typedFiles[home.id] = Array(((home.typedFiles[home.id] ?? []) + got.took).prefix(9)) }
                 typing = false
                 chat()
             }
@@ -294,9 +295,18 @@ struct Desk: View {
     private func attach(_ pictures: [Data]) {
         guard !pictures.isEmpty else { return }
         if !home.bubbles.isEmpty { home.fresh() }
-        home.typedPictures[home.id] = Array(pictures.prefix(9))
+        carryText()
+        home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + pictures).prefix(9))
         typing = false
         chat()
+    }
+
+    /// 首页输入框里打了一半的字：带进对话的输入框
+    private func carryText() {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        Home.setDraft(home.id, t)
+        text = ""
     }
 
     private func send() {

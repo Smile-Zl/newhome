@@ -608,13 +608,22 @@ struct CoreTests {
         func le(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8((v >> ($0 * 8)) & 0xFF) } }
         var out = Data(), dir = Data()
         for (name, text) in files {
-            let n = Array(name.utf8), body = Array(text.utf8), at = out.count
-            out.append(contentsOf: [0x50, 0x4B, 0x03, 0x04] + le(20, 2) + le(0, 2) + le(0, 2) + le(0, 4) + le(0, 4) + le(body.count, 4) + le(body.count, 4) + le(n.count, 2) + le(0, 2) + n + body)
-            dir.append(contentsOf: [0x50, 0x4B, 0x01, 0x02] + le(20, 2) + le(20, 2) + le(0, 2) + le(0, 2) + le(0, 4) + le(0, 4) + le(body.count, 4) + le(body.count, 4) + le(n.count, 2) + le(0, 2) + le(0, 2) + le(0, 2) + le(0, 2) + le(0, 4) + le(at, 4) + n)
+            let n: [UInt8] = Array(name.utf8), body: [UInt8] = Array(text.utf8), at = out.count
+            var head: [UInt8] = [0x50, 0x4B, 0x03, 0x04]
+            head += le(20, 2); head += le(0, 2); head += le(0, 2); head += le(0, 4); head += le(0, 4)
+            head += le(body.count, 4); head += le(body.count, 4); head += le(n.count, 2); head += le(0, 2)
+            out.append(contentsOf: head); out.append(contentsOf: n); out.append(contentsOf: body)
+            var entry: [UInt8] = [0x50, 0x4B, 0x01, 0x02]
+            entry += le(20, 2); entry += le(20, 2); entry += le(0, 2); entry += le(0, 2); entry += le(0, 4); entry += le(0, 4)
+            entry += le(body.count, 4); entry += le(body.count, 4); entry += le(n.count, 2)
+            entry += le(0, 2); entry += le(0, 2); entry += le(0, 2); entry += le(0, 2); entry += le(0, 4); entry += le(at, 4)
+            dir.append(contentsOf: entry); dir.append(contentsOf: n)
         }
         let start = out.count
         out.append(dir)
-        out.append(contentsOf: [0x50, 0x4B, 0x05, 0x06] + le(0, 2) + le(0, 2) + le(files.count, 2) + le(files.count, 2) + le(dir.count, 4) + le(start, 4) + le(0, 2))
+        var tail: [UInt8] = [0x50, 0x4B, 0x05, 0x06]
+        tail += le(0, 2); tail += le(0, 2); tail += le(files.count, 2); tail += le(files.count, 2); tail += le(dir.count, 4); tail += le(start, 4); tail += le(0, 2)
+        out.append(contentsOf: tail)
         return out
     }
 
@@ -625,8 +634,8 @@ struct CoreTests {
         let slides = zipped([("ppt/slides/slide2.xml", "<p:sld><a:p><a:r><a:t>第二</a:t></a:r></a:p></p:sld>"), ("ppt/slides/slide1.xml", "<p:sld><a:p><a:r><a:t>第一</a:t></a:r></a:p></p:sld>")])
         #expect(FileText.text(slides, name: "汇报.pptx") == "第 1 页\n第一\n\n第 2 页\n第二")
         let sheet = zipped([("xl/sharedStrings.xml", "<sst><si><t>品名</t></si><si><t>牛奶</t></si></sst>"),
-                            ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>12.5</v></c></row><row r=\"2\"><c r=\"A2\" t=\"s\"><v>1</v></c><c r=\"B2\"/></row></sheetData></worksheet>")])
-        #expect(FileText.text(sheet, name: "账.xlsx") == "品名\t12.5\n牛奶")      // 行尾空着的格子，收尾时去掉了
+                            ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>12.5</v></c></row><row r=\"2\"><c r=\"A2\" t=\"s\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row></sheetData></worksheet>")])
+        #expect(FileText.text(sheet, name: "账.xlsx") == "品名\t12.5\n牛奶\t\t3")      // 第二行只有 A、C 两格：C 还在第三列
         #expect(FileText.text(Data("<html><style>p{}</style><p>你好</p><p>再见</p></html>".utf8), name: "a.html") == "你好\n再见")
         #expect(FileText.text(Data([0x00, 0x01, 0x02, 0xFF]), name: "a.bin") == nil)      // 认不出来的：读不了
         #expect(Zip.list(Data("不是压缩包".utf8)).isEmpty && FileText.text(Data("不是压缩包".utf8), name: "坏的.docx") == nil)
@@ -635,7 +644,7 @@ struct CoreTests {
     @Test func 文件按后缀分得对() {
         #expect(FileText.media("会议录音.M4A") == .audio && FileText.media("旅行.mov") == .video && FileText.media("表.xlsx") == nil)
         #expect(FileText.isImage("截图.PNG") && !FileText.isImage("合同.pdf"))
-        #expect(FileCard.icon("合同.pdf") == "doc.richtext" && FileCard.icon("没有后缀") == "doc")
+        #expect(AttachmentCard.icon("合同.pdf") == "doc.richtext" && AttachmentCard.icon("没有后缀") == "doc")
     }
 
     @Test func 一块恢复默认不动别的块() {
@@ -645,6 +654,9 @@ struct CoreTests {
         #expect(!Tweak.changed(.time, l) && !Tweak.changed(.accent, l) && !Tweak.changed(.layout, l))
         Tweak.restore(.mine, &l)
         #expect(l.my_bubble == nil && l.corner == nil && l.font == "round" && l.surface == "frosted")      // 只回这一块
+        var only = Look()
+        only.accent = "#DBB878"
+        #expect(Tweak.changed(.accent, only) && !Tweak.changed(.ground, only))      // 只改了按钮颜色：背景那块不算改过
         for b in Bit.allCases { Tweak.restore(b, &l) }
         #expect(l == Look())
     }
