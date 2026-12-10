@@ -592,14 +592,23 @@ struct CoreTests {
         #expect(await home.chatDays().isSuperset(of: ["2026-12-05", "2026-12-06"]))
     }
 
+    @Test func 到地方提醒先看远不远() {
+        #expect(Home.nearEnough(NearSpot(name: "盒马", address: "文一西路", lat: 30, lon: 120, meters: 800)))
+        #expect(!Home.nearEnough(NearSpot(name: "盒马", address: "上海", lat: 31, lon: 121, meters: 160_000)))      // 很远：先问
+        #expect(!Home.nearEnough(NearSpot(name: "盒马", address: "", lat: 30, lon: 120, meters: nil)))      // 不知道对方在哪：先问
+        #expect(Home.say(NearSpot(name: "盒马", address: "文一西路", lat: 30, lon: 120, meters: 800)) == "「盒马」（文一西路），离对方现在 800 米")
+    }
+
     @Test func 手表来的实时心率() {
         let now = Date.now
-        Wrist.keep(heart: 72, at: now.addingTimeInterval(-4).timeIntervalSince1970)
+        Wrist.keep(heart: 72, at: now.addingTimeInterval(-4))
         #expect(Wrist.heartNow(now) == "手表实时心率：72 次/分（刚刚）")
         #expect(Wrist.heartNow(now.addingTimeInterval(40)) == "手表实时心率：72 次/分（44 秒前）")
-        #expect(Wrist.heartNow(now.addingTimeInterval(300)) == nil)      // 两分钟以前的不算现在
-        Wrist.keep(heart: 900, at: now.timeIntervalSince1970)      // 不像心率的数：不记
+        #expect(Wrist.heartNow(now.addingTimeInterval(300)) == nil)      // 一分半以前的不算现在
+        Wrist.keep(heart: 900, at: now)      // 不像心率的数：不记
         #expect(Wrist.heart?.bpm == 72)
+        Wrist.keep(heart: 0)      // 手表上关了：马上清掉
+        #expect(Wrist.heart == nil && Wrist.heartNow(now) == nil)
         let row = Wrist.pack(TodayItem(id: "t.1", kind: .todo, at: nil, title: "取快递", late: true), stamp: "逾期")
         #expect(row["kind"] as? String == "todo" && row["time"] as? String == "逾期" && row["late"] as? Bool == true && row["done"] as? Bool == false)
     }

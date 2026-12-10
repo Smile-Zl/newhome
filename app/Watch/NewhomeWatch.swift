@@ -5,7 +5,7 @@ import WatchConnectivity
 import WatchKit
 
 /// 手表上的新家：三页，上下翻。说一句（回复显示在表上，能朗读）、今天的事（待办能勾）、实时心率（开着的时候 AI 看得到现在的心率）。
-/// 自己不存东西、不连网：都是问配对的 iPhone 上的新家，回什么显示什么
+/// 自己不存东西、不连网：都是问配对的 iPhone 上的新家，回什么显示什么。两头说的话见手机那边的 Wrist.swift
 @main struct NewhomeWatch: App {
     @State private var link = Link()
     @State private var heart = Heart()
@@ -28,6 +28,7 @@ import WatchKit
 
 @Observable final class Link: NSObject, WCSessionDelegate {
     var reachable = false
+    var answers: [String: String] = [:]      // 手机回过来的：哪一问 → 回复
 
     override init() {
         super.init()
@@ -45,23 +46,45 @@ import WatchKit
         Task { @MainActor in self.reachable = r }
     }
 
-    /// 发一句给手机，等它回。read：从回来的字典里取出要的东西（在系统的线程上取，取成能带回来的值）
+    /// 手机回复好了发过来的（当时连着）
+    nonisolated func session(_ s: WCSession, didReceiveMessage m: [String: Any]) { took(m) }
+    /// 当时没连上、排着队后来送到的
+    nonisolated func session(_ s: WCSession, didReceiveUserInfo m: [String: Any] = [:]) { took(m) }
+
+    nonisolated private func took(_ m: [String: Any]) {
+        guard let a = m["answer"] as? String, let id = m["for"] as? String else { return }
+        Task { @MainActor in self.answers[id] = a }
+    }
+
+    /// 发一句给手机，等它回。read：从回来的字典里取出要的东西（在系统的线程上取，取成能带回来的值）。没送到是 nil
     func send<T: Sendable>(_ message: [String: Any], _ read: @escaping @Sendable ([String: Any]) -> T?) async -> T? {
         guard WCSession.default.activationState == .activated else { return nil }
-        return await withCheckedContinuation { c in
-            WCSession.default.sendMessage(message, replyHandler: { r in c.resume(returning: read(r)) }, errorHandler: { _ in c.resume(returning: nil) })
+        return await withCheckedContinuation { (c: CheckedContinuation<T?, Never>) in
+            // 这两个回调系统在别的线程上叫：写明不跟着主线程
+            WCSession.default.sendMessage(message, replyHandler: { @Sendable r in c.resume(returning: read(r)) }, errorHandler: { @Sendable _ in c.resume(returning: nil) })
         }
     }
 }
 
 // MARK: 说一句
 
+/// 手机对一问的头一个回话：已经有回复了，还是收到了正在回
+nonisolated enum Got: Sendable, Equatable {
+    case answer(String), working
+
+    static func read(_ m: [String: Any]) -> Got? {
+        if let a = m["answer"] as? String { return .answer(a) }
+        return m["got"] != nil || m["wait"] != nil ? .working : nil
+    }
+}
+
 struct AskPage: View {
     @Environment(Link.self) private var link
     @State private var text = ""
     @State private var asked = ""
     @State private var answer = ""
-    @State private var busy = false
+    @State private var note = ""
+    @State private var waiting = ""      // 正在等的那一问的编号；空的是没在等
     @State private var voice = AVSpeechSynthesizer()
 
     var body: some View {
@@ -70,14 +93,16 @@ struct AskPage: View {
                 VStack(alignment: .leading, spacing: 10) {
                     TextField("说一句", text: $text).onSubmit(ask)      // 点一下出来听写、手写、键盘
                     if !asked.isEmpty { Text(asked).font(.footnote).foregroundStyle(.secondary) }
-                    if busy {
+                    if !waiting.isEmpty {
                         HStack(spacing: 8) { ProgressView(); Text("正在回复") }.font(.footnote).foregroundStyle(.secondary)
                     }
                     if !answer.isEmpty {
                         Text(answer)
                         Button("朗读", systemImage: "speaker.wave.2") { speak() }
                     }
-                    if !link.reachable, !busy {
+                    if !note.isEmpty {
+                        Text(note).font(.footnote).foregroundStyle(.secondary)
+                    } else if !link.reachable, waiting.isEmpty {
                         Text("连接不到 iPhone。请把 iPhone 放在附近。").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -89,15 +114,39 @@ struct AskPage: View {
 
     private func ask() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, !busy else { return }
-        (asked, text, answer, busy) = (t, "", "", true)
+        guard !t.isEmpty, waiting.isEmpty else { return }
+        let id = UUID().uuidString
+        (asked, text, answer, note, waiting) = (t, "", "", "", id)
         voice.stopSpeaking(at: .immediate)
         Task {
-            let a = await link.send(["ask": t]) { $0["answer"] as? String }
-            answer = a ?? "没有收到回复。请确认 iPhone 在附近，并且新家已连接 AI。"
-            busy = false
-            WKInterfaceDevice.current().play(a == nil ? .failure : .notification)
+            let first = await link.send(["ask": t, "id": id], Got.read)
+            guard waiting == id else { return }
+            switch first {
+            case .answer(let a): show(a)
+            case .working: await wait(id)
+            case nil:      // 没送到：话放回输入框，好再发一次
+                (text, asked, waiting, note) = (t, "", "", "没有发送成功。请把 iPhone 放在附近后重试。")
+                WKInterfaceDevice.current().play(.failure)
+            }
         }
+    }
+
+    /// 手机说收到了：等它把回复发过来。每十秒自己再去要一次，免得那一条没送到
+    private func wait(_ id: String) async {
+        for i in 0..<150 {
+            if let a = link.answers[id] { show(a); return }
+            try? await Task.sleep(for: .seconds(1))
+            guard waiting == id else { return }
+            if i % 10 == 9, case .answer(let a) = await link.send(["result": id], Got.read) { show(a); return }
+        }
+        guard waiting == id else { return }
+        (waiting, note) = ("", "等待回复超时，请稍后重试。")
+        WKInterfaceDevice.current().play(.failure)
+    }
+
+    private func show(_ a: String) {
+        (answer, waiting, note) = (a, "", "")
+        WKInterfaceDevice.current().play(.notification)
     }
 
     private func speak() {
@@ -122,7 +171,8 @@ nonisolated struct Row: Identifiable, Sendable, Equatable {
 nonisolated struct Day: Sendable, Equatable {
     var title = ""
     var rows: [Row] = []
-    var allowed = true      // 手机上给没给日历、提醒事项的权限
+    var events = true      // 手机上给没给日历的权限
+    var todos = true       // 给没给提醒事项的权限
 
     static func read(_ m: [String: Any]) -> Day? {
         guard let items = m["items"] as? [[String: Any]] else { return nil }
@@ -130,7 +180,21 @@ nonisolated struct Day: Sendable, Equatable {
             guard let id = i["id"] as? String, let title = i["title"] as? String else { return nil }
             return Row(id: id, kind: i["kind"] as? String ?? "event", time: i["time"] as? String ?? "", title: title, done: i["done"] as? Bool ?? false, late: i["late"] as? Bool ?? false)
         }
-        return Day(title: m["title"] as? String ?? "", rows: rows, allowed: m["allowed"] as? Bool ?? true)
+        return Day(title: m["title"] as? String ?? "", rows: rows, events: m["events"] as? Bool ?? true, todos: m["todos"] as? Bool ?? true)
+    }
+
+    /// 新读来的一份，接上刚在表上勾掉的（手机那边没做完的列表里已经没有它们了）。换了一天、或者提醒事项的权限收回了，就不留
+    func merged(into old: Day) -> Day {
+        guard old.title == title, todos else { return self }
+        let kept = old.rows.filter { o in o.kind == "todo" && o.done && !rows.contains { $0.id == o.id } }
+        return Day(title: title, rows: rows + kept, events: events, todos: todos)
+    }
+
+    /// 列表下面那句说明；没什么要说的是 nil
+    var hint: String? {
+        if !events, !todos { return "请在 iPhone 的新家首页允许访问日历和提醒事项" }
+        if rows.isEmpty { return "今天没有安排" + (events ? "" : "（未允许访问日历）") + (todos ? "" : "（未允许访问提醒事项）") }
+        return events ? (todos ? nil : "未允许访问提醒事项，这里只有日程") : "未允许访问日历，这里只有待办"
     }
 }
 
@@ -138,15 +202,19 @@ struct TodayPage: View {
     @Environment(Link.self) private var link
     @State private var day = Day()
     @State private var loaded = false
+    @State private var failed = false
+    @State private var round = 0      // 第几次读：晚回来的旧结果不要
+    @State private var sending: Set<String> = []      // 正在勾的那几条：没回来之前不让再点
 
     var body: some View {
         NavigationStack {
             List {
                 ForEach(day.rows) { r in row(r) }
-                if loaded, day.rows.isEmpty {
-                    Text(day.allowed ? "今天没有安排" : "请在 iPhone 的新家首页允许访问日历和提醒事项").font(.footnote).foregroundStyle(.secondary)
+                if loaded {
+                    if let h = day.hint { Text(h).font(.footnote).foregroundStyle(.secondary) }
+                } else {
+                    Text(failed ? "没有读取到。请把 iPhone 放在附近，再点右上角刷新。" : "正在读取").font(.footnote).foregroundStyle(.secondary)
                 }
-                if !loaded { Text(link.reachable ? "正在读取" : "连接不到 iPhone").font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle(day.title.isEmpty ? "今天" : day.title)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("刷新", systemImage: "arrow.clockwise") { Task { await load() } } } }
@@ -166,6 +234,7 @@ struct TodayPage: View {
                     }
                 }
             }
+            .disabled(sending.contains(r.id))
             .accessibilityLabel((r.done ? "已完成，" : "待办，") + r.title)
         } else {
             VStack(alignment: .leading, spacing: 1) {
@@ -176,21 +245,23 @@ struct TodayPage: View {
     }
 
     private func load() async {
-        guard let d = await link.send(["today": true], Day.read) else { return }
-        // 刚勾掉的先留着（手机那边没做完的列表里已经没有它了）
-        let kept = day.rows.filter { old in old.done && !d.rows.contains { $0.id == old.id } }
-        day = Day(title: d.title, rows: d.rows + kept, allowed: d.allowed)
-        loaded = true
+        round += 1
+        let mine = round
+        let d = await link.send(["today": true], Day.read)
+        guard mine == round else { return }
+        guard let d else { failed = !loaded; return }      // 已经有一份了就留着旧的
+        (day, loaded, failed) = (d.merged(into: day), true, false)
     }
 
     private func toggle(_ r: Row) {
-        guard let i = day.rows.firstIndex(where: { $0.id == r.id }) else { return }
+        guard !sending.contains(r.id) else { return }
+        sending.insert(r.id)
         let on = !r.done
         Task {
             let ok = await link.send(["done": r.id, "on": on]) { $0["ok"] as? Bool } ?? false
-            guard ok, i < day.rows.count, day.rows[i].id == r.id else { WKInterfaceDevice.current().play(.failure); return }
-            day.rows[i].done = on
-            WKInterfaceDevice.current().play(.success)
+            sending.remove(r.id)
+            if ok, let i = day.rows.firstIndex(where: { $0.id == r.id }) { day.rows[i].done = on }      // 按编号找：中间可能刷新过
+            WKInterfaceDevice.current().play(ok ? .success : .failure)
         }
     }
 }
@@ -198,7 +269,7 @@ struct TodayPage: View {
 // MARK: 实时心率
 
 /// 开着的时候，手表像运动时那样一直测心率，每五秒把最新的一个数发给手机，AI 问到心率时看得到。
-/// 关掉就停，不保存成一次运动记录
+/// 关掉就停、告诉手机不测了，不保存成一次运动记录
 @Observable final class Heart: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
     var on = false
     var bpm = 0
@@ -207,9 +278,12 @@ struct TodayPage: View {
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
     private var sent = Date.distantPast
+    private var round = 0      // 第几次开：上一次留下的回调、等待都不算数
 
     func start() async {
         guard HKHealthStore.isHealthDataAvailable() else { note = "这块手表读不了健康数据"; return }
+        await close()
+        let mine = round
         do {
             try await store.requestAuthorization(toShare: [HKQuantityType.workoutType()], read: [HKQuantityType(.heartRate)])
             let c = HKWorkoutConfiguration()
@@ -220,34 +294,74 @@ struct TodayPage: View {
             b.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: c)
             s.delegate = self
             b.delegate = self
+            (session, builder) = (s, b)      // 先记下：下面哪一步没成都收得干净
             s.startActivity(with: .now)
             try await b.beginCollection(at: .now)
-            (session, builder, on, note) = (s, b, true, "")
+            guard mine == round else { return }
+            (on, bpm, note) = (true, 0, "")
         } catch {
-            (on, note) = (false, "没有开启成功。请在手表的「设置 → 健康」里允许新家读取心率。")
+            guard mine == round else { return }
+            await close()
+            note = "没有开启成功。如果正在进行体能训练，请先结束；并确认已在 iPhone 的「健康」里允许新家读取心率。"
+            return
+        }
+        // 开了一阵还没有数：多半是没允许读心率（系统不告诉我们拒没拒），或者没戴好
+        Task {
+            try? await Task.sleep(for: .seconds(45))
+            guard mine == round, on, bpm == 0 else { return }
+            await close()
+            note = "没有读到心率，已关闭。请确认手表戴好，并在 iPhone 的「健康」里允许新家读取心率。"
         }
     }
 
     func stop() async {
-        session?.end()
-        if let b = builder {
+        await close()
+        note = ""
+    }
+
+    /// 收干净：先不再往外发，再停测量、丢掉这次记录，最后告诉手机不测了
+    private func close() async {
+        round += 1
+        let (s, b, was) = (session, builder, on)
+        (session, builder, on, bpm) = (nil, nil, false, 0)
+        s?.end()
+        if let b {
             try? await b.endCollection(at: .now)
             b.discardWorkout()      // 不留运动记录
         }
-        (session, builder, on, bpm) = (nil, nil, false, 0)
+        if was, WCSession.default.isReachable { WCSession.default.sendMessage(["hr": 0], replyHandler: nil, errorHandler: nil) }
     }
 
     private func took(_ v: Int) {
+        guard on else { return }
         bpm = v
         guard Date.now.timeIntervalSince(sent) >= 5, WCSession.default.isReachable else { return }
         sent = .now
-        WCSession.default.sendMessage(["hr": v, "at": Date.now.timeIntervalSince1970], replyHandler: nil, errorHandler: nil)
+        WCSession.default.sendMessage(["hr": v], replyHandler: nil, errorHandler: nil)
     }
 
-    nonisolated func workoutSession(_ s: HKWorkoutSession, didChangeTo to: HKWorkoutSessionState, from: HKWorkoutSessionState, date: Date) {}
+    /// 是不是现在这一次的（上一次的回调晚到了不理）
+    private func current(_ key: ObjectIdentifier) -> Bool {
+        session.map(ObjectIdentifier.init) == key || builder.map(ObjectIdentifier.init) == key
+    }
+
+    nonisolated func workoutSession(_ s: HKWorkoutSession, didChangeTo to: HKWorkoutSessionState, from: HKWorkoutSessionState, date: Date) {
+        guard to == .ended || to == .stopped else { return }      // 不是我们关的却停了：别的 App 开始了体能训练
+        let key = ObjectIdentifier(s)
+        Task { @MainActor in
+            guard self.current(key) else { return }
+            await self.close()
+            self.note = "测心率已停止。"
+        }
+    }
 
     nonisolated func workoutSession(_ s: HKWorkoutSession, didFailWithError error: Error) {
-        Task { @MainActor in (self.on, self.note) = (false, "测心率中断了，请重新开启。") }
+        let key = ObjectIdentifier(s)
+        Task { @MainActor in
+            guard self.current(key) else { return }
+            await self.close()
+            self.note = "测心率中断了，请重新开启。"
+        }
     }
 
     nonisolated func workoutBuilderDidCollectEvent(_ b: HKLiveWorkoutBuilder) {}
@@ -256,7 +370,8 @@ struct TodayPage: View {
         let rate = HKQuantityType(.heartRate)
         guard types.contains(rate), let q = b.statistics(for: rate)?.mostRecentQuantity() else { return }
         let v = Int(q.doubleValue(for: HKUnit.count().unitDivided(by: .minute())).rounded())
-        Task { @MainActor in self.took(v) }
+        let key = ObjectIdentifier(b)
+        Task { @MainActor in if self.current(key) { self.took(v) } }
     }
 }
 
@@ -278,11 +393,15 @@ struct HeartPage: View {
                     })
                     .disabled(working)
                     if heart.on {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(heart.bpm > 0 ? "\(heart.bpm)" : "--").font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
-                            Text("次/分").font(.footnote).foregroundStyle(.secondary)
+                        if heart.bpm > 0 {
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text("\(heart.bpm)").font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
+                                Text("次/分").font(.footnote).foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                        } else {
+                            HStack(spacing: 8) { ProgressView(); Text("正在测量") }.font(.footnote).foregroundStyle(.secondary)
                         }
-                        .accessibilityElement(children: .combine)
                     }
                     Text(heart.note.isEmpty ? "开启后，手表会持续测量心率，AI 可以看到你现在的心率。会多耗一些手表电量；关闭后不保存运动记录。" : heart.note)
                         .font(.footnote).foregroundStyle(.secondary)

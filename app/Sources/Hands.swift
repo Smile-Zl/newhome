@@ -382,11 +382,12 @@ nonisolated struct Tool {
                 "text": s("提醒的话，用你平常说话的口气"),
                 "urgent": ["type": "boolean", "description": "要紧的写 true"],
             ]),
-            Tool(part: .make, name: "remind_near", about: "到了（或者离开）某个地方时给对方发一条通知。对方说「到超市提醒我买牛奶」「离开公司提醒我打卡」时用。地方按名字在对方附近找、挑最近的一个，结果里会写找到的是哪里、多远，你要告诉对方。要对方开了位置才能用。按钟点提醒用 remind_at。", fields: [
+            Tool(part: .make, name: "remind_near", about: "到了（或者离开）某个地方时给对方发一条通知。对方说「到超市提醒我买牛奶」「离开公司提醒我打卡」时用。地方按名字在对方附近找、挑最近的一个，结果里会写找到的是哪里、多远，你要告诉对方。找到的地方很远、或者拿不到对方位置时不会直接定，会先让你问对方。要对方开了位置才能用。按钟点提醒用 remind_at。", fields: [
                 "text": s("提醒什么"),
                 "place": s("地方的名字或地址，比如 超市、盒马、杭州东站、文一西路 969 号"),
                 "when": ["type": "string", "enum": ["arrive", "leave"], "description": "arrive 到的时候（平常）、leave 离开的时候"],
                 "radius": n("多近算到了，单位米，100 到 1000，平常 200"),
+                "sure": ["type": "boolean", "description": "对方已经确认过就是这个地方时写 true。平常不写"],
             ]),
             Tool(part: .make, name: "pending", about: "看、取消、改期你自己排着还没到点的事：remind_at 定的提醒、remind_near 到地方的提醒、follow_up 的跟进、call_back 约的通话。对方问「我定了哪些提醒」「你还帮我盯着什么」时 list；说「三点那个不用了」时 cancel；说「改到明天」时 move。用 find 写那条里的字，找到不止一条不会动。系统「提醒事项」App 里的待办不归这个管，用 reminders_read / reminder_change。", fields: [
                 "action": ["type": "string", "enum": ["list", "cancel", "move"], "description": "list 看有哪些（平常）、cancel 取消一条、move 改时间"],

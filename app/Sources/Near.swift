@@ -15,18 +15,26 @@ nonisolated struct NearSpot: Sendable, Equatable {
 }
 
 extension Home {
-    /// 按名字找地方：有对方现在的位置就在附近三十公里里找、挑最近的；没有就用搜到的头一个
-    static func findPlace(_ words: String, near: CLLocation?) async -> NearSpot? {
+    /// 按名字找地方：有对方现在的位置就先在附近找、按远近排；没有就按搜到的顺序
+    static func findPlaces(_ words: String, near: CLLocation?) async -> [NearSpot] {
         let r = MKLocalSearch.Request()
         r.naturalLanguageQuery = words
-        if let near { r.region = MKCoordinateRegion(center: near.coordinate, latitudinalMeters: 30_000, longitudinalMeters: 30_000) }
-        guard let found = try? await MKLocalSearch(request: r).start() else { return nil }
+        if let near { r.region = MKCoordinateRegion(center: near.coordinate, latitudinalMeters: 30_000, longitudinalMeters: 30_000) }      // 只是让它先找附近的，远处的也会回来
+        guard let found = try? await MKLocalSearch(request: r).start() else { return [] }
         let all: [NearSpot] = found.mapItems.map { i in
             let c = i.placemark.coordinate
             return NearSpot(name: i.name ?? words, address: i.placemark.title ?? "", lat: c.latitude, lon: c.longitude,
                         meters: near.map { $0.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) })
         }
-        return all.min { ($0.meters ?? 0) < ($1.meters ?? 0) } ?? all.first
+        return near == nil ? all : all.sorted { ($0.meters ?? 0) < ($1.meters ?? 0) }
+    }
+
+    /// 找到的地方能不能直接用：知道对方在哪、最近的那个在五十公里以内才行；不然先问对方是不是这个
+    nonisolated static func nearEnough(_ spot: NearSpot) -> Bool { (spot.meters ?? .infinity) <= 50_000 }
+
+    /// 「盒马（文一西路 1 号），离对方现在 800 米」
+    nonisolated static func say(_ s: NearSpot) -> String {
+        "「\(s.name)」" + (s.address.isEmpty ? "" : "（\(s.address)）") + (s.meters.map { "，离对方现在 " + NearSpot.far($0) } ?? "")
     }
 
     /// 工具 remind_near
@@ -47,7 +55,16 @@ extension Home {
         let watching = await c.pendingNotificationRequests().filter { $0.trigger is UNLocationNotificationTrigger }.count
         guard watching < 15 else { return "到地方的提醒已经排了 \(watching) 条，系统同时盯的地方有限。先用 pending 取消几条不用的" }
         let here = await Locator.shared.here()
-        guard let spot = await Home.findPlace(place, near: here) else { return "没找到「\(place)」这个地方。换个更具体的名字或者地址再试" }
+        let spots = await Home.findPlaces(place, near: here)
+        guard let spot = spots.first else { return "没找到「\(place)」这个地方。换个更具体的名字或者地址再试" }
+        let others = spots.dropFirst().prefix(2).filter { $0.address != spot.address }.map(Home.say)
+        // 拿不准是不是对方说的那个（不知道对方在哪、或者最近的也很远）：先不定，让对方确认
+        if d["sure"] as? Bool != true, !Home.nearEnough(spot) {
+            return "还没定。" + (here == nil ? "这会儿拿不到对方的位置，" : "附近没有这个地方，") + "搜到的是" + Home.say(spot) + (others.isEmpty ? "" : "；另外还有" + others.joined(separator: "、")) + "。先问对方是不是这个：是，就把 place 写成这个地方的全名或地址、sure 写 true 再定一次；不是，问清楚再找"
+        }
+        // 找地方花了一会儿：对方这时候点了停下、关了位置，就不定了
+        guard !Task.isCancelled else { return "停下了" }
+        guard Locator.on else { return "对方把「位置」关了，没有定" }
         let ticket = "later.near." + UUID().uuidString
         let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: spot.lat, longitude: spot.lon), radius: radius, identifier: ticket)
         region.notifyOnEntry = !leaving
@@ -60,7 +77,11 @@ extension Home {
         n.userInfo = ["chat": chat.uuidString, "place": spot.name]
         do { try await c.add(UNNotificationRequest(identifier: ticket, content: n, trigger: UNLocationNotificationTrigger(region: region, repeats: false))) }
         catch { return "没定上：\(error.localizedDescription)" }
-        let found = "找到的地方是「\(spot.name)」" + (spot.address.isEmpty ? "" : "（\(spot.address)）") + (spot.meters.map { "，离对方现在 " + NearSpot.far($0) } ?? "")
-        return "定好了：\(leaving ? "离开" : "到")那里 \(Int(radius)) 米以内时提醒「\(text)」。" + found + "。把这个地方告诉对方；不是对方说的那个，就用 pending 取消了、问清楚再定。到没到由手机系统判断，可能晚一两分钟"
+        if Task.isCancelled {      // 正好在排的那一下点了停下：撤回来
+            c.removePendingNotificationRequests(withIdentifiers: [ticket])
+            return "停下了"
+        }
+        let edge = leaving ? "对方走出那里 \(Int(radius)) 米以外时" : "对方走进那里 \(Int(radius)) 米以内时"
+        return "定好了：\(edge)提醒「\(text)」。找到的地方是" + Home.say(spot) + (others.isEmpty ? "" : "（附近还有" + others.joined(separator: "、") + "）") + "。把这个地方告诉对方；不是对方说的那个，就用 pending 取消了、问清楚再定。到没到由手机系统判断，不一定一到就响"
     }
 }
