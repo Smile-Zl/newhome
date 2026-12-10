@@ -114,6 +114,23 @@ nonisolated struct PageLook: Codable, Equatable, Sendable {
     static let pages: Set<String> = ["home", "past", "works", "notes", "settings", "call"]
 }
 
+extension Look {
+    /// 每一页的装饰，连聊天页一起算：聊天页的贴纸存在 stickers 里，这里当成「chat」那一页，装饰用同一套（拖、捏、转、撤销）
+    var allDecor: [String: PageLook] {
+        get {
+            var d = decor ?? [:]
+            if let s = stickers, !s.isEmpty { d["chat"] = PageLook(photo: nil, stickers: s) }
+            return d
+        }
+        set {
+            var d = newValue
+            stickers = d["chat"]?.stickers.flatMap { $0.isEmpty ? nil : $0 }
+            d["chat"] = nil
+            decor = d.isEmpty ? nil : d
+        }
+    }
+}
+
 /// 设置 → 外观 → 编辑外观：上面是「整体外观」（颜色、字体、气泡、背景，所有页面一起变，在聊天页上点选着改）；
 /// 下面是「单独设置某一页」（换背景照片、贴贴纸，只管这一页；没设置的页面跟着整体走）
 struct DecorStudio: View {

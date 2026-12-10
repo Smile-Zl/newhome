@@ -92,19 +92,19 @@ private struct DecorEditor: View {
     @State private var grounding = false      // 背景面板
     @Environment(\.paint) private var paint
 
-    private var now: PageLook { home.look.decor?[page] ?? PageLook() }
+    private var now: PageLook { home.look.allDecor[page] ?? PageLook() }
     private var list: [Sticker] { now.stickers ?? [] }
 
     /// 改这一页的装饰；已经不在装饰这一页了（点了完成、换了页）就不改
     private func change(_ f: (inout PageLook) -> Void) {
         guard home.decorating == page else { return }
         home.decor { l in
-            var all = l.decor ?? [:]
+            var all = l.allDecor
             var p = all[page] ?? PageLook()
             f(&p)
             if p.stickers?.isEmpty == true { p.stickers = nil }
             all[page] = p.empty ? nil : p
-            l.decor = all.isEmpty ? nil : all
+            l.allDecor = all
         }
     }
 
@@ -137,8 +137,10 @@ private struct DecorEditor: View {
                     Button("完成") { picked = nil; home.endDecor() }.buttonStyle(.glassProminent)
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
-                    Button("背景", systemImage: "photo") { picked = nil; grounding = true }
-                    Spacer()
+                    if page != "chat" {      // 聊天页的背景在「编辑外观」里调，这里只摆贴纸
+                        Button("背景", systemImage: "photo") { picked = nil; grounding = true }
+                        Spacer()
+                    }
                     Menu {
                         Button("Emoji", systemImage: "face.smiling") { asking = true }
                         Button("文字", systemImage: "textformat") { writing = true }
@@ -163,10 +165,12 @@ private struct DecorEditor: View {
                     Menu {
                         Toggle("自动对齐", systemImage: "dot.squareshape.split.2x2", isOn: $snap)
                         Button("还原本次更改", systemImage: "arrow.counterclockwise") { home.revertDecor(); picked = nil }
-                            .disabled(home.decorStart?.decor == home.look.decor)
-                        Button("应用到所有页面", systemImage: "square.on.square") { spreading = true }
-                            .disabled(now.empty)
-                        Button("恢复跟随整体", systemImage: "arrow.counterclockwise", role: .destructive) { change { $0 = PageLook() }; picked = nil }
+                            .disabled(home.decorStart?.allDecor == home.look.allDecor)
+                        if page != "chat" {
+                            Button("应用到所有页面", systemImage: "square.on.square") { spreading = true }
+                                .disabled(now.empty)
+                        }
+                        Button(page == "chat" ? "移除全部贴纸" : "恢复跟随整体", systemImage: page == "chat" ? "trash" : "arrow.counterclockwise", role: .destructive) { change { $0 = PageLook() }; picked = nil }
                             .disabled(now.empty)
                     } label: { Label("更多", systemImage: "ellipsis.circle") }
                 }
@@ -485,7 +489,7 @@ extension Home {
         var l = look
         change(&l)
         guard l != look else { return }
-        if l.decor != look.decor { decorSteps.append(look.decor ?? [:]) }
+        if l.allDecor != look.allDecor { decorSteps.append(look.allDecor) }
         setLook(l, pushed: &decorPushed)
     }
 
@@ -494,16 +498,29 @@ extension Home {
     func undoDecor() {
         guard let last = decorSteps.popLast() else { return }
         var l = look
-        l.decor = last.isEmpty ? nil : last
+        l.allDecor = last
         setLook(l, pushed: &decorPushed)
     }
 
     func revertDecor() {
-        guard let s = decorStart, s.decor != look.decor else { return }
-        decorSteps.append(look.decor ?? [:])
+        guard let s = decorStart, s.allDecor != look.allDecor else { return }
+        decorSteps.append(look.allDecor)
         var l = look
-        l.decor = s.decor
+        l.allDecor = s.allDecor
         setLook(l, pushed: &decorPushed)
+    }
+
+    /// 去聊天页上摆贴纸：设置、主题页开着就先收起，聊天页出来了再进装饰（真页面上拖，比小预览好摆）
+    func decorateChat() {
+        bit = nil
+        endTweak()      // 这次调的先算数
+        if looking, !switching { startDecor("chat"); return }      // 已经在聊天页上
+        switching = false
+        goChat += 1
+        Task {
+            try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450))      // 等设置收起、聊天出来
+            startDecor("chat")
+        }
     }
 
     func endDecor() {

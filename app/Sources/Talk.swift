@@ -33,7 +33,7 @@ struct Talk: View {
         .background {
             Ground()
             Backdrop()
-            if !paint.stickers.isEmpty { Stickers(stickers: paint.stickers) }
+            if !paint.stickers.isEmpty, home.decorating != "chat" { Stickers(stickers: paint.stickers) }      // 正在摆贴纸时由装饰那层画
         }
         .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -156,6 +156,7 @@ struct Talk: View {
             home.jumpTo = nil
         }
         .modifier(Asks())      // 几个「可以吗」的弹窗：单独放，链子太长编译器算不过来
+        .decorEditing("chat")      // 聊天页的贴纸：跟别的页一样在真页面上摆
     }
 
     /// 聊天那一栏最宽多少（iPad、横屏时居中）

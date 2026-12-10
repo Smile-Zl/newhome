@@ -274,30 +274,18 @@ struct Tweak: View {
             Toggle("思考流光效果", isOn: Binding { look.shimmer ?? true } set: { v in home.tweak { $0.shimmer = v ? nil : false } })
             Toggle("触感反馈", isOn: Binding { look.haptics ?? true } set: { v in home.tweak { $0.haptics = v ? nil : false } })
         case .decor:
-            let list = look.stickers ?? []
-            ForEach(Array(list.enumerated()), id: \.offset) { i, s in
+            let n = (look.stickers ?? []).count
+            Button { home.decorateChat() } label: {
                 HStack {
-                    Text(s.mark.hasPrefix("pic:") ? "抠的图" : s.mark.hasPrefix("sf:") ? String(s.mark.dropFirst(3)) : s.text ?? s.mark).lineLimit(1)
+                    Label(n == 0 ? "添加贴纸" : "摆放贴纸", systemImage: "face.smiling").foregroundStyle(.primary)
                     Spacer()
-                    Menu("样式") {
-                        Toggle("白边", isOn: Binding { s.border == true } set: { v in home.tweak { $0.stickers?[i].border = v ? true : nil } })
-                        Toggle("阴影", isOn: Binding { s.shadow == true } set: { v in home.tweak { $0.stickers?[i].shadow = v ? true : nil } })
-                    }
-                    Menu("位置") {
-                        ForEach(Tweak.spots, id: \.0) { name, x, y in Button(name) { home.tweak { $0.stickers?[i].x = x; $0.stickers?[i].y = y } } }
-                    }
-                    Stepper("贴纸大小", value: Binding { s.size } set: { v in home.tweak(animated: false) { $0.stickers?[i].size = v } }, in: 24...160, step: 8).labelsHidden()
+                    if n > 0 { Text("\(n) 个").foregroundStyle(.secondary) }
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                 }
-                .swipeActions { Button("删除", role: .destructive) { home.tweak { $0.stickers?.remove(at: i); if $0.stickers?.isEmpty == true { $0.stickers = nil } } } }
+                .contentShape(.rect)
             }
-            if sections != nil, !(look.stickers ?? []).isEmpty {
-                Text("在上面的预览里可以直接拖动贴纸，放到想放的位置。").font(.footnote).foregroundStyle(.secondary)
-            }
-            HStack {
-                TextField("输入 emoji", text: $mark).onSubmit(addMark)
-                Button("添加", action: addMark).disabled(mark.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            PhotosPicker(selection: $cut, matching: .images) { Label("从照片抠图", systemImage: "scissors") }
+            .buttonStyle(.plain)
+            Text("会回到聊天页，在页面上直接拖动、缩放、旋转，也可以添加 Emoji、文字和照片抠图。").font(.footnote).foregroundStyle(.secondary)
         case .accent:
             let picked = look.accent.flatMap { RGB($0) } ?? p.accent
             ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("强调色", picked, p.accent) }
