@@ -1,5 +1,6 @@
 import EventKit
 import SwiftUI
+import PhotosUI
 
 /// 首页：今天的时间线。日历里的日程、到期的待办、新家定的提醒按钟点排成一列，下面是 AI 在帮着盯的事；
 /// 底下一条输入框，说一句就记下来或者办掉。应用在「作品」，聊过的在「对话」，这里都不放（不跟那两页重复）
@@ -13,6 +14,10 @@ struct Desk: View {
     var addApp: (() -> Void)?         // 不是标签版：右上角的「作品」
     @State private var text = ""
     @FocusState private var typing: Bool
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var choosingPhotos = false
+    @State private var shooting = false
+    @State private var filing = false
     @State private var items: [TodayItem] = []
     @State private var loaded = false
     @State private var watches: [Watch] = []
@@ -224,12 +229,21 @@ struct Desk: View {
     // MARK: 底下的输入框
 
     private var bar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 0) {
+            // 跟聊天里的加号一样三样；选好以后进对话，东西已经挂在输入框上
+            Menu {
+                Button("照片", systemImage: "photo.on.rectangle") { choosingPhotos = true }
+                if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
+                Button("文件", systemImage: "folder") { filing = true }
+            } label: {
+                Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
+            }
+            .accessibilityLabel("添加")
             TextField(home.mind.map { "对 \($0.name) 说一句" } ?? "输入消息", text: $text)
                 .focused($typing)
                 .submitLabel(.send)
                 .onSubmit(send)
-                .padding(.leading, 18)
+                .padding(.trailing, 10)
             if !text.trimmingCharacters(in: .whitespaces).isEmpty {
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.body.weight(.semibold)).foregroundStyle(.white)
@@ -247,6 +261,39 @@ struct Desk: View {
         .frame(maxWidth: Talk.column + 40)
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
+        .photosPicker(isPresented: $choosingPhotos, selection: $photos, maxSelectionCount: 9, matching: .images)
+        .fullScreenCover(isPresented: $shooting) { Camera { d in attach([d]) }.ignoresSafeArea() }
+        .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
+            guard case .success(let urls) = r, !urls.isEmpty else { return }
+            Task {
+                let note = await home.carry(urls)      // 放进「资料」，AI 能读
+                if !home.bubbles.isEmpty { home.fresh() }
+                Home.setDraft(home.id, note)
+                typing = false
+                chat()
+            }
+        }
+        .onChange(of: photos) { _, now in
+            guard !now.isEmpty else { return }
+            photos = []
+            Task {
+                var got: [Data] = []
+                for i in now {
+                    guard let d = try? await i.loadTransferable(type: Data.self) else { continue }
+                    if let small = await Task.detached(operation: { Home.slim(d) }).value { got.append(small) }      // 先缩小再留着
+                }
+                attach(got)
+            }
+        }
+    }
+
+    /// 从首页挑的图：开一段新的对话，图挂在输入框上等着发
+    private func attach(_ pictures: [Data]) {
+        guard !pictures.isEmpty else { return }
+        if !home.bubbles.isEmpty { home.fresh() }
+        home.typedPictures[home.id] = Array(pictures.prefix(9))
+        typing = false
+        chat()
     }
 
     private func send() {

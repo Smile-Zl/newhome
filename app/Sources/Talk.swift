@@ -1042,7 +1042,7 @@ struct Asks: ViewModifier {
 }
 
 /// 拍一张：苹果自带的相机
-private struct Camera: UIViewControllerRepresentable {
+struct Camera: UIViewControllerRepresentable {
     let got: (Data) -> Void
     @Environment(\.dismiss) private var dismiss
 
