@@ -73,7 +73,7 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
-        CFBundleDisplayName: 新家
+        CFBundleDisplayName: Uwo
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -91,13 +91,13 @@ targets:
         NSAppleMusicUsageDescription: 你让 AI 放歌、切歌时，从你的音乐资料库里挑歌
         NSHealthShareUsageDescription: 你问 AI 睡得怎样、走了多少步时，读取你允许的健康数据（只读，不会修改）
         # 苹果要求开了「健康」就两句都写，哪怕只读
-        NSHealthUpdateUsageDescription: 在手表上开启「实时心率」时，需要临时开始一次体能训练来持续测量，关闭后不保存记录。除此之外新家不会写入或修改「健康」里的内容
+        NSHealthUpdateUsageDescription: 在手表上开启「实时心率」时，需要临时开始一次体能训练来持续测量，关闭后不保存记录。除此之外 Uwo 不会写入或修改「健康」里的内容
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # iPad 四个方向都能转（分屏、台前调度也要求写全）
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CADisableMinimumFrameDurationOnPhone: true
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
-        NSLocalNetworkUsageDescription: 连接你自己电脑上的本地模型（Ollama、LM Studio）、新家后台和家里的 Home Assistant
+        NSLocalNetworkUsageDescription: 连接你自己电脑上的本地模型（Ollama、LM Studio）、Uwo 后台和家里的 Home Assistant
         NSMicrophoneUsageDescription: 用于录制语音消息和语音通话
         NSSpeechRecognitionUsageDescription: 用于语音消息转写和语音通话。根据所选识别位置和设备支持情况，音频可能发送给 Apple 进行识别
         NSCalendarsFullAccessUsageDescription: 你让 AI 看日程、帮你加日程时用
@@ -126,7 +126,7 @@ targets:
     info:
       path: Watch/Info.plist
       properties:
-        CFBundleDisplayName: 新家
+        CFBundleDisplayName: Uwo
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -155,7 +155,7 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
-        CFBundleDisplayName: 新家
+        CFBundleDisplayName: Uwo
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }

@@ -12,15 +12,15 @@ enum Phone {
         switch s {
         case .fullAccess: return nil
         case .writeOnly where adding: return nil      // 只让加不让看：加日程照样行
-        case .denied, .restricted: return "对方没让新家看\(what)。要用的话，去 iPhone 设置 → 新家 里打开\(what)"
-        case .writeOnly where kind == .event: return "对方只让新家往日历里加、不让看。要看的话，去 iPhone 设置 → 新家 → 日历 改成完全访问"
+        case .denied, .restricted: return "对方没让 Uwo 看\(what)。要用的话，去 iPhone 设置 → Uwo 里打开\(what)"
+        case .writeOnly where kind == .event: return "对方只让 Uwo 往日历里加、不让看。要看的话，去 iPhone 设置 → Uwo → 日历 改成完全访问"
         default:
             // 用回调的那种：系统在别的线程回，回调不能绑在主线程上
             let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
                 let done: @Sendable (Bool, (any Error)?) -> Void = { granted, _ in c.resume(returning: granted) }
                 if kind == .event { store.requestFullAccessToEvents(completion: done) } else { store.requestFullAccessToReminders(completion: done) }
             }
-            return ok ? nil : "对方没让新家看\(what)"
+            return ok ? nil : "对方没让 Uwo 看\(what)"
         }
     }
 

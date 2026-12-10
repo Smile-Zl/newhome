@@ -21,7 +21,7 @@ nonisolated enum Backup {
         case notBackup, missing(String), broken(String), badPath(String), noVault
         var words: String {
             switch self {
-            case .notBackup: "这个文件夹不是新家的备份"
+            case .notBackup: "这个文件夹不是 Uwo 的备份"
             case .missing(let f): "备份里少了 \(f)"
             case .broken(let f): "\(f) 跟备份时不一样，可能没传完整或者坏了"
             case .badPath(let f): "备份里有个东西不对：\(f)"
@@ -264,7 +264,7 @@ extension Home {
         }
         flush()
         let stamp = Date.now.formatted(.iso8601.year().month().day()) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "新家备份 " + stamp.replacing(":", with: ""))
+        let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "Uwo 备份 " + stamp.replacing(":", with: ""))
         let settings = Backup.settings()
         do {
             try await Task.detached { [shelf, vault] in try await Backup.pack(chats: shelf.home, vault: vault, settings: settings, to: out) }.value
@@ -314,7 +314,7 @@ struct BackupSection: View {
         } header: {
             Text("iCloud")
         } footer: {
-            Text((home.cloudAt.map { "上次备份：" + $0.formatted(date: .abbreviated, time: .shortened) + "。" } ?? "") + "每天最多自动备份一次，保留最近 3 份，存在你自己的 iCloud 里。换新手机后，打开新家会询问是否恢复。AI 的密钥不包含在内。")
+            Text((home.cloudAt.map { "上次备份：" + $0.formatted(date: .abbreviated, time: .shortened) + "。" } ?? "") + "每天最多自动备份一次，保留最近 3 份，存在你自己的 iCloud 里。换新手机后，打开 Uwo 会询问是否恢复。AI 的密钥不包含在内。")
         }
         .alert("iCloud 备份", isPresented: Binding { cloudSaid != nil } set: { if !$0 { cloudSaid = nil } }) { Button("确定") {} } message: { Text(cloudSaid ?? "") }
         Section {

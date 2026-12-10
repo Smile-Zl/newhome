@@ -117,7 +117,7 @@ extension Home {
         if let i = cards.firstIndex(where: { $0.id == card.id }) { cards[i] = card } else { cards.append(card) }
         Board.save(cards)
         publishGlance(force: true)
-        return "拼好了「\(name)」。告诉对方：长按桌面空白处 → 左上角「编辑」→ 添加小组件 → 新家，放上以后长按它 → 编辑小组件，选「\(name)」。"
+        return "拼好了「\(name)」。告诉对方：长按桌面空白处 → 左上角「编辑」→ 添加小组件 → Uwo，放上以后长按它 → 编辑小组件，选「\(name)」。"
             + (Board.shared ? "" : "（这台设备上小组件暂时还读不到，等 App 开通共享后就能显示）")
     }
 }
@@ -144,7 +144,7 @@ struct CardsPage: View {
                             .swipeActions(allowsFullSwipe: false) { Button("删除", role: .destructive) { binning = c } }
                     }
                     .onMove { cards.move(fromOffsets: $0, toOffset: $1); Board.save(cards) }
-                } header: { Text("我的小组件") } footer: { Text("长按 iOS 主屏幕空白处 → 编辑 → 添加小组件 → 新家，添加后长按它选择要显示的小组件。") }
+                } header: { Text("我的小组件") } footer: { Text("长按 iOS 主屏幕空白处 → 编辑 → 添加小组件 → Uwo，添加后长按它选择要显示的小组件。") }
             }
             Section {
                 ForEach(Card.presets(home)) { p in

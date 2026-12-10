@@ -121,6 +121,6 @@ extension Home {
         guard granted("health", "all") else { return asking("健康数据", kind: "health", id: "all") }
         guard await Health.ask(k) else { return "没能打开健康数据" }
         let text = await Health.read(k, days: days)
-        return text.isEmpty ? "最近 \(days) 天没有\(k.name)数据（也可能对方没允许新家读取，可以在 健康 App → 共享 → App → 新家 里打开）" : "〔\(k.name)，最近 \(days) 天〕\n" + text
+        return text.isEmpty ? "最近 \(days) 天没有\(k.name)数据（也可能对方没允许 Uwo 读取，可以在 健康 App → 共享 → App → Uwo 里打开）" : "〔\(k.name)，最近 \(days) 天〕\n" + text
     }
 }

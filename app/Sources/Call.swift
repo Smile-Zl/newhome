@@ -101,7 +101,7 @@ import SwiftUI
         guard eye.ticket() == r.ticket else { return }      // 等权限时关了、退后台了：这次的结果作废
         seeing = r.ok
         if seeing, phase == .ended { eye.close(); seeing = false; return }      // 开的时候已经挂了
-        if !seeing { trouble = "无法打开摄像头，请在「设置 → 新家」中允许使用相机" }
+        if !seeing { trouble = "无法打开摄像头，请在「设置 → Uwo」中允许使用相机" }
     }
 
     /// 实时语音那一通（Realtime.swift 里跑）用的
@@ -133,7 +133,7 @@ import SwiftUI
         let openAI = home.callOpener?.ai
         var opener = home.callOpener.flatMap { $0.chat == openFor ? $0.text : nil }      // 约好的回聊：接通后先让 AI 开口；一开始就取走，失败了也不留给下次
         home.callOpener = nil
-        guard await Listener.allowed() else { trouble = "需要在「设置 → 新家」中开启麦克风和语音识别"; phase = .ended; return }
+        guard await Listener.allowed() else { trouble = "需要在「设置 → Uwo」中开启麦克风和语音识别"; phase = .ended; return }
         guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { trouble = "当前无法使用语音识别"; phase = .ended; return }
         guard Ability.onDevice(rec) != nil else { trouble = Ability.noDevice; phase = .ended; return }
         guard !Task.isCancelled, phase != .ended, home.id == openFor else { phase = .ended; return }      // 等权限的时候挂了、换了对话：不开麦克风

@@ -15,7 +15,7 @@ extension Home {
         case "now": return player.playbackState == .playing ? "正在放：" + Home.playing(player) : "现在没在放歌" + (player.nowPlayingItem == nil ? "" : "（停在：\(Home.playing(player))）")
         case "play":
             let words = (d["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard await Home.libraryOK() else { return "对方没允许新家读取音乐资料库，可以在 设置 → 隐私与安全性 → 媒体与 Apple Music 里打开" }
+            guard await Home.libraryOK() else { return "对方没允许 Uwo 读取音乐资料库，可以在 设置 → 隐私与安全性 → 媒体与 Apple Music 里打开" }
             let items = Home.find(words)
             guard !items.isEmpty else { return words.isEmpty ? "资料库里没有歌" : "资料库里没找到「\(words)」相关的歌" }
             let list = (d["shuffle"] as? Bool ?? true) ? items.shuffled() : items

@@ -52,7 +52,7 @@ extension Home {
         let chat = id, who = speaker ?? mind      // 等她点允许的时候可能换了对话：先记下
         await Notify.ask()
         guard !Task.isCancelled else { return "停下了" }
-        guard await Notify.allowed() else { return "对方没允许新家发通知" }
+        guard await Notify.allowed() else { return "对方没允许 Uwo 发通知" }
         guard w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }      // 等她点允许的时候可能过了点
         let n = UNMutableNotificationContent()
         n.title = who?.name ?? "跟进"
@@ -150,7 +150,7 @@ struct BriefSection: View {
                 Button("试用早间简报") { home.switching = false; home.morning() }
             }
         } header: { Text("主动服务") } footer: {
-            Text(denied ? "未能开启：请在「设置 → 通知 → 新家」中允许通知后再试。" : "每天到点发一条通知，点开后 AI 会帮你看今天的天气、日程和待办。没点开就不会调用 AI，不产生费用。")
+            Text(denied ? "未能开启：请在「设置 → 通知 → Uwo」中允许通知后再试。" : "每天到点发一条通知，点开后 AI 会帮你看今天的天气、日程和待办。没点开就不会调用 AI，不产生费用。")
         }
     }
 }

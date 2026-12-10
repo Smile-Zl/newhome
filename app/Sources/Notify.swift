@@ -90,7 +90,7 @@ import UserNotifications
 
     /// 定时提醒
     static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID?, tint: String, extra: [String: String] = [:], plain: Bool = false, id: String = "later." + UUID().uuidString) async -> String? {
-        guard await allowed() else { return "对方没允许新家发通知" }
+        guard await allowed() else { return "对方没允许 Uwo 发通知" }
         let c = UNMutableNotificationContent()
         c.title = m?.name ?? "提醒"
         c.body = text

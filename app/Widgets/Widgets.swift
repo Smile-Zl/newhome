@@ -17,8 +17,8 @@ struct CardWidget: Widget {
         AppIntentConfiguration(kind: "card", intent: PickCard.self, provider: Feed()) { e in
             Face(entry: e)
         }
-        .configurationDisplayName("新家")
-        .description("显示你在新家中拼好的小组件。可在 App 的「设置 → 外观 → 桌面小组件」中新建和修改。")
+        .configurationDisplayName("Uwo")
+        .description("显示你在 Uwo 中拼好的小组件。可在 App 的「设置 → 外观 → 桌面小组件」中新建和修改。")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular])
     }
 }
@@ -42,7 +42,7 @@ struct CardQuery: EntityQuery {
 
 struct PickCard: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "选择小组件"
-    static let description = IntentDescription("选择在新家中拼好的一张小组件。")
+    static let description = IntentDescription("选择在 Uwo 中拼好的一张小组件。")
     @Parameter(title: "小组件") var card: CardEntity?
 }
 
@@ -55,7 +55,7 @@ struct Entry: TimelineEntry {
 
 struct Feed: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry {
-        Entry(date: .now, card: Card(name: "示例", bricks: [Brick(kind: .text, text: "新家")]), glance: Glance(), outside: Outside())
+        Entry(date: .now, card: Card(name: "示例", bricks: [Brick(kind: .text, text: "Uwo")]), glance: Glance(), outside: Outside())
     }
 
     func snapshot(for configuration: PickCard, in context: Context) async -> Entry { await entry(configuration) }
@@ -90,7 +90,7 @@ struct Face: View {
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "square.dashed").font(.title2)
-                    Text("在新家的「设置 → 外观 → 桌面小组件」中拼一张").font(.caption).multilineTextAlignment(.center)
+                    Text("在 Uwo 的「设置 → 外观 → 桌面小组件」中拼一张").font(.caption).multilineTextAlignment(.center)
                 }
                 .foregroundStyle(.secondary)
             }

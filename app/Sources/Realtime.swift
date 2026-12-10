@@ -370,7 +370,7 @@ extension Call {
         let bound = home.id, who = m.id      // 一开始就定好是哪段对话、哪一家
         let key = Keychain.read(m.keyID)
         guard let k = Realtime.kind(m), !key.isEmpty, let req = Realtime.request(m, key: key) else { trouble = "实时语音需要这家服务商的 API 密钥"; setPhase(.ended); return }
-        guard await AVAudioApplication.requestRecordPermission() else { trouble = "需要在「设置 → 新家」中开启麦克风"; setPhase(.ended); return }
+        guard await AVAudioApplication.requestRecordPermission() else { trouble = "需要在「设置 → Uwo」中开启麦克风"; setPhase(.ended); return }
         func gone() -> Bool { Task.isCancelled || phase == .ended || home.id != bound || home.mind?.id != who }
         guard !gone() else { setPhase(.ended); return }      // 等权限的时候挂了、换了对话或 AI：不连
         let opening = await home.callBrief(m)      // 开场先备好（要翻记忆、查盖住的字），备好了再看一眼还要不要连

@@ -60,7 +60,7 @@ extension Home {
         // 设备名、房间要发给这家 AI：先在聊天里问她
         guard granted("homekit", "all") else { return asking("「家庭」App 里的设备", kind: "homekit", id: "all") }
         let homes = await Nest.shared.homes()
-        if Nest.shared.denied { return "对方没允许新家访问「家庭」，可以请对方在 设置 → 隐私与安全性 → HomeKit 里打开" }
+        if Nest.shared.denied { return "对方没允许 Uwo 访问「家庭」，可以请对方在 设置 → 隐私与安全性 → HomeKit 里打开" }
         guard !homes.isEmpty else { return "「家庭」App 里还没有家" }
         var out = ""
         for h in homes {
@@ -120,7 +120,7 @@ struct NestRow: View {
                 guard v else { note = nil; return }
                 Task {
                     let homes = await Nest.shared.homes()
-                    note = Nest.shared.denied ? "未获得访问权限，请在系统设置 → 隐私与安全性 → HomeKit 中允许新家" : "已连接 \(homes.count) 个家、\(homes.flatMap(\.accessories).count) 个设备"
+                    note = Nest.shared.denied ? "未获得访问权限，请在系统设置 → 隐私与安全性 → HomeKit 中允许 Uwo" : "已连接 \(homes.count) 个家、\(homes.flatMap(\.accessories).count) 个设备"
                 }
             }
         if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }

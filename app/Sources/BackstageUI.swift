@@ -34,14 +34,14 @@ struct BackstagePage: View {
                 Section {
                     Button("连接电脑") { adding = true }
                 } footer: {
-                    Text("在电脑或服务器上运行新家后台，执行 newhome-host pair，把得到的邀请粘贴或扫码到这里。活在你自己的电脑上干，内容全程加密。")
+                    Text("在电脑或服务器上运行 Uwo 后台，执行 newhome-host pair，把得到的邀请粘贴或扫码到这里。活在你自己的电脑上干，内容全程加密。")
                 }
             }
           }
           .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
-        .navigationTitle("新家后台").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Uwo 后台").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $adding, onDismiss: { link = Backstage.link; Task { await check() } }) { NavigationStack { BackstagePair() }.modifier(Follow()) }
         .task { await check() }
     }
@@ -142,7 +142,7 @@ struct Projects: View {
             if !Backstage.paired {
                 Section {
                     ContentUnavailableView {
-                        Label("连接新家后台", systemImage: "desktopcomputer")
+                        Label("连接 Uwo 后台", systemImage: "desktopcomputer")
                     } description: {
                         Text("连接一台一直开着的电脑或服务器，AI 可以在那边替你长时间干活：定时做、盯着网页、跑 Claude Code 或 Codex。")
                     } actions: {

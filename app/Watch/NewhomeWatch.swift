@@ -108,7 +108,7 @@ struct AskPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .navigationTitle("新家")
+            .navigationTitle("Uwo")
         }
     }
 
@@ -192,7 +192,7 @@ nonisolated struct Day: Sendable, Equatable {
 
     /// 列表下面那句说明；没什么要说的是 nil
     var hint: String? {
-        if !events, !todos { return "请在 iPhone 的新家首页允许访问日历和提醒事项" }
+        if !events, !todos { return "请在 iPhone 的 Uwo 首页允许访问日历和提醒事项" }
         if rows.isEmpty { return "今天没有安排" + (events ? "" : "（未允许访问日历）") + (todos ? "" : "（未允许访问提醒事项）") }
         return events ? (todos ? nil : "未允许访问提醒事项，这里只有日程") : "未允许访问日历，这里只有待办"
     }
@@ -302,7 +302,7 @@ struct TodayPage: View {
         } catch {
             guard mine == round else { return }
             await close()
-            note = "没有开启成功。如果正在进行体能训练，请先结束；并确认已在 iPhone 的「健康」里允许新家读取心率。"
+            note = "没有开启成功。如果正在进行体能训练，请先结束；并确认已在 iPhone 的「健康」里允许 Uwo 读取心率。"
             return
         }
         // 开了一阵还没有数：多半是没允许读心率（系统不告诉我们拒没拒），或者没戴好
@@ -310,7 +310,7 @@ struct TodayPage: View {
             try? await Task.sleep(for: .seconds(45))
             guard mine == round, on, bpm == 0 else { return }
             await close()
-            note = "没有读到心率，已关闭。请确认手表戴好，并在 iPhone 的「健康」里允许新家读取心率。"
+            note = "没有读到心率，已关闭。请确认手表戴好，并在 iPhone 的「健康」里允许 Uwo 读取心率。"
         }
     }
 

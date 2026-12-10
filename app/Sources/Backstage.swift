@@ -18,8 +18,8 @@ nonisolated enum Backstage {
         case link, unreachable, refused(String), shape
         var words: String {
             switch self {
-            case .link: "这不是新家后台的配对邀请"
-            case .unreachable: "无法连接电脑。请确认电脑开着、新家后台在运行；不在同一个网络时，电脑上要设置新家服务器（或两边都连着 Tailscale）"
+            case .link: "这不是 Uwo 后台的配对邀请"
+            case .unreachable: "无法连接电脑。请确认电脑开着、Uwo 后台在运行；不在同一个网络时，电脑上要设置 Uwo 服务器（或两边都连着 Tailscale）"
             case .refused(let m): m.isEmpty ? "电脑拒绝了请求" : m
             case .shape: "电脑回的内容认不出来"
             }
@@ -153,7 +153,7 @@ nonisolated enum Backstage {
 extension Home {
     /// 工具 hand_off：把长活、定时的活、盯网页的活交给电脑。会把内容发到她自己的电脑，第一次先问她
     func handOff(_ d: [String: Any]) async -> String {
-        guard Backstage.paired else { return "对方还没连接电脑（设置 → 外部连接 → 新家后台）" }
+        guard Backstage.paired else { return "对方还没连接电脑（设置 → 外部连接 → Uwo 后台）" }
         let title = (d["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return "要写任务名" }
         let mode = ["auto", "manual", "edits", "plan"].contains(d["mode"] as? String ?? "") ? d["mode"] as! String : "auto"

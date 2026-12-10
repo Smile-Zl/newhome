@@ -22,7 +22,7 @@ enum ControlInbox {
 }
 
 struct ControlOpenIntent: OpenIntent {
-    static let title: LocalizedStringResource = "打开新家"
+    static let title: LocalizedStringResource = "打开 Uwo"
     static let isDiscoverable = false      // 快捷指令里已经有「新建对话」，这个只给控制中心用
 
     @Parameter(title: "入口")
@@ -43,7 +43,7 @@ struct ChatControl: ControlWidget {
             ControlWidgetButton(action: ControlOpenIntent(.chat)) { Label("新建对话", systemImage: "square.and.pencil") }
         }
         .displayName("新建对话")
-        .description("打开新家，开始一段新的对话。")
+        .description("打开 Uwo，开始一段新的对话。")
     }
 }
 
@@ -53,6 +53,6 @@ struct AskControl: ControlWidget {
             ControlWidgetButton(action: ControlOpenIntent(.ask)) { Label("语音提问", systemImage: "mic") }
         }
         .displayName("语音提问")
-        .description("打开新家并开始录音，说完发给 AI。")
+        .description("打开 Uwo 并开始录音，说完发给 AI。")
     }
 }

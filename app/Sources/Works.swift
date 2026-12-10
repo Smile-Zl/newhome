@@ -567,7 +567,7 @@ extension Home {
     func unpackLook(_ url: URL) -> String {
         let ok = url.startAccessingSecurityScopedResource()
         defer { if ok { url.stopAccessingSecurityScopedResource() } }
-        guard let d = try? Data(contentsOf: url), d.count < 30_000_000, let p = try? JSONDecoder().decode(LookPack.self, from: d), p.newhome == 1 else { return "这个文件不是新家的样子" }
+        guard let d = try? Data(contentsOf: url), d.count < 30_000_000, let p = try? JSONDecoder().decode(LookPack.self, from: d), p.newhome == 1 else { return "这个文件不是 Uwo 的样子" }
         var l = p.look
         var renamed: [String: String] = [:]
         for (n, data) in p.files.prefix(20) {

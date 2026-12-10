@@ -13,7 +13,7 @@ struct AskIntent: AppIntent {
     var question: String
 
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        guard let home = Home.shared else { return .result(value: "", dialog: "请先打开新家") }
+        guard let home = Home.shared else { return .result(value: "", dialog: "请先打开 Uwo") }
         let answer = await home.askAside(question)
         let spoken = answer.count > 600 ? String(answer.prefix(600)) + "…" : answer
         return .result(value: answer, dialog: IntentDialog(stringLiteral: spoken))
@@ -23,7 +23,7 @@ struct AskIntent: AppIntent {
 /// 打开 App，开一段新的对话
 struct NewChatIntent: AppIntent {
     static let title: LocalizedStringResource = "新建对话"
-    static let description = IntentDescription("打开新家并开始一段新的对话。")
+    static let description = IntentDescription("打开 Uwo 并开始一段新的对话。")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
@@ -48,29 +48,29 @@ extension Home {
     func askAside(_ q: String) async -> String {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return "没有收到问题" }
-        guard mind != nil else { return "尚未连接 AI 服务，请先打开新家完成连接" }
+        guard mind != nil else { return "尚未连接 AI 服务，请先打开 Uwo 完成连接" }
         guard !Home.asking else { return "上一个问题还在回复中，请稍后再问" }      // 一次只问一个，免得两个问题拿到同一个回答
         Home.asking = true
         defer { Home.asking = false }
         if isGroup { fresh() }      // 群里不插话：开一段新的单聊问
         let chat = id
-        guard say(text), let mine = bubbles.last(where: \.mine) else { return "未能发送，请打开新家重试" }
+        guard say(text), let mine = bubbles.last(where: \.mine) else { return "未能发送，请打开 Uwo 重试" }
         let until = Date.now.addingTimeInterval(100)
         var started = false, quiet = 0
         while Date.now < until {
             try? await Task.sleep(for: .milliseconds(300))
             if Task.isCancelled { return "已取消" }
-            guard id == chat else { return "对话已切换，请打开新家查看回答" }
+            guard id == chat else { return "对话已切换，请打开 Uwo 查看回答" }
             // 要她点确认的（开门锁、借图、找帮手）后台点不了：这一回停下，不留着等
-            if sureAsk != nil || lookAsk != nil || helpAsk != nil { stop(); return "这一步需要你在新家中确认，已暂停。请打开新家重新发送" }
+            if sureAsk != nil || lookAsk != nil || helpAsk != nil { stop(); return "这一步需要你在 Uwo 中确认，已暂停。请打开 Uwo 重新发送" }
             if writing || holding { started = true; quiet = 0; continue }
             let after = bubbles.firstIndex { $0 === mine }.map { bubbles[($0 + 1)...] } ?? []
             let said = after.filter { !$0.mine }.map(\.text).filter { !$0.isEmpty }
             if !said.isEmpty { return said.joined(separator: "\n\n") }
             quiet += 1
-            if started, quiet > 3 { return "AI 未能回复，请打开新家查看" }      // 回完了却没有字：多半出错了
-            if !started, quiet > 30 { return "AI 未能开始回复，请打开新家查看" }
+            if started, quiet > 3 { return "AI 未能回复，请打开 Uwo 查看" }      // 回完了却没有字：多半出错了
+            if !started, quiet > 30 { return "AI 未能开始回复，请打开 Uwo 查看" }
         }
-        return "AI 仍在回复，请打开新家查看"
+        return "AI 仍在回复，请打开 Uwo 查看"
     }
 }

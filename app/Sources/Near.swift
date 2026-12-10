@@ -47,10 +47,10 @@ extension Home {
         let radius = Double(min(max((d["radius"] as? Int) ?? 200, 100), 1000))
         guard Locator.on else { return "对方没开「位置」。到地方提醒要用它：请对方到 设置 → 服务配置 里打开位置" }
         let chat = id, who = speaker ?? mind      // 等对方点允许的时候可能换了对话：先记下
-        guard await Locator.shared.ask() else { return "对方没让新家用位置。请对方到 iPhone 的 设置 → 新家 → 位置 里选「使用 App 期间」" }
+        guard await Locator.shared.ask() else { return "对方没让 Uwo 用位置。请对方到 iPhone 的 设置 → Uwo → 位置 里选「使用 App 期间」" }
         await Notify.ask()
         guard !Task.isCancelled else { return "停下了" }
-        guard await Notify.allowed() else { return "对方没允许新家发通知" }
+        guard await Notify.allowed() else { return "对方没允许 Uwo 发通知" }
         let c = UNUserNotificationCenter.current()
         let watching = await c.pendingNotificationRequests().filter { $0.trigger is UNLocationNotificationTrigger }.count
         guard watching < 15 else { return "到地方的提醒已经排了 \(watching) 条，系统同时盯的地方有限。先用 pending 取消几条不用的" }

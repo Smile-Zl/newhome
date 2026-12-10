@@ -59,7 +59,7 @@ final class Wrist: NSObject, WCSessionDelegate {
         working.insert(id)
         let bg = UIApplication.shared.beginBackgroundTask(withName: "wrist.ask")      // 后台被叫起来的：多要一点时间把这一问回完
         Task {
-            let a = String((await Home.shared?.askAside(ask) ?? "请先在 iPhone 上打开一次新家").prefix(4000))
+            let a = String((await Home.shared?.askAside(ask) ?? "请先在 iPhone 上打开一次 Uwo").prefix(4000))
             working.remove(id)
             answers.append((id, a))
             if answers.count > 5 { answers.removeFirst() }

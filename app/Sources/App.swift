@@ -485,7 +485,7 @@ struct Links: View {
             } header: { Text("工具服务") } footer: { Text("通过 MCP 接入网络上的工具服务，AI 可以调用它们完成任务。") }
             Section {
                 NavigationLink { BackstagePage() } label: {
-                    LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("新家后台", systemImage: "desktopcomputer") }
+                    LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("Uwo 后台", systemImage: "desktopcomputer") }
                 }
             } header: { Text("电脑") } footer: { Text("连接一台一直开着的电脑或服务器，让 AI 在那边长时间替你干活。") }
           }

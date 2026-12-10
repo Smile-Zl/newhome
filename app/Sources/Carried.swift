@@ -306,7 +306,7 @@ struct CarriedSection: View {
             } footer: {
                 Text("导入的文件原样收着。AI 先看到标题，用到了再翻开（会先问你）。跟它说一声，也能做个应用装进去。")
             }
-            .askDelete($erasing, title: { "删除「\($0.about)」？" }, message: { c in "这份资料会从新家删除，AI 以后看不到它" + (c.used.isEmpty ? "" : "；已经倒进应用里的数据不受影响") + "。" }) { c in
+            .askDelete($erasing, title: { "删除「\($0.about)」？" }, message: { c in "这份资料会从 Uwo 删除，AI 以后看不到它" + (c.used.isEmpty ? "" : "；已经倒进应用里的数据不受影响") + "。" }) { c in
                 try? home.hold.drop(c); changed()
             }
         }

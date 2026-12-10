@@ -122,7 +122,7 @@ struct ReachSection: View {
             on[m.id] = false
             Reach.forget(m.id)
             Scout.plan()
-            missed = "新家没有通知权限。到系统「设置 → 新家 → 通知」打开后再开。"
+            missed = "Uwo 没有通知权限。到系统「设置 → Uwo → 通知」打开后再开。"
         }
     }
 }
@@ -191,7 +191,7 @@ struct AboutIt: View {
                     Task {      // 没有通知权限：消息来了也看不见，还在后台花钱。关回去，说清楚
                         if await Notify.ask() { return }
                         c.reach = .off; save(one.id); Reach.forget(one.id); Scout.plan()
-                        missed = "新家没有通知权限，主动消息先关上了。到系统「设置 → 新家 → 通知」打开后再开。"
+                        missed = "Uwo 没有通知权限，主动消息先关上了。到系统「设置 → Uwo → 通知」打开后再开。"
                     }
                 }
             })

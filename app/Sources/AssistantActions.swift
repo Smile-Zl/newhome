@@ -25,7 +25,7 @@ struct AddTodoIntent: AppIntent {
 
 struct RemindLaterIntent: AppIntent {
     static let title: LocalizedStringResource = "定时提醒"
-    static let description = IntentDescription("到指定时间由新家发送一条提醒通知。")
+    static let description = IntentDescription("到指定时间由 Uwo 发送一条提醒通知。")
 
     @Parameter(title: "提醒内容", requestValueDialog: "提醒什么？")
     var text: String
@@ -37,7 +37,7 @@ struct RemindLaterIntent: AppIntent {
         guard !t.isEmpty else { return .result(dialog: "没有收到提醒内容") }
         guard at > Date.now.addingTimeInterval(5) else { throw $at.needsValueError("这个时间已经过了，请说一个之后的时间") }      // 当场再问一遍，不用从头来
         guard at < Date.now.addingTimeInterval(366 * 86_400) else { return .result(dialog: "只能设置一年以内的提醒") }
-        guard await Notify.allowed() else { return .result(dialog: "新家还没有通知权限。请打开新家，在「设置 → 聊天」里允许通知") }
+        guard await Notify.allowed() else { return .result(dialog: "Uwo 还没有通知权限。请打开 Uwo，在「设置 → 聊天」里允许通知") }
         // 点通知回到现在这段对话（要是存过的）；没有就只提醒
         let chat = Home.shared.flatMap { h in h.entries.contains { $0.id == h.id } ? h.id : nil }
         let failed = await Notify.later(String(t.prefix(200)), at: at, urgent: false, from: nil, chat: chat, tint: "", plain: true)
@@ -52,8 +52,8 @@ extension Phone {
         switch EKEventStore.authorizationStatus(for: .reminder) {
         case .fullAccess: break
         case .notDetermined:      // 还没问过：在后台问不出来，问到了就接着加
-            if await allow(.reminder) != nil { return "新家还没有「提醒事项」的权限。请打开新家，让 AI 添加一次待办并选择允许" }
-        default: return "新家没有「提醒事项」的权限。请到 iPhone 的「设置 → 新家」里打开"
+            if await allow(.reminder) != nil { return "Uwo 还没有「提醒事项」的权限。请打开 Uwo，让 AI 添加一次待办并选择允许" }
+        default: return "Uwo 没有「提醒事项」的权限。请到 iPhone 的「设置 → Uwo」里打开"
         }
         guard let into = store.defaultCalendarForNewReminders() else { return "手机上没有可以添加待办的列表" }
         let r = EKReminder(eventStore: store)
