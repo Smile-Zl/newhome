@@ -626,7 +626,7 @@ struct CoreTests {
         #expect(FileText.text(slides, name: "汇报.pptx") == "第 1 页\n第一\n\n第 2 页\n第二")
         let sheet = zipped([("xl/sharedStrings.xml", "<sst><si><t>品名</t></si><si><t>牛奶</t></si></sst>"),
                             ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>12.5</v></c></row><row r=\"2\"><c r=\"A2\" t=\"s\"><v>1</v></c><c r=\"B2\"/></row></sheetData></worksheet>")])
-        #expect(FileText.text(sheet, name: "账.xlsx") == "品名\t12.5\n牛奶\t")
+        #expect(FileText.text(sheet, name: "账.xlsx") == "品名\t12.5\n牛奶")      // 行尾空着的格子，收尾时去掉了
         #expect(FileText.text(Data("<html><style>p{}</style><p>你好</p><p>再见</p></html>".utf8), name: "a.html") == "你好\n再见")
         #expect(FileText.text(Data([0x00, 0x01, 0x02, 0xFF]), name: "a.bin") == nil)      // 认不出来的：读不了
         #expect(Zip.list(Data("不是压缩包".utf8)).isEmpty && FileText.text(Data("不是压缩包".utf8), name: "坏的.docx") == nil)
