@@ -678,17 +678,10 @@ struct CoreTests {
     }
 
     @Test func 思考那一行不摆代码不留空() {
-        #expect(Talk.thinkingLine("先看看对方要什么
-- 经期记录，要能标开始和结束") == "经期记录，要能标开始和结束")
-        #expect(Talk.thinkingLine("想好了
-
-   
-") == "想好了")      // 最后几行是空的：往上找有字的
-        #expect(Talk.thinkingLine("") == "正在思考" && Talk.thinkingLine("
-
-") == "正在思考")
-        #expect(Talk.thinkingLine("好，开始写
-function endOf(p){return p.end||addDays(p.start,data.") == "正在写代码")
+        #expect(Talk.thinkingLine("先看看对方要什么\n- 经期记录，要能标开始和结束") == "经期记录，要能标开始和结束")
+        #expect(Talk.thinkingLine("想好了\n\n   \n") == "想好了")      // 最后几行是空的：往上找有字的
+        #expect(Talk.thinkingLine("") == "正在思考" && Talk.thinkingLine("\n\n") == "正在思考")
+        #expect(Talk.thinkingLine("好，开始写\nfunction endOf(p){return p.end||addDays(p.start,data.") == "正在写代码")
         #expect(Talk.thinkingLine("<div class=\"card\">") == "正在写代码" && Talk.thinkingLine(".toast{position:fixed;left:50%;bottom:8px}") == "正在写代码")
         #expect(Talk.thinkingLine("对方可能想要（日历那种）的样子") == "对方可能想要（日历那种）的样子")      // 平常话里带括号：不算代码
     }
