@@ -81,13 +81,17 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     var keyID: String { link ?? id }
     /// 跟这家说话用的
     /// 明知道只收文字的：它们收到图不报错、只当「不支持」略过，试不出来，要先知道
-    var textOnly: Bool { base.contains("api.deepseek.com") }      // 认官方的地址（测试里接的假 AI、别家的中转不算）
+    /// DeepSeek 官方只有 v4-pro 不收图，Flash 能看（照它文档的 Vision 一栏）
+    var textOnly: Bool { onDeepSeek && model.lowercased().contains("v4-pro") }
+    /// 接的是 DeepSeek 官方（认主机名，别家的中转、测试里的假 AI 不算）
+    var onDeepSeek: Bool { URL(string: base)?.host()?.lowercased() == "api.deepseek.com" }
 
     /// 这一家能调的思考强度：发给它的原样的值、界面上的叫法（各家的档不一样，照它们文档来）。空的是调不了
     var efforts: [(value: String, title: String)] {
-        if style == .claude { return [("low", "低"), ("medium", "中"), ("high", "高"), ("xhigh", "超高"), ("max", "最高")] }
-        if textOnly { return [("none", "关闭"), ("low", "低"), ("high", "高"), ("max", "最高")] }      // DeepSeek
-        if base.contains("api.openai.com") { return [("minimal", "最低"), ("low", "低"), ("medium", "中"), ("high", "高")] }
+        if Client.refusedEffort(base, model) { return [] }      // 试过了，这个模型不认：不摆
+        if style == .claude { return Client.aloud(base, model) ? [("low", "低"), ("medium", "中"), ("high", "高"), ("xhigh", "超高"), ("max", "最高")] : [] }      // 跟请求里真带上的对上
+        if onDeepSeek { return [("none", "关闭"), ("low", "低"), ("high", "高"), ("max", "最高")] }
+        if URL(string: base)?.host()?.lowercased() == "api.openai.com" { return [("low", "低"), ("medium", "中"), ("high", "高")] }      // 别的档各个型号认的不一样，只摆都认的
         return []
     }
 

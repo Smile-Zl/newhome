@@ -299,7 +299,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const unremind=key=>{post({op:'unremind',key:String(key??'main')})};
       const screen=o=>{o=typeof o==='string'?{orient:o}:(o||{});post({op:'screen',orient:String(o.orient||''),full:'full' in o?!!o.full:null})};
       Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,ai:Object.freeze({turn})})});
-      const calm=()=>{try{const h=document.documentElement;if(!h)return;h.style.touchAction='pan-x pan-y';const m=document.querySelector('meta[name=viewport]');if(m&&!/user-scalable/.test(m.content))m.content+=',maximum-scale=1,user-scalable=no'}catch(e){}};
+      const calm=()=>{try{const h=document.documentElement;if(!h)return;h.style.touchAction='pan-x pan-y';const m=document.querySelector('meta[name=viewport]');if(m&&!/user-scalable=no/.test(m.content))m.content=m.content.replace(/,?\s*(user-scalable|maximum-scale)\s*=\s*[^,]*/g,'')+',maximum-scale=1,user-scalable=no'}catch(e){}};
       calm();addEventListener('DOMContentLoaded',calm);
     })()
     """#
@@ -665,7 +665,8 @@ extension Home {
         if name.isEmpty { return "没写名字" }
         let old = made(name)
         // 退回以前的版本：整套换回去，不用凭记忆重写
-        if let n = (d["back"] as? NSNumber)?.intValue ?? (d["back"] as? String).flatMap({ Int($0) }), n > 0 {
+        if let raw = d["back"] {
+            guard let n = (raw as? Int) ?? (raw as? String).flatMap({ Int($0) }), n > 0 else { return "back 要写正整数：1 是上一版" }
             guard let old else { return "还没有叫「\(name)」的" }
             let older = things.filter { $0.root == old.root && $0.id != old.id }.sorted { $0.date > $1.date }
             guard n <= older.count else { return older.isEmpty ? "「\(name)」只有这一版，没有更早的" : "「\(name)」往前只有 \(older.count) 版" }
@@ -753,10 +754,13 @@ extension Home {
     @discardableResult func restore(_ v: Thing, as now: Thing) async -> String {
         guard let html = try? String(contentsOf: box.page(v.id), encoding: .utf8) else { return "那一版找不到了" }
         let then = box.read(v.id), current = made(now.name).map { box.read($0.id) } ?? [:]
+        let draft = drafts[now.name], draftParts = draftFiles[now.name]
         draftFiles[now.name] = nil
-        return await make(["name": now.name, "kind": now.scene ? "background" : "page", "html": html,
-                           "files": then.map { ["path": $0.key, "content": $0.value] as [String: Any] },
-                           "remove_files": current.keys.filter { then[$0] == nil }])
+        let r = await make(["name": now.name, "kind": v.scene ? "background" : "page", "html": html,      // 那一版当时是背景还是应用，照那一版的
+                            "files": then.map { ["path": $0.key, "content": $0.value] as [String: Any] },
+                            "remove_files": current.keys.filter { then[$0] == nil }])
+        if !r.hasPrefix("做好了") { drafts[now.name] = draft; draftFiles[now.name] = draftParts }      // 没换成：写到一半的草稿原样留着
+        return r
     }
 
     func bin(_ t: Thing) {

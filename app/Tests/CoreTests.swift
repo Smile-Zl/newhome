@@ -673,8 +673,19 @@ struct CoreTests {
         #expect(deep.body([Turn(mine: true, text: "在吗")], model: "m", system: "s")["reasoning_effort"] as? String == "low")
         var m = Mind(id: "deepseek", name: "D", base: "https://api.deepseek.com/v1", style: .openai, models: ["deepseek-v4-pro"], model: "deepseek-v4-pro")
         #expect(m.efforts.map(\.value) == ["none", "low", "high", "max"])
+        #expect(m.textOnly)      // v4-pro 不收图
+        m.model = "deepseek-flash"
+        #expect(!m.textOnly && m.efforts.count == 4)      // Flash 能看图，思考照样能调
         m.base = "https://api.moonshot.cn/v1"
         #expect(m.efforts.isEmpty && m.effort.isEmpty)      // 不知道怎么调的那几家：不摆这一栏，也不往请求里塞
+        m.base = "https://x.example/api.deepseek.com/v1"; m.model = "deepseek-v4-pro"
+        #expect(!m.textOnly && !m.onDeepSeek)      // 地址里带这串字的中转不算
+        // 试过不认的模型：记住，请求里不再带，菜单里也不摆
+        var old = Client(base: "https://relay.example/v1", style: .openai, key: "")
+        old.effort = "low"
+        Client.refuse(Client.effortSpot(old.base, "旧模型"))
+        #expect(old.body([Turn(mine: true, text: "在吗")], model: "旧模型", system: "s")["reasoning_effort"] == nil)
+        #expect(Client.effortless("Unsupported parameter: 'reasoning_effort'") && !Client.effortless("rate limit"))
     }
 
     @Test func 以前回合想过的不再带回去() {
@@ -809,6 +820,29 @@ struct CoreTests {
         #expect(home.apps.count == 4)
     }
 
+    @MainActor @Test func 对话能改名而且不算聊过() async throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
+        let id = UUID(), then = Date(timeIntervalSince1970: 1_700_000_000)
+        try shelf.save(Page(id: id, lines: [Page.Line(id: UUID(), mine: true, text: "番茄钟怎么设时间", at: then)]), [Entry(id: id, title: "番茄钟怎么设时间", date: then)])
+        let home = Home(shelf: shelf)
+        home.fresh()      // 开着的是另一段：改的是没开着的那段
+        home.rename(id, to: "  番茄钟  ")
+        #expect(home.entries.first { $0.id == id }?.title == "番茄钟")
+        #expect(home.entries.first { $0.id == id }?.date == then)      // 改名不算聊过
+        home.flush()
+        #expect(shelf.page(id)?.name == "番茄钟")
+        home.rename(id, to: "   ")
+        #expect(home.entries.first { $0.id == id }?.title == "番茄钟")      // 空名字不收
+    }
+
+    @Test func 对话列表的时间是最后一句话的时间() {
+        let old = Date(timeIntervalSince1970: 1_000), new = Date(timeIntervalSince1970: 5_000)
+        #expect(Home.spoke([old, nil, new], was: nil) == new)
+        #expect(Home.spoke([nil, nil], was: old) == old)      // 老聊天没记每句的时间：不动
+        let a = Entry(id: UUID(), title: "甲", date: old), b = Entry(id: UUID(), title: "乙", date: new), c = Entry(id: UUID(), title: "丙", date: old)
+        #expect(Home.recent([a, b, c]).map(\.title) == ["乙", "甲", "丙"])
+    }
+
     @MainActor @Test func 改坏的应用能退回上一版() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         #expect(await home.make(["name": "番茄钟", "back": 1]).contains("还没有"))
@@ -824,6 +858,7 @@ struct CoreTests {
         #expect(home.box.read(now.id) == ["a.js": "1"])      // 后来加的文件也跟着退掉
         #expect(home.things.filter { $0.root == now.root }.count == 3)      // 改坏的那版还留着，能再换回来
         #expect(await home.make(["name": "番茄钟", "back": 9]).contains("往前只有 2 版"))
+        #expect(await home.make(["name": "番茄钟", "back": 0]).contains("正整数"))
         #expect(Plug.calms)
     }
 

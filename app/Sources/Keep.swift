@@ -70,7 +70,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
     var promptModel: String? = nil      // 那是哪个模型数的
     var members: [String]? = nil        // 群聊：这段里有哪几家（两家以上才算群）
     var owner: String? = nil            // 单聊：是跟哪个 AI 聊的
-    var name: String? = nil             // 群聊：自己起的群名（没起就用成员名字）
+    var name: String? = nil             // 自己起的名字：群名（没起就用成员名字）、单聊改的标题（没起就用头一句话）
 }
 
 /// 早的一段聊天压成的提要。upTo 之前（含）的原话不再发；那一段里有话被忘掉了，提要作废重压
@@ -110,6 +110,9 @@ nonisolated struct Shelf: Sendable {
         try JSONEncoder().encode(page).write(to: file(page.id), options: .atomic)
         try JSONEncoder().encode(entries).write(to: index, options: .atomic)
     }
+
+    /// 只存目录（聊天本身没动）
+    func keep(_ entries: [Entry]) { try? JSONEncoder().encode(entries).write(to: index, options: .atomic) }
 
     func drop(_ id: UUID, _ entries: [Entry]) throws {
         try JSONEncoder().encode(entries).write(to: index, options: .atomic)

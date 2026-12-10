@@ -43,7 +43,7 @@ struct Talk: View {
         .onScrollPhaseChange { old, new, c in
             if new == .interacting { follow = false }
             if new == .idle, old == .interacting || old == .decelerating {
-                follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 80
+                follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 20      // 真的到底了才算跟着；稍微往上翻了一点就不拽回去
                 if follow { withAnimation(Motion.pick(Motion.settle)) { place.scrollTo(edge: .bottom) } }      // 差一点到底：补到底，最后一句露全
             }
         }
@@ -108,7 +108,7 @@ struct Talk: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
 
-        .navigationBarBackButtonHidden(home.editingChat)
+        .navigationBarBackButtonHidden(home.editingChat || home.picking != nil)
         .sheet(isPresented: Binding { profile != nil } set: { if !$0 { profile = nil } }) {
             NavigationStack {
                 MindPage(id: profile ?? "")
@@ -1231,7 +1231,7 @@ private struct Pickable: ViewModifier {
     let bubble: Bubble
 
     func body(content: Content) -> some View {
-        let on = home.picking != nil && bubble.solid      // 只动了手没说话的那几段不单独给圈：跟着它们那条有字的走
+        let on = home.picking != nil && home.pickable(bubble)      // 只动了手没说话的那几段不单独给圈：跟着它们那条有字的走
         let picked = home.picking?.contains(bubble.id) == true
         content
             .padding(.leading, on ? 30 : 0)
@@ -1241,8 +1241,7 @@ private struct Pickable: ViewModifier {
             .overlay {
                 if on {
                     Color.clear.contentShape(.rect).onTapGesture {
-                        let group = home.pickGroup(bubble)
-                        if picked { home.picking?.subtract(group) } else { home.picking?.formUnion(group) }
+                        home.togglePick(bubble)
                     }
                     .accessibilityElement().accessibilityLabel(picked ? "已选择" : "选择消息").accessibilityAddTraits(.isButton)
                 }

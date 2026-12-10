@@ -11,9 +11,20 @@ import UserNotifications
     /// 导航方式：底部三个标签（首页、对话、作品，默认）或主屏幕。设置 → 外观 里换
     @AppStorage("layout.tabs") private var tabs = true
     @State private var tab = 0
-    @State private var chatting = false      // 标签版：聊天全屏盖上来
+    @State private var stacks: [[Route]] = [[], [], []]      // 标签版：三个标签各自的页面栈
+    /// 标签版：聊天是推进当前标签里的一页（系统的返回按钮、左滑返回都有）
+    private var chatting: Bool {
+        get { useTabs && stacks.indices.contains(tab) && stacks[tab].last == .chat }
+        nonmutating set {
+            if newValue {
+                if stacks.indices.contains(tab), stacks[tab].last != .chat { stacks[tab].append(.chat) }
+            } else {
+                for i in stacks.indices where stacks[i].contains(.chat) { stacks[i].removeAll { $0 == .chat } }
+            }
+        }
+    }
     @State private var then: (() -> Void)?   // 等开着的页收下去再做的（系统说收好了才做，不靠固定等多久）
-    @State private var waitChat = false       // 要等的是聊天那层全屏收下去
+    @State private var waitChat = false       // 要等的是聊天那一页退回去（它退完没有回话，靠下面的计时）
     @State private var hop = 0                // 第几次跳转：兜底的计时只管自己那次
     private var useTabs: Bool {      // UI 测试用参数指定，不看存着的选择
         let args = ProcessInfo.processInfo.arguments
@@ -29,7 +40,7 @@ import UserNotifications
         guard busy else { then = nil; f(); return }
         then = f
         waitChat = chat
-        Task { try? await Task.sleep(for: .seconds(1.5)); if hop == mine { fire() } }
+        Task { try? await Task.sleep(for: .seconds(chat ? 0.6 : 1.5)); if hop == mine { fire() } }
     }
 
     private func fire() {
@@ -68,10 +79,9 @@ import UserNotifications
                     }
                 }
             }
-            // 标签版聊天全屏开着时，这几个由聊天那一层弹（底下这层弹不出来）
-            .sheet(isPresented: Binding { home.switching && !chatting } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()) }
-            .sheet(isPresented: Binding { home.recalling && !chatting } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
-            .fullScreenCover(item: Binding { chatting ? nil : home.playing } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
+            .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()) }
+            .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
+            .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
             .modifier(Skin())
             .modifier(ZoomSpace())
             .modifier(CloudOffer())
@@ -120,37 +130,36 @@ import UserNotifications
 enum Route: Hashable { case chat, past, works, folder(Past.Folder) }
 
 extension NewhomeApp {
-    /// 标签版：底部首页、对话、作品三个系统标签，点开一段对话全屏盖上来
+    /// 标签版：底部首页、对话、作品三个系统标签；点开一段对话，推进当前标签里（标签栏收起）
     private var tabbed: some View {
         TabView(selection: $tab) {
             Tab("首页", systemImage: "house", value: 0) {
-                NavigationStack { Desk(chat: { chatting = true }, past: { tab = 1 }, tabbed: true, addApp: { tab = 2 }) }
+                NavigationStack(path: $stacks[0]) {
+                    Desk(chat: { chatting = true }, past: { tab = 1 }, tabbed: true, addApp: { tab = 2 })
+                        .navigationDestination(for: Route.self) { tabPage($0) }
+                }
             }
             Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
-                NavigationStack {
+                NavigationStack(path: $stacks[1]) {
                     Past(tabbed: true) { chatting = true }
-                        .navigationDestination(for: Route.self) { r in
-                            if case .folder(let f) = r { Past(tabbed: true, folder: f) { chatting = true } }
-                        }
+                        .navigationDestination(for: Route.self) { tabPage($0) }
                 }
             }
             Tab("作品", systemImage: "square.grid.2x2", value: 2) {
-                NavigationStack { Works(tabbed: true) }
+                NavigationStack(path: $stacks[2]) {
+                    Works(tabbed: true)
+                        .navigationDestination(for: Route.self) { tabPage($0) }
+                }
             }
         }
-        .fullScreenCover(isPresented: $chatting, onDismiss: { fire() }) {
-            NavigationStack {
-                Talk()
-                    .toolbar {
-                        if !home.editingChat, home.picking == nil {
-                            ToolbarItem(placement: .topBarLeading) { Button(role: .close) { chatting = false } }
-                        }
-                    }
-            }
-            .sheet(isPresented: Binding { home.switching && chatting } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()) }
-            .sheet(isPresented: Binding { home.recalling && chatting } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
-            .fullScreenCover(item: Binding { chatting ? home.playing : nil } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
-            .environment(home)
+    }
+
+    /// 标签版里能推进去的页
+    @ViewBuilder private func tabPage(_ r: Route) -> some View {
+        switch r {
+        case .chat: Talk().toolbarVisibility(.hidden, for: .tabBar)
+        case .folder(let f): Past(tabbed: true, folder: f) { chatting = true }
+        case .past, .works: EmptyView()      // 标签版里这两页是标签，不推
         }
     }
 }
@@ -197,6 +206,8 @@ struct Past: View {
     @State private var lines: [Finder.Hit] = []      // 搜到的原话（各段对话里的）
     @State private var grouping = false
     @State private var dropping: Entry?      // 要删的那段：先问一声
+    @State private var renaming: Entry?      // 要改名的那段
+    @State private var newName = ""
     var tabbed = false
     var folder: Folder? = nil      // 点进某个 AI（或群聊）那一栏：只列它的
     @State private var pick: Folder?      // 顶上那排头像点了谁：只看它的（不点是全部）
@@ -312,6 +323,15 @@ struct Past: View {
         }
         .sheet(isPresented: $grouping) { NewGroup { g in home.open(g); enter() }.modifier(Follow()) }
         .askDelete($dropping, title: { "删除「\($0.title)」？" }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }
+        .alert("重命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
+            TextField("名称", text: $newName)
+            Button("取消", role: .cancel) { renaming = nil }
+            Button("保存") {
+                if let e = renaming { home.rename(e.id, to: newName) }
+                renaming = nil
+            }
+            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
     }
 
     /// 两家以上，或者有群聊：顶上出一排头像，按 AI 筛（搜索时不出）
@@ -370,8 +390,14 @@ struct Past: View {
         .buttonStyle(.plain)
         .modifier(Tappable(bit: .surface, page: "past", corner: 10))
         .themedRow(clear: true)
-        .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("删除", systemImage: "trash", role: .destructive) { dropping = e } }
+        .contextMenu {
+            Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
+            Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
+            Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
+        }
     }
 
     /// 时间：一分钟以内写「刚刚」，不写「16 秒钟前」；过了一分钟自己变
