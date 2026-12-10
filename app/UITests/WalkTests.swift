@@ -205,6 +205,15 @@ final class WalkTests: XCTestCase {
             XCTAssert(inside.waitForExistence(timeout: 20), "小程序没画出来（等了 32 秒）")
         }
         shot("29-点开")
+        // 在应用里往下一滑：不能把应用滑没了（放大转场自带下拉收起，要关掉）
+        app.webViews.firstMatch.swipeDown()
+        sleep(1)
+        let stayed = app.navigationBars["倒数日"].exists
+        if !stayed {
+            shot("29x-一滑就退出了")
+            app.buttons["倒数日"].firstMatch.tap()
+            XCTAssert(app.navigationBars["倒数日"].waitForExistence(timeout: 8))
+        }
         app.navigationBars["倒数日"].buttons.firstMatch.tap()
         sleep(1)
         ask("数字再大一点嘛", "30-改大")
@@ -281,6 +290,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.navigationBars["设置"].buttons.firstMatch.tap()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
+        XCTAssert(stayed, "在应用里往下一滑，应用就退出了")      // 放到最后才算：别挡着后面的步骤
     }
 
     /// 「家」：打开 App 先看到的那一屏，拍下来看样子

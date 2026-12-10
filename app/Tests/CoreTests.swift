@@ -809,6 +809,24 @@ struct CoreTests {
         #expect(home.apps.count == 4)
     }
 
+    @MainActor @Test func 改坏的应用能退回上一版() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        #expect(await home.make(["name": "番茄钟", "back": 1]).contains("还没有"))
+        let one = await home.make(["name": "番茄钟", "kind": "page", "html": "<p id=a style=padding:60px>25:00</p>", "files": [["path": "a.js", "content": "1"]]])
+        #expect(one.hasPrefix("做好了"), "\(one)")
+        #expect(await home.make(["name": "番茄钟", "back": 1]).contains("只有这一版"))
+        let two = await home.make(["name": "番茄钟", "html": "<p id=a style=padding:60px>改坏了</p>", "files": [["path": "b.js", "content": "2"]]])
+        #expect(two.hasPrefix("做好了"), "\(two)")
+        let back = await home.make(["name": "番茄钟", "back": 1])
+        #expect(back.hasPrefix("做好了") && back.contains("退回"), "\(back)")
+        let now = try #require(home.made("番茄钟"))
+        #expect(try String(contentsOf: home.box.page(now.id), encoding: .utf8).contains("25:00"))
+        #expect(home.box.read(now.id) == ["a.js": "1"])      // 后来加的文件也跟着退掉
+        #expect(home.things.filter { $0.root == now.root }.count == 3)      // 改坏的那版还留着，能再换回来
+        #expect(await home.make(["name": "番茄钟", "back": 9]).contains("往前只有 2 版"))
+        #expect(Plug.calms)
+    }
+
     @MainActor @Test func 大游戏能拆成几个文件() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         let html = "<p id=a style=padding:60px>…</p><script src=\"/f/js/game.js\"></script>"

@@ -55,7 +55,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var brief: String {
         let d = JSON.read(input) ?? [:]
         return switch name {
-        case "make": "写代码：\(thing)" + (result.hasPrefix("做好了") ? "，跑起来没问题" : "，有错，再改")
+        case "make": d["back"] != nil ? (result.hasPrefix("做好了") ? "退回以前的版本：\(thing)" : "没退回去：\(thing)") : "写代码：\(thing)" + (result.hasPrefix("做好了") ? "，跑起来没问题" : "，有错，再改")
         case "make_file": "写文件：" + (d["name"] as? String ?? "")
         case "look_around": "看了看整个 app"
         case "look_at_screen": "看了一眼屏幕"
@@ -319,6 +319,7 @@ nonisolated struct Tool {
                 "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么"), "file": s("改拆开的哪个文件，不写是主页面")]], "description": "只改几处的时候用，就不用再写 html"],
                 "files": ["type": "array", "items": ["type": "object", "properties": ["path": s("比如 game.js、levels/1.json"), "content": s("文件全文")]], "description": "大一点的游戏、应用可以拆成几个文件，页面里用 <script src=\"/f/game.js\"></script>、fetch('/f/levels/1.json') 拿。不写的沿用上一版"],
                 "remove_files": ["type": "array", "items": ["type": "string"], "description": "不要了的拆开的文件"],
+                "back": ["type": "integer", "description": "退回以前的版本：1 是上一版，2 是再往前一版。对方说改回去、还原、还是原来的好，就用这个，只写 name 和 back，不要凭记忆重写"],
                 "carry": s("把哪份带过来的数据倒进这个应用（写文件名）。先 read_carried 看清格式。应用里 window.carried.text 是原文（只读），自己解析后存进 localStorage，再存个记号，别每次打开都重复倒"),
             ]),
             Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。拆开的文件写 file 看。", fields: ["name": s("名字"), "file": s("拆开的文件路径，不写看主页面")]),

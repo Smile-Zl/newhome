@@ -276,6 +276,9 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         "--ink:\(p.ink.hex);--ground:\(p.ground[1].hex);--soft:\(p.soft.hex);--accent:\(p.accent.hex);color-scheme:\(p.dark ? "dark" : "light");--font:\(p.face),-apple-system,system-ui"
     }
 
+    /// 应用里不许双击、双指放大（测试看这个）
+    static var calms: Bool { script.contains("touchAction='pan-x pan-y'") }
+
     /// 出错告诉这边；省电的时候能停住
     private static let script = #"""
     (()=>{
@@ -296,6 +299,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const unremind=key=>{post({op:'unremind',key:String(key??'main')})};
       const screen=o=>{o=typeof o==='string'?{orient:o}:(o||{});post({op:'screen',orient:String(o.orient||''),full:'full' in o?!!o.full:null})};
       Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,ai:Object.freeze({turn})})});
+      const calm=()=>{try{const h=document.documentElement;if(!h)return;h.style.touchAction='pan-x pan-y';const m=document.querySelector('meta[name=viewport]');if(m&&!/user-scalable/.test(m.content))m.content+=',maximum-scale=1,user-scalable=no'}catch(e){}};
+      calm();addEventListener('DOMContentLoaded',calm);
     })()
     """#
 
@@ -586,6 +591,7 @@ struct Play: View {
         .statusBarHidden(home.playFull)
         .persistentSystemOverlays(home.playFull ? .hidden : .automatic)
         .zoomTarget(home.zoomFrom)      // 从点的那个图标放大出来
+        .interactiveDismissDisabled()      // 放大转场自带「往下一拉就收起」：应用里到处要滑，一滑就退出不行，只认关闭按钮
         .onDisappear { home.zoomFrom = nil }
         .onDisappear { home.playFull = false; Spin.set(.portrait) }      // 关掉游戏：回竖屏、回到有标题栏
     }
@@ -658,6 +664,16 @@ extension Home {
         let name = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if name.isEmpty { return "没写名字" }
         let old = made(name)
+        // 退回以前的版本：整套换回去，不用凭记忆重写
+        if let n = (d["back"] as? NSNumber)?.intValue ?? (d["back"] as? String).flatMap({ Int($0) }), n > 0 {
+            guard let old else { return "还没有叫「\(name)」的" }
+            let older = things.filter { $0.root == old.root && $0.id != old.id }.sorted { $0.date > $1.date }
+            guard n <= older.count else { return older.isEmpty ? "「\(name)」只有这一版，没有更早的" : "「\(name)」往前只有 \(older.count) 版" }
+            let v = older[n - 1]
+            let r = await restore(v, as: old)
+            guard r.hasPrefix("做好了") else { return r }
+            return "做好了，退回到 " + v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 那一版。刚才那版还留着，back 写 1 能换回来"
+        }
         // 拆开的文件：上一版的接着用，这次写了的换掉或者加上
         var files = draftFiles[name] ?? old.map { box.read($0.id) } ?? [:]
         let given = d["files"] as? [[String: Any]] ?? []
@@ -730,7 +746,7 @@ extension Home {
         drafts[name] = nil
         draftFiles[name] = nil
         if let c = carry.flatMap({ id in hold.all().first { $0.id == id } }) { hold.mark(c, used: name) }
-        return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用"
+        return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用" + (old == nil ? "" : "。改之前那版留着：对方觉得不如原来，你用 back 退回，或者对方在作品详情的「历史版本」里选")
     }
 
     /// 换回以前的一版：页面和拆开的文件整套换回去
