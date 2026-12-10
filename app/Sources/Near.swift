@@ -3,7 +3,7 @@ import MapKit
 import UserNotifications
 
 /// 到地方提醒：到了（或者离开）某个地方的时候提醒。地方按名字在对方附近找，挑最近的那个；到没到由系统盯着，新家不在后台定位
-nonisolated struct Spot: Sendable, Equatable {
+nonisolated struct NearSpot: Sendable, Equatable {
     var name: String
     var address: String
     var lat: Double
@@ -16,14 +16,14 @@ nonisolated struct Spot: Sendable, Equatable {
 
 extension Home {
     /// 按名字找地方：有对方现在的位置就在附近三十公里里找、挑最近的；没有就用搜到的头一个
-    static func findPlace(_ words: String, near: CLLocation?) async -> Spot? {
+    static func findPlace(_ words: String, near: CLLocation?) async -> NearSpot? {
         let r = MKLocalSearch.Request()
         r.naturalLanguageQuery = words
         if let near { r.region = MKCoordinateRegion(center: near.coordinate, latitudinalMeters: 30_000, longitudinalMeters: 30_000) }
         guard let found = try? await MKLocalSearch(request: r).start() else { return nil }
-        let all: [Spot] = found.mapItems.map { i in
+        let all: [NearSpot] = found.mapItems.map { i in
             let c = i.placemark.coordinate
-            return Spot(name: i.name ?? words, address: i.placemark.title ?? "", lat: c.latitude, lon: c.longitude,
+            return NearSpot(name: i.name ?? words, address: i.placemark.title ?? "", lat: c.latitude, lon: c.longitude,
                         meters: near.map { $0.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) })
         }
         return all.min { ($0.meters ?? 0) < ($1.meters ?? 0) } ?? all.first
@@ -60,7 +60,7 @@ extension Home {
         n.userInfo = ["chat": chat.uuidString, "place": spot.name]
         do { try await c.add(UNNotificationRequest(identifier: ticket, content: n, trigger: UNLocationNotificationTrigger(region: region, repeats: false))) }
         catch { return "没定上：\(error.localizedDescription)" }
-        let found = "找到的地方是「\(spot.name)」" + (spot.address.isEmpty ? "" : "（\(spot.address)）") + (spot.meters.map { "，离对方现在 " + Spot.far($0) } ?? "")
+        let found = "找到的地方是「\(spot.name)」" + (spot.address.isEmpty ? "" : "（\(spot.address)）") + (spot.meters.map { "，离对方现在 " + NearSpot.far($0) } ?? "")
         return "定好了：\(leaving ? "离开" : "到")那里 \(Int(radius)) 米以内时提醒「\(text)」。" + found + "。把这个地方告诉对方；不是对方说的那个，就用 pending 取消了、问清楚再定。到没到由手机系统判断，可能晚一两分钟"
     }
 }
