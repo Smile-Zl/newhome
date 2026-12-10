@@ -638,6 +638,8 @@ struct CoreTests {
         #expect(FileText.text(sheet, name: "账.xlsx") == "品名\t12.5\n牛奶\t\t3")      // 第二行只有 A、C 两格：C 还在第三列
         #expect(FileText.text(Data("<html><style>p{}</style><p>你好</p><p>再见</p></html>".utf8), name: "a.html") == "你好\n再见")
         #expect(FileText.text(Data([0x00, 0x01, 0x02, 0xFF]), name: "a.bin") == nil)      // 认不出来的：读不了
+        #expect(FileText.text(Data([0xFF, 0xFE, 0x00, 0x01]), name: "图.bin") == nil)      // 几个字节的二进制：不猜成字
+        #expect(FileText.text(Data([0xFF, 0xFE, 0x60, 0x4F, 0x7D, 0x59]), name: "老文件.txt") == "你好")      // 文字后缀：别的编码也认
         #expect(Zip.list(Data("不是压缩包".utf8)).isEmpty && FileText.text(Data("不是压缩包".utf8), name: "坏的.docx") == nil)
     }
 

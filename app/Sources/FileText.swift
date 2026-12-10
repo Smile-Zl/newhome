@@ -10,6 +10,7 @@ import Vision
 /// RTF、网页去掉格式；图片认字。实在读不出来是 nil
 nonisolated enum FileText {
     static let most = 2_000_000      // 取出来的字最多留这么多字节
+    static let wordy: Set<String> = ["txt", "text", "csv", "tsv", "md", "log", "json", "xml", "yaml", "yml", "ini", "srt", "lrc", "tex"]
 
     static func text(_ data: Data, name: String) -> String? {
         let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
@@ -21,7 +22,8 @@ nonisolated enum FileText {
         case "rtf": (try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))?.string
         case "html", "htm": plain(data).map(web)
         case "png", "jpg", "jpeg", "heic", "heif", "gif", "webp", "bmp", "tiff": Home.letters(data)
-        default: plain(data)
+        // 后缀看着是文字的才去猜别的编码；不认识的后缀只认 UTF-8（不然几个字节的二进制也会被猜成字）
+        default: String(data: data, encoding: .utf8) ?? (wordy.contains(ext) ? plain(data) : nil)
         }
         guard let t = got?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
         return Hold.cut(t, most)
