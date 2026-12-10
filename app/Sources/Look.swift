@@ -181,7 +181,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         avatar = d["avatar"] as? Bool
         names = d["names"] as? Bool
         time = (d["time"] as? String).flatMap { ["gap", "group", "none"].contains($0) ? $0 : nil }
-        surface = (d["surface"] as? String).flatMap { ["native", "solid", "frosted", "liquid", "clear"].contains($0) ? $0 : nil }
+        surface = (d["surface"] as? String).flatMap { ["native", "solid", "frosted", "liquid", "clear", "raised", "paper"].contains($0) ? $0 : nil }
         surface_alpha = number("surface_alpha", 0...100)
         home_ground = (d["home_ground"] as? String).flatMap { ["flow", "theme"].contains($0) ? $0 : nil }
         align = (d["align"] as? String).flatMap { ["sides", "left"].contains($0) ? $0 : nil }

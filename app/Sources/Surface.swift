@@ -19,6 +19,22 @@ struct SurfaceFill<S: Shape>: View {
             if dense { shape.fill(.ultraThinMaterial.opacity(0.75)).overlay { shape.fill(tone.opacity(0.22 * k)) } }
             else { Color.clear.glassEffect(.regular.tint(tone.opacity(0.35 * k)), in: shape) }
         case "clear": shape.fill(paint.ink.color.opacity(0.035)).overlay { shape.stroke(paint.ink.color.opacity(0.14), lineWidth: 0.5) }
+        case "raised":
+            // 浮雕：跟底色一个颜色，从底板上轻轻鼓起来——左上一道亮边、右下一道软影子。
+            // 成片的行（dense）挤在一起放不下影子：只描一圈左上亮、右下暗的边
+            if dense {
+                shape.fill(paint.ground[1].color).overlay {
+                    shape.stroke(LinearGradient(colors: [.white.opacity(paint.dark ? 0.1 : 0.8), .black.opacity(paint.dark ? 0.5 : 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                }
+            } else {
+                shape.fill(paint.ground[1].color)
+                    .shadow(color: .white.opacity(paint.dark ? 0.07 : 0.9), radius: 6, x: -4, y: -4)
+                    .shadow(color: .black.opacity((paint.dark ? 0.55 : 0.16) * (0.4 + 0.6 * k)), radius: 8, x: 5, y: 5)
+            }
+        case "paper":
+            // 纸张：比底色白一点的一张纸，底下一道很轻的影子，像贴上去的
+            shape.fill(paint.dark ? paint.soft.color : Color.white.opacity(0.94))
+                .shadow(color: .black.opacity(paint.dark ? 0.4 : 0.1 * (0.4 + 0.6 * k)), radius: dense ? 1.5 : 3, x: 0, y: dense ? 1 : 2)
         default: shape.fill(.fill.tertiary)
         }
     }

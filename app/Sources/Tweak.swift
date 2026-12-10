@@ -251,7 +251,8 @@ struct Tweak: View {
     /// 一排样子：每格画的就是选了以后的真样子（垫着现在的背景，材质透不透看得出来），下面一行名字，点一下换上
     private func tiles(_ now: String, _ all: [(String, String)], draw: @escaping (String) -> AnyView, pick: @escaping (String) -> Void) -> some View {
         let p = Paint(home.look, dark: scheme == .dark)
-        return HStack(spacing: 10) {
+        return ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 10) {
             ForEach(all, id: \.0) { key, name in
                 Button { pick(key) } label: {
                     VStack(spacing: 6) {
@@ -264,15 +265,16 @@ struct Tweak: View {
                         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(key == now ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: key == now ? 2 : 0.5) }
                         Text(name).font(.caption).foregroundStyle(key == now ? .primary : .secondary)
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(width: 62)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(name)
                 .accessibilityAddTraits(key == now ? .isSelected : [])
             }
+          }
+          .padding(.vertical, 4).padding(.horizontal, 2)
         }
-        .padding(.vertical, 4)
     }
 
     /// 点了进下一步的一行：名字、右边一句状态、小箭头
@@ -452,7 +454,7 @@ struct Tweak: View {
 
     /// 卡片和列表用什么材质（全 app 一起变）
     @ViewBuilder private func surfaceFields(_ look: Look, _ p: Paint) -> some View {
-        tiles(look.surface ?? "native", [("native", "原生"), ("solid", "实色"), ("frosted", "磨砂"), ("liquid", "玻璃"), ("clear", "透明")]) { key in
+        tiles(look.surface ?? "native", [("native", "原生"), ("solid", "实色"), ("frosted", "磨砂"), ("liquid", "玻璃"), ("clear", "透明"), ("raised", "浮雕"), ("paper", "纸张")]) { key in
             var l = look
             l.surface = key == "native" ? nil : key
             return AnyView(SurfaceFill(shape: RoundedRectangle(cornerRadius: 12, style: .continuous)).environment(\.paint, Paint(l, dark: p.dark)))
