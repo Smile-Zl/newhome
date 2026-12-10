@@ -958,10 +958,16 @@ struct Shimmer: ViewModifier {
     func body(content: Content) -> some View {
         if on && paint.shimmer && !still {
             content.overlay {
+                // 一条斜着的白光（像「/」那样往右上歪），从左扫到右，2.4 秒一遍
                 TimelineView(.animation(minimumInterval: 1 / 30)) { t in
-                    let x = (t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4)) / 2.4
-                    LinearGradient(stops: [.init(color: .clear, location: x - 0.25), .init(color: .white, location: x), .init(color: .clear, location: x + 0.25)],
-                                   startPoint: .leading, endPoint: .trailing)
+                    GeometryReader { g in
+                        let x = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4
+                        let band = max(g.size.width * 0.22, 36)
+                        LinearGradient(colors: [.clear, .white, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: band, height: max(g.size.height * 3, 60))
+                            .rotationEffect(.degrees(20))
+                            .position(x: -band + (g.size.width + band * 2) * x, y: g.size.height / 2)
+                    }
                 }
                 .mask(content)
                 .allowsHitTesting(false)
