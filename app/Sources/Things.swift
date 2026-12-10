@@ -128,7 +128,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         w.frame = window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
         window?.insertSubview(w, at: 0)      // 垫在最底下跑，看不见
         defer { w.removeFromSuperview(); w.configuration.userContentController.removeAllScriptMessageHandlers() }      // 试跑完拆干净，不留着它
-        for _ in 0..<300 where !plug.ready { try? await Task.sleep(for: .milliseconds(50)) }      // 第一次开网页的进程慢，手机忙的时候更慢，等足 15 秒
+        // 第一次开网页的进程慢，手机忙的时候更慢：一共等 20 秒。网页进程偶尔起不来、一直不动，所以 6 秒、13 秒还没开出来各重开一次
+        for i in 0..<400 where !plug.ready {
+            if i == 120 || i == 260 { w.stopLoading(); w.load(URLRequest(url: plug.url)) }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         guard plug.ready else { return (["没跑起来，像是卡死了"], nil) }
         try? await Task.sleep(for: .milliseconds(1200))
         let held = Held()
