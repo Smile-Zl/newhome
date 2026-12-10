@@ -48,9 +48,11 @@ struct Talk: View {
             }
         }
         // 没超出屏幕就不滚：收键盘的时候还往下滚，系统会漏画最后一句
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height } action: { _, over in
-            // 贴着底的时候跟着长，不加动画（每长一行就起一次弹簧会抖）
-            if follow, over > 0 { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { place.scrollTo(edge: .bottom) } }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height } action: { was, over in
+            // 贴着底的时候跟着长，不加动画（每长一行就起一次弹簧会抖）；一下子高出一大截的（键盘起来、输入框撑开）滑过去，不跳
+            guard follow, over > 0 else { return }
+            if over - was > 80 { withAnimation(.smooth(duration: 0.3)) { place.scrollTo(edge: .bottom) } }
+            else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { place.scrollTo(edge: .bottom) } }
         }
         .overlay(alignment: .bottom) {
             if let t = home.toast {
@@ -605,6 +607,7 @@ private struct Composer: View {
     let said: () -> Void
     @FocusState private var focused: Bool
     @State private var keyboard = false      // 有的系统版本焦点不更新，键盘起来也算在打字
+    @State private var typing = false        // 点进来了但键盘没起来（接着实体键盘）：过一小会儿也算在打字
     /// 点了小组件的「语音提问」：进来直接开始录语音消息（说话转文字用键盘自带的）
     private func listenFromWidget() {
         guard home.dictateWaiting else { return }
@@ -681,7 +684,7 @@ private struct Composer: View {
     static func clock(_ s: Double) -> String { let n = Int(s); return "\(n / 60):" + String(format: "%02d", n % 60) }
 
     /// 展开：在打字，或者已经有字、有图、挂着引用
-    private var open: Bool { focused || keyboard || !words.isEmpty || !picked.isEmpty || !docs.isEmpty || home.quoting != nil }
+    private var open: Bool { typing || keyboard || !words.isEmpty || !picked.isEmpty || !docs.isEmpty || home.quoting != nil }
 
     private var plus: some View {
         Menu {
@@ -817,6 +820,13 @@ private struct Composer: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
+        .onChange(of: focused) { _, now in
+            if !now { typing = false; return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(220))
+                if focused, !keyboard { typing = true }
+            }
+        }
         .photosPicker(isPresented: $choosingPhotos, selection: $items, maxSelectionCount: 9, matching: .images)
         .fullScreenCover(isPresented: $shooting) { Camera { d in picked = Array((picked + [d]).prefix(9)) }.ignoresSafeArea() }
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
