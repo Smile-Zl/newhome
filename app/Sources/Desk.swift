@@ -266,9 +266,11 @@ struct Desk: View {
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, !urls.isEmpty else { return }
             Task {
-                let note = await home.carry(urls)      // 放进「资料」，AI 能读
+                let got = await home.carryFiles(urls)      // 放进「资料」，AI 能读
+                if !got.missed.isEmpty { home.flash("未添加：" + got.missed.joined(separator: "、")) }
+                guard !got.took.isEmpty else { return }
                 if !home.bubbles.isEmpty { home.fresh() }
-                Home.setDraft(home.id, note)
+                home.typedFiles[home.id] = Array(got.took.prefix(9))
                 typing = false
                 chat()
             }

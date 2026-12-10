@@ -21,6 +21,7 @@ import UserNotifications
     @ObservationIgnored var memoBy = ""        // 替哪个 AI 翻的（群里各家不共用）
     @ObservationIgnored var memoAt = 0         // 贴的时候忘掉过几次
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
+    var files: [String] = []                   // 带的文件（「资料」里的文件名）
     @ObservationIgnored var sight = ""         // 手机从图里认出的字
     @ObservationIgnored var at: Date?          // 什么时候说的
     @ObservationIgnored var when = ""          // 说的时候按当时的时区写好的时间（以后原样带，换时区也不变）
@@ -41,7 +42,7 @@ import UserNotifications
     /// 给人看的字：补话的那行 SAY / PASS 藏起来
     var shown: String { gate ? Crowd.strip(text) : text }
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
-    var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && voice.isEmpty }
+    var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && voice.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
 }
 
@@ -115,6 +116,7 @@ import UserNotifications
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
     @ObservationIgnored var typedPictures: [UUID: [Data]] = [:]   // 每段对话里挑好还没发的图
+    @ObservationIgnored var typedFiles: [UUID: [String]] = [:]    // 每段对话里挑好还没发的文件
     @ObservationIgnored var typedQuotes: [UUID: (text: String, mine: Bool)] = [:]      // 每段对话里挂着的引用
     @ObservationIgnored var draftFiles: [String: [String: String]] = [:]      // 跑起来有错的那一版拆开的文件
 
@@ -325,6 +327,7 @@ import UserNotifications
             (b.usage, b.model, b.base) = ($0.usage, $0.model ?? "", $0.base ?? "")
             (b.memo, b.memoAt) = ($0.memo ?? "", $0.memoAt ?? 0)
             (b.pictures, b.sight, b.at) = ($0.pictures ?? [], $0.sight ?? "", $0.at)
+            b.files = $0.files ?? []
             b.when = $0.when ?? ($0.at.map(Home.stamp) ?? "")
             b.quote = $0.quote
             (b.edited, b.versions, b.pick) = ($0.edited ?? false, $0.versions ?? [], $0.pick ?? 0)
@@ -425,7 +428,7 @@ import UserNotifications
     func drop(_ one: UUID) {
         Task { await Notify.drop(chat: one) }
         Scout.remove(chat: one)      // 这段里要跟进的不再替它查
-        Home.setDraft(one, ""); typedPictures[one] = nil; typedQuotes[one] = nil      // 没发的草稿一起扔
+        Home.setDraft(one, ""); typedPictures[one] = nil; typedFiles[one] = nil; typedQuotes[one] = nil      // 没发的草稿一起扔
         var waiting = Reach.waiting; waiting[one.uuidString] = nil; Reach.waiting = waiting      // 排着的主动消息也扔
         var logs = UserDefaults.standard.dictionary(forKey: "call.logs") ?? [:]      // 替它存着的通话记录也扔掉
         logs[one.uuidString] = nil
@@ -443,7 +446,7 @@ import UserNotifications
 
     /// 没接 AI 就先带去接，话留在输入框里
     /// quick：通话里说完就发，不等「她还在打字」那一下
-    func say(_ text: String, pictures: [Data] = [], quick: Bool = false, cue: Bool = false) -> Bool {
+    func say(_ text: String, pictures: [Data] = [], files: [String] = [], quick: Bool = false, cue: Bool = false) -> Bool {
         if orphan, !bubbles.isEmpty { flash("这段对话的 AI 已断开，请新建对话"); return false }
         guard mind != nil else {
             // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
@@ -470,6 +473,9 @@ import UserNotifications
         b.cue = cue      // 新家替 AI 起的头：一创建就标上，取证、保存都认得
         if !cue, let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
         b.pictures = pictures.compactMap { keepPicture($0) }
+        b.files = files
+        // 自己发给它的文件：就是让它看的，不用再问一遍同不同意
+        for c in files.compactMap(hold.find) { grant("carried", c.id, name: c.about, to: whoAsks) }
         // 它正在动手干活、还没开口：这句插进去，它下一步就看得到，不用从头来
         // 只往后面接，不插到它已经说过、动过的手前面（Claude 的思考是跟着前面原样走的）
         if writing, !streaming {
@@ -928,7 +934,7 @@ import UserNotifications
 
     func save() {
         guard let first = bubbles.first(where: \.mine) else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil, cue: $0.cue ? true : nil, log: $0.log.isEmpty ? nil : $0.log) }
+        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil, cue: $0.cue ? true : nil, log: $0.log.isEmpty ? nil : $0.log, files: $0.files.isEmpty ? nil : $0.files) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
         let title = group ? (groupName ?? Crowd.title(members, minds: minds)) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : String(first.text.prefix(40)).replacing("\n", with: " ")
@@ -1358,7 +1364,7 @@ extension Home {
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
-        (n.who, n.voice, n.seconds) = (b.who, b.voice, b.seconds)
+        (n.who, n.voice, n.seconds, n.files) = (b.who, b.voice, b.seconds, b.files)
         n.edited = !b.mine || b.edited
         bubbles[i] = n
         if again, n.mine {

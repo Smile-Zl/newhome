@@ -174,6 +174,13 @@ extension Home {
 
     /// 自己挑的文件放进来
     func carry(_ urls: [URL]) async -> String {
+        let (took, missed) = await carryFiles(urls)
+        return (took.isEmpty ? "" : "放进来了：" + took.joined(separator: "、") + "。跟 AI 说一声，它能帮你做个应用装进去。")
+            + (missed.isEmpty ? "" : (took.isEmpty ? "" : "\n") + "没放进来：" + missed.joined(separator: "、"))
+    }
+
+    /// 收进「资料」，回来的是收进去的文件名和没收进去的（带原因）
+    func carryFiles(_ urls: [URL]) async -> (took: [String], missed: [String]) {
         let hold = hold
         let (took, missed) = await Task.detached { () -> ([String], [String]) in      // 读写都在后台，界面不卡
             var took: [String] = [], missed: [String] = []
@@ -187,8 +194,7 @@ extension Home {
             return (took, missed)
         }.value
         bump()
-        return (took.isEmpty ? "" : "放进来了：" + took.joined(separator: "、") + "。跟 AI 说一声，它能帮你做个应用装进去。")
-            + (missed.isEmpty ? "" : (took.isEmpty ? "" : "\n") + "没放进来：" + missed.joined(separator: "、"))
+        return (took, missed)
     }
 }
 

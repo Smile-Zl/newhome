@@ -60,6 +60,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var call: Bool?           // 在语音通话里说的
         var cue: Bool?            // 新家替 AI 起的头，不是她说的
         var log: String?          // 通话记录小气泡
+        var files: [String]?      // 这句带的文件（「资料」里的文件名）
     }
     var id: UUID
     var lines: [Line]

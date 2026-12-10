@@ -251,6 +251,7 @@ private struct Demo {
     let thinking = Bubble(mine: false)
     let reply = Bubble(mine: false, text: "（把灯调暗了一点）\n好，给你挑了两首：\n\n- **晚风**\n- 慢慢\n\n> 轻一点的，适合收尾。\n\n```\nplay(\"晚风\")\n```\n\n详情见[歌单](https://example.com)。")
     let photo = Bubble(mine: true)
+    let file = Bubble(mine: true)
     let quoted = Bubble(mine: true, text: "就第一首吧")
     let tools = Bubble(mine: false)
 
@@ -258,6 +259,7 @@ private struct Demo {
         thinking.doing = "正在查找歌曲"
         reply.thought = "对方想放松，挑两首节奏慢的。"
         quoted.quote = "AI：晚风"
+        file.files = ["歌单.pdf"]
         tools.acts = [Act(id: "demo", name: "music", input: "{}", result: "已播放")]
     }
 }
@@ -276,6 +278,7 @@ private struct DemoChat: View {
         Row(bubble: set.thinking, last: false)
         Row(bubble: set.reply, last: false, head: false).padding(.top, 10 - paint.gap)
         if !set.photo.pictures.isEmpty { Row(bubble: set.photo, last: false) }
+        Row(bubble: set.file, last: false)
         Row(bubble: set.quoted, last: false)
         Row(bubble: set.tools, last: false, head: false)
         VStack(alignment: .leading, spacing: 4) {
@@ -392,6 +395,7 @@ private struct Row: View {
                         .accessibilityLabel("引用：" + q)
                 }
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .mine, corner: paint.corner + 5)) }
+                ForEach(bubble.files, id: \.self) { FileCard(name: $0).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .surface, corner: 16)) }
                 if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
                 else if !bubble.text.isEmpty {
                     Text(bubble.text).lineSpacing(paint.line).foregroundStyle(paint.mineInk.color)
@@ -557,6 +561,7 @@ private struct Composer: View {
     }
     @State private var items: [PhotosPickerItem] = []
     @State private var picked: [Data] = []
+    @State private var docs: [String] = []      // 挑好还没发的文件（「资料」里的文件名）
     @State private var importing: Task<Void, Never>?
     @State private var choosingPhotos = false
     @State private var shooting = false
@@ -641,7 +646,7 @@ private struct Composer: View {
     static func clock(_ s: Double) -> String { let n = Int(s); return "\(n / 60):" + String(format: "%02d", n % 60) }
 
     /// 展开：在打字，或者已经有字、有图、挂着引用
-    private var open: Bool { focused || keyboard || !words.isEmpty || !picked.isEmpty || home.quoting != nil }
+    private var open: Bool { focused || keyboard || !words.isEmpty || !picked.isEmpty || !docs.isEmpty || home.quoting != nil }
 
     private var plus: some View {
         Menu {
@@ -657,10 +662,10 @@ private struct Composer: View {
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func send() {
-        guard !words.isEmpty || !picked.isEmpty else { return }
+        guard !words.isEmpty || !picked.isEmpty || !docs.isEmpty else { return }
         said()
         importing?.cancel()      // 还在导的图不混进下一句
-        if home.say(words, pictures: picked) { text = ""; picked = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil }
+        if home.say(words, pictures: picked, files: docs) { text = ""; picked = []; docs = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil; home.typedFiles[home.id] = nil }
     }
 
     /// 群聊里打了「@」：后面跟着的字（还没选好是谁）
@@ -693,6 +698,7 @@ private struct Composer: View {
     private func keepDraft(_ chat: UUID) {
         guard chat == home.id || home.entries.contains(where: { $0.id == chat }) else { return }      // 刚删掉的那段：不写回去
         home.typedPictures[chat] = picked.isEmpty ? nil : picked
+        home.typedFiles[chat] = docs.isEmpty ? nil : docs
         Home.setDraft(chat, text)
     }
 
@@ -700,6 +706,7 @@ private struct Composer: View {
         let t = Home.draft(chat)
         if t != text { restoring = true; text = t }
         picked = home.typedPictures[chat] ?? []
+        docs = home.typedFiles[chat] ?? []
     }
 
     private var main: some View {
@@ -733,6 +740,7 @@ private struct Composer: View {
                 .padding(.horizontal, 20).padding(.top, 10)
             }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
+            if !docs.isEmpty { PendingFiles(names: $docs) }
             if tape.on { recording } else {
             // 平时一条：＋、字、发送；点进去打字时展开，字在上面，下面一排＋、模型、发送
             HStack(alignment: .bottom, spacing: 0) {
@@ -750,7 +758,7 @@ private struct Composer: View {
                     Spacer(minLength: 0)
                     mic
                     if home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.stop() } }      // 打着字也能先停下它
-                    if !words.isEmpty || !picked.isEmpty { dot("发送", "arrow.up", paint.accent) { send() } }      // 只挂着引用、没写字不发
+                    if !words.isEmpty || !picked.isEmpty || !docs.isEmpty { dot("发送", "arrow.up", paint.accent) { send() } }      // 只挂着引用、没写字不发
                 }
                 .padding(.leading, 6).padding(.bottom, 4).frame(minHeight: 50)
             }
@@ -778,9 +786,10 @@ private struct Composer: View {
             guard case .success(let urls) = r, !urls.isEmpty else { return }
             let chat = home.id
             Task {
-                let note = await home.carry(urls)      // 放进「资料」，AI 能读（私人的照样先问）
-                if home.id == chat { text += (text.isEmpty ? "" : " ") + note }
-                else { let t = Home.draft(chat); Home.setDraft(chat, t + (t.isEmpty ? "" : " ") + note) }      // 导完已经换了对话：放回原来那段
+                let got = await home.carryFiles(urls)      // 放进「资料」，AI 能读
+                if !got.missed.isEmpty { home.flash("未添加：" + got.missed.joined(separator: "、")) }
+                if home.id == chat { docs = Array((docs + got.took.filter { !docs.contains($0) }).prefix(9)) }
+                else { home.typedFiles[chat] = Array(((home.typedFiles[chat] ?? []) + got.took).prefix(9)) }      // 导完已经换了对话：放回原来那段
             }
         }
         .onChange(of: items) { _, now in
@@ -803,6 +812,7 @@ private struct Composer: View {
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { Veil.mouth = $0 }
         .animation(Motion.pick(Motion.control), value: words.isEmpty)
         .animation(Motion.pick(Motion.control), value: picked.count)
+        .animation(Motion.pick(Motion.control), value: docs.count)
         .animation(Motion.pick(Motion.control), value: home.writing)
         .animation(Motion.pick(Motion.control), value: open)
         .sensoryFeedback(.impact(weight: .light), trigger: sent) { _, _ in paint.haptics }
