@@ -641,6 +641,7 @@ struct ChatSettings: View {
                 Toggle("显示 Token 用量", isOn: $showUsage)
                 Toggle("显示思考过程", isOn: Binding { !home.off.contains(.thought) } set: { home.flip(.thought, $0) })
                 Toggle("播放动态背景", isOn: Binding { !home.off.contains(.motion) } set: { home.flip(.motion, $0) })
+                Toggle("触感反馈", isOn: Binding { home.look.haptics ?? true } set: { v in home.restyle { $0.haptics = v ? nil : false } })
             } footer: { Text("回车键发送关闭后，回车键用于换行。动态背景关闭后显示静止的画面。") }
             Section {
                 Picker("分条回复", selection: $split) {

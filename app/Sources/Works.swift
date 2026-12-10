@@ -605,10 +605,12 @@ extension Home {
 /// 设置 → 外观：编辑外观（只这一个入口）、主题、动态壁纸、导航方式
 struct AppearancePage: View {
     @State private var cardsOpen = false
+    @State private var making = false         // 正在配一个新主题
     @State private var resetting = false      // 恢复默认外观：先问一声
     @Environment(Home.self) private var home
     @AppStorage("layout.tabs") private var tabs = true
     @AppStorage("appearance.mode") private var mode = "system"
+    @Environment(\.colorScheme) private var scheme
     @State private var peek: Thing?
     @State private var sharing: Works.Shared?
     @State private var taking = false
@@ -625,6 +627,18 @@ struct AppearancePage: View {
     private var looks: [Look] {
         var seen = Set<String>()
         return home.looks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
+    }
+
+    /// 能到页面上动手改的几页
+    static let pages: [(key: String, name: String, icon: String)] = [("chat", "聊天", "bubble.left"), ("home", "首页", "house"), ("past", "对话列表", "bubble.left.and.bubble.right"), ("works", "作品", "square.grid.2x2")]
+
+    /// 主题那一排里「默认」那张卡画的样子
+    private var plain: Look { var l = home.look.reset(); l.name = "默认"; return l }
+
+    /// 一张主题卡：真的气泡、底色缩小了画出来，点一下换上
+    private func themeCard(_ l: Look, on: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) { Sample(look: l, paint: Paint(l, dark: scheme == .dark), on: on).frame(width: 118) }
+            .buttonStyle(.plain)
     }
 
     /// 换上一个主题，底下留几秒「撤销」
@@ -652,61 +666,49 @@ struct AppearancePage: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(home.look.background != nil || home.look.photo != nil)
-            } header: { Text("外观模式") } footer: {
-                if home.look.background != nil || home.look.photo != nil { Text("当前主题使用自己的配色，深浅色由主题的颜色决定。换回默认外观后可以在这里选择。") }
             }
-            Section {
-                NavigationLink { ThemeStudio() } label: { Label("编辑外观", systemImage: "paintbrush.pointed") }
-                    .accessibilityIdentifier("编辑外观")
-            } footer: { Text("选一个主色就能换一整套，也可以一项项细调，上面一直有预览。也可以直接让 AI 帮你改。") }
-            Section {
-                Button { home.tweakPage(home.front) } label: {      // 收起设置，回到刚才那一页，点到哪里改哪里
-                    HStack {
-                        Label("在页面上直接改", systemImage: "hand.tap").foregroundStyle(.primary)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            Section("主题") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 14) {
+                        themeCard(plain, on: home.look == home.look.reset()) { apply(home.look.reset(), "已应用「默认」", keep: false) }
+                        ForEach(looks, id: \.name) { l in
+                            themeCard(l, on: home.look.name == l.name) { apply(l, "已应用「\(l.name ?? "")」") }
+                                .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) } }
+                        }
+                        Button { making = true } label: {
+                            VStack(spacing: 9) {
+                                Image(systemName: "plus").font(.title2).foregroundStyle(.secondary)
+                                    .frame(width: 118, height: 168)
+                                    .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5, 4])) }
+                                Text("新主题").font(.subheadline)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("新主题")
                     }
-                    .contentShape(.rect)
+                    .padding(.horizontal, 20).padding(.vertical, 6)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("在页面上改")
-            } footer: { Text("回到刚才的页面，点到哪里改哪里：气泡、卡片、文字、背景。改完点右上角的「完成」。") }
-            Section {
-                Picker("首页背景", selection: Binding<String> { home.look.home_ground ?? "theme" } set: { v in home.restyle { $0.home_ground = v == "theme" ? nil : v } }) {
-                    Text("跟随整体外观").tag("theme")
-                    Text("流动的颜色").tag("flow")
-                }
-                Button { cardsOpen = true } label: {      // 跟以前从首页进一样，从下面升上来
-                    HStack { Label("桌面小组件", systemImage: "square.grid.2x2").foregroundStyle(.primary); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $cardsOpen) { NavigationStack { CardsPage() }.modifier(Follow()) }
-            } footer: { Text("桌面小组件显示在 iPhone 主屏幕和锁屏上，在这里拼好后到主屏幕添加。") }
-            Section {
-                ForEach(looks, id: \.name) { l in
-                    Button { apply(l, "已应用「\(l.name ?? "")」") } label: {
+                .listRowInsets(.init()).listRowBackground(Color.clear)
+                .sheet(isPresented: $making) { NewTheme { l in apply(l, "已应用「\(l.name ?? "")」") }.modifier(Follow()) }
+            }
+            Section("自定义") {      // 收起设置，去那一页，点到哪里改哪里
+                ForEach(AppearancePage.pages, id: \.key) { p in
+                    Button { home.tweakPage(p.key) } label: {
                         HStack {
-                            Circle().fill(LinearGradient(colors: Paint(l, dark: false).ground.map(\.color), startPoint: .top, endPoint: .bottom)).frame(width: 30, height: 30)
-                                .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
-                            Text(l.name ?? "")
+                            Label(p.name, systemImage: p.icon).foregroundStyle(.primary)
                             Spacer()
-                            if home.look == l { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("使用中") }
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) } }
+                    .accessibilityIdentifier("自定义." + p.key)
                 }
-                Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Works.Shared.init) }
+            }
+            Section {
                 Button("导入主题", systemImage: "square.and.arrow.down") { taking = true }
-                if home.look != home.look.reset() {      // 真有东西可恢复才出现；恢复完它就没了
-                    Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { resetting = true }
-                        .confirmationDialog("恢复默认外观？", isPresented: $resetting, titleVisibility: .visible) {
-                            Button("全部恢复默认", role: .destructive) { apply(home.look.reset(), "已恢复默认外观", keep: false) }
-                        } message: { Text("颜色、字体、气泡、每一页的背景和贴纸都会回到默认。恢复后几秒内可以撤销。") }
-                }
-            } header: { Text("主题") } footer: { if let note { Text(note) } }
+                Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Works.Shared.init) }
+            } footer: { if let note { Text(note) } }
             if !scenes.isEmpty {
                 Section("动态壁纸") {
                     ForEach(scenes) { t in
@@ -725,11 +727,25 @@ struct AppearancePage: View {
                 }
             }
             Section {
+                Button { cardsOpen = true } label: {      // 跟以前从首页进一样，从下面升上来
+                    HStack { Label("桌面小组件", systemImage: "square.grid.2x2").foregroundStyle(.primary); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $cardsOpen) { NavigationStack { CardsPage() }.modifier(Follow()) }
                 Picker("导航方式", selection: $tabs) {
                     Text("首页导航").tag(false)
                     Text("标签栏").tag(true)
                 }
-            } footer: { Text(tabs ? "底部显示「首页」「对话」「作品」三个标签，对话以全屏打开。" : "打开 App 先显示首页，从右上角进入对话和设置。") }
+            }
+            if home.look != home.look.reset() {      // 真有东西可恢复才出现；恢复完它就没了
+                Section {
+                    Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { resetting = true }
+                        .confirmationDialog("恢复默认外观？", isPresented: $resetting, titleVisibility: .visible) {
+                            Button("全部恢复默认", role: .destructive) { apply(home.look.reset(), "已恢复默认外观", keep: false) }
+                        } message: { Text("颜色、字体、气泡、每一页的背景和贴纸都会回到默认。恢复后几秒内可以撤销。") }
+                }
+            }
           }
           .themedRow()      // 行底跟着「表面」走
         }

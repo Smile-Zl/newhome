@@ -652,7 +652,7 @@ private struct Spot<Label: View>: View {
     }
 }
 
-private struct Sample: View {
+struct Sample: View {
     @Environment(Home.self) private var home
     let look: Look
     let paint: Paint

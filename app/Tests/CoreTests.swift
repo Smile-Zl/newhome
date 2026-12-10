@@ -603,6 +603,26 @@ struct CoreTests {
         #expect(Tweak.groundKind([RGB("#29241B")!, RGB("#19160F")!]) == "gradient")
     }
 
+    @Test func 一块恢复默认不动别的块() {
+        var l = Look()
+        (l.my_bubble, l.corner, l.font, l.shimmer, l.avatar, l.bar, l.surface) = ("#5C5140", 4, "round", false, true, "flat", "frosted")
+        #expect(Tweak.changed(.mine, l) && Tweak.changed(.words, l) && Tweak.changed(.thinking, l) && Tweak.changed(.header, l) && Tweak.changed(.bar, l) && Tweak.changed(.surface, l))
+        #expect(!Tweak.changed(.time, l) && !Tweak.changed(.accent, l) && !Tweak.changed(.layout, l))
+        Tweak.restore(.mine, &l)
+        #expect(l.my_bubble == nil && l.corner == nil && l.font == "round" && l.surface == "frosted")      // 只回这一块
+        for b in Bit.allCases { Tweak.restore(b, &l) }
+        #expect(l == Look())
+    }
+
+    @Test func 一个颜色配一套主题() {
+        let cream = RGB("#E8DCC8")!
+        let light = Palette.look(from: cream, dark: false), dark = Palette.look(from: cream, dark: true)
+        #expect(light.background?.count == 2 && light.my_bubble != nil && light.accent != nil)
+        let top = RGB(dark.background![0])!
+        #expect(top.vivid > 0.25 && max(top.r, top.g, top.b) < 0.2)      // 深色的一套：留着色相、够暗，不是发灰的一片
+        #expect(Palette.look(from: RGB("#2B2B2E")!, dark: false).background == Palette.look(from: RGB("#2B2B2E")!, dark: true).background)      // 颜色本身很深：都配深的
+    }
+
     @Test func 到地方提醒先看远不远() {
         #expect(Home.nearEnough(NearSpot(name: "盒马", address: "文一西路", lat: 30, lon: 120, meters: 800)))
         #expect(!Home.nearEnough(NearSpot(name: "盒马", address: "上海", lat: 31, lon: 121, meters: 160_000)))      // 很远：先问

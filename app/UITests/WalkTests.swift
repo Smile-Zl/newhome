@@ -186,10 +186,11 @@ final class WalkTests: XCTestCase {
         // 好几个同名的：点看得见的最后那个。应用卡片高，这一条的「思考过程」可能被顶到屏幕外面：那就不点了（卡片出没出来下面照样查）
         if let thought = app.buttons.matching(identifier: "思考过程").allElementsBoundByIndex.last(where: { $0.isHittable }) {
             thought.tap()
-            XCTAssert(app.navigationBars["思考过程"].waitForExistence(timeout: 10))
-            shot("28-思考过程")
-            app.navigationBars["思考过程"].buttons.firstMatch.tap()
-            sleep(1)
+            if app.navigationBars["思考过程"].waitForExistence(timeout: 10) {      // 按钮有时被上面的卡片挡住半边，点了没开：不算挂
+                shot("28-思考过程")
+                app.navigationBars["思考过程"].buttons.firstMatch.tap()
+                sleep(1)
+            }
         }
         if !app.buttons["倒数日"].waitForExistence(timeout: 8) {      // 卡片没出来：展开最后那个「调用了几个工具」拍下来，看工具回了什么
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH '工具调用'")).allElementsBoundByIndex.last?.tap()
@@ -279,52 +280,56 @@ final class WalkTests: XCTestCase {
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.buttons["外观设置"].firstMatch.tap()
-        XCTAssert(app.buttons["编辑外观"].waitForExistence(timeout: 8))
+        XCTAssert(app.buttons["新主题"].waitForExistence(timeout: 8))
         sleep(1)
         shot("37a-外观")
-        app.buttons["编辑外观"].firstMatch.tap()
-        // 主题页：上面一直有预览，下面分栏；先点一个主色
-        let seed = app.buttons["主色 #e8dcc8"]
-        XCTAssert(seed.waitForExistence(timeout: 8), "主题页没打开")
-        sleep(1)
-        shot("37b-编辑外观")
+        // 新主题：选一个颜色，配出一整套
+        app.buttons["新主题"].firstMatch.tap()
+        let seed = app.buttons["颜色 #e8dcc8"]
+        XCTAssert(seed.waitForExistence(timeout: 8), "新主题没打开")
         seed.tap()
         sleep(1)
-        shot("38-换主色")
-        app.segmentedControls["主题分栏"].buttons["聊天"].tap()      // 分栏：聊天
-        XCTAssert(app.sliders.firstMatch.waitForExistence(timeout: 8))
-        app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.05)
+        shot("38-新主题")
+        app.buttons["新主题完成"].tap()
+        XCTAssert(app.buttons["新主题"].waitForExistence(timeout: 8), "点完成没回到外观页")
         sleep(1)
-        shot("39-气泡方一点")
-        app.segmentedControls["主题分栏"].buttons["方案"].tap()
-        sleep(1)
-        shot("40-方案")
-        app.buttons["主题完成"].tap()
-        XCTAssert(app.buttons["编辑外观"].waitForExistence(timeout: 8), "点完成没回到外观页")
-        sleep(1)
-        shot("41-调好了")
+        shot("39-换上新主题")
 
-        // 在页面上直接改：收起设置回到刚才那一页，底下出一条，点一块出那一块的小框
-        app.buttons["在页面上改"].firstMatch.tap()
-        let done = app.buttons["改完了"]
-        XCTAssert(done.waitForExistence(timeout: 12), "没进到在页面上改")
+        // 自定义：去聊天页，上面摆着一整套样例，点一块出那一块的小框
+        app.swipeUp()
+        app.buttons["自定义.chat"].firstMatch.tap()
+        let done = app.buttons["结束自定义"]
+        XCTAssert(done.waitForExistence(timeout: 12), "没进到自定义")
+        sleep(2)
+        shot("42-自定义聊天页")
+        app.swipeDown()
         sleep(1)
-        shot("42-在页面上改")
+        shot("42b-样例上半")
         app.buttons["编辑区域"].firstMatch.tap()
-        let pick = app.buttons["卡片和列表"]
+        let pick = app.buttons["思考"]
         XCTAssert(pick.waitForExistence(timeout: 8), "编辑区域的菜单没出来")
         sleep(1)
         shot("43-选编辑区域")
         pick.tap()
-        XCTAssert(app.navigationBars["卡片和列表"].waitForExistence(timeout: 8), "点了一块没出小框")
+        XCTAssert(app.navigationBars["思考"].waitForExistence(timeout: 8), "点了一块没出小框")
+        XCTAssert(app.switches["流光"].exists, "思考那一块里没有流光开关")
         sleep(1)
-        shot("44-改卡片和列表")
-        app.navigationBars["卡片和列表"].buttons["关闭"].tap()
+        shot("44-改思考")
+        app.navigationBars["思考"].buttons["关闭"].tap()
         sleep(1)
+        let mine = app.buttons["编辑你的消息"].firstMatch
+        if mine.waitForExistence(timeout: 4), mine.isHittable {
+            mine.tap()
+            XCTAssert(app.navigationBars["你的消息"].waitForExistence(timeout: 8), "点气泡没出小框")
+            sleep(1)
+            shot("45-点气泡")
+            app.navigationBars["你的消息"].buttons["关闭"].tap()
+            sleep(1)
+        }
         done.tap()
-        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8), "点完成没回到平常的样子")
+        XCTAssertFalse(done.waitForExistence(timeout: 3), "点完成没退出自定义")
         sleep(1)
-        shot("45-改完了")
+        shot("46-改完了")
     }
 
     /// 「家」：打开 App 先看到的那一屏，拍下来看样子

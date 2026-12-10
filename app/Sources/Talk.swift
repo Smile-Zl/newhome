@@ -8,7 +8,6 @@ struct Talk: View {
 
     @Environment(Home.self) private var home
     @State private var place = ScrollPosition(edge: .bottom)
-    @State private var samples = [Bubble(mine: true, text: "晚上吃什么"), Bubble(mine: false, text: "想吃热的，还是凉的？")]
     @State private var follow = true      // 人往上翻的时候不拽他
 
     var body: some View {
@@ -16,9 +15,10 @@ struct Talk: View {
         ScrollView {
             // 老的看到才画，最近的一直画着
             VStack(alignment: .leading, spacing: paint.gap) {
-                if home.fold > 0 { LazyVStack(alignment: .leading, spacing: paint.gap) { rows(home.bubbles.prefix(home.fold)) }.scrollTargetLayout() }
-                rows(home.bubbles.dropFirst(home.fold))
-                if home.editingChat, home.bubbles.isEmpty { ForEach(samples) { Row(bubble: $0, last: false) } }
+                if home.editingChat { DemoChat() } else {      // 改外观时：换成一整套样例，聊天里会出现的东西每样一个
+                    if home.fold > 0 { LazyVStack(alignment: .leading, spacing: paint.gap) { rows(home.bubbles.prefix(home.fold)) }.scrollTargetLayout() }
+                    rows(home.bubbles.dropFirst(home.fold))
+                }
             }
             .scrollTargetLayout()      // 每句都能被「跳到这句」找到
             .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity)      // iPad 上一句话别拉满整个屏幕
@@ -88,11 +88,15 @@ struct Talk: View {
                     UndoBar(count: r.groups.reduce(0) { $0 + $1.lines.count }).alignmentGuide(.bottom) { $0[.top] - 8 }
                         .transition(.opacity)
                 }
-                if home.picking != nil { PickBar() } else {
-                    Composer { follow = true }.opacity(home.editingChat ? 0 : 1).disabled(home.editingChat).accessibilityHidden(home.editingChat)
-                        .frame(maxWidth: paint.flat ? .infinity : Talk.column + 40)
+                VStack(spacing: 10) {
+                    if home.picking != nil { PickBar() } else {
+                        // 改外观时输入框照样摆着（点它改输入框），只是不能打字
+                        Composer { follow = true }.allowsHitTesting(!home.editingChat).accessibilityHidden(home.editingChat)
+                            .frame(maxWidth: paint.flat ? .infinity : Talk.column + 40)
+                            .modifier(Tappable(bit: .bar, corner: 22))
+                    }
+                    if home.editingChat { Parts().transition(UIAccessibility.isReduceMotionEnabled ? .opacity : .move(edge: .bottom).combined(with: .opacity)) }
                 }
-                if home.editingChat { Parts().transition(UIAccessibility.isReduceMotionEnabled ? .opacity : .move(edge: .bottom).combined(with: .opacity)) }
             }
         }
         .onChange(of: home.editingChat) { _, on in
@@ -119,7 +123,7 @@ struct Talk: View {
                 }
             }
             if home.editingChat {
-                ToolbarItem(placement: .principal) { Text("点选要修改的区域").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
+                ToolbarItem(placement: .principal) { Text("自定义").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { home.endTweak() }.buttonStyle(.glassProminent).accessibilityIdentifier("结束自定义") }
             } else if let p = home.picking {
                 // 像微信那样多选：顶上取消，底下导出、删掉
@@ -223,11 +227,69 @@ private extension View {
 private struct TimeMark: View {
     let date: Date
     let edge: Alignment
+    var tap: Bit? = nil      // 样例里：点它改哪一块
     var body: some View {
         Text(Calendar.current.isDateInToday(date) ? date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "zh_CN")))
                                                   : date.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN"))))
             .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+            .modifier(TapIf(bit: tap))
             .frame(maxWidth: .infinity, alignment: edge)
+    }
+}
+
+private struct TapIf: ViewModifier {
+    let bit: Bit?
+    func body(content: Content) -> some View {
+        if let bit { content.modifier(Tappable(bit: bit, corner: 8)) } else { content }
+    }
+}
+
+/// 改外观时样例用的几句话。只在内存里，不进对话、不存盘
+private struct Demo {
+    let start = Date.now.addingTimeInterval(-1500)
+    let ask = Bubble(mine: true, text: "今晚想听点轻松的歌")
+    let thinking = Bubble(mine: false)
+    let reply = Bubble(mine: false, text: "（把灯调暗了一点）\n好，给你挑了两首：\n\n- **晚风**\n- 慢慢\n\n> 轻一点的，适合收尾。\n\n```\nplay(\"晚风\")\n```\n\n详情见[歌单](https://example.com)。")
+    let photo = Bubble(mine: true)
+    let quoted = Bubble(mine: true, text: "就第一首吧")
+    let tools = Bubble(mine: false)
+
+    init() {
+        thinking.doing = "正在查找歌曲"
+        reply.thought = "对方想放松，挑两首节奏慢的。"
+        quoted.quote = "AI：晚风"
+        tools.acts = [Act(id: "demo", name: "music", input: "{}", result: "已播放")]
+    }
+}
+
+/// 改外观时聊天页上摆的一整套样例：你的消息、思考、AI 回复（带列表、引用、代码、链接）、图片、引用、工具调用、卡片、时间。
+/// 用的是真的那套画法，点哪个改哪个；里面的按钮这时候不让点
+private struct DemoChat: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    @State private var set = Demo()
+
+    var body: some View {
+        if paint.time == "gap" { TimeMark(date: set.start, edge: .center, tap: .time) }
+        Row(bubble: set.ask, last: false)
+        if paint.time == "group" { TimeMark(date: set.start, edge: paint.left ? .leading : .trailing, tap: .time) }
+        Row(bubble: set.thinking, last: false)
+        Row(bubble: set.reply, last: false, head: false).padding(.top, 10 - paint.gap)
+        if !set.photo.pictures.isEmpty { Row(bubble: set.photo, last: false) }
+        Row(bubble: set.quoted, last: false)
+        Row(bubble: set.tools, last: false, head: false)
+        VStack(alignment: .leading, spacing: 4) {
+            Label("提醒", systemImage: "bell").font(.footnote.weight(.semibold))
+            Text("明天 08:00 · 取快递").font(.footnote)
+        }
+        .foregroundStyle(.secondary)
+        .padding(12)
+        .frame(maxWidth: 340, alignment: .leading)
+        .card()
+        .modifier(Tappable(bit: .surface, corner: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 10 - paint.gap)
+        .onAppear { if set.photo.pictures.isEmpty, let n = home.demoPicture() { set.photo.pictures = [n] } }
     }
 }
 
@@ -329,7 +391,7 @@ private struct Row: View {
                         .overlay(alignment: .leading) { Capsule().fill(.tint.opacity(0.5)).frame(width: 2) }
                         .accessibilityLabel("引用：" + q)
                 }
-                if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures) }
+                if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .mine, corner: paint.corner + 5)) }
                 if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
                 else if !bubble.text.isEmpty {
                     Text(bubble.text).lineSpacing(paint.line).foregroundStyle(paint.mineInk.color)
@@ -348,8 +410,8 @@ private struct Row: View {
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || !bubble.acts.isEmpty {
             let who = home.isGroup ? Crowd.name(Crowd.author(bubble, members: home.members), minds: home.minds) : (home.mind?.name ?? "AI")
             VStack(alignment: .leading, spacing: 10) {
-                if home.isGroup || (head && (paint.names || paint.avatar)) { header(who) }      // 群里：是哪一家说的；单聊里要显示头像、名字时，每个回复开头标一次
-                if thinks { Mull(bubble: bubble, live: home.head === bubble) }
+                if home.isGroup || (head && (paint.names || paint.avatar)) { header(who).modifier(Tappable(bit: .header, corner: 8)) }      // 群里：是哪一家说的；单聊里要显示头像、名字时，每个回复开头标一次
+                if thinks { Mull(bubble: bubble, live: home.head === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .thinking, corner: 8)) }
                 if !bubble.shown.isEmpty {
                     // 分条显示：一行一个气泡（只是显示，存的还是一整条）
                     ForEach(Array(Row.pieces(bubble.shown, live: home.writing && home.current === bubble, hideActs: paint.act == "hide").enumerated()), id: \.offset) { _, part in
@@ -367,9 +429,10 @@ private struct Row: View {
                         if !bubble.doing.isEmpty { Text(bubble.doing).font(.subheadline).monospacedDigit().contentTransition(.numericText()).modifier(Shimmer(on: true)) }
                     }
                     .foregroundStyle(.secondary)
+                    .modifier(Tappable(bit: .thinking, corner: 8))
                 }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
-                if !folded, !bubble.acts.isEmpty { Steps(acts: earlier + bubble.acts, live: home.writing && home.current === bubble) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
+                if !folded, !bubble.acts.isEmpty { Steps(acts: earlier + bubble.acts, live: home.writing && home.current === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .words, corner: 8)) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
                 if whole != nil || bubble.edited || bubble.versions.count > 1, !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {

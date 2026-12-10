@@ -27,6 +27,20 @@ extension Home {
 
     func picture(_ name: String) -> Data? { pictureURL(name).flatMap { try? Data(contentsOf: $0) } }
 
+    /// 改外观时样例里那张图：头一回画一张存下，以后都用它（被清掉了就再画）
+    func demoPicture() -> String? {
+        if let n = UserDefaults.standard.string(forKey: "demo.picture"), picture(n) != nil { return n }
+        let size = CGSize(width: 640, height: 420)
+        let img = UIGraphicsImageRenderer(size: size).image { ctx in
+            let colors = [UIColor.systemTeal.cgColor, UIColor.systemIndigo.cgColor] as CFArray
+            guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { return }
+            ctx.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+        }
+        guard let d = img.jpegData(compressionQuality: 0.8), let n = keepPicture(d) else { return nil }
+        UserDefaults.standard.set(n, forKey: "demo.picture")
+        return n
+    }
+
     /// 不整张解开，直接按长边 1600 取缩略再压成 JPEG（九张大图也不撑爆内存）
     /// 缩小但保住透明（抠图用：不转成 JPEG）
     nonisolated static func shrink(_ data: Data, side: CGFloat = 1200) -> UIImage? {
