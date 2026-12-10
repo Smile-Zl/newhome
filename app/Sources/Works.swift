@@ -605,6 +605,7 @@ extension Home {
 /// 设置 → 外观：编辑外观（只这一个入口）、主题、动态壁纸、导航方式
 struct AppearancePage: View {
     @State private var cardsOpen = false
+    @State private var resetting = false      // 恢复默认外观：先问一声
     @Environment(Home.self) private var home
     @AppStorage("layout.tabs") private var tabs = true
     @AppStorage("appearance.mode") private var mode = "system"
@@ -627,10 +628,10 @@ struct AppearancePage: View {
     }
 
     /// 换上一个主题，底下留几秒「撤销」
-    private func apply(_ l: Look, _ words: String) {
+    private func apply(_ l: Look, _ words: String, keep: Bool = true) {
         let before = home.look
         guard before != l else { return }
-        home.wear(l, keep: true)
+        home.wear(l, keep: keep)
         undo = (before, words, UUID())
         drop()
     }
@@ -699,7 +700,12 @@ struct AppearancePage: View {
                 }
                 Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Works.Shared.init) }
                 Button("导入主题", systemImage: "square.and.arrow.down") { taking = true }
-                if home.look != Look() { Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { apply(Look(), "已恢复默认外观") } }
+                if home.look != home.look.reset() {      // 真有东西可恢复才出现；恢复完它就没了
+                    Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { resetting = true }
+                        .confirmationDialog("恢复默认外观？", isPresented: $resetting, titleVisibility: .visible) {
+                            Button("全部恢复默认", role: .destructive) { apply(home.look.reset(), "已恢复默认外观", keep: false) }
+                        } message: { Text("颜色、字体、气泡、每一页的背景和贴纸都会回到默认。恢复后几秒内可以撤销。") }
+                }
             } header: { Text("主题") } footer: { if let note { Text(note) } }
             if !scenes.isEmpty {
                 Section("动态壁纸") {

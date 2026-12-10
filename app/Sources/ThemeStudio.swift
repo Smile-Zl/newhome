@@ -96,7 +96,8 @@ struct ThemeStudio: View {
                 }
             }
             Section {
-                Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { home.tweak { $0 = Look().keeping($0) } }
+                Button("默认外观", systemImage: "circle.dashed") { home.tweak { $0 = $0.reset() } }      // 当成一个方案：点了先看效果，「完成」才算，「取消」就不换
+                    .disabled(home.look == home.look.reset())
             } footer: { Text("分享和导入主题在上一页「主题」里。") }
           }
           .themedRow()      // 行底跟着「表面」走

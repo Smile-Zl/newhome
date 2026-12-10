@@ -202,7 +202,7 @@ struct Tweak: View {
                 }
             }
             if look.scene != nil { Button("移除动态壁纸") { home.tweak { $0.scene = nil } } }
-            if look.background != nil { Button("恢复系统背景") { home.tweak { $0.background = nil } } }
+            if look.background != nil { Button("移除背景颜色") { home.tweak { $0.background = nil } } }
             PhotosPicker(selection: $photo, matching: .images) { Label(look.photo == nil ? "选择照片作为背景" : "更换照片", systemImage: "photo") }
             if look.photo != nil {
                 LabeledContent("模糊") { Slider(value: Binding { p.blur } set: { v in home.tweak(animated: false) { $0.photo_blur = Int(v.rounded()) } }, in: 0...30) }

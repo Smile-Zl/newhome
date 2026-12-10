@@ -131,6 +131,14 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         return l
     }
 
+    /// 恢复默认外观：颜色、字体、气泡、每一页的背景和贴纸、通话的样子、首页背景，全部回到默认。
+    /// 只留三个跟外观无关的习惯：触感、通话字幕、作品页的显示方式
+    func reset() -> Look {
+        var l = Look()
+        (l.haptics, l.call_words, l.works_view) = (haptics, call_words, works_view)
+        return l
+    }
+
     /// 发送按钮能挑的图标
     static let sendIcons = ["arrow.up", "paperplane.fill", "heart.fill", "star.fill", "sparkles", "pawprint.fill", "moon.fill", "leaf.fill"]
     static let sendIconNames = ["arrow.up": "箭头", "paperplane.fill": "纸飞机", "heart.fill": "爱心", "star.fill": "星星", "sparkles": "闪光", "pawprint.fill": "爪印", "moon.fill": "月亮", "leaf.fill": "叶子"]

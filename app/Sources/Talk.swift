@@ -263,7 +263,6 @@ private struct Hello: View {
                 Button { home.choosing = true } label: { Text("添加 AI 连接").foregroundStyle(.white).padding(.horizontal, 8) }
                     .buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("连接")
             }
-            if home.mind == nil, home.look != Look() { Button("恢复默认外观") { home.wear(Look(), keep: true) } }
         }
         .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity).padding(.horizontal, 24)
     }
