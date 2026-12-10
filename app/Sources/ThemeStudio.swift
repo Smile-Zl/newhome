@@ -120,6 +120,16 @@ private struct SeedStrip: View {
             Text("主色").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 28)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
+                    // 头一个：回到默认配色（背景、气泡、强调色一起回去）
+                    Button { home.tweak { $0.plainGround() } } label: {
+                        Image(systemName: "circle.slash").font(.body).foregroundStyle(.secondary).frame(width: 34, height: 34)
+                            .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
+                            .padding(4)
+                            .overlay { if isPlain { Circle().strokeBorder(Color.primary, lineWidth: 2) } }
+                    }
+                    .buttonStyle(Press())
+                    .accessibilityLabel("默认配色")
+                    .accessibilityAddTraits(isPlain ? .isSelected : [])
                     ForEach(Array((picked + SeedStrip.seeds).enumerated()), id: \.offset) { _, c in
                         Button { use(c) } label: {
                             Circle().fill(c.color).frame(width: 34, height: 34)
@@ -167,6 +177,9 @@ private struct SeedStrip: View {
     static func deep(_ c: RGB, _ bright: Double) -> RGB {
         c.toned(vivid: min(c.vivid * 2.4, 0.45), bright: bright)
     }
+
+    /// 现在是不是默认配色
+    private var isPlain: Bool { home.look.background == nil && home.look.my_bubble == nil && home.look.accent == nil }
 
     private func use(_ c: RGB) {
         let darkSeed = c.contrast(.white) > c.contrast(.black)

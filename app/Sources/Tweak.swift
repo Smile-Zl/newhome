@@ -194,15 +194,25 @@ struct Tweak: View {
             // 按存着的颜色改，只动这一头；算出来的颜色会为了看得清收一收，不能拿它回写
             let raw = (look.background ?? []).compactMap { RGB($0) }
             let ends = raw.isEmpty ? [p.ground[0], p.ground[2]] : [raw[0], raw[raw.count - 1]]
-            ColorPicker("顶部颜色", selection: shade(ends[0]) { l, c in l.background = Tweak.ends(raw, top: c, bottom: nil, fallback: ends) }, supportsOpacity: false)
-            ColorPicker("底部颜色", selection: shade(ends[1]) { l, c in l.background = Tweak.ends(raw, top: nil, bottom: c, fallback: ends) }, supportsOpacity: false)
-            if look.photo == nil, look.mesh == nil {
-                LabeledContent("渐变方向") {
-                    Slider(value: Binding<Double> { p.angle } set: { v in home.tweak(animated: false) { $0.angle = Int(v.rounded()) == 180 ? nil : Int(v.rounded()) } }, in: 0...360, step: 15) { Text("渐变方向") }
+            let kind = Tweak.groundKind(raw)
+            Picker("背景颜色", selection: Binding<String> { kind } set: { v in setGround(v, raw: raw, ends: ends, dark: p.dark) }) {
+                Text("默认").tag("plain")
+                Text("纯色").tag("solid")
+                Text("渐变").tag("gradient")
+            }
+            .pickerStyle(.menu)
+            if kind == "solid" {
+                ColorPicker("颜色", selection: shade(ends[0]) { l, c in l.background = [c] }, supportsOpacity: false)
+            } else if kind == "gradient" {
+                ColorPicker("顶部颜色", selection: shade(ends[0]) { l, c in l.background = Tweak.ends(raw, top: c, bottom: nil, fallback: ends) }, supportsOpacity: false)
+                ColorPicker("底部颜色", selection: shade(ends[1]) { l, c in l.background = Tweak.ends(raw, top: nil, bottom: c, fallback: ends) }, supportsOpacity: false)
+                if look.photo == nil, look.mesh == nil {
+                    LabeledContent("渐变方向") {
+                        Slider(value: Binding<Double> { p.angle } set: { v in home.tweak(animated: false) { $0.angle = Int(v.rounded()) == 180 ? nil : Int(v.rounded()) } }, in: 0...360, step: 15) { Text("渐变方向") }
+                    }
                 }
             }
             if look.scene != nil { Button("移除动态壁纸") { home.tweak { $0.scene = nil } } }
-            if look.background != nil { Button("移除背景颜色") { home.tweak { $0.background = nil } } }
             PhotosPicker(selection: $photo, matching: .images) { Label(look.photo == nil ? "选择照片作为背景" : "更换照片", systemImage: "photo") }
             if look.photo != nil {
                 LabeledContent("模糊") { Slider(value: Binding { p.blur } set: { v in home.tweak(animated: false) { $0.photo_blur = Int(v.rounded()) } }, in: 0...30) }
@@ -339,6 +349,24 @@ struct Tweak: View {
                 Button("使用", action: useSendMark).disabled(sendMark.trimmingCharacters(in: .whitespaces).isEmpty)
             }
                 }
+    }
+
+    /// 现在的背景颜色算哪一种：plain 默认（没设）、solid 纯色、gradient 渐变
+    nonisolated static func groundKind(_ raw: [RGB]) -> String {
+        raw.isEmpty ? "plain" : Set(raw.map(\.hex)).count == 1 ? "solid" : "gradient"
+    }
+
+    /// 换一种背景颜色：默认、纯色、渐变。纯色用现在顶上那个颜色；渐变没有第二个颜色时，底下配一个深一点（浅一点）的
+    private func setGround(_ kind: String, raw: [RGB], ends: [RGB], dark: Bool) {
+        home.tweak { l in
+            switch kind {
+            case "solid": l.background = [ends[0].hex]
+            case "gradient":
+                let two = raw.count > 1 && ends[1].hex != ends[0].hex
+                l.background = [ends[0].hex, (two ? ends[1] : ends[0].mix(dark ? .black : .white, 0.3)).hex]
+            default: l.plainGround()
+            }
+        }
     }
 
     /// 只换一头，另一头和中间照旧

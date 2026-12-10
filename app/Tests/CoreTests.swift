@@ -592,6 +592,17 @@ struct CoreTests {
         #expect(await home.chatDays().isSuperset(of: ["2026-12-05", "2026-12-06"]))
     }
 
+    @Test func 背景回默认连配色一起回() {
+        var l = Look()
+        (l.background, l.my_bubble, l.accent, l.ai_bubble, l.font) = (["#29241B", "#19160F"], "#5C5140", "#DBB878", "none", "round")
+        l.plainGround()
+        #expect(l.background == nil && l.my_bubble == nil && l.accent == nil)
+        #expect(l.ai_bubble == "none" && l.font == "round")      // 「不显示气泡」和字体不是配色，留着
+        #expect(Tweak.groundKind([]) == "plain")
+        #expect(Tweak.groundKind([RGB("#29241B")!]) == "solid" && Tweak.groundKind([RGB("#29241B")!, RGB("#29241B")!]) == "solid")
+        #expect(Tweak.groundKind([RGB("#29241B")!, RGB("#19160F")!]) == "gradient")
+    }
+
     @Test func 到地方提醒先看远不远() {
         #expect(Home.nearEnough(NearSpot(name: "盒马", address: "文一西路", lat: 30, lon: 120, meters: 800)))
         #expect(!Home.nearEnough(NearSpot(name: "盒马", address: "上海", lat: 31, lon: 121, meters: 160_000)))      // 很远：先问

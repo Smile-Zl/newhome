@@ -102,6 +102,14 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var surface: String?    // 表面（卡片、列表的行）：native 原生（平常）、solid 实色、frosted 磨砂、liquid 液态玻璃、clear 透明
     var surface_alpha: Int? // 表面的浓淡：实色是不透明度，磨砂和玻璃是染色强度；0 到 100（平常 100）
     var home_ground: String?    // 首页的底：theme 跟聊天页一样（平常）、flow 跟着主色慢慢流动的颜色
+
+    /// 背景颜色回到默认：跟着这套背景配的气泡、强调色、字色一起回去。
+    /// （只收背景的话，气泡还是那套颜色，落在默认的底上不搭，看着像「没还原干净」）
+    mutating func plainGround() {
+        background = nil
+        (my_bubble, accent, text) = (nil, nil, nil)
+        if ai_bubble != "none" { ai_bubble = nil }
+    }
     var mesh: String?       // 质感：底色 flow 是流动的网格渐变，still 是不动的网格；不写是普通上下渐变
     var glass: String?      // 质感：输入框的玻璃 regular（平常）、clear 更透、tinted 染上按钮色
     var shimmer: Bool?      // 质感：在想的时候那行字有流光（平常开着）
