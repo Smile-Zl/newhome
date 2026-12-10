@@ -30,6 +30,8 @@ cd ..
 grep -E "error:" out/full.log | grep -v "builtin-" | sort -u | head -60 > out/log.txt
 grep -A 8 "recorded an issue" out/full.log | head -80 >> out/log.txt      # 没过的测试后面那几行是原因，一起留着
 grep -E "warning: .*Sources|✘|✔|Test Case|TEST|BUILD|Testing failed|recorded an issue" out/full.log | grep -v "builtin-" | sort -u | head -150 >> out/log.txt
+grep -E "warning: .*Watch/" out/full.log | sort -u | head -30 >> out/log.txt
+echo "手表 App：编译记录 $(grep -c "in target 'NewhomeWatch'" out/full.log) 行，成品提到 $(grep -c "NewhomeWatch.app" out/full.log) 处" >> out/log.txt      # 是 0 就是根本没编它
 tail -40 out/full.log >> out/log.txt
 cat out/asked.txt >> out/log.txt 2>/dev/null
 tail -20 out/fake.txt >> out/log.txt 2>/dev/null
