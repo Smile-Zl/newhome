@@ -58,12 +58,15 @@ nonisolated struct Hold: Sendable {
         var l = all()
         let sum = Move.sha(d)
         if let had = l.first(where: { $0.name == name && $0.size == d.count && file($0).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }) { return had }
-        let s = String(data: d, encoding: .utf8)
+        // 不是纯文字的（PDF、Word、表格、图片…）：把里面的字取出来另存一份，AI 读的是这一份
+        let pulled = String(data: d, encoding: .utf8) == nil ? FileText.text(d, name: name) : nil
+        let s = String(data: d, encoding: .utf8) ?? pulled
         let c = Carried(id: UUID().uuidString.lowercased(), name: name, about: String((about ?? name).prefix(80)), from: String(from.prefix(60)), size: d.count,
                         text: s != nil, lines: s.map { $0.split(whereSeparator: \.isNewline).count } ?? 0, at: .now)
         guard let f = file(c) else { throw Carried.Trouble.unreadable(name) }
         try fm.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
         try d.write(to: f, options: .atomic)
+        if let pulled { try? Data(pulled.utf8).write(to: f.deletingLastPathComponent().appending(path: "text"), options: .atomic) }
         l.append(c)
         do { try keep(l) } catch { try? fm.removeItem(at: f.deletingLastPathComponent()); throw error }
         return c
@@ -86,7 +89,16 @@ nonisolated struct Hold: Sendable {
         return l.first { $0.id == key } ?? l.last { $0.name == key } ?? l.last { $0.about == key }
     }
 
-    func read(_ c: Carried) -> String? { file(c).flatMap { try? Data(contentsOf: $0) }.flatMap { String(data: $0, encoding: .utf8) } }
+    /// 里面的字。纯文字原样；别的读收进来时取好的那份，以前收的没取过就现在取一次
+    func read(_ c: Carried) -> String? {
+        guard let f = file(c), let d = try? Data(contentsOf: f) else { return nil }
+        if let s = String(data: d, encoding: .utf8) { return s }
+        let side = f.deletingLastPathComponent().appending(path: "text")
+        if let t = try? String(contentsOf: side, encoding: .utf8) { return t }
+        guard let t = FileText.text(d, name: c.name) else { return nil }
+        try? Data(t.utf8).write(to: side, options: .atomic)
+        return t
+    }
 
     func mark(_ c: Carried, used thing: String) {
         var l = all()

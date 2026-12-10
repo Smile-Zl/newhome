@@ -677,7 +677,7 @@ extension Home {
         case "read_carried":
             guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
             guard granted("carried", c.id) else { return asking(c.about, kind: "carried", id: c.id) }
-            guard let text = hold.read(c) else { return "「\(c.name)」不是文字，现在读不了" }
+            guard let text = hold.read(c) else { return "「\(c.name)」里没有读得出来的字（可能是加密的、空的，或者是音视频这类）" }
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about))
             return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
         case "remember", "recall", "change_memory":
