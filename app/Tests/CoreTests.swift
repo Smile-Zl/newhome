@@ -592,6 +592,18 @@ struct CoreTests {
         #expect(await home.chatDays().isSuperset(of: ["2026-12-05", "2026-12-06"]))
     }
 
+    @Test func 手表来的实时心率() {
+        let now = Date.now
+        Wrist.keep(heart: 72, at: now.addingTimeInterval(-4).timeIntervalSince1970)
+        #expect(Wrist.heartNow(now) == "手表实时心率：72 次/分（刚刚）")
+        #expect(Wrist.heartNow(now.addingTimeInterval(40)) == "手表实时心率：72 次/分（44 秒前）")
+        #expect(Wrist.heartNow(now.addingTimeInterval(300)) == nil)      // 两分钟以前的不算现在
+        Wrist.keep(heart: 900, at: now.timeIntervalSince1970)      // 不像心率的数：不记
+        #expect(Wrist.heart?.bpm == 72)
+        let row = Wrist.pack(TodayItem(id: "t.1", kind: .todo, at: nil, title: "取快递", late: true), stamp: "逾期")
+        #expect(row["kind"] as? String == "todo" && row["time"] as? String == "逾期" && row["late"] as? Bool == true && row["done"] as? Bool == false)
+    }
+
     @Test func 排着的提醒挑得对() {
         let now = Date.now
         let got = Queued.from([

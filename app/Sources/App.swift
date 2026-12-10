@@ -47,6 +47,7 @@ import UserNotifications
         UNUserNotificationCenter.current().delegate = Bell.shared      // 点通知回到那段对话
         Notify.registerActions()      // 提醒上的「晚点再提醒」「完成」
         Scout.register()      // 跟进的事到点前在后台先查好
+        Wrist.shared.start()      // 手表上的新家：说的话、要的东西从这里接
         _home = State(initialValue: h)
     }
 

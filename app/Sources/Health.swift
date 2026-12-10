@@ -63,13 +63,15 @@ import Foundation
             return r.allSatisfy({ $0.1 == 0 }) ? "" : r.map { "\(day($0.0))：\(Int($0.1)) 千卡" }.joined(separator: "\n")
         case .heart:
             let s = await samples(HKQuantityType(.heartRate), as: HKQuantitySample.self, days: days, limit: 1)
-            guard let last = s.first else { return "" }
+            let live = Wrist.heartNow()      // 手表上开着实时心率的话，先说现在的
+            guard let last = s.first else { return live ?? "" }
             let bpm = HKUnit.count().unitDivided(by: .minute())
             let start = Calendar.current.date(byAdding: .day, value: -days, to: .now)!
             let q = HKStatisticsQueryDescriptor(predicate: .quantitySample(type: HKQuantityType(.heartRate), predicate: HKQuery.predicateForSamples(withStart: start, end: .now)), options: [.discreteMin, .discreteMax, .discreteAverage])
             let st = try? await q.result(for: store)
             func n(_ q: HKQuantity?) -> Int { Int(q?.doubleValue(for: bpm) ?? 0) }
-            return "最近一次：\(n(last.quantity)) 次/分（\(last.startDate.formatted(date: .abbreviated, time: .shortened))）" + (st.map { "\n这几天：最低 \(n($0.minimumQuantity()))，最高 \(n($0.maximumQuantity()))，平均 \(n($0.averageQuantity()))" } ?? "")
+            return (live.map { $0 + "
+" } ?? "") + "最近一次：\(n(last.quantity)) 次/分（\(last.startDate.formatted(date: .abbreviated, time: .shortened))）" + (st.map { "\n这几天：最低 \(n($0.minimumQuantity()))，最高 \(n($0.maximumQuantity()))，平均 \(n($0.averageQuantity()))" } ?? "")
         case .weight:
             let s = await samples(HKQuantityType(.bodyMass), as: HKQuantitySample.self, days: days, limit: 10)
             return s.map { "\(day($0.startDate))：" + String(format: "%.1f 公斤", $0.quantity.doubleValue(for: .gramUnit(with: .kilo))) }.joined(separator: "\n")
