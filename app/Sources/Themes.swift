@@ -19,7 +19,7 @@ nonisolated enum Palette {
             l.my_bubble = deep(c, 0.36).hex
         } else {
             l.background = [c.mix(.white, 0.55).hex, c.mix(.white, 0.25).hex]
-            l.my_bubble = c.mix(.white, 0.35).hex
+            l.my_bubble = c.mix(.black, 0.1).hex      // 比底色最深的那头还深一点：气泡才看得出来（原来夹在两头中间，下半屏上是隐形的）
         }
         // 按钮、开关的颜色：保住色相，提到够鲜艳（浅颜色直接压暗会发灰，开关看着像没开）
         l.accent = c.toned(vivid: max(0.55, min(c.vivid * 2.4, 0.8)), bright: deepSet ? 0.86 : 0.6).hex

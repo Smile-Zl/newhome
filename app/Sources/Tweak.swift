@@ -248,6 +248,33 @@ struct Tweak: View {
         }
     }
 
+    /// 一排样子：每格画的就是选了以后的真样子（垫着现在的背景，材质透不透看得出来），下面一行名字，点一下换上
+    private func tiles(_ now: String, _ all: [(String, String)], draw: @escaping (String) -> AnyView, pick: @escaping (String) -> Void) -> some View {
+        let p = Paint(home.look, dark: scheme == .dark)
+        return HStack(spacing: 10) {
+            ForEach(all, id: \.0) { key, name in
+                Button { pick(key) } label: {
+                    VStack(spacing: 6) {
+                        ZStack {
+                            LinearGradient(colors: p.ground.map(\.color), startPoint: .top, endPoint: .bottom)
+                            draw(key).padding(6)
+                        }
+                        .frame(height: 48)
+                        .clipShape(.rect(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(key == now ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: key == now ? 2 : 0.5) }
+                        Text(name).font(.caption).foregroundStyle(key == now ? .primary : .secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(name)
+                .accessibilityAddTraits(key == now ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
     /// 点了进下一步的一行：名字、右边一句状态、小箭头
     private func row(_ name: String, _ icon: String, _ state: String) -> some View {
         HStack {
@@ -425,14 +452,11 @@ struct Tweak: View {
 
     /// 卡片和列表用什么材质（全 app 一起变）
     @ViewBuilder private func surfaceFields(_ look: Look, _ p: Paint) -> some View {
-        Picker("材质", selection: Binding<String> { look.surface ?? "native" } set: { v in home.tweak { $0.surface = v == "native" ? nil : v } }) {
-            Text("原生").tag("native")
-            Text("实色").tag("solid")
-            Text("磨砂").tag("frosted")
-            Text("液态玻璃").tag("liquid")
-            Text("透明").tag("clear")
-        }
-        .pickerStyle(.menu)
+        tiles(look.surface ?? "native", [("native", "原生"), ("solid", "实色"), ("frosted", "磨砂"), ("liquid", "玻璃"), ("clear", "透明")]) { key in
+            var l = look
+            l.surface = key == "native" ? nil : key
+            return AnyView(SurfaceFill(shape: RoundedRectangle(cornerRadius: 12, style: .continuous)).environment(\.paint, Paint(l, dark: p.dark)))
+        } pick: { v in home.tweak { $0.surface = v == "native" ? nil : v } }
         if let s = look.surface, s != "clear" {
             LabeledContent(s == "solid" ? "不透明度" : "染色强度") {
                 Slider(value: Binding<Double> { p.surfaceAlpha * 100 } set: { v in home.tweak(animated: false) { $0.surface_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 0...100, step: 5) { Text(s == "solid" ? "不透明度" : "染色强度") }
@@ -442,12 +466,9 @@ struct Tweak: View {
 
     /// 气泡的材质、留白、不透明度（你的和 AI 的气泡一起变）
     @ViewBuilder private func shape(_ p: Paint) -> some View {
-        Picker("材质", selection: Binding<String> { p.bubbleStyle } set: { v in home.tweak { $0.bubble_style = v == "solid" ? nil : v } }) {
-            Text("实色").tag("solid")
-            Text("磨砂").tag("material")
-            Text("液态玻璃").tag("glass")
-        }
-        .pickerStyle(.menu)
+        tiles(p.bubbleStyle, [("solid", "实色"), ("material", "磨砂"), ("glass", "玻璃")]) { key in
+            AnyView(BubbleFill(color: p.mine.color, ink: p.mineInk.color, pattern: nil, corner: 12, style: key, alpha: p.alpha))
+        } pick: { v in home.tweak { $0.bubble_style = v == "solid" ? nil : v } }
         LabeledContent("留白") {
             Slider(value: Binding<Double> { p.pad } set: { v in home.tweak(animated: false) { $0.pad = Int(v.rounded()) == 16 ? nil : Int(v.rounded()) } }, in: 8...22, step: 1) { Text("留白") }
         }

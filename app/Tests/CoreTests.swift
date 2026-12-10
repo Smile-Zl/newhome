@@ -678,6 +678,8 @@ struct CoreTests {
         let cream = RGB("#E8DCC8")!
         let light = Palette.look(from: cream, dark: false), dark = Palette.look(from: cream, dark: true)
         #expect(light.background?.count == 2 && light.my_bubble != nil && light.accent != nil)
+        let low = RGB(light.background![1])!, mine = RGB(light.my_bubble!)!
+        #expect(mine.r < low.r - 0.05 && mine.g < low.g - 0.05)      // 浅色的一套：气泡比底色深，落在哪儿都看得出来
         let top = RGB(dark.background![0])!
         #expect(top.vivid > 0.25 && max(top.r, top.g, top.b) < 0.2)      // 深色的一套：留着色相、够暗，不是发灰的一片
         #expect(Palette.look(from: RGB("#2B2B2E")!, dark: false).background == Palette.look(from: RGB("#2B2B2E")!, dark: true).background)      // 颜色本身很深：都配深的
