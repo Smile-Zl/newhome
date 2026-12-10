@@ -472,8 +472,8 @@ private struct Row: View {
 
     /// 回答下面一行小字：用了多少、第几版、改过没有；最后一句还有重新说、念出来
     private var foot: some View {
-        HStack(spacing: 14) {
-            if showUsage, let u = bubble.usage { Text(u.words) }
+        HStack(spacing: 2) {
+            if showUsage, let u = bubble.usage { Text(u.words).padding(.trailing, 8) }
             if bubble.called { Label("语音通话", systemImage: "phone").labelStyle(.titleAndIcon) }
             if bubble.edited { Text("已编辑") }
             if bubble.versions.count > 1 {
@@ -958,10 +958,10 @@ struct Shimmer: ViewModifier {
     func body(content: Content) -> some View {
         if on && paint.shimmer && !still {
             content.overlay {
-                // 一条斜着的白光（像「/」那样往右上歪），从左扫到右，2.4 秒一遍
+                // 一条斜着的白光（像「/」那样往右上歪），慢慢从左扫到右：五秒来一遍，一遍扫两秒多，剩下的时候歇着
                 TimelineView(.animation(minimumInterval: 1 / 30)) { t in
                     GeometryReader { g in
-                        let x = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4
+                        let x = min(t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 5) / 2.2, 1)
                         let band = max(g.size.width * 0.22, 36)
                         LinearGradient(colors: [.clear, .white, .clear], startPoint: .leading, endPoint: .trailing)
                             .frame(width: band, height: max(g.size.height * 3, 60))
