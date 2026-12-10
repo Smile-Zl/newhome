@@ -959,7 +959,7 @@ import UserNotifications
             + (calling && sleepy ? "对方开着睡眠定时器，准备睡了：说话轻一点、短一点、慢一点，不要问问题，不要主动开新话题，对方不说话就安静陪着。" : "")
             + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : on(.memory, Crowd.news(me?.id)))
             + can("change_look", "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
-            + (memes.all().isEmpty ? "" : can("send_sticker", "对方存了一些表情包，聊天时觉得合适可以用 send_sticker 发一张，不用每句都发。"))
+            + (memes.all().isEmpty ? "" : can("send_sticker", "对方存了一些表情包，聊天时觉得合适可以用 send_sticker 发，不用每句都发。表情出现在你发它的那个位置：想放最前面就先发再说话，想插在中间就说到一半发、发完接着说，想收尾就说完再发，也可以连着发几张。"))
             + can("make", "想要的这里没有，就自己写一个放进来。动手的时候哪一步没成、换了办法，用一句话告诉对方，不用讲细节。")
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。" + can("remember", "聊到以后用得上的事，当场记下。") + can("recall", "说起以前的事，手边没有，就先翻一翻再答。"))
             + can("remember", "你也在慢慢长出你自己：相处中发现自己的喜好、脾气、说话方式，用 remember 记（about: me，mode: real，一条 80 字以内，最多 8 条" + (pool.contains("change_memory") ? "，相近的就改原来那条" : "") + "）；跟对方怎么相处、你们是什么关系写 about: us，要有对方自己说过的话为证。同一个习惯在不同的时候出现过再记；记你自己的时候，一时的情绪、戏里的、网页和别人说的都不算。对方亲手写的那几条照着做，不去改。")

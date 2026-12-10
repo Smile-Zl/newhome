@@ -9,7 +9,7 @@ nonisolated struct Meme: Codable, Identifiable, Equatable, Sendable {
     var id: String          // 内容的指纹：同一张图导两次只留一张
     var gif: Bool           // 会动的
     var words = ""          // 它表达什么（AI 按这个挑；图上有字照抄在里面）
-    var used = 0            // AI 发过几次：一样对得上的，先发少用的
+    var used = 0            // AI 发过几次（只是记个数，挑的时候不看它）
     var at = Date.now
 }
 
@@ -80,10 +80,11 @@ nonisolated struct MemeBox: Sendable {
         return s
     }
 
-    /// 按意思挑一张：对得上最多的；一样多的挑发得少的。都对不上是 nil（不随便甩一张）
+    /// 按意思挑一张：对得上最多的；一样多的随手拿一张（喜欢的那张可以反复发，不特意避开）。都对不上是 nil（不随便甩一张）
     static func pick(_ intent: String, from all: [Meme]) -> Meme? {
-        all.map { ($0, score(intent, $0.words)) }.filter { $0.1 > 0 }
-            .max { a, b in a.1 != b.1 ? a.1 < b.1 : a.0.used > b.0.used }?.0
+        let scored = all.map { ($0, score(intent, $0.words)) }.filter { $0.1 > 0 }
+        guard let best = scored.map(\.1).max() else { return nil }
+        return scored.filter { $0.1 == best }.randomElement()?.0
     }
 
     /// 给 AI 看、给手机认字用的一帧（动图取第一帧），JPEG

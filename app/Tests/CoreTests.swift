@@ -658,7 +658,7 @@ struct CoreTests {
         let all = [Meme(id: "a", gif: false, words: "委屈巴巴 要抱抱", used: 3), Meme(id: "b", gif: true, words: "得意地笑", used: 0),
                    Meme(id: "c", gif: false, words: "委屈 快哭了", used: 0), Meme(id: "d", gif: false, words: "", used: 0)]
         #expect(MemeBox.pick("委屈巴巴", from: all)?.id == "a")      // 整句对上的最高
-        #expect(MemeBox.pick("委屈", from: all)?.id == "c")          // 一样对得上：挑发得少的
+        #expect(["a", "c"].contains(MemeBox.pick("委屈", from: all)?.id ?? ""))      // 一样对得上：随手拿一张，不避开发过的
         #expect(MemeBox.pick("得意", from: all)?.id == "b")
         #expect(MemeBox.pick("生气", from: all) == nil)              // 对不上：不随便甩一张
         #expect(MemeBox.pick("", from: all) == nil && MemeBox.score("笑", "得意地笑") == 6)

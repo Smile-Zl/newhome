@@ -445,7 +445,8 @@ private struct Row: View {
                     .modifier(Tappable(bit: .thinking, corner: 8))
                 }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
-                if !folded, !bubble.acts.isEmpty { Steps(acts: earlier + bubble.acts, live: home.writing && home.current === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .words, corner: 8)) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
+                // 发表情不算「调用工具」：那张图自己就在上面，不再多出一行
+                if !folded, (earlier + bubble.acts).contains(where: { $0.name != "send_sticker" }) { Steps(acts: (earlier + bubble.acts).filter { $0.name != "send_sticker" }, live: home.writing && home.current === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .words, corner: 8)) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
                 if whole != nil || bubble.edited || bubble.versions.count > 1, !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
