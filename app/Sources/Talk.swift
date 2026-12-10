@@ -137,7 +137,7 @@ struct Talk: View {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { home.endTweak() }.buttonStyle(.glassProminent).accessibilityIdentifier("结束自定义") }
             } else if let p = home.picking {
                 // 像微信那样多选：顶上取消，底下导出、删掉
-                ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选择消息" : "已选择 \(p.count) 条").font(.headline) }
+                ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选择消息" : "已选择 \(home.pickedCount) 条").font(.headline) }
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { withAnimation(Motion.pick(Motion.layout)) { home.picking = nil } } }
             } else {
                 if home.mind != nil {      // 常用的直接放在外面：打电话
@@ -1217,7 +1217,7 @@ private struct Pickable: ViewModifier {
     let bubble: Bubble
 
     func body(content: Content) -> some View {
-        let on = home.picking != nil && !bubble.empty
+        let on = home.picking != nil && bubble.solid      // 只动了手没说话的那几段不单独给圈：跟着它们那条有字的走
         let picked = home.picking?.contains(bubble.id) == true
         content
             .padding(.leading, on ? 30 : 0)
@@ -1227,7 +1227,8 @@ private struct Pickable: ViewModifier {
             .overlay {
                 if on {
                     Color.clear.contentShape(.rect).onTapGesture {
-                        if picked { home.picking?.remove(bubble.id) } else { home.picking?.insert(bubble.id) }
+                        let group = home.pickGroup(bubble)
+                        if picked { home.picking?.subtract(group) } else { home.picking?.formUnion(group) }
                     }
                     .accessibilityElement().accessibilityLabel(picked ? "已选择" : "选择消息").accessibilityAddTraits(.isButton)
                 }

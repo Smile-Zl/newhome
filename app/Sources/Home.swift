@@ -45,6 +45,8 @@ import UserNotifications
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
     var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && meme.isEmpty && voice.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
+    /// 人看得见的一条消息：有字、有图、有文件、有表情、有语音。只动了手没说话的那几段不算（多选时不单独给它一个圈）
+    var solid: Bool { !shown.isEmpty || !pictures.isEmpty || !files.isEmpty || !meme.isEmpty || !voice.isEmpty || acts.contains { $0.meme != nil } }
 }
 
 @Observable final class Home {
@@ -701,6 +703,7 @@ import UserNotifications
                     let shape = offered!.union(later.map { "~" + $0 })
                     if mind.style == .claude, let s = sent, s.system != system || s.blocked != shape { bare = true }
                     sent = (system, shape)
+                    if let k = minds.firstIndex(where: { $0.id == mind.id }), minds[k].blind == nil, mind.textOnly { minds[k].blind = true; keep() }
                     if minds.first(where: { $0.id == mind.id })?.blind == true { await borrowEyes(for: mind) }      // 它看不了图：问一声，借接着的另一家看
                     await readPictures()      // 剩下的手机自己认：看不了图的模型用
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
@@ -879,6 +882,20 @@ import UserNotifications
     }
 
     private final class Pot { var left: [Character] = []; var done = false }
+
+    /// 多选时点一条消息，连带选上的：它自己，加上同一个回复里紧挨着它、只动了手没说话的那几段（导出、删除时跟着一起走）
+    func pickGroup(_ b: Bubble) -> Set<UUID> {
+        var ids: Set<UUID> = [b.id]
+        guard !b.mine, let i = bubbles.firstIndex(where: { $0 === b }) else { return ids }
+        var j = i - 1
+        while j >= 0, !bubbles[j].mine, !bubbles[j].solid { ids.insert(bubbles[j].id); j -= 1 }
+        j = i + 1
+        while j < bubbles.count, !bubbles[j].mine, !bubbles[j].solid { ids.insert(bubbles[j].id); j += 1 }
+        return ids
+    }
+
+    /// 选了几条（只数看得见的）
+    var pickedCount: Int { bubbles.filter { $0.solid && picking?.contains($0.id) == true }.count }
 
     /// 对方亲手给这个 AI 写的 Prompt，放进开头那段话里。聊天、语音通话、主动消息都带上；没写是空的
     nonisolated static func wish(_ id: String?) -> String {

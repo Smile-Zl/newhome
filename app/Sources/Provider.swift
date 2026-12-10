@@ -80,6 +80,9 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     /// 用的是哪家的连接：密钥、中转地址按这个存
     var keyID: String { link ?? id }
     /// 跟这家说话用的
+    /// 明知道只收文字的：它们收到图不报错、只当「不支持」略过，试不出来，要先知道
+    var textOnly: Bool { keyID == "deepseek" || base.contains("api.deepseek.com") }
+
     var client: Client { Client(base: base, style: style, key: Keychain.read(keyID), proxy: Keychain.read(keyID + ".proxy")) }
 
     /// 这个模型最多装多少：那一家说了的按它，没说的按常见的
