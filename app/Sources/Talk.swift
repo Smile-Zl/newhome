@@ -1182,7 +1182,7 @@ struct ModelChip: View {
     @Environment(Home.self) private var home
 
     var body: some View {
-        if let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || !now.models.contains(now.model) {
+        if let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || !now.models.contains(now.model) || !now.efforts.isEmpty {
             Menu {
                 // 按服务商分；挑哪个都是给眼前这个它换大脑
                 let links = home.minds.reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
@@ -1194,6 +1194,20 @@ struct ModelChip: View {
                             } label: {
                                 if src.keyID == now.keyID, m == now.model { Label(m, systemImage: "checkmark") } else { Text(m) }
                             }
+                        }
+                    }
+                }
+                if !now.efforts.isEmpty {      // 这一家能调想多深：每个 AI 各记各的
+                    let _ = home.effortTurn
+                    Section("思考") {
+                        Picker("思考", selection: Binding<String> { now.effort } set: { v in
+                            var c = Companion.of(now.id)
+                            c.effort = v
+                            Companion.save(now.id, c)
+                            home.effortTurn += 1
+                        }) {
+                            Text("默认").tag("")
+                            ForEach(now.efforts, id: \.value) { Text($0.title).tag($0.value) }
                         }
                     }
                 }

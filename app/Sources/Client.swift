@@ -180,6 +180,7 @@ nonisolated struct Client: Sendable {
     var style: Provider.Style
     var key: String
     var proxy = ""
+    var effort = ""      // 思考强度：发给这一家的原样的值（low、high…）；空的是用它自己的默认
 
     func models() async throws -> [String] { try await catalog().map(\.id) }
 
@@ -227,6 +228,12 @@ nonisolated struct Client: Sendable {
             if search, [400, 403, 404, 422].contains(status), ["web_search", "enable_search", "search"].contains(where: { text.localizedCaseInsensitiveContains($0) }) { Client.refuse(spot); return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: false, out) }
             // 看不了图：图换成手机认出的字再发一次
             if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: true, search: search, out) }
+            // 这个模型不认思考强度：去掉再发一次（要排在下面那条前面，不然会被当成「不会用工具」把工具关掉）
+            if !effort.isEmpty, [400, 422].contains(status), ["effort", "output_config"].contains(where: { text.localizedCaseInsensitiveContains($0) }) {
+                var plain = self
+                plain.effort = ""
+                return try await plain.talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, out)
+            }
             if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: false, count: count, blind: blind, search: false, out) }
             if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: false, blind: blind, search: search, out) }      // 有的服务商不认「顺便报用量」
             throw Trouble(status: status, body: text)
@@ -368,13 +375,15 @@ nonisolated struct Client: Sendable {
                 if !seen.isEmpty { said.append(["role": "user", "content": ([["type": "text", "text": "（刚才截的屏）"]] as [[String: Any]]) + seen.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0.base64EncodedString()]] as [String: Any] }]) }
             }
         }
+        if style == .openai, !effort.isEmpty { all["reasoning_effort"] = effort }
         all["messages"] = said
         switch style {
         case .claude:
             // 开头那段单独设一个断点：后面聊天怎么变，它都命中
             all["system"] = [["type": "text", "text": system, "cache_control": base.hasPrefix("https://api.anthropic.com") ? ["type": "ephemeral", "ttl": "1h"] : ["type": "ephemeral"]] as [String: Any]]
             all["max_tokens"] = aloud(model) ? 64000 : 32000
-            if aloud(model) { all["thinking"] = ["type": "adaptive", "display": "summarized"] }      // 不专门要，它不把想的写出来
+            if aloud(model) { all["thinking"] = ["type": "adaptive", "display": "summarized"] }
+            if aloud(model), !effort.isEmpty { all["output_config"] = ["effort": effort] }      // 想多深、做多细      // 不专门要，它不把想的写出来
             all["cache_control"] = base.hasPrefix("https://api.anthropic.com") ? ["type": "ephemeral", "ttl": "1h"] : ["type": "ephemeral"]      // 官方的存一小时（隔一会儿再聊还命中）；中转不一定认 ttl
             if hands { all["tools"] = tools.map { (["name": $0.name, "description": $0.about, "input_schema": $0.schema] as [String: Any]).merging(aloud(model) ? ["eager_input_streaming": true] : [:]) { $1 } } }
             if backup(model) { all["fallbacks"] = "default" }

@@ -666,6 +666,17 @@ struct CoreTests {
         #expect(MemeBox.ok(String(repeating: "a1", count: 32)) && !MemeBox.ok("../x") && !MemeBox.ok("a1"))
     }
 
+    @Test func 思考强度照各家的叫法带上() {
+        var deep = Client(base: "https://api.deepseek.com/v1", style: .openai, key: "")
+        #expect(deep.body([Turn(mine: true, text: "在吗")], model: "m", system: "s")["reasoning_effort"] == nil)      // 没选：不带，用它自己的默认
+        deep.effort = "low"
+        #expect(deep.body([Turn(mine: true, text: "在吗")], model: "m", system: "s")["reasoning_effort"] as? String == "low")
+        var m = Mind(id: "deepseek", name: "D", base: "https://api.deepseek.com/v1", style: .openai, models: ["deepseek-v4-pro"], model: "deepseek-v4-pro")
+        #expect(m.efforts.map(\.value) == ["none", "low", "high", "max"])
+        m.base = "https://api.moonshot.cn/v1"
+        #expect(m.efforts.isEmpty && m.effort.isEmpty)      // 不知道怎么调的那几家：不摆这一栏，也不往请求里塞
+    }
+
     @Test func 以前回合想过的不再带回去() {
         let c = Client(base: "https://api.deepseek.com/v1", style: .openai, key: "")
         let call = "{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"很长的草稿\",\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"make\",\"arguments\":\"{}\"}}]}"

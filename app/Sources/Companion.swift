@@ -7,6 +7,7 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
     var reach = Reach.off         // 主动消息：默认关；开了默认它自己看着办
     var quiet = true              // 夜间不打扰
     var prompt = ""               // 对方给它写的 Prompt：想让它是什么样、怎么说话、怎么配合
+    var effort = ""               // 思考强度：这一家的原样的值；空的是用它自己的默认
 
     static let promptMost = 6000
 
@@ -32,6 +33,7 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
         reach = (try? c.decodeIfPresent(Reach.self, forKey: .reach)) ?? .off
         quiet = (try? c.decodeIfPresent(Bool.self, forKey: .quiet)) ?? true
         prompt = (try? c.decodeIfPresent(String.self, forKey: .prompt)) ?? ""
+        effort = (try? c.decodeIfPresent(String.self, forKey: .effort)) ?? ""
     }
 
     enum Memory: String, Codable, Sendable, CaseIterable {
