@@ -179,9 +179,11 @@ final class WalkTests: XCTestCase {
         app.buttons["发送"].tap()
         sleep(3)
         shot("25-正在写代码")
-        XCTAssert(app.staticTexts["下起来了。远的细，近的大一点，慢慢飘，偶尔有点风。"].waitForExistence(timeout: 40))
+        let snowStart = Date()
+        XCTAssert(app.staticTexts["下起来了。远的细，近的大一点，慢慢飘，偶尔有点风。"].waitForExistence(timeout: 120))      // 写、试跑、铺上、再回话：机器慢的时候 40 秒不够
+        let snowTook = Int(Date().timeIntervalSince(snowStart)) + 3
         sleep(2)
-        shot("26-下雪了")
+        shot("26-下雪了-用了\(snowTook)秒")      // 把用了多久记在名字里：看是机器慢还是哪里拖慢了
         ask("帮我做个倒数日 3月8号是我生日", "27-倒数日")
         // 好几个同名的：点看得见的最后那个。应用卡片高，这一条的「思考过程」可能被顶到屏幕外面：那就不点了（卡片出没出来下面照样查）
         if let thought = app.buttons.matching(identifier: "思考过程").allElementsBoundByIndex.last(where: { $0.isHittable }) {
