@@ -239,10 +239,11 @@ struct BoardView<Line: View>: View {
         switch s.kind {
         case .timeline:
             VStack(alignment: .leading, spacing: 12) {
-                Text("今天").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                if s.h > 1 { Text("今天").font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }      // 缩成一行：只放事，不放标题
                 timeline(s.h <= 1 ? 1 : s.h == 2 ? 3 : 8)
             }
-            .padding(16)
+            .padding(s.h > 1 ? 16 : 12)
+            .frame(maxHeight: s.h > 1 ? nil : .infinity)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
             .surface(22)
