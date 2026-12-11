@@ -431,12 +431,19 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("37b-外观往下")
         app.swipeDown()
-        // 配好的主题：点一下换一整套
-        for name in ["雾蓝", "樱粉", "抹茶", "石墨"] {
+        // 主题那一排是横着滑的：要点的那张不在屏幕上，就先往左、再往右滑到点得着
+        func pick(_ name: String) {
             let chip = app.buttons["主题." + name].firstMatch
-            if !chip.isHittable { app.scrollViews.containing(.button, identifier: "主题.雾蓝").firstMatch.swipeLeft() }
+            XCTAssert(chip.waitForExistence(timeout: 6), "没有主题「" + name + "」")
+            let row = app.scrollViews.containing(.button, identifier: "主题." + name).firstMatch
+            for _ in 0..<3 where !chip.isHittable { row.swipeLeft() }
+            for _ in 0..<6 where !chip.isHittable { row.swipeRight() }
             chip.tap()
             sleep(1)
+        }
+        // 配好的主题：点一下换一整套
+        for name in ["雾蓝", "樱粉", "抹茶", "石墨"] {
+            pick(name)
             shot("38-主题-" + name)
         }
         // 一个颜色：只换气泡和链接
@@ -471,21 +478,20 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["主题.雾蓝"].waitForExistence(timeout: 8), "没回到外观页")
         // 回到默认，换成深色看一眼
         app.swipeDown()
-        app.buttons["主题.默认"].firstMatch.tap()
-        sleep(1)
+        pick("默认")
         let darkMode = app.buttons["深色"].firstMatch
-        if darkMode.waitForExistence(timeout: 4) {
-            darkMode.tap()
-            sleep(2)
-            shot("43-深色")
-            app.buttons["主题.薰衣草"].firstMatch.tap()
-            sleep(1)
-            shot("44-深色-薰衣草")
-            app.buttons["主题.默认"].firstMatch.tap()
-            sleep(1)
-            app.buttons["跟随系统"].firstMatch.tap()
+        XCTAssert(darkMode.waitForExistence(timeout: 6), "没有外观模式那一栏")
+        darkMode.tap()
+        sleep(2)
+        shot("43-深色")
+        for name in ["薰衣草", "奶油", "海盐"] {
+            pick(name)
+            shot("44-深色-" + name)
         }
+        pick("默认")
+        app.buttons["跟随系统"].firstMatch.tap()
         sleep(1)
+        XCTAssert(app.descendants(matching: .any).matching(identifier: "外观预览").firstMatch.exists, "改了一圈，顶上的预览不见了")
         shot("46-改完了")
     }
 }

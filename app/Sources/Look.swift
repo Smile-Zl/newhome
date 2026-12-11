@@ -321,7 +321,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
 
     func size(from s: DynamicTypeSize) -> DynamicTypeSize {
         let all = DynamicTypeSize.allCases
-        return all[min(max((all.firstIndex(of: s) ?? 3) + (text_size ?? 0), 0), all.count - 1)]
+        return all[min(max((all.firstIndex(of: s) ?? 3) + min(max(text_size ?? 0, -2), 4), 0), all.count - 1)]      // 先把字号收进范围再加：导入的主题里写个天大的数也不会算爆
     }
 }
 

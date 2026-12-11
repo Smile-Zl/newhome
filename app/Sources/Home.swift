@@ -1256,10 +1256,10 @@ import UserNotifications
 
     /// 整次调只占一条：第一下在末尾加一条，之后都改这一条。拖着的时候不动画、不存，定下来再存
     func tweak(animated: Bool = true, _ change: (inout Look) -> Void) {
-        if !tweaking { startTweak(on: nil) }      // 外观页里直接改：头一下自己开始，离开那一页时定下来
         var l = look
         change(&l)
         guard l != look else { return }
+        if !tweaking { startTweak(on: nil) }      // 外观页里直接改：头一下自己开始，离开那一页时定下来（没变化的不开）
         if animated || Date.now.timeIntervalSince(stepAt) > 0.8 { tweakSteps.append(look) }      // 拖着的那一阵并成一步
         stepAt = animated ? .distantPast : .now
         let go = {

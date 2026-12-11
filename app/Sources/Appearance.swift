@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 配好的整套主题：背景、你的气泡、按钮和链接的颜色一起配过，点一下就是成品。
 /// 每套浅色、深色各一份，换上的是跟手机现在明暗对应的那份
@@ -19,13 +20,13 @@ nonisolated struct Preset: Identifiable, Sendable {
     }
 
     static let all: [Preset] = [
-        Preset(name: "奶油", light: ["#F6EFE3", "#EFE4D2", "#E3D3B8", "#A8743A"], dark: ["#1F1A14", "#17130E", "#4A3D2B", "#E0B36A"]),
-        Preset(name: "雾蓝", light: ["#E8EEF4", "#D9E3EE", "#C3D3E6", "#3F6FA3"], dark: ["#141B24", "#0F141B", "#2F4157", "#8FB5E6"]),
-        Preset(name: "樱粉", light: ["#FBEFF1", "#F5E1E5", "#F2C9D0", "#C2536B"], dark: ["#221619", "#191012", "#5A2F38", "#F0A3B3"]),
-        Preset(name: "抹茶", light: ["#EEF3E8", "#E0EAD6", "#CADBB8", "#4F8A3C"], dark: ["#151B13", "#0F140E", "#34482C", "#A6D28C"]),
-        Preset(name: "薰衣草", light: ["#F1EEF8", "#E5DFF2", "#D5CBEC", "#7256B8"], dark: ["#19161F", "#120F17", "#3F3559", "#BBA6EE"]),
-        Preset(name: "海盐", light: ["#E6F2F1", "#D5E8E6", "#B9DAD6", "#2A8C82"], dark: ["#101A19", "#0B1312", "#25423F", "#7FD3C8"]),
-        Preset(name: "落日", light: ["#FBEFE6", "#F7DFCF", "#F3C6A8", "#D2662E"], dark: ["#21160F", "#18100B", "#5A3520", "#F2A672"]),
+        Preset(name: "奶油", light: ["#F6EFE3", "#EFE4D2", "#E3D3B8", "#775229"], dark: ["#1F1A14", "#17130E", "#4A3D2B", "#E0B36A"]),
+        Preset(name: "雾蓝", light: ["#E8EEF4", "#D9E3EE", "#C3D3E6", "#335A84"], dark: ["#141B24", "#0F141B", "#2F4157", "#8FB5E6"]),
+        Preset(name: "樱粉", light: ["#FBEFF1", "#F5E1E5", "#F2C9D0", "#98364B"], dark: ["#221619", "#191012", "#5A2F38", "#F0A3B3"]),
+        Preset(name: "抹茶", light: ["#EEF3E8", "#E0EAD6", "#CADBB8", "#39632B"], dark: ["#151B13", "#0F140E", "#34482C", "#A6D28C"]),
+        Preset(name: "薰衣草", light: ["#F1EEF8", "#E5DFF2", "#D5CBEC", "#6045A3"], dark: ["#19161F", "#120F17", "#3F3559", "#BBA6EE"]),
+        Preset(name: "海盐", light: ["#E6F2F1", "#D5E8E6", "#B9DAD6", "#1E635C"], dark: ["#101A19", "#0B1312", "#25423F", "#7FD3C8"]),
+        Preset(name: "落日", light: ["#FBEFE6", "#F7DFCF", "#F3C6A8", "#87411D"], dark: ["#21160F", "#18100B", "#5A3520", "#F2A672"]),
         Preset(name: "石墨", light: ["#F0F1F2", "#E3E5E8", "#CED2D8", "#4A5568"], dark: ["#17181A", "#101113", "#34373C", "#AEB6C2"]),
     ]
 }
@@ -70,18 +71,18 @@ struct LookPreview: View {
     }
 
     @ViewBuilder private func ground(_ look: Look) -> some View {
-        if let n = paint.photo, let p = photo, p.name == n {
-            Color.clear
-                .overlay { Image(uiImage: p.image).resizable().scaledToFill().blur(radius: paint.blur) }
-                .overlay { paint.ground[1].color.opacity(paint.dim) }
-                .clipped()
-        } else if paint.mesh != nil {
-            Ground.mesh(paint, 0)      // 预览里不动
-        } else {
-            ZStack {
+        ZStack {
+            if let n = paint.photo, let p = photo, p.name == n {
+                Color.clear
+                    .overlay { Image(uiImage: p.image).resizable().scaledToFill().blur(radius: paint.blur) }
+                    .overlay { paint.ground[1].color.opacity(paint.dim) }
+                    .clipped()
+            } else if paint.mesh != nil {
+                Ground.mesh(paint, 0)      // 预览里不动
+            } else {
                 LinearGradient(colors: paint.ground.map(\.color), startPoint: paint.sweep.from, endPoint: paint.sweep.to)
-                if let t = home.thing(look.scene) { Still(thing: t) }
             }
+            if let t = home.thing(look.scene) { Still(thing: t) }      // 动态背景盖在最上面，跟聊天页一样
         }
     }
 }
@@ -111,7 +112,7 @@ struct AppearancePage: View {
     @State private var note: String?
     @State private var naming = false         // 存为主题：起个名字
     @State private var newName = ""
-    @State private var undo: (look: Look, words: String, id: UUID)?      // 刚换的主题：几秒内能撤销
+    @State private var undo: (now: Look, words: String, id: UUID)?      // 刚换的主题：几秒内能撤销。now 是换上以后的样子，之后又改过别的就不给撤了
 
     static let materials: [(key: String, name: String)] = [("native", "默认"), ("liquid", "玻璃"), ("paper", "纸张"), ("raised", "浮雕")]
 
@@ -128,7 +129,7 @@ struct AppearancePage: View {
         let before = home.look
         guard before != (keep ? l.keeping(before) : l) else { return }
         home.wear(l, keep: keep)
-        undo = (before, "已应用「\(l.name ?? "默认")」", UUID())
+        undo = (home.look, "已应用「\(l.name ?? "默认")」", UUID())
         drop()
     }
 
@@ -201,6 +202,85 @@ struct AppearancePage: View {
         }
     }
 
+    /// 主题那一排：默认、配好的八套、自己存的
+    private var themeRow: some View {
+        let look = home.look
+        return Group {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    chip(plain, on: look == look.reset()) { apply(look.reset(), keep: false) }
+                    ForEach(Preset.all) { p in
+                        let l = p.look(dark: scheme == .dark)
+                        chip(l, on: look.name == p.name) { apply(l) }
+                    }
+                    ForEach(saved, id: \.name) { l in
+                        chip(l, on: look.name == l.name) { apply(l) }
+                            .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) } }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.vertical, 6)
+            }
+            .listRowInsets(.init()).listRowBackground(Color.clear)
+        }
+    }
+
+    /// 颜色那一排
+    private var colorRow: some View {
+        let look = home.look
+        return Group {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(Palette.seeds.enumerated()), id: \.offset) { _, c in
+                        let on = look.my_bubble == Palette.look(from: c, dark: paint.dark).my_bubble
+                        Button { tint(c) } label: {
+                            Circle().fill(c.color).frame(width: 32, height: 32)
+                                .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
+                                .padding(4)
+                                .overlay { if on { Circle().strokeBorder(Color.primary, lineWidth: 2) } }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("颜色 " + c.hex)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    /// 材质那四格：每格画的就是选了以后卡片的真样子（垫着现在的背景）
+    private var materialRow: some View {
+        let look = home.look
+        return Group {
+            HStack(spacing: 10) {
+                ForEach(AppearancePage.materials, id: \.key) { m in
+                    let on = paint.surface == m.key
+                    Button { setMaterial(m.key) } label: {
+                        VStack(spacing: 6) {
+                            ZStack {
+                                LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
+                                SurfaceFill(shape: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    .environment(\.paint, { var l = look; l.surface = m.key == "native" ? nil : m.key; l.surface_alpha = nil; return Paint(l, dark: paint.dark) }())
+                                    .padding(9)
+                            }
+                            .frame(height: 54)
+                            .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2 : 0.5) }
+                            Text(m.name).font(.caption).foregroundStyle(on ? .primary : .secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(m.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityIdentifier("材质." + m.name)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
     var body: some View {
         let look = home.look
         List {
@@ -215,21 +295,7 @@ struct AppearancePage: View {
                 .disabled(look.background != nil || look.photo != nil)
             }
             Section("主题") {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
-                        chip(plain, on: look == look.reset()) { apply(look.reset(), keep: false) }
-                        ForEach(Preset.all) { p in
-                            let l = p.look(dark: scheme == .dark)
-                            chip(l, on: look.name == p.name) { apply(l) }
-                        }
-                        ForEach(saved, id: \.name) { l in
-                            chip(l, on: look.name == l.name) { apply(l) }
-                                .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) } }
-                        }
-                    }
-                    .padding(.horizontal, 20).padding(.vertical, 6)
-                }
-                .listRowInsets(.init()).listRowBackground(Color.clear)
+                themeRow
             }
             Section("背景") {
                 link("壁纸", wallpaper, id: "壁纸") {
@@ -238,23 +304,7 @@ struct AppearancePage: View {
                 link("动态背景", home.thing(look.scene)?.name ?? "无", id: "动态背景") { ScenesPage() }
             }
             Section("颜色") {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(Array(Palette.seeds.enumerated()), id: \.offset) { _, c in
-                            let on = look.my_bubble == Palette.look(from: c, dark: paint.dark).my_bubble
-                            Button { tint(c) } label: {
-                                Circle().fill(c.color).frame(width: 32, height: 32)
-                                    .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
-                                    .padding(4)
-                                    .overlay { if on { Circle().strokeBorder(Color.primary, lineWidth: 2) } }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("颜色 " + c.hex)
-                            .accessibilityAddTraits(on ? .isSelected : [])
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
+                colorRow
                 ColorPicker("其他颜色", selection: Binding { paint.mine.color } set: { if let r = RGB($0) { tint(r) } }, supportsOpacity: false)
             }
             Section("文字与气泡") {
@@ -269,32 +319,7 @@ struct AppearancePage: View {
                         Text("圆角")
                     } minimumValueLabel: { Image(systemName: "square") } maximumValueLabel: { Image(systemName: "circle") }
                 }
-                HStack(spacing: 10) {
-                    ForEach(AppearancePage.materials, id: \.key) { m in
-                        let on = paint.surface == m.key
-                        Button { setMaterial(m.key) } label: {
-                            VStack(spacing: 6) {
-                                ZStack {
-                                    LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
-                                    SurfaceFill(shape: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                        .environment(\.paint, { var l = look; l.surface = m.key == "native" ? nil : m.key; l.surface_alpha = nil; return Paint(l, dark: paint.dark) }())
-                                        .padding(9)
-                                }
-                                .frame(height: 54)
-                                .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2 : 0.5) }
-                                Text(m.name).font(.caption).foregroundStyle(on ? .primary : .secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(m.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityIdentifier("材质." + m.name)
-                    }
-                }
-                .padding(.vertical, 4)
+                materialRow
             }
             Section {
                 let n = (look.stickers ?? []).count
@@ -354,8 +379,9 @@ struct AppearancePage: View {
             TextField("名称", text: $newName)
             Button("取消", role: .cancel) {}
             Button("保存") {
-                let n = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
+                var n = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
                 guard !n.isEmpty else { return }
+                if Preset.all.contains(where: { $0.name == n }) || n == "默认" { n += " 2" }      // 跟配好的那几套重名：存上了却不显示
                 home.tweak { $0.name = n }
                 home.endTweak()
             }
@@ -364,7 +390,7 @@ struct AppearancePage: View {
             if let u = undo {
                 HStack(spacing: 16) {
                     Text(u.words).font(.subheadline).lineLimit(1)
-                    Button("撤销") { home.wear(u.look); undo = nil }.font(.subheadline.weight(.semibold))
+                    Button("撤销") { if home.look == u.now { home.back() }; undo = nil }.font(.subheadline.weight(.semibold))
                 }
                 .padding(.horizontal, 18).frame(minHeight: 44)
                 .glassEffect(.regular, in: .capsule)
@@ -373,12 +399,13 @@ struct AppearancePage: View {
             }
         }
         .animation(Motion.pick(Motion.fade), value: undo?.id)
+        .onChange(of: home.look) { _, l in if let u = undo, l != u.now { undo = nil } }
         .share($sharing)
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
             if case .success(let u) = r {
                 let before = home.look
                 note = home.unpackLook(u)
-                if home.look != before { undo = (before, "已导入主题", UUID()); note = nil; drop() }
+                if home.look != before { undo = (home.look, "已导入主题", UUID()); note = nil; drop() }
             }
         }
     }

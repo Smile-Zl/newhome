@@ -513,6 +513,7 @@ extension Home {
     /// 去聊天页上摆贴纸：设置、主题页开着就先收起，聊天页出来了再进装饰（真页面上拖，比小预览好摆）
     func decorateChat() {
         bit = nil
+        styling = false      // 外观页是从聊天里升上来的：收起它，摆贴纸的那层才露得出来
         endTweak()      // 这次调的先算数
         if looking, !switching { startDecor("chat"); return }      // 已经在聊天页上
         switching = false

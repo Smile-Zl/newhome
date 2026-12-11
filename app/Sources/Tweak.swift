@@ -100,6 +100,7 @@ struct Tweak: View {
     @Environment(Home.self) private var home
     @Environment(\.colorScheme) private var scheme
     @State private var photo: PhotosPickerItem?
+    @State private var shown = false      // 这一页还在不在（照片读完要看一眼，人走了就不换）
     @State private var importing = false
     @State private var mark = ""
     @State private var cut: PhotosPickerItem?
@@ -162,12 +163,15 @@ struct Tweak: View {
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
-                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = home.keepPicture(small) {
+                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value,
+                   shown, photo == item, let name = home.keepPicture(small) {      // 读的时候人走了、又挑了别的：这张不要了
                     home.tweak { $0.photo = name }
                 }
-                photo = nil
+                if photo == item { photo = nil }
             }
         }
+        .onAppear { shown = true }
+        .onDisappear { shown = false }
         .sheet(item: $cutting) { c in
             CutoutSheet(image: c.image) { png in
                 guard let name = home.keepCutout(png) else { return }

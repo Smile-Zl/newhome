@@ -722,6 +722,7 @@ struct CoreTests {
                 #expect(l.name == p.name && l.background?.count == 2 && RGB(l.my_bubble ?? "") != nil && RGB(l.accent ?? "") != nil)
                 #expect(paint.dark == dark, "\(p.name) 的\(dark ? "深" : "浅")色那份，明暗配反了")
                 #expect(paint.mineInk.contrast(paint.mine) >= 4.5, "\(p.name)：气泡上的字看不清")
+                #expect(paint.ground.allSatisfy { paint.accent.contrast($0) >= 4.5 }, "\(p.name) 的\(dark ? "深" : "浅")色那份：链接的小字看不清")
             }
         }
         // 材质只有四种：老的实色、透明算默认，磨砂算玻璃
@@ -731,6 +732,9 @@ struct CoreTests {
             #expect(Paint(l, dark: false).surface == now)
         }
         #expect(Set(AppearancePage.materials.map(\.key)) == ["native", "liquid", "paper", "raised"])
+        var huge = Look()
+        huge.text_size = Int.max      // 导入的主题里字号写得再离谱也不崩
+        #expect(huge.size(from: .large) == DynamicTypeSize.allCases[min(DynamicTypeSize.allCases.count - 1, (DynamicTypeSize.allCases.firstIndex(of: .large) ?? 3) + 4)])
     }
 
     @Test func 一块恢复默认不动别的块() {
