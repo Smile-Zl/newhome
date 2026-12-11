@@ -8,12 +8,15 @@ struct DecorEditing: ViewModifier {
     let page: String
     func body(content: Content) -> some View {
         let on = home.decorating == page
+        // 摆贴纸那一层自己带顶栏、底栏（一套导航）。不能直接盖在页面上：页面本身在导航里，导航里再套一套，
+        // 外面那套会被重置——聊天页刚推出来就退回首页。所以另起一层透明的全屏，底下的页面照样看得见
         content
-            .overlay { if on { DecorEditor(page: page).transition(.opacity) } }
+            .fullScreenCover(isPresented: Binding { home.decorating == page } set: { if !$0, home.decorating == page { home.endDecor() } }) {
+                DecorEditor(page: page).presentationBackground(.clear)
+            }
             .toolbar(on ? .hidden : .automatic, for: .tabBar)
             .navigationBarBackButtonHidden(on)
             .interactiveDismissDisabled(on)
-            .onDisappear { if home.decorating == page { home.endDecor() } }      // 离开这一页：改的照样存下
     }
 }
 
@@ -481,7 +484,9 @@ extension Home {
         decorStart = look
         decorSteps = []
         decorPushed = false
-        withAnimation(Motion.pick(Motion.fade)) { decorating = page }
+        var t = Transaction()
+        t.disablesAnimations = true      // 那一层直接出现，不从底下滑上来（看着跟盖在页面上一样）
+        withTransaction(t) { decorating = page }
     }
 
     /// 改一下（不走换样子的转场，拖的时候才跟手）。撤销只记各页装饰那一块，别的设置不跟着退
@@ -525,6 +530,8 @@ extension Home {
         decorPushed = false
         decorSteps = []
         decorStart = nil
-        withAnimation(Motion.pick(Motion.fade)) { decorating = nil }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { decorating = nil }
     }
 }
