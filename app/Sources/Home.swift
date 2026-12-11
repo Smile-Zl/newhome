@@ -229,12 +229,13 @@ import UserNotifications
         entries = shelf.entries()
         minds = UserDefaults.standard.data(forKey: "minds").flatMap { try? JSONDecoder().decode([Mind].self, from: $0) } ?? []
         using = UserDefaults.standard.string(forKey: "using") ?? ""
-        looks = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
+        let history = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
+        looks = history
         if let d = UserDefaults.standard.data(forKey: "themes"), let t = try? JSONDecoder().decode([Look].self, from: d) {
             themes = t
         } else {      // 头一回：以前起过名字的样子（都在历史里）搬过来
             var seen = Set<String>(["默认"])
-            themes = looks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
+            themes = history.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
         }
         worn = UserDefaults.standard.string(forKey: "worn") ?? ""
         let opened = Home.openVault(shelf)
