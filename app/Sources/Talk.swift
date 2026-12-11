@@ -31,6 +31,11 @@ struct Talk: View {
                     }
                     .accessibilityHidden(!Tail.debug)
                     .id(Talk.endID)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("talk.view")).maxY.rounded() } action: { y in
+                        tail.floor = y
+                        let b = y <= tail.room + 20
+                        if follow != b { follow = b }
+                    }
                 }
             }
             .coordinateSpace(.named("talk"))
@@ -55,19 +60,22 @@ struct Talk: View {
         .scrollDismissesKeyboard(.interactively)
         .onTapGesture { if !home.editingChat { Talk.hideKeyboard() } }      // 点聊天里空的地方收起键盘（点到气泡上的按钮、链接，它们自己先接）
         // 回复变长，页面不跟着滚（跟着滚的时候每出一行都要重排，卡；想看最新的点右下角那个）。
-        // 这里只管两件：现在在不在最底下；键盘起落、输入框变高时，原来在底的还在底
-        .onScrollGeometryChange(for: Sight.self) { g in
-            Sight(room: g.containerSize.height - g.contentInsets.top - g.contentInsets.bottom,
-                  bottom: g.contentOffset.y + g.containerSize.height - g.contentInsets.bottom >= g.contentSize.height - 20)
-        } action: { was, now in
-            if tail.room != now.room { tail.room = now.room }
-            if follow != now.bottom { follow = now.bottom }
-            // 键盘起落、输入框变高：原来在底的还在底。人正在拖、正在把刚发的那句顶上去、底下还垫着空白（空白自己会让）的时候不抢
-            if was.bottom, abs(was.room - now.room) > 1, !tail.busy, tail.pending == nil, tail.space < 1 {
-                tail.mark("comp")
-                withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
-            }
+        // 这一层盖在滚动区上、不挡手：量屏幕上能看多高。键盘起落、输入框变高时，原来在底的还在底
+        .overlay {
+            Color.clear.allowsHitTesting(false).accessibilityHidden(true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { h in
+                    let old = tail.room, wasBottom = tail.floor <= old + 20
+                    tail.room = h
+                    let b = tail.floor <= h + 20
+                    if follow != b { follow = b }
+                    // 人正在拖、正在把刚发的那句顶上去、底下还垫着空白（空白自己会让）的时候不抢
+                    if old > 0, wasBottom, abs(old - h) > 1, !tail.busy, tail.pending == nil, tail.space < 1 {
+                        tail.mark("comp")
+                        withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
+                    }
+                }
         }
+        .coordinateSpace(.named("talk.view"))
         .onScrollPhaseChange { _, new in
             tail.busy = new == .interacting || new == .decelerating
             if new == .interacting { tail.pending = nil }      // 人自己动手翻了：不再替他顶
@@ -296,18 +304,13 @@ struct Talk: View {
     }
 }
 
-/// 滚动区现在的样子：能看的有多高、是不是在最底下
-private nonisolated struct Sight: Equatable {
-    var room: CGFloat
-    var bottom: Bool
-}
-
 /// 刚发的那句顶到最上面：那句下面的内容不够一屏时，底下垫一块空的补到一屏（不垫的话滚不上去）
 @Observable final class Tail {
     var anchor: UUID?           // 垫的是哪一句
     var top: CGFloat = 0        // 那句的顶在内容里的位置
     var end: CGFloat = 0        // 真内容的底在哪
     var room: CGFloat = 0       // 屏幕上能看的高度
+    @ObservationIgnored var floor: CGFloat = 0  // 内容最底下的边，现在在屏幕上那一层里的位置（比 room 大就是底下还有没露出来的）
     @ObservationIgnored var pending: UUID?      // 还没顶上去的那句
     @ObservationIgnored var reader: ScrollViewProxy?      // 滚到哪一句用的
     @ObservationIgnored var busy = false        // 人正在拖、还在滑
@@ -321,7 +324,7 @@ private nonisolated struct Sight: Equatable {
         events.append(what)
         if events.count > 16 { events.removeFirst() }
     }
-    var note: String { "a\(anchor == nil ? 0 : 1) t\(Int(top)) e\(Int(end)) r\(Int(room)) s\(Int(space)) " + events.joined(separator: ".") }
+    var note: String { "a\(anchor == nil ? 0 : 1) t\(Int(top)) e\(Int(end)) r\(Int(room)) f\(Int(floor)) s\(Int(space)) " + events.joined(separator: ".") }
 }
 
 private struct TailSpace: View {
