@@ -714,6 +714,25 @@ struct CoreTests {
         #expect(AttachmentCard.icon("合同.pdf") == "doc.richtext" && AttachmentCard.icon("没有后缀") == "doc")
     }
 
+    @MainActor @Test func 配好的主题和材质并档() {
+        #expect(Preset.all.count == 8 && Set(Preset.all.map(\.name)).count == 8)
+        for p in Preset.all {
+            for dark in [false, true] {
+                let l = p.look(dark: dark), paint = Paint(l, dark: dark)
+                #expect(l.name == p.name && l.background?.count == 2 && RGB(l.my_bubble ?? "") != nil && RGB(l.accent ?? "") != nil)
+                #expect(paint.dark == dark, "\(p.name) 的\(dark ? "深" : "浅")色那份，明暗配反了")
+                #expect(paint.mineInk.contrast(paint.mine) >= 4.5, "\(p.name)：气泡上的字看不清")
+            }
+        }
+        // 材质只有四种：老的实色、透明算默认，磨砂算玻璃
+        var l = Look()
+        for (old, now) in [("solid", "native"), ("clear", "native"), ("frosted", "liquid"), ("liquid", "liquid"), ("paper", "paper"), ("raised", "raised")] {
+            l.surface = old
+            #expect(Paint(l, dark: false).surface == now)
+        }
+        #expect(Set(AppearancePage.materials.map(\.key)) == ["native", "liquid", "paper", "raised"])
+    }
+
     @Test func 一块恢复默认不动别的块() {
         var l = Look()
         (l.my_bubble, l.corner, l.font, l.shimmer, l.avatar, l.bar, l.surface) = ("#5C5140", 4, "round", false, true, "flat", "frosted")

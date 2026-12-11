@@ -187,6 +187,12 @@ struct Talk: View {
         .sheet(item: $home.connecting) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()) }
         .sheet(isPresented: $home.showingRecap) { RecapSheet().modifier(Follow()) }
         .sheet(isPresented: $home.finding) { Finder().modifier(Follow()) }
+        .sheet(isPresented: $home.styling) {
+            NavigationStack {
+                AppearancePage().toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { home.styling = false } } }
+            }
+            .modifier(Follow())
+        }
         .fullScreenCover(isPresented: $home.calling) { CallView() }
         .sheet(isPresented: $home.crowding) { CrowdSheet().modifier(Follow()) }
         .onChange(of: home.jumpTo) { _, to in

@@ -99,7 +99,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var avatar: Bool?       // 每个回复前面放 AI 的头像（平常不放）
     var names: Bool?        // 每个回复上面写 AI 的名字（平常不写；群聊一直写）
     var time: String?       // 时间：gap 隔了一阵才在中间标一下（平常）、group 每段下面、none 不显示
-    var surface: String?    // 表面（卡片、列表的行）：native 原生（平常）、solid 实色、frosted 磨砂、liquid 液态玻璃、clear 透明
+    var surface: String?    // 材质（卡片、列表的行）：native 默认（平常）、liquid 玻璃、paper 纸张、raised 浮雕。老的 solid、clear 当默认，frosted 当玻璃
     var surface_alpha: Int? // 表面的浓淡：实色是不透明度，磨砂和玻璃是染色强度；0 到 100（平常 100）
     var home_ground: String?    // 首页的底：theme 跟聊天页一样（平常）、flow 跟着主色慢慢流动的颜色
 
@@ -412,7 +412,8 @@ nonisolated struct Paint: Equatable, Sendable {
         avatar = l.avatar ?? false
         names = l.names ?? false
         time = l.time ?? "gap"
-        surface = l.surface ?? "native"
+        // 材质收成四种：默认、玻璃、纸张、浮雕。以前的实色、透明并进默认，磨砂并进玻璃（肉眼分不出）
+        surface = switch l.surface { case "liquid", "frosted": "liquid"; case "paper": "paper"; case "raised": "raised"; default: "native" }
         surfaceAlpha = Double(l.surface_alpha ?? 100) / 100
         homeFlow = l.home_ground == "flow"
     }
@@ -633,7 +634,7 @@ struct Trace: View {
         } else if home.worn == bubble.key(act) {
             HStack(spacing: 16) {      // 次要的：小字、灰的，不抢正文
                 Button("撤销", systemImage: "arrow.uturn.backward") { home.back() }
-                Button("手动调整", systemImage: "slider.horizontal.3") { home.startTweak() }
+                Button("手动调整", systemImage: "slider.horizontal.3") { home.styling = true }
             }
             .font(.footnote).foregroundStyle(.secondary).buttonStyle(.plain)
             .disabled(home.tweaking)

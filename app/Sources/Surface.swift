@@ -13,12 +13,9 @@ struct SurfaceFill<S: Shape>: View {
         let k = paint.surfaceAlpha, tone = paint.soft.color
         switch opaque && paint.surface != "native" ? "opaque" : paint.surface {
         case "opaque": shape.fill(tone)
-        case "solid": shape.fill(tone.opacity(k))
-        case "frosted": shape.fill(.ultraThinMaterial).overlay { shape.fill(tone.opacity(0.4 * k)) }
         case "liquid":
             if dense { shape.fill(.ultraThinMaterial.opacity(0.75)).overlay { shape.fill(tone.opacity(0.22 * k)) } }
             else { Color.clear.glassEffect(.regular.tint(tone.opacity(0.35 * k)), in: shape) }
-        case "clear": shape.fill(paint.ink.color.opacity(0.035)).overlay { shape.stroke(paint.ink.color.opacity(0.14), lineWidth: 0.5) }
         case "raised":
             // 浮雕：跟底色一个颜色，从底板上轻轻鼓起来——左上一道亮边、右下一道软影子。
             // 成片的行（dense）挤在一起放不下影子：只描一圈左上亮、右下暗的边
@@ -35,7 +32,9 @@ struct SurfaceFill<S: Shape>: View {
             // 纸张：比底色白一点的一张纸，底下一道很轻的影子，像贴上去的
             shape.fill(paint.dark ? paint.soft.color : Color.white.opacity(0.94))
                 .shadow(color: .black.opacity(paint.dark ? 0.4 : 0.1 * (0.4 + 0.6 * k)), radius: dense ? 1.5 : 3, x: 0, y: dense ? 1 : 2)
-        default: shape.fill(.fill.tertiary)
+        default:
+            // 默认：配了自己的底色，就用主题里那个浅一点的颜色；没配，用系统的
+            if paint.own { shape.fill(tone) } else { shape.fill(.fill.tertiary) }
         }
     }
 }

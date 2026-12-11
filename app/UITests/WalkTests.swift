@@ -413,8 +413,9 @@ final class WalkTests: XCTestCase {
         XCTAssert(jumped != "点了还在", "「回到最新」点了没回到底")
     }
 
-    /// 外观：主题一排、新主题、去聊天页自定义（上面摆着一整套样例）。名字带 Z：排在最后跑，不影响前面几段的样子
+    /// 外观：一页设置。顶上固定一小块预览；一排配好的主题；壁纸、颜色、字号、圆角、材质。名字带 Z：排在后面跑，不影响前面几段的样子
     @MainActor func testZLook() {
+        continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk"]
         app.launch()
@@ -422,54 +423,68 @@ final class WalkTests: XCTestCase {
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.buttons["外观设置"].firstMatch.tap()
-        XCTAssert(app.buttons["新主题"].waitForExistence(timeout: 8))
+        XCTAssert(app.buttons["主题.雾蓝"].waitForExistence(timeout: 8), "外观页没出来")
+        XCTAssert(app.descendants(matching: .any).matching(identifier: "外观预览").firstMatch.exists, "顶上没有预览")
         sleep(1)
         shot("37a-外观")
-        // 新主题：选一个颜色，配出一整套
-        app.buttons["新主题"].firstMatch.tap()
-        let seed = app.buttons["颜色 #e8dcc8"]
-        XCTAssert(seed.waitForExistence(timeout: 8), "新主题没打开")
-        seed.tap()
-        sleep(1)
-        shot("38-新主题")
-        app.buttons["新主题完成"].tap()
-        XCTAssert(app.buttons["新主题"].waitForExistence(timeout: 8), "点完成没回到外观页")
-        sleep(1)
-        shot("39-换上新主题")
-
-        // 自定义：去聊天页，上面摆着一整套样例，点一块出那一块的小框
         app.swipeUp()
-        app.buttons["自定义.chat"].firstMatch.tap()
-        let done = app.buttons["结束自定义"]
-        XCTAssert(done.waitForExistence(timeout: 12), "没进到自定义")
-        sleep(2)
-        shot("42-自定义聊天页")
+        sleep(1)
+        shot("37b-外观往下")
         app.swipeDown()
-        sleep(1)
-        shot("42b-样例上半")
-        app.buttons["编辑区域"].firstMatch.tap()
-        let pick = app.buttons["思考"]
-        XCTAssert(pick.waitForExistence(timeout: 8), "编辑区域的菜单没出来")
-        sleep(1)
-        shot("43-选编辑区域")
-        pick.tap()
-        XCTAssert(app.navigationBars["思考"].waitForExistence(timeout: 8), "点了一块没出小框")
-        XCTAssert(app.switches["流光"].exists, "思考那一块里没有流光开关")
-        sleep(1)
-        shot("44-改思考")
-        app.navigationBars["思考"].buttons["关闭"].tap()
-        sleep(1)
-        let mine = app.buttons["编辑你的消息"].firstMatch
-        if mine.waitForExistence(timeout: 4), mine.isHittable {
-            mine.tap()
-            XCTAssert(app.navigationBars["你的消息"].waitForExistence(timeout: 8), "点气泡没出小框")
+        // 配好的主题：点一下换一整套
+        for name in ["雾蓝", "樱粉", "抹茶", "石墨"] {
+            let chip = app.buttons["主题." + name].firstMatch
+            if !chip.isHittable { app.scrollViews.containing(.button, identifier: "主题.雾蓝").firstMatch.swipeLeft() }
+            chip.tap()
             sleep(1)
-            shot("45-点气泡")
-            app.navigationBars["你的消息"].buttons["关闭"].tap()
-            sleep(1)
+            shot("38-主题-" + name)
         }
-        done.tap()
-        XCTAssertFalse(done.waitForExistence(timeout: 3), "点完成没退出自定义")
+        // 一个颜色：只换气泡和链接
+        let dot = app.buttons["颜色 #f2c9c4"].firstMatch
+        XCTAssert(dot.waitForExistence(timeout: 6), "没有颜色那一排")
+        dot.tap()
+        sleep(1)
+        shot("39-换了颜色")
+        // 材质四种
+        for name in ["玻璃", "纸张", "浮雕", "默认"] {
+            let m = app.buttons["材质." + name].firstMatch
+            XCTAssert(m.waitForExistence(timeout: 6), "没有材质「" + name + "」")
+            m.tap()
+            sleep(1)
+            shot("40-材质-" + name)
+        }
+        // 壁纸、更多：各是底下一页
+        app.buttons["外观.壁纸"].firstMatch.tap()
+        XCTAssert(app.navigationBars["壁纸"].waitForExistence(timeout: 8), "壁纸那页没开")
+        sleep(1)
+        shot("41-壁纸")
+        app.navigationBars["壁纸"].buttons.firstMatch.tap()
+        XCTAssert(app.buttons["外观.更多"].waitForExistence(timeout: 8))
+        app.buttons["外观.更多"].firstMatch.tap()
+        XCTAssert(app.navigationBars["更多"].waitForExistence(timeout: 8), "更多那页没开")
+        sleep(1)
+        shot("42-更多")
+        app.swipeUp()
+        sleep(1)
+        shot("42b-更多往下")
+        app.navigationBars["更多"].buttons.firstMatch.tap()
+        XCTAssert(app.buttons["主题.雾蓝"].waitForExistence(timeout: 8), "没回到外观页")
+        // 回到默认，换成深色看一眼
+        app.swipeDown()
+        app.buttons["主题.默认"].firstMatch.tap()
+        sleep(1)
+        let darkMode = app.buttons["深色"].firstMatch
+        if darkMode.waitForExistence(timeout: 4) {
+            darkMode.tap()
+            sleep(2)
+            shot("43-深色")
+            app.buttons["主题.薰衣草"].firstMatch.tap()
+            sleep(1)
+            shot("44-深色-薰衣草")
+            app.buttons["主题.默认"].firstMatch.tap()
+            sleep(1)
+            app.buttons["跟随系统"].firstMatch.tap()
+        }
         sleep(1)
         shot("46-改完了")
     }

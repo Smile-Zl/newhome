@@ -128,7 +128,8 @@ struct Tweak: View {
         }
     }
 
-    var sections: [Bit]? = nil      // 主题页里：一次摆好几块，不弹小框
+    var sections: [Bit]? = nil      // 外观页底下的几页：一次摆好几块，不弹小框
+    init(sections: [Bit]? = nil) { self.sections = sections }
     @State private var height: PresentationDetent = .height(300)
 
     var body: some View {
@@ -340,9 +341,11 @@ struct Tweak: View {
         }
         .pickerStyle(.menu)
         Button("导入字体…", systemImage: "square.and.arrow.down") { importing = true }      // textformat 在中文里会画成「格式」两个字
-        Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
-            let n = look.text_size ?? 0
-            LabeledContent("字号", value: n == 0 ? "标准" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
+        if sections == nil {      // 外观页上已经有字号那根滑杆了，底下这页不再放一遍
+            Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
+                let n = look.text_size ?? 0
+                LabeledContent("字号", value: n == 0 ? "标准" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
+            }
         }
         LabeledContent("行距") {
             Slider(value: Binding<Double> { p.line } set: { v in home.tweak(animated: false) { $0.line = Int(v.rounded()) == 4 ? nil : Int(v.rounded()) } }, in: 0...12, step: 1) { Text("行距") }

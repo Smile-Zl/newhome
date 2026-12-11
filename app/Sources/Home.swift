@@ -92,6 +92,7 @@ import UserNotifications
     @ObservationIgnored var toastID = UUID()
     private(set) var tweaking = false      // 正在自己调样子
     var bit: Bit?                  // 自己调的时候，正在调哪一块
+    var styling = false            // 聊天里点了「手动调整」：把外观页升上来
     @ObservationIgnored private var beforeWorn = ""      // 进来调之前，是哪次动手换的
     @ObservationIgnored private var pushed = false       // 这次调已经在换过的样子末尾占了一条
     private(set) var tweakSteps: [Look] = []             // 这次调的每一步之前的样子：撤销一步退一步
@@ -1255,7 +1256,7 @@ import UserNotifications
 
     /// 整次调只占一条：第一下在末尾加一条，之后都改这一条。拖着的时候不动画、不存，定下来再存
     func tweak(animated: Bool = true, _ change: (inout Look) -> Void) {
-        guard tweaking else { return }
+        if !tweaking { startTweak(on: nil) }      // 外观页里直接改：头一下自己开始，离开那一页时定下来
         var l = look
         change(&l)
         guard l != look else { return }
