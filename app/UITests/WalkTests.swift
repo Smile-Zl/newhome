@@ -185,6 +185,10 @@ final class WalkTests: XCTestCase {
         sleep(2)
         shot("26-下雪了-用了\(snowTook)秒")      // 把用了多久记在名字里：看是机器慢还是哪里拖慢了
         ask("帮我做个倒数日 3月8号是我生日", "27-倒数日")
+        // 刚发的那句要顶到最上面：它的顶离屏幕顶不能超过半屏（没顶上去的话它在最底下，回复落在屏幕外）
+        let mine = app.staticTexts["帮我做个倒数日 3月8号是我生日"].firstMatch
+        let lifted = mine.exists && mine.frame.minY < app.frame.height * 0.4
+        if !lifted { shot("27x-刚发的没顶上去") }
         // 好几个同名的：点看得见的最后那个。应用卡片高，这一条的「思考过程」可能被顶到屏幕外面：那就不点了（卡片出没出来下面照样查）
         if let thought = app.buttons.matching(identifier: "思考过程").allElementsBoundByIndex.last(where: { $0.isHittable }) {
             thought.tap()
@@ -305,6 +309,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.navigationBars["设置"].buttons.firstMatch.tap()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
+        XCTAssert(lifted, "刚发的那句没顶到最上面")
         XCTAssert(jumped, "「回到最新」点了没回到底")
         XCTAssert(stayed, "在应用里往下一滑，应用就退出了")      // 放到最后才算：别挡着后面的步骤
     }

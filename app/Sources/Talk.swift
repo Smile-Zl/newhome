@@ -7,7 +7,6 @@ struct Talk: View {
     static func hideKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 
     @Environment(Home.self) private var home
-    @State private var place = ScrollPosition(idType: UUID.self)      // 不记成「贴着底边」：那样内容一变长系统自己会跟着滚
     static let endID = UUID()      // 内容最底下那个记号：「回到最新」滚到它
     @State private var follow = true      // 现在是不是在最底下（不在就摆出「回到最新」）
     @State private var tail = Tail()      // 刚发的那句顶到最上面用的
@@ -16,6 +15,7 @@ struct Talk: View {
     var body: some View {
         @Bindable var home = home
         ScrollView {
+            ScrollViewReader { reader in
             // 老的看到才画，最近的一直画着
             VStack(alignment: .leading, spacing: paint.gap) {
                 if home.editingChat { DemoChat().padding(.bottom, 22) } else {      // 改外观时：换成一整套样例，聊天里会出现的东西每样一个
@@ -38,18 +38,19 @@ struct Talk: View {
             .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity)      // iPad 上一句话别拉满整个屏幕
             .padding(.horizontal, 20).padding(.top, 14)
             .background { if home.editingChat { Color.clear.contentShape(.rect).onTapGesture { home.bit = .ground } } }
+            .onAppear { tail.reader = reader }      // 滚到哪一句用它（换一段对话，滚动区重建，这里跟着换新的）
+            }
         }
         .id(home.id)
         .scrollEdgeEffectStyle(.hard, for: .top)      // 滚到顶栏下面的字：干脆盖住，不跟标题糊在一起
         .onAppear { home.looking = true; home.front = "chat"; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
-        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; place = ScrollPosition(idType: UUID.self); if home.looking { Seen.chat = home.id.uuidString } }
+        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; if home.looking { Seen.chat = home.id.uuidString } }
         .background {
             Ground()
             Backdrop()
             if !paint.stickers.isEmpty, home.decorating != "chat" { Stickers(stickers: paint.stickers) }      // 正在摆贴纸时由装饰那层画
         }
-        .scrollPosition($place)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         .onTapGesture { if !home.editingChat { Talk.hideKeyboard() } }      // 点聊天里空的地方收起键盘（点到气泡上的按钮、链接，它们自己先接）
@@ -63,7 +64,7 @@ struct Talk: View {
             if follow != now.bottom { follow = now.bottom }
             // 键盘起落、输入框变高：原来在底的还在底。人正在拖、正在把刚发的那句顶上去、底下还垫着空白（空白自己会让）的时候不抢
             if was.bottom, abs(was.room - now.room) > 1, !tail.busy, tail.pending == nil, tail.space < 1 {
-                withAnimation(.smooth(duration: 0.3)) { place.scrollTo(id: Talk.endID, anchor: .bottom) }
+                withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
             }
         }
         .onScrollPhaseChange { _, new in
@@ -85,7 +86,7 @@ struct Talk: View {
         .overlay(alignment: .bottomTrailing) {
             if !follow, !home.editingChat, home.picking == nil {
                 Button {
-                    withAnimation(Motion.pick(Motion.settle)) { place.scrollTo(id: Talk.endID, anchor: .bottom) }
+                    withAnimation(Motion.pick(Motion.settle)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
                 } label: {
                     Image(systemName: "arrow.down").font(.body.weight(.semibold)).frame(width: 30, height: 30)
                 }
@@ -182,7 +183,7 @@ struct Talk: View {
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
             follow = false      // 跳到以前那句，别又被拽回最下面
-            withAnimation(Motion.pick(Motion.layout)) { place.scrollTo(id: to, anchor: .center) }
+            withAnimation(Motion.pick(Motion.layout)) { tail.reader?.scrollTo(to, anchor: .center) }
             home.jumpTo = nil
         }
         .modifier(Asks())      // 几个「可以吗」的弹窗：单独放，链子太长编译器算不过来
@@ -208,17 +209,17 @@ struct Talk: View {
         tail.anchor = b.id
         tail.pending = b.id
         let id = b.id
-        Task { @MainActor in      // 兜底：量位置的回话万一没来，过一会儿也顶上去
-            try? await Task.sleep(for: .milliseconds(300))
-            lift(id)
+        Task { @MainActor in      // 过一会儿再补一次：头一次赶上空白还没垫好、或者别的滚动插进来的，这次补到位
+            try? await Task.sleep(for: .milliseconds(350))
+            lift(id, last: true)
         }
     }
 
-    /// 把刚发的那句滚到最上面（只做一次）
-    private func lift(_ id: UUID) {
+    /// 把刚发的那句滚到最上面。人自己动手翻了（pending 被清掉）就不再顶
+    private func lift(_ id: UUID, last: Bool = false) {
         guard tail.pending == id else { return }
-        tail.pending = nil
-        withAnimation(.smooth(duration: 0.3)) { place.scrollTo(id: id, anchor: .top) }
+        if last { tail.pending = nil }
+        withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(id, anchor: .top) }
     }
 
     /// 排这一页要先算好的：谁跟谁是同一个回复、工具行并到哪、整段复制的字、时间标在哪
@@ -304,6 +305,7 @@ private nonisolated struct Sight: Equatable {
     var end: CGFloat = 0        // 真内容的底在哪
     var room: CGFloat = 0       // 屏幕上能看的高度
     @ObservationIgnored var pending: UUID?      // 还没顶上去的那句
+    @ObservationIgnored var reader: ScrollViewProxy?      // 滚到哪一句用的
     @ObservationIgnored var busy = false        // 人正在拖、还在滑
     var space: CGFloat { anchor == nil ? 0 : max(0, (room - (end - top) - 22).rounded()) }      // 22：内容底下留的边
 }
