@@ -69,7 +69,7 @@ struct LookPreview: View {
         .lineLimit(1)
         .padding(.horizontal, 16).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { ground(look) }
+        .background { ground(look).allowsHitTesting(false) }
         .clipShape(.rect(cornerRadius: 18, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(.separator), lineWidth: 0.5) }
         .accessibilityElement(children: .ignore).accessibilityLabel("预览").accessibilityIdentifier("外观预览")
@@ -169,7 +169,7 @@ struct LookPreview: View {
         ZStack {
             if let n = paint.photo, let p = photo, p.name == n {
                 Color.clear
-                    .overlay { Image(uiImage: p.image).resizable().scaledToFill().blur(radius: paint.blur) }
+                    .overlay { Filled(image: p.image).blur(radius: paint.blur) }
                     .overlay { paint.ground[1].color.opacity(paint.dim) }
                     .clipped()
             } else if paint.mesh != nil {

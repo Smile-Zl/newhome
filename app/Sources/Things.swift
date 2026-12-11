@@ -522,8 +522,23 @@ struct Still: View {
 
     var body: some View {
         Color.clear
-            .overlay { if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Image(uiImage: i).resizable().scaledToFill() } }
+            .overlay { if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Filled(image: i) } }
             .clipped()
+    }
+}
+
+/// 一张图铺满、多的裁掉。自己就这么大，不往外溢：
+/// 拿 scaledToFill 铺的图，画面是裁了，占的地方还是整张那么大，会盖住旁边的东西（点不到、顶栏的模糊也跟着铺出去）
+struct Filled: View {
+    let image: UIImage
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = image.size.width, h = image.size.height
+            guard w > 0, h > 0 else { return }
+            let k = max(size.width / w, size.height / h)
+            ctx.draw(Image(uiImage: image), in: CGRect(x: (size.width - w * k) / 2, y: (size.height - h * k) / 2, width: w * k, height: h * k))
+        }
     }
 }
 
