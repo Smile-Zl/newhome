@@ -426,7 +426,7 @@ private struct BoardAdd: View {
             List {
                 Section {
                     if !hasTimeline { row("今天的日程", "calendar") { add(Slab(kind: .timeline, w: 4, h: 2), false) } }
-                    PhotosPicker(selection: $photo, matching: .images) { label("照片", "photo") }
+                    PhotosPicker(selection: $photo, matching: .images) { Label { Text("照片").foregroundStyle(.primary) } icon: { Image(systemName: "photo") } }      // 这里的标签在别的线程上画：不调本页的方法
                         .accessibilityIdentifier("板子.加照片")
                     row("便签", "note.text") { add(Slab(kind: .note, w: 2, h: 2), true) }
                     row("倒数日", "hourglass") { add(Slab(kind: .countdown, w: 2, h: 2, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now)), true) }
