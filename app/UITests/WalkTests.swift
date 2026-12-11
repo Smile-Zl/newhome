@@ -257,6 +257,19 @@ final class WalkTests: XCTestCase {
         _ = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '切换模型'")).firstMatch.waitForExistence(timeout: 3)      // 只有一个模型时不出胶囊（不用选），所以不强求
         sleep(1)
         shot("34-模型胶囊")
+        // 往上翻几下，右下角出「回到最新」；点了要真的回到底（到底了按钮自己收起）
+        let chatArea = app.scrollViews.firstMatch
+        chatArea.swipeDown()
+        chatArea.swipeDown()
+        let latest = app.buttons["回到最新"]
+        var jumped = true
+        if latest.waitForExistence(timeout: 3) {
+            shot("34b-往上翻了")
+            latest.tap()
+            sleep(2)
+            jumped = !latest.exists
+            shot("34c-点了回到最新")
+        }
         // 回到会话列表：作品、记忆在最上面，设置在右上角
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssert(app.buttons["更多"].waitForExistence(timeout: 8))      // 设置、记忆收进「更多」了
@@ -292,6 +305,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.navigationBars["设置"].buttons.firstMatch.tap()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
+        XCTAssert(jumped, "「回到最新」点了没回到底")
         XCTAssert(stayed, "在应用里往下一滑，应用就退出了")      // 放到最后才算：别挡着后面的步骤
     }
 

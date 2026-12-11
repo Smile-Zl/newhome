@@ -73,10 +73,9 @@ struct Talk: View {
                 Button {
                     withAnimation(Motion.pick(Motion.settle)) { place.scrollTo(edge: .bottom) }
                 } label: {
-                    Image(systemName: "arrow.down").font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: .circle)
+                    Image(systemName: "arrow.down").font(.body.weight(.semibold)).frame(width: 30, height: 30)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass).buttonBorderShape(.circle)      // 系统的玻璃按钮。原来是自己在图标上画一层会动的玻璃，那层把点击吞了，点了没反应
                 .accessibilityLabel("回到最新")
                 .padding(.trailing, 16).padding(.bottom, 8)
                 .transition(.opacity)
