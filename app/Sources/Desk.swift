@@ -42,7 +42,6 @@ struct Desk: View {
                         .contextMenu { Button("编辑首页", systemImage: "square.grid.2x2") { arrange() } }
                 } else {
                     BoardView(slabs: $slabs, arranging: $arranging, adding: $adding) { lines($0) }
-                    if loaded, slabs.contains(where: { $0.kind == .timeline }), !(Today.canSeeEvents && Today.canSeeTodos) { access }      // 授权的入口放在板子外面：那块缩小了也点得到
                 }
                 watching
             }
@@ -149,8 +148,14 @@ struct Desk: View {
             VStack(alignment: .leading, spacing: 14) { ForEach(items.prefix(n)) { row($0) } }
         } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
             Text("今天没有安排").font(.subheadline).foregroundStyle(.secondary)
-        } else if loaded {
-            Text("允许访问日历和提醒事项后显示").font(.subheadline).foregroundStyle(.secondary)
+        }
+        if loaded, !(Today.canSeeEvents && Today.canSeeTodos) {      // 少了权限：只在这块里说一回，缩成一行也放得下
+            if Today.neverAsked {
+                Button("允许访问日历和提醒事项") { Task { _ = await Phone.allow(.event); _ = await Phone.allow(.reminder); tick += 1 } }
+                    .font(.subheadline).buttonStyle(.glass)
+            } else {
+                Text("在「设置 → Uwo」里打开日历和提醒事项").font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+            }
         }
     }
 
