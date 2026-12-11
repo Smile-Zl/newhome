@@ -277,7 +277,7 @@ struct Past: View {
                 }
             }
           }
-          .themedRow()      // 行底跟着「表面」走
+          .listRowBackground(Color.clear)      // 对话一行行直接铺在页面上，不垫底：换了材质也不变成一整块板子压着
         }
         .listStyle(.plain)
         .task(id: "\(find)|\(home.entries.count)") {
@@ -370,6 +370,18 @@ struct Past: View {
     }
 
     /// 一段对话：像「信息」那样，左边头像，名字和时间一行，下面一行最后说的话
+    /// 列表里那两行预览：Markdown 的记号（**、#、`、> 这些）不显示，几行并成一行
+    nonisolated static func plain(_ s: String) -> String {
+        let t = s.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "").replacingOccurrences(of: "`", with: "")
+        return t.split(whereSeparator: \.isNewline).map { line -> String in
+            var l = line.drop { $0 == " " }
+            while let c = l.first, c == "#" || c == ">" { l = l.dropFirst() }
+            if l.hasPrefix("- ") || l.hasPrefix("* ") { l = l.dropFirst(2) }
+            return l.trimmingCharacters(in: .whitespaces)
+        }
+        .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     private func row(_ e: Entry) -> some View {
         Button { home.open(e.id); enter() } label: {
             HStack(alignment: .center, spacing: 12) {
@@ -380,7 +392,7 @@ struct Past: View {
                         Spacer(minLength: 8)
                         when(e.date)
                     }
-                    if let last = e.last, !last.isEmpty {
+                    if let last = e.last.map(Past.plain), !last.isEmpty {
                         Text(last).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
@@ -389,7 +401,7 @@ struct Past: View {
         }
         .buttonStyle(.plain)
         .modifier(Tappable(bit: .surface, page: "past", corner: 10))
-        .themedRow(clear: true)
+        .listRowBackground(Color.clear)
         .contextMenu {
             Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
             Button("删除", systemImage: "trash", role: .destructive) { dropping = e }

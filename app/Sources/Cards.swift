@@ -69,6 +69,7 @@ extension Home {
     }
 
     func open(_ url: URL) {
+        if url.isFileURL { openFile(url); return }      // 别的 App 里点开一个主题文件
         guard url.scheme == "newhome" else { return }
         switch url.host() {
         case "chat":

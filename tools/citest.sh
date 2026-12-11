@@ -6,7 +6,7 @@ FILM=$(git log -1 --format=%s | grep -c 录像)      # 说明里写了录像才�
 QUICK=$(git log -1 --format=%s | grep -c 快测)      # 说明里写了快测：只编译、跑单元测试，不走那三段模拟点屏幕的（中间几轮用，打包前跑全套）
 SKIP=""; [ "$QUICK" = 1 ] && SKIP="-skip-testing:NewhomeUITests"
 LOOK=$(git log -1 --format=%s | grep -c 看外观)      # 说明里写了看外观：只跑外观那一段模拟点屏幕的，几分钟出截图
-[ "$LOOK" = 1 ] && { SKIP="-only-testing:NewhomeUITests/WalkTests/testZLook"; QUICK=1; }
+[ "$LOOK" = 1 ] && { SKIP="-only-testing:NewhomeUITests/WalkTests/testZLook -only-testing:NewhomeTests"; QUICK=1; }      # 单元测试顺带跑（一分钟）
 PIN=$(git log -1 --format=%s | grep -c 看滚动)      # 说明里写了看滚动：只跑发两句话看滚动那一段
 [ "$PIN" = 1 ] && { if [ "$LOOK" = 1 ]; then SKIP="$SKIP -only-testing:NewhomeUITests/WalkTests/testZPin"; else SKIP="-only-testing:NewhomeUITests/WalkTests/testZPin"; fi; QUICK=1; }      # 两样都写了就两段都跑
 mkdir -p out

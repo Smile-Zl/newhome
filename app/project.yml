@@ -79,6 +79,17 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # 点桌面小组件打开 App：newhome://chat、newhome://app/编号
         CFBundleURLTypes: [{ CFBundleURLName: app.newhome, CFBundleURLSchemes: [newhome] }]
+        # 主题文件（.uwotheme）：在微信、文件里点「用其他应用打开」能选 Uwo。系统把文件拷一份进来，读完就删
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.newhome.theme
+            UTTypeDescription: Uwo 主题
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeTagSpecification: { public.filename-extension: [uwotheme] }
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Uwo 主题
+            LSHandlerRank: Owner
+            LSItemContentTypes: [app.newhome.theme]
+        LSSupportsOpeningDocumentsInPlace: false
         UILaunchScreen: {}
         # 灵动岛、锁屏上显示 AI 在回复
         NSSupportsLiveActivities: true

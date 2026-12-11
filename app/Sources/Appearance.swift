@@ -40,12 +40,13 @@ struct LookPreview: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
     var kind: FinePage.Kind? = nil
+    var shown: Look? = nil      // 画哪一套：不给就是现在用着的（导入主题前先看一眼，画的是发来的那套）
     @State private var photo: (name: String, image: UIImage)?      // 背景照片解一次留着：拖滑杆的时候不重解
 
-    init(kind: FinePage.Kind? = nil) { self.kind = kind }
+    init(kind: FinePage.Kind? = nil, look: Look? = nil) { self.kind = kind; self.shown = look }
 
     var body: some View {
-        let look = home.look
+        let look = shown ?? home.look
         VStack(alignment: .leading, spacing: kind == .layout ? min(paint.gap, 32) * 0.5 : 12) {
             switch kind {
             case .panel:
@@ -202,6 +203,10 @@ struct AppearancePage: View {
     @State private var cardsOpen = false
     @State private var resetting = false      // 恢复默认外观：先问一声
     @State private var sharing: Works.Shared?
+    @State private var packing: Look?      // 正要分享哪一套：先填名称、作者
+    @State private var packName = ""
+    @State private var packed: URL?        // 打好的包：等填名称那页收下去再分享
+    @AppStorage("theme.author") private var author = ""      // 作者填过一次就记着
     @State private var taking = false
     @State private var note: String?
     @State private var renaming: String?      // 要改名的那个主题
@@ -271,7 +276,7 @@ struct AppearancePage: View {
                 ForEach(home.themes, id: \.name) { l in
                     Menu {
                         Button("重命名", systemImage: "pencil") { newName = l.name ?? ""; renaming = l.name }
-                        Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) }
+                        Button("分享", systemImage: "square.and.arrow.up") { packName = l.name ?? ""; packing = l }
                         Button("删除", systemImage: "trash", role: .destructive) { if let n = l.name { home.dropTheme(n) } }
                     } label: {
                         chipFace(l, dark: paint.dark, on: look.name == l.name)
@@ -386,8 +391,10 @@ struct AppearancePage: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("导入主题", systemImage: "square.and.arrow.down") { taking = true }
-                    Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Works.Shared.init) }
+                    Button("导入主题", systemImage: "square.and.arrow.down") {
+                        if Home.demoImport { if let u = home.demoPack() { home.showIncoming(u) } } else { taking = true }
+                    }
+                    Button("分享当前主题", systemImage: "square.and.arrow.up") { packName = home.look.name ?? ""; packing = home.look }
                     if look != look.reset() {
                         Divider()
                         Button("恢复默认外观", systemImage: "arrow.counterclockwise", role: .destructive) { resetting = true }
@@ -423,11 +430,31 @@ struct AppearancePage: View {
         .onChange(of: home.look) { _, l in if let u = undo, l != u.now { undo = nil } }
         .share($sharing)
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
-            if case .success(let u) = r {
-                let before = home.look
-                note = home.unpackLook(u)
-                if home.look != before { undo = (home.look, "已导入主题", UUID()); note = nil; drop() }
+            if case .success(let u) = r { note = home.showIncoming(u) ? nil : "这个文件不是 Uwo 的主题。" }      // 先摆出来看一眼，点「使用」才换上
+        }
+        .sheet(isPresented: Binding { packing != nil } set: { if !$0 { packing = nil } }, onDismiss: {
+            if let u = packed { packed = nil; Share.present(u) }      // 这一页收干净了再弹分享面板
+        }) {
+            NavigationStack {
+                Form {
+                    LabeledContent("名称") { TextField("我的主题", text: $packName).multilineTextAlignment(.trailing) }
+                    LabeledContent("作者") { TextField("选填", text: $author).multilineTextAlignment(.trailing) }
+                }
+                .navigationTitle("分享主题").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { packing = nil } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("分享") {
+                            packed = packing.flatMap { home.packLook($0, name: packName, author: author) }
+                            if packed == nil { note = "这套主题里的图片太大，无法分享。" }
+                            packing = nil
+                        }
+                        .accessibilityIdentifier("主题.分享出去")
+                    }
+                }
             }
+            .presentationDetents([.medium])
+            .modifier(Follow())
         }
     }
 }

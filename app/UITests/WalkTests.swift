@@ -418,7 +418,7 @@ final class WalkTests: XCTestCase {
     @MainActor func testZLook() {
         continueAfterFailure = true
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk"]
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-themeDemo"]
         app.launch()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         app.buttons["设置"].firstMatch.tap()
@@ -489,5 +489,65 @@ final class WalkTests: XCTestCase {
         sleep(1)
         XCTAssert(preview.exists, "改了一圈，顶上的预览不见了")
         shot("46-改完了")
+        // 分享主题：先填名称、作者
+        app.buttons["更多操作"].firstMatch.tap()
+        XCTAssert(app.buttons["分享当前主题"].waitForExistence(timeout: 6))
+        app.buttons["分享当前主题"].firstMatch.tap()
+        XCTAssert(app.buttons["主题.分享出去"].waitForExistence(timeout: 6), "分享主题那页没出来")
+        sleep(1)
+        shot("47-分享主题")
+        app.buttons["取消"].firstMatch.tap()
+        sleep(1)
+        // 导入主题：先摆出来看一眼，点「使用」才换上
+        app.buttons["更多操作"].firstMatch.tap()
+        XCTAssert(app.buttons["导入主题"].waitForExistence(timeout: 6))
+        app.buttons["导入主题"].firstMatch.tap()
+        XCTAssert(app.buttons["主题.使用"].waitForExistence(timeout: 8), "导入前没有先摆出来看")
+        sleep(1)
+        shot("48-导入前先看")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH '主题.樱花奶油'")).firstMatch.exists, "还没点使用，就已经换上了")
+        app.buttons["主题.使用"].firstMatch.tap()
+        let got = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH '主题.樱花奶油'")).firstMatch
+        XCTAssert(got.waitForExistence(timeout: 8), "点了使用，主题一排里没有它")
+        sleep(1)
+        shot("49-导入以后")
+        // 这套主题带一张照片当壁纸：外观页和精调顶上的东西照样点得动（以前照片会从预览里溢出来，盖住旁边的）
+        XCTAssert(app.buttons["主题.默认"].firstMatch.isHittable, "放了照片，主题一排点不到")
+        app.buttons["外观.精调"].firstMatch.tap()
+        XCTAssert(app.navigationBars["精调"].waitForExistence(timeout: 8), "精调那页没开")
+        sleep(1)
+        shot("50-照片壁纸-精调")
+        for name in ["颜色", "面板", "排布", "气泡"] {
+            let tab = app.segmentedControls.buttons[name].firstMatch
+            XCTAssert(tab.waitForExistence(timeout: 6) && tab.isHittable, "放了照片，精调里「" + name + "」点不到")
+            tab.tap()
+            sleep(1)
+        }
+        shot("50b-照片壁纸-点得动")
+        app.navigationBars["精调"].buttons.firstMatch.tap()
+        // 点「贴纸」以后到底去了哪：两种导航方式各拍一张（先只拍下来看）
+        if app.buttons["外观.贴纸"].waitForExistence(timeout: 6) {
+            app.buttons["外观.贴纸"].firstMatch.tap()
+            sleep(3)
+            shot("51-点了贴纸-主屏幕版")
+        }
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs"]
+        app.launch()
+        if app.buttons["设置"].waitForExistence(timeout: 20) {
+            app.tabBars.buttons["对话"].tap()
+            sleep(1)
+            shot("52-对话列表-标签版")
+            app.tabBars.buttons["首页"].tap()
+            app.buttons["设置"].firstMatch.tap()
+            if app.buttons["外观设置"].waitForExistence(timeout: 8) {
+                app.buttons["外观设置"].firstMatch.tap()
+                if app.buttons["外观.贴纸"].waitForExistence(timeout: 8) {
+                    app.buttons["外观.贴纸"].firstMatch.tap()
+                    sleep(3)
+                    shot("53-点了贴纸-标签版")
+                }
+            }
+        }
     }
 }

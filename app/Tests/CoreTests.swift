@@ -719,6 +719,59 @@ struct CoreTests {
         #expect(AttachmentCard.icon("合同.pdf") == "doc.richtext" && AttachmentCard.icon("没有后缀") == "doc")
     }
 
+    @Test func 列表预览不带记号() {
+        #expect(Past.plain("可能会。**我记着**呢") == "可能会。我记着呢")
+        #expect(Past.plain("## 小结\n- 第一条\n> 引用的 `代码`") == "小结 第一条 引用的 代码")
+        #expect(Past.plain("3 * 4 = 12") == "3 * 4 = 12")
+    }
+
+    @MainActor @Test func 主题打包和导入() throws {
+        UserDefaults.standard.removeObject(forKey: "themes")
+        UserDefaults.standard.removeObject(forKey: "looks")
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        home.wear(Look())
+        home.themes = []
+        var l = Look()
+        (l.name, l.my_bubble, l.scene) = ("薄荷", "#DCE9DF", "#3")
+        l.stickers = [Sticker(mark: "🌙", x: 0.5, y: 0.5, size: 56)]
+        let u = try #require(home.packLook(l, name: "  薄荷汽水  ", author: "小满"))
+        #expect(u.pathExtension == "uwotheme")
+        // 读出来只是摆着看：名称、作者带过来了，会动的背景不带，样子还没换
+        let got = try #require(home.stageLook(u))
+        #expect(got.look.name == "薄荷汽水" && got.author == "小满" && got.look.scene == nil && got.look.my_bubble == "#DCE9DF" && got.look.stickers?.count == 1)
+        #expect(home.look.name == nil && home.themes.isEmpty)
+        home.takeLook(got)
+        #expect(home.look.name == "薄荷汽水" && home.themes.map(\.name) == ["薄荷汽水"])
+        // 自己把它改了，再导同名的：另起一个，不盖掉自己改的
+        home.tweak { $0.accent = "#3D6050" }
+        home.takeLook(got)      // 手上正调着的也先存下
+        #expect(home.look.name == "薄荷汽水 2" && home.themes.count == 2)
+        #expect(home.themes.contains { $0.name == "薄荷汽水" && $0.accent == "#3D6050" })
+        // 带图的：这次新存下的图，不要了就删
+        let demo = try #require(home.demoPack())
+        let a = try #require(home.stageLook(demo))
+        let photo = try #require(a.look.photo)
+        #expect(home.picture(photo) != nil && a.files == [photo])
+        home.dropIncoming(a)
+        #expect(home.picture(photo) == nil)
+        // 同一个文件导两回：图只存一份，主题也只多一个
+        let b = try #require(home.stageLook(demo)), c = try #require(home.stageLook(demo))
+        #expect(b.look == c.look && c.files.isEmpty)
+        home.takeLook(b)
+        home.takeLook(c)
+        #expect(home.themes.filter { $0.name?.hasPrefix("樱花奶油") == true }.count == 1)
+        home.dropIncoming(c)      // 第二回那页收起：图是头一回存的，不归它删
+        #expect(home.picture(photo) != nil)
+        // 不是主题的文件、数字离谱的贴纸
+        let bad = URL.temporaryDirectory.appending(path: UUID().uuidString + ".uwotheme")
+        try Data("{}".utf8).write(to: bad)
+        #expect(home.stageLook(bad) == nil)
+        let wild = #"{"newhome":1,"files":{},"look":{"name":"怪","stickers":[{"mark":"🌙","x":0.5,"y":9,"size":900000000000,"turn":0},{"mark":"pic:没有这张.jpg","x":0.1,"y":0.1,"size":40,"turn":0}]}}"#
+        try Data(wild.utf8).write(to: bad)
+        let w = try #require(home.stageLook(bad))
+        #expect(w.look.stickers?.count == 1 && w.look.stickers?.first?.size == 160 && w.look.stickers?.first?.y == 1)
+    }
+
     @MainActor @Test func 自己的主题和材质并档() {
         UserDefaults.standard.removeObject(forKey: "themes")
         UserDefaults.standard.removeObject(forKey: "looks")

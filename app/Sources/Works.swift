@@ -1,6 +1,8 @@
 import SwiftUI
 import QuickLook
 import UniformTypeIdentifiers
+import CryptoKit
+import ImageIO
 
 /// 带出去用的文件：AI 写的文档、表格、网页、代码……放在 chats/files/，跟着备份走，能预览、分享
 extension Home {
@@ -520,11 +522,57 @@ struct FileCard: View {
 /// 系统的分享面板
 /// 系统分享面板：从最上面那一页弹出（iPad 上是屏幕中间的小窗，iPhone 上从底下升起）
 enum Share {
-    static func present(_ url: URL) {
+    /// 现在盖在最上面的那一页
+    static func top() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
-              var top = scene.keyWindow?.rootViewController else { return }
+              var top = scene.keyWindow?.rootViewController else { return nil }
         while let p = top.presentedViewController, !p.isBeingDismissed { top = p }
+        return top
+    }
+
+    /// 最上面那一页现在能不能再升一页：它自己还在进场、它上面那页（文件选择、菜单）还没退干净，都不行
+    static func ready() -> UIViewController? {
+        guard let t = top(), !t.isBeingPresented, t.presentedViewController == nil, t.view.window != nil else { return nil }
+        return t
+    }
+
+    private final class Held { weak var page: UIViewController? }
+
+    /// 升上来的那一页。被收起（点了按钮、往下拉走）的时候说一声
+    private final class Page<V: View>: UIHostingController<V> {
+        var gone: (() -> Void)?
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            if isBeingDismissed || presentingViewController == nil { gone?(); gone = nil }
+        }
+    }
+
+    /// 在最上面再升一页。make 拿到的那个动作是「收起这一页」；gone 在这一页收起以后叫一次（一直升不上来也叫）。
+    /// App 刚被叫起来、别的页正在退的时候升不上去：隔一会儿再试，试几秒
+    static func sheet<V: View>(tries: Int = 16, _ make: @escaping (@escaping () -> Void) -> V, gone: @escaping () -> Void = {}) {
+        guard let top = ready() else {
+            guard tries > 0 else { gone(); return }
+            Task { try? await Task.sleep(for: .milliseconds(250)); sheet(tries: tries - 1, make, gone: gone) }
+            return
+        }
+        let held = Held()
+        let page = Page(rootView: make { held.page?.dismiss(animated: true) })
+        held.page = page
+        page.gone = gone
+        page.sheetPresentationController?.detents = [.medium(), .large()]
+        top.present(page, animated: true)
+    }
+
+    static func alert(_ title: String, _ words: String) {
+        guard let top = top() else { return }
+        let a = UIAlertController(title: title, message: words, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "好", style: .default))
+        top.present(a, animated: true)
+    }
+
+    static func present(_ url: URL) {
+        guard let top = top() else { return }
         let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         if let pop = vc.popoverPresentationController {
             pop.sourceView = top.view
@@ -546,11 +594,45 @@ extension View {
     }
 }
 
-/// 样子打成一个文件发给别人：颜色排版这些 + 用到的照片、贴纸图（字体不打包，对方没有就用平常的）
+/// 主题打成一个文件发给别人：颜色排版这些 + 用到的照片、贴纸图 + 名称、作者（字体不打包，对方没有就用平常的）
 extension Home {
-    private struct LookPack: Codable { var newhome = 1; var look: Look; var files: [String: Data] }
+    private struct LookPack: Codable { var newhome = 1; var look: Look; var files: [String: Data]; var author: String? }
 
-    func packLook(_ l: Look) -> URL? {
+    /// 别人发来、还没换上的主题。files 是这次新存下的图：不要了就删掉
+    struct Incoming: Identifiable { let id = UUID(); var look: Look; var author: String?; var files: [String] }
+
+    /// 预览那一页和收尾的人共用：点了「使用」没有
+    final class Taken { var yes = false }
+
+    static let themeFile = "uwotheme"      // 主题文件的后缀：别的 App 里点开能进 Uwo
+    static let themeLimit = 30_000_000     // 一个主题文件最大这么多（导出、导入同一个数）
+    static let demoImport = ProcessInfo.processInfo.arguments.contains("-themeDemo")      // 自动测试：「导入主题」不开文件选择，直接拿一份现成的
+
+    private static func short(_ s: String?) -> String? {
+        let t = String((s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
+        return t.isEmpty ? nil : t
+    }
+
+    /// 是一张大小正常的图。文件是别人写的，什么都可能有：先只看尺寸，不解开（超大的图一解开能把内存撑爆）
+    nonisolated static func plainImage(_ data: Data) -> Bool {
+        guard data.count <= 12_000_000, let src = CGImageSourceCreateWithData(data as CFData, nil), (1...60).contains(CGImageSourceGetCount(src)),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue, let h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue else { return false }
+        return w > 0 && h > 0 && w <= 8192 && h <= 8192
+    }
+
+    /// 发来的贴纸：数字夹回该有的范围，认不得的颜色、字体不要
+    nonisolated private static func tidy(_ s: Sticker) -> Sticker? {
+        guard s.x.isFinite, s.y.isFinite, !s.mark.isEmpty, s.mark.count <= 120 else { return nil }
+        var t = Sticker(mark: s.mark, x: s.x, y: s.y, size: s.size, turn: s.turn)
+        t.border = s.border == true ? true : nil
+        t.shadow = s.shadow == true ? true : nil
+        t.color = s.color.flatMap { RGB($0) == nil ? nil : $0 }
+        t.font = s.font.flatMap { ["plain", "round", "serif", "mono"].contains($0) ? $0 : nil }
+        return t
+    }
+
+    func packLook(_ l: Look, name: String? = nil, author: String? = nil) -> URL? {
         var files: [String: Data] = [:]
         var names = [l.photo].compactMap { $0 }
         names += (l.stickers ?? []).compactMap { $0.mark.hasPrefix("pic:") ? String($0.mark.dropFirst(4)) : nil }
@@ -558,51 +640,148 @@ extension Home {
             if let ph = p.photo { names.append(ph) }
             names += (p.stickers ?? []).compactMap { $0.mark.hasPrefix("pic:") ? String($0.mark.dropFirst(4)) : nil }
         }
-        for n in names { if let d = picture(n) { files[n] = d } }
+        for n in names where files[n] == nil { if let d = picture(n) { files[n] = d } }
         var out = l
         out.scene = nil      // 会动的背景是小程序，另外分享
-        guard let d = try? JSONEncoder().encode(LookPack(look: out, files: files)) else { return nil }
-        let name = (l.name?.isEmpty == false ? l.name! : "我的样子").filter { !"/\\:".contains($0) }
-        let u = URL.temporaryDirectory.appending(path: name + ".newhome.json")
+        out.name = Home.short(name) ?? Home.short(l.name) ?? "我的主题"
+        guard let d = try? JSONEncoder().encode(LookPack(look: out, files: files, author: Home.short(author))), d.count < Home.themeLimit else { return nil }
+        let file = (out.name ?? "我的主题").filter { !"/\\:".contains($0) }
+        let u = URL.temporaryDirectory.appending(path: file + "." + Home.themeFile)
         return (try? d.write(to: u, options: .atomic)) == nil ? nil : u
     }
 
-    /// 导进来就换上（不喜欢点「改回去」就回到原来的）。回一句给人看的话
-    func unpackLook(_ url: URL) -> String {
+    /// 读一个主题文件：用到的图先存下，样子先不换。读不出来回 nil
+    func stageLook(_ url: URL) -> Incoming? {
         let ok = url.startAccessingSecurityScopedResource()
         defer { if ok { url.stopAccessingSecurityScopedResource() } }
-        guard let d = try? Data(contentsOf: url), d.count < 30_000_000, let p = try? JSONDecoder().decode(LookPack.self, from: d), p.newhome == 1 else { return "这个文件不是 Uwo 的样子" }
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size >= Home.themeLimit { return nil }      // 太大的不读
+        guard let d = try? Data(contentsOf: url), d.count < Home.themeLimit, let p = try? JSONDecoder().decode(LookPack.self, from: d), p.newhome == 1 else { return nil }
         var l = p.look
-        var renamed: [String: String] = [:]
-        for (n, data) in p.files.prefix(20) {
-            guard UIImage(data: data) != nil else { continue }      // 只收真的图；原样存（贴纸是带透明的，不能转成 JPEG）
-            let new = UUID().uuidString + ".jpg"
-            try? FileManager.default.createDirectory(at: pictureDir, withIntermediateDirectories: true)
-            guard (try? data.write(to: pictureDir.appending(path: new), options: .atomic)) != nil else { continue }
+        var renamed: [String: String] = [:], fresh: [String] = []
+        // 一张图：主题里用到了才收。同样的图永远叫同一个名字（同一个主题导两回，不多存一份、也不多出一个主题）
+        func take(_ n: String) -> String? {
+            if let r = renamed[n] { return r }
+            guard renamed.count < 60, let data = p.files[n], Home.plainImage(data) else { return nil }
+            let new = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined() + ".jpg"
+            let to = pictureDir.appending(path: new)
+            if !FileManager.default.fileExists(atPath: to.path(percentEncoded: false)) {
+                try? FileManager.default.createDirectory(at: pictureDir, withIntermediateDirectories: true)
+                guard (try? data.write(to: to, options: .atomic)) != nil else { return nil }      // 原样存（贴纸是带透明的，不能转成 JPEG）
+                fresh.append(new)
+            }
             renamed[n] = new
+            return new
         }
-        if let ph = l.photo { l.photo = renamed[ph] }
-        l.stickers = l.stickers?.compactMap { s in
-            guard s.mark.hasPrefix("pic:") else { return s }
-            guard let n = renamed[String(s.mark.dropFirst(4))] else { return nil }
-            var t = s; t.mark = "pic:" + n; return t
+        func tidied(_ all: [Sticker]?) -> [Sticker]? {
+            let out = (all ?? []).prefix(40).compactMap { s -> Sticker? in
+                guard var t = Home.tidy(s) else { return nil }
+                if t.mark.hasPrefix("pic:") {
+                    guard let n = take(String(t.mark.dropFirst(4))) else { return nil }
+                    t.mark = "pic:" + n
+                }
+                return t
+            }
+            return out.isEmpty ? nil : out
         }
+        l.photo = l.photo.flatMap { take($0) }
+        l.stickers = tidied(l.stickers)
+        l.background = l.background.map { Array($0.prefix(4)) }
         if let all = l.decor {
             var out: [String: PageLook] = [:]
-            for (k, var p) in all {
-                if let ph = p.photo { p.photo = renamed[ph] }
-                p.stickers = p.stickers?.compactMap { s in
-                    guard s.mark.hasPrefix("pic:") else { return s }
-                    guard let n = renamed[String(s.mark.dropFirst(4))] else { return nil }
-                    var t = s; t.mark = "pic:" + n; return t
-                }
-                if !p.empty { out[k] = p }
+            for (k, var page) in all where PageLook.pages.contains(k) {
+                page.photo = page.photo.flatMap { take($0) }
+                page.stickers = tidied(page.stickers)
+                page.colors = page.colors.map { Array($0.prefix(3)) }
+                if !page.empty { out[k] = page }
             }
             l.decor = out.isEmpty ? nil : out
         }
         if let f = l.font, f.hasPrefix("custom:"), l.custom == nil { l.font = nil }      // 对方的字体这边没有：用平常的
+        l.scene = nil      // 会动的背景是这台手机上的小程序，文件里写的编号对不上
+        l.name = Home.short(l.name) ?? "导入的主题"
+        return Incoming(look: l, author: Home.short(p.author), files: fresh)
+    }
+
+    /// 换上发来的主题。名字跟自己已有的撞了：另起一个，不盖掉自己的
+    func takeLook(_ i: Incoming) {
+        endTweak()      // 手上正调着的先存下：不然它会被存在发来的这套名下
+        var l = i.look
+        if let n = l.name, n == "默认" || themes.contains(where: { $0.name == n && $0 != l }) { l.name = freshThemeName(n) }      // 一模一样的那套已经有了：就用它
         wear(l)
-        return "换上了「\(l.name ?? "导入的样子")」。不喜欢的话，跟 AI 说「改回去」就回到原来的。"
+    }
+
+    /// 看了不要：这次新存下的图删掉
+    func dropIncoming(_ i: Incoming) {
+        for n in i.files { try? FileManager.default.removeItem(at: pictureDir.appending(path: n)) }
+    }
+
+    /// 把发来的主题摆出来给人看（点「使用」才换上）。不管现在开着哪一页，都盖在最上面。读不出来回 false
+    @discardableResult func showIncoming(_ url: URL) -> Bool {
+        guard let item = stageLook(url) else { return false }
+        let taken = Taken()
+        Share.sheet({ close in IncomingTheme(item: item, taken: taken, close: close).environment(self) },
+                    gone: { [weak self] in if !taken.yes { self?.dropIncoming(item) } })
+        return true
+    }
+
+    /// 别的 App 里点开一个主题文件
+    func openFile(_ url: URL) {
+        let shown = showIncoming(url)      // 这一下已经把要用的都读出来了
+        func plain(_ u: URL) -> String {
+            var p = u.resolvingSymlinksInPath().path(percentEncoded: false)
+            while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+            return p
+        }
+        if plain(url.deletingLastPathComponent()) == plain(URL.documentsDirectory.appending(path: "Inbox")) {      // 系统拷进来的那一份，读完就不留
+            try? FileManager.default.removeItem(at: url)
+        }
+        if !shown { Share.alert("无法导入", "这个文件不是 Uwo 的主题。") }
+    }
+
+    /// 自动测试用的一份现成主题。带一张竖长的照片当壁纸：铺进扁的预览里上下会多出一大截，正好看它溢不溢出来
+    func demoPack() -> URL? {
+        var l = Look()
+        (l.background, l.text, l.my_bubble, l.accent) = (["#FBF3EE", "#F3E3E6"], "#4A3B40", "#F2C9D2", "#B8566F")
+        let size = CGSize(width: 600, height: 1300)
+        let img = UIGraphicsImageRenderer(size: size).image { c in
+            let colors = [UIColor(red: 0.98, green: 0.86, blue: 0.88, alpha: 1).cgColor, UIColor(red: 0.74, green: 0.82, blue: 0.93, alpha: 1).cgColor] as CFArray
+            if let g = CGGradient(colorsSpace: nil, colors: colors, locations: nil) {
+                c.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+        }
+        if let d = img.jpegData(compressionQuality: 0.8) { l.photo = keepPicture(d) }
+        return packLook(l, name: "樱花奶油", author: "小满")
+    }
+}
+
+/// 发来的主题：先看一眼长什么样，点「使用」才换上
+struct IncomingTheme: View {
+    @Environment(Home.self) private var home
+    @Environment(\.colorScheme) private var scheme
+    let item: Home.Incoming
+    let taken: Home.Taken
+    let close: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LookPreview(look: item.look).environment(\.paint, Paint(item.look, dark: scheme == .dark))
+                        .listRowInsets(.init()).listRowBackground(Color.clear)
+                }
+                Section {
+                    LabeledContent("名称", value: item.look.name ?? "")
+                    if let a = item.author { LabeledContent("作者", value: a) }
+                }
+            }
+            .navigationTitle("导入主题").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { close() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("使用") { taken.yes = true; home.takeLook(item); close() }.accessibilityIdentifier("主题.使用")
+                }
+            }
+        }
     }
 }
 
