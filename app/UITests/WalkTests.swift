@@ -572,6 +572,7 @@ final class WalkTests: XCTestCase {
         // 点「贴纸」以后到底去了哪：两种导航方式各拍一张（先只拍下来看）
         if app.buttons["外观.贴纸"].waitForExistence(timeout: 6) {
             app.buttons["外观.贴纸"].firstMatch.tap()
+            for k in 0..<6 { usleep(400_000); shot("51-连拍\(k)") }      // 点下去以后中间发生了什么
             XCTAssert(app.navigationBars["装饰此页"].waitForExistence(timeout: 8), "点了贴纸，没到聊天页上摆贴纸（主屏幕版）")
             sleep(1)
             shot("51-点了贴纸-主屏幕版")
