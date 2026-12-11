@@ -714,22 +714,37 @@ struct CoreTests {
         #expect(AttachmentCard.icon("合同.pdf") == "doc.richtext" && AttachmentCard.icon("没有后缀") == "doc")
     }
 
-    @MainActor @Test func 配好的主题和材质并档() {
-        #expect(ThemeSet.all.count == 6 && Set(ThemeSet.all.map(\.name)).count == 6)
-        for p in ThemeSet.all {
-            for dark in [false, true] {
-                let l = p.look(dark: dark), paint = Paint(l, dark: dark)
-                #expect(l.name == p.name && l.background?.count == 1 && RGB(l.my_bubble ?? "") != nil && RGB(l.accent ?? "") != nil)      // 纯色，不用渐变
-                #expect(paint.dark == dark, "\(p.name) 的\(dark ? "深" : "浅")色那份，明暗配反了")
-                #expect(paint.mineInk.contrast(paint.mine) >= 4.5, "\(p.name)：气泡上的字看不清")
-                #expect(paint.ground.allSatisfy { paint.accent.contrast($0) >= 4.5 }, "\(p.name) 的\(dark ? "深" : "浅")色那份：链接的小字看不清")
-                #expect(paint.mine.contrast(paint.ground[1]) >= 1.12, "\(p.name)：气泡跟底色分不开")
-                #expect(ThemeSet.of(l)?.name == p.name)
-            }
-        }
-        var changed = ThemeSet.all[1].look(dark: false)
-        changed.accent = "#123456"
-        #expect(ThemeSet.of(changed) == nil)      // 颜色动过了：不再跟着明暗换
+    @MainActor @Test func 自己的主题和材质并档() {
+        UserDefaults.standard.removeObject(forKey: "themes")
+        UserDefaults.standard.removeObject(forKey: "looks")
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        home.wear(Look())      // 别的测试可能留了样子：先回到默认、清掉存着的主题
+        home.themes = []
+        // 在默认上改了点东西：自动成了「我的主题」，不用特意去存
+        home.tweak { $0.my_bubble = "#DCE9DF" }
+        home.endTweak()
+        #expect(home.look.name == "我的主题" && home.themes.map(\.name) == ["我的主题"])
+        // 接着改：记在它身上，不另起一个
+        home.tweak { $0.accent = "#3D6050" }
+        home.endTweak()
+        #expect(home.themes.count == 1 && home.themes[0].accent == "#3D6050")
+        // 点「默认」再回来：它还在，原样
+        home.wear(home.look.reset())
+        #expect(home.look.name == nil && home.themes.count == 1)
+        // 新建：从默认开始另起一个
+        home.newTheme()
+        #expect(home.look.name == "我的主题 2" && home.themes.count == 2)
+        home.renameTheme("我的主题 2", to: "夜里用的")
+        #expect(home.look.name == "夜里用的" && Set(home.themes.compactMap(\.name)) == ["我的主题", "夜里用的"])
+        home.renameTheme("夜里用的", to: "我的主题")      // 重名不收
+        #expect(home.themes.contains { $0.name == "夜里用的" })
+        home.dropTheme("我的主题")
+        #expect(home.themes.compactMap(\.name) == ["夜里用的"])
+        // 换了三十多回样子，自己的主题也不丢（以前是从那三十条历史里找出来的）
+        for i in 0..<35 { home.wear(Look(["background": [String(format: "#%02X2030", i * 5)], "name": "临时"])) }
+        #expect(home.themes.contains { $0.name == "夜里用的" })
+        UserDefaults.standard.removeObject(forKey: "themes")
+        UserDefaults.standard.removeObject(forKey: "looks")
         // 材质只有四种：老的实色、透明算默认，磨砂算玻璃
         var l = Look()
         for (old, now) in [("solid", "native"), ("clear", "native"), ("frosted", "liquid"), ("liquid", "liquid"), ("paper", "paper"), ("raised", "raised")] {

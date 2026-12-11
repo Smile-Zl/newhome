@@ -1,60 +1,36 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 配好的整套主题。素净的路子：底色几乎不带颜色（近白、近黑），「你的气泡」跟底色差一个色相才浮得出来，
-/// 最浓的那一点颜色只给按钮和链接。纯色，不用渐变。每套浅色、深色各一份
-nonisolated struct ThemeSet: Identifiable, Sendable {
-    let name: String
-    let light: [String]      // 底色、你的气泡、按钮和链接
-    let dark: [String]
-    var id: String { name }
-
-    func look(dark d: Bool) -> Look {
-        let c = d ? dark : light
-        var l = Look()
-        l.name = name
-        l.background = [c[0]]
-        l.my_bubble = c[1]
-        l.accent = c[2]
-        return l
-    }
-
-    /// 这套样子是不是哪套配好的主题原样（颜色没动过）。浅深哪一份都算
-    static func of(_ l: Look) -> ThemeSet? {
-        guard let p = all.first(where: { $0.name == l.name }) else { return nil }
-        return [false, true].contains { d in
-            let v = p.look(dark: d)
-            return l.background == v.background && l.my_bubble == v.my_bubble && l.accent == v.accent
-        } ? p : nil
-    }
-
-    static let all: [ThemeSet] = [
-        ThemeSet(name: "素笺", light: ["#F7F7F5", "#DDE3EA", "#314C67"], dark: ["#15171A", "#323C48", "#ACC8E6"]),
-        ThemeSet(name: "晨雾", light: ["#F8F7F4", "#DCE9DF", "#3D6050"], dark: ["#171821", "#30483E", "#A7D4BE"]),
-        ThemeSet(name: "海岸", light: ["#F6F8F8", "#EFE1CB", "#245C70"], dark: ["#10191D", "#493B2B", "#A0D6E8"]),
-        ThemeSet(name: "柿灯", light: ["#FAF7F3", "#F1D9D5", "#814037"], dark: ["#1C1816", "#4D343A", "#F0AEA6"]),
-        ThemeSet(name: "苔径", light: ["#F6F7F3", "#DDE5E9", "#4E6036"], dark: ["#171A16", "#303F4C", "#C1D89C"]),
-        ThemeSet(name: "蓝调", light: ["#F6F7FA", "#E7DDF0", "#414E85"], dark: ["#131620", "#3D334D", "#B4C2F8"]),
-    ]
-}
-
 extension Home {
-    /// 现在该用深色那份吗：外观模式选了深色，或者跟随系统而系统是深色
-    static var wantsDark: Bool {
-        let mode = UserDefaults.standard.string(forKey: "appearance.mode") ?? "system"
-        if mode != "system" { return mode == "dark" }
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return scene?.screen.traitCollection.userInterfaceStyle == .dark
+    /// 自己的主题起个不重样的名字：「我的主题」「我的主题 2」……
+    func freshThemeName(_ base: String = "我的主题") -> String {
+        let taken = Set(themes.compactMap(\.name) + ["默认"])
+        var n = base, i = 2
+        while taken.contains(n) { n = base + " \(i)"; i += 1 }
+        return n
     }
 
-    /// 配好的主题跟着明暗走：穿着的是配好的主题原样，明暗对不上了，就换成另一份
-    func syncTheme() {
-        guard !tweaking, let p = ThemeSet.of(look) else { return }
-        let want = p.look(dark: Home.wantsDark)
-        guard look.background != want.background else { return }
-        var l = look
-        (l.background, l.my_bubble, l.accent) = (want.background, want.my_bubble, want.accent)
+    /// 新建一个主题：从默认开始，起好名字、存上、换上。接着改什么，都记在它身上
+    func newTheme() {
+        var l = look.reset()
+        l.name = freshThemeName()
         wear(l)
+    }
+
+    /// 给一个主题改名。空的、重名的不收
+    func renameTheme(_ old: String, to name: String) {
+        let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
+        guard !n.isEmpty, n != "默认", n != old, !themes.contains(where: { $0.name == n }), let i = themes.firstIndex(where: { $0.name == old }) else { return }
+        themes[i].name = n
+        saveThemes()
+        if look.name == old { tweak { $0.name = n }; endTweak() }      // 正用着它：现在这套样子跟着改名
+    }
+
+    /// 删掉一个主题。正用着它：回到默认
+    func dropTheme(_ name: String) {
+        themes.removeAll { $0.name == name }
+        saveThemes()
+        if look.name == name { wear(look.reset()) }
     }
 }
 
@@ -70,7 +46,7 @@ struct LookPreview: View {
 
     var body: some View {
         let look = home.look
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: kind == .layout ? min(paint.gap, 32) * 0.5 : 12) {
             switch kind {
             case .panel:
                 card
@@ -228,18 +204,12 @@ struct AppearancePage: View {
     @State private var sharing: Works.Shared?
     @State private var taking = false
     @State private var note: String?
-    @State private var naming = false         // 存为主题：起个名字
+    @State private var renaming: String?      // 要改名的那个主题
     @State private var newName = ""
     @State private var undo: (now: Look, words: String, id: UUID)?      // 刚换的主题：几秒内能撤销。now 是换上以后的样子，之后又改过别的就不给撤了
 
     /// 材质只有四种（卡片、面板用的）
     static let materials: [(key: String, name: String)] = [("native", "默认"), ("liquid", "玻璃"), ("paper", "纸张"), ("raised", "浮雕")]
-
-    /// 自己存过的主题：起了名字的，每个名字留最近一次（配好的那几套不算）
-    private var saved: [Look] {
-        var seen = Set(ThemeSet.all.map(\.name) + ["默认"])
-        return home.looks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
-    }
 
     private var plain: Look { var l = home.look.reset(); l.name = "默认"; return l }
 
@@ -257,52 +227,70 @@ struct AppearancePage: View {
         Task { try? await Task.sleep(for: .seconds(6)); if undo?.id == w { undo = nil } }
     }
 
-    /// 一张主题小卡：底色、一条气泡、两行字、一个按钮色的点
-    private func chip(_ l: Look, dark: Bool, on: Bool, pick: @escaping () -> Void) -> some View {
+    /// 一张主题小卡的样子：底色、一条气泡、两行字、一个按钮色的点
+    private func chipFace(_ l: Look, dark: Bool, on: Bool) -> some View {
         let p = Paint(l, dark: dark)
-        return Button(action: pick) {
-            VStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Capsule().fill(p.mine.color).frame(width: 36, height: 13).frame(maxWidth: .infinity, alignment: .trailing)
-                    Capsule().fill(p.ink.color.opacity(0.4)).frame(width: 44, height: 8)
-                    Capsule().fill(p.ink.color.opacity(0.4)).frame(width: 28, height: 8)
-                    Spacer(minLength: 0)
-                    Circle().fill(p.accent.color).frame(width: 11, height: 11)
-                }
-                .padding(10).frame(width: 76, height: 100)
-                .background {
-                    ZStack {
-                        LinearGradient(colors: p.ground.map(\.color), startPoint: .top, endPoint: .bottom)
-                        if let t = home.thing(l.scene) { Still(thing: t) }
-                    }
-                }
-                .clipShape(.rect(cornerRadius: 16, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2.5 : 0.5) }
-                Text(l.name ?? "").font(.caption).lineLimit(1).foregroundStyle(on ? .primary : .secondary)
+        return VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 7) {
+                Capsule().fill(p.mine.color).frame(width: 36, height: 13).frame(maxWidth: .infinity, alignment: .trailing)
+                Capsule().fill(p.ink.color.opacity(0.4)).frame(width: 44, height: 8)
+                Capsule().fill(p.ink.color.opacity(0.4)).frame(width: 28, height: 8)
+                Spacer(minLength: 0)
+                Circle().fill(p.accent.color).frame(width: 11, height: 11)
             }
-            .frame(width: 76)
-            .contentShape(.rect)
+            .padding(10).frame(width: 76, height: 100)
+            .background {
+                ZStack {
+                    LinearGradient(colors: p.ground.map(\.color), startPoint: .top, endPoint: .bottom)
+                    if let t = home.thing(l.scene) { Still(thing: t) }
+                }
+            }
+            .clipShape(.rect(cornerRadius: 16, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2.5 : 0.5) }
+            Text(l.name ?? "").font(.caption).lineLimit(1).foregroundStyle(on ? .primary : .secondary)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(l.name ?? "主题").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("主题." + (l.name ?? ""))
+        .frame(width: 76)
+        .contentShape(.rect)
     }
 
-    /// 主题那一排：默认、配好的六套、自己存的
+    private func chip(_ l: Look, dark: Bool, on: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) { chipFace(l, dark: dark, on: on) }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(l.name ?? "主题").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("主题." + (l.name ?? ""))
+    }
+
+    /// 主题那一排：默认、自己的、新建。自己的那几张：点一下换上，长按改名、分享、删除
+    /// （它们挤在列表的同一行里，用 contextMenu 的话系统会把整行提起来，所以用带主操作的菜单）
     private var themeRow: some View {
-        let look = home.look, dark = Home.wantsDark
+        let look = home.look
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 12) {
                 chip(plain, dark: paint.dark, on: look == look.reset()) { apply(look.reset(), keep: false) }
-                ForEach(ThemeSet.all) { p in
-                    let l = p.look(dark: dark)
-                    chip(l, dark: dark, on: look.name == p.name) { apply(l) }
+                ForEach(home.themes, id: \.name) { l in
+                    Menu {
+                        Button("重命名", systemImage: "pencil") { newName = l.name ?? ""; renaming = l.name }
+                        Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) }
+                        Button("删除", systemImage: "trash", role: .destructive) { if let n = l.name { home.dropTheme(n) } }
+                    } label: {
+                        chipFace(l, dark: paint.dark, on: look.name == l.name)
+                    } primaryAction: { apply(l) }
+                    .menuStyle(.button).buttonStyle(.plain).menuOrder(.fixed)
+                    .accessibilityLabel(l.name ?? "主题").accessibilityIdentifier("主题." + (l.name ?? ""))
                 }
-                ForEach(saved, id: \.name) { l in
-                    chip(l, dark: paint.dark, on: look.name == l.name) { apply(l) }
-                        .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) } }
+                Button { home.newTheme() } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: "plus").font(.title3).foregroundStyle(.secondary)
+                            .frame(width: 76, height: 100)
+                            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5, 4])) }
+                        Text("新建").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 76)
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("新建主题").accessibilityIdentifier("主题.新建")
             }
             .padding(.horizontal, 20).padding(.vertical, 6)
         }
@@ -317,8 +305,8 @@ struct AppearancePage: View {
 
     private var wallpaper: String {
         let look = home.look
+        if home.thing(look.scene) != nil { return "动态背景" }      // 它盖在最上面
         if look.photo != nil { return "照片" }
-        if home.thing(look.scene) != nil { return "动态背景" }
         switch look.mesh ?? Tweak.groundKind((look.background ?? []).compactMap { RGB($0) }) {
         case "solid": return "纯色"
         case "gradient", "still", "flow": return "渐变"
@@ -334,7 +322,7 @@ struct AppearancePage: View {
                 Tweak(sections: [.ground]).navigationTitle("壁纸").navigationBarTitleDisplayMode(.inline).modifier(WithPreview())
             }
             LabeledContent("字号") {
-                Slider(value: Binding<Double> { Double(look.text_size ?? 0) } set: { v in
+                Slider(value: Binding<Double> { Double(look.sizeStep) } set: { v in
                     let n = Int(v.rounded())
                     home.tweak(animated: false) { $0.text_size = n == 0 ? nil : n }
                 }, in: -2...4, step: 1) { Text("字号") } minimumValueLabel: { Text("A").font(.footnote) } maximumValueLabel: { Text("A").font(.title3) }
@@ -372,8 +360,7 @@ struct AppearancePage: View {
                     Text("深色").tag("dark")
                 }
                 .pickerStyle(.segmented)
-                .disabled((look.background != nil || look.photo != nil) && ThemeSet.of(look) == nil)      // 自己配了底色、放了照片的：明暗由它定
-                .onChange(of: mode) { home.syncTheme() }
+                .disabled(look.background != nil || look.photo != nil)      // 自己配了底色、放了照片的：明暗由它定
             }
             Section("主题") { themeRow }
             basics
@@ -399,8 +386,6 @@ struct AppearancePage: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("存为主题", systemImage: "plus.square.on.square") { newName = ""; naming = true }
-                        .disabled(look == look.reset())
                     Button("导入主题", systemImage: "square.and.arrow.down") { taking = true }
                     Button("分享当前主题", systemImage: "square.and.arrow.up") { sharing = home.packLook(home.look).map(Works.Shared.init) }
                     if look != look.reset() {
@@ -414,15 +399,12 @@ struct AppearancePage: View {
         .confirmationDialog("恢复默认外观？", isPresented: $resetting, titleVisibility: .visible) {
             Button("全部恢复默认", role: .destructive) { apply(home.look.reset(), keep: false) }
         } message: { Text("颜色、字体、气泡、每一页的背景和贴纸都会回到默认。恢复后几秒内可以撤销。") }
-        .alert("存为主题", isPresented: $naming) {
+        .alert("重命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
             TextField("名称", text: $newName)
-            Button("取消", role: .cancel) {}
+            Button("取消", role: .cancel) { renaming = nil }
             Button("保存") {
-                var n = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
-                guard !n.isEmpty else { return }
-                if ThemeSet.all.contains(where: { $0.name == n }) || n == "默认" { n += " 2" }      // 跟配好的那几套重名：存上了却不显示
-                home.tweak { $0.name = n }
-                home.endTweak()
+                if let old = renaming { home.renameTheme(old, to: newName) }
+                renaming = nil
             }
         }
         .overlay(alignment: .bottom) {

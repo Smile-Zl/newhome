@@ -59,6 +59,7 @@ import UserNotifications
     private(set) var writing = false
     private(set) var head: Bubble?      // 正在答的这一回，从哪句开始的
     private(set) var looks: [Look]      // 换过的样子，最后一个是现在的
+    var themes: [Look] = []             // 自己的主题：起了名字的样子，单独存着（不靠上面那三十条历史，换得再多也不丢）
     private(set) var worn = ""          // 现在这样是哪次动手换的
     var connecting: Provider?      // 正在接哪一家
     var site: Provider?            // 小帮手替人打开了哪一家的官网
@@ -229,6 +230,12 @@ import UserNotifications
         minds = UserDefaults.standard.data(forKey: "minds").flatMap { try? JSONDecoder().decode([Mind].self, from: $0) } ?? []
         using = UserDefaults.standard.string(forKey: "using") ?? ""
         looks = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
+        if let d = UserDefaults.standard.data(forKey: "themes"), let t = try? JSONDecoder().decode([Look].self, from: d) {
+            themes = t
+        } else {      // 头一回：以前起过名字的样子（都在历史里）搬过来
+            var seen = Set<String>(["默认"])
+            themes = looks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
+        }
         worn = UserDefaults.standard.string(forKey: "worn") ?? ""
         let opened = Home.openVault(shelf)
         vault = opened.0
@@ -1205,7 +1212,28 @@ import UserNotifications
         keepLooks()
     }
 
+    func saveThemes() { UserDefaults.standard.set(try? JSONEncoder().encode(themes), forKey: "themes") }
+
+    /// 现在这套样子记到「自己的主题」里：有名字的，按名字更新那一份；没名字又改过的，自动起个名字存上。
+    /// 所以改了什么都不用特意去存，也不会因为点了一下「默认」就没了。「默认」本身不存
+    private func keepTheme() {
+        guard var l = looks.last, l != l.reset() else { return }
+        if l.name == nil || l.name == "" || l.name == "默认" {
+            l.name = freshThemeName()
+            looks[looks.count - 1] = l
+        }
+        if let i = themes.firstIndex(where: { $0.name == l.name }) {
+            guard themes[i] != l else { return }
+            themes[i] = l
+        } else {
+            themes.insert(l, at: 0)
+            themes = Array(themes.prefix(40))
+        }
+        saveThemes()
+    }
+
     private func keepLooks() {
+        keepTheme()
         UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")
         UserDefaults.standard.set(worn, forKey: "worn")
     }

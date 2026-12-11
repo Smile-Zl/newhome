@@ -413,7 +413,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(jumped != "点了还在", "「回到最新」点了没回到底")
     }
 
-    /// 外观：一页设置。顶上固定一小块预览；一排配好的主题；壁纸、字号；精调分气泡、颜色、面板、排布四类。
+    /// 外观：一页设置。顶上固定一小块预览；主题一排（默认、自己的、新建）；壁纸、字号；精调分气泡、颜色、面板、排布四类。
     /// 名字带 Z：排在后面跑，不影响前面几段的样子
     @MainActor func testZLook() {
         continueAfterFailure = true
@@ -424,26 +424,17 @@ final class WalkTests: XCTestCase {
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.buttons["外观设置"].firstMatch.tap()
-        XCTAssert(app.buttons["主题.素笺"].waitForExistence(timeout: 8), "外观页没出来")
+        XCTAssert(app.buttons["主题.新建"].waitForExistence(timeout: 8), "外观页没出来")
         let preview = app.descendants(matching: .any).matching(identifier: "外观预览").firstMatch
         XCTAssert(preview.exists, "顶上没有预览")
         sleep(1)
         shot("37a-外观")
-        // 主题那一排是横着滑的：要点的那张不在屏幕上，就先往左、再往右滑到点得着
-        func pick(_ name: String) {
-            let chip = app.buttons["主题." + name].firstMatch
-            XCTAssert(chip.waitForExistence(timeout: 6), "没有主题「" + name + "」")
-            let row = app.scrollViews.containing(.button, identifier: "主题." + name).firstMatch
-            for _ in 0..<3 where !chip.isHittable { row.swipeLeft() }
-            for _ in 0..<6 where !chip.isHittable { row.swipeRight() }
-            chip.tap()
-            sleep(1)
-        }
-        // 配好的主题：点一下换一整套
-        for name in ["素笺", "晨雾", "海岸", "柿灯", "苔径", "蓝调"] {
-            pick(name)
-            shot("38-主题-" + name)
-        }
+        // 新建一个主题：从默认开始，自动起名、换上
+        app.buttons["主题.新建"].firstMatch.tap()
+        sleep(1)
+        let mine = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH '主题.我的主题'")).firstMatch
+        XCTAssert(mine.waitForExistence(timeout: 6), "点了新建，没多出一张自己的主题")
+        shot("38-新建了一个")
         // 壁纸：底下一页
         app.buttons["外观.壁纸"].firstMatch.tap()
         XCTAssert(app.navigationBars["壁纸"].waitForExistence(timeout: 8), "壁纸那页没开")
@@ -477,20 +468,23 @@ final class WalkTests: XCTestCase {
         }
         XCTAssert(preview.exists, "精调里顶上没有预览")
         app.navigationBars["精调"].buttons.firstMatch.tap()
-        XCTAssert(app.buttons["主题.素笺"].waitForExistence(timeout: 8), "没回到外观页")
-        // 换成深色：配好的主题跟着换成深色那一份
-        pick("海岸")
+        XCTAssert(app.buttons["主题.新建"].waitForExistence(timeout: 8), "没回到外观页")
+        // 回到默认，换成深色看一眼，再换回来
+        app.buttons["主题.默认"].firstMatch.tap()
+        sleep(1)
         let darkMode = app.buttons["深色"].firstMatch
         XCTAssert(darkMode.waitForExistence(timeout: 6), "没有外观模式那一栏")
-        XCTAssert(darkMode.isEnabled, "配好的主题下，外观模式应该能选")
         darkMode.tap()
         sleep(2)
-        shot("45-深色-海岸")
-        for name in ["素笺", "晨雾", "柿灯", "苔径", "蓝调"] {
-            pick(name)
-            shot("45-深色-" + name)
+        shot("45-深色-默认")
+        app.buttons["外观.精调"].firstMatch.tap()
+        if app.navigationBars["精调"].waitForExistence(timeout: 8) {
+            app.segmentedControls.buttons["面板"].firstMatch.tap()
+            sleep(1)
+            shot("45b-深色-面板")
+            app.navigationBars["精调"].buttons.firstMatch.tap()
         }
-        pick("默认")
+        XCTAssert(app.buttons["跟随系统"].waitForExistence(timeout: 8))
         app.buttons["跟随系统"].firstMatch.tap()
         sleep(1)
         XCTAssert(preview.exists, "改了一圈，顶上的预览不见了")
