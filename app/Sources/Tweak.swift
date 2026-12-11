@@ -482,12 +482,43 @@ struct Tweak: View {
     }
 
     /// 卡片和列表用什么材质（全 app 一起变）
+    /// 材质四格：两行两列，画得大。每格后面垫两团颜色、上面压一张带字的卡片——
+    /// 透不透（玻璃）、白不白（纸张）、鼓不鼓（浮雕），一眼分得出来。纯色底上光画四个空格子是分不清的
     @ViewBuilder private func surfaceFields(_ look: Look, _ p: Paint) -> some View {
-        tiles(p.surface, AppearancePage.materials.map { ($0.key, $0.name) }) { key in
-            var l = look
-            (l.surface, l.surface_alpha) = (key == "native" ? nil : key, nil)
-            return AnyView(SurfaceFill(shape: RoundedRectangle(cornerRadius: 12, style: .continuous)).environment(\.paint, Paint(l, dark: p.dark)))
-        } pick: { v in home.tweak { ($0.surface, $0.surface_alpha) = (v == "native" ? nil : v, nil) } }
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            ForEach(AppearancePage.materials, id: \.key) { m in
+                materialTile(m.key, m.name, look, p)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func materialTile(_ key: String, _ name: String, _ look: Look, _ p: Paint) -> some View {
+        let on = p.surface == key
+        var l = look
+        (l.surface, l.surface_alpha) = (key == "native" ? nil : key, nil)
+        let sample = Paint(l, dark: p.dark)
+        return Button { home.tweak { ($0.surface, $0.surface_alpha) = (key == "native" ? nil : key, nil) } } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    LinearGradient(colors: p.ground.map(\.color), startPoint: .top, endPoint: .bottom)
+                    Circle().fill(p.accent.color).frame(width: 40, height: 40).offset(x: -36, y: 10)
+                    Circle().fill(p.mine.color).frame(width: 30, height: 30).offset(x: 34, y: -14)
+                    Text("Aa").font(.headline).foregroundStyle(p.ink.color)
+                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .background { SurfaceFill(shape: RoundedRectangle(cornerRadius: 14, style: .continuous)).environment(\.paint, sample) }
+                        .padding(.horizontal, 20)
+                }
+                .frame(height: 84)
+                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2 : 0.5) }
+                Text(name).font(.caption).foregroundStyle(on ? .primary : .secondary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
     /// 气泡的材质、留白、不透明度（你的和 AI 的气泡一起变）
