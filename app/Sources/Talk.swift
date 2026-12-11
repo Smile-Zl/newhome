@@ -26,16 +26,16 @@ struct Talk: View {
                     VStack(spacing: 0) {
                         Color.clear.frame(height: 0)
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("talk")).minY } action: { y in tail.end = y }
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("talk.view")).minY.rounded() } action: { y in
+                                tail.floor = y      // 真内容的底（下面垫的空白不算）现在在屏幕上哪儿
+                                let b = y <= tail.room + 20
+                                if follow != b { follow = b }
+                            }
                         TailSpace(tail: tail)
                         Color.clear.frame(height: 22)
                     }
                     .accessibilityHidden(!Tail.debug)
                     .id(Talk.endID)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("talk.view")).maxY.rounded() } action: { y in
-                        tail.floor = y
-                        let b = y <= tail.room + 20
-                        if follow != b { follow = b }
-                    }
                 }
             }
             .coordinateSpace(.named("talk"))
@@ -316,7 +316,7 @@ struct Talk: View {
     var top: CGFloat = 0        // 那句的顶在内容里的位置
     var end: CGFloat = 0        // 真内容的底在哪
     var room: CGFloat = 0       // 屏幕上能看的高度
-    @ObservationIgnored var floor: CGFloat = 0  // 内容最底下的边，现在在屏幕上那一层里的位置（比 room 大就是底下还有没露出来的）
+    @ObservationIgnored var floor: CGFloat = 0  // 真内容的底（垫的空白不算），现在在屏幕上那一层里的位置（比 room 大就是底下还有没露出来的）
     @ObservationIgnored var pending: UUID?      // 还没顶上去的那句
     @ObservationIgnored var reader: ScrollViewProxy?      // 滚到哪一句用的
     @ObservationIgnored var busy = false        // 人正在拖、还在滑
