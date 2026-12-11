@@ -302,22 +302,25 @@ struct Tweak: View {
         let raw = (look.background ?? []).compactMap { RGB($0) }
         let ends = raw.isEmpty ? [p.ground[0], p.ground[2]] : [raw[0], raw[raw.count - 1]]
         let kind = look.mesh ?? Tweak.groundKind(raw)
-        Picker("样式", selection: Binding<String> { kind } set: { v in setGround(v, raw: raw, ends: ends, dark: p.dark) }) {
-            Text("默认").tag("plain")
-            Text("纯色").tag("solid")
-            if kind == "gradient" { Text("渐变").tag("gradient") }
-            if kind == "still" { Text("网格渐变").tag("still") }
-            if kind == "flow" { Text("动态网格").tag("flow") }
-        }
-        .pickerStyle(.menu)
-        if kind == "solid" {
-            ColorPicker("颜色", selection: shade(ends[0]) { l, c in l.background = [c] }, supportsOpacity: false)
-        } else if kind == "gradient" {
-            ColorPicker("顶部", selection: shade(ends[0]) { l, c in l.background = Tweak.ends(raw, top: c, bottom: nil, fallback: ends) }, supportsOpacity: false)
-            ColorPicker("底部", selection: shade(ends[1]) { l, c in l.background = Tweak.ends(raw, top: nil, bottom: c, fallback: ends) }, supportsOpacity: false)
-            if look.photo == nil {
-                LabeledContent("方向") {
-                    Slider(value: Binding<Double> { p.angle } set: { v in home.tweak(animated: false) { $0.angle = Int(v.rounded()) == 180 ? nil : Int(v.rounded()) } }, in: 0...360, step: 15) { Text("方向") }
+        // 放了照片：底色的事不在这儿出现（它变成盖在照片上的那层，见下面「遮罩颜色」）。照片的事全在这一页
+        if !(sections != nil && look.photo != nil) {
+            Picker("样式", selection: Binding<String> { kind } set: { v in setGround(v, raw: raw, ends: ends, dark: p.dark) }) {
+                Text("默认").tag("plain")
+                Text("纯色").tag("solid")
+                if kind == "gradient" { Text("渐变").tag("gradient") }
+                if kind == "still" { Text("网格渐变").tag("still") }
+                if kind == "flow" { Text("动态网格").tag("flow") }
+            }
+            .pickerStyle(.menu)
+            if kind == "solid" {
+                ColorPicker("颜色", selection: shade(ends[0]) { l, c in l.background = [c] }, supportsOpacity: false)
+            } else if kind == "gradient" {
+                ColorPicker("顶部", selection: shade(ends[0]) { l, c in l.background = Tweak.ends(raw, top: c, bottom: nil, fallback: ends) }, supportsOpacity: false)
+                ColorPicker("底部", selection: shade(ends[1]) { l, c in l.background = Tweak.ends(raw, top: nil, bottom: c, fallback: ends) }, supportsOpacity: false)
+                if look.photo == nil {
+                    LabeledContent("方向") {
+                        Slider(value: Binding<Double> { p.angle } set: { v in home.tweak(animated: false) { $0.angle = Int(v.rounded()) == 180 ? nil : Int(v.rounded()) } }, in: 0...360, step: 15) { Text("方向") }
+                    }
                 }
             }
         }
@@ -328,6 +331,9 @@ struct Tweak: View {
         if look.photo != nil {
             LabeledContent("模糊") { Slider(value: Binding { p.blur } set: { v in home.tweak(animated: false) { $0.photo_blur = Int(v.rounded()) } }, in: 0...30) }
             LabeledContent("遮罩") { Slider(value: Binding { p.dim * 100 } set: { v in home.tweak(animated: false) { $0.photo_dim = Int(v.rounded()) } }, in: 0...90) }
+            if sections != nil {      // 盖在照片上的那层颜色：字是深是浅也按它配（照片太花，认不准）
+                ColorPicker("遮罩颜色", selection: shade(p.ground[1]) { l, c in (l.background, l.mesh) = ([c], nil) }, supportsOpacity: false)
+            }
             Button("移除照片") { home.tweak { ($0.photo, $0.photo_blur, $0.photo_dim) = (nil, nil, nil) } }
         }
         if sections != nil, home.things.contains(where: \.scene) {      // AI 做过会动的背景才有这一行
@@ -337,7 +343,9 @@ struct Tweak: View {
 
     /// 精调里的「颜色」：全 app 的几个颜色都在这一处
     @ViewBuilder private func colorFields(_ look: Look, _ p: Paint) -> some View {
-        ColorPicker("背景", selection: shade(p.ground[1]) { l, c in (l.background, l.mesh) = ([c], nil) }, supportsOpacity: false)
+        if look.photo == nil {      // 放了照片：这个颜色是盖在照片上的那层，挪到壁纸页跟照片放一起了
+            ColorPicker("背景", selection: shade(p.ground[1]) { l, c in (l.background, l.mesh) = ([c], nil) }, supportsOpacity: false)
+        }
         ColorPicker("文字", selection: shade(look.text.flatMap { RGB($0) } ?? p.ink) { $0.text = $1 }, supportsOpacity: false)
         ColorPicker("你的消息", selection: shade(p.mine) { $0.my_bubble = $1 }, supportsOpacity: false)
         if p.theirs != nil {
