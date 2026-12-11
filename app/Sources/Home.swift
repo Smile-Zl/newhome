@@ -290,7 +290,7 @@ import UserNotifications
     func append(_ b: Bubble) { bubbles.append(b) }
 
     /// 一次聊得久了：只让最近三十句一直画着，再往前的改成滚到才画（不然越聊越多，键盘一起一落都要把它们全重排一遍）
-    func tuck() { if bubbles.count - fold > 60 { fold = bubbles.count - 30 } }
+    func tuck() { if bubbles.count - fold > 80 { fold = bubbles.count - 40 } }
 
     func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
