@@ -338,23 +338,28 @@ final class WalkTests: XCTestCase {
             app.buttons["板子.加.便签"].firstMatch.tap()
             let words = app.descendants(matching: .any).matching(identifier: "便签内容").firstMatch
             if words.waitForExistence(timeout: 8) {
-                words.tap()
+                focus(words)
                 words.typeText("买牛奶")
+                XCTAssert((words.value as? String ?? "").contains("买牛奶"), "便签里没打上字")
                 app.buttons["板子.保存"].firstMatch.tap()
+                XCTAssert(app.buttons["板子.保存"].waitForNonExistence(timeout: 6), "便签那页没收起来")
             } else { XCTFail("加了便签，没接着出来改它的那页") }
+            XCTAssert(app.buttons["板子.添加"].waitForExistence(timeout: 6))
             sleep(1)
             app.buttons["板子.添加"].firstMatch.tap()
-            if app.buttons["板子.加.倒数日"].waitForExistence(timeout: 6) {
-                app.buttons["板子.加.倒数日"].firstMatch.tap()
-                if app.buttons["板子.保存"].waitForExistence(timeout: 8) { app.buttons["板子.保存"].firstMatch.tap() }
-            }
+            XCTAssert(app.buttons["板子.加.倒数日"].waitForExistence(timeout: 6), "添加那页里没有倒数日")
+            app.buttons["板子.加.倒数日"].firstMatch.tap()
+            XCTAssert(app.buttons["板子.保存"].waitForExistence(timeout: 8), "加了倒数日，没接着出来改它的那页")
+            app.buttons["板子.保存"].firstMatch.tap()
+            XCTAssert(app.buttons["板子.保存"].waitForNonExistence(timeout: 6))
             sleep(1)
             shot("板-加了两块")
-            let corner = app.descendants(matching: .any).matching(identifier: "板子.大小").firstMatch
+            let corner = app.descendants(matching: .any).matching(identifier: "板子.大小.timeline").firstMatch
             if corner.waitForExistence(timeout: 6) {
                 let from = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 from.press(forDuration: 0.2, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -95)))
                 sleep(1)
+                XCTAssert(corner.label.contains("长条"), "拖了时间线的角，没缩成长条（现在：" + corner.label + "）")
                 shot("板-拖角缩小")
             } else { XCTFail("编辑首页时没有拖大小的角") }
             app.buttons["板子.完成"].firstMatch.tap()

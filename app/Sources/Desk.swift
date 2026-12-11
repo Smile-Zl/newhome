@@ -42,6 +42,7 @@ struct Desk: View {
                         .contextMenu { Button("编辑首页", systemImage: "square.grid.2x2") { arrange() } }
                 } else {
                     BoardView(slabs: $slabs, arranging: $arranging, adding: $adding) { lines($0) }
+                    if loaded, slabs.contains(where: { $0.kind == .timeline }), !(Today.canSeeEvents && Today.canSeeTodos) { access }      // 授权的入口放在板子外面：那块缩小了也点得到
                 }
                 watching
             }
@@ -66,7 +67,7 @@ struct Desk: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }
             }
         }
-        .onChange(of: slabs) { _, s in Slabs.save(s) }
+        .onChange(of: slabs) { _, s in if !arranging { Slabs.save(s) } }      // 编辑中的先不存：点「完成」才算数（只是进来看看，下次打开还是原来的样子）
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
         .onAppear { visible = true; tick += 1; home.publishGlance() }
@@ -122,6 +123,7 @@ struct Desk: View {
                 Text("\(s.place) \(s.temp)° \(Sky.words(s.code))　最高 \(s.hi)° 最低 \(s.lo)°").font(.subheadline).foregroundStyle(.secondary)
             }
         }
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("首页.日期")
         .contextMenu { if !arranging { Button("编辑首页", systemImage: "square.grid.2x2") { arrange() } } }
@@ -138,6 +140,7 @@ struct Desk: View {
     private func finish() {
         withAnimation(Motion.pick(Motion.layout)) { arranging = false }
         if slabs.count == 1, slabs[0].kind == .timeline, slabs[0].w == 4, slabs[0].h == 2 { slabs = [] }      // 什么都没加：回到原来的样子
+        Slabs.save(slabs)
     }
 
     /// 板子上「今天」那块：放得下几行就列几行

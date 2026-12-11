@@ -77,7 +77,9 @@ struct BoardView<Line: View>: View {
     @State private var lifted: String?      // 正拖着换位置的那块
     @State private var finger = CGPoint.zero
     @State private var grab = CGSize.zero   // 手指离那块中心多远
-    @State private var hover: String?       // 刚跟谁换过：手指还在它上面就不再换（不然两块来回跳）
+    @State private var target: String?      // 拖着的那块现在压在谁上面：松手就跟它换位置
+    @GestureState private var holding = false      // 手还按着（中途被打断也会变回 false，好把抬起来的放回去）
+    @GestureState private var sizing = false
     @State private var stretch: (id: String, base: CGSize)?      // 正拖着角改大小的那块，开始时多大
     @State private var opened: Slab?        // 轻点了哪块：改它
     @State private var thenOpen: Slab?      // 刚加的便签、倒数日：加完接着改
@@ -101,9 +103,10 @@ struct BoardView<Line: View>: View {
                 let up = lifted == s.id
                 piece(s)
                     .frame(width: r.width, height: r.height)
-                    .scaleEffect(up ? 1.04 : 1)
+                    .overlay { if target == s.id { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.tint, lineWidth: 2) } }
+                    .scaleEffect(up ? 1.03 : 1)
                     .shadow(color: .black.opacity(up ? 0.18 : 0), radius: 14, y: 6)
-                    .offset(x: r.minX + (up ? finger.x - grab.width - r.midX : 0), y: r.minY + (up ? finger.y - grab.height - r.midY : 0))
+                    .offset(x: r.minX + (up ? finger.x - grab.width * 1.03 - r.midX : 0), y: r.minY + (up ? finger.y - grab.height * 1.03 - r.midY : 0))
                     .zIndex(up ? 1 : 0)
             }
         }
@@ -111,6 +114,8 @@ struct BoardView<Line: View>: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .coordinateSpace(.named("board"))
         .animation(Motion.pick(Motion.layout), value: slabs)
+        .onChange(of: holding) { _, now in if !now, lifted != nil { withAnimation(Motion.pick(Motion.layout)) { lifted = nil }; target = nil } }
+        .onChange(of: sizing) { _, now in if !now { stretch = nil } }
         .sheet(item: $opened) { s in
             SlabEdit(slab: s) { new in
                 if let new, let k = slabs.firstIndex(where: { $0.id == new.id }) { slabs[k] = new }
@@ -164,7 +169,7 @@ struct BoardView<Line: View>: View {
                         .contentShape(.rect)
                         .highPriorityGesture(resize(s))
                         .accessibilityElement().accessibilityLabel("调整大小，现在是" + Slabs.name(s))
-                        .accessibilityIdentifier("板子.大小")
+                        .accessibilityIdentifier("板子.大小." + s.kind.rawValue)
                         .transition(.opacity)
                 }
             }
@@ -182,35 +187,41 @@ struct BoardView<Line: View>: View {
         }
     }
 
-    /// 按住拖：跟着手指走，落到别的块上就跟它换位置
+    /// 按住一下再拖：跟着手指走，压在哪块上就描一圈，松手跟它换位置（拖的时候不动别的块，不会来回跳）。
+    /// 直接划是滚动，轻点是改内容
     private func move(_ s: Slab) -> some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .named("board"))
+        LongPressGesture(minimumDuration: 0.2)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("board")))
+            .updating($holding) { v, state, _ in if case .second(true, _) = v { state = true } }
             .onChanged { v in
+                guard case .second(true, let d?) = v else { return }
                 let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
                 guard let i = slabs.firstIndex(where: { $0.id == s.id }) else { return }
                 if lifted != s.id {
                     let r = rect(i, spots)
-                    grab = CGSize(width: v.startLocation.x - r.midX, height: v.startLocation.y - r.midY)
+                    grab = CGSize(width: d.startLocation.x - r.midX, height: d.startLocation.y - r.midY)
                     lifted = s.id
-                    hover = nil
                     if home.look.haptics != false { Home.buzz("light") }
                 }
-                finger = v.location
-                let under = slabs.indices.first { $0 != i && rect($0, spots).contains(v.location) }
-                guard let j = under else { hover = nil; return }
-                guard slabs[j].id != hover else { return }
-                hover = slabs[j].id
-                withAnimation(Motion.pick(Motion.layout)) { slabs.move(fromOffsets: [i], toOffset: j > i ? j + 1 : j) }
+                finger = d.location
+                target = slabs.indices.first { $0 != i && rect($0, spots).contains(d.location) }.map { slabs[$0].id }
             }
-            .onEnded { _ in
-                withAnimation(Motion.pick(Motion.layout)) { lifted = nil }
-                hover = nil
+            .onEnded { v in
+                defer {
+                    withAnimation(Motion.pick(Motion.layout)) { lifted = nil }
+                    target = nil
+                }
+                guard case .second(true, let d?) = v else { return }
+                let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
+                guard let i = slabs.firstIndex(where: { $0.id == s.id }), let j = slabs.indices.first(where: { $0 != i && rect($0, spots).contains(d.location) }) else { return }
+                withAnimation(Motion.pick(Motion.layout)) { slabs.move(fromOffsets: [i], toOffset: j > i ? j + 1 : j) }
             }
     }
 
     /// 拖右下角：拉大、推小，按格子就近换成一种大小
     private func resize(_ s: Slab) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .named("board"))
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("board"))
+            .updating($sizing) { _, state, _ in state = true }
             .onChanged { v in
                 if stretch?.id != s.id { stretch = (s.id, CGSize(width: len(s.w), height: len(s.h))) }
                 guard let base = stretch?.base, let k = slabs.firstIndex(where: { $0.id == s.id }) else { return }
@@ -444,13 +455,13 @@ private struct BoardAdd: View {
             .navigationTitle("添加到首页").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .onAppear { cards = Board.cards }
-            .onChange(of: photo) { _, item in
-                guard let item else { return }
+            .task(id: photo) {      // 跟着这一页：关掉了就不再往首页加
+                guard let item = photo else { return }
+                let d = try? await item.loadTransferable(type: Data.self)
+                guard !Task.isCancelled else { return }
                 photo = nil
-                Task {
-                    guard let d = try? await item.loadTransferable(type: Data.self), let name = home.keepPicture(d) else { home.flash("未能添加照片"); return }
-                    add(Slab(kind: .photo, w: 2, h: 2, photo: name), false)
-                }
+                guard let d, let name = home.keepPicture(d) else { home.flash("未能添加照片"); return }
+                add(Slab(kind: .photo, w: 2, h: 2, photo: name), false)
             }
         }
     }
@@ -474,6 +485,7 @@ private struct SlabEdit: View {
     let done: (Slab?) -> Void      // nil：移除
     @State private var draft: Slab
     @State private var photo: PhotosPickerItem?
+    @State private var loading = false      // 换的照片还在读：先别保存
 
     init(slab: Slab, done: @escaping (Slab?) -> Void) {
         self.slab = slab
@@ -511,16 +523,18 @@ private struct SlabEdit: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { done(draft); dismiss() }.accessibilityIdentifier("板子.保存")
+                    Button("完成") { done(draft); dismiss() }.disabled(loading).accessibilityIdentifier("板子.保存")
                 }
             }
-            .onChange(of: photo) { _, item in
-                guard let item else { return }
+            .task(id: photo) {
+                guard let item = photo else { return }
+                loading = true
+                defer { loading = false }
+                let d = try? await item.loadTransferable(type: Data.self)
+                guard !Task.isCancelled else { return }
                 photo = nil
-                Task {
-                    guard let d = try? await item.loadTransferable(type: Data.self), let name = home.keepPicture(d) else { home.flash("未能更换照片"); return }
-                    draft.photo = name
-                }
+                guard let d, let name = home.keepPicture(d) else { home.flash("未能更换照片"); return }
+                draft.photo = name
             }
         }
         .presentationDetents([.medium, .large])
