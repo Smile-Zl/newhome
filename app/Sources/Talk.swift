@@ -8,7 +8,8 @@ struct Talk: View {
 
     @Environment(Home.self) private var home
     @State private var place = ScrollPosition(edge: .bottom)
-    @State private var follow = true      // 人往上翻的时候不拽他
+    @State private var follow = true      // 现在是不是在最底下（不在就摆出「回到最新」）
+    @State private var tail = Tail()      // 刚发的那句顶到最上面用的
     @State private var profile: String?    // 点了顶上的名字：看哪个 AI 的那一页
 
     var body: some View {
@@ -19,8 +20,13 @@ struct Talk: View {
                 if home.editingChat { DemoChat() } else {      // 改外观时：换成一整套样例，聊天里会出现的东西每样一个
                     if home.fold > 0 { LazyVStack(alignment: .leading, spacing: paint.gap) { rows(home.bubbles.prefix(home.fold)) }.scrollTargetLayout() }
                     rows(home.bubbles.dropFirst(home.fold))
+                    // 真内容到这儿为止：量一下它的底在哪，下面那块空的不算
+                    Color.clear.frame(height: 0)
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("talk")).minY } action: { y in tail.end = y }
+                    TailSpace(tail: tail)
                 }
             }
+            .coordinateSpace(.named("talk"))
             .scrollTargetLayout()      // 每句都能被「跳到这句」找到
             .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity)      // iPad 上一句话别拉满整个屏幕
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
@@ -30,7 +36,7 @@ struct Talk: View {
         .scrollEdgeEffectStyle(.hard, for: .top)      // 滚到顶栏下面的字：干脆盖住，不跟标题糊在一起
         .onAppear { home.looking = true; home.front = "chat"; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
-        .onChange(of: home.id) { if home.looking { Seen.chat = home.id.uuidString } }
+        .onChange(of: home.id) { tail.anchor = nil; if home.looking { Seen.chat = home.id.uuidString } }
         .background {
             Ground()
             Backdrop()
@@ -40,20 +46,18 @@ struct Talk: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         .onTapGesture { if !home.editingChat { Talk.hideKeyboard() } }      // 点聊天里空的地方收起键盘（点到气泡上的按钮、链接，它们自己先接）
-        .onScrollPhaseChange { old, new, c in
-            if new == .interacting { follow = false }
-            if new == .idle, old == .interacting || old == .decelerating {
-                follow = c.geometry.visibleRect.maxY > c.geometry.contentSize.height - 20      // 真的到底了才算跟着；稍微往上翻了一点就不拽回去
-                if follow { withAnimation(Motion.pick(Motion.settle)) { place.scrollTo(edge: .bottom) } }      // 差一点到底：补到底，最后一句露全
-            }
+        // 回复变长，页面不跟着滚（跟着滚的时候每出一行都要重排，卡；想看最新的点右下角那个）。
+        // 这里只管两件：现在在不在最底下；键盘起落、输入框变高时，原来在底的还在底
+        .onScrollGeometryChange(for: Sight.self) { g in
+            Sight(room: g.containerSize.height - g.contentInsets.top - g.contentInsets.bottom,
+                  bottom: g.contentOffset.y + g.containerSize.height - g.contentInsets.bottom >= g.contentSize.height - 20)
+        } action: { was, now in
+            if tail.room != now.room { tail.room = now.room }
+            if follow != now.bottom { follow = now.bottom }
+            if was.bottom, abs(was.room - now.room) > 1 { withAnimation(.smooth(duration: 0.3)) { place.scrollTo(edge: .bottom) } }
         }
-        // 没超出屏幕就不滚：收键盘的时候还往下滚，系统会漏画最后一句
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height } action: { was, over in
-            // 贴着底的时候跟着长，不加动画（每长一行就起一次弹簧会抖）；一下子高出一大截的（键盘起来、输入框撑开）滑过去，不跳
-            guard follow, over > 0 else { return }
-            if over - was > 80 { withAnimation(.smooth(duration: 0.3)) { place.scrollTo(edge: .bottom) } }
-            else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { place.scrollTo(edge: .bottom) } }
-        }
+        .onChange(of: home.bubbles.last { $0.mine }?.id) { pin() }      // 刚发了一句：把它顶到最上面
+        .onAppear { pin() }
         .overlay(alignment: .bottom) {
             if let t = home.toast {
                 Label(t, systemImage: "checkmark").font(.subheadline.weight(.medium))
@@ -67,7 +71,6 @@ struct Talk: View {
         .overlay(alignment: .bottomTrailing) {
             if !follow, !home.editingChat, home.picking == nil {
                 Button {
-                    follow = true
                     withAnimation(Motion.pick(Motion.settle)) { place.scrollTo(edge: .bottom) }
                 } label: {
                     Image(systemName: "arrow.down").font(.body.weight(.semibold))
@@ -94,7 +97,7 @@ struct Talk: View {
                 VStack(spacing: 10) {
                     if home.picking != nil { PickBar() } else {
                         // 改外观时输入框照样摆着（点它改输入框），只是不能打字
-                        Composer { follow = true }.allowsHitTesting(!home.editingChat).accessibilityHidden(home.editingChat)
+                        Composer { }.allowsHitTesting(!home.editingChat).accessibilityHidden(home.editingChat)
                             .frame(maxWidth: paint.flat ? .infinity : Talk.column + 40)
                             .modifier(Tappable(bit: .bar, corner: 22))
                     }
@@ -182,6 +185,20 @@ struct Talk: View {
         return home.groupName ?? home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、")
     }
 
+    /// 刚发出一句：把它顶到屏幕最上面，回复在它下面长，页面不用跟着滚。翻以前的聊天、别人发来的不算
+    private func pin() {
+        guard !home.editingChat, let b = home.bubbles.last(where: { $0.mine }), tail.anchor != b.id,
+              let at = b.at, Date.now.timeIntervalSince(at) < 5 else { return }
+        home.tuck()
+        tail.anchor = b.id
+        let id = b.id
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))      // 等下面那块空的垫好
+            guard tail.anchor == id else { return }
+            withAnimation(.smooth(duration: 0.3)) { place.scrollTo(id: id, anchor: .top) }
+        }
+    }
+
     private func rows(_ some: ArraySlice<Bubble>) -> some View {
         let all = home.bubbles
         let joined = Set(zip(all, all.dropFirst()).compactMap { a, b in      // 同一家连着说的下一段（中间没人插话）
@@ -200,7 +217,10 @@ struct Talk: View {
         }
         // 一个回复（连着的几段）：朗读、复制这些放在最后一段有字、没出错的那段下面，复制的是整个回复
         var whole: [ObjectIdentifier: String] = [:], run: [Bubble] = []
+        // 还在写的那一段：它的字一直在变，这里一个字都不读。读了的话每出一个字，这一整页所有消息都要重排一遍，消息一多就卡
+        let writing = home.writing ? all.last.flatMap { $0.mine ? nil : $0 } : nil
         func close() {
+            if let writing, run.contains(where: { $0 === writing }) { run = []; return }      // 还在写的那个回复：写完再算
             if let owner = run.last(where: { !$0.shown.isEmpty && $0.trouble == nil }) {
                 whole[ObjectIdentifier(owner)] = run.map(\.shown).filter { !$0.isEmpty }.joined(separator: "\n\n")
             }
@@ -215,6 +235,7 @@ struct Talk: View {
         if home.writing, let live = all.last { owners.remove(ObjectIdentifier(live)) }      // 还在写的那个回复：写完再标时间，不跟着跳
         let stamps = Talk.stamps(all, mode: paint.time, owners: owners)
         let left = paint.left
+        let pinned = tail.anchor      // 刚发的是哪句：量它的位置
         return ForEach(some) { b in
             VStack(spacing: 4) {
                 if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center).padding(.bottom, 8) }      // 隔了一阵：中间标一下时间
@@ -223,10 +244,31 @@ struct Talk: View {
                 if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading) }      // 这一段最下面的时间
             }
             .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
+            .onGeometryChange(for: CGFloat?.self) { [on = pinned == b.id] g in on ? g.frame(in: .named("talk")).minY : nil } action: { y in if let y { tail.top = y } }
             .id(b.id)
             if b.id == home.recap?.upTo { RecapMark() }      // 这句以前的压成了前情提要
         }
     }
+}
+
+/// 滚动区现在的样子：能看的有多高、是不是在最底下
+private nonisolated struct Sight: Equatable {
+    var room: CGFloat
+    var bottom: Bool
+}
+
+/// 刚发的那句顶到最上面：那句下面的内容不够一屏时，底下垫一块空的补到一屏（不垫的话滚不上去）
+@Observable final class Tail {
+    var anchor: UUID?           // 垫的是哪一句
+    var top: CGFloat = 0        // 那句的顶在内容里的位置
+    var end: CGFloat = 0        // 真内容的底在哪
+    var room: CGFloat = 0       // 屏幕上能看的高度
+    var space: CGFloat { anchor == nil ? 0 : max(0, room - (end - top) - 22) }      // 22：内容底下留的边
+}
+
+private struct TailSpace: View {
+    let tail: Tail
+    var body: some View { Color.clear.frame(height: tail.space).accessibilityHidden(true) }
 }
 
 private extension View {

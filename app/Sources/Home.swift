@@ -289,6 +289,9 @@ import UserNotifications
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
+    /// 一次聊得久了：只让最近三十句一直画着，再往前的改成滚到才画（不然越聊越多，键盘一起一落都要把它们全重排一遍）
+    func tuck() { if bubbles.count - fold > 60 { fold = bubbles.count - 30 } }
+
     func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在懒加载的老话里：从那句起都先画出来，才滚得过去
