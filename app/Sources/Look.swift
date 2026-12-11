@@ -319,9 +319,12 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         return UIFont(name: name, size: 17) == nil ? nil : name
     }
 
+    /// 字号偏几档：收在 -2 到 4 之间（导入的主题里写个天大的数也不会算爆）
+    var sizeStep: Int { min(max(text_size ?? 0, -2), 4) }
+
     func size(from s: DynamicTypeSize) -> DynamicTypeSize {
         let all = DynamicTypeSize.allCases
-        return all[min(max((all.firstIndex(of: s) ?? 3) + min(max(text_size ?? 0, -2), 4), 0), all.count - 1)]      // 先把字号收进范围再加：导入的主题里写个天大的数也不会算爆
+        return all[min(max((all.firstIndex(of: s) ?? 3) + sizeStep, 0), all.count - 1)]
     }
 }
 

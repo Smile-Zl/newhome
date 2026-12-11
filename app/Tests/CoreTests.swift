@@ -739,9 +739,7 @@ struct CoreTests {
         #expect(Set(AppearancePage.materials.map(\.key)) == ["native", "liquid", "paper", "raised"])
         var huge = Look()
         huge.text_size = Int.max      // 导入的主题里字号写得再离谱也不崩
-        var big = Look()
-        big.text_size = 4
-        #expect(huge.size(from: .large) == big.size(from: .large))      // 收进范围：跟最大那一档一样
+        #expect(huge.sizeStep == 4)      // 收进范围：跟最大那一档一样
     }
 
     @Test func 一块恢复默认不动别的块() {
