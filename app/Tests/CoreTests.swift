@@ -177,11 +177,16 @@ struct CoreTests {
         home.tweak { $0.corner = 5 }
         var other = Look(); other.corner = 20
         home.wear(other)
-        #expect(!home.tweaking && home.look == other && home.looks.dropLast().last?.corner == 5)
-        home.tweak { $0.corner = 1 }
-        #expect(home.look == other)
-        home.back(); home.back()
-        #expect(home.look == was)
+        var worn = home.look
+        worn.name = nil      // 改过的样子会自动起名、记成自己的主题：比的时候不看名字
+        #expect(!home.tweaking && worn == other && home.looks.dropLast().last?.corner == 5)
+        home.tweak { $0.corner = 1 }      // 没在调的时候直接改（外观页里就是这样）：自己开始一次，算一条
+        #expect(home.tweaking && home.look.corner == 1)
+        home.endTweak()
+        home.back(); home.back(); home.back()
+        var first = home.look, start = was
+        (first.name, start.name) = (nil, nil)
+        #expect(first == start)
     }
 
     @MainActor @Test func 另一段刚聊的这段也知道() async throws {

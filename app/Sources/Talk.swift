@@ -66,6 +66,7 @@ struct Talk: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { h in
                     let old = tail.room, wasBottom = tail.floor <= old + 20
                     tail.room = h
+                    if h > tail.tall { tail.tall = h }
                     let b = tail.floor <= h + 20
                     if follow != b { follow = b }
                     // 人正在拖、正在把刚发的那句顶上去、底下还垫着空白（空白自己会让）的时候不抢
@@ -316,11 +317,12 @@ struct Talk: View {
     var top: CGFloat = 0        // 那句的顶在内容里的位置
     var end: CGFloat = 0        // 真内容的底在哪
     var room: CGFloat = 0       // 屏幕上能看的高度
+    var tall: CGFloat = 0       // 见过的最高的可视高度（键盘收着的时候）：垫空白按它垫，键盘起落都不用重垫
     @ObservationIgnored var floor: CGFloat = 0  // 真内容的底（垫的空白不算），现在在屏幕上那一层里的位置（比 room 大就是底下还有没露出来的）
     @ObservationIgnored var pending: UUID?      // 还没顶上去的那句
     @ObservationIgnored var reader: ScrollViewProxy?      // 滚到哪一句用的
     @ObservationIgnored var busy = false        // 人正在拖、还在滑
-    var space: CGFloat { anchor == nil ? 0 : max(0, (room - (end - top) - 22).rounded()) }      // 22：内容底下留的边
+    var space: CGFloat { anchor == nil ? 0 : max(0, (max(tall, room) - (end - top) - 22).rounded()) }      // 22：内容底下留的边
 
     // 下面几样只给自动测试看：滚动出了毛病时，把里头的数字和先后做了什么露在一个看不见的标签上
     static let debug = ProcessInfo.processInfo.arguments.contains("-chatFirst")
@@ -330,7 +332,7 @@ struct Talk: View {
         events.append(what)
         if events.count > 16 { events.removeFirst() }
     }
-    var note: String { "a\(anchor == nil ? 0 : 1) t\(Int(top)) e\(Int(end)) r\(Int(room)) f\(Int(floor)) s\(Int(space)) " + events.joined(separator: ".") }
+    var note: String { "a\(anchor == nil ? 0 : 1) t\(Int(top)) e\(Int(end)) r\(Int(room)) h\(Int(tall)) f\(Int(floor)) s\(Int(space)) " + events.joined(separator: ".") }
 }
 
 private struct TailSpace: View {
