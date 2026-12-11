@@ -715,16 +715,21 @@ struct CoreTests {
     }
 
     @MainActor @Test func 配好的主题和材质并档() {
-        #expect(Preset.all.count == 8 && Set(Preset.all.map(\.name)).count == 8)
-        for p in Preset.all {
+        #expect(ThemeSet.all.count == 6 && Set(ThemeSet.all.map(\.name)).count == 6)
+        for p in ThemeSet.all {
             for dark in [false, true] {
                 let l = p.look(dark: dark), paint = Paint(l, dark: dark)
-                #expect(l.name == p.name && l.background?.count == 2 && RGB(l.my_bubble ?? "") != nil && RGB(l.accent ?? "") != nil)
+                #expect(l.name == p.name && l.background?.count == 1 && RGB(l.my_bubble ?? "") != nil && RGB(l.accent ?? "") != nil)      // 纯色，不用渐变
                 #expect(paint.dark == dark, "\(p.name) 的\(dark ? "深" : "浅")色那份，明暗配反了")
                 #expect(paint.mineInk.contrast(paint.mine) >= 4.5, "\(p.name)：气泡上的字看不清")
                 #expect(paint.ground.allSatisfy { paint.accent.contrast($0) >= 4.5 }, "\(p.name) 的\(dark ? "深" : "浅")色那份：链接的小字看不清")
+                #expect(paint.mine.contrast(paint.ground[1]) >= 1.12, "\(p.name)：气泡跟底色分不开")
+                #expect(ThemeSet.of(l)?.name == p.name)
             }
         }
+        var changed = ThemeSet.all[1].look(dark: false)
+        changed.accent = "#123456"
+        #expect(ThemeSet.of(changed) == nil)      // 颜色动过了：不再跟着明暗换
         // 材质只有四种：老的实色、透明算默认，磨砂算玻璃
         var l = Look()
         for (old, now) in [("solid", "native"), ("clear", "native"), ("frosted", "liquid"), ("liquid", "liquid"), ("paper", "paper"), ("raised", "raised")] {

@@ -1,11 +1,11 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 配好的整套主题：背景、你的气泡、按钮和链接的颜色一起配过，点一下就是成品。
-/// 每套浅色、深色各一份，换上的是跟手机现在明暗对应的那份
-nonisolated struct Preset: Identifiable, Sendable {
+/// 配好的整套主题。素净的路子：底色几乎不带颜色（近白、近黑），「你的气泡」跟底色差一个色相才浮得出来，
+/// 最浓的那一点颜色只给按钮和链接。纯色，不用渐变。每套浅色、深色各一份
+nonisolated struct ThemeSet: Identifiable, Sendable {
     let name: String
-    let light: [String]      // 背景上、背景下、你的气泡、按钮和链接
+    let light: [String]      // 底色、你的气泡、按钮和链接
     let dark: [String]
     var id: String { name }
 
@@ -13,48 +13,81 @@ nonisolated struct Preset: Identifiable, Sendable {
         let c = d ? dark : light
         var l = Look()
         l.name = name
-        l.background = [c[0], c[1]]
-        l.my_bubble = c[2]
-        l.accent = c[3]
+        l.background = [c[0]]
+        l.my_bubble = c[1]
+        l.accent = c[2]
         return l
     }
 
-    static let all: [Preset] = [
-        Preset(name: "奶油", light: ["#F6EFE3", "#EFE4D2", "#E3D3B8", "#775229"], dark: ["#1F1A14", "#17130E", "#4A3D2B", "#E0B36A"]),
-        Preset(name: "雾蓝", light: ["#E8EEF4", "#D9E3EE", "#C3D3E6", "#335A84"], dark: ["#141B24", "#0F141B", "#2F4157", "#8FB5E6"]),
-        Preset(name: "樱粉", light: ["#FBEFF1", "#F5E1E5", "#F2C9D0", "#98364B"], dark: ["#221619", "#191012", "#5A2F38", "#F0A3B3"]),
-        Preset(name: "抹茶", light: ["#EEF3E8", "#E0EAD6", "#CADBB8", "#39632B"], dark: ["#151B13", "#0F140E", "#34482C", "#A6D28C"]),
-        Preset(name: "薰衣草", light: ["#F1EEF8", "#E5DFF2", "#D5CBEC", "#6045A3"], dark: ["#19161F", "#120F17", "#3F3559", "#BBA6EE"]),
-        Preset(name: "海盐", light: ["#E6F2F1", "#D5E8E6", "#B9DAD6", "#1E635C"], dark: ["#101A19", "#0B1312", "#25423F", "#7FD3C8"]),
-        Preset(name: "落日", light: ["#FBEFE6", "#F7DFCF", "#F3C6A8", "#87411D"], dark: ["#21160F", "#18100B", "#5A3520", "#F2A672"]),
-        Preset(name: "石墨", light: ["#F0F1F2", "#E3E5E8", "#CED2D8", "#4A5568"], dark: ["#17181A", "#101113", "#34373C", "#AEB6C2"]),
+    /// 这套样子是不是哪套配好的主题原样（颜色没动过）。浅深哪一份都算
+    static func of(_ l: Look) -> ThemeSet? {
+        guard let p = all.first(where: { $0.name == l.name }) else { return nil }
+        return [false, true].contains { d in
+            let v = p.look(dark: d)
+            return l.background == v.background && l.my_bubble == v.my_bubble && l.accent == v.accent
+        } ? p : nil
+    }
+
+    static let all: [ThemeSet] = [
+        ThemeSet(name: "素笺", light: ["#F7F7F5", "#DDE3EA", "#314C67"], dark: ["#15171A", "#323C48", "#ACC8E6"]),
+        ThemeSet(name: "晨雾", light: ["#F8F7F4", "#DCE9DF", "#3D6050"], dark: ["#171821", "#30483E", "#A7D4BE"]),
+        ThemeSet(name: "海岸", light: ["#F6F8F8", "#EFE1CB", "#245C70"], dark: ["#10191D", "#493B2B", "#A0D6E8"]),
+        ThemeSet(name: "柿灯", light: ["#FAF7F3", "#F1D9D5", "#814037"], dark: ["#1C1816", "#4D343A", "#F0AEA6"]),
+        ThemeSet(name: "苔径", light: ["#F6F7F3", "#DDE5E9", "#4E6036"], dark: ["#171A16", "#303F4C", "#C1D89C"]),
+        ThemeSet(name: "蓝调", light: ["#F6F7FA", "#E7DDF0", "#414E85"], dark: ["#131620", "#3D334D", "#B4C2F8"]),
     ]
 }
 
-/// 外观页顶上固定的那一小块：现在这套样子画出来的三行（你的一句、AI 的一句、一个链接）。
-/// 就三行，改什么都立刻看得到，也不卡（以前是拿一整页样例聊天当预览）
+extension Home {
+    /// 现在该用深色那份吗：外观模式选了深色，或者跟随系统而系统是深色
+    static var wantsDark: Bool {
+        let mode = UserDefaults.standard.string(forKey: "appearance.mode") ?? "system"
+        if mode != "system" { return mode == "dark" }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.screen.traitCollection.userInterfaceStyle == .dark
+    }
+
+    /// 配好的主题跟着明暗走：穿着的是配好的主题原样，明暗对不上了，就换成另一份
+    func syncTheme() {
+        guard !tweaking, let p = ThemeSet.of(look) else { return }
+        let want = p.look(dark: Home.wantsDark)
+        guard look.background != want.background else { return }
+        var l = look
+        (l.background, l.my_bubble, l.accent) = (want.background, want.my_bubble, want.accent)
+        wear(l)
+    }
+}
+
+/// 外观页顶上固定的那一小块预览。只画几样东西，改什么都立刻看得到，也不卡
+/// （以前拿一整页样例聊天当预览，卡）。kind 是精调里正在调哪一类：只画那一类的东西
 struct LookPreview: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
+    var kind: FinePage.Kind? = nil
     @State private var photo: (name: String, image: UIImage)?      // 背景照片解一次留着：拖滑杆的时候不重解
+
+    init(kind: FinePage.Kind? = nil) { self.kind = kind }
 
     var body: some View {
         let look = home.look
-        VStack(alignment: .leading, spacing: 10) {
-            Text("今晚想听点轻松的")
-                .foregroundStyle(paint.mineInk.color)
-                .padding(.horizontal, paint.pad).padding(.vertical, paint.pad * 0.6)
-                .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: look.my_pattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha) }
-                .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing)
-            Text("好，给你挑了两首。")
-                .foregroundStyle(paint.theirInk.color)
-                .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : paint.pad * 0.6)
-                .background {
-                    if let t = paint.theirs {
-                        BubbleFill(color: t.color, ink: paint.theirInk.color, pattern: look.ai_pattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha)
-                    }
-                }
-            Text("查看歌单").foregroundStyle(paint.accent.color)
+        VStack(alignment: .leading, spacing: 12) {
+            switch kind {
+            case .panel:
+                card
+                bar(look)
+            case .layout:
+                Text("19:28").font(.caption2).foregroundStyle(paint.ink.color.opacity(0.5)).frame(maxWidth: .infinity)
+                    .opacity(paint.time == "none" ? 0 : 1)
+                mine(look)
+                theirs(look, named: true)
+            case .bubble:
+                mine(look)
+                theirs(look, named: false)
+            default:
+                mine(look)
+                theirs(look, named: false)
+                Text("查看歌单").foregroundStyle(paint.accent.color)
+            }
         }
         .fontDesign(look.design).modifier(OwnFont(name: look.custom))
         .lineLimit(1)
@@ -68,6 +101,92 @@ struct LookPreview: View {
             guard let n = paint.photo else { photo = nil; return }
             if photo?.name != n, let d = home.picture(n), let img = UIImage(data: d) { photo = (n, img) }
         }
+    }
+
+    private func mine(_ look: Look) -> some View {
+        Text("今晚想听点轻松的")
+            .foregroundStyle(paint.mineInk.color)
+            .padding(.horizontal, paint.pad).padding(.vertical, paint.pad * 0.6)
+            .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: look.my_pattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha) }
+            .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing)
+    }
+
+    private func theirs(_ look: Look, named: Bool) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            if named, paint.avatar {
+                Circle().fill(paint.soft.color).frame(width: 26, height: 26)
+                    .overlay { Text("A").font(.caption.weight(.semibold)).foregroundStyle(paint.ink.color.opacity(0.7)) }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                if named, paint.names { Text("AI").font(.caption).foregroundStyle(paint.ink.color.opacity(0.6)) }
+                Text("好，给你挑了两首。")
+                    .foregroundStyle(paint.theirInk.color)
+                    .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : paint.pad * 0.6)
+                    .background {
+                        if let t = paint.theirs {
+                            BubbleFill(color: t.color, ink: paint.theirInk.color, pattern: look.ai_pattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha)
+                        }
+                    }
+            }
+        }
+    }
+
+    /// 一张文件卡：卡片、面板用的就是这个底
+    private var card: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(paint.ink.color.opacity(0.1)).frame(width: 36, height: 36)
+                .overlay { Image(systemName: "doc").foregroundStyle(paint.ink.color.opacity(0.7)) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("歌单.pdf").foregroundStyle(paint.ink.color)
+                Text("PDF · 26 KB").font(.caption).foregroundStyle(paint.ink.color.opacity(0.6))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background { SurfaceFill(shape: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
+    }
+
+    /// 发送按钮的底：实心、玻璃、描边
+    @ViewBuilder private func sendBack(_ look: Look) -> some View {
+        if look.button_style == "outline" {
+            Circle().strokeBorder(paint.accent.color, lineWidth: 1.5)
+        } else if look.button_style == "glass" {
+            Circle().fill(.clear).glassEffect(.regular.tint(paint.accent.color.opacity(0.25)), in: .circle)
+        } else {
+            Circle().fill(paint.accent.color)
+        }
+    }
+
+    /// 输入框的底：悬浮的玻璃条，或者贴底一整条
+    @ViewBuilder private var barBack: some View {
+        if paint.flat {
+            Rectangle().fill(.ultraThinMaterial)
+        } else if paint.glass == "clear" {
+            Color.clear.glassEffect(.clear, in: .capsule)
+        } else if paint.glass == "tinted" {
+            Color.clear.glassEffect(.regular.tint(paint.accent.color.opacity(0.35)), in: .capsule)
+        } else {
+            Color.clear.glassEffect(.regular, in: .capsule)
+        }
+    }
+
+    /// 输入框的样子：位置、玻璃、发送按钮
+    private func bar(_ look: Look) -> some View {
+        let icon = look.send_icon ?? "arrow.up"
+        let solid = look.button_style == nil      // 实心的发送键：图标压在按钮色上，要配个看得清的颜色
+        return HStack(spacing: 10) {
+            Image(systemName: "plus").foregroundStyle(paint.ink.color.opacity(0.6))
+            Text("输入消息").foregroundStyle(paint.ink.color.opacity(0.45))
+            Spacer(minLength: 0)
+            Group {
+                if Look.sendIcons.contains(icon) { Image(systemName: icon).font(.footnote.weight(.bold)) } else { Text(icon).font(.footnote) }
+            }
+            .foregroundStyle(solid ? (paint.accent.contrast(.white) > paint.accent.contrast(.black) ? Color.white : Color.black) : paint.accent.color)
+            .frame(width: 30, height: 30)
+            .background { sendBack(look) }
+        }
+        .padding(.leading, 14).padding(.trailing, 7).padding(.vertical, 7)
+        .background { barBack }
     }
 
     @ViewBuilder private func ground(_ look: Look) -> some View {
@@ -88,7 +207,7 @@ struct LookPreview: View {
 }
 
 /// 外观页和它底下几页共用：顶上固定那块预览；离开这一页，这次改的定下来
-private struct WithPreview: ViewModifier {
+struct WithPreview: ViewModifier {
     @Environment(Home.self) private var home
     func body(content: Content) -> some View {
         content
@@ -97,12 +216,11 @@ private struct WithPreview: ViewModifier {
     }
 }
 
-/// 外观：一页普通的设置。先挑一整套主题，再改几样改了不会翻车的——壁纸、一个颜色、字号、圆角、材质。
-/// （以前是到真页面上点哪块改哪块，每块各有一套选项：预览卡、选项重复、越调越乱）
+/// 外观：一页普通的设置。先挑一整套主题；壁纸、字号在这页；想一样样细调，进「精调」。
+/// 同一样东西只出现一次：颜色、气泡、面板、排布都在精调里，不在这页重复
 struct AppearancePage: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
-    @Environment(\.colorScheme) private var scheme
     @AppStorage("layout.tabs") private var tabs = true
     @AppStorage("appearance.mode") private var mode = "system"
     @State private var cardsOpen = false
@@ -114,11 +232,12 @@ struct AppearancePage: View {
     @State private var newName = ""
     @State private var undo: (now: Look, words: String, id: UUID)?      // 刚换的主题：几秒内能撤销。now 是换上以后的样子，之后又改过别的就不给撤了
 
+    /// 材质只有四种（卡片、面板用的）
     static let materials: [(key: String, name: String)] = [("native", "默认"), ("liquid", "玻璃"), ("paper", "纸张"), ("raised", "浮雕")]
 
     /// 自己存过的主题：起了名字的，每个名字留最近一次（配好的那几套不算）
     private var saved: [Look] {
-        var seen = Set(Preset.all.map(\.name) + ["默认"])
+        var seen = Set(ThemeSet.all.map(\.name) + ["默认"])
         return home.looks.reversed().filter { l in l.name.map { !$0.isEmpty && seen.insert($0).inserted } ?? false }
     }
 
@@ -138,23 +257,9 @@ struct AppearancePage: View {
         Task { try? await Task.sleep(for: .seconds(6)); if undo?.id == w { undo = nil } }
     }
 
-    /// 一个颜色：只换你的气泡、按钮和链接，壁纸不动
-    private func tint(_ c: RGB) {
-        let d = Palette.look(from: c, dark: paint.dark)
-        home.tweak { ($0.my_bubble, $0.accent) = (d.my_bubble, d.accent) }
-    }
-
-    private func setMaterial(_ key: String) {
-        home.tweak { l in
-            l.surface = key == "native" ? nil : key
-            l.surface_alpha = nil
-            l.bubble_style = key == "liquid" ? "glass" : nil      // 玻璃：气泡也跟着是玻璃
-        }
-    }
-
     /// 一张主题小卡：底色、一条气泡、两行字、一个按钮色的点
-    private func chip(_ l: Look, on: Bool, pick: @escaping () -> Void) -> some View {
-        let p = Paint(l, dark: scheme == .dark)
+    private func chip(_ l: Look, dark: Bool, on: Bool, pick: @escaping () -> Void) -> some View {
+        let p = Paint(l, dark: dark)
         return Button(action: pick) {
             VStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 7) {
@@ -184,6 +289,26 @@ struct AppearancePage: View {
         .accessibilityIdentifier("主题." + (l.name ?? ""))
     }
 
+    /// 主题那一排：默认、配好的六套、自己存的
+    private var themeRow: some View {
+        let look = home.look, dark = Home.wantsDark
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 12) {
+                chip(plain, dark: paint.dark, on: look == look.reset()) { apply(look.reset(), keep: false) }
+                ForEach(ThemeSet.all) { p in
+                    let l = p.look(dark: dark)
+                    chip(l, dark: dark, on: look.name == p.name) { apply(l) }
+                }
+                ForEach(saved, id: \.name) { l in
+                    chip(l, dark: paint.dark, on: look.name == l.name) { apply(l) }
+                        .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) } }
+                }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 6)
+        }
+        .listRowInsets(.init()).listRowBackground(Color.clear)
+    }
+
     /// 点了进下一页的一行：名字、右边一句现在是什么
     private func link<D: View>(_ name: String, _ state: String, id: String, @ViewBuilder to: @escaping () -> D) -> some View {
         NavigationLink(destination: to) { LabeledContent(name, value: state) }
@@ -193,92 +318,47 @@ struct AppearancePage: View {
     private var wallpaper: String {
         let look = home.look
         if look.photo != nil { return "照片" }
+        if home.thing(look.scene) != nil { return "动态背景" }
         switch look.mesh ?? Tweak.groundKind((look.background ?? []).compactMap { RGB($0) }) {
         case "solid": return "纯色"
-        case "gradient": return "渐变"
-        case "still": return "网格渐变"
-        case "flow": return "动态网格"
+        case "gradient", "still", "flow": return "渐变"
         default: return "默认"
         }
     }
 
-    /// 主题那一排：默认、配好的八套、自己存的
-    private var themeRow: some View {
+    /// 壁纸和字号那一栏
+    private var basics: some View {
         let look = home.look
-        return Group {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
-                    chip(plain, on: look == look.reset()) { apply(look.reset(), keep: false) }
-                    ForEach(Preset.all) { p in
-                        let l = p.look(dark: scheme == .dark)
-                        chip(l, on: look.name == p.name) { apply(l) }
-                    }
-                    ForEach(saved, id: \.name) { l in
-                        chip(l, on: look.name == l.name) { apply(l) }
-                            .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { sharing = home.packLook(l).map(Works.Shared.init) } }
-                    }
-                }
-                .padding(.horizontal, 20).padding(.vertical, 6)
+        return Section {
+            link("壁纸", wallpaper, id: "壁纸") {
+                Tweak(sections: [.ground]).navigationTitle("壁纸").navigationBarTitleDisplayMode(.inline).modifier(WithPreview())
             }
-            .listRowInsets(.init()).listRowBackground(Color.clear)
-        }
-    }
-
-    /// 颜色那一排
-    private var colorRow: some View {
-        let look = home.look
-        return Group {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(Array(Palette.seeds.enumerated()), id: \.offset) { _, c in
-                        let on = look.my_bubble == Palette.look(from: c, dark: paint.dark).my_bubble
-                        Button { tint(c) } label: {
-                            Circle().fill(c.color).frame(width: 32, height: 32)
-                                .overlay { Circle().strokeBorder(Color(.separator), lineWidth: 0.5) }
-                                .padding(4)
-                                .overlay { if on { Circle().strokeBorder(Color.primary, lineWidth: 2) } }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("颜色 " + c.hex)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
-                .padding(.vertical, 2)
+            LabeledContent("字号") {
+                Slider(value: Binding<Double> { Double(look.text_size ?? 0) } set: { v in
+                    let n = Int(v.rounded())
+                    home.tweak(animated: false) { $0.text_size = n == 0 ? nil : n }
+                }, in: -2...4, step: 1) { Text("字号") } minimumValueLabel: { Text("A").font(.footnote) } maximumValueLabel: { Text("A").font(.title3) }
             }
         }
     }
 
-    /// 材质那四格：每格画的就是选了以后卡片的真样子（垫着现在的背景）
-    private var materialRow: some View {
-        let look = home.look
-        return Group {
-            HStack(spacing: 10) {
-                ForEach(AppearancePage.materials, id: \.key) { m in
-                    let on = paint.surface == m.key
-                    Button { setMaterial(m.key) } label: {
-                        VStack(spacing: 6) {
-                            ZStack {
-                                LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
-                                SurfaceFill(shape: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                    .environment(\.paint, { var l = look; l.surface = m.key == "native" ? nil : m.key; l.surface_alpha = nil; return Paint(l, dark: paint.dark) }())
-                                    .padding(9)
-                            }
-                            .frame(height: 54)
-                            .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2 : 0.5) }
-                            Text(m.name).font(.caption).foregroundStyle(on ? .primary : .secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(m.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityIdentifier("材质." + m.name)
+    /// 精调、贴纸那一栏
+    private var deeper: some View {
+        let n = (home.look.stickers ?? []).count
+        return Section {
+            link("精调", "", id: "精调") { FinePage() }
+            Button { home.decorateChat() } label: {      // 贴纸要摆位置：这一样到真的聊天页上弄
+                HStack {
+                    Text("贴纸").foregroundStyle(.primary)
+                    Spacer()
+                    if n > 0 { Text("\(n) 个").foregroundStyle(.secondary) }
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                 }
+                .contentShape(.rect)
             }
-            .padding(.vertical, 4)
-        }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("外观.贴纸")
+        } footer: { if let note { Text(note) } }
     }
 
     var body: some View {
@@ -292,53 +372,12 @@ struct AppearancePage: View {
                     Text("深色").tag("dark")
                 }
                 .pickerStyle(.segmented)
-                .disabled(look.background != nil || look.photo != nil)
+                .disabled((look.background != nil || look.photo != nil) && ThemeSet.of(look) == nil)      // 自己配了底色、放了照片的：明暗由它定
+                .onChange(of: mode) { home.syncTheme() }
             }
-            Section("主题") {
-                themeRow
-            }
-            Section("背景") {
-                link("壁纸", wallpaper, id: "壁纸") {
-                    Tweak(sections: [.ground]).navigationTitle("壁纸").navigationBarTitleDisplayMode(.inline).modifier(WithPreview())
-                }
-                link("动态背景", home.thing(look.scene)?.name ?? "无", id: "动态背景") { ScenesPage() }
-            }
-            Section("颜色") {
-                colorRow
-                ColorPicker("其他颜色", selection: Binding { paint.mine.color } set: { if let r = RGB($0) { tint(r) } }, supportsOpacity: false)
-            }
-            Section("文字与气泡") {
-                LabeledContent("字号") {
-                    Slider(value: Binding<Double> { Double(look.text_size ?? 0) } set: { v in
-                        let n = Int(v.rounded())
-                        home.tweak(animated: false) { $0.text_size = n == 0 ? nil : n }
-                    }, in: -2...4, step: 1) { Text("字号") } minimumValueLabel: { Text("A").font(.footnote) } maximumValueLabel: { Text("A").font(.title3) }
-                }
-                LabeledContent("圆角") {
-                    Slider(value: Binding<Double> { paint.corner } set: { v in home.tweak(animated: false) { $0.corner = Int(v.rounded()) } }, in: 0...28, step: 1) {
-                        Text("圆角")
-                    } minimumValueLabel: { Image(systemName: "square") } maximumValueLabel: { Image(systemName: "circle") }
-                }
-                materialRow
-            }
-            Section {
-                let n = (look.stickers ?? []).count
-                Button { home.decorateChat() } label: {      // 贴纸要摆位置：这一样到真的聊天页上弄
-                    HStack {
-                        Text("贴纸").foregroundStyle(.primary)
-                        Spacer()
-                        if n > 0 { Text("\(n) 个").foregroundStyle(.secondary) }
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("外观.贴纸")
-                link("更多", "", id: "更多") {
-                    Tweak(sections: [.words, .theirs, .accent, .bar, .time, .header, .thinking, .layout])
-                        .navigationTitle("更多").navigationBarTitleDisplayMode(.inline).modifier(WithPreview())
-                }
-            } footer: { if let note { Text(note) } }
+            Section("主题") { themeRow }
+            basics
+            deeper
             Section {
                 Button { cardsOpen = true } label: {
                     HStack { Text("桌面小组件").foregroundStyle(.primary); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
@@ -381,7 +420,7 @@ struct AppearancePage: View {
             Button("保存") {
                 var n = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
                 guard !n.isEmpty else { return }
-                if Preset.all.contains(where: { $0.name == n }) || n == "默认" { n += " 2" }      // 跟配好的那几套重名：存上了却不显示
+                if ThemeSet.all.contains(where: { $0.name == n }) || n == "默认" { n += " 2" }      // 跟配好的那几套重名：存上了却不显示
                 home.tweak { $0.name = n }
                 home.endTweak()
             }
@@ -411,8 +450,45 @@ struct AppearancePage: View {
     }
 }
 
+/// 精调：一样样亲手调。分四类，顶上一条切换；预览只画正在调的那一类（调气泡就只画气泡，所以不卡）。
+/// 同一个选项只在一处：颜色全在「颜色」里，气泡那一类里就不再放颜色
+struct FinePage: View {
+    enum Kind: String, CaseIterable, Identifiable {
+        case bubble = "气泡", color = "颜色", panel = "面板", layout = "排布"
+        var id: Self { self }
+        var bits: [Bit] {
+            switch self {
+            case .bubble: [.mine, .theirs]
+            case .color: [.colors]
+            case .panel: [.surface, .bar, .accent]
+            case .layout: [.layout, .header, .time, .words]
+            }
+        }
+    }
+
+    @Environment(Home.self) private var home
+    @State private var kind = Kind.bubble
+
+    var body: some View {
+        Tweak(sections: kind.bits)
+            .id(kind)
+            .safeAreaBar(edge: .top) {
+                VStack(spacing: 10) {
+                    Picker("类别", selection: $kind) {
+                        ForEach(Kind.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    LookPreview(kind: kind)
+                }
+                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
+            }
+            .navigationTitle("精调").navigationBarTitleDisplayMode(.inline)
+            .onDisappear { home.endTweak() }
+    }
+}
+
 /// 动态背景：AI 做过的会动的背景都在这儿，点一个先看一眼再铺上
-private struct ScenesPage: View {
+struct ScenesPage: View {
     @Environment(Home.self) private var home
     @State private var peek: Thing?
     @State private var binning: Thing?      // 要删的：先问一声
@@ -449,7 +525,7 @@ private struct ScenesPage: View {
                     .buttonStyle(.plain)
                     .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { binning = t } }
                 }
-            } footer: { if scenes.isEmpty { Text("让 AI 做一个，比如「做个下雪的背景」，做好的动态背景放在这里。") } }
+            }
           }
           .themedRow()
         }

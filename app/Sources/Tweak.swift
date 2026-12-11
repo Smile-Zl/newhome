@@ -3,7 +3,7 @@ import PhotosUI
 
 /// 改外观时能点的几块：按页面上看得见的东西分，点到哪块就只出哪块的选项
 nonisolated enum Bit: String, CaseIterable, Identifiable, Sendable {
-    case ground = "背景", mine = "你的消息", theirs = "AI 回复", words = "文字", thinking = "思考", time = "时间", header = "头像和名字", bar = "输入框", accent = "按钮和链接", surface = "卡片", layout = "排版", page = "页面背景", decor = "贴纸"
+    case ground = "背景", mine = "你的消息", theirs = "AI 回复", words = "文字", thinking = "思考", time = "时间", header = "头像和名字", bar = "输入框", accent = "按钮和链接", surface = "卡片", layout = "排版", page = "页面背景", decor = "贴纸", colors = "颜色"
     var id: Self { self }
 }
 
@@ -196,14 +196,14 @@ struct Tweak: View {
         switch bit {
         case .ground: groundFields(look, p)
         case .mine:
-            ColorPicker("颜色", selection: shade(p.mine) { $0.my_bubble = $1 }, supportsOpacity: false)
+            if sections == nil { ColorPicker("颜色", selection: shade(p.mine) { $0.my_bubble = $1 }, supportsOpacity: false) }
             pattern(look.my_pattern) { l, v in l.my_pattern = v }
             shape(p)
             round(p)
         case .theirs:
             Toggle("气泡", isOn: Binding { p.theirs != nil } set: { on in home.tweak { $0.ai_bubble = on ? p.soft.hex : "none" } })
             if p.theirs != nil {
-                ColorPicker("颜色", selection: shade(p.theirs ?? p.soft) { $0.ai_bubble = $1 }, supportsOpacity: false)
+                if sections == nil { ColorPicker("颜色", selection: shade(p.theirs ?? p.soft) { $0.ai_bubble = $1 }, supportsOpacity: false) }
                 pattern(look.ai_pattern) { l, v in l.ai_pattern = v }
             }
         case .words: wordsFields(look, p)
@@ -221,8 +221,10 @@ struct Tweak: View {
             Toggle("名字", isOn: Binding<Bool> { look.names ?? false } set: { v in home.tweak { $0.names = v ? true : nil } })
         case .bar: barFields(look)
         case .accent:
-            let picked = look.accent.flatMap { RGB($0) } ?? p.accent
-            ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("颜色", picked, p.accent) }
+            if sections == nil {
+                let picked = look.accent.flatMap { RGB($0) } ?? p.accent
+                ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("颜色", picked, p.accent) }
+            }
             Picker("按钮样式", selection: Binding { look.button_style ?? "fill" } set: { v in home.tweak { $0.button_style = v == "fill" ? nil : v } }) {
                 Text("实心").tag("fill")
                 Text("玻璃").tag("glass")
@@ -247,6 +249,7 @@ struct Tweak: View {
             let n = (look.stickers ?? []).count
             Button { home.decorateChat() } label: { row("贴纸", "face.smiling", n > 0 ? "\(n) 个" : "") }
                 .buttonStyle(.plain)
+        case .colors: colorFields(look, p)
         }
         if Tweak.changed(bit, look, page: home.tweakOn) {
             Button("恢复默认", role: .destructive) { let on = home.tweakOn; home.tweak { Tweak.restore(bit, &$0, page: on) } }
@@ -302,9 +305,9 @@ struct Tweak: View {
         Picker("样式", selection: Binding<String> { kind } set: { v in setGround(v, raw: raw, ends: ends, dark: p.dark) }) {
             Text("默认").tag("plain")
             Text("纯色").tag("solid")
-            Text("渐变").tag("gradient")
-            Text("网格渐变").tag("still")
-            Text("动态网格").tag("flow")
+            if kind == "gradient" { Text("渐变").tag("gradient") }
+            if kind == "still" { Text("网格渐变").tag("still") }
+            if kind == "flow" { Text("动态网格").tag("flow") }
         }
         .pickerStyle(.menu)
         if kind == "solid" {
@@ -327,12 +330,28 @@ struct Tweak: View {
             LabeledContent("遮罩") { Slider(value: Binding { p.dim * 100 } set: { v in home.tweak(animated: false) { $0.photo_dim = Int(v.rounded()) } }, in: 0...90) }
             Button("移除照片") { home.tweak { ($0.photo, $0.photo_blur, $0.photo_dim) = (nil, nil, nil) } }
         }
+        if sections != nil, home.things.contains(where: \.scene) {      // AI 做过会动的背景才有这一行
+            NavigationLink("动态背景") { ScenesPage() }
+        }
+    }
+
+    /// 精调里的「颜色」：全 app 的几个颜色都在这一处
+    @ViewBuilder private func colorFields(_ look: Look, _ p: Paint) -> some View {
+        ColorPicker("背景", selection: shade(p.ground[1]) { l, c in (l.background, l.mesh) = ([c], nil) }, supportsOpacity: false)
+        ColorPicker("文字", selection: shade(look.text.flatMap { RGB($0) } ?? p.ink) { $0.text = $1 }, supportsOpacity: false)
+        ColorPicker("你的消息", selection: shade(p.mine) { $0.my_bubble = $1 }, supportsOpacity: false)
+        if p.theirs != nil {
+            ColorPicker("AI 回复", selection: shade(p.theirs ?? p.soft) { $0.ai_bubble = $1 }, supportsOpacity: false)
+        }
+        ColorPicker("按钮和链接", selection: shade(look.accent.flatMap { RGB($0) } ?? p.accent) { $0.accent = $1 }, supportsOpacity: false)
     }
 
     @ViewBuilder private func wordsFields(_ look: Look, _ p: Paint) -> some View {
-        // 色块显示自己选的；屏幕上为了看得清可能深一点浅一点，旁边说一声
-        let picked = look.text.flatMap { RGB($0) } ?? p.ink
-        ColorPicker(selection: shade(picked) { $0.text = $1 }, supportsOpacity: false) { shown("颜色", picked, p.ink) }
+        if sections == nil {
+            // 色块显示自己选的；屏幕上为了看得清可能深一点浅一点，旁边说一声
+            let picked = look.text.flatMap { RGB($0) } ?? p.ink
+            ColorPicker(selection: shade(picked) { $0.text = $1 }, supportsOpacity: false) { shown("颜色", picked, p.ink) }
+        }
         Picker("字体", selection: Binding { look.font ?? "plain" } set: { f in home.tweak { $0.font = f == "plain" ? nil : f } }) {
             Text("默认").tag("plain")
             Text("圆体").tag("round")
@@ -413,6 +432,9 @@ struct Tweak: View {
         case .page:
             if let page { l.decor?[page] = nil; if l.decor?.isEmpty == true { l.decor = nil } }
         case .decor: l.stickers = nil
+        case .colors:
+            (l.background, l.text, l.my_bubble, l.accent) = (nil, nil, nil, nil)
+            if l.ai_bubble != "none" { l.ai_bubble = nil }
         }
     }
 
@@ -461,16 +483,11 @@ struct Tweak: View {
 
     /// 卡片和列表用什么材质（全 app 一起变）
     @ViewBuilder private func surfaceFields(_ look: Look, _ p: Paint) -> some View {
-        tiles(look.surface ?? "native", [("native", "原生"), ("solid", "实色"), ("frosted", "磨砂"), ("liquid", "玻璃"), ("clear", "透明"), ("raised", "浮雕"), ("paper", "纸张")]) { key in
+        tiles(p.surface, AppearancePage.materials.map { ($0.key, $0.name) }) { key in
             var l = look
-            l.surface = key == "native" ? nil : key
+            (l.surface, l.surface_alpha) = (key == "native" ? nil : key, nil)
             return AnyView(SurfaceFill(shape: RoundedRectangle(cornerRadius: 12, style: .continuous)).environment(\.paint, Paint(l, dark: p.dark)))
-        } pick: { v in home.tweak { $0.surface = v == "native" ? nil : v } }
-        if let s = look.surface, s != "clear" {
-            LabeledContent(s == "solid" ? "不透明度" : "染色强度") {
-                Slider(value: Binding<Double> { p.surfaceAlpha * 100 } set: { v in home.tweak(animated: false) { $0.surface_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 0...100, step: 5) { Text(s == "solid" ? "不透明度" : "染色强度") }
-            }
-        }
+        } pick: { v in home.tweak { ($0.surface, $0.surface_alpha) = (v == "native" ? nil : v, nil) } }
     }
 
     /// 气泡的材质、留白、不透明度（你的和 AI 的气泡一起变）

@@ -413,7 +413,8 @@ final class WalkTests: XCTestCase {
         XCTAssert(jumped != "点了还在", "「回到最新」点了没回到底")
     }
 
-    /// 外观：一页设置。顶上固定一小块预览；一排配好的主题；壁纸、颜色、字号、圆角、材质。名字带 Z：排在后面跑，不影响前面几段的样子
+    /// 外观：一页设置。顶上固定一小块预览；一排配好的主题；壁纸、字号；精调分气泡、颜色、面板、排布四类。
+    /// 名字带 Z：排在后面跑，不影响前面几段的样子
     @MainActor func testZLook() {
         continueAfterFailure = true
         let app = XCUIApplication()
@@ -423,14 +424,11 @@ final class WalkTests: XCTestCase {
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.buttons["外观设置"].firstMatch.tap()
-        XCTAssert(app.buttons["主题.雾蓝"].waitForExistence(timeout: 8), "外观页没出来")
-        XCTAssert(app.descendants(matching: .any).matching(identifier: "外观预览").firstMatch.exists, "顶上没有预览")
+        XCTAssert(app.buttons["主题.素笺"].waitForExistence(timeout: 8), "外观页没出来")
+        let preview = app.descendants(matching: .any).matching(identifier: "外观预览").firstMatch
+        XCTAssert(preview.exists, "顶上没有预览")
         sleep(1)
         shot("37a-外观")
-        app.swipeUp()
-        sleep(1)
-        shot("37b-外观往下")
-        app.swipeDown()
         // 主题那一排是横着滑的：要点的那张不在屏幕上，就先往左、再往右滑到点得着
         func pick(_ name: String) {
             let chip = app.buttons["主题." + name].firstMatch
@@ -442,56 +440,60 @@ final class WalkTests: XCTestCase {
             sleep(1)
         }
         // 配好的主题：点一下换一整套
-        for name in ["雾蓝", "樱粉", "抹茶", "石墨"] {
+        for name in ["素笺", "晨雾", "海岸", "柿灯", "苔径", "蓝调"] {
             pick(name)
             shot("38-主题-" + name)
         }
-        // 一个颜色：只换气泡和链接
-        let dot = app.buttons["颜色 #f2c9c4"].firstMatch
-        XCTAssert(dot.waitForExistence(timeout: 6), "没有颜色那一排")
-        dot.tap()
-        sleep(1)
-        shot("39-换了颜色")
-        // 材质四种
-        for name in ["玻璃", "纸张", "浮雕", "默认"] {
-            let m = app.buttons["材质." + name].firstMatch
-            XCTAssert(m.waitForExistence(timeout: 6), "没有材质「" + name + "」")
-            m.tap()
-            sleep(1)
-            shot("40-材质-" + name)
-        }
-        // 壁纸、更多：各是底下一页
+        // 壁纸：底下一页
         app.buttons["外观.壁纸"].firstMatch.tap()
         XCTAssert(app.navigationBars["壁纸"].waitForExistence(timeout: 8), "壁纸那页没开")
         sleep(1)
         shot("41-壁纸")
         app.navigationBars["壁纸"].buttons.firstMatch.tap()
-        XCTAssert(app.buttons["外观.更多"].waitForExistence(timeout: 8))
-        app.buttons["外观.更多"].firstMatch.tap()
-        XCTAssert(app.navigationBars["更多"].waitForExistence(timeout: 8), "更多那页没开")
+        // 精调：四类，每类一张
+        XCTAssert(app.buttons["外观.精调"].waitForExistence(timeout: 8))
+        app.buttons["外观.精调"].firstMatch.tap()
+        XCTAssert(app.navigationBars["精调"].waitForExistence(timeout: 8), "精调那页没开")
         sleep(1)
-        shot("42-更多")
+        shot("42-精调-气泡")
         app.swipeUp()
         sleep(1)
-        shot("42b-更多往下")
-        app.navigationBars["更多"].buttons.firstMatch.tap()
-        XCTAssert(app.buttons["主题.雾蓝"].waitForExistence(timeout: 8), "没回到外观页")
-        // 回到默认，换成深色看一眼
-        app.swipeDown()
-        pick("默认")
+        shot("42b-精调-气泡往下")
+        for name in ["颜色", "面板", "排布"] {
+            let tab = app.segmentedControls.buttons[name].firstMatch
+            XCTAssert(tab.waitForExistence(timeout: 6), "精调里没有「" + name + "」")
+            tab.tap()
+            sleep(1)
+            shot("43-精调-" + name)
+            if name == "面板" {      // 材质四格：一格一张
+                for m in ["玻璃", "纸张", "浮雕", "默认"] {
+                    let tile = app.buttons[m].firstMatch
+                    XCTAssert(tile.waitForExistence(timeout: 6), "没有材质「" + m + "」")
+                    tile.tap()
+                    sleep(1)
+                    shot("44-材质-" + m)
+                }
+            }
+        }
+        XCTAssert(preview.exists, "精调里顶上没有预览")
+        app.navigationBars["精调"].buttons.firstMatch.tap()
+        XCTAssert(app.buttons["主题.素笺"].waitForExistence(timeout: 8), "没回到外观页")
+        // 换成深色：配好的主题跟着换成深色那一份
+        pick("海岸")
         let darkMode = app.buttons["深色"].firstMatch
         XCTAssert(darkMode.waitForExistence(timeout: 6), "没有外观模式那一栏")
+        XCTAssert(darkMode.isEnabled, "配好的主题下，外观模式应该能选")
         darkMode.tap()
         sleep(2)
-        shot("43-深色")
-        for name in ["薰衣草", "奶油", "海盐"] {
+        shot("45-深色-海岸")
+        for name in ["素笺", "晨雾", "柿灯", "苔径", "蓝调"] {
             pick(name)
-            shot("44-深色-" + name)
+            shot("45-深色-" + name)
         }
         pick("默认")
         app.buttons["跟随系统"].firstMatch.tap()
         sleep(1)
-        XCTAssert(app.descendants(matching: .any).matching(identifier: "外观预览").firstMatch.exists, "改了一圈，顶上的预览不见了")
+        XCTAssert(preview.exists, "改了一圈，顶上的预览不见了")
         shot("46-改完了")
     }
 }
