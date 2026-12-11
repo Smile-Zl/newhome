@@ -98,11 +98,14 @@ import UserNotifications
             .onChange(of: home.pageAsk) {
                 let page = home.pageWanted, tweak = home.tweakWanted      // 这一刻就记下是去改外观还是去摆贴纸：等的时候来了下一个请求也不会串
                 home.tweakWanted = false
-                let open = home.switching || home.recalling || home.playing != nil || chatting
-                let wasChat = chatting
-                home.switching = false; home.recalling = false; home.playing = nil; chatting = false
+                let toChat = page == "chat"      // 去聊天页：开着的聊天不用先收
+                let wasChat = chatting && !toChat
+                let open = home.switching || home.recalling || home.playing != nil || wasChat
+                home.switching = false; home.recalling = false; home.playing = nil
+                if wasChat { chatting = false }
                 afterClose(chat: wasChat, busy: open) { Task {      // 等收起来再去那一页
                     switch page {
+                    case "chat": if useTabs { chatting = true } else if path.last != .chat { path = [.chat] }
                     case "home": if useTabs { tab = 0 } else { path = [] }
                     case "past": if useTabs { tab = 1 } else { path = [.past] }
                     case "works": if useTabs { tab = 2 } else { path = [.works] }

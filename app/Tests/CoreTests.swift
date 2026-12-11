@@ -719,6 +719,25 @@ struct CoreTests {
         #expect(AttachmentCard.icon("合同.pdf") == "doc.richtext" && AttachmentCard.icon("没有后缀") == "doc")
     }
 
+    @Test func 首页格子() {
+        // 一块块按顺序往四列里填：哪里先放得下就放哪
+        let p = Slabs.place([(4, 2), (2, 2), (2, 1), (2, 1), (2, 2)])
+        #expect(p.map { $0.col } == [0, 0, 2, 2, 0] && p.map { $0.row } == [0, 2, 2, 3, 4])
+        // 窄条先占了右上角，后面的长条只能往下放；再来一个窄条补进右边的空
+        let q = Slabs.place([(2, 1), (4, 1), (2, 1)])
+        #expect(q.map { $0.col } == [0, 0, 2] && q.map { $0.row } == [0, 1, 0])
+        // 拖角：就近换成能有的大小
+        let a = Slabs.nearest(3.8, 1.2), b = Slabs.nearest(2.3, 2.4), c = Slabs.nearest(4.2, 3.3)
+        #expect(a.w == 4 && a.h == 1 && b.w == 2 && b.h == 2 && c.w == 4 && c.h == 4)
+        // 存下来再读出来一样
+        let s = [Slab(kind: .timeline, w: 4, h: 2), Slab(kind: .note, text: "买牛奶")]
+        Slabs.save(s)
+        #expect(Slabs.load() == s)
+        Slabs.save([])
+        #expect(Slabs.countdown(Calendar.current.date(byAdding: .day, value: 3, to: .now)).number == "3")
+        #expect(Slabs.countdown(.now).number == "今天")
+    }
+
     @Test func 列表预览不带记号() {
         #expect(Past.plain("可能会。**我记着**呢") == "可能会。我记着呢")
         #expect(Past.plain("## 小结\n- 第一条\n> 引用的 `代码`") == "小结 第一条 引用的 代码")

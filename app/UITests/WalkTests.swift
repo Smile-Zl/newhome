@@ -322,6 +322,45 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
         sleep(2)
         shot("家-打开")
+        // 编辑首页：长按日期 → 编辑首页；加一张便签、一个倒数日；拖时间线的右下角把它缩成长条
+        let date = app.descendants(matching: .any).matching(identifier: "首页.日期").firstMatch
+        XCTAssert(date.waitForExistence(timeout: 6), "首页没有日期")
+        date.press(forDuration: 1.2)
+        if app.buttons["编辑首页"].waitForExistence(timeout: 6) {
+            app.buttons["编辑首页"].firstMatch.tap()
+            XCTAssert(app.buttons["板子.完成"].waitForExistence(timeout: 6), "没进到编辑首页")
+            sleep(1)
+            shot("板-编辑")
+            app.buttons["板子.添加"].firstMatch.tap()
+            XCTAssert(app.buttons["板子.加.便签"].waitForExistence(timeout: 6), "添加那页没出来")
+            sleep(1)
+            shot("板-添加")
+            app.buttons["板子.加.便签"].firstMatch.tap()
+            let words = app.descendants(matching: .any).matching(identifier: "便签内容").firstMatch
+            if words.waitForExistence(timeout: 8) {
+                words.tap()
+                words.typeText("买牛奶")
+                app.buttons["板子.保存"].firstMatch.tap()
+            } else { XCTFail("加了便签，没接着出来改它的那页") }
+            sleep(1)
+            app.buttons["板子.添加"].firstMatch.tap()
+            if app.buttons["板子.加.倒数日"].waitForExistence(timeout: 6) {
+                app.buttons["板子.加.倒数日"].firstMatch.tap()
+                if app.buttons["板子.保存"].waitForExistence(timeout: 8) { app.buttons["板子.保存"].firstMatch.tap() }
+            }
+            sleep(1)
+            shot("板-加了两块")
+            let corner = app.descendants(matching: .any).matching(identifier: "板子.大小").firstMatch
+            if corner.waitForExistence(timeout: 6) {
+                let from = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                from.press(forDuration: 0.2, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -95)))
+                sleep(1)
+                shot("板-拖角缩小")
+            } else { XCTFail("编辑首页时没有拖大小的角") }
+            app.buttons["板子.完成"].firstMatch.tap()
+            sleep(1)
+            shot("板-排好了")
+        } else { XCTFail("长按日期没出「编辑首页」") }
         app.swipeUp()
         sleep(1)
         shot("家-往上划")
@@ -528,7 +567,8 @@ final class WalkTests: XCTestCase {
         // 点「贴纸」以后到底去了哪：两种导航方式各拍一张（先只拍下来看）
         if app.buttons["外观.贴纸"].waitForExistence(timeout: 6) {
             app.buttons["外观.贴纸"].firstMatch.tap()
-            sleep(3)
+            XCTAssert(app.navigationBars["装饰此页"].waitForExistence(timeout: 8), "点了贴纸，没到聊天页上摆贴纸（主屏幕版）")
+            sleep(1)
             shot("51-点了贴纸-主屏幕版")
         }
         app.terminate()
@@ -544,7 +584,8 @@ final class WalkTests: XCTestCase {
                 app.buttons["外观设置"].firstMatch.tap()
                 if app.buttons["外观.贴纸"].waitForExistence(timeout: 8) {
                     app.buttons["外观.贴纸"].firstMatch.tap()
-                    sleep(3)
+                    XCTAssert(app.navigationBars["装饰此页"].waitForExistence(timeout: 8), "点了贴纸，没到聊天页上摆贴纸（标签版）")
+                    sleep(1)
                     shot("53-点了贴纸-标签版")
                 }
             }

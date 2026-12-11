@@ -26,6 +26,9 @@ struct Desk: View {
     @State private var works = false
     @State private var tick = 0            // 要重新取一次
     @State private var keptDay = Date.distantPast      // 留着的「刚勾掉的」是哪天的
+    @State private var slabs = Slabs.load()      // 首页的板子：一块都没有就是原来的样子
+    @State private var arranging = false         // 正在编辑首页
+    @State private var adding = false
 
     /// 摆了天气小组件的话，顶上顺带写那个地方的天气
     private var place: String { Board.cards.flatMap(\.bricks).first { $0.kind == .weather }?.text?.trimmingCharacters(in: .whitespaces) ?? "" }
@@ -34,7 +37,12 @@ struct Desk: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 header
-                timeline
+                if slabs.isEmpty, !arranging {
+                    VStack(alignment: .leading, spacing: 30) { timeline }
+                        .contextMenu { Button("编辑首页", systemImage: "square.grid.2x2") { arrange() } }
+                } else {
+                    BoardView(slabs: $slabs, arranging: $arranging, adding: $adding) { lines($0) }
+                }
                 watching
             }
             .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity)      // iPad：居中一栏
@@ -44,15 +52,21 @@ struct Desk: View {
         .scrollDismissesKeyboard(.interactively)
         .background { ground }
         .decorEditing("home")
-        .safeAreaInset(edge: .bottom) { if !home.editing("home") { bar } }      // 点着改的时候，输入框让给底下那条编辑栏
+        .safeAreaInset(edge: .bottom) { if !home.editing("home"), !arranging { bar } }      // 点着改、编辑首页的时候，底下不放输入框
         .modifier(TweakHost(page: "home"))
         .toolbar {
-            if !tabbed {
-                ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() } }
-                ToolbarItem(placement: .topBarTrailing) { Button("作品", systemImage: "square.grid.2x2") { if let addApp { addApp() } else { works = true } } }
+            if arranging {
+                ToolbarItem(placement: .topBarLeading) { Button("添加", systemImage: "plus") { adding = true }.accessibilityIdentifier("板子.添加") }
+                ToolbarItem(placement: .topBarTrailing) { Button("完成") { finish() }.buttonStyle(.glassProminent).accessibilityIdentifier("板子.完成") }
+            } else {
+                if !tabbed {
+                    ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() } }
+                    ToolbarItem(placement: .topBarTrailing) { Button("作品", systemImage: "square.grid.2x2") { if let addApp { addApp() } else { works = true } } }
+                }
+                ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }
             }
-            ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }
         }
+        .onChange(of: slabs) { _, s in Slabs.save(s) }
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
         .onAppear { visible = true; tick += 1; home.publishGlance() }
@@ -109,7 +123,32 @@ struct Desk: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("首页.日期")
+        .contextMenu { if !arranging { Button("编辑首页", systemImage: "square.grid.2x2") { arrange() } } }
         .modifier(Tappable(bit: .words, page: "home"))
+    }
+
+    // MARK: 编辑首页
+
+    private func arrange() {
+        if slabs.isEmpty { slabs = [Slab(kind: .timeline, w: 4, h: 2)] }      // 头一回：今天的日程先占在最上面
+        withAnimation(Motion.pick(Motion.layout)) { arranging = true }
+    }
+
+    private func finish() {
+        withAnimation(Motion.pick(Motion.layout)) { arranging = false }
+        if slabs.count == 1, slabs[0].kind == .timeline, slabs[0].w == 4, slabs[0].h == 2 { slabs = [] }      // 什么都没加：回到原来的样子
+    }
+
+    /// 板子上「今天」那块：放得下几行就列几行
+    @ViewBuilder private func lines(_ n: Int) -> some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 14) { ForEach(items.prefix(n)) { row($0) } }
+        } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
+            Text("今天没有安排").font(.subheadline).foregroundStyle(.secondary)
+        } else if loaded {
+            Text("允许访问日历和提醒事项后显示").font(.subheadline).foregroundStyle(.secondary)
+        }
     }
 
     // MARK: 时间线

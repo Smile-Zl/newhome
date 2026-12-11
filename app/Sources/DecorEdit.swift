@@ -516,12 +516,7 @@ extension Home {
         styling = false      // 外观页是从聊天里升上来的：收起它，摆贴纸的那层才露得出来
         endTweak()      // 这次调的先算数
         if looking, !switching { startDecor("chat"); return }      // 已经在聊天页上
-        switching = false
-        goChat += 1
-        Task {
-            try? await Task.sleep(for: .milliseconds((UserDefaults.standard.object(forKey: "layout.tabs") as? Bool ?? true) ? 1000 : 450))      // 等设置收起、聊天出来
-            startDecor("chat")
-        }
+        decorPage("chat")      // 设置开着：App 那边等它收干净了再开聊天、再进装饰（一边收一边推，推的那下会被吞掉，人就落回首页）
     }
 
     func endDecor() {
