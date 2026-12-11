@@ -7,6 +7,8 @@ QUICK=$(git log -1 --format=%s | grep -c 快测)      # 说明里写了快测：
 SKIP=""; [ "$QUICK" = 1 ] && SKIP="-skip-testing:NewhomeUITests"
 LOOK=$(git log -1 --format=%s | grep -c 看外观)      # 说明里写了看外观：只跑外观那一段模拟点屏幕的，几分钟出截图
 [ "$LOOK" = 1 ] && { SKIP="-only-testing:NewhomeUITests/WalkTests/testZLook"; QUICK=1; }
+PIN=$(git log -1 --format=%s | grep -c 看滚动)      # 说明里写了看滚动：只跑发两句话看滚动那一段
+[ "$PIN" = 1 ] && { SKIP="-only-testing:NewhomeUITests/WalkTests/testZPin"; QUICK=1; }
 mkdir -p out
 { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
 command -v xcodegen || brew install xcodegen

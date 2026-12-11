@@ -351,6 +351,68 @@ final class WalkTests: XCTestCase {
         shot("标签-设置")
     }
 
+    /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。
+    /// 每一步把滚动里头的数字记在截图名字里（看不见的标签 tail.debug）。提交说明里写「看滚动」只跑这一段，几分钟
+    @MainActor func testZPin() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
+        app.launch()
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        func note() -> String {
+            let e = app.descendants(matching: .any).matching(identifier: "tail.debug").firstMatch
+            return e.exists ? String(e.label.prefix(110)) : "没有标签"
+        }
+        func top(_ line: String) -> Int {
+            let e = app.staticTexts[line].firstMatch
+            return e.exists ? Int(e.frame.minY) : -1
+        }
+        if app.buttons["连接"].waitForExistence(timeout: 8) {      // 单跑这一段：还没接 AI，先接上假的那家
+            app.buttons["连接"].firstMatch.tap()
+            XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
+            app.staticTexts["DeepSeek"].tap()
+            fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
+            fill(app.secureTextFields["密钥"], "good")
+            app.navigationBars.buttons["连接"].tap()
+            XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
+        } else if !app.navigationBars["对话"].exists {      // 跟在全套后面跑：已经接着了，开一段新的
+            app.navigationBars.buttons.firstMatch.tap()
+            if app.navigationBars["对话"].waitForExistence(timeout: 8) { app.navigationBars["对话"].buttons["新建对话"].tap() }
+        }
+        func send(_ line: String, _ tag: String) -> Int {
+            fill(say, line)
+            app.buttons["发送"].tap()
+            sleep(2)
+            shot("滚\(tag)a-顶\(top(line))-\(note())")
+            _ = app.buttons["停止回复"].waitForNonExistence(timeout: 60)
+            sleep(1)
+            let y = top(line)
+            shot("滚\(tag)b-顶\(y)-\(note())")
+            return y
+        }
+        let half = Int(app.frame.height * 0.4)
+        let one = send("我想用 Claude", "1")
+        let two = send("再讲一遍", "2")
+        let three = send("这里好素呀 给我换个好看的样子", "3")
+        // 往上翻，点「回到最新」
+        let area = app.scrollViews.firstMatch
+        area.swipeDown()
+        area.swipeDown()
+        let latest = app.buttons["回到最新"]
+        var jumped = "没出按钮"
+        if latest.waitForExistence(timeout: 3) {
+            shot("滚4a-往上翻了-\(note())")
+            latest.tap()
+            sleep(2)
+            jumped = latest.exists ? "点了还在" : "回到底了"
+        }
+        shot("滚4b-\(jumped)-\(note())")
+        XCTAssert(one >= 0 && one < half, "第一句没在上面：\(one)")
+        XCTAssert(two >= 0 && two < half, "第二句没顶到上面：\(two)")
+        XCTAssert(three >= 0 && three < half, "第三句没顶到上面：\(three)")
+        XCTAssert(jumped != "点了还在", "「回到最新」点了没回到底")
+    }
+
     /// 外观：主题一排、新主题、去聊天页自定义（上面摆着一整套样例）。名字带 Z：排在最后跑，不影响前面几段的样子
     @MainActor func testZLook() {
         let app = XCUIApplication()

@@ -29,7 +29,7 @@ struct Talk: View {
                         TailSpace(tail: tail)
                         Color.clear.frame(height: 22)
                     }
-                    .accessibilityHidden(true)
+                    .accessibilityHidden(!Tail.debug)
                     .id(Talk.endID)
                 }
             }
@@ -38,7 +38,7 @@ struct Talk: View {
             .frame(maxWidth: Talk.column, alignment: .leading).frame(maxWidth: .infinity)      // iPad 上一句话别拉满整个屏幕
             .padding(.horizontal, 20).padding(.top, 14)
             .background { if home.editingChat { Color.clear.contentShape(.rect).onTapGesture { home.bit = .ground } } }
-            .onAppear { tail.reader = reader }      // 滚到哪一句用它（换一段对话，滚动区重建，这里跟着换新的）
+            .onAppear { tail.reader = reader; tail.mark("rd") }      // 滚到哪一句用它（换一段对话，滚动区重建，这里跟着换新的）
             }
         }
         .id(home.id)
@@ -64,6 +64,7 @@ struct Talk: View {
             if follow != now.bottom { follow = now.bottom }
             // 键盘起落、输入框变高：原来在底的还在底。人正在拖、正在把刚发的那句顶上去、底下还垫着空白（空白自己会让）的时候不抢
             if was.bottom, abs(was.room - now.room) > 1, !tail.busy, tail.pending == nil, tail.space < 1 {
+                tail.mark("comp")
                 withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
             }
         }
@@ -203,7 +204,8 @@ struct Talk: View {
     private func pin() {
         if let a = tail.anchor, !home.bubbles.contains(where: { $0.id == a }) { tail.anchor = nil; tail.pending = nil }      // 垫着的那句被删了：空白收掉
         guard !home.editingChat, let b = home.bubbles.last(where: { $0.mine && $0.log.isEmpty }), tail.anchor != b.id,
-              let at = b.at, Date.now.timeIntervalSince(at) < 5 else { return }
+              let at = b.at, Date.now.timeIntervalSince(at) < 5 else { tail.mark("p0"); return }
+        tail.mark("pin")
         home.tuck()
         tail.top = tail.end      // 还没量到以前先当它就在最底下（新的一句本来就在那儿）：垫的空白一上来就差不多对
         tail.anchor = b.id
@@ -217,8 +219,9 @@ struct Talk: View {
 
     /// 把刚发的那句滚到最上面。人自己动手翻了（pending 被清掉）就不再顶
     private func lift(_ id: UUID, last: Bool = false) {
-        guard tail.pending == id else { return }
+        guard tail.pending == id else { tail.mark(last ? "x2" : "x1"); return }
         if last { tail.pending = nil }
+        tail.mark((last ? "L2" : "L1") + (tail.reader == nil ? "!" : "") + "s\(Int(tail.space))")
         withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(id, anchor: .top) }
     }
 
@@ -284,6 +287,7 @@ struct Talk: View {
             .onGeometryChange(for: CGFloat?.self) { [on = pinned == b.id] g in on ? g.frame(in: .named("talk")).minY : nil } action: { y in
                 guard let y else { return }
                 tail.top = y
+                tail.mark("top")
                 if tail.pending == b.id { let id = b.id; DispatchQueue.main.async { lift(id) } }      // 量到了：等垫的空白跟着排好，下一拍顶上去
             }
             .id(b.id)
@@ -308,11 +312,28 @@ private nonisolated struct Sight: Equatable {
     @ObservationIgnored var reader: ScrollViewProxy?      // 滚到哪一句用的
     @ObservationIgnored var busy = false        // 人正在拖、还在滑
     var space: CGFloat { anchor == nil ? 0 : max(0, (room - (end - top) - 22).rounded()) }      // 22：内容底下留的边
+
+    // 下面几样只给自动测试看：滚动出了毛病时，把里头的数字和先后做了什么露在一个看不见的标签上
+    static let debug = ProcessInfo.processInfo.arguments.contains("-chatFirst")
+    var events: [String] = []
+    func mark(_ what: String) {
+        guard Tail.debug else { return }
+        events.append(what)
+        if events.count > 16 { events.removeFirst() }
+    }
+    var note: String { "a\(anchor == nil ? 0 : 1) t\(Int(top)) e\(Int(end)) r\(Int(room)) s\(Int(space)) " + events.joined(separator: ".") }
 }
 
 private struct TailSpace: View {
     let tail: Tail
-    var body: some View { Color.clear.frame(height: tail.space) }
+    var body: some View {
+        if Tail.debug {
+            Color.clear.frame(height: max(1, tail.space))
+                .accessibilityElement().accessibilityIdentifier("tail.debug").accessibilityLabel(tail.note)
+        } else {
+            Color.clear.frame(height: tail.space)
+        }
+    }
 }
 
 private extension View {

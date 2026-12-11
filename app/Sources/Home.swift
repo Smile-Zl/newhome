@@ -474,7 +474,9 @@ import UserNotifications
             }
             if let p = Provider.named(in: text) { connecting = p; return false }
             if let g = Guide.shared?.ask(text) {
-                bubbles.append(rise(Bubble(mine: true, text: text), \.up))
+                let asked = Bubble(mine: true, text: text)
+                asked.at = .now
+                bubbles.append(rise(asked, \.up))
                 let b = Bubble(mine: false, text: g.answer)
                 b.by = "guide"
                 bubbles.append(rise(b, \.up))
