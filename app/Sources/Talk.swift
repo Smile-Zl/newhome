@@ -119,7 +119,8 @@ struct Talk: View {
                         .transition(.opacity)
                 }
                 VStack(spacing: 10) {
-                    if home.picking != nil { PickBar() } else {
+                    if home.decorating == "chat" { EmptyView() }      // 摆贴纸：底下是贴纸那一层的工具栏，输入框先让开
+                    else if home.picking != nil { PickBar() } else {
                         // 改外观时输入框照样摆着（点它改输入框），只是不能打字
                         Composer { }.allowsHitTesting(!home.editingChat).accessibilityHidden(home.editingChat)
                             .frame(maxWidth: paint.flat ? .infinity : Talk.column + 40)
