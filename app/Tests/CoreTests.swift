@@ -852,13 +852,13 @@ struct CoreTests {
         #expect(home.themes.contains { $0.name == "夜里用的" })
         UserDefaults.standard.removeObject(forKey: "themes")
         UserDefaults.standard.removeObject(forKey: "looks")
-        // 材质只有四种：老的实色、透明算默认，磨砂算玻璃
+        // 材质五种：老的实色、透明算默认，磨砂算玻璃
         var l = Look()
         for (old, now) in [("solid", "native"), ("clear", "native"), ("frosted", "liquid"), ("liquid", "liquid"), ("paper", "paper"), ("raised", "raised")] {
             l.surface = old
             #expect(Paint(l, dark: false).surface == now)
         }
-        #expect(Set(AppearancePage.materials.map(\.key)) == ["native", "liquid", "paper", "raised"])
+        #expect(Set(AppearancePage.materials.map(\.key)) == ["native", "liquid", "paper", "raised", "neon"])
         var huge = Look()
         huge.text_size = Int.max      // 导入的主题里字号写得再离谱也不崩
         #expect(huge.sizeStep == 4)      // 收进范围：跟最大那一档一样
