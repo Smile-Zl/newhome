@@ -572,9 +572,15 @@ final class WalkTests: XCTestCase {
                 if !neon.isHittable { app.swipeUp(); sleep(1) }
                 neon.tap()
                 sleep(1)
-                app.swipeUp()
-                sleep(1)
                 let flow = app.switches["流动"].firstMatch
+                // 顶上的预览是钉住的：一下划太多，开关会滚到预览底下点不着。一小段一小段挪，挪到预览下面、屏幕底上面
+                for _ in 0..<10 {
+                    let top = preview.frame.maxY + 20, bottom = app.frame.maxY - 140, y = flow.exists ? flow.frame.midY : app.frame.maxY + 100      // 还没排出来：当它在下面
+                    if y > top && y < bottom { break }
+                    let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+                    s.press(forDuration: 0.05, thenDragTo: s.withOffset(CGVector(dx: 0, dy: y < top ? 150 : -150)), withVelocity: .slow, thenHoldForDuration: 0.3)
+                    sleep(1)
+                }
                 if flow.waitForExistence(timeout: 4) {
                     flow.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
                     sleep(1)
