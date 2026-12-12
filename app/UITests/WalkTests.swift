@@ -326,6 +326,7 @@ final class WalkTests: XCTestCase {
         let date = app.descendants(matching: .any).matching(identifier: "首页.日期").firstMatch
         XCTAssert(date.waitForExistence(timeout: 6), "首页没有日期")
         date.press(forDuration: 1.2)
+        if !app.buttons["编辑首页"].waitForExistence(timeout: 4) { date.press(forDuration: 1.5) }      // 测试机慢的时候第一下长按可能没认出来
         if app.buttons["编辑首页"].waitForExistence(timeout: 6) {
             app.buttons["编辑首页"].firstMatch.tap()
             XCTAssert(app.buttons["板子.完成"].waitForExistence(timeout: 6), "没进到编辑首页")
