@@ -17,19 +17,19 @@ struct SurfaceFill<S: Shape>: View {
             if dense { shape.fill(.ultraThinMaterial.opacity(0.75)).overlay { shape.fill(tone.opacity(0.22 * k)) } }
             else { Color.clear.glassEffect(.regular.tint(tone.opacity(0.35 * k)), in: shape) }
         case "raised":
-            // 浮雕：跟底色一个颜色，从底板上轻轻鼓起来——左上一道亮边、右下一道软影子。
-            // 成片的行（dense）挤在一起放不下影子：只描一圈左上亮、右下暗的边
-            if dense {
-                shape.fill(paint.ground[1].color).overlay {
-                    shape.stroke(LinearGradient(colors: [.white.opacity(paint.dark ? 0.1 : 0.8), .black.opacity(paint.dark ? 0.5 : 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-                }
+            // 浮雕：跟底色一个颜色的一块，四周一圈看得见的细边（左上亮、右下带一点字的颜色），
+            // 边里面左上一道亮、右下一道暗，整块往外投一道软影子——像从底板上压出来的。
+            // 底是照片也一样立得住（不靠底色上的白光，那个放在照片上成了一团虚影）
+            let rim = LinearGradient(colors: [.white.opacity(paint.dark ? 0.32 : 0.95), paint.ink.color.opacity(paint.dark ? 0.28 : 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            let face = paint.ground[1].color
+                .shadow(.inner(color: .white.opacity(paint.dark ? 0.10 : 0.75), radius: 2, x: 2, y: 2))
+                .shadow(.inner(color: .black.opacity(paint.dark ? 0.40 : 0.07), radius: 3, x: -2, y: -2))
+            if dense {      // 成片的行挤在一起放不下影子：只要边和里面那道明暗
+                shape.fill(face).overlay { shape.stroke(rim, lineWidth: 1) }
             } else {
-                // 左上那道白光要底是一整片颜色才看得出是「鼓起来」；底是照片时它只是一团虚影，不画，换成卡片自己左上一道亮边
-                let flat = paint.photo == nil
-                shape.fill(paint.ground[1].color)
-                    .overlay { shape.stroke(LinearGradient(colors: [.white.opacity(paint.dark ? 0.18 : 0.9), .clear], startPoint: .topLeading, endPoint: .center), lineWidth: 1) }
-                    .shadow(color: .white.opacity(flat ? (paint.dark ? 0.07 : 0.9) : 0), radius: 6, x: -4, y: -4)
-                    .shadow(color: .black.opacity((paint.dark ? 0.55 : 0.16) * (0.4 + 0.6 * k)), radius: 8, x: 5, y: 5)
+                shape.fill(face)
+                    .overlay { shape.stroke(rim, lineWidth: 1.2) }
+                    .shadow(color: .black.opacity((paint.dark ? 0.6 : 0.18) * (0.4 + 0.6 * k)), radius: 10, x: 4, y: 6)
             }
         case "paper":
             // 纸张：比底色白一点的一张纸，底下一道很轻的影子，像贴上去的
