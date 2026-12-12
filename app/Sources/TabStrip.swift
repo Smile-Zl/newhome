@@ -116,7 +116,7 @@ struct TabGhost: View {
                     .font(.system(size: 54, weight: .regular))
                     .foregroundStyle(paint.ink.color.opacity(0.22))
                     .opacity(0.3 + 0.7 * k)
-                    .offset(x: still ? 0 : (pull >= 0 ? 1 : -1) * (1 - k) * 48)
+                    .offset(x: still ? 0 : (hover > tab ? 1 : -1) * (1 - k) * 48)      // 从那个标签所在的一边进来（不看手指往哪拖，回拖时不跳）
             }
         }
         .accessibilityHidden(true)

@@ -172,8 +172,9 @@ struct Desk: View {
     // MARK: 时间线
 
     /// 次要的字：底是照片时加深，不然压在照片上看不清
-    private var dim: Color { paint.ink.color.opacity(paint.photo == nil ? 0.6 : 0.8) }
-    private var faint: Color { paint.ink.color.opacity(paint.photo == nil ? 0.4 : 0.68) }
+    private var onPhoto: Bool { paint.decor["home"].map { $0.ground ? $0.photo != nil : paint.photo != nil } ?? (paint.photo != nil) }      // 首页单独放的照片也算
+    private var dim: Color { paint.ink.color.opacity(onPhoto ? 0.8 : 0.6) }
+    private var faint: Color { paint.ink.color.opacity(onPhoto ? 0.68 : 0.4) }
 
     @ViewBuilder private var timeline: some View {
         if !items.isEmpty {
