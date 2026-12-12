@@ -1,0 +1,183 @@
+/Users/runner/work/newhome/newhome/app/UITests/WalkTests.swift:247: error: -[NewhomeUITests.WalkTests testWalk] : XCTAssertTrue failed - 反复开关会空（等了 32 秒）
+2026-12-12 13:59:13.489726+0000 Newhome[15286:53840] [ProcessSuspension] 0x132180780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=16710, error: (null)
+2026-12-12 13:59:16.104441+0000 Newhome[15286:53840] [ProcessSuspension] 0x1321806c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=16877, error: (null)
+2026-12-12 13:59:16.106406+0000 Newhome[15286:53840] [ProcessSuspension] 0x132180840 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=16877, error: (null)
+2026-12-12 13:59:24.542952+0000 Newhome[15286:53840] [ProcessSuspension] 0x132180900 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=16966, error: (null)
+2026-12-12 13:59:24.544730+0000 Newhome[15286:53840] [ProcessSuspension] 0x1321809c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=16966, error: (null)
+2026-12-12 13:59:30.022824+0000 Newhome[15286:54383] [ProcessSuspension] 0x132180c00 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=17141, error: (null)
+2026-12-12 13:59:34.057521+0000 Newhome[15286:50785] [ProcessSuspension] 0x132180e40 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=17199, error: (null)
+2026-12-12 13:59:38.510395+0000 Newhome[15286:50948] [ProcessSuspension] 0x132181080 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=17622, error: (null)
+2026-12-12 13:59:40.757560+0000 Newhome[15286:50948] [ProcessSuspension] 0x132181140 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=17633, error: (null)
+2026-12-12 13:59:42.736541+0000 Newhome[15286:55233] [ProcessSuspension] 0x132181140 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=17640, error: (null)
+2026-12-12 13:59:44.559539+0000 Newhome[15286:54846] [ProcessSuspension] 0x132180600 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=17681, error: (null)
+2026-12-12 13:59:44.575266+0000 Newhome[15286:54846] [ProcessSuspension] 0x132180780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=17681, error: (null)
+2026-12-12 13:59:46.425503+0000 Newhome[15286:55233] [ProcessSuspension] 0x1321806c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=17795, error: (null)
+2026-12-12 13:59:46.426376+0000 Newhome[15286:55233] [ProcessSuspension] 0x132180780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=17795, error: (null)
+2026-12-12 13:59:48.393447+0000 Newhome[15286:53840] [ProcessSuspension] 0x132181140 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=17903, error: (null)
+2026-12-12 13:59:50.282294+0000 Newhome[15286:54374] [ProcessSuspension] 0x1321803c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'NetworkProcess Background Assertion' for process with PID=17634, error: (null)
+2026-12-12 13:59:50.306927+0000 Newhome[15286:54374] [ProcessSuspension] 0x132181140 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=17991, error: (null)
+2026-12-12 13:59:50.316910+0000 Newhome[15286:54374] [ProcessSuspension] 0x132181200 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=17991, error: (null)
+2026-12-12 13:59:50.482801+0000 Newhome[15286:54374] [ProcessSuspension] 0x1321812c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=17634, error: (null)
+✔ 意思相近评测 模型=没有 前五命中：按字 2/20，只按意思 0/20，合起来 2/20
+✔ Suite BackstageTests passed after 0.014 seconds.
+✔ Suite BackupTests passed after 0.441 seconds.
+✔ Suite CarriedTests passed after 0.128 seconds.
+✔ Suite ContextTests passed after 0.108 seconds.
+✔ Suite CoreTests passed after 70.355 seconds.
+✔ Suite HelperTests passed after 0.001 seconds.
+✔ Suite PictureTests passed after 0.013 seconds.
+✔ Suite PlugTests passed after 0.609 seconds.
+✔ Suite RoadTests passed after 0.160 seconds.
+✔ Suite ScreenTests passed after 0.010 seconds.
+✔ Suite UsageTests passed after 0.001 seconds.
+✔ Suite VaultTests passed after 1.191 seconds.
+✔ Test 分条记号() passed after 0.001 seconds.
+✔ Test 网页包得好() passed after 0.001 seconds.
+✔ Test 默认挑对模型() passed after 0.001 seconds.
+✔ Test 健康数据不存盘() passed after 0.001 seconds.
+✔ Test 地址怎么贴都能用() passed after 0.001 seconds.
+✔ Test 能联网搜的打开搜索() passed after 0.001 seconds.
+✔ Test 到地方提醒先看远不远() passed after 0.001 seconds.
+✔ Test 背景回默认连配色一起回() passed after 0.001 seconds.
+✔ Test 思考强度照各家的叫法带上() passed after 0.001 seconds.
+✔ Test 对话列表的时间是最后一句话的时间() passed after 0.001 seconds.
+✔ Test 毛病分得清() passed after 0.002 seconds.
+✔ Test 知识库提到才带() passed after 0.002 seconds.
+✔ Test 聊天存得住删得掉() passed after 0.002 seconds.
+✔ Test 它和连接分开() passed after 0.003 seconds.
+✔ Test 别的页面改了跟着变() passed after 0.003 seconds.
+✔ Test 网页变成字() passed after 0.004 seconds.
+✔ Test 淡入只出写完整的段落() passed after 0.004 seconds.
+✔ Test 代理地址() passed after 0.005 seconds.
+✔ Test 关掉的不给它用() passed after 0.005 seconds.
+✔ Test 游戏里读它选的哪一步() passed after 0.005 seconds.
+✔ Test 每家都能联网搜() passed after 0.006 seconds.
+✔ Test 提醒回执() passed after 0.007 seconds.
+✔ Test 记得住翻得到() passed after 0.007 seconds.
+✔ Test 群里谁先说() passed after 0.008 seconds.
+✔ Test 太大存不下会报错() passed after 0.008 seconds.
+✔ Test 记忆贴在她这句前面() passed after 0.008 seconds.
+✔ Test 没接家里就没有这两样() passed after 0.008 seconds.
+✔ Test 话拆成段() passed after 0.009 seconds.
+✔ Test 样子怎么配都看得清() passed after 0.009 seconds.
+✔ Test 密钥进钥匙串() passed after 0.010 seconds.
+✔ Test 用法跟浏览器的一样() passed after 0.010 seconds.
+✔ Test 小组件的积木() passed after 0.012 seconds.
+✔ Test 动过的手带得回去() passed after 0.012 seconds.
+✔ Test 它写的时间() passed after 0.013 seconds.
+✔ Test 图跟着那句发过去() passed after 0.013 seconds.
+✔ Test 跟电脑那边封得一样() passed after 0.013 seconds.
+✔ Test 不常用的按需拿说明() passed after 0.014 seconds.
+✔ Test 过没过期() passed after 0.015 seconds.
+✔ Test 两种流都拼得回来() passed after 0.015 seconds.
+✔ Test 老的代码不每次都带() passed after 0.015 seconds.
+✔ Test 早先的小程序先搬一次() passed after 0.015 seconds.
+✔ Test 语音条给它看的样子() passed after 0.018 seconds.
+✔ Test 声音服务回来的声音能放() passed after 0.018 seconds.
+✔ Test 忘掉的不能再拿来作证() passed after 0.019 seconds.
+✔ Test 包不对就不搬() passed after 0.020 seconds.
+✔ Test 小程序拿得到原文() passed after 0.020 seconds.
+✔ Test 以前的记忆搬过来() passed after 0.022 seconds.
+✔ Test 原样收着同样的不收两遍() passed after 0.022 seconds.
+✔ Test 这台机器能全文检索() passed after 0.023 seconds.
+✔ Test 正文里的零字符也存得住() passed after 0.023 seconds.
+✔ Test 那天所有聊天按时间排在一起() passed after 0.023 seconds.
+✔ Test 知识库存得住() passed after 0.026 seconds.
+✔ Test 想的和做的带得出来() passed after 0.034 seconds.
+✔ Test 过期的和还没到的不自己拿出来() passed after 0.035 seconds.
+✔ Test 定提醒要写清楚几点() passed after 0.037 seconds.
+✔ Test 首页格子() passed after 0.038 seconds.
+✔ Test 跟进提前查() passed after 0.045 seconds.
+✔ Test 通话里边写边念() passed after 0.050 seconds.
+✔ Test 以前的说法问得到() passed after 0.051 seconds.
+✔ Test 群里让它们自己聊和群名() passed after 0.053 seconds.
+✔ Test 说的日子换成具体日期() passed after 0.058 seconds.
+✔ Test 对话能改名而且不算聊过() passed after 0.081 seconds.
+✔ Test 坏了少了不对的不换() passed after 0.113 seconds.
+✔ Test 群里别家的话当旁人说的() passed after 0.121 seconds.
+✔ Test 自己调只记成一次() passed after 0.130 seconds.
+✔ Test 搬家逐条对账() passed after 0.138 seconds.
+✔ Test 改要对版本忘了就找不到() passed after 0.140 seconds.
+✔ Test 扫到贴进来的都认得() passed after 0.159 seconds.
+✔ Test 导出再换回来一样不少() passed after 0.161 seconds.
+✔ Test 换到一半被打断() passed after 0.164 seconds.
+✔ Test 另一段刚聊的这段也知道() passed after 0.177 seconds.
+✔ Test 意思相近也找得到() passed after 0.304 seconds.
+✔ Test 主题打包和导入() passed after 0.324 seconds.
+✔ Test 各种语言都搜得到() passed after 0.324 seconds.
+✔ Test 撤销只写这一个() passed after 0.379 seconds.
+✔ Test 自己的主题和材质并档() passed after 0.938 seconds.
+✔ Test 小程序能用装好的游戏引擎() passed after 10.237 seconds.
+✔ Test 做的东西会试跑会改() passed after 11.755 seconds.
+✔ Test 推荐的小程序都能装() passed after 13.654 seconds.
+✔ Test 叫别家帮忙() passed after 19.817 seconds.
+✔ Test 大游戏能拆成几个文件() passed after 4.457 seconds.
+✔ Test 改坏的应用能退回上一版() passed after 6.770 seconds.
+✔ Test 一段段给AI看() passed after 0.001 seconds.
+✔ Test 问的是哪个AI认得出来() passed after 0.001 seconds.
+✔ Test 每个AI的记忆默认互不知道() passed after 0.048 seconds.
+✔ Test AI改要么全改要么不改() passed after 0.094 seconds.
+✔ Test app这边按先后改再落盘() passed after 0.078 seconds.
+✔ Test iCloud里只留最近三份() passed after 0.110 seconds.
+✔ Test 显示成k和w() passed after 0.001 seconds.
+✔ Test MCP工具的名字和地址() passed after 0.024 seconds.
+✔ Test run with 124 tests in 12 suites passed after 73.258 seconds.
+** TEST FAILED **
+2026-12-12 13:59:50✔ Test 主动消息自己定() passed after 0.032 seconds.
+Test Case '-[NewhomeUITests.WalkTests testDesk]' passed (99.746 seconds).
+Test Case '-[NewhomeUITests.WalkTests testDesk]' started.
+Test Case '-[NewhomeUITests.WalkTests testTabs]' passed (36.966 seconds).
+Test Case '-[NewhomeUITests.WalkTests testTabs]' started.
+Test Case '-[NewhomeUITests.WalkTests testWalk]' failed (568.972 seconds).
+Test Case '-[NewhomeUITests.WalkTests testWalk]' started.
+Test Case '-[NewhomeUITests.WalkTests testZLook]' passed (195.284 seconds).
+Test Case '-[NewhomeUITests.WalkTests testZLook]' started.
+Test Case '-[NewhomeUITests.WalkTests testZPin]' passed (91.453 seconds).
+Test Case '-[NewhomeUITests.WalkTests testZPin]' started.
+手表 App：编译记录 56 行，成品提到 40 处
+    t =    83.56s     Check for interrupting elements affecting ScrollView
+    t =    83.70s     Synthesize event
+    t =    84.21s     Wait for app.newhome to idle
+    t =    84.81s Waiting 3.0s for "回到最新" Button to exist
+    t =    85.87s     Checking `Expect predicate `existsNoRetry == 1` for object "回到最新" Button`
+    t =    85.87s         Checking existence of `"回到最新" Button`
+    t =    86.00s Checking existence of `"tail.debug" Any`
+    t =    86.38s Find the "tail.debug" Any
+    t =    87.11s Added attachment named '滚4a-往上翻了-a1 t1040 e1646 r665 h815 f606 s187 p0.comp.comp.comp.pin.top.L1s727.L2s727.pin.top.L1s727.L2s727.pin.top.L1s72'
+    t =    87.11s Tap "回到最新" Button
+    t =    87.11s     Wait for app.newhome to idle
+    t =    87.12s     Find the "回到最新" Button
+    t =    87.22s     Check for interrupting elements affecting "arrow.down" Button
+    t =    87.36s     Synthesize event
+    t =    87.66s     Wait for app.newhome to idle
+    t =    90.48s Checking existence of `"arrow.down" Button`
+    t =    90.59s Checking existence of `"tail.debug" Any`
+    t =    90.78s Find the "tail.debug" Any
+    t =    91.11s Added attachment named '滚4b-回到底了-a1 t1040 e1646 r665 h815 f606 s187 p0.comp.comp.comp.pin.top.L1s727.L2s727.pin.top.L1s727.L2s727.pin.top.L1s72'
+    t =    91.11s Tear Down
+Test Case '-[NewhomeUITests.WalkTests testZPin]' passed (91.453 seconds).
+Test Suite 'WalkTests' failed at 2026-12-12 14:16:52.511.
+	 Executed 5 tests, with 1 failure (0 unexpected) in 992.422 (992.445) seconds
+Test Suite 'NewhomeUITests.xctest' failed at 2026-12-12 14:16:52.514.
+	 Executed 5 tests, with 1 failure (0 unexpected) in 992.422 (992.448) seconds
+Test Suite 'All tests' failed at 2026-12-12 14:16:52.514.
+	 Executed 5 tests, with 1 failure (0 unexpected) in 992.422 (992.453) seconds
+2026-12-12 14:17:25.272 xcodebuild[3915:17760] [MT] IDETestOperationsObserverDebug: 1175.828 elapsed -- Testing started completed.
+2026-12-12 14:17:25.273 xcodebuild[3915:17760] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-12 14:17:25.273 xcodebuild[3915:17760] [MT] IDETestOperationsObserverDebug: 1175.828 sec, +1175.828 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/newhome/newhome/app/r.xcresult
+
+Failing tests:
+	WalkTests.testWalk()
+
+** TEST FAILED **
+
+Testing started
+✔ 请求检查过了
+GET /v1/models Bearer good
+GET /v1/models Bearer good
+GET /v1/models Bearer good
+GET /v1/models Bearer good
+测完假 AI 还在不在：200

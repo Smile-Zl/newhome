@@ -1,0 +1,186 @@
+Application, 0x116526580, pid: 29041, label: 'Uwo' <App element pid: 29041>
+  Window (Main), 0x116525040, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4327147520.4>
+    Other, 0x116526800, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4376478720.5>
+      Other, 0x1165252c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4377380096.6>
+        Other, 0x116525400, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4327146496.7>
+          Other, 0x116525180, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375290176.8>
+            Other, 0x116525680, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375895488.9>
+              NavigationBar, 0x1165257c0, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'DeepSeek' <AX element pid: 29041, elementOrHash.elementID: 4377575424.10>
+                Button, 0x116525540, {{16.0, 62.0}, {44.0, 44.0}}, identifier: 'BackButton', label: '对话' <AX element pid: 29041, elementOrHash.elementID: 4933601920.13>
+                StaticText, 0x116525a40, {{148.0, 72.3}, {106.0, 23.3}}, label: 'DeepSeek' <AX element pid: 29041, elementOrHash.elementID: 4917560576.1472>
+                  Other, 0x116525b80, {{148.0, 72.3}, {106.0, 23.3}} <AX element pid: 29041, elementOrHash.elementID: 4375488128.1475>
+                    Button, 0x116525900, {{148.0, 72.3}, {106.0, 23.3}}, label: 'DeepSeek' <AX element pid: 29041, elementOrHash.elementID: 4375484992.1478>
+                      StaticText, 0x116525e00, {{148.2, 72.5}, {89.7, 23.0}}, label: 'DeepSeek' <AX element pid: 29041, elementOrHash.elementID: 4375489920.1481>
+                      Image, 0x116524000, {{244.3, 76.7}, {8.7, 14.7}}, identifier: 'chevron.forward', label: '前进' <AX element pid: 29041, elementOrHash.elementID: 4375490368.1482>
+                Button, 0x116524140, {{282.7, 66.0}, {43.0, 36.0}}, label: '语音通话' <AX element pid: 29041, elementOrHash.elementID: 4944242688.1473>
+                Other, 0x116526940, {{341.7, 66.0}, {40.3, 36.0}}, label: '更多' <AX element pid: 29041, elementOrHash.elementID: 4326684416.1474>
+                  Other, 0x116526a80, {{341.7, 66.0}, {40.3, 36.0}} <AX element pid: 29041, elementOrHash.elementID: 4375860032.1476>
+                    Button, 0x116526bc0, {{341.7, 66.0}, {40.3, 36.0}}, label: '更多' <AX element pid: 29041, elementOrHash.elementID: 4375859136.1479>
+                      Button, 0x116526d00, {{341.7, 66.0}, {40.3, 36.0}} <AX element pid: 29041, elementOrHash.elementID: 5013097088.1483>
+                        Image, 0x116526e40, {{350.7, 81.7}, {22.3, 4.7}}, identifier: 'ellipsis', label: '更多' <AX element pid: 29041, elementOrHash.elementID: 4375862720.1492>
+              Other, 0x116526f80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375896384.11>
+                Other, 0x1165270c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375200192.17>
+                  Other, 0x116527200, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 5013098880.1477>
+                    Other, 0x116527340, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375790464.1480>
+                      WebView, 0x116527480, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4936226816.1588>
+                        WebView, 0x1165275c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4944911872.1589>
+                          Other, 0x116527700, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375717056.1611>
+                            Other, 0x116527840, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4375293760.1618>
+                            Other, 0x116527980, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4375710784.1619>
+                          WebView, 0x116527ac0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4327317504.1590>
+                            Other, 0x116527c00, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 16832787402875641924.9999>
+                              Other, 0x116527d40, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 38052, elementOrHash.elementID: 4344226064.3>
+                                Other, 0x116527e80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 38052, elementOrHash.elementID: 4400742944.4>
+                                  Other, 0x116234140, {{0.0, 0.0}, {402.0, 874.0}}, label: '夜雪', Focused <AX element pid: 38052, elementOrHash.elementID: 4400742976.5>
+                          Other, 0x116235040, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375719296.1612>
+                            Other, 0x116234640, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4945061888.1620>
+                              Image, 0x116237e80, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay' <AX element pid: 29041, elementOrHash.elementID: 4918632960.1622>
+                              Other, 0x116234c80, {{0.0, 0.0}, {402.0, 106.0}} <AX element pid: 29041, elementOrHash.elementID: 4375290624.1623>
+                              Other, 0x116236d00, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 5051447552.1624>
+                                Other, 0x116236580, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4375291968.1632>
+                              Other, 0x116538000, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4376491520.1625>
+                                Other, 0x116538140, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4375861376.1633>
+                              Other, 0x116538280, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4945053568.1626>
+                                Other, 0x1165383c0, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4375296000.1634>
+                                Other, 0x116538500, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4375864512.1636>
+                            Other, 0x116538640, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4945054848.1621>
+                              Other, 0x116538780, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 5051433728.1628>
+                                Other, 0x1165388c0, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4375490816.1637>
+                              Other, 0x116538a00, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4934116352.1629>
+                                Other, 0x116538b40, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4374659520.1638>
+                              Other, 0x116538c80, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4945065088.1630>
+                                Other, 0x116538dc0, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4374804928.1639>
+                                Other, 0x116538f00, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4374665344.1641>
+                              Other, 0x116539040, {{0.0, 782.0}, {402.0, 92.0}} <AX element pid: 29041, elementOrHash.elementID: 4374804480.1631>
+                          Other, 0x116539180, {{369.0, 62.0}, {30.0, 750.0}}, label: '垂直滚动条, 1页', value: 0% <AX element pid: 29041, elementOrHash.elementID: 4933714944.1613>
+                            Other, 0x1165392c0, {{396.0, 802.0}, {3.0, 7.0}} <AX element pid: 29041, elementOrHash.elementID: 4375869888.1644>
+                          Other, 0x116539400, {{62.0, 841.0}, {278.0, 30.0}}, label: '水平滚动条, 1页', value: 0% <AX element pid: 29041, elementOrHash.elementID: 4934115328.1614>
+                            Other, 0x116539540, {{330.0, 868.0}, {7.0, 3.0}} <AX element pid: 29041, elementOrHash.elementID: 4375856896.1645>
+                          Other, 0x116539680, {{369.0, 62.0}, {30.0, 750.0}}, label: '垂直滚动条, 1页', value: 0% <AX element pid: 29041, elementOrHash.elementID: 4933714944.1613>
+                            Other, 0x1165397c0, {{396.0, 802.0}, {3.0, 7.0}} <AX element pid: 29041, elementOrHash.elementID: 4375869888.1644>
+                          Other, 0x116539900, {{62.0, 841.0}, {278.0, 30.0}}, label: '水平滚动条, 1页', value: 0% <AX element pid: 29041, elementOrHash.elementID: 4934115328.1614>
+                            Other, 0x116539a40, {{330.0, 868.0}, {7.0, 3.0}} <AX element pid: 29041, elementOrHash.elementID: 4375856896.1645>
+                      ScrollView, 0x116539b80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4327738368.1484>
+                        Other, 0x116539cc0, {{0.0, -281.3}, {402.0, 1212.7}} <AX element pid: 29041, elementOrHash.elementID: 4376486912.1495>
+                          StaticText, 0x116539e00, {{98.0, -257.3}, {268.0, 49.7}}, label: '我想要晚上下雪的背景 雪要真的会飘 安安静静的那种' <AX element pid: 29041, elementOrHash.elementID: 4375296896.1543>
+                          Button, 0x116539f40, {{20.0, -171.7}, {71.7, 26.0}}, label: '思考过程' <AX element pid: 29041, elementOrHash.elementID: 4375861824.1544>
+                            StaticText, 0x11653a080, {{20.0, -167.7}, {59.7, 18.0}}, label: '思考过程' <AX element pid: 29041, elementOrHash.elementID: 4375610240.1649>
+                            Image, 0x11653a1c0, {{86.3, -162.7}, {4.7, 8.0}}, identifier: 'chevron.right', label: '前进' <AX element pid: 29041, elementOrHash.elementID: 4375859584.1552>
+                          StaticText, 0x11653a300, {{20.0, -135.7}, {142.0, 23.0}}, label: '好，我画一场雪。' <AX element pid: 29041, elementOrHash.elementID: 4375868096.1560>
+                          Button, 0x11653a440, {{20.0, -102.7}, {140.0, 26.0}}, label: '拿说明、写代码' <AX element pid: 29041, elementOrHash.elementID: 4375795840.1569>
+                            Image, 0x11653a580, {{21.3, -97.3}, {15.7, 15.7}}, identifier: 'wrench.and.screwdriver', label: 'wrench.and.screwdriver' <AX element pid: 29041, elementOrHash.elementID: 4375711680.1586>
+                            StaticText, 0x11653a6c0, {{43.3, -98.7}, {104.7, 18.0}}, label: '拿说明、写代码' <AX element pid: 29041, elementOrHash.elementID: 4375797632.1578>
+                            Image, 0x11653a800, {{154.7, -93.7}, {4.7, 8.0}}, identifier: 'chevron.right', label: '前进' <AX element pid: 29041, elementOrHash.elementID: 4375800768.1579>
+                          Button, 0x11653a940, {{22.0, -66.7}, {54.0, 18.0}}, label: '撤销' <AX element pid: 29041, elementOrHash.elementID: 4375712576.1593>
+                            Image, 0x11653aa80, {{22.0, -64.7}, {14.0, 14.0}}, identifier: 'arrow.uturn.backward', label: '撤销' <AX element pid: 29041, elementOrHash.elementID: 4375715712.1600>
+                            StaticText, 0x11653abc0, {{22.0, -66.7}, {54.0, 18.0}}, label: '撤销' <AX element pid: 29041, elementOrHash.elementID: 4375722880.1601>
+                          Button, 0x11653ad00, {{94.0, -66.7}, {84.7, 18.0}}, label: '手动调整' <AX element pid: 29041, elementOrHash.elementID: 4375714816.1594>
+                            Image, 0x11653ae40, {{94.0, -64.0}, {15.0, 12.7}}, identifier: 'slider.horizontal.3', label: '编辑' <AX element pid: 29041, elementOrHash.elementID: 4375721088.1602>
+                            StaticText, 0x11653af80, {{94.0, -66.7}, {84.7, 18.0}}, label: '手动调整' <AX element pid: 29041, elementOrHash.elementID: 4375708096.1603>
+                          Button, 0x11653b0c0, {{20.0, -38.7}, {80.0, 26.0}}, label: '换样子' <AX element pid: 29041, elementOrHash.elementID: 4375157312.1595>
+                            Image, 0x11653b200, {{21.3, -33.3}, {15.7, 15.7}}, identifier: 'wrench.and.screwdriver', label: 'wrench.and.screwdriver' <AX element pid: 29041, elementOrHash.elementID: 4375792704.1604>
+                            StaticText, 0x11653b340, {{43.3, -34.7}, {44.7, 18.0}}, label: '换样子' <AX element pid: 29041, elementOrHash.elementID: 4375790016.1605>
+                            Image, 0x11653b480, {{94.7, -29.7}, {4.7, 8.0}}, identifier: 'chevron.right', label: '前进' <AX element pid: 29041, elementOrHash.elementID: 4375157760.1606>
+                          StaticText, 0x11653b5c0, {{20.0, -2.7}, {359.0, 50.7}}, label: '下起来了。远的细，近的大一点，慢慢飘，偶尔有点风。' <AX element pid: 29041, elementOrHash.elementID: 4375302080.1643>
+                          Button, 0x11653b700, {{20.0, 58.0}, {32.0, 32.0}}, identifier: 'doc.on.doc', label: '复制' <AX element pid: 29041, elementOrHash.elementID: 4375622784.1647>
+                          Button, 0x11653b840, {{54.0, 58.0}, {32.0, 32.0}}, identifier: 'speaker.wave.2', label: '朗读' <AX element pid: 29041, elementOrHash.elementID: 4375622336.1648>
+                          StaticText, 0x11653b980, {{89.3, 126.0}, {276.7, 23.0}}, label: '帮我做个倒数日 3月8号是我生日' <AX element pid: 29041, elementOrHash.elementID: 4375839168.1702>
+                          Button, 0x11653bac0, {{20.0, 185.0}, {71.7, 26.0}}, label: '思考过程' <AX element pid: 29041, elementOrHash.elementID: 4375852608.1704>
+                            StaticText, 0x11653bc00, {{20.0, 189.0}, {59.7, 18.0}}, label: '思考过程' <AX element pid: 29041, elementOrHash.elementID: 4375853952.1733>
+                            Image, 0x11653bd40, {{86.3, 194.0}, {4.7, 8.0}}, identifier: 'chevron.right', label: '前进' <AX element pid: 29041, elementOrHash.elementID: 4375841408.1706>
+                          Button, 0x11653be80, {{20.0, 221.0}, {362.0, 238.3}}, label: '倒数日' <AX element pid: 29041, elementOrHash.elementID: 4375254720.1724>
+                            Button, 0x116570000, {{20.0, 221.0}, {362.0, 238.3}}, label: '倒数日' <AX element pid: 29041, elementOrHash.elementID: 4375258304.1725>
+                              Image, 0x116570140, {{20.0, -67.7}, {362.0, 787.3}} <AX element pid: 29041, elementOrHash.elementID: 4375263232.1726>
+                              StaticText, 0x116570280, {{20.0, 439.0}, {50.7, 20.3}}, label: '倒数日' <AX element pid: 29041, elementOrHash.elementID: 4375259648.1727>
+                          Button, 0x1165703c0, {{20.0, 469.3}, {244.3, 26.0}}, label: '写代码：倒数日，跑起来没问题' <AX element pid: 29041, elementOrHash.elementID: 4375654656.1714>
+                            Image, 0x116570500, {{21.3, 474.7}, {15.7, 15.7}}, identifier: 'wrench.and.screwdriver', label: 'wrench.and.screwdriver' <AX element pid: 29041, elementOrHash.elementID: 4375257408.1723>
+                            StaticText, 0x116570640, {{43.3, 473.3}, {209.0, 18.0}}, label: '写代码：倒数日，跑起来没问题' <AX element pid: 29041, elementOrHash.elementID: 4375850368.1716>
+                            Image, 0x116570780, {{259.0, 478.3}, {4.7, 8.0}}, identifier: 'chevron.right', label: '前进' <AX element pid: 29041, elementOrHash.elementID: 4375849920.1717>
+                          StaticText, 0x1165708c0, {{20.0, 505.3}, {230.3, 57.0}}, label: '还有 93 天，那天是星期一。' <AX element pid: 29041, elementOrHash.elementID: 4375839616.1728>
+                          StaticText, 0x116570a00, {{20.0, 539.3}, {217.0, 23.0}}, label: '名字和日期点一下就能改。' <AX element pid: 29041, elementOrHash.elementID: 4375850816.1729>
+                          Button, 0x116570b40, {{20.0, 572.3}, {32.0, 32.0}}, identifier: 'arrow.clockwise', label: '重新生成' <AX element pid: 29041, elementOrHash.elementID: 4375841856.1730>
+                          Button, 0x116570c80, {{54.0, 572.3}, {32.0, 32.0}}, identifier: 'doc.on.doc', label: '复制' <AX element pid: 29041, elementOrHash.elementID: 4375853504.1731>
+                          Button, 0x116570dc0, {{88.0, 572.3}, {32.0, 32.0}}, identifier: 'speaker.wave.2', label: '朗读' <AX element pid: 29041, elementOrHash.elementID: 4375843648.1732>
+                          Other, 0x116570f00, {{20.0, 630.3}, {362.0, 301.0}}, identifier: 'tail.debug', label: 'a1 t383 e897 r663 h815 f514 s279 rd.p0.comp.comp.comp.comp.comp.pin.top.L1s697.L2s697.pin.top.L1s724.L2s724' <AX element pid: 29041, elementOrHash.elementID: 4375485440.1503>
+                        Other, 0x116571040, {{0.0, -0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375856448.1493>
+                          Other, 0x116571180, {{0.0, 0.0}, {402.0, 116.0}} <AX element pid: 29041, elementOrHash.elementID: 4375791808.1500>
+                          Other, 0x1165712c0, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4375493056.1501>
+                        Other, 0x116571400, {{0.0, -0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375856000.1494>
+                          Other, 0x116571540, {{0.0, 0.0}, {402.0, 116.0}} <AX element pid: 29041, elementOrHash.elementID: 4944238848.1502>
+                            Other, 0x116571680, {{0.0, 0.0}, {402.0, 106.0}} <AX element pid: 29041, elementOrHash.elementID: 4375793600.1509>
+                            Other, 0x1165717c0, {{0.0, 0.0}, {402.0, 116.0}} <AX element pid: 29041, elementOrHash.elementID: 4933727232.1510>
+                            Other, 0x116571900, {{0.0, 0.0}, {402.0, 116.0}} <AX element pid: 29041, elementOrHash.elementID: 4944239488.1511>
+                              Other, 0x116571a40, {{0.0, 0.0}, {402.0, 116.0}} <AX element pid: 29041, elementOrHash.elementID: 4375798528.1513>
+                          Other, 0x116571b80, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4944241408.1542>
+                            Other, 0x116571cc0, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 5051437568.1547>
+                              Other, 0x116571e00, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4375492160.1556>
+                            Other, 0x116571f40, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4934110720.1548>
+                              Other, 0x116572080, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4375491712.1557>
+                            Other, 0x1165721c0, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4944240128.1549>
+                              Other, 0x116572300, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4375478272.1558>
+                              Other, 0x116572440, {{0.0, 714.2}, {402.0, 159.8}} <AX element pid: 29041, elementOrHash.elementID: 4327769408.1559>
+                            Other, 0x116572580, {{0.0, 782.0}, {402.0, 92.0}} <AX element pid: 29041, elementOrHash.elementID: 4375492608.1550>
+                        Other, 0x1165726c0, {{369.0, 116.0}, {30.0, 663.0}}, label: '垂直滚动条, 2页', value: 72% <AX element pid: 29041, elementOrHash.elementID: 4934119424.1608>
+                          Other, 0x116572800, {{396.0, 302.3}, {3.0, 403.3}} <AX element pid: 29041, elementOrHash.elementID: 4375716160.1616>
+                        Other, 0x116572940, {{369.0, 116.0}, {30.0, 663.0}}, label: '垂直滚动条, 2页', value: 72% <AX element pid: 29041, elementOrHash.elementID: 4934119424.1608>
+                          Other, 0x116572a80, {{396.0, 302.3}, {3.0, 403.3}} <AX element pid: 29041, elementOrHash.elementID: 4375716160.1616>
+                      Other, 0x116572bc0, {{0.0, 116.0}, {402.0, 663.0}} <AX element pid: 29041, elementOrHash.elementID: 4375891456.1485>
+                      StaticText, 0x116572d00, {{0.0, 116.0}, {402.0, 663.0}}, label: '想问什么，
+想做什么？' <AX element pid: 29041, elementOrHash.elementID: 4375648832.1486>
+                      Button, 0x116572e40, {{22.0, 782.0}, {44.0, 50.0}}, label: '添加' <AX element pid: 29041, elementOrHash.elementID: 4375860480.1848>
+                        Button, 0x116572f80, {{22.0, 782.0}, {44.0, 50.0}} <AX element pid: 29041, elementOrHash.elementID: 5013106944.1851>
+                          Image, 0x1165730c0, {{22.0, 782.0}, {44.0, 50.0}}, identifier: 'plus', label: '添加' <AX element pid: 29041, elementOrHash.elementID: 4375857792.1859>
+                      TextField, 0x116573200, {{66.0, 793.0}, {264.0, 25.0}}, placeholderValue: '输入消息' <AX element pid: 29041, elementOrHash.elementID: 4327747584.1488>
+                        Other, 0x116573340, {{66.0, 793.0}, {0.0, 0.0}}, identifier: '_UITextSelectionRangeAdjustmentContainerView' <AX element pid: 29041, elementOrHash.elementID: 4916891648.1528>
+                          Other, 0x116573480, {{66.0, 793.0}, {0.0, 0.0}}, identifier: 'com.apple.text.grabber.leading' <AX element pid: 29041, elementOrHash.elementID: 4916892160.1530>
+                            Other, 0x1165735c0, {{58.8, 779.5}, {16.5, 16.5}} <AX element pid: 29041, elementOrHash.elementID: 4375801216.1534>
+                            Other, 0x116573700, {{66.0, 793.0}, {2.0, 0.0}} <AX element pid: 29041, elementOrHash.elementID: 4375799424.1535>
+                          Other, 0x116573840, {{66.0, 793.0}, {0.0, 0.0}}, identifier: 'com.apple.text.grabber.leading' <AX element pid: 29041, elementOrHash.elementID: 4916887552.1531>
+                            Other, 0x116573980, {{58.8, 779.5}, {16.5, 16.5}} <AX element pid: 29041, elementOrHash.elementID: 4375804800.1536>
+                            Other, 0x116573ac0, {{66.0, 793.0}, {2.0, 0.0}} <AX element pid: 29041, elementOrHash.elementID: 4375789568.1537>
+                        Other, 0x116573c00, {{66.0, 802.5}, {264.0, 12.5}}, label: '水平滚动条, 1页', value: 0% <AX element pid: 29041, elementOrHash.elementID: 4944427520.1609>
+                          Other, 0x116573d40, {{69.0, 812.0}, {338.0, 3.0}} <AX element pid: 29041, elementOrHash.elementID: 4375293312.1617>
+                      Button, 0x116573e80, {{338.0, 782.0}, {44.0, 50.0}}, identifier: 'mic', label: '录制语音消息' <AX element pid: 29041, elementOrHash.elementID: 4375291520.1849>
+              Other, 0x116578000, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4376481280.12>
+                Other, 0x116578140, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4376483328.18>
+    Other, 0x116578280, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 5032996864.1834>
+      Other, 0x1165783c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 5012371456.1835>
+        Other, 0x116578500, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 5051492416.1836>
+          Other, 0x116578640, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375642112.1837>
+            NavigationBar, 0x116578780, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '倒数日' <AX element pid: 29041, elementOrHash.elementID: 5051432960.1838>
+              Button, 0x1165788c0, {{20.0, 66.0}, {36.0, 36.0}}, label: '关闭' <AX element pid: 29041, elementOrHash.elementID: 4375525760.1841>
+              StaticText, 0x116578a00, {{175.7, 73.7}, {50.7, 20.7}}, label: '倒数日' <AX element pid: 29041, elementOrHash.elementID: 5050255104.1842>
+            Other, 0x116578b40, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375261888.1839>
+              Other, 0x116578c80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375620096.1843>
+                Other, 0x116578dc0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 5013109632.1845>
+                  Other, 0x116578f00, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 5051486144.1846>
+                    WebView, 0x116579040, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4936228864.1847>
+                      WebView, 0x116579180, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4944914432.1850>
+                        Other, 0x1165792c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4328458880.1852>
+                          Other, 0x116579400, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4374673856.1860>
+                        WebView, 0x116579540, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4327327744.1853>
+                          Other, 0x116579680, {{0.0, 116.0}, {0.0, 0.0}} <AX element pid: 29041, elementOrHash.elementID: 4375621440.1861>
+                            Other, 0x1165797c0, {{0.0, 116.0}, {0.0, 0.0}} <AX element pid: 29041, elementOrHash.elementID: 4375625024.1865>
+                          Other, 0x116579900, {{0.0, 116.0}, {0.0, 0.0}} <AX element pid: 29041, elementOrHash.elementID: 4375611136.1862>
+                        Other, 0x116579a40, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4328456192.1854>
+                          Other, 0x116579b80, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4944316928.1863>
+                            Image, 0x116579cc0, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay' <AX element pid: 29041, elementOrHash.elementID: 5053129728.1866>
+                            Other, 0x116579e00, {{0.0, 0.0}, {402.0, 106.0}} <AX element pid: 29041, elementOrHash.elementID: 5051491968.1867>
+                            Other, 0x116579f40, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 5051444480.1868>
+                              Other, 0x11657a080, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4374664000.1871>
+                            Other, 0x11657a1c0, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 5053128192.1869>
+                              Other, 0x11657a300, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 5051494208.1872>
+                            Other, 0x11657a440, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 4944315648.1870>
+                              Other, 0x11657a580, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 5051483904.1873>
+                              Other, 0x11657a6c0, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 5051483008.1874>
+                              Other, 0x11657a800, {{0.0, 0.0}, {402.0, 170.8}} <AX element pid: 29041, elementOrHash.elementID: 5051484352.1875>
+                        Other, 0x11657a940, {{0.0, 116.0}, {0.0, 0.0}} <AX element pid: 29041, elementOrHash.elementID: 4375362432.1855>
+                        Other, 0x11657aa80, {{369.0, 116.0}, {30.0, 696.0}}, label: '垂直滚动条, 1页', value: 0% <AX element pid: 29041, elementOrHash.elementID: 5053130752.1856>
+                        Other, 0x11657abc0, {{62.0, 841.0}, {278.0, 30.0}}, label: '水平滚动条, 1页', value: 0% <AX element pid: 29041, elementOrHash.elementID: 5053127168.1857>
+                        Other, 0x11657ad00, {{369.0, 116.0}, {30.0, 696.0}}, label: '垂直滚动条, 1页', value: 0% <AX element pid: 29041, elementOrHash.elementID: 5053130752.1856>
+                        Other, 0x11657ae40, {{62.0, 841.0}, {278.0, 30.0}}, label: '水平滚动条, 1页', value: 0% <AX element pid: 29041, elementOrHash.elementID: 5053127168.1857>
+            Other, 0x11657af80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 5032996352.1840>
+              Other, 0x11657b0c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4933721600.1844>
+  Window, 0x11657b200, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4326675456.152>
+    Other, 0x11657b340, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375347648.154>
+      Other, 0x11657b480, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 29041, elementOrHash.elementID: 4375349440.156>

@@ -1,0 +1,4 @@
+Query chain:
+ →Find: Target Application 'app.newhome'
+  ↪︎Find: Descendants matching type StaticText
+    ↪︎Find: Elements matching predicate '"下起来了。远的细，近的大一点，慢慢飘，偶尔有点风。" IN identifiers'

@@ -1,0 +1,4 @@
+Query chain:
+ →Find: Target Application 'app.newhome'
+  ↪︎Find: Descendants matching type Button
+    ↪︎Find: Elements matching predicate '"停止回复" IN identifiers'

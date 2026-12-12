@@ -1,0 +1,6 @@
+Query chain:
+ →Find: Target Application 'app.newhome'
+  ↪︎Find: Descendants matching type WebView
+    ↪︎Find: Descendants matching type Any
+      ↪︎Find: Elements matching predicate 'label CONTAINS "每年"'
+        ↪︎Find: First Match
