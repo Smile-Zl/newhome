@@ -566,6 +566,23 @@ final class WalkTests: XCTestCase {
             app.segmentedControls.buttons["面板"].firstMatch.tap()
             sleep(1)
             shot("45b-深色-面板")
+            // 深色里选霓虹、打开流动：隔一秒半拍一张，看灯是不是沿着边在转
+            let neon = app.buttons["霓虹"].firstMatch
+            if neon.waitForExistence(timeout: 4) {
+                if !neon.isHittable { app.swipeUp(); sleep(1) }
+                neon.tap()
+                sleep(1)
+                app.swipeUp()
+                sleep(1)
+                let flow = app.switches["流动"].firstMatch
+                if flow.waitForExistence(timeout: 4) {
+                    flow.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+                    sleep(1)
+                    XCTAssert((flow.value as? String) == "1", "「流动」没打开")
+                }
+                app.swipeDown(); sleep(1); app.swipeDown(); sleep(1)
+                for i in 0..<4 { shot("45c-霓虹流动-\(i)"); usleep(1_500_000) }
+            }
             app.navigationBars["精调"].buttons.firstMatch.tap()
         }
         XCTAssert(app.buttons["跟随系统"].waitForExistence(timeout: 8))
