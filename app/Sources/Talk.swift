@@ -651,9 +651,6 @@ private struct Mull: View {
     let live: Bool
     @State private var open = false
 
-    /// 它想到哪儿了：思考里最后一行有字的话。空着的不显示成空白；它在思考里打草稿写代码时，不把一行代码摆出来。
-    /// 一秒多才换一次：它想得快的时候一秒几十个字，跟着换就是一直在闪
-    @State private var tail = "正在思考"
 
     nonisolated static func line(_ thought: String) -> String {
         let last = thought.suffix(400).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
@@ -673,20 +670,13 @@ private struct Mull: View {
     var body: some View {
         Button { open = true } label: {
             HStack(spacing: 5) {
-                Text(verbatim: live ? tail : "思考过程").lineLimit(1).truncationMode(.head).contentTransition(.opacity).modifier(Shimmer(on: live))      // verbatim：不把里面的点号、网址样的字当成链接染蓝
+                Text(live ? "正在思考" : "思考过程").lineLimit(1).contentTransition(.opacity).modifier(Shimmer(on: live))      // 想的时候不把想的字一行行摆出来，只写「正在思考」；想完了是「思考过程」，点开看全文
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
             }
             .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 4).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("思考过程")
-        .task(id: live) {
-            while live, !Task.isCancelled {
-                let now = Mull.line(bubble.thought)
-                if now != tail { withAnimation(.easeInOut(duration: 0.3)) { tail = now } }
-                try? await Task.sleep(for: .milliseconds(1300))
-            }
-        }
+        .accessibilityLabel(live ? "正在思考" : "思考过程")
         .sheet(isPresented: $open) {
             NavigationStack {
                 ScrollView { Words(text: bubble.thought).frame(maxWidth: .infinity, alignment: .leading).padding(22) }
@@ -1467,6 +1457,7 @@ private struct Steps: View {
     @State private var open = false
     @State private var auto = false      // 是做的时候自动展开的（做完自动收）；她自己点开的不收
     @State private var byCode = false
+    @State private var showing: Act?     // 点了哪一步：看它的输入和输出
 
     private var running: Bool { live && acts.contains { $0.result.isEmpty } }
     private var title: String {
@@ -1509,10 +1500,15 @@ private struct Steps: View {
                                 Text(a.brief).font(.subheadline)
                                 if !a.result.isEmpty {
                                     let other = a.name == "ask_ai"      // 别家说的整段给她看
-                                    Text((other && a.result.hasPrefix(Home.answered) ? String(a.result.dropFirst(Home.answered.count)) : a.result).prefix(other ? 4000 : 120)).font(.caption).foregroundStyle(.secondary).lineLimit(other ? nil : 2).textSelection(.enabled)
+                                    Text((other && a.result.hasPrefix(Home.answered) ? String(a.result.dropFirst(Home.answered.count)) : a.result).prefix(other ? 4000 : 120)).font(.caption).foregroundStyle(.secondary).lineLimit(other ? nil : 2)
                                 }
                             }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary)
                         }
+                        .contentShape(.rect)
+                        .onTapGesture { showing = a }      // 点一步：看它具体给了什么、回了什么
+                        .accessibilityAddTraits(.isButton)
                     }
                 }
                 .padding(.leading, 12)
@@ -1525,11 +1521,70 @@ private struct Steps: View {
             }
         }
         .animation(Motion.pick(Motion.layout), value: acts.count)
+        .sheet(item: $showing) { a in ActSheet(act: a).modifier(Follow()) }
         .onChange(of: running, initial: true) { _, on in
             if on, acts.count > 1, !open { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = true }; auto = true }
             if !on, auto { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = false }; auto = false }
         }
         .onChange(of: open) { if byCode { byCode = false } else { auto = false } }      // 她自己点过：以后不替她收
+    }
+}
+
+/// 一步工具调用的详情：做了什么、给了什么（输入）、回了什么（输出），各自能复制
+private struct ActSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let act: Act
+    @State private var copied: String?
+
+    /// 输入是一段 JSON：排成一行一项，好读
+    nonisolated static func pretty(_ s: String) -> String {
+        guard let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)), JSONSerialization.isValidJSONObject(o),
+              let d = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
+              let t = String(data: d, encoding: .utf8) else { return s }
+        return t
+    }
+
+    private var title: String {
+        let d = Act.doing(act.name)
+        return d.hasPrefix("在") ? String(d.dropFirst()) : (d.isEmpty ? "工具调用" : d)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    Text(act.brief).font(.title3)
+                    block("输入", ActSheet.pretty(act.input))
+                    if !act.result.isEmpty { block("输出", act.result) }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func block(_ name: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(name).font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    UIPasteboard.general.string = text
+                    copied = name
+                    Task { try? await Task.sleep(for: .seconds(1.5)); if copied == name { copied = nil } }
+                } label: { Image(systemName: copied == name ? "checkmark" : "doc.on.doc") }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityLabel("复制" + name)
+            }
+            Text(String(text.prefix(20000))).font(.footnote.monospaced())
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(.fill.tertiary, in: .rect(cornerRadius: 16, style: .continuous))
+        }
     }
 }
 
