@@ -719,6 +719,15 @@ struct CoreTests {
         #expect(AttachmentCard.icon("合同.pdf") == "doc.richtext" && AttachmentCard.icon("没有后缀") == "doc")
     }
 
+    @Test func 照片上蒙的那层跟着深浅色() {
+        var l = Look()
+        (l.photo, l.background) = ("a.jpg", ["#F2C9D2"])      // 以前挑过的遮罩颜色：放了照片就不算了
+        #expect(Paint(l, dark: false).ground[1] == .white && !Paint(l, dark: false).dark)
+        #expect(Paint(l, dark: true).ground[1] == .black && Paint(l, dark: true).dark)
+        l.photo = nil      // 没照片：还是自己配的底色
+        #expect(Paint(l, dark: true).ground[1] != .black)
+    }
+
     @Test func 首页格子() {
         // 一块块按顺序往四列里填：哪里先放得下就放哪
         let p = Slabs.place([(4, 2), (2, 2), (2, 1), (2, 1), (2, 2)])

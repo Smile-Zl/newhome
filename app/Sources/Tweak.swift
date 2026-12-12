@@ -309,7 +309,7 @@ struct Tweak: View {
         let raw = (look.background ?? []).compactMap { RGB($0) }
         let ends = raw.isEmpty ? [p.ground[0], p.ground[2]] : [raw[0], raw[raw.count - 1]]
         let kind = look.mesh ?? Tweak.groundKind(raw)
-        // 放了照片：底色的事不在这儿出现（它变成盖在照片上的那层，见下面「遮罩颜色」）。照片的事全在这一页
+        // 放了照片：底色的事不在这儿出现（照片上蒙的那层跟着外观模式：浅色蒙白、深色蒙黑）。照片的事全在这一页
         if !(sections != nil && look.photo != nil) {
             Picker("样式", selection: Binding<String> { kind } set: { v in setGround(v, raw: raw, ends: ends, dark: p.dark) }) {
                 Text("默认").tag("plain")
@@ -338,9 +338,6 @@ struct Tweak: View {
         if look.photo != nil {
             LabeledContent("模糊") { Slider(value: Binding { p.blur } set: { v in home.tweak(animated: false) { $0.photo_blur = Int(v.rounded()) } }, in: 0...30) }
             LabeledContent("遮罩") { Slider(value: Binding { p.dim * 100 } set: { v in home.tweak(animated: false) { $0.photo_dim = Int(v.rounded()) } }, in: 0...90) }
-            if sections != nil {      // 盖在照片上的那层颜色：字是深是浅也按它配（照片太花，认不准）
-                ColorPicker("遮罩颜色", selection: shade(p.ground[1]) { l, c in (l.background, l.mesh) = ([c], nil) }, supportsOpacity: false)
-            }
             Button("移除照片") { home.tweak { ($0.photo, $0.photo_blur, $0.photo_dim) = (nil, nil, nil) } }
         }
         if sections != nil, home.things.contains(where: \.scene) {      // AI 做过会动的背景才有这一行

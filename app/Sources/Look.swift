@@ -361,7 +361,8 @@ nonisolated struct Paint: Equatable, Sendable {
     var buttonStyle, sendIcon: String
 
     init(_ l: Look, dark system: Bool) {
-        let c = (l.background ?? []).compactMap { RGB($0) }
+        // 放了照片：照片上蒙的那层跟着浅色、深色走（浅色蒙白、深色蒙黑），不看存着的底色
+        let c = l.photo == nil ? (l.background ?? []).compactMap { RGB($0) } : []
         own = !c.isEmpty || l.photo != nil
         ground = switch c.count { case 0: Array(repeating: system ? .black : .white, count: 3); case 1: [c[0], c[0], c[0]]; case 2: [c[0], c[0].mix(c[1], 0.5), c[1]]; default: c }
         let mid = ground[1], far = ground
@@ -461,7 +462,7 @@ struct Skin: ViewModifier {
             .fontDesign(look.design)
             .modifier(OwnFont(name: look.custom))
             .dynamicTypeSize(look.size(from: size))
-            .preferredColorScheme(look.background == nil && look.photo == nil ? (mode == "light" ? .light : mode == "dark" ? .dark : nil) : p.dark ? .dark : .light)
+            .preferredColorScheme(look.photo == nil && look.background != nil ? (p.dark ? .dark : .light) : (mode == "light" ? .light : mode == "dark" ? .dark : nil))      // 自己配了底色：明暗由底色定；放了照片照样能选浅色深色
     }
 }
 

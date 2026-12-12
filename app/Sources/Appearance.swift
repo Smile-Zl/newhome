@@ -380,7 +380,7 @@ struct AppearancePage: View {
                     Text("深色").tag("dark")
                 }
                 .pickerStyle(.segmented)
-                .disabled(look.background != nil || look.photo != nil)      // 自己配了底色、放了照片的：明暗由它定
+                .disabled(look.photo == nil && look.background != nil)      // 自己配了底色：明暗由底色定（放了照片的能选：浅色蒙白、深色蒙黑）
             }
             Section("主题") { themeRow }
             basics
