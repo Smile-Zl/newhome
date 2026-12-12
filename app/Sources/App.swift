@@ -13,6 +13,7 @@ import UserNotifications
     @State private var tab = 0
     @State private var stacks: [[Route]] = [[], [], []]      // 标签版：三个标签各自的页面栈
     @State private var scrub: Int?      // 标签版：手按在底下那一排上，停在哪个标签
+    @State private var keyboard = false  // 键盘开着：底下那一排先让开（不然输入框要排在它上面，挤掉一截）
     /// 标签版：聊天是推进当前标签里的一页（系统的返回按钮、左滑返回都有）
     private var chatting: Bool {
         get { useTabs && stacks.indices.contains(tab) && stacks[tab].last == .chat }
@@ -160,11 +161,18 @@ extension NewhomeApp {
                 }
             }
         }
-        .overlay { if let h = scrub { TabGhost(tab: tab, hover: h).transition(.opacity) } }
+        .overlay { if let h = scrub, strip { TabGhost(tab: tab, hover: h).passThrough().transition(.opacity) } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !chatting, home.decorating == nil { TabStrip(tab: $tab, hover: $scrub) }      // 聊天推出来、摆贴纸的时候收起
+            if strip { TabStrip(tab: $tab, hover: $scrub) }
         }
+        .onChange(of: strip) { _, on in if !on { scrub = nil } }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
     }
+
+    /// 底下那一排要不要摆：聊天推出来、摆贴纸、点着改外观、键盘开着的时候收起
+    private var strip: Bool { !chatting && home.decorating == nil && !(home.tweaking && home.tweakOn != nil) && !keyboard }
+
 
     /// 标签版里能推进去的页
     @ViewBuilder private func tabPage(_ r: Route) -> some View {

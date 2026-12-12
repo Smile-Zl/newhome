@@ -102,7 +102,7 @@ struct Works: View {
             }
             .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(.inline)
             .toolbar(tabbed && only == nil && home.decorating != "works" && !home.editing("works") ? .hidden : .automatic, for: .navigationBar)      // 装饰这一页时顶栏要在：「完成」在上面
-            .navigationDestination(item: $opened) { Works(only: $0) }
+            .navigationDestination(item: $opened) { Works(only: $0).toolbarVisibility(.hidden, for: .tabBar) }
             .toolbar { if only == .home, !home.apps.isEmpty { ToolbarItem(placement: .topBarTrailing) { viewMenu } } }
     }
 
@@ -231,7 +231,7 @@ struct Works: View {
             .frame(maxWidth: 560).frame(maxWidth: .infinity)      // iPad：不摊满一整行
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
             if !home.apps.isEmpty {      // 全部应用：能换显示方式（小格子、大卡片、列表）
-                NavigationLink { Works(only: .home) } label: { HStack { Text("全部应用"); Spacer(); Text("\(home.apps.count)").foregroundStyle(.secondary) } }
+                NavigationLink { Works(only: .home).toolbarVisibility(.hidden, for: .tabBar) } label: { HStack { Text("全部应用"); Spacer(); Text("\(home.apps.count)").foregroundStyle(.secondary) } }
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("library.应用")
             }

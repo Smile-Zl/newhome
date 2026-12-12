@@ -10,6 +10,7 @@ struct TabStrip: View {
     @Binding var hover: Int?      // 按着的时候停在哪个标签上（没按是 nil）
     @State private var width: CGFloat = 0
     @State private var finger: CGFloat?      // 手指的横坐标
+    @GestureState private var pressing = false      // 手还按着：手势被系统打断（来电、下拉通知）时它自己回到 false，好把状态收干净
 
     static let items: [(name: String, icon: String)] = [("首页", "house"), ("对话", "bubble.left.and.bubble.right"), ("作品", "square.grid.2x2")]
 
@@ -56,6 +57,7 @@ struct TabStrip: View {
         .contentShape(.rect)
         .gesture(
             DragGesture(minimumDistance: 0)
+                .updating($pressing) { _, state, _ in state = true }
                 .onChanged { v in
                     if finger == nil { withAnimation(Motion.pick(Motion.fade)) { finger = v.location.x } } else { finger = v.location.x }
                     let i = index(v.location.x)
@@ -66,13 +68,17 @@ struct TabStrip: View {
                 }
                 .onEnded { v in
                     let i = index(v.location.x)
+                    let away = abs(v.translation.height) > 50      // 往上划走了：不算换页
                     withAnimation(Motion.pick(Motion.layout)) {
-                        tab = i
+                        if !away { tab = i }
                         finger = nil
                         hover = nil
                     }
                 }
         )
+        .onChange(of: pressing) { _, now in
+            if !now, finger != nil || hover != nil { withAnimation(Motion.pick(Motion.layout)) { finger = nil; hover = nil } }
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .frame(maxWidth: 480)
         .padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 2)
@@ -109,4 +115,9 @@ struct TabGhost: View {
             .accessibilityHidden(true)
         }
     }
+}
+
+extension TabGhost {
+    /// 盖着也不挡手：万一没收掉，页面照样能点
+    func passThrough() -> some View { allowsHitTesting(false) }
 }
