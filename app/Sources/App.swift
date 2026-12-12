@@ -144,24 +144,24 @@ extension NewhomeApp {
                     Desk(chat: { chatting = true }, past: { tab = 1 }, tabbed: true, addApp: { tab = 2 })
                         .navigationDestination(for: Route.self) { tabPage($0) }
                         .toolbarVisibility(.hidden, for: .tabBar)
+                        .safeAreaInset(edge: .bottom, spacing: 0) { bar }      // 挂在页面本身上：页面里自己的底栏（首页输入框）会排在它上面
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { bar }
             }
             Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
                 NavigationStack(path: $stacks[1]) {
                     Past(tabbed: true) { chatting = true }
                         .navigationDestination(for: Route.self) { tabPage($0) }
                         .toolbarVisibility(.hidden, for: .tabBar)
+                        .safeAreaInset(edge: .bottom, spacing: 0) { bar }      // 挂在页面本身上：页面里自己的底栏（首页输入框）会排在它上面
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { bar }
             }
             Tab("作品", systemImage: "square.grid.2x2", value: 2) {
                 NavigationStack(path: $stacks[2]) {
                     Works(tabbed: true)
                         .navigationDestination(for: Route.self) { tabPage($0) }
                         .toolbarVisibility(.hidden, for: .tabBar)
+                        .safeAreaInset(edge: .bottom, spacing: 0) { bar }      // 挂在页面本身上：页面里自己的底栏（首页输入框）会排在它上面
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { bar }
             }
         }
         .overlay { if let h = scrub, strip { TabGhost(tab: tab, hover: h).passThrough().transition(.opacity) } }
@@ -170,7 +170,7 @@ extension NewhomeApp {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
     }
 
-    /// 底下那一排：挂在每一页的导航上（挂在 TabView 外面，里面的页面让不开，首页的输入框会跟它叠在一起）
+    /// 底下那一排：挂在三个标签的第一页本身上（挂在 TabView 或导航外面，里面的页面不知道底下多了一排，首页的输入框会跟它叠在一起）
     @ViewBuilder private var bar: some View {
         if strip { TabStrip(tab: $tab, hover: $scrub) }
     }
