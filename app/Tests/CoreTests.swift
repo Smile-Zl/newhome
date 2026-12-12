@@ -735,6 +735,21 @@ struct CoreTests {
         #expect(Paint(l, dark: true).ground[1] != .black)
     }
 
+    @Test func 浮雕和霓虹() {
+        var l = Look()
+        l.surface = "raised"
+        let p = Paint(l, dark: false)
+        #expect(p.surface == "raised" && p.ground[1] != .white && !p.own)      // 浮雕：底换成柔和的灰，按钮颜色照默认
+        #expect(p.accent == Paint(Look(), dark: false).accent)
+        l.photo = "a.jpg"
+        #expect(Paint(l, dark: false).surface == "paper")      // 照片上做不出浮雕：按纸张画
+        l = Look(["surface": "neon", "neon_style": "cycle", "neon_colors": ["#FF0000", "oops", "#00FF00"], "neon_flow": true])
+        let n = Paint(l, dark: true)
+        #expect(n.surface == "neon" && n.neonStyle == "cycle" && n.neonColors.count == 2 && n.neonFlow)      // 认不得的颜色丢掉
+        #expect(Paint(Look(["surface": "neon"]), dark: true).neonColors.count == 3)      // 没写颜色：青、粉、紫
+        #expect(Neon.slot("abc") == Neon.slot("abc"))
+    }
+
     @Test func 首页格子() {
         // 一块块按顺序往四列里填：哪里先放得下就放哪
         let p = Slabs.place([(4, 2), (2, 2), (2, 1), (2, 1), (2, 2)])

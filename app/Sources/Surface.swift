@@ -17,23 +17,13 @@ struct SurfaceFill<S: Shape>: View {
             if dense { shape.fill(.ultraThinMaterial.opacity(0.75)).overlay { shape.fill(tone.opacity(0.22 * k)) } }
             else { Color.clear.glassEffect(.regular.tint(tone.opacity(0.35 * k)), in: shape) }
         case "raised":
-            // 浮雕：跟底色一个颜色的一块，四周一圈看得见的细边（左上亮、右下带一点字的颜色），
-            // 边里面左上一道亮、右下一道暗，整块往外投一道软影子——像从底板上压出来的。
-            // 底是照片也一样立得住（不靠底色上的白光，那个放在照片上成了一团虚影）
-            // 面本身左上亮、右下暗一点（鼓起来的那种过渡），白底上也看得出来
-            let base = paint.ground[1].color
-            let rim = LinearGradient(colors: [.white.opacity(paint.dark ? 0.30 : 1), paint.ink.color.opacity(paint.dark ? 0.35 : 0.22)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            let face = LinearGradient(colors: [base.mix(with: .white, by: paint.dark ? 0.10 : 0.6), base.mix(with: .black, by: paint.dark ? 0.18 : 0.09)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .shadow(.inner(color: .white.opacity(paint.dark ? 0.16 : 0.95), radius: 1.5, x: 2, y: 2))
-                .shadow(.inner(color: .black.opacity(paint.dark ? 0.50 : 0.16), radius: 4, x: -3, y: -3))
-            if dense {      // 成片的行挤在一起放不下影子：只要边和里面那道明暗
-                shape.fill(face).overlay { shape.stroke(rim, lineWidth: 1) }
-            } else {
-                shape.fill(face)
-                    .overlay { shape.stroke(rim, lineWidth: 1.2) }
-                    .shadow(color: .black.opacity(paint.dark ? 0.5 : 0.12), radius: 1.5, x: 0, y: 1)
-                    .shadow(color: .black.opacity((paint.dark ? 0.6 : 0.24) * (0.4 + 0.6 * k)), radius: 14, x: 6, y: 10)
-            }
+            // 浮雕（新拟态）：跟底一个颜色的一块，左上一层白光、右下一层灰影，靠这两层光影鼓起来。
+            // 底是 Paint 换好的柔和灰（或者自己配的纯色）；照片上做不出来，Paint 已经改成按纸张画
+            let r: CGFloat = dense ? 3 : 10, o: CGFloat = dense ? 2 : 7
+            shape.fill(paint.ground[1].color)
+                .shadow(color: .white.opacity(paint.dark ? 0.06 : 0.85), radius: r, x: -o, y: -o)
+                .shadow(color: .black.opacity(paint.dark ? 0.55 : 0.17), radius: r, x: o, y: o)
+        case "neon": NeonFill(shape: shape, dense: dense)
         case "paper":
             // 纸张：比底色白一点的一张纸，底下一道很轻的影子，像贴上去的
             shape.fill(paint.dark ? paint.soft.color : Color.white.opacity(0.94))
@@ -43,6 +33,55 @@ struct SurfaceFill<S: Shape>: View {
             if paint.own { shape.fill(tone) } else { shape.fill(.fill.tertiary) }
         }
     }
+}
+
+/// 霓虹：半透明的暗底，边上一圈细灯管，外面一层光晕（亮度跟着「浓淡」）。
+/// 灯的颜色四种排法：渐变（一圈从第一个颜色过渡到最后一个）、单色、轮流（卡片挨个换色）、按种类（同一类一个颜色）
+private struct NeonFill<S: Shape>: View {
+    @Environment(\.paint) private var paint
+    @Environment(\.neonSlot) private var slot
+    @Environment(\.neonKind) private var kind
+    @Environment(\.accessibilityReduceMotion) private var still
+    let shape: S
+    let dense: Bool
+
+    var body: some View {
+        if paint.neonFlow, !still, !ProcessInfo.processInfo.isLowPowerModeEnabled {
+            TimelineView(.animation(minimumInterval: 1 / 30)) { t in lit(t.date.timeIntervalSinceReferenceDate) }
+        } else { lit(nil) }
+    }
+
+    private func lit(_ t: Double?) -> some View {
+        let cs = paint.neonColors.map(\.color)
+        let k = paint.surfaceAlpha
+        var pulse = 1.0
+        let tube: AnyShapeStyle
+        if paint.neonStyle == "fade", cs.count > 1 {
+            if let t { tube = AnyShapeStyle(AngularGradient(colors: cs + [cs[0]], center: .center, angle: .degrees(t.truncatingRemainder(dividingBy: 6) * 60))) }      // 流动：沿着边转，六秒一圈
+            else { tube = AnyShapeStyle(LinearGradient(colors: cs, startPoint: .topLeading, endPoint: .bottomTrailing)) }
+        } else {
+            let n = paint.neonStyle == "one" ? 0 : paint.neonStyle == "kind" ? (kind ?? slot) : slot
+            tube = AnyShapeStyle(cs[((n % cs.count) + cs.count) % cs.count])
+            if let t { pulse = 0.6 + 0.4 * (sin(t * 2.2 + Double(n)) + 1) / 2 }      // 流动：一明一暗，几张卡错开
+        }
+        return ZStack {
+            shape.fill(paint.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
+            if !dense { shape.stroke(tube, lineWidth: 3).blur(radius: 2 + 10 * k).opacity((paint.dark ? 0.95 : 0.55) * pulse) }      // 光晕：浅色底上收一点，不然发脏
+            shape.stroke(tube, lineWidth: dense ? 0.8 : 1.4).opacity(dense ? 0.7 : 0.6 + 0.4 * pulse)
+        }
+    }
+}
+
+nonisolated enum Neon {
+    static let defaults = ["#22D3EE", "#F472B6", "#A78BFA"]      // 青、粉、紫
+    static let styles: [(key: String, name: String)] = [("fade", "渐变"), ("one", "单色"), ("cycle", "轮流"), ("kind", "按种类")]
+    /// 一个名字固定对应一个数（每次打开都一样，hashValue 不行）：应用图标轮流换色时用
+    static func slot(_ s: String) -> Int { s.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 1_000_003 } }
+}
+
+extension EnvironmentValues {
+    @Entry var neonSlot: Int = 0       // 霓虹「轮流」：这张卡排第几
+    @Entry var neonKind: Int? = nil    // 霓虹「按种类」：这张卡是哪一类（不写按排第几）
 }
 
 /// 列表里的一行（或者一整组）：原生档不动系统的行底；选了别的档，行底跟着表面走

@@ -439,7 +439,7 @@ struct Tweak: View {
         case .header: (l.avatar, l.names) = (nil, nil)
         case .bar: (l.bar, l.glass, l.send_icon) = (nil, nil, nil)
         case .accent: (l.accent, l.button_style) = (nil, nil)
-        case .surface: (l.surface, l.surface_alpha) = (nil, nil)
+        case .surface: (l.surface, l.surface_alpha, l.neon_style, l.neon_colors, l.neon_flow) = (nil, nil, nil, nil, nil)
         case .layout: (l.gap, l.align) = (nil, nil)
         case .page:
             if let page { l.decor?[page] = nil; if l.decor?.isEmpty == true { l.decor = nil } }
@@ -504,17 +504,37 @@ struct Tweak: View {
             }
         }
         .padding(.vertical, 6)
+        if p.surface == "neon" {      // 霓虹的灯：怎么排、什么颜色、动不动、多亮
+            Picker("灯光", selection: Binding { p.neonStyle } set: { v in home.tweak { $0.neon_style = v == "fade" ? nil : v } }) {
+                ForEach(Neon.styles, id: \.key) { Text($0.name).tag($0.key) }
+            }
+            .pickerStyle(.menu)
+            let lights = (look.neon_colors ?? Neon.defaults).compactMap { RGB($0) }
+            ForEach(0..<(p.neonStyle == "one" ? 1 : 3), id: \.self) { i in
+                ColorPicker(p.neonStyle == "one" ? "颜色" : "颜色 \(i + 1)", selection: shade(i < lights.count ? lights[i] : RGB(Neon.defaults[i])!) { l, hex in
+                    var all = l.neon_colors ?? Neon.defaults
+                    while all.count < 3 { all.append(Neon.defaults[all.count]) }
+                    all[i] = hex
+                    l.neon_colors = all
+                }, supportsOpacity: false)
+            }
+            Toggle("流动", isOn: Binding { p.neonFlow } set: { v in home.tweak { $0.neon_flow = v ? true : nil } })
+            LabeledContent("亮度") {
+                Slider(value: Binding { p.surfaceAlpha * 100 } set: { v in home.tweak(animated: false) { $0.surface_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 10...100)
+            }
+        }
     }
 
     private func materialTile(_ key: String, _ name: String, _ look: Look, _ p: Paint) -> some View {
         let on = p.surface == key
+        let blocked = key == "raised" && look.photo != nil      // 浮雕要纯色的底：放了照片选不了
         var l = look
         (l.surface, l.surface_alpha) = (key == "native" ? nil : key, nil)
         let sample = Paint(l, dark: p.dark)
         return Button { home.tweak { ($0.surface, $0.surface_alpha) = (key == "native" ? nil : key, nil) } } label: {
             VStack(spacing: 6) {
                 ZStack {
-                    LinearGradient(colors: p.ground.map(\.color), startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: sample.ground.map(\.color), startPoint: .top, endPoint: .bottom)      // 浮雕换了底：格子里照换以后的画
                     Circle().fill(p.accent.color).frame(width: 40, height: 40).offset(x: -36, y: 10)
                     Circle().fill(p.mine.color).frame(width: 30, height: 30).offset(x: 34, y: -14)
                     Text("Aa").font(.headline).foregroundStyle(p.ink.color)
@@ -530,6 +550,8 @@ struct Tweak: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .disabled(blocked)
+        .opacity(blocked ? 0.4 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }

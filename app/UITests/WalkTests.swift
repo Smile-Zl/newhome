@@ -532,12 +532,21 @@ final class WalkTests: XCTestCase {
                 }
             }
             if name == "面板" {      // 材质四格：一格一张
-                for m in ["玻璃", "纸张", "浮雕", "默认"] {
+                for m in ["玻璃", "纸张", "浮雕", "霓虹", "默认"] {
                     let tile = app.buttons[m].firstMatch
                     XCTAssert(tile.waitForExistence(timeout: 6), "没有材质「" + m + "」")
+                    if !tile.isHittable { app.swipeUp(); sleep(1) }
                     tile.tap()
                     sleep(1)
                     shot("44-材质-" + m)
+                    if m == "霓虹" {      // 选了霓虹：下面多出灯光、颜色、流动、亮度
+                        app.swipeUp()
+                        sleep(1)
+                        shot("44b-霓虹-灯光")
+                        XCTAssert(app.switches["流动"].exists, "选了霓虹，没出「流动」")
+                        app.swipeDown()
+                        sleep(1)
+                    }
                 }
             }
         }

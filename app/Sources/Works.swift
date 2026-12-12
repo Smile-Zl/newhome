@@ -270,6 +270,7 @@ struct Works: View {
             .padding(10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .surface(18)
+            .environment(\.neonSlot, 0)
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(Press())
@@ -302,6 +303,7 @@ struct Works: View {
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .surface(18)
+            .environment(\.neonSlot, s == .out ? 1 : 2)
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(Press())

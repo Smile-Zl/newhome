@@ -4,7 +4,7 @@ import PhotosUI
 /// 首页的板子：时间线、照片、便签、倒数日、小应用、小组件，一块块排在四列格子上。
 /// 一块都没摆的时候首页还是原来那样（日期加今天的事）。长按日期或今天的事 →「编辑首页」开始摆
 nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
-    nonisolated enum Kind: String, Codable, Sendable { case timeline, photo, note, countdown, app, card }
+    nonisolated enum Kind: String, Codable, Sendable, CaseIterable { case timeline, photo, note, countdown, app, card }
     var id = UUID().uuidString
     var kind: Kind
     var w = 2                    // 占几格宽（2 或 4）
@@ -102,6 +102,8 @@ struct BoardView<Line: View>: View {
                 let r = rect(i, spots)
                 let up = lifted == s.id
                 piece(s)
+                    .environment(\.neonSlot, i)
+                    .environment(\.neonKind, Slab.Kind.allCases.firstIndex(of: s.kind) ?? 0)
                     .frame(width: r.width, height: r.height)
                     .overlay { if target == s.id { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.tint, lineWidth: 2) } }
                     .scaleEffect(up ? 1.03 : 1)

@@ -229,7 +229,7 @@ struct AppearancePage: View {
     @State private var undo: (now: Look, words: String, id: UUID)?      // 刚换的主题：几秒内能撤销。now 是换上以后的样子，之后又改过别的就不给撤了
 
     /// 材质只有四种（卡片、面板用的）
-    static let materials: [(key: String, name: String)] = [("native", "默认"), ("liquid", "玻璃"), ("paper", "纸张"), ("raised", "浮雕")]
+    static let materials: [(key: String, name: String)] = [("native", "默认"), ("liquid", "玻璃"), ("paper", "纸张"), ("raised", "浮雕"), ("neon", "霓虹")]
 
     private var plain: Look { var l = home.look.reset(); l.name = "默认"; return l }
 

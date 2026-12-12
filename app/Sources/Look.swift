@@ -99,8 +99,11 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var avatar: Bool?       // 每个回复前面放 AI 的头像（平常不放）
     var names: Bool?        // 每个回复上面写 AI 的名字（平常不写；群聊一直写）
     var time: String?       // 时间：gap 隔了一阵才在中间标一下（平常）、group 每段下面、none 不显示
-    var surface: String?    // 材质（卡片、列表的行）：native 默认（平常）、liquid 玻璃、paper 纸张、raised 浮雕。老的 solid、clear 当默认，frosted 当玻璃
-    var surface_alpha: Int? // 表面的浓淡：实色是不透明度，磨砂和玻璃是染色强度；0 到 100（平常 100）
+    var surface: String?    // 材质（卡片、列表的行）：native 默认（平常）、liquid 玻璃、paper 纸张、raised 浮雕、neon 霓虹。老的 solid、clear 当默认，frosted 当玻璃
+    var surface_alpha: Int? // 表面的浓淡：实色是不透明度，磨砂和玻璃是染色强度，霓虹是灯的亮度；0 到 100（平常 100）
+    var neon_style: String? // 霓虹的灯：fade 渐变（平常）、one 单色、cycle 卡片轮流换色、kind 按种类分色
+    var neon_colors: [String]?  // 霓虹灯的颜色，一到三个（不写是青、粉、紫）
+    var neon_flow: Bool?    // 霓虹灯流动：渐变沿着边转，单色的一明一暗（平常不动）
     var home_ground: String?    // 首页的底：theme 跟聊天页一样（平常）、flow 跟着主色慢慢流动的颜色
 
     /// 背景颜色回到默认：跟着这套背景配的气泡、强调色、字色一起回去。
@@ -181,8 +184,11 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         avatar = d["avatar"] as? Bool
         names = d["names"] as? Bool
         time = (d["time"] as? String).flatMap { ["gap", "group", "none"].contains($0) ? $0 : nil }
-        surface = (d["surface"] as? String).flatMap { ["native", "solid", "frosted", "liquid", "clear", "raised", "paper"].contains($0) ? $0 : nil }
+        surface = (d["surface"] as? String).flatMap { ["native", "solid", "frosted", "liquid", "clear", "raised", "paper", "neon"].contains($0) ? $0 : nil }
         surface_alpha = number("surface_alpha", 0...100)
+        neon_style = (d["neon_style"] as? String).flatMap { ["fade", "one", "cycle", "kind"].contains($0) ? $0 : nil }
+        if let list = d["neon_colors"] as? [String] { let ok = list.filter { RGB($0) != nil }; neon_colors = ok.isEmpty ? nil : Array(ok.prefix(3)) }
+        neon_flow = d["neon_flow"] as? Bool
         home_ground = (d["home_ground"] as? String).flatMap { ["flow", "theme"].contains($0) ? $0 : nil }
         align = (d["align"] as? String).flatMap { ["sides", "left"].contains($0) ? $0 : nil }
         bar = (d["bar"] as? String).flatMap { ["float", "flat"].contains($0) ? $0 : nil }
@@ -249,6 +255,9 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.time = time ?? l.time
         l.surface = surface ?? l.surface
         l.surface_alpha = surface_alpha ?? l.surface_alpha
+        l.neon_style = neon_style ?? l.neon_style
+        l.neon_colors = neon_colors ?? l.neon_colors
+        l.neon_flow = neon_flow ?? l.neon_flow
         l.home_ground = home_ground ?? l.home_ground
         l.align = align ?? l.align
         l.bar = bar ?? l.bar
@@ -304,6 +313,8 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         if l.time == "gap" { l.time = nil }
         if l.surface == "native" { l.surface = nil }
         if l.surface_alpha == 100 || l.surface == nil { l.surface_alpha = nil }
+        if l.neon_style == "fade" { l.neon_style = nil }
+        if l.neon_flow == false { l.neon_flow = nil }
         if l.home_ground == "theme" { l.home_ground = nil }
         return l
     }
@@ -348,6 +359,9 @@ nonisolated struct Paint: Equatable, Sendable {
     var bubbleStyle, time: String
     var surface: String            // 卡片、列表行用什么材质
     var surfaceAlpha: Double       // 它的浓淡（0 到 1）
+    var neonStyle: String          // 霓虹的灯：fade 渐变、one 单色、cycle 轮流、kind 按种类
+    var neonColors: [RGB]          // 霓虹灯的颜色（至少一个）
+    var neonFlow: Bool
     var avatar, names: Bool
     var homeFlow: Bool             // 首页的底是流动的颜色
     var photo: String?
@@ -362,8 +376,10 @@ nonisolated struct Paint: Equatable, Sendable {
 
     init(_ l: Look, dark system: Bool) {
         // 放了照片：照片上蒙的那层跟着浅色、深色走（浅色蒙白、深色蒙黑），不看存着的底色
-        let c = l.photo == nil ? (l.background ?? []).compactMap { RGB($0) } : []
+        var c = l.photo == nil ? (l.background ?? []).compactMap { RGB($0) } : []
         own = !c.isEmpty || l.photo != nil
+        // 浮雕要一块柔和的底才立得起来（白底上的白光看不见）：没配底色的，底换成浅灰、深灰。按钮颜色这些照默认走
+        if l.surface == "raised", c.isEmpty, l.photo == nil { c = [system ? RGB(r: 0.17, g: 0.18, b: 0.21) : RGB(r: 0.89, g: 0.90, b: 0.93)] }
         ground = switch c.count { case 0: Array(repeating: system ? .black : .white, count: 3); case 1: [c[0], c[0], c[0]]; case 2: [c[0], c[0].mix(c[1], 0.5), c[1]]; default: c }
         let mid = ground[1], far = ground
         // 上下差太多，什么颜色的字都看不清，就收一收
@@ -416,9 +432,14 @@ nonisolated struct Paint: Equatable, Sendable {
         avatar = l.avatar ?? false
         names = l.names ?? false
         time = l.time ?? "gap"
-        // 材质收成四种：默认、玻璃、纸张、浮雕。以前的实色、透明并进默认，磨砂并进玻璃（肉眼分不出）
-        surface = switch l.surface { case "liquid", "frosted": "liquid"; case "paper": "paper"; case "raised": "raised"; default: "native" }
+        // 材质五种：默认、玻璃、纸张、浮雕、霓虹。以前的实色、透明并进默认，磨砂并进玻璃（肉眼分不出）。
+        // 浮雕在照片上做不出来（要一块纯色的底）：放了照片就按纸张画
+        surface = switch l.surface { case "liquid", "frosted": "liquid"; case "paper": "paper"; case "raised": l.photo == nil ? "raised" : "paper"; case "neon": "neon"; default: "native" }
         surfaceAlpha = Double(l.surface_alpha ?? 100) / 100
+        neonStyle = l.neon_style ?? "fade"
+        let lights = (l.neon_colors ?? []).compactMap { RGB($0) }
+        neonColors = lights.isEmpty ? Neon.defaults.compactMap { RGB($0) } : lights
+        neonFlow = l.neon_flow ?? false
         homeFlow = l.home_ground == "flow"
     }
 
@@ -582,12 +603,13 @@ struct Floor: ViewModifier {
     var top = false            // 标签上的顶层页（作品）：默认外观下也跟首页、对话页用同一个底，不用分组列表自带的灰底，三个标签切过去底色不跳
     func body(content: Content) -> some View {
         let d = paint.decor[page]
-        let own = paint.own || d != nil
+        let soft = paint.surface == "raised"      // 浮雕换了柔和的底：列表页也铺它，不用系统的灰
+        let own = paint.own || d != nil || soft
         let flat = top && !own
         content.scrollContentBackground(own || bare || flat ? .hidden : .automatic).environment(\.ownGround, own || bare).background {
             if own || flat, !bare {
                 ZStack {
-                    if let d, d.ground { PageGround(look: d) } else if paint.own || flat { Ground().ignoresSafeArea() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
+                    if let d, d.ground { PageGround(look: d) } else if paint.own || soft || flat { Ground().ignoresSafeArea() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
                     if let s = d?.stickers, !s.isEmpty, home.decorating != page { Stickers(stickers: s) }
                 }
             }
