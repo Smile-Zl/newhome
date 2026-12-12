@@ -53,10 +53,10 @@ struct LookPreview: View {
                 card
                 bar(look)
             case .layout:
-                Text("19:28").font(.caption2).foregroundStyle(paint.ink.color.opacity(0.5)).frame(maxWidth: .infinity)
-                    .opacity(paint.time == "none" ? 0 : 1)
+                if paint.time == "gap" { Text("19:28").font(.caption2).foregroundStyle(paint.ink.color.opacity(0.5)).frame(maxWidth: .infinity) }
                 mine(look)
                 theirs(look, named: true)
+                if paint.time == "group" { Text("19:28").font(.caption2).foregroundStyle(paint.ink.color.opacity(0.5)) }      // 每段显示：标在这一段下面
             case .bubble:
                 mine(look)
                 theirs(look, named: false)
@@ -91,12 +91,15 @@ struct LookPreview: View {
     private func theirs(_ look: Look, named: Bool) -> some View {
         HStack(alignment: .top, spacing: 8) {
             if named, paint.avatar {
-                Circle().fill(paint.soft.color).frame(width: 26, height: 26)
-                    .overlay { Text("A").font(.caption.weight(.semibold)).foregroundStyle(paint.ink.color.opacity(0.7)) }
+                if let m = home.mind { Avatar(mind: m, side: 26) }      // 用正在聊的那个 AI 的头像
+                else { Circle().fill(paint.soft.color).frame(width: 26, height: 26) }
             }
             VStack(alignment: .leading, spacing: 3) {
-                if named, paint.names { Text("AI").font(.caption).foregroundStyle(paint.ink.color.opacity(0.6)) }
-                Text("好，给你挑了两首。")
+                if named, paint.names { Text(home.mind?.name ?? "AI").font(.caption).foregroundStyle(paint.ink.color.opacity(0.6)) }
+                VStack(alignment: .leading, spacing: 2) {
+                    if named { act }      // 排布那一类：带一句动作，看得出动作描写换成了什么样
+                    Text("好，给你挑了两首。")
+                }
                     .foregroundStyle(paint.theirInk.color)
                     .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : paint.pad * 0.6)
                     .background {
@@ -105,6 +108,16 @@ struct LookPreview: View {
                         }
                     }
             }
+        }
+    }
+
+    /// 括号里的动作那一行：跟聊天里一样四种显示
+    @ViewBuilder private var act: some View {
+        switch paint.act {
+        case "plain": Text("（笑了一下）")
+        case "italic": Text("笑了一下").italic().foregroundStyle(paint.theirInk.color.opacity(0.55))
+        case "hide": EmptyView()
+        default: Text("笑了一下").font(.footnote).foregroundStyle(paint.theirInk.color.opacity(0.55))
         }
     }
 
@@ -163,7 +176,9 @@ struct LookPreview: View {
             .background { sendBack(look) }
         }
         .padding(.leading, 14).padding(.trailing, 7).padding(.vertical, 7)
+        .padding(.horizontal, paint.flat ? 16 : 0).padding(.bottom, paint.flat ? 8 : 0)
         .background { barBack }
+        .padding(.horizontal, paint.flat ? -16 : 0).padding(.bottom, paint.flat ? -14 : 0)      // 底栏：贴着预览的左右和底边，跟聊天里贴底一样
     }
 
     @ViewBuilder private func ground(_ look: Look) -> some View {
