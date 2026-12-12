@@ -34,7 +34,7 @@ jobs:
           DESK=$(git log -1 --format=%s | grep -c 看首页)      # 说明里写了看首页：只跑首页那一段模拟点屏幕的，加上单元测试
           ONLY=""; [ "$LOOK" = 1 ] && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZLook"
           [ "$PIN" = 1 ] && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZPin"
-          [ "$DESK" = 1 ] && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testDesk -only-testing:NewhomeTests"
+          [ "$DESK" = 1 ] && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testDesk -only-testing:NewhomeUITests/WalkTests/testTabs -only-testing:NewhomeTests"
           [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
           mkdir -p out
           { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1

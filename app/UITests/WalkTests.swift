@@ -374,6 +374,11 @@ final class WalkTests: XCTestCase {
         shot("家-对话列表")
     }
 
+    /// 底下那一排自己画的标签
+    @MainActor private func tabItem(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "标签." + name).firstMatch
+    }
+
     /// 标签版：首页、对话、作品三个标签，设置分组
     @MainActor func testTabs() {
         let app = XCUIApplication()
@@ -382,13 +387,22 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
         sleep(2)
         shot("标签-首页")
-        app.tabBars.buttons["对话"].tap()
+        tabItem(app, "对话").tap()
         sleep(1)
         shot("标签-对话")
-        app.tabBars.buttons["作品"].tap()
+        tabItem(app, "作品").tap()
         sleep(1)
         shot("标签-作品")
-        app.tabBars.buttons["首页"].tap()
+        tabItem(app, "首页").tap()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
+        // 按住首页那一格，滑到作品再松手：换到作品
+        let from = tabItem(app, "首页").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let to = tabItem(app, "作品").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.3, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(1)
+        XCTAssert(tabItem(app, "作品").isSelected, "按住滑到作品松手，没换过去")
+        shot("标签-滑到作品")
+        tabItem(app, "首页").tap()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
         app.buttons["设置"].firstMatch.tap()
         sleep(1)
@@ -580,10 +594,10 @@ final class WalkTests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs"]
         app.launch()
         if app.buttons["设置"].waitForExistence(timeout: 20) {
-            app.tabBars.buttons["对话"].tap()
+            tabItem(app, "对话").tap()
             sleep(1)
             shot("52-对话列表-标签版")
-            app.tabBars.buttons["首页"].tap()
+            tabItem(app, "首页").tap()
             app.buttons["设置"].firstMatch.tap()
             if app.buttons["外观设置"].waitForExistence(timeout: 8) {
                 app.buttons["外观设置"].firstMatch.tap()

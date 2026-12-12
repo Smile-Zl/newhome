@@ -84,7 +84,7 @@ struct TweakHost: ViewModifier {
             let on = home.editing(page)
             content
                 .safeAreaInset(edge: .bottom) { if on { Parts(page: page).transition(.move(edge: .bottom).combined(with: .opacity)) } }
-                .toolbar(on ? .hidden : .automatic, for: .tabBar)
+                .toolbar(.hidden, for: .tabBar)
                 .toolbar { if on { ToolbarItem(placement: .confirmationAction) { Button("完成") { home.endTweak() }.buttonStyle(.glassProminent).accessibilityIdentifier("改完了") } } }
                 .sheet(isPresented: Binding { on && home.bit != nil } set: { if !$0 { home.bit = nil } }) { Tweak().modifier(Follow()) }
                 .onAppear { home.front = page }

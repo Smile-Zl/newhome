@@ -14,7 +14,7 @@ struct DecorEditing: ViewModifier {
             .fullScreenCover(isPresented: Binding { home.decorating == page } set: { if !$0, home.decorating == page { home.endDecor() } }) {
                 DecorEditor(page: page).presentationBackground(.clear)
             }
-            .toolbar(on ? .hidden : .automatic, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)      // 系统的标签条一直藏着（底下那一排是自己画的）
             .navigationBarBackButtonHidden(on)
             .interactiveDismissDisabled(on)
     }

@@ -12,6 +12,7 @@ import UserNotifications
     @AppStorage("layout.tabs") private var tabs = true
     @State private var tab = 0
     @State private var stacks: [[Route]] = [[], [], []]      // 标签版：三个标签各自的页面栈
+    @State private var scrub: Int?      // 标签版：手按在底下那一排上，停在哪个标签
     /// 标签版：聊天是推进当前标签里的一页（系统的返回按钮、左滑返回都有）
     private var chatting: Bool {
         get { useTabs && stacks.indices.contains(tab) && stacks[tab].last == .chat }
@@ -133,27 +134,35 @@ import UserNotifications
 enum Route: Hashable { case chat, past, works, folder(Past.Folder) }
 
 extension NewhomeApp {
-    /// 标签版：底部首页、对话、作品三个系统标签；点开一段对话，推进当前标签里（标签栏收起）
+    /// 标签版：首页、对话、作品三页；点开一段对话，推进当前标签里（底下那一排收起）。
+    /// 底下那一排是自己画的（TabStrip）：系统的那条藏起来——它不让融进背景，也不能按住滑着换
     private var tabbed: some View {
         TabView(selection: $tab) {
             Tab("首页", systemImage: "house", value: 0) {
                 NavigationStack(path: $stacks[0]) {
                     Desk(chat: { chatting = true }, past: { tab = 1 }, tabbed: true, addApp: { tab = 2 })
                         .navigationDestination(for: Route.self) { tabPage($0) }
+                        .toolbarVisibility(.hidden, for: .tabBar)
                 }
             }
             Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
                 NavigationStack(path: $stacks[1]) {
                     Past(tabbed: true) { chatting = true }
                         .navigationDestination(for: Route.self) { tabPage($0) }
+                        .toolbarVisibility(.hidden, for: .tabBar)
                 }
             }
             Tab("作品", systemImage: "square.grid.2x2", value: 2) {
                 NavigationStack(path: $stacks[2]) {
                     Works(tabbed: true)
                         .navigationDestination(for: Route.self) { tabPage($0) }
+                        .toolbarVisibility(.hidden, for: .tabBar)
                 }
             }
+        }
+        .overlay { if let h = scrub { TabGhost(tab: tab, hover: h).transition(.opacity) } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !chatting, home.decorating == nil { TabStrip(tab: $tab, hover: $scrub) }      // 聊天推出来、摆贴纸的时候收起
         }
     }
 
@@ -161,7 +170,7 @@ extension NewhomeApp {
     @ViewBuilder private func tabPage(_ r: Route) -> some View {
         switch r {
         case .chat: Talk().toolbarVisibility(.hidden, for: .tabBar)
-        case .folder(let f): Past(tabbed: true, folder: f) { chatting = true }
+        case .folder(let f): Past(tabbed: true, folder: f) { chatting = true }.toolbarVisibility(.hidden, for: .tabBar)
         case .past, .works: EmptyView()      // 标签版里这两页是标签，不推
         }
     }

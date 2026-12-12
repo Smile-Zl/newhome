@@ -1,0 +1,112 @@
+import SwiftUI
+
+/// 标签版底下那一排：自己画的，没有底板，跟页面的底融在一起。
+/// 轻点换页；按住左右滑，选中的那块跟着手指走，头顶冒名字，上面的页面先暗下去——
+/// 停在原来那个标签上页面还在，滑到别的标签换成空底加一个淡淡的大图标（滑的时候不去开页面，所以不卡），松手才真的换过去
+struct TabStrip: View {
+    @Environment(\.paint) private var paint
+    @Environment(Home.self) private var home
+    @Binding var tab: Int
+    @Binding var hover: Int?      // 按着的时候停在哪个标签上（没按是 nil）
+    @State private var width: CGFloat = 0
+    @State private var finger: CGFloat?      // 手指的横坐标
+
+    static let items: [(name: String, icon: String)] = [("首页", "house"), ("对话", "bubble.left.and.bubble.right"), ("作品", "square.grid.2x2")]
+
+    private var slot: CGFloat { width / CGFloat(TabStrip.items.count) }
+    private func index(_ x: CGFloat) -> Int { min(max(Int(x / max(slot, 1)), 0), TabStrip.items.count - 1) }
+
+    var body: some View {
+        let now = hover ?? tab
+        let center = finger.map { min(max($0, slot / 2), width - slot / 2) } ?? (CGFloat(now) + 0.5) * slot
+        ZStack(alignment: .topLeading) {
+            Capsule().fill(paint.ink.color.opacity(paint.dark ? 0.16 : 0.08))
+                .frame(width: finger == nil ? 68 : 76, height: 40)
+                .position(x: center, y: 22)
+            HStack(spacing: 0) {
+                ForEach(TabStrip.items.indices, id: \.self) { i in
+                    let on = i == now
+                    Image(systemName: TabStrip.items[i].icon + (on ? ".fill" : ""))
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(paint.ink.color.opacity(on ? 1 : 0.5))
+                        .frame(maxWidth: .infinity).frame(height: 44)
+                        .contentShape(.rect)
+                        .accessibilityElement()
+                        .accessibilityLabel(TabStrip.items[i].name)
+                        .accessibilityAddTraits(i == tab ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { tab = i }
+                        .accessibilityIdentifier("标签." + TabStrip.items[i].name)
+                }
+            }
+        }
+        .frame(height: 44)
+        .overlay(alignment: .topLeading) {
+            if finger != nil {      // 按着的时候头顶冒名字
+                Text(TabStrip.items[now].name)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(paint.ground[1].color)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(paint.ink.color.opacity(0.88), in: .capsule)
+                    .fixedSize()
+                    .position(x: center, y: -20)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(.rect)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    if finger == nil { withAnimation(Motion.pick(Motion.fade)) { finger = v.location.x } } else { finger = v.location.x }
+                    let i = index(v.location.x)
+                    if hover != i {
+                        hover = i
+                        if home.look.haptics != false { Home.buzz("light") }
+                    }
+                }
+                .onEnded { v in
+                    let i = index(v.location.x)
+                    withAnimation(Motion.pick(Motion.layout)) {
+                        tab = i
+                        finger = nil
+                        hover = nil
+                    }
+                }
+        )
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .frame(maxWidth: 480)
+        .padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 2)
+        .frame(maxWidth: .infinity)
+        .background { fade }
+    }
+
+    /// 底下那一截：跟页面的底同一个颜色，从上往下慢慢变实（内容滚到下面不压着图标，也看不出有一块板子）
+    private var fade: some View {
+        let c = paint.ground[2].color
+        return LinearGradient(stops: [.init(color: c.opacity(0), location: 0), .init(color: c.opacity(paint.photo == nil ? 0.96 : 0.82), location: 0.5)], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+    }
+}
+
+/// 按着底下那一排的时候盖在页面上的：停在原来的标签上只暗一层；滑到别的标签，换成空底加那个标签的大图标
+struct TabGhost: View {
+    @Environment(\.paint) private var paint
+    let tab: Int
+    let hover: Int
+
+    var body: some View {
+        if hover == tab {
+            Color.black.opacity(paint.dark ? 0.35 : 0.18).ignoresSafeArea()
+        } else {
+            ZStack {
+                Ground().ignoresSafeArea()
+                Color.black.opacity(paint.dark ? 0.35 : 0.12).ignoresSafeArea()
+                Image(systemName: TabStrip.items[hover].icon + ".fill")
+                    .font(.system(size: 54, weight: .regular))
+                    .foregroundStyle(paint.ink.color.opacity(0.18))
+            }
+            .accessibilityHidden(true)
+        }
+    }
+}
