@@ -115,7 +115,7 @@ struct LookPreview: View {
     @ViewBuilder private var act: some View {
         switch paint.act {
         case "plain": Text("（笑了一下）")
-        case "italic": Text("笑了一下").italic().foregroundStyle(paint.theirInk.color.opacity(0.55))
+        case "italic": Text("笑了一下").modifier(Oblique()).foregroundStyle(paint.theirInk.color.opacity(0.55))
         case "hide": EmptyView()
         default: Text("笑了一下").font(.footnote).foregroundStyle(paint.theirInk.color.opacity(0.55))
         }

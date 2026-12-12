@@ -91,7 +91,7 @@ private struct PieceView: View {
             let bare = String(s.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)      // 小字、斜体已经看得出是动作：括号不要了
             switch paint.act {
             case "plain": line(s)      // 跟正文一样：留着括号，不然分不出
-            case "italic": line(bare).italic().foregroundStyle(.secondary)
+            case "italic": line(bare).modifier(Oblique()).foregroundStyle(.secondary)
             case "hide": EmptyView()
             default: line(bare).font(.footnote).foregroundStyle(.secondary)
             }
@@ -142,5 +142,18 @@ private struct PieceView: View {
         Text((try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s))
             .lineSpacing(paint.line + 1)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// 斜体：中文字体本来就没有斜体，.italic() 对中文不起作用。自己把字形斜过来（12°），跟着字号缩放
+struct Oblique: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+    var style: UIFont.TextStyle = .body
+
+    func body(content: Content) -> some View {
+        let pt = UIFontMetrics(forTextStyle: style).scaledValue(for: UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size)))
+        let base = UIFont(name: "PingFangSC-Regular", size: pt) ?? .systemFont(ofSize: pt)      // 系统字体里没有汉字（是借苹方显示的），斜不过去：直接用苹方
+        let slant = base.fontDescriptor.withMatrix(CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0))
+        content.font(Font(UIFont(descriptor: slant, size: pt)))
     }
 }

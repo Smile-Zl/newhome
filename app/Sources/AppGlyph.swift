@@ -13,11 +13,13 @@ struct AppGlyph: View {
         let own = thing.tint.flatMap { RGB($0) }      // 自己挑过颜色的照挑的来；没挑过就是单色（深色模式白、浅色模式黑）
         let c = own ?? paint.ink
         let m = AppGlyph.mark(thing)
+        let pic = thing.icon.flatMap { n in n.hasPrefix("pic:") ? home.picture(String(n.dropFirst(4))).flatMap { UIImage(data: $0) } : nil }
+        let plate = pic == nil && own == nil && paint.surface != "native"      // 选了卡片材质（浮雕、纸张……）：没挑颜色的图标底跟卡片一样
         ZStack {
-            if let n = thing.icon, n.hasPrefix("pic:"), let d = home.picture(String(n.dropFirst(4))), let img = UIImage(data: d) {
+            if let img = pic {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
-                c.color.opacity(own == nil ? 0.09 : 0.14)
+                if !plate { c.color.opacity(own == nil ? 0.09 : 0.14) }
                 if AppGlyph.isSymbol(m) {
                     Image(systemName: m).font(.system(size: side * 0.42, weight: .regular)).foregroundStyle(c.color)
                 } else if AppGlyph.isEmoji(m) {
@@ -29,6 +31,7 @@ struct AppGlyph: View {
         }
         .frame(width: side, height: side)
         .clipShape(.rect(cornerRadius: side * 0.23, style: .continuous))
+        .background { if plate { SurfaceFill(shape: RoundedRectangle(cornerRadius: side * 0.23, style: .continuous), dense: side < 50) } }      // 画在裁切外面：影子不被切掉
         .accessibilityHidden(true)
     }
 

@@ -27,6 +27,8 @@ struct Desk: View {
     @State private var tick = 0            // 要重新取一次
     @State private var keptDay = Date.distantPast      // 留着的「刚勾掉的」是哪天的
     @State private var slabs = Slabs.load()      // 首页的板子：一块都没有就是原来的样子
+    @AppStorage("home.bare") private var bare = false      // 自己把首页的块全移走了：只留日期，不再摆回今天的日程
+    @State private var resetting = false      // 「完成」时什么都没改、收回原来的样子：这一下不算全移走
     @State private var arranging = false         // 正在编辑首页
     @State private var adding = false
 
@@ -38,8 +40,10 @@ struct Desk: View {
             VStack(alignment: .leading, spacing: 30) {
                 header
                 if slabs.isEmpty, !arranging {
-                    VStack(alignment: .leading, spacing: 30) { timeline }
-                        .contextMenu { Button("编辑首页", systemImage: "square.grid.2x2") { arrange() } }
+                    if !bare {
+                        VStack(alignment: .leading, spacing: 30) { timeline }
+                            .contextMenu { Button("编辑首页", systemImage: "square.grid.2x2") { arrange() } }
+                    }
                 } else {
                     BoardView(slabs: $slabs, arranging: $arranging, adding: $adding) { lines($0) }
                 }
@@ -50,6 +54,7 @@ struct Desk: View {
             .padding(.top, 8).padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .modifier(TabSlide())      // 按着底下那一排滑：内容跟着淡出去（底不动）
         .background { ground }
         .decorEditing("home")
         .safeAreaInset(edge: .bottom) { if !home.editing("home"), !arranging { bar } }      // 点着改、编辑首页的时候，底下不放输入框
@@ -66,7 +71,11 @@ struct Desk: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }
             }
         }
-        .onChange(of: slabs) { _, s in if !arranging { Slabs.save(s) } }      // 编辑中的先不存：点「完成」才算数（只是进来看看，下次打开还是原来的样子）
+        .onChange(of: slabs) { old, s in
+            guard !arranging else { return }
+            if resetting { resetting = false } else if !s.isEmpty { bare = false } else if !old.isEmpty { bare = true }      // 平常长按把最后一块移走了，也算全移走
+            Slabs.save(s)
+        }      // 编辑中的先不存：点「完成」才算数（只是进来看看，下次打开还是原来的样子）
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
         .onAppear { visible = true; tick += 1; home.publishGlance() }
@@ -132,13 +141,14 @@ struct Desk: View {
     // MARK: 编辑首页
 
     private func arrange() {
-        if slabs.isEmpty { slabs = [Slab(kind: .timeline, w: 4, h: 2)] }      // 头一回：今天的日程先占在最上面
+        if slabs.isEmpty, !bare { slabs = [Slab(kind: .timeline, w: 4, h: 2)] }      // 头一回：今天的日程先占在最上面（全移走过的从空的开始摆）
         withAnimation(Motion.pick(Motion.layout)) { arranging = true }
     }
 
     private func finish() {
         withAnimation(Motion.pick(Motion.layout)) { arranging = false }
-        if slabs.count == 1, slabs[0].kind == .timeline, slabs[0].w == 4, slabs[0].h == 2 { slabs = [] }      // 什么都没加：回到原来的样子
+        if slabs.count == 1, slabs[0].kind == .timeline, slabs[0].w == 4, slabs[0].h == 2 { resetting = true; bare = false; slabs = [] }      // 什么都没加：回到原来的样子
+        else { bare = slabs.isEmpty }      // 一块不剩：首页只留日期
         Slabs.save(slabs)
     }
 
@@ -147,19 +157,23 @@ struct Desk: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 14) { ForEach(items.prefix(n)) { row($0) } }
         } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
-            Text("今天没有安排").font(.subheadline).foregroundStyle(.secondary)
+            Text("今天没有安排").font(.subheadline).foregroundStyle(dim)
         }
         if loaded, !(Today.canSeeEvents && Today.canSeeTodos) {      // 少了权限：只在这块里说一回，缩成一行也放得下
             if Today.neverAsked {
                 Button("允许访问日历和提醒事项") { Task { _ = await Phone.allow(.event); _ = await Phone.allow(.reminder); tick += 1 } }
                     .font(.subheadline).buttonStyle(.glass)
             } else {
-                Text("在「设置 → Uwo」里打开日历和提醒事项").font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text("在「设置 → Uwo」里打开日历和提醒事项").font(.subheadline).foregroundStyle(dim).lineLimit(2)
             }
         }
     }
 
     // MARK: 时间线
+
+    /// 次要的字：底是照片时加深，不然压在照片上看不清
+    private var dim: Color { paint.ink.color.opacity(paint.photo == nil ? 0.6 : 0.8) }
+    private var faint: Color { paint.ink.color.opacity(paint.photo == nil ? 0.4 : 0.68) }
 
     @ViewBuilder private var timeline: some View {
         if !items.isEmpty {
@@ -167,8 +181,8 @@ struct Desk: View {
                 .modifier(Tappable(bit: .accent, page: "home"))      // 圆点、勾选圈用的是强调色
         } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
             VStack(alignment: .leading, spacing: 12) {
-                Text("今天没有安排").font(.title3).foregroundStyle(.secondary)
-                Text("在下面说一句，比如「下午三点提醒我取快递」。").font(.subheadline).foregroundStyle(.tertiary)
+                Text("今天没有安排").font(.title3).foregroundStyle(dim)
+                Text("在下面说一句，比如「下午三点提醒我取快递」。").font(.subheadline).foregroundStyle(faint)
             }
         }
         if loaded, !(Today.canSeeEvents && Today.canSeeTodos) { access }
@@ -180,11 +194,11 @@ struct Desk: View {
         let shows = Today.canSeeEvents ? "待办" : Today.canSeeTodos ? "日程" : "日程和待办"
         return VStack(alignment: .leading, spacing: 12) {
             if Today.neverAsked {
-                Text("允许访问\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(.secondary)
+                Text("允许访问\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(dim)
                 Button("允许访问") { Task { _ = await Phone.allow(.event); _ = await Phone.allow(.reminder); tick += 1 } }
                     .buttonStyle(.glass)
             } else {
-                Text("在 iPhone 的「设置 → Uwo」里打开\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(.secondary)
+                Text("在 iPhone 的「设置 → Uwo」里打开\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(dim)
             }
         }
     }
@@ -194,7 +208,7 @@ struct Desk: View {
         let gone = i.done || (i.kind == .event && (i.at ?? .distantFuture) < Date.now.addingTimeInterval(-3600))      // 做完的、过去一个多小时的日程：淡下去
         return HStack(alignment: .center, spacing: 14) {
             Text(Today.stamp(i)).font(.subheadline).monospacedDigit()
-                .foregroundStyle(i.late && !i.done ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                .foregroundStyle(i.late && !i.done ? AnyShapeStyle(.orange) : AnyShapeStyle(dim))
                 .frame(width: 44, alignment: .leading)
             mark(i)
             Text(i.title).font(.body).strikethrough(i.done).lineLimit(2)

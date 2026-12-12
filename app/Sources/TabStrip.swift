@@ -8,6 +8,7 @@ struct TabStrip: View {
     @Environment(Home.self) private var home
     @Binding var tab: Int
     @Binding var hover: Int?      // 按着的时候停在哪个标签上（没按是 nil）
+    @Binding var pull: CGFloat      // 手指从按下的地方滑出去多远（一格算 1，往右为正）：上面的页面跟着往反方向淡出去
     @State private var width: CGFloat = 0
     @State private var finger: CGFloat?      // 手指的横坐标
     @GestureState private var pressing = false      // 手还按着：手势被系统打断（来电、下拉通知）时它自己回到 false，好把状态收干净
@@ -60,6 +61,7 @@ struct TabStrip: View {
                 .updating($pressing) { _, state, _ in state = true }
                 .onChanged { v in
                     if finger == nil { withAnimation(Motion.pick(Motion.fade)) { finger = v.location.x } } else { finger = v.location.x }
+                    pull = min(max((v.location.x - v.startLocation.x) / max(slot, 1), -1), 1)
                     let i = index(v.location.x)
                     if hover != i {
                         hover = i
@@ -73,11 +75,12 @@ struct TabStrip: View {
                         if !away { tab = i }
                         finger = nil
                         hover = nil
+                        pull = 0
                     }
                 }
         )
         .onChange(of: pressing) { _, now in
-            if !now, finger != nil || hover != nil { withAnimation(Motion.pick(Motion.layout)) { finger = nil; hover = nil } }
+            if !now, finger != nil || hover != nil || pull != 0 { withAnimation(Motion.pick(Motion.layout)) { finger = nil; hover = nil; pull = 0 } }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .frame(maxWidth: 480)
@@ -95,25 +98,45 @@ struct TabStrip: View {
     }
 }
 
-/// 按着底下那一排的时候盖在页面上的：停在原来的标签上只暗一层；滑到别的标签，换成空底加那个标签的大图标
+/// 按着底下那一排的时候盖在页面上的：整页暗一层；滑到别的标签，那个标签的大图标从手指那边淡进来
+/// （原来那页的内容自己跟着手指往反方向淡出去，见 TabSlide）
 struct TabGhost: View {
     @Environment(\.paint) private var paint
+    @Environment(\.accessibilityReduceMotion) private var still
     let tab: Int
     let hover: Int
+    var pull: CGFloat = 0
 
     var body: some View {
-        if hover == tab {
-            Color.black.opacity(paint.dark ? 0.35 : 0.18).ignoresSafeArea()
-        } else {
-            ZStack {
-                Ground().ignoresSafeArea()
-                Color.black.opacity(paint.dark ? 0.35 : 0.12).ignoresSafeArea()
+        let k = min(abs(pull), 1)
+        ZStack {
+            Color.black.opacity(paint.dark ? 0.35 : 0.16).ignoresSafeArea()
+            if hover != tab {
                 Image(systemName: TabStrip.items[hover].icon + ".fill")
                     .font(.system(size: 54, weight: .regular))
-                    .foregroundStyle(paint.ink.color.opacity(0.18))
+                    .foregroundStyle(paint.ink.color.opacity(0.22))
+                    .opacity(0.3 + 0.7 * k)
+                    .offset(x: still ? 0 : (pull >= 0 ? 1 : -1) * (1 - k) * 48)
             }
-            .accessibilityHidden(true)
         }
+        .accessibilityHidden(true)
+    }
+}
+
+extension EnvironmentValues {
+    /// 按着底下那一排滑出去多远（一格算 1，往右为正；没按是 0）
+    @Entry var tabPull: CGFloat = 0
+}
+
+/// 三个标签的第一页挂上它：按着底下那一排往右滑，页面上的东西跟着往左淡出去（往左滑就往右）；滑回来又回来。
+/// 只动内容，不动页面的底（照片跟着挪会出重影）
+struct TabSlide: ViewModifier {
+    @Environment(\.tabPull) private var pull
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        content
+            .offset(x: still ? 0 : -pull * 44)
+            .opacity(1 - min(abs(pull), 1) * 0.9)
     }
 }
 

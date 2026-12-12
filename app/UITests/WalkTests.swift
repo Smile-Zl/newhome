@@ -408,6 +408,13 @@ final class WalkTests: XCTestCase {
         app.buttons["设置"].firstMatch.tap()
         sleep(1)
         shot("标签-设置")
+        // 按着滑到一半的样子：手势进行中截不到，换个启动参数停在那儿
+        app.terminate()
+        app.launchArguments.append("-scrubDemo")
+        app.launch()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
+        sleep(3)
+        shot("标签-按着往右滑")
     }
 
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。
@@ -515,6 +522,15 @@ final class WalkTests: XCTestCase {
             tab.tap()
             sleep(1)
             shot("43-精调-" + name)
+            if name == "排布" {      // 动作描写换成斜体：中文也要斜过来
+                let act = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '动作描写'")).firstMatch
+                if !act.exists { app.swipeUp(); sleep(1) }
+                if act.waitForExistence(timeout: 4) {
+                    act.tap()
+                    let it = app.buttons["斜体"].firstMatch
+                    if it.waitForExistence(timeout: 4) { it.tap(); sleep(1); shot("43b-动作描写-斜体") }
+                }
+            }
             if name == "面板" {      // 材质四格：一格一张
                 for m in ["玻璃", "纸张", "浮雕", "默认"] {
                     let tile = app.buttons[m].firstMatch

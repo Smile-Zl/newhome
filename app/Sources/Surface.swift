@@ -20,16 +20,19 @@ struct SurfaceFill<S: Shape>: View {
             // 浮雕：跟底色一个颜色的一块，四周一圈看得见的细边（左上亮、右下带一点字的颜色），
             // 边里面左上一道亮、右下一道暗，整块往外投一道软影子——像从底板上压出来的。
             // 底是照片也一样立得住（不靠底色上的白光，那个放在照片上成了一团虚影）
-            let rim = LinearGradient(colors: [.white.opacity(paint.dark ? 0.32 : 0.95), paint.ink.color.opacity(paint.dark ? 0.28 : 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            let face = paint.ground[1].color
-                .shadow(.inner(color: .white.opacity(paint.dark ? 0.10 : 0.75), radius: 2, x: 2, y: 2))
-                .shadow(.inner(color: .black.opacity(paint.dark ? 0.40 : 0.07), radius: 3, x: -2, y: -2))
+            // 面本身左上亮、右下暗一点（鼓起来的那种过渡），白底上也看得出来
+            let base = paint.ground[1].color
+            let rim = LinearGradient(colors: [.white.opacity(paint.dark ? 0.30 : 1), paint.ink.color.opacity(paint.dark ? 0.35 : 0.22)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            let face = LinearGradient(colors: [base.mix(with: .white, by: paint.dark ? 0.10 : 0.6), base.mix(with: .black, by: paint.dark ? 0.18 : 0.09)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .shadow(.inner(color: .white.opacity(paint.dark ? 0.16 : 0.95), radius: 1.5, x: 2, y: 2))
+                .shadow(.inner(color: .black.opacity(paint.dark ? 0.50 : 0.16), radius: 4, x: -3, y: -3))
             if dense {      // 成片的行挤在一起放不下影子：只要边和里面那道明暗
                 shape.fill(face).overlay { shape.stroke(rim, lineWidth: 1) }
             } else {
                 shape.fill(face)
                     .overlay { shape.stroke(rim, lineWidth: 1.2) }
-                    .shadow(color: .black.opacity((paint.dark ? 0.6 : 0.18) * (0.4 + 0.6 * k)), radius: 10, x: 4, y: 6)
+                    .shadow(color: .black.opacity(paint.dark ? 0.5 : 0.12), radius: 1.5, x: 0, y: 1)
+                    .shadow(color: .black.opacity((paint.dark ? 0.6 : 0.24) * (0.4 + 0.6 * k)), radius: 14, x: 6, y: 10)
             }
         case "paper":
             // 纸张：比底色白一点的一张纸，底下一道很轻的影子，像贴上去的

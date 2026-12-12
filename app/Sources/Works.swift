@@ -131,6 +131,7 @@ struct Works: View {
           }
           .themedRow()      // 行底跟着「表面」走
         }
+        .modifier(TabSlide())      // 按着底下那一排滑：列表跟着淡出去（底不动）
         .modifier(Floor(page: "works", top: only == nil))
         .modifier(DecorIf(page: only == nil ? "works" : nil))
         .modifier(TweakHost(page: only == nil ? "works" : nil))
