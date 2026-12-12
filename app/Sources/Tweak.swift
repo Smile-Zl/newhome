@@ -531,7 +531,7 @@ struct Tweak: View {
         var l = look
         (l.surface, l.surface_alpha) = (key == "native" ? nil : key, nil)
         let sample = Paint(l, dark: p.dark)
-        return Button { home.tweak { ($0.surface, $0.surface_alpha) = (key == "native" ? nil : key, nil) } } label: {
+        return Button { if !on { home.tweak { ($0.surface, $0.surface_alpha) = (key == "native" ? nil : key, nil) } } } label: {      // 点已经选着的：不动（不然调好的亮度又回去了）
             VStack(spacing: 6) {
                 ZStack {
                     LinearGradient(colors: sample.ground.map(\.color), startPoint: .top, endPoint: .bottom)      // 浮雕换了底：格子里照换以后的画

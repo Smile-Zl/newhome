@@ -747,7 +747,6 @@ struct CoreTests {
         let n = Paint(l, dark: true)
         #expect(n.surface == "neon" && n.neonStyle == "cycle" && n.neonColors.count == 2 && n.neonFlow)      // 认不得的颜色丢掉
         #expect(Paint(Look(["surface": "neon"]), dark: true).neonColors.count == 3)      // 没写颜色：青、粉、紫
-        #expect(Neon.slot("abc") == Neon.slot("abc"))
     }
 
     @Test func 首页格子() {

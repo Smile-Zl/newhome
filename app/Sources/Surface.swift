@@ -66,8 +66,8 @@ private struct NeonFill<S: Shape>: View {
         }
         return ZStack {
             shape.fill(paint.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
-            if !dense { shape.stroke(tube, lineWidth: 3).blur(radius: 2 + 10 * k).opacity((paint.dark ? 0.95 : 0.55) * pulse) }      // 光晕：浅色底上收一点，不然发脏
-            shape.stroke(tube, lineWidth: dense ? 0.8 : 1.4).opacity(dense ? 0.7 : 0.6 + 0.4 * pulse)
+            if !dense { shape.stroke(tube, lineWidth: 3).blur(radius: 2 + 10 * k).opacity((paint.dark ? 0.95 : 0.55) * k * pulse) }      // 光晕：浅色底上收一点，不然发脏；亮度调低光晕跟着淡
+            shape.stroke(tube, lineWidth: dense ? 0.8 : 1.4).opacity((dense ? 0.7 : 1) * (0.45 + 0.55 * k) * (0.6 + 0.4 * pulse))
         }
     }
 }
@@ -75,8 +75,6 @@ private struct NeonFill<S: Shape>: View {
 nonisolated enum Neon {
     static let defaults = ["#22D3EE", "#F472B6", "#A78BFA"]      // 青、粉、紫
     static let styles: [(key: String, name: String)] = [("fade", "渐变"), ("one", "单色"), ("cycle", "轮流"), ("kind", "按种类")]
-    /// 一个名字固定对应一个数（每次打开都一样，hashValue 不行）：应用图标轮流换色时用
-    static func slot(_ s: String) -> Int { s.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 1_000_003 } }
 }
 
 extension EnvironmentValues {

@@ -31,7 +31,7 @@ struct AppGlyph: View {
         }
         .frame(width: side, height: side)
         .clipShape(.rect(cornerRadius: side * 0.23, style: .continuous))
-        .background { if plate { SurfaceFill(shape: RoundedRectangle(cornerRadius: side * 0.23, style: .continuous), dense: side < 50).environment(\.neonSlot, Neon.slot(thing.root)) } }      // 画在裁切外面：影子不被切掉
+        .background { if plate { SurfaceFill(shape: RoundedRectangle(cornerRadius: side * 0.23, style: .continuous), dense: side < 50).environment(\.neonSlot, thing.root) } }      // 画在裁切外面：影子不被切掉
         .accessibilityHidden(true)
     }
 
