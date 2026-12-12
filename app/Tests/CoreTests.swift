@@ -719,6 +719,13 @@ struct CoreTests {
         #expect(AttachmentCard.icon("合同.pdf") == "doc.richtext" && AttachmentCard.icon("没有后缀") == "doc")
     }
 
+    @Test func 工具调用收成一句话() {
+        func act(_ n: String) -> Act { Act(id: UUID().uuidString, name: n, input: "{}", result: "好了") }
+        #expect(Steps.summary([act("weather"), act("weather"), act("make")]) == "查天气 2 次、写代码")
+        #expect(Steps.summary([act("没有这个工具"), act("另一个")]) == "用了 2 个工具")
+        #expect(Steps.summary([act("weather"), act("没有这个工具")]) == "查天气、另外 1 项")
+    }
+
     @Test func 照片上蒙的那层跟着深浅色() {
         var l = Look()
         (l.photo, l.background) = ("a.jpg", ["#F2C9D2"])      // 以前挑过的遮罩颜色：放了照片就不算了

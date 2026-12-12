@@ -1451,7 +1451,7 @@ private struct ExportCard: View {
 }
 
 /// 这一步调用了哪些工具：平时收成一行，点开一条条看做了什么、结果怎样
-private struct Steps: View {
+struct Steps: View {
     let acts: [Act]
     var live = false
     @State private var open = false
@@ -1466,18 +1466,40 @@ private struct Steps: View {
             return (Act.doing(now.name).isEmpty ? "正在处理" : "正" + Act.doing(now.name)) + (acts.count > 1 ? " · 第 \(i)/\(acts.count) 步" : "")
         }
         let bad = acts.filter(\.refused).count
-        return "工具调用 · \(acts.count) 项" + (bad > 0 ? " · \(bad) 项未完成" : "")
+        return Steps.summary(acts) + (bad > 0 ? " · \(bad) 项未完成" : "")
+    }
+
+    /// 做完了收成一句话：只有一步就是那一步本身；好几步按做的事说（「写代码、查天气 2 次」），说不出来的算「用了几个工具」
+    nonisolated static func summary(_ acts: [Act]) -> String {
+        if acts.count == 1, let a = acts.first { return a.brief }
+        var names: [String] = [], count: [String: Int] = [:], other = 0
+        for a in acts {
+            let d = Act.doing(a.name)
+            guard d.hasPrefix("在"), d.count > 1 else { other += 1; continue }
+            let w = String(d.dropFirst())
+            if count[w] == nil { names.append(w) }
+            count[w, default: 0] += 1
+        }
+        var parts = names.prefix(3).map { w in (count[w] ?? 1) > 1 ? "\(w) \(count[w] ?? 1) 次" : w }
+        let rest = names.dropFirst(3).reduce(0) { $0 + (count[$1] ?? 0) } + other
+        if parts.isEmpty { return "用了 \(acts.count) 个工具" }
+        if rest > 0 { parts.append("另外 \(rest) 项") }
+        return parts.joined(separator: "、")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             // 一行小字，箭头跟在字后面：做的时候几步以上自动展开、一步步更新；做完收成一行「工具调用 · 2 项」
-            Button { withAnimation(Motion.pick(Motion.layout)) { open.toggle() } } label: {
+            Button {
+                if acts.count == 1, !running, let a = acts.first { showing = a }      // 只有一步：直接看它的详情，不用先展开
+                else { withAnimation(Motion.pick(Motion.layout)) { open.toggle() } }
+            } label: {
                 HStack(spacing: 5) {
                     if running { ProgressView().controlSize(.mini) } else { Image(systemName: "wrench.and.screwdriver").font(.caption2) }
                     Text(title).font(.footnote).contentTransition(.opacity)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
                 }
+                .lineLimit(1)
                 .foregroundStyle(.secondary)
                 .padding(.vertical, 4).contentShape(.rect)
             }
