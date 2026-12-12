@@ -24,8 +24,11 @@ struct SurfaceFill<S: Shape>: View {
                     shape.stroke(LinearGradient(colors: [.white.opacity(paint.dark ? 0.1 : 0.8), .black.opacity(paint.dark ? 0.5 : 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                 }
             } else {
+                // 左上那道白光要底是一整片颜色才看得出是「鼓起来」；底是照片时它只是一团虚影，不画，换成卡片自己左上一道亮边
+                let flat = paint.photo == nil
                 shape.fill(paint.ground[1].color)
-                    .shadow(color: .white.opacity(paint.dark ? 0.07 : 0.9), radius: 6, x: -4, y: -4)
+                    .overlay { shape.stroke(LinearGradient(colors: [.white.opacity(paint.dark ? 0.18 : 0.9), .clear], startPoint: .topLeading, endPoint: .center), lineWidth: 1) }
+                    .shadow(color: .white.opacity(flat ? (paint.dark ? 0.07 : 0.9) : 0), radius: 6, x: -4, y: -4)
                     .shadow(color: .black.opacity((paint.dark ? 0.55 : 0.16) * (0.4 + 0.6 * k)), radius: 8, x: 5, y: 5)
             }
         case "paper":
