@@ -145,6 +145,7 @@ extension NewhomeApp {
                         .navigationDestination(for: Route.self) { tabPage($0) }
                         .toolbarVisibility(.hidden, for: .tabBar)
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) { bar }
             }
             Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
                 NavigationStack(path: $stacks[1]) {
@@ -152,6 +153,7 @@ extension NewhomeApp {
                         .navigationDestination(for: Route.self) { tabPage($0) }
                         .toolbarVisibility(.hidden, for: .tabBar)
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) { bar }
             }
             Tab("作品", systemImage: "square.grid.2x2", value: 2) {
                 NavigationStack(path: $stacks[2]) {
@@ -159,15 +161,18 @@ extension NewhomeApp {
                         .navigationDestination(for: Route.self) { tabPage($0) }
                         .toolbarVisibility(.hidden, for: .tabBar)
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) { bar }
             }
         }
         .overlay { if let h = scrub, strip { TabGhost(tab: tab, hover: h).passThrough().transition(.opacity) } }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if strip { TabStrip(tab: $tab, hover: $scrub) }
-        }
         .onChange(of: strip) { _, on in if !on { scrub = nil } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
+    }
+
+    /// 底下那一排：挂在每一页的导航上（挂在 TabView 外面，里面的页面让不开，首页的输入框会跟它叠在一起）
+    @ViewBuilder private var bar: some View {
+        if strip { TabStrip(tab: $tab, hover: $scrub) }
     }
 
     /// 底下那一排要不要摆：聊天推出来、摆贴纸、点着改外观、键盘开着的时候收起
