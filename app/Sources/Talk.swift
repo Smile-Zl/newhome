@@ -1458,6 +1458,7 @@ struct Steps: View {
     @State private var auto = false      // 是做的时候自动展开的（做完自动收）；她自己点开的不收
     @State private var byCode = false
     @State private var showing: Act?     // 点了哪一步：看它的输入和输出
+    @State private var listing = false   // 做完了点那一行：好几步的，升上来一页一条条看
 
     private var running: Bool { live && acts.contains { $0.result.isEmpty } }
     private var title: String {
@@ -1491,15 +1492,17 @@ struct Steps: View {
         VStack(alignment: .leading, spacing: 6) {
             // 一行小字，箭头跟在字后面：做的时候几步以上自动展开、一步步更新；做完收成一行「工具调用 · 2 项」
             Button {
-                if acts.count == 1, !running, let a = acts.first { showing = a }      // 只有一步：直接看它的详情，不用先展开
-                else { withAnimation(Motion.pick(Motion.layout)) { open.toggle() } }
+                if running { withAnimation(Motion.pick(Motion.layout)) { open.toggle() } }      // 正在做：就地展开看进度
+                else if acts.count == 1, let a = acts.first { showing = a }      // 只有一步：直接看它的详情
+                else { listing = true }      // 好几步：升上来一页，一条条看，点哪条展开哪条
             } label: {
                 HStack(spacing: 5) {
                     if running { ProgressView().controlSize(.mini) } else { Image(systemName: "wrench.and.screwdriver").font(.caption2) }
                     Text(title).font(.footnote).contentTransition(.opacity)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .lineLimit(1)
+                .lineLimit(acts.count == 1 && !running ? nil : 1)      // 只有一步：那一步写全，不截
+                .multilineTextAlignment(.leading)
                 .foregroundStyle(.secondary)
                 .padding(.vertical, 4).contentShape(.rect)
             }
@@ -1544,6 +1547,7 @@ struct Steps: View {
         }
         .animation(Motion.pick(Motion.layout), value: acts.count)
         .sheet(item: $showing) { a in ActSheet(act: a).modifier(Follow()) }
+        .sheet(isPresented: $listing) { ActList(acts: acts, title: title).modifier(Follow()) }
         .onChange(of: running, initial: true) { _, on in
             if on, acts.count > 1, !open { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = true }; auto = true }
             if !on, auto { byCode = true; withAnimation(Motion.pick(Motion.layout)) { open = false }; auto = false }
@@ -1552,9 +1556,8 @@ struct Steps: View {
     }
 }
 
-/// 一步工具调用的详情：做了什么、给了什么（输入）、回了什么（输出），各自能复制
-private struct ActSheet: View {
-    @Environment(\.dismiss) private var dismiss
+/// 一步工具调用的详情：输入、输出两块，各自能复制
+private struct ActBlocks: View {
     let act: Act
     @State private var copied: String?
 
@@ -1566,26 +1569,11 @@ private struct ActSheet: View {
         return t
     }
 
-    private var title: String {
-        let d = Act.doing(act.name)
-        return d.hasPrefix("在") ? String(d.dropFirst()) : (d.isEmpty ? "工具调用" : d)
-    }
-
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    Text(act.brief).font(.title3)
-                    block("输入", ActSheet.pretty(act.input))
-                    if !act.result.isEmpty { block("输出", act.result) }
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        VStack(alignment: .leading, spacing: 22) {
+            block("输入", ActBlocks.pretty(act.input))
+            if !act.result.isEmpty { block("输出", act.result) }
         }
-        .presentationDetents([.medium, .large])
     }
 
     private func block(_ name: String, _ text: String) -> some View {
@@ -1607,6 +1595,80 @@ private struct ActSheet: View {
                 .padding(14)
                 .background(.fill.tertiary, in: .rect(cornerRadius: 16, style: .continuous))
         }
+    }
+}
+
+/// 只有一步：它做了什么写全，下面输入、输出
+private struct ActSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let act: Act
+
+    private var title: String {
+        let d = Act.doing(act.name)
+        return d.hasPrefix("在") ? String(d.dropFirst()) : (d.isEmpty ? "工具调用" : d)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    Text(act.brief).font(.title3)
+                    ActBlocks(act: act)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// 好几步：一条一行（太长的截一下），点哪条展开哪条——写全它做了什么，下面输入、输出
+private struct ActList: View {
+    @Environment(\.dismiss) private var dismiss
+    let acts: [Act]
+    let title: String
+    @State private var opened: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(acts.enumerated()), id: \.element.id) { k, a in
+                        let on = opened.contains(a.id)
+                        HStack(alignment: .top, spacing: 14) {
+                            VStack(spacing: 6) {
+                                Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle")
+                                    .font(.subheadline).foregroundStyle(a.refused ? Color.orange : Color.secondary)
+                                if k < acts.count - 1 { Capsule().fill(.quaternary).frame(width: 2).frame(maxHeight: .infinity) }      // 一步接一步的那道线
+                            }
+                            .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 16) {
+                                Button { withAnimation(Motion.pick(Motion.layout)) { if on { opened.remove(a.id) } else { opened.insert(a.id) } } } label: {
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        Text(a.brief).font(.body).lineLimit(on ? nil : 1).multilineTextAlignment(.leading)
+                                        Spacer(minLength: 0)
+                                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(on ? 90 : 0))
+                                    }
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityHint(on ? "收起" : "展开")
+                                if on { ActBlocks(act: a).transition(.opacity) }
+                            }
+                            .padding(.bottom, 22)
+                        }
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
