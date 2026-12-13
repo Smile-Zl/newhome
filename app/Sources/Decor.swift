@@ -24,7 +24,10 @@ nonisolated struct Sticker: Codable, Equatable, Hashable, Sendable {
     /// AI 写来的，认得的留下
     init?(_ d: [String: Any]) {
         guard let m = (d["mark"] as? String)?.trimmingCharacters(in: .whitespaces), !m.isEmpty, m.count <= 60, !m.hasPrefix("pic:") else { return nil }
-        func num(_ k: String, _ v: Double) -> Double { (d[k] as? NSNumber)?.doubleValue ?? (d[k] as? String).flatMap(Double.init) ?? v }
+        func num(_ k: String, _ v: Double) -> Double {      // 写得再离谱（无穷大、1e30）也先收进 ±10000，转整数不崩
+            let n = (d[k] as? NSNumber)?.doubleValue ?? (d[k] as? String).flatMap(Double.init) ?? v
+            return n.isFinite ? min(max(n, -10_000), 10_000) : v
+        }
         self.init(mark: m, x: num("x", 0.85), y: num("y", 0.15), size: Int(num("size", 56)), turn: Int(num("turn", 0)))
         border = (d["border"] as? Bool).flatMap { $0 ? true : nil }
         shadow = (d["shadow"] as? Bool).flatMap { $0 ? true : nil }

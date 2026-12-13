@@ -38,9 +38,9 @@ extension Home {
     func designLook(_ words: String) async -> Result<Look, DesignTrouble> {
         let base = look.reset()
         var got = ""
-        if Home.demoImport, mind == nil {      // 自动测试：没接 AI，给一套现成的
+        if Home.demoImport {      // 自动测试：不问 AI（接着的是假的那家），给一套现成的
             try? await Task.sleep(for: .milliseconds(600))
-            got = #"{"name": "霓虹夜", "background": ["#14102A", "#0B0B18"], "my_bubble": "#3A2A6B", "accent": "#F472B6", "font": "mono", "surface": "neon", "neon_flow": true, "align": "left"}"#
+            got = ##"{"name": "霓虹夜", "background": ["#14102A", "#0B0B18"], "my_bubble": "#3A2A6B", "accent": "#F472B6", "font": "mono", "surface": "neon", "neon_flow": true, "align": "left"}"##
         } else {
             guard let m = mind else { return .failure(.init(words: "先连接一个 AI，再用一句话生成主题。")) }
             let fields = Tool.all.first { $0.name == "change_look" }.flatMap { (($0.fields["looks"] as? [String: Any])?["items"] as? [String: Any])?["properties"] } ?? [String: Any]()
@@ -59,7 +59,7 @@ extension Home {
         var b2 = base; b2.name = nil
         guard l2 != b2 else { return .failure(.init(words: "没有配出来，换个说法再试一次。")) }
         let n = (l.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        l.name = n.isEmpty || n == "默认" ? "新主题" : String(n.prefix(12))
+        l.name = freshThemeName(n.isEmpty || n == "默认" ? "新主题" : String(n.prefix(12)))      // 跟已有的同名：另起一个，点了使用一定是新的一套
         return .success(l)
     }
 

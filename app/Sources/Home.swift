@@ -1228,7 +1228,7 @@ import UserNotifications
             themes[i] = l
         } else {
             themes.insert(l, at: 0)
-            themes = Array(themes.prefix(40))
+            themes = Array(themes.prefix(100))
         }
         saveThemes()
     }
