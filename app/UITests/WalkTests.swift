@@ -242,6 +242,11 @@ final class WalkTests: XCTestCase {
             for _ in 0..<3 where tile == nil { app.scrollViews.firstMatch.swipeDown(); sleep(1); tile = seen() }
             for _ in 0..<4 where tile == nil { app.scrollViews.firstMatch.swipeUp(); sleep(1); tile = seen() }
             (tile ?? app.buttons["倒数日"].firstMatch).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            // 页面根本没打开（还停在聊天里）：是这一下没点中，像人一样再点一次；打开了却是空的才算毛病
+            if !app.navigationBars["倒数日"].waitForExistence(timeout: 5) {
+                shot("32a-第一下没点开")
+                (seen() ?? app.buttons["倒数日"].firstMatch).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
             if !inside.waitForExistence(timeout: 12) {
                 shot("32-反复开关空了")
                 XCTAssert(inside.waitForExistence(timeout: 20), "反复开关会空（等了 32 秒）")
