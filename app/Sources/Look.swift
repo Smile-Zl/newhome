@@ -548,7 +548,7 @@ struct Flow: View {
 
 /// 照片上蒙的那层至少要多厚：浅色模式蒙白、深色模式蒙黑，蒙完以后最亮（深色）、最暗（浅色）的地方也要跟字分得开。
 /// 用户调的「遮罩」比这个薄就按这个来——字看得清这件事系统自己管，不交给用户。照片按名字算一次记着
-enum Veil {
+enum PhotoVeil {
     private static var seen: [String: (dim: Double, bright: Double)] = [:]
 
     static func least(_ name: String, _ image: UIImage, dark: Bool) -> Double {
@@ -588,7 +588,7 @@ struct Ground: View {
             // 自己的照片：铺满、按说的糊一点，再蒙一层底色，字才看得清
             Color.clear
                 .overlay { Image(uiImage: img).resizable().scaledToFill().blur(radius: paint.blur) }
-                .overlay { paint.ground[1].color.opacity(max(paint.dim, Veil.least(n, img, dark: paint.dark))) }
+                .overlay { paint.ground[1].color.opacity(max(paint.dim, PhotoVeil.least(n, img, dark: paint.dark))) }
                 .clipped()
                 .ignoresSafeArea()
                 .accessibilityHidden(true)

@@ -218,7 +218,7 @@ struct LookPreview: View {
             if let n = paint.photo, let p = photo, p.name == n {
                 Color.clear
                     .overlay { Filled(image: p.image).blur(radius: paint.blur) }
-                    .overlay { paint.ground[1].color.opacity(max(paint.dim, Veil.least(n, p.image, dark: paint.dark))) }
+                    .overlay { paint.ground[1].color.opacity(max(paint.dim, PhotoVeil.least(n, p.image, dark: paint.dark))) }
                     .clipped()
             } else if paint.mesh != nil {
                 Ground.mesh(paint, 0)      // 预览里不动

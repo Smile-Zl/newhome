@@ -736,11 +736,11 @@ struct CoreTests {
     }
 
     @Test func 照片蒙层够厚字才看得清() {
-        #expect(Veil.need(dim: 0.6, bright: 0.9, dark: true) > 0.75)      // 很亮的照片放深色模式：压得很黑
-        #expect(Veil.need(dim: 0.01, bright: 0.05, dark: true) == 0)      // 本来就暗：不用加
-        #expect(Veil.need(dim: 0.02, bright: 0.1, dark: false) > 0.25)    // 很暗的照片放浅色模式：提亮
-        #expect(Veil.need(dim: 0.5, bright: 0.9, dark: false) == 0)
-        #expect(Veil.need(dim: 1, bright: 1, dark: true) <= 0.85)         // 再亮也留一点照片
+        #expect(PhotoVeil.need(dim: 0.6, bright: 0.9, dark: true) > 0.75)      // 很亮的照片放深色模式：压得很黑
+        #expect(PhotoVeil.need(dim: 0.01, bright: 0.05, dark: true) == 0)      // 本来就暗：不用加
+        #expect(PhotoVeil.need(dim: 0.02, bright: 0.1, dark: false) > 0.25)    // 很暗的照片放浅色模式：提亮
+        #expect(PhotoVeil.need(dim: 0.5, bright: 0.9, dark: false) == 0)
+        #expect(PhotoVeil.need(dim: 1, bright: 1, dark: true) <= 0.85)         // 再亮也留一点照片
     }
 
     @Test func 浮雕和霓虹() {
