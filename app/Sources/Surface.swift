@@ -90,7 +90,8 @@ private struct ThemedRow: ViewModifier {
     let clear: Bool      // 原生档下这一行本来就是透明的（对话列表那种直接铺在页面上的行）
 
     func body(content: Content) -> some View {
-        if paint.surface != "native" { content.listRowBackground(SurfaceFill(shape: Rectangle(), dense: true)) }
+        if paint.surface == "neon" { content.listRowBackground(NeonRow()) }      // 霓虹：一组连着的行只在外面亮一圈
+        else if paint.surface != "native" { content.listRowBackground(SurfaceFill(shape: Rectangle(), dense: true)) }
         else if clear { content.listRowBackground(Color.clear) }
         else if ownGround { content.listRowBackground(paint.soft.color) }      // 底是自己画的：系统的白卡片落在白底上看不见，换成比底色深一点点的
         else { content }
@@ -112,4 +113,66 @@ struct NeonRing<S: Shape>: View {
     @Environment(\.paint) private var paint
     let shape: S
     var body: some View { if paint.surface == "neon" { NeonFill(shape: shape, dense: false, ring: true).allowsHitTesting(false) } }
+}
+
+/// 霓虹的列表：同一组连着的几行只在外面亮一圈，行和行之间不亮。
+/// 每行把自己在列表里的上下边记进 NeonRows，上面紧挨着别的行就不画上边，下面紧挨着就不画下边
+struct NeonEdge: Equatable { var top = true, bottom = true }
+
+@Observable final class NeonRows {
+    @ObservationIgnored private var spots: [UUID: (top: CGFloat, bottom: CGFloat)] = [:]
+    private(set) var edges: [UUID: NeonEdge] = [:]
+
+    func put(_ id: UUID, _ top: CGFloat, _ bottom: CGFloat) { spots[id] = (top, bottom); settle() }
+    func drop(_ id: UUID) { spots[id] = nil; settle() }
+
+    private func settle() {
+        var e: [UUID: NeonEdge] = [:]
+        for (id, s) in spots {
+            let above = spots.contains { $0.key != id && abs($0.value.bottom - s.top) < 1.5 }
+            let below = spots.contains { $0.key != id && abs($0.value.top - s.bottom) < 1.5 }
+            e[id] = NeonEdge(top: !above, bottom: !below)
+        }
+        if e != edges { edges = e }      // 滚动时位置在变、上下关系没变：不惊动各行
+    }
+}
+
+private struct NeonRow: View {
+    @Environment(\.paint) private var paint
+    @Environment(NeonRows.self) private var rows: NeonRows?
+    @State private var id = UUID()
+
+    var body: some View {
+        let e = rows?.edges[id] ?? NeonEdge()
+        ZStack {
+            Rectangle().fill(paint.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
+            NeonFill(shape: RowEdge(top: e.top, bottom: e.bottom), dense: true, ring: true)
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("neonList")) } action: { f in rows?.put(id, f.minY, f.maxY) }
+        .onDisappear { rows?.drop(id) }
+    }
+}
+
+/// 一行的灯：两边的竖线一直有；是一组的第一行才画上边和上面两个圆角，最后一行才画下边
+private struct RowEdge: Shape {
+    var top: Bool, bottom: Bool
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let r: CGFloat = 22, x0 = rect.minX + 1, x1 = rect.maxX - 1
+        let y0 = top ? rect.minY + 1 : rect.minY - 4, y1 = bottom ? rect.maxY - 1 : rect.maxY + 4      // 中间的行竖线多伸一点，接缝处不断
+        if bottom { p.move(to: CGPoint(x: x0 + r, y: y1)); p.addArc(tangent1End: CGPoint(x: x0, y: y1), tangent2End: CGPoint(x: x0, y: y1 - r), radius: r) }
+        else { p.move(to: CGPoint(x: x0, y: y1)) }
+        if top {
+            p.addArc(tangent1End: CGPoint(x: x0, y: y0), tangent2End: CGPoint(x: x0 + r, y: y0), radius: r)
+            p.addArc(tangent1End: CGPoint(x: x1, y: y0), tangent2End: CGPoint(x: x1, y: y0 + r), radius: r)
+        } else {
+            p.addLine(to: CGPoint(x: x0, y: y0))
+            p.move(to: CGPoint(x: x1, y: y0))
+        }
+        if bottom {
+            p.addArc(tangent1End: CGPoint(x: x1, y: y1), tangent2End: CGPoint(x: x1 - r, y: y1), radius: r)
+            p.addLine(to: CGPoint(x: x0 + r, y: y1))
+        } else { p.addLine(to: CGPoint(x: x1, y: y1)) }
+        return p
+    }
 }

@@ -643,6 +643,7 @@ struct Ground: View {
 struct Floor: ViewModifier {
     @Environment(\.paint) private var paint
     @Environment(Home.self) private var home
+    @State private var rows = NeonRows()      // 霓虹：各行记下自己的上下边，好知道一组从哪到哪
     var page = "settings"      // 用哪一页的装饰（设置里的各个子页面跟设置用同一份）
     var bare = false           // 嵌在别的页面里（主题页下半截）：自己不画底，跟外面用同一个底
     var top = false            // 标签上的顶层页（作品）：默认外观下也跟首页、对话页用同一个底，不用分组列表自带的灰底，三个标签切过去底色不跳
@@ -651,7 +652,9 @@ struct Floor: ViewModifier {
         let soft = paint.surface == "raised"      // 浮雕换了柔和的底：列表页也铺它，不用系统的灰
         let own = paint.own || d != nil || soft
         let flat = top && !own
-        content.scrollContentBackground(own || bare || flat ? .hidden : .automatic).environment(\.ownGround, own || bare).background {
+        content.scrollContentBackground(own || bare || flat ? .hidden : .automatic).environment(\.ownGround, own || bare)
+            .coordinateSpace(name: "neonList").environment(rows)
+            .background {
             if own || flat, !bare {
                 ZStack {
                     if let d, d.ground { PageGround(look: d) } else if paint.own || soft || flat { Ground().ignoresSafeArea() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
