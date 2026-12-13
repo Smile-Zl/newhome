@@ -380,6 +380,13 @@ final class WalkTests: XCTestCase {
         shot("家-对话列表")
     }
 
+    /// 外观页的「精调」：上面多了东西会被挤到屏幕下面，先划上来再点
+    @MainActor private func tapFine(_ app: XCUIApplication) {
+        let fine = app.buttons["外观.精调"].firstMatch
+        for _ in 0..<3 where !fine.isHittable { app.swipeUp(); sleep(1) }
+        fine.tap()
+    }
+
     /// 底下那一排自己画的标签
     @MainActor private func tabItem(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "标签." + name).firstMatch
@@ -531,7 +538,7 @@ final class WalkTests: XCTestCase {
         app.navigationBars["壁纸"].buttons.firstMatch.tap()
         // 精调：四类，每类一张
         XCTAssert(app.buttons["外观.精调"].waitForExistence(timeout: 8))
-        app.buttons["外观.精调"].firstMatch.tap()
+        tapFine(app)
         XCTAssert(app.navigationBars["精调"].waitForExistence(timeout: 8), "精调那页没开")
         sleep(1)
         shot("42-精调-气泡")
@@ -583,7 +590,7 @@ final class WalkTests: XCTestCase {
         darkMode.tap()
         sleep(2)
         shot("45-深色-默认")
-        app.buttons["外观.精调"].firstMatch.tap()
+        tapFine(app)
         if app.navigationBars["精调"].waitForExistence(timeout: 8) {
             app.segmentedControls.buttons["面板"].firstMatch.tap()
             sleep(1)
@@ -641,7 +648,7 @@ final class WalkTests: XCTestCase {
         shot("49-导入以后")
         // 这套主题带一张照片当壁纸：外观页和精调顶上的东西照样点得动（以前照片会从预览里溢出来，盖住旁边的）
         XCTAssert(app.buttons["外观.壁纸"].firstMatch.isHittable, "放了照片，预览下面的东西点不到")      // 不看主题那一排：主题多了一排会横着滚，「默认」可能在屏幕外
-        app.buttons["外观.精调"].firstMatch.tap()
+        tapFine(app)
         XCTAssert(app.navigationBars["精调"].waitForExistence(timeout: 8), "精调那页没开")
         sleep(1)
         shot("50-照片壁纸-精调")

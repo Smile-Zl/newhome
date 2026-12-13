@@ -436,8 +436,8 @@ struct AppearancePage: View {
             }
             Section("主题") { themeRow }
             Section {
-                HStack(spacing: 12) {
-                    TextField("描述想要的主题，例如：赛博风、粉紫色", text: $wish, axis: .vertical)
+                HStack(spacing: 12) {      // 一句话生成
+                    TextField("描述想要的主题", text: $wish, prompt: Text("描述想要的主题，例如：赛博风、粉紫色").foregroundStyle(.secondary), axis: .vertical)
                         .lineLimit(1...3)
                         .submitLabel(.go)
                         .onSubmit(design)
