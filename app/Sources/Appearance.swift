@@ -136,7 +136,7 @@ struct LookPreview: View {
                     .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : paint.pad * 0.6)
                     .background {
                         if let t = paint.theirs {
-                            BubbleFill(color: t.color, ink: paint.theirInk.color, pattern: look.ai_pattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha)
+                            BubbleFill(color: t.color, ink: paint.theirInk.color, pattern: look.ai_pattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha, who: 1)
                         }
                     }
             }
@@ -148,6 +148,7 @@ struct LookPreview: View {
         switch paint.act {
         case "plain": Text("（笑了一下）")
         case "italic": Text("笑了一下").modifier(Oblique()).foregroundStyle(paint.theirInk.color.opacity(0.55))
+        case "smallItalic": Text("笑了一下").modifier(Oblique(style: .footnote)).foregroundStyle(paint.theirInk.color.opacity(0.55))
         case "hide": EmptyView()
         default: Text("笑了一下").font(.footnote).foregroundStyle(paint.theirInk.color.opacity(0.55))
         }
@@ -210,6 +211,7 @@ struct LookPreview: View {
         .padding(.leading, 14).padding(.trailing, 7).padding(.vertical, 7)
         .padding(.horizontal, paint.flat ? 16 : 0).padding(.bottom, paint.flat ? 8 : 0)
         .background { barBack }
+        .overlay { if !paint.flat { NeonRing(shape: Capsule()) } }
         .padding(.horizontal, paint.flat ? -16 : 0).padding(.bottom, paint.flat ? -14 : 0)      // 底栏：贴着预览的左右和底边，跟聊天里贴底一样
     }
 

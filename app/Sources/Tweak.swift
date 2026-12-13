@@ -388,6 +388,7 @@ struct Tweak: View {
         Picker("动作描写", selection: Binding { look.act ?? "small" } set: { v in home.tweak { $0.act = v == "small" ? nil : v } }) {
             Text("小字").tag("small")
             Text("斜体").tag("italic")
+            Text("小字斜体").tag("smallItalic")
             Text("正文").tag("plain")
             Text("隐藏").tag("hide")
         }
@@ -527,7 +528,7 @@ struct Tweak: View {
 
     private func materialTile(_ key: String, _ name: String, _ look: Look, _ p: Paint) -> some View {
         let on = p.surface == key
-        let blocked = key == "raised" && look.photo != nil      // 浮雕要纯色的底：放了照片选不了
+        let blocked = false
         var l = look
         (l.surface, l.surface_alpha) = (key == "native" ? nil : key, nil)
         let sample = Paint(l, dark: p.dark)

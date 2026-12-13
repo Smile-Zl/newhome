@@ -37,13 +37,14 @@ struct SurfaceFill<S: Shape>: View {
 
 /// 霓虹：半透明的暗底，边上一圈细灯管，外面一层光晕（亮度跟着「浓淡」）。
 /// 灯的颜色四种排法：渐变（一圈从第一个颜色过渡到最后一个）、单色、轮流（卡片挨个换色）、按种类（同一类一个颜色）
-private struct NeonFill<S: Shape>: View {
+struct NeonFill<S: Shape>: View {
     @Environment(\.paint) private var paint
     @Environment(\.neonSlot) private var slot
     @Environment(\.neonKind) private var kind
     @Environment(\.accessibilityReduceMotion) private var still
     let shape: S
     let dense: Bool
+    var ring = false      // 只画灯，不画底
 
     var body: some View {
         if paint.neonFlow, !still, !ProcessInfo.processInfo.isLowPowerModeEnabled {
@@ -65,7 +66,7 @@ private struct NeonFill<S: Shape>: View {
             if let t { pulse = 0.6 + 0.4 * (sin(t * 2.2 + Double(n)) + 1) / 2 }      // 流动：一明一暗，几张卡错开
         }
         return ZStack {
-            shape.fill(paint.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
+            if !ring { shape.fill(paint.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72)) }
             if !dense { shape.stroke(tube, lineWidth: 3).blur(radius: 2 + 10 * k).opacity((paint.dark ? 0.95 : 0.55) * k * pulse) }      // 光晕：浅色底上收一点，不然发脏；亮度调低光晕跟着淡
             shape.stroke(tube, lineWidth: dense ? 0.8 : 1.4).opacity((dense ? 0.7 : 1) * (0.45 + 0.55 * k) * (0.6 + 0.4 * pulse))
         }
@@ -104,4 +105,11 @@ extension View {
 
     /// 列表的行底跟着表面走。写在行上，或者写在包着几个 Section 的 Group 上
     func themedRow(clear: Bool = false) -> some View { modifier(ThemedRow(clear: clear)) }
+}
+
+/// 选了霓虹：输入框外面也亮一圈灯（底下照旧是玻璃）。别的材质什么都不画
+struct NeonRing<S: Shape>: View {
+    @Environment(\.paint) private var paint
+    let shape: S
+    var body: some View { if paint.surface == "neon" { NeonFill(shape: shape, dense: false, ring: true).allowsHitTesting(false) } }
 }

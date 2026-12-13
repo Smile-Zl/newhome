@@ -262,7 +262,7 @@ nonisolated struct Tool {
             "ai_bubble": s("你说的话的气泡颜色，none 是不要气泡"),
             "accent": s("按钮的颜色，上面的图标自动配"),
             "text_size": n("字号，-2 到 4，0 是平常，一格差一点点"),
-            "act": s("你回复里单独一行、写在括号里的动作和神态怎么显示：small 小一号的灰字（平常）、italic 灰色斜体、plain 跟正文一样、hide 不显示"),
+            "act": s("你回复里单独一行、写在括号里的动作和神态怎么显示：small 小一号的灰字（平常）、italic 灰色斜体、smallItalic 小一号的灰色斜体、plain 跟正文一样、hide 不显示"),
             "call_style": s("语音通话界面的样子：orb 中间一个会动的圆（平常）、avatar 你的大头像、minimal 只有名字和声音条"),
             "call_ground": s("语音通话的背景：theme 跟聊天背景一样（平常）、dark 深色、plain 系统底色"),
             "call_words": ["type": "boolean", "description": "通话时显示字幕（你们说的话），平常开着"],

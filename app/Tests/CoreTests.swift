@@ -750,7 +750,7 @@ struct CoreTests {
         #expect(p.surface == "raised" && p.ground[1] != .white && !p.own)      // 浮雕：底换成柔和的灰，按钮颜色照默认
         #expect(p.accent == Paint(Look(), dark: false).accent)
         l.photo = "a.jpg"
-        #expect(Paint(l, dark: false).surface == "paper")      // 照片上做不出浮雕：按纸张画
+        #expect(Paint(l, dark: false).surface == "raised")      // 放了照片也能用浮雕
         l = Look(["surface": "neon", "neon_style": "cycle", "neon_colors": ["#FF0000", "oops", "#00FF00"], "neon_flow": true])
         let n = Paint(l, dark: true)
         #expect(n.surface == "neon" && n.neonStyle == "cycle" && n.neonColors.count == 2 && n.neonFlow)      // 认不得的颜色丢掉

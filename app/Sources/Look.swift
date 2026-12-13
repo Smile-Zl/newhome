@@ -123,7 +123,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var my_pattern: String? // 对方气泡上的花纹（Pattern）
     var ai_pattern: String? // AI 气泡上的花纹
     var stickers: [Sticker]?      // 贴在聊天背景上的小东西
-    var act: String?        // 括号里的动作、神态：plain 跟正文一样、small 小一号灰字（平常）、italic 灰色斜体、hide 不显示
+    var act: String?        // 括号里的动作、神态：plain 跟正文一样、small 小一号灰字（平常）、italic 灰色斜体、smallItalic 小一号灰色斜体、hide 不显示
     var call_style: String? // 通话界面：orb 一个会动的圆（平常）、avatar 大头像、minimal 只有名字和声音条
     var call_ground: String? // 通话背景：theme 跟聊天一样（平常）、dark 深色、plain 系统底色
     var call_words: Bool?   // 通话时显示字幕（平常开着）
@@ -202,7 +202,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         my_pattern = (d["my_pattern"] as? String).flatMap { Pattern(rawValue: $0) }?.rawValue
         ai_pattern = (d["ai_pattern"] as? String).flatMap { Pattern(rawValue: $0) }?.rawValue
         if let list = d["stickers"] as? [[String: Any]] { stickers = Array(list.compactMap(Sticker.init).prefix(12)) }
-        act = (d["act"] as? String).flatMap { ["plain", "small", "italic", "hide"].contains($0) ? $0 : nil }
+        act = (d["act"] as? String).flatMap { ["plain", "small", "italic", "smallItalic", "hide"].contains($0) ? $0 : nil }
         call_style = (d["call_style"] as? String).flatMap { ["orb", "avatar", "minimal"].contains($0) ? $0 : nil }
         call_ground = (d["call_ground"] as? String).flatMap { ["theme", "dark", "plain"].contains($0) ? $0 : nil }
         call_words = d["call_words"] as? Bool
@@ -433,13 +433,19 @@ nonisolated struct Paint: Equatable, Sendable {
         names = l.names ?? false
         time = l.time ?? "gap"
         // 材质五种：默认、玻璃、纸张、浮雕、霓虹。以前的实色、透明并进默认，磨砂并进玻璃（肉眼分不出）。
-        // 浮雕在照片上做不出来（要一块纯色的底）：放了照片就按纸张画
-        surface = switch l.surface { case "liquid", "frosted": "liquid"; case "paper": "paper"; case "raised": l.photo == nil ? "raised" : "paper"; case "neon": "neon"; default: "native" }
+        // 浮雕放了照片也能用：卡片底是照片上那层蒙色，靠白光和影子立起来
+        surface = switch l.surface { case "liquid", "frosted": "liquid"; case "paper": "paper"; case "raised": "raised"; case "neon": "neon"; default: "native" }
         surfaceAlpha = Double(l.surface_alpha ?? 100) / 100
         neonStyle = l.neon_style ?? "fade"
         let lights = (l.neon_colors ?? []).compactMap { RGB($0) }
         neonColors = lights.isEmpty ? Neon.defaults.compactMap { RGB($0) } : lights
         neonFlow = l.neon_flow ?? false
+        if surface == "neon" {      // 霓虹：气泡也是半透明的底加一圈灯，字照着底色配，不照原来挑的气泡色
+            mine = soft
+            mineInk = ink.clear(on: all.map { $0.mix(soft, 0.6) })
+            mineFlat = ink
+            if theirs != nil { theirs = soft; theirInk = ink.clear(on: all.map { $0.mix(soft, 0.6) }) }
+        }
         homeFlow = l.home_ground == "flow"
     }
 
@@ -491,7 +497,14 @@ struct Skin: ViewModifier {
 struct Follow: ViewModifier {
     @Environment(Home.self) private var home
     @Environment(\.dynamicTypeSize) private var size
-    func body(content: Content) -> some View { content.dynamicTypeSize(home.look.size(from: size)) }
+    @Environment(\.paint) private var paint
+    @AppStorage("appearance.mode") private var mode = "system"
+    func body(content: Content) -> some View {
+        let look = home.look
+        content
+            .dynamicTypeSize(look.size(from: size))
+            .preferredColorScheme(look.photo == nil && look.background != nil ? (paint.dark ? .dark : .light) : (mode == "light" ? .light : mode == "dark" ? .dark : nil))      // 跟 Skin 一样：弹出来的那一层自己也要知道
+    }
 }
 
 /// 导入的字体：正文都用它，跟着字号缩放

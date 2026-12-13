@@ -14,7 +14,7 @@ struct AppGlyph: View {
         let c = own ?? paint.ink
         let m = AppGlyph.mark(thing)
         let pic = thing.icon.flatMap { n in n.hasPrefix("pic:") ? home.picture(String(n.dropFirst(4))).flatMap { UIImage(data: $0) } : nil }
-        let plate = pic == nil && own == nil && paint.surface != "native"      // 选了卡片材质（浮雕、纸张……）：没挑颜色的图标底跟卡片一样
+        let plate = pic == nil && paint.surface != "native"      // 选了卡片材质（浮雕、霓虹……）：所有图标底都跟卡片一样，挑过的颜色留在图标上
         ZStack {
             if let img = pic {
                 Image(uiImage: img).resizable().scaledToFill()

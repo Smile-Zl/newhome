@@ -92,6 +92,7 @@ private struct PieceView: View {
             switch paint.act {
             case "plain": line(s)      // 跟正文一样：留着括号，不然分不出
             case "italic": line(bare).modifier(Oblique()).foregroundStyle(.secondary)
+            case "smallItalic": line(bare).modifier(Oblique(style: .footnote)).foregroundStyle(.secondary)
             case "hide": EmptyView()
             default: line(bare).font(.footnote).foregroundStyle(.secondary)
             }

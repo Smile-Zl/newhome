@@ -320,6 +320,7 @@ struct Desk: View {
         .padding(.trailing, 8)
         .frame(height: 50)
         .glassEffect(in: .capsule)
+        .overlay { NeonRing(shape: Capsule()) }
         .frame(maxWidth: Talk.column + 40)
         .padding(.horizontal, 16)
         .padding(.bottom, 6)

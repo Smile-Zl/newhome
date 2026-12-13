@@ -552,7 +552,7 @@ private struct Row: View {
                         Words(text: part).foregroundStyle(paint.theirInk.color)
                             .accessibilityHint(who + "说的")
                             .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : (paint.pad * 0.62).rounded())
-                            .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha) } }
+                            .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha, who: 1) } }
                             .contextMenu { if !home.editingChat { copy } }
                             .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
                     }
@@ -1063,6 +1063,7 @@ private struct BarShape: ViewModifier {
             .onChange(of: dark) {      // 等窗口换好深浅再重做（同一帧里做，拿到的还是旧的）
                 Task { @MainActor in try? await Task.sleep(for: .milliseconds(80)); rev += 1 }
             }
+            .overlay { if !flat { NeonRing(shape: RoundedRectangle(cornerRadius: 25)) } }
             .overlay(alignment: .top) { Divider().opacity(flat ? 1 : 0) }
             .padding(.horizontal, flat ? 0 : 16).padding(.bottom, flat ? 0 : 8)
     }

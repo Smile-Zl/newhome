@@ -46,17 +46,24 @@ enum Pattern: String, CaseIterable {
 
 /// 气泡的底：颜色上叠一层花纹（花纹用字的颜色、很淡，不挡字）
 struct BubbleFill: View {
+    @Environment(\.paint) private var paint
     let color: Color
     let ink: Color
     let pattern: String?
     let corner: Double
     var style = "solid"      // solid 实色、material 系统磨砂、glass 液态玻璃
     var alpha = 1.0
+    var who = 0              // 0 你的、1 AI 的：霓虹「按种类」时各一个颜色
 
-    /// 气泡的底子：三种都是系统自带的材质
+    /// 气泡的底子：三种都是系统自带的材质。卡片选了浮雕、霓虹，气泡跟着一起变（整套是一个味道）
     @ViewBuilder private var base: some View {
         let shape = RoundedRectangle(cornerRadius: corner)
-        switch style {
+        switch paint.surface == "neon" ? "neon" : paint.surface == "raised" ? "raised" : style {
+        case "neon": NeonFill(shape: shape, dense: false).environment(\.neonSlot, who).environment(\.neonKind, who)
+        case "raised":
+            shape.fill(color.opacity(alpha))
+                .shadow(color: .white.opacity(paint.dark ? 0.06 : 0.8), radius: 6, x: -4, y: -4)
+                .shadow(color: .black.opacity(paint.dark ? 0.55 : 0.18), radius: 6, x: 4, y: 4)
         case "material": shape.fill(.ultraThinMaterial).overlay { shape.fill(color.opacity(0.4 * alpha)) }
         case "glass": Color.clear.glassEffect(.regular.tint(color.opacity(0.45 * alpha)), in: .rect(cornerRadius: corner))
         default: shape.fill(color.opacity(alpha))
