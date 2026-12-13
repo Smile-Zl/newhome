@@ -764,6 +764,8 @@ struct IncomingTheme: View {
     let item: Home.Incoming
     let taken: Home.Taken
     let close: () -> Void
+    var title = "导入主题"
+    var taking: () -> Void = {}      // 点了「使用」以后，叫它的那一页要做的事
 
     var body: some View {
         NavigationStack {
@@ -777,11 +779,11 @@ struct IncomingTheme: View {
                     if let a = item.author { LabeledContent("作者", value: a) }
                 }
             }
-            .navigationTitle("导入主题").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { close() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("使用") { taken.yes = true; home.takeLook(item); close() }.accessibilityIdentifier("主题.使用")
+                    Button("使用") { taken.yes = true; home.takeLook(item); taking(); close() }.accessibilityIdentifier("主题.使用")
                 }
             }
         }
