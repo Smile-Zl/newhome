@@ -586,8 +586,7 @@ final class WalkTests: XCTestCase {
                     sleep(1)
                     XCTAssert((flow.value as? String) == "1", "「流动」没打开")
                 }
-                app.swipeDown(); sleep(1); app.swipeDown(); sleep(1)
-                for i in 0..<4 { shot("45c-霓虹流动-\(i)"); usleep(1_500_000) }
+                for i in 0..<4 { shot("45c-霓虹流动-\(i)"); usleep(1_500_000) }      // 顶上的预览就是霓虹卡片（别往下划：精调那页会被划下去收掉）
             }
             app.navigationBars["精调"].buttons.firstMatch.tap()
         }
