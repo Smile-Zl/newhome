@@ -546,6 +546,38 @@ struct Flow: View {
     }
 }
 
+/// 照片上蒙的那层至少要多厚：浅色模式蒙白、深色模式蒙黑，蒙完以后最亮（深色）、最暗（浅色）的地方也要跟字分得开。
+/// 用户调的「遮罩」比这个薄就按这个来——字看得清这件事系统自己管，不交给用户。照片按名字算一次记着
+enum Veil {
+    private static var seen: [String: (dim: Double, bright: Double)] = [:]
+
+    static func least(_ name: String, _ image: UIImage, dark: Bool) -> Double {
+        let s = seen[name] ?? spread(image)
+        seen[name] = s
+        return need(dim: s.dim, bright: s.bright, dark: dark)
+    }
+
+    /// 蒙完的亮度 = 照片 ×（1 − a）+ 蒙层 × a。深色：亮的那些地方压到 0.18 以下（白字够清楚）；浅色：暗的那些地方提到 0.3 以上（黑字够清楚）
+    nonisolated static func need(dim: Double, bright: Double, dark: Bool) -> Double {
+        let a = dark ? (bright <= 0.18 ? 0 : 1 - 0.18 / bright) : (dim >= 0.3 ? 0 : (0.3 - dim) / (1 - dim))
+        return min(max(a, 0), 0.85)
+    }
+
+    /// 照片的亮度分布：暗的那头（四分之一处）和亮的那头（四分之三处），按人眼的亮度算
+    nonisolated static func spread(_ image: UIImage) -> (dim: Double, bright: Double) {
+        let w = 24, h = 24
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let cg = image.cgImage else { return (0.5, 0.5) }
+        px.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        func lin(_ v: UInt8) -> Double { let c = Double(v) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        let lum = stride(from: 0, to: px.count, by: 4).map { 0.2126 * lin(px[$0]) + 0.7152 * lin(px[$0 + 1]) + 0.0722 * lin(px[$0 + 2]) }.sorted()
+        return (lum[lum.count / 4], lum[lum.count * 3 / 4])
+    }
+}
+
 struct Ground: View {
     @Environment(\.paint) private var paint
     @Environment(Home.self) private var home
@@ -556,7 +588,7 @@ struct Ground: View {
             // 自己的照片：铺满、按说的糊一点，再蒙一层底色，字才看得清
             Color.clear
                 .overlay { Image(uiImage: img).resizable().scaledToFill().blur(radius: paint.blur) }
-                .overlay { paint.ground[1].color.opacity(paint.dim) }
+                .overlay { paint.ground[1].color.opacity(max(paint.dim, Veil.least(n, img, dark: paint.dark))) }
                 .clipped()
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
