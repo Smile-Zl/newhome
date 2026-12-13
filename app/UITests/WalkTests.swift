@@ -383,7 +383,7 @@ final class WalkTests: XCTestCase {
     /// 外观页的「精调」：上面多了东西会被挤到屏幕下面，先划上来再点
     @MainActor private func tapFine(_ app: XCUIApplication) {
         let fine = app.buttons["外观.精调"].firstMatch
-        for _ in 0..<3 where !fine.isHittable { app.swipeUp(); sleep(1) }
+        for _ in 0..<3 where !fine.isHittable || fine.frame.maxY > app.frame.maxY - 90 { app.swipeUp(); sleep(1) }      // 露出一半也算看得见，点中间会点空
         fine.tap()
     }
 
