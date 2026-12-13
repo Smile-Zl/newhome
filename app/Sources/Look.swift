@@ -440,13 +440,14 @@ nonisolated struct Paint: Equatable, Sendable {
         let lights = (l.neon_colors ?? []).compactMap { RGB($0) }
         neonColors = lights.isEmpty ? Neon.defaults.compactMap { RGB($0) } : lights
         neonFlow = l.neon_flow ?? false
-        if surface == "neon" {      // 霓虹：气泡也是半透明的底加一圈灯，字照着底色配，不照原来挑的气泡色
-            mine = soft
-            mineInk = ink.clear(on: all.map { $0.mix(soft, 0.6) })
-            mineFlat = ink
-            if theirs != nil { theirs = soft; theirInk = ink.clear(on: all.map { $0.mix(soft, 0.6) }) }
-        }
         homeFlow = l.home_ground == "flow"
+        if surface == "neon" {      // 霓虹：气泡也是半透明的底加一圈灯，字照着底色配，不照原来挑的气泡色
+            let s0 = soft, under = all.map { $0.mix(s0, 0.6) }
+            mine = s0
+            mineInk = ink.clear(on: under)
+            mineFlat = ink
+            if theirs != nil { theirs = s0; theirInk = ink.clear(on: under) }
+        }
     }
 
     /// 渐变从哪到哪（180 度是从上到下，90 度是从左到右）
