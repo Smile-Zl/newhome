@@ -607,7 +607,7 @@ extension Home {
     /// 预览那一页和收尾的人共用：点了「使用」没有
     final class Taken { var yes = false }
 
-    static let themeFile = "uwotheme"      // 主题文件的后缀：别的 App 里点开能进 Uwo
+    static let themeFile = "yowotheme"      // 主题文件的后缀：别的 App 里点开能进 Yowo
     static let themeLimit = 30_000_000     // 一个主题文件最大这么多（导出、导入同一个数）
     static let demoImport = ProcessInfo.processInfo.arguments.contains("-themeDemo")      // 自动测试：「导入主题」不开文件选择，直接拿一份现成的
 
@@ -738,7 +738,7 @@ extension Home {
         if plain(url.deletingLastPathComponent()) == plain(URL.documentsDirectory.appending(path: "Inbox")) {      // 系统拷进来的那一份，读完就不留
             try? FileManager.default.removeItem(at: url)
         }
-        if !shown { Share.alert("无法导入", "这个文件不是 Uwo 的主题。") }
+        if !shown { Share.alert("无法导入", "这个文件不是 Yowo 的主题。") }
     }
 
     /// 自动测试用的一份现成主题。带一张竖长的照片当壁纸：铺进扁的预览里上下会多出一大截，正好看它溢不溢出来

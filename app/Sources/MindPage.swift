@@ -75,7 +75,7 @@ struct MindPage: View {
             reach = false
             Reach.forget(m.id)
             Scout.plan()
-            missed = "Uwo 没有通知权限。到系统「设置 → Uwo → 通知」打开后再开。"
+            missed = "Yowo 没有通知权限。到系统「设置 → Yowo → 通知」打开后再开。"
         }
     }
 }

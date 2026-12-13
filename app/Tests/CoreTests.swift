@@ -792,7 +792,7 @@ struct CoreTests {
         (l.name, l.my_bubble, l.scene) = ("薄荷", "#DCE9DF", "#3")
         l.stickers = [Sticker(mark: "🌙", x: 0.5, y: 0.5, size: 56)]
         let u = try #require(home.packLook(l, name: "  薄荷汽水  ", author: "小满"))
-        #expect(u.pathExtension == "uwotheme")
+        #expect(u.pathExtension == "yowotheme")
         // 读出来只是摆着看：名称、作者带过来了，会动的背景不带，样子还没换
         let got = try #require(home.stageLook(u))
         #expect(got.look.name == "薄荷汽水" && got.author == "小满" && got.look.scene == nil && got.look.my_bubble == "#DCE9DF" && got.look.stickers?.count == 1)

@@ -518,7 +518,7 @@ struct AppearancePage: View {
                 .modifier(Follow())
         }
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
-            if case .success(let u) = r { note = home.showIncoming(u) ? nil : "这个文件不是 Uwo 的主题。" }      // 先摆出来看一眼，点「使用」才换上
+            if case .success(let u) = r { note = home.showIncoming(u) ? nil : "这个文件不是 Yowo 的主题。" }      // 先摆出来看一眼，点「使用」才换上
         }
         .sheet(isPresented: Binding { packing != nil } set: { if !$0 { packing = nil } }, onDismiss: {
             if let u = packed { packed = nil; Share.present(u) }      // 这一页收干净了再弹分享面板

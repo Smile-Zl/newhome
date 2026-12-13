@@ -164,7 +164,7 @@ struct Desk: View {
                 Button("允许访问日历和提醒事项") { Task { _ = await Phone.allow(.event); _ = await Phone.allow(.reminder); tick += 1 } }
                     .font(.subheadline).buttonStyle(.glass)
             } else {
-                Text("在「设置 → Uwo」里打开日历和提醒事项").font(.subheadline).foregroundStyle(dim).lineLimit(2)
+                Text("在「设置 → Yowo」里打开日历和提醒事项").font(.subheadline).foregroundStyle(dim).lineLimit(2)
             }
         }
     }
@@ -199,7 +199,7 @@ struct Desk: View {
                 Button("允许访问") { Task { _ = await Phone.allow(.event); _ = await Phone.allow(.reminder); tick += 1 } }
                     .buttonStyle(.glass)
             } else {
-                Text("在 iPhone 的「设置 → Uwo」里打开\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(dim)
+                Text("在 iPhone 的「设置 → Yowo」里打开\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(dim)
             }
         }
     }
