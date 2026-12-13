@@ -32,38 +32,6 @@ extension Home {
         saveThemes()
         if look.name == name { wear(look.reset()) }
     }
-
-    /// 一句话配一套主题：问现在用着的 AI，回来的是从默认开始的一套新样子（还没换上，看过点「使用」才换）。
-    /// 它能动的就是精调里那些（颜色、材质、字体、气泡、排布、贴纸），页面怎么排、按钮在哪碰不到
-    func designLook(_ words: String) async -> Result<Look, DesignTrouble> {
-        let base = look.reset()
-        var got = ""
-        if Home.demoImport {      // 自动测试：不问 AI（接着的是假的那家），给一套现成的
-            try? await Task.sleep(for: .milliseconds(600))
-            got = ##"{"name": "霓虹夜", "background": ["#14102A", "#0B0B18"], "my_bubble": "#3A2A6B", "accent": "#F472B6", "font": "mono", "surface": "neon", "neon_flow": true, "align": "left"}"##
-        } else {
-            guard let m = mind else { return .failure(.init(words: "先连接一个 AI，再用一句话生成主题。")) }
-            let fields = Tool.all.first { $0.name == "change_look" }.flatMap { (($0.fields["looks"] as? [String: Any])?["items"] as? [String: Any])?["properties"] } ?? [String: Any]()
-            let system = "你在给一个手机 app 配一整套主题。照对方的描述配：颜色、材质、字体、气泡、排布，想加贴纸也行。整体要统一、好看，字要看得清。"
-                + "只回一个 JSON 对象，别的什么都不写；字段只写要用的，name 写一个两到六个字的主题名。不要写 scene 和 photo。可用的字段：\n" + JSON.text(fields)
-            do {
-                for try await news in m.client.reply([Turn(mine: true, text: "想要的样子：" + words)], model: m.model, system: system, hands: false) {
-                    if case .end(let said) = news { spend(said.usage, on: nil, model: m.model, base: m.base); got = said.text }
-                }
-            } catch { return .failure(.init(words: "AI 没回上：" + Trouble(error).words)) }
-        }
-        guard let a = got.firstIndex(of: "{"), let b = got.lastIndex(of: "}"), a < b, let d = JSON.read(String(got[a...b])) else { return .failure(.init(words: "没有配出来，换个说法再试一次。")) }
-        var l = Look(d).over(base)
-        (l.scene, l.photo) = (nil, nil)      // 动态背景、照片是这台手机上的东西，生成的不带
-        var l2 = l; l2.name = nil
-        var b2 = base; b2.name = nil
-        guard l2 != b2 else { return .failure(.init(words: "没有配出来，换个说法再试一次。")) }
-        let n = (l.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        l.name = freshThemeName(n.isEmpty || n == "默认" ? "新主题" : String(n.prefix(12)))      // 跟已有的同名：另起一个，点了使用一定是新的一套
-        return .success(l)
-    }
-
-    struct DesignTrouble: Error { let words: String }
 }
 
 /// 外观页顶上固定的那一小块预览。只画几样东西，改什么都立刻看得到，也不卡
@@ -258,10 +226,6 @@ struct AppearancePage: View {
     @AppStorage("theme.author") private var author = ""      // 作者填过一次就记着
     @State private var taking = false
     @State private var note: String?
-    @State private var wish = ""            // 一句话描述想要的主题
-    @State private var designing = false
-    @State private var wishNote: String?
-    @State private var designed: Home.Incoming?      // 生成出来的：先摆出来看，点「使用」才换
     @State private var renaming: String?      // 要改名的那个主题
     @State private var newName = ""
     @State private var undo: (now: Look, words: String, id: UUID)?      // 刚换的主题：几秒内能撤销。now 是换上以后的样子，之后又改过别的就不给撤了
@@ -270,22 +234,6 @@ struct AppearancePage: View {
     static let materials: [(key: String, name: String)] = [("native", "默认"), ("liquid", "玻璃"), ("paper", "纸张"), ("raised", "浮雕"), ("neon", "霓虹")]
 
     private var plain: Look { var l = home.look.reset(); l.name = "默认"; return l }
-
-    /// 照那一句话生成一套：出来先摆着看
-    private func design() {
-        let w = wish.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !w.isEmpty, !designing else { return }
-        designing = true
-        wishNote = nil
-        Task {
-            let r = await home.designLook(String(w.prefix(200)))
-            designing = false
-            switch r {
-            case .success(let l): designed = Home.Incoming(look: l, author: nil, files: [])
-            case .failure(let t): wishNote = t.words
-            }
-        }
-    }
 
     /// 换上一个主题，底下留几秒「撤销」
     private func apply(_ l: Look, keep: Bool = true) {
@@ -437,23 +385,6 @@ struct AppearancePage: View {
                 .disabled(look.photo == nil && look.background != nil)      // 自己配了底色：明暗由底色定（放了照片的能选：浅色蒙白、深色蒙黑）
             }
             Section("主题") { themeRow }
-            Section {
-                HStack(spacing: 12) {      // 一句话生成
-                    TextField("描述想要的主题", text: $wish, prompt: Text("描述想要的主题，例如：赛博风、粉紫色").foregroundStyle(paint.ink.color.opacity(0.45)), axis: .vertical)
-                        .lineLimit(1...3)
-                        .submitLabel(.go)
-                        .onSubmit(design)
-                        .disabled(designing)
-                        .accessibilityIdentifier("主题.描述")
-                    if designing {
-                        ProgressView().accessibilityLabel("正在生成")
-                    } else {
-                        Button("生成", action: design)
-                            .disabled(wish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            .accessibilityIdentifier("主题.生成")
-                    }
-                }
-            } footer: { if let wishNote { Text(wishNote) } }
             basics
             deeper
             Section {
@@ -515,10 +446,6 @@ struct AppearancePage: View {
         .animation(Motion.pick(Motion.fade), value: undo?.id)
         .onChange(of: home.look) { _, l in if let u = undo, l != u.now { undo = nil } }
         .share($sharing)
-        .sheet(item: $designed) { item in
-            IncomingTheme(item: item, taken: Home.Taken(), close: { designed = nil }, title: "生成的主题", taking: { wish = "" })
-                .modifier(Follow())
-        }
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
             if case .success(let u) = r { note = home.showIncoming(u) ? nil : "这个文件不是 Yowo 的主题。" }      // 先摆出来看一眼，点「使用」才换上
         }

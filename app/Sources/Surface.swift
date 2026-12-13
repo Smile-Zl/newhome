@@ -67,8 +67,8 @@ struct NeonFill<S: Shape>: View {
         }
         return ZStack {
             if !ring { shape.fill(paint.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72)) }
-            if !dense { shape.stroke(tube, lineWidth: 3).blur(radius: 2 + 10 * k).opacity((paint.dark ? 0.95 : 0.55) * k * pulse) }      // 光晕：浅色底上收一点，不然发脏；亮度调低光晕跟着淡
-            shape.stroke(tube, lineWidth: dense ? 0.8 : 1.4).opacity((dense ? 0.7 : 1) * (0.45 + 0.55 * k) * (0.6 + 0.4 * pulse))
+            shape.stroke(tube, lineWidth: dense ? 2.5 : 3).blur(radius: dense ? 1.5 + 4 * k : 2 + 10 * k).opacity((paint.dark ? 0.95 : 0.55) * k * pulse)      // 光晕：浅色底上收一点，不然发脏；亮度调低光晕跟着淡。成片的行光晕小一点，不糊成一片
+            shape.stroke(tube, lineWidth: dense ? 1.1 : 1.4).opacity((0.45 + 0.55 * k) * (0.6 + 0.4 * pulse))
         }
     }
 }

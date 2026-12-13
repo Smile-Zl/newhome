@@ -513,23 +513,6 @@ final class WalkTests: XCTestCase {
         let mine = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH '主题.我的主题'")).firstMatch
         XCTAssert(mine.waitForExistence(timeout: 6), "点了新建，没多出一张自己的主题")
         shot("38-新建了一个")
-        // 一句话生成主题：先摆出来看，点「使用」才换上，多出一张（测试里没接 AI，给的是一套现成的）
-        let wish = app.descendants(matching: .any).matching(identifier: "主题.描述").firstMatch
-        if wish.waitForExistence(timeout: 6) {
-            focus(wish)
-            wish.typeText("赛博风，粉紫色")
-            app.buttons["主题.生成"].firstMatch.tap()
-            XCTAssert(app.buttons["主题.使用"].waitForExistence(timeout: 20), "生成完没摆出来看")
-            sleep(1)
-            shot("38b-生成的主题")
-            app.buttons["主题.使用"].firstMatch.tap()
-            let made = app.descendants(matching: .any).matching(identifier: "主题.霓虹夜").firstMatch
-            XCTAssert(made.waitForExistence(timeout: 6), "点了使用，没多出生成的那套")
-            sleep(1)
-            shot("38c-用上生成的")
-            mine.tap()      // 回到刚新建的那套，后面接着在它身上改
-            sleep(1)
-        } else { XCTFail("外观页没有「描述想要的主题」") }
         // 壁纸：底下一页
         app.buttons["外观.壁纸"].firstMatch.tap()
         XCTAssert(app.navigationBars["壁纸"].waitForExistence(timeout: 8), "壁纸那页没开")
