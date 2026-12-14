@@ -542,6 +542,13 @@ final class WalkTests: XCTestCase {
                     let it = app.buttons["斜体"].firstMatch
                     if it.waitForExistence(timeout: 4) { it.tap(); sleep(1); shot("43b-动作描写-斜体") }
                 }
+                // 字体换楷体：第一次要下载，等一会儿，所有字一起换
+                let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '字体'")).firstMatch
+                if face.waitForExistence(timeout: 4) {
+                    face.tap()
+                    let kai = app.buttons["楷体"].firstMatch
+                    if kai.waitForExistence(timeout: 4) { kai.tap(); sleep(15); shot("43c-字体-楷体") }
+                }
             }
             if name == "面板" {      // 材质四格：一格一张
                 for m in ["玻璃", "纸张", "浮雕", "霓虹", "默认"] {

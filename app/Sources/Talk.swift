@@ -85,7 +85,7 @@ struct Talk: View {
         .onAppear { pin() }
         .overlay(alignment: .bottom) {
             if let t = home.toast {
-                Label(t, systemImage: "checkmark").font(.subheadline.weight(.medium))
+                Label(t, systemImage: "checkmark").font(.ui(.subheadline).weight(.medium))
                     .padding(.horizontal, 16).frame(minHeight: 40)
                     .glassEffect(.regular, in: .capsule)
                     .padding(.bottom, 12)
@@ -98,7 +98,7 @@ struct Talk: View {
                 Button {
                     withAnimation(Motion.pick(Motion.settle)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
                 } label: {
-                    Image(systemName: "arrow.down").font(.body.weight(.semibold)).frame(width: 30, height: 30)
+                    Image(systemName: "arrow.down").font(.ui(.body).weight(.semibold)).frame(width: 30, height: 30)
                 }
                 .buttonStyle(.glass).buttonBorderShape(.circle)      // 系统的玻璃按钮。原来是自己在图标上画一层会动的玻璃，那层把点击吞了，点了没反应
                 .accessibilityLabel("回到最新")
@@ -149,8 +149,8 @@ struct Talk: View {
                 ToolbarItem(placement: .principal) {
                     Button { profile = m.id } label: {
                         HStack(spacing: 3) {      // 只放名字（和一个小箭头，看得出能点开）：跟系统标题一样，不挤
-                            Text(m.name).font(.headline).lineLimit(1)
-                            Image(systemName: "chevron.forward").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                            Text(m.name).font(.ui(.headline)).lineLimit(1)
+                            Image(systemName: "chevron.forward").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
                         }
                         .frame(maxWidth: 200)
                         .contentShape(.rect)
@@ -161,11 +161,11 @@ struct Talk: View {
                 }
             }
             if home.editingChat {
-                ToolbarItem(placement: .principal) { Text("自定义").font(.headline) }      // 盖住标题，也就没有点开菜单的小箭头
+                ToolbarItem(placement: .principal) { Text("自定义").font(.ui(.headline)) }      // 盖住标题，也就没有点开菜单的小箭头
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { home.endTweak() }.buttonStyle(.glassProminent).accessibilityIdentifier("结束自定义") }
             } else if let p = home.picking {
                 // 像微信那样多选：顶上取消，底下导出、删掉
-                ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选择消息" : "已选择 \(home.pickedCount) 条").font(.headline) }
+                ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选择消息" : "已选择 \(home.pickedCount) 条").font(.ui(.headline)) }
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { withAnimation(Motion.pick(Motion.layout)) { home.picking = nil } } }
             } else {
                 if home.mind != nil {      // 常用的直接放在外面：打电话
@@ -360,7 +360,7 @@ private struct TimeMark: View {
     var body: some View {
         Text(Calendar.current.isDateInToday(date) ? date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "zh_CN")))
                                                   : date.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN"))))
-            .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+            .font(.ui(.caption2)).foregroundStyle(.secondary).monospacedDigit()
             .modifier(TapIf(bit: tap))
             .frame(maxWidth: .infinity, alignment: edge)
     }
@@ -411,8 +411,8 @@ private struct DemoChat: View {
         Row(bubble: set.quoted, last: false)
         Row(bubble: set.tools, last: false, head: false)
         VStack(alignment: .leading, spacing: 4) {
-            Label("提醒", systemImage: "bell").font(.footnote.weight(.semibold))
-            Text("明天 08:00 · 取快递").font(.footnote)
+            Label("提醒", systemImage: "bell").font(.ui(.footnote).weight(.semibold))
+            Text("明天 08:00 · 取快递").font(.ui(.footnote))
         }
         .foregroundStyle(.secondary)
         .padding(12)
@@ -452,7 +452,7 @@ private struct Hello: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            Text(home.mind == nil ? "连接 AI 服务后，\n就可以开始对话。" : "想问什么，\n想做什么？").font(.largeTitle.weight(.semibold)).lineSpacing(5)
+            Text(home.mind == nil ? "连接 AI 服务后，\n就可以开始对话。" : "想问什么，\n想做什么？").font(.ui(.largeTitle).weight(.semibold)).lineSpacing(5)
             if home.mind == nil {      // 主题的字色别盖住按钮上的白字
                 Button { home.choosing = true } label: { Text("添加 AI 连接").foregroundStyle(.white).padding(.horizontal, 8) }
                     .buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("连接")
@@ -495,15 +495,15 @@ private struct Row: View {
     var body: some View {
         if !bubble.log.isEmpty {      // 通话记录：居中一个小胶囊
             Label(bubble.log, systemImage: bubble.log.hasPrefix("通话时长") ? "phone" : "phone.down")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.ui(.footnote)).foregroundStyle(.secondary)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(.fill.tertiary, in: .capsule)
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("语音通话，" + bubble.log)
         } else if bubble.cue, bubble.text.hasPrefix(Night.mark) {      // 陪睡记录：一张小卡
             VStack(alignment: .leading, spacing: 4) {
-                Label("陪睡记录", systemImage: "moon.zzz").font(.footnote.weight(.semibold))
-                Text(bubble.text.dropFirst(Night.mark.count).replacingOccurrences(of: "；", with: "\n")).font(.footnote)
+                Label("陪睡记录", systemImage: "moon.zzz").font(.ui(.footnote).weight(.semibold))
+                Text(bubble.text.dropFirst(Night.mark.count).replacingOccurrences(of: "；", with: "\n")).font(.ui(.footnote))
             }
             .foregroundStyle(.secondary)
             .padding(12)
@@ -513,12 +513,12 @@ private struct Row: View {
             .accessibilityElement(children: .combine)
         } else if bubble.cue {      // 新家替 AI 起的头：一行说明，不当成她说的
             Label("预约的语音通话已接通", systemImage: "phone.arrow.down.left")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.ui(.footnote)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
         } else if bubble.mine {
             VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
                 if let q = bubble.quote {
-                    Text(q.drop { $0 != "：" }.dropFirst()).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    Text(q.drop { $0 != "：" }.dropFirst()).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(2)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .overlay(alignment: .leading) { Capsule().fill(.tint.opacity(0.5)).frame(width: 2) }
                         .accessibilityLabel("引用：" + q)
@@ -536,7 +536,7 @@ private struct Row: View {
                         .contextMenu { if !home.editingChat { copy } }
                         .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
                 }
-                if bubble.called { Label("语音通话", systemImage: "phone").font(.caption2).foregroundStyle(.secondary) }
+                if bubble.called { Label("语音通话", systemImage: "phone").font(.ui(.caption2)).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
@@ -559,8 +559,8 @@ private struct Row: View {
                 }
                 if bubble.trouble == nil, bubble.acts.isEmpty, bubble.shown.isEmpty || !bubble.doing.isEmpty {
                     HStack(spacing: 10) {
-                        Image(systemName: "ellipsis").font(.title2).symbolEffect(.variableColor.iterative).accessibilityLabel("正在思考")
-                        if !bubble.doing.isEmpty { Text(bubble.doing).font(.subheadline).monospacedDigit().contentTransition(.numericText()).modifier(Shimmer(on: true)) }
+                        Image(systemName: "ellipsis").font(.ui(.title2)).symbolEffect(.variableColor.iterative).accessibilityLabel("正在思考")
+                        if !bubble.doing.isEmpty { Text(bubble.doing).font(.ui(.subheadline)).monospacedDigit().contentTransition(.numericText()).modifier(Shimmer(on: true)) }
                     }
                     .foregroundStyle(.secondary)
                     .modifier(Tappable(bit: .thinking, corner: 8))
@@ -574,7 +574,7 @@ private struct Row: View {
                         Text(t.words).foregroundStyle(.secondary)
                         if last { Button("再试一次") { home.again() } }
                     }
-                    .font(.subheadline)
+                    .font(.ui(.subheadline))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -587,7 +587,7 @@ private struct Row: View {
         let speaker: Mind? = home.isGroup ? home.minds.first { $0.id == Crowd.author(bubble, members: home.members) } : home.mind
         return HStack(spacing: 6) {
             if paint.avatar, let speaker { Avatar(mind: speaker, side: 22).accessibilityHidden(true) }
-            if home.isGroup || paint.names { Text(who).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+            if home.isGroup || paint.names { Text(who).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }
         }
     }
 
@@ -610,7 +610,7 @@ private struct Row: View {
             Button { UIPasteboard.general.string = Home.plain(whole ?? bubble.text); home.flash("已复制") } label: { Image(systemName: "doc.on.doc").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("复制")      // 复制整个回复，不用长按也找得到
             Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "朗读")
         }
-        .font(.footnote).foregroundStyle(.secondary).buttonStyle(.plain)
+        .font(.ui(.footnote)).foregroundStyle(.secondary).buttonStyle(.plain)
         .opacity(home.editingChat ? 0 : 1)
     }
 
@@ -673,14 +673,14 @@ private struct Mull: View {
                 Text(live ? "正在思考" : "思考过程").lineLimit(1).contentTransition(.opacity).modifier(Shimmer(on: live))      // 想的时候不把想的字一行行摆出来，只写「正在思考」；想完了是「思考过程」，点开看全文
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
             }
-            .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 4).contentShape(.rect)
+            .font(.ui(.footnote)).foregroundStyle(.secondary).padding(.vertical, 4).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(live ? "正在思考" : "思考过程")
         .sheet(isPresented: $open) {
             NavigationStack {
                 ScrollView { Words(text: bubble.thought).frame(maxWidth: .infinity, alignment: .leading).padding(22) }
-                    .font(.body).foregroundStyle(.primary)
+                    .font(.ui(.body)).foregroundStyle(.primary)
                     .defaultScrollAnchor(live ? .bottom : .top, for: .initialOffset)
                     .navigationTitle("思考过程").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { open = false } } }
@@ -750,7 +750,7 @@ private struct Composer: View {
     /// 麦克风：点一下录语音消息
     private var mic: some View {
         Button { recordVoice() } label: {
-            Image(systemName: "mic").font(.body.weight(.medium)).foregroundStyle(.secondary)
+            Image(systemName: "mic").font(.ui(.body).weight(.medium)).foregroundStyle(.secondary)
                 .frame(width: 44, height: 50).contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -767,13 +767,13 @@ private struct Composer: View {
     private var recording: some View {
         HStack(spacing: 6) {
             Button { _ = tape.stop(keep: false) } label: {
-                Image(systemName: "xmark").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
+                Image(systemName: "xmark").font(.ui(.body).weight(.semibold)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("取消录音")
             TimelineView(.animation) { t in
                 HStack(spacing: 12) {
-                    Text(Composer.clock(tape.seconds)).font(.callout.monospacedDigit())
+                    Text(Composer.clock(tape.seconds)).font(.ui(.callout).monospacedDigit())
                     Level(levels: tape.levels, lastAt: tape.lastAt, now: t.date, color: paint.accent.color)
                 }
             }
@@ -802,7 +802,7 @@ private struct Composer: View {
             Button("文件", systemImage: "folder") { filing = true }
             Button("表情", systemImage: "face.smiling") { memeOpen = true }
         } label: {
-            Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
+            Image(systemName: "plus").font(.ui(.body).weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
         }
         .accessibilityLabel("添加")
     }
@@ -867,7 +867,7 @@ private struct Composer: View {
                             Button { mention(m) } label: {
                                 HStack(spacing: 6) {
                                     Avatar(mind: m, side: 24)
-                                    Text(m.name).font(.subheadline)
+                                    Text(m.name).font(.ui(.subheadline))
                                 }
                                 .padding(.horizontal, 10).padding(.vertical, 6)
                                 .background(.fill.tertiary, in: .capsule)
@@ -882,7 +882,7 @@ private struct Composer: View {
             if let q = home.quoting {
                 HStack(spacing: 8) {
                     Capsule().fill(.tint.opacity(0.6)).frame(width: 3, height: 28)
-                    Text(q.text).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    Text(q.text).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
                     Button { home.quoting = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("取消引用")
                 }
@@ -995,8 +995,8 @@ private struct Composer: View {
         let mark = name == "发送" ? paint.sendIcon : icon
         return Button(action: act) {
             Group {
-                if mark.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { Text(mark).font(.title3) }
-                else { Image(systemName: mark).font(.body.weight(.semibold)).symbolEffect(.bounce, value: sent) }
+                if mark.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { Text(mark).font(.ui(.title3)) }
+                else { Image(systemName: mark).font(.ui(.body).weight(.semibold)).symbolEffect(.bounce, value: sent) }
             }
             .foregroundStyle(solid ? (color.contrast(.white) > 2.5 ? Color.white : Color.black) : color.color)
             .frame(width: 36, height: 36)
@@ -1024,7 +1024,7 @@ private struct RecapSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("对话过长时，较早的内容会压缩为这份摘要，AI 继续对话时参考它。").font(.footnote).foregroundStyle(.secondary)
+                    Text("对话过长时，较早的内容会压缩为这份摘要，AI 继续对话时参考它。").font(.ui(.footnote)).foregroundStyle(.secondary)
                     Text(home.recap?.text ?? "").textSelection(.enabled)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(22)
@@ -1127,7 +1127,7 @@ private struct EditSheet: View {
                         } label: { Text("保存并重新生成").frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent).controlSize(.large).disabled(blank).padding()
                     } else {
-                        Text("AI 会知道这条消息被你编辑过。").font(.footnote).foregroundStyle(.secondary).padding()
+                        Text("AI 会知道这条消息被你编辑过。").font(.ui(.footnote)).foregroundStyle(.secondary).padding()
                     }
                 }
                 .confirmationDialog("放弃更改？", isPresented: $leaving, titleVisibility: .visible) {
@@ -1180,7 +1180,7 @@ private struct VoiceNote: View {
         VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
             Button { if let u = home.voiceURL(bubble.voice) { Player.shared.toggle(bubble.voice, at: u) } } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: playing ? "stop.fill" : "play.fill").font(.footnote)
+                    Image(systemName: playing ? "stop.fill" : "play.fill").font(.ui(.footnote))
                     Image(systemName: "waveform").symbolEffect(.variableColor.iterative, isActive: playing)
                     Text("\(secs)″").monospacedDigit()
                 }
@@ -1192,8 +1192,8 @@ private struct VoiceNote: View {
             .buttonStyle(.plain)
             .accessibilityLabel("语音 \(secs) 秒")
             .accessibilityHint(playing ? "停止播放" : "播放")
-            if bubble.hearing { Text("正在转换为文字…").font(.caption).foregroundStyle(.secondary) }
-            else if !bubble.text.isEmpty { Text(bubble.text).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled) }
+            if bubble.hearing { Text("正在转换为文字…").font(.ui(.caption)).foregroundStyle(.secondary) }
+            else if !bubble.text.isEmpty { Text(bubble.text).font(.ui(.footnote)).foregroundStyle(.secondary).textSelection(.enabled) }
         }
     }
 }
@@ -1262,7 +1262,7 @@ private struct RecapMark: View {
         Button { home.showingRecap = true } label: {
             HStack(spacing: 8) {
                 Rectangle().fill(.separator).frame(height: 0.5)
-                Label("以上内容已压缩为摘要", systemImage: "text.append").font(.caption).foregroundStyle(.secondary).fixedSize()
+                Label("以上内容已压缩为摘要", systemImage: "text.append").font(.ui(.caption)).foregroundStyle(.secondary).fixedSize()
                 Rectangle().fill(.separator).frame(height: 0.5)
             }
             .contentShape(.rect)
@@ -1279,8 +1279,8 @@ struct UndoBar: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            Text("已删除 \(count) 条消息").font(.subheadline)
-            Button("撤销") { withAnimation(Motion.pick(Motion.layout)) { home.undoRemove() } }.font(.subheadline.weight(.semibold))
+            Text("已删除 \(count) 条消息").font(.ui(.subheadline))
+            Button("撤销") { withAnimation(Motion.pick(Motion.layout)) { home.undoRemove() } }.font(.ui(.subheadline).weight(.semibold))
         }
         .padding(.horizontal, 18).frame(minHeight: 44)
         .glassEffect(.regular, in: .capsule)
@@ -1324,9 +1324,9 @@ struct ModelChip: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(Home.short(now.model)).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                    Image(systemName: "chevron.up.chevron.down").font(.ui(.caption2).weight(.semibold))
                 }
-                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                .font(.ui(.footnote).weight(.medium)).foregroundStyle(.secondary)
                 .padding(.horizontal, 12).frame(minHeight: 32)
                 .background(.fill.tertiary, in: .capsule)
             }
@@ -1346,7 +1346,7 @@ private struct Pickable: ViewModifier {
         content
             .padding(.leading, on ? 30 : 0)
             .overlay(alignment: .leading) {
-                if on { Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(picked ? Color.accentColor : Color.secondary) }
+                if on { Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.ui(.title3)).foregroundStyle(picked ? Color.accentColor : Color.secondary) }
             }
             .overlay {
                 if on {
@@ -1376,9 +1376,9 @@ private struct PickBar: View {
             Menu {
                 Button("导出成图片", systemImage: "photo") { sharing = picture().map(Works.Shared.init) }
                 Button("导出成文字", systemImage: "doc.text") { sharing = words().map(Works.Shared.init) }
-            } label: { Image(systemName: "square.and.arrow.up").font(.title3).frame(maxWidth: .infinity, minHeight: 44) }
+            } label: { Image(systemName: "square.and.arrow.up").font(.ui(.title3)).frame(maxWidth: .infinity, minHeight: 44) }
             .accessibilityLabel("导出")
-            Button { asking = true } label: { Image(systemName: "trash").font(.title3).frame(maxWidth: .infinity, minHeight: 44) }
+            Button { asking = true } label: { Image(systemName: "trash").font(.ui(.title3)).frame(maxWidth: .infinity, minHeight: 44) }
                 .foregroundStyle(.red).accessibilityLabel("删除")
                 .confirmationDialog("删除 \(home.removalCount(chosen)) 条消息？", isPresented: $asking, titleVisibility: .visible) {
                     Button("删除 \(home.removalCount(chosen)) 条消息", role: .destructive) {
@@ -1498,8 +1498,8 @@ struct Steps: View {
                 else { listing = true }      // 好几步：升上来一页，一条条看，点哪条展开哪条
             } label: {
                 HStack(spacing: 5) {
-                    if running { ProgressView().controlSize(.mini) } else { Image(systemName: "wrench.and.screwdriver").font(.caption2) }
-                    Text(title).font(.footnote).contentTransition(.opacity)
+                    if running { ProgressView().controlSize(.mini) } else { Image(systemName: "wrench.and.screwdriver").font(.ui(.caption2)) }
+                    Text(title).font(.ui(.footnote)).contentTransition(.opacity)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .lineLimit(acts.count == 1 && !running ? nil : 1)      // 只有一步：那一步写全，不截
@@ -1520,13 +1520,13 @@ struct Steps: View {
                                 else if a.result.isEmpty, live { Image(systemName: "circle.dotted").foregroundStyle(.tertiary) }
                                 else { Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle").foregroundStyle(a.refused ? Color.orange : Color.secondary) }
                             }
-                            .font(.caption)
+                            .font(.ui(.caption))
                             .accessibilityLabel(a.result.isEmpty && live ? (k == doingAt ? "进行中" : "等待中") : a.refused ? "未完成" : "已完成")
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(a.brief).font(.subheadline)
+                                Text(a.brief).font(.ui(.subheadline))
                                 if !a.result.isEmpty {
                                     let other = a.name == "ask_ai"      // 别家说的整段给她看
-                                    Text((other && a.result.hasPrefix(Home.answered) ? String(a.result.dropFirst(Home.answered.count)) : a.result).prefix(other ? 4000 : 120)).font(.caption).foregroundStyle(.secondary).lineLimit(other ? nil : 2)
+                                    Text((other && a.result.hasPrefix(Home.answered) ? String(a.result.dropFirst(Home.answered.count)) : a.result).prefix(other ? 4000 : 120)).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(other ? nil : 2)
                                 }
                             }
                             Spacer(minLength: 0)
@@ -1543,7 +1543,7 @@ struct Steps: View {
                 .transition(.opacity)
             }
             if acts.contains(where: { $0.name == "weather" && $0.result.contains("来自 Apple 天气") }) {      // 用了苹果天气：出处要看得见
-                Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.caption2).foregroundStyle(.secondary)
+                Link("Apple 天气 · 数据来源", destination: URL(string: "https://weatherkit.apple.com/legal-attribution.html")!).font(.ui(.caption2)).foregroundStyle(.secondary)
             }
         }
         .animation(Motion.pick(Motion.layout), value: acts.count)
@@ -1580,7 +1580,7 @@ private struct ActBlocks: View {
     private func block(_ name: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(name).font(.subheadline).foregroundStyle(.secondary)
+                Text(name).font(.ui(.subheadline)).foregroundStyle(.secondary)
                 Spacer()
                 Button {
                     UIPasteboard.general.string = text
@@ -1590,7 +1590,7 @@ private struct ActBlocks: View {
                 .buttonStyle(.plain).foregroundStyle(.secondary)
                 .accessibilityLabel("复制" + name)
             }
-            Text(String(text.prefix(20000))).font(.footnote.monospaced())
+            Text(String(text.prefix(20000))).font(.ui(.footnote).monospaced())
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
@@ -1613,7 +1613,7 @@ private struct ActSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text(act.brief).font(.title3)
+                    Text(act.brief).font(.ui(.title3))
                     ActBlocks(act: act)
                 }
                 .padding(20)
@@ -1642,16 +1642,16 @@ private struct ActList: View {
                         HStack(alignment: .top, spacing: 14) {
                             VStack(spacing: 6) {
                                 Image(systemName: a.refused ? "xmark.circle" : "checkmark.circle")
-                                    .font(.subheadline).foregroundStyle(a.refused ? Color.orange : Color.secondary)
+                                    .font(.ui(.subheadline)).foregroundStyle(a.refused ? Color.orange : Color.secondary)
                                 if k < acts.count - 1 { Capsule().fill(.quaternary).frame(width: 2).frame(maxHeight: .infinity) }      // 一步接一步的那道线
                             }
                             .frame(width: 22)
                             VStack(alignment: .leading, spacing: 16) {
                                 Button { withAnimation(Motion.pick(Motion.layout)) { if on { opened.remove(a.id) } else { opened.insert(a.id) } } } label: {
                                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                        Text(a.brief).font(.body).lineLimit(on ? nil : 1).multilineTextAlignment(.leading)
+                                        Text(a.brief).font(.ui(.body)).lineLimit(on ? nil : 1).multilineTextAlignment(.leading)
                                         Spacer(minLength: 0)
-                                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(on ? 90 : 0))
+                                        Image(systemName: "chevron.right").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(on ? 90 : 0))
                                     }
                                     .contentShape(.rect)
                                 }

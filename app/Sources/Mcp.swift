@@ -342,15 +342,15 @@ struct McpPage: View {
                     Toggle(isOn: $s.on) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.name)
-                            Text("\(s.tools.count) 个工具 · " + (URL(string: s.url)?.host() ?? s.url)).font(.caption).foregroundStyle(.secondary)
+                            Text("\(s.tools.count) 个工具 · " + (URL(string: s.url)?.host() ?? s.url)).font(.ui(.caption)).foregroundStyle(.secondary)
                         }
                     }
                     if !s.tools.isEmpty {
                         DisclosureGroup("工具") {
                             ForEach(s.tools, id: \.name) { t in
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(t.name).font(.subheadline.monospaced())
-                                    if !t.about.isEmpty { Text(t.about).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
+                                    Text(t.name).font(.ui(.subheadline).monospaced())
+                                    if !t.about.isEmpty { Text(t.about).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(3) }
                                 }
                             }
                         }

@@ -290,7 +290,7 @@ struct HelperBar: View {
         if home.helperReady, home.mind == nil {
             VStack(alignment: .leading, spacing: 8) {
                 if let last = home.bubbles.last(where: { !$0.mine }), !last.text.isEmpty {
-                    Text(last.text).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).lineLimit(4)
+                    Text(last.text).font(.ui(.subheadline)).frame(maxWidth: .infinity, alignment: .leading).lineLimit(4)
                 }
                 HStack {
                     TextField("问小帮手", text: $text).submitLabel(.send).onSubmit(send)

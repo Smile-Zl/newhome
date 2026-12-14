@@ -94,7 +94,7 @@ private struct PieceView: View {
             case "italic": line(bare).modifier(Oblique()).foregroundStyle(.secondary)
             case "smallItalic": line(bare).modifier(Oblique(style: .footnote)).foregroundStyle(.secondary)
             case "hide": EmptyView()
-            default: line(bare).font(.footnote).foregroundStyle(.secondary)
+            default: line(bare).font(.ui(.footnote)).foregroundStyle(.secondary)
             }
         case .title(let level, let s): line(s).font(level == 1 ? .title3.bold() : level == 2 ? .headline : .body.bold()).padding(.top, level <= 2 ? 4 : 0)
         case .item(let mark, let s, let indent):
@@ -103,7 +103,7 @@ private struct PieceView: View {
         case .quote(let s):
             HStack(spacing: 10) {
                 Capsule().fill(.tint.opacity(0.6)).frame(width: 3)
-                line(s).font(.subheadline).foregroundStyle(.secondary)
+                line(s).font(.ui(.subheadline)).foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
         case .rule:
@@ -123,16 +123,16 @@ private struct PieceView: View {
         case .code(let lang, let s):
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    if !lang.isEmpty { Text(lang).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                    if !lang.isEmpty { Text(lang).font(.ui(.caption).monospaced()).foregroundStyle(.secondary) }
                     Spacer()
                     Button { UIPasteboard.general.string = s; copied = true } label: {
-                        Label(copied ? "已复制" : "复制", systemImage: copied ? "checkmark" : "doc.on.doc").font(.caption)
+                        Label(copied ? "已复制" : "复制", systemImage: copied ? "checkmark" : "doc.on.doc").font(.ui(.caption))
                     }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .task(id: copied) { if copied { try? await Task.sleep(for: .seconds(2)); copied = false } }
                 }
                 .padding(.horizontal, 14).padding(.top, 10)
-                ScrollView(.horizontal) { Text(s).font(.callout.monospaced()).textSelection(.enabled).padding(14) }
+                ScrollView(.horizontal) { Text(s).font(.ui(.callout).monospaced()).textSelection(.enabled).padding(14) }
                     .scrollIndicators(.hidden)
             }
             .card(strong: true)

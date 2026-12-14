@@ -39,13 +39,13 @@ struct FeaturedCard: View {
         let ink: Color = c.contrast(.white) >= c.contrast(.black) ? .white : .black
         let deep = c.clear(on: [.white]).color      // 白底上的图标和「获取」：够深才看得清
         VStack(alignment: .leading, spacing: 14) {
-            Text("今日推荐").font(.footnote.weight(.semibold)).foregroundStyle(ink)
+            Text("今日推荐").font(.ui(.footnote).weight(.semibold)).foregroundStyle(ink)
             HStack(spacing: 14) {
                 Image(systemName: preset.icon).font(.system(size: 30, weight: .medium)).foregroundStyle(deep)
                     .frame(width: 64, height: 64).background(.white, in: .rect(cornerRadius: 15, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(preset.name).font(.title2.weight(.bold)).foregroundStyle(ink)
-                    Text(said ?? preset.about).font(.subheadline).foregroundStyle(ink).lineLimit(2)
+                    Text(preset.name).font(.ui(.title2).weight(.bold)).foregroundStyle(ink)
+                    Text(said ?? preset.about).font(.ui(.subheadline)).foregroundStyle(ink).lineLimit(2)
                 }
                 Spacer(minLength: 0)
             }
@@ -58,7 +58,7 @@ struct FeaturedCard: View {
                 }
             } label: {
                 Group { if busy { ProgressView() } else { Text("获取") } }
-                    .font(.body.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
+                    .font(.ui(.body).weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
                     .foregroundStyle(deep).background(.white, in: .capsule)
             }
             .buttonStyle(Press(depth: 0.97))
@@ -78,10 +78,10 @@ struct PresetRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: preset.icon).font(.title3).foregroundStyle(.tint).frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 10))
+            Image(systemName: preset.icon).font(.ui(.title3)).foregroundStyle(.tint).frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
                 Text(preset.name)
-                Text(said ?? preset.about).font(.caption).foregroundStyle(said == nil ? Color.secondary : Color.red).lineLimit(2)
+                Text(said ?? preset.about).font(.ui(.caption)).foregroundStyle(said == nil ? Color.secondary : Color.red).lineLimit(2)
             }
             Spacer()
             if busy { ProgressView() } else {

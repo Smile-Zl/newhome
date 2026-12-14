@@ -48,9 +48,9 @@ struct Receipt: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(kind.title + (gone ? " · 已取消" : past ? " · 已过预定时间" : lost ? " · 已失效" : ""))
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text(Receipt.label(when, now: ctx.date)).font(.headline).strikethrough(gone)
-                        if !act.gist.isEmpty { Text(act.gist).font(.subheadline).foregroundStyle(.secondary) }
+                            .font(.ui(.caption)).foregroundStyle(.secondary)
+                        Text(Receipt.label(when, now: ctx.date)).font(.ui(.headline)).strikethrough(gone)
+                        if !act.gist.isEmpty { Text(act.gist).font(.ui(.subheadline)).foregroundStyle(.secondary) }
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -63,12 +63,12 @@ struct Receipt: View {
                         .accessibilityLabel("取消「\(act.gist)」")
                         .accessibilityIdentifier("取消提醒")
                     }
-                    .font(.subheadline)
+                    .font(.ui(.subheadline))
                     .disabled(busy)
                 }
-                if lost, !gone { Text("系统中已找不到这条通知，可以让 AI 重新设定。").font(.caption).foregroundStyle(.secondary) }
-                if open, act.name == "follow_up" { Text("到时间前，系统允许时会先在后台查好，会计入用量。").font(.caption).foregroundStyle(.secondary) }
-                if let note { Text(note).font(.caption).foregroundStyle(.red) }
+                if lost, !gone { Text("系统中已找不到这条通知，可以让 AI 重新设定。").font(.ui(.caption)).foregroundStyle(.secondary) }
+                if open, act.name == "follow_up" { Text("到时间前，系统允许时会先在后台查好，会计入用量。").font(.ui(.caption)).foregroundStyle(.secondary) }
+                if let note { Text(note).font(.ui(.caption)).foregroundStyle(.red) }
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)

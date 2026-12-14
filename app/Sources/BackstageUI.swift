@@ -177,7 +177,7 @@ struct Projects: View {
                             NavigationLink { TaskDetail(taskID: t.rowID, data: $data) { await load() } } label: {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(t["title"] as? String ?? "")
-                                    Text(Projects.line(t, runs: mine, asks: asks)).font(.caption).foregroundStyle(.secondary)
+                                    Text(Projects.line(t, runs: mine, asks: asks)).font(.ui(.caption)).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -265,7 +265,7 @@ private struct AskRow: View {
                 if busy { ProgressView() }
             }
             .disabled(busy)
-            if let trouble { Text(trouble).font(.footnote).foregroundStyle(.red) }
+            if let trouble { Text(trouble).font(.ui(.footnote)).foregroundStyle(.red) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

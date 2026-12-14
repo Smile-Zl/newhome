@@ -743,6 +743,12 @@ struct CoreTests {
         #expect(PhotoVeil.need(dim: 1, bright: 1, dark: true) <= 0.85)         // 再亮也留一点照片
     }
 
+    @Test func 中文字体能下载() async {
+        // 苹果提供下载的圆体：名字要对，下完能用（要联网）
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in Faces.download("Yuanti SC") { c.resume() } }
+        #expect(Faces.installed("Yuanti SC") != nil)
+    }
+
     @Test func 浮雕和霓虹() {
         var l = Look()
         l.surface = "raised"

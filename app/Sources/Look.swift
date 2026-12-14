@@ -169,7 +169,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         accent = color("accent")
         font = (d["font"] as? String).flatMap { f in
             let f = f.trimmingCharacters(in: .whitespaces)
-            if ["plain", "round", "serif", "mono"].contains(f) || f.hasPrefix("custom:") { return f }
+            if ["plain", "round", "serif", "kai", "mono"].contains(f) || f.hasPrefix("custom:") { return f }
             return f.isEmpty || f.count > 80 ? nil : "custom:" + f      // 对方导入的字体，写名字就行
         }
         text_size = number("text_size", -2...4)
@@ -485,15 +485,18 @@ struct Skin: ViewModifier {
     func body(content: Content) -> some View {
         let look = home.look, p = Paint(look, dark: scheme == .dark)
         let want: ColorScheme? = look.photo == nil && look.background != nil ? (p.dark ? .dark : .light) : (mode == "light" ? .light : mode == "dark" ? .dark : nil)
-        content
+        let face = look.custom ?? Faces.shared.face(look.font)      // 圆体、宋体、楷体：下好了才换，没下好先用系统的
+        FontFace.now = face
+        return content
             .environment(\.paint, p)
             .environment(\.shownScheme, want ?? scheme)
             .tint(p.accent.color)
             .foregroundStyle(p.ink.color)
             .fontDesign(look.design)
-            .modifier(OwnFont(name: look.custom))
+            .modifier(OwnFont(name: face))
             .dynamicTypeSize(look.size(from: size))
-            .preferredColorScheme(want)      // 自己配了底色：明暗由底色定；放了照片照样能选浅色深色
+            .preferredColorScheme(want)
+            .task(id: look.font) { Faces.shared.fetch(look.font) }      // 自己配了底色：明暗由底色定；放了照片照样能选浅色深色
     }
 }
 
@@ -698,15 +701,15 @@ struct Trace: View {
         } else if act.name == "make" {
             if let t = home.made(act.thing) { Cover(thing: t) }
         } else if act.name == "change_data", act.result.hasPrefix("改好了") {
-            if act.result.contains("对方撤销了") { Label("已撤销，已恢复修改前的数据", systemImage: "arrow.uturn.backward").font(.subheadline).foregroundStyle(.secondary) }
+            if act.result.contains("对方撤销了") { Label("已撤销，已恢复修改前的数据", systemImage: "arrow.uturn.backward").font(.ui(.subheadline)).foregroundStyle(.secondary) }
             else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Button("撤销这次修改", systemImage: "arrow.uturn.backward") { Task { await home.undoData(act, in: bubble) } }.font(.subheadline)
-                    if let n = home.undoNote { Text(n).font(.caption).foregroundStyle(.red) }
+                    Button("撤销这次修改", systemImage: "arrow.uturn.backward") { Task { await home.undoData(act, in: bubble) } }.font(.ui(.subheadline))
+                    if let n = home.undoNote { Text(n).font(.ui(.caption)).foregroundStyle(.red) }
                 }
             }
         } else if act.name == "start_group", let g = Home.groupMade(act.result) {
-            Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.subheadline)
+            Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.ui(.subheadline))
         } else if act.name == "remember", act.result.hasPrefix("记下了") {
             SavedChip(act: act, bubble: bubble)
         } else if home.worn == bubble.key(act) {
@@ -714,7 +717,7 @@ struct Trace: View {
                 Button("撤销", systemImage: "arrow.uturn.backward") { home.back() }
                 Button("手动调整", systemImage: "slider.horizontal.3") { home.styling = true }
             }
-            .font(.footnote).foregroundStyle(.secondary).buttonStyle(.plain)
+            .font(.ui(.footnote)).foregroundStyle(.secondary).buttonStyle(.plain)
             .disabled(home.tweaking)
         }
     }
@@ -752,7 +755,7 @@ struct Sample: View {
                 Spacer(minLength: 0)
                 Circle().fill(paint.accent.color).frame(width: 22, height: 22).frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .font(.footnote).fontDesign(look.design).padding(13).frame(height: 168)
+            .font(.ui(.footnote)).fontDesign(look.design).padding(13).frame(height: 168)
             .background {
                 ZStack {
                     LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom)
@@ -761,7 +764,7 @@ struct Sample: View {
                 .clipShape(.rect(cornerRadius: 24))
             }
             .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2.5 : 0.5) }
-            Text(look.name ?? "").font(.subheadline)
+            Text(look.name ?? "").font(.ui(.subheadline))
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .contentShape(.rect)
@@ -783,11 +786,73 @@ private struct SavedChip: View {
             if ["me", "us"].contains(input?["about"] as? String ?? "") { home.recallAI = bubble.who.isEmpty ? home.mind?.id : bubble.who }      // 关于它自己、你们俩的：直接看「关于它」
             home.recalling = true
         }
-        .font(.subheadline).foregroundStyle(.secondary)
+        .font(.ui(.subheadline)).foregroundStyle(.secondary)
         .task(id: home.memoryVersion) {      // 回执里写着编号：按编号看它现在确认了没有
             guard let hit = act.result.firstMatch(of: /#(\d+)·/), let n = Int(hit.output.1), let vault = home.vault,
                   let m = try? await vault.memo(n: n) else { return }
             pending = m.head.facts.review != .accepted
+        }
+    }
+}
+
+/// 现在整个 app 用哪个字（PostScript 名）。nil 用系统的。Skin 每次算好放进来，Font.ui 照它出字
+enum FontFace {
+    nonisolated(unsafe) static var now: String?
+    /// 各种字号在默认大小下是几磅（跟系统一样），换了字也跟着「字号」缩放
+    nonisolated static func size(_ s: Font.TextStyle) -> CGFloat {
+        switch s {
+        case .largeTitle: 34; case .title: 28; case .title2: 22; case .title3: 20; case .headline, .body: 17
+        case .callout: 16; case .subheadline: 15; case .footnote: 13; case .caption: 12; case .caption2: 11
+        @unknown default: 17
+        }
+    }
+}
+
+extension Font {
+    /// 跟着「字体」走的字：选了圆体、宋体、楷体或者导入的字，所有字一起换；没选就是系统的那一号
+    nonisolated static func ui(_ s: Font.TextStyle) -> Font {
+        guard let n = FontFace.now else { return .system(s) }
+        let f = Font.custom(n, size: FontFace.size(s), relativeTo: s)
+        return s == .headline ? f.weight(.semibold) : f
+    }
+}
+
+/// 中文字体：手机上自带的只有苹方。圆体、宋体、楷体是苹果提供下载的系统字体，第一次选的时候下（几兆），下好以后一直能用
+@Observable final class Faces {
+    static let shared = Faces()
+    static let families: [String: String] = ["round": "Yuanti SC", "serif": "Songti SC", "kai": "Kaiti SC"]
+    private(set) var ready: [String: String] = [:]      // 哪一种 → 字的名字
+    private(set) var loading: Set<String> = []
+    private(set) var failed: Set<String> = []
+
+    /// 这一种现在能不能用：能用给名字
+    func face(_ kind: String?) -> String? {
+        guard let kind, let fam = Faces.families[kind] else { return nil }
+        return ready[kind] ?? Faces.installed(fam)      // 以前下过：开一次就认得（这里只看不改，画界面的时候改状态会来回刷）
+    }
+
+    func fetch(_ kind: String?) {
+        guard let kind, let fam = Faces.families[kind], face(kind) == nil, !loading.contains(kind) else { return }
+        loading.insert(kind); failed.remove(kind)
+        Faces.download(fam) { Task { @MainActor in Faces.shared.landed(kind, fam) } }
+    }
+
+    private func landed(_ kind: String, _ fam: String) {
+        loading.remove(kind)
+        if let n = Faces.installed(fam) { ready[kind] = n } else { failed.insert(kind) }
+    }
+
+    nonisolated static func installed(_ family: String) -> String? {
+        let names = UIFont.fontNames(forFamilyName: family)
+        return names.first { $0.hasSuffix("Regular") } ?? names.first
+    }
+
+    /// 请系统去下：下完（成不成都算）回 done。回调在别的线程上，所以这里不归主线程管
+    nonisolated static func download(_ family: String, done: @escaping @Sendable () -> Void) {
+        let d = UIFontDescriptor(fontAttributes: [.family: family])
+        CTFontDescriptorMatchFontDescriptorsWithProgressHandler([d] as CFArray, nil) { state, _ in
+            if state == .didFinish { done() }
+            return true
         }
     }
 }

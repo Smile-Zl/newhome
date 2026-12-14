@@ -207,7 +207,7 @@ struct Works: View {
                     appCell(t, zoom: "row.\(t.root)") {
                         VStack(spacing: 6) {
                             AppGlyph(thing: t, side: 60).zoomSource("row.\(t.root)")
-                            Text(t.name).font(.caption).lineLimit(1).foregroundStyle(.primary)
+                            Text(t.name).font(.ui(.caption)).lineLimit(1).foregroundStyle(.primary)
                         }
                         .frame(maxWidth: .infinity).contentShape(.rect)
                     }
@@ -218,10 +218,10 @@ struct Works: View {
                     home.goChat += 1
                 } label: {
                     VStack(spacing: 6) {
-                        Image(systemName: "plus").font(.title2.weight(.medium)).foregroundStyle(.secondary)
+                        Image(systemName: "plus").font(.ui(.title2).weight(.medium)).foregroundStyle(.secondary)
                             .frame(width: 60, height: 60)
                             .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
-                        Text("新建").font(.caption).foregroundStyle(.secondary)
+                        Text("新建").font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity).contentShape(.rect)
                 }
@@ -262,9 +262,9 @@ struct Works: View {
                     GridRow { thumb(all, 2); thumb(all, 3) }
                 }
                 HStack {
-                    Text(Side.media.rawValue).font(.subheadline.weight(.medium))
+                    Text(Side.media.rawValue).font(.ui(.subheadline).weight(.medium))
                     Spacer()
-                    Text("\(all.count)").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    Text("\(all.count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
             .padding(10)
@@ -289,13 +289,13 @@ struct Works: View {
     private func library(_ s: Side, _ icon: String, _ count: Int?) -> some View {
         Button { opened = s } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Image(systemName: icon).font(.title3).foregroundStyle(.primary)
+                Image(systemName: icon).font(.ui(.title3)).foregroundStyle(.primary)
                 Spacer(minLength: 8)
                 HStack {
-                    Text(s.rawValue).font(.subheadline.weight(.medium))
+                    Text(s.rawValue).font(.ui(.subheadline).weight(.medium))
                     Spacer()
                     if let count {
-                        Text("\(count)").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        Text("\(count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit()
                             .contentTransition(still ? .identity : .numericText(value: Double(count))).animation(still ? nil : Motion.layout, value: count)
                     }
                 }
@@ -377,7 +377,7 @@ private struct Tile: View {
             } else {
                 AppGlyph(thing: thing, side: label ? 64 : 44)
             }
-            if label { Text(thing.name).font(.footnote).lineLimit(1) }
+            if label { Text(thing.name).font(.ui(.footnote)).lineLimit(1) }
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore).accessibilityLabel(thing.name).accessibilityAddTraits(.isButton)
@@ -407,7 +407,7 @@ struct ThingPreview: View {
                 Still(thing: thing).aspectRatio(0.62, contentMode: .fit).clipShape(.rect(cornerRadius: 26))
                     .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Color(.separator), lineWidth: 0.5) }
                     .frame(maxHeight: .infinity)
-                Text(thing.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 做的").font(.footnote).foregroundStyle(.secondary)
+                Text(thing.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 做的").font(.ui(.footnote)).foregroundStyle(.secondary)
                 if !thing.scene {
                     Button { iconing = true } label: {
                         HStack(spacing: 10) {
@@ -490,11 +490,11 @@ struct FileRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.title3).foregroundStyle(.tint).frame(width: 32)
+            Image(systemName: icon).font(.ui(.title3)).foregroundStyle(.tint).frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(url.lastPathComponent).lineLimit(1)
                 if let d = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-                    Text(d.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute())).font(.caption).foregroundStyle(.secondary)
+                    Text(d.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute())).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -816,7 +816,7 @@ private struct DocEditor: View {
 
     var body: some View {
         NavigationStack {
-            TextEditor(text: $text).font(.body.monospaced()).padding(.horizontal, 12)
+            TextEditor(text: $text).font(.ui(.body).monospaced()).padding(.horizontal, 12)
                 .navigationTitle(url.lastPathComponent).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -843,7 +843,7 @@ struct CodeEditor: View {
 
     var body: some View {
         NavigationStack {
-            TextEditor(text: $code).font(.footnote.monospaced()).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 8)
+            TextEditor(text: $code).font(.ui(.footnote).monospaced()).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 8)
                 .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -861,7 +861,7 @@ struct CodeEditor: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom) {
-                    if let trouble { Text(trouble).font(.footnote).foregroundStyle(.red).padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
+                    if let trouble { Text(trouble).font(.ui(.footnote)).foregroundStyle(.red).padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
                 }
         }
         .onAppear { code = (try? String(contentsOf: home.box.page(thing.id), encoding: .utf8)) ?? "" }

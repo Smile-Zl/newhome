@@ -206,7 +206,7 @@ struct AboutIt: View {
                 Button { draft = m.text; editing = m } label: {
                     HStack {
                         Text(m.text).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
-                        if m.head.facts.review != .accepted { Text("待确认").font(.caption).foregroundStyle(.secondary) }
+                        if m.head.facts.review != .accepted { Text("待确认").font(.ui(.caption)).foregroundStyle(.secondary) }
                     }
                 }
                 .swipeActions { Button("删除", role: .destructive) { erasing = m } }

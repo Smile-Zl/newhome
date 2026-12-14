@@ -278,7 +278,7 @@ struct Tweak: View {
                         .frame(height: 48)
                         .clipShape(.rect(cornerRadius: 12))
                         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(key == now ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: key == now ? 2 : 0.5) }
-                        Text(name).font(.caption).foregroundStyle(key == now ? .primary : .secondary)
+                        Text(name).font(.ui(.caption)).foregroundStyle(key == now ? .primary : .secondary)
                     }
                     .frame(width: 62)
                     .contentShape(.rect)
@@ -298,7 +298,7 @@ struct Tweak: View {
             Label(name, systemImage: icon).foregroundStyle(.primary)
             Spacer()
             if !state.isEmpty { Text(state).foregroundStyle(.secondary) }
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            Image(systemName: "chevron.right").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.tertiary)
         }
         .contentShape(.rect)
     }
@@ -367,7 +367,8 @@ struct Tweak: View {
         Picker("字体", selection: Binding { look.font ?? "plain" } set: { f in home.tweak { $0.font = f == "plain" ? nil : f } }) {
             Text("默认").tag("plain")
             Text("圆体").tag("round")
-            Text("衬线").tag("serif")
+            Text("宋体").tag("serif")
+            Text("楷体").tag("kai")
             Text("等宽").tag("mono")
             ForEach(home.fonts, id: \.self) { (name: String) in
                 let tag: String = "custom:" + name
@@ -375,6 +376,11 @@ struct Tweak: View {
             }
         }
         .pickerStyle(.menu)
+        if let f = look.font, Faces.shared.loading.contains(f) {
+            HStack { Text("正在下载字体").foregroundStyle(.secondary); Spacer(); ProgressView() }
+        } else if let f = look.font, Faces.shared.failed.contains(f) {
+            Button("字体下载失败，轻点重试") { Faces.shared.fetch(f) }
+        }
         Button("导入字体…", systemImage: "square.and.arrow.down") { importing = true }      // textformat 在中文里会画成「格式」两个字
         if sections == nil {      // 外观页上已经有字号那根滑杆了，底下这页不再放一遍
             Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
@@ -483,7 +489,7 @@ struct Tweak: View {
     private func shown(_ name: String, _ picked: RGB, _ used: RGB) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name)
-            if picked.hex != used.hex { Text("已自动调整对比度").font(.footnote).foregroundStyle(.secondary) }
+            if picked.hex != used.hex { Text("已自动调整对比度").font(.ui(.footnote)).foregroundStyle(.secondary) }
         }
     }
 
@@ -538,7 +544,7 @@ struct Tweak: View {
                     LinearGradient(colors: sample.ground.map(\.color), startPoint: .top, endPoint: .bottom)      // 浮雕换了底：格子里照换以后的画
                     Circle().fill(p.accent.color).frame(width: 40, height: 40).offset(x: -36, y: 10)
                     Circle().fill(p.mine.color).frame(width: 30, height: 30).offset(x: 34, y: -14)
-                    Text("Aa").font(.headline).foregroundStyle(p.ink.color)
+                    Text("Aa").font(.ui(.headline)).foregroundStyle(p.ink.color)
                         .frame(maxWidth: .infinity).frame(height: 46)
                         .background { SurfaceFill(shape: RoundedRectangle(cornerRadius: 14, style: .continuous)).environment(\.paint, sample) }
                         .padding(.horizontal, 20)
@@ -546,7 +552,7 @@ struct Tweak: View {
                 .frame(height: 84)
                 .clipShape(.rect(cornerRadius: 14, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2 : 0.5) }
-                Text(name).font(.caption).foregroundStyle(on ? .primary : .secondary)
+                Text(name).font(.ui(.caption)).foregroundStyle(on ? .primary : .secondary)
             }
             .contentShape(.rect)
         }

@@ -178,7 +178,7 @@ struct EyeView: View {
             if eye.front {
                 VStack(alignment: .leading, spacing: 8) {
                     Button { withAnimation(Motion.pick(Motion.layout)) { tuning.toggle() } } label: {
-                        Label("美颜", systemImage: beauty ? "sparkles" : "sparkles.slash").font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                        Label("美颜", systemImage: beauty ? "sparkles" : "sparkles.slash").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 12).frame(height: 36).glassEffect(in: .capsule)
                     }
                     .buttonStyle(.plain)
@@ -191,7 +191,7 @@ struct EyeView: View {
                                 slider("红润", \.warm)
                             }
                         }
-                        .font(.footnote).foregroundStyle(.white).tint(.white)
+                        .font(.ui(.footnote)).foregroundStyle(.white).tint(.white)
                         .padding(12).frame(width: 220).glassEffect(in: .rect(cornerRadius: 18))
                         .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .topLeading)))
                     }

@@ -207,7 +207,7 @@ struct NewGroup: View {
                         Button { if picked.contains(m.id) { picked.removeAll { $0 == m.id } } else { picked.append(m.id) } } label: {
                             HStack {
                                 Text(m.name)
-                                Text(Home.short(m.model)).font(.footnote).foregroundStyle(.secondary)
+                                Text(Home.short(m.model)).font(.ui(.footnote)).foregroundStyle(.secondary)
                                 Spacer()
                                 Image(systemName: picked.contains(m.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(picked.contains(m.id) ? Color.accentColor : Color.secondary)
                             }
@@ -265,7 +265,7 @@ struct CrowdSheet: View {
                         Button { if picked.contains(m.id) { picked.removeAll { $0 == m.id } } else { picked.append(m.id) } } label: {
                             HStack {
                                 Text(m.name)
-                                Text(Home.short(m.model)).font(.footnote).foregroundStyle(.secondary)
+                                Text(Home.short(m.model)).font(.ui(.footnote)).foregroundStyle(.secondary)
                                 Spacer()
                                 if picked.contains(m.id) { Image(systemName: "checkmark").foregroundStyle(.tint) }
                             }

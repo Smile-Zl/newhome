@@ -62,7 +62,7 @@ struct LoreList: View {
                     Button { editing = l } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(l.title).foregroundStyle(l.on ? .primary : .secondary)
-                            Text("关键词：" + l.keys.joined(separator: "、")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text("关键词：" + l.keys.joined(separator: "、")).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     }

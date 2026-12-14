@@ -294,13 +294,13 @@ struct Past: View {
                     ForEach(lines.prefix(40)) { h in
                         Button { home.jump(chat: h.chat, line: h.line) } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(Finder.mark(h.text, find)).font(.subheadline).lineLimit(3)
+                                Text(Finder.mark(h.text, find)).font(.ui(.subheadline)).lineLimit(3)
                                 HStack {
                                     Text(h.title).lineLimit(1)
                                     Spacer()
                                     if let at = h.at { Text(at.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN")))) }
                                 }
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.ui(.caption)).foregroundStyle(.secondary)
                             }
                             .contentShape(.rect)
                         }
@@ -387,7 +387,7 @@ struct Past: View {
                 icon()
                     .padding(3)
                     .overlay { Circle().strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 1.5) }
-                Text(name).font(.caption2).foregroundStyle(on ? .primary : .secondary).lineLimit(1).frame(width: 56)
+                Text(name).font(.ui(.caption2)).foregroundStyle(on ? .primary : .secondary).lineLimit(1).frame(width: 56)
             }
             .contentShape(.rect)
         }
@@ -398,7 +398,7 @@ struct Past: View {
     }
 
     private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.callout).foregroundStyle(.primary)
+        Image(systemName: name).font(.ui(.callout)).foregroundStyle(.primary)
             .frame(width: 40, height: 40).background(.fill.tertiary, in: .circle)
     }
 
@@ -421,12 +421,12 @@ struct Past: View {
                 face(e)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(e.title).font(.body.weight(.semibold)).lineLimit(1)
+                        Text(e.title).font(.ui(.body).weight(.semibold)).lineLimit(1)
                         Spacer(minLength: 8)
                         when(e.date)
                     }
                     if let last = e.last.map(Past.plain), !last.isEmpty {
-                        Text(last).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        Text(last).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
             }
@@ -450,7 +450,7 @@ struct Past: View {
         TimelineView(.everyMinute) { ctx in
             if ctx.date.timeIntervalSince(d) < 60 { Text("刚刚") } else { Text(d, format: .relative(presentation: .named)) }
         }
-        .font(.footnote).foregroundStyle(.secondary)
+        .font(.ui(.footnote)).foregroundStyle(.secondary)
     }
 
     /// 头像：单聊是那个 AI；群聊是前两位叠在一起
@@ -466,7 +466,7 @@ struct Past: View {
         } else if let m = home.minds.first(where: { $0.id == e.who }) {
             Avatar(mind: m, side: 40).accessibilityHidden(true)
         } else {
-            Image(systemName: "bubble.left").font(.title3).foregroundStyle(.secondary)
+            Image(systemName: "bubble.left").font(.ui(.title3)).foregroundStyle(.secondary)
                 .frame(width: 46, height: 46).background(.fill.tertiary, in: .circle)
                 .accessibilityHidden(true)
         }
@@ -620,16 +620,16 @@ private struct MindCard: View {
             if let m = home.mind ?? home.minds.first {
                 Avatar(mind: m, side: 58)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(m.name).font(.title3.weight(.semibold)).lineLimit(1)
-                    Text((Provider.all.first { $0.id == m.keyID }?.name ?? m.keyID) + " · " + Home.short(m.model)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    if home.minds.count > 1 { Text("共 \(home.minds.count) 个 AI 连接").font(.footnote).foregroundStyle(.secondary) }
+                    Text(m.name).font(.ui(.title3).weight(.semibold)).lineLimit(1)
+                    Text((Provider.all.first { $0.id == m.keyID }?.name ?? m.keyID) + " · " + Home.short(m.model)).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
+                    if home.minds.count > 1 { Text("共 \(home.minds.count) 个 AI 连接").font(.ui(.footnote)).foregroundStyle(.secondary) }
                 }
             } else {
-                Image(systemName: "plus").font(.title2.weight(.semibold)).foregroundStyle(.white)
+                Image(systemName: "plus").font(.ui(.title2).weight(.semibold)).foregroundStyle(.white)
                     .frame(width: 58, height: 58).background(Color.accentColor.gradient, in: .circle)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("添加 AI 连接").font(.title3.weight(.semibold))
-                    Text("连接后就可以开始对话").font(.subheadline).foregroundStyle(.secondary)
+                    Text("添加 AI 连接").font(.ui(.title3).weight(.semibold))
+                    Text("连接后就可以开始对话").font(.ui(.subheadline)).foregroundStyle(.secondary)
                 }
             }
         }
@@ -652,7 +652,7 @@ struct MindsPage: View {
                             Avatar(mind: one, side: 36)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(one.name)
-                                Text((Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID) + " · " + one.model).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                Text((Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID) + " · " + one.model).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
                     }

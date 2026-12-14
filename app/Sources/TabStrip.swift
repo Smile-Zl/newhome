@@ -45,7 +45,7 @@ struct TabStrip: View {
         .overlay(alignment: .topLeading) {
             if finger != nil {      // 按着的时候头顶冒名字
                 Text(TabStrip.items[now].name)
-                    .font(.footnote.weight(.semibold))
+                    .font(.ui(.footnote).weight(.semibold))
                     .foregroundStyle(paint.ground[1].color)
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(paint.ink.color.opacity(0.88), in: .capsule)

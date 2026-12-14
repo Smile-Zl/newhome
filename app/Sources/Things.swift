@@ -594,7 +594,7 @@ struct Cover: View {
                     .clipShape(.rect(cornerRadius: 22))
                     .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color(.separator), lineWidth: 0.5) }
                     .zoomSource("card.\(thing.id).\(spot)")
-                Text(thing.name).font(.subheadline).lineLimit(1)
+                Text(thing.name).font(.ui(.subheadline)).lineLimit(1)
             }
             .contentShape(.rect)
         }
@@ -631,7 +631,7 @@ struct Play: View {
     /// 全屏时留的关闭按钮
     private var closer: some View {
         Button { home.playing = nil } label: {
-            Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 32, height: 32).glassEffect(in: .circle)
+            Image(systemName: "xmark").font(.ui(.footnote).weight(.semibold)).frame(width: 32, height: 32).glassEffect(in: .circle)
         }
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)

@@ -696,13 +696,13 @@ struct CallView: View {
                     .clipShape(.rect(cornerRadius: 28))
                     .overlay(alignment: .topTrailing) {
                         Button { Task { await call.toggleEye(front: !call.eye.front) } } label: {
-                            Image(systemName: "arrow.triangle.2.circlepath.camera").font(.body.weight(.semibold)).foregroundStyle(.white)
+                            Image(systemName: "arrow.triangle.2.circlepath.camera").font(.ui(.body).weight(.semibold)).foregroundStyle(.white)
                                 .frame(width: 44, height: 44).glassEffect(in: .circle)
                         }
                         .buttonStyle(.plain).padding(12).accessibilityLabel("切换前后相机")
                     }
                     .overlay(alignment: .bottom) {
-                        Text("发送语音转写文本时，将附上当前画面，发送给当前 AI 服务").font(.caption).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).glassEffect(in: .capsule).padding(12)
+                        Text("发送语音转写文本时，将附上当前画面，发送给当前 AI 服务").font(.ui(.caption)).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).glassEffect(in: .capsule).padding(12)
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if paint.callStyle == "avatar", let m = home.mind {
@@ -738,14 +738,14 @@ struct CallView: View {
             .accessibilityHidden(true)
             }
             VStack(spacing: 8) {
-                Text(home.mind?.name ?? "").font(.title2.weight(.semibold))
-                Text(status).font(.subheadline).foregroundStyle(.secondary).contentTransition(.opacity).animation(Motion.pick(Motion.layout), value: call.phase)
+                Text(home.mind?.name ?? "").font(.ui(.title2).weight(.semibold))
+                Text(status).font(.ui(.subheadline)).foregroundStyle(.secondary).contentTransition(.opacity).animation(Motion.pick(Motion.layout), value: call.phase)
                 if let s = call.sleepAt {
-                    Label("将于 \(s.formatted(date: .omitted, time: .shortened)) 结束通话", systemImage: "moon.fill").font(.footnote).foregroundStyle(.secondary)
+                    Label("将于 \(s.formatted(date: .omitted, time: .shortened)) 结束通话", systemImage: "moon.fill").font(.ui(.footnote)).foregroundStyle(.secondary)
                 }
             }
             if paint.callWords {
-                Text(words).font(.body).multilineTextAlignment(.center).lineLimit(4).foregroundStyle(.secondary)
+                Text(words).font(.ui(.body)).multilineTextAlignment(.center).lineLimit(4).foregroundStyle(.secondary)
                     .frame(maxWidth: 320, minHeight: 90, alignment: .top)
                     .animation(Motion.pick(Motion.layout), value: words)
             }
@@ -812,7 +812,7 @@ struct CallView: View {
                     Text("8 小时").tag(480)
                 }
             } label: {
-                Image(systemName: call.sleepAt == nil ? "moon" : "moon.fill").font(.title3).foregroundStyle(.primary)
+                Image(systemName: call.sleepAt == nil ? "moon" : "moon.fill").font(.ui(.title3)).foregroundStyle(.primary)
                     .frame(width: 44, height: 44).glassEffect(in: .circle)
             }
             .accessibilityLabel("睡眠定时器")
@@ -865,14 +865,14 @@ struct CallView: View {
     private func round(_ icon: String, _ label: String, tint: Color, on: Bool, _ act: @escaping () -> Void) -> some View {
         VStack(spacing: 8) {
             Button(action: act) {
-                Image(systemName: icon).font(.title2).foregroundStyle(.white)
+                Image(systemName: icon).font(.ui(.title2)).foregroundStyle(.white)
                     .frame(width: 72, height: 72).background(tint, in: .circle)
             }
             .buttonStyle(.plain)
             .disabled(!on)
             .opacity(on ? 1 : 0.4)
             .accessibilityLabel(label)
-            Text(label).font(.footnote).foregroundStyle(.secondary)
+            Text(label).font(.ui(.footnote)).foregroundStyle(.secondary)
         }
     }
 }

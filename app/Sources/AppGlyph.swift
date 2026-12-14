@@ -107,7 +107,7 @@ struct IconEdit: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 14) {
                         ForEach(IconEdit.symbols, id: \.self) { s in
                             Button { mark = s; pic = nil; loading += 1 } label: {
-                                Image(systemName: s).font(.title3).frame(width: 40, height: 40)
+                                Image(systemName: s).font(.ui(.title3)).frame(width: 40, height: 40)
                                     .foregroundStyle(mark == s && pic == nil ? Color.white : (color ?? paint.accent.color))
                                     .background(mark == s && pic == nil ? (color ?? paint.accent.color) : Color.clear, in: .rect(cornerRadius: 10))
                             }

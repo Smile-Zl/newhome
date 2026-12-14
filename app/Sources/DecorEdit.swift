@@ -268,7 +268,7 @@ private struct DecorEditor: View {
                             layer("置于底层", "square.3.layers.3d.bottom.filled", to: 0, disabled: i == 0)
                             layer("下移一层", "square.2.layers.3d.bottom.filled", to: i - 1, disabled: i == 0)
                             Spacer()
-                            Text("第 \(i + 1) / \(list.count) 层").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                            Text("第 \(i + 1) / \(list.count) 层").font(.ui(.subheadline)).foregroundStyle(.secondary).monospacedDigit()
                             Spacer()
                             layer("上移一层", "square.2.layers.3d.top.filled", to: i + 1, disabled: i == list.count - 1)
                             layer("置于顶层", "square.3.layers.3d.top.filled", to: list.count - 1, disabled: i == list.count - 1)

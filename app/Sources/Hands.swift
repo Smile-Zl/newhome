@@ -257,7 +257,7 @@ nonisolated struct Tool {
             "name": s("给这个样子起的短名字"),
             "background": ["type": "array", "items": ["type": "string"], "description": "底色，#RRGGBB，从上到下一到三个"],
             "text": s("字的颜色，放在哪儿看不清会自动调"),
-            "font": s("字体：plain 平常、round 圆圆的、serif 像书上、mono 打字机，或者对方导入过的字体名（look_around 能看到）"),
+            "font": s("字体：plain 平常（苹方）、round 圆体、serif 宋体、kai 楷体、mono 打字机（只换英文和数字），或者对方导入过的字体名（look_around 能看到）。圆体、宋体、楷体第一次用会自动下载"),
             "my_bubble": s("对方说的话的气泡颜色"),
             "ai_bubble": s("你说的话的气泡颜色，none 是不要气泡"),
             "accent": s("按钮的颜色，上面的图标自动配"),

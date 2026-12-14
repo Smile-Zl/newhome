@@ -884,7 +884,7 @@ struct Notes: View {
                     m.status == .revoked ? "已撤销" : m.status == .ended ? "已结束" : nil].compactMap { $0 }
         return NavigationLink { Story(memo: m) } label: { VStack(alignment: .leading, spacing: 4) {
             Text(m.text).foregroundStyle(m.status == .active && !past ? .primary : .secondary)
-            if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+            if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
         .contextMenu {
@@ -928,12 +928,12 @@ struct Story: View {
                     ForEach(s.quotes, id: \.self) { q in
                         if let chat = q.chat, let line = q.line {
                             Button { home.jump(chat: chat, line: line) } label: {
-                                Label(q.text, systemImage: "quote.opening").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                                Label(q.text, systemImage: "quote.opening").font(.ui(.subheadline)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint("跳到这句原话")
                         } else {
-                            Label(q.text, systemImage: "quote.opening").font(.subheadline).foregroundStyle(.secondary)
+                            Label(q.text, systemImage: "quote.opening").font(.ui(.subheadline)).foregroundStyle(.secondary)
                         }
                     }
                 } header: {

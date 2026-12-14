@@ -137,12 +137,12 @@ struct Connect: View {
                 DisclosureGroup(title, isExpanded: $guide) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text("\(i + 1)").font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(.tint)
+                        Text("\(i + 1)").font(.ui(.subheadline).monospacedDigit().weight(.semibold)).foregroundStyle(.tint)
                             .frame(width: 22, height: 22).background(.tint.opacity(0.14), in: .circle)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(s.text).font(.subheadline)
+                            Text(s.text).font(.ui(.subheadline))
                             if let label = s.label, let act = s.act {
-                                Button(label, action: act).font(.subheadline.weight(.medium)).buttonStyle(.borderless).foregroundStyle(.tint)
+                                Button(label, action: act).font(.ui(.subheadline).weight(.medium)).buttonStyle(.borderless).foregroundStyle(.tint)
                             }
                         }
                     }

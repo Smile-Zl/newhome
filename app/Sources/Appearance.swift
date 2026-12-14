@@ -47,16 +47,16 @@ struct LookPreview: View {
 
     var body: some View {
         let look = shown ?? home.look
-        VStack(alignment: .leading, spacing: kind == .layout ? min(paint.gap, 32) * 0.5 : 12) {
+        VStack(alignment: .leading, spacing: kind == .layout ? paint.gap * 0.5 : 12) {      // 间距滑到头也看得出在变（以前到 32 就封顶了）
             switch kind {
             case .panel:
                 card
                 bar(look)
             case .layout:
-                if paint.time == "gap" { Text("19:28").font(.caption2).foregroundStyle(paint.ink.color.opacity(0.5)).frame(maxWidth: .infinity) }
+                if paint.time == "gap" { Text("19:28").font(.ui(.caption2)).foregroundStyle(paint.ink.color.opacity(0.5)).frame(maxWidth: .infinity) }
                 mine(look)
                 theirs(look, named: true)
-                if paint.time == "group" { Text("19:28").font(.caption2).foregroundStyle(paint.ink.color.opacity(0.5)) }      // 每段显示：标在这一段下面
+                if paint.time == "group" { Text("19:28").font(.ui(.caption2)).foregroundStyle(paint.ink.color.opacity(0.5)) }      // 每段显示：标在这一段下面
             case .bubble:
                 mine(look)
                 theirs(look, named: false)
@@ -95,7 +95,7 @@ struct LookPreview: View {
                 else { Circle().fill(paint.soft.color).frame(width: 26, height: 26) }
             }
             VStack(alignment: .leading, spacing: 3) {
-                if named, paint.names { Text(home.mind?.name ?? "AI").font(.caption).foregroundStyle(paint.ink.color.opacity(0.6)) }
+                if named, paint.names { Text(home.mind?.name ?? "AI").font(.ui(.caption)).foregroundStyle(paint.ink.color.opacity(0.6)) }
                 VStack(alignment: .leading, spacing: 2) {
                     if named { act }      // 排布那一类：带一句动作，看得出动作描写换成了什么样
                     Text("好，给你挑了两首。")
@@ -118,7 +118,7 @@ struct LookPreview: View {
         case "italic": Text("笑了一下").modifier(Oblique()).foregroundStyle(paint.theirInk.color.opacity(0.55))
         case "smallItalic": Text("笑了一下").modifier(Oblique(style: .footnote)).foregroundStyle(paint.theirInk.color.opacity(0.55))
         case "hide": EmptyView()
-        default: Text("笑了一下").font(.footnote).foregroundStyle(paint.theirInk.color.opacity(0.55))
+        default: Text("笑了一下").font(.ui(.footnote)).foregroundStyle(paint.theirInk.color.opacity(0.55))
         }
     }
 
@@ -129,7 +129,7 @@ struct LookPreview: View {
                 .overlay { Image(systemName: "doc").foregroundStyle(paint.ink.color.opacity(0.7)) }
             VStack(alignment: .leading, spacing: 2) {
                 Text("歌单.pdf").foregroundStyle(paint.ink.color)
-                Text("PDF · 26 KB").font(.caption).foregroundStyle(paint.ink.color.opacity(0.6))
+                Text("PDF · 26 KB").font(.ui(.caption)).foregroundStyle(paint.ink.color.opacity(0.6))
             }
             Spacer(minLength: 0)
         }
@@ -170,7 +170,7 @@ struct LookPreview: View {
             Text("输入消息").foregroundStyle(paint.ink.color.opacity(0.45))
             Spacer(minLength: 0)
             Group {
-                if Look.sendIcons.contains(icon) { Image(systemName: icon).font(.footnote.weight(.bold)) } else { Text(icon).font(.footnote) }
+                if Look.sendIcons.contains(icon) { Image(systemName: icon).font(.ui(.footnote).weight(.bold)) } else { Text(icon).font(.ui(.footnote)) }
             }
             .foregroundStyle(solid ? (paint.accent.contrast(.white) > paint.accent.contrast(.black) ? Color.white : Color.black) : paint.accent.color)
             .frame(width: 30, height: 30)
@@ -269,7 +269,7 @@ struct AppearancePage: View {
             }
             .clipShape(.rect(cornerRadius: 16, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2.5 : 0.5) }
-            Text(l.name ?? "").font(.caption).lineLimit(1).foregroundStyle(on ? .primary : .secondary)
+            Text(l.name ?? "").font(.ui(.caption)).lineLimit(1).foregroundStyle(on ? .primary : .secondary)
         }
         .frame(width: 76)
         .contentShape(.rect)
@@ -303,10 +303,10 @@ struct AppearancePage: View {
                 }
                 Button { home.newTheme() } label: {
                     VStack(spacing: 6) {
-                        Image(systemName: "plus").font(.title3).foregroundStyle(.secondary)
+                        Image(systemName: "plus").font(.ui(.title3)).foregroundStyle(.secondary)
                             .frame(width: 76, height: 100)
                             .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5, 4])) }
-                        Text("新建").font(.caption).foregroundStyle(.secondary)
+                        Text("新建").font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                     .frame(width: 76)
                     .contentShape(.rect)
@@ -347,7 +347,7 @@ struct AppearancePage: View {
                 Slider(value: Binding<Double> { Double(look.sizeStep) } set: { v in
                     let n = Int(v.rounded())
                     home.tweak(animated: false) { $0.text_size = n == 0 ? nil : n }
-                }, in: -2...4, step: 1) { Text("字号") } minimumValueLabel: { Text("A").font(.footnote) } maximumValueLabel: { Text("A").font(.title3) }
+                }, in: -2...4, step: 1) { Text("字号") } minimumValueLabel: { Text("A").font(.ui(.footnote)) } maximumValueLabel: { Text("A").font(.ui(.title3)) }
             }
         }
     }
@@ -362,7 +362,7 @@ struct AppearancePage: View {
                     Text("贴纸").foregroundStyle(.primary)
                     Spacer()
                     if n > 0 { Text("\(n) 个").foregroundStyle(.secondary) }
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.tertiary)
                 }
                 .contentShape(.rect)
             }
@@ -389,7 +389,7 @@ struct AppearancePage: View {
             deeper
             Section {
                 Button { cardsOpen = true } label: {
-                    HStack { Text("桌面小组件").foregroundStyle(.primary); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+                    HStack { Text("桌面小组件").foregroundStyle(.primary); Spacer(); Image(systemName: "chevron.right").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.tertiary) }
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -434,8 +434,8 @@ struct AppearancePage: View {
         .overlay(alignment: .bottom) {
             if let u = undo {
                 HStack(spacing: 16) {
-                    Text(u.words).font(.subheadline).lineLimit(1)
-                    Button("撤销") { if home.look == u.now { home.back() }; undo = nil }.font(.subheadline.weight(.semibold))
+                    Text(u.words).font(.ui(.subheadline)).lineLimit(1)
+                    Button("撤销") { if home.look == u.now { home.back() }; undo = nil }.font(.ui(.subheadline).weight(.semibold))
                 }
                 .padding(.horizontal, 18).frame(minHeight: 44)
                 .glassEffect(.regular, in: .capsule)

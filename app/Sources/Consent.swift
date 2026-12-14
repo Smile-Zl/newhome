@@ -110,20 +110,20 @@ struct AskCard: View {
     var body: some View {
         let _ = home.consentVersion
         if home.declined.contains(act.id) {
-            Label(kind == "mcp" ? "未允许使用「\(name)」" : "未允许读取「\(name)」", systemImage: "hand.raised").font(.subheadline).foregroundStyle(.secondary)
+            Label(kind == "mcp" ? "未允许使用「\(name)」" : "未允许读取「\(name)」", systemImage: "hand.raised").font(.ui(.subheadline)).foregroundStyle(.secondary)
         } else if home.grants.contains(where: { $0.kind == kind && $0.id == id && $0.ai == ai }) {
-            Label(kind == "mcp" ? "已允许使用「\(name)」" : "已允许读取「\(name)」", systemImage: "checkmark.circle").font(.subheadline).foregroundStyle(.secondary)
+            Label(kind == "mcp" ? "已允许使用「\(name)」" : "已允许读取「\(name)」", systemImage: "checkmark.circle").font(.ui(.subheadline)).foregroundStyle(.secondary)
         } else if !home.canGrant(ai) {
-            Label("此请求来自「\(home.aiName(ai))」，当前对话已切换到其他 AI。如需继续，请让它重新读取", systemImage: "arrow.triangle.swap").font(.subheadline).foregroundStyle(.secondary)
+            Label("此请求来自「\(home.aiName(ai))」，当前对话已切换到其他 AI。如需继续，请让它重新读取", systemImage: "arrow.triangle.swap").font(.ui(.subheadline)).foregroundStyle(.secondary)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Text(kind == "mcp" ? "允许 AI 使用 MCP 服务「\(name)」？" : "允许 AI 读取「\(name)」？").font(.subheadline.weight(.medium))
-                Text(kind == "mcp" ? mcpNote : "内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在“设置 → 工具权限”中撤销。").font(.caption).foregroundStyle(.secondary)
+                Text(kind == "mcp" ? "允许 AI 使用 MCP 服务「\(name)」？" : "允许 AI 读取「\(name)」？").font(.ui(.subheadline).weight(.medium))
+                Text(kind == "mcp" ? mcpNote : "内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在“设置 → 工具权限”中撤销。").font(.ui(.caption)).foregroundStyle(.secondary)
                 HStack(spacing: 18) {
                     Button("不允许") { home.declined.insert(act.id) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
                     Button("允许") { home.grant(kind, id, name: name, to: ai) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                 }
-                .font(.subheadline)
+                .font(.ui(.subheadline))
             }
         }
     }

@@ -55,15 +55,22 @@ struct BubbleFill: View {
     var alpha = 1.0
     var who = 0              // 0 你的、1 AI 的：霓虹「按种类」时各一个颜色
 
-    /// 气泡的底子：三种都是系统自带的材质。卡片选了浮雕、霓虹，气泡跟着一起变（整套是一个味道）
+    /// 气泡的底子：实色、磨砂、玻璃照旧由气泡那一栏挑；卡片选了霓虹，外面再亮一圈灯；选了浮雕，再加光影和一圈亮暗边
     @ViewBuilder private var base: some View {
         let shape = RoundedRectangle(cornerRadius: corner)
-        switch paint.surface == "neon" ? "neon" : paint.surface == "raised" ? "raised" : style {
-        case "neon": NeonFill(shape: shape, dense: false).environment(\.neonSlot, who).environment(\.neonKind, who)
+        switch paint.surface {
+        case "neon": plain(shape).overlay { NeonFill(shape: shape, dense: false, ring: true).environment(\.neonSlot, who).environment(\.neonKind, who) }
         case "raised":
-            shape.fill(color.opacity(alpha))
+            plain(shape)
+                .overlay { shape.stroke(LinearGradient(colors: [.white.opacity(paint.dark ? 0.25 : 0.95), .clear, .black.opacity(paint.dark ? 0.5 : 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2) }
                 .shadow(color: .white.opacity(paint.dark ? 0.06 : 0.8), radius: 6, x: -4, y: -4)
                 .shadow(color: .black.opacity(paint.dark ? 0.55 : 0.18), radius: 6, x: 4, y: 4)
+        default: plain(shape)
+        }
+    }
+
+    @ViewBuilder private func plain(_ shape: RoundedRectangle) -> some View {
+        switch style {
         case "material": shape.fill(.ultraThinMaterial).overlay { shape.fill(color.opacity(0.4 * alpha)) }
         case "glass": Color.clear.glassEffect(.regular.tint(color.opacity(0.45 * alpha)), in: .rect(cornerRadius: corner))
         default: shape.fill(color.opacity(alpha))
@@ -162,11 +169,11 @@ struct DecorStudio: View {
                     HStack(spacing: 16) {
                         ChatSwatch().frame(width: 76, height: 76)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("整体外观").font(.headline)
-                            Text("颜色、字体、气泡、背景，所有页面一起变").font(.footnote).foregroundStyle(.secondary)
+                            Text("整体外观").font(.ui(.headline))
+                            Text("颜色、字体、气泡、背景，所有页面一起变").font(.ui(.footnote)).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.tertiary)
                     }
                     .padding(.vertical, 4)
                     .contentShape(.rect)
@@ -203,7 +210,7 @@ struct DecorStudio: View {
                 Label(name, systemImage: DecorStudio.icons[key] ?? "rectangle").foregroundStyle(.primary)
                 Spacer()
                 Text(status).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.tertiary)
             }
             .contentShape(.rect)
         }
@@ -273,7 +280,7 @@ struct CallStage: View {
                 default: Circle().fill(paint.accent.color).frame(width: 140, height: 140).background { Circle().fill(paint.accent.color.opacity(0.18)).frame(width: 220, height: 220) }
                 }
             }
-            Text(home.mind?.name ?? "AI").font(.title2.weight(.semibold))
+            Text(home.mind?.name ?? "AI").font(.ui(.title2).weight(.semibold))
             if paint.callWords { Text("通话时的字幕显示在这里").foregroundStyle(.secondary) }
             Spacer()
             HStack(spacing: 36) { ForEach(0..<3, id: \.self) { i in Circle().fill(i == 2 ? Color.red : Color(.secondarySystemFill)).frame(width: 72, height: 72) } }.padding(.bottom, 40)
@@ -332,7 +339,7 @@ struct PagePreview: View {
     @ViewBuilder private var mock: some View {
         let ink = paint.ink.color
         VStack(alignment: .leading, spacing: 14) {
-            Text(DecorStudio.names.first { $0.0 == page }?.1 ?? "").font(.title.bold()).foregroundStyle(page == "call" && paint.callGround == "dark" ? .white : ink)
+            Text(DecorStudio.names.first { $0.0 == page }?.1 ?? "").font(.ui(.title).bold()).foregroundStyle(page == "call" && paint.callGround == "dark" ? .white : ink)
             switch page {
             case "home", "works":
                 let cols = page == "works" && paint.worksView == "large" ? 2 : 3

@@ -17,10 +17,10 @@ struct AttachmentCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { showing = info.flatMap(home.hold.named) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: locked ? "lock.doc" : AttachmentCard.icon(name)).font(.title3).foregroundStyle(.secondary).frame(width: 28)
+                    Image(systemName: locked ? "lock.doc" : AttachmentCard.icon(name)).font(.ui(.title3)).foregroundStyle(.secondary).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(name).font(.subheadline).lineLimit(1).truncationMode(.middle)
-                        Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? "文件").font(.caption).foregroundStyle(.secondary)
+                        Text(name).font(.ui(.subheadline)).lineLimit(1).truncationMode(.middle)
+                        Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? "文件").font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
@@ -30,7 +30,7 @@ struct AttachmentCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("文件，" + name)
-            if locked { Button("输入密码", systemImage: "lock.open") { (password, wrong, asking) = ("", false, true) }.font(.footnote) }
+            if locked { Button("输入密码", systemImage: "lock.open") { (password, wrong, asking) = ("", false, true) }.font(.ui(.footnote)) }
         }
         .quickLookPreview($showing)
         .task(id: name) { await load() }
@@ -84,7 +84,7 @@ struct PendingFiles: View {
                 ForEach(names, id: \.self) { n in
                     HStack(spacing: 6) {
                         Image(systemName: AttachmentCard.icon(n)).foregroundStyle(.secondary)
-                        Text(n).font(.footnote).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160)
+                        Text(n).font(.ui(.footnote)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160)
                         Button { names.removeAll { $0 == n } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
                             .buttonStyle(.plain)
                             .accessibilityLabel("移除 " + n)
@@ -93,7 +93,7 @@ struct PendingFiles: View {
                     .background(.fill.tertiary, in: .capsule)
                 }
                 if reading {
-                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("正在读取").font(.footnote).foregroundStyle(.secondary) }
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("正在读取").font(.ui(.footnote)).foregroundStyle(.secondary) }
                         .padding(.horizontal, 10).frame(height: 34)
                         .background(.fill.tertiary, in: .capsule)
                 }

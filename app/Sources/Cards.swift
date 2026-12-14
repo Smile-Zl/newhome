@@ -187,7 +187,7 @@ struct CardsPage: View {
                 Image(systemName: card.bricks.first?.kind.icon ?? "square.dashed").frame(width: 30, height: 30).background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(card.name)
-                    Text(card.bricks.map(\.kind.name).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(card.bricks.map(\.kind.name).joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
             }
@@ -279,7 +279,7 @@ private struct BrickEdit: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(brick.kind.name, systemImage: brick.kind.icon).font(.subheadline.weight(.medium))
+            Label(brick.kind.name, systemImage: brick.kind.icon).font(.ui(.subheadline).weight(.medium))
             switch brick.kind {
             case .text: TextField("要显示的文字", text: text)
             case .weather: TextField("地点，例如 杭州", text: text)

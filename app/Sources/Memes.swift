@@ -270,7 +270,7 @@ struct MemePanel: View {
                     PhotosPicker(selection: $picked, maxSelectionCount: 20, matching: .images) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 12).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                            if busy { ProgressView() } else { Image(systemName: "plus").font(.title3).foregroundStyle(.secondary) }
+                            if busy { ProgressView() } else { Image(systemName: "plus").font(.ui(.title3)).foregroundStyle(.secondary) }
                         }
                         .aspectRatio(1, contentMode: .fit)
                     }

@@ -17,12 +17,14 @@ struct SurfaceFill<S: Shape>: View {
             if dense { shape.fill(.ultraThinMaterial.opacity(0.75)).overlay { shape.fill(tone.opacity(0.22 * k)) } }
             else { Color.clear.glassEffect(.regular.tint(tone.opacity(0.35 * k)), in: shape) }
         case "raised":
-            // 浮雕（新拟态）：跟底一个颜色的一块，左上一层白光、右下一层灰影，靠这两层光影鼓起来。
-            // 底是 Paint 换好的柔和灰（或者自己配的纯色）；照片上做不出来，Paint 已经改成按纸张画
+            // 浮雕（新拟态）：跟底一个颜色的一块，左上一层白光、右下一层灰影，边上一圈左上亮右下暗——鼓起来。
+            // 底是 Paint 换好的柔和灰（或者自己配的纯色）；放了照片，底是照片上那层蒙色，再透一点照片，靠边和影子立起来
             let r: CGFloat = dense ? 3 : 10, o: CGFloat = dense ? 2 : 7
-            shape.fill(paint.ground[1].color)
+            let rim = LinearGradient(colors: [.white.opacity(paint.dark ? 0.25 : 0.95), .clear, .black.opacity(paint.dark ? 0.5 : 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            shape.fill(paint.ground[1].color.opacity(paint.photo == nil ? 1 : 0.82))
+                .overlay { shape.stroke(rim, lineWidth: dense ? 1 : 1.4) }
                 .shadow(color: .white.opacity(paint.dark ? 0.06 : 0.85), radius: r, x: -o, y: -o)
-                .shadow(color: .black.opacity(paint.dark ? 0.55 : 0.17), radius: r, x: o, y: o)
+                .shadow(color: .black.opacity((paint.dark ? 0.55 : 0.17) * (paint.photo == nil ? 1 : 1.5)), radius: r, x: o, y: o)
         case "neon": NeonFill(shape: shape, dense: dense)
         case "paper":
             // 纸张：比底色白一点的一张纸，底下一道很轻的影子，像贴上去的
@@ -120,11 +122,10 @@ struct NeonRing<S: Shape>: View {
 /// 列表底下是系统的格子列表：直接问它「我是这一组的第几行」——第一行画上边和上面两个圆角，最后一行画下边，中间的只画两边
 private struct NeonRow: View {
     @Environment(\.paint) private var paint
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        ZStack {
-            Rectangle().fill(paint.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
-            NeonRowLine(colors: (paint.neonStyle == "one" ? Array(paint.neonColors.prefix(1)) : paint.neonColors).map { UIColor($0.color) }, k: paint.surfaceAlpha, dark: paint.dark)
-        }
+        NeonRowLine(colors: (paint.neonStyle == "one" ? Array(paint.neonColors.prefix(1)) : paint.neonColors).map { UIColor($0.color) },
+                    k: paint.surfaceAlpha, dark: paint.dark, flow: paint.neonFlow && !still && !ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 }
 
@@ -132,15 +133,20 @@ private struct NeonRowLine: UIViewRepresentable {
     let colors: [UIColor]
     let k: Double
     let dark: Bool
+    let flow: Bool
 
     func makeUIView(context: Context) -> LineView { LineView() }
-    func updateUIView(_ v: LineView, context: Context) { (v.colors, v.k, v.dark) = (colors, k, dark); v.setNeedsLayout() }
+    func updateUIView(_ v: LineView, context: Context) { (v.colors, v.k, v.dark, v.flow) = (colors, k, dark, flow); v.setNeedsLayout() }
 
+    /// 一行的底和灯都在这里画：底只铺到灯管里面（外面不留一圈白边），灯是一整组连着的渐变，开了「流动」颜色顺着转
     final class LineView: UIView {
         var colors: [UIColor] = []
         var k = 1.0
         var dark = true
-        private let glow = CAShapeLayer(), line = CAShapeLayer(), tube = CAGradientLayer()
+        var flow = false
+        private let fill = CAShapeLayer(), glow = CAShapeLayer(), line = CAShapeLayer(), tube = CAGradientLayer()
+        private var watching: NSKeyValueObservation?
+        private weak var list: UICollectionView?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -149,7 +155,7 @@ private struct NeonRowLine: UIViewRepresentable {
             glow.fillColor = nil; glow.lineWidth = 2.5; glow.shadowOffset = .zero
             line.fillColor = nil; line.lineWidth = 1.2; line.strokeColor = UIColor.white.cgColor
             tube.mask = line
-            layer.addSublayer(glow); layer.addSublayer(tube)
+            layer.addSublayer(fill); layer.addSublayer(glow); layer.addSublayer(tube)
         }
         required init?(coder: NSCoder) { fatalError() }
 
@@ -160,18 +166,37 @@ private struct NeonRowLine: UIViewRepresentable {
             let s = spot()
             let path = LineView.edge(bounds, top: s.top, bottom: s.bottom, r: s.r)
             CATransaction.begin(); CATransaction.setDisableActions(true)
+            fill.path = LineView.inside(bounds, top: s.top, bottom: s.bottom, r: s.r).cgPath
+            fill.fillColor = (dark ? UIColor.black.withAlphaComponent(0.45) : UIColor.white.withAlphaComponent(0.72)).cgColor
             let c0 = colors.first ?? .systemTeal
             glow.path = path.cgPath
             glow.strokeColor = c0.cgColor; glow.shadowColor = c0.cgColor
             glow.shadowRadius = 2 + 5 * k; glow.shadowOpacity = Float((dark ? 0.95 : 0.55) * k); glow.opacity = Float(0.55 * k)
-            // 渐变铺满整一组（不是这一行）：一组上下颜色是连着过渡的，不会每行从头来一遍、一段一段的
+            // 渐变铺满整一组（不是这一行）：一组上下颜色是连着过渡的
             let whole = s.group ?? bounds
             tube.frame = whole; line.frame = tube.bounds
             let shifted = UIBezierPath(cgPath: path.cgPath); shifted.apply(CGAffineTransform(translationX: -whole.minX, y: -whole.minY)); line.path = shifted.cgPath
-            tube.colors = (colors.count > 1 ? colors : [c0, c0]).map(\.cgColor)
+            let cs = (colors.count > 1 ? colors : [c0, c0]).map(\.cgColor)
+            tube.colors = cs
             tube.startPoint = CGPoint(x: 0, y: 0); tube.endPoint = CGPoint(x: 1, y: 1)
             tube.opacity = Float(0.45 + 0.55 * k)
             CATransaction.commit()
+            // 流动：颜色一格一格往前挪，六秒转一圈（单色就一明一暗）
+            if flow, colors.count > 1 {
+                if tube.animation(forKey: "flow") == nil {
+                    let a = CAKeyframeAnimation(keyPath: "colors")
+                    a.values = (0...cs.count).map { i in (0..<cs.count).map { cs[($0 + i) % cs.count] } }
+                    a.duration = 6; a.repeatCount = .infinity; a.calculationMode = .linear
+                    tube.add(a, forKey: "flow")
+                }
+            } else { tube.removeAnimation(forKey: "flow") }
+            if flow, colors.count <= 1 {
+                if glow.animation(forKey: "flow") == nil {
+                    let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = 0.25 * k; a.toValue = 0.7 * k
+                    a.duration = 1.4; a.autoreverses = true; a.repeatCount = .infinity
+                    glow.add(a, forKey: "flow")
+                }
+            } else { glow.removeAnimation(forKey: "flow") }
         }
 
         /// 往上找到这一行的格子和整个列表，问是这一组的第几行、这一组在哪儿。找不到（不在列表里）就当一整块，四边都画
@@ -182,15 +207,29 @@ private struct NeonRowLine: UIViewRepresentable {
             round = max(round, cell.layer.cornerRadius, cell.backgroundView?.layer.cornerRadius ?? 0)
             var w = cell.superview
             while let x = w, !(x is UICollectionView) { w = x.superview }
-            guard let list = w as? UICollectionView, let at = list.indexPath(for: cell) else { return (true, true, 26, nil) }
-            let n = list.numberOfItems(inSection: at.section)
-            // 圆角照列表自己切的那个来（找不到就按 26），线比它略收一点：角上不被切掉半边，粗细跟直边一样
+            guard let found = w as? UICollectionView, let at = found.indexPath(for: cell) else { return (true, true, 26, nil) }
+            if list !== found {      // 这一组多了、少了一行（比如改过以后冒出来的「恢复默认」）：列表内容一变就重画，首尾跟着对
+                list = found
+                watching = found.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
+                    MainActor.assumeIsolated { self?.setNeedsLayout() }
+                }
+            }
+            let n = found.numberOfItems(inSection: at.section)
             let r = (round > 4 ? round : 26) + 1
             var group: CGRect?
-            if let a = list.layoutAttributesForItem(at: IndexPath(item: 0, section: at.section)), let b = list.layoutAttributesForItem(at: IndexPath(item: n - 1, section: at.section)) {
-                group = convert(a.frame.union(b.frame), from: list)
+            if let a = found.layoutAttributesForItem(at: IndexPath(item: 0, section: at.section)), let b = found.layoutAttributesForItem(at: IndexPath(item: n - 1, section: at.section)) {
+                group = convert(a.frame.union(b.frame), from: found)
             }
             return (at.item == 0, at.item == n - 1, r, group)
+        }
+
+        /// 底：跟灯管同一个形状，铺到灯管中间为止
+        static func inside(_ rect: CGRect, top: Bool, bottom: Bool, r: CGFloat) -> UIBezierPath {
+            let box = CGRect(x: rect.minX + 1.5, y: top ? rect.minY + 1.5 : rect.minY, width: rect.width - 3, height: rect.height - (top ? 1.5 : 0) - (bottom ? 1.5 : 0))
+            var corners: UIRectCorner = []
+            if top { corners.formUnion([.topLeft, .topRight]) }
+            if bottom { corners.formUnion([.bottomLeft, .bottomRight]) }
+            return corners.isEmpty ? UIBezierPath(rect: box) : UIBezierPath(roundedRect: box, byRoundingCorners: corners, cornerRadii: CGSize(width: r, height: r))
         }
 
         static func edge(_ rect: CGRect, top: Bool, bottom: Bool, r: CGFloat) -> UIBezierPath {

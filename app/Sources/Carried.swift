@@ -295,7 +295,7 @@ struct CarriedSection: View {
                         Text(c.about)
                         Text([c.about == c.name ? nil : c.name, c.text ? "\(c.lines) 行" : "不是文字", c.from,
                               c.used.isEmpty ? "还没地方放" : "倒进了「" + c.used.joined(separator: "」「") + "」"].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                     .contextMenu {
                         Button("删除", systemImage: "trash", role: .destructive) { erasing = c }

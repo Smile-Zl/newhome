@@ -78,12 +78,12 @@ struct Finder: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     let who = h.mine ? myName.trimmingCharacters(in: .whitespaces) : (home.mind?.name ?? "AI")
-                    if !who.isEmpty { Text(who).font(.subheadline.weight(.semibold)) }
-                    if let at = h.at { Text(at.formatted(when.locale(Locale(identifier: "zh_CN")))).font(.caption).foregroundStyle(.secondary) }
+                    if !who.isEmpty { Text(who).font(.ui(.subheadline).weight(.semibold)) }
+                    if let at = h.at { Text(at.formatted(when.locale(Locale(identifier: "zh_CN")))).font(.ui(.caption)).foregroundStyle(.secondary) }
                     Spacer()
                 }
-                Text(Finder.mark(h.text, mark)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-                Text(h.title).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                Text(Finder.mark(h.text, mark)).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
+                Text(h.title).font(.ui(.caption)).foregroundStyle(.tertiary).lineLimit(1)
             }
             .contentShape(.rect)
         }

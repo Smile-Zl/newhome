@@ -149,8 +149,8 @@ struct UsagePage: View {
                 Picker("多久", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(span.rawValue + "一共").font(.subheadline).foregroundStyle(.secondary)
-                    Text(sum.isEmpty ? "暂无用量" : Usage.count(sum.total)).font(.largeTitle.weight(.semibold).monospacedDigit())
+                    Text(span.rawValue + "一共").font(.ui(.subheadline)).foregroundStyle(.secondary)
+                    Text(sum.isEmpty ? "暂无用量" : Usage.count(sum.total)).font(.ui(.largeTitle).weight(.semibold).monospacedDigit())
                 }
                 .padding(.top, 4)
                 Chart(points) { p in
@@ -177,7 +177,7 @@ struct UsagePage: View {
                 let rows = byModel
                 if rows.isEmpty { Text("暂无记录").foregroundStyle(.secondary) }
                 ForEach(rows, id: \.model) { r in
-                    HStack { Text(r.model).font(.subheadline); Spacer(); Text(Usage.count(r.usage.total)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary) }
+                    HStack { Text(r.model).font(.ui(.subheadline)); Spacer(); Text(Usage.count(r.usage.total)).font(.ui(.subheadline).monospacedDigit()).foregroundStyle(.secondary) }
                 }
             }
           }

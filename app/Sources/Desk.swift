@@ -126,9 +126,9 @@ struct Desk: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.wide)))
-                .font(.title.weight(.semibold))
+                .font(.ui(.title).weight(.semibold))
             if let s = sky {
-                Text("\(s.place) \(s.temp)° \(Sky.words(s.code))　最高 \(s.hi)° 最低 \(s.lo)°").font(.subheadline).foregroundStyle(.secondary)
+                Text("\(s.place) \(s.temp)° \(Sky.words(s.code))　最高 \(s.hi)° 最低 \(s.lo)°").font(.ui(.subheadline)).foregroundStyle(.secondary)
             }
         }
         .contentShape(.rect)
@@ -157,14 +157,14 @@ struct Desk: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 14) { ForEach(items.prefix(n)) { row($0) } }
         } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
-            Text("今天没有安排").font(.subheadline).foregroundStyle(dim)
+            Text("今天没有安排").font(.ui(.subheadline)).foregroundStyle(dim)
         }
         if loaded, !(Today.canSeeEvents && Today.canSeeTodos) {      // 少了权限：只在这块里说一回，缩成一行也放得下
             if Today.neverAsked {
                 Button("允许访问日历和提醒事项") { Task { _ = await Phone.allow(.event); _ = await Phone.allow(.reminder); tick += 1 } }
-                    .font(.subheadline).buttonStyle(.glass)
+                    .font(.ui(.subheadline)).buttonStyle(.glass)
             } else {
-                Text("在「设置 → Yowo」里打开日历和提醒事项").font(.subheadline).foregroundStyle(dim).lineLimit(2)
+                Text("在「设置 → Yowo」里打开日历和提醒事项").font(.ui(.subheadline)).foregroundStyle(dim).lineLimit(2)
             }
         }
     }
@@ -182,8 +182,8 @@ struct Desk: View {
                 .modifier(Tappable(bit: .accent, page: "home"))      // 圆点、勾选圈用的是强调色
         } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
             VStack(alignment: .leading, spacing: 12) {
-                Text("今天没有安排").font(.title3).foregroundStyle(dim)
-                Text("在下面说一句，比如「下午三点提醒我取快递」。").font(.subheadline).foregroundStyle(faint)
+                Text("今天没有安排").font(.ui(.title3)).foregroundStyle(dim)
+                Text("在下面说一句，比如「下午三点提醒我取快递」。").font(.ui(.subheadline)).foregroundStyle(faint)
             }
         }
         if loaded, !(Today.canSeeEvents && Today.canSeeTodos) { access }
@@ -195,11 +195,11 @@ struct Desk: View {
         let shows = Today.canSeeEvents ? "待办" : Today.canSeeTodos ? "日程" : "日程和待办"
         return VStack(alignment: .leading, spacing: 12) {
             if Today.neverAsked {
-                Text("允许访问\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(dim)
+                Text("允许访问\(missing)后，这里会按时间列出今天的\(shows)。").font(.ui(.subheadline)).foregroundStyle(dim)
                 Button("允许访问") { Task { _ = await Phone.allow(.event); _ = await Phone.allow(.reminder); tick += 1 } }
                     .buttonStyle(.glass)
             } else {
-                Text("在 iPhone 的「设置 → Yowo」里打开\(missing)后，这里会按时间列出今天的\(shows)。").font(.subheadline).foregroundStyle(dim)
+                Text("在 iPhone 的「设置 → Yowo」里打开\(missing)后，这里会按时间列出今天的\(shows)。").font(.ui(.subheadline)).foregroundStyle(dim)
             }
         }
     }
@@ -208,11 +208,11 @@ struct Desk: View {
     private func row(_ i: TodayItem) -> some View {
         let gone = i.done || (i.kind == .event && (i.at ?? .distantFuture) < Date.now.addingTimeInterval(-3600))      // 做完的、过去一个多小时的日程：淡下去
         return HStack(alignment: .center, spacing: 14) {
-            Text(Today.stamp(i)).font(.subheadline).monospacedDigit()
+            Text(Today.stamp(i)).font(.ui(.subheadline)).monospacedDigit()
                 .foregroundStyle(i.late && !i.done ? AnyShapeStyle(.orange) : AnyShapeStyle(dim))
                 .frame(width: 44, alignment: .leading)
             mark(i)
-            Text(i.title).font(.body).strikethrough(i.done).lineLimit(2)
+            Text(i.title).font(.ui(.body)).strikethrough(i.done).lineLimit(2)
             Spacer(minLength: 0)
         }
         .opacity(gone ? 0.45 : 1)
@@ -226,10 +226,10 @@ struct Desk: View {
         case .event:
             Circle().fill(paint.accent.color).frame(width: 8, height: 8).frame(width: 22).accessibilityHidden(true)
         case .remind:
-            Image(systemName: "bell").font(.footnote).foregroundStyle(paint.accent.color).frame(width: 22).accessibilityHidden(true)
+            Image(systemName: "bell").font(.ui(.footnote)).foregroundStyle(paint.accent.color).frame(width: 22).accessibilityHidden(true)
         case .todo:
             Button { toggle(i) } label: {
-                Image(systemName: i.done ? "checkmark.circle.fill" : "circle").font(.title3)
+                Image(systemName: i.done ? "checkmark.circle.fill" : "circle").font(.ui(.title3))
                     .foregroundStyle(i.done ? AnyShapeStyle(paint.accent.color) : AnyShapeStyle(.secondary))
                     .frame(width: 22, height: 22).contentShape(Rectangle().inset(by: -11))      // 点得到的地方有 44
             }
@@ -251,14 +251,14 @@ struct Desk: View {
     @ViewBuilder private var watching: some View {
         if !watches.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
-                Text("正在跟进").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Text("正在跟进").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.secondary)
                 ForEach(watches, id: \.ticket) { w in
                     Button { open(w) } label: {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: w.found == nil ? "eye" : "checkmark.circle").foregroundStyle(paint.accent.color).frame(width: 22)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(w.about).font(.body).lineLimit(2).multilineTextAlignment(.leading)
-                                Text(note(w)).font(.footnote).foregroundStyle(.secondary)
+                                Text(w.about).font(.ui(.body)).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(note(w)).font(.ui(.footnote)).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
                         }
@@ -298,7 +298,7 @@ struct Desk: View {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
                 Button("文件", systemImage: "folder") { filing = true }
             } label: {
-                Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
+                Image(systemName: "plus").font(.ui(.body).weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
             }
             .accessibilityLabel("添加")
             TextField(home.mind.map { "对 \($0.name) 说一句" } ?? "输入消息", text: $text)
@@ -308,12 +308,12 @@ struct Desk: View {
                 .padding(.trailing, 10)
             if !text.trimmingCharacters(in: .whitespaces).isEmpty {
                 Button(action: send) {
-                    Image(systemName: "arrow.up").font(.body.weight(.semibold)).foregroundStyle(.white)
+                    Image(systemName: "arrow.up").font(.ui(.body).weight(.semibold)).foregroundStyle(.white)
                         .frame(width: 34, height: 34).background(paint.accent.color, in: .circle)
                 }
                 .accessibilityLabel("发送")
             } else {
-                Button { chat() } label: { Image(systemName: "bubble.left").font(.body).foregroundStyle(.secondary).frame(width: 34, height: 34) }
+                Button { chat() } label: { Image(systemName: "bubble.left").font(.ui(.body)).foregroundStyle(.secondary).frame(width: 34, height: 34) }
                     .accessibilityLabel("打开对话")
             }
         }

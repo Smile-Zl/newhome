@@ -123,6 +123,6 @@ struct NestRow: View {
                     note = Nest.shared.denied ? "未获得访问权限，请在系统设置 → 隐私与安全性 → HomeKit 中允许 Yowo" : "已连接 \(homes.count) 个家、\(homes.flatMap(\.accessories).count) 个设备"
                 }
             }
-        if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+        if let note { Text(note).font(.ui(.footnote)).foregroundStyle(.secondary) }
     }
 }

@@ -152,7 +152,7 @@ struct BoardView<Line: View>: View {
             .overlay(alignment: .topLeading) {
                 if arranging {
                     Button { withAnimation(Motion.pick(Motion.layout)) { slabs.removeAll { $0.id == s.id } } } label: {
-                        Image(systemName: "minus").font(.caption.weight(.bold)).foregroundStyle(.white)
+                        Image(systemName: "minus").font(.ui(.caption).weight(.bold)).foregroundStyle(.white)
                             .frame(width: 24, height: 24).background(Color(.systemGray), in: .circle)
                             .frame(width: 44, height: 44).contentShape(.rect)
                     }
@@ -241,7 +241,7 @@ struct BoardView<Line: View>: View {
         switch s.kind {
         case .timeline:
             VStack(alignment: .leading, spacing: 12) {
-                if s.h > 1 { Text("今天").font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }      // 缩成一行：只放事，不放标题
+                if s.h > 1 { Text("今天").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.secondary) }      // 缩成一行：只放事，不放标题
                 timeline(s.h <= 1 ? 1 : s.h == 2 ? 3 : 8)
             }
             .padding(s.h > 1 ? 16 : 12)
@@ -253,7 +253,7 @@ struct BoardView<Line: View>: View {
             SlabPhoto(name: s.photo)
         case .note:
             Group {
-                if let t = s.text, !t.isEmpty { Text(t).font(.body) } else { Text("便签").font(.body).foregroundStyle(.tertiary) }
+                if let t = s.text, !t.isEmpty { Text(t).font(.ui(.body)) } else { Text("便签").font(.ui(.body)).foregroundStyle(.tertiary) }
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -265,20 +265,20 @@ struct BoardView<Line: View>: View {
             Group {
                 if s.h <= 1 {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(s.text ?? "倒数日").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(s.text ?? "倒数日").font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text(c.number).font(.title2.weight(.semibold)).monospacedDigit()
-                        Text(c.unit).font(.footnote).foregroundStyle(.secondary)
+                        Text(c.number).font(.ui(.title2).weight(.semibold)).monospacedDigit()
+                        Text(c.unit).font(.ui(.footnote)).foregroundStyle(.secondary)
                     }
                     .frame(maxHeight: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.text ?? "倒数日").font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        Text(s.text ?? "倒数日").font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
                         Spacer(minLength: 0)
-                        Text(c.lead).font(.footnote).foregroundStyle(.secondary)
+                        Text(c.lead).font(.ui(.footnote)).foregroundStyle(.secondary)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(c.number).font(.system(size: s.w >= 4 ? 52 : 40, weight: .semibold)).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
-                            Text(c.unit).font(.subheadline).foregroundStyle(.secondary)
+                            Text(c.unit).font(.ui(.subheadline)).foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -330,7 +330,7 @@ private struct SlabPhoto: View {
 
     var body: some View {
         Group {
-            if let image { Filled(image: image) } else { Image(systemName: "photo").font(.title2).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22) }
+            if let image { Filled(image: image) } else { Image(systemName: "photo").font(.ui(.title2)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22) }
         }
         .clipShape(.rect(cornerRadius: 22, style: .continuous))
         .accessibilityLabel("照片")
@@ -352,23 +352,23 @@ private struct SlabApp: View {
                     if small {
                         HStack(spacing: 10) {
                             AppGlyph(thing: t, side: 32).clipShape(.rect(cornerRadius: 8, style: .continuous))
-                            Text(t.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Text(t.name).font(.ui(.subheadline).weight(.medium)).lineLimit(1)
                             Spacer(minLength: 0)
-                            if let note { Text(note.value).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                            if let note { Text(note.value).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(1) }
                         }
                         .frame(maxHeight: .infinity)
                     } else {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
                                 AppGlyph(thing: t, side: 28).clipShape(.rect(cornerRadius: 7, style: .continuous))
-                                Text(t.name).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                                Text(t.name).font(.ui(.footnote).weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                             if let note {
-                                Text(note.title).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                                Text(note.value).font(.title2.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.6)
+                                Text(note.title).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(1)
+                                Text(note.value).font(.ui(.title2).weight(.semibold)).lineLimit(2).minimumScaleFactor(0.6)
                             } else {
-                                Text("打开").font(.subheadline).foregroundStyle(.tint)
+                                Text("打开").font(.ui(.subheadline)).foregroundStyle(.tint)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -381,7 +381,7 @@ private struct SlabApp: View {
             .buttonStyle(.plain)
             .task { note = Board.glance.notes[String(t.root)] }
         } else {
-            Text("这个小应用已删除").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22)
+            Text("这个小应用已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22)
         }
     }
 }
@@ -403,7 +403,7 @@ private struct SlabCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .clipped()
             } else {
-                Text("这个小组件已删除").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("这个小组件已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .surface(22)

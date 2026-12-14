@@ -96,7 +96,7 @@ struct CutoutSheet: View {
         VStack(spacing: 12) {
             HStack {
                 Button("撤销", systemImage: "arrow.uturn.backward") { undo() }.labelStyle(.iconOnly).frame(width: 44, height: 44).disabled(steps.isEmpty || tool == .whole)
-                Text(hint).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity).animation(nil, value: hint)
+                Text(hint).font(.ui(.footnote)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity).animation(nil, value: hint)
                 Button("重新开始", systemImage: "arrow.counterclockwise") { reset() }.labelStyle(.iconOnly).frame(width: 44, height: 44).disabled(tool == .whole || (steps.isEmpty && chosen == Set(masks.indices)))
             }
             if tool == .keep || tool == .erase {
@@ -113,8 +113,8 @@ struct CutoutSheet: View {
                 ForEach(Tool.allCases, id: \.self) { t in
                     Button { tool = t; missed = false } label: {
                         VStack(spacing: 4) {
-                            Image(systemName: t.icon).font(.title3)
-                            Text(t.rawValue).font(.caption)
+                            Image(systemName: t.icon).font(.ui(.title3))
+                            Text(t.rawValue).font(.ui(.caption))
                         }
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .foregroundStyle(tool == t ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
