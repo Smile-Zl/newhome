@@ -118,6 +118,44 @@ struct NeonRing<S: Shape>: View {
     var body: some View { if paint.surface == "neon" { NeonFill(shape: shape, dense: false, ring: true).allowsHitTesting(false) } }
 }
 
+/// 选了霓虹：大标题像一块灯牌，字外面一圈彩色的光，颜色、流动、亮度跟着霓虹的设置。
+/// 深色底上字芯发白（灯管亮着的样子）；浅色底上字还是正文色，只留光，不然看不清。别的材质原样
+struct NeonSign: ViewModifier {
+    @Environment(\.paint) private var paint
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func body(content: Content) -> some View {
+        if paint.surface != "neon" { content }
+        else if paint.neonFlow, !still, !ProcessInfo.processInfo.isLowPowerModeEnabled {
+            TimelineView(.animation(minimumInterval: 1 / 30)) { t in lit(content, t.date.timeIntervalSinceReferenceDate) }
+        } else { lit(content, nil) }
+    }
+
+    private func lit(_ content: Content, _ t: Double?) -> some View {
+        let cs = paint.neonColors.map(\.color)
+        let k = paint.surfaceAlpha
+        var pulse = 1.0
+        let tube: AnyShapeStyle
+        if paint.neonStyle == "fade", cs.count > 1 {
+            let p = t.map { ($0 / 6).truncatingRemainder(dividingBy: 1) } ?? 0      // 流动：颜色从右往左走，六秒一轮
+            tube = AnyShapeStyle(LinearGradient(colors: cs + cs + [cs[0]], startPoint: UnitPoint(x: -p, y: 0.5), endPoint: UnitPoint(x: 2 - p, y: 0.5)))
+        } else {
+            tube = AnyShapeStyle(cs.first ?? paint.accent.color)
+            if let t { pulse = 0.6 + 0.4 * (sin(t * 2.2) + 1) / 2 }      // 流动：一明一暗
+        }
+        let glow = (paint.dark ? 0.95 : 0.6) * k * pulse
+        return ZStack {
+            content.foregroundStyle(tube).blur(radius: 6 + 10 * k).opacity(glow).accessibilityHidden(true)      // 远处的光晕
+            content.foregroundStyle(tube).blur(radius: 2).opacity(glow).accessibilityHidden(true)               // 贴着字的光
+            if paint.dark {
+                content.foregroundStyle(tube).overlay { content.foregroundStyle(.white.opacity(0.55)).accessibilityHidden(true) }
+            } else {
+                content
+            }
+        }
+    }
+}
+
 /// 霓虹的列表：同一组连着的几行只在外面亮一圈，行和行之间不亮。
 /// 列表底下是系统的格子列表：直接问它「我是这一组的第几行」——第一行画上边和上面两个圆角，最后一行画下边，中间的只画两边
 private struct NeonRow: View {

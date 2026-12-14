@@ -30,6 +30,7 @@ struct Desk: View {
     @AppStorage("home.bare") private var bare = false      // 自己把首页的块全移走了：只留日期，不再摆回今天的日程
     @State private var resetting = false      // 「完成」时什么都没改、收回原来的样子：这一下不算全移走
     @State private var arranging = false         // 正在编辑首页
+    @AppStorage("home.board.free") private var free = false      // 手账排法：随手摆，能叠、能歪
     @State private var adding = false
 
     /// 摆了天气小组件的话，顶上顺带写那个地方的天气
@@ -62,6 +63,11 @@ struct Desk: View {
         .toolbar {
             if arranging {
                 ToolbarItem(placement: .topBarLeading) { Button("添加", systemImage: "plus") { adding = true }.accessibilityIdentifier("板子.添加") }
+                ToolbarItem(placement: .principal) {
+                    Picker("排列方式", selection: $free) { Text("网格").tag(false); Text("手账").tag(true) }
+                        .pickerStyle(.segmented).fixedSize()
+                        .accessibilityIdentifier("板子.排列")
+                }
                 ToolbarItem(placement: .topBarTrailing) { Button("完成") { finish() }.buttonStyle(.glassProminent).accessibilityIdentifier("板子.完成") }
             } else {
                 if !tabbed {
@@ -127,6 +133,7 @@ struct Desk: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.wide)))
                 .font(.ui(.title).weight(.semibold))
+                .modifier(NeonSign())      // 霓虹材质：日期像一块灯牌
             if let s = sky {
                 Text("\(s.place) \(s.temp)° \(Sky.words(s.code))　最高 \(s.hi)° 最低 \(s.lo)°").font(.ui(.subheadline)).foregroundStyle(.secondary)
             }
@@ -147,7 +154,7 @@ struct Desk: View {
 
     private func finish() {
         withAnimation(Motion.pick(Motion.layout)) { arranging = false }
-        if slabs.count == 1, slabs[0].kind == .timeline, slabs[0].w == 4, slabs[0].h == 2 { resetting = true; bare = false; slabs = [] }      // 什么都没加：回到原来的样子
+        if slabs.count == 1, slabs[0].kind == .timeline, slabs[0].w == 4, slabs[0].h == 2, slabs[0].turn == nil { resetting = true; bare = false; slabs = [] }      // 什么都没加：回到原来的样子
         else { bare = slabs.isEmpty }      // 一块不剩：首页只留日期
         Slabs.save(slabs)
     }

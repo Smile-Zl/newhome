@@ -173,6 +173,14 @@ extension NewhomeApp {
             try? await Task.sleep(for: .seconds(1))
             scrub = 1; pull = 0.7
         }
+        .task {      // 测试截图用：这一次打开里换成霓虹、开流动（不存，下次打开还是原来的）
+            guard CommandLine.arguments.contains("-neonDemo") else { return }
+            var l = home.look
+            l.surface = "neon"
+            l.neon_flow = true
+            var pushed = false
+            home.setLook(l, pushed: &pushed)
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
     }

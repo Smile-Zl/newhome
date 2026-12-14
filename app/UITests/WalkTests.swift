@@ -368,6 +368,22 @@ final class WalkTests: XCTestCase {
                 XCTAssert(corner.label.contains("长条"), "拖了时间线的角，没缩成长条（现在：" + corner.label + "）")
                 shot("板-拖角缩小")
             } else { XCTFail("编辑首页时没有拖大小的角") }
+            // 手账排法：换过去块不跳；按住便签挪个地方；两指把倒数日拧歪
+            let free = app.segmentedControls.buttons["手账"].firstMatch
+            if free.waitForExistence(timeout: 4) {
+                free.tap()
+                sleep(1)
+                shot("板-手账")
+                let note = app.descendants(matching: .any).matching(identifier: "板子.note").firstMatch
+                if note.exists {
+                    let from = note.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                    from.press(forDuration: 0.5, thenDragTo: from.withOffset(CGVector(dx: 50, dy: 110)))
+                    sleep(1)
+                }
+                let count = app.descendants(matching: .any).matching(identifier: "板子.countdown").firstMatch
+                if count.exists { count.rotate(0.3, withVelocity: 1); sleep(1) }
+                shot("板-手账-挪了拧了")
+            } else { XCTFail("编辑首页里没有「网格／手账」") }
             app.buttons["板子.完成"].firstMatch.tap()
             sleep(1)
             shot("板-排好了")
@@ -378,6 +394,13 @@ final class WalkTests: XCTestCase {
         app.buttons["对话"].firstMatch.tap()
         sleep(1)
         shot("家-对话列表")
+        // 霓虹材质：日期像灯牌（这一次打开里换，不存）
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-neonDemo"]
+        app.launch()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
+        sleep(2)
+        shot("家-霓虹灯牌")
     }
 
     /// 外观页的「精调」：上面多了东西会被挤到屏幕下面，先划上来再点

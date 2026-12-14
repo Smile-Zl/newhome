@@ -14,6 +14,9 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     var photo: String? = nil     // pictures/ 里的文件名
     var app: Int? = nil          // 哪个小应用（root）
     var card: String? = nil      // 哪个小组件
+    var turn: Double? = nil      // 歪多少度（往左是负的）
+    var x: Double? = nil         // 手账排法：左上角在第几格（可以是小数，能叠着放）
+    var y: Double? = nil
 }
 
 nonisolated enum Slabs {
@@ -33,6 +36,12 @@ nonisolated enum Slabs {
     }
 
     static func name(_ s: Slab) -> String { sizes.first { $0.w == s.w && $0.h == s.h }?.name ?? "" }
+
+    /// 歪的角度：左右最多 20 度，离摆正不到 2 度就吸回摆正
+    static func tilt(_ d: Double) -> Double? {
+        let t = min(max(d, -20), 20)
+        return abs(t) < 2 ? nil : (t * 2).rounded() / 2
+    }
 
     /// 一块块按顺序往四列里填，哪里先放得下就放哪（跟手机桌面一样）。回每块的列、行
     static func place(_ spans: [(w: Int, h: Int)]) -> [(col: Int, row: Int)] {
@@ -65,7 +74,8 @@ nonisolated enum Slabs {
     }
 }
 
-/// 板子本身：排好的一块块。改的时候（arranging）：每块左上角减号移除，右下角拖着改大小，按住拖动换位置，轻点改内容
+/// 板子本身：排好的一块块。改的时候（arranging）：每块左上角减号移除，右下角拖着改大小，按住拖动换位置，两指拧着歪，轻点改内容。
+/// 两种排法：网格（一格格挨着排，跟手机桌面一样）；手账（放在哪就在哪，能叠着，后挪的压在上面）
 struct BoardView<Line: View>: View {
     @Environment(Home.self) private var home
     @Binding var slabs: [Slab]
@@ -83,6 +93,8 @@ struct BoardView<Line: View>: View {
     @State private var stretch: (id: String, base: CGSize)?      // 正拖着角改大小的那块，开始时多大
     @State private var opened: Slab?        // 轻点了哪块：改它
     @State private var thenOpen: Slab?      // 刚加的便签、倒数日：加完接着改
+    @AppStorage("home.board.free") private var free = false      // 手账排法
+    @GestureState private var twist: (id: String, angle: Double)? = nil      // 两指正拧着的那块，拧了多少度
 
     private var cell: CGFloat { max((width - 3 * gap) / 4, 1) }
     private func len(_ n: Int) -> CGFloat { CGFloat(n) * cell + CGFloat(n - 1) * gap }
@@ -90,22 +102,25 @@ struct BoardView<Line: View>: View {
     private func rect(_ i: Int, _ spots: [(col: Int, row: Int)]) -> CGRect {
         guard slabs.indices.contains(i), spots.indices.contains(i) else { return .zero }
         let s = slabs[i], p = spots[i]
-        return CGRect(x: CGFloat(p.col) * (cell + gap), y: CGFloat(p.row) * (cell + gap), width: len(s.w), height: len(s.h))
+        let x = free ? s.x ?? Double(p.col) : Double(p.col), y = free ? s.y ?? Double(p.row) : Double(p.row)
+        return CGRect(x: CGFloat(x) * (cell + gap), y: CGFloat(y) * (cell + gap), width: len(s.w), height: len(s.h))
     }
 
     var body: some View {
         let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
-        let bottom = slabs.indices.map { rect($0, spots).maxY }.max() ?? 0
+        let bottom = (slabs.indices.map { rect($0, spots).maxY }.max() ?? 0) + (slabs.contains { $0.turn != nil } ? 16 : 0)      // 歪着的角会探出来一点
         ZStack(alignment: .topLeading) {
             Color.clear.frame(height: max(bottom, 1))
             ForEach(Array(slabs.enumerated()), id: \.element.id) { i, s in
                 let r = rect(i, spots)
                 let up = lifted == s.id
+                let turn = twist?.id == s.id ? Slabs.tilt((s.turn ?? 0) + (twist?.angle ?? 0)) ?? 0 : s.turn ?? 0
                 piece(s)
                     .environment(\.neonSlot, i)
                     .environment(\.neonKind, Slab.Kind.allCases.firstIndex(of: s.kind) ?? 0)
                     .frame(width: r.width, height: r.height)
                     .overlay { if target == s.id { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.tint, lineWidth: 2) } }
+                    .rotationEffect(.degrees(turn))
                     .scaleEffect(up ? 1.03 : 1)
                     .shadow(color: .black.opacity(up ? 0.18 : 0), radius: 14, y: 6)
                     .offset(x: r.minX + (up ? finger.x - grab.width * 1.03 - r.midX : 0), y: r.minY + (up ? finger.y - grab.height * 1.03 - r.midY : 0))
@@ -118,6 +133,16 @@ struct BoardView<Line: View>: View {
         .animation(Motion.pick(Motion.layout), value: slabs)
         .onChange(of: holding) { _, now in if !now, lifted != nil { withAnimation(Motion.pick(Motion.layout)) { lifted = nil }; target = nil } }
         .onChange(of: sizing) { _, now in if !now { stretch = nil } }
+        .onChange(of: free) { _, on in
+            let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
+            withAnimation(Motion.pick(Motion.layout)) {
+                if on {      // 换成手账：每块先待在网格里原来的地方，不跳
+                    for i in slabs.indices where spots.indices.contains(i) { slabs[i].x = Double(spots[i].col); slabs[i].y = Double(spots[i].row) }
+                } else {      // 换回网格：照手账里从上到下、从左到右的顺序排进格子
+                    slabs.sort { ($0.y ?? 0, $0.x ?? 0) < ($1.y ?? 0, $1.x ?? 0) }
+                }
+            }
+        }
         .sheet(item: $opened) { s in
             SlabEdit(slab: s) { new in
                 if let new, let k = slabs.firstIndex(where: { $0.id == new.id }) { slabs[k] = new }
@@ -126,7 +151,14 @@ struct BoardView<Line: View>: View {
             .modifier(Follow())
         }
         .sheet(isPresented: $adding, onDismiss: { if let t = thenOpen { thenOpen = nil; opened = t } }) {
-            BoardAdd(hasTimeline: slabs.contains { $0.kind == .timeline }) { new, edit in
+            BoardAdd(hasTimeline: slabs.contains { $0.kind == .timeline }) { added, edit in
+                var new = added
+                if free {      // 手账：新加的放在最下面，不压着别的
+                    let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
+                    let low = slabs.indices.map { rect($0, spots).maxY }.max() ?? 0
+                    new.x = Double(4 - new.w) / 2
+                    new.y = slabs.isEmpty ? 0 : Double((low + gap) / (cell + gap))
+                }
                 slabs.append(new)
                 if edit { thenOpen = new }
                 adding = false
@@ -145,6 +177,7 @@ struct BoardView<Line: View>: View {
                     Color.clear.contentShape(.rect)
                         .onTapGesture { opened = s }
                         .gesture(move(s))
+                        .simultaneousGesture(rotate(s))
                         .accessibilityElement().accessibilityLabel(label(s)).accessibilityAddTraits(.isButton).accessibilityHint("轻点编辑，按住拖动可换位置")
                         .accessibilityIdentifier("板子." + s.kind.rawValue)
                 }
@@ -206,7 +239,7 @@ struct BoardView<Line: View>: View {
                     if home.look.haptics != false { Home.buzz("light") }
                 }
                 finger = d.location
-                target = slabs.indices.first { $0 != i && rect($0, spots).contains(d.location) }.map { slabs[$0].id }
+                target = free ? nil : slabs.indices.first { $0 != i && rect($0, spots).contains(d.location) }.map { slabs[$0].id }      // 手账：不换位置，放哪是哪
             }
             .onEnded { v in
                 defer {
@@ -215,6 +248,14 @@ struct BoardView<Line: View>: View {
                 }
                 guard case .second(true, let d?) = v else { return }
                 let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
+                if free, let i = slabs.firstIndex(where: { $0.id == s.id }) {      // 手账：放在松手的地方，压在最上面
+                    var t = slabs[i]
+                    let left = d.location.x - grab.width * 1.03 - len(t.w) / 2, top = d.location.y - grab.height * 1.03 - len(t.h) / 2
+                    t.x = min(max(Double(left / (cell + gap)), 0), Double(4 - t.w))
+                    t.y = max(Double(top / (cell + gap)), 0)
+                    withAnimation(Motion.pick(Motion.layout)) { slabs.remove(at: i); slabs.append(t) }
+                    return
+                }
                 guard let i = slabs.firstIndex(where: { $0.id == s.id }), let j = slabs.indices.first(where: { $0 != i && rect($0, spots).contains(d.location) }) else { return }
                 withAnimation(Motion.pick(Motion.layout)) { slabs.move(fromOffsets: [i], toOffset: j > i ? j + 1 : j) }
             }
@@ -229,10 +270,23 @@ struct BoardView<Line: View>: View {
                 guard let base = stretch?.base, let k = slabs.firstIndex(where: { $0.id == s.id }) else { return }
                 let n = Slabs.nearest((base.width + v.translation.width + gap) / (cell + gap), (base.height + v.translation.height + gap) / (cell + gap))
                 guard n.w != slabs[k].w || n.h != slabs[k].h else { return }
-                withAnimation(Motion.pick(Motion.layout)) { (slabs[k].w, slabs[k].h) = (n.w, n.h) }
+                withAnimation(Motion.pick(Motion.layout)) {
+                    (slabs[k].w, slabs[k].h) = (n.w, n.h)
+                    if let x = slabs[k].x, x > Double(4 - n.w) { slabs[k].x = Double(4 - n.w) }      // 手账：变宽了别探出右边
+                }
                 if home.look.haptics != false { Home.buzz("light") }
             }
             .onEnded { _ in stretch = nil }
+    }
+
+    /// 两指一拧：歪过去（离摆正很近就吸回摆正）
+    private func rotate(_ s: Slab) -> some Gesture {
+        RotateGesture()
+            .updating($twist) { v, state, _ in state = (id: s.id, angle: v.rotation.degrees) }
+            .onEnded { v in
+                guard let k = slabs.firstIndex(where: { $0.id == s.id }) else { return }
+                slabs[k].turn = Slabs.tilt((slabs[k].turn ?? 0) + v.rotation.degrees)
+            }
     }
 
     // MARK: 每种块长什么样
@@ -503,6 +557,10 @@ private struct SlabEdit: View {
                     if let s = Slabs.sizes.first(where: { "\($0.w)x\($0.h)" == v }) { (draft.w, draft.h) = (s.w, s.h) }
                 }) {
                     ForEach(Slabs.sizes.indices, id: \.self) { i in Text(Slabs.sizes[i].name).tag("\(Slabs.sizes[i].w)x\(Slabs.sizes[i].h)") }
+                }
+                LabeledContent("角度") {
+                    Slider(value: Binding { draft.turn ?? 0 } set: { draft.turn = Slabs.tilt($0) }, in: -20...20, step: 1)
+                        .accessibilityIdentifier("板子.角度")
                 }
                 switch draft.kind {
                 case .note:
