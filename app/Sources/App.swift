@@ -82,7 +82,7 @@ import UserNotifications
                     }
                 }
             }
-            .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()) }
+            .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()).modifier(Frosted()) }
             .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
             .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
             .modifier(Skin())
@@ -614,7 +614,7 @@ struct Switches: View {
             .decorEditing("settings")
             .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
-            .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()) }
+            .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
         }
         .presentationDetents([.large])
     }

@@ -194,6 +194,7 @@ struct Talk: View {
                 AppearancePage().toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { home.styling = false } } }
             }
             .modifier(Follow())
+            .modifier(Frosted())
         }
         .fullScreenCover(isPresented: $home.calling) { CallView() }
         .sheet(isPresented: $home.crowding) { CrowdSheet().modifier(Follow()) }

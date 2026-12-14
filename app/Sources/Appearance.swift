@@ -45,7 +45,9 @@ struct LookPreview: View {
 
     init(kind: FinePage.Kind? = nil, look: Look? = nil) { self.kind = kind; self.shown = look }
 
-    var body: some View {
+    var body: some View { inner.environment(\.frosted, false) }      // 设置页本身不跟主题，这块预览照着主题画
+
+    @ViewBuilder private var inner: some View {
         let look = shown ?? home.look
         VStack(alignment: .leading, spacing: kind == .layout ? paint.gap * 0.5 : 12) {      // 间距滑到头也看得出在变（以前到 32 就封顶了）
             switch kind {
@@ -413,7 +415,7 @@ struct AppearancePage: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .sheet(isPresented: $cardsOpen) { NavigationStack { CardsPage() }.modifier(Follow()) }
+                .sheet(isPresented: $cardsOpen) { NavigationStack { CardsPage() }.modifier(Follow()).modifier(Frosted()) }
                 Picker("导航方式", selection: $tabs) {
                     Text("首页导航").tag(false)
                     Text("标签栏").tag(true)

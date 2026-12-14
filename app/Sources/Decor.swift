@@ -158,7 +158,7 @@ struct DecorStudio: View {
     @State private var clearing: String?      // 要恢复跟随整体的那一页
     var embedded = false      // 放在主题页「页面」栏里：不再放整体外观和聊天（主题页自己有）
 
-    static let names: [(String, String)] = [("home", "首页"), ("past", "对话列表"), ("works", "作品"), ("notes", "记忆"), ("settings", "设置"), ("call", "通话")]
+    static let names: [(String, String)] = [("home", "首页"), ("past", "对话列表"), ("works", "作品"), ("notes", "记忆"), ("call", "通话")]      // 设置不跟主题，不在这里
 
     var body: some View {
         List {

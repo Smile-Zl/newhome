@@ -583,7 +583,7 @@ struct Tweak: View {
                     Circle().fill(p.mine.color).frame(width: 30, height: 30).offset(x: 34, y: -14)
                     Text("Aa").font(.ui(.headline)).foregroundStyle(p.ink.color)
                         .frame(maxWidth: .infinity).frame(height: 46)
-                        .background { SurfaceFill(shape: RoundedRectangle(cornerRadius: 14, style: .continuous)).environment(\.paint, sample) }
+                        .background { SurfaceFill(shape: RoundedRectangle(cornerRadius: 14, style: .continuous)).environment(\.paint, sample).environment(\.frosted, false) }
                         .padding(.horizontal, 20)
                 }
                 .frame(height: 84)

@@ -6,12 +6,14 @@ import SwiftUI
 struct SurfaceFill<S: Shape>: View {
     @Environment(\.paint) private var paint
     @Environment(\.accessibilityReduceTransparency) private var opaque      // 手机开了「降低透明度」：一律实底
+    @Environment(\.frosted) private var frosted
     let shape: S
     var dense = false      // 长列表的行、成片的格子：不用真玻璃（一行一块滑起来会卡），用颜色相近的半透明底
 
     var body: some View {
         let k = paint.surfaceAlpha, tone = paint.soft.color
-        switch opaque && paint.surface != "native" ? "opaque" : paint.surface {
+        switch frosted ? "frosted" : opaque && paint.surface != "native" ? "opaque" : paint.surface {
+        case "frosted": shape.fill(Frost.row)      // 设置这一类页面：不跟材质
         case "opaque": shape.fill(tone)
         case "liquid":
             if dense { shape.fill(.ultraThinMaterial.opacity(0.75)).overlay { shape.fill(tone.opacity(0.22 * k)) } }
@@ -81,6 +83,7 @@ nonisolated enum Neon {
 }
 
 extension EnvironmentValues {
+    @Entry var frosted = false         // 设置这一类页面：不跟主题，毛玻璃底上用系统的样子
     @Entry var neonSlot: Int = 0       // 霓虹「轮流」：这张卡排第几
     @Entry var neonKind: Int? = nil    // 霓虹「按种类」：这张卡是哪一类（不写按排第几）
 }
@@ -90,10 +93,12 @@ private struct ThemedRow: ViewModifier {
     @Environment(\.paint) private var paint
     @Environment(\.ownGround) private var ownGround
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.frosted) private var frosted
     let clear: Bool      // 原生档下这一行本来就是透明的（对话列表那种直接铺在页面上的行）
 
     func body(content: Content) -> some View {
-        if paint.surface == "neon", !opaque { content.listRowBackground(NeonRow()) }      // 霓虹：一组连着的行只在外面亮一圈（开了「降低透明度」走下面的实底）
+        if frosted { content.listRowBackground(clear ? Color.clear : Frost.row) }      // 设置这一类页面：系统的行，半透明透出毛玻璃
+        else if paint.surface == "neon", !opaque { content.listRowBackground(NeonRow()) }      // 霓虹：一组连着的行只在外面亮一圈（开了「降低透明度」走下面的实底）
         else if paint.surface != "native" { content.listRowBackground(SurfaceFill(shape: Rectangle(), dense: true)) }
         else if clear { content.listRowBackground(Color.clear) }
         else if ownGround { content.listRowBackground(paint.soft.color) }      // 底是自己画的：系统的白卡片落在白底上看不见，换成比底色深一点点的
@@ -109,6 +114,18 @@ extension View {
 
     /// 列表的行底跟着表面走。写在行上，或者写在包着几个 Section 的 Group 上
     func themedRow(clear: Bool = false) -> some View { modifier(ThemedRow(clear: clear)) }
+}
+
+/// 设置、外观这一类页面：颜色、材质、壁纸都不跟主题（主题配坏了，也能进来改回去）。
+/// 底是毛玻璃，透出后面的页面；行是系统的样子，半透明一点；开关这些用系统的蓝。字体、字号、深浅色照旧跟着
+struct Frosted: ViewModifier {
+    func body(content: Content) -> some View {
+        content.environment(\.frosted, true).tint(.blue).presentationBackground(.regularMaterial)
+    }
+}
+
+enum Frost {
+    static let row = Color(.secondarySystemGroupedBackground).opacity(0.6)
 }
 
 /// 选了霓虹：输入框外面也亮一圈灯（底下照旧是玻璃）。别的材质什么都不画

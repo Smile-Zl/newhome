@@ -658,11 +658,17 @@ struct Ground: View {
 /// 列表和表单的底
 struct Floor: ViewModifier {
     @Environment(\.paint) private var paint
+    @Environment(\.frosted) private var frosted
     @Environment(Home.self) private var home
     var page = "settings"      // 用哪一页的装饰（设置里的各个子页面跟设置用同一份）
     var bare = false           // 嵌在别的页面里（主题页下半截）：自己不画底，跟外面用同一个底
     var top = false            // 标签上的顶层页（作品）：默认外观下也跟首页、对话页用同一个底，不用分组列表自带的灰底，三个标签切过去底色不跳
     func body(content: Content) -> some View {
+        if frosted { content.scrollContentBackground(.hidden).environment(\.ownGround, false) }      // 设置这一类页面：底是毛玻璃，不铺主题的底
+        else { themed(content) }
+    }
+
+    @ViewBuilder private func themed(_ content: Content) -> some View {
         let d = paint.decor[page]
         let soft = paint.surface == "raised"      // 浮雕换了柔和的底：列表页也铺它，不用系统的灰
         let own = paint.own || d != nil || soft
