@@ -442,7 +442,8 @@ nonisolated struct Paint: Equatable, Sendable {
         neonFlow = l.neon_flow ?? false
         homeFlow = l.home_ground == "flow"
         if surface == "neon" {      // 霓虹：气泡也是半透明的底加一圈灯，字照着底色配，不照原来挑的气泡色
-            let s0 = soft, under = all.map { $0.mix(s0, 0.6) }
+            let s0 = soft, veil = dark ? RGB.black : RGB.white, a = dark ? 0.45 : 0.72      // 跟画出来的一样：底上叠 45% 黑（深色）或 72% 白（浅色）
+            let under = all.map { $0.mix(veil, a) }
             mine = s0
             mineInk = ink.clear(on: under)
             mineFlat = ink

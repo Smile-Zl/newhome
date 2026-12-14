@@ -87,10 +87,11 @@ extension EnvironmentValues {
 private struct ThemedRow: ViewModifier {
     @Environment(\.paint) private var paint
     @Environment(\.ownGround) private var ownGround
+    @Environment(\.accessibilityReduceTransparency) private var opaque
     let clear: Bool      // 原生档下这一行本来就是透明的（对话列表那种直接铺在页面上的行）
 
     func body(content: Content) -> some View {
-        if paint.surface == "neon" { content.listRowBackground(NeonRow()) }      // 霓虹：一组连着的行只在外面亮一圈
+        if paint.surface == "neon", !opaque { content.listRowBackground(NeonRow()) }      // 霓虹：一组连着的行只在外面亮一圈（开了「降低透明度」走下面的实底）
         else if paint.surface != "native" { content.listRowBackground(SurfaceFill(shape: Rectangle(), dense: true)) }
         else if clear { content.listRowBackground(Color.clear) }
         else if ownGround { content.listRowBackground(paint.soft.color) }      // 底是自己画的：系统的白卡片落在白底上看不见，换成比底色深一点点的

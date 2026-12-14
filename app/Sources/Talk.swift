@@ -1439,7 +1439,7 @@ private struct ExportCard: View {
                 } else {
                     Words(text: b.text).foregroundStyle(paint.theirInk.color)
                         .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
-                        .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner) } }
+                        .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, who: 1) } }
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
