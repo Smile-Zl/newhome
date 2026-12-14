@@ -273,7 +273,22 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func run(_ js: String) { view?.evaluateJavaScript(js) }
 
     nonisolated static func tint(_ p: Paint) -> String {
-        "--ink:\(p.ink.hex);--ground:\(p.ground[1].hex);--soft:\(p.soft.hex);--accent:\(p.accent.hex);color-scheme:\(p.dark ? "dark" : "light");--font:\(p.face),-apple-system,system-ui"
+        "--ink:\(p.ink.hex);--ground:\(p.ground[1].hex);--soft:\(p.soft.hex);--accent:\(p.accent.hex);color-scheme:\(p.dark ? "dark" : "light");--font:\(p.face),-apple-system,system-ui;" + card(p)
+    }
+
+    /// 卡片的材质也交给小程序：--card 底、--card-shadow 边和影子（霓虹是一圈灯，浮雕是左上白光右下影子）、--card-blur 玻璃的模糊。
+    /// 用了 var(--soft) 当底的块，页面里会自动换成这一套（见 dress），以前做的应用不用改也跟着变
+    nonisolated static func card(_ p: Paint) -> String {
+        func rgba(_ c: RGB, _ a: Double) -> String { "rgba(\(Int(c.r * 255)),\(Int(c.g * 255)),\(Int(c.b * 255)),\(a))" }
+        let k = p.surfaceAlpha, c0 = p.neonColors.first ?? p.accent
+        let (bg, shadow, blur): (String, String, String) = switch p.surface {
+        case "neon": (p.dark ? "rgba(0,0,0,.45)" : "rgba(255,255,255,.72)", "0 0 0 1.3px \(rgba(c0, 0.5 + 0.5 * k)),0 0 \(Int(4 + 10 * k))px \(rgba(c0, (p.dark ? 0.9 : 0.5) * k))", "none")
+        case "raised": (p.ground[1].hex, p.dark ? "-5px -5px 10px rgba(255,255,255,.06),5px 5px 10px rgba(0,0,0,.55)" : "-5px -5px 10px rgba(255,255,255,.85),5px 5px 10px rgba(0,0,0,.17)", "none")
+        case "paper": (p.dark ? p.soft.hex : "rgba(255,255,255,.94)", "0 1px 3px rgba(0,0,0,\(p.dark ? 0.4 : 0.12))", "none")
+        case "liquid": (rgba(p.soft, 0.55), "none", "blur(20px) saturate(1.4)")
+        default: (p.soft.hex, "none", "none")
+        }
+        return "--card:\(bg);--card-shadow:\(shadow);--card-blur:\(blur)"
     }
 
     /// 应用里不许双击、双指放大（测试看这个）
@@ -301,6 +316,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,ai:Object.freeze({turn})})});
       const calm=()=>{try{const h=document.documentElement;if(!h)return;h.style.touchAction='pan-x pan-y';const m=document.querySelector('meta[name=viewport]');if(m&&!/user-scalable=no/.test(m.content))m.content=m.content.replace(/,?\s*(user-scalable|maximum-scale)\s*=\s*[^,]*/g,'')+',maximum-scale=1,user-scalable=no'}catch(e){}};
       calm();addEventListener('DOMContentLoaded',calm);
+      const dress=()=>{try{const b=document.body;if(!b)return;const v=getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();if(!v)return;const t=document.createElement('i');t.style.color=v;b.appendChild(t);const soft=getComputedStyle(t).color;t.remove();for(const e of b.querySelectorAll('*')){if(e.dataset.nhCard)continue;const s=getComputedStyle(e);if(s.backgroundColor!==soft)continue;e.dataset.nhCard='1';e.style.setProperty('background','var(--card)');if(s.boxShadow==='none')e.style.setProperty('box-shadow','var(--card-shadow)');e.style.setProperty('-webkit-backdrop-filter','var(--card-blur)')}}catch(x){}};
+      let dt=0;const soon=()=>{clearTimeout(dt);dt=setTimeout(dress,150)};addEventListener('DOMContentLoaded',()=>{dress();new MutationObserver(soon).observe(document.body,{childList:true,subtree:true})});addEventListener('load',dress);
     })()
     """#
 
