@@ -157,36 +157,46 @@ private struct NeonRowLine: UIViewRepresentable {
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            let (top, bottom, r) = spot()
-            let path = LineView.edge(bounds, top: top, bottom: bottom, r: r).cgPath
+            let s = spot()
+            let path = LineView.edge(bounds, top: s.top, bottom: s.bottom, r: s.r)
             CATransaction.begin(); CATransaction.setDisableActions(true)
             let c0 = colors.first ?? .systemTeal
-            glow.path = path
+            glow.path = path.cgPath
             glow.strokeColor = c0.cgColor; glow.shadowColor = c0.cgColor
             glow.shadowRadius = 2 + 5 * k; glow.shadowOpacity = Float((dark ? 0.95 : 0.55) * k); glow.opacity = Float(0.55 * k)
-            tube.frame = bounds; line.frame = tube.bounds; line.path = path
+            // 渐变铺满整一组（不是这一行）：一组上下颜色是连着过渡的，不会每行从头来一遍、一段一段的
+            let whole = s.group ?? bounds
+            tube.frame = whole; line.frame = tube.bounds
+            let shifted = UIBezierPath(cgPath: path.cgPath); shifted.apply(CGAffineTransform(translationX: -whole.minX, y: -whole.minY)); line.path = shifted.cgPath
             tube.colors = (colors.count > 1 ? colors : [c0, c0]).map(\.cgColor)
             tube.startPoint = CGPoint(x: 0, y: 0); tube.endPoint = CGPoint(x: 1, y: 1)
             tube.opacity = Float(0.45 + 0.55 * k)
             CATransaction.commit()
         }
 
-        /// 往上找到这一行的格子和整个列表，问是这一组的第几行。找不到（不在列表里）就当一整块，四边都画
-        private func spot() -> (top: Bool, bottom: Bool, r: CGFloat) {
-            var v = superview
-            while let x = v, !(x is UICollectionViewCell) { v = x.superview }
-            guard let cell = v as? UICollectionViewCell else { return (true, true, 22) }
+        /// 往上找到这一行的格子和整个列表，问是这一组的第几行、这一组在哪儿。找不到（不在列表里）就当一整块，四边都画
+        private func spot() -> (top: Bool, bottom: Bool, r: CGFloat, group: CGRect?) {
+            var v = superview, round: CGFloat = 0
+            while let x = v, !(x is UICollectionViewCell) { round = max(round, x.layer.cornerRadius); v = x.superview }
+            guard let cell = v as? UICollectionViewCell else { return (true, true, 26, nil) }
+            round = max(round, cell.layer.cornerRadius, cell.backgroundView?.layer.cornerRadius ?? 0)
             var w = cell.superview
             while let x = w, !(x is UICollectionView) { w = x.superview }
-            guard let list = w as? UICollectionView, let at = list.indexPath(for: cell) else { return (true, true, 22) }
-            let r = cell.layer.cornerRadius > 4 ? cell.layer.cornerRadius : 22
-            return (at.item == 0, at.item == list.numberOfItems(inSection: at.section) - 1, r)
+            guard let list = w as? UICollectionView, let at = list.indexPath(for: cell) else { return (true, true, 26, nil) }
+            let n = list.numberOfItems(inSection: at.section)
+            // 圆角照列表自己切的那个来（找不到就按 26），线比它略收一点：角上不被切掉半边，粗细跟直边一样
+            let r = (round > 4 ? round : 26) + 1
+            var group: CGRect?
+            if let a = list.layoutAttributesForItem(at: IndexPath(item: 0, section: at.section)), let b = list.layoutAttributesForItem(at: IndexPath(item: n - 1, section: at.section)) {
+                group = convert(a.frame.union(b.frame), from: list)
+            }
+            return (at.item == 0, at.item == n - 1, r, group)
         }
 
         static func edge(_ rect: CGRect, top: Bool, bottom: Bool, r: CGFloat) -> UIBezierPath {
             let p = UIBezierPath()
-            let x0 = rect.minX + 1, x1 = rect.maxX - 1
-            let y0 = top ? rect.minY + 1 : rect.minY - 4, y1 = bottom ? rect.maxY - 1 : rect.maxY + 4      // 中间的行竖线多伸一点，接缝处不断
+            let x0 = rect.minX + 1.5, x1 = rect.maxX - 1.5
+            let y0 = top ? rect.minY + 1.5 : rect.minY - 4, y1 = bottom ? rect.maxY - 1.5 : rect.maxY + 4      // 中间的行竖线多伸一点，接缝处不断
             if bottom { p.move(to: CGPoint(x: x0 + r, y: y1)); p.addArc(withCenter: CGPoint(x: x0 + r, y: y1 - r), radius: r, startAngle: .pi / 2, endAngle: .pi, clockwise: true) }
             else { p.move(to: CGPoint(x: x0, y: y1)) }
             if top {
