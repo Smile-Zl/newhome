@@ -147,6 +147,13 @@ private struct NeonRowLine: UIViewRepresentable {
         private let fill = CAShapeLayer(), glow = CAShapeLayer(), line = CAShapeLayer(), tube = CAGradientLayer()
         private var watching: NSKeyValueObservation?
         private weak var list: UICollectionView?
+        private var made = ""      // 现在的动画是照哪套颜色、浓淡做的
+
+        /// 所有行按同一个钟走：起点对齐到整周期，新滚进来的行跟已经在亮的行颜色接得上
+        static func inStep(_ a: CAAnimation, on l: CALayer) {
+            let now = l.convertTime(CACurrentMediaTime(), from: nil)
+            a.beginTime = now - fmod(CACurrentMediaTime(), a.duration * (a.autoreverses ? 2 : 1))
+        }
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -182,21 +189,23 @@ private struct NeonRowLine: UIViewRepresentable {
             tube.opacity = Float(0.45 + 0.55 * k)
             CATransaction.commit()
             // 流动：颜色一格一格往前挪，六秒转一圈（单色就一明一暗）
-            if flow, colors.count > 1 {
-                if tube.animation(forKey: "flow") == nil {
+            let key = colors.map(\.description).joined() + "\(k)\(flow)"
+            if key != made {      // 换了颜色、浓淡：动画重做
+                made = key
+                tube.removeAnimation(forKey: "flow"); glow.removeAnimation(forKey: "flow")
+                if flow, colors.count > 1 {
                     let a = CAKeyframeAnimation(keyPath: "colors")
                     a.values = (0...cs.count).map { i in (0..<cs.count).map { cs[($0 + i) % cs.count] } }
                     a.duration = 6; a.repeatCount = .infinity; a.calculationMode = .linear
+                    LineView.inStep(a, on: tube)
                     tube.add(a, forKey: "flow")
-                }
-            } else { tube.removeAnimation(forKey: "flow") }
-            if flow, colors.count <= 1 {
-                if glow.animation(forKey: "flow") == nil {
+                } else if flow {
                     let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = 0.25 * k; a.toValue = 0.7 * k
                     a.duration = 1.4; a.autoreverses = true; a.repeatCount = .infinity
+                    LineView.inStep(a, on: glow)
                     glow.add(a, forKey: "flow")
                 }
-            } else { glow.removeAnimation(forKey: "flow") }
+            }
         }
 
         /// 往上找到这一行的格子和整个列表，问是这一组的第几行、这一组在哪儿。找不到（不在列表里）就当一整块，四边都画
@@ -215,7 +224,7 @@ private struct NeonRowLine: UIViewRepresentable {
                 }
             }
             let n = found.numberOfItems(inSection: at.section)
-            let r = (round > 4 ? round : 26) + 1
+            let r = min((round > 4 ? round : 26) + 1, (bounds.height - 3) / ((at.item == 0 && at.item == n - 1) ? 2 : 1))      // 矮的单行组：上下圆角不重叠
             var group: CGRect?
             if let a = found.layoutAttributesForItem(at: IndexPath(item: 0, section: at.section)), let b = found.layoutAttributesForItem(at: IndexPath(item: n - 1, section: at.section)) {
                 group = convert(a.frame.union(b.frame), from: found)

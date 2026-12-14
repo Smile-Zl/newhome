@@ -348,6 +348,7 @@ nonisolated struct Paint: Equatable, Sendable {
     var theirInk: RGB
     var corner: Double
     var face: String       // 网页里用的字体
+    var fontName: String?  // 现在整个 app 用的字（圆体、宋体、楷体、导入的）。Skin 填，下好了它一变，读 paint 的页面都重画
     var dark, own: Bool      // own：底色是自己定的，不跟系统
     var gap: Double        // 一句和一句隔多远
     var left: Bool         // 都靠左
@@ -487,8 +488,10 @@ struct Skin: ViewModifier {
         let want: ColorScheme? = look.photo == nil && look.background != nil ? (p.dark ? .dark : .light) : (mode == "light" ? .light : mode == "dark" ? .dark : nil)
         let face = look.custom ?? Faces.shared.face(look.font)      // 圆体、宋体、楷体：下好了才换，没下好先用系统的
         FontFace.now = face
+        var shown = p
+        shown.fontName = face
         return content
-            .environment(\.paint, p)
+            .environment(\.paint, shown)
             .environment(\.shownScheme, want ?? scheme)
             .tint(p.accent.color)
             .foregroundStyle(p.ink.color)
@@ -849,10 +852,20 @@ extension Font {
 
     /// 请系统去下：下完（成不成都算）回 done。回调在别的线程上，所以这里不归主线程管
     nonisolated static func download(_ family: String, done: @escaping @Sendable () -> Void) {
+        let once = Once(done)
         let d = UIFontDescriptor(fontAttributes: [.family: family])
-        CTFontDescriptorMatchFontDescriptorsWithProgressHandler([d] as CFArray, nil) { state, _ in
-            if state == .didFinish { done() }
+        let started = CTFontDescriptorMatchFontDescriptorsWithProgressHandler([d] as CFArray, nil) { state, _ in
+            if state == .didFinish { once.fire() }      // 出错也会走到这一步：成没成由 installed 去看
             return true
         }
+        if !started { once.fire() }
+    }
+
+    /// 只回一次
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done: (@Sendable () -> Void)?
+        init(_ f: @escaping @Sendable () -> Void) { done = f }
+        func fire() { lock.lock(); let f = done; done = nil; lock.unlock(); f?() }
     }
 }
