@@ -76,7 +76,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     init(_ thing: Thing, _ paint: Paint, _ stash: Stash) {
         self.thing = thing
-        self.paint = paint
+        self.paint = Plug.inside(thing, paint)
         self.box = stash.box
         self.stash = stash
     }
@@ -144,7 +144,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         var oops = plug.oops
         if held.shot == nil, oops.isEmpty { oops.append("跑着跑着卡死了") }
         if oops.isEmpty, let shot = held.shot, blank(shot) { oops.append("画面是空的，整屏一个颜色") }
-        return (oops, thing.scene ? held.shot : held.shot.map { whole($0, paint) })
+        return (oops, thing.scene ? held.shot : held.shot.map { whole($0, Plug.inside(thing, paint)) })
     }
 
     /// 小程序的底是透明的，封面得垫上当时的底色
@@ -272,12 +272,15 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     /// 在页面里跑一段（别的页面改了数据，告诉这一个）
     func run(_ js: String) { view?.evaluateJavaScript(js) }
 
+    /// 页面里用哪套颜色：小应用里面是它自己的样子，不跟主题、材质、字体变，只跟深浅色（主题管的是外壳：图标、首页那块、标题栏）。
+    /// 动态背景铺在聊天后面，是主题的一部分，照旧跟着主题
+    nonisolated static func inside(_ thing: Thing, _ p: Paint) -> Paint { thing.scene ? p : Paint(Look(), dark: p.dark) }
+
     nonisolated static func tint(_ p: Paint) -> String {
         "--ink:\(p.ink.hex);--ground:\(p.ground[1].hex);--soft:\(p.soft.hex);--accent:\(p.accent.hex);--on-accent:\(p.accent.contrast(.white) >= p.accent.contrast(.black) ? "#fff" : "#111");color-scheme:\(p.dark ? "dark" : "light");--font:\(p.face),-apple-system,system-ui;" + card(p)
     }
 
-    /// 卡片的材质也交给小程序：--card 底、--card-shadow 边和影子（霓虹是一圈灯，浮雕是左上白光右下影子）、--card-blur 玻璃的模糊。
-    /// 用了 var(--soft) 当底的块，页面里会自动换成这一套（见 dress），以前做的应用不用改也跟着变
+    /// 卡片的底和影子：--card、--card-shadow、--card-blur（动态背景跟着材质；小应用里拿到的是平常的样子，前两天照这个写的应用也还画得出来）
     nonisolated static func card(_ p: Paint) -> String {
         func rgba(_ c: RGB, _ a: Double) -> String { "rgba(\(Int(c.r * 255)),\(Int(c.g * 255)),\(Int(c.b * 255)),\(a))" }
         let k = p.surfaceAlpha, c0 = p.neonColors.first ?? p.accent
@@ -316,13 +319,12 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,ai:Object.freeze({turn})})});
       const calm=()=>{try{const h=document.documentElement;if(!h)return;h.style.touchAction='pan-x pan-y';const m=document.querySelector('meta[name=viewport]');if(m&&!/user-scalable=no/.test(m.content))m.content=m.content.replace(/,?\s*(user-scalable|maximum-scale)\s*=\s*[^,]*/g,'')+',maximum-scale=1,user-scalable=no'}catch(e){}};
       calm();addEventListener('DOMContentLoaded',calm);
-      const cards=()=>{const b=document.body;if(!b)return;const v=getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();if(!v)return;const t=document.createElement('i');t.style.color=v;b.appendChild(t);const soft=getComputedStyle(t).color;t.remove();for(const e of b.querySelectorAll('*')){if(e.dataset.nhCard)continue;const s=getComputedStyle(e);if(s.backgroundColor!==soft)continue;e.dataset.nhCard='1';e.style.setProperty('background','var(--card)');if(s.boxShadow==='none')e.style.setProperty('box-shadow','var(--card-shadow)');e.style.setProperty('-webkit-backdrop-filter','var(--card-blur)')}};
       const lum=c=>{c=c||'';const m=c.match(/[\d.]+/g);if(!m||m.length<3)return null;const k=/^color\(/.test(c)?255:1;const f=x=>{x=x*k/255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4)};return{l:.2126*f(+m[0])+.7152*f(+m[1])+.0722*f(+m[2]),a:m.length>3?+m[3]:1}};
       const ink=()=>{const b=document.body;if(!b)return;for(const e of b.querySelectorAll('[data-nh-ink]')){e.style.removeProperty('color');delete e.dataset.nhInk}
         const t=document.createElement('i');t.style.color=getComputedStyle(document.documentElement).getPropertyValue('--ground').trim()||'#fff';b.appendChild(t);const g=lum(getComputedStyle(t).color);t.remove();if(!g)return;const seen=new Map();
         const under=e=>{const path=[];let l=g.l;for(let p=e;p&&p!==document.documentElement;p=p.parentElement){if(seen.has(p)){l=seen.get(p);break}path.push(p);const s=getComputedStyle(p);if(s.backgroundImage!=='none'){l=null;break}const c=lum(s.backgroundColor);if(c&&c.a>=.5){l=c.l;break}}for(const p of path)seen.set(p,l);return l};
         let n=0;for(const e of b.querySelectorAll('*')){if(++n>1500)break;if(!(/^(INPUT|TEXTAREA|BUTTON|SELECT)$/.test(e.tagName)||[...e.childNodes].some(x=>x.nodeType===3&&x.textContent.trim())))continue;const c=lum(getComputedStyle(e).color);const l=under(e);if(!c||l==null)continue;if((Math.max(l,c.l)+.05)/(Math.min(l,c.l)+.05)>=2)continue;e.dataset.nhInk='1';e.style.setProperty('color',l>.4?'#111':'#fff','important')}};
-      const dress=()=>{try{cards()}catch(x){}try{ink()}catch(x){}};window.__nhDress=dress;
+      const dress=()=>{try{ink()}catch(x){}};window.__nhDress=dress;
       let dt=0,last=0,runs=0;const soon=()=>{if(dt||runs>30)return;dt=setTimeout(()=>{dt=0;last=Date.now();runs++;dress()},Math.max(0,1000-(Date.now()-last)))};addEventListener('DOMContentLoaded',()=>{dress();new MutationObserver(soon).observe(document.body,{childList:true,subtree:true})});addEventListener('load',dress);
     })()
     """#
@@ -517,7 +519,7 @@ struct Web: View {
         func makeCoordinator() -> Last { Last() }
 
         func makeUIView(context: Context) -> WKWebView {
-            context.coordinator.paint = paint
+            context.coordinator.paint = Plug.inside(thing, paint)
             let plug = Plug(thing, paint, stash)
             plug.home = home
             context.coordinator.plug = plug
@@ -526,9 +528,10 @@ struct Web: View {
 
         /// 换样子的时候，它的颜色也跟着换
         func updateUIView(_ w: WKWebView, context: Context) {
-            guard context.coordinator.paint != paint else { return }
-            context.coordinator.paint = paint
-            w.evaluateJavaScript("document.documentElement.style.cssText+=';\(Plug.tint(paint))';window.__nhDress&&__nhDress()")
+            let p = Plug.inside(thing, paint)      // 小应用：只有深浅色换了才变
+            guard context.coordinator.paint != p else { return }
+            context.coordinator.paint = p
+            w.evaluateJavaScript("document.documentElement.style.cssText+=';\(Plug.tint(p))';window.__nhDress&&__nhDress()")
         }
 
         static func dismantleUIView(_ w: WKWebView, coordinator: Last) {
@@ -620,7 +623,7 @@ struct Play: View {
         NavigationStack {
             Web(thing: thing, paint: paint).ignoresSafeArea(home.playFull ? .all : .container)
                 .modifier(Asks())      // 游戏全屏盖在聊天上面：要她确认的就在这里问
-                .background { paint.ground[1].color.ignoresSafeArea() }      // 小应用是它自己的一页：只铺主题的底色，不铺壁纸照片、动态背景
+                .background { Plug.inside(thing, paint).ground[1].color.ignoresSafeArea() }      // 小应用里面是它自己的样子：白底（深色是黑底），不铺主题的壁纸和颜色
                 .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { home.playing = nil } } }
                 .toolbar(home.playFull ? .hidden : .visible, for: .navigationBar)
