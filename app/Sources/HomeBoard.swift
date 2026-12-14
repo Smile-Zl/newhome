@@ -593,6 +593,7 @@ private struct BoardAdd: View {
     let add: (Slab, Bool) -> Void      // 加哪块；加完要不要接着改
     @State private var photo: PhotosPickerItem?
     @State private var cards: [Card] = []
+    @State private var media: [String] = []      // 资料库里的图片
 
     var body: some View {
         NavigationStack {
@@ -603,6 +604,19 @@ private struct BoardAdd: View {
                         .accessibilityIdentifier("板子.加照片")
                     row("便签", "note.text") { add(Slab(kind: .note, w: 2, h: 2), true) }
                     row("倒数日", "hourglass") { add(Slab(kind: .countdown, w: 2, h: 2, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now)), true) }
+                }
+                if !media.isEmpty {
+                    Section("媒体") {      // 资料库里的图：点一张放上首页，跟照片一样能取景、换样式
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                            ForEach(media.prefix(24), id: \.self) { n in
+                                Button { add(Slab(kind: .photo, w: 2, h: 2, photo: n), false) } label: { MediaThumb(name: n) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("图片")
+                                    .accessibilityIdentifier("板子.加媒体")
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
                 if !home.apps.isEmpty {
                     Section("小应用") {
@@ -627,7 +641,7 @@ private struct BoardAdd: View {
             }
             .navigationTitle("添加到首页").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
-            .onAppear { cards = Board.cards }
+            .onAppear { cards = Board.cards; media = home.media() }
             .task(id: photo) {      // 跟着这一页：关掉了就不再往首页加
                 guard let item = photo else { return }
                 let d = try? await item.loadTransferable(type: Data.self)
@@ -647,6 +661,25 @@ private struct BoardAdd: View {
         Button(action: act) { label(name, icon).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
             .buttonStyle(.plain)
             .accessibilityIdentifier("板子.加." + name)
+    }
+}
+
+/// 资料库里一张图的小方块（只解小图，几十张也不卡）
+private struct MediaThumb: View {
+    @Environment(Home.self) private var home
+    let name: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color.primary.opacity(0.06)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
+            .clipShape(.rect(cornerRadius: 8, style: .continuous))
+            .contentShape(.rect)
+            .task(id: name) {
+                guard let u = home.pictureURL(name) else { return }
+                image = await Task.detached { (try? Data(contentsOf: u)).flatMap(UIImage.init(data:))?.preparingThumbnail(of: CGSize(width: 180, height: 180)) }.value      // 读和解都不占主线程
+            }
     }
 }
 

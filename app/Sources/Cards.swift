@@ -145,7 +145,7 @@ struct CardsPage: View {
                             .swipeActions(allowsFullSwipe: false) { Button("删除", role: .destructive) { binning = c } }
                     }
                     .onMove { cards.move(fromOffsets: $0, toOffset: $1); Board.save(cards) }
-                } header: { Text("我的小组件") } footer: { Text("长按 iOS 主屏幕空白处 → 编辑 → 添加小组件 → Yowo，添加后长按它选择要显示的小组件。") }
+                } header: { Text("我的小组件") } footer: { Text("放到首页：在首页长按 → 编辑首页 → 添加。\n放到手机主屏幕：长按主屏幕空白处 → 编辑 → 添加小组件 → Yowo，添加后长按它选择要显示哪个。") }
             }
             Section {
                 ForEach(Card.presets(home)) { p in
