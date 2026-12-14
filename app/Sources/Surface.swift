@@ -116,63 +116,93 @@ struct NeonRing<S: Shape>: View {
 }
 
 /// 霓虹的列表：同一组连着的几行只在外面亮一圈，行和行之间不亮。
-/// 每行把自己在列表里的上下边记进 NeonRows，上面紧挨着别的行就不画上边，下面紧挨着就不画下边
-struct NeonEdge: Equatable { var top = true, bottom = true }
-
-@Observable final class NeonRows {
-    @ObservationIgnored private var spots: [UUID: (top: CGFloat, bottom: CGFloat)] = [:]
-    private(set) var edges: [UUID: NeonEdge] = [:]
-
-    func put(_ id: UUID, _ top: CGFloat, _ bottom: CGFloat) { spots[id] = (top, bottom); settle() }
-    func drop(_ id: UUID) { spots[id] = nil; settle() }
-
-    private func settle() {
-        var e: [UUID: NeonEdge] = [:]
-        for (id, s) in spots {
-            let above = spots.contains { $0.key != id && abs($0.value.bottom - s.top) < 1.5 }
-            let below = spots.contains { $0.key != id && abs($0.value.top - s.bottom) < 1.5 }
-            e[id] = NeonEdge(top: !above, bottom: !below)
-        }
-        if e != edges { edges = e }      // 滚动时位置在变、上下关系没变：不惊动各行
-    }
-}
-
+/// 列表底下是系统的格子列表：直接问它「我是这一组的第几行」——第一行画上边和上面两个圆角，最后一行画下边，中间的只画两边
 private struct NeonRow: View {
     @Environment(\.paint) private var paint
-    @Environment(NeonRows.self) private var rows: NeonRows?
-    @State private var id = UUID()
-
     var body: some View {
-        let e = rows?.edges[id] ?? NeonEdge()
         ZStack {
             Rectangle().fill(paint.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
-            NeonFill(shape: RowEdge(top: e.top, bottom: e.bottom), dense: true, ring: true)
+            NeonRowLine(colors: (paint.neonStyle == "one" ? Array(paint.neonColors.prefix(1)) : paint.neonColors).map { UIColor($0.color) }, k: paint.surfaceAlpha, dark: paint.dark)
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("neonList")) } action: { f in rows?.put(id, f.minY, f.maxY) }
-        .onDisappear { rows?.drop(id) }
     }
 }
 
-/// 一行的灯：两边的竖线一直有；是一组的第一行才画上边和上面两个圆角，最后一行才画下边
-private struct RowEdge: Shape {
-    var top: Bool, bottom: Bool
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let r: CGFloat = 22, x0 = rect.minX + 1, x1 = rect.maxX - 1
-        let y0 = top ? rect.minY + 1 : rect.minY - 4, y1 = bottom ? rect.maxY - 1 : rect.maxY + 4      // 中间的行竖线多伸一点，接缝处不断
-        if bottom { p.move(to: CGPoint(x: x0 + r, y: y1)); p.addArc(tangent1End: CGPoint(x: x0, y: y1), tangent2End: CGPoint(x: x0, y: y1 - r), radius: r) }
-        else { p.move(to: CGPoint(x: x0, y: y1)) }
-        if top {
-            p.addArc(tangent1End: CGPoint(x: x0, y: y0), tangent2End: CGPoint(x: x0 + r, y: y0), radius: r)
-            p.addArc(tangent1End: CGPoint(x: x1, y: y0), tangent2End: CGPoint(x: x1, y: y0 + r), radius: r)
-        } else {
-            p.addLine(to: CGPoint(x: x0, y: y0))
-            p.move(to: CGPoint(x: x1, y: y0))
+private struct NeonRowLine: UIViewRepresentable {
+    let colors: [UIColor]
+    let k: Double
+    let dark: Bool
+
+    func makeUIView(context: Context) -> LineView { LineView() }
+    func updateUIView(_ v: LineView, context: Context) { (v.colors, v.k, v.dark) = (colors, k, dark); v.setNeedsLayout() }
+
+    final class LineView: UIView {
+        var colors: [UIColor] = []
+        var k = 1.0
+        var dark = true
+        private let glow = CAShapeLayer(), line = CAShapeLayer(), tube = CAGradientLayer()
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+            glow.fillColor = nil; glow.lineWidth = 2.5; glow.shadowOffset = .zero
+            line.fillColor = nil; line.lineWidth = 1.2; line.strokeColor = UIColor.white.cgColor
+            tube.mask = line
+            layer.addSublayer(glow); layer.addSublayer(tube)
         }
-        if bottom {
-            p.addArc(tangent1End: CGPoint(x: x1, y: y1), tangent2End: CGPoint(x: x1 - r, y: y1), radius: r)
-            p.addLine(to: CGPoint(x: x0 + r, y: y1))
-        } else { p.addLine(to: CGPoint(x: x1, y: y1)) }
-        return p
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func didMoveToWindow() { super.didMoveToWindow(); setNeedsLayout() }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let (top, bottom, r) = spot()
+            let path = LineView.edge(bounds, top: top, bottom: bottom, r: r).cgPath
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            let c0 = colors.first ?? .systemTeal
+            glow.path = path
+            glow.strokeColor = c0.cgColor; glow.shadowColor = c0.cgColor
+            glow.shadowRadius = 2 + 5 * k; glow.shadowOpacity = Float((dark ? 0.95 : 0.55) * k); glow.opacity = Float(0.55 * k)
+            tube.frame = bounds; line.frame = tube.bounds; line.path = path
+            tube.colors = (colors.count > 1 ? colors : [c0, c0]).map(\.cgColor)
+            tube.startPoint = CGPoint(x: 0, y: 0); tube.endPoint = CGPoint(x: 1, y: 1)
+            tube.opacity = Float(0.45 + 0.55 * k)
+            CATransaction.commit()
+        }
+
+        /// 往上找到这一行的格子和整个列表，问是这一组的第几行。找不到（不在列表里）就当一整块，四边都画
+        private func spot() -> (top: Bool, bottom: Bool, r: CGFloat) {
+            var v = superview
+            while let x = v, !(x is UICollectionViewCell) { v = x.superview }
+            guard let cell = v as? UICollectionViewCell else { return (true, true, 22) }
+            var w = cell.superview
+            while let x = w, !(x is UICollectionView) { w = x.superview }
+            guard let list = w as? UICollectionView, let at = list.indexPath(for: cell) else { return (true, true, 22) }
+            let r = cell.layer.cornerRadius > 4 ? cell.layer.cornerRadius : 22
+            return (at.item == 0, at.item == list.numberOfItems(inSection: at.section) - 1, r)
+        }
+
+        static func edge(_ rect: CGRect, top: Bool, bottom: Bool, r: CGFloat) -> UIBezierPath {
+            let p = UIBezierPath()
+            let x0 = rect.minX + 1, x1 = rect.maxX - 1
+            let y0 = top ? rect.minY + 1 : rect.minY - 4, y1 = bottom ? rect.maxY - 1 : rect.maxY + 4      // 中间的行竖线多伸一点，接缝处不断
+            if bottom { p.move(to: CGPoint(x: x0 + r, y: y1)); p.addArc(withCenter: CGPoint(x: x0 + r, y: y1 - r), radius: r, startAngle: .pi / 2, endAngle: .pi, clockwise: true) }
+            else { p.move(to: CGPoint(x: x0, y: y1)) }
+            if top {
+                p.addLine(to: CGPoint(x: x0, y: y0 + r))
+                p.addArc(withCenter: CGPoint(x: x0 + r, y: y0 + r), radius: r, startAngle: .pi, endAngle: .pi * 1.5, clockwise: true)
+                p.addLine(to: CGPoint(x: x1 - r, y: y0))
+                p.addArc(withCenter: CGPoint(x: x1 - r, y: y0 + r), radius: r, startAngle: .pi * 1.5, endAngle: 0, clockwise: true)
+            } else {
+                p.addLine(to: CGPoint(x: x0, y: y0))
+                p.move(to: CGPoint(x: x1, y: y0))
+            }
+            if bottom {
+                p.addLine(to: CGPoint(x: x1, y: y1 - r))
+                p.addArc(withCenter: CGPoint(x: x1 - r, y: y1 - r), radius: r, startAngle: 0, endAngle: .pi / 2, clockwise: true)
+                p.addLine(to: CGPoint(x: x0 + r, y: y1))
+            } else { p.addLine(to: CGPoint(x: x1, y: y1)) }
+            return p
+        }
     }
 }
