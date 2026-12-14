@@ -639,6 +639,7 @@ extension Home {
         var files: [String: Data] = [:]
         var names = [l.photo].compactMap { $0 }
         names += (l.stickers ?? []).compactMap { $0.mark.hasPrefix("pic:") ? String($0.mark.dropFirst(4)) : nil }
+        names += (l.icons ?? [:]).values      // 换成图片的按钮
         for p in (l.decor ?? [:]).values {
             if let ph = p.photo { names.append(ph) }
             names += (p.stickers ?? []).compactMap { $0.mark.hasPrefix("pic:") ? String($0.mark.dropFirst(4)) : nil }
@@ -688,6 +689,9 @@ extension Home {
         }
         l.photo = l.photo.flatMap { take($0) }
         l.stickers = tidied(l.stickers)
+        let spots = Set(Tweak.iconSpots.map(\.key))
+        let icons = (l.icons ?? [:]).filter { spots.contains($0.key) }.compactMapValues { take($0) }
+        l.icons = icons.isEmpty ? nil : icons
         l.background = l.background.map { Array($0.prefix(4)) }
         if let all = l.decor {
             var out: [String: PageLook] = [:]

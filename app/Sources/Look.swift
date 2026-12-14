@@ -130,6 +130,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var works_view: String? // 作品页的应用：grid 小格子（平常）、large 大卡片、list 列表
     var button_style: String?         // 按钮：fill 实心圆（平常）、glass 玻璃、outline 描边
     var send_icon: String?            // 发送按钮的图标：苹果符号名（arrow.up 平常），或者一个 emoji
+    var icons: [String: String]?      // 按钮换成自己的图（抠好的，pictures/ 里的文件名）：send 发送、plus 加号、home 首页、chats 对话、works 作品
     var decor: [String: PageLook]?    // 每一页的装饰：home 首页、past 对话、works 作品、notes 记忆、settings 设置、call 通话
 
     init() {}
@@ -374,6 +375,7 @@ nonisolated struct Paint: Equatable, Sendable {
     var callWords: Bool
     var decor: [String: PageLook]
     var buttonStyle, sendIcon: String
+    var icons: [String: String]    // 换成自己图片的按钮
 
     init(_ l: Look, dark system: Bool) {
         // 放了照片：照片上蒙的那层跟着浅色、深色走（浅色蒙白、深色蒙黑），不看存着的底色
@@ -427,6 +429,7 @@ nonisolated struct Paint: Equatable, Sendable {
         decor = l.decor ?? [:]
         buttonStyle = l.button_style ?? "fill"
         sendIcon = l.send_icon ?? "arrow.up"
+        icons = l.icons ?? [:]
         pad = Double(l.pad ?? 16)
         line = Double(l.line ?? 4)
         angle = Double(l.angle ?? 180)
@@ -862,10 +865,24 @@ extension Font {
     }
 
     /// 只回一次
-    private final class Once: @unchecked Sendable {
+    nonisolated private final class Once: @unchecked Sendable {
         private let lock = NSLock()
         private var done: (@Sendable () -> Void)?
         init(_ f: @escaping @Sendable () -> Void) { done = f }
         func fire() { lock.lock(); let f = done; done = nil; lock.unlock(); f?() }
+    }
+}
+
+/// 换成自己图片的按钮：画那张抠好的图（透明的地方透出底下）
+struct ButtonPic: View {
+    @Environment(Home.self) private var home
+    let name: String
+    var side: CGFloat = 30
+    private static var seen: [String: UIImage] = [:]      // 标签栏按着滑的时候一直重画：图解一次记着
+    var body: some View {
+        if let img = ButtonPic.seen[name] ?? home.picture(name).flatMap({ UIImage(data: $0) }) {
+            Image(uiImage: img).resizable().scaledToFit().frame(width: side, height: side)
+                .onAppear { ButtonPic.seen[name] = img }
+        } else { Color.clear.frame(width: side, height: side) }
     }
 }

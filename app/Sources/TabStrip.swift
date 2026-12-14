@@ -14,6 +14,7 @@ struct TabStrip: View {
     @GestureState private var pressing = false      // 手还按着：手势被系统打断（来电、下拉通知）时它自己回到 false，好把状态收干净
 
     static let items: [(name: String, icon: String)] = [("首页", "house"), ("对话", "bubble.left.and.bubble.right"), ("作品", "square.grid.2x2")]
+    static let keys = ["home", "chats", "works"]      // 换成自己图片时用的名字
 
     private var slot: CGFloat { width / CGFloat(TabStrip.items.count) }
     private func index(_ x: CGFloat) -> Int { min(max(Int(x / max(slot, 1)), 0), TabStrip.items.count - 1) }
@@ -28,9 +29,15 @@ struct TabStrip: View {
             HStack(spacing: 0) {
                 ForEach(TabStrip.items.indices, id: \.self) { i in
                     let on = i == now
-                    Image(systemName: TabStrip.items[i].icon + (on ? ".fill" : ""))
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(paint.ink.color.opacity(on ? 1 : 0.5))
+                    Group {
+                        if let pic = paint.icons[TabStrip.keys[i]] {
+                            ButtonPic(name: pic, side: 28).opacity(on ? 1 : 0.55).scaleEffect(on ? 1.08 : 1)      // 换成自己的图：选中的亮一点、大一点
+                        } else {
+                            Image(systemName: TabStrip.items[i].icon + (on ? ".fill" : ""))
+                                .font(.system(size: 19, weight: .medium))
+                                .foregroundStyle(paint.ink.color.opacity(on ? 1 : 0.5))
+                        }
+                    }
                         .frame(maxWidth: .infinity).frame(height: 44)
                         .contentShape(.rect)
                         .accessibilityElement()

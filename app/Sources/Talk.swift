@@ -802,7 +802,8 @@ private struct Composer: View {
             Button("文件", systemImage: "folder") { filing = true }
             Button("表情", systemImage: "face.smiling") { memeOpen = true }
         } label: {
-            Image(systemName: "plus").font(.ui(.body).weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
+            Group { if let p = paint.icons["plus"] { ButtonPic(name: p, side: 30) } else { Image(systemName: "plus").font(.ui(.body).weight(.medium)).foregroundStyle(.secondary) } }
+                .frame(width: 44, height: 50).contentShape(.rect)
         }
         .accessibilityLabel("添加")
     }
@@ -993,21 +994,28 @@ private struct Composer: View {
     private func dot(_ name: String, _ icon: String, _ color: RGB, _ act: @escaping () -> Void) -> some View {
         let solid = paint.buttonStyle == "fill"
         let mark = name == "发送" ? paint.sendIcon : icon
+        let pic = name == "发送" ? paint.icons["send"] : nil      // 发送按钮换成了自己的图：只画那张图，不垫圆
         return Button(action: act) {
-            Group {
-                if mark.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { Text(mark).font(.ui(.title3)) }
-                else { Image(systemName: mark).font(.ui(.body).weight(.semibold)).symbolEffect(.bounce, value: sent) }
-            }
-            .foregroundStyle(solid ? (color.contrast(.white) > 2.5 ? Color.white : Color.black) : color.color)
-            .frame(width: 36, height: 36)
-            .background {
-                switch paint.buttonStyle {
-                case "glass": Circle().fill(.clear).glassEffect(.regular.tint(color.color.opacity(0.25)).interactive(), in: .circle)
-                case "outline": Circle().strokeBorder(color.color, lineWidth: 1.5)
-                default: Circle().fill(color.color)
+            if let pic {
+                ButtonPic(name: pic, side: 40).frame(width: 50, height: 50).contentShape(.rect)
+            } else {
+                Group {
+                    if mark.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { Text(mark).font(.ui(.title3)) }
+                    else { Image(systemName: mark).font(.ui(.body).weight(.semibold)).symbolEffect(.bounce, value: sent) }
                 }
+                .foregroundStyle(solid ? (color.contrast(.white) > 2.5 ? Color.white : Color.black) : color.color)
+                .frame(width: 36, height: 36)
+                .background {
+                    switch paint.buttonStyle {
+                    case "glass": Circle().fill(.clear).glassEffect(.regular.tint(color.color.opacity(0.25)).interactive(), in: .circle)
+                    case "outline": Circle().strokeBorder(color.color, lineWidth: 1.5)
+                    default: Circle().fill(color.color)
+                    }
+                }
+                .overlay { if paint.surface == "neon" { NeonFill(shape: Circle(), dense: false, ring: true) } }      // 卡片选了霓虹：按钮也亮一圈
+                .shadow(color: paint.surface == "raised" ? .black.opacity(paint.dark ? 0.5 : 0.2) : .clear, radius: 4, x: 2, y: 3)      // 选了浮雕：按钮鼓起来
+                .frame(width: 50, height: 50).contentShape(.rect)
             }
-            .frame(width: 50, height: 50).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)

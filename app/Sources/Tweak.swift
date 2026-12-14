@@ -105,6 +105,10 @@ struct Tweak: View {
     @State private var mark = ""
     @State private var cut: PhotosPickerItem?
     @State private var cutting: CutImage?
+    @State private var iconFor: String?           // 正在给哪个按钮换图
+    @State private var pickingIcon = false
+    @State private var iconPhoto: PhotosPickerItem?
+    @State private var iconCutting: CutImage?
 
     @State private var sendMark = ""
     private func useSendMark() {
@@ -172,6 +176,20 @@ struct Tweak: View {
         }
         .onAppear { shown = true }
         .onDisappear { shown = false }
+        .photosPicker(isPresented: $pickingIcon, selection: $iconPhoto, matching: .images)
+        .onChange(of: iconPhoto) { _, item in
+            guard let item else { return }
+            Task {
+                if let d = try? await item.loadTransferable(type: Data.self), let img = await Task.detached(operation: { Home.shrink(d) }).value { iconCutting = CutImage(image: img) }
+                iconPhoto = nil
+            }
+        }
+        .sheet(item: $iconCutting) { c in
+            CutoutSheet(image: c.image) { png in
+                guard let key = iconFor, let name = home.keepCutout(png) else { return }
+                home.tweak { var all = $0.icons ?? [:]; all[key] = name; $0.icons = all }
+            }
+        }
         .sheet(item: $cutting) { c in
             CutoutSheet(image: c.image) { png in
                 guard let name = home.keepCutout(png) else { return }
@@ -225,12 +243,28 @@ struct Tweak: View {
                 let picked = look.accent.flatMap { RGB($0) } ?? p.accent
                 ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("颜色", picked, p.accent) }
             }
-            Picker("按钮样式", selection: Binding { look.button_style ?? "fill" } set: { v in home.tweak { $0.button_style = v == "fill" ? nil : v } }) {
+            Picker("发送按钮", selection: Binding { look.button_style ?? "fill" } set: { v in home.tweak { $0.button_style = v == "fill" ? nil : v } }) {
                 Text("实心").tag("fill")
                 Text("玻璃").tag("glass")
                 Text("描边").tag("outline")
             }
             .pickerStyle(.menu)
+            // 按钮换成自己的图：挑一张照片，抠出想要的部分
+            ForEach(Tweak.iconSpots, id: \.key) { spot in
+                let on = look.icons?[spot.key]
+                Menu {
+                    Button("换成图片…", systemImage: "photo") { iconFor = spot.key; pickingIcon = true }
+                    if on != nil { Button("恢复默认", systemImage: "arrow.uturn.backward") { home.tweak { $0.icons?[spot.key] = nil; if $0.icons?.isEmpty == true { $0.icons = nil } } } }
+                } label: {
+                    HStack {
+                        Text(spot.name).foregroundStyle(.primary)
+                        Spacer()
+                        if let on { ButtonPic(name: on, side: 26) } else { Image(systemName: spot.icon).foregroundStyle(.secondary) }
+                    }
+                    .contentShape(.rect)
+                }
+                .accessibilityIdentifier("按钮图." + spot.name)
+            }
         case .surface: surfaceFields(look, p)
         case .layout:
             LabeledContent("间距") {
@@ -500,6 +534,9 @@ struct Tweak: View {
             } minimumValueLabel: { Image(systemName: "square") } maximumValueLabel: { Image(systemName: "circle") }
         }
     }
+
+    /// 能换成自己图片的按钮
+    static let iconSpots: [(key: String, name: String, icon: String)] = [("send", "发送按钮的图", "arrow.up.circle"), ("plus", "加号", "plus"), ("home", "首页标签", "house"), ("chats", "对话标签", "bubble.left.and.bubble.right"), ("works", "作品标签", "square.grid.2x2")]
 
     /// 卡片和列表用什么材质（全 app 一起变）
     /// 材质四格：两行两列，画得大。每格后面垫两团颜色、上面压一张带字的卡片——

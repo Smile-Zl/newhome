@@ -298,7 +298,8 @@ struct Desk: View {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
                 Button("文件", systemImage: "folder") { filing = true }
             } label: {
-                Image(systemName: "plus").font(.ui(.body).weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 50).contentShape(.rect)
+                Group { if let p = paint.icons["plus"] { ButtonPic(name: p, side: 30) } else { Image(systemName: "plus").font(.ui(.body).weight(.medium)).foregroundStyle(.secondary) } }
+                    .frame(width: 44, height: 50).contentShape(.rect)
             }
             .accessibilityLabel("添加")
             TextField(home.mind.map { "对 \($0.name) 说一句" } ?? "输入消息", text: $text)
