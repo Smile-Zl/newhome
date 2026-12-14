@@ -749,6 +749,16 @@ struct CoreTests {
         if let n = Faces.installed("Yuanti SC") { #expect(!n.isEmpty) }
     }
 
+    @Test func 首页照片取景和背景() {
+        let i = CGSize(width: 200, height: 100), f = CGSize(width: 100, height: 100)
+        #expect(Aimed.place(i, in: f, focus: CGPoint(x: 0.5, y: 0.5), zoom: 1) == CGRect(x: -50, y: 0, width: 200, height: 100))      // 平常：居中铺满
+        #expect(Aimed.place(i, in: f, focus: CGPoint(x: 0, y: 0.5), zoom: 1).minX == 0)      // 拖到最左：边上不露空
+        #expect(Aimed.reach(i, in: f, focus: CGPoint(x: 0, y: 0.9), zoom: 1) == CGPoint(x: 0.25, y: 0.5))      // 取景点收在挪得到的地方
+        #expect(Aimed.place(i, in: f, focus: CGPoint(x: 0.5, y: 0.5), zoom: 2).height == 200)
+        #expect(!Slabs.plated(Slab(kind: .timeline)) && Slabs.plated(Slab(kind: .note)))      // 今天的日程平常不垫背景，跟原来的首页一样
+        #expect(Slabs.tilt(1) == nil && Slabs.tilt(35) == 20)
+    }
+
     @Test func 浮雕和霓虹() {
         var l = Look()
         l.surface = "raised"

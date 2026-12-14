@@ -17,6 +17,11 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     var turn: Double? = nil      // 歪多少度（往左是负的）
     var x: Double? = nil         // 手账排法：左上角在第几格（可以是小数，能叠着放）
     var y: Double? = nil
+    var plate: Bool? = nil       // 垫不垫背景（不写：今天的日程不垫，跟原来的首页一样；别的垫）
+    var style: String? = nil     // 照片的样式：不写是铺满，border 白边，polaroid 拍立得
+    var fx: Double? = nil        // 照片取景：哪一点放在中间（0 到 1）
+    var fy: Double? = nil
+    var zoom: Double? = nil      // 照片放大多少（1 到 4）
 }
 
 nonisolated enum Slabs {
@@ -36,6 +41,9 @@ nonisolated enum Slabs {
     }
 
     static func name(_ s: Slab) -> String { sizes.first { $0.w == s.w && $0.h == s.h }?.name ?? "" }
+
+    /// 这块垫不垫背景
+    static func plated(_ s: Slab) -> Bool { s.plate ?? (s.kind != .timeline) }
 
     /// 歪的角度：左右最多 20 度，离摆正不到 2 度就吸回摆正
     static func tilt(_ d: Double) -> Double? {
@@ -172,6 +180,7 @@ struct BoardView<Line: View>: View {
     @ViewBuilder private func piece(_ s: Slab) -> some View {
         face(s)
             .allowsHitTesting(!arranging)
+            .overlay { if arranging, !Slabs.plated(s), s.kind != .photo { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [5, 4])) } }
             .overlay {
                 if arranging {
                     Color.clear.contentShape(.rect)
@@ -294,17 +303,18 @@ struct BoardView<Line: View>: View {
     @ViewBuilder private func face(_ s: Slab) -> some View {
         switch s.kind {
         case .timeline:
+            let plated = Slabs.plated(s)
             VStack(alignment: .leading, spacing: 12) {
-                if s.h > 1 { Text("今天").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.secondary) }      // 缩成一行：只放事，不放标题
+                if s.h > 1, plated { Text("今天").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.secondary) }      // 缩成一行、不垫背景：只放事，不放标题
                 timeline(s.h <= 1 ? 1 : s.h == 2 ? 3 : 8)
             }
-            .padding(s.h > 1 ? 16 : 12)
+            .padding(plated ? (s.h > 1 ? 16 : 12) : 4)
             .frame(maxHeight: s.h > 1 ? nil : .infinity)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
-            .surface(22)
+            .modifier(Plate(on: plated))
         case .photo:
-            SlabPhoto(name: s.photo)
+            SlabPhoto(slab: s)
         case .note:
             Group {
                 if let t = s.text, !t.isEmpty { Text(t).font(.ui(.body)) } else { Text("便签").font(.ui(.body)).foregroundStyle(.tertiary) }
@@ -312,7 +322,7 @@ struct BoardView<Line: View>: View {
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
-            .surface(22)
+            .modifier(Plate(on: Slabs.plated(s)))
             .onTapGesture { opened = s }
         case .countdown:
             let c = Slabs.countdown(s.date)
@@ -339,13 +349,13 @@ struct BoardView<Line: View>: View {
                 }
             }
             .padding(16)
-            .surface(22)
+            .modifier(Plate(on: Slabs.plated(s)))
             .onTapGesture { opened = s }
             .accessibilityElement(children: .combine)
         case .app:
-            SlabApp(root: s.app, small: s.h <= 1)
+            SlabApp(root: s.app, small: s.h <= 1, plated: Slabs.plated(s))
         case .card:
-            SlabCard(id: s.card, w: s.w, h: s.h)
+            SlabCard(id: s.card, w: s.w, h: s.h, plated: Slabs.plated(s))
         }
     }
 }
@@ -377,18 +387,122 @@ private struct Corner: Shape {
     }
 }
 
+/// 垫不垫背景
+private struct Plate: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View { if on { content.surface(22) } else { content } }
+}
+
 private struct SlabPhoto: View {
     @Environment(Home.self) private var home
-    let name: String?
+    let slab: Slab
     @State private var image: UIImage?
 
     var body: some View {
         Group {
-            if let image { Filled(image: image) } else { Image(systemName: "photo").font(.ui(.title2)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22) }
+            if let image { PhotoFace(image: image, focus: CGPoint(x: slab.fx ?? 0.5, y: slab.fy ?? 0.5), zoom: CGFloat(slab.zoom ?? 1), style: slab.style) }
+            else { Image(systemName: "photo").font(.ui(.title2)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22).clipShape(.rect(cornerRadius: 22, style: .continuous)) }
         }
-        .clipShape(.rect(cornerRadius: 22, style: .continuous))
         .accessibilityLabel("照片")
-        .task(id: name) { image = name.flatMap { home.picture($0) }.flatMap(UIImage.init(data:)) }
+        .task(id: slab.photo) { image = slab.photo.flatMap { home.picture($0) }.flatMap(UIImage.init(data:)) }
+    }
+}
+
+/// 照片那块的样子：铺满（圆角）、白边、拍立得（下边留宽一点）
+struct PhotoFace: View {
+    let image: UIImage
+    var focus = CGPoint(x: 0.5, y: 0.5)
+    var zoom: CGFloat = 1
+    var style: String?
+
+    var body: some View {
+        GeometryReader { g in
+            let m = min(g.size.width, g.size.height)
+            let pic = Aimed(image: image, focus: focus, zoom: zoom)
+            switch style ?? "" {
+            case "border":
+                pic.clipShape(.rect(cornerRadius: 14, style: .continuous))
+                    .padding(max(5, m * 0.05))
+                    .frame(width: g.size.width, height: g.size.height)
+                    .background(.white, in: .rect(cornerRadius: 20, style: .continuous))
+            case "polaroid":
+                let side = max(6, m * 0.06)
+                pic.clipShape(.rect(cornerRadius: 2))
+                    .padding(.horizontal, side).padding(.top, side).padding(.bottom, max(14, m * 0.2))
+                    .frame(width: g.size.width, height: g.size.height)
+                    .background(Color(red: 0.98, green: 0.98, blue: 0.96), in: .rect(cornerRadius: 4))
+            default:
+                pic.clipShape(.rect(cornerRadius: 22, style: .continuous))
+            }
+        }
+        .shadow(color: .black.opacity(style == nil ? 0 : 0.2), radius: 6, y: 3)
+    }
+}
+
+/// 照片铺满一块：按选好的那一点放在中间、放大多少取景，边上不露空
+struct Aimed: View {
+    let image: UIImage
+    var focus = CGPoint(x: 0.5, y: 0.5)
+    var zoom: CGFloat = 1
+
+    var body: some View {
+        Canvas { ctx, size in ctx.draw(Image(uiImage: image), in: Aimed.place(image.size, in: size, focus: focus, zoom: zoom)) }
+    }
+
+    /// 照片画在哪
+    nonisolated static func place(_ i: CGSize, in f: CGSize, focus: CGPoint, zoom: CGFloat) -> CGRect {
+        guard i.width > 0, i.height > 0 else { return .zero }
+        let k = max(f.width / i.width, f.height / i.height) * max(zoom, 1)
+        let w = i.width * k, h = i.height * k
+        return CGRect(x: min(max(f.width / 2 - focus.x * w, f.width - w), 0), y: min(max(f.height / 2 - focus.y * h, f.height - h), 0), width: w, height: h)
+    }
+
+    /// 取景点收在挪得到的范围里（再往边上拖也不会卡住、要拖回来半天）
+    nonisolated static func reach(_ i: CGSize, in f: CGSize, focus: CGPoint, zoom: CGFloat) -> CGPoint {
+        guard i.width > 0, i.height > 0 else { return CGPoint(x: 0.5, y: 0.5) }
+        let k = max(f.width / i.width, f.height / i.height) * max(zoom, 1)
+        func fit(_ v: CGFloat, _ half: CGFloat, _ len: CGFloat) -> CGFloat { let lo = half / len; return lo >= 0.5 ? 0.5 : min(max(v, lo), 1 - lo) }
+        return CGPoint(x: fit(focus.x, f.width / 2, i.width * k), y: fit(focus.y, f.height / 2, i.height * k))
+    }
+}
+
+/// 照片那块的取景：在这里拖着挪、两指捏着放大，首页上就显示这一块
+private struct PhotoAim: View {
+    let image: UIImage
+    let w: Int
+    let h: Int
+    let style: String?
+    @Binding var focus: CGPoint
+    @Binding var zoom: CGFloat
+    @State private var from: CGPoint?
+    @State private var fromZoom: CGFloat?
+
+    var body: some View {
+        let cell: CGFloat = 72, gap: CGFloat = 14
+        let full = CGSize(width: CGFloat(w) * cell + CGFloat(w - 1) * gap, height: CGFloat(h) * cell + CGFloat(h - 1) * gap)
+        let k = min(280 / full.width, 220 / full.height)
+        let size = CGSize(width: full.width * k, height: full.height * k)
+        PhotoFace(image: image, focus: focus, zoom: zoom, style: style)
+            .frame(width: size.width, height: size.height)
+            .contentShape(.rect)
+            .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { v in
+                let f0 = from ?? focus
+                if from == nil { from = focus }
+                let r = Aimed.place(image.size, in: size, focus: f0, zoom: zoom)
+                focus = Aimed.reach(image.size, in: size, focus: CGPoint(x: f0.x - v.translation.width / max(r.width, 1), y: f0.y - v.translation.height / max(r.height, 1)), zoom: zoom)
+            }.onEnded { _ in from = nil })
+            .simultaneousGesture(MagnifyGesture().onChanged { v in
+                let z0 = fromZoom ?? zoom
+                if fromZoom == nil { fromZoom = zoom }
+                zoom = min(max(z0 * v.magnification, 1), 4)
+                focus = Aimed.reach(image.size, in: size, focus: focus, zoom: zoom)
+            }.onEnded { _ in fromZoom = nil })
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .accessibilityElement()
+            .accessibilityLabel("照片取景")
+            .accessibilityHint("拖动选择显示的部分，双指缩放")
+            .accessibilityIdentifier("板子.取景")
     }
 }
 
@@ -397,6 +511,7 @@ private struct SlabApp: View {
     @Environment(Home.self) private var home
     let root: Int?
     let small: Bool
+    var plated = true
     @State private var note: Glance.Note?
 
     var body: some View {
@@ -429,7 +544,7 @@ private struct SlabApp: View {
                     }
                 }
                 .padding(16)
-                .surface(22)
+                .modifier(Plate(on: plated))
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -445,6 +560,7 @@ private struct SlabCard: View {
     let id: String?
     let w: Int
     let h: Int
+    var plated = true
     @State private var card: Card?
     @State private var glance = Glance()
     @State private var outside = Outside()
@@ -460,7 +576,7 @@ private struct SlabCard: View {
                 Text("这个小组件已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .surface(22)
+        .modifier(Plate(on: plated))
         .task(id: id) {
             card = Board.cards.first { $0.id == id }
             glance = Board.glance
@@ -543,6 +659,7 @@ private struct SlabEdit: View {
     @State private var draft: Slab
     @State private var photo: PhotosPickerItem?
     @State private var loading = false      // 换的照片还在读：先别保存
+    @State private var picture: UIImage?      // 照片那块：取景用
 
     init(slab: Slab, done: @escaping (Slab?) -> Void) {
         self.slab = slab
@@ -553,6 +670,14 @@ private struct SlabEdit: View {
     var body: some View {
         NavigationStack {
             Form {
+                if draft.kind == .photo, let picture {
+                    Section {
+                        PhotoAim(image: picture, w: draft.w, h: draft.h, style: draft.style,
+                                 focus: Binding { CGPoint(x: draft.fx ?? 0.5, y: draft.fy ?? 0.5) } set: { draft.fx = Double($0.x); draft.fy = Double($0.y) },
+                                 zoom: Binding { CGFloat(draft.zoom ?? 1) } set: { draft.zoom = $0 <= 1.001 ? nil : Double($0) })
+                    }
+                    .listRowBackground(Color.clear)
+                }
                 Picker("大小", selection: Binding { "\(draft.w)x\(draft.h)" } set: { v in
                     if let s = Slabs.sizes.first(where: { "\($0.w)x\($0.h)" == v }) { (draft.w, draft.h) = (s.w, s.h) }
                 }) {
@@ -572,9 +697,16 @@ private struct SlabEdit: View {
                     DatePicker("日期", selection: Binding { draft.date ?? .now } set: { draft.date = $0 }, displayedComponents: .date)
                         .environment(\.locale, Locale(identifier: "zh_CN"))
                 case .photo:
+                    Picker("样式", selection: Binding { draft.style ?? "fill" } set: { draft.style = $0 == "fill" ? nil : $0 }) {
+                        Text("铺满").tag("fill"); Text("白边").tag("border"); Text("拍立得").tag("polaroid")
+                    }
                     PhotosPicker(selection: $photo, matching: .images) { Text("更换照片") }
                 default:
                     EmptyView()
+                }
+                if draft.kind != .photo {
+                    Toggle("显示背景", isOn: Binding { Slabs.plated(draft) } set: { draft.plate = $0 == (draft.kind != .timeline) ? nil : $0 })
+                        .accessibilityIdentifier("板子.背景")
                 }
                 Section {
                     Button("从首页移除", role: .destructive) { done(nil); dismiss() }
@@ -596,9 +728,12 @@ private struct SlabEdit: View {
                 photo = nil
                 guard let d, let name = home.keepPicture(d) else { home.flash("未能更换照片"); return }
                 draft.photo = name
+                draft.fx = nil; draft.fy = nil; draft.zoom = nil      // 换了照片：取景从中间重来
             }
+            .task(id: draft.photo) { picture = draft.photo.flatMap { home.picture($0) }.flatMap(UIImage.init(data:)) }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(draft.kind == .photo ? [.large] : [.medium, .large])
+        .interactiveDismissDisabled(draft.kind == .photo)      // 在取景框里往下拖是挪照片，不是关掉这页
     }
 
     private var title: String {
