@@ -7,13 +7,12 @@ extension Card {
     @MainActor static func presets(_ home: Home) -> [Card] {
         let apps = home.apps.prefix(4).map { Brick(kind: .app, app: $0.root) }
         return [
-            Card(name: "一键对话", bricks: [Brick(kind: .chat)]),
+            // 一样的只留一个：对话入口有几个 AI 就摆几个（一个都没有就一个大按钮）；天气、日程、回复想放一起，加好以后在里面加积木
+            Card(name: "一键对话", bricks: home.minds.count > 1 ? home.minds.prefix(4).map { Brick(kind: .chat, ai: $0.id) } : [Brick(kind: .chat)]),
             Card(name: "最近回复", bricks: [Brick(kind: .reply)]),
             Card(name: "今日用量", bricks: [Brick(kind: .usage)]),
             Card(name: "今日安排", bricks: [Brick(kind: .weather, text: ""), Brick(kind: .agenda)]),
-            Card(name: "今日简报", bricks: [Brick(kind: .weather, text: ""), Brick(kind: .agenda), Brick(kind: .reply)]),
             Card(name: "小程序入口", bricks: apps.isEmpty ? [Brick(kind: .app)] : Array(apps)),
-            Card(name: "常用 AI", bricks: home.minds.prefix(4).map { Brick(kind: .chat, ai: $0.id) } + (home.minds.isEmpty ? [Brick(kind: .chat)] : [])),
             Card(name: "倒数日", bricks: [Brick(kind: .countdown, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now))]),
             Card(name: "锁屏 · 语音提问", bricks: [Brick(kind: .ask)]),
         ]
@@ -187,7 +186,9 @@ struct CardsPage: View {
                 Image(systemName: card.bricks.first?.kind.icon ?? "square.dashed").frame(width: 30, height: 30).background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(card.name)
-                    Text(card.bricks.map(\.kind.name).joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                    // 下面一行只在拼了几样的时候写拼了什么（同一样摆了几个只写一次；只有一样的，名字已经说清楚了）
+                    let kinds = card.bricks.map(\.kind.name).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+                    if kinds.count > 1 { Text(kinds.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer()
             }
