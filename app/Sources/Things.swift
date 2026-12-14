@@ -317,7 +317,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const calm=()=>{try{const h=document.documentElement;if(!h)return;h.style.touchAction='pan-x pan-y';const m=document.querySelector('meta[name=viewport]');if(m&&!/user-scalable=no/.test(m.content))m.content=m.content.replace(/,?\s*(user-scalable|maximum-scale)\s*=\s*[^,]*/g,'')+',maximum-scale=1,user-scalable=no'}catch(e){}};
       calm();addEventListener('DOMContentLoaded',calm);
       const dress=()=>{try{const b=document.body;if(!b)return;const v=getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();if(!v)return;const t=document.createElement('i');t.style.color=v;b.appendChild(t);const soft=getComputedStyle(t).color;t.remove();for(const e of b.querySelectorAll('*')){if(e.dataset.nhCard)continue;const s=getComputedStyle(e);if(s.backgroundColor!==soft)continue;e.dataset.nhCard='1';e.style.setProperty('background','var(--card)');if(s.boxShadow==='none')e.style.setProperty('box-shadow','var(--card-shadow)');e.style.setProperty('-webkit-backdrop-filter','var(--card-blur)')}}catch(x){}};
-      let dt=0;const soon=()=>{clearTimeout(dt);dt=setTimeout(dress,150)};addEventListener('DOMContentLoaded',()=>{dress();new MutationObserver(soon).observe(document.body,{childList:true,subtree:true})});addEventListener('load',dress);
+      let dt=0,last=0,runs=0;const soon=()=>{if(dt||runs>30)return;dt=setTimeout(()=>{dt=0;last=Date.now();runs++;dress()},Math.max(0,1000-(Date.now()-last)))};addEventListener('DOMContentLoaded',()=>{dress();new MutationObserver(soon).observe(document.body,{childList:true,subtree:true})});addEventListener('load',dress);
     })()
     """#
 
