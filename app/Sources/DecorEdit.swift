@@ -143,9 +143,18 @@ private struct DecorEditor: View {
 
     var body: some View {
         NavigationStack {
+            GeometryReader { outer in      // 外面这层量顶栏多高（里面那层铺满全屏，量不到）
             GeometryReader { g in
                 ZStack {
                     Color.black.opacity(0.06).contentShape(.rect).onTapGesture { picked = nil }      // 挡住下面的页面，点空处取消选中
+                    // 顶栏底下垫一层磨砂，往下渐渐淡掉（跟系统的一样）：底下那页的字不再跟「装饰此页」叠在一起
+                    VStack(spacing: 0) {
+                        Rectangle().fill(.ultraThinMaterial)
+                            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                            .frame(height: outer.safeAreaInsets.top + 16)
+                        Spacer(minLength: 0)
+                    }
+                    .allowsHitTesting(false)
                     if guides.v { Rectangle().fill(.tint).frame(width: 1).frame(maxHeight: .infinity).position(x: g.size.width / 2, y: g.size.height / 2) }
                     if guides.h { Rectangle().fill(.tint).frame(height: 1).frame(maxWidth: .infinity).position(x: g.size.width / 2, y: g.size.height / 2) }
                     ForEach(Array(list.enumerated()), id: \.offset) { i, s in
@@ -162,6 +171,7 @@ private struct DecorEditor: View {
                 }
             }
             .ignoresSafeArea()
+            }
             .navigationTitle("装饰此页")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.visible, for: .navigationBar, .bottomBar)
