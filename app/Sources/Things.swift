@@ -273,7 +273,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func run(_ js: String) { view?.evaluateJavaScript(js) }
 
     nonisolated static func tint(_ p: Paint) -> String {
-        "--ink:\(p.ink.hex);--ground:\(p.ground[1].hex);--soft:\(p.soft.hex);--accent:\(p.accent.hex);color-scheme:\(p.dark ? "dark" : "light");--font:\(p.face),-apple-system,system-ui;" + card(p)
+        "--ink:\(p.ink.hex);--ground:\(p.ground[1].hex);--soft:\(p.soft.hex);--accent:\(p.accent.hex);--on-accent:\(p.accent.contrast(.white) >= p.accent.contrast(.black) ? "#fff" : "#111");color-scheme:\(p.dark ? "dark" : "light");--font:\(p.face),-apple-system,system-ui;" + card(p)
     }
 
     /// 卡片的材质也交给小程序：--card 底、--card-shadow 边和影子（霓虹是一圈灯，浮雕是左上白光右下影子）、--card-blur 玻璃的模糊。
@@ -316,7 +316,13 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,ai:Object.freeze({turn})})});
       const calm=()=>{try{const h=document.documentElement;if(!h)return;h.style.touchAction='pan-x pan-y';const m=document.querySelector('meta[name=viewport]');if(m&&!/user-scalable=no/.test(m.content))m.content=m.content.replace(/,?\s*(user-scalable|maximum-scale)\s*=\s*[^,]*/g,'')+',maximum-scale=1,user-scalable=no'}catch(e){}};
       calm();addEventListener('DOMContentLoaded',calm);
-      const dress=()=>{try{const b=document.body;if(!b)return;const v=getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();if(!v)return;const t=document.createElement('i');t.style.color=v;b.appendChild(t);const soft=getComputedStyle(t).color;t.remove();for(const e of b.querySelectorAll('*')){if(e.dataset.nhCard)continue;const s=getComputedStyle(e);if(s.backgroundColor!==soft)continue;e.dataset.nhCard='1';e.style.setProperty('background','var(--card)');if(s.boxShadow==='none')e.style.setProperty('box-shadow','var(--card-shadow)');e.style.setProperty('-webkit-backdrop-filter','var(--card-blur)')}}catch(x){}};
+      const cards=()=>{const b=document.body;if(!b)return;const v=getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();if(!v)return;const t=document.createElement('i');t.style.color=v;b.appendChild(t);const soft=getComputedStyle(t).color;t.remove();for(const e of b.querySelectorAll('*')){if(e.dataset.nhCard)continue;const s=getComputedStyle(e);if(s.backgroundColor!==soft)continue;e.dataset.nhCard='1';e.style.setProperty('background','var(--card)');if(s.boxShadow==='none')e.style.setProperty('box-shadow','var(--card-shadow)');e.style.setProperty('-webkit-backdrop-filter','var(--card-blur)')}};
+      const lum=c=>{c=c||'';const m=c.match(/[\d.]+/g);if(!m||m.length<3)return null;const k=/^color\(/.test(c)?255:1;const f=x=>{x=x*k/255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4)};return{l:.2126*f(+m[0])+.7152*f(+m[1])+.0722*f(+m[2]),a:m.length>3?+m[3]:1}};
+      const ink=()=>{const b=document.body;if(!b)return;for(const e of b.querySelectorAll('[data-nh-ink]')){e.style.removeProperty('color');delete e.dataset.nhInk}
+        const t=document.createElement('i');t.style.color=getComputedStyle(document.documentElement).getPropertyValue('--ground').trim()||'#fff';b.appendChild(t);const g=lum(getComputedStyle(t).color);t.remove();if(!g)return;const seen=new Map();
+        const under=e=>{const path=[];let l=g.l;for(let p=e;p&&p!==document.documentElement;p=p.parentElement){if(seen.has(p)){l=seen.get(p);break}path.push(p);const s=getComputedStyle(p);if(s.backgroundImage!=='none'){l=null;break}const c=lum(s.backgroundColor);if(c&&c.a>=.5){l=c.l;break}}for(const p of path)seen.set(p,l);return l};
+        let n=0;for(const e of b.querySelectorAll('*')){if(++n>1500)break;if(!(/^(INPUT|TEXTAREA|BUTTON|SELECT)$/.test(e.tagName)||[...e.childNodes].some(x=>x.nodeType===3&&x.textContent.trim())))continue;const c=lum(getComputedStyle(e).color);const l=under(e);if(!c||l==null)continue;if((Math.max(l,c.l)+.05)/(Math.min(l,c.l)+.05)>=2)continue;e.dataset.nhInk='1';e.style.setProperty('color',l>.4?'#111':'#fff','important')}};
+      const dress=()=>{try{cards()}catch(x){}try{ink()}catch(x){}};window.__nhDress=dress;
       let dt=0,last=0,runs=0;const soon=()=>{if(dt||runs>30)return;dt=setTimeout(()=>{dt=0;last=Date.now();runs++;dress()},Math.max(0,1000-(Date.now()-last)))};addEventListener('DOMContentLoaded',()=>{dress();new MutationObserver(soon).observe(document.body,{childList:true,subtree:true})});addEventListener('load',dress);
     })()
     """#
@@ -522,7 +528,7 @@ struct Web: View {
         func updateUIView(_ w: WKWebView, context: Context) {
             guard context.coordinator.paint != paint else { return }
             context.coordinator.paint = paint
-            w.evaluateJavaScript("document.documentElement.style.cssText+=';\(Plug.tint(paint))'")
+            w.evaluateJavaScript("document.documentElement.style.cssText+=';\(Plug.tint(paint))';window.__nhDress&&__nhDress()")
         }
 
         static func dismantleUIView(_ w: WKWebView, coordinator: Last) {
@@ -614,7 +620,7 @@ struct Play: View {
         NavigationStack {
             Web(thing: thing, paint: paint).ignoresSafeArea(home.playFull ? .all : .container)
                 .modifier(Asks())      // 游戏全屏盖在聊天上面：要她确认的就在这里问
-                .background { Ground() }
+                .background { paint.ground[1].color.ignoresSafeArea() }      // 小应用是它自己的一页：只铺主题的底色，不铺壁纸照片、动态背景
                 .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { home.playing = nil } } }
                 .toolbar(home.playFull ? .hidden : .visible, for: .navigationBar)
