@@ -224,7 +224,7 @@ private struct NeonRowLine: UIViewRepresentable {
                 }
             }
             let n = found.numberOfItems(inSection: at.section)
-            let r = min((round > 4 ? round : 26) + 1, (bounds.height - 3) / ((at.item == 0 && at.item == n - 1) ? 2 : 1))      // 矮的单行组：上下圆角不重叠
+            let r = max(1, min((round > 4 ? round : 26) + 1, (bounds.height - 3) / ((at.item == 0 && at.item == n - 1) ? 2 : 1)))      // 矮的单行组：上下圆角不重叠
             var group: CGRect?
             if let a = found.layoutAttributesForItem(at: IndexPath(item: 0, section: at.section)), let b = found.layoutAttributesForItem(at: IndexPath(item: n - 1, section: at.section)) {
                 group = convert(a.frame.union(b.frame), from: found)
