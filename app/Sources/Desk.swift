@@ -31,6 +31,11 @@ struct Desk: View {
     @State private var resetting = false      // 「完成」时什么都没改、收回原来的样子：这一下不算全移走
     @State private var arranging = false         // 正在编辑首页
     @AppStorage("home.board.free") private var free = false      // 手账排法：随手摆，能叠、能歪
+    @AppStorage("home.date.format") private var dateKind = "full"      // 日期怎么写
+    @AppStorage("home.date.size") private var dateScale = "standard"    // 多大
+    @AppStorage("home.date.font") private var dateFace = ""             // 用什么字（空着跟整体）
+    @ScaledMetric(relativeTo: .title) private var dateBase: CGFloat = 28
+    @State private var dating = false      // 改日期的样子
     @State private var adding = false
 
     /// 摆了天气小组件的话，顶上顺带写那个地方的天气
@@ -84,6 +89,7 @@ struct Desk: View {
         }      // 编辑中的先不存：点「完成」才算数（只是进来看看，下次打开还是原来的样子）
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
+        .sheet(isPresented: $dating) { DateLook().modifier(Follow()) }
         .onAppear { visible = true; tick += 1; home.publishGlance() }
         .onDisappear { visible = false }
         .onChange(of: phase) { _, p in if p == .active { tick += 1 } }      // 回到前台：日历可能变了
@@ -131,8 +137,9 @@ struct Desk: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.wide)))
-                .font(.ui(.title).weight(.semibold))
+            Text(DeskDate.text(dateKind, .now))
+                .font(dateType)
+                .lineLimit(1).minimumScaleFactor(0.5)      // 特大一行放不下：缩一点，不折行
                 .modifier(NeonSign())      // 霓虹材质：日期像一块灯牌
             if let s = sky {
                 Text("\(s.place) \(s.temp)° \(Sky.words(s.code))　最高 \(s.hi)° 最低 \(s.lo)°").font(.ui(.subheadline)).foregroundStyle(.secondary)
@@ -143,6 +150,24 @@ struct Desk: View {
         .accessibilityIdentifier("首页.日期")
         .contextMenu { if !arranging { Button("编辑首页", systemImage: "square.grid.2x2") { arrange() } } }
         .modifier(Tappable(bit: .words, page: "home"))
+        .overlay {
+            if arranging {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                    .padding(-6)
+                    .contentShape(.rect)
+                    .onTapGesture { dating = true }
+                    .accessibilityElement().accessibilityLabel("日期样式").accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("首页.改日期")
+            }
+        }
+    }
+
+    /// 日期用的字：大小按「标准、大、特大」，字体能单独挑（不挑就跟整体）
+    private var dateType: Font {
+        let size = dateBase * (dateScale == "huge" ? 2 : dateScale == "large" ? 1.4 : 1)
+        if dateFace == "mono" { return .system(size: size, weight: .semibold, design: .monospaced) }
+        if let n = dateFace.isEmpty ? FontFace.now : Faces.shared.face(dateFace) { return .custom(n, size: size) }
+        return .system(size: size, weight: .semibold)
     }
 
     // MARK: 编辑首页
@@ -387,5 +412,52 @@ struct Desk: View {
         if home.say(t) { text = "" }
         typing = false
         chat()
+    }
+}
+
+/// 首页日期的几种写法
+nonisolated enum DeskDate {
+    static let kinds = ["full", "dots", "en"]
+
+    static func text(_ kind: String, _ d: Date) -> String {
+        switch kind {
+        case "dots": write("MM.dd EEE", "zh_CN", d)
+        case "en": write("EEE MMM d", "en_US_POSIX", d).uppercased()
+        default: d.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.wide))
+        }
+    }
+
+    private static func write(_ pattern: String, _ locale: String, _ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: locale)
+        f.dateFormat = pattern
+        return f.string(from: d)
+    }
+}
+
+/// 改首页日期的样子：怎么写、多大、什么字。改了首页上马上跟着变
+private struct DateLook: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("home.date.format") private var kind = "full"
+    @AppStorage("home.date.size") private var scale = "standard"
+    @AppStorage("home.date.font") private var face = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("格式", selection: $kind) { ForEach(DeskDate.kinds, id: \.self) { Text(DeskDate.text($0, .now)).tag($0) } }
+                Picker("大小", selection: $scale) { Text("标准").tag("standard"); Text("大").tag("large"); Text("特大").tag("huge") }
+                Picker("字体", selection: $face) {
+                    Text("跟随整体").tag(""); Text("圆体").tag("round"); Text("宋体").tag("serif"); Text("楷体").tag("kai"); Text("等宽").tag("mono")
+                }
+                if Faces.families[face] != nil, Faces.shared.face(face) == nil {
+                    Text("正在下载字体").foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("日期").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .task(id: face) { Faces.shared.fetch(face) }      // 圆体、宋体、楷体第一次用：先下载
+        }
+        .presentationDetents([.medium])
     }
 }

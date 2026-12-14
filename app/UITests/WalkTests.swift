@@ -379,6 +379,16 @@ final class WalkTests: XCTestCase {
                 app.buttons["取消"].firstMatch.tap()
                 _ = app.switches["板子.背景"].waitForNonExistence(timeout: 6)
             }
+            // 编辑首页时点日期：改日期怎么写、多大、什么字
+            let dateEdit = app.descendants(matching: .any).matching(identifier: "首页.改日期").firstMatch
+            if dateEdit.waitForExistence(timeout: 4) {
+                dateEdit.tap()
+                XCTAssert(app.navigationBars["日期"].waitForExistence(timeout: 6), "点日期没出来改日期的那页")
+                sleep(1)
+                shot("板-改日期")
+                app.navigationBars["日期"].buttons["完成"].firstMatch.tap()
+                _ = app.navigationBars["日期"].waitForNonExistence(timeout: 6)
+            } else { XCTFail("编辑首页时日期点不了") }
             // 手账排法：换过去块不跳；按住便签挪个地方；两指把倒数日拧歪
             let free = app.segmentedControls.buttons["手账"].firstMatch
             if free.waitForExistence(timeout: 4) {

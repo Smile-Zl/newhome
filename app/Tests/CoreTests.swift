@@ -749,6 +749,13 @@ struct CoreTests {
         if let n = Faces.installed("Yuanti SC") { #expect(!n.isEmpty) }
     }
 
+    @Test func 首页日期的写法() {
+        let d = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12))!
+        #expect(DeskDate.text("full", d).hasPrefix("12月15日") && DeskDate.text("full", d).hasSuffix("星期二"))
+        #expect(DeskDate.text("dots", d) == "12.15 周二")
+        #expect(DeskDate.text("en", d) == "TUE DEC 15")
+    }
+
     @Test func 首页照片取景和背景() {
         let i = CGSize(width: 200, height: 100), f = CGSize(width: 100, height: 100)
         #expect(Aimed.place(i, in: f, focus: CGPoint(x: 0.5, y: 0.5), zoom: 1) == CGRect(x: -50, y: 0, width: 200, height: 100))      // 平常：居中铺满
