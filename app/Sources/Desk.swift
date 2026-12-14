@@ -57,7 +57,7 @@ struct Desk: View {
         .modifier(TabSlide())      // 按着底下那一排滑：内容跟着淡出去（底不动）
         .background { ground }
         .decorEditing("home")
-        .safeAreaInset(edge: .bottom) { if !home.editing("home"), !arranging { bar } }      // 点着改、编辑首页的时候，底下不放输入框
+        .safeAreaInset(edge: .bottom) { if !home.editing("home"), !arranging, home.decorating != "home" { bar } }      // 点着改、编辑首页、摆贴纸的时候，底下不放输入框
         .modifier(TweakHost(page: "home"))
         .toolbar {
             if arranging {

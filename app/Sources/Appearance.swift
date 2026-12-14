@@ -218,6 +218,7 @@ struct AppearancePage: View {
     @AppStorage("layout.tabs") private var tabs = true
     @AppStorage("appearance.mode") private var mode = "system"
     @State private var cardsOpen = false
+    @State private var staging = false      // 通话界面的样板（摆贴纸用）
     @State private var resetting = false      // 恢复默认外观：先问一声
     @State private var sharing: Works.Shared?
     @State private var packing: Look?      // 正要分享哪一套：先填名称、作者
@@ -354,10 +355,16 @@ struct AppearancePage: View {
 
     /// 精调、贴纸那一栏
     private var deeper: some View {
-        let n = (home.look.stickers ?? []).count
+        let n = home.look.allDecor.values.reduce(0) { $0 + ($1.stickers?.count ?? 0) }      // 各页加起来
         return Section {
             link("精调", "", id: "精调") { FinePage() }
-            Button { home.decorateChat() } label: {      // 贴纸要摆位置：这一样到真的聊天页上弄
+            Menu {      // 贴纸要摆位置：先选哪一页，到那一页上弄
+                Section("选择页面") {
+                    ForEach([("chat", "聊天")] + DecorStudio.names, id: \.0) { key, name in
+                        Button(name, systemImage: DecorStudio.icons[key] ?? "rectangle") { decorate(key) }
+                    }
+                }
+            } label: {
                 HStack {
                     Text("贴纸").foregroundStyle(.primary)
                     Spacer()
@@ -369,6 +376,19 @@ struct AppearancePage: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("外观.贴纸")
         } footer: { if let note { Text(note) } }
+    }
+
+    /// 去某一页上摆贴纸：外观页先收起来，到那一页再进装饰
+    private func decorate(_ key: String) {
+        switch key {
+        case "chat": home.decorateChat()
+        case "call": home.endTweak(); staging = true      // 通话不是一页：摆一张样板
+        default:
+            home.bit = nil
+            home.styling = false
+            home.endTweak()
+            home.decorPage(key)
+        }
     }
 
     var body: some View {
@@ -446,6 +466,7 @@ struct AppearancePage: View {
         .animation(Motion.pick(Motion.fade), value: undo?.id)
         .onChange(of: home.look) { _, l in if let u = undo, l != u.now { undo = nil } }
         .share($sharing)
+        .fullScreenCover(isPresented: $staging) { CallStage() }
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
             if case .success(let u) = r { note = home.showIncoming(u) ? nil : "这个文件不是 Yowo 的主题。" }      // 先摆出来看一眼，点「使用」才换上
         }

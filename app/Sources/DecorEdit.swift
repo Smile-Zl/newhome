@@ -11,12 +11,46 @@ struct DecorEditing: ViewModifier {
         // 摆贴纸那一层自己带顶栏、底栏（一套导航）。不能直接盖在页面上：页面本身在导航里，导航里再套一套，
         // 外面那套会被重置——聊天页刚推出来就退回首页。所以另起一层透明的全屏，底下的页面照样看得见
         content
+            .background { BarFade(on: on) }      // 那一页自己的标题、按钮先隐去：装饰那层有自己的顶栏，叠在一起会重影
             .fullScreenCover(isPresented: Binding { home.decorating == page } set: { if !$0, home.decorating == page { home.endDecor() } }) {
-                DecorEditor(page: page).presentationBackground(.clear)
+                DecorEditor(page: page).presentationBackground(.clear).modifier(Follow())      // 深浅跟着 App 的外观，不跟系统
             }
             .toolbar(.hidden, for: .tabBar)      // 系统的标签条一直藏着（底下那一排是自己画的）
             .navigationBarBackButtonHidden(on)
             .interactiveDismissDisabled(on)
+    }
+}
+
+/// 装饰某一页时，把那一页的顶栏调成全透明。不收起顶栏：收起来页面会往上跳，摆的位置跟平时对不上
+private struct BarFade: UIViewRepresentable {
+    let on: Bool
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ v: Probe, context: Context) { v.want = on }
+    static func dismantleUIView(_ v: Probe, coordinator: ()) { v.want = false }
+
+    final class Probe: UIView {
+        private weak var faded: UINavigationBar?
+        var want = false { didSet { if want != oldValue { apply() } } }
+        override func didMoveToWindow() { super.didMoveToWindow(); apply() }
+        private func apply() {
+            if want {
+                guard faded == nil, window != nil, let bar = bar() else { return }
+                bar.alpha = 0
+                faded = bar
+            } else if let bar = faded {
+                bar.alpha = 1
+                faded = nil
+            }
+        }
+        /// 往上找这一页所在的导航，拿它的顶栏
+        private func bar() -> UINavigationBar? {
+            var r: UIResponder? = self
+            while let n = r {
+                if let vc = n as? UIViewController, let nav = vc.navigationController { return nav.navigationBar }
+                r = n.next
+            }
+            return nil
+        }
     }
 }
 

@@ -387,6 +387,14 @@ final class WalkTests: XCTestCase {
         fine.tap()
     }
 
+    /// 弹出的菜单里点一项（后面页面上可能有同名的按钮：挑点得到的那个）
+    @MainActor private func pickMenu(_ app: XCUIApplication, _ name: String) {
+        _ = app.buttons[name].waitForExistence(timeout: 4)
+        sleep(1)
+        let all = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+        (all.last { $0.isHittable } ?? app.buttons[name].firstMatch).tap()
+    }
+
     /// 底下那一排自己画的标签
     @MainActor private func tabItem(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "标签." + name).firstMatch
@@ -653,6 +661,7 @@ final class WalkTests: XCTestCase {
         // 点「贴纸」以后到底去了哪：两种导航方式各拍一张（先只拍下来看）
         if app.buttons["外观.贴纸"].waitForExistence(timeout: 6) {
             app.buttons["外观.贴纸"].firstMatch.tap()
+            pickMenu(app, "聊天")
             XCTAssert(app.navigationBars["装饰此页"].waitForExistence(timeout: 8), "点了贴纸，没到聊天页上摆贴纸（主屏幕版）")
             sleep(1)
             shot("51-点了贴纸-主屏幕版")
@@ -670,9 +679,10 @@ final class WalkTests: XCTestCase {
                 app.buttons["外观设置"].firstMatch.tap()
                 if app.buttons["外观.贴纸"].waitForExistence(timeout: 8) {
                     app.buttons["外观.贴纸"].firstMatch.tap()
-                    XCTAssert(app.navigationBars["装饰此页"].waitForExistence(timeout: 8), "点了贴纸，没到聊天页上摆贴纸（标签版）")
+                    pickMenu(app, "首页")
+                    XCTAssert(app.navigationBars["装饰此页"].waitForExistence(timeout: 10), "点了贴纸选首页，没到首页上摆贴纸（标签版）")
                     sleep(1)
-                    shot("53-点了贴纸-标签版")
+                    shot("53-点了贴纸-选首页")
                 }
             }
         }
