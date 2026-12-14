@@ -210,10 +210,8 @@ struct CardEdit: View {
     var body: some View {
         Form {
           Group {
-            Section {
-                Picker("预览大小", selection: $size) { ForEach(CardSize.allCases) { Text($0.name).tag($0) } }
-                preview.frame(maxWidth: .infinity).listRowBackground(Color.clear)
-            }
+            Section { Picker("预览大小", selection: $size) { ForEach(CardSize.allCases) { Text($0.name).tag($0) } } }
+            Section { preview.frame(maxWidth: .infinity).listRowBackground(Color.clear) }      // 预览不垫底，单独一组（跟上面放一组，霓虹那圈灯底边会不封口）
             Section { TextField("名称", text: $card.name) } header: { Text("名称") }
             Section {
                 ForEach($card.bricks) { $b in BrickEdit(brick: $b) }

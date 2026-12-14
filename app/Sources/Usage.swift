@@ -145,9 +145,11 @@ struct UsagePage: View {
     var body: some View {
         List {
           Group {
-            Section {
+            Section {      // 不垫底的这行单独一组（跟下面放一组，霓虹那圈灯顶边会不封口）
                 Picker("多久", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
+            }
+            Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(span.rawValue + "一共").font(.ui(.subheadline)).foregroundStyle(.secondary)
                     Text(sum.isEmpty ? "暂无用量" : Usage.count(sum.total)).font(.ui(.largeTitle).weight(.semibold).monospacedDigit())
