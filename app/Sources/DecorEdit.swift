@@ -30,17 +30,13 @@ private struct BarFade: UIViewRepresentable {
 
     final class Probe: UIView {
         private weak var faded: UINavigationBar?
+        private var was: CGFloat = 1      // 调之前是多少，原样还回去
         var want = false { didSet { if want != oldValue { apply() } } }
         override func didMoveToWindow() { super.didMoveToWindow(); apply() }
         private func apply() {
-            if want {
-                guard faded == nil, window != nil, let bar = bar() else { return }
-                bar.alpha = 0
-                faded = bar
-            } else if let bar = faded {
-                bar.alpha = 1
-                faded = nil
-            }
+            let now = want && window != nil ? bar() : nil
+            if let f = faded, f !== now { f.alpha = was; faded = nil }      // 不装饰了、离开窗口、换了一套导航：先把旧的还回去
+            if let b = now, faded == nil { was = b.alpha; b.alpha = 0; faded = b }
         }
         /// 往上找这一页所在的导航，拿它的顶栏
         private func bar() -> UINavigationBar? {

@@ -45,7 +45,7 @@ struct LookPreview: View {
 
     init(kind: FinePage.Kind? = nil, look: Look? = nil) { self.kind = kind; self.shown = look }
 
-    var body: some View { inner.environment(\.frosted, false) }      // 设置页本身不跟主题，这块预览照着主题画
+    var body: some View { inner.environment(\.frosted, false).foregroundStyle(paint.ink.color) }      // 设置页本身不跟主题，这块预览照着主题画
 
     @ViewBuilder private var inner: some View {
         let look = shown ?? home.look

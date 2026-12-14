@@ -90,6 +90,14 @@ import UserNotifications
             .modifier(CloudOffer())
             .modifier(LiveWatch())
             .environment(home)
+            .task {      // 测试截图用：这一次打开里换成霓虹、开流动（不存，下次打开还是原来的）
+                guard CommandLine.arguments.contains("-neonDemo") else { return }
+                var l = home.look
+                l.surface = "neon"
+                l.neon_flow = true
+                var pushed = false
+                home.setLook(l, pushed: &pushed)
+            }
             .onChange(of: home.goChat) {
                 guard useTabs else { home.playing = nil; if path.last != .chat { path = [.chat] }; return }
                 guard !chatting else { home.playing = nil; home.switching = false; home.recalling = false; return }      // 聊天已经开着：把上面盖着的收起就行
@@ -109,9 +117,9 @@ import UserNotifications
                 afterClose(chat: wasChat, busy: open) { Task {      // 等收起来再去那一页
                     switch page {
                     case "chat": if useTabs { chatting = true } else if path.last != .chat { path = [.chat] }
-                    case "home": if useTabs { tab = 0 } else { path = [] }
-                    case "past": if useTabs { tab = 1 } else { path = [.past] }
-                    case "works": if useTabs { tab = 2 } else { path = [.works] }
+                    case "home": if useTabs { tab = 0; stacks[0] = [] } else { path = [] }
+                    case "past": if useTabs { tab = 1; stacks[1] = [] } else { path = [.past] }      // 停在文件夹里的：退回列表
+                    case "works": if useTabs { tab = 2; stacks[2] = [] } else { path = [.works] }
                     case "notes": home.recalling = true
                     case "settings": home.switching = true
                     default: break
@@ -172,14 +180,6 @@ extension NewhomeApp {
             guard CommandLine.arguments.contains("-scrubDemo") else { return }
             try? await Task.sleep(for: .seconds(1))
             scrub = 1; pull = 0.7
-        }
-        .task {      // 测试截图用：这一次打开里换成霓虹、开流动（不存，下次打开还是原来的）
-            guard CommandLine.arguments.contains("-neonDemo") else { return }
-            var l = home.look
-            l.surface = "neon"
-            l.neon_flow = true
-            var pushed = false
-            home.setLook(l, pushed: &pushed)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }

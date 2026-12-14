@@ -660,7 +660,7 @@ struct Floor: ViewModifier {
     @Environment(\.paint) private var paint
     @Environment(\.frosted) private var frosted
     @Environment(Home.self) private var home
-    var page = "settings"      // 用哪一页的装饰（设置里的各个子页面跟设置用同一份）
+    var page = ""      // 用哪一页的装饰（不写：不带哪一页的；设置不跟主题，以前存的设置页装饰也不再画到别处）
     var bare = false           // 嵌在别的页面里（主题页下半截）：自己不画底，跟外面用同一个底
     var top = false            // 标签上的顶层页（作品）：默认外观下也跟首页、对话页用同一个底，不用分组列表自带的灰底，三个标签切过去底色不跳
     func body(content: Content) -> some View {

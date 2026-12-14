@@ -103,6 +103,7 @@ struct Works: View {
             .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(.inline)
             .toolbar(tabbed && only == nil && !home.editing("works") ? .hidden : .automatic, for: .navigationBar)      // 点着改这一页时顶栏要在：「完成」在上面
             .navigationDestination(item: $opened) { Works(only: $0).toolbarVisibility(.hidden, for: .tabBar) }
+            .onChange(of: home.pageAsk) { if home.pageWanted == "works" { opened = nil } }      // 要来装饰作品页：资料库子页先收回来
             .toolbar { if only == .home, !home.apps.isEmpty { ToolbarItem(placement: .topBarTrailing) { viewMenu } } }
     }
 

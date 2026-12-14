@@ -116,13 +116,20 @@ struct BoardView<Line: View>: View {
 
     var body: some View {
         let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
-        let bottom = (slabs.indices.map { rect($0, spots).maxY }.max() ?? 0) + (slabs.contains { $0.turn != nil } ? 16 : 0)      // 歪着的角会探出来一点
+        // 歪着的块，转过以后上下会探出来：按外框给板子上下留够地方
+        let reach = slabs.indices.map { i -> (top: CGFloat, bottom: CGFloat) in
+            let r = rect(i, spots), a = CGFloat(abs(angle(slabs[i])) * .pi / 180)
+            let out = max((r.width * sin(a) + r.height * cos(a) - r.height) / 2, 0)
+            return (r.minY - out, r.maxY + out)
+        }
+        let top = max(0, -(reach.map(\.top).min() ?? 0))
+        let bottom = reach.map(\.bottom).max() ?? 0
         ZStack(alignment: .topLeading) {
             Color.clear.frame(height: max(bottom, 1))
             ForEach(Array(slabs.enumerated()), id: \.element.id) { i, s in
                 let r = rect(i, spots)
                 let up = lifted == s.id
-                let turn = twist?.id == s.id ? Slabs.tilt((s.turn ?? 0) + (twist?.angle ?? 0)) ?? 0 : s.turn ?? 0
+                let turn = angle(s)
                 piece(s)
                     .environment(\.neonSlot, i)
                     .environment(\.neonKind, Slab.Kind.allCases.firstIndex(of: s.kind) ?? 0)
@@ -138,6 +145,7 @@ struct BoardView<Line: View>: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .coordinateSpace(.named("board"))
+        .padding(.top, top)
         .animation(Motion.pick(Motion.layout), value: slabs)
         .onChange(of: holding) { _, now in if !now, lifted != nil { withAnimation(Motion.pick(Motion.layout)) { lifted = nil }; target = nil } }
         .onChange(of: sizing) { _, now in if !now { stretch = nil } }
@@ -152,8 +160,11 @@ struct BoardView<Line: View>: View {
             }
         }
         .sheet(item: $opened) { s in
-            SlabEdit(slab: s) { new in
-                if let new, let k = slabs.firstIndex(where: { $0.id == new.id }) { slabs[k] = new }
+            SlabEdit(slab: s, cell: cell) { new in
+                if var new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
+                    if let x = new.x, x > Double(4 - new.w) { new.x = Double(4 - new.w) }      // 手账：在编辑页改宽了别探出右边
+                    slabs[k] = new
+                }
                 else if new == nil { slabs.removeAll { $0.id == s.id } }
             }
             .modifier(Follow())
@@ -286,6 +297,11 @@ struct BoardView<Line: View>: View {
                 if home.look.haptics != false { Home.buzz("light") }
             }
             .onEnded { _ in stretch = nil }
+    }
+
+    /// 这块现在歪多少度（正拧着的算上手上这一下）
+    private func angle(_ s: Slab) -> Double {
+        twist?.id == s.id ? Slabs.tilt((s.turn ?? 0) + (twist?.angle ?? 0)) ?? 0 : s.turn ?? 0
     }
 
     /// 两指一拧：歪过去（离摆正很近就吸回摆正）
@@ -439,6 +455,23 @@ struct PhotoFace: View {
     }
 }
 
+extension PhotoFace {
+    /// 照片真正露出来的那一块多大（白边、拍立得要扣掉边）。首页和取景框用同一套算法
+    nonisolated static func inner(_ s: CGSize, _ style: String?) -> CGSize {
+        let m = min(s.width, s.height)
+        switch style ?? "" {
+        case "border":
+            let p = max(5, m * 0.05)
+            return CGSize(width: max(s.width - 2 * p, 1), height: max(s.height - 2 * p, 1))
+        case "polaroid":
+            let side = max(6, m * 0.06)
+            return CGSize(width: max(s.width - 2 * side, 1), height: max(s.height - side - max(14, m * 0.2), 1))
+        default:
+            return s
+        }
+    }
+}
+
 /// 照片铺满一块：按选好的那一点放在中间、放大多少取景，边上不露空
 struct Aimed: View {
     let image: UIImage
@@ -466,37 +499,41 @@ struct Aimed: View {
     }
 }
 
-/// 照片那块的取景：在这里拖着挪、两指捏着放大，首页上就显示这一块
+/// 照片那块的取景：在这里拖着挪、两指捏着放大，首页上就显示这一块。照首页的实际大小画好再缩小，拖的距离换回首页上的
 private struct PhotoAim: View {
     let image: UIImage
     let w: Int
     let h: Int
+    let cell: CGFloat
     let style: String?
     @Binding var focus: CGPoint
     @Binding var zoom: CGFloat
-    @State private var from: CGPoint?
-    @State private var fromZoom: CGFloat?
+    @GestureState private var from: CGPoint? = nil      // 这一下拖之前在哪（手势被打断会自己清掉）
+    @GestureState private var fromZoom: CGFloat? = nil
 
     var body: some View {
-        let cell: CGFloat = 72, gap: CGFloat = 14
+        let gap: CGFloat = 14
         let full = CGSize(width: CGFloat(w) * cell + CGFloat(w - 1) * gap, height: CGFloat(h) * cell + CGFloat(h - 1) * gap)
-        let k = min(280 / full.width, 220 / full.height)
-        let size = CGSize(width: full.width * k, height: full.height * k)
+        let k = min(280 / full.width, 220 / full.height, 1)
+        let area = PhotoFace.inner(full, style)
         PhotoFace(image: image, focus: focus, zoom: zoom, style: style)
-            .frame(width: size.width, height: size.height)
+            .frame(width: full.width, height: full.height)
+            .scaleEffect(k)
+            .frame(width: full.width * k, height: full.height * k)
             .contentShape(.rect)
-            .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { v in
-                let f0 = from ?? focus
-                if from == nil { from = focus }
-                let r = Aimed.place(image.size, in: size, focus: f0, zoom: zoom)
-                focus = Aimed.reach(image.size, in: size, focus: CGPoint(x: f0.x - v.translation.width / max(r.width, 1), y: f0.y - v.translation.height / max(r.height, 1)), zoom: zoom)
-            }.onEnded { _ in from = nil })
-            .simultaneousGesture(MagnifyGesture().onChanged { v in
-                let z0 = fromZoom ?? zoom
-                if fromZoom == nil { fromZoom = zoom }
-                zoom = min(max(z0 * v.magnification, 1), 4)
-                focus = Aimed.reach(image.size, in: size, focus: focus, zoom: zoom)
-            }.onEnded { _ in fromZoom = nil })
+            .highPriorityGesture(DragGesture(minimumDistance: 0)
+                .updating($from) { _, start, _ in if start == nil { start = focus } }
+                .onChanged { v in
+                    let f0 = from ?? focus
+                    let r = Aimed.place(image.size, in: area, focus: f0, zoom: zoom)
+                    focus = Aimed.reach(image.size, in: area, focus: CGPoint(x: f0.x - v.translation.width / k / max(r.width, 1), y: f0.y - v.translation.height / k / max(r.height, 1)), zoom: zoom)
+                })
+            .simultaneousGesture(MagnifyGesture()
+                .updating($fromZoom) { _, start, _ in if start == nil { start = zoom } }
+                .onChanged { v in
+                    zoom = min(max((fromZoom ?? zoom) * v.magnification, 1), 4)
+                    focus = Aimed.reach(image.size, in: area, focus: focus, zoom: zoom)
+                })
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
             .accessibilityElement()
@@ -609,7 +646,10 @@ private struct BoardAdd: View {
                     Section("媒体") {      // 资料库里的图：点一张放上首页，跟照片一样能取景、换样式
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                             ForEach(media.prefix(24), id: \.self) { n in
-                                Button { add(Slab(kind: .photo, w: 2, h: 2, photo: n), false) } label: { MediaThumb(name: n) }
+                                Button {      // 复制一份归首页：原来那条对话删了，首页这张还在
+                                    guard let d = home.picture(n), let mine = home.keepPicture(d) else { home.flash("未能添加图片"); return }
+                                    add(Slab(kind: .photo, w: 2, h: 2, photo: mine), false)
+                                } label: { MediaThumb(name: n) }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("图片")
                                     .accessibilityIdentifier("板子.加媒体")
@@ -688,14 +728,16 @@ private struct SlabEdit: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     let slab: Slab
+    var cell: CGFloat = 72      // 首页上一格多宽：取景框照着这个比例画
     let done: (Slab?) -> Void      // nil：移除
     @State private var draft: Slab
     @State private var photo: PhotosPickerItem?
     @State private var loading = false      // 换的照片还在读：先别保存
     @State private var picture: UIImage?      // 照片那块：取景用
 
-    init(slab: Slab, done: @escaping (Slab?) -> Void) {
+    init(slab: Slab, cell: CGFloat = 72, done: @escaping (Slab?) -> Void) {
         self.slab = slab
+        self.cell = cell
         self.done = done
         _draft = State(initialValue: slab)
     }
@@ -705,7 +747,7 @@ private struct SlabEdit: View {
             Form {
                 if draft.kind == .photo, let picture {
                     Section {
-                        PhotoAim(image: picture, w: draft.w, h: draft.h, style: draft.style,
+                        PhotoAim(image: picture, w: draft.w, h: draft.h, cell: cell, style: draft.style,
                                  focus: Binding { CGPoint(x: draft.fx ?? 0.5, y: draft.fy ?? 0.5) } set: { draft.fx = Double($0.x); draft.fy = Double($0.y) },
                                  zoom: Binding { CGFloat(draft.zoom ?? 1) } set: { draft.zoom = $0 <= 1.001 ? nil : Double($0) })
                     }

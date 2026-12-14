@@ -166,7 +166,7 @@ struct Desk: View {
     private var dateType: Font {
         let size = dateBase * (dateScale == "huge" ? 2 : dateScale == "large" ? 1.4 : 1)
         if dateFace == "mono" { return .system(size: size, weight: .semibold, design: .monospaced) }
-        if let n = dateFace.isEmpty ? FontFace.now : Faces.shared.face(dateFace) { return .custom(n, size: size) }
+        if let n = dateFace.isEmpty ? FontFace.now : Faces.shared.face(dateFace) { return .custom(n, fixedSize: size) }      // size 已经跟着动态字号放大过
         return .system(size: size, weight: .semibold)
     }
 
@@ -179,7 +179,7 @@ struct Desk: View {
 
     private func finish() {
         withAnimation(Motion.pick(Motion.layout)) { arranging = false }
-        if slabs.count == 1, slabs[0].kind == .timeline, slabs[0].w == 4, slabs[0].h == 2, slabs[0].turn == nil { resetting = true; bare = false; slabs = [] }      // 什么都没加：回到原来的样子
+        if slabs.count == 1, slabs[0].kind == .timeline, slabs[0].w == 4, slabs[0].h == 2, slabs[0].turn == nil, slabs[0].plate == nil, (slabs[0].x ?? 0) == 0, (slabs[0].y ?? 0) == 0 { resetting = true; bare = false; slabs = [] }      // 什么都没加：回到原来的样子
         else { bare = slabs.isEmpty }      // 一块不剩：首页只留日期
         Slabs.save(slabs)
     }
