@@ -90,6 +90,7 @@ struct Desk: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
         .sheet(isPresented: $dating) { DateLook().modifier(Follow()) }
+        .task { if Slabs.demo, let n = home.demoPicture() { slabs = Slabs.sample(n) } }      // 测试截图用
         .onAppear { visible = true; tick += 1; home.publishGlance() }
         .onDisappear { visible = false }
         .onChange(of: phase) { _, p in if p == .active { tick += 1 } }      // 回到前台：日历可能变了

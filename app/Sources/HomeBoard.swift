@@ -32,7 +32,16 @@ nonisolated enum Slabs {
     static func load() -> [Slab] {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Slab].self, from: $0) } ?? []
     }
-    static func save(_ s: [Slab]) { UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: key) }
+    static func save(_ s: [Slab]) { if !demo { UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: key) } }
+
+    /// 测试截图用：摆好一板手账样子的（拍立得、白边、便签），只在这一次打开里，不存
+    static let demo = CommandLine.arguments.contains("-boardDemo")
+    static func sample(_ photo: String) -> [Slab] {
+        [Slab(kind: .photo, photo: photo, turn: -6, x: 0, y: 0.2, style: "polaroid"),
+         Slab(kind: .photo, photo: photo, turn: 5, x: 1.95, y: 0.5, style: "border"),
+         Slab(kind: .countdown, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now), turn: -3, x: 0.2, y: 2.5),
+         Slab(kind: .note, h: 1, text: "今天也要好好吃饭", turn: 4, x: 1.7, y: 2.9)]
+    }
 
     /// 拖出来是多大（按格子数，可以是小数）：就近挑一种
     static func nearest(_ w: Double, _ h: Double) -> (w: Int, h: Int) {
@@ -86,6 +95,7 @@ nonisolated enum Slabs {
 /// 两种排法：网格（一格格挨着排，跟手机桌面一样）；手账（放在哪就在哪，能叠着，后挪的压在上面）
 struct BoardView<Line: View>: View {
     @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
     @Binding var slabs: [Slab]
     @Binding var arranging: Bool
     @Binding var adding: Bool
@@ -190,6 +200,8 @@ struct BoardView<Line: View>: View {
 
     @ViewBuilder private func piece(_ s: Slab) -> some View {
         face(s)
+            // 手账里能叠着放：卡片的底大多是半透明的，垫一层磨砂，底下那块的字不会透上来（玻璃自己会糊，不用垫）
+            .background { if free, Slabs.plated(s), s.kind != .photo, paint.surface != "liquid" { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.regularMaterial) } }
             .allowsHitTesting(!arranging)
             .overlay { if arranging, !Slabs.plated(s), s.kind != .photo { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [5, 4])) } }
             .overlay {

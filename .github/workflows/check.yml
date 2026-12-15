@@ -6,7 +6,7 @@ permissions: { contents: write }
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 56
+    timeout-minutes: 72
     steps:
       - uses: actions/checkout@v4
       # 上一回编好的留着（第三方库，尤其手机上跑模型的那几个，编一次要好几分钟）：这回只编改了的
@@ -22,7 +22,7 @@ jobs:
             dd-${{ hashFiles('app/project.yml') }}-
             dd-
       - name: 编译、测试、截图
-        timeout-minutes: 46
+        timeout-minutes: 62
         run: |
           set +e
           FILM=$(git log -1 --format=%s | grep -c 录像)      # 说明里写了录像才录，录一次七十兆

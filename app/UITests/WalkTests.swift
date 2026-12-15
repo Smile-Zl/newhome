@@ -422,6 +422,33 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         sleep(2)
         shot("家-霓虹灯牌")
+        // 深色、霓虹、手账：拍立得和白边照片歪着，便签压在倒数日上面（这一次打开里摆的，不存）
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-neonDemo", "-boardDemo",
+                               "-home.board.free", "YES", "-home.date.size", "large", "-appearance.mode", "dark"]
+        app.launch()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
+        sleep(2)
+        shot("家-深色霓虹手账")
+        // 点开照片：取景框里拖一下，再换一种样式
+        let day = app.descendants(matching: .any).matching(identifier: "首页.日期").firstMatch
+        day.press(forDuration: 1.2)
+        if !app.buttons["编辑首页"].waitForExistence(timeout: 4) { day.press(forDuration: 1.5) }
+        XCTAssert(app.buttons["编辑首页"].waitForExistence(timeout: 6), "长按日期没出「编辑首页」")
+        app.buttons["编辑首页"].firstMatch.tap()
+        let photo = app.descendants(matching: .any).matching(identifier: "板子.photo").firstMatch
+        XCTAssert(photo.waitForExistence(timeout: 6), "板子上没有照片")
+        photo.tap()
+        let aim = app.descendants(matching: .any).matching(identifier: "板子.取景").firstMatch
+        XCTAssert(aim.waitForExistence(timeout: 8), "点开照片没有取景框")
+        sleep(1)
+        shot("板-照片取景")
+        let mid = aim.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        mid.press(forDuration: 0.1, thenDragTo: mid.withOffset(CGVector(dx: 70, dy: 0)))
+        sleep(1)
+        XCTAssert(aim.exists, "在取景框里拖，把这页拖没了")
+        shot("板-照片取景-拖过")
+        app.buttons["板子.保存"].firstMatch.tap()
     }
 
     /// 外观页的「精调」：上面多了东西会被挤到屏幕下面，先划上来再点
