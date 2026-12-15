@@ -151,3 +151,20 @@ extension TabGhost {
     /// 盖着也不挡手：万一没收掉，页面照样能点
     func passThrough() -> some View { allowsHitTesting(false) }
 }
+
+/// 底下那一排待的地方。键盘开着就让开，不然它跟输入框一起挤在键盘上面。
+/// 键盘的开关自己听：放在最外面听，标签页里头不一定跟着重画
+struct StripSeat<Strip: View>: View {
+    let on: Bool
+    @ViewBuilder let strip: () -> Strip
+    @State private var keys = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: 0)      // 空着也留一条：不然收起以后听不到键盘落下
+            if on, !keys { strip() }
+        }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in withAnimation(Motion.pick(Motion.fade)) { keys = true } }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in withAnimation(Motion.pick(Motion.fade)) { keys = false } }
+    }
+}

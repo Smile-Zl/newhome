@@ -204,6 +204,10 @@ final class WalkTests: XCTestCase {
             shot("28b-倒数日没出来")
         }
         app.buttons["倒数日"].firstMatch.tap()
+        if !app.navigationBars["倒数日"].waitForExistence(timeout: 6) {      // 刚关掉思考过程，键盘收起、底下的空白正往回收，这时候点会落空：拍下来，再点一次
+            shot("28c-卡片第一下没点开")
+            app.buttons["倒数日"].firstMatch.tap()
+        }
         XCTAssert(app.navigationBars["倒数日"].waitForExistence(timeout: 8))
         let inside = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '每年'")).firstMatch
         if !inside.waitForExistence(timeout: 12) {      // 偶尔挂在这儿：先把当时的样子拍下来，看是白屏还是慢
@@ -544,9 +548,12 @@ final class WalkTests: XCTestCase {
         sleep(1)
         focus(box)
         shot("标签-首页打字")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.4)).tap()
+        XCTAssertFalse(tabItem(app, "作品").exists, "键盘开着，底下那一排还挤在键盘上面")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.4)).tap()      // 这儿正好压着倒数日那块：只收键盘，不打开它
         sleep(2)
         shot("标签-首页收键盘")
+        XCTAssertFalse(app.navigationBars["倒数日"].exists, "打着字点了一下上面，把那一块打开了")
+        XCTAssert(tabItem(app, "作品").waitForExistence(timeout: 4), "键盘收了，底下那一排没回来")
         XCTAssert(app.frame.maxY - box.frame.maxY < 200, "首页点空白的地方，键盘收不起来")
         tabItem(app, "对话").tap()
         sleep(1)
@@ -682,7 +689,7 @@ final class WalkTests: XCTestCase {
             jumped = latest.exists ? "点了还在" : "回到底了"
         }
         shot("滚4b-\(jumped)-\(note())")
-        func blank() { area.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.2)).tap() }
+        func blank() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)).tap() }      // 不用 area：键盘开着时，头一个能滚的是候选字那一条
         // 回完了收起键盘：底下垫的那片空白也要收掉
         _ = send("我想用 Claude", "6")
         blank()

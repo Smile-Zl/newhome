@@ -14,7 +14,6 @@ import UserNotifications
     @State private var stacks: [[Route]] = [[], [], []]      // 标签版：三个标签各自的页面栈
     @State private var scrub: Int?      // 标签版：手按在底下那一排上，停在哪个标签
     @State private var pull: CGFloat = 0      // 标签版：手在底下那一排上滑出去多远
-    @State private var keyboard = false  // 键盘开着：底下那一排先让开（不然输入框要排在它上面，挤掉一截）
     /// 标签版：聊天是推进当前标签里的一页（系统的返回按钮、左滑返回都有）
     private var chatting: Bool {
         get { useTabs && stacks.indices.contains(tab) && stacks[tab].last == .chat }
@@ -191,17 +190,13 @@ extension NewhomeApp {
             try? await Task.sleep(for: .seconds(1))
             scrub = 1; pull = 0.7
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
     }
 
     /// 底下那一排：挂在三个标签的第一页本身上（挂在 TabView 或导航外面，里面的页面不知道底下多了一排，首页的输入框会跟它叠在一起）
-    @ViewBuilder private var bar: some View {
-        if strip { TabStrip(tab: $tab, hover: $scrub, pull: $pull) }
-    }
+    private var bar: some View { StripSeat(on: strip) { TabStrip(tab: $tab, hover: $scrub, pull: $pull) } }
 
-    /// 底下那一排要不要摆：聊天推出来、摆贴纸、点着改外观、键盘开着的时候收起
-    private var strip: Bool { !chatting && home.decorating == nil && !(home.tweaking && home.tweakOn != nil) && !keyboard }
+    /// 底下那一排要不要摆：聊天推出来、摆贴纸、点着改外观的时候收起（键盘开着的时候也收，见 StripSeat）
+    private var strip: Bool { !chatting && home.decorating == nil && !(home.tweaking && home.tweakOn != nil) }
 
 
     /// 标签版里能推进去的页

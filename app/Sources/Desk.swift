@@ -62,8 +62,15 @@ struct Desk: View {
             .padding(.top, 8).padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .onTapGesture { if typing { typing = false } }      // 点空白的地方收起键盘（块、按钮它们自己先接）
         .modifier(TabSlide())      // 按着底下那一排滑：内容跟着淡出去（底不动）
+        .overlay {      // 打着字的时候，点上面哪儿（空白、日期、哪一块）都只收键盘，不顺手把那一块点开；划一下也收
+            if typing {
+                Color.clear.contentShape(.rect)
+                    .onTapGesture { typing = false }
+                    .gesture(DragGesture(minimumDistance: 10).onChanged { _ in typing = false })
+                    .accessibilityHidden(true)
+            }
+        }
         .environment(\.overPhoto, onPhoto)      // 首页单独放了照片：浮雕不打白光
         .background { ground }
         .decorEditing("home")
