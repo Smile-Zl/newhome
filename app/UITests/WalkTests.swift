@@ -578,6 +578,11 @@ final class WalkTests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-themeDemo"]
         app.launch()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
+        if tabItem(app, "首页").exists {      // 说了不要标签栏却有：偶尔系统抢先把 App 开起来了，启动参数全没带上。关掉重开
+            app.terminate()
+            app.launch()
+            XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
+        }
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         app.buttons["外观设置"].firstMatch.tap()
