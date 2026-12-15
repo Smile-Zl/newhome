@@ -626,10 +626,12 @@ extension Home {
                     bump()
                     return "改好了：" + lineHere(c)
                 case "revoke":
+                    forgets += 1      // 先记上：正在压的、还没发出去的提要里可能有它
                     try await vault.change(m.id, expect: rev, .revoke, quotes: proofs, by: "ai")
                     bump()
                     return "这条不算了"
                 case "forget":
+                    forgets += 1
                     try await vault.forget(m.id, expect: rev, purge: false, by: "ai", quotes: proofs)
                     bump()
                     return "忘掉了，以后不会再拿出来"
@@ -765,6 +767,7 @@ extension Home {
         guard let vault else { return "记忆库没打开" }
         if writing { stop() }
         defer { bump() }
+        forgets += 1      // 先记上：正在压的、还没发出去的提要里可能有它；盖好了再记一次，盖之前刚读走的也作废
         do { try await vault.forget(m.id, expect: m.rev, purge: true, by: "user"); forgets += 1; return nil }
         catch { return Home.missed(error) }
     }

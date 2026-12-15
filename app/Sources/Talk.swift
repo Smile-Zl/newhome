@@ -58,7 +58,7 @@ struct Talk: View {
         .modifier(Edges(fade: paint.bubbleStyle == "solid"))      // 滚到顶栏、输入框边上的字：淡掉，不跟标题糊在一起
         .onAppear { home.looking = true; home.front = "chat"; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
-        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; tail.moved = false; tail.atTop = false; if home.looking { Seen.chat = home.id.uuidString } }
+        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; tail.pulled = false; tail.atTop = false; if home.looking { Seen.chat = home.id.uuidString } }
         .background {
             Ground()
             Backdrop()
@@ -88,7 +88,7 @@ struct Talk: View {
         .onScrollPhaseChange { _, new in
             tail.busy = new == .interacting || new == .decelerating
             tail.still = new == .idle
-            if new != .idle { tail.moved = true }
+            if new == .interacting { tail.pulled = true }
             if new == .idle, tail.owed { settle() }
             if new == .idle { more() }
             if new == .interacting { tail.pending = nil }      // 人自己动手翻了：不再替他顶
@@ -237,9 +237,10 @@ struct Talk: View {
         return home.groupName ?? home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、")
     }
 
-    /// 翻到头、手也停了：把再早的一截接在上面，画面停在原来那句
+    /// 翻到头、手也停了：把再早的一截接在上面，画面停在原来那句。手每翻一回最多接一截，不会自己一直接下去
     private func more() {
-        guard tail.atTop, tail.still, tail.moved, home.skip > 0, !home.editingChat, let was = home.earlier() else { return }
+        guard tail.atTop, tail.still, tail.pulled, home.skip > 0, !home.editingChat, let was = home.earlier() else { return }
+        tail.pulled = false
         tail.mark("up\(home.skip)")
         let at = UnitPoint(x: 0.5, y: 0.05)
         if home.blocks.contains(where: { $0.id == was }) { tail.reader?.scrollTo(Talk.joint(was), anchor: at) } else { tail.reader?.scrollTo(was, anchor: at) }
@@ -390,7 +391,7 @@ private struct Edges: ViewModifier {
     @ObservationIgnored var still = true        // 没在滚（手没碰、也没有动画在滚）
     @ObservationIgnored var owed = false        // 该收底下的空白了，等手停下来
     @ObservationIgnored var atTop = false       // 翻到最上面了
-    @ObservationIgnored var moved = false       // 这段打开以后滚动过（刚打开、还没滚到底的那一下不算翻到头）
+    @ObservationIgnored var pulled = false      // 手翻过（刚打开、自己滚的不算翻到头）
     var space: CGFloat { anchor == nil ? 0 : max(0, (max(tall, room) - (end - top) - 22).rounded()) }      // 22：内容底下留的边
 
     // 下面几样只给自动测试看：滚动出了毛病时，把里头的数字和先后做了什么露在一个看不见的标签上

@@ -164,11 +164,28 @@ nonisolated struct Shelf: Sendable {
         let dir = folder(page.id)
         if !fresh.isEmpty { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
         for s in fresh { try JSONEncoder().encode(s.lines).write(to: dir.appending(path: s.name + ".json"), options: .atomic) }
+        let have = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [])
+        let used = Set((page.parts ?? []).map { $0.name + ".json" }), lost = used.subtracting(have)
+        // 点了名却不在的：上一次没写成。这次不换主文件、也不扔旧的，等下回从头写。（原来那版就已经缺着的不拦，不然后面的话全存不上）
+        if !lost.isEmpty, !lost.isSubset(of: (tail(page.id)?.parts ?? []).map { $0.name + ".json" }) { throw CocoaError(.fileNoSuchFile) }
         try JSONEncoder().encode(page).write(to: file(page.id), options: .atomic)
         try JSONEncoder().encode(entries).write(to: index, options: .atomic)
-        let used = Set((page.parts ?? []).map { $0.name + ".json" })
-        for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [] where !used.contains(f) {
-            try? FileManager.default.removeItem(at: dir.appending(path: f))
+        for f in have.subtracting(used) { try? FileManager.default.removeItem(at: dir.appending(path: f)) }
+    }
+
+    /// 改某一句：在最后一截就改主文件；早收起来了就把那一截原名重写（句数、编号都没变）
+    func edit(_ id: UUID, line: UUID, _ change: (inout Page.Line) -> Void) {
+        guard var p = tail(id) else { return }
+        if let i = p.lines.firstIndex(where: { $0.id == line }) {
+            change(&p.lines[i])
+            try? JSONEncoder().encode(p).write(to: file(id), options: .atomic)
+            return
+        }
+        for one in (p.parts ?? []).reversed() {
+            guard var l = part(id, one.name), let i = l.firstIndex(where: { $0.id == line }) else { continue }
+            change(&l[i])
+            try? JSONEncoder().encode(l).write(to: folder(id).appending(path: one.name + ".json"), options: .atomic)
+            return
         }
     }
 

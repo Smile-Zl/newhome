@@ -6,6 +6,9 @@ struct Pressed {
     var recap: Recap
     var base: Recap?                          // 压的时候原来那份是哪份
     var lines: [(id: UUID, text: String)]     // 眼前这些话里压进去的
+    var far: Bool                             // 还压进了没拿出来的
+    var skip: Int                             // 那时没拿出来的有几截
+    var members: [String]                     // 那时群里有谁（提要里写着名字）
 }
 
 /// 上下文：发给 AI 的是前情提要加最近的原话。快到上限了，把早的一半压进提要；平常趁刚回完在后台压好，下一句不用等
@@ -54,8 +57,13 @@ extension Home {
         ids.compactMap { id in masks[id].map { id + ":" + $0.map { "\($0.lowerBound)-\($0.upperBound)" }.joined(separator: ",") } }.joined(separator: ";")
     }
 
-    /// 压一次，压好就换上。压不动（没有更早的了）就回 false，照原样发
+    /// 压一次，压好就换上。后台正压着的等它，不重压一份。压不动（没有更早的了）就回 false，照原样发
     func squeeze(_ client: Client, mind: Mind, before head: UUID?, chat: UUID) async throws -> Bool {
+        if let t = tidying {
+            let p = await t.value
+            if Task.isCancelled || id != chat { return false }
+            if let p, press(p) { return true }
+        }
         guard let p = try await condense(client, mind: mind, before: head, chat: chat, half: true) else { return false }
         return press(p)
     }
@@ -79,7 +87,7 @@ extension Home {
 
     /// 换上压好的：压的这会儿换了对话、改过删过压进去的话、又忘掉过什么，就不用了
     func press(_ p: Pressed) -> Bool {
-        guard id == p.chat, recap == p.base, forgets == p.recap.at else { return false }
+        guard id == p.chat, recap == p.base, forgets == p.recap.at, members == p.members, !p.far || skip == p.skip else { return false }
         let now = Dictionary(bubbles.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
         guard p.lines.allSatisfy({ now[$0.id] == $0.text }) else { return false }
         recap = p.recap
@@ -106,7 +114,9 @@ extension Home {
     /// 写一份提要：这一回她说的话之前、还原样发着的那些，早的一半（half）写进去。head：这一回从哪句开始（不压）
     /// 没有旧提要、前面又还有没拿出来的：那些里最近的一截也写进去
     private func condense(_ client: Client, mind: Mind, before head: UUID?, chat: UUID, half: Bool) async throws -> Pressed? {
-        let all = live(), base = recap, at0 = forgets
+        try await checkRecap()      // 旧提要要并进去：先看它还作不作数
+        guard id == chat, !Task.isCancelled else { return nil }
+        let all = live(), base = recap, at0 = forgets, skip0 = skip, members0 = members
         guard let head, let end = all.firstIndex(where: { $0.id == head }) else { return nil }      // 认不出这一回从哪开始：不压，免得把这一回也压了
         var cut = 0, left = all[..<end].reduce(0) { $0 + Home.size($1) }
         let keep = min(left / 2, mind.context * 4 / 10)
@@ -137,6 +147,7 @@ extension Home {
         }
         var text = base?.text ?? ""
         for c in chunks {
+            guard id == chat, forgets == at0, !Task.isCancelled else { return nil }      // 等的时候对方忘掉了什么：手上这些不再发
             var ask = "下面是你和对方早些时候的聊天，太长了，要压成一份前情提要，以后接着聊时给你自己看（这段原话以后就不带了）。"
                 + "要留下：对方的情况、喜好和说过的要求，你们定下的事，做到一半的事，提到的人名、数字、日子，你们说话的语气和称呼。"
                 + "按事情写，不要逐句复述，不加评论，2000 字以内。直接写提要。"
@@ -151,6 +162,6 @@ extension Home {
             text = got
         }
         guard id == chat, !Task.isCancelled else { return nil }      // 压的时候换了聊天、停了：不要了
-        return Pressed(chat: chat, recap: Recap(text: text, upTo: upTo, masks: Home.print(masks, ids), at: at0), base: base, lines: kept)
+        return Pressed(chat: chat, recap: Recap(text: text, upTo: upTo, masks: Home.print(masks, ids), at: at0), base: base, lines: kept, far: !before.isEmpty, skip: skip0, members: members0)
     }
 }

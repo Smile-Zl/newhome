@@ -369,6 +369,37 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
         return zip(starts, starts.dropFirst() + [top]).map { Block(id: bubbles[$0].id, lines: bubbles[$0..<$1]) }
     }
 
+    /// 拿掉一段：老话那几块的边界跟着挪
+    private func cutOut(_ r: Range<Int>) {
+        bubbles.removeSubrange(r)
+        func moved(_ n: Int) -> Int { n - max(0, min(n, r.upperBound) - r.lowerBound) }
+        fold = moved(fold)
+        joints = joints.map(moved)
+    }
+
+    /// 放回一段
+    private func putBack(_ lines: [Bubble], at i: Int) {
+        bubbles.insert(contentsOf: lines, at: i)
+        if i < fold { fold += lines.count }
+        joints = joints.map { $0 > i ? $0 + lines.count : $0 }
+    }
+
+    /// 对方最近发的那张图：眼前这截没有，往早的几截里找
+    func lastPhoto() -> String? {
+        if let n = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures.last { return n }
+        for p in parts.prefix(skip).suffix(10).reversed() {
+            let lines = disk.sync { [shelf, id] in shelf.part(id, p.name) } ?? []
+            if let n = lines.last(where: { $0.mine && !($0.pictures ?? []).isEmpty })?.pictures?.last { return n }
+        }
+        return nil
+    }
+
+    /// 头一句没拿出来的时候，从手机里读它当标题
+    private func opening() -> String? {
+        guard skip > 0, let p = parts.first, let l = disk.sync(execute: { [shelf, id] in shelf.part(id, p.name) })?.first(where: \.mine) else { return nil }
+        return Home.title(Bubble(l))
+    }
+
     /// 把再早的一截接在前面。回来的是原来最上面那一块（画面停在它那儿）；没有更早的、读不出来是 nil
     @discardableResult func earlier() -> UUID? {
         guard skip > 0, let was = bubbles.first?.id ?? edge else { return nil }
@@ -628,15 +659,13 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
             let t = await Listener.transcribe(url)
             b.text = t
             b.hearing = false
-            guard id == chat else {      // 转字的时候她去了别的聊天：转出来的字写回那一段
+            guard id == chat, let now = bubbles.first(where: { $0.id == b.id }) else {      // 转字的时候她去了别的聊天：转出来的字写回那一段
                 let line = b.id
-                disk.sync { [shelf, entries] in
-                    guard var page = shelf.tail(chat), let i = page.lines.firstIndex(where: { $0.id == line }) else { return }
-                    page.lines[i].text = t
-                    try? shelf.save(page, entries)
-                }
+                disk.sync { [shelf] in shelf.edit(chat, line: line) { $0.text = t } }
                 return
             }
+            (now.text, now.hearing) = (t, false)      // 去了别处又回来的：眼前这个是重新读出来的，不是原来那个
+            touched(now)
             save()
             if writing { interjected = true } else { later() }      // 它正在回：这句插进去，它下一步就看得到；不另起一个
         }
@@ -786,11 +815,8 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
                 bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: 800) : ""
                 // 快装不下了：先把早的一半压成前情提要
                 try await checkRecap()
-                if estimate(mind.model) > mind.context * 8 / 10 {
-                    if let t = tidying, let p = await t.value, press(p) { squeezes += 1 }      // 后台正压着：等它，不重压一份
-                    if Task.isCancelled || id != chat { return }
-                    if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }
-                }
+                if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }
+                if Task.isCancelled || id != chat { return }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     if Task.isCancelled || id != chat { return }
                     try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
@@ -1176,7 +1202,12 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
         let at = entries.firstIndex { $0.id == id }
-        let title = groupName ?? (group ? Crowd.title(members, minds: minds) : skip > 0 ? at.map { entries[$0].title } ?? "" : Home.title(first))
+        let title: String
+        if let g = groupName { title = g } else if group { title = Crowd.title(members, minds: minds) } else if skip == 0 { title = Home.title(first) }
+        else {      // 头一句没拿出来：沿用目录里的；刚去掉名字、刚从群聊转回来的，才去翻头一句
+            let was = at.map { entries[$0].title }
+            title = (was == nil || savedName != nil || savedMembers != members ? opening() : nil) ?? was ?? ""
+        }
         // 列表上的时间是最后一句话的时间，不是这次存盘的时间：点进去看一眼、后台记了条记忆、改了标题，都不算「刚聊过」
         let entry = Entry(id: id, title: title, date: Home.spoke(bubbles.filter { !$0.empty }.map(\.at), was: at.map { entries[$0].date }), who: group ? nil : mind?.id, group: group ? members : nil, last: Home.preview(bubbles))
         if let at { entries[at] = entry } else { entries.insert(entry, at: 0) }
@@ -1191,7 +1222,7 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
         savedName = groupName
         let page = Page(id: id, lines: cut.tail, recap: recap, prompt: prompt, promptModel: promptModel, members: group ? members : nil, owner: group ? nil : mind?.id, name: groupName, parts: cut.parts.isEmpty ? nil : cut.parts)
         disk.async { [shelf, entries] in
-            do { try shelf.save(page, entries, fresh: cut.fresh) } catch { Task { @MainActor in self.saved = [] } }      // 没存上，下回再存
+            do { try shelf.save(page, entries, fresh: cut.fresh) } catch { Task { @MainActor in if self.id == page.id { self.saved = [] } } }      // 没存上，下回从头再存
         }
         if !writing { publishGlance() }      // 回完了：小组件上的最近回复跟着换
     }
@@ -1642,7 +1673,8 @@ extension Home {
         bubbles[i] = n
         if again, n.mine {
             Home.unschedule(bubbles[(i + 1)...])
-            bubbles.removeSubrange((i + 1)...)
+            if let r = removed, r.groups.contains(where: { $0.at > i }) { finishRemove() }      // 刚删的那几句在这后面：后面都没了，不再放得回来
+            cutOut((i + 1)..<bubbles.count)
             save()
             respond()
         } else { save() }
@@ -1688,11 +1720,11 @@ extension Home {
         for s in spans { if let l = merged.last, s.lowerBound <= l.upperBound { merged[merged.count - 1] = l.lowerBound..<max(l.upperBound, s.upperBound) } else { merged.append(s) } }
         for s in merged { touched(bubbles[s.lowerBound]) }
         let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }
-        for s in merged.reversed() { bubbles.removeSubrange(s) }
-        save()      // 删空了不存（盘上还是原来那段），撤销时间过了再整段删
+        for s in merged.reversed() { cutOut(s) }
         let token = UUID()
         removed = (id, groups, token)
         while bubbles.count < 30, earlier() != nil {}      // 眼前删得没剩几句，前面还有：接上
+        save()      // 删空了不存（盘上还是原来那段），撤销时间过了再整段删
         // 里面排着的提醒先撤（被划掉 App 也不会再响），撤销时原样排回去
         let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap(\.ticket)
         if !tickets.isEmpty {
@@ -1717,7 +1749,7 @@ extension Home {
     func undoRemove() {
         guard let r = removed, r.chat == id else { return }
         removed = nil
-        for g in r.groups.sorted(by: { $0.at < $1.at }) { bubbles.insert(contentsOf: g.lines, at: min(g.at, bubbles.count)) }
+        for g in r.groups.sorted(by: { $0.at < $1.at }) { putBack(g.lines, at: min(g.at, bubbles.count)) }
         let back = held
         held = []
         for w in heldWatches { Scout.add(w) }

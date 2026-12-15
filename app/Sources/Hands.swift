@@ -554,7 +554,7 @@ extension Home {
             switch a {
             case "none", "": setAvatar(m, nil); return "换回默认的了"
             case "last":
-                guard let n = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures.last, let data = picture(n) else { return "对方还没发过图" }
+                guard let n = lastPhoto(), let data = picture(n) else { return "对方还没发过图" }
                 guard let cut = await cutout(data) ?? keepPicture(data) else { return "图没存下来" }
                 setAvatar(m, "pic:" + cut)
                 return "换好了，用的是对方刚发的那张"

@@ -136,6 +136,38 @@ import Foundation
         #expect(Recall.chats("莫干山", shelf: shelf, except: id, masks: [:]).isEmpty)
     }
 
+    @Test func 早的一截没写成就不换主文件() throws {
+        let shelf = room(), all = talk(1000), id = try put(all, in: shelf, upTo: nil, forgets: 0)
+        var page = try #require(shelf.tail(id))
+        page.parts?[1].name = "没写成的"
+        page.lines.append(talk(1)[0])
+        #expect(throws: (any Error).self) { try shelf.save(page, []) }
+        #expect(shelf.page(id)?.lines == all)      // 原来的还是好的
+        // 收起来的那截里改一句（语音后来才转出字）
+        shelf.edit(id, line: all[40].id) { $0.text = "转出来了" }
+        #expect(shelf.page(id)?.lines[40].text == "转出来了" && shelf.page(id)?.lines.count == 1000)
+    }
+
+    @Test func 删了老话接缝跟着挪() throws {
+        let shelf = room(), all = talk(1000)
+        _ = try put(all, in: shelf, upTo: 900, forgets: forgets)
+        let home = Home(shelf: shelf)
+        home.earlier()
+        let seam = home.blocks[1].id
+        home.remove([home.bubbles[0]])      // 删一句自己说的，连着它回的那句
+        #expect(home.blocks.count == 2 && home.blocks[1].id == seam)
+        home.undoRemove()
+        #expect(home.blocks.count == 2 && home.blocks[1].id == seam && home.blocks.flatMap(\.lines).count == home.fold)
+    }
+
+    @Test func 备份带着早的那几截() async throws {
+        let shelf = room(), all = talk(1000), id = try put(all, in: shelf, upTo: nil, forgets: 0)
+        let out = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try await Backup.pack(chats: shelf.home, vault: nil, settings: PropertyListSerialization.data(fromPropertyList: [String: Any](), format: .binary, options: 0), to: out)
+        #expect(Shelf(out.appending(path: "chats")).page(id)?.lines == all)
+        try Backup.check(out)
+    }
+
     @Test func 提要记着盖过的字() {
         let a = UUID().uuidString, b = UUID().uuidString
         let s = Home.print([a: [0..<5, 8..<9], "别的": [1..<2]], [a, b])

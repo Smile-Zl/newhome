@@ -721,6 +721,7 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("长2-接上更早的-\(swipes)下-\(note())")
         XCTAssert(note().contains("up"), "翻到头没有接上更早的：\(note())")
+        XCTAssertEqual(note().components(separatedBy: "up").count, 2, "停一回该只接一截：\(note())")
         // 接上以后屏幕上该还是原来那几句：找出现在最上面是第几句，再往下翻一点，前面的要连着
         func top() -> Int? {
             app.staticTexts.matching(NSPredicate(format: "label MATCHES '第 [0-9]+ 句'")).allElementsBoundByIndex

@@ -231,7 +231,7 @@ extension Home {
 
     /// 「对方最近发的那张」当背景：拷一份（删了那段聊天，背景也还在）
     func lastPicture() -> String? {
-        guard let n = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures.last, let d = picture(n) else { return nil }
+        guard let n = lastPhoto(), let d = picture(n) else { return nil }
         return keepPicture(d)
     }
 

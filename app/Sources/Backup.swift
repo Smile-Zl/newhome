@@ -78,7 +78,9 @@ nonisolated enum Backup {
         if vault == nil, all.contains(where: { $0.hasPrefix("vault/") }) { throw Trouble.noVault }
         try fm.createDirectory(at: out, withIntermediateDirectories: true)
         let into = out.appending(path: "chats")
-        for f in all where !f.hasPrefix("vault/") && !skip.contains(f) {
+        let talks = Set(all.compactMap { f in f.hasSuffix(".json") ? UUID(uuidString: String(f.dropLast(5))) : nil })      // 一段段聊天：连着它早的那几截一起抄
+        for t in talks { try await copyTalk(t.uuidString, from: chats, to: into) }
+        for f in all where !f.hasPrefix("vault/") && !skip.contains(f) && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
             let to = into.appending(path: f)
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: chats.appending(path: f), to: to)
@@ -100,6 +102,26 @@ nonisolated enum Backup {
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         e.dateEncodingStrategy = .iso8601
         try e.encode(m).write(to: out.appending(path: "manifest.json"))
+    }
+
+    /// 一段聊天：主文件和它点了名的几截要是同一版的。抄的时候那边刚好重新分了，就重抄一遍
+    private static func copyTalk(_ name: String, from chats: URL, to into: URL) async throws {
+        let fm = FileManager.default, main = into.appending(path: name + ".json"), dir = into.appending(path: name)
+        try fm.createDirectory(at: into, withIntermediateDirectories: true)
+        for n in 1...5 {
+            try? fm.removeItem(at: main)
+            try? fm.removeItem(at: dir)
+            try fm.copyItem(at: chats.appending(path: name + ".json"), to: main)
+            let parts = (try? JSONDecoder().decode(Page.self, from: Data(contentsOf: main)))?.parts ?? []
+            guard !parts.isEmpty else { return }
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            var whole = true
+            for p in parts {
+                do { try fm.copyItem(at: chats.appending(path: name).appending(path: p.name + ".json"), to: dir.appending(path: p.name + ".json")) } catch { whole = false }
+            }
+            if whole || n == 5 { return }      // 试了几遍还缺：本来就坏了一截，别的照样备份
+            try await Task.sleep(for: .milliseconds(200))
+        }
     }
 
     static func manifest(_ data: Data) throws -> Manifest {
