@@ -74,11 +74,12 @@ struct Past: View {
 
     /// 列表和它的底（跟标题栏、弹窗分开写：一串太长编译器算不过来）
     private func list(_ ink: Color) -> some View {
-        List {
+        let edge = lead + 20      // 滚过这里，大字标题就钻到顶栏底下了
+        return List {
           Group {
             Section {
                 VStack(alignment: .leading, spacing: 14) {
-                    head(ink).opacity(tucked ? 0 : 1)      // 不然标题和放大镜会钻到右上角的按钮底下
+                    head(ink).opacity(tucked && !searching ? 0 : 1)      // 不然标题和放大镜会钻到右上角的按钮底下。搜索框不淡
                     if folder == nil, !searching { dots(ink) }
                 }
                 .padding(.top, lead).padding(.bottom, 6)
@@ -118,7 +119,7 @@ struct Past: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .onScrollGeometryChange(for: CGFloat.self) { ($0.contentOffset.y + $0.contentInsets.top).rounded() } action: { _, y in
             scroll.y = y
-            let under = y > lead + 20
+            let under = y > (tucked ? edge - 12 : edge)      // 进出差一截：停在边上不来回闪
             if under != tucked { withAnimation(Motion.pick(Motion.fade)) { tucked = under } }
         }
         .task(id: "\(find)|\(home.entries.count)") {

@@ -128,14 +128,15 @@ nonisolated enum Poster {
                 line.async {
                     if gone.withLock({ $0 }) { c.resume(returning: nil); return }
                     let stem = name.replacingOccurrences(of: ".jpg", with: "")
-                    let dir = URL.cachesDirectory.appending(path: "poster"), file = dir.appending(path: "\(stem)_\(Int(box.width))x\(Int(box.height))_\(Int(scale))_\(Int(blur))_1.jpg")
+                    let dir = URL.cachesDirectory.appending(path: "poster"), file = dir.appending(path: "\(stem)_\(Int((box.width * scale).rounded()))x\(Int((box.height * scale).rounded()))_\(Int(blur))_2.jpg")
                     if let k = try? Data(contentsOf: file), let cg = UIImage(data: k)?.preparingForDisplay()?.cgImage { c.resume(returning: sheet(cg, scale)); return }
-                    let made = bake(d, box: box, scale: scale, blur: blur)
+                    let (made, sure) = bake(d, box: box, scale: scale, blur: blur)
                     c.resume(returning: made)
-                    guard let jpg = made?.image.jpegData(compressionQuality: 0.92) else { return }
-                    for old in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where !old.lastPathComponent.hasPrefix(stem) { try? FileManager.default.removeItem(at: old) }      // 换了照片：旧的不留
+                    // 存不存：脸没认完（超时、上一张还占着）的不存，下回再认；已经不要了的不存；原图可能带透明的（不是 JPEG）不存
+                    guard sure, !gone.withLock({ $0 }), d.starts(with: [0xFF, 0xD8]), let jpg = made?.image.jpegData(compressionQuality: 0.92) else { return }
                     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                    try? jpg.write(to: file, options: .atomic)
+                    guard (try? jpg.write(to: file, options: .atomic)) != nil else { return }
+                    for old in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where !(old.lastPathComponent.hasPrefix(stem) && old.lastPathComponent.hasSuffix("_\(Int(blur))_2.jpg")) { try? FileManager.default.removeItem(at: old) }      // 换了照片、换了模糊：旧的不留（只留横竖屏各一张）
                 }
             }
         } onCancel: { gone.withLock { $0 = true } }
@@ -151,8 +152,9 @@ nonisolated enum Poster {
     private static let looking = OSAllocatedUnfairLock(initialState: false)
 
     /// 认脸最多等四秒：认不出来就当没有脸，照样裁，不让照片一直出不来
-    private static func faceSoon(_ cg: CGImage, box: CGSize) -> CGRect? {
-        guard looking.withLock({ on in if on { return false }; on = true; return true }) else { return nil }
+    /// sure：真的认完了（没有脸也算）
+    private static func faceSoon(_ cg: CGImage, box: CGSize) -> (rect: CGRect?, sure: Bool) {
+        guard looking.withLock({ on in if on { return false }; on = true; return true }) else { return (nil, false) }
         let got = OSAllocatedUnfairLock<CGRect?>(initialState: nil), done = DispatchSemaphore(value: 0)
         nonisolated(unsafe) let pic = cg
         DispatchQueue.global(qos: .userInitiated).async {
@@ -161,15 +163,16 @@ nonisolated enum Poster {
             looking.withLock { $0 = false }
             done.signal()
         }
-        _ = done.wait(timeout: .now() + 4)
-        return got.withLock { $0 }
+        let sure = done.wait(timeout: .now() + 4) == .success
+        return (got.withLock { $0 }, sure)
     }
 
     /// 裁好、越往下越糊，做成一张现成的图（滚动的时候不用每一帧现算）
-    static func bake(_ d: Data, box: CGSize, scale: CGFloat, blur: Double) -> Print? {
-        guard box.width > 1, box.height > 1, let cg = small(d, 2600) else { return nil }
+    static func bake(_ d: Data, box: CGSize, scale: CGFloat, blur: Double) -> (Print?, sure: Bool) {
+        guard box.width > 1, box.height > 1, let cg = small(d, 2600) else { return (nil, false) }
         let full = CGSize(width: cg.width, height: cg.height)
-        guard let cut = cg.cropping(to: crop(full, face: faceSoon(cg, box: box), box: box).integral) else { return nil }
+        let face = faceSoon(cg, box: box)
+        guard let cut = cg.cropping(to: crop(full, face: face.rect, box: box).integral) else { return (nil, false) }
         let px = CGSize(width: (box.width * scale).rounded(), height: (box.height * scale).rounded())
         let k = CGAffineTransform(scaleX: px.width / CGFloat(cut.width), y: px.height / CGFloat(cut.height))
         let area = CGRect(origin: .zero, size: px)
@@ -185,8 +188,8 @@ nonisolated enum Poster {
         soft.mask = ramp.outputImage
         soft.radius = Float(20 * scale)
         let out = soft.outputImage?.cropped(to: area) ?? img
-        guard let done = CIContext().createCGImage(out, from: area) ?? CIContext().createCGImage(img, from: area) else { return nil }
-        return sheet(done, scale)
+        guard let done = CIContext().createCGImage(out, from: area) ?? CIContext().createCGImage(img, from: area) else { return (nil, false) }
+        return (sheet(done, scale), face.sure)
     }
 }
 
