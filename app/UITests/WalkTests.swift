@@ -585,8 +585,7 @@ final class WalkTests: XCTestCase {
         // 对话列表：照片化进颜色，圆头像分 AI，最后一个虚线加号
         for dark in [false, true] {
             app.terminate()
-            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-posterDemo"]
-            XCUIDevice.shared.appearance = dark ? .dark : .light
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-posterDemo", "-appearance.mode", dark ? "dark" : "light"]
             app.launch()
             XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
             tabItem(app, "对话").tap()
@@ -630,7 +629,6 @@ final class WalkTests: XCTestCase {
             sleep(1)
             shot("设置-点进一个 AI")
         }
-        XCUIDevice.shared.appearance = .light
     }
 
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。
@@ -881,7 +879,7 @@ final class WalkTests: XCTestCase {
         app.launch()
         if app.buttons["设置"].waitForExistence(timeout: 20) {
             tabItem(app, "对话").tap()
-            sleep(1)
+            sleep(5)      // 照片头一回要现做（测试机慢）
             shot("52-对话列表-标签版")
             tabItem(app, "首页").tap()
             app.buttons["设置"].firstMatch.tap()

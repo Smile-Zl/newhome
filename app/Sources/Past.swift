@@ -15,6 +15,7 @@ struct Past: View {
     @State private var renaming: Entry?      // 要改名的那段
     @State private var newName = ""
     @State private var scroll = PosterScroll()
+    @State private var tucked = false        // 大字标题滚到顶栏底下了：它淡掉，顶栏中间写小的
     @State private var room = Room.now         // 整屏多大、顶栏多高：算照片占多少
     var tabbed = false
     var folder: Folder? = nil      // 点进某个 AI（或群聊）那一栏：只列它的
@@ -77,7 +78,7 @@ struct Past: View {
           Group {
             Section {
                 VStack(alignment: .leading, spacing: 14) {
-                    head(ink)
+                    head(ink).opacity(tucked ? 0 : 1)      // 不然标题和放大镜会钻到右上角的按钮底下
                     if folder == nil, !searching { dots(ink) }
                 }
                 .padding(.top, lead).padding(.bottom, 6)
@@ -115,7 +116,11 @@ struct Past: View {
         .foregroundStyle(ink)
         .scrollDismissesKeyboard(.immediately)
         .scrollEdgeEffectStyle(.soft, for: .top)
-        .onScrollGeometryChange(for: CGFloat.self) { ($0.contentOffset.y + $0.contentInsets.top).rounded() } action: { _, y in scroll.y = y }
+        .onScrollGeometryChange(for: CGFloat.self) { ($0.contentOffset.y + $0.contentInsets.top).rounded() } action: { _, y in
+            scroll.y = y
+            let under = y > lead + 20
+            if under != tucked { withAnimation(Motion.pick(Motion.fade)) { tucked = under } }
+        }
         .task(id: "\(find)|\(home.entries.count)") {
             lines = []
             let w = find.trimmingCharacters(in: .whitespaces)
@@ -143,7 +148,10 @@ struct Past: View {
         .modifier(DecorIf(page: folder == nil ? "past" : nil))
         .navigationTitle(folder == nil ? "对话" : name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }      // 页面里已经有大字标题，顶上不再写一遍
+            ToolbarItem(placement: .principal) {      // 页面里已经有大字标题，滚上去了顶上才写
+                Text(name).font(.ui(.headline)).lineLimit(1).foregroundStyle(Poster.paint(paint, in: home).ink.color)
+                    .opacity(tucked && !searching ? 1 : 0).accessibilityHidden(!tucked || searching)
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if folder == nil {      // 右上角只留「新建」，记忆和设置收进「更多」
                     Menu {

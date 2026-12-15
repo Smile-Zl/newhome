@@ -119,14 +119,32 @@ nonisolated enum Poster {
     /// 几张一起做就互相等死，整个 App 的后台活全跟着停（测试机上就是这么卡住的）
     private static let line = DispatchQueue(label: "app.newhome.poster", qos: .userInitiated)
 
-    /// 排队做一张。还没轮到就不要了的（尺寸又变了、页面关了），轮到时直接跳过
-    static func make(_ d: Data, box: CGSize, scale: CGFloat, blur: Double) async -> Print? {
+    /// 排队做一张。还没轮到就不要了的（尺寸又变了、页面关了），轮到时直接跳过。
+    /// 做好的在缓存里存一份：下次打开 App 直接拿来，照片一进来就在，不用再认一遍脸
+    static func make(_ d: Data, name: String, box: CGSize, scale: CGFloat, blur: Double) async -> Print? {
         let gone = OSAllocatedUnfairLock(initialState: false)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<Print?, Never>) in
-                line.async { c.resume(returning: gone.withLock { $0 } ? nil : bake(d, box: box, scale: scale, blur: blur)) }
+                line.async {
+                    if gone.withLock({ $0 }) { c.resume(returning: nil); return }
+                    let stem = name.replacingOccurrences(of: ".jpg", with: "")
+                    let dir = URL.cachesDirectory.appending(path: "poster"), file = dir.appending(path: "\(stem)_\(Int(box.width))x\(Int(box.height))_\(Int(scale))_\(Int(blur))_1.jpg")
+                    if let k = try? Data(contentsOf: file), let cg = UIImage(data: k)?.preparingForDisplay()?.cgImage { c.resume(returning: sheet(cg, scale)); return }
+                    let made = bake(d, box: box, scale: scale, blur: blur)
+                    c.resume(returning: made)
+                    guard let jpg = made?.image.jpegData(compressionQuality: 0.92) else { return }
+                    for old in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where !old.lastPathComponent.hasPrefix(stem) { try? FileManager.default.removeItem(at: old) }      // 换了照片：旧的不留
+                    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    try? jpg.write(to: file, options: .atomic)
+                }
             }
         } onCancel: { gone.withLock { $0 = true } }
+    }
+
+    /// 配上顶上那一条的明暗：时间和按钮压着的地方（顶上五分之一）
+    private static func sheet(_ cg: CGImage, _ scale: CGFloat) -> Print {
+        let top = dots(cg).prefix(5 * 24).map(\.light).sorted()
+        return Print(image: UIImage(cgImage: cg, scale: scale, orientation: .up), dim: top[top.count / 4], bright: top[top.count * 3 / 4])
     }
 
     /// 有一张正在认脸。等超时的那张还没真的停下，新的就不再排上去（不然一张张卡着，越攒越多）
@@ -168,8 +186,7 @@ nonisolated enum Poster {
         soft.radius = Float(20 * scale)
         let out = soft.outputImage?.cropped(to: area) ?? img
         guard let done = CIContext().createCGImage(out, from: area) ?? CIContext().createCGImage(img, from: area) else { return nil }
-        let top = dots(done).prefix(5 * 24).map(\.light).sorted()      // 顶上五分之一：时间和按钮压着的地方
-        return Print(image: UIImage(cgImage: done, scale: scale, orientation: .up), dim: top[top.count / 4], bright: top[top.count * 3 / 4])
+        return sheet(done, scale)
     }
 }
 
@@ -211,7 +228,7 @@ struct PosterGround: View {
                 try? await Task.sleep(for: .milliseconds(made == nil ? 40 : 180))      // 刚打开尺寸会变几下，拖滑块、转屏也会连着变：停稳了再做，不堆着
                 guard !Task.isCancelled, let d = home.picture(name) else { return }
                 let box = CGSize(width: g.size.width, height: h), s = scale, b = Double(min(max(look?.blur ?? 0, 0), 30))
-                let got = await Poster.make(d, box: box, scale: s, blur: b)
+                let got = await Poster.make(d, name: name, box: box, scale: s, blur: b)
                 guard !Task.isCancelled, let got else { return }
                 withAnimation(Motion.pick(Motion.fade)) { made = got }
                 key = want

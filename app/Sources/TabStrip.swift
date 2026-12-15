@@ -99,7 +99,11 @@ struct TabStrip: View {
     /// 底下那一截：跟页面的底同一个颜色，从上往下慢慢变实（内容滚到下面不压着图标，也看不出有一块板子）
     private var fade: some View {
         let c = paint.ground[2].color
-        return LinearGradient(stops: [.init(color: c.opacity(0), location: 0), .init(color: c.opacity(paint.photo == nil ? 0.96 : 0.82), location: 0.5)], startPoint: .top, endPoint: .bottom)
+        // 没放照片的页面：到图标那么高就基本盖实了，不然列表最后一行的字跟图标叠在一起。放了照片的：慢一点、淡一点，照片还看得见
+        let stops: [Gradient.Stop] = paint.photo == nil
+            ? [.init(color: c.opacity(0), location: 0), .init(color: c.opacity(0.6), location: 0.1), .init(color: c.opacity(0.97), location: 0.22)]
+            : [.init(color: c.opacity(0), location: 0), .init(color: c.opacity(0.82), location: 0.5)]
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
             .ignoresSafeArea(edges: .bottom)
             .allowsHitTesting(false)
     }
