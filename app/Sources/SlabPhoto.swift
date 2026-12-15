@@ -55,14 +55,14 @@ struct PhotoFace: View {
             let sheet = PhotoFace.sheet(slab)
             ZStack(alignment: .topLeading) {
                 switch slab.style ?? "" {
-                case "border": RoundedRectangle(cornerRadius: 20, style: .continuous).fill(sheet.color)
+                case "border": RoundedRectangle(cornerRadius: min(20, m * 0.26), style: .continuous).fill(sheet.color)
                 case "polaroid": RoundedRectangle(cornerRadius: 4).fill(sheet.color)
                 case "film": Film().fill(sheet.color, style: FillStyle(eoFill: true))
                 case "stamp": Stamp().fill(sheet.color)
                 default: EmptyView()
                 }
                 Aimed(image: image, focus: CGPoint(x: slab.fx ?? 0.5, y: slab.fy ?? 0.5), zoom: CGFloat(slab.zoom ?? 1))
-                    .clipShape(.rect(cornerRadius: slab.style == nil ? 22 : slab.style == "border" ? 14 : 2, style: .continuous))
+                    .clipShape(.rect(cornerRadius: slab.style == nil ? min(22, m * 0.28) : slab.style == "border" ? min(14, m * 0.18) : 2, style: .continuous))      // 画得小（样式小样）圆角也跟着小，不然成了圆的
                     .frame(width: f.width, height: f.height)
                     .offset(x: f.minX, y: f.minY)
                 if slab.style == "polaroid", let t = slab.text, !t.isEmpty {      // 写在下边留白的地方
