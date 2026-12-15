@@ -368,11 +368,11 @@ final class WalkTests: XCTestCase {
                 XCTAssert(corner.label.contains("长条"), "拖了时间线的角，没缩成长条（现在：" + corner.label + "）")
                 shot("板-拖角缩小")
             } else { XCTFail("编辑首页时没有拖大小的角") }
-            // 今天的日程那块：平常不垫背景（跟原来的首页一样）；点开能打开「显示背景」、调角度
+            // 今天的日程那块：平常不垫背景（跟原来的首页一样）；点开能打开「卡片背景」、调角度
             let today = app.descendants(matching: .any).matching(identifier: "板子.timeline").firstMatch
             if today.exists {
                 today.tap()
-                XCTAssert(app.switches["板子.背景"].waitForExistence(timeout: 6), "改今天那块的页面里没有「显示背景」")
+                XCTAssert(app.switches["板子.背景"].waitForExistence(timeout: 6), "改今天那块的页面里没有「卡片背景」")
                 XCTAssert((app.switches["板子.背景"].value as? String) == "0", "今天的日程平常应该不垫背景")
                 sleep(1)
                 shot("板-改今天那块")

@@ -792,7 +792,7 @@ private struct SlabEdit: View {
                     EmptyView()
                 }
                 if draft.kind != .photo {
-                    Toggle("显示背景", isOn: Binding { Slabs.plated(draft) } set: { draft.plate = $0 == (draft.kind != .timeline) ? nil : $0 })
+                    Toggle("卡片背景", isOn: Binding { Slabs.plated(draft) } set: { draft.plate = $0 == (draft.kind != .timeline) ? nil : $0 })
                         .accessibilityIdentifier("板子.背景")
                 }
                 Section {
