@@ -1,6 +1,6 @@
 #!/bin/bash
-# 打一个包传 TestFlight：tools/ship.sh
-# 打本地 main 最新的提交：推上去 → 往 ship 分支加一个提交（写着这次的编号和提交）→ 机器人发起打包
+# 打一个包传 TestFlight：tools/ship.sh [提交]
+# 不写提交就打本地 main 最新的；后面又接了没测完的，就写测过的那一个（要在 main 上）：推上去 → 往 ship 分支加一个提交（写着这次的编号和提交）→ 机器人发起打包
 # 进度从 GitHub 公开的接口看，结果按编号存在 shipped 分支。成功才返回 0
 # 每天能传的包有限，做完一大块再打
 cd "$(dirname "$0")/.." || exit 1
@@ -12,7 +12,8 @@ try() { for _ in 1 2 3 4 5 6; do "$@" 2>/dev/null && return 0; sleep 10; done; e
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "不在 main 上"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "还有没提交的改动，先提交"; exit 1; }
 "$PY" -c 1 || { echo "本机的 python 用不了"; exit 1; }
-want=$(git rev-parse HEAD)
+want=$(git rev-parse --verify -q "${1:-HEAD}^{commit}") || { echo "没有这个提交：$1"; exit 1; }
+git merge-base --is-ancestor "$want" HEAD || { echo "不是 main 上的提交"; exit 1; }
 try git push -q origin main || exit 1
 req=$(date +%Y%m%d-%H%M%S)-$RANDOM
 
