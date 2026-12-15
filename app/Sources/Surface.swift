@@ -7,6 +7,7 @@ struct SurfaceFill<S: Shape>: View {
     @Environment(\.paint) private var paint
     @Environment(\.accessibilityReduceTransparency) private var opaque      // 手机开了「降低透明度」：一律实底
     @Environment(\.frosted) private var frosted
+    @Environment(\.overPhoto) private var overPhoto
     @Environment(\.colorScheme) private var scheme
     let shape: S
     var dense = false      // 长列表的行、成片的格子：不用真玻璃（一行一块滑起来会卡），用颜色相近的半透明底
@@ -23,7 +24,7 @@ struct SurfaceFill<S: Shape>: View {
             // 浮雕（新拟态）：跟底一个颜色的一块，左上一层白光、右下一层灰影，边上一圈左上亮右下暗——鼓起来。
             // 底是 Paint 换好的柔和灰（或者自己配的纯色）；放了照片，底是照片上那层蒙色，再透一点照片，靠边和底下的影子立起来
             let rim = LinearGradient(colors: [.white.opacity(paint.dark ? 0.25 : 0.95), .clear, .black.opacity(paint.dark ? 0.5 : 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            shape.fill(paint.ground[1].color.opacity(paint.photo == nil ? 1 : 0.82))
+            shape.fill(paint.ground[1].color.opacity(paint.photo == nil && !overPhoto ? 1 : 0.82))
                 .overlay { shape.stroke(rim, lineWidth: dense ? 1 : 1.4) }
                 .modifier(Embossed(dense: dense))
         case "neon": NeonFill(shape: shape, dense: dense)
@@ -42,9 +43,10 @@ struct SurfaceFill<S: Shape>: View {
 /// 照片上不能打白光：照片有明有暗，白光看着像在发光，只留底下一道影子。范围都收得小，列表每一行会把超出去的切掉
 struct Embossed: ViewModifier {
     @Environment(\.paint) private var paint
+    @Environment(\.overPhoto) private var overPhoto
     var dense = false
     func body(content: Content) -> some View {
-        if paint.photo != nil {
+        if paint.photo != nil || overPhoto {
             content.shadow(color: .black.opacity(paint.dark ? 0.5 : 0.28), radius: dense ? 2 : 5, x: 0, y: dense ? 1 : 3)
         } else {
             let r: CGFloat = dense ? 3 : 6, o: CGFloat = dense ? 2 : 4
@@ -99,6 +101,7 @@ nonisolated enum Neon {
 }
 
 extension EnvironmentValues {
+    @Entry var overPhoto = false       // 这一页自己放了照片当背景（主题没放）
     @Entry var frosted = false         // 设置这一类页面：不跟主题，毛玻璃底上用系统的样子
     @Entry var neonSlot: Int = 0       // 霓虹「轮流」：这张卡排第几
     @Entry var neonKind: Int? = nil    // 霓虹「按种类」：这张卡是哪一类（不写按排第几）
@@ -136,8 +139,10 @@ extension View {
 /// 设置、外观这一类页面：颜色、材质、壁纸都不跟主题（主题配坏了，也能进来改回去）。
 /// 底是毛玻璃，透出后面的页面；行是系统的样子，半透明一点；开关这些用系统的蓝。字体、字号、深浅色照旧跟着
 struct Frosted: ViewModifier {
+    @Environment(\.shownScheme) private var shown
     func body(content: Content) -> some View {
-        content.environment(\.frosted, true).tint(.blue).foregroundStyle(Color.primary).presentationBackground(.ultraThinMaterial)
+        content.environment(\.frosted, true).tint(.blue).foregroundStyle(Color.primary)
+            .presentationBackground { Rectangle().fill(.ultraThinMaterial).overlay { Color.black.opacity(shown == .dark ? 0 : 0.05) } }      // 浅色底压暗一点点：后面要是白页面，白格子也看得出边
     }
 }
 

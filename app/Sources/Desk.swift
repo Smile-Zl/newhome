@@ -63,6 +63,7 @@ struct Desk: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .modifier(TabSlide())      // 按着底下那一排滑：内容跟着淡出去（底不动）
+        .environment(\.overPhoto, onPhoto)      // 首页单独放了照片：浮雕不打白光
         .background { ground }
         .decorEditing("home")
         .safeAreaInset(edge: .bottom) { if !home.editing("home"), !arranging, home.decorating != "home" { bar } }      // 点着改、编辑首页、摆贴纸的时候，底下不放输入框

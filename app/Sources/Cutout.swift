@@ -1,6 +1,7 @@
 import SwiftUI
 import Vision
 import CoreImage
+import UIKit.UIGestureRecognizerSubclass
 
 /// 抠图：手机先自己认出照片里的物体（不联网）。直接在图上操作：
 /// 「点选」点图里的物体，选中或取消；「涂抹」把要的地方涂回来；「擦除」擦掉不要的；不想抠就用「整张」（原样、圆形、圆角）。
@@ -258,7 +259,10 @@ struct CutoutSheet: View {
                 let p = spot(v.location, fit, area)
                 if drawing == nil { drawing = Stroke(points: [p], width: brush / (fit.width * zoom), erase: tool == .erase) } else { drawing?.points.append(p) }      // 笔在屏幕上一样粗：放大了画得就细
             }
-            .onEnded { _ in if let d = drawing, !pinching { strokes.append(d); steps.append(.stroke) }; drawing = nil }
+            .onEnded { _ in 
+                if let d = drawing, !pinching, d.points.contains(where: { (0...1).contains($0.x) && (0...1).contains($0.y) }) { strokes.append(d); steps.append(.stroke) }      // 整笔都画在图外面：不算
+                drawing = nil
+            }
     }
 
     /// 照片带着「转了多少度」的标记：先画正，识别出来的轮廓才对得上
@@ -333,30 +337,60 @@ private struct TwoFingers: UIGestureRecognizerRepresentable {
     let ended: () -> Void
 
     final class Both: NSObject, UIGestureRecognizerDelegate {
-        var last: CGPoint?
-        var fingers = 0
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }      // 跟画画那一指同时认，认出两指就把那一笔作废
     }
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Both { Both() }
-    func makeUIGestureRecognizer(context: Context) -> UIPinchGestureRecognizer {
-        let g = UIPinchGestureRecognizer()
+    func makeUIGestureRecognizer(context: Context) -> Pair {
+        let g = Pair()
         g.delegate = context.coordinator
+        g.cancelsTouchesInView = false
         return g
     }
-    func handleUIGestureRecognizerAction(_ g: UIPinchGestureRecognizer, context: Context) {
-        let c = context.coordinator, at = context.converter.localLocation
+    func handleUIGestureRecognizerAction(_ g: Pair, context: Context) {
         switch g.state {
-        case .began: (c.last, c.fingers) = (at, g.numberOfTouches); g.scale = 1; began()
+        case .began: began()
         case .changed:
-            guard g.numberOfTouches >= 2 else { c.last = nil; g.scale = 1; return }      // 先抬起一根：中点会跳，这一段不算
-            if c.last == nil || c.fingers != g.numberOfTouches { (c.last, c.fingers) = (at, g.numberOfTouches); g.scale = 1; return }
-            let l = c.last ?? at
-            moved(g.scale, at, CGSize(width: at.x - l.x, height: at.y - l.y))
-            c.last = at
-            g.scale = 1
-        case .ended, .cancelled, .failed: c.last = nil; ended()
+            moved(g.by, context.converter.localLocation, CGSize(width: g.at.x - g.was.x, height: g.at.y - g.was.y))
+        case .ended, .cancelled: ended()
         default: break
         }
+    }
+
+    /// 系统的捏合要两指间距变了才算开始，两指一起平着挪会先被当成画画。这个是第二根手指一落下就算，手全抬起来才算完
+    final class Pair: UIGestureRecognizer {
+        private(set) var was = CGPoint.zero      // 上一下两指中间在哪（窗口里的位置）
+        private(set) var at = CGPoint.zero
+        private(set) var by: CGFloat = 1         // 比上一下放大了多少
+        private var apart: CGFloat = 0
+        private var down: [UITouch] = []
+
+        private func look() -> (mid: CGPoint, apart: CGFloat)? {
+            guard down.count >= 2 else { return nil }
+            let a = down[0].location(in: nil), b = down[1].location(in: nil)
+            return (CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), max(hypot(a.x - b.x, a.y - b.y), 1))
+        }
+        /// 手指多了或者少了：从现在这一下重新算，不然中点会跳
+        private func rebase() { if let n = look() { (was, at, apart, by) = (n.mid, n.mid, n.apart, 1) } }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            down += touches.filter { !down.contains($0) }
+            rebase()
+            if state == .possible, down.count >= 2 { state = .began }
+        }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard state == .began || state == .changed, let n = look() else { return }
+            (was, at, by, apart) = (at, n.mid, n.apart / max(apart, 1), n.apart)
+            state = .changed
+        }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches, .ended) }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches, .cancelled) }
+        private func lift(_ touches: Set<UITouch>, _ how: UIGestureRecognizer.State) {
+            down.removeAll { touches.contains($0) }
+            rebase()
+            guard down.isEmpty else { return }
+            state = state == .possible ? .failed : how
+        }
+        override func reset() { super.reset(); down = []; by = 1 }
     }
 }
 

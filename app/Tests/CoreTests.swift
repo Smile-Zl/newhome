@@ -763,6 +763,7 @@ struct CoreTests {
             #expect(w.minX >= 0 && w.minY >= 0 && w.maxX <= 160 && w.maxY <= 160 && w.width > 100 && w.height > 100)
         }
         #expect(PhotoFace.window(f, nil).size == f)
+        for g in stride(from: 0.0, through: 1, by: 0.1) { let s = RGB(r: g, g: g, b: g); #expect(PhotoFace.pen(s).contrast(s) >= 4.4) }      // 相纸什么颜色，写的字都看得清
         let moon = Slab(kind: .sticker, w: 1, h: 1, text: "🌙")
         #expect(!Slabs.plated(moon) && !Slabs.covers(moon) && Slabs.name(moon) == "小")
         #expect(Slabs.covers(Slab(kind: .note)) && !Slabs.covers(Slab(kind: .photo)))      // 卡片盖住的地方底下要藏掉，照片不用

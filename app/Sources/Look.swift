@@ -674,7 +674,7 @@ struct Floor: ViewModifier {
         let soft = paint.surface == "raised"      // 浮雕换了柔和的底：列表页也铺它，不用系统的灰
         let own = paint.own || d != nil || soft
         let flat = top && !own
-        content.scrollContentBackground(own || bare || flat ? .hidden : .automatic).environment(\.ownGround, own || bare).background {
+        content.scrollContentBackground(own || bare || flat ? .hidden : .automatic).environment(\.ownGround, own || bare).environment(\.overPhoto, d?.photo != nil).background {
             if own || flat, !bare {
                 ZStack {
                     if let d, d.ground { PageGround(look: d) } else if paint.own || soft || flat { Ground().ignoresSafeArea() } else { Color(.systemGroupedBackground).ignoresSafeArea() }

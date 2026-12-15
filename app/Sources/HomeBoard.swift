@@ -152,11 +152,10 @@ struct BoardView<Line: View>: View {
                 let r = rect(i, spots)
                 let up = lifted == s.id
                 let turn = angle(s)
-                piece(s)
+                piece(s, holes: glass ? nil : holes(i, spots), still: glass || s.kind == .timeline)      // 玻璃自己会把底下的糊掉，不用挖，也不能套遮罩（套了就不透了）
                     .environment(\.neonSlot, i)
                     .environment(\.neonKind, Slab.Kind.allCases.firstIndex(of: s.kind) ?? 0)
                     .frame(width: r.width, height: r.height)
-                    .modifier(Covered(holes: glass ? nil : holes(i, spots), still: glass || s.kind == .timeline))      // 玻璃自己会把底下的糊掉，不用挖，也不能套遮罩（套了就不透了）
                     .overlay { if target == s.id { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.tint, lineWidth: 2) } }
                     .rotationEffect(.degrees(turn))
                     .scaleEffect(up ? 1.03 : 1)
@@ -225,7 +224,8 @@ struct BoardView<Line: View>: View {
                 .concatenating(CGAffineTransform(translationX: o.x - c.x, y: o.y - c.y))
                 .concatenating(CGAffineTransform(rotationAngle: -angle(slabs[i]) * .pi / 180))
                 .concatenating(CGAffineTransform(translationX: me.width / 2, y: me.height / 2))
-            let p = Path(roundedRect: CGRect(x: -r.width / 2, y: -r.height / 2, width: r.width, height: r.height), cornerRadius: 22, style: .continuous).applying(move)
+            let k: CGFloat = lifted == slabs[j].id ? 1.03 : 1, w = r.width * k, h = r.height * k      // 抬起来的放大了一点
+            let p = Path(roundedRect: CGRect(x: -w / 2, y: -h / 2, width: w, height: h), cornerRadius: 22 * k, style: .continuous).applying(move)
             if p.boundingRect.intersects(mine) { out = out.union(p) }
         }
         return out.isEmpty ? nil : out
@@ -233,8 +233,11 @@ struct BoardView<Line: View>: View {
 
     // MARK: 一块
 
-    @ViewBuilder private func piece(_ s: Slab) -> some View {
+    @ViewBuilder private func piece(_ s: Slab, holes: Path?, still: Bool) -> some View {
+        let out: CGFloat = s.w == 1 ? 22 : 16      // 一格大的贴纸：减号和把手往外挪，中间才点得到、拖得动
         face(s)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(Covered(holes: holes, still: still))      // 只挖卡片本身，减号和把手照样在
             .allowsHitTesting(!arranging)
             .overlay { if arranging, !Slabs.plated(s), s.kind != .photo { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [5, 4])).padding(Slabs.plated(s) || s.kind == .sticker ? 0 : -8) } }
             .overlay {
@@ -255,7 +258,7 @@ struct BoardView<Line: View>: View {
                             .frame(width: 44, height: 44).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .offset(x: Slabs.plated(s) || s.kind == .sticker ? -16 : -28, y: Slabs.plated(s) || s.kind == .sticker ? -16 : -28)      // 没框的字顶着角：减号往外挪，别压着字
+                    .offset(x: Slabs.plated(s) || s.kind == .sticker ? -out : -28, y: Slabs.plated(s) || s.kind == .sticker ? -out : -28)      // 没框的字顶着角：减号往外挪，别压着字
                     .accessibilityLabel("从首页移除" + label(s)).accessibilityIdentifier("板子.移除")
                     .transition(.scale.combined(with: .opacity))
                 }
@@ -268,6 +271,7 @@ struct BoardView<Line: View>: View {
                         .frame(width: 44, height: 44, alignment: .bottomTrailing)
                         .contentShape(.rect)
                         .highPriorityGesture(resize(s))
+                        .offset(x: out - 16, y: out - 16)
                         .accessibilityElement().accessibilityLabel("调整大小，现在是" + Slabs.name(s))
                         .accessibilityIdentifier("板子.大小." + s.kind.rawValue)
                         .transition(.opacity)

@@ -68,7 +68,7 @@ struct PhotoFace: View {
                 if slab.style == "polaroid", let t = slab.text, !t.isEmpty {      // 写在下边留白的地方
                     let foot = g.size.height - f.maxY, size = foot * 0.46
                     Text(t).font(FontFace.now.map { Font.custom($0, fixedSize: size) } ?? Font.system(size: size, weight: .medium))
-                        .foregroundStyle((sheet.contrast(.white) > sheet.contrast(.black) ? RGB.white : RGB(r: 0.2, g: 0.2, b: 0.22)).color)
+                        .foregroundStyle(PhotoFace.pen(sheet).color)
                         .lineLimit(1).minimumScaleFactor(0.4)
                         .frame(width: f.width, height: foot)
                         .offset(x: f.minX, y: f.maxY)
@@ -89,6 +89,12 @@ struct PhotoFace: View {
     /// 相纸的颜色：自己挑的，没挑按样式来
     nonisolated static func sheet(_ s: Slab) -> RGB {
         s.paper.flatMap { RGB($0) } ?? (s.style == "film" ? RGB(r: 0.1, g: 0.1, b: 0.11) : s.style == "polaroid" ? RGB(r: 0.98, g: 0.98, b: 0.96) : .white)
+    }
+
+    /// 写在相纸上的字用什么颜色：平常是深灰，相纸深了换成看得清的白或黑
+    nonisolated static func pen(_ sheet: RGB) -> RGB {
+        let gray = RGB(r: 0.2, g: 0.2, b: 0.22)
+        return gray.contrast(sheet) >= 4.5 ? gray : RGB.white.contrast(sheet) > RGB.black.contrast(sheet) ? .white : .black
     }
 
     /// 照片露出来的那一块在哪、多大（扣掉相纸的边）。首页和取景框用同一套算法
@@ -216,9 +222,9 @@ struct PhotoAim: View {
             .frame(width: full.width * k, height: full.height * k)
             .contentShape(.rect)
             .highPriorityGesture(DragGesture(minimumDistance: 0)
-                .updating($from) { _, start, _ in if start == nil { start = focus } }
+                .updating($from) { _, start, _ in if start == nil { start = Aimed.reach(image.size, in: area, focus: focus, zoom: zoom) } }
                 .onChanged { v in
-                    let f0 = from ?? focus
+                    let f0 = from ?? Aimed.reach(image.size, in: area, focus: focus, zoom: zoom)      // 换过样式的：从现在看到的地方开始算
                     let r = Aimed.place(image.size, in: area, focus: f0, zoom: zoom)
                     focus = Aimed.reach(image.size, in: area, focus: CGPoint(x: f0.x - v.translation.width / k / max(r.width, 1), y: f0.y - v.translation.height / k / max(r.height, 1)), zoom: zoom)
                 })
