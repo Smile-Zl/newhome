@@ -463,6 +463,7 @@ struct PhotoFace: View {
                 pic.clipShape(.rect(cornerRadius: 22, style: .continuous))
             }
         }
+        .compositingGroup()      // 影子只给整张相片，里面的照片自己不再落一圈
         .shadow(color: .black.opacity(style == nil ? 0 : 0.2), radius: 6, y: 3)
     }
 }

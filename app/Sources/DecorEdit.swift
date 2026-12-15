@@ -21,7 +21,8 @@ struct DecorEditing: ViewModifier {
     }
 }
 
-/// 装饰某一页时，把那一页的顶栏调成全透明。不收起顶栏：收起来页面会往上跳，摆的位置跟平时对不上
+/// 装饰某一页时，把那一页的顶栏遮掉（套一个空的遮罩，什么都露不出来）。
+/// 不能收起顶栏，也不能把透明度调成 0：两样系统都当顶栏不在了，整页往上顶一截，贴纸的位置就跟平时对不上
 private struct BarFade: UIViewRepresentable {
     let on: Bool
     func makeUIView(context: Context) -> Probe { Probe() }
@@ -30,13 +31,13 @@ private struct BarFade: UIViewRepresentable {
 
     final class Probe: UIView {
         private weak var faded: UINavigationBar?
-        private var was: CGFloat = 1      // 调之前是多少，原样还回去
+        private var was: UIView?      // 原来的遮罩，原样还回去（平常没有）
         var want = false { didSet { if want != oldValue { apply() } } }
         override func didMoveToWindow() { super.didMoveToWindow(); apply() }
         private func apply() {
             let now = want && window != nil ? bar() : nil
-            if let f = faded, f !== now { f.alpha = was; faded = nil }      // 不装饰了、离开窗口、换了一套导航：先把旧的还回去
-            if let b = now, faded == nil { was = b.alpha; b.alpha = 0; faded = b }
+            if let f = faded, f !== now { f.mask = was; was = nil; faded = nil }      // 不装饰了、离开窗口、换了一套导航：先把旧的还回去
+            if let b = now, faded == nil { was = b.mask; b.mask = UIView(); faded = b }
         }
         /// 往上找这一页所在的导航，拿它的顶栏
         private func bar() -> UINavigationBar? {
