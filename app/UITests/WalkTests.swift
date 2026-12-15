@@ -359,6 +359,19 @@ final class WalkTests: XCTestCase {
             app.buttons["板子.保存"].firstMatch.tap()
             XCTAssert(app.buttons["板子.保存"].waitForNonExistence(timeout: 6))
             sleep(1)
+            // 贴纸也能当一块放上来
+            app.buttons["板子.添加"].firstMatch.tap()
+            let sticker = app.buttons["板子.加.贴纸"].firstMatch
+            XCTAssert(sticker.waitForExistence(timeout: 6), "添加那页里没有贴纸")
+            sticker.tap()
+            XCTAssert(app.buttons["Emoji"].waitForExistence(timeout: 4), "点贴纸没出来 Emoji 和抠图")
+            app.buttons["Emoji"].firstMatch.tap()
+            let emoji = app.alerts.textFields.firstMatch
+            XCTAssert(emoji.waitForExistence(timeout: 4))
+            emoji.typeText("🌙")
+            app.alerts.buttons["添加"].firstMatch.tap()
+            XCTAssert(app.descendants(matching: .any).matching(identifier: "板子.sticker").firstMatch.waitForExistence(timeout: 6), "加了贴纸，板子上没有")
+            sleep(1)
             shot("板-加了两块")
             let corner = app.descendants(matching: .any).matching(identifier: "板子.大小.timeline").firstMatch
             if corner.waitForExistence(timeout: 6) {
@@ -408,6 +421,15 @@ final class WalkTests: XCTestCase {
             app.buttons["板子.完成"].firstMatch.tap()
             sleep(1)
             shot("板-排好了")
+            // 平常点便签：只改字，键盘直接上来；大小、角度这些在「编辑首页」里
+            app.staticTexts["买牛奶"].firstMatch.tap()
+            let body = app.descendants(matching: .any).matching(identifier: "便签内容").firstMatch
+            XCTAssert(body.waitForExistence(timeout: 6), "平常点便签没打开")
+            XCTAssertFalse(app.sliders["板子.角度"].exists, "平常点便签，不该出来调角度这些")
+            sleep(1)
+            shot("板-平常点便签")
+            app.buttons["取消"].firstMatch.tap()
+            _ = body.waitForNonExistence(timeout: 6)
         } else { XCTFail("长按日期没出「编辑首页」") }
         app.swipeUp()
         sleep(1)
@@ -448,6 +470,13 @@ final class WalkTests: XCTestCase {
         sleep(1)
         XCTAssert(aim.exists, "在取景框里拖，把这页拖没了")
         shot("板-照片取景-拖过")
+        for name in ["胶片", "邮票", "白边", "拍立得"] {
+            let one = app.buttons["样式." + name].firstMatch
+            XCTAssert(one.waitForExistence(timeout: 4), "样式里没有「" + name + "」")
+            one.tap()
+            sleep(1)
+            shot("板-样式-" + name)
+        }
         app.buttons["板子.保存"].firstMatch.tap()
     }
 

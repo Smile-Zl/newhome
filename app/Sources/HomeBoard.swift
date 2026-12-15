@@ -1,15 +1,15 @@
 import SwiftUI
 import PhotosUI
 
-/// 首页的板子：时间线、照片、便签、倒数日、小应用、小组件，一块块排在四列格子上。
+/// 首页的板子：时间线、照片、便签、倒数日、贴纸、小应用、小组件，一块块排在四列格子上。
 /// 一块都没摆的时候首页还是原来那样（日期加今天的事）。长按日期或今天的事 →「编辑首页」开始摆
 nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
-    nonisolated enum Kind: String, Codable, Sendable, CaseIterable { case timeline, photo, note, countdown, app, card }
+    nonisolated enum Kind: String, Codable, Sendable, CaseIterable { case timeline, photo, note, countdown, app, card, sticker }
     var id = UUID().uuidString
     var kind: Kind
-    var w = 2                    // 占几格宽（2 或 4）
+    var w = 2                    // 占几格宽（2 或 4；贴纸是 1 到 4 的正方形）
     var h = 2                    // 占几格高（1、2 或 4）
-    var text: String? = nil      // 便签的字、倒数日的名字
+    var text: String? = nil      // 便签的字、倒数日的名字、拍立得下边写的一句、贴纸的 emoji
     var date: Date? = nil        // 倒数到哪天
     var photo: String? = nil     // pictures/ 里的文件名
     var app: Int? = nil          // 哪个小应用（root）
@@ -18,7 +18,9 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     var x: Double? = nil         // 手账排法：左上角在第几格（可以是小数，能叠着放）
     var y: Double? = nil
     var plate: Bool? = nil       // 垫不垫背景（不写：今天的日程不垫，跟原来的首页一样；别的垫）
-    var style: String? = nil     // 照片的样式：不写是铺满，border 白边，polaroid 拍立得
+    var style: String? = nil     // 照片的样式：不写是铺满，border 白边，polaroid 拍立得，film 胶片，stamp 邮票。贴纸：edge 描白边
+    var paper: String? = nil     // 相纸的颜色 #RRGGBB（不写按样式来）
+    var tape: String? = nil      // 照片上边贴一条胶带：它的颜色（不写没有）
     var fx: Double? = nil        // 照片取景：哪一点放在中间（0 到 1）
     var fy: Double? = nil
     var zoom: Double? = nil      // 照片放大多少（1 到 4）
@@ -28,6 +30,8 @@ nonisolated enum Slabs {
     static let key = "home.board"
     /// 能有的几种大小：宽 × 高（按格子数）
     static let sizes: [(w: Int, h: Int, name: String)] = [(2, 1, "窄条"), (2, 2, "小"), (4, 1, "长条"), (4, 2, "中"), (4, 4, "大")]
+    /// 贴纸是正方形的，能做得很小
+    static func sizes(_ k: Slab.Kind) -> [(w: Int, h: Int, name: String)] { k == .sticker ? [(1, 1, "小"), (2, 2, "中"), (3, 3, "大"), (4, 4, "特大")] : sizes }
 
     static func load() -> [Slab] {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Slab].self, from: $0) } ?? []
@@ -37,22 +41,26 @@ nonisolated enum Slabs {
     /// 测试截图用：摆好一板手账样子的（拍立得、白边、便签），只在这一次打开里，不存
     static let demo = CommandLine.arguments.contains("-boardDemo")
     static func sample(_ photo: String) -> [Slab] {
-        [Slab(kind: .photo, photo: photo, turn: -6, x: 0, y: 0.2, style: "polaroid"),
-         Slab(kind: .photo, photo: photo, turn: 5, x: 1.95, y: 0.5, style: "border"),
+        [Slab(kind: .photo, text: "今天也很好", photo: photo, turn: -6, x: 0, y: 0.2, style: "polaroid", tape: "#F2D6A2"),
+         Slab(kind: .photo, photo: photo, turn: 5, x: 1.95, y: 0.5, style: "stamp"),
          Slab(kind: .countdown, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now), turn: -3, x: 0.2, y: 2.5),
-         Slab(kind: .note, h: 1, text: "今天也要好好吃饭", turn: 4, x: 1.7, y: 2.9)]
+         Slab(kind: .note, h: 1, text: "今天也要好好吃饭", turn: 4, x: 1.4, y: 2.3),
+         Slab(kind: .photo, h: 1, photo: photo, turn: 3, x: 2, y: 3.6, style: "film"),
+         Slab(kind: .sticker, w: 1, h: 1, text: "🌙", turn: 12, x: 1.45, y: 0)]
     }
 
     /// 拖出来是多大（按格子数，可以是小数）：就近挑一种
-    static func nearest(_ w: Double, _ h: Double) -> (w: Int, h: Int) {
-        let best = sizes.min { a, b in hypot(Double(a.w) - w, Double(a.h) - h) < hypot(Double(b.w) - w, Double(b.h) - h) }
+    static func nearest(_ w: Double, _ h: Double, _ k: Slab.Kind = .note) -> (w: Int, h: Int) {
+        let best = sizes(k).min { a, b in hypot(Double(a.w) - w, Double(a.h) - h) < hypot(Double(b.w) - w, Double(b.h) - h) }
         return (best?.w ?? 2, best?.h ?? 2)
     }
 
-    static func name(_ s: Slab) -> String { sizes.first { $0.w == s.w && $0.h == s.h }?.name ?? "" }
+    static func name(_ s: Slab) -> String { sizes(s.kind).first { $0.w == s.w && $0.h == s.h }?.name ?? "" }
 
     /// 这块垫不垫背景
-    static func plated(_ s: Slab) -> Bool { s.plate ?? (s.kind != .timeline) }
+    static func plated(_ s: Slab) -> Bool { s.kind != .sticker && s.plate ?? (s.kind != .timeline) }
+    /// 上面这块盖住的地方，底下的要不要藏掉：卡片的底是半透明的，不藏字会透上来；照片本来就不透，贴纸是镂空的，都不用藏
+    static func covers(_ s: Slab) -> Bool { plated(s) && s.kind != .photo }
 
     /// 最多能歪多少度：占满一屏宽的大块歪多了，左右会探出屏幕
     static func most(_ s: Slab) -> Double { s.w >= 4 && s.h >= 4 ? 8 : 20 }
@@ -137,6 +145,7 @@ struct BoardView<Line: View>: View {
         }
         let top = max(0, -(reach.map(\.top).min() ?? 0))
         let bottom = reach.map(\.bottom).max() ?? 0
+        let glass = paint.surface == "liquid"
         ZStack(alignment: .topLeading) {
             Color.clear.frame(height: max(bottom, 1))
             ForEach(Array(slabs.enumerated()), id: \.element.id) { i, s in
@@ -147,6 +156,7 @@ struct BoardView<Line: View>: View {
                     .environment(\.neonSlot, i)
                     .environment(\.neonKind, Slab.Kind.allCases.firstIndex(of: s.kind) ?? 0)
                     .frame(width: r.width, height: r.height)
+                    .modifier(Covered(holes: glass ? nil : holes(i, spots), still: glass || s.kind == .timeline))      // 玻璃自己会把底下的糊掉，不用挖，也不能套遮罩（套了就不透了）
                     .overlay { if target == s.id { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.tint, lineWidth: 2) } }
                     .rotationEffect(.degrees(turn))
                     .scaleEffect(up ? 1.03 : 1)
@@ -173,7 +183,7 @@ struct BoardView<Line: View>: View {
             }
         }
         .sheet(item: $opened) { s in
-            SlabEdit(slab: s, cell: cell) { new in
+            SlabEdit(slab: s, cell: cell, words: !arranging) { new in
                 if var new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
                     if let x = new.x, x > Double(4 - new.w) { new.x = Double(4 - new.w) }      // 手账：在编辑页改宽了别探出右边
                     slabs[k] = new
@@ -199,14 +209,34 @@ struct BoardView<Line: View>: View {
         }
     }
 
+    /// 这块现在的中心：正拖着的跟着手指
+    private func center(_ i: Int, _ r: CGRect) -> CGPoint {
+        lifted == slabs[i].id ? CGPoint(x: finger.x - grab.width * 1.03, y: finger.y - grab.height * 1.03) : CGPoint(x: r.midX, y: r.midY)
+    }
+
+    /// 压在这块上面的卡片，各挡住它哪里（换算成这块自己没转过的坐标）。没被压着回 nil
+    private func holes(_ i: Int, _ spots: [(col: Int, row: Int)]) -> Path? {
+        guard slabs.indices.contains(i), lifted != slabs[i].id else { return nil }      // 正拖着的在最上面
+        let me = rect(i, spots), c = center(i, me), mine = CGRect(origin: .zero, size: me.size).insetBy(dx: -30, dy: -30)
+        var out = Path()
+        for j in slabs.indices where j != i && (j > i || lifted == slabs[j].id) && Slabs.covers(slabs[j]) {
+            let r = rect(j, spots), o = center(j, r)
+            let move = CGAffineTransform(rotationAngle: angle(slabs[j]) * .pi / 180)
+                .concatenating(CGAffineTransform(translationX: o.x - c.x, y: o.y - c.y))
+                .concatenating(CGAffineTransform(rotationAngle: -angle(slabs[i]) * .pi / 180))
+                .concatenating(CGAffineTransform(translationX: me.width / 2, y: me.height / 2))
+            let p = Path(roundedRect: CGRect(x: -r.width / 2, y: -r.height / 2, width: r.width, height: r.height), cornerRadius: 22, style: .continuous).applying(move)
+            if p.boundingRect.intersects(mine) { out = out.union(p) }
+        }
+        return out.isEmpty ? nil : out
+    }
+
     // MARK: 一块
 
     @ViewBuilder private func piece(_ s: Slab) -> some View {
         face(s)
-            // 手账里能叠着放：卡片的底大多是半透明的，垫一层磨砂，底下那块的字不会透上来（玻璃自己会糊，不用垫）
-            .background { if free, Slabs.plated(s), s.kind != .photo, paint.surface != "liquid" { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.regularMaterial) } }
             .allowsHitTesting(!arranging)
-            .overlay { if arranging, !Slabs.plated(s), s.kind != .photo { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [5, 4])) } }
+            .overlay { if arranging, !Slabs.plated(s), s.kind != .photo { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [5, 4])).padding(Slabs.plated(s) || s.kind == .sticker ? 0 : -8) } }
             .overlay {
                 if arranging {
                     Color.clear.contentShape(.rect)
@@ -225,7 +255,7 @@ struct BoardView<Line: View>: View {
                             .frame(width: 44, height: 44).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .offset(x: -16, y: -16)
+                    .offset(x: Slabs.plated(s) || s.kind == .sticker ? -16 : -28, y: Slabs.plated(s) || s.kind == .sticker ? -16 : -28)      // 没框的字顶着角：减号往外挪，别压着字
                     .accessibilityLabel("从首页移除" + label(s)).accessibilityIdentifier("板子.移除")
                     .transition(.scale.combined(with: .opacity))
                 }
@@ -252,6 +282,7 @@ struct BoardView<Line: View>: View {
         case .photo: "照片"
         case .note: "便签"
         case .countdown: "倒数日"
+        case .sticker: "贴纸"
         case .app: home.apps.first { $0.root == s.app }?.name ?? "小应用"
         case .card: Board.cards.first { $0.id == s.card }?.name ?? "小组件"
         }
@@ -303,7 +334,7 @@ struct BoardView<Line: View>: View {
             .onChanged { v in
                 if stretch?.id != s.id { stretch = (s.id, CGSize(width: len(s.w), height: len(s.h))) }
                 guard let base = stretch?.base, let k = slabs.firstIndex(where: { $0.id == s.id }) else { return }
-                let n = Slabs.nearest((base.width + v.translation.width + gap) / (cell + gap), (base.height + v.translation.height + gap) / (cell + gap))
+                let n = Slabs.nearest((base.width + v.translation.width + gap) / (cell + gap), (base.height + v.translation.height + gap) / (cell + gap), s.kind)
                 guard n.w != slabs[k].w || n.h != slabs[k].h else { return }
                 withAnimation(Motion.pick(Motion.layout)) {
                     (slabs[k].w, slabs[k].h) = (n.w, n.h)
@@ -339,13 +370,15 @@ struct BoardView<Line: View>: View {
                 if s.h > 1, plated { Text("今天").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.secondary) }      // 缩成一行、不垫背景：只放事，不放标题
                 timeline(s.h <= 1 ? 1 : s.h == 2 ? 3 : 8)
             }
-            .padding(plated ? (s.h > 1 ? 16 : 12) : 4)
+            .padding(plated ? (s.h > 1 ? 16 : 12) : 0)
             .frame(maxHeight: s.h > 1 ? nil : .infinity)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
             .modifier(Plate(on: plated))
         case .photo:
             SlabPhoto(slab: s)
+        case .sticker:
+            SlabSticker(slab: s)
         case .note:
             Group {
                 if let t = s.text, !t.isEmpty { Text(t).font(.ui(.body)) } else { Text("便签").font(.ui(.body)).foregroundStyle(.tertiary) }
@@ -418,145 +451,28 @@ private struct Corner: Shape {
     }
 }
 
+/// 被上面的卡片盖住的地方挖掉
+private struct Covered: ViewModifier {
+    let holes: Path?
+    let still: Bool      // 没被盖住时不套遮罩：日程那块里有玻璃按钮，套了遮罩就不透了
+    func body(content: Content) -> some View {
+        if still, holes == nil { content } else { content.mask { Rest(holes: holes).padding(-Rest.room) } }
+    }
+    private nonisolated struct Rest: Shape {
+        static let room: CGFloat = 90      // 减号、影子、灯的光晕都在块外面：遮罩放大一圈，不把它们切掉
+        let holes: Path?
+        func path(in r: CGRect) -> Path {
+            let all = Path(r)
+            guard let holes else { return all }
+            return all.subtracting(holes.applying(CGAffineTransform(translationX: Rest.room, y: Rest.room)))
+        }
+    }
+}
+
 /// 垫不垫背景
 private struct Plate: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View { if on { content.surface(22) } else { content } }
-}
-
-private struct SlabPhoto: View {
-    @Environment(Home.self) private var home
-    let slab: Slab
-    @State private var image: UIImage?
-
-    var body: some View {
-        Group {
-            if let image { PhotoFace(image: image, focus: CGPoint(x: slab.fx ?? 0.5, y: slab.fy ?? 0.5), zoom: CGFloat(slab.zoom ?? 1), style: slab.style) }
-            else { Image(systemName: "photo").font(.ui(.title2)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22).clipShape(.rect(cornerRadius: 22, style: .continuous)) }
-        }
-        .accessibilityLabel("照片")
-        .task(id: slab.photo) { image = slab.photo.flatMap { home.picture($0) }.flatMap(UIImage.init(data:)) }
-    }
-}
-
-/// 照片那块的样子：铺满（圆角）、白边、拍立得（下边留宽一点）
-struct PhotoFace: View {
-    let image: UIImage
-    var focus = CGPoint(x: 0.5, y: 0.5)
-    var zoom: CGFloat = 1
-    var style: String?
-
-    var body: some View {
-        GeometryReader { g in
-            let m = min(g.size.width, g.size.height)
-            let pic = Aimed(image: image, focus: focus, zoom: zoom)
-            switch style ?? "" {
-            case "border":
-                pic.clipShape(.rect(cornerRadius: 14, style: .continuous))
-                    .padding(max(5, m * 0.05))
-                    .frame(width: g.size.width, height: g.size.height)
-                    .background(.white, in: .rect(cornerRadius: 20, style: .continuous))
-            case "polaroid":
-                let side = max(6, m * 0.06)
-                pic.clipShape(.rect(cornerRadius: 2))
-                    .padding(.horizontal, side).padding(.top, side).padding(.bottom, max(14, m * 0.2))
-                    .frame(width: g.size.width, height: g.size.height)
-                    .background(Color(red: 0.98, green: 0.98, blue: 0.96), in: .rect(cornerRadius: 4))
-            default:
-                pic.clipShape(.rect(cornerRadius: 22, style: .continuous))
-            }
-        }
-        .compositingGroup()      // 影子只给整张相片，里面的照片自己不再落一圈
-        .shadow(color: .black.opacity(style == nil ? 0 : 0.2), radius: 6, y: 3)
-    }
-}
-
-extension PhotoFace {
-    /// 照片真正露出来的那一块多大（白边、拍立得要扣掉边）。首页和取景框用同一套算法
-    nonisolated static func inner(_ s: CGSize, _ style: String?) -> CGSize {
-        let m = min(s.width, s.height)
-        switch style ?? "" {
-        case "border":
-            let p = max(5, m * 0.05)
-            return CGSize(width: max(s.width - 2 * p, 1), height: max(s.height - 2 * p, 1))
-        case "polaroid":
-            let side = max(6, m * 0.06)
-            return CGSize(width: max(s.width - 2 * side, 1), height: max(s.height - side - max(14, m * 0.2), 1))
-        default:
-            return s
-        }
-    }
-}
-
-/// 照片铺满一块：按选好的那一点放在中间、放大多少取景，边上不露空
-struct Aimed: View {
-    let image: UIImage
-    var focus = CGPoint(x: 0.5, y: 0.5)
-    var zoom: CGFloat = 1
-
-    var body: some View {
-        Canvas { ctx, size in ctx.draw(Image(uiImage: image), in: Aimed.place(image.size, in: size, focus: focus, zoom: zoom)) }
-    }
-
-    /// 照片画在哪
-    nonisolated static func place(_ i: CGSize, in f: CGSize, focus: CGPoint, zoom: CGFloat) -> CGRect {
-        guard i.width > 0, i.height > 0 else { return .zero }
-        let k = max(f.width / i.width, f.height / i.height) * max(zoom, 1)
-        let w = i.width * k, h = i.height * k
-        return CGRect(x: min(max(f.width / 2 - focus.x * w, f.width - w), 0), y: min(max(f.height / 2 - focus.y * h, f.height - h), 0), width: w, height: h)
-    }
-
-    /// 取景点收在挪得到的范围里（再往边上拖也不会卡住、要拖回来半天）
-    nonisolated static func reach(_ i: CGSize, in f: CGSize, focus: CGPoint, zoom: CGFloat) -> CGPoint {
-        guard i.width > 0, i.height > 0 else { return CGPoint(x: 0.5, y: 0.5) }
-        let k = max(f.width / i.width, f.height / i.height) * max(zoom, 1)
-        func fit(_ v: CGFloat, _ half: CGFloat, _ len: CGFloat) -> CGFloat { let lo = half / len; return lo >= 0.5 ? 0.5 : min(max(v, lo), 1 - lo) }
-        return CGPoint(x: fit(focus.x, f.width / 2, i.width * k), y: fit(focus.y, f.height / 2, i.height * k))
-    }
-}
-
-/// 照片那块的取景：在这里拖着挪、两指捏着放大，首页上就显示这一块。照首页的实际大小画好再缩小，拖的距离换回首页上的
-private struct PhotoAim: View {
-    let image: UIImage
-    let w: Int
-    let h: Int
-    let cell: CGFloat
-    let style: String?
-    @Binding var focus: CGPoint
-    @Binding var zoom: CGFloat
-    @GestureState private var from: CGPoint? = nil      // 这一下拖之前在哪（手势被打断会自己清掉）
-    @GestureState private var fromZoom: CGFloat? = nil
-
-    var body: some View {
-        let gap: CGFloat = 14
-        let full = CGSize(width: CGFloat(w) * cell + CGFloat(w - 1) * gap, height: CGFloat(h) * cell + CGFloat(h - 1) * gap)
-        let k = min(280 / full.width, 220 / full.height, 1)
-        let area = PhotoFace.inner(full, style)
-        PhotoFace(image: image, focus: focus, zoom: zoom, style: style)
-            .frame(width: full.width, height: full.height)
-            .scaleEffect(k)
-            .frame(width: full.width * k, height: full.height * k)
-            .contentShape(.rect)
-            .highPriorityGesture(DragGesture(minimumDistance: 0)
-                .updating($from) { _, start, _ in if start == nil { start = focus } }
-                .onChanged { v in
-                    let f0 = from ?? focus
-                    let r = Aimed.place(image.size, in: area, focus: f0, zoom: zoom)
-                    focus = Aimed.reach(image.size, in: area, focus: CGPoint(x: f0.x - v.translation.width / k / max(r.width, 1), y: f0.y - v.translation.height / k / max(r.height, 1)), zoom: zoom)
-                })
-            .simultaneousGesture(MagnifyGesture()
-                .updating($fromZoom) { _, start, _ in if start == nil { start = zoom } }
-                .onChanged { v in
-                    zoom = min(max((fromZoom ?? zoom) * v.magnification, 1), 4)
-                    focus = Aimed.reach(image.size, in: area, focus: focus, zoom: zoom)
-                })
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .accessibilityElement()
-            .accessibilityLabel("照片取景")
-            .accessibilityHint("拖动选择显示的部分，双指缩放")
-            .accessibilityIdentifier("板子.取景")
-    }
 }
 
 /// 小应用：它往小组件上放的那一条（没放就只有图标和名字），轻点打开
@@ -647,6 +563,10 @@ private struct BoardAdd: View {
     @State private var photo: PhotosPickerItem?
     @State private var cards: [Card] = []
     @State private var media: [String] = []      // 资料库里的图片
+    @State private var cut: PhotosPickerItem?      // 要抠图的照片
+    @State private var cutting: CutImage?
+    @State private var asking = false
+    @State private var mark = ""
 
     var body: some View {
         NavigationStack {
@@ -656,6 +576,12 @@ private struct BoardAdd: View {
                     PhotosPicker(selection: $photo, matching: .images) { Label { Text("照片").foregroundStyle(.primary) } icon: { Image(systemName: "photo") } }      // 这里的标签在别的线程上画：不调本页的方法
                         .accessibilityIdentifier("板子.加照片")
                     row("便签", "note.text") { add(Slab(kind: .note, w: 2, h: 2), true) }
+                    Menu {
+                        Button("Emoji", systemImage: "face.smiling") { asking = true }
+                        PhotosPicker(selection: $cut, matching: .images) { Label("从照片抠图", systemImage: "scissors") }
+                    } label: { label("贴纸", "face.dashed").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("板子.加.贴纸")
                     row("倒数日", "hourglass") { add(Slab(kind: .countdown, w: 2, h: 2, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now)), true) }
                 }
                 if !media.isEmpty {
@@ -706,6 +632,29 @@ private struct BoardAdd: View {
                 guard let d, let name = home.keepPicture(d) else { home.flash("未能添加照片"); return }
                 add(Slab(kind: .photo, w: 2, h: 2, photo: name), false)
             }
+            .task(id: cut) {
+                guard let item = cut else { return }
+                let d = try? await item.loadTransferable(type: Data.self)
+                guard !Task.isCancelled else { return }
+                cut = nil
+                guard let d, let img = await Task.detached(operation: { Home.shrink(d) }).value else { home.flash("未能打开照片"); return }
+                cutting = CutImage(image: img)
+            }
+            .sheet(item: $cutting) { c in
+                CutoutSheet(image: c.image) { png in
+                    guard let n = home.keepCutout(png) else { home.flash("未能添加贴纸"); return }
+                    add(Slab(kind: .sticker, w: 2, h: 2, photo: n), false)
+                }
+            }
+            .alert("添加 Emoji", isPresented: $asking) {
+                TextField("例如 🌙", text: $mark)
+                Button("添加") {
+                    let m = String(mark.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1))
+                    mark = ""
+                    if !m.isEmpty { add(Slab(kind: .sticker, w: 1, h: 1, text: m), false) }
+                }
+                Button("取消", role: .cancel) { mark = "" }
+            }
         }
     }
 
@@ -745,15 +694,18 @@ private struct SlabEdit: View {
     @Environment(\.dismiss) private var dismiss
     let slab: Slab
     var cell: CGFloat = 72      // 首页上一格多宽：取景框照着这个比例画
+    var words = false      // 平常点开的：只改内容。大小、角度、背景、移除在「编辑首页」里
     let done: (Slab?) -> Void      // nil：移除
+    @FocusState private var typing: Bool
     @State private var draft: Slab
     @State private var photo: PhotosPickerItem?
     @State private var loading = false      // 换的照片还在读：先别保存
     @State private var picture: UIImage?      // 照片那块：取景用
 
-    init(slab: Slab, cell: CGFloat = 72, done: @escaping (Slab?) -> Void) {
+    init(slab: Slab, cell: CGFloat = 72, words: Bool = false, done: @escaping (Slab?) -> Void) {
         self.slab = slab
         self.cell = cell
+        self.words = words
         self.done = done
         _draft = State(initialValue: slab)
     }
@@ -762,45 +714,28 @@ private struct SlabEdit: View {
         NavigationStack {
             Form {
                 if draft.kind == .photo, let picture {
+                    Section { PhotoAim(image: picture, slab: $draft, cell: cell) }.listRowBackground(Color.clear)
+                }
+                content
+                if !words {
                     Section {
-                        PhotoAim(image: picture, w: draft.w, h: draft.h, cell: cell, style: draft.style,
-                                 focus: Binding { CGPoint(x: draft.fx ?? 0.5, y: draft.fy ?? 0.5) } set: { draft.fx = Double($0.x); draft.fy = Double($0.y) },
-                                 zoom: Binding { CGFloat(draft.zoom ?? 1) } set: { draft.zoom = $0 <= 1.001 ? nil : Double($0) })
+                        Picker("大小", selection: Binding { "\(draft.w)x\(draft.h)" } set: { v in
+                            if let s = Slabs.sizes(draft.kind).first(where: { "\($0.w)x\($0.h)" == v }) { (draft.w, draft.h) = (s.w, s.h) }
+                        }) {
+                            ForEach(Slabs.sizes(draft.kind), id: \.name) { z in Text(z.name).tag("\(z.w)x\(z.h)") }
+                        }
+                        LabeledContent("角度") {
+                            Slider(value: Binding { draft.turn ?? 0 } set: { draft.turn = Slabs.tilt($0) }, in: -Slabs.most(draft)...Slabs.most(draft), step: 1)
+                                .accessibilityIdentifier("板子.角度")
+                        }
+                        if draft.kind != .photo, draft.kind != .sticker {
+                            Toggle("卡片背景", isOn: Binding { Slabs.plated(draft) } set: { draft.plate = $0 == (draft.kind != .timeline) ? nil : $0 })
+                                .accessibilityIdentifier("板子.背景")
+                        }
                     }
-                    .listRowBackground(Color.clear)
-                }
-                Picker("大小", selection: Binding { "\(draft.w)x\(draft.h)" } set: { v in
-                    if let s = Slabs.sizes.first(where: { "\($0.w)x\($0.h)" == v }) { (draft.w, draft.h) = (s.w, s.h) }
-                }) {
-                    ForEach(Slabs.sizes.indices, id: \.self) { i in Text(Slabs.sizes[i].name).tag("\(Slabs.sizes[i].w)x\(Slabs.sizes[i].h)") }
-                }
-                LabeledContent("角度") {
-                    Slider(value: Binding { draft.turn ?? 0 } set: { draft.turn = Slabs.tilt($0) }, in: -Slabs.most(draft)...Slabs.most(draft), step: 1)
-                        .accessibilityIdentifier("板子.角度")
-                }
-                switch draft.kind {
-                case .note:
-                    TextField("便签", text: Binding { draft.text ?? "" } set: { draft.text = $0 }, axis: .vertical)
-                        .lineLimit(3...10)
-                        .accessibilityIdentifier("便签内容")
-                case .countdown:
-                    TextField("名称", text: Binding { draft.text ?? "" } set: { draft.text = String($0.prefix(20)) })
-                    DatePicker("日期", selection: Binding { draft.date ?? .now } set: { draft.date = $0 }, displayedComponents: .date)
-                        .environment(\.locale, Locale(identifier: "zh_CN"))
-                case .photo:
-                    Picker("样式", selection: Binding { draft.style ?? "fill" } set: { draft.style = $0 == "fill" ? nil : $0 }) {
-                        Text("铺满").tag("fill"); Text("白边").tag("border"); Text("拍立得").tag("polaroid")
+                    Section {
+                        Button("从首页移除", role: .destructive) { done(nil); dismiss() }
                     }
-                    PhotosPicker(selection: $photo, matching: .images) { Text("更换照片") }
-                default:
-                    EmptyView()
-                }
-                if draft.kind != .photo {
-                    Toggle("卡片背景", isOn: Binding { Slabs.plated(draft) } set: { draft.plate = $0 == (draft.kind != .timeline) ? nil : $0 })
-                        .accessibilityIdentifier("板子.背景")
-                }
-                Section {
-                    Button("从首页移除", role: .destructive) { done(nil); dismiss() }
                 }
             }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
@@ -827,12 +762,56 @@ private struct SlabEdit: View {
         .interactiveDismissDisabled(draft.kind == .photo)      // 在取景框里往下拖是挪照片，不是关掉这页
     }
 
+    /// 这块自己的内容
+    @ViewBuilder private var content: some View {
+        switch draft.kind {
+        case .note:
+            Section {
+                TextField("便签", text: Binding { draft.text ?? "" } set: { draft.text = $0 }, axis: .vertical)
+                    .lineLimit(3...10)
+                    .focused($typing)
+                    .accessibilityIdentifier("便签内容")
+            }
+            .onAppear { if words { typing = true } }      // 平常点开就是要写字：键盘直接上来
+        case .countdown:
+            Section {
+                TextField("名称", text: Binding { draft.text ?? "" } set: { draft.text = String($0.prefix(20)) })
+                DatePicker("日期", selection: Binding { draft.date ?? .now } set: { draft.date = $0 }, displayedComponents: .date)
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+            }
+        case .photo:
+            Section("样式") {
+                if let picture { PhotoStyles(image: picture, slab: $draft) }
+                if draft.style == "polaroid" {
+                    TextField("写一句", text: Binding { draft.text ?? "" } set: { draft.text = $0.isEmpty ? nil : String($0.prefix(20)) })
+                        .accessibilityIdentifier("相片.写一句")
+                }
+                if draft.style != nil {
+                    ColorPicker("相纸颜色", selection: Binding { PhotoFace.sheet(draft).color } set: { draft.paper = AppGlyph.hex($0) }, supportsOpacity: false)
+                }
+                Toggle("胶带", isOn: Binding { draft.tape != nil } set: { draft.tape = $0 ? "#F2D6A2" : nil })
+                    .accessibilityIdentifier("相片.胶带")
+                if let t = draft.tape {
+                    ColorPicker("胶带颜色", selection: Binding { (RGB(t) ?? .white).color } set: { draft.tape = AppGlyph.hex($0) }, supportsOpacity: false)
+                }
+            }
+            Section { PhotosPicker(selection: $photo, matching: .images) { Text("更换照片") } }
+        case .sticker:
+            if draft.photo != nil {
+                Section { Toggle("白边", isOn: Binding { draft.style == "edge" } set: { draft.style = $0 ? "edge" : nil }) }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
     private var title: String {
         switch draft.kind {
         case .timeline: "今天的日程"
         case .photo: "照片"
         case .note: "便签"
         case .countdown: "倒数日"
+        case .sticker: "贴纸"
         case .app: "小应用"
         case .card: "小组件"
         }

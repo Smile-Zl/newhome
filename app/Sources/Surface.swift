@@ -7,13 +7,14 @@ struct SurfaceFill<S: Shape>: View {
     @Environment(\.paint) private var paint
     @Environment(\.accessibilityReduceTransparency) private var opaque      // 手机开了「降低透明度」：一律实底
     @Environment(\.frosted) private var frosted
+    @Environment(\.colorScheme) private var scheme
     let shape: S
     var dense = false      // 长列表的行、成片的格子：不用真玻璃（一行一块滑起来会卡），用颜色相近的半透明底
 
     var body: some View {
         let k = paint.surfaceAlpha, tone = paint.soft.color
         switch frosted ? "frosted" : opaque && paint.surface != "native" ? "opaque" : paint.surface {
-        case "frosted": shape.fill(Frost.row)      // 设置这一类页面：不跟材质
+        case "frosted": shape.fill(Frost.row(scheme))      // 设置这一类页面：不跟材质
         case "opaque": shape.fill(tone)
         case "liquid":
             if dense { shape.fill(.ultraThinMaterial.opacity(0.75)).overlay { shape.fill(tone.opacity(0.22 * k)) } }
@@ -94,10 +95,11 @@ private struct ThemedRow: ViewModifier {
     @Environment(\.ownGround) private var ownGround
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.frosted) private var frosted
+    @Environment(\.colorScheme) private var scheme
     let clear: Bool      // 原生档下这一行本来就是透明的（对话列表那种直接铺在页面上的行）
 
     func body(content: Content) -> some View {
-        if frosted { content.listRowBackground(clear ? Color.clear : Frost.row) }      // 设置这一类页面：系统的行，半透明透出毛玻璃
+        if frosted { content.listRowBackground(clear ? Color.clear : Frost.row(scheme)) }      // 设置这一类页面：系统的行，半透明透出毛玻璃
         else if paint.surface == "neon", !opaque { content.listRowBackground(NeonRow()) }      // 霓虹：一组连着的行只在外面亮一圈（开了「降低透明度」走下面的实底）
         else if paint.surface != "native" { content.listRowBackground(SurfaceFill(shape: Rectangle(), dense: true)) }
         else if clear { content.listRowBackground(Color.clear) }
@@ -120,12 +122,13 @@ extension View {
 /// 底是毛玻璃，透出后面的页面；行是系统的样子，半透明一点；开关这些用系统的蓝。字体、字号、深浅色照旧跟着
 struct Frosted: ViewModifier {
     func body(content: Content) -> some View {
-        content.environment(\.frosted, true).tint(.blue).foregroundStyle(Color.primary).presentationBackground(.thinMaterial)
+        content.environment(\.frosted, true).tint(.blue).foregroundStyle(Color.primary).presentationBackground(.ultraThinMaterial)
     }
 }
 
 enum Frost {
-    static let row = Color(.secondarySystemGroupedBackground).opacity(0.6)
+    /// 一格的颜色：比底亮一档，看得出是一格一格的。深色不能用系统那个深灰，跟毛玻璃差不多黑，会糊成一片
+    static func row(_ s: ColorScheme) -> Color { .white.opacity(s == .dark ? 0.11 : 0.6) }
 }
 
 /// 选了霓虹：输入框外面也亮一圈灯（底下照旧是玻璃）。别的材质什么都不画

@@ -756,6 +756,23 @@ struct CoreTests {
         #expect(DeskDate.text("en", d) == "TUE DEC 15")
     }
 
+    @Test func 相片样式和贴纸() {
+        let f = CGSize(width: 160, height: 160)
+        for s in PhotoFace.styles.map(\.key) {      // 每种样式：照片都在相纸里面，也不会小到看不见
+            let w = PhotoFace.window(f, s == "fill" ? nil : s)
+            #expect(w.minX >= 0 && w.minY >= 0 && w.maxX <= 160 && w.maxY <= 160 && w.width > 100 && w.height > 100)
+        }
+        #expect(PhotoFace.window(f, nil).size == f)
+        let moon = Slab(kind: .sticker, w: 1, h: 1, text: "🌙")
+        #expect(!Slabs.plated(moon) && !Slabs.covers(moon) && Slabs.name(moon) == "小")
+        #expect(Slabs.covers(Slab(kind: .note)) && !Slabs.covers(Slab(kind: .photo)))      // 卡片盖住的地方底下要藏掉，照片不用
+        let tiny = Slabs.nearest(1.2, 0.8, .sticker)
+        #expect(tiny.w == 1 && tiny.h == 1)
+        // 以前存的板子（没有相纸、胶带这些）照样读得出来
+        let old = #"[{"id":"a","kind":"note","w":2,"h":2,"text":"x"}]"#
+        #expect((try? JSONDecoder().decode([Slab].self, from: Data(old.utf8)))?.first?.text == "x")
+    }
+
     @Test func 首页照片取景和背景() {
         let i = CGSize(width: 200, height: 100), f = CGSize(width: 100, height: 100)
         #expect(Aimed.place(i, in: f, focus: CGPoint(x: 0.5, y: 0.5), zoom: 1) == CGRect(x: -50, y: 0, width: 200, height: 100))      // 平常：居中铺满
