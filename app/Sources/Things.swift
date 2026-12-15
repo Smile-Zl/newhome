@@ -424,10 +424,14 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         }
     }
 
+    /// 同一个网页重开两回都不行：多半是它的进程卡死了，再开还是那个。叫外面整个换一个新的（换过两个还不行就算了）
+    var fresh: (() -> Void)?
+
     private func retry(_ w: WKWebView) {
         guard !trial, !closed else { return }
         tries += 1
         committed = false
+        if tries >= 2, let again = fresh { fresh = nil; again(); return }
         guard tries <= 4 else {
             w.alpha = 1
             w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>没打开。关掉再开一次试试。</p>", baseURL: url)
@@ -501,10 +505,11 @@ struct Web: View {
     let thing: Thing
     let paint: Paint
     @State private var ready = false
+    @State private var round = 0      // 换过几个网页（卡死了整个换新的）
 
     var body: some View {
         Group {
-            if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home) }
+            if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home, fresh: round < 2 ? { round += 1 } : nil).id(round) }
             else if thing.scene { Color.clear }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }      // 搬数据的这一会儿：看得出在打开
         }
@@ -519,6 +524,7 @@ struct Web: View {
         let paint: Paint
         let stash: Stash
         let home: Home
+        let fresh: (() -> Void)?
 
         final class Last { var paint: Paint?; var plug: Plug? }
         func makeCoordinator() -> Last { Last() }
@@ -527,6 +533,7 @@ struct Web: View {
             context.coordinator.paint = Plug.inside(thing, paint)
             let plug = Plug(thing, paint, stash)
             plug.home = home
+            plug.fresh = fresh
             context.coordinator.plug = plug
             return plug.make()
         }

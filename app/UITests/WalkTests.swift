@@ -365,9 +365,10 @@ final class WalkTests: XCTestCase {
             XCTAssert(sticker.waitForExistence(timeout: 6), "添加那页里没有贴纸")
             sticker.tap()
             XCTAssert(app.buttons["Emoji"].waitForExistence(timeout: 4), "点贴纸没出来 Emoji 和抠图")
-            app.buttons["Emoji"].firstMatch.tap()
+            pickMenu(app, "Emoji")      // 菜单还在弹出来的时候点，会按下去却不算
             let emoji = app.alerts.textFields.firstMatch
-            XCTAssert(emoji.waitForExistence(timeout: 4))
+            if !emoji.waitForExistence(timeout: 4), app.buttons["Emoji"].exists { pickMenu(app, "Emoji") }
+            XCTAssert(emoji.waitForExistence(timeout: 6), "点了 Emoji，没出来输入框")
             emoji.typeText("🌙")
             app.alerts.buttons["添加"].firstMatch.tap()
             XCTAssert(app.descendants(matching: .any).matching(identifier: "板子.sticker").firstMatch.waitForExistence(timeout: 6), "加了贴纸，板子上没有")

@@ -658,6 +658,7 @@ struct Ground: View {
 /// 列表和表单的底
 struct Floor: ViewModifier {
     @Environment(\.paint) private var paint
+    @Environment(\.shownScheme) private var shown
     @Environment(\.frosted) private var frosted
     @Environment(Home.self) private var home
     var page = ""      // 用哪一页的装饰（不写：不带哪一页的；设置不跟主题，以前存的设置页装饰也不再画到别处）
@@ -665,7 +666,8 @@ struct Floor: ViewModifier {
     var top = false            // 标签上的顶层页（作品）：默认外观下也跟首页、对话页用同一个底，不用分组列表自带的灰底，三个标签切过去底色不跳
     func body(content: Content) -> some View {
         // 设置这一类页面：底是毛玻璃，不铺主题的底。导航里每一页自己还有一层不透明的系统底，也要撤掉，不然毛玻璃全被它挡住
-        if frosted { content.scrollContentBackground(.hidden).containerBackground(.clear, for: .navigation).environment(\.ownGround, false) }
+        // 浅色压暗一点点：后面要是白页面，白格子也看得出边
+        if frosted { content.scrollContentBackground(.hidden).background { Color.black.opacity(shown == .dark ? 0 : 0.035).ignoresSafeArea() }.containerBackground(.clear, for: .navigation).environment(\.ownGround, false) }
         else { themed(content) }
     }
 
