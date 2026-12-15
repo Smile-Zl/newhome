@@ -291,6 +291,18 @@ import UserNotifications
 
     /// 只给测试摆好接着哪几家（不存）
     func seat(_ ms: [Mind], using u: String) { minds = ms; using = u; seated = true }
+
+    /// 测试截图用：对话列表上摆几家 AI、几段对话（只在内存里）
+    func seatList() {
+        func m(_ id: String, _ name: String) -> Mind { Mind(id: id, name: name, base: "http://127.0.0.1:8099/v1", style: .openai, models: ["demo"], model: "demo") }
+        seat([m("deepseek", "DeepSeek"), m("claude", "Claude"), m("gemini", "Gemini")], using: "deepseek")
+        let h = 3600.0, talks: [(String, String, String, Double)] = [
+            ("周末去哪玩", "claude", "山里凉快，我给你排了两天的路线，第一天先不赶", 0.4), ("番茄钟为什么不能自己设时间", "deepseek", "加好了，长按数字就能改，最长三小时", 26),
+            ("帮我看看这份简历", "gemini", "第二段可以再短一点，把数字放到最前面", 50), ("晚饭吃什么", "deepseek", "冰箱里那盒番茄今天该用掉了", 75),
+            ("读书笔记", "claude", "第三章的重点我列在下面了", 200), ("你好", "deepseek", "你好，今天想聊点什么", 500), ("旅行清单", "gemini", "护照、充电器、转换插头", 700), ("搬家", "claude", "先从不常用的柜子开始收", 900),
+        ]
+        entries = talks.map { Entry(id: UUID(), title: $0.0, date: .now.addingTimeInterval(-$0.3 * h), who: $0.1, last: $0.2) }
+    }
     @ObservationIgnored private var seated = false
 
     // MARK: 聊天

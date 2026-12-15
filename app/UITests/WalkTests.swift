@@ -575,6 +575,55 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         sleep(3)
         shot("标签-按着往右滑")
+        // 对话列表：照片化进颜色，圆头像分 AI，最后一个虚线加号
+        for dark in [false, true] {
+            app.terminate()
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-posterDemo"]
+            XCUIDevice.shared.appearance = dark ? .dark : .light
+            app.launch()
+            XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
+            tabItem(app, "对话").tap()
+            XCTAssert(app.buttons["AI.添加"].waitForExistence(timeout: 8), "圆头像那排没有加号")
+            sleep(3)
+            shot("列表-全部\(dark ? "-深色" : "")")
+            if dark { continue }
+            app.buttons["folder.DeepSeek"].tap()
+            sleep(1)
+            XCTAssert(app.staticTexts["番茄钟为什么不能自己设时间"].exists)
+            XCTAssertFalse(app.staticTexts["周末去哪玩"].exists, "点了 DeepSeek，还列着别家的对话")
+            shot("列表-只看一个")
+            app.buttons["folder.全部"].tap()
+            sleep(1)
+            app.swipeUp()
+            sleep(1)
+            shot("列表-往上滚")
+            app.swipeDown()
+            sleep(1)
+            app.buttons["对话.搜索"].tap()
+            let find = app.descendants(matching: .any).matching(identifier: "对话.搜索框").firstMatch
+            fill(find, "简历")
+            sleep(1)
+            XCTAssert(app.staticTexts["帮我看看这份简历"].exists, "没搜到")
+            shot("列表-搜索")
+            app.buttons["取消"].firstMatch.tap()
+            sleep(1)
+            app.buttons["AI.添加"].tap()
+            XCTAssert(app.navigationBars["添加 AI 连接"].waitForExistence(timeout: 8), "点加号没出来挑服务商那页")
+            sleep(1)
+            shot("列表-点了加号")
+            app.navigationBars["添加 AI 连接"].buttons.firstMatch.tap()
+            sleep(1)
+            tabItem(app, "首页").tap()
+            app.buttons["设置"].firstMatch.tap()
+            XCTAssert(app.buttons["AI.DeepSeek"].waitForExistence(timeout: 8), "设置最上面没有那排圆头像")
+            sleep(1)
+            shot("设置-一排圆头像")
+            app.buttons["AI.DeepSeek"].tap()
+            XCTAssert(app.navigationBars["DeepSeek"].waitForExistence(timeout: 8))
+            sleep(1)
+            shot("设置-点进一个 AI")
+        }
+        XCUIDevice.shared.appearance = .light
     }
 
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。

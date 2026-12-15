@@ -41,6 +41,24 @@ extension Home {
         return n
     }
 
+    /// 测试截图用：一张竖着的海边（天、太阳、海、沙滩）
+    func posterPicture() -> String? {
+        let size = CGSize(width: 1200, height: 1600)
+        let img = UIGraphicsImageRenderer(size: size).image { ctx in
+            let c = ctx.cgContext
+            func band(_ a: UIColor, _ b: UIColor, _ top: CGFloat, _ bottom: CGFloat) {
+                guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [a.cgColor, b.cgColor] as CFArray, locations: [0, 1]) else { return }
+                c.saveGState(); c.clip(to: CGRect(x: 0, y: top, width: size.width, height: bottom - top))
+                c.drawLinearGradient(g, start: CGPoint(x: 0, y: top), end: CGPoint(x: 0, y: bottom), options: []); c.restoreGState()
+            }
+            band(UIColor(red: 0.20, green: 0.42, blue: 0.72, alpha: 1), UIColor(red: 0.98, green: 0.78, blue: 0.62, alpha: 1), 0, 760)
+            UIColor(red: 1, green: 0.95, blue: 0.82, alpha: 1).setFill(); c.fillEllipse(in: CGRect(x: 520, y: 470, width: 170, height: 170))
+            band(UIColor(red: 0.16, green: 0.45, blue: 0.62, alpha: 1), UIColor(red: 0.10, green: 0.30, blue: 0.48, alpha: 1), 760, 1280)
+            band(UIColor(red: 0.88, green: 0.78, blue: 0.62, alpha: 1), UIColor(red: 0.74, green: 0.60, blue: 0.44, alpha: 1), 1280, 1600)
+        }
+        return img.jpegData(compressionQuality: 0.85).flatMap { keepPicture($0) }
+    }
+
     /// 不整张解开，直接按长边 1600 取缩略再压成 JPEG（九张大图也不撑爆内存）
     /// 缩小但保住透明（抠图用：不转成 JPEG）
     nonisolated static func shrink(_ data: Data, side: CGFloat = 1200) -> UIImage? {

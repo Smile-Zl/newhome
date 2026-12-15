@@ -98,6 +98,15 @@ import UserNotifications
                 var pushed = false
                 home.setLook(l, pushed: &pushed)
             }
+            .task {      // 测试截图用：对话列表摆几家 AI、几段对话，放一张现画的照片（不存）
+                guard CommandLine.arguments.contains("-posterDemo") else { return }
+                home.seatList()
+                guard let n = home.posterPicture() else { return }
+                var l = home.look
+                l.photo = n
+                var pushed = false
+                home.setLook(l, pushed: &pushed)
+            }
             .onChange(of: home.goChat) {
                 guard useTabs else { home.playing = nil; if path.last != .chat { path = [.chat] }; return }
                 guard !chatting else { home.playing = nil; home.switching = false; home.recalling = false; return }      // 聊天已经开着：把上面盖着的收起就行
@@ -162,7 +171,7 @@ extension NewhomeApp {
                     Past(tabbed: true) { chatting = true }
                         .navigationDestination(for: Route.self) { tabPage($0) }
                         .toolbarVisibility(.hidden, for: .tabBar)
-                        .safeAreaInset(edge: .bottom, spacing: 0) { bar }      // 挂在页面本身上：页面里自己的底栏（首页输入框）会排在它上面
+                        .safeAreaInset(edge: .bottom, spacing: 0) { bar.modifier(PosterTint()) }      // 挂在页面本身上：页面里自己的底栏（首页输入框）会排在它上面
                 }
             }
             Tab("作品", systemImage: "square.grid.2x2", value: 2) {
@@ -238,247 +247,6 @@ private struct CloudOffer: ViewModifier {
                 Text((found.flatMap(Cloud.when).map { "备份时间：" + $0.formatted(date: .abbreviated, time: .shortened) + "。" } ?? "") + "恢复后，聊天、记忆、作品和设置会换成这份备份。")
             }
             .alert("iCloud 备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
-    }
-}
-
-struct Past: View {
-    @Environment(Home.self) private var home
-    @State private var find = ""
-    @State private var lines: [Finder.Hit] = []      // 搜到的原话（各段对话里的）
-    @State private var grouping = false
-    @State private var dropping: Entry?      // 要删的那段：先问一声
-    @State private var renaming: Entry?      // 要改名的那段
-    @State private var newName = ""
-    var tabbed = false
-    var folder: Folder? = nil      // 点进某个 AI（或群聊）那一栏：只列它的
-    @State private var pick: Folder?      // 顶上那排头像点了谁：只看它的（不点是全部）
-    let enter: () -> Void
-
-    /// 现在只看谁的：点进来的那一栏，或者顶上点的那个圈（它要是没了——AI 断开了、群聊删光了——就回到全部）
-    private var scope: Folder? {
-        if let folder { return folder }
-        guard split, let pick else { return nil }
-        switch pick {
-        case .ai(let id): return home.minds.contains { $0.id == id } ? pick : nil
-        case .groups, .loose: return home.entries.contains { inFolder($0, pick) } ? pick : nil
-        }
-    }
-
-    /// 对话按谁分：每个 AI 一个文件夹，群聊一个，找不到是谁的放「其他」
-    enum Folder: Hashable { case ai(String), groups, loose }
-
-    private func inFolder(_ e: Entry, _ f: Folder) -> Bool {
-        switch f {
-        case .ai(let id): e.group == nil && e.who == id
-        case .groups: e.group != nil
-        case .loose: e.group == nil && !home.minds.contains { $0.id == e.who }
-        }
-    }
-
-    private var pool: [Entry] { (find.isEmpty ? scope : folder).map { f in home.entries.filter { inFolder($0, f) } } ?? home.entries }      // 搜索时不管顶上点了谁，都在全部里找
-    private var shown: [Entry] { find.isEmpty ? pool : pool.filter { $0.title.localizedCaseInsensitiveContains(find) } }
-
-    var body: some View {
-        List {
-          Group {
-            if split {
-                // 顶上一排头像：全部、每个 AI、群聊。点谁，下面就只列它的对话（不跳页）
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 10) {
-                            chip(nil, name: "全部") { symbol("bubble.left.and.bubble.right") }
-                            ForEach(home.minds) { m in chip(.ai(m.id), name: m.name) { Avatar(mind: m, side: 40) } }
-                            if home.entries.contains(where: { inFolder($0, .groups) }) { chip(.groups, name: "群聊") { symbol("person.2") } }
-                            if home.entries.contains(where: { inFolder($0, .loose) }) { chip(.loose, name: "其他") { symbol("tray") } }
-                        }
-                        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
-                    }
-                    .listRowInsets(.init()).listRowBackground(Color.clear).listRowSeparator(.hidden)
-                }
-            }
-            if !shown.isEmpty { Section { ForEach(shown) { row($0) } } }
-            // 一个搜索框：对话名字和聊过的原话一起找
-            if !find.isEmpty, !lines.isEmpty {
-                Section("消息") {
-                    ForEach(lines.prefix(40)) { h in
-                        Button { home.jump(chat: h.chat, line: h.line) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(Finder.mark(h.text, find)).font(.ui(.subheadline)).lineLimit(3)
-                                HStack {
-                                    Text(h.title).lineLimit(1)
-                                    Spacer()
-                                    if let at = h.at { Text(at.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN")))) }
-                                }
-                                .font(.ui(.caption)).foregroundStyle(.secondary)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-          }
-          .listRowBackground(Color.clear)      // 对话一行行直接铺在页面上，不垫底：换了材质也不变成一整块板子压着
-        }
-        .listStyle(.plain)
-        .task(id: "\(find)|\(home.entries.count)") {
-            lines = []
-            let w = find.trimmingCharacters(in: .whitespaces)
-            guard !w.isEmpty else { return }
-            try? await Task.sleep(for: .milliseconds(250))      // 停一下再搜，打字时不一直扫
-            if Task.isCancelled { return }
-            let got = await home.findLines(w)
-            if !Task.isCancelled { lines = got }
-        }
-        .modifier(TabSlide())      // 按着底下那一排滑：列表跟着淡出去（底不动）
-        .decorated("past")
-        .modifier(TweakHost(page: folder == nil ? "past" : nil))
-        .modifier(DecorIf(page: folder == nil ? "past" : nil))
-        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)      // 大标题滑回来时会压着第一行跳一下
-        .modifier(SearchIf(on: !pool.isEmpty, text: $find))      // 平常收着，列表往下拉才出来；一条对话都没有时不摆
-        .overlay {
-            if pool.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")) }
-            else if !find.isEmpty, shown.isEmpty, lines.isEmpty { ContentUnavailableView.search(text: find) }
-        }
-        .toolbar {
-            if tabbed, folder == nil { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }      // 底下的标签已经写着「对话」，顶上不再写一遍
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if folder == nil {      // 右上角只留「新建」，记忆和设置收进「更多」
-                    Menu {
-                        Button("记忆", systemImage: "bookmark") { home.recalling = true }
-                        Button("设置", systemImage: "gearshape") { home.switching = true }
-                    } label: { Label("更多", systemImage: "ellipsis") }
-                }
-                if case .ai(let id) = scope, let m = home.minds.first(where: { $0.id == id }) {      // 正看着某个 AI 的对话：直接跟它新建
-                    Button("新建对话", systemImage: "square.and.pencil") { home.use(m, m.model); home.fresh(); enter() }
-                } else if scope == .groups {
-                    Button("新建群聊", systemImage: "square.and.pencil") { grouping = true }
-                } else if home.minds.count > 1 {
-                    Menu {
-                        ForEach(home.minds) { m in Button("新建与 \(m.name) 的对话") { home.use(m, m.model); home.fresh(); enter() } }
-                        Button("新建群聊", systemImage: "person.2") { grouping = true }
-                    } label: { Label("新建对话", systemImage: "square.and.pencil") }
-                } else {
-                    Button("新建对话", systemImage: "square.and.pencil") { home.fresh(); enter() }
-                }
-            }
-        }
-        .sheet(isPresented: $grouping) { NewGroup { g in home.open(g); enter() }.modifier(Follow()) }
-        .askDelete($dropping, title: { "删除「\($0.title)」？" }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }
-        .alert("重命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
-            TextField("名称", text: $newName)
-            Button("取消", role: .cancel) { renaming = nil }
-            Button("保存") {
-                if let e = renaming { home.rename(e.id, to: newName) }
-                renaming = nil
-            }
-            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-    }
-
-    /// 两家以上，或者有群聊：顶上出一排头像，按 AI 筛（搜索时不出）
-    private var split: Bool { find.isEmpty && folder == nil && (home.minds.count > 1 || home.entries.contains { $0.group != nil }) }
-
-    private var title: String {
-        switch folder {
-        case .ai(let id): home.minds.first { $0.id == id }?.name ?? "对话"
-        case .groups: "群聊"
-        case .loose: "其他"
-        case nil: "对话"
-        }
-    }
-
-    /// 顶上的一个圈：头像、名字；选中的外面多一圈
-    private func chip<Icon: View>(_ f: Folder?, name: String, @ViewBuilder icon: () -> Icon) -> some View {
-        let on = scope == f
-        return Button { withAnimation(Motion.pick(Motion.layout)) { pick = f } } label: {
-            VStack(spacing: 6) {
-                icon()
-                    .padding(3)
-                    .overlay { Circle().strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 1.5) }
-                Text(name).font(.ui(.caption2)).foregroundStyle(on ? .primary : .secondary).lineLimit(1).frame(width: 56)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("folder." + name)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.ui(.callout)).foregroundStyle(.primary)
-            .frame(width: 40, height: 40).background(.fill.tertiary, in: .circle)
-    }
-
-    /// 一段对话：像「信息」那样，左边头像，名字和时间一行，下面一行最后说的话
-    /// 列表里那两行预览：Markdown 的记号（**、#、`、> 这些）不显示，几行并成一行
-    nonisolated static func plain(_ s: String) -> String {
-        let t = s.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "").replacingOccurrences(of: "`", with: "")
-        return t.split(whereSeparator: \.isNewline).map { line -> String in
-            var l = line.drop { $0 == " " }
-            while let c = l.first, c == "#" || c == ">" { l = l.dropFirst() }
-            if l.hasPrefix("- ") || l.hasPrefix("* ") { l = l.dropFirst(2) }
-            return l.trimmingCharacters(in: .whitespaces)
-        }
-        .filter { !$0.isEmpty }.joined(separator: " ")
-    }
-
-    private func row(_ e: Entry) -> some View {
-        Button { home.open(e.id); enter() } label: {
-            HStack(alignment: .center, spacing: 12) {
-                face(e)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(e.title).font(.ui(.body).weight(.semibold)).lineLimit(1)
-                        Spacer(minLength: 8)
-                        when(e.date)
-                    }
-                    if let last = e.last.map(Past.plain), !last.isEmpty {
-                        Text(last).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                }
-            }
-            .padding(.vertical, 5).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .modifier(Tappable(bit: .surface, page: "past", corner: 10))
-        .listRowBackground(Color.clear)
-        .contextMenu {
-            Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
-            Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
-            Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
-        }
-    }
-
-    /// 时间：一分钟以内写「刚刚」，不写「16 秒钟前」；过了一分钟自己变
-    private func when(_ d: Date) -> some View {
-        TimelineView(.everyMinute) { ctx in
-            if ctx.date.timeIntervalSince(d) < 60 { Text("刚刚") } else { Text(d, format: .relative(presentation: .named)) }
-        }
-        .font(.ui(.footnote)).foregroundStyle(.secondary)
-    }
-
-    /// 头像：单聊是那个 AI；群聊是前两位叠在一起
-    @ViewBuilder private func face(_ e: Entry) -> some View {
-        if let g = e.group {
-            let ms = g.compactMap { id in home.minds.first { $0.id == id } }.prefix(2)
-            ZStack(alignment: .bottomTrailing) {
-                if let a = ms.first { Avatar(mind: a, side: 28).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
-                if ms.count > 1 { Avatar(mind: ms[ms.startIndex + 1], side: 28).overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 2) } }
-            }
-            .frame(width: 40, height: 40)
-            .accessibilityHidden(true)
-        } else if let m = home.minds.first(where: { $0.id == e.who }) {
-            Avatar(mind: m, side: 40).accessibilityHidden(true)
-        } else {
-            Image(systemName: "bubble.left").font(.ui(.title3)).foregroundStyle(.secondary)
-                .frame(width: 46, height: 46).background(.fill.tertiary, in: .circle)
-                .accessibilityHidden(true)
-        }
     }
 }
 
@@ -580,15 +348,13 @@ struct Links: View {
 struct Switches: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
+    @State private var open: String?      // 点了哪个 AI
 
     var body: some View {
         NavigationStack {
             List {
               Group {
-                Section {      // 最上面一张：现在用的 AI（像系统设置顶上的账户卡）
-                    NavigationLink { MindsPage() } label: { MindCard() }
-                        .accessibilityIdentifier("AI 连接")
-                }
+                Section { MindRow(open: $open) } header: { Text("AI 连接") }
                 Section {
                     NavigationLink { AbilityPage() } label: { Label("服务配置", systemImage: "slider.horizontal.3") }
                     NavigationLink { Links() } label: { Label("外部连接", systemImage: "point.3.connected.trianglepath.dotted") }
@@ -614,6 +380,7 @@ struct Switches: View {
             .decorated("settings")
             .decorEditing("settings")
             .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $open) { MindPage(id: $0) }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
         }
@@ -621,61 +388,22 @@ struct Switches: View {
     }
 }
 
-/// 设置最上面那张：现在聊天用的 AI，头像、名字、哪家的什么模型；还没连就是「添加 AI 连接」
-private struct MindCard: View {
+/// 设置最上面那一排：接着的每个 AI 一个圈，点进它自己那一页；最后一个虚线的加号接新的。跟对话列表上面那排一个样
+private struct MindRow: View {
     @Environment(Home.self) private var home
+    @Binding var open: String?
     var body: some View {
-        HStack(spacing: 14) {
-            if let m = home.mind ?? home.minds.first {
-                Avatar(mind: m, side: 58)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(m.name).font(.ui(.title3).weight(.semibold)).lineLimit(1)
-                    Text((Provider.all.first { $0.id == m.keyID }?.name ?? m.keyID) + " · " + Home.short(m.model)).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
-                    if home.minds.count > 1 { Text("共 \(home.minds.count) 个 AI 连接").font(.ui(.footnote)).foregroundStyle(.secondary) }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(home.minds) { m in
+                    AIDot(name: m.name, ink: .primary, icon: { Avatar(mind: m, side: Dot.side, quiet: .primary) }) { open = m.id }
+                        .accessibilityIdentifier("AI." + m.name)
                 }
-            } else {
-                Image(systemName: "plus").font(.ui(.title2).weight(.semibold)).foregroundStyle(.white)
-                    .frame(width: 58, height: 58).background(Color.accentColor.gradient, in: .circle)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("添加 AI 连接").font(.ui(.title3).weight(.semibold))
-                    Text("连接后就可以开始对话").font(.ui(.subheadline)).foregroundStyle(.secondary)
-                }
+                AIPlus(ink: .primary) { home.choosing = true }
             }
+            .padding(.horizontal, 10).padding(.vertical, 12)
         }
-        .padding(.vertical, 6)
-    }
-}
-
-/// 接着的 AI：点一个换模型、断开；最下面添加
-struct MindsPage: View {
-    @Environment(Home.self) private var home
-    @State private var cutting: Mind?      // 要断开的：先问
-
-    var body: some View {
-        List {
-          Group {
-            ForEach(home.minds) { one in
-                Section {
-                    NavigationLink { MindPage(id: one.id) } label: {
-                        HStack(spacing: 12) {
-                            Avatar(mind: one, side: 36)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(one.name)
-                                Text((Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID) + " · " + one.model).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                    }
-                    Button("断开连接", role: .destructive) { cutting = one }
-                }
-            }
-            Section { Button { home.choosing = true } label: { Label("添加 AI 连接", systemImage: "plus") } }
-          }
-          .themedRow()      // 行底跟着「表面」走
-        }
-        .modifier(Floor())
-        .navigationTitle("AI 连接").navigationBarTitleDisplayMode(.inline)
-        .askDelete($cutting, title: { "断开「\($0.name)」？" }, message: { _ in "和它的单独对话将无法继续发送消息，它的授权会撤销。对话记录和记忆会保留；之后重新连接可以继续使用。" }, button: "断开连接") { home.cut($0) }
-        .onAppear { home.freshenModels(force: true) }      // 点进来就去问一次有没有新模型
+        .listRowInsets(.init())
     }
 }
 
@@ -755,6 +483,7 @@ struct Avatar: View {
     @Environment(Home.self) private var home
     let mind: Mind
     var side: CGFloat = 40
+    var quiet: Color? = nil      // 没设头像的不上颜色，用这个颜色的淡底加字母（对话列表、设置那一排：跟着页面走，不扎眼）
 
     /// 按编号挑一个颜色：同一个 AI 每次都是同一个，几种都不刺眼
     static func shade(_ id: String) -> Color {
@@ -775,6 +504,9 @@ struct Avatar: View {
             } else if !a.isEmpty, !a.hasPrefix("pic:") {
                 Circle().fill(.quaternary)
                 Text(a).font(.system(size: side * 0.55))
+            } else if let quiet {
+                Circle().fill(quiet.opacity(0.09))
+                Text(String(mind.name.prefix(1))).font(.system(size: side * 0.4, weight: .semibold)).foregroundStyle(quiet.opacity(0.75))
             } else {
                 Circle().fill(Avatar.shade(mind.id))      // 没设头像的：每个 AI 一个固定的颜色，排在一起分得开
                 Text(String(mind.name.prefix(1))).font(.system(size: side * 0.45, weight: .semibold)).foregroundStyle(.white)
@@ -822,14 +554,5 @@ struct AvatarPicker: View {
             Button("保存") { let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(2)); if !m.isEmpty { home.setAvatar(one, m) }; mark = "" }
             Button("取消", role: .cancel) { mark = "" }
         }
-    }
-}
-
-/// 对话列表的搜索框。没有对话的时候不摆：没东西可搜，空页面上它反倒成了最显眼的东西
-private struct SearchIf: ViewModifier {
-    let on: Bool
-    @Binding var text: String
-    func body(content: Content) -> some View {
-        if on { content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索对话和消息") } else { content }
     }
 }

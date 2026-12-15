@@ -1,0 +1,240 @@
+import SwiftUI
+import Vision
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import ImageIO
+
+/// 对话列表的照片：铺在上面一截，往下化成从照片里取出来的颜色，字全写在那块颜色上（学的苹果音乐的专辑页）。
+/// 字不压在照片上，所以照片不用蒙灰；跟着列表一起往上滚走
+nonisolated enum Poster {
+    /// 照片这一截占多高：整屏的四成九，再怎么大也不超过 540（iPad、横屏）
+    static func height(_ screen: CGSize) -> CGFloat { min(screen.height * 0.49, screen.width * 1.15, 540) }
+    /// 从哪里开始化、标题摆在哪（都是占照片这一截的几成）
+    static let melt = 0.60, title = 0.83
+
+    // MARK: 颜色
+
+    /// 一张照片的颜色：浅色主题用浅的，深色主题用深的。不跟着照片自己的明暗走——不然夜里点开一张白照片，整个屏幕刺眼
+    struct Tones: Equatable, Sendable {
+        var light, dark: RGB
+        /// 顶上那一条（时间、按钮后面）暗的那头和亮的那头：看要不要垫一点，时间才看得清
+        var dim = 0.5, bright = 0.5
+    }
+
+    /// 照着一块地方的平均颜色定底色：色相照旧，明暗固定；照片越灰底色越灰，不硬染
+    static func tones(_ mean: RGB) -> Tones {
+        let q = min(mean.vivid / 0.25, 1)
+        return Tones(light: mean.toned(vivid: 0.075 * q, bright: 0.937), dark: mean.toned(vivid: 0.42 * q, bright: 0.216))
+    }
+
+    @MainActor private static var seen: [String: Tones] = [:]
+
+    /// 照片按名字算一次记着
+    @MainActor static func tones(_ name: String, in home: Home) -> Tones? {
+        if let t = seen[name] { return t }
+        guard let d = home.picture(name), let cg = small(d, 64) else { return nil }
+        let t = read(cg)
+        seen[name] = t
+        return t
+    }
+
+    static func read(_ cg: CGImage) -> Tones {
+        let w = 24, h = 24
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        px.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        func at(_ x: Int, _ y: Int) -> RGB { let i = (y * w + x) * 4; return RGB(r: Double(px[i]) / 255, g: Double(px[i + 1]) / 255, b: Double(px[i + 2]) / 255) }
+        // 中间偏下那一段：化进颜色的就是这一带，接得上
+        var sum = RGB.black, n = 0.0
+        for y in 8..<18 { for x in 0..<w { let c = at(x, y); sum = RGB(r: sum.r + c.r, g: sum.g + c.g, b: sum.b + c.b); n += 1 } }
+        var t = tones(RGB(r: sum.r / n, g: sum.g / n, b: sum.b / n))
+        let lum = (0..<4).flatMap { y in (0..<w).map { at($0, y).light } }.sorted()
+        (t.dim, t.bright) = (lum[lum.count / 4], lum[lum.count * 3 / 4])
+        return t
+    }
+
+    /// 这一页的颜色：底换成照片里取的那个，字和按钮照着它配。没有照片就原样
+    @MainActor static func paint(_ p: Paint, in home: Home) -> Paint {
+        guard let n = name(p), let t = tones(n, in: home) else { return p }
+        return tint(p, t)
+    }
+
+    static func tint(_ p: Paint, _ t: Tones) -> Paint {
+        var q = p
+        let base = p.dark ? t.dark : t.light
+        q.ground = [base, base, base]
+        q.ink = base.mix(p.dark ? .white : .black, 0.9).clear(on: [base], 7)
+        q.soft = base.mix(q.ink, p.dark ? 0.12 : 0.07)
+        q.accent = p.accent.clear(on: [base], 3)
+        (q.photo, q.mesh, q.own) = (nil, nil, true)
+        return q
+    }
+
+    /// 这一页用哪张：单独给它挑的，不然是整体那张。单独给它设了颜色的，不放照片
+    static func name(_ p: Paint) -> String? {
+        if let d = p.decor["past"], d.ground { return d.photo }
+        return p.photo
+    }
+
+    // MARK: 裁
+
+    /// 从照片上裁哪一块（照片的像素坐标，左上是原点）。有脸：脸留在清楚的那一截里，太小就凑近一点；没有：靠上居中
+    static func crop(_ image: CGSize, face: CGRect?, box: CGSize) -> CGRect {
+        guard image.width > 0, image.height > 0, box.width > 0, box.height > 0 else { return CGRect(origin: .zero, size: image) }
+        let fill = max(box.width / image.width, box.height / image.height)
+        var zoom: CGFloat = 1
+        if let f = face, f.width > 0 { zoom = min(max(box.width * 0.26 / (f.width * fill), 1), 1.7) }
+        let w = min(box.width / (fill * zoom), image.width), h = min(box.height / (fill * zoom), image.height)
+        var x = (image.width - w) / 2, y = (image.height - h) * 0.35
+        if let f = face {
+            x = f.midX - w / 2
+            y = f.midY - h * 0.40
+            if f.maxY - y > h * 0.58 { y = f.maxY - h * 0.58 }      // 下巴别落进化掉的那一截
+        }
+        return CGRect(x: min(max(x, 0), image.width - w), y: min(max(y, 0), image.height - h), width: w, height: h)
+    }
+
+    /// 照片里的脸：最大的那张，跟它差不多大的也算上（合照）
+    static func face(_ cg: CGImage) -> CGRect? {
+        let ask = VNDetectFaceRectanglesRequest()
+        guard (try? VNImageRequestHandler(cgImage: cg).perform([ask])) != nil, let all = ask.results?.map(\.boundingBox), let big = all.map({ $0.width * $0.height }).max() else { return nil }
+        let r = all.filter { $0.width * $0.height >= big * 0.4 }.reduce(CGRect.null) { $0.union($1) }
+        let w = CGFloat(cg.width), h = CGFloat(cg.height)
+        return CGRect(x: r.minX * w, y: (1 - r.maxY) * h, width: r.width * w, height: r.height * h)
+    }
+
+    static func small(_ d: Data, _ side: Int) -> CGImage? {
+        guard let s = CGImageSourceCreateWithData(d as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary)
+    }
+
+    /// 裁好、越往下越糊，做成一张现成的图（滚动的时候不用每一帧现算）
+    static func bake(_ d: Data, box: CGSize, scale: CGFloat, blur: Double) -> UIImage? {
+        guard box.width > 1, box.height > 1, let cg = small(d, 2600) else { return nil }
+        let full = CGSize(width: cg.width, height: cg.height)
+        guard let cut = cg.cropping(to: crop(full, face: face(cg), box: box).integral) else { return nil }
+        let px = CGSize(width: (box.width * scale).rounded(), height: (box.height * scale).rounded())
+        let k = CGAffineTransform(scaleX: px.width / CGFloat(cut.width), y: px.height / CGFloat(cut.height))
+        let area = CGRect(origin: .zero, size: px)
+        var img = CIImage(cgImage: cut).transformed(by: k)
+        if blur > 0 { img = img.clampedToExtent().applyingGaussianBlur(sigma: blur * scale).cropped(to: area) }      // 自己给这一页的照片调过模糊
+        let ramp = CIFilter.smoothLinearGradient()      // 原点在左下：越靠下越白，白的地方糊
+        ramp.point0 = CGPoint(x: 0, y: px.height * 0.40)
+        ramp.point1 = CGPoint(x: 0, y: px.height * 0.06)
+        ramp.color0 = .black
+        ramp.color1 = .white
+        let soft = CIFilter.maskedVariableBlur()
+        soft.inputImage = img.clampedToExtent()
+        soft.mask = ramp.outputImage
+        soft.radius = Float(20 * scale)
+        let out = soft.outputImage?.cropped(to: area) ?? img
+        guard let done = CIContext().createCGImage(out, from: area) ?? CIContext().createCGImage(img, from: area) else { return nil }
+        return UIImage(cgImage: done, scale: scale, orientation: .up)
+    }
+}
+
+/// 列表滚到哪了。单独放：滚动时只有照片那一层跟着动，列表不用重画
+@Observable final class PosterScroll { var y: CGFloat = 0 }
+
+/// 对话列表的底：颜色铺满，上面一截是照片
+struct PosterGround: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint      // 已经换成这一页的颜色了
+    @Environment(\.displayScale) private var scale
+    let name: String
+    let look: PageLook?
+    let scroll: PosterScroll
+    let hidden: Bool      // 正在搜索：照片收起来，搜索框和结果顶到上面
+    @State private var image: UIImage?
+    @State private var key = ""
+
+    var body: some View {
+        GeometryReader { g in
+            let h = Poster.height(g.size), want = "\(name)|\(Int(g.size.width))x\(Int(h))|\(look?.blur ?? 0)"
+            ZStack(alignment: .top) {
+                paint.ground[1].color
+                if let image {
+                    Image(uiImage: image).resizable()
+                        .overlay { (paint.dark ? Color.black : Color.white).opacity(look?.photo == nil ? 0 : Double(min(max(look?.dim ?? 0, 0), 80)) / 100) }      // 自己给这一页调过遮罩的照他的
+                        .overlay(alignment: .top) { lid.frame(height: 120) }
+                        .overlay { melt }
+                        .frame(width: g.size.width, height: h)
+                        .modifier(Ride(scroll: scroll, height: h))
+                        .opacity(hidden ? 0 : 1)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: g.size.width, height: g.size.height, alignment: .top)
+            .clipped()
+            .task(id: want) {
+                guard key != want, g.size.width > 1, let d = home.picture(name) else { return }
+                let box = CGSize(width: g.size.width, height: h), s = scale, b = Double(min(max(look?.blur ?? 0, 0), 30))
+                let got = await Task.detached(priority: .userInitiated) { Poster.bake(d, box: box, scale: s, blur: b) }.value
+                guard !Task.isCancelled, let got else { return }
+                withAnimation(Motion.pick(Motion.fade)) { image = got }
+                key = want
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    /// 往下化成底色：两头都缓一缓，看不出从哪开始
+    private var melt: some View {
+        let c = paint.ground[1].color
+        return LinearGradient(stops: (0...10).map { i in
+            let t = Double(i) / 10
+            return Gradient.Stop(color: c.opacity(t * t * (3 - 2 * t)), location: Poster.melt + (1 - Poster.melt) * t)
+        }, startPoint: .top, endPoint: .bottom)
+    }
+
+    /// 顶上的时间和按钮：照片太暗（浅色主题）或太亮（深色主题）才垫一点，不然不垫
+    private var lid: some View {
+        let t = Poster.tones(name, in: home)
+        let need = PhotoVeil.need(dim: t?.dim ?? 0.5, bright: t?.bright ?? 0.5, dark: paint.dark)
+        return LinearGradient(colors: [paint.ground[1].color.opacity(need), paint.ground[1].color.opacity(0)], startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// 跟着列表滚：往上推走；往下拉的时候撑大，顶上不露缝
+private struct Ride: ViewModifier {
+    let scroll: PosterScroll
+    let height: CGFloat
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(scroll.y < 0 ? (height - scroll.y) / height : 1, anchor: .top)
+            .offset(y: -max(scroll.y, 0))
+    }
+}
+
+/// 对话列表这一页的底和颜色。没有照片的照老样子（纯色、渐变、系统底）
+struct PosterFloor: ViewModifier {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    let scroll: PosterScroll
+    var hidden = false
+    func body(content: Content) -> some View {
+        if let n = Poster.name(paint) {
+            let d = paint.decor["past"]
+            content.scrollContentBackground(.hidden).environment(\.ownGround, true)
+                .background {
+                    ZStack {
+                        PosterGround(name: n, look: d, scroll: scroll, hidden: hidden).id(n)
+                        if let s = d?.stickers, !s.isEmpty, home.decorating != "past" { Stickers(stickers: s) }
+                    }
+                }
+                .environment(\.paint, Poster.paint(paint, in: home))
+        } else {
+            content.modifier(Floor(page: "past"))
+        }
+    }
+}
+
+/// 底下那一排也用这一页的颜色（它挂在页面外面，拿不到页面里换过的）
+struct PosterTint: ViewModifier {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    func body(content: Content) -> some View { content.environment(\.paint, Poster.paint(paint, in: home)) }
+}

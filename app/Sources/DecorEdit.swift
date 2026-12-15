@@ -363,6 +363,9 @@ private struct DecorEditor: View {
         .buttonRepeatBehavior(.enabled)      // 按住一直挪
     }
 
+    /// 不调的时候照片上蒙多少：对话列表的字不压在照片上，不蒙
+    private var veil: Int { page == "past" ? 0 : 35 }
+
     /// 背景面板：跟随整体、照片（模糊、蒙层）、纯色、渐变。开着的时候还能看到底下的页面跟着变
     private var groundPanel: some View {
         let kind = now.photo != nil ? "photo" : (now.colors ?? []).count > 1 ? "gradient" : (now.colors ?? []).count == 1 ? "solid" : "none"
@@ -402,7 +405,7 @@ private struct DecorEditor: View {
                 if kind == "photo" {
                     Section {
                         LabeledContent("模糊") { Slider(value: Binding { Double(now.blur ?? 0) } set: { v in change { $0.blur = Int(v) == 0 ? nil : Int(v) } }, in: 0...30, step: 1) }
-                        LabeledContent("遮罩") { Slider(value: Binding { Double(now.dim ?? 35) } set: { v in change { $0.dim = Int(v) == 35 ? nil : Int(v) } }, in: 0...80, step: 1) }
+                        LabeledContent("遮罩") { Slider(value: Binding { Double(now.dim ?? veil) } set: { v in change { $0.dim = Int(v) == veil ? nil : Int(v) } }, in: 0...80, step: 1) }
                         Button("移除照片", systemImage: "trash", role: .destructive) { change { $0.photo = nil; $0.blur = nil; $0.dim = nil } }
                     } footer: { Text("遮罩让照片上的文字更清楚。") }
                 }

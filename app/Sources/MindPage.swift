@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 一个 AI 自己的一页：名字头像、Prompt、用哪个模型、主动消息。
-/// 从聊天页顶上点它的名字，或者 设置 → AI 连接 里点它进来。它记下的事在「记忆」里，不放这儿
+/// 从聊天页顶上点它的名字，或者设置最上面那一排点它进来。它记下的事在「记忆」里，不放这儿
 struct MindPage: View {
     @Environment(Home.self) private var home
     let id: String
@@ -9,6 +9,8 @@ struct MindPage: View {
     @State private var reach = false
     @State private var loaded = false
     @State private var missed: String?
+    @State private var cutting: Mind?      // 要断开：先问
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         if let one = home.minds.first(where: { $0.id == id }) {
@@ -28,6 +30,7 @@ struct MindPage: View {
                     if prompt.count > Companion.promptMost * 9 / 10 { Text("\(prompt.count) / \(Companion.promptMost)") }
                 }
                 Section {
+                    LabeledContent("服务商", value: Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID)
                     Picker("模型", selection: Binding { one.model } set: { home.use(one, $0) }) {
                         ForEach(one.models.prefix(60), id: \.self) { Text($0).tag($0) }
                     }
@@ -37,11 +40,14 @@ struct MindPage: View {
                 Section {
                     Toggle("主动消息", isOn: Binding { reach } set: { flip(one, $0) })
                 }
+                Section { Button("断开连接", role: .destructive) { cutting = one } }
               }
               .themedRow()      // 行底跟着「表面」走
             }
             .modifier(Floor())
             .navigationTitle(one.name).navigationBarTitleDisplayMode(.inline)
+            .askDelete($cutting, title: { "断开「\($0.name)」？" }, message: { _ in "和它的单独对话将无法继续发送消息，它的授权会撤销。对话记录和记忆会保留；之后重新连接可以继续使用。" }, button: "断开连接") { dismiss(); home.cut($0) }
+            .onAppear { home.freshenModels(force: true) }      // 点进来就去问一次有没有新模型
             .task(id: id) {
                 let c = Companion.of(id)
                 (prompt, reach, loaded) = (c.prompt, c.reach != .off, true)

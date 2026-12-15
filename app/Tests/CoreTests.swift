@@ -749,6 +749,46 @@ struct CoreTests {
         if let n = Faces.installed("Yuanti SC") { #expect(!n.isEmpty) }
     }
 
+    @Test func 照片化进颜色字都看得清() {
+        for m in [RGB(r: 0.55, g: 0.43, b: 0.40), RGB(r: 0.1, g: 0.35, b: 0.8), RGB(r: 0.9, g: 0.1, b: 0.1), RGB(r: 0.5, g: 0.5, b: 0.5), .white, .black, RGB(r: 0.95, g: 0.85, b: 0.1)] {
+            let t = Poster.tones(m)
+            #expect(t.light.light > 0.6 && t.dark.light < 0.06)      // 明暗跟主题走，不跟照片走
+            for dark in [false, true] {
+                var l = Look(); l.photo = "a.jpg"
+                let p = Poster.tint(Paint(l, dark: dark), t), base = p.ground[1]
+                #expect(p.ink.contrast(base) >= 7)
+                #expect(base.mix(p.ink, 0.7).contrast(base) >= 4.5)      // 灰字：七成的正文色
+                #expect(p.photo == nil && p.ground[2] == base)
+            }
+        }
+        #expect(Poster.tones(RGB(r: 0.5, g: 0.5, b: 0.5)).light.vivid < 0.01)      // 灰照片不硬染颜色
+    }
+
+    @Test func 裁照片留住脸() {
+        let box = CGSize(width: 393, height: 417)
+        func ok(_ r: CGRect, _ s: CGSize) -> Bool { r.minX >= -0.5 && r.minY >= -0.5 && r.maxX <= s.width + 0.5 && r.maxY <= s.height + 0.5 && abs(r.width / r.height - box.width / box.height) < 0.02 }
+        for s in [CGSize(width: 1200, height: 1600), CGSize(width: 1600, height: 1200), CGSize(width: 900, height: 2400)] {
+            #expect(ok(Poster.crop(s, face: nil, box: box), s))
+            for f in [CGRect(x: 100, y: 80, width: 160, height: 200), CGRect(x: s.width - 300, y: s.height - 400, width: 260, height: 320), CGRect(x: 200, y: s.height * 0.4, width: 500, height: 600)] {
+                #expect(ok(Poster.crop(s, face: f, box: box), s))
+            }
+        }
+        // 脸在中间：裁完以后，下巴在开始化掉的地方上面
+        let f = CGRect(x: 420, y: 620, width: 240, height: 300), r = Poster.crop(CGSize(width: 1200, height: 1600), face: f, box: box)
+        #expect(r.contains(f) && Double((f.maxY - r.minY) / r.height) <= Poster.melt)
+    }
+
+    @Test func 对话列表的时间() {
+        let cal = Calendar.current, now = cal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 14))!      // 星期三
+        func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 9, _ n: Int = 5) -> String { Past.day(cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: n))!, now: now) }
+        #expect(Past.day(now.addingTimeInterval(-20), now: now) == "刚刚")
+        #expect(at(2026, 12, 16) == "09:05")
+        #expect(at(2026, 12, 15, 23, 59) == "昨天")
+        #expect(at(2026, 12, 11) == "星期五")
+        #expect(at(2026, 12, 9) == "12月9日")
+        #expect(at(2025, 12, 31) == "2025年12月31日")
+    }
+
     @Test func 首页日期的写法() {
         let d = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12))!
         #expect(DeskDate.text("full", d).hasPrefix("12月15日") && DeskDate.text("full", d).hasSuffix("星期二"))
