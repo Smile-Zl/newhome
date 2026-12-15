@@ -21,13 +21,11 @@ struct SurfaceFill<S: Shape>: View {
             else { Color.clear.glassEffect(.regular.tint(tone.opacity(0.35 * k)), in: shape) }
         case "raised":
             // 浮雕（新拟态）：跟底一个颜色的一块，左上一层白光、右下一层灰影，边上一圈左上亮右下暗——鼓起来。
-            // 底是 Paint 换好的柔和灰（或者自己配的纯色）；放了照片，底是照片上那层蒙色，再透一点照片，靠边和影子立起来
-            let r: CGFloat = dense ? 3 : 10, o: CGFloat = dense ? 2 : 7
+            // 底是 Paint 换好的柔和灰（或者自己配的纯色）；放了照片，底是照片上那层蒙色，再透一点照片，靠边和底下的影子立起来
             let rim = LinearGradient(colors: [.white.opacity(paint.dark ? 0.25 : 0.95), .clear, .black.opacity(paint.dark ? 0.5 : 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing)
             shape.fill(paint.ground[1].color.opacity(paint.photo == nil ? 1 : 0.82))
                 .overlay { shape.stroke(rim, lineWidth: dense ? 1 : 1.4) }
-                .shadow(color: .white.opacity(paint.dark ? 0.06 : 0.85), radius: r, x: -o, y: -o)
-                .shadow(color: .black.opacity((paint.dark ? 0.55 : 0.17) * (paint.photo == nil ? 1 : 1.5)), radius: r, x: o, y: o)
+                .modifier(Embossed(dense: dense))
         case "neon": NeonFill(shape: shape, dense: dense)
         case "paper":
             // 纸张：比底色白一点的一张纸，底下一道很轻的影子，像贴上去的
@@ -36,6 +34,23 @@ struct SurfaceFill<S: Shape>: View {
         default:
             // 默认：配了自己的底色，就用主题里那个浅一点的颜色；没配，用系统的
             if paint.own { shape.fill(tone) } else { shape.fill(.fill.tertiary) }
+        }
+    }
+}
+
+/// 浮雕的光影。纯色底：左上一点受光、右下一点影子，跟底一个颜色的块就鼓起来了。
+/// 照片上不能打白光：照片有明有暗，白光看着像在发光，只留底下一道影子。范围都收得小，列表每一行会把超出去的切掉
+struct Embossed: ViewModifier {
+    @Environment(\.paint) private var paint
+    var dense = false
+    func body(content: Content) -> some View {
+        if paint.photo != nil {
+            content.shadow(color: .black.opacity(paint.dark ? 0.5 : 0.28), radius: dense ? 2 : 5, x: 0, y: dense ? 1 : 3)
+        } else {
+            let r: CGFloat = dense ? 3 : 6, o: CGFloat = dense ? 2 : 4
+            content
+                .shadow(color: .white.opacity(paint.dark ? 0.06 : 0.85), radius: r, x: -o, y: -o)
+                .shadow(color: .black.opacity(paint.dark ? 0.55 : 0.18), radius: r, x: o, y: o)
         }
     }
 }

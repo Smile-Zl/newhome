@@ -63,8 +63,7 @@ struct BubbleFill: View {
         case "raised":
             plain(shape)
                 .overlay { shape.stroke(LinearGradient(colors: [.white.opacity(paint.dark ? 0.25 : 0.95), .clear, .black.opacity(paint.dark ? 0.5 : 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2) }
-                .shadow(color: .white.opacity(paint.dark ? 0.06 : 0.8), radius: 6, x: -4, y: -4)
-                .shadow(color: .black.opacity(paint.dark ? 0.55 : 0.18), radius: 6, x: 4, y: 4)
+                .modifier(Embossed())
         default: plain(shape)
         }
     }

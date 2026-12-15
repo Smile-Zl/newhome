@@ -20,6 +20,11 @@ struct CutoutSheet: View {
     @State private var shape = Outline.plain
     @State private var steps: [Step] = []             // 撤销用：一笔、或者点选了一下
     @State private var missed = false
+    @State private var zoom: CGFloat = 1              // 两指放大到几倍
+    @State private var pan = CGSize.zero              // 放大以后挪开多少
+    @State private var pinching = false               // 两指正按着：这会儿不画
+    @State private var sharp = false                  // 放大停下来以后画细一点，边才看得清
+    @State private var slide: CGSize?                 // 一指挪之前在哪（点选、整张时一指就能挪）
 
     init(image: UIImage, done: @escaping (Data) -> Void) {
         _image = State(initialValue: CutoutSheet.upright(image))
@@ -43,24 +48,34 @@ struct CutoutSheet: View {
         NavigationStack {
             VStack(spacing: 14) {
                 GeometryReader { g in
-                    let fit = fitted(in: g.size)
+                    let fit = fitted(in: g.size), k: CGFloat = sharp ? 2 : 1, big = CGSize(width: fit.width * k, height: fit.height * k)
                     ZStack {
                         Checker()
                         if tool != .whole { Image(uiImage: image).resizable().opacity(0.28) }      // 没选上的：淡淡留着
-                        result(fit)
-                        if finding {
-                            ProgressView("正在识别图中的物体…").padding(14).background(.regularMaterial, in: .rect(cornerRadius: 12))
+                        result(big)
+                    }
+                    .frame(width: big.width, height: big.height)
+                    .clipShape(.rect(cornerRadius: 6 * k / zoom))
+                    .scaleEffect(zoom / k)
+                    .position(x: g.size.width / 2 + pan.width, y: g.size.height / 2 + pan.height)
+                    .frame(width: g.size.width, height: g.size.height)
+                    .clipped()
+                    .overlay { if finding { ProgressView("正在识别图中的物体…").padding(14).background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
+                    .contentShape(.rect)
+                    .gesture(paint(fit, g.size), isEnabled: tool == .keep || tool == .erase)
+                    .gesture(drag(fit, g.size), isEnabled: zoom > 1 && (tool == .pick || tool == .whole))
+                    .onTapGesture(coordinateSpace: .local) { p in if tool == .pick { tap(spot(p, fit, g.size)) } }
+                    .gesture(TwoFingers(began: { pinching = true; drawing = nil },
+                                        moved: { by, at, move in pinched(by, at, move, fit, g.size) },
+                                        ended: { pinching = false; drawing = nil; sharp = zoom > 1.5 }))
+                    .overlay(alignment: .topTrailing) {
+                        if zoom > 1.01 {
+                            Button("还原大小", systemImage: "arrow.down.right.and.arrow.up.left") { withAnimation(Motion.pick(Motion.layout)) { zoom = 1; pan = .zero }; sharp = false }
+                                .labelStyle(.iconOnly).buttonStyle(.glass).padding(8)
+                                .accessibilityIdentifier("抠图.还原大小")
                         }
                     }
-                    .frame(width: fit.width, height: fit.height)
-                    .clipShape(.rect(cornerRadius: 6))
-                    .contentShape(.rect)
-                    .gesture(paint(fit), isEnabled: tool == .keep || tool == .erase)
-                    .onTapGesture(coordinateSpace: .local) { p in
-                        if tool == .pick { tap(CGPoint(x: p.x / fit.width, y: p.y / fit.height)) }
-                    }
-                    .position(x: g.size.width / 2, y: g.size.height / 2)
-                    .accessibilityElement()
+                    .accessibilityElement(children: .contain)
                     .accessibilityLabel("抠图预览")
                     .accessibilityHint(hint)
                 }
@@ -77,6 +92,38 @@ struct CutoutSheet: View {
             }
             .task { await find() }
         }
+        .interactiveDismissDisabled(!steps.isEmpty || zoom > 1)      // 抠到一半往下划不关掉；放大了往下划是挪图
+    }
+
+    /// 屏幕上一点，是图上的哪里（0～1 的比例）
+    private func spot(_ p: CGPoint, _ fit: CGSize, _ area: CGSize) -> CGPoint {
+        CGPoint(x: (p.x - area.width / 2 - pan.width) / (fit.width * zoom) + 0.5, y: (p.y - area.height / 2 - pan.height) / (fit.height * zoom) + 0.5)
+    }
+
+    /// 两指动了一下：手指底下那一点不动，从捏的地方放大，不是从正中间
+    private func pinched(_ by: CGFloat, _ at: CGPoint, _ move: CGSize, _ fit: CGSize, _ area: CGSize) {
+        let z = min(max(zoom * by, 1), 8), k = z / zoom
+        let x = at.x - area.width / 2, y = at.y - area.height / 2
+        pan = held(CGSize(width: x - (x - move.width - pan.width) * k, height: y - (y - move.height - pan.height) * k), z, fit, area)
+        zoom = z
+    }
+
+    /// 挪开的距离收在看得见图的范围里
+    private func held(_ p: CGSize, _ z: CGFloat, _ fit: CGSize, _ area: CGSize) -> CGSize {
+        guard z > 1 else { return .zero }
+        let x = max(0, (fit.width * z - area.width) / 2 + 60), y = max(0, (fit.height * z - area.height) / 2 + 60)
+        return CGSize(width: min(max(p.width, -x), x), height: min(max(p.height, -y), y))
+    }
+
+    /// 放大以后一指挪（点选、整张的时候；涂抹和擦除一指是画，用两指挪）
+    private func drag(_ fit: CGSize, _ area: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { v in
+                guard !pinching else { slide = nil; return }
+                if slide == nil { slide = CGSize(width: pan.width - v.translation.width, height: pan.height - v.translation.height) }
+                if let s = slide { pan = held(CGSize(width: s.width + v.translation.width, height: s.height + v.translation.height), zoom, fit, area) }
+            }
+            .onEnded { _ in slide = nil }
     }
 
     private var hint: String {
@@ -85,9 +132,9 @@ struct CutoutSheet: View {
             if finding { return "正在识别…" }
             if masks.isEmpty { return "没有认出物体。用「涂抹」在图上涂出要保留的部分。" }
             if missed { return "这里没有认出的物体。可以用「涂抹」自己涂出来。" }
-            return "点图中的物体，选中或取消。亮的部分会保留。"
-        case .keep: return "在图上涂抹，把要保留的部分涂回来。"
-        case .erase: return "在图上涂抹，擦掉不要的部分。"
+            return "点图中的物体，选中或取消。双指可放大。"
+        case .keep: return "涂抹要保留的部分。双指可放大、移动。"
+        case .erase: return "擦掉不要的部分。双指可放大、移动。"
         case .whole: return "不抠图，使用整张照片。"
         }
     }
@@ -137,7 +184,7 @@ struct CutoutSheet: View {
 
     /// 点了图上一处：那里是哪个物体就选上或取消
     private func tap(_ p: CGPoint) {
-        guard !finding else { return }
+        guard !finding, (0...1).contains(p.x), (0...1).contains(p.y) else { return }      // 点在图外面：不算
         let hit = bits.indices.filter { i in
             let b = bits[i]
             let x = min(b.w - 1, max(0, Int(p.x * CGFloat(b.w)))), y = min(b.h - 1, max(0, Int(p.y * CGFloat(b.h))))
@@ -204,13 +251,14 @@ struct CutoutSheet: View {
         .frame(width: size.width, height: size.height)
     }
 
-    private func paint(_ size: CGSize) -> some Gesture {
+    private func paint(_ fit: CGSize, _ area: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { v in
-                let p = CGPoint(x: v.location.x / size.width, y: v.location.y / size.height)
-                if drawing == nil { drawing = Stroke(points: [p], width: brush / size.width, erase: tool == .erase) } else { drawing?.points.append(p) }
+                guard !pinching else { return }      // 第二根手指落下来了：是在放大，不是在画
+                let p = spot(v.location, fit, area)
+                if drawing == nil { drawing = Stroke(points: [p], width: brush / (fit.width * zoom), erase: tool == .erase) } else { drawing?.points.append(p) }      // 笔在屏幕上一样粗：放大了画得就细
             }
-            .onEnded { _ in if let d = drawing { strokes.append(d); steps.append(.stroke) }; drawing = nil }
+            .onEnded { _ in if let d = drawing, !pinching { strokes.append(d); steps.append(.stroke) }; drawing = nil }
     }
 
     /// 照片带着「转了多少度」的标记：先画正，识别出来的轮廓才对得上
@@ -275,6 +323,40 @@ struct CutoutSheet: View {
         for y in 0..<h { for x in 0..<w where px[(y * w + x) * 4 + 3] > 8 { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) } }
         guard maxX >= minX, maxY >= minY, let cut = cg.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)) else { return img }
         return UIImage(cgImage: cut)
+    }
+}
+
+/// 两根手指：捏着放大缩小，一起动就是挪
+private struct TwoFingers: UIGestureRecognizerRepresentable {
+    let began: () -> Void
+    let moved: (_ by: CGFloat, _ at: CGPoint, _ move: CGSize) -> Void      // 比上一下放大了多少、两指中间在哪、挪了多少
+    let ended: () -> Void
+
+    final class Both: NSObject, UIGestureRecognizerDelegate {
+        var last: CGPoint?
+        var fingers = 0
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }      // 跟画画那一指同时认，认出两指就把那一笔作废
+    }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Both { Both() }
+    func makeUIGestureRecognizer(context: Context) -> UIPinchGestureRecognizer {
+        let g = UIPinchGestureRecognizer()
+        g.delegate = context.coordinator
+        return g
+    }
+    func handleUIGestureRecognizerAction(_ g: UIPinchGestureRecognizer, context: Context) {
+        let c = context.coordinator, at = context.converter.localLocation
+        switch g.state {
+        case .began: (c.last, c.fingers) = (at, g.numberOfTouches); g.scale = 1; began()
+        case .changed:
+            guard g.numberOfTouches >= 2 else { c.last = nil; g.scale = 1; return }      // 先抬起一根：中点会跳，这一段不算
+            if c.last == nil || c.fingers != g.numberOfTouches { (c.last, c.fingers) = (at, g.numberOfTouches); g.scale = 1; return }
+            let l = c.last ?? at
+            moved(g.scale, at, CGSize(width: at.x - l.x, height: at.y - l.y))
+            c.last = at
+            g.scale = 1
+        case .ended, .cancelled, .failed: c.last = nil; ended()
+        default: break
+        }
     }
 }
 

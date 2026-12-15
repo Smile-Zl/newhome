@@ -231,7 +231,7 @@ struct Works: View {
             }
             .padding(.vertical, 6)
             .frame(maxWidth: 560).frame(maxWidth: .infinity)      // iPad：不摊满一整行
-            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
+            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 6, leading: 16, bottom: 6, trailing: 16))
             if !home.apps.isEmpty {      // 全部应用：能换显示方式（小格子、大卡片、列表）
                 NavigationLink { Works(only: .home).toolbarVisibility(.hidden, for: .tabBar) } label: { HStack { Text("全部应用"); Spacer(); Text("\(home.apps.count)").foregroundStyle(.secondary) } }
                     .listRowBackground(Color.clear)
@@ -249,7 +249,7 @@ struct Works: View {
             }
             .frame(height: 200)
             .frame(maxWidth: 560).frame(maxWidth: .infinity)
-            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 20, bottom: 12, trailing: 20))
+            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 10, leading: 20, bottom: 14, trailing: 20))      // 上下留够：浮雕的影子不被这一行的边切断
         } header: { Text("资料库") }
     }
 
