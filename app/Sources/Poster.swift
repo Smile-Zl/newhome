@@ -17,9 +17,10 @@ nonisolated enum Poster {
     /// 一张照片的颜色：浅色主题用浅的，深色主题用深的。不跟着照片自己的明暗走——不然夜里点开一张白照片，整个屏幕刺眼
     struct Tones: Equatable, Sendable {
         var light, dark: RGB
-        /// 顶上那一条（时间、按钮后面）暗的那头和亮的那头：看要不要垫一点，时间才看得清
-        var dim = 0.5, bright = 0.5
     }
+
+    /// 做好的图，和它顶上那一条（时间、按钮后面）暗的那头、亮的那头：看要不要垫一点，时间才看得清
+    struct Print: Sendable { var image: UIImage; var dim, bright: Double }
 
     /// 照着一块地方的平均颜色定底色：色相照旧，明暗固定；照片越灰底色越灰，不硬染
     static func tones(_ mean: RGB) -> Tones {
@@ -38,26 +39,27 @@ nonisolated enum Poster {
         return t
     }
 
-    static func read(_ cg: CGImage) -> Tones {
+    /// 缩成 24×24 个点
+    private static func dots(_ cg: CGImage) -> [RGB] {
         let w = 24, h = 24
         var px = [UInt8](repeating: 0, count: w * h * 4)
         px.withUnsafeMutableBytes {
             CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
                 .draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        func at(_ x: Int, _ y: Int) -> RGB { let i = (y * w + x) * 4; return RGB(r: Double(px[i]) / 255, g: Double(px[i + 1]) / 255, b: Double(px[i + 2]) / 255) }
-        // 中间偏下那一段：化进颜色的就是这一带，接得上
-        var sum = RGB.black, n = 0.0
-        for y in 8..<18 { for x in 0..<w { let c = at(x, y); sum = RGB(r: sum.r + c.r, g: sum.g + c.g, b: sum.b + c.b); n += 1 } }
-        var t = tones(RGB(r: sum.r / n, g: sum.g / n, b: sum.b / n))
-        let lum = (0..<4).flatMap { y in (0..<w).map { at($0, y).light } }.sorted()
-        (t.dim, t.bright) = (lum[lum.count / 4], lum[lum.count * 3 / 4])
-        return t
+        return stride(from: 0, to: px.count, by: 4).map { RGB(r: Double(px[$0]) / 255, g: Double(px[$0 + 1]) / 255, b: Double(px[$0 + 2]) / 255) }
+    }
+
+    /// 中间偏下那一段的平均：化进颜色的差不多就是这一带，接得上
+    static func read(_ cg: CGImage) -> Tones {
+        let some = dots(cg)[(8 * 24)..<(18 * 24)], n = Double(some.count)
+        let sum = some.reduce(RGB.black) { RGB(r: $0.r + $1.r, g: $0.g + $1.g, b: $0.b + $1.b) }
+        return tones(RGB(r: sum.r / n, g: sum.g / n, b: sum.b / n))
     }
 
     /// 这一页的颜色：底换成照片里取的那个，字和按钮照着它配。没有照片就原样
     @MainActor static func paint(_ p: Paint, in home: Home) -> Paint {
-        guard let n = name(p), let t = tones(n, in: home) else { return p }
+        guard let n = name(p, in: home), let t = tones(n, in: home) else { return p }
         return tint(p, t)
     }
 
@@ -72,10 +74,11 @@ nonisolated enum Poster {
         return q
     }
 
-    /// 这一页用哪张：单独给它挑的，不然是整体那张。单独给它设了颜色的，不放照片
-    static func name(_ p: Paint) -> String? {
-        if let d = p.decor["past"], d.ground { return d.photo }
-        return p.photo
+    /// 这一页用哪张：单独给它挑的，不然是整体那张。单独给它设了颜色的、文件没了或打不开的，都当没有照片
+    @MainActor static func name(_ p: Paint, in home: Home) -> String? {
+        let n = if let d = p.decor["past"], d.ground { d.photo } else { p.photo }
+        guard let n, let u = home.pictureURL(n), FileManager.default.fileExists(atPath: u.path), tones(n, in: home) != nil else { return nil }
+        return n
     }
 
     // MARK: 裁
@@ -96,12 +99,13 @@ nonisolated enum Poster {
         return CGRect(x: min(max(x, 0), image.width - w), y: min(max(y, 0), image.height - h), width: w, height: h)
     }
 
-    /// 照片里的脸：最大的那张，跟它差不多大的也算上（合照）
-    static func face(_ cg: CGImage) -> CGRect? {
+    /// 照片里的脸：最大的那张，跟它差不多大的也算上（合照）；几张脸隔太远、裁出来装不下的，只顾最大的那张
+    static func face(_ cg: CGImage, box: CGSize) -> CGRect? {
         let ask = VNDetectFaceRectanglesRequest()
-        guard (try? VNImageRequestHandler(cgImage: cg).perform([ask])) != nil, let all = ask.results?.map(\.boundingBox), let big = all.map({ $0.width * $0.height }).max() else { return nil }
-        let r = all.filter { $0.width * $0.height >= big * 0.4 }.reduce(CGRect.null) { $0.union($1) }
-        let w = CGFloat(cg.width), h = CGFloat(cg.height)
+        guard (try? VNImageRequestHandler(cgImage: cg).perform([ask])) != nil, let all = ask.results?.map(\.boundingBox), let big = all.max(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }
+        let w = CGFloat(cg.width), h = CGFloat(cg.height), most = box.width / max(box.width / w, box.height / h) / w      // 最多能留下多宽（占整张的几成）
+        var r = all.filter { $0.width * $0.height >= big.width * big.height * 0.4 }.reduce(CGRect.null) { $0.union($1) }
+        if r.width > most * 0.95 { r = big }
         return CGRect(x: r.minX * w, y: (1 - r.maxY) * h, width: r.width * w, height: r.height * h)
     }
 
@@ -111,10 +115,10 @@ nonisolated enum Poster {
     }
 
     /// 裁好、越往下越糊，做成一张现成的图（滚动的时候不用每一帧现算）
-    static func bake(_ d: Data, box: CGSize, scale: CGFloat, blur: Double) -> UIImage? {
+    static func bake(_ d: Data, box: CGSize, scale: CGFloat, blur: Double) -> Print? {
         guard box.width > 1, box.height > 1, let cg = small(d, 2600) else { return nil }
         let full = CGSize(width: cg.width, height: cg.height)
-        guard let cut = cg.cropping(to: crop(full, face: face(cg), box: box).integral) else { return nil }
+        guard let cut = cg.cropping(to: crop(full, face: face(cg, box: box), box: box).integral) else { return nil }
         let px = CGSize(width: (box.width * scale).rounded(), height: (box.height * scale).rounded())
         let k = CGAffineTransform(scaleX: px.width / CGFloat(cut.width), y: px.height / CGFloat(cut.height))
         let area = CGRect(origin: .zero, size: px)
@@ -131,7 +135,8 @@ nonisolated enum Poster {
         soft.radius = Float(20 * scale)
         let out = soft.outputImage?.cropped(to: area) ?? img
         guard let done = CIContext().createCGImage(out, from: area) ?? CIContext().createCGImage(img, from: area) else { return nil }
-        return UIImage(cgImage: done, scale: scale, orientation: .up)
+        let top = dots(done).prefix(5 * 24).map(\.light).sorted()      // 顶上五分之一：时间和按钮压着的地方
+        return Print(image: UIImage(cgImage: done, scale: scale, orientation: .up), dim: top[top.count / 4], bright: top[top.count * 3 / 4])
     }
 }
 
@@ -147,7 +152,7 @@ struct PosterGround: View {
     let look: PageLook?
     let scroll: PosterScroll
     let hidden: Bool      // 正在搜索：照片收起来，搜索框和结果顶到上面
-    @State private var image: UIImage?
+    @State private var made: Poster.Print?
     @State private var key = ""
 
     var body: some View {
@@ -155,10 +160,10 @@ struct PosterGround: View {
             let h = Poster.height(g.size), want = "\(name)|\(Int(g.size.width))x\(Int(h))|\(look?.blur ?? 0)"
             ZStack(alignment: .top) {
                 paint.ground[1].color
-                if let image {
-                    Image(uiImage: image).resizable()
+                if let made {
+                    Image(uiImage: made.image).resizable()
                         .overlay { (paint.dark ? Color.black : Color.white).opacity(look?.photo == nil ? 0 : Double(min(max(look?.dim ?? 0, 0), 80)) / 100) }      // 自己给这一页调过遮罩的照他的
-                        .overlay(alignment: .top) { lid.frame(height: 120) }
+                        .overlay(alignment: .top) { lid(made).frame(height: 120) }
                         .overlay { melt }
                         .frame(width: g.size.width, height: h)
                         .modifier(Ride(scroll: scroll, height: h))
@@ -170,10 +175,11 @@ struct PosterGround: View {
             .clipped()
             .task(id: want) {
                 guard key != want, g.size.width > 1, let d = home.picture(name) else { return }
+                if made != nil { try? await Task.sleep(for: .milliseconds(180)); guard !Task.isCancelled else { return } }      // 拖着滑块、转屏：停一下再做，不堆着
                 let box = CGSize(width: g.size.width, height: h), s = scale, b = Double(min(max(look?.blur ?? 0, 0), 30))
                 let got = await Task.detached(priority: .userInitiated) { Poster.bake(d, box: box, scale: s, blur: b) }.value
                 guard !Task.isCancelled, let got else { return }
-                withAnimation(Motion.pick(Motion.fade)) { image = got }
+                withAnimation(Motion.pick(Motion.fade)) { made = got }
                 key = want
             }
         }
@@ -191,9 +197,8 @@ struct PosterGround: View {
     }
 
     /// 顶上的时间和按钮：照片太暗（浅色主题）或太亮（深色主题）才垫一点，不然不垫
-    private var lid: some View {
-        let t = Poster.tones(name, in: home)
-        let need = PhotoVeil.need(dim: t?.dim ?? 0.5, bright: t?.bright ?? 0.5, dark: paint.dark)
+    private func lid(_ p: Poster.Print) -> some View {
+        let need = PhotoVeil.need(dim: p.dim, bright: p.bright, dark: paint.dark)
         return LinearGradient(colors: [paint.ground[1].color.opacity(need), paint.ground[1].color.opacity(0)], startPoint: .top, endPoint: .bottom)
     }
 }
@@ -216,7 +221,7 @@ struct PosterFloor: ViewModifier {
     let scroll: PosterScroll
     var hidden = false
     func body(content: Content) -> some View {
-        if let n = Poster.name(paint) {
+        if let n = Poster.name(paint, in: home) {
             let d = paint.decor["past"]
             content.scrollContentBackground(.hidden).environment(\.ownGround, true)
                 .background {

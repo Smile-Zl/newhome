@@ -10,17 +10,27 @@ struct Past: View {
     @State private var lines: [Finder.Hit] = []      // 搜到的原话（各段对话里的）
     @State private var grouping = false
     @State private var adding = false        // 点了虚线的加号：接一家新的
+    @State private var here = false          // 这一页正露着（聊天推出来以后，弹窗由聊天那边管）
     @State private var dropping: Entry?      // 要删的那段：先问一声
     @State private var renaming: Entry?      // 要改名的那段
     @State private var newName = ""
     @State private var scroll = PosterScroll()
-    @State private var room = Room()         // 整屏多大、顶栏多高：算照片占多少
+    @State private var room = Room.now         // 整屏多大、顶栏多高：算照片占多少
     var tabbed = false
     var folder: Folder? = nil      // 点进某个 AI（或群聊）那一栏：只列它的
     @State private var pick: Folder?      // 圆头像点了谁：只看它的（不点是全部）
     let enter: () -> Void
 
-    private nonisolated struct Room: Equatable, Sendable { var size = CGSize(width: 393, height: 852); var top: CGFloat = 116 }
+    private nonisolated struct Room: Equatable, Sendable {
+        var size: CGSize
+        var top: CGFloat
+
+        /// 还没排版以前先照窗口的大小估，免得进来时标题先摆错再跳一下
+        @MainActor static var now: Room {
+            let w = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+            return Room(size: w?.bounds.size ?? CGSize(width: 393, height: 852), top: (w?.safeAreaInsets.top ?? 62) + 54)
+        }
+    }
 
     /// 对话按谁分：每个 AI 一个文件夹，群聊一个，找不到是谁的放「其他」
     enum Folder: Hashable { case ai(String), groups, loose }
@@ -56,7 +66,7 @@ struct Past: View {
     private var faces: Bool { if !find.isEmpty { true } else if case .ai = scope { false } else { true } }
 
     /// 上面摆不摆照片
-    private var photo: Bool { folder == nil && !searching && Poster.name(paint) != nil }
+    private var photo: Bool { folder == nil && !searching && Poster.name(paint, in: home) != nil }
 
     /// 标题上面空多少：照片化得差不多的地方
     private var lead: CGFloat { photo ? max(Poster.height(room.size) * Poster.title - room.top, 8) : 4 }
@@ -159,6 +169,9 @@ struct Past: View {
             if adding, let new = now.first(where: { !old.contains($0) }) { pick = .ai(new) }
         }
         .sheet(isPresented: Binding { adding && home.choosing && !home.switching } set: { if !$0 { adding = false; home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
+        .sheet(item: Binding { here && !home.switching ? home.connecting : nil } set: { if $0 == nil { home.connecting = nil } }) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()).modifier(Frosted()) }      // 小帮手替人选了哪一家
+        .onAppear { here = true }
+        .onDisappear { here = false }
         .sheet(isPresented: $grouping) { NewGroup { g in home.open(g); enter() }.modifier(Follow()) }
         .askDelete($dropping, title: { "删除「\($0.title)」？" }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }
         .alert("重命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
@@ -191,6 +204,7 @@ struct Past: View {
                     TextField("搜索", text: $find, prompt: Text("搜索对话和消息").foregroundStyle(ink.opacity(0.6)))
                         .focused($typing).submitLabel(.search).autocorrectionDisabled()
                         .accessibilityIdentifier("对话.搜索框")
+                        .task { typing = true }      // 摆出来就能打字
                     if !find.isEmpty { Button("清除", systemImage: "xmark.circle.fill") { find = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(ink.opacity(0.5)) }
                 }
                 .padding(.horizontal, 14).frame(height: 44)
@@ -200,10 +214,7 @@ struct Past: View {
                 Text(name).font(.ui(.largeTitle).weight(.bold)).lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 if !home.entries.isEmpty {
-                    Button("搜索", systemImage: "magnifyingglass") {
-                        withAnimation(Motion.pick(Motion.layout)) { searching = true }
-                        Task { try? await Task.sleep(for: .milliseconds(80)); typing = true }      // 等搜索框摆出来再给焦点
-                    }
+                    Button("搜索", systemImage: "magnifyingglass") { withAnimation(Motion.pick(Motion.layout)) { searching = true } }
                     .labelStyle(.iconOnly).buttonStyle(.plain)
                     .font(.ui(.body).weight(.medium))
                     .frame(width: 40, height: 40).background(ink.opacity(0.08), in: .circle)

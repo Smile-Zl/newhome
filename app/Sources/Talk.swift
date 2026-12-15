@@ -80,6 +80,7 @@ struct Talk: View {
         .coordinateSpace(.named("talk.view"))
         .onScrollPhaseChange { _, new in
             tail.busy = new == .interacting || new == .decelerating
+            tail.still = new == .idle
             if new == .idle, tail.owed { settle() }
             if new == .interacting { tail.pending = nil }      // 人自己动手翻了：不再替他顶
         }
@@ -87,7 +88,7 @@ struct Talk: View {
         .onAppear { pin() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keys = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keys = false; settle() }
-        .onChange(of: home.writing) { _, now in
+        .onChange(of: replying) { _, now in
             guard !now, !keys else { return }
             Task { try? await Task.sleep(for: .milliseconds(600)); settle() }
         }
@@ -176,7 +177,7 @@ struct Talk: View {
                 ToolbarItem(placement: .principal) { Text(p.isEmpty ? "选择消息" : "已选择 \(home.pickedCount) 条").font(.ui(.headline)) }
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { withAnimation(Motion.pick(Motion.layout)) { home.picking = nil } } }
             } else {
-                if home.mind != nil {      // 常用的直接放在外面：打电话
+                if home.mind != nil, !home.orphan {      // 常用的直接放在外面：打电话。跟它聊的那家断开了就不摆：打过去会接到别家，还带着这段的内容
                     ToolbarItem(placement: .primaryAction) {
                         Button("语音通话", systemImage: "phone") { home.calling = true }
                     }
@@ -239,6 +240,8 @@ struct Talk: View {
         Task { @MainActor in      // 过一会儿再补一次：头一次赶上空白还没垫好、或者别的滚动插进来的，这次补到位
             try? await Task.sleep(for: .milliseconds(350))
             lift(id, last: true)
+            try? await Task.sleep(for: .milliseconds(900))      // 一下就回完的（不经过「正在回」）：也要收
+            if tail.anchor == id { settle() }
         }
     }
 
@@ -297,13 +300,15 @@ struct Talk: View {
         return Prep(all: all, joined: joined, carry: carry, folded: folded, whole: whole, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
     }
 
+    /// 还在等它回、它还在写
+    private var replying: Bool { home.writing || home.holding || home.helping }
+
     /// 回完了、也不打字了，底下还垫着一片空白（刚发的那句顶在最上面时垫的）：收掉，让最后一句落回输入框上面
     private func settle() {
         tail.owed = false
-        guard tail.anchor != nil, tail.space > 1, !home.writing, !home.holding, !keys else { return }
-        guard !tail.busy else { tail.owed = true; return }      // 手还在滑：停下来再收
+        guard tail.anchor != nil, tail.space > 1, !replying, !keys else { return }
+        guard tail.still, tail.pending == nil else { tail.owed = true; return }      // 还在滚、刚发的那句还没顶到位：停下来再收
         tail.mark("settle")
-        tail.pending = nil
         guard tail.floor <= tail.room + 20 else { tail.anchor = nil; return }      // 正往上翻着看前面的：只把空白拿掉，不把人拽回底下
         withAnimation(.smooth(duration: 0.35)) { tail.anchor = nil }
         DispatchQueue.main.async { withAnimation(.smooth(duration: 0.35)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) } }
@@ -363,6 +368,7 @@ private struct Edges: ViewModifier {
     @ObservationIgnored var pending: UUID?      // 还没顶上去的那句
     @ObservationIgnored var reader: ScrollViewProxy?      // 滚到哪一句用的
     @ObservationIgnored var busy = false        // 人正在拖、还在滑
+    @ObservationIgnored var still = true        // 没在滚（手没碰、也没有动画在滚）
     @ObservationIgnored var owed = false        // 该收底下的空白了，等手停下来
     var space: CGFloat { anchor == nil ? 0 : max(0, (max(tall, room) - (end - top) - 22).rounded()) }      // 22：内容底下留的边
 
