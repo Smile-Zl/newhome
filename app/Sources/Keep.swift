@@ -62,7 +62,16 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var log: String?          // 通话记录小气泡
         var files: [String]?      // 这句带的文件（「资料」里的文件名）
         var meme: String?         // 这句是一张表情（表情包库里的编号）
+        /// 没有内容的（通话记录、还没写出来的）：跟 Bubble.empty 一个意思
+        var blank: Bool { text.isEmpty && (acts ?? []).isEmpty && (pictures ?? []).isEmpty && (files ?? []).isEmpty && (meme ?? "").isEmpty && (voice ?? "").isEmpty }
     }
+    /// 聊得长了，早的那些一截一截分开存，每次存只写最后一截。一截写好就不改了：里面有句话变了，换个名字重写
+    struct Part: Codable, Equatable, Sendable {
+        var name: String
+        var count: Int
+        var last: UUID?      // 这一截最后一句有内容的（前情提要正好压到这儿的话，前面的就不用拿出来）
+    }
+    struct Slice: Sendable { var name: String; var lines: [Line] }
     var id: UUID
     var lines: [Line]
     var recap: Recap? = nil      // 前情提要：太长时把早的一段压成的
@@ -71,6 +80,30 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
     var members: [String]? = nil        // 群聊：这段里有哪几家（两家以上才算群）
     var owner: String? = nil            // 单聊：是跟哪个 AI 聊的
     var name: String? = nil             // 自己起的名字：群名（没起就用成员名字）、单聊改的标题（没起就用头一句话）
+    var parts: [Part]? = nil            // 早的那几截（lines 只是最后一截）。空的就是全在 lines 里
+
+    static let piece = 150              // 一截多少句
+
+    /// 眼前这些话怎么存：lines 是从第 skip 截起的所有话，from 是从第几句起跟上次存的不一样
+    /// 没动过的几截原样留着；后面的重新分，最后一截留一两百句
+    static func cut(_ lines: [Line], parts: [Part], skip: Int, from: Int) -> (parts: [Part], fresh: [Slice], tail: [Line]) {
+        var keep = Array(parts.prefix(skip)), at = 0
+        for p in parts.dropFirst(skip) {
+            guard at + p.count <= min(from, lines.count) else { break }
+            keep.append(p)
+            at += p.count
+        }
+        var rest = lines[at...], fresh: [Slice] = []
+        while rest.count > piece * 2 {
+            var n = piece
+            while n < piece + 50, !rest[rest.startIndex + n].mine { n += 1 }      // 尽量断在对方开口的地方，一来一回不拆开
+            let one = Array(rest.prefix(n)), name = UUID().uuidString
+            fresh.append(Slice(name: name, lines: one))
+            keep.append(Part(name: name, count: n, last: (one.last { !$0.blank } ?? one.last)?.id))
+            rest = rest.dropFirst(n)
+        }
+        return (keep, fresh, Array(rest))
+    }
 }
 
 /// 早的一段聊天压成的提要。upTo 之前（含）的原话不再发；那一段里有话被忘掉了，提要作废重压
@@ -90,7 +123,7 @@ nonisolated struct Entry: Codable, Identifiable, Equatable, Sendable {
     var last: String? = nil        // 最后一句（列表里标题下面那行灰字）
 }
 
-/// 聊天存在手机里：一段一个文件，另有一张目录，打开时只读目录
+/// 聊天存在手机里：一段一个文件（长的，早的几截在同名的文件夹里），另有一张目录，打开时只读目录
 nonisolated struct Shelf: Sendable {
     let home: URL
 
@@ -104,11 +137,39 @@ nonisolated struct Shelf: Sendable {
     private var index: URL { home.appending(path: "index.json") }
 
     func entries() -> [Entry] { (try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: index))) ?? [] }
-    func page(_ id: UUID) -> Page? { try? JSONDecoder().decode(Page.self, from: Data(contentsOf: file(id))) }
+    private func folder(_ id: UUID) -> URL { home.appending(path: id.uuidString) }
 
-    func save(_ page: Page, _ entries: [Entry]) throws {
+    /// 只拿最后一截（再早的还有没有，看 parts）
+    func tail(_ id: UUID) -> Page? { try? JSONDecoder().decode(Page.self, from: Data(contentsOf: file(id))) }
+
+    /// 早的某一截
+    func part(_ id: UUID, _ name: String) -> [Page.Line]? { try? JSONDecoder().decode([Page.Line].self, from: Data(contentsOf: folder(id).appending(path: name + ".json"))) }
+
+    /// 整段，从头到尾
+    func page(_ id: UUID) -> Page? {
+        for last in [false, true] {
+            guard var p = tail(id) else { return nil }
+            guard let parts = p.parts else { return p }
+            let all = parts.map { part(id, $0.name) }
+            if !last, all.contains(where: { $0 == nil }) { continue }      // 正读着，那边刚好重新分了：再读一回
+            p.lines = all.flatMap { $0 ?? [] } + p.lines
+            p.parts = nil
+            return p
+        }
+        return nil
+    }
+
+    /// fresh：这次新分出来的几截。先写它们，再换主文件，最后才扔掉用不着的：半路断了，原来的还是好的
+    func save(_ page: Page, _ entries: [Entry], fresh: [Page.Slice] = []) throws {
+        let dir = folder(page.id)
+        if !fresh.isEmpty { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        for s in fresh { try JSONEncoder().encode(s.lines).write(to: dir.appending(path: s.name + ".json"), options: .atomic) }
         try JSONEncoder().encode(page).write(to: file(page.id), options: .atomic)
         try JSONEncoder().encode(entries).write(to: index, options: .atomic)
+        let used = Set((page.parts ?? []).map { $0.name + ".json" })
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [] where !used.contains(f) {
+            try? FileManager.default.removeItem(at: dir.appending(path: f))
+        }
     }
 
     /// 只存目录（聊天本身没动）
@@ -116,6 +177,7 @@ nonisolated struct Shelf: Sendable {
 
     func drop(_ id: UUID, _ entries: [Entry]) throws {
         try JSONEncoder().encode(entries).write(to: index, options: .atomic)
+        try? FileManager.default.removeItem(at: folder(id))
         try FileManager.default.removeItem(at: file(id))
     }
 }

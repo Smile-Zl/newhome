@@ -79,7 +79,7 @@ extension Home {
         // 跟它最近的那段单聊（没有聊过就不突然冒出来）
         guard let e = entries.filter({ $0.who == m.id && $0.group == nil }).max(by: { $0.date < $1.date }) else { Reach.set(m.id, nil); return }
         let shelf = shelf
-        guard let page = await Task.detached(operation: { shelf.page(e.id) }).value else { Reach.set(m.id, nil); return }
+        guard let page = await Task.detached(operation: { shelf.tail(e.id) }).value else { Reach.set(m.id, nil); return }
         // 对方这几分钟正在跟它聊：不插一条进去，过一会儿再看
         if let last = page.lines.last(where: { $0.mine })?.at, Date.now.timeIntervalSince(last) < 5 * 60 { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); return }
         let recent = page.lines.suffix(16).filter { !$0.text.isEmpty && $0.cue != true }
@@ -160,6 +160,6 @@ extension Home {
     /// 她在这段里，这个时候以后说过话没有（开着的看眼前的，没开的从手机里读）
     private func spoke(in chat: UUID, since: Date) -> Bool {
         if chat == id { return bubbles.contains { $0.mine && ($0.at ?? .distantPast) > since } }
-        return shelf.page(chat)?.lines.contains { $0.mine && ($0.at ?? .distantPast) > since } ?? false
+        return shelf.tail(chat)?.lines.contains { $0.mine && ($0.at ?? .distantPast) > since } ?? false
     }
 }

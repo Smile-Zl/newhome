@@ -97,6 +97,9 @@ import UserNotifications
                 var pushed = false
                 home.setLook(l, pushed: &pushed)
             }
+            .task {      // 自动测试用：摆一段很长的对话
+                if CommandLine.arguments.contains("-longDemo") { home.seatLong() }
+            }
             .task {      // 测试截图用：对话列表摆几家 AI、几段对话，放一张现画的照片（不存）
                 guard CommandLine.arguments.contains("-posterDemo") else { return }
                 home.seatList()
@@ -402,7 +405,7 @@ private struct MindRow: View {
     }
 }
 
-/// 上下文：默认拉满到这个模型的上限，能往小调（省 token，早的话会更早压成前情提要）
+/// 上下文：默认 10 万，能往大调到这个模型的上限、往小调（省 token，早的话会更早压成前情提要）
 struct ContextRow: View {
     @Environment(Home.self) private var home
     let one: Mind

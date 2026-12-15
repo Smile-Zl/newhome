@@ -344,8 +344,14 @@ actor Vault {
     /// 这个 app 里的聊天，哪几句有盖住的地方
     func chatMasks(_ ids: [String]) throws -> [String: [Range<Int>]] {
         guard !ids.isEmpty else { return [:] }
+        let want = Set(ids)
+        return try chatMasks().filter { want.contains($0.key) }
+    }
+
+    /// 所有聊天里盖住的
+    func chatMasks() throws -> [String: [Range<Int>]] {
         var out: [String: [Range<Int>]] = [:]
-        for r in try db.rows("SELECT message, start, end FROM masks WHERE source='chat'") where ids.contains(r["message"].s ?? "") {
+        for r in try db.rows("SELECT message, start, end FROM masks WHERE source='chat'") {
             out[r["message"].s ?? "", default: []].append((r["start"].i ?? 0)..<(r["end"].i ?? 0))
         }
         return out

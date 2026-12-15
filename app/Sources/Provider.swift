@@ -72,7 +72,7 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     var models: [String]
     var model: String
     var windows: [String: Int]? = nil      // 那一家说的每个模型装得下多少 token
-    var limit: Int? = nil                  // 对方自己调小的上下文（没调就是上限）
+    var limit: Int? = nil                  // 对方自己调的上下文（没调就是 usual）
     var blind: Bool? = nil                 // 这个模型试过看不了图：以后直接发认出的字
     var avatar: String? = nil              // 头像：pic:文件名（照片抠的）、一个 emoji、或者 #RRGGBB 纯色（灵动岛、锁屏、通知、小组件上用）
     var link: String? = nil                // 现在用哪家服务商的连接（密钥存在那里）。没写就是自己那家（最早接上时的）
@@ -117,6 +117,8 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
         if m.contains("kimi") || m.contains("minimax") { return 256_000 }
         return style == .claude ? 1_000_000 : 128_000
     }
-    /// 实际用多少：调小了按调的
-    var context: Int { min(limit ?? window, window) }
+    /// 没调过的用多少：一段一直聊下去，每句都带几十万 token 的原话又慢又贵，早的压成提要、要用再翻
+    static let usual = 100_000
+    /// 实际用多少：调过按调的
+    var context: Int { min(limit ?? Mind.usual, window) }
 }

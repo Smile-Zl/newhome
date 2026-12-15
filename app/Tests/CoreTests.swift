@@ -1386,8 +1386,10 @@ struct ContextTests {
         #expect(!Home.overflow("密钥不对"))
     }
 
-    @Test func 上下文默认拉满能调小() {
+    @Test func 上下文默认十万能调() {
         var m = Mind(id: "claude", name: "Claude", base: "", style: .claude, models: [], model: "claude-opus-5-5")
+        #expect(m.context == 100_000)
+        m.limit = m.window
         #expect(m.context == 1_000_000)
         m.limit = 50_000
         #expect(m.context == 50_000)

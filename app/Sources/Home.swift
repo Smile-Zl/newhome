@@ -43,16 +43,45 @@ import UserNotifications
     /// 给人看的字：补话的那行 SAY / PASS 藏起来
     var shown: String { gate ? Crowd.strip(text) : text }
     init(id: UUID = UUID(), mine: Bool, text: String = "") { self.id = id; self.mine = mine; self.text = text }
+
+    /// 存着的一句，摆出来
+    convenience init(_ l: Page.Line) {
+        self.init(id: l.id, mine: l.mine, text: l.text)
+        (acts, raw, by) = (l.acts ?? [], l.raw ?? "", l.by ?? "")
+        trouble = l.trouble.map { .other($0) }
+        thought = l.thought ?? ""
+        (usage, model, base) = (l.usage, l.model ?? "", l.base ?? "")
+        (memo, memoAt) = (l.memo ?? "", l.memoAt ?? 0)
+        (pictures, sight, at) = (l.pictures ?? [], l.sight ?? "", l.at)
+        files = l.files ?? []
+        meme = l.meme ?? ""
+        when = l.when ?? (l.at.map(Home.stamp) ?? "")
+        quote = l.quote
+        (edited, versions, pick) = (l.edited ?? false, l.versions ?? [], l.pick ?? 0)
+        who = l.who ?? ""
+        called = l.call ?? false
+        cue = l.cue ?? false
+        log = l.log ?? ""
+        (voice, seconds) = (l.voice ?? "", l.seconds ?? 0)
+    }
     var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && meme.isEmpty && voice.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
     /// 人看得见的一条消息：有字、有图、有文件、有表情、有语音。只动了手没说话的那几段不算（多选时不单独给它一个圈）
     var solid: Bool { !shown.isEmpty || !pictures.isEmpty || !files.isEmpty || !meme.isEmpty || !voice.isEmpty || acts.contains { $0.meme != nil } }
 }
 
+/// 聊天页里的一块老话（id 是头一句的）
+struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
+
 @Observable final class Home {
     private(set) var id = UUID()
     private(set) var bubbles: [Bubble] = []
     private(set) var fold = 0      // 打开时就有的老话，到第几句
+    private(set) var joints: [Int] = []      // 老话分成几块画，每块从第几句起（第一块从 0 起，不用写）
+    private(set) var skip = 0      // 再早的还有几截没拿出来（bubbles 是从第 skip 截起的）
+    @ObservationIgnored private(set) var parts: [Page.Part] = []      // 早的那几截
+    @ObservationIgnored var tidying: Task<Pressed?, Never>?      // 正在后台压前情提要
+    @ObservationIgnored var tidyStuck = false      // 后台压过一次没成：这段先不再试，等真装不下了再压
     private(set) var entries: [Entry]
     private(set) var minds: [Mind]
     private(set) var using: String
@@ -284,7 +313,7 @@ import UserNotifications
 
     /// 列表里那条还没说过话的空对话拿掉（人还留在这段里）
     func forgetEmpty(_ g: UUID) {
-        guard bubbles.isEmpty || g != id, entries.contains(where: { $0.id == g }) else { return }
+        guard blank || g != id, entries.contains(where: { $0.id == g }) else { return }
         entries.removeAll { $0.id == g }
         disk.sync { [shelf, entries] in try? shelf.drop(g, entries) }
     }
@@ -305,6 +334,19 @@ import UserNotifications
     }
     @ObservationIgnored private var seated = false
 
+    /// 测试用：一段聊了一千两百句的对话，早的压过提要。写进手机、打开它，目录里不记（下次打开就没有了）
+    func seatLong() {
+        let one = UUID(), from = Date.now.addingTimeInterval(-1200 * 600)
+        let all = (0..<1200).map { i in
+            Page.Line(id: UUID(), mine: i % 2 == 0, text: i % 2 == 0 ? "第 \(i) 句" : "第 \(i) 句，这句长一点，好让一屏放不下几句。" + (i % 5 == 0 ? "再多写一些，高矮不一样才像真的聊天，滚起来也才看得出停得准不准。" : ""), at: from.addingTimeInterval(Double(i) * 600))
+        }
+        let cut = Page.cut(all, parts: [], skip: 0, from: 0)
+        let page = Page(id: one, lines: cut.tail, recap: Recap(text: "聊了一千多句", upTo: all[1100].id, masks: "", at: forgets), owner: mind?.id, parts: cut.parts)
+        disk.sync { [shelf, entries] in try? shelf.save(page, entries, fresh: cut.fresh) }
+        entries.insert(Entry(id: one, title: "第 0 句", date: all[1199].at ?? .now, who: mind?.id, last: all[1199].text), at: 0)
+        open(one)
+    }
+
     // MARK: 聊天
 
     /// 给别的地方（小帮手）往聊天里加一句
@@ -313,30 +355,70 @@ import UserNotifications
     /// 一次聊得久了：只让最近三十句一直画着，再往前的改成滚到才画（不然越聊越多，键盘一起一落都要把它们全重排一遍）
     func tuck() { if bubbles.count - fold > 80 { fold = bubbles.count - 40 } }
 
-    func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    /// 这段一句话都没有（不是只有眼前没有）
+    var blank: Bool { bubbles.isEmpty && skip == 0 }
 
-    /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在懒加载的老话里：从那句起都先画出来，才滚得过去
+    /// 没拿出来的那些里，最后一句是哪句
+    var edge: UUID? { skip > 0 ? parts[skip - 1].last : nil }
+
+    /// 老话那几块：每块一开头是哪句、有哪些
+    var blocks: [Block] {
+        let top = min(fold, bubbles.count)
+        guard top > 0 else { return [] }
+        let starts = [0] + Set(joints.filter { $0 > 0 && $0 < top }).sorted()
+        return zip(starts, starts.dropFirst() + [top]).map { Block(id: bubbles[$0].id, lines: bubbles[$0..<$1]) }
+    }
+
+    /// 把再早的一截接在前面。回来的是原来最上面那一块（画面停在它那儿）；没有更早的、读不出来是 nil
+    @discardableResult func earlier() -> UUID? {
+        guard skip > 0, let was = bubbles.first?.id ?? edge else { return nil }
+        let one = parts[skip - 1]
+        guard let lines = disk.sync(execute: { [shelf, id] in shelf.part(id, one.name) }), !lines.isEmpty else { return nil }
+        skip -= 1
+        saved = lines + saved
+        bubbles.insert(contentsOf: lines.map(Bubble.init), at: 0)
+        fold += lines.count
+        joints = [lines.count] + joints.map { $0 + lines.count }
+        if let r = removed, r.chat == id { removed?.groups = r.groups.map { (at: $0.at + lines.count, lines: $0.lines) } }      // 刚删的还能放回原位
+        return was
+    }
+
+    func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; joints = []; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+
+    /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在老话里：从那句起另分一块，才滚得过去；还没拿出来的先拿出来
     func jump(chat: UUID, line: UUID) {
         guard chat == id || entries.contains(where: { $0.id == chat }) else { return }      // 那段已经删了
         recalling = false
         if chat != id { open(chat) }
-        if let i = bubbles.firstIndex(where: { $0.id == line }), i < fold { fold = i }
+        while !bubbles.contains(where: { $0.id == line }), earlier() != nil {}
+        if let i = bubbles.firstIndex(where: { $0.id == line }), i > 0, i < fold { joints.append(i) }
         goChat += 1
         Task { try? await Task.sleep(for: .milliseconds(450)); if id == chat { jumpTo = line } }
     }
 
     func open(_ one: UUID) {
-        guard one != id, let page = disk.sync(execute: { shelf.page(one) }) else { return }
+        guard one != id, let page = disk.sync(execute: { shelf.tail(one) }) else { return }
+        // 没压过的原话都要发给 AI，所以一直拿到前情提要压到的那句；没有提要的拿到够发为止。再早的等翻上去再拿
+        var lines = page.lines, left = page.parts ?? []
+        let full = minds.first { $0.id == (page.owner ?? using) }?.context ?? Mind.usual
+        while let p = left.last {
+            if lines.count >= 40, page.recap.map({ r in p.last == r.upTo || lines.contains { $0.id == r.upTo } }) ?? (lines.reduce(0) { $0 + $1.text.count } > full) { break }
+            guard let more = disk.sync(execute: { shelf.part(one, p.name) }) else { break }
+            lines = more + lines
+            left.removeLast()
+        }
         finishRemove()
         endTweak()
         stop()
         helperReset()
         if let q = quoting { typedQuotes[id] = q } else { typedQuotes[id] = nil }      // 这段挂着的引用留着，回来还在
         quoting = typedQuotes.removeValue(forKey: one)
-        loadedTools = Home.loaded(page.lines.flatMap { $0.acts ?? [] })      // 这段对话里拿过、用过的，回来还带着
+        tidying?.cancel(); tidying = nil; tidyStuck = false
+        loadedTools = Home.loaded(lines.flatMap { $0.acts ?? [] })      // 这段对话里拿过、用过的，回来还带着
         id = one
-        saved = page.lines
-        if let i = entries.firstIndex(where: { $0.id == one }), let last = page.lines.compactMap(\.at).max(), abs(entries[i].date.timeIntervalSince(last)) > 1 {
+        saved = lines
+        (parts, skip, joints) = (page.parts ?? [], left.count, [])
+        if let i = entries.firstIndex(where: { $0.id == one }), let last = lines.compactMap(\.at).max(), abs(entries[i].date.timeIntervalSince(last)) > 1 {
             entries[i].date = last      // 以前存的是存盘时间：照最后一句话的时间改回来
             entries = Home.recent(entries)
             disk.async { [shelf, entries] in shelf.keep(entries) }
@@ -347,33 +429,14 @@ import UserNotifications
         savedMembers = members
         (groupName, savedName) = (page.name, page.name)
         // 单聊：打开谁的会话就跟谁聊（以前没记的，看最后一句是哪家的地址说的）
-        let owner = members.count < 2 ? (page.owner ?? Home.guessOwner(page.lines, minds: minds)) : nil
+        let owner = members.count < 2 ? (page.owner ?? Home.guessOwner(lines, minds: minds)) : nil
         orphan = owner.map { o in !minds.contains { $0.id == o } } ?? false      // 跟它聊的那个已经断开了
         if let o = owner, o != using, minds.contains(where: { $0.id == o }) {
             using = o
             keep()
         }
-        fold = max(0, page.lines.count - 30)
-        bubbles = page.lines.map {
-            let b = Bubble(id: $0.id, mine: $0.mine, text: $0.text)
-            (b.acts, b.raw, b.by) = ($0.acts ?? [], $0.raw ?? "", $0.by ?? "")
-            b.trouble = $0.trouble.map { .other($0) }
-            b.thought = $0.thought ?? ""
-            (b.usage, b.model, b.base) = ($0.usage, $0.model ?? "", $0.base ?? "")
-            (b.memo, b.memoAt) = ($0.memo ?? "", $0.memoAt ?? 0)
-            (b.pictures, b.sight, b.at) = ($0.pictures ?? [], $0.sight ?? "", $0.at)
-            b.files = $0.files ?? []
-            b.meme = $0.meme ?? ""
-            b.when = $0.when ?? ($0.at.map(Home.stamp) ?? "")
-            b.quote = $0.quote
-            (b.edited, b.versions, b.pick) = ($0.edited ?? false, $0.versions ?? [], $0.pick ?? 0)
-            b.who = $0.who ?? ""
-            b.called = $0.call ?? false
-            b.cue = $0.cue ?? false
-            b.log = $0.log ?? ""
-            (b.voice, b.seconds) = ($0.voice ?? "", $0.seconds ?? 0)
-            return b
-        }
+        fold = max(0, lines.count - 30)
+        bubbles = lines.map(Bubble.init)
         takeCallLogs()
         takeReach()      // 它主动发来、还没放进来的
     }
@@ -568,7 +631,7 @@ import UserNotifications
             guard id == chat else {      // 转字的时候她去了别的聊天：转出来的字写回那一段
                 let line = b.id
                 disk.sync { [shelf, entries] in
-                    guard var page = shelf.page(chat), let i = page.lines.firstIndex(where: { $0.id == line }) else { return }
+                    guard var page = shelf.tail(chat), let i = page.lines.firstIndex(where: { $0.id == line }) else { return }
                     page.lines[i].text = t
                     try? shelf.save(page, entries)
                 }
@@ -723,7 +786,11 @@ import UserNotifications
                 bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: 800) : ""
                 // 快装不下了：先把早的一半压成前情提要
                 try await checkRecap()
-                if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }
+                if estimate(mind.model) > mind.context * 8 / 10 {
+                    if let t = tidying, let p = await t.value, press(p) { squeezes += 1 }      // 后台正压着：等它，不重压一份
+                    if Task.isCancelled || id != chat { return }
+                    if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }
+                }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     if Task.isCancelled || id != chat { return }
                     try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
@@ -861,7 +928,7 @@ import UserNotifications
             if !Task.isCancelled, id == chat, !queue.isEmpty {
                 let next = queue.removeFirst()
                 answer(as: next.who, gate: next.gate)
-            }
+            } else if trouble == nil { tidy(client, mind: mind, before: opening, chat: chat) }
         }
     }
 
@@ -1066,7 +1133,13 @@ import UserNotifications
             + (pool.contains("ask_ai") ? teamBrief : "")
             + hassBrief(pool)
             + (off.isEmpty && gripsOff.isEmpty ? "" : "\n\n对方关掉了：" + (Part.allCases.filter(off.contains).map(\.title) + Grip.allCases.filter { gripsOff.contains($0) && !off.contains($0.part) }.map(\.rawValue)).joined(separator: "、"))
-            + (recap.map { "\n\n前情提要（更早的聊天压成的，那段原话不在了）：\n" + $0.text } ?? "")
+            + before(pool.contains("recall"))
+    }
+
+    /// 没带上的早先那些：有提要写提要，没有的说一声还有
+    private func before(_ look: Bool) -> String {
+        if let r = recap { return "\n\n前情提要（更早的聊天压成的，原话没带在这里" + (look ? "，要细节、要原话就用 recall 翻" : "") + "）：\n" + r.text }
+        return skip > 0 ? "\n\n这段对话更早还有很多，没带在这里" + (look ? "，要用就用 recall 翻" : "") + "。" : ""
     }
 
     var madeBrief: String {
@@ -1077,7 +1150,7 @@ import UserNotifications
     /// 给一段对话改名（对话列表里）。改名不算聊过：时间、位置都不动
     func rename(_ one: UUID, to name: String) {
         let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
-        guard !n.isEmpty, let i = entries.firstIndex(where: { $0.id == one }), var page = disk.sync(execute: { shelf.page(one) }) else { return }
+        guard !n.isEmpty, let i = entries.firstIndex(where: { $0.id == one }), var page = disk.sync(execute: { shelf.tail(one) }) else { return }
         page.name = n
         entries[i].title = n
         if one == id { groupName = n; savedName = n }      // 开着的这段：之后照常存的时候带着新名字
@@ -1097,25 +1170,37 @@ import UserNotifications
     func flush() { save(); if pushed { keepLooks() }; disk.sync {}; stash.flush() }
 
     func save() {
-        guard let first = bubbles.first(where: \.mine) else { return }
+        let first = bubbles.first(where: \.mine)
+        guard first != nil || skip > 0 else { return }
         let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil, cue: $0.cue ? true : nil, log: $0.log.isEmpty ? nil : $0.log, files: $0.files.isEmpty ? nil : $0.files, meme: $0.meme.isEmpty ? nil : $0.meme) }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
-        let title = groupName ?? (group ? Crowd.title(members, minds: minds) : first.text.isEmpty && !first.voice.isEmpty ? "语音" : first.text.isEmpty && !first.files.isEmpty ? first.files[0] : first.text.isEmpty && !first.meme.isEmpty ? "表情" : first.text.isEmpty && !first.pictures.isEmpty ? "图片" : String(first.text.prefix(40)).replacing("\n", with: " "))
-        // 列表上的时间是最后一句话的时间，不是这次存盘的时间：点进去看一眼、后台记了条记忆、改了标题，都不算「刚聊过」
         let at = entries.firstIndex { $0.id == id }
+        let title = groupName ?? (group ? Crowd.title(members, minds: minds) : skip > 0 ? at.map { entries[$0].title } ?? "" : Home.title(first))
+        // 列表上的时间是最后一句话的时间，不是这次存盘的时间：点进去看一眼、后台记了条记忆、改了标题，都不算「刚聊过」
         let entry = Entry(id: id, title: title, date: Home.spoke(bubbles.filter { !$0.empty }.map(\.at), was: at.map { entries[$0].date }), who: group ? nil : mind?.id, group: group ? members : nil, last: Home.preview(bubbles))
         if let at { entries[at] = entry } else { entries.insert(entry, at: 0) }
         entries = Home.recent(entries)
+        // 从第几句起跟上次存的不一样：前面没动过的几截不重写
+        let same = zip(saved, lines).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(saved.count, lines.count)
+        let cut = Page.cut(lines, parts: parts, skip: skip, from: same)
+        parts = cut.parts
         saved = lines
         savedRecap = (recap, prompt)
         savedMembers = members
         savedName = groupName
-        let page = Page(id: id, lines: lines, recap: recap, prompt: prompt, promptModel: promptModel, members: group ? members : nil, owner: group ? nil : mind?.id, name: groupName)
+        let page = Page(id: id, lines: cut.tail, recap: recap, prompt: prompt, promptModel: promptModel, members: group ? members : nil, owner: group ? nil : mind?.id, name: groupName, parts: cut.parts.isEmpty ? nil : cut.parts)
         disk.async { [shelf, entries] in
-            do { try shelf.save(page, entries) } catch { Task { @MainActor in self.saved = [] } }      // 没存上，下回再存
+            do { try shelf.save(page, entries, fresh: cut.fresh) } catch { Task { @MainActor in self.saved = [] } }      // 没存上，下回再存
         }
         if !writing { publishGlance() }      // 回完了：小组件上的最近回复跟着换
+    }
+
+    /// 没起名字的单聊：拿头一句当标题
+    private static func title(_ first: Bubble?) -> String {
+        guard let b = first else { return "" }
+        if !b.text.isEmpty { return String(b.text.prefix(40)).replacing("\n", with: " ") }
+        return !b.voice.isEmpty ? "语音" : b.files.first ?? (!b.meme.isEmpty ? "表情" : !b.pictures.isEmpty ? "图片" : "")
     }
 
     // MARK: 样子
@@ -1441,7 +1526,7 @@ import UserNotifications
     /// 上下文调小一点（滑块）。拉满就是不限
     func limit(_ mind: Mind, _ n: Int) {
         guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
-        minds[i].limit = n >= minds[i].window ? nil : n
+        minds[i].limit = n
         keep()
     }
 
@@ -1607,6 +1692,7 @@ extension Home {
         save()      // 删空了不存（盘上还是原来那段），撤销时间过了再整段删
         let token = UUID()
         removed = (id, groups, token)
+        while bubbles.count < 30, earlier() != nil {}      // 眼前删得没剩几句，前面还有：接上
         // 里面排着的提醒先撤（被划掉 App 也不会再响），撤销时原样排回去
         let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap(\.ticket)
         if !tickets.isEmpty {
@@ -1646,7 +1732,7 @@ extension Home {
         removed = nil
         held = []
         heldWatches = []
-        if r.chat == id, bubbles.isEmpty { drop(id); fresh() }      // 删空了的那段：整段删掉
+        if r.chat == id, blank { drop(id); fresh() }      // 删空了的那段：整段删掉
         let lines = r.groups.flatMap(\.lines)
         for one in lines {
             for n in one.pictures + one.acts.compactMap(\.shot) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }

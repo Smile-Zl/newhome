@@ -701,6 +701,48 @@ final class WalkTests: XCTestCase {
         XCTAssert(jumped != "点了还在", "「回到最新」点了没回到底")
     }
 
+    /// 一段聊了一千多句：打开只有最近一截，翻到头接上更早的、画面停在原来那句，再能回到最新
+    @MainActor func testZLong() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst", "-longDemo"]
+        app.launch()
+        func line(_ i: Int) -> XCUIElement { app.staticTexts["第 \(i) 句"].firstMatch }      // 双数是自己说的，短的那种
+        func note() -> String {
+            let e = app.descendants(matching: .any).matching(identifier: "tail.debug").firstMatch
+            return e.exists ? String(e.label.prefix(110)) : "没有标签"
+        }
+        XCTAssert(line(1198).waitForExistence(timeout: 20), "打开没看到最后那几句")
+        sleep(1)
+        shot("长1-打开-\(note())")
+        let area = app.scrollViews.firstMatch
+        var swipes = 0
+        while !note().contains("up"), swipes < 60 { area.swipeDown(velocity: .fast); swipes += 1 }
+        sleep(1)
+        shot("长2-接上更早的-\(swipes)下-\(note())")
+        XCTAssert(note().contains("up"), "翻到头没有接上更早的：\(note())")
+        // 接上以后屏幕上该还是原来那几句：找出现在最上面是第几句，再往下翻一点，前面的要连着
+        func top() -> Int? {
+            app.staticTexts.matching(NSPredicate(format: "label MATCHES '第 [0-9]+ 句'")).allElementsBoundByIndex
+                .filter { $0.frame.minY > 60 && $0.frame.minY < app.frame.height * 0.7 }.min { $0.frame.minY < $1.frame.minY }
+                .flatMap { Int($0.label.filter(\.isNumber)) }
+        }
+        let was = top() ?? -1
+        area.swipeDown(velocity: .slow)
+        sleep(1)
+        let now = top() ?? -1
+        shot("长3-再往上-\(was)到\(now)-\(note())")
+        XCTAssert((890...906).contains(was), "接上以后画面没停在原来那句（第 900 句）：第 \(was) 句")
+        XCTAssert(was > 0 && now > 0 && now < was && was - now < 30, "接上的地方不连着：\(was) 到 \(now)")
+        // 回到最新
+        let latest = app.buttons["回到最新"]
+        XCTAssert(latest.waitForExistence(timeout: 3))
+        latest.tap()
+        XCTAssert(line(1198).waitForExistence(timeout: 5), "没回到最新")
+        sleep(1)
+        shot("长4-回到最新-\(note())")
+    }
+
     /// 外观：一页设置。顶上固定一小块预览；主题一排（默认、自己的、新建）；壁纸、字号；精调分气泡、颜色、面板、排布四类。
     /// 名字带 Z：排在后面跑，不影响前面几段的样子
     @MainActor func testZLook() {

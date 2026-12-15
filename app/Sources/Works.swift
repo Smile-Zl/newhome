@@ -803,7 +803,7 @@ extension Home {
     func media() -> [String] {
         var out: [String] = [], seen = Set<String>()
         for e in entries {
-            let lines = e.id == id ? bubbles.filter { !$0.mine }.map { $0.pictures } : (shelf.page(e.id)?.lines.filter { !$0.mine }.map { $0.pictures ?? [] } ?? [])
+            let lines = e.id == id && skip == 0 ? bubbles.filter { !$0.mine }.map { $0.pictures } : (shelf.page(e.id)?.lines.filter { !$0.mine }.map { $0.pictures ?? [] } ?? [])
             for n in lines.joined().reversed() where seen.insert(n).inserted { out.append(n) }
             if out.count > 300 { break }
         }

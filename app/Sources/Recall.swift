@@ -185,14 +185,16 @@ nonisolated enum Recall {
     }
 
     /// 在这个 app 以前的聊天里找；盖住的地方先盖上再对
-    static func chats(_ words: String, shelf: Shelf, except: UUID, masks: [String: [Range<Int>]], only: Set<UUID>? = nil) -> [String] {
+    /// except：眼前这段。它从 from 那句起原样带着，不用找；再早的（压成提要、没拿出来的）照样找
+    static func chats(_ words: String, shelf: Shelf, except: UUID, from: UUID? = nil, masks: [String: [Range<Int>]], only: Set<UUID>? = nil) -> [String] {
         var hits: [(Double, String)] = []
-        for e in shelf.entries() where e.id != except && (only?.contains(e.id) ?? true) {
-            for l in shelf.page(e.id)?.lines ?? [] where !l.text.isEmpty && l.cue != true {      // 新家替 AI 起的头不算谁说的
+        for e in shelf.entries() where (e.id != except || from != nil) && (only?.contains(e.id) ?? true) {
+            let lines = shelf.page(e.id)?.lines ?? []
+            for l in e.id == except ? lines.prefix(while: { $0.id != from }) : lines[...] where !l.text.isEmpty && l.cue != true {      // 新家替 AI 起的头不算谁说的
                 let text = Vault.cover(l.text, masks[l.id.uuidString] ?? [])
                 let c = Array(text), cuts = stride(from: 0, to: max(1, c.count - 60), by: 140).map { String(c[$0..<min($0 + 200, c.count)]) }
                 let best = cuts.map { (Cut.alike(words, $0), $0) }.max { $0.0 < $1.0 } ?? (0, "")
-                if best.0 >= 0.3 { hits.append((best.0, "\(day(e.date)) 聊天里\(l.mine ? "对方" : "你")说：\(best.1)")) }
+                if best.0 >= 0.3 { hits.append((best.0, "\(day(l.at ?? e.date)) 聊天里\(l.mine ? "对方" : "你")说：\(best.1)")) }
             }
         }
         return hits.sorted { $0.0 > $1.0 }.prefix(5).map(\.1)
@@ -326,7 +328,7 @@ extension Home {
         var parts: [String] = [], left = room
         for e in others where parts.count < 2 {
             let shelf = shelf
-            guard let page = await Task.detached(operation: { shelf.page(e.id) }).value,
+            guard let page = await Task.detached(operation: { shelf.tail(e.id) }).value,
                   let begin = page.lines.firstIndex(where: { $0.mine && ($0.at ?? .distantPast) > from }) else { continue }
             let lines = page.lines[begin...].filter { !$0.text.isEmpty }.suffix(6)
             guard let masks = try? await vault.chatMasks(lines.map(\.id.uuidString)) else { continue }
@@ -572,9 +574,9 @@ extension Home {
                 }
                 let found = try await look(scopes)
                 let old = try await vault.searchArchive(w).map { "\($0.at.map { String($0.prefix(10)) + " " } ?? "")旧聊天里\($0.speaker == "user" ? "对方" : "你")说：\(Recall.snippet($0.text, w))" }
-                let masks = try await vault.chatMasks(shelf.entries().flatMap { shelf.page($0.id)?.lines.map(\.id.uuidString) ?? [] })
-                let allowed = mineChats
-                let chats = await Task.detached { [shelf, id] in Recall.chats(w, shelf: shelf, except: id, masks: masks, only: allowed) }.value
+                let masks = try await vault.chatMasks()
+                let allowed = mineChats, from = live().first?.id
+                let chats = await Task.detached { [shelf, id] in Recall.chats(w, shelf: shelf, except: id, from: from, masks: masks, only: allowed) }.value
                 if !stillOK() { return "停下了，没给你看" }
                 let all = found + old + chats
                 return all.isEmpty ? "没找到" : all.joined(separator: "\n")

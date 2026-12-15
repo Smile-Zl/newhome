@@ -151,7 +151,7 @@ extension Home {
     func nameGroup(_ s: String) {
         let n = String(s.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30))
         groupName = n.isEmpty ? nil : n
-        if bubbles.isEmpty, isGroup { keepGroup(id, members, name: groupName) } else { save() }
+        if blank, isGroup { keepGroup(id, members, name: groupName) } else { save() }
     }
 
     /// 群成员和群名一次定下（成员页点「保存」）：只认还连着的 AI；剩一个就转回单聊
@@ -166,7 +166,7 @@ extension Home {
         if final.count == 1, let only = minds.first(where: { $0.id == final[0] }) { use(only, only.model) }      // 只剩它了：就跟它聊
         let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30))
         groupName = members.count > 1 && !n.isEmpty ? n : nil
-        if bubbles.isEmpty {
+        if blank {
             if members.count > 1 { keepGroup(self.id, members, name: groupName) }      // 还没说话的群：直接改存着的那份
             else { forgetEmpty(self.id) }      // 没说过话的群转成单聊：列表里那条空群不留
         }
@@ -186,7 +186,7 @@ extension Home {
         members = m.count > 1 ? m : []
         if m.count == 1, let only = minds.first(where: { $0.id == m[0] }) { use(only, only.model) }      // 只剩它了：就跟它聊
         if members.count < 2 { groupName = nil }
-        if bubbles.isEmpty, members.count > 1 { keepGroup(self.id, members, name: groupName) }      // 还没说话的群：直接改存着的那份（平常的存要等有人说话）
+        if blank, members.count > 1 { keepGroup(self.id, members, name: groupName) }      // 还没说话的群：直接改存着的那份（平常的存要等有人说话）
         save()
     }
 }

@@ -8,6 +8,7 @@ struct Talk: View {
 
     @Environment(Home.self) private var home
     static let endID = UUID()      // 内容最底下那个记号：「回到最新」滚到它
+    static func joint(_ line: UUID) -> String { "joint." + line.uuidString }      // 老话里一块的顶
     @State private var follow = true      // 现在是不是在最底下（不在就摆出「回到最新」）
     @State private var tail = Tail()      // 刚发的那句顶到最上面用的
     @State private var profile: String?    // 点了顶上的名字：看哪个 AI 的那一页
@@ -21,7 +22,13 @@ struct Talk: View {
             VStack(alignment: .leading, spacing: paint.gap) {
                 if home.editingChat { DemoChat().padding(.bottom, 22) } else {      // 改外观时：换成一整套样例，聊天里会出现的东西每样一个
                     let p = prep()      // 谁跟谁是一个回复、时间标在哪……整页算一次，上下两段共用
-                    if home.fold > 0 { LazyVStack(alignment: .leading, spacing: paint.gap) { rows(home.bubbles.prefix(home.fold), p) }.scrollTargetLayout() }
+                    if home.skip > 0 { ProgressView().frame(maxWidth: .infinity).frame(height: 30).accessibilityLabel("正在载入更早的消息") }      // 再早的：翻到头停下来就接上
+                    ForEach(home.blocks) { one in      // 老话一块一块的，看到才画。每块顶上有个记号：接上更早的、跳到某一句都滚到它（懒加载里头的那一句滚不准）
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: 0).id(Talk.joint(one.id))
+                            LazyVStack(alignment: .leading, spacing: paint.gap) { rows(one.lines, p) }.scrollTargetLayout()
+                        }
+                    }
                     rows(home.bubbles.dropFirst(home.fold), p)
                     // 最底下：量真内容的底在哪（下面垫的空白不算）、垫的空白、底边。合成一块，「回到最新」滚到这一块的底
                     VStack(spacing: 0) {
@@ -51,7 +58,7 @@ struct Talk: View {
         .modifier(Edges(fade: paint.bubbleStyle == "solid"))      // 滚到顶栏、输入框边上的字：淡掉，不跟标题糊在一起
         .onAppear { home.looking = true; home.front = "chat"; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
-        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; if home.looking { Seen.chat = home.id.uuidString } }
+        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; tail.moved = false; tail.atTop = false; if home.looking { Seen.chat = home.id.uuidString } }
         .background {
             Ground()
             Backdrop()
@@ -81,9 +88,12 @@ struct Talk: View {
         .onScrollPhaseChange { _, new in
             tail.busy = new == .interacting || new == .decelerating
             tail.still = new == .idle
+            if new != .idle { tail.moved = true }
             if new == .idle, tail.owed { settle() }
+            if new == .idle { more() }
             if new == .interacting { tail.pending = nil }      // 人自己动手翻了：不再替他顶
         }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 40 } action: { _, top in tail.atTop = top; more() }
         .onChange(of: home.bubbles.last { $0.mine && $0.log.isEmpty }?.id) { pin() }      // 刚发了一句：把它顶到最上面
         .onAppear { pin() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keys = true }
@@ -210,7 +220,8 @@ struct Talk: View {
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
             follow = false      // 跳到以前那句，别又被拽回最下面
-            withAnimation(Motion.pick(Motion.layout)) { tail.reader?.scrollTo(to, anchor: .center) }
+            if home.blocks.contains(where: { $0.id == to }) { tail.reader?.scrollTo(Talk.joint(to), anchor: UnitPoint(x: 0.5, y: 0.2)) }      // 老话里的：一步到，不一路滚过去（路上的全要画一遍）
+            else { withAnimation(Motion.pick(Motion.layout)) { tail.reader?.scrollTo(to, anchor: .center) } }
             home.jumpTo = nil
         }
         .modifier(Asks())      // 几个「可以吗」的弹窗：单独放，链子太长编译器算不过来
@@ -224,6 +235,14 @@ struct Talk: View {
     private var title: String {
         guard home.isGroup else { return home.mind?.name ?? "" }
         return home.groupName ?? home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、")
+    }
+
+    /// 翻到头、手也停了：把再早的一截接在上面，画面停在原来那句
+    private func more() {
+        guard tail.atTop, tail.still, tail.moved, home.skip > 0, !home.editingChat, let was = home.earlier() else { return }
+        tail.mark("up\(home.skip)")
+        let at = UnitPoint(x: 0.5, y: 0.05)
+        if home.blocks.contains(where: { $0.id == was }) { tail.reader?.scrollTo(Talk.joint(was), anchor: at) } else { tail.reader?.scrollTo(was, anchor: at) }
     }
 
     /// 刚发出一句：把它顶到屏幕最上面，回复在它下面长，页面不用跟着滚。翻以前的聊天、通话记录、别人发来的不算
@@ -370,6 +389,8 @@ private struct Edges: ViewModifier {
     @ObservationIgnored var busy = false        // 人正在拖、还在滑
     @ObservationIgnored var still = true        // 没在滚（手没碰、也没有动画在滚）
     @ObservationIgnored var owed = false        // 该收底下的空白了，等手停下来
+    @ObservationIgnored var atTop = false       // 翻到最上面了
+    @ObservationIgnored var moved = false       // 这段打开以后滚动过（刚打开、还没滚到底的那一下不算翻到头）
     var space: CGFloat { anchor == nil ? 0 : max(0, (max(tall, room) - (end - top) - 22).rounded()) }      // 22：内容底下留的边
 
     // 下面几样只给自动测试看：滚动出了毛病时，把里头的数字和先后做了什么露在一个看不见的标签上
