@@ -664,7 +664,8 @@ struct Floor: ViewModifier {
     var bare = false           // 嵌在别的页面里（主题页下半截）：自己不画底，跟外面用同一个底
     var top = false            // 标签上的顶层页（作品）：默认外观下也跟首页、对话页用同一个底，不用分组列表自带的灰底，三个标签切过去底色不跳
     func body(content: Content) -> some View {
-        if frosted { content.scrollContentBackground(.hidden).environment(\.ownGround, false) }      // 设置这一类页面：底是毛玻璃，不铺主题的底
+        // 设置这一类页面：底是毛玻璃，不铺主题的底。导航里每一页自己还有一层不透明的系统底，也要撤掉，不然毛玻璃全被它挡住
+        if frosted { content.scrollContentBackground(.hidden).containerBackground(.clear, for: .navigation).environment(\.ownGround, false) }
         else { themed(content) }
     }
 

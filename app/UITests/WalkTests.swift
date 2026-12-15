@@ -717,6 +717,7 @@ final class WalkTests: XCTestCase {
         shot("49-导入以后")
         // 这套主题带一张照片当壁纸：外观页和精调顶上的东西照样点得动（以前照片会从预览里溢出来，盖住旁边的）
         XCTAssert(app.buttons["外观.壁纸"].firstMatch.isHittable, "放了照片，预览下面的东西点不到")      // 不看主题那一排：主题多了一排会横着滚，「默认」可能在屏幕外
+        shot("50a-照片壁纸-外观")      // 设置这一类页面是毛玻璃：后面的照片颜色要透得出来
         tapFine(app)
         XCTAssert(app.navigationBars["精调"].waitForExistence(timeout: 8), "精调那页没开")
         sleep(1)

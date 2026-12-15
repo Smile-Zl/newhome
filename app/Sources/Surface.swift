@@ -120,7 +120,7 @@ extension View {
 /// 底是毛玻璃，透出后面的页面；行是系统的样子，半透明一点；开关这些用系统的蓝。字体、字号、深浅色照旧跟着
 struct Frosted: ViewModifier {
     func body(content: Content) -> some View {
-        content.environment(\.frosted, true).tint(.blue).foregroundStyle(Color.primary).presentationBackground(.regularMaterial)
+        content.environment(\.frosted, true).tint(.blue).foregroundStyle(Color.primary).presentationBackground(.thinMaterial)
     }
 }
 
