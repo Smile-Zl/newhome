@@ -764,6 +764,7 @@ struct CoreTests {
         #expect(Aimed.place(i, in: f, focus: CGPoint(x: 0.5, y: 0.5), zoom: 2).height == 200)
         #expect(!Slabs.plated(Slab(kind: .timeline)) && Slabs.plated(Slab(kind: .note)))      // 今天的日程平常不垫背景，跟原来的首页一样
         #expect(Slabs.tilt(1) == nil && Slabs.tilt(35) == 20)
+        #expect(Slabs.tilt(35, most: Slabs.most(Slab(kind: .photo, w: 4, h: 4))) == 8)      // 占满一屏宽的大块歪多了会探出屏幕
     }
 
     @Test func 浮雕和霓虹() {

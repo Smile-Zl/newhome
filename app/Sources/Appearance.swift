@@ -357,7 +357,7 @@ struct AppearancePage: View {
 
     /// 精调、贴纸那一栏
     private var deeper: some View {
-        let n = home.look.allDecor.values.reduce(0) { $0 + ($1.stickers?.count ?? 0) }      // 各页加起来
+        let n = (["chat"] + DecorStudio.names.map(\.0)).reduce(0) { $0 + (home.look.allDecor[$1]?.stickers?.count ?? 0) }      // 各页加起来（设置页以前贴的不算，那页不再装饰）
         return Section {
             link("精调", "", id: "精调") { FinePage() }
             Menu {      // 贴纸要摆位置：先选哪一页，到那一页上弄

@@ -54,9 +54,12 @@ nonisolated enum Slabs {
     /// 这块垫不垫背景
     static func plated(_ s: Slab) -> Bool { s.plate ?? (s.kind != .timeline) }
 
+    /// 最多能歪多少度：占满一屏宽的大块歪多了，左右会探出屏幕
+    static func most(_ s: Slab) -> Double { s.w >= 4 && s.h >= 4 ? 8 : 20 }
+
     /// 歪的角度：左右最多 20 度，离摆正不到 2 度就吸回摆正
-    static func tilt(_ d: Double) -> Double? {
-        let t = min(max(d, -20), 20)
+    static func tilt(_ d: Double, most: Double = 20) -> Double? {
+        let t = min(max(d, -most), most)
         return abs(t) < 2 ? nil : (t * 2).rounded() / 2
     }
 
@@ -313,7 +316,7 @@ struct BoardView<Line: View>: View {
 
     /// 这块现在歪多少度（正拧着的算上手上这一下）
     private func angle(_ s: Slab) -> Double {
-        twist?.id == s.id ? Slabs.tilt((s.turn ?? 0) + (twist?.angle ?? 0)) ?? 0 : s.turn ?? 0
+        Slabs.tilt((s.turn ?? 0) + (twist?.id == s.id ? twist?.angle ?? 0 : 0), most: Slabs.most(s)) ?? 0
     }
 
     /// 两指一拧：歪过去（离摆正很近就吸回摆正）
@@ -322,7 +325,7 @@ struct BoardView<Line: View>: View {
             .updating($twist) { v, state, _ in state = (id: s.id, angle: v.rotation.degrees) }
             .onEnded { v in
                 guard let k = slabs.firstIndex(where: { $0.id == s.id }) else { return }
-                slabs[k].turn = Slabs.tilt((slabs[k].turn ?? 0) + v.rotation.degrees)
+                slabs[k].turn = Slabs.tilt((slabs[k].turn ?? 0) + v.rotation.degrees, most: Slabs.most(slabs[k]))
             }
     }
 
@@ -772,7 +775,7 @@ private struct SlabEdit: View {
                     ForEach(Slabs.sizes.indices, id: \.self) { i in Text(Slabs.sizes[i].name).tag("\(Slabs.sizes[i].w)x\(Slabs.sizes[i].h)") }
                 }
                 LabeledContent("角度") {
-                    Slider(value: Binding { draft.turn ?? 0 } set: { draft.turn = Slabs.tilt($0) }, in: -20...20, step: 1)
+                    Slider(value: Binding { draft.turn ?? 0 } set: { draft.turn = Slabs.tilt($0) }, in: -Slabs.most(draft)...Slabs.most(draft), step: 1)
                         .accessibilityIdentifier("板子.角度")
                 }
                 switch draft.kind {

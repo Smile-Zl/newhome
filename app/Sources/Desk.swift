@@ -30,6 +30,7 @@ struct Desk: View {
     @AppStorage("home.bare") private var bare = false      // 自己把首页的块全移走了：只留日期，不再摆回今天的日程
     @State private var resetting = false      // 「完成」时什么都没改、收回原来的样子：这一下不算全移走
     @State private var arranging = false         // 正在编辑首页
+    @State private var seed: Slab?               // 这回进来编辑时自动补上的日程那块
     @AppStorage("home.board.free") private var free = false      // 手账排法：随手摆，能叠、能歪
     @AppStorage("home.date.format") private var dateKind = "full"      // 日期怎么写
     @AppStorage("home.date.size") private var dateScale = "standard"    // 多大
@@ -174,13 +175,16 @@ struct Desk: View {
     // MARK: 编辑首页
 
     private func arrange() {
-        if slabs.isEmpty, !bare { slabs = [Slab(kind: .timeline, w: 4, h: 2)] }      // 头一回：今天的日程先占在最上面（全移走过的从空的开始摆）
+        seed = nil
+        if slabs.isEmpty, !bare { let s = Slab(kind: .timeline, w: 4, h: 2); seed = s; slabs = [s] }      // 头一回：今天的日程先占在最上面（全移走过的从空的开始摆）
         withAnimation(Motion.pick(Motion.layout)) { arranging = true }
     }
 
     private func finish() {
         withAnimation(Motion.pick(Motion.layout)) { arranging = false }
-        if slabs.count == 1, slabs[0].kind == .timeline, slabs[0].w == 4, slabs[0].h == 2, slabs[0].turn == nil, slabs[0].plate == nil, (slabs[0].x ?? 0) == 0, (slabs[0].y ?? 0) == 0 { resetting = true; bare = false; slabs = [] }      // 什么都没加：回到原来的样子
+        var only = slabs.count == 1 ? slabs[0] : nil
+        if only?.x == 0, only?.y == 0 { only?.x = nil; only?.y = nil }      // 切过一下手账又切回来：位置没动也算没动
+        if let only, only == seed { resetting = true; bare = false; slabs = [] }      // 进来时自动补上的那块一点没动：回到原来的样子（自己加的日程留着）
         else { bare = slabs.isEmpty }      // 一块不剩：首页只留日期
         Slabs.save(slabs)
     }

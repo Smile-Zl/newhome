@@ -125,6 +125,7 @@ import UserNotifications
                     default: break
                     }
                     try? await Task.sleep(for: .milliseconds(450))
+                    if useTabs, let want = ["home": 0, "past": 1, "works": 2][page], tab != want || chatting { return }      // 等的这一会儿自己切去了别处：不追着进装饰
                     if tweak { home.startTweak(on: page) } else { home.startDecor(page) }
                 } }
             }
