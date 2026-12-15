@@ -343,7 +343,7 @@ struct AIDot<Icon: View>: View {
         Button(action: tap) {
             VStack(spacing: 5) {
                 icon().padding(4).overlay { Circle().strokeBorder(ink.opacity(on ? 0.85 : 0), lineWidth: 1.8) }
-                Text(name).font(.ui(.caption2).weight(on ? .medium : .regular)).foregroundStyle(ink.opacity(on ? 1 : 0.7)).lineLimit(1).frame(width: 62)
+                Text(name).font(.ui(.caption2).weight(on ? .medium : .regular)).foregroundStyle(ink.opacity(on ? 1 : 0.7)).lineLimit(1).minimumScaleFactor(0.75).frame(width: 62)
             }
             .contentShape(.rect)
         }
