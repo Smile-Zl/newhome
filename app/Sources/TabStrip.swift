@@ -156,6 +156,7 @@ extension TabGhost {
 /// 键盘的开关自己听：放在最外面听，标签页里头不一定跟着重画
 struct StripSeat<Strip: View>: View {
     let on: Bool
+    let drop: () -> Void      // 键盘把它顶掉的时候，正按着滑的那一下也作废（不然页面停在淡出去的样子）
     @ViewBuilder let strip: () -> Strip
     @State private var keys = false
 
@@ -164,7 +165,10 @@ struct StripSeat<Strip: View>: View {
             Color.clear.frame(height: 0)      // 空着也留一条：不然收起以后听不到键盘落下
             if on, !keys { strip() }
         }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in withAnimation(Motion.pick(Motion.fade)) { keys = true } }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in withAnimation(Motion.pick(Motion.fade)) { keys = false } }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            drop()
+            withAnimation(Motion.pick(Motion.fade)) { keys = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in withAnimation(Motion.pick(Motion.fade)) { keys = false } }
     }
 }

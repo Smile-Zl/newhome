@@ -193,7 +193,7 @@ extension NewhomeApp {
     }
 
     /// 底下那一排：挂在三个标签的第一页本身上（挂在 TabView 或导航外面，里面的页面不知道底下多了一排，首页的输入框会跟它叠在一起）
-    private var bar: some View { StripSeat(on: strip) { TabStrip(tab: $tab, hover: $scrub, pull: $pull) } }
+    private var bar: some View { StripSeat(on: strip, drop: { scrub = nil; pull = 0 }) { TabStrip(tab: $tab, hover: $scrub, pull: $pull) } }
 
     /// 底下那一排要不要摆：聊天推出来、摆贴纸、点着改外观的时候收起（键盘开着的时候也收，见 StripSeat）
     private var strip: Bool { !chatting && home.decorating == nil && !(home.tweaking && home.tweakOn != nil) }

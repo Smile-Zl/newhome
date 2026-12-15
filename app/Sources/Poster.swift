@@ -129,13 +129,18 @@ nonisolated enum Poster {
         } onCancel: { gone.withLock { $0 = true } }
     }
 
+    /// 有一张正在认脸。等超时的那张还没真的停下，新的就不再排上去（不然一张张卡着，越攒越多）
+    private static let looking = OSAllocatedUnfairLock(initialState: false)
+
     /// 认脸最多等四秒：认不出来就当没有脸，照样裁，不让照片一直出不来
     private static func faceSoon(_ cg: CGImage, box: CGSize) -> CGRect? {
+        guard looking.withLock({ on in if on { return false }; on = true; return true }) else { return nil }
         let got = OSAllocatedUnfairLock<CGRect?>(initialState: nil), done = DispatchSemaphore(value: 0)
         nonisolated(unsafe) let pic = cg
         DispatchQueue.global(qos: .userInitiated).async {
             let f = face(pic, box: box)
             got.withLock { $0 = f }
+            looking.withLock { $0 = false }
             done.signal()
         }
         _ = done.wait(timeout: .now() + 4)
