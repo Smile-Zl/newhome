@@ -533,6 +533,21 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
         sleep(2)
         shot("标签-首页")
+        // 打字时点加号：输入框还在；点空白的地方能把键盘收掉
+        let box = app.descendants(matching: .any).matching(identifier: "首页.输入框").firstMatch
+        focus(box)
+        app.buttons["添加"].firstMatch.tap()
+        XCTAssert(app.buttons["照片"].waitForExistence(timeout: 4), "首页加号的菜单没出来")
+        sleep(1)
+        shot("标签-首页加号")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.4)).tap()      // 关掉菜单
+        sleep(1)
+        focus(box)
+        shot("标签-首页打字")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.4)).tap()
+        sleep(2)
+        shot("标签-首页收键盘")
+        XCTAssert(app.frame.maxY - box.frame.maxY < 200, "首页点空白的地方，键盘收不起来")
         tabItem(app, "对话").tap()
         sleep(1)
         shot("标签-对话")
@@ -594,11 +609,11 @@ final class WalkTests: XCTestCase {
             fill(say, line)
             app.buttons["发送"].tap()
             sleep(2)
-            shot("滚\(tag)a-顶\(top(line))-\(note())")
+            let y = top(line)      // 刚发出去那会儿在哪（回完以后键盘要是收着，底下的空白会收掉，它跟着往下落）
+            shot("滚\(tag)a-顶\(y)-\(note())")
             _ = app.buttons["停止回复"].waitForNonExistence(timeout: 60)
             sleep(1)
-            let y = top(line)
-            shot("滚\(tag)b-顶\(y)-\(note())")
+            shot("滚\(tag)b-顶\(top(line))-\(note())")
             return y
         }
         let half = Int(app.frame.height * 0.4)
@@ -618,6 +633,14 @@ final class WalkTests: XCTestCase {
             jumped = latest.exists ? "点了还在" : "回到底了"
         }
         shot("滚4b-\(jumped)-\(note())")
+        func blank() { area.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.2)).tap() }
+        // 回完了收起键盘：底下垫的那片空白也要收掉
+        _ = send("我想用 Claude", "6")
+        blank()
+        sleep(3)
+        shot("滚6c-收了键盘-\(note())")
+        XCTAssert(!app.keyboards.firstMatch.exists, "点空白的地方，键盘没收起来")
+        XCTAssert(note().contains(" s0 "), "回完收了键盘，底下还空着一片：\(note())")
         XCTAssert(one >= 0 && one < half, "第一句没在上面：\(one)")
         XCTAssert(two >= 0 && two < half, "第二句没顶到上面：\(two)")
         XCTAssert(three >= 0 && three < half, "第三句没顶到上面：\(three)")

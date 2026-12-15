@@ -11,6 +11,7 @@ struct Talk: View {
     @State private var follow = true      // 现在是不是在最底下（不在就摆出「回到最新」）
     @State private var tail = Tail()      // 刚发的那句顶到最上面用的
     @State private var profile: String?    // 点了顶上的名字：看哪个 AI 的那一页
+    @State private var keys = false        // 键盘起着
 
     var body: some View {
         @Bindable var home = home
@@ -47,7 +48,7 @@ struct Talk: View {
             }
         }
         .id(home.id)
-        .scrollEdgeEffectStyle(.hard, for: .top)      // 滚到顶栏下面的字：干脆盖住，不跟标题糊在一起
+        .modifier(Edges(fade: paint.bubbleStyle == "solid"))      // 滚到顶栏、输入框边上的字：淡掉，不跟标题糊在一起
         .onAppear { home.looking = true; home.front = "chat"; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
         .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; if home.looking { Seen.chat = home.id.uuidString } }
@@ -79,10 +80,17 @@ struct Talk: View {
         .coordinateSpace(.named("talk.view"))
         .onScrollPhaseChange { _, new in
             tail.busy = new == .interacting || new == .decelerating
+            if new == .idle, tail.owed { settle() }
             if new == .interacting { tail.pending = nil }      // 人自己动手翻了：不再替他顶
         }
         .onChange(of: home.bubbles.last { $0.mine && $0.log.isEmpty }?.id) { pin() }      // 刚发了一句：把它顶到最上面
         .onAppear { pin() }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keys = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keys = false; settle() }
+        .onChange(of: home.writing) { _, now in
+            guard !now, !keys else { return }
+            Task { try? await Task.sleep(for: .milliseconds(600)); settle() }
+        }
         .overlay(alignment: .bottom) {
             if let t = home.toast {
                 Label(t, systemImage: "checkmark").font(.ui(.subheadline).weight(.medium))
@@ -289,6 +297,18 @@ struct Talk: View {
         return Prep(all: all, joined: joined, carry: carry, folded: folded, whole: whole, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
     }
 
+    /// 回完了、也不打字了，底下还垫着一片空白（刚发的那句顶在最上面时垫的）：收掉，让最后一句落回输入框上面
+    private func settle() {
+        tail.owed = false
+        guard tail.anchor != nil, tail.space > 1, !home.writing, !home.holding, !keys else { return }
+        guard !tail.busy else { tail.owed = true; return }      // 手还在滑：停下来再收
+        tail.mark("settle")
+        tail.pending = nil
+        guard tail.floor <= tail.room + 20 else { tail.anchor = nil; return }      // 正往上翻着看前面的：只把空白拿掉，不把人拽回底下
+        withAnimation(.smooth(duration: 0.35)) { tail.anchor = nil }
+        DispatchQueue.main.async { withAnimation(.smooth(duration: 0.35)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) } }
+    }
+
     private func rows(_ some: ArraySlice<Bubble>, _ p: Prep) -> some View {
         let all = p.all, joined = p.joined, carry = p.carry, folded = p.folded, whole = p.whole, stamps = p.stamps
         let left = paint.left
@@ -313,6 +333,25 @@ struct Talk: View {
     }
 }
 
+/// 聊天上下两头。系统的做法是在顶栏、输入框后面糊一条毛玻璃，底是照片时就露出一条硬边。
+/// 这里让字自己淡掉，照片原样。气泡选了磨砂、玻璃的不能套遮罩（套了就不透了），用系统那种渐渐糊掉的
+private struct Edges: ViewModifier {
+    let fade: Bool
+    func body(content: Content) -> some View {
+        if fade {
+            content.scrollEdgeEffectHidden(true, for: .all).mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                }
+            }
+        } else {
+            content.scrollEdgeEffectStyle(.soft, for: .all)
+        }
+    }
+}
+
 /// 刚发的那句顶到最上面：那句下面的内容不够一屏时，底下垫一块空的补到一屏（不垫的话滚不上去）
 @Observable final class Tail {
     var anchor: UUID?           // 垫的是哪一句
@@ -324,6 +363,7 @@ struct Talk: View {
     @ObservationIgnored var pending: UUID?      // 还没顶上去的那句
     @ObservationIgnored var reader: ScrollViewProxy?      // 滚到哪一句用的
     @ObservationIgnored var busy = false        // 人正在拖、还在滑
+    @ObservationIgnored var owed = false        // 该收底下的空白了，等手停下来
     var space: CGFloat { anchor == nil ? 0 : max(0, (max(tall, room) - (end - top) - 22).rounded()) }      // 22：内容底下留的边
 
     // 下面几样只给自动测试看：滚动出了毛病时，把里头的数字和先后做了什么露在一个看不见的标签上

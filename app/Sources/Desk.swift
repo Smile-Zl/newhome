@@ -62,6 +62,7 @@ struct Desk: View {
             .padding(.top, 8).padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onTapGesture { if typing { typing = false } }      // 点空白的地方收起键盘（块、按钮它们自己先接）
         .modifier(TabSlide())      // 按着底下那一排滑：内容跟着淡出去（底不动）
         .environment(\.overPhoto, onPhoto)      // 首页单独放了照片：浮雕不打白光
         .background { ground }
@@ -345,6 +346,7 @@ struct Desk: View {
             .accessibilityLabel("添加")
             TextField(home.mind.map { "对 \($0.name) 说一句" } ?? "输入消息", text: $text)
                 .focused($typing)
+                .accessibilityIdentifier("首页.输入框")
                 .submitLabel(.send)
                 .onSubmit(send)
                 .padding(.trailing, 10)
@@ -361,7 +363,7 @@ struct Desk: View {
         }
         .padding(.trailing, 8)
         .frame(height: 50)
-        .glassEffect(in: .capsule)
+        .background { Color.clear.glassEffect(in: .capsule) }      // 玻璃单独垫一层：画在整条上的话，点加号弹菜单时整条输入框会跟着化进菜单里，看不见了
         .overlay { NeonRing(shape: Capsule()) }
         .frame(maxWidth: Talk.column + 40)
         .padding(.horizontal, 16)
