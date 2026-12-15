@@ -3,6 +3,7 @@ import Vision
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import ImageIO
+import os
 
 /// 对话列表的照片：铺在上面一截，往下化成从照片里取出来的颜色，字全写在那块颜色上（学的苹果音乐的专辑页）。
 /// 字不压在照片上，所以照片不用蒙灰；跟着列表一起往上滚走
@@ -114,11 +115,38 @@ nonisolated enum Poster {
         return CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary)
     }
 
+    /// 做图单独排一条队，一张一张来。不能放进公用的那几根线程：认脸那一步会占着线程等别的线程，
+    /// 几张一起做就互相等死，整个 App 的后台活全跟着停（测试机上就是这么卡住的）
+    private static let line = DispatchQueue(label: "app.newhome.poster", qos: .userInitiated)
+
+    /// 排队做一张。还没轮到就不要了的（尺寸又变了、页面关了），轮到时直接跳过
+    static func make(_ d: Data, box: CGSize, scale: CGFloat, blur: Double) async -> Print? {
+        let gone = OSAllocatedUnfairLock(initialState: false)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<Print?, Never>) in
+                line.async { c.resume(returning: gone.withLock { $0 } ? nil : bake(d, box: box, scale: scale, blur: blur)) }
+            }
+        } onCancel: { gone.withLock { $0 = true } }
+    }
+
+    /// 认脸最多等四秒：认不出来就当没有脸，照样裁，不让照片一直出不来
+    private static func faceSoon(_ cg: CGImage, box: CGSize) -> CGRect? {
+        let got = OSAllocatedUnfairLock<CGRect?>(initialState: nil), done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) let pic = cg
+        DispatchQueue.global(qos: .userInitiated).async {
+            let f = face(pic, box: box)
+            got.withLock { $0 = f }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 4)
+        return got.withLock { $0 }
+    }
+
     /// 裁好、越往下越糊，做成一张现成的图（滚动的时候不用每一帧现算）
     static func bake(_ d: Data, box: CGSize, scale: CGFloat, blur: Double) -> Print? {
         guard box.width > 1, box.height > 1, let cg = small(d, 2600) else { return nil }
         let full = CGSize(width: cg.width, height: cg.height)
-        guard let cut = cg.cropping(to: crop(full, face: face(cg, box: box), box: box).integral) else { return nil }
+        guard let cut = cg.cropping(to: crop(full, face: faceSoon(cg, box: box), box: box).integral) else { return nil }
         let px = CGSize(width: (box.width * scale).rounded(), height: (box.height * scale).rounded())
         let k = CGAffineTransform(scaleX: px.width / CGFloat(cut.width), y: px.height / CGFloat(cut.height))
         let area = CGRect(origin: .zero, size: px)
@@ -174,10 +202,11 @@ struct PosterGround: View {
             .frame(width: g.size.width, height: g.size.height, alignment: .top)
             .clipped()
             .task(id: want) {
-                guard key != want, g.size.width > 1, let d = home.picture(name) else { return }
-                if made != nil { try? await Task.sleep(for: .milliseconds(180)); guard !Task.isCancelled else { return } }      // 拖着滑块、转屏：停一下再做，不堆着
+                guard key != want, g.size.width > 1 else { return }
+                try? await Task.sleep(for: .milliseconds(made == nil ? 40 : 180))      // 刚打开尺寸会变几下，拖滑块、转屏也会连着变：停稳了再做，不堆着
+                guard !Task.isCancelled, let d = home.picture(name) else { return }
                 let box = CGSize(width: g.size.width, height: h), s = scale, b = Double(min(max(look?.blur ?? 0, 0), 30))
-                let got = await Task.detached(priority: .userInitiated) { Poster.bake(d, box: box, scale: s, blur: b) }.value
+                let got = await Poster.make(d, box: box, scale: s, blur: b)
                 guard !Task.isCancelled, let got else { return }
                 withAnimation(Motion.pick(Motion.fade)) { made = got }
                 key = want

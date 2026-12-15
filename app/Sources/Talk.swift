@@ -977,6 +977,12 @@ private struct Composer: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
+        .onChange(of: paint.dark) {      // 开着键盘换了深浅：键盘不会自己跟，叫它重新摆一回
+            Task {
+                try? await Task.sleep(for: .milliseconds(350))      // 等页面的深浅先换过去
+                if focused, keyboard { UIApplication.shared.sendAction(#selector(UIResponder.reloadInputViews), to: nil, from: nil, for: nil) }
+            }
+        }
         .onChange(of: focused) { _, now in
             if !now { typing = false; return }
             Task {
