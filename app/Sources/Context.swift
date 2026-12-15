@@ -59,13 +59,15 @@ extension Home {
 
     /// 压一次，压好就换上。后台正压着的等它，不重压一份。压不动（没有更早的了）就回 false，照原样发
     func squeeze(_ client: Client, mind: Mind, before head: UUID?, chat: UUID) async throws -> Bool {
+        var done = false
         if let t = tidying {
             let p = await t.value
             if Task.isCancelled || id != chat { return false }
-            if let p, press(p) { return true }
+            if let p, press(p) { done = true }
+            if done, estimate(mind.model) <= mind.context * 8 / 10 { return true }
         }
-        guard let p = try await condense(client, mind: mind, before: head, chat: chat, half: true) else { return false }
-        return press(p)
+        guard let p = try await condense(client, mind: mind, before: head, chat: chat, half: true) else { return done }
+        return press(p) || done
     }
 
     /// 刚回完：快到上限了、或者前面没拿出来的那些还没有提要，在后台压。下一句发出去就不用等

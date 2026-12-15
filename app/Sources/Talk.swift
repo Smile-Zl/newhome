@@ -90,7 +90,7 @@ struct Talk: View {
             tail.still = new == .idle
             if new == .interacting { tail.pulled = true }
             if new == .idle, tail.owed { settle() }
-            if new == .idle { more() }
+            if new == .idle { more(); tail.pulled = false }      // 只认这一回手翻的
             if new == .interacting { tail.pending = nil }      // 人自己动手翻了：不再替他顶
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 40 } action: { _, top in tail.atTop = top; more() }

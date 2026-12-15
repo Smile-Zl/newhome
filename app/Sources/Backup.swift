@@ -74,13 +74,14 @@ nonisolated enum Backup {
     /// 在 out 里搭一个备份：chats/ 原样抄（记忆库用 SQLite 自己的办法抄一份干净的），settings.plist，最后写 manifest.json
     static func pack(chats: URL, vault: Vault?, settings: Data, to out: URL) async throws {
         let fm = FileManager.default
+        if vault == nil, files(chats).contains(where: { $0.hasPrefix("vault/") }) { throw Trouble.noVault }
+        let into = out.appending(path: "chats"), index = chats.appending(path: "index.json")
+        try fm.createDirectory(at: into, withIntermediateDirectories: true)
+        if fm.fileExists(atPath: index.path(percentEncoded: false)) { try fm.copyItem(at: index, to: into.appending(path: "index.json")) }      // 目录先抄：抄到一半新开的聊天，目录里就不会有它
         let all = files(chats)
-        if vault == nil, all.contains(where: { $0.hasPrefix("vault/") }) { throw Trouble.noVault }
-        try fm.createDirectory(at: out, withIntermediateDirectories: true)
-        let into = out.appending(path: "chats")
         let talks = Set(all.compactMap { f in f.hasSuffix(".json") ? UUID(uuidString: String(f.dropLast(5))) : nil })      // 一段段聊天：连着它早的那几截一起抄
         for t in talks { try await copyTalk(t.uuidString, from: chats, to: into) }
-        for f in all where !f.hasPrefix("vault/") && !skip.contains(f) && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
+        for f in all where f != "index.json" && !f.hasPrefix("vault/") && !skip.contains(f) && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
             let to = into.appending(path: f)
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: chats.appending(path: f), to: to)

@@ -1214,7 +1214,7 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
         entries = Home.recent(entries)
         // 从第几句起跟上次存的不一样：前面没动过的几截不重写
         let same = zip(saved, lines).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(saved.count, lines.count)
-        let cut = Page.cut(lines, parts: parts, skip: skip, from: same)
+        let cut = Page.cut(lines, parts: parts, skip: skip, from: same), old = parts, far = skip
         parts = cut.parts
         saved = lines
         savedRecap = (recap, prompt)
@@ -1222,7 +1222,14 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
         savedName = groupName
         let page = Page(id: id, lines: cut.tail, recap: recap, prompt: prompt, promptModel: promptModel, members: group ? members : nil, owner: group ? nil : mind?.id, name: groupName, parts: cut.parts.isEmpty ? nil : cut.parts)
         disk.async { [shelf, entries] in
-            do { try shelf.save(page, entries, fresh: cut.fresh) } catch { Task { @MainActor in if self.id == page.id { self.saved = [] } } }      // 没存上，下回从头再存
+            do { try shelf.save(page, entries, fresh: cut.fresh) } catch {
+                // 没存上（多半是上一次有一截没写成）：眼前这些从头重写一遍。这时候可能已经切到别的对话了，不能等下回
+                let all = Page.cut(lines, parts: old, skip: far, from: 0)
+                var whole = page
+                (whole.lines, whole.parts) = (all.tail, all.parts.isEmpty ? nil : all.parts)
+                try? shelf.save(whole, entries, fresh: all.fresh)
+                Task { @MainActor in if self.id == page.id { self.saved = [] } }      // 下回也从头存
+            }
         }
         if !writing { publishGlance() }      // 回完了：小组件上的最近回复跟着换
     }
@@ -1673,7 +1680,10 @@ extension Home {
         bubbles[i] = n
         if again, n.mine {
             Home.unschedule(bubbles[(i + 1)...])
-            if let r = removed, r.groups.contains(where: { $0.at > i }) { finishRemove() }      // 刚删的那几句在这后面：后面都没了，不再放得回来
+            if let r = removed, r.chat == id {      // 刚删的那几句在这后面：后面都没了，不再放得回来（at 记的是删以前的位置，先把这句也换算回去）
+                let was = r.groups.sorted { $0.at < $1.at }.reduce(i) { $1.at <= $0 ? $0 + $1.lines.count : $0 }
+                if r.groups.contains(where: { $0.at > was }) { finishRemove() }
+            }
             cutOut((i + 1)..<bubbles.count)
             save()
             respond()

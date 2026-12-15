@@ -148,6 +148,21 @@ import Foundation
         #expect(shelf.page(id)?.lines[40].text == "转出来了" && shelf.page(id)?.lines.count == 1000)
     }
 
+    @Test func 有一回没存上下回补齐() async throws {
+        let shelf = room(), id = UUID(), all = talk(900)
+        try shelf.save(Page(id: id, lines: all), [Entry(id: id, title: "第0句", date: .now)])
+        let home = Home(shelf: shelf), block = shelf.home.appending(path: id.uuidString)
+        try Data("挡住".utf8).write(to: block)      // 放早的那几截的文件夹建不起来
+        home.place(Bubble(mine: true, text: "甲"))
+        home.flush()
+        #expect(shelf.page(id)?.lines == all)      // 没存上，原来的没动
+        try FileManager.default.removeItem(at: block)
+        try await Task.sleep(for: .milliseconds(200))
+        home.place(Bubble(mine: true, text: "乙"))
+        home.flush()
+        #expect(shelf.page(id)?.lines.map(\.text) == all.map(\.text) + ["甲", "乙"])
+    }
+
     @Test func 删了老话接缝跟着挪() throws {
         let shelf = room(), all = talk(1000)
         _ = try put(all, in: shelf, upTo: 900, forgets: forgets)
