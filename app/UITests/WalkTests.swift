@@ -478,6 +478,30 @@ final class WalkTests: XCTestCase {
             shot("板-样式-" + name)
         }
         app.buttons["板子.保存"].firstMatch.tap()
+        // 抠图：双指能放大，放大以后一指照样涂，点一下还原
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-cutDemo"]
+        app.launch()
+        XCTAssert(app.navigationBars["抠图"].waitForExistence(timeout: 20), "抠图那页没开")
+        app.buttons["涂抹"].firstMatch.tap()
+        sleep(2)
+        let back = app.buttons["抠图.还原大小"].firstMatch
+        XCTAssertFalse(back.exists, "还没放大，不该有还原")
+        let canvas = app.descendants(matching: .any).matching(NSPredicate(format: "label == '抠图预览'")).firstMatch
+        XCTAssert(canvas.waitForExistence(timeout: 8))
+        canvas.pinch(withScale: 3, velocity: 2)
+        XCTAssert(back.waitForExistence(timeout: 4), "双指捏开，没放大")
+        sleep(1)
+        shot("抠图-放大了")
+        let at = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+        at.press(forDuration: 0.1, thenDragTo: at.withOffset(CGVector(dx: 90, dy: 40)))
+        sleep(1)
+        XCTAssert(app.buttons["撤销"].isEnabled, "放大以后一指涂不上")
+        shot("抠图-放大了涂一笔")
+        back.tap()
+        XCTAssert(back.waitForNonExistence(timeout: 4), "点了还原，没缩回去")
+        sleep(1)
+        shot("抠图-还原")
     }
 
     /// 外观页的「精调」：上面多了东西会被挤到屏幕下面，先划上来再点

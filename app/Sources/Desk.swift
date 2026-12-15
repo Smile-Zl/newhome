@@ -37,6 +37,7 @@ struct Desk: View {
     @AppStorage("home.date.font") private var dateFace = ""             // 用什么字（空着跟整体）
     @ScaledMetric(relativeTo: .title) private var dateBase: CGFloat = 28
     @State private var dating = false      // 改日期的样子
+    @State private var cutDemo: CutImage?
     @State private var adding = false
 
     /// 摆了天气小组件的话，顶上顺带写那个地方的天气
@@ -92,6 +93,8 @@ struct Desk: View {
         .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
         .sheet(isPresented: $dating) { DateLook().modifier(Follow()) }
         .task { if Slabs.demo, let n = home.demoPicture() { slabs = Slabs.sample(n) } }      // 测试截图用
+        .task { if CommandLine.arguments.contains("-cutDemo"), let i = SlabPics.image(home.demoPicture(), home) { cutDemo = CutImage(image: i) } }      // 测试用：直接打开抠图，试双指放大
+        .sheet(item: $cutDemo) { CutoutSheet(image: $0.image) { _ in } }
         .onAppear { visible = true; tick += 1; home.publishGlance() }
         .onDisappear { visible = false }
         .onChange(of: phase) { _, p in if p == .active { tick += 1 } }      // 回到前台：日历可能变了
