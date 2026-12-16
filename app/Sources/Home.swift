@@ -337,8 +337,13 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
     /// 测试用：一段聊了一千两百句的对话，早的压过提要。写进手机、打开它，目录里不记（下次打开就没有了）
     func seatLong() {
         let one = UUID(), from = Date.now.addingTimeInterval(-1200 * 600)
-        let all = (0..<1200).map { i in
-            Page.Line(id: UUID(), mine: i % 2 == 0, text: i % 2 == 0 ? "第 \(i) 句" : "第 \(i) 句，这句长一点，好让一屏放不下几句。" + (i % 5 == 0 ? "再多写一些，高矮不一样才像真的聊天，滚起来也才看得出停得准不准。" : ""), at: from.addingTimeInterval(Double(i) * 600))
+        var all: [Page.Line] = []
+        for i in 0..<1200 {
+            let mine = i % 2 == 0
+            var text = "第 \(i) 句"
+            if !mine { text += "，这句长一点，好让一屏放不下几句。" }
+            if !mine, i % 5 == 0 { text += "再多写一些，高矮不一样才像真的聊天，滚起来也才看得出停得准不准。" }
+            all.append(Page.Line(id: UUID(), mine: mine, text: text, at: from.addingTimeInterval(Double(i) * 600)))
         }
         let cut = Page.cut(all, parts: [], skip: 0, from: 0)
         let page = Page(id: one, lines: cut.tail, recap: Recap(text: "聊了一千多句", upTo: all[1100].id, masks: "", at: forgets), owner: mind?.id, parts: cut.parts)

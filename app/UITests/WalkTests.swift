@@ -598,6 +598,32 @@ final class WalkTests: XCTestCase {
             XCTAssert(app.staticTexts["番茄钟为什么不能自己设时间"].exists)
             XCTAssertFalse(app.staticTexts["周末去哪玩"].exists, "点了 DeepSeek，还列着别家的对话")
             shot("列表-只看一个")
+            // 点一段对话要进得去；看着谁就跟谁新建；从「更多」进设置，不该先跳到聊天
+            let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+            func back() {
+                if say.exists { app.navigationBars.buttons.firstMatch.tap() }
+                _ = app.buttons["folder.DeepSeek"].waitForExistence(timeout: 5)
+                sleep(1)
+            }
+            app.staticTexts["番茄钟为什么不能自己设时间"].tap()
+            let went = say.waitForExistence(timeout: 5)
+            shot("列表-点开一段")
+            XCTAssert(went, "对话列表里点一段，没进聊天")
+            back()
+            app.buttons["新建对话"].firstMatch.tap()
+            let made = say.waitForExistence(timeout: 5)
+            shot("列表-新建")
+            XCTAssert(made, "看着 DeepSeek 点新建，没进聊天")
+            back()
+            app.buttons["更多"].firstMatch.tap()
+            app.buttons["设置"].firstMatch.tap()
+            XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 5), "从「更多」没打开设置")
+            sleep(1)
+            shot("列表-从更多进设置")
+            app.navigationBars["设置"].buttons.firstMatch.tap()
+            sleep(1)
+            XCTAssertFalse(say.exists, "从设置回来，跑到聊天页去了")
+            back()
             app.buttons["folder.全部"].tap()
             sleep(1)
             app.swipeUp()
