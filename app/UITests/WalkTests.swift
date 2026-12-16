@@ -764,10 +764,20 @@ final class WalkTests: XCTestCase {
         XCTAssert(line(1198).waitForExistence(timeout: 20), "打开没看到最后那几句")
         sleep(1)
         shot("长1-打开-\(note())")
+        XCTAssertFalse(app.buttons["回到最新"].exists, "打开一段长的，没停在最底下：\(note())")
         let area = app.scrollViews.firstMatch
         var swipes = 0
-        while !note().contains("up"), swipes < 60 { area.swipeDown(velocity: .fast); swipes += 1 }
+        while !note().contains("up"), swipes < 60 {
+            area.swipeDown(velocity: .fast)
+            swipes += 1
+            if swipes == 1 { XCTAssertFalse(note().contains("up"), "才翻一下、没到头就接上了") }
+        }
         sleep(1)
+        let e = app.descendants(matching: .any).matching(identifier: "tail.debug").firstMatch
+        let trail = XCTAttachment(string: (e.value as? String) ?? "没有")
+        trail.name = "长-滚动记录"
+        trail.lifetime = .keepAlways
+        add(trail)
         shot("长2-接上更早的-\(swipes)下-\(note())")
         XCTAssert(note().contains("up"), "翻到头没有接上更早的：\(note())")
         XCTAssertEqual(note().components(separatedBy: "up").count, 2, "停一回该只接一截：\(note())")
@@ -791,6 +801,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(line(1198).waitForExistence(timeout: 5), "没回到最新")
         sleep(1)
         shot("长4-回到最新-\(note())")
+        XCTAssertFalse(app.buttons["回到最新"].exists, "点了「回到最新」，没到最底下：\(note())")
     }
 
     /// 外观：一页设置。顶上固定一小块预览；主题一排（默认、自己的、新建）；壁纸、字号；精调分气泡、颜色、面板、排布四类。

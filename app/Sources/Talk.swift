@@ -58,7 +58,7 @@ struct Talk: View {
         .modifier(Edges(fade: paint.bubbleStyle == "solid"))      // 滚到顶栏、输入框边上的字：淡掉，不跟标题糊在一起
         .onAppear { home.looking = true; home.front = "chat"; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
-        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; tail.pulled = false; tail.atTop = false; if home.looking { Seen.chat = home.id.uuidString } }
+        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; tail.pulled = false; land(); if home.looking { Seen.chat = home.id.uuidString } }
         .background {
             Ground()
             Backdrop()
@@ -85,17 +85,21 @@ struct Talk: View {
                 }
         }
         .coordinateSpace(.named("talk.view"))
-        .onScrollPhaseChange { _, new in
+        .onScrollPhaseChange { _, new, now in
             tail.busy = new == .interacting || new == .decelerating
             tail.still = new == .idle
-            if new == .interacting { tail.pulled = true }
+            tail.track("\(new)")
+            if new == .interacting { tail.pulled = true; tail.landing = nil }
             if new == .idle, tail.owed { settle() }
-            if new == .idle { more(); tail.pulled = false }      // 只认这一回手翻的
+            if new == .idle {      // 翻到头没有，照停下来这一刻的位置看（靠「到没到顶」的变化通知会漏，没到顶也接）
+                if tail.pulled, now.geometry.contentOffset.y + now.geometry.contentInsets.top < 40 { more() }
+                tail.pulled = false      // 只认这一回手翻的
+            }
             if new == .interacting { tail.pending = nil }      // 人自己动手翻了：不再替他顶
         }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 40 } action: { _, top in tail.atTop = top; more() }
+        .onScrollGeometryChange(for: CGPoint.self) { Tail.debug ? CGPoint(x: ($0.contentOffset.y + $0.contentInsets.top).rounded(), y: $0.contentSize.height.rounded()) : .zero } action: { _, p in (tail.y, tail.high) = (p.x, p.y) }
         .onChange(of: home.bubbles.last { $0.mine && $0.log.isEmpty }?.id) { pin() }      // 刚发了一句：把它顶到最上面
-        .onAppear { pin() }
+        .onAppear { pin(); land() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keys = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keys = false; settle() }
         .onChange(of: replying) { _, now in
@@ -115,7 +119,7 @@ struct Talk: View {
         .overlay(alignment: .bottomTrailing) {
             if !follow, !home.editingChat, home.picking == nil {
                 Button {
-                    withAnimation(Motion.pick(Motion.settle)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
+                    bottom(smooth: true)
                 } label: {
                     Image(systemName: "arrow.down").font(.ui(.body).weight(.semibold)).frame(width: 30, height: 30)
                 }
@@ -220,6 +224,7 @@ struct Talk: View {
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
             follow = false      // 跳到以前那句，别又被拽回最下面
+            tail.landing = nil
             if home.blocks.contains(where: { $0.id == to }) { tail.reader?.scrollTo(Talk.joint(to), anchor: UnitPoint(x: 0.5, y: 0.2)) }      // 老话里的：一步到，不一路滚过去（路上的全要画一遍）
             else { withAnimation(Motion.pick(Motion.layout)) { tail.reader?.scrollTo(to, anchor: .center) } }
             home.jumpTo = nil
@@ -239,11 +244,39 @@ struct Talk: View {
 
     /// 翻到头、手也停了：把再早的一截接在上面，画面停在原来那句。手每翻一回最多接一截，不会自己一直接下去
     private func more() {
-        guard tail.atTop, tail.still, tail.pulled, home.skip > 0, !home.editingChat, let was = home.earlier() else { return }
-        tail.pulled = false
+        guard home.skip > 0, !home.editingChat, let was = home.earlier() else { return }
         tail.mark("up\(home.skip)")
-        let at = UnitPoint(x: 0.5, y: 0.05)
-        if home.blocks.contains(where: { $0.id == was }) { tail.reader?.scrollTo(Talk.joint(was), anchor: at) } else { tail.reader?.scrollTo(was, anchor: at) }
+        tail.track("接\(home.bubbles.count)")
+        let old = home.blocks.contains { $0.id == was }, at = UnitPoint(x: 0.5, y: 0.05), one = home.id
+        func back() { if old { tail.reader?.scrollTo(Talk.joint(was), anchor: at) } else { tail.reader?.scrollTo(was, anchor: at) } }
+        back()
+        Task { @MainActor in      // 新接上的那截高度先是估的，排好以后会变：再对两次
+            for wait in [20, 150] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard tail.still, home.id == one else { return }
+                back()
+                tail.track("对")
+            }
+        }
+    }
+
+    /// 打开一段长的：停在最底下
+    private func land() { if home.fold > 0, tail.pending == nil, home.jumpTo == nil { bottom(smooth: false) } }
+
+    /// 滚到最底下。老话是看到才画的，没画的先估个高度，画出来会变：到了再看一眼，没到底就补一下。手一碰就不补了
+    private func bottom(smooth: Bool) {
+        let mine = UUID()
+        tail.landing = mine
+        func go() { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
+        if smooth { withAnimation(Motion.pick(Motion.settle)) { go() } } else { go() }
+        Task { @MainActor in
+            for wait in smooth ? [500, 250, 300] : [30, 120, 300] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard tail.landing == mine, tail.pending == nil else { return }
+                if tail.floor > tail.room + 4 { go(); tail.track("补") }
+            }
+            if tail.landing == mine { tail.landing = nil }
+        }
     }
 
     /// 刚发出一句：把它顶到屏幕最上面，回复在它下面长，页面不用跟着滚。翻以前的聊天、通话记录、别人发来的不算
@@ -390,8 +423,8 @@ private struct Edges: ViewModifier {
     @ObservationIgnored var busy = false        // 人正在拖、还在滑
     @ObservationIgnored var still = true        // 没在滚（手没碰、也没有动画在滚）
     @ObservationIgnored var owed = false        // 该收底下的空白了，等手停下来
-    @ObservationIgnored var atTop = false       // 翻到最上面了
     @ObservationIgnored var pulled = false      // 手翻过（刚打开、自己滚的不算翻到头）
+    @ObservationIgnored var landing: UUID?      // 正在往最底下去（手一碰、跳到别处就不算了）
     var space: CGFloat { anchor == nil ? 0 : max(0, (max(tall, room) - (end - top) - 22).rounded()) }      // 22：内容底下留的边
 
     // 下面几样只给自动测试看：滚动出了毛病时，把里头的数字和先后做了什么露在一个看不见的标签上
@@ -402,6 +435,15 @@ private struct Edges: ViewModifier {
         events.append(what)
         if events.count > 16 { events.removeFirst() }
     }
+    /// 每次滚动停、起，接上更早的时候，记下滚到哪、一共多高（只给自动测试看）
+    @ObservationIgnored var y: CGFloat = 0
+    @ObservationIgnored var high: CGFloat = 0
+    var trail: [String] = []
+    func track(_ what: String) {
+        guard Tail.debug else { return }
+        trail.append("\(what)@\(Int(y))/\(Int(high))")
+        if trail.count > 120 { trail.removeFirst() }
+    }
     var note: String { "a\(anchor == nil ? 0 : 1) t\(Int(top)) e\(Int(end)) r\(Int(room)) h\(Int(tall)) f\(Int(floor)) s\(Int(space)) " + events.joined(separator: ".") }
 }
 
@@ -410,7 +452,7 @@ private struct TailSpace: View {
     var body: some View {
         if Tail.debug {
             Color.clear.frame(height: max(1, tail.space))
-                .accessibilityElement().accessibilityIdentifier("tail.debug").accessibilityLabel(tail.note)
+                .accessibilityElement().accessibilityIdentifier("tail.debug").accessibilityLabel(tail.note).accessibilityValue(tail.trail.joined(separator: " "))
         } else {
             Color.clear.frame(height: tail.space)
         }
