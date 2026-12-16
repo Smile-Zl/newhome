@@ -330,7 +330,16 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
             ("帮我看看这份简历", "gemini", "第二段可以再短一点，把数字放到最前面", 50), ("晚饭吃什么", "deepseek", "冰箱里那盒番茄今天该用掉了", 75),
             ("读书笔记", "claude", "第三章的重点我列在下面了", 200), ("你好", "deepseek", "你好，今天想聊点什么", 500), ("旅行清单", "gemini", "护照、充电器、转换插头", 700), ("搬家", "claude", "先从不常用的柜子开始收", 900),
         ]
-        entries = talks.map { Entry(id: UUID(), title: $0.0, date: .now.addingTimeInterval(-$0.3 * h), who: $0.1, last: $0.2) }
+        let had = entries
+        var now: [Entry] = []
+        for (title, who, last, ago) in talks {
+            let one = UUID(), at = Date.now.addingTimeInterval(-ago * h)
+            let lines = [Page.Line(id: UUID(), mine: true, text: title, at: at.addingTimeInterval(-60)), Page.Line(id: UUID(), mine: false, text: "正文：" + title, at: at)]
+            let page = Page(id: one, lines: lines, owner: who)
+            disk.sync { [shelf] in try? shelf.save(page, had) }      // 点得开，目录里不记（下次打开就没有了）
+            now.append(Entry(id: one, title: title, date: at, who: who, last: last))
+        }
+        entries = now
     }
     @ObservationIgnored private var seated = false
 

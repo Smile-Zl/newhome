@@ -10,13 +10,13 @@ struct Past: View {
     @FocusState private var typing: Bool
     @State private var lines: [Finder.Hit] = []      // 搜到的原话（各段对话里的）
     @State private var grouping = false
+    @State private var made: UUID?           // 刚建好的群
     @State private var adding = false        // 点了虚线的加号：接一家新的
     @State private var here = false          // 这一页正露着（聊天推出来以后，弹窗由聊天那边管）
     @State private var dropping: Entry?      // 要删的那段：先问一声
     @State private var renaming: Entry?      // 要改名的那段
     @State private var newName = ""
     @State private var choosing = false      // 正在挑这一页的照片
-    @State private var picture: PhotosPickerItem?
     @State private var scroll = PosterScroll()
     @State private var tucked = false        // 大字标题滚到顶栏底下了：它淡掉，顶栏中间写小的
     @State private var room = Room.now         // 整屏多大、顶栏多高：算照片占多少
@@ -188,18 +188,10 @@ struct Past: View {
         }
         .sheet(isPresented: Binding { adding && home.choosing && !home.switching } set: { if !$0 { adding = false; home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
         .sheet(item: Binding { here && !home.switching ? home.connecting : nil } set: { if $0 == nil { home.connecting = nil } }) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()).modifier(Frosted()) }      // 小帮手替人选了哪一家
-        .photosPicker(isPresented: $choosing, selection: $picture, matching: .images)
-        .task(id: picture) {
-            guard let item = picture else { return }
-            let d = try? await item.loadTransferable(type: Data.self)
-            guard !Task.isCancelled else { return }
-            picture = nil
-            guard let d, let n = home.keepPicture(d) else { home.flash("未能更换照片"); return }
-            ground(n)
-        }
+        .modifier(PickGround(on: $choosing) { ground($0) })
         .onAppear { here = true }
         .onDisappear { here = false }
-        .sheet(isPresented: $grouping) { NewGroup { g in home.open(g); enter() }.modifier(Follow()) }
+        .sheet(isPresented: $grouping, onDismiss: { if let g = made { made = nil; home.open(g); enter() } }) { NewGroup { made = $0 }.modifier(Follow()) }      // 等那页收好了再进去，不抢着推
         .askDelete($dropping, title: { "删除「\($0.title)」？" }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }
         .alert("重命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
             TextField("名称", text: $newName)
@@ -356,6 +348,27 @@ struct Past: View {
         } else {
             Dot.symbol("bubble.left", ink).accessibilityHidden(true)
         }
+    }
+}
+
+/// 挑一张照片当这一页的底
+private struct PickGround: ViewModifier {
+    @Environment(Home.self) private var home
+    @Binding var on: Bool
+    let use: (String) -> Void
+    @State private var picture: PhotosPickerItem?
+
+    func body(content: Content) -> some View {
+        content
+            .photosPicker(isPresented: $on, selection: $picture, matching: .images)
+            .task(id: picture) {
+                guard let item = picture else { return }
+                let d = try? await item.loadTransferable(type: Data.self)
+                guard !Task.isCancelled else { return }
+                picture = nil
+                guard let d, let n = home.keepPicture(d) else { home.flash("未能更换照片"); return }
+                use(n)
+            }
     }
 }
 

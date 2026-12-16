@@ -4,8 +4,8 @@ import SwiftUI
 struct NoteFace: View {
     nonisolated static let styles: [(key: String, name: String)] = [("card", "卡片"), ("sticky", "便利贴"), ("lined", "横线"), ("grid", "方格"), ("torn", "撕边"), ("loose", "活页")]
     let slab: Slab
-    @State private var first: CGFloat = 0      // 头一行字多高
-    @State private var pitch: CGFloat = 0      // 一行到下一行隔多远：横线照着真排出来的行距画，字才落在线上
+    @State private var one: CGFloat = 0      // 一行字多高、两行字多高：横线照着真排出来的行距画，字才落在线上
+    @State private var two: CGFloat = 0
     static let gap: CGFloat = 5
 
     var body: some View {
@@ -18,7 +18,7 @@ struct NoteFace: View {
             GeometryReader { g in
                 let tall = g.size.height > 110, pad = NoteFace.pad(slab.style, tall: tall)
                 ZStack(alignment: .topLeading) {
-                    NotePaper(style: slab.style ?? "", sheet: sheet, size: g.size, top: pad.top + first, pitch: pitch)
+                    NotePaper(style: slab.style ?? "", sheet: sheet, size: g.size, top: pad.top + one, pitch: two - one)
                     words.foregroundStyle(PhotoFace.pen(sheet).color)
                         .padding(pad)
                         .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
@@ -33,11 +33,12 @@ struct NoteFace: View {
     /// 字离纸边多远：横线让开左边那道红线，活页让开上面的孔，便利贴让开上面涂胶的那一截
     nonisolated static func pad(_ style: String?, tall: Bool) -> EdgeInsets {
         switch style ?? "" {
-        case "lined": EdgeInsets(top: 13, leading: 36, bottom: 8, trailing: 12)
-        case "loose": EdgeInsets(top: tall ? 32 : 26, leading: 16, bottom: 8, trailing: 14)
-        case "sticky": EdgeInsets(top: tall ? 32 : 14, leading: 16, bottom: 16, trailing: 14)
-        case "torn": EdgeInsets(top: 15, leading: 16, bottom: 14, trailing: 14)
-        default: EdgeInsets(top: 15, leading: 16, bottom: 10, trailing: 14)
+        // 一格高的：上下留白收到最少，字调大了也放得下一行
+        case "lined": EdgeInsets(top: tall ? 13 : 8, leading: 36, bottom: tall ? 8 : 0, trailing: 12)
+        case "loose": EdgeInsets(top: tall ? 32 : 22, leading: 16, bottom: tall ? 8 : 0, trailing: 14)
+        case "sticky": EdgeInsets(top: tall ? 32 : 10, leading: 16, bottom: tall ? 16 : 4, trailing: 14)
+        case "torn": EdgeInsets(top: tall ? 15 : 9, leading: 16, bottom: tall ? 14 : 4, trailing: 14)
+        default: EdgeInsets(top: tall ? 15 : 9, leading: 16, bottom: tall ? 10 : 2, trailing: 14)
         }
     }
 
@@ -52,8 +53,8 @@ struct NoteFace: View {
     /// 看不见的一行、两行字：量出行高和行距
     private var ruler: some View {
         ZStack {
-            line("国").fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { first = $0 }
-            line("国\n国").fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pitch = $0 - first }
+            line("国").fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { one = $0 }
+            line("国\n国").fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { two = $0 }
         }
         .hidden().accessibilityHidden(true)
     }

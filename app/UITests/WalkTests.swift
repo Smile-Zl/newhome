@@ -626,14 +626,17 @@ final class WalkTests: XCTestCase {
                 sleep(1)
             }
             app.staticTexts["番茄钟为什么不能自己设时间"].tap()
-            let went = say.waitForExistence(timeout: 5)
+            let mark = app.staticTexts["正文：番茄钟为什么不能自己设时间"]
+            let went = say.waitForExistence(timeout: 5), right = mark.waitForExistence(timeout: 3)
             shot("列表-点开一段")
             XCTAssert(went, "对话列表里点一段，没进聊天")
+            XCTAssert(right, "进了聊天，不是点的那一段")
             back()
             app.buttons["新建对话"].firstMatch.tap()
             let made = say.waitForExistence(timeout: 5)
             shot("列表-新建")
             XCTAssert(made, "看着 DeepSeek 点新建，没进聊天")
+            XCTAssertFalse(mark.exists, "点新建，进的还是原来那段")
             back()
             app.buttons["更多"].firstMatch.tap()
             app.buttons["设置"].firstMatch.tap()

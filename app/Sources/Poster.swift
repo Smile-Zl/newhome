@@ -76,17 +76,26 @@ nonisolated enum Poster {
     }
 
     /// 这一页的底：单独给它设过的；没设过就跟首页；首页也没单独设过是 nil（用整体那张）
-    static func own(_ p: Paint) -> PageLook? {
-        if let d = p.decor["past"], d.ground { return d }
-        if let d = p.decor["home"], d.ground { return d }
+    /// good：照片打不打得开，打不开的跳过、接着往下找
+    static func own(_ p: Paint, good: (String) -> Bool = { _ in true }) -> PageLook? {
+        for page in ["past", "home"] {
+            guard var d = p.decor[page], d.ground, d.photo.map(good) ?? true else { continue }
+            if page == "home" { (d.stickers, d.dim) = (nil, nil) }      // 首页的遮罩是给压在照片上的字用的，这一页的字不压在照片上
+            return d
+        }
         return nil
+    }
+
+    /// 照片还在、打得开
+    @MainActor static func good(_ n: String, in home: Home) -> Bool {
+        guard let u = home.pictureURL(n), FileManager.default.fileExists(atPath: u.path) else { return false }
+        return tones(n, in: home) != nil
     }
 
     /// 这一页用哪张。设的是颜色的、文件没了或打不开的，都当没有照片
     @MainActor static func name(_ p: Paint, in home: Home) -> String? {
-        let n = if let d = own(p) { d.photo } else { p.photo }
-        guard let n, let u = home.pictureURL(n), FileManager.default.fileExists(atPath: u.path), tones(n, in: home) != nil else { return nil }
-        return n
+        if let d = own(p, good: { good($0, in: home) }) { return d.photo }
+        return p.photo.flatMap { good($0, in: home) ? $0 : nil }
     }
 
     // MARK: 裁
@@ -287,7 +296,7 @@ struct PosterFloor: ViewModifier {
             content.scrollContentBackground(.hidden).environment(\.ownGround, true)
                 .background {
                     ZStack {
-                        PosterGround(name: n, look: d, scroll: scroll, hidden: hidden).id(n)
+                        PosterGround(name: n, look: Poster.own(paint, good: { Poster.good($0, in: home) }), scroll: scroll, hidden: hidden).id(n)
                         if let s = d?.stickers, !s.isEmpty, home.decorating != "past" { Stickers(stickers: s) }
                     }
                 }
