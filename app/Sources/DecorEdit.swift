@@ -214,7 +214,7 @@ private struct DecorEditor: View {
                             Button("应用到所有页面", systemImage: "square.on.square") { spreading = true }
                                 .disabled(now.empty)
                         }
-                        Button(page == "chat" ? "移除全部贴纸" : "恢复跟随整体", systemImage: page == "chat" ? "trash" : "arrow.counterclockwise", role: .destructive) { change { $0 = PageLook() }; picked = nil }
+                        Button(page == "chat" ? "移除全部贴纸" : page == "past" ? "恢复跟随首页" : "恢复跟随整体", systemImage: page == "chat" ? "trash" : "arrow.counterclockwise", role: .destructive) { change { $0 = PageLook() }; picked = nil }
                             .disabled(now.empty)
                     } label: { Label("更多", systemImage: "ellipsis.circle") }
                 }
@@ -389,7 +389,7 @@ private struct DecorEditor: View {
                             }
                         }
                     }) {
-                        Text("跟随整体").tag("none"); Text("纯色").tag("solid"); Text("渐变").tag("gradient")
+                        Text(page == "past" ? "跟随首页" : "跟随整体").tag("none"); Text("纯色").tag("solid"); Text("渐变").tag("gradient")
                         if now.photo != nil { Text("照片").tag("photo") }
                     }
                     .pickerStyle(.segmented)

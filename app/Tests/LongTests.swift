@@ -190,3 +190,19 @@ import Foundation
         #expect(Home.masked(Recap(text: "", upTo: UUID(), masks: s)) == [a] && Home.masked(nil).isEmpty)
     }
 }
+
+/// 对话列表用哪张底：自己设过的、首页的、整体的
+struct ListGroundTests {
+    @Test func 没单独设就跟首页() {
+        var l = Look()
+        #expect(Poster.own(Paint(l, dark: false)) == nil)      // 都没设：用整体那张
+        l.decor = ["home": PageLook(photo: "home.jpg")]
+        #expect(Poster.own(Paint(l, dark: false))?.photo == "home.jpg")
+        l.decor?["past"] = PageLook(photo: nil, stickers: [Sticker(mark: "🌙", x: 0.5, y: 0.5, size: 60)])
+        #expect(Poster.own(Paint(l, dark: false))?.photo == "home.jpg")      // 只贴了贴纸不算设过底
+        l.decor?["past"] = PageLook(photo: "mine.jpg")
+        #expect(Poster.own(Paint(l, dark: false))?.photo == "mine.jpg")
+        l.decor?["past"] = PageLook(colors: ["#EEEEEE"])
+        #expect(Poster.own(Paint(l, dark: false))?.photo == nil && Poster.own(Paint(l, dark: false))?.colors == ["#EEEEEE"])
+    }
+}

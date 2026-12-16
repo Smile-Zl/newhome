@@ -674,12 +674,13 @@ struct Floor: ViewModifier {
     @ViewBuilder private func themed(_ content: Content) -> some View {
         let d = paint.decor[page]
         let soft = paint.surface == "raised"      // 浮雕换了柔和的底：列表页也铺它，不用系统的灰
-        let own = paint.own || d != nil || soft
+        let ground = page == "past" ? Poster.own(paint) : d.flatMap { $0.ground ? $0 : nil }      // 对话列表没单独设过：跟首页
+        let own = paint.own || d != nil || ground != nil || soft
         let flat = top && !own
-        content.scrollContentBackground(own || bare || flat ? .hidden : .automatic).environment(\.ownGround, own || bare).environment(\.overPhoto, d?.photo != nil).background {
+        content.scrollContentBackground(own || bare || flat ? .hidden : .automatic).environment(\.ownGround, own || bare).environment(\.overPhoto, ground?.photo != nil).background {
             if own || flat, !bare {
                 ZStack {
-                    if let d, d.ground { PageGround(look: d) } else if paint.own || soft || flat { Ground().ignoresSafeArea() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
+                    if let ground { PageGround(look: ground) } else if paint.own || soft || flat { Ground().ignoresSafeArea() } else { Color(.systemGroupedBackground).ignoresSafeArea() }
                     if let s = d?.stickers, !s.isEmpty, home.decorating != page { Stickers(stickers: s) }
                 }
             }

@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// 对话列表。上面是自己的照片，往下化成照片的颜色；大字是现在看的是谁，下面一排圆头像换着看，再下面是对话
 struct Past: View {
@@ -14,6 +15,8 @@ struct Past: View {
     @State private var dropping: Entry?      // 要删的那段：先问一声
     @State private var renaming: Entry?      // 要改名的那段
     @State private var newName = ""
+    @State private var choosing = false      // 正在挑这一页的照片
+    @State private var picture: PhotosPickerItem?
     @State private var scroll = PosterScroll()
     @State private var tucked = false        // 大字标题滚到顶栏底下了：它淡掉，顶栏中间写小的
     @State private var room = Room.now         // 整屏多大、顶栏多高：算照片占多少
@@ -158,6 +161,12 @@ struct Past: View {
                     Menu {
                         Button("记忆", systemImage: "bookmark") { home.recalling = true }
                         Button("设置", systemImage: "gearshape") { home.switching = true }
+                        Section {      // 这一页单独用一张；没挑过就跟首页
+                            Button("更换照片", systemImage: "photo") { choosing = true }
+                            if home.look.decor?["past"]?.ground == true {
+                                Button("跟随首页", systemImage: "arrow.counterclockwise") { ground(nil) }
+                            }
+                        }
                     } label: { Label("更多", systemImage: "ellipsis") }
                 }
                 if case .ai(let id) = scope, let m = home.minds.first(where: { $0.id == id }) {      // 正看着某个 AI 的对话：直接跟它新建
@@ -179,6 +188,15 @@ struct Past: View {
         }
         .sheet(isPresented: Binding { adding && home.choosing && !home.switching } set: { if !$0 { adding = false; home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
         .sheet(item: Binding { here && !home.switching ? home.connecting : nil } set: { if $0 == nil { home.connecting = nil } }) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()).modifier(Frosted()) }      // 小帮手替人选了哪一家
+        .photosPicker(isPresented: $choosing, selection: $picture, matching: .images)
+        .task(id: picture) {
+            guard let item = picture else { return }
+            let d = try? await item.loadTransferable(type: Data.self)
+            guard !Task.isCancelled else { return }
+            picture = nil
+            guard let d, let n = home.keepPicture(d) else { home.flash("未能更换照片"); return }
+            ground(n)
+        }
         .onAppear { here = true }
         .onDisappear { here = false }
         .sheet(isPresented: $grouping) { NewGroup { g in home.open(g); enter() }.modifier(Follow()) }
@@ -191,6 +209,16 @@ struct Past: View {
                 renaming = nil
             }
             .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+
+    /// 这一页的照片换成这张；nil 是跟回首页。贴纸留着
+    private func ground(_ photo: String?) {
+        home.restyle { l in
+            var all = l.decor ?? [:], one = all["past"] ?? PageLook()
+            (one.photo, one.colors, one.blur, one.dim) = (photo, nil, nil, nil)
+            all["past"] = one.empty ? nil : one
+            l.decor = all.isEmpty ? nil : all
         }
     }
 

@@ -189,9 +189,9 @@ struct DecorStudio: View {
           }
           .themedRow()      // 行底跟着「表面」走
         }
-        .confirmationDialog("恢复跟随整体？", isPresented: Binding { clearing != nil } set: { if !$0 { clearing = nil } }, titleVisibility: .visible, presenting: clearing) { key in
-            Button("恢复跟随整体", role: .destructive) { home.restyle { l in l.decor?[key] = nil; if l.decor?.isEmpty == true { l.decor = nil } } }
-        } message: { _ in Text("这一页的背景照片和贴纸会移除，改回跟随整体外观。") }
+        .confirmationDialog(clearing == "past" ? "恢复跟随首页？" : "恢复跟随整体？", isPresented: Binding { clearing != nil } set: { if !$0 { clearing = nil } }, titleVisibility: .visible, presenting: clearing) { key in
+            Button(key == "past" ? "恢复跟随首页" : "恢复跟随整体", role: .destructive) { home.restyle { l in l.decor?[key] = nil; if l.decor?.isEmpty == true { l.decor = nil } } }
+        } message: { key in Text(key == "past" ? "这一页的背景照片和贴纸会移除，改回跟随首页。" : "这一页的背景照片和贴纸会移除，改回跟随整体外观。") }
         .modifier(Floor(bare: embedded))
         .navigationTitle("编辑外观")
         .navigationBarTitleDisplayMode(.inline)
@@ -203,7 +203,7 @@ struct DecorStudio: View {
     /// 一页一行：图标、名字、现在是跟随整体还是单独设置过；点进去到那一页上改，长按（或读屏动作）恢复跟随整体
     private func pageRow(_ key: String, _ name: String) -> some View {
         let own: Bool = key == "chat" ? !(home.look.stickers ?? []).isEmpty : home.look.decor?[key] != nil
-        let status: String = key == "chat" ? (own ? "有贴纸" : "") : own ? "已单独设置" : "跟随整体"
+        let status: String = key == "chat" ? (own ? "有贴纸" : "") : own ? "已单独设置" : key == "past" ? "跟随首页" : "跟随整体"
         return Button { open(key) } label: {
             HStack {
                 Label(name, systemImage: DecorStudio.icons[key] ?? "rectangle").foregroundStyle(.primary)
@@ -216,8 +216,8 @@ struct DecorStudio: View {
         .buttonStyle(.plain)
         .accessibilityLabel(status.isEmpty ? name : name + "，" + status)
         .accessibilityIdentifier("page." + key)
-        .accessibilityAction(named: "恢复跟随整体") { if own, key != "chat" { clearing = key } }
-        .contextMenu { if own, key != "chat" { Button("恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
+        .accessibilityAction(named: key == "past" ? "恢复跟随首页" : "恢复跟随整体") { if own, key != "chat" { clearing = key } }
+        .contextMenu { if own, key != "chat" { Button(key == "past" ? "恢复跟随首页" : "恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }
     }
 
     private func open(_ key: String) {

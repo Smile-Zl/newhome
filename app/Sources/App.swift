@@ -5,26 +5,12 @@ import UserNotifications
 @main struct NewhomeApp: App {
     @UIApplicationDelegateAdaptor(Spin.self) private var spin
     @State private var home: Home
-    /// 打开就是「家」；聊天、对话列表从家里进去（UI 测试照老样子从聊天开始）
-    @State private var path: [Route] = ProcessInfo.processInfo.arguments.contains("-chatFirst") ? [.past, .chat] : []
+    @State private var nav = Nav()
     @Environment(\.scenePhase) private var phase
     /// 导航方式：底部三个标签（首页、对话、作品，默认）或主屏幕。设置 → 外观 里换
     @AppStorage("layout.tabs") private var tabs = true
-    @State private var tab = 0
-    @State private var stacks: [[Route]] = [[], [], []]      // 标签版：三个标签各自的页面栈
-    @State private var scrub: Int?      // 标签版：手按在底下那一排上，停在哪个标签
-    @State private var pull: CGFloat = 0      // 标签版：手在底下那一排上滑出去多远
-    /// 标签版：聊天是推进当前标签里的一页（系统的返回按钮、左滑返回都有）
-    private var chatting: Bool {
-        get { useTabs && stacks.indices.contains(tab) && stacks[tab].last == .chat }
-        nonmutating set {
-            if newValue {
-                if stacks.indices.contains(tab), stacks[tab].last != .chat { stacks[tab].append(.chat) }
-            } else {
-                for i in stacks.indices where stacks[i].contains(.chat) { stacks[i].removeAll { $0 == .chat } }
-            }
-        }
-    }
+    /// 标签版：聊天正开着（它是推进当前标签里的一页，系统的返回按钮、左滑返回都有）
+    private var chatting: Bool { useTabs && nav.chatting }
     @State private var then: (() -> Void)?   // 等开着的页收下去再做的（系统说收好了才做，不靠固定等多久）
     @State private var waitChat = false       // 要等的是聊天那一页退回去（它退完没有回话，靠下面的计时）
     @State private var hop = 0                // 第几次跳转：兜底的计时只管自己那次
@@ -67,19 +53,7 @@ import UserNotifications
     var body: some Scene {
         WindowGroup {
             Group {
-                if useTabs { tabbed } else {
-                    NavigationStack(path: $path) {
-                        Desk(chat: { path = [.chat] }, past: { path = [.past] }, addApp: { path = [.works] })
-                            .navigationDestination(for: Route.self) { r in
-                                switch r {
-                                case .chat: Talk()
-                                case .past: Past { path = [.past, .chat] }
-                                case .folder(let f): Past(folder: f) { path.append(.chat) }      // 从文件夹点进去的：返回还回到这个文件夹
-                                case .works: Works()
-                                }
-                            }
-                    }
-                }
+                if useTabs { TabsRoot() } else { DeskRoot() }
             }
             .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()).modifier(Frosted()) }
             .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
@@ -89,6 +63,7 @@ import UserNotifications
             .modifier(CloudOffer())
             .modifier(LiveWatch())
             .environment(home)
+            .environment(nav)
             .task {      // 测试截图用：这一次打开里换成霓虹、开流动（不存，下次打开还是原来的）
                 guard CommandLine.arguments.contains("-neonDemo") else { return }
                 var l = home.look
@@ -110,12 +85,12 @@ import UserNotifications
                 home.setLook(l, pushed: &pushed)
             }
             .onChange(of: home.goChat) {
-                guard useTabs else { home.playing = nil; if path.last != .chat { path = [.chat] }; return }
+                guard useTabs else { home.playing = nil; if nav.path.last != .chat { nav.path = [.chat] }; return }
                 guard !chatting else { home.playing = nil; home.switching = false; home.recalling = false; return }      // 聊天已经开着：把上面盖着的收起就行
                 // 先把开着的设置、记忆、作品收起来，等它们退下去再盖上聊天
                 let busy = home.switching || home.recalling || home.playing != nil
                 home.switching = false; home.recalling = false; home.playing = nil
-                afterClose(chat: false, busy: busy) { chatting = true }
+                afterClose(chat: false, busy: busy) { nav.chatting = true }
             }
             .onChange(of: home.pageAsk) {
                 let page = home.pageWanted, tweak = home.tweakWanted      // 这一刻就记下是去改外观还是去摆贴纸：等的时候来了下一个请求也不会串
@@ -124,19 +99,19 @@ import UserNotifications
                 let wasChat = chatting && !toChat
                 let open = home.switching || home.recalling || home.playing != nil || wasChat
                 home.switching = false; home.recalling = false; home.playing = nil
-                if wasChat { chatting = false }
+                if wasChat { nav.chatting = false }
                 afterClose(chat: wasChat, busy: open) { Task {      // 等收起来再去那一页
                     switch page {
-                    case "chat": if useTabs { chatting = true } else if path.last != .chat { path = [.chat] }
-                    case "home": if useTabs { tab = 0; stacks[0] = [] } else { path = [] }
-                    case "past": if useTabs { tab = 1; stacks[1] = [] } else { path = [.past] }      // 停在文件夹里的：退回列表
-                    case "works": if useTabs { tab = 2; stacks[2] = [] } else { path = [.works] }
+                    case "chat": if useTabs { nav.chatting = true } else if nav.path.last != .chat { nav.path = [.chat] }
+                    case "home": if useTabs { nav.tab = 0; nav.stacks[0] = [] } else { nav.path = [] }
+                    case "past": if useTabs { nav.tab = 1; nav.stacks[1] = [] } else { nav.path = [.past] }      // 停在文件夹里的：退回列表
+                    case "works": if useTabs { nav.tab = 2; nav.stacks[2] = [] } else { nav.path = [.works] }
                     case "notes": home.recalling = true
                     case "settings": home.switching = true
                     default: break
                     }
                     try? await Task.sleep(for: .milliseconds(450))
-                    if useTabs, let want = ["home": 0, "past": 1, "works": 2][page], tab != want || chatting { return }      // 等的这一会儿自己切去了别处：不追着进装饰
+                    if useTabs, let want = ["home": 0, "past": 1, "works": 2][page], nav.tab != want || chatting { return }      // 等的这一会儿自己切去了别处：不追着进装饰
                     if tweak { home.startTweak(on: page) } else { home.startDecor(page) }
                 } }
             }
@@ -155,60 +130,116 @@ import UserNotifications
 
 enum Route: Hashable { case chat, past, works, folder(Past.Folder) }
 
-extension NewhomeApp {
-    /// 标签版：首页、对话、作品三页；点开一段对话，推进当前标签里（底下那一排收起）。
-    /// 底下那一排是自己画的（TabStrip）：系统的那条藏起来——它不让融进背景，也不能按住滑着换
-    private var tabbed: some View {
-        TabView(selection: $tab) {
-            Tab("首页", systemImage: "house", value: 0) {
-                NavigationStack(path: $stacks[0]) {
-                    Desk(chat: { chatting = true }, past: { tab = 1 }, tabbed: true, addApp: { tab = 2 })
-                        .navigationDestination(for: Route.self) { tabPage($0) }
-                        .toolbarVisibility(.hidden, for: .tabBar)
-                        .safeAreaInset(edge: .bottom, spacing: 0) { bar }      // 挂在页面本身上：页面里自己的底栏（首页输入框）会排在它上面
-                }
-            }
-            Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
-                NavigationStack(path: $stacks[1]) {
-                    Past(tabbed: true) { chatting = true }
-                        .navigationDestination(for: Route.self) { tabPage($0) }
-                        .toolbarVisibility(.hidden, for: .tabBar)
-                        .safeAreaInset(edge: .bottom, spacing: 0) { bar.modifier(PosterTint()) }      // 挂在页面本身上：页面里自己的底栏（首页输入框）会排在它上面
-                }
-            }
-            Tab("作品", systemImage: "square.grid.2x2", value: 2) {
-                NavigationStack(path: $stacks[2]) {
-                    Works(tabbed: true)
-                        .navigationDestination(for: Route.self) { tabPage($0) }
-                        .toolbarVisibility(.hidden, for: .tabBar)
-                        .safeAreaInset(edge: .bottom, spacing: 0) { bar }      // 挂在页面本身上：页面里自己的底栏（首页输入框）会排在它上面
-                }
+/// 现在在哪一页。单独放一个对象，谁要看谁自己看：存在 App 那一层的状态变了，标签页里头不一定马上跟着动
+/// （点了一段对话，要等别处也动一下才推过去）
+@Observable final class Nav {
+    /// 主屏幕版：打开就是「家」；聊天、对话列表从家里进去（UI 测试照老样子从聊天开始）
+    var path: [Route] = ProcessInfo.processInfo.arguments.contains("-chatFirst") ? [.past, .chat] : []
+    var tab = 0                                     // 标签版：现在是哪个标签
+    var stacks: [[Route]] = [[], [], []]            // 标签版：三个标签各自的页面栈
+    var scrub: Int?                                 // 手按在底下那一排上，停在哪个标签
+    var pull: CGFloat = 0                           // 手在底下那一排上滑出去多远
+
+    /// 标签版：当前标签里推着聊天
+    var chatting: Bool {
+        get { stacks.indices.contains(tab) && stacks[tab].last == .chat }
+        set {
+            if newValue {
+                if stacks.indices.contains(tab), stacks[tab].last != .chat { stacks[tab].append(.chat) }
+            } else {
+                for i in stacks.indices where stacks[i].contains(.chat) { stacks[i].removeAll { $0 == .chat } }
             }
         }
-        .environment(\.tabPull, strip ? pull : 0)
-        .overlay { if let h = scrub, strip { TabGhost(tab: tab, hover: h, pull: pull).passThrough().transition(.opacity) } }
-        .onChange(of: strip) { _, on in if !on { scrub = nil; pull = 0 } }
+    }
+}
+
+/// 主屏幕版
+private struct DeskRoot: View {
+    @Environment(Nav.self) private var nav
+    var body: some View {
+        @Bindable var nav = nav
+        NavigationStack(path: $nav.path) {
+            Desk(chat: { nav.path = [.chat] }, past: { nav.path = [.past] }, addApp: { nav.path = [.works] })
+                .navigationDestination(for: Route.self) { r in
+                    switch r {
+                    case .chat: Talk()
+                    case .past: Past { nav.path = [.past, .chat] }
+                    case .folder(let f): Past(folder: f) { nav.path.append(.chat) }      // 从文件夹点进去的：返回还回到这个文件夹
+                    case .works: Works()
+                    }
+                }
+        }
+    }
+}
+
+/// 标签版：首页、对话、作品三页；点开一段对话，推进当前标签里（底下那一排收起）。
+/// 底下那一排是自己画的（TabStrip）：系统的那条藏起来——它不让融进背景，也不能按住滑着换
+private struct TabsRoot: View {
+    @Environment(Nav.self) private var nav
+    @Environment(Home.self) private var home
+
+    var body: some View {
+        @Bindable var nav = nav
+        let strip = StripBar.on(nav, home)
+        TabView(selection: $nav.tab) {
+            Tab("首页", systemImage: "house", value: 0) {
+                TabRoom(i: 0) { Desk(chat: { nav.chatting = true }, past: { nav.tab = 1 }, tabbed: true, addApp: { nav.tab = 2 }) }
+            }
+            Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
+                TabRoom(i: 1) { Past(tabbed: true) { nav.chatting = true } }
+            }
+            Tab("作品", systemImage: "square.grid.2x2", value: 2) {
+                TabRoom(i: 2) { Works(tabbed: true) }
+            }
+        }
+        .environment(\.tabPull, strip ? nav.pull : 0)
+        .overlay { if let h = nav.scrub, strip { TabGhost(tab: nav.tab, hover: h, pull: nav.pull).passThrough().transition(.opacity) } }
+        .onChange(of: strip) { _, on in if !on { nav.scrub = nil; nav.pull = 0 } }
         .task {      // 测试截图用：停在「按着从首页往右滑了一大半、到了对话上」的样子（手势进行中截不到图）
             guard CommandLine.arguments.contains("-scrubDemo") else { return }
             try? await Task.sleep(for: .seconds(1))
-            scrub = 1; pull = 0.7
+            nav.scrub = 1; nav.pull = 0.7
         }
     }
+}
 
-    /// 底下那一排：挂在三个标签的第一页本身上（挂在 TabView 或导航外面，里面的页面不知道底下多了一排，首页的输入框会跟它叠在一起）
-    private var bar: some View { StripSeat(on: strip, drop: { scrub = nil; pull = 0 }) { TabStrip(tab: $tab, hover: $scrub, pull: $pull) } }
+/// 标签版的一个标签：自己的导航，自己看着自己的那一摞页面
+private struct TabRoom<Root: View>: View {
+    @Environment(Nav.self) private var nav
+    let i: Int
+    @ViewBuilder let root: () -> Root
 
-    /// 底下那一排要不要摆：聊天推出来、摆贴纸、点着改外观的时候收起（键盘开着的时候也收，见 StripSeat）
-    private var strip: Bool { !chatting && home.decorating == nil && !(home.tweaking && home.tweakOn != nil) }
-
-
-    /// 标签版里能推进去的页
-    @ViewBuilder private func tabPage(_ r: Route) -> some View {
-        switch r {
-        case .chat: Talk().toolbarVisibility(.hidden, for: .tabBar)
-        case .folder(let f): Past(tabbed: true, folder: f) { chatting = true }.toolbarVisibility(.hidden, for: .tabBar)
-        case .past, .works: EmptyView()      // 标签版里这两页是标签，不推
+    var body: some View {
+        @Bindable var nav = nav
+        NavigationStack(path: $nav.stacks[i]) {
+            root()
+                .navigationDestination(for: Route.self) { r in
+                    switch r {
+                    case .chat: Talk().toolbarVisibility(.hidden, for: .tabBar)
+                    case .folder(let f): Past(tabbed: true, folder: f) { nav.chatting = true }.toolbarVisibility(.hidden, for: .tabBar)
+                    case .past, .works: EmptyView()      // 标签版里这两页是标签，不推
+                    }
+                }
+                .toolbarVisibility(.hidden, for: .tabBar)
+                // 底下那一排挂在三个标签的第一页本身上（挂在 TabView 或导航外面，里面的页面不知道底下多了一排，首页的输入框会跟它叠在一起）
+                .safeAreaInset(edge: .bottom, spacing: 0) { StripBar(tint: i == 1) }
         }
+    }
+}
+
+/// 底下那一排：聊天推出来、摆贴纸、点着改外观的时候收起（键盘开着的时候也收，见 StripSeat）
+private struct StripBar: View {
+    @Environment(Nav.self) private var nav
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    var tint = false      // 对话那一页：跟着照片的颜色
+
+    static func on(_ nav: Nav, _ home: Home) -> Bool { !nav.chatting && home.decorating == nil && !(home.tweaking && home.tweakOn != nil) }
+
+    var body: some View {
+        @Bindable var nav = nav
+        StripSeat(on: StripBar.on(nav, home), drop: { nav.scrub = nil; nav.pull = 0 }) { TabStrip(tab: $nav.tab, hover: $nav.scrub, pull: $nav.pull) }
+            .environment(\.paint, tint ? Poster.paint(paint, in: home) : paint)
     }
 }
 

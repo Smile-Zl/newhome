@@ -75,9 +75,16 @@ nonisolated enum Poster {
         return q
     }
 
-    /// 这一页用哪张：单独给它挑的，不然是整体那张。单独给它设了颜色的、文件没了或打不开的，都当没有照片
+    /// 这一页的底：单独给它设过的；没设过就跟首页；首页也没单独设过是 nil（用整体那张）
+    static func own(_ p: Paint) -> PageLook? {
+        if let d = p.decor["past"], d.ground { return d }
+        if let d = p.decor["home"], d.ground { return d }
+        return nil
+    }
+
+    /// 这一页用哪张。设的是颜色的、文件没了或打不开的，都当没有照片
     @MainActor static func name(_ p: Paint, in home: Home) -> String? {
-        let n = if let d = p.decor["past"], d.ground { d.photo } else { p.photo }
+        let n = if let d = own(p) { d.photo } else { p.photo }
         guard let n, let u = home.pictureURL(n), FileManager.default.fileExists(atPath: u.path), tones(n, in: home) != nil else { return nil }
         return n
     }
@@ -289,11 +296,4 @@ struct PosterFloor: ViewModifier {
             content.modifier(Floor(page: "past"))
         }
     }
-}
-
-/// 底下那一排也用这一页的颜色（它挂在页面外面，拿不到页面里换过的）
-struct PosterTint: ViewModifier {
-    @Environment(Home.self) private var home
-    @Environment(\.paint) private var paint
-    func body(content: Content) -> some View { content.environment(\.paint, Poster.paint(paint, in: home)) }
 }
