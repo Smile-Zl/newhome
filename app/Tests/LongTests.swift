@@ -71,7 +71,7 @@ import Foundation
         #expect(home.earlier() == first && home.skip == left - 1)
         let more = home.bubbles.count - count
         #expect(more >= 150 && home.bubbles[more].id == first)
-        #expect(home.blocks.count == 2 && home.blocks[1].id == first && home.blocks.flatMap(\.lines).count == home.fold)
+        #expect(home.shown.last?.text == "新的一句" && home.shown.count < 90)      // 拿出来了，先不画
         while home.earlier() != nil {}
         #expect(home.skip == 0 && home.bubbles.map(\.text) == all.map(\.text) + ["新的一句"])
         #expect(home.live().first?.text == "第901句")      // 翻上去看，不会多发给 AI
@@ -101,8 +101,12 @@ import Foundation
         let shelf = room(), all = talk(1000), id = try put(all, in: shelf, upTo: 900, forgets: forgets)
         let home = Home(shelf: shelf)
         home.jump(chat: id, line: all[430].id)
-        #expect(home.bubbles.contains { $0.id == all[430].id } && home.blocks.contains { $0.id == all[430].id })
+        #expect(home.shown.contains { $0.id == all[430].id } && home.shown.count < 100 && home.foot != nil)      // 只画它前后那一截
         #expect(home.bubbles.last?.text == "第999句")
+        while home.foot != nil { home.sink() }      // 往下翻：一截一截接到最后
+        #expect(home.shown.last?.text == "第999句")
+        home.tuck()
+        #expect(home.shown.count == Home.page && home.shown.last?.text == "第999句")
     }
 
     @Test func 提要正好压到没拿出来的那截() throws {
@@ -163,16 +167,35 @@ import Foundation
         #expect(shelf.page(id)?.lines.map(\.text) == all.map(\.text) + ["甲", "乙"])
     }
 
-    @Test func 删了老话接缝跟着挪() throws {
+    @Test func 往上翻一截一截画() throws {
         let shelf = room(), all = talk(1000)
         _ = try put(all, in: shelf, upTo: 900, forgets: forgets)
         let home = Home(shelf: shelf)
-        home.earlier()
-        let seam = home.blocks[1].id
-        home.remove([home.bubbles[0]])      // 删一句自己说的，连着它回的那句
-        #expect(home.blocks.count == 2 && home.blocks[1].id == seam)
+        #expect(home.shown.count == Home.page && home.above)
+        var seen = home.shown.first?.id, pulls = 0
+        while let was = home.rise() {
+            #expect(was == seen && home.shown.contains { $0.id == was } && home.shown.count <= Home.page * 6)      // 原来那句还在，画着的不会越来越多
+            seen = home.shown.first?.id
+            pulls += 1
+            if pulls > 40 { break }
+        }
+        #expect(home.shown.first?.text == "第0句" && !home.above && pulls < 40)
+    }
+
+    @Test func 删了撤销了画到哪不乱() throws {
+        let shelf = room(), all = talk(1000)
+        _ = try put(all, in: shelf, upTo: 900, forgets: forgets)
+        let home = Home(shelf: shelf)
+        _ = home.rise()
+        let was = home.shown.map(\.id)
+        home.remove([home.bubbles[0]])      // 删的是没画着的：画着的一句不动
+        #expect(home.shown.map(\.id) == was)
         home.undoRemove()
-        #expect(home.blocks.count == 2 && home.blocks[1].id == seam && home.blocks.flatMap(\.lines).count == home.fold)
+        #expect(home.shown.map(\.id) == was)
+        home.remove([home.shown[home.shown.startIndex + 2]])      // 删画着的一句自己说的，连着它回的那句
+        #expect(home.shown.count == was.count - 2)
+        home.undoRemove()
+        #expect(home.shown.map(\.id) == was)
     }
 
     @Test func 备份带着早的那几截() async throws {

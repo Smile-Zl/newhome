@@ -792,7 +792,7 @@ final class WalkTests: XCTestCase {
         sleep(1)
         let now = top() ?? -1
         shot("长3-再往上-\(was)到\(now)-\(note())")
-        XCTAssert((890...906).contains(was), "接上以后画面没停在原来那句（第 900 句）：第 \(was) 句")
+        XCTAssert((1150...1166).contains(was), "接上以后画面没停在原来那句（第 1160 句）：第 \(was) 句")
         XCTAssert(was > 0 && now > 0 && now < was && was - now < 30, "接上的地方不连着：\(was) 到 \(now)")
         // 回到最新
         let latest = app.buttons["回到最新"]
@@ -802,6 +802,31 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("长4-回到最新-\(note())")
         XCTAssertFalse(app.buttons["回到最新"].exists, "点了「回到最新」，没到最底下：\(note())")
+        // 搜很早的一句，跳过去；往下翻，后面的一截截接得上；再回到最新
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["查找"].firstMatch.tap()
+        let find = app.searchFields.firstMatch
+        XCTAssert(find.waitForExistence(timeout: 8), "没打开查找")
+        find.tap()
+        find.typeText("第 200 句")
+        let hit = app.buttons.matching(NSPredicate(format: "label CONTAINS '第 200 句'")).firstMatch
+        XCTAssert(hit.waitForExistence(timeout: 10), "没搜到第 200 句")
+        hit.tap()
+        XCTAssert(line(200).waitForExistence(timeout: 8), "没跳到第 200 句")
+        sleep(2)
+        let at = top() ?? -1
+        shot("长5-跳到第200句-最上面是\(at)-\(note())")
+        XCTAssert((186...206).contains(at), "跳过去停的不是第 200 句附近：\(at)")
+        for _ in 0..<6 { area.swipeUp(velocity: .fast) }
+        sleep(1)
+        let down = top() ?? -1
+        shot("长6-往下翻-\(down)-\(note())")
+        XCTAssert(down > at + 20, "跳到以前那句以后，往下翻不动：\(at) 到 \(down)")
+        XCTAssert(latest.waitForExistence(timeout: 3))
+        latest.tap()
+        sleep(2)
+        XCTAssert(line(1198).exists && !latest.exists, "从很早的地方点「回到最新」，没到最底下：\(note())")
+        shot("长7-从早的地方回到最新-\(note())")
     }
 
     /// 外观：一页设置。顶上固定一小块预览；主题一排（默认、自己的、新建）；壁纸、字号；精调分气泡、颜色、面板、排布四类。

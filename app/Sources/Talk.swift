@@ -8,7 +8,6 @@ struct Talk: View {
 
     @Environment(Home.self) private var home
     static let endID = UUID()      // 内容最底下那个记号：「回到最新」滚到它
-    static func joint(_ line: UUID) -> String { "joint." + line.uuidString }      // 老话里一块的顶
     @State private var follow = true      // 现在是不是在最底下（不在就摆出「回到最新」）
     @State private var tail = Tail()      // 刚发的那句顶到最上面用的
     @State private var profile: String?    // 点了顶上的名字：看哪个 AI 的那一页
@@ -18,26 +17,22 @@ struct Talk: View {
         @Bindable var home = home
         ScrollView {
             ScrollViewReader { reader in
-            // 老的看到才画，最近的一直画着
+            // 只画最近一截，翻到头再往上画。画着的都真画出来，不用「看到才画」那种：那种没画的只能估个高度，一画出来高度就变，停不准
             VStack(alignment: .leading, spacing: paint.gap) {
                 if home.editingChat { DemoChat().padding(.bottom, 22) } else {      // 改外观时：换成一整套样例，聊天里会出现的东西每样一个
-                    let p = prep()      // 谁跟谁是一个回复、时间标在哪……整页算一次，上下两段共用
-                    if home.skip > 0 { ProgressView().frame(maxWidth: .infinity).frame(height: 30).accessibilityLabel("正在载入更早的消息") }      // 再早的：翻到头停下来就接上
-                    ForEach(home.blocks) { one in      // 老话一块一块的，看到才画。每块顶上有个记号：接上更早的、跳到某一句都滚到它（懒加载里头的那一句滚不准）
-                        VStack(spacing: 0) {
-                            Color.clear.frame(height: 0).id(Talk.joint(one.id))
-                            LazyVStack(alignment: .leading, spacing: paint.gap) { rows(one.lines, p) }.scrollTargetLayout()
-                        }
-                    }
-                    rows(home.bubbles.dropFirst(home.fold), p)
+                    let p = prep()      // 谁跟谁是一个回复、时间标在哪……整页算一次
+                    if home.above { ProgressView().frame(maxWidth: .infinity).frame(height: 30).accessibilityLabel("正在载入更早的消息") }      // 再早的：翻到头停下来就接上
+                    rows(home.shown, p)
+                    if home.foot != nil { ProgressView().frame(maxWidth: .infinity).frame(height: 30).accessibilityLabel("正在载入后面的消息") }
                     // 最底下：量真内容的底在哪（下面垫的空白不算）、垫的空白、底边。合成一块，「回到最新」滚到这一块的底
                     VStack(spacing: 0) {
                         Color.clear.frame(height: 0)
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("talk")).minY } action: { y in tail.end = y }
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("talk.view")).minY.rounded() } action: { y in
                                 tail.floor = y      // 真内容的底（下面垫的空白不算）现在在屏幕上哪儿
-                                let b = y <= tail.room + 20
+                                let b = y <= tail.room + 20 && home.foot == nil
                                 if follow != b { follow = b }
+                                if home.foot != nil, y < tail.room + 900 { home.sink() }      // 快翻到画着的最后了：后面接着画
                             }
                         TailSpace(tail: tail)
                         Color.clear.frame(height: 22)
@@ -75,7 +70,7 @@ struct Talk: View {
                     let old = tail.room, wasBottom = tail.floor <= old + 20
                     tail.room = h
                     if h > tail.tall { tail.tall = h }
-                    let b = tail.floor <= h + 20
+                    let b = tail.floor <= h + 20 && home.foot == nil
                     if follow != b { follow = b }
                     // 人正在拖、正在把刚发的那句顶上去、底下还垫着空白（空白自己会让）的时候不抢
                     if old > 0, wasBottom, abs(old - h) > 1, !tail.busy, tail.pending == nil, tail.space < 1 {
@@ -225,8 +220,7 @@ struct Talk: View {
             guard let to else { return }
             follow = false      // 跳到以前那句，别又被拽回最下面
             tail.landing = nil
-            if home.blocks.contains(where: { $0.id == to }) { tail.reader?.scrollTo(Talk.joint(to), anchor: UnitPoint(x: 0.5, y: 0.2)) }      // 老话里的：一步到，不一路滚过去（路上的全要画一遍）
-            else { withAnimation(Motion.pick(Motion.layout)) { tail.reader?.scrollTo(to, anchor: .center) } }
+            withAnimation(Motion.pick(Motion.layout)) { tail.reader?.scrollTo(to, anchor: .center) }
             home.jumpTo = nil
         }
         .modifier(Asks())      // 几个「可以吗」的弹窗：单独放，链子太长编译器算不过来
@@ -242,35 +236,46 @@ struct Talk: View {
         return home.groupName ?? home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、")
     }
 
-    /// 翻到头、手也停了：把再早的一截接在上面，画面停在原来那句。手每翻一回最多接一截，不会自己一直接下去
+    /// 翻到头、手也停了：往上多画一截，画面停在原来那句。手每翻一回最多接一截，不会自己一直接下去
     private func more() {
-        guard home.skip > 0, !home.editingChat, let was = home.earlier() else { return }
-        tail.mark("up\(home.skip)")
-        tail.track("接\(home.bubbles.count)")
-        let old = home.blocks.contains { $0.id == was }, at = UnitPoint(x: 0.5, y: 0.05), one = home.id
-        func back() { if old { tail.reader?.scrollTo(Talk.joint(was), anchor: at) } else { tail.reader?.scrollTo(was, anchor: at) } }
+        guard home.above, !home.editingChat, let was = home.rise() else { return }
+        tail.mark("up\(home.top)")
+        tail.track("接\(home.shown.count)")
+        let one = home.id
+        func back() { tail.reader?.scrollTo(was, anchor: UnitPoint(x: 0.5, y: 0.05)) }
         back()
-        Task { @MainActor in      // 新接上的那截高度先是估的，排好以后会变：再对两次
-            for wait in [20, 150] {
-                try? await Task.sleep(for: .milliseconds(wait))
-                guard tail.still, home.id == one else { return }
-                back()
-                tail.track("对")
+        Task { @MainActor in      // 排好以后再对一次
+            try? await Task.sleep(for: .milliseconds(40))
+            guard tail.still, home.id == one else { return }
+            back()
+            tail.track("对")
+        }
+    }
+
+    /// 打开一段：停在最底下；一截还铺不满一屏的（好几句都折起来了），往上再画一截
+    private func land() {
+        guard !home.bubbles.isEmpty, tail.opened != home.id else { return }      // 盖在上面的页收了也会走到这儿：那不算打开，别把正看着前面的人拽下去
+        tail.opened = home.id
+        guard tail.pending == nil, home.jumpTo == nil, home.foot == nil else { return }      // 正要跳到以前某一句：不去最底下
+        bottom(smooth: false)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            for _ in 0..<5 where tail.end > 0 && tail.end < tail.room && home.foot == nil {
+                guard home.rise() != nil else { return }
+                try? await Task.sleep(for: .milliseconds(60))
             }
         }
     }
 
-    /// 打开一段长的：停在最底下
-    private func land() { if home.fold > 0, tail.pending == nil, home.jumpTo == nil { bottom(smooth: false) } }
-
-    /// 滚到最底下。老话是看到才画的，没画的先估个高度，画出来会变：到了再看一眼，没到底就补一下。手一碰就不补了
+    /// 滚到最底下。到了再看一眼，没到底就补一下；手一碰就不补了
     private func bottom(smooth: Bool) {
-        let mine = UUID()
+        let mine = UUID(), far = home.foot != nil || home.shown.count > Home.page * 2      // 看着以前那一截的：先换回最后那截，一步到，不一路滚过去
+        if smooth { home.tuck() }
         tail.landing = mine
         func go() { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
-        if smooth { withAnimation(Motion.pick(Motion.settle)) { go() } } else { go() }
+        if smooth, !far { withAnimation(Motion.pick(Motion.settle)) { go() } } else { go() }
         Task { @MainActor in
-            for wait in smooth ? [500, 250, 300] : [30, 120, 300] {
+            for wait in smooth && !far ? [500, 250] : [30, 120, 300] {
                 try? await Task.sleep(for: .milliseconds(wait))
                 guard tail.landing == mine, tail.pending == nil else { return }
                 if tail.floor > tail.room + 4 { go(); tail.track("补") }
@@ -308,7 +313,7 @@ struct Talk: View {
 
     /// 排这一页要先算好的：谁跟谁是同一个回复、工具行并到哪、整段复制的字、时间标在哪
     private struct Prep {
-        var all: [Bubble] = []
+        var last: UUID?      // 整段最后一句
         var joined = Set<ObjectIdentifier>()
         var carry: [ObjectIdentifier: [Act]] = [:]
         var folded = Set<ObjectIdentifier>()
@@ -317,7 +322,8 @@ struct Talk: View {
     }
 
     private func prep() -> Prep {
-        let all = home.bubbles
+        // 只算画着的那些；前后多带几句，边上那句跟没画的是不是同一个回复才看得出来
+        let some = home.shown, all = Array(home.bubbles[max(0, some.startIndex - 20)..<min(home.bubbles.count, some.endIndex + 20)]), newest = home.bubbles.last
         let joined = Set(zip(all, all.dropFirst()).compactMap { a, b in      // 同一家连着说的下一段（中间没人插话）
             !a.mine && !b.mine && a.who == b.who && a.log.isEmpty && b.log.isEmpty && !a.cue && !b.cue && (a.at.flatMap { x in b.at.map { abs($0.timeIntervalSince(x)) } } ?? 0) < 300 ? ObjectIdentifier(b) : nil
         })
@@ -335,7 +341,7 @@ struct Talk: View {
         // 一个回复（连着的几段）：朗读、复制这些放在最后一段有字、没出错的那段下面，复制的是整个回复
         var whole: [ObjectIdentifier: String] = [:], run: [Bubble] = []
         // 还在写的那一段：它的字一直在变，这里一个字都不读。读了的话每出一个字，这一整页所有消息都要重排一遍，消息一多就卡
-        let writing = home.writing || home.helping ? all.last.flatMap { $0.mine ? nil : $0 } : nil
+        let writing = home.writing || home.helping ? newest.flatMap { $0.mine ? nil : $0 } : nil
         func close() {
             if let writing, run.contains(where: { $0 === writing }) { run = []; return }      // 还在写的那个回复：写完再算
             if let owner = run.last(where: { !$0.shown.isEmpty && $0.trouble == nil }) {
@@ -349,8 +355,8 @@ struct Talk: View {
         }
         close()
         var owners = Set(whole.keys)
-        if home.writing, let live = all.last { owners.remove(ObjectIdentifier(live)) }      // 还在写的那个回复：写完再标时间，不跟着跳
-        return Prep(all: all, joined: joined, carry: carry, folded: folded, whole: whole, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
+        if home.writing, let live = newest { owners.remove(ObjectIdentifier(live)) }      // 还在写的那个回复：写完再标时间，不跟着跳
+        return Prep(last: newest?.id, joined: joined, carry: carry, folded: folded, whole: whole, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
     }
 
     /// 还在等它回、它还在写
@@ -368,13 +374,13 @@ struct Talk: View {
     }
 
     private func rows(_ some: ArraySlice<Bubble>, _ p: Prep) -> some View {
-        let all = p.all, joined = p.joined, carry = p.carry, folded = p.folded, whole = p.whole, stamps = p.stamps
+        let newest = p.last, joined = p.joined, carry = p.carry, folded = p.folded, whole = p.whole, stamps = p.stamps
         let left = paint.left
         let pinned = tail.anchor      // 刚发的是哪句：量它的位置
         return ForEach(some) { b in
             VStack(spacing: 4) {
                 if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center).padding(.bottom, 8) }      // 隔了一阵：中间标一下时间
-                Row(bubble: b, last: b.id == all.last?.id, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b))).risen(b.up)
+                Row(bubble: b, last: b.id == newest, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b))).risen(b.up)
                     .modifier(Pickable(bubble: b))
                 if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading) }      // 这一段最下面的时间
             }
@@ -424,6 +430,7 @@ private struct Edges: ViewModifier {
     @ObservationIgnored var still = true        // 没在滚（手没碰、也没有动画在滚）
     @ObservationIgnored var owed = false        // 该收底下的空白了，等手停下来
     @ObservationIgnored var pulled = false      // 手翻过（刚打开、自己滚的不算翻到头）
+    @ObservationIgnored var opened: UUID?       // 打开以后已经停到过底下的是哪段
     @ObservationIgnored var landing: UUID?      // 正在往最底下去（手一碰、跳到别处就不算了）
     var space: CGFloat { anchor == nil ? 0 : max(0, (max(tall, room) - (end - top) - 22).rounded()) }      // 22：内容底下留的边
 

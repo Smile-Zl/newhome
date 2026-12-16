@@ -70,14 +70,11 @@ import UserNotifications
     var solid: Bool { !shown.isEmpty || !pictures.isEmpty || !files.isEmpty || !meme.isEmpty || !voice.isEmpty || acts.contains { $0.meme != nil } }
 }
 
-/// 聊天页里的一块老话（id 是头一句的）
-struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
-
 @Observable final class Home {
     private(set) var id = UUID()
     private(set) var bubbles: [Bubble] = []
-    private(set) var fold = 0      // 打开时就有的老话，到第几句
-    private(set) var joints: [Int] = []      // 老话分成几块画，每块从第几句起（第一块从 0 起，不用写）
+    private(set) var top = 0         // 画面上从第几句画起（再前面的翻上去再画）
+    private(set) var foot: Int?      // 画到第几句为止（不含）。nil 是一直到最后；跳到以前某一句时，后面隔太远的先不画
     private(set) var skip = 0      // 再早的还有几截没拿出来（bubbles 是从第 skip 截起的）
     @ObservationIgnored private(set) var parts: [Page.Part] = []      // 早的那几截
     @ObservationIgnored var tidying: Task<Pressed?, Never>?      // 正在后台压前情提要
@@ -366,8 +363,37 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
     /// 给别的地方（小帮手）往聊天里加一句
     func append(_ b: Bubble) { bubbles.append(b) }
 
-    /// 一次聊得久了：只让最近三十句一直画着，再往前的改成滚到才画（不然越聊越多，键盘一起一落都要把它们全重排一遍）
-    func tuck() { if bubbles.count - fold > 80 { fold = bubbles.count - 40 } }
+    static let page = 40      // 一回画多少句
+
+    /// 画面上这会儿画着哪几句。画着的都真画出来（不是看到才画）：高矮是准的，接上、跳过去都停得准
+    var shown: ArraySlice<Bubble> {
+        let end = min(foot ?? bubbles.count, bubbles.count)
+        return bubbles[min(top, end)..<end]
+    }
+
+    /// 回到最后那一截。聊得久了、刚发一句、点「回到最新」都走这儿：前面的收起来，不然越画越多，键盘一起一落都要全重排一遍
+    func tuck() {
+        if foot != nil || bubbles.count - top > Home.page * 2 { (top, foot) = (max(0, bubbles.count - Home.page), nil) }
+    }
+
+    /// 上面还有没有
+    var above: Bool { top > 0 || skip > 0 }
+
+    /// 往上多画一截，回来的是原来最上面那句（画面停在它那儿）；没有了是 nil
+    func rise() -> UUID? {
+        guard let was = shown.first?.id ?? bubbles.first?.id else { return nil }
+        if top == 0, earlier() == nil { return nil }
+        guard top > 0 else { return nil }
+        top = max(0, top - Home.page)
+        if (foot ?? bubbles.count) - top > Home.page * 6 { foot = top + Home.page * 6 }      // 翻了好几回：最下面那些先不画（反正看不见）
+        return was
+    }
+
+    /// 往下多画一截（跳到以前某一句以后往下翻）。加在下面，画面不动
+    func sink() {
+        guard let f = foot else { return }
+        foot = f + Home.page >= bubbles.count ? nil : f + Home.page
+    }
 
     /// 这段一句话都没有（不是只有眼前没有）
     var blank: Bool { bubbles.isEmpty && skip == 0 }
@@ -375,27 +401,19 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
     /// 没拿出来的那些里，最后一句是哪句
     var edge: UUID? { skip > 0 ? parts[skip - 1].last : nil }
 
-    /// 老话那几块：每块一开头是哪句、有哪些
-    var blocks: [Block] {
-        let top = min(fold, bubbles.count)
-        guard top > 0 else { return [] }
-        let starts = [0] + Set(joints.filter { $0 > 0 && $0 < top }).sorted()
-        return zip(starts, starts.dropFirst() + [top]).map { Block(id: bubbles[$0].id, lines: bubbles[$0..<$1]) }
-    }
-
-    /// 拿掉一段：老话那几块的边界跟着挪
+    /// 拿掉一段：画到哪的边界跟着挪
     private func cutOut(_ r: Range<Int>) {
         bubbles.removeSubrange(r)
         func moved(_ n: Int) -> Int { n - max(0, min(n, r.upperBound) - r.lowerBound) }
-        fold = moved(fold)
-        joints = joints.map(moved)
+        top = moved(top)
+        foot = foot.map(moved)
     }
 
     /// 放回一段
     private func putBack(_ lines: [Bubble], at i: Int) {
         bubbles.insert(contentsOf: lines, at: i)
-        if i < fold { fold += lines.count }
-        joints = joints.map { $0 > i ? $0 + lines.count : $0 }
+        if i < top { top += lines.count }
+        if let f = foot, i < f { foot = f + lines.count }
     }
 
     /// 对方最近发的那张图：眼前这截没有，往早的几截里找
@@ -414,7 +432,7 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
         return Home.title(Bubble(l))
     }
 
-    /// 把再早的一截接在前面。回来的是原来最上面那一块（画面停在它那儿）；没有更早的、读不出来是 nil
+    /// 从手机里把再早的一截拿出来，接在前面（先不画，见 rise）。回来的是原来最前面那句；没有更早的、读不出来是 nil
     @discardableResult func earlier() -> UUID? {
         guard skip > 0, let was = bubbles.first?.id ?? edge else { return nil }
         let one = parts[skip - 1]
@@ -422,21 +440,24 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
         skip -= 1
         saved = lines + saved
         bubbles.insert(contentsOf: lines.map(Bubble.init), at: 0)
-        fold += lines.count
-        joints = [lines.count] + joints.map { $0 + lines.count }
+        top += lines.count
+        foot = foot.map { $0 + lines.count }
         if let r = removed, r.chat == id { removed?.groups = r.groups.map { (at: $0.at + lines.count, lines: $0.lines) } }      // 刚删的还能放回原位
         return was
     }
 
-    func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; fold = 0; joints = []; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
-    /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。那句在老话里：从那句起另分一块，才滚得过去；还没拿出来的先拿出来
+    /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。没画着的：只画它前后那一截；还没拿出来的先拿出来
     func jump(chat: UUID, line: UUID) {
         guard chat == id || entries.contains(where: { $0.id == chat }) else { return }      // 那段已经删了
         recalling = false
         if chat != id { open(chat) }
         while !bubbles.contains(where: { $0.id == line }), earlier() != nil {}
-        if let i = bubbles.firstIndex(where: { $0.id == line }), i > 0, i < fold { joints.append(i) }
+        if let i = bubbles.firstIndex(where: { $0.id == line }), i < top || i >= foot ?? bubbles.count {
+            let end = i + Home.page
+            (top, foot) = (max(0, i - Home.page / 2), end >= bubbles.count ? nil : end)
+        }
         goChat += 1
         Task { try? await Task.sleep(for: .milliseconds(450)); if id == chat { jumpTo = line } }
     }
@@ -462,7 +483,7 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
         loadedTools = Home.loaded(lines.flatMap { $0.acts ?? [] })      // 这段对话里拿过、用过的，回来还带着
         id = one
         saved = lines
-        (parts, skip, joints) = (page.parts ?? [], left.count, [])
+        (parts, skip) = (page.parts ?? [], left.count)
         if let i = entries.firstIndex(where: { $0.id == one }), let last = lines.compactMap(\.at).max(), abs(entries[i].date.timeIntervalSince(last)) > 1 {
             entries[i].date = last      // 以前存的是存盘时间：照最后一句话的时间改回来
             entries = Home.recent(entries)
@@ -480,7 +501,7 @@ struct Block: Identifiable { var id: UUID; var lines: ArraySlice<Bubble> }
             using = o
             keep()
         }
-        fold = max(0, lines.count - 30)
+        (top, foot) = (max(0, lines.count - Home.page), nil)
         bubbles = lines.map(Bubble.init)
         takeCallLogs()
         takeReach()      // 它主动发来、还没放进来的
@@ -1748,6 +1769,7 @@ extension Home {
         let token = UUID()
         removed = (id, groups, token)
         while bubbles.count < 30, earlier() != nil {}      // 眼前删得没剩几句，前面还有：接上
+        if shown.count < Home.page / 2 { _ = rise() }
         save()      // 删空了不存（盘上还是原来那段），撤销时间过了再整段删
         // 里面排着的提醒先撤（被划掉 App 也不会再响），撤销时原样排回去
         let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap(\.ticket)
