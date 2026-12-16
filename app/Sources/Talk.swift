@@ -73,9 +73,9 @@ struct Talk: View {
                     let b = tail.floor <= h + 20 && home.foot == nil
                     if follow != b { follow = b }
                     // 人正在拖、正在把刚发的那句顶上去、底下还垫着空白（空白自己会让）的时候不抢
-                    if old > 0, wasBottom, home.foot == nil, abs(old - h) > 1, !tail.busy, tail.pending == nil, tail.space < 1 {
+                    if old > 0, wasBottom || tail.held, home.foot == nil, abs(old - h) > 1, !tail.busy, tail.pending == nil, tail.space < 1 {
                         tail.mark("comp")
-                        withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
+                        hold()
                     }
                 }
         }
@@ -287,12 +287,29 @@ struct Talk: View {
         }
     }
 
+    /// 键盘起落、输入框变高：原来在底的还在底。高度会分几步报、也会赶上页面还没排好，过一会儿再看一眼，没到底就补上；手一碰、又要去别处就不管了
+    private func hold() {
+        let mine = tail.move()
+        tail.held = true
+        func go() { withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) } }
+        go()
+        Task { @MainActor in
+            for _ in 0..<2 {
+                try? await Task.sleep(for: .milliseconds(380))
+                guard tail.turn == mine else { return }
+                if tail.pending == nil, tail.space < 1, home.foot == nil, !replying, tail.floor > tail.room + 4 { go(); tail.mark("hold") }
+            }
+            tail.held = false
+        }
+    }
+
     /// 刚发出一句：把它顶到屏幕最上面，回复在它下面长，页面不用跟着滚。翻以前的聊天、通话记录、别人发来的不算
     private func pin() {
         if let a = tail.anchor, !home.bubbles.contains(where: { $0.id == a }) { tail.anchor = nil; tail.pending = nil }      // 垫着的那句被删了：空白收掉
         guard !home.editingChat, home.hopping == nil, let b = home.bubbles.last(where: { $0.mine && $0.log.isEmpty }), tail.anchor != b.id,
               let at = b.at, Date.now.timeIntervalSince(at) < 5 else { tail.mark("p0"); return }
         tail.mark("pin")
+        tail.held = false
         home.tuck()
         tail.top = tail.end      // 还没量到以前先当它就在最底下（新的一句本来就在那儿）：垫的空白一上来就差不多对
         tail.anchor = b.id
@@ -439,7 +456,8 @@ private struct Edges: ViewModifier {
     @ObservationIgnored var pulled = false      // 手翻过（刚打开、自己滚的不算翻到头）
     @ObservationIgnored var opened: UUID?       // 打开以后已经停到过底下的是哪段
     @ObservationIgnored var turn = 0            // 第几次挪地方：手一碰、又要去别处，前一次还没补完的就不补了
-    @discardableResult func move() -> Int { turn += 1; return turn }
+    @ObservationIgnored var held = false        // 正把最底下那句留在底下（键盘还在起落）
+    @discardableResult func move() -> Int { turn += 1; held = false; return turn }
     var space: CGFloat { anchor == nil ? 0 : max(0, (max(tall, room) - (end - top) - 22).rounded()) }      // 22：内容底下留的边
 
     // 下面几样只给自动测试看：滚动出了毛病时，把里头的数字和先后做了什么露在一个看不见的标签上

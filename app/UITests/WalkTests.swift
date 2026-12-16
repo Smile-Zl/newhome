@@ -206,7 +206,7 @@ final class WalkTests: XCTestCase {
         app.buttons["倒数日"].firstMatch.tap()
         if !app.navigationBars["倒数日"].waitForExistence(timeout: 6) {      // 刚关掉思考过程，键盘收起、底下的空白正往回收，这时候点会落空：拍下来，再点一次
             shot("28c-卡片第一下没点开")
-            app.buttons["倒数日"].firstMatch.tap()
+            app.buttons["倒数日"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.15)).tap()      // 点它的上半截：正中间可能被输入框盖着
         }
         XCTAssert(app.navigationBars["倒数日"].waitForExistence(timeout: 8))
         let inside = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '每年'")).firstMatch
@@ -744,6 +744,12 @@ final class WalkTests: XCTestCase {
         shot("滚6c-收了键盘-\(note())")
         XCTAssert(!app.keyboards.firstMatch.exists, "点空白的地方，键盘没收起来")
         XCTAssert(note().contains(" s0 "), "回完收了键盘，底下还空着一片：\(note())")
+        // 停在最底下时键盘弹起来：最后一句还在输入框上面，不被盖住
+        say.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        sleep(2)
+        shot("滚7-键盘又起来-\(note())")
+        XCTAssert(!app.buttons["回到最新"].exists, "停在最底下弹出键盘，最后一句被盖住了：\(note())")
         XCTAssert(one >= 0 && one < half, "第一句没在上面：\(one)")
         XCTAssert(two >= 0 && two < half, "第二句没顶到上面：\(two)")
         XCTAssert(three >= 0 && three < half, "第三句没顶到上面：\(three)")
@@ -782,16 +788,34 @@ final class WalkTests: XCTestCase {
         XCTAssert(note().contains("up"), "翻到头没有接上更早的：\(note())")
         XCTAssertEqual(note().components(separatedBy: "up").count, 2, "停一回该只接一截：\(note())")
         // 接上以后屏幕上该还是原来那几句：找出现在最上面是第几句，再往下翻一点，前面的要连着
-        func top() -> Int? {
-            app.staticTexts.matching(NSPredicate(format: "label MATCHES '第 [0-9]+ 句'")).allElementsBoundByIndex
-                .filter { $0.frame.minY > 60 && $0.frame.minY < app.frame.height * 0.7 }.min { $0.frame.minY < $1.frame.minY }
-                .flatMap { Int($0.label.filter(\.isNumber)) }
+        func top() -> Int? {      // 整页只拿一次来找。一句句问位置，八十句要问一分多钟
+            guard let root = try? app.snapshot() else { return nil }
+            let low = root.frame.height * 0.7
+            var best: (y: CGFloat, n: Int)?
+            func walk(_ s: XCUIElementSnapshot) {
+                let y = s.frame.minY, l = s.label
+                if s.elementType == .staticText, y > 60, y < low, l.hasPrefix("第 "), l.hasSuffix(" 句"), let n = Int(l.dropFirst(2).dropLast(2)), y < (best?.y ?? low) { best = (y, n) }
+                for c in s.children { walk(c) }
+            }
+            walk(root)
+            return best?.n
+        }
+        func keep(_ name: String) {      // 滚动的先后记下来，出了毛病好看
+            let a = XCTAttachment(string: (e.value as? String) ?? "没有")
+            a.name = name
+            a.lifetime = .keepAlways
+            add(a)
         }
         let was = top() ?? -1
-        area.swipeDown(velocity: .slow)
-        sleep(1)
-        let now = top() ?? -1
-        shot("长3-再往上-\(was)到\(now)-\(note())")
+        var now = was, tries = 0
+        while now == was, tries < 3 {      // 测试机慢的时候，划一下偶尔没收到：最多划三下，划了几下写在名字里
+            area.swipeDown(velocity: .slow)
+            tries += 1
+            sleep(1)
+            now = top() ?? -1
+            keep("长-再往上记录\(tries)")
+        }
+        shot("长3-再往上-划了\(tries)下-\(was)到\(now)-\(note())")
         XCTAssert((1150...1166).contains(was), "接上以后画面没停在原来那句（第 1160 句）：第 \(was) 句")
         XCTAssert(was > 0 && now > 0 && now < was && was - now < 30, "接上的地方不连着：\(was) 到 \(now)")
         // 回到最新
