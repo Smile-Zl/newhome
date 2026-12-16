@@ -758,7 +758,8 @@ final class WalkTests: XCTestCase {
         app.navigationBars.buttons["DeepSeek"].firstMatch.tap()
         sleep(2)
         shot("滚8a-弹出一页")
-        app.navigationBars.buttons["关闭"].firstMatch.tap()
+        let shut = app.navigationBars.buttons["关闭"].firstMatch
+        if shut.exists { shut.tap() } else { app.navigationBars.allElementsBoundByIndex.last?.buttons.firstMatch.tap() }
         sleep(3)
         shot("滚8b-关掉以后-\(app.keyboards.firstMatch.exists ? "键盘回来了" : "键盘没回来")-\(note())")
         XCTAssert(!covered(), "弹出来的页关掉以后，最后一句被盖住了：\(note())")
