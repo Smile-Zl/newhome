@@ -121,6 +121,9 @@ extension Home {
         save()
     }
 
+    /// 这会儿发给 AI 的话里，对方说的最后一句
+    var lastHeard: UUID? { live().last(where: { $0.mine && !$0.cue })?.id }
+
     /// 对方贴了、还没告诉 AI 的：跟着这一句带过去。告诉过没有，看后面的话带没带着它（带着的那句删了，就还算没告诉）
     func untold() -> [FaceNote] {
         guard Reaction.on, !calling else { return [] }

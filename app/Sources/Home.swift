@@ -903,8 +903,7 @@ import UserNotifications
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
                     if Task.isCancelled || id != chat { return }
                     interjected = false      // 插进来的话，这一次组装就带上了
-                    func latest() -> UUID? { live().last { $0.mine && !$0.cue }?.id }
-                    var heardLast = latest()      // 它这一次看到的最后一句：贴表情贴在这句上
+                    var heardLast = lastHeard      // 它这一次看到的最后一句：贴表情贴在这句上
                     let turns = gated(try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude, speaker: group ? mind.id : nil))
                     if Task.isCancelled || id != chat { return }
                     // 她插的话排在它这句前面：它这句挪到最后，记忆取证也算上她新说的
@@ -921,7 +920,7 @@ import UserNotifications
                         // 那一家说装不下：压一次再发（压不动就照实报）
                         guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
                         squeezes += 1; bare = true
-                        (b.text, b.gave, heardLast) = ("", nil, latest())
+                        (b.text, b.gave, heardLast) = ("", nil, lastHeard)
                         let system = brief(mind)
                         sent = (system, now.union(later))
                         let again = gated(try await turnsForModel(me: me, bare: true, claude: mind.style == .claude, speaker: group ? mind.id : nil))
@@ -930,7 +929,7 @@ import UserNotifications
                     catch Trouble.other(let why) where mind.style == .claude && !retried && !bare && ["signature", "thinking"].contains(where: { why.localizedCaseInsensitiveContains($0) }) {
                         // 思考签名对不上被退回：丢掉这一回合的思考原样，再发一次
                         retried = true; bare = true
-                        (b.gave, heardLast) = (nil, latest())
+                        (b.gave, heardLast) = (nil, lastHeard)
                         let again = gated(try await turnsForModel(me: me, bare: true, claude: true, speaker: group ? mind.id : nil))
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, to: heardLast, thinking: first)
                     }
