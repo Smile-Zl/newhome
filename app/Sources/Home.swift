@@ -74,6 +74,8 @@ import UserNotifications
     private(set) var id = UUID()
     private(set) var bubbles: [Bubble] = []
     private(set) var top = 0         // 画面上从第几句画起（再前面的翻上去再画）
+    @ObservationIgnored private var view: (was: (Int, Int?), now: (Int, Int?))?      // 删之前、删之后画到哪（撤销时还原）
+    @ObservationIgnored var hopping: UUID?      // 正要跳到哪一句（还没滚过去）
     private(set) var foot: Int?      // 画到第几句为止（不含）。nil 是一直到最后；跳到以前某一句时，后面隔太远的先不画
     private(set) var skip = 0      // 再早的还有几截没拿出来（bubbles 是从第 skip 截起的）
     @ObservationIgnored private(set) var parts: [Page.Part] = []      // 早的那几截
@@ -376,6 +378,12 @@ import UserNotifications
         if foot != nil || bubbles.count - top > Home.page * 2 { (top, foot) = (max(0, bubbles.count - Home.page), nil) }
     }
 
+    /// 从这儿重新说：后面的都没了，新的回复要接着画出来
+    private func reopen() {
+        foot = nil
+        if top > max(0, bubbles.count - 4) { top = max(0, bubbles.count - Home.page) }
+    }
+
     /// 上面还有没有
     var above: Bool { top > 0 || skip > 0 }
 
@@ -407,6 +415,16 @@ import UserNotifications
         func moved(_ n: Int) -> Int { n - max(0, min(n, r.upperBound) - r.lowerBound) }
         top = moved(top)
         foot = foot.map(moved)
+    }
+
+    /// 放回那几段以后，边界会挪到哪
+    private func window(_ w: (Int, Int?), _ groups: [(at: Int, lines: [Bubble])]) -> (Int, Int?) {
+        var (t, f) = w
+        for g in groups.sorted(by: { $0.at < $1.at }) {
+            if g.at < t { t += g.lines.count }
+            if let x = f, g.at < x { f = x + g.lines.count }
+        }
+        return (t, f)
     }
 
     /// 放回一段
@@ -446,7 +464,7 @@ import UserNotifications
         return was
     }
 
-    func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。没画着的：只画它前后那一截；还没拿出来的先拿出来
     func jump(chat: UUID, line: UUID) {
@@ -458,8 +476,9 @@ import UserNotifications
             let end = i + Home.page
             (top, foot) = (max(0, i - Home.page / 2), end >= bubbles.count ? nil : end)
         }
+        hopping = line
         goChat += 1
-        Task { try? await Task.sleep(for: .milliseconds(450)); if id == chat { jumpTo = line } }
+        Task { try? await Task.sleep(for: .milliseconds(450)); if id == chat, hopping == line { jumpTo = line } }
     }
 
     func open(_ one: UUID) {
@@ -484,6 +503,7 @@ import UserNotifications
         id = one
         saved = lines
         (parts, skip) = (page.parts ?? [], left.count)
+        hopping = nil
         if let i = entries.firstIndex(where: { $0.id == one }), let last = lines.compactMap(\.at).max(), abs(entries[i].date.timeIntervalSince(last)) > 1 {
             entries[i].date = last      // 以前存的是存盘时间：照最后一句话的时间改回来
             entries = Home.recent(entries)
@@ -745,6 +765,7 @@ import UserNotifications
             older = Array(old.suffix(8))
             olderWho = was
         }
+        reopen()
         // 群里：重说的是谁就还是谁；卡住的接着让那一家来
         if isGroup, !was.isEmpty { queue = []; answer(as: was) } else { respond() }
     }
@@ -1720,6 +1741,7 @@ extension Home {
                 if r.groups.contains(where: { $0.at > was }) { finishRemove() }
             }
             cutOut((i + 1)..<bubbles.count)
+            reopen()
             save()
             respond()
         } else { save() }
@@ -1764,12 +1786,15 @@ extension Home {
         var merged: [Range<Int>] = []
         for s in spans { if let l = merged.last, s.lowerBound <= l.upperBound { merged[merged.count - 1] = l.lowerBound..<max(l.upperBound, s.upperBound) } else { merged.append(s) } }
         for s in merged { touched(bubbles[s.lowerBound]) }
-        let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }
+        let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }, before = (top, foot)
+        let had = bubbles.count
         for s in merged.reversed() { cutOut(s) }
         let token = UUID()
         removed = (id, groups, token)
         while bubbles.count < 30, earlier() != nil {}      // 眼前删得没剩几句，前面还有：接上
         if shown.count < Home.page / 2 { _ = rise() }
+        let more = bubbles.count + groups.reduce(0) { $0 + $1.lines.count } - had      // 中间又从手机里拿出来几句：边界跟着挪
+        view = (was: (before.0 + more, before.1.map { $0 + more }), now: (top, foot))
         save()      // 删空了不存（盘上还是原来那段），撤销时间过了再整段删
         // 里面排着的提醒先撤（被划掉 App 也不会再响），撤销时原样排回去
         let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap(\.ticket)
@@ -1796,6 +1821,8 @@ extension Home {
         guard let r = removed, r.chat == id else { return }
         removed = nil
         for g in r.groups.sorted(by: { $0.at < $1.at }) { putBack(g.lines, at: min(g.at, bubbles.count)) }
+        if let v = view, (top, foot) == window(v.now, r.groups) { (top, foot) = v.was }      // 没翻动过：画到哪也还原（删的正好在边上时，光按位置推不回来）
+        view = nil
         let back = held
         held = []
         for w in heldWatches { Scout.add(w) }

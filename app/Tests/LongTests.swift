@@ -196,6 +196,18 @@ import Foundation
         #expect(home.shown.count == was.count - 2)
         home.undoRemove()
         #expect(home.shown.map(\.id) == was)
+        // 正看着以前那一截，删的是画着的最后两句：撤销以后还画着
+        home.jump(chat: home.id, line: all[430].id)
+        let old = home.shown.map(\.id), end = home.shown.endIndex
+        #expect(home.foot == end)
+        let near = try #require(home.shown.last { $0.mine })
+        home.remove([near])
+        home.undoRemove()
+        #expect(home.shown.map(\.id) == old)
+        // 从以前那句重新说：后面的没了，窗口一直画到最后
+        let b = try #require(home.shown.first { $0.mine })
+        home.edit(b, to: "换个说法", again: true)
+        #expect(home.foot == nil && home.shown.contains { $0.text == "换个说法" })
     }
 
     @Test func 备份带着早的那几截() async throws {
