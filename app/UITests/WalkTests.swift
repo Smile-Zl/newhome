@@ -850,14 +850,14 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.staticTexts["定好了，以后每天晚上十点叫你。"].waitForExistence(timeout: 30))
         let daily = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '每天 22:00'")).firstMatch
         XCTAssert(daily.waitForExistence(timeout: 8), "回执上没写每天几点")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.35)).tap()      // 点右边空的地方收键盘：左边那一行工具点了会弹出详情
         sleep(2)
         shot("重1-每天的回执")
         fill(say, "每周五下午六点帮我理一下这周")
         app.buttons["发送"].tap()
         XCTAssert(app.staticTexts["好，每周五下午六点。"].waitForExistence(timeout: 30))
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '每周五 18:00'")).firstMatch.waitForExistence(timeout: 8), "回执上没写每周几")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.35)).tap()
         sleep(2)
         app.buttons.matching(identifier: "更改时间").allElementsBoundByIndex.last?.tap()
         XCTAssert(app.navigationBars["更改时间"].waitForExistence(timeout: 8))
