@@ -73,7 +73,7 @@ struct Talk: View {
                     let b = tail.floor <= h + 20 && home.foot == nil
                     if follow != b { follow = b }
                     // 人正在拖、正在把刚发的那句顶上去、底下还垫着空白（空白自己会让）的时候不抢
-                    if old > 0, wasBottom || tail.held, home.foot == nil, abs(old - h) > 1, !tail.busy, tail.pending == nil, tail.space < 1 {
+                    if old > 0, wasBottom || tail.held, home.foot == nil, abs(old - h) > 1, !tail.busy, !tail.leaping, tail.pending == nil, tail.space < 1 {
                         tail.mark("comp")
                         hold()
                     }
@@ -81,7 +81,9 @@ struct Talk: View {
         }
         .coordinateSpace(.named("talk.view"))
         .onScrollPhaseChange { _, new, now in
-            tail.busy = new == .interacting || new == .decelerating
+            tail.busy = new == .tracking || new == .interacting || new == .decelerating
+            if tail.busy || new == .idle { tail.leaping = false }
+            if new == .tracking { tail.move() }      // 手按上来了、还没拖：该补的也不补了
             tail.still = new == .idle
             tail.track("\(new)")
             if new == .interacting { tail.pulled = true; tail.move() }
@@ -220,7 +222,9 @@ struct Talk: View {
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
             follow = false      // 跳到以前那句，别又被拽回最下面
-            tail.move()
+            let mine = tail.move()
+            tail.leaping = true      // 跳到地方之前，键盘收起来也别往底下拽
+            Task { @MainActor in try? await Task.sleep(for: .seconds(1)); if tail.turn == mine { tail.leaping = false } }
             (tail.anchor, tail.pending) = (nil, nil)      // 刚发的那句顶在上面的事不管了，它多半已经不画着
             home.hopping = nil
             withAnimation(Motion.pick(Motion.layout)) { tail.reader?.scrollTo(to, anchor: .center) }
@@ -294,10 +298,11 @@ struct Talk: View {
         func go() { withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) } }
         go()
         Task { @MainActor in
-            for _ in 0..<2 {
+            for k in 0..<2 {
                 try? await Task.sleep(for: .milliseconds(380))
                 guard tail.turn == mine else { return }
-                if tail.pending == nil, tail.space < 1, home.foot == nil, !replying, tail.floor > tail.room + 4 { go(); tail.mark("hold") }
+                // 它正在写的时候只补头一回：再补就成了跟着它往下滚
+                if tail.pending == nil, tail.space < 1, home.foot == nil, k == 0 || !replying, tail.floor > tail.room + 4 { go(); tail.mark("hold") }
             }
             tail.held = false
         }
@@ -309,7 +314,7 @@ struct Talk: View {
         guard !home.editingChat, home.hopping == nil, let b = home.bubbles.last(where: { $0.mine && $0.log.isEmpty }), tail.anchor != b.id,
               let at = b.at, Date.now.timeIntervalSince(at) < 5 else { tail.mark("p0"); return }
         tail.mark("pin")
-        tail.held = false
+        tail.move()
         home.tuck()
         tail.top = tail.end      // 还没量到以前先当它就在最底下（新的一句本来就在那儿）：垫的空白一上来就差不多对
         tail.anchor = b.id
@@ -456,6 +461,7 @@ private struct Edges: ViewModifier {
     @ObservationIgnored var pulled = false      // 手翻过（刚打开、自己滚的不算翻到头）
     @ObservationIgnored var opened: UUID?       // 打开以后已经停到过底下的是哪段
     @ObservationIgnored var turn = 0            // 第几次挪地方：手一碰、又要去别处，前一次还没补完的就不补了
+    @ObservationIgnored var leaping = false     // 正跳到以前某一句，还没到
     @ObservationIgnored var held = false        // 正把最底下那句留在底下（键盘还在起落）
     @discardableResult func move() -> Int { turn += 1; held = false; return turn }
     var space: CGFloat { anchor == nil ? 0 : max(0, (max(tall, room) - (end - top) - 22).rounded()) }      // 22：内容底下留的边

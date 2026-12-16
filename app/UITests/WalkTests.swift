@@ -745,11 +745,23 @@ final class WalkTests: XCTestCase {
         XCTAssert(!app.keyboards.firstMatch.exists, "点空白的地方，键盘没收起来")
         XCTAssert(note().contains(" s0 "), "回完收了键盘，底下还空着一片：\(note())")
         // 停在最底下时键盘弹起来：最后一句还在输入框上面，不被盖住
-        say.tap()
-        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        focus(say)
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "点输入框，键盘没起来")
         sleep(2)
+        func covered() -> Bool {      // 最后一句露没露全
+            let last = app.staticTexts.matching(identifier: "写完了。").allElementsBoundByIndex.last
+            return app.buttons["回到最新"].exists || (last.map { $0.frame.maxY > say.frame.minY } ?? true)
+        }
         shot("滚7-键盘又起来-\(note())")
-        XCTAssert(!app.buttons["回到最新"].exists, "停在最底下弹出键盘，最后一句被盖住了：\(note())")
+        XCTAssert(!covered(), "停在最底下弹出键盘，最后一句被盖住了：\(note())")
+        // 键盘开着，弹出一页再关掉（键盘收起又弹回来）：还是露着
+        app.navigationBars.buttons["DeepSeek"].firstMatch.tap()
+        sleep(2)
+        shot("滚8a-弹出一页")
+        app.navigationBars.buttons["关闭"].firstMatch.tap()
+        sleep(3)
+        shot("滚8b-关掉以后-\(app.keyboards.firstMatch.exists ? "键盘回来了" : "键盘没回来")-\(note())")
+        XCTAssert(!covered(), "弹出来的页关掉以后，最后一句被盖住了：\(note())")
         XCTAssert(one >= 0 && one < half, "第一句没在上面：\(one)")
         XCTAssert(two >= 0 && two < half, "第二句没顶到上面：\(two)")
         XCTAssert(three >= 0 && three < half, "第三句没顶到上面：\(three)")
@@ -789,7 +801,9 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(note().components(separatedBy: "up").count, 2, "停一回该只接一截：\(note())")
         // 接上以后屏幕上该还是原来那几句：找出现在最上面是第几句，再往下翻一点，前面的要连着
         func top() -> Int? {      // 整页只拿一次来找。一句句问位置，八十句要问一分多钟
-            guard let root = try? app.snapshot() else { return nil }
+            var got: XCUIElementSnapshot?
+            for _ in 0..<3 where got == nil { got = try? app.snapshot(); if got == nil { sleep(1) } }
+            guard let root = got else { XCTFail("整页取不到"); return nil }
             let low = root.frame.height * 0.7
             var best: (y: CGFloat, n: Int)?
             func walk(_ s: XCUIElementSnapshot) {
