@@ -4,7 +4,7 @@ import SwiftUI
 nonisolated struct FaceMark: Codable, Equatable, Sendable {
     var face: String
     var by: String?      // 哪个 AI 贴的（只在画的时候用）；nil 是对方自己
-    var part: Int?       // 分条的回复：贴在第几条上
+    var part: Int?       // 分条的回复：贴在第几条上（按原文里的分条数，改了显示方式也不变）
     var key: String { (by ?? "") + "|\(part ?? 0)" }
 }
 
@@ -35,6 +35,14 @@ nonisolated enum Reaction {
     static func row(_ mine: String?) -> [String] {
         guard let m = mine, !quick.contains(m) else { return quick }
         return Array(quick.dropLast()) + [m]
+    }
+
+    /// 贴的那一条的开头几个字
+    static func words(_ text: String, part: Int?) -> String {
+        let all = text.split(separator: Home.split, omittingEmptySubsequences: false)
+        let one = part.flatMap { all.indices.contains($0) ? String(all[$0]) : nil } ?? text
+        let said = Home.plain(one).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+        return said.count > 30 ? String(said.prefix(30)) + "…" : said
     }
 
     static var on: Bool { UserDefaults.standard.object(forKey: "reactions") as? Bool ?? true }
@@ -103,12 +111,12 @@ nonisolated enum Reaction {
 }
 
 extension Home {
-    /// 对方给 AI 的一句话贴表情。同一个再点一下是拿掉，换一个就换掉
-    func react(_ b: Bubble, _ face: String, part: Int?) {
-        let had = b.marks.first { $0.by == nil && $0.part == part }?.face
+    /// 对方给 AI 的一句话贴表情。同一个再点一下是拿掉，换一个就换掉。old：这会儿显示在这一条上的（合并显示时，以前贴在别条上的也在这儿）
+    func react(_ b: Bubble, _ face: String, part: Int, old: [FaceMark]) {
+        let gone = Set(old.map(\.key)).union([FaceMark(face: "", part: part).key]), same = old.contains { $0.by == nil && $0.face == face }
         withAnimation(Motion.pick(Motion.layout)) {
-            b.marks.removeAll { $0.by == nil && $0.part == part }
-            if had != face { b.marks.append(FaceMark(face: face, part: part)) }
+            b.marks.removeAll { $0.by == nil && gone.contains($0.key) }
+            if !same { b.marks.append(FaceMark(face: face, part: part)) }
         }
         save()
     }
@@ -123,9 +131,7 @@ extension Home {
             for m in b.marks where m.by == nil {
                 var n = FaceNote(to: b.id, face: m.face, part: m.part)
                 guard last[n.key] != m.face else { continue }
-                let all = Talk.pieces(b.text, hideActs: look.act == "hide")
-                let said = all[min(max(0, m.part ?? 0), all.count - 1)].split(whereSeparator: \.isNewline).joined(separator: " ")
-                n.words = said.count > 30 ? String(said.prefix(30)) + "…" : said
+                n.words = Reaction.words(b.text, part: m.part)
                 if isGroup { n.who = Crowd.author(b, members: members) }
                 out.append(n)
             }
@@ -133,12 +139,13 @@ extension Home {
         return out
     }
 
-    /// 写给 AI 看的：「对方给你说的“……”贴了 ❤️」。那句里有忘掉、盖住的字：只说贴了，不带字
+    /// 写给 AI 看的：「对方给你说的“……”贴了 ❤️」。那句删了、改得没有这几个字了、有忘掉盖住的字：只说贴了，不带字
     func felt(_ b: Bubble, masks: [String: [Range<Int>]], speaker: String?) -> String {
         b.felt.map { f in
-            let mine = speaker == nil || f.who == nil || f.who == speaker
+            let mine = f.who == nil || f.who == speaker ?? mind?.id      // 群聊退成单聊以后，别家说的还是别家说的
             let who = mine ? "你" : Crowd.name(f.who ?? "", minds: minds)
-            let words = masks[f.to.uuidString] == nil ? f.words ?? "" : ""
+            var words = f.words ?? ""
+            if masks[f.to.uuidString] != nil || bubbles.first(where: { $0.id == f.to }).map({ Reaction.words($0.text, part: f.part) }) != words { words = "" }
             return "〔对方给\(who)" + (words.isEmpty ? "的一句话" : "说的“" + words + "”") + "贴了 \(f.face)〕\n"
         }.joined()
     }
@@ -149,13 +156,14 @@ struct FaceMenu: View {
     let home: Home      // 菜单是另一层，环境里的不一定带得过去
     let bubble: Bubble
     let part: Int
+    let stuck: [FaceMark]      // 这一条上已经贴着的
     let more: () -> Void
 
     var body: some View {
-        let mine = bubble.marks.first { $0.by == nil && $0.part == part }?.face
+        let mine = stuck.first?.face
         ControlGroup {
             ForEach(Reaction.row(mine), id: \.self) { f in
-                Toggle(isOn: Binding { mine == f } set: { _ in home.react(bubble, f, part: part) }) {
+                Toggle(isOn: Binding { mine == f } set: { _ in home.react(bubble, f, part: part, old: stuck) }) {
                     Label { Text(f) } icon: { Image(uiImage: Reaction.image(f)) }
                 }
             }
@@ -175,7 +183,7 @@ struct FaceChips: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(marks, id: \.key) { m in
-                Button { if m.by == nil { home.react(bubble, m.face, part: m.part) } } label: {
+                Button { if m.by == nil { home.react(bubble, m.face, part: m.part ?? 0, old: [m]) } } label: {
                     HStack(spacing: 3) {
                         if home.isGroup, let a = home.minds.first(where: { $0.id == m.by }) { Avatar(mind: a, side: 14) }
                         Text(m.face).font(.system(size: 15))
@@ -206,6 +214,7 @@ struct FaceSheet: View {
     @Environment(\.dismiss) private var dismiss
     let bubble: Bubble
     let part: Int
+    let stuck: [FaceMark]
 
     var body: some View {
         NavigationStack {
@@ -213,7 +222,7 @@ struct FaceSheet: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 6)], spacing: 6) {
                     ForEach(Reaction.more, id: \.self) { f in
                         Button {
-                            home.react(bubble, f, part: part)
+                            if stuck.first?.face != f { home.react(bubble, f, part: part, old: stuck) }      // 挑的还是原来那个：不动
                             dismiss()
                         } label: { Text(f).font(.system(size: 30)).frame(width: 48, height: 48).contentShape(.rect) }
                         .buttonStyle(.plain)

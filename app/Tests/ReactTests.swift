@@ -40,10 +40,11 @@ import Foundation
         home.seat([Mind(id: "deepseek", name: "DeepSeek", base: "x", style: .openai, models: ["m"], model: "m")], using: "deepseek")
         home.open(id)
         let reply = try #require(home.bubbles.last)
-        home.react(reply, "👍", part: 1)
-        home.react(reply, "❤️", part: 1)      // 换一个：只留新的
-        home.react(reply, "😂", part: 0)
-        home.react(reply, "😂", part: 0)      // 同一个再点一下：拿掉
+        func tap(_ face: String, _ part: Int) { home.react(reply, face, part: part, old: reply.marks.filter { $0.part == part }) }
+        tap("👍", 1)
+        tap("❤️", 1)      // 换一个：只留新的
+        tap("😂", 0)
+        tap("😂", 0)      // 同一个再点一下：拿掉
         #expect(reply.marks == [FaceMark(face: "❤️", part: 1)])
         reply.gave = FaceNote(to: her.id, face: "🌙")
         // 跟着下一句带过去，只带一回；带着的那句没了，就还算没告诉
@@ -63,9 +64,11 @@ import Foundation
         #expect(nod.nod && !nod.empty)
         let more = try await home.turnsForModel(me: "deepseek x m")
         #expect(more.map(\.mine) == [true, false, true, false, true] && more[3].text == "<react>👍</react>")
-        // 改了它那句：贴着的还在，也不会再告诉一遍
+        // 改了它那句：贴着的还在，也不会再告诉一遍；原来那几个字没了，就不再发给它
         home.edit(reply, to: "抱抱。", again: false)
         #expect(home.bubbles[1].marks.count == 1 && home.bubbles[1].gave?.to == her.id && home.untold().isEmpty)
+        let late = try await home.turnsForModel(me: "deepseek x m")
+        #expect(late[2].text.contains("〔对方给你的一句话贴了 ❤️〕") && !late[2].text.contains("明天的事"))
         // 存了再打开还在
         home.flush()
         let again = Home(shelf: shelf)

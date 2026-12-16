@@ -683,7 +683,7 @@ import UserNotifications
             interjected = true
             // 群里插话点了别家的名：这家说完换点到的那家接，不按原来排的
             if isGroup, members.contains(where: { m in text.localizedCaseInsensitiveContains(Crowd.name(m, minds: minds)) && m != speaking }) {
-                queue = Crowd.plan(said: text, members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine }.map(\.who)).filter { $0.who != speaking }
+                queue = Crowd.plan(said: text, members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine && !$0.nod }.map(\.who)).filter { $0.who != speaking }
             }
             save()
             return true
@@ -819,7 +819,7 @@ import UserNotifications
     func respond() {
         if orphan, !isGroup { flash("这段对话的 AI 已断开，请新建对话"); return }
         guard isGroup else { queue = []; answer(); return }
-        let plan = Crowd.plan(said: bubbles.last(where: \.mine)?.text ?? "", members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine }.map(\.who))
+        let plan = Crowd.plan(said: bubbles.last(where: \.mine)?.text ?? "", members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine && !$0.nod }.map(\.who))
         guard let first = plan.first else { answer(); return }
         queue = Array(plan.dropFirst())
         answer(as: first.who, gate: first.gate)
@@ -903,7 +903,8 @@ import UserNotifications
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
                     if Task.isCancelled || id != chat { return }
                     interjected = false      // 插进来的话，这一次组装就带上了
-                    let heardLast = bubbles.last(where: \.mine)?.id      // 它这一次看到的最后一句：贴表情贴在这句上
+                    func latest() -> UUID? { live().last { $0.mine && !$0.cue }?.id }
+                    var heardLast = latest()      // 它这一次看到的最后一句：贴表情贴在这句上
                     let turns = gated(try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude, speaker: group ? mind.id : nil))
                     if Task.isCancelled || id != chat { return }
                     // 她插的话排在它这句前面：它这句挪到最后，记忆取证也算上她新说的
@@ -920,7 +921,7 @@ import UserNotifications
                         // 那一家说装不下：压一次再发（压不动就照实报）
                         guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
                         squeezes += 1; bare = true
-                        b.text = ""
+                        (b.text, b.gave, heardLast) = ("", nil, latest())
                         let system = brief(mind)
                         sent = (system, now.union(later))
                         let again = gated(try await turnsForModel(me: me, bare: true, claude: mind.style == .claude, speaker: group ? mind.id : nil))
@@ -929,6 +930,7 @@ import UserNotifications
                     catch Trouble.other(let why) where mind.style == .claude && !retried && !bare && ["signature", "thinking"].contains(where: { why.localizedCaseInsensitiveContains($0) }) {
                         // 思考签名对不上被退回：丢掉这一回合的思考原样，再发一次
                         retried = true; bare = true
+                        (b.gave, heardLast) = (nil, latest())
                         let again = gated(try await turnsForModel(me: me, bare: true, claude: true, speaker: group ? mind.id : nil))
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, to: heardLast, thinking: first)
                     }
@@ -944,7 +946,7 @@ import UserNotifications
                        minds.contains(where: { $0.id != mind.id && $0.blind != true }),
                        live().contains(where: { $0.mine && !$0.pictures.isEmpty && !$0.sight.contains("帮忙看的）") }) {
                         reEyed = true
-                        b.text = ""
+                        (b.text, b.gave) = ("", nil)
                         continue
                     }
                     // Claude 在官方那边搜到一半暂停了（pause_turn）：把这一段原样带上再发一次，让它接着说
@@ -1003,14 +1005,22 @@ import UserNotifications
             head = nil
             work = nil
             // 她不在 App 里：像聊天软件一样发条通知
-            if UIApplication.shared.applicationState != .active, b.trouble == nil, !b.shown.isEmpty, let m = speaker ?? self.mind { Notify.reply(b.shown, from: m, chat: id, tint: paintHex(\.accent)) }
+            if UIApplication.shared.applicationState != .active, b.trouble == nil, !b.shown.isEmpty || b.gave != nil, let m = speaker ?? self.mind {
+                // 最后只贴了个表情：前面说过话就写那句，没说过就写贴了什么
+                let news = made.last { !$0.shown.isEmpty }?.shown ?? ("回应了 " + (b.gave?.face ?? ""))
+                Notify.reply(b.shown.isEmpty ? news : b.shown, from: m, chat: id, tint: paintHex(\.accent))
+            }
             speaking = nil
             if trouble != nil || b.trouble != nil { queue = [] }      // 这一家出错了：后面的先不接，免得把它做到一半的事再做一遍
             if !older.isEmpty, let last = bubbles.last, !last.mine, !last.text.isEmpty, last.trouble == nil {
                 last.versions = older + [last.text]
                 last.pick = last.versions.count - 1
                 older = []
-            } else { restoreOlder() }      // 重新说没成：原来那句放回去
+            } else {
+                let face = bubbles.last.flatMap { $0.nod ? $0.gave : nil }
+                restoreOlder()      // 重新说没成：原来那句放回去
+                if let face, let last = bubbles.last, !last.mine { last.gave = face }      // 重新说只贴了个表情：话还是原来那句，表情换成新贴的
+            }
             current = nil
             streaming = false
             save()

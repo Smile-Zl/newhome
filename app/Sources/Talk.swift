@@ -234,9 +234,6 @@ struct Talk: View {
         .decorEditing("chat")      // 聊天页的贴纸：跟别的页一样在真页面上摆
     }
 
-    /// 一条回复分成的几条
-    static func pieces(_ text: String, hideActs: Bool) -> [String] { Row.pieces(text, hideActs: hideActs) }
-
     /// 聊天那一栏最宽多少（iPad、横屏时居中）
     static let column: CGFloat = 720
 
@@ -395,7 +392,7 @@ struct Talk: View {
             gifts[g.to, default: []].removeAll { $0.by == b.who }      // 一家一句只留最后贴的
             gifts[g.to, default: []].append(FaceMark(face: g.face, by: b.who))
         }
-        return Prep(last: newest?.id, gifts: gifts, joined: joined, carry: carry, folded: folded, whole: whole, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
+        return Prep(last: every.last { home.current === $0 || !$0.nod }?.id, gifts: gifts, joined: joined, carry: carry, folded: folded, whole: whole, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
     }
 
     /// 还在等它回、它还在写
@@ -416,21 +413,23 @@ struct Talk: View {
         let newest = p.last, joined = p.joined, carry = p.carry, folded = p.folded, whole = p.whole, stamps = p.stamps
         let left = paint.left
         let pinned = tail.anchor      // 刚发的是哪句：量它的位置
-        return ForEach(some.filter { home.current === $0 || !$0.nod }) { b in
-            VStack(spacing: 4) {
-                if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center).padding(.bottom, 8) }      // 隔了一阵：中间标一下时间
-                Row(bubble: b, last: b.id == newest, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b)), gifts: p.gifts[b.id] ?? []).risen(b.up)
-                    .modifier(Pickable(bubble: b))
-                if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading) }      // 这一段最下面的时间
+        return ForEach(some) { b in
+            if home.current === b || !b.nod {      // 只贴了个表情、没说话的那段：不占一行
+                VStack(spacing: 4) {
+                    if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center).padding(.bottom, 8) }      // 隔了一阵：中间标一下时间
+                    Row(bubble: b, last: b.id == newest, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b)), gifts: p.gifts[b.id] ?? []).risen(b.up)
+                        .modifier(Pickable(bubble: b))
+                    if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading) }      // 这一段最下面的时间
+                }
+                .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
+                .onGeometryChange(for: CGFloat?.self) { [on = pinned == b.id] g in on ? g.frame(in: .named("talk")).minY : nil } action: { y in
+                    guard let y else { return }
+                    tail.top = y
+                    tail.mark("top")
+                    if tail.pending == b.id { let id = b.id; DispatchQueue.main.async { lift(id) } }      // 量到了：等垫的空白跟着排好，下一拍顶上去
+                }
+                .id(b.id)
             }
-            .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
-            .onGeometryChange(for: CGFloat?.self) { [on = pinned == b.id] g in on ? g.frame(in: .named("talk")).minY : nil } action: { y in
-                guard let y else { return }
-                tail.top = y
-                tail.mark("top")
-                if tail.pending == b.id { let id = b.id; DispatchQueue.main.async { lift(id) } }      // 量到了：等垫的空白跟着排好，下一拍顶上去
-            }
-            .id(b.id)
             if b.id == home.recap?.upTo { RecapMark() }      // 这句以前的压成了前情提要
         }
     }
@@ -625,20 +624,32 @@ private struct Hello: View {
 
 private struct Row: View {
     /// 一条回复拆成几个气泡：只在它写的分条处切（一条里的换行、动作和话都留在一起）。已经出来的不会再变
-    static func pieces(_ text: String, live: Bool = false, hideActs: Bool = false) -> [String] {
-        if Home.splitMode == "one" { return [Home.plain(text)] }
-        var parts = text.split(separator: Home.split, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        if hideActs { parts = parts.filter { !$0.split(separator: "\n").allSatisfy { Piece.isAct($0) } } }
+    /// n：原文里的第几条（藏起来的、空的也占号，表情按它贴）
+    static func pieces(_ text: String, live: Bool = false, hideActs: Bool = false) -> [(n: Int, text: String)] {
+        if Home.splitMode == "one" { return [(n: 0, text: Home.plain(text))] }
+        var parts = text.split(separator: Home.split, omittingEmptySubsequences: false).enumerated().map { (n: $0.offset, text: $0.element.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        if hideActs { parts = parts.filter { !$0.text.split(separator: "\n").allSatisfy { Piece.isAct($0) } } }
         // 还在写：末尾可能是半截的 <split>，先藏起来
-        if live, var last = parts.last {
+        if live, var last = parts.last?.text {
             for k in stride(from: 7, through: 1, by: -1) where last.hasSuffix(String("<split>".prefix(k))) {
                 last = String(last.dropLast(k)).trimmingCharacters(in: .whitespacesAndNewlines)
                 break
             }
-            parts[parts.count - 1] = last
+            parts[parts.count - 1].text = last
         }
-        let kept = parts.filter { !$0.isEmpty }
-        return kept.isEmpty ? [text] : kept
+        let kept = parts.filter { !$0.text.isEmpty }
+        if kept.isEmpty { return [(n: 0, text: text)] }
+        return kept
+    }
+
+    /// 贴在这一条上的；那一条现在没单独显示（合并成一条、动作藏起来了）：挂在最后一条上
+    private func stuck(_ i: Int, _ parts: [(n: Int, text: String)]) -> [FaceMark] {
+        guard !bubble.marks.isEmpty else { return [] }
+        let seen = Set(parts.map { $0.n }), mine = parts[i].n, last = i == parts.count - 1
+        return bubble.marks.filter { m in
+            let at = m.part ?? 0
+            return seen.contains(at) ? at == mine : last
+        }
     }
 
     @Environment(Home.self) private var home
@@ -652,7 +663,8 @@ private struct Row: View {
     var gifts: [FaceMark] = []   // AI 给这句（对方说的）贴的表情
     @AppStorage("showUsage") private var showUsage = false
     @State private var editing = false
-    @State private var facing: Int?      // 正在给第几条挑表情
+    private struct Facing { var part: Int; var stuck: [FaceMark] }
+    @State private var facing: Facing?      // 正在给第几条挑表情
     @State private var asking = 0      // 要删的不止这一条（连着后面的回复）：先说清删几条
 
     var body: some View {
@@ -714,18 +726,18 @@ private struct Row: View {
                     // 分条显示：一行一个气泡（只是显示，存的还是一整条）
                     let parts = Row.pieces(bubble.shown, live: home.writing && home.current === bubble, hideActs: paint.act == "hide")
                     ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
-                        Words(text: part).foregroundStyle(paint.theirInk.color)
+                        let stuck = self.stuck(i, parts)
+                        Words(text: part.text).foregroundStyle(paint.theirInk.color)
                             .accessibilityHint(who + "说的")
                             .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : (paint.pad * 0.62).rounded())
                             .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha, who: 1) } }
                             .contextMenu {
                                 if !home.editingChat {
-                                    if Reaction.on, bubble.trouble == nil, home.current !== bubble { FaceMenu(home: home, bubble: bubble, part: i) { facing = i } }
+                                    if Reaction.on, bubble.trouble == nil, home.current !== bubble { FaceMenu(home: home, bubble: bubble, part: part.n, stuck: stuck) { facing = Facing(part: part.n, stuck: stuck) } }
                                     copy
                                 }
                             }
                             .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
-                        let stuck = bubble.marks.filter { min($0.part ?? 0, parts.count - 1) == i }      // 分条改成了合并：都挂在最后一条上
                         if !stuck.isEmpty { FaceChips(bubble: bubble, marks: stuck).padding(.top, paint.theirs == nil ? -4 : -18).padding(.leading, paint.theirs == nil ? 0 : 10) }      // 有气泡的挂在气泡下沿上
                     }
                 }
@@ -751,7 +763,7 @@ private struct Row: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
-            .sheet(isPresented: Binding { facing != nil } set: { if !$0 { facing = nil } }) { FaceSheet(bubble: bubble, part: facing ?? 0).modifier(Follow()) }
+            .sheet(isPresented: Binding { facing != nil } set: { if !$0 { facing = nil } }) { FaceSheet(bubble: bubble, part: facing?.part ?? 0, stuck: facing?.stuck ?? []).modifier(Follow()) }
         }
     }
 
@@ -1555,7 +1567,7 @@ private struct PickBar: View {
     @State private var asking = false
     @AppStorage("myName") private var myName = ""
 
-    private var chosen: [Bubble] { home.bubbles.filter { home.picking?.contains($0.id) == true && !$0.empty } }
+    private var chosen: [Bubble] { home.bubbles.filter { home.picking?.contains($0.id) == true && !$0.empty && !$0.nod } }
 
     var body: some View {
         HStack {
