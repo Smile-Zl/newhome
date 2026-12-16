@@ -237,7 +237,7 @@ import UserNotifications
     @ObservationIgnored var scouting: Set<String> = []                 // 正在替它查的跟进（前后台不重复查）
     @ObservationIgnored var scoutLoop: Task<Void, Never>?
     @ObservationIgnored var reaching: Set<String> = []                 // 正在醒着的（主动消息）
-    @ObservationIgnored var ticketFor: [String: (id: String, at: Date)] = [:]      // 这一步排上的通知：给聊天里的回执用
+    @ObservationIgnored var ticketFor: [String: (id: String, at: Date, rule: Rule?)] = [:]      // 这一步排上的通知：给聊天里的回执用
     @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
     @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
     @ObservationIgnored var prefill = ""              // 要放进输入框、让她自己决定发不发的话
@@ -958,7 +958,7 @@ import UserNotifications
                     b.acts = acts      // 先把要做的几步摆出来（还没结果的显示「进行中」）
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
-                        if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at) = (t.id, t.at.timeIntervalSince1970) }
+                        if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at, acts[i].rule) = (t.id, t.at.timeIntervalSince1970, t.rule) }
                         if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }
                         if i < b.acts.count { withAnimation(Motion.pick(Motion.fade)) { b.acts[i] = acts[i] } }      // 这一步做完了（等的时候点了停下，这几步可能已经被拿掉）
                         if let s = shotFor.removeValue(forKey: acts[i].id) { acts[i].shot = s }
@@ -1846,7 +1846,7 @@ extension Home {
             heldWatches = watches
             Task {
                 let c = UNUserNotificationCenter.current()
-                let keep = await c.pendingNotificationRequests().filter { tickets.contains(Rhythm.base($0.identifier)) }
+                let keep = await c.pendingNotificationRequests().filter { tickets.contains(Rule.base($0.identifier)) }
                 guard removed?.token == token else { return }      // 查的这一会儿已经撤销了：提醒原样留着
                 held = keep
                 Notify.revoke(tickets)

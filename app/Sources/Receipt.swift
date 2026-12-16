@@ -8,6 +8,8 @@ struct Receipt: View {
     let act: Act
     @State private var moving = false
     @State private var pick = Date.now
+    @State private var draft: Rule?      // 正在改的重复规则
+    @State private var live: Rule?       // 系统里现在排着的
     @State private var note: String?
     @State private var moveNote: String?
     @State private var busy = false
@@ -37,10 +39,10 @@ struct Receipt: View {
     }
 
     private var card: some View {
-        let when = act.at.map { Date(timeIntervalSince1970: $0) } ?? .now, every = act.every
+        let when = act.at.map { Date(timeIntervalSince1970: $0) } ?? .now, rule = live ?? act.rule
         return TimelineView(.everyMinute) { ctx in      // 到点、跨了天都跟着变
             let gone = act.gone == true
-            let past = !gone && every == nil && when <= ctx.date
+            let past = !gone && rule == nil && when <= ctx.date
             let open = !gone && !past && !lost
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -49,14 +51,14 @@ struct Receipt: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(kind.title + (gone ? " · 已取消" : past ? " · 已过预定时间" : lost ? " · 已失效" : ""))
                             .font(.ui(.caption)).foregroundStyle(.secondary)
-                        Text(every?.label(when) ?? Receipt.label(when, now: ctx.date)).font(.ui(.headline)).strikethrough(gone)
+                        Text(rule?.label ?? Receipt.label(when, now: ctx.date)).font(.ui(.headline)).strikethrough(gone)
                         if !act.gist.isEmpty { Text(act.gist).font(.ui(.subheadline)).foregroundStyle(.secondary) }
                     }
                 }
                 .accessibilityElement(children: .combine)
                 if open {
                     HStack(spacing: 18) {
-                        Button("更改时间", systemImage: "clock") { pick = when; moveNote = nil; moving = true }
+                        Button("更改时间", systemImage: "clock") { pick = when; draft = rule; moveNote = nil; moving = true }
                             .accessibilityLabel("更改「\(act.gist)」的时间")
                             .accessibilityIdentifier("更改时间")
                         Button(kind.cancel, systemImage: "xmark", role: .destructive) { cancelling = true }
@@ -67,7 +69,7 @@ struct Receipt: View {
                     .disabled(busy)
                 }
                 if lost, !gone { Text("系统中已找不到这条通知，可以让 AI 重新设定。").font(.ui(.caption)).foregroundStyle(.secondary) }
-                if open, act.name == "follow_up", every == nil { Text("到时间前，系统允许时会先在后台查好，会计入用量。").font(.ui(.caption)).foregroundStyle(.secondary) }
+                if open, act.name == "follow_up", rule == nil { Text("到时间前，系统允许时会先在后台查好，会计入用量。").font(.ui(.caption)).foregroundStyle(.secondary) }
                 if let note { Text(note).font(.ui(.caption)).foregroundStyle(.red) }
             }
             .padding(12)
@@ -75,19 +77,20 @@ struct Receipt: View {
             .card()
         }
         .task(id: "\(act.at ?? 0)\(phase == .active)\(note ?? "")") {      // 回到聊天、回到前台、操作失败后，核对系统里还有没有这条
-            guard let t = act.ticket, act.gone != true, every != nil || when > .now else { return }
-            lost = await Notify.waiting(t) == nil
+            guard let t = act.ticket, act.gone != true, rule != nil || when > .now else { return }
+            let now = await Notify.waiting(t)
+            lost = now == nil
+            live = now.flatMap { Rule($0) }      // 在别处改过时间的：照系统里排着的显示
         }
         .sheet(isPresented: $moving) {
             NavigationStack {
                 Form {
                   Group {
-                    switch act.every {
-                    case .daily, .weekdays: DatePicker("时间", selection: $pick, displayedComponents: .hourAndMinute)
-                    case .weekly:
-                        Picker("重复", selection: weekday) { ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text("每" + Receipt.days[$0 - 1]).tag($0) } }
-                        DatePicker("时间", selection: $pick, displayedComponents: .hourAndMinute)
-                    default:
+                    if let d = draft {
+                        if d.kind == .weekly { Picker("重复", selection: Binding { draft?.weekday ?? 1 } set: { draft?.weekday = $0 }) { ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text("每" + Rule.days[$0 - 1]).tag($0) } } }
+                        if d.kind == .monthly { Picker("重复", selection: Binding { draft?.day ?? 1 } set: { draft?.day = $0 }) { ForEach(1...31, id: \.self) { Text("每月 \($0) 日").tag($0) } } }
+                        DatePicker("时间", selection: clock, displayedComponents: .hourAndMinute)
+                    } else {
                         DatePicker("时间", selection: $pick, in: Date.now.addingTimeInterval(60)...Home.ticketLimit(act.name), displayedComponents: [.date, .hourAndMinute])
                             .datePickerStyle(.graphical)
                     }
@@ -104,25 +107,26 @@ struct Receipt: View {
                         Button("保存") {
                             busy = true
                             Task {
-                                moveNote = await home.moveTicket(act, in: bubble, to: pick)
+                                moveNote = await home.moveTicket(act, in: bubble, to: draft?.next() ?? pick, rule: draft)
                                 busy = false
-                                if moveNote == nil { moving = false }
+                                if moveNote == nil { live = draft; moving = false }
                             }
                         }
                         .disabled(busy)
                     }
                 }
             }
-            .presentationDetents(act.every != nil && act.every != .monthly ? [.medium] : [.large])
+            .presentationDetents(draft != nil ? [.medium] : [.large])
             .interactiveDismissDisabled(busy)
         }
     }
 
-    static let days = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
-    /// 每周的那种：挑周几
-    private var weekday: Binding<Int> {
-        Binding { Calendar.current.component(.weekday, from: pick) } set: { n in
-            pick = Calendar.current.date(byAdding: .day, value: n - Calendar.current.component(.weekday, from: pick), to: pick) ?? pick
+    /// 重复的只改几点几分
+    private var clock: Binding<Date> {
+        Binding { Calendar.current.date(bySettingHour: draft?.hour ?? 0, minute: draft?.minute ?? 0, second: 0, of: .now) ?? .now } set: { d in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+            draft?.hour = c.hour ?? 0
+            draft?.minute = c.minute ?? 0
         }
     }
 
@@ -176,10 +180,9 @@ extension Home {
     }
 
     /// 改时间：同一条通知换个时间重新排
-    func moveTicket(_ a: Act, in b: Bubble, to date: Date) async -> String? {
+    func moveTicket(_ a: Act, in b: Bubble, to date: Date, rule: Rule? = nil) async -> String? {
         guard let t = a.ticket, here(b, a) != nil else { return "请回到原对话再操作" }
-        let every = a.every
-        guard every != nil || date > .now.addingTimeInterval(30), date <= Home.ticketLimit(a.name) else { return a.name == "call_back" ? "请选 30 天以内、现在以后的时间" : "请选一年以内、现在以后的时间" }
+        guard rule != nil || date > .now.addingTimeInterval(30), date <= Home.ticketLimit(a.name) else { return a.name == "call_back" ? "请选 30 天以内、现在以后的时间" : "请选一年以内、现在以后的时间" }
         if a.name == "call_back", isGroup { return "群聊里不能预约语音通话" }
         let c = UNUserNotificationCenter.current()
         guard let old = await Notify.waiting(t) else { return "已经到时间或已失效，无法更改" }
@@ -192,7 +195,7 @@ extension Home {
         }
         let before = Scout.watch(t)
         Scout.move(t, to: date)
-        do { try await Notify.place(content, id: t, at: date, every: every) }
+        do { try await Notify.place(content, id: t, at: date, rule: rule) }
         catch {
             if let before { Scout.add(before) }
             return "没改成：\(error.localizedDescription)"
@@ -204,15 +207,15 @@ extension Home {
             }
             // 改的那一会儿切走了：存不上，换回原来那条
             if let before { Scout.add(before) }
-            if every == nil { try? await c.add(old) } else { try? await Notify.place(old.content, id: t, at: Date(timeIntervalSince1970: a.at ?? date.timeIntervalSince1970), every: every) }
+            if rule == nil { try? await c.add(old) } else { try? await Notify.place(old.content, id: t, at: date, rule: Rule(old)) }
             return "请回到原对话再操作"
         }
         guard b.acts[j].gone != true else {      // 改的那一会儿又被取消了：以取消为准
             Notify.revoke([t])
             return nil
         }
-        b.acts[j].at = (every?.next(date) ?? date).timeIntervalSince1970
-        b.acts[j].result = Home.restate(b.acts[j].result, "（对方改到了 \(every?.label(date) ?? date.formatted(date: .abbreviated, time: .shortened))，以这个为准）")
+        (b.acts[j].at, b.acts[j].rule) = (date.timeIntervalSince1970, rule)
+        b.acts[j].result = Home.restate(b.acts[j].result, "（对方改到了 \(rule?.label ?? date.formatted(date: .abbreviated, time: .shortened))，以这个为准）")
         save()
         return nil
     }

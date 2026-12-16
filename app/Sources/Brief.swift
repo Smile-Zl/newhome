@@ -49,23 +49,23 @@ extension Home {
         guard !about.isEmpty else { return "没写要盯什么" }
         guard let w = Phone.when(d["at"] as? String ?? ""), !w.allDay else { return "时间写成 2026-12-08 15:00 这样，要具体到几点几分" }
         if let bad = Rhythm.wrong(d) { return bad }
-        let every = Rhythm(d)
-        guard every != nil || w.date > .now, w.date < .now.addingTimeInterval(366 * 86_400) else { return "时间要在现在到一年以内" }
+        let rule = Rule(d, at: w.date)
+        guard rule != nil || w.date > .now, w.date < .now.addingTimeInterval(366 * 86_400) else { return "时间要在现在到一年以内" }
         let chat = id, who = speaker ?? mind      // 等她点允许的时候可能换了对话：先记下
         await Notify.ask()
         guard !Task.isCancelled else { return "停下了" }
         guard await Notify.allowed() else { return "对方没允许 Yowo 发通知" }
-        guard every != nil || w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }      // 等她点允许的时候可能过了点
+        guard rule != nil || w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }      // 等她点允许的时候可能过了点
         let n = UNMutableNotificationContent()
         n.title = who?.name ?? "跟进"
         n.body = Scout.plain(about)
         n.sound = .default
         n.userInfo = ["chat": chat.uuidString, "follow": String(about.prefix(300)), "ai": who?.id ?? ""]
         n.categoryIdentifier = "remind"      // 长按能点「晚点再提醒」「完成」
-        if let every { n.userInfo["every"] = every.rawValue }
-        do { try await Notify.place(n, id: ticket, at: w.date, every: every) } catch { Notify.revoke([ticket]); return "没定上" }
+        if let rule { n.userInfo["every"] = rule.kind.rawValue }
+        do { try await Notify.place(n, id: ticket, at: w.date, rule: rule) } catch { return "没定上：\(error.localizedDescription)" }
         // 重复的不提前替它查：系统里每次响的是同一条，换不进当次的结果。点开再办
-        if let every { return "记下了：\(every.said(w.date)) 发通知，对方点开后你接着办「\(about)」" }
+        if let rule { return "记下了：\(rule.said(from: w.date)) 发通知，对方点开后你接着办「\(about)」" }
         Scout.add(Watch(ticket: ticket, about: String(about.prefix(300)), chat: chat.uuidString, ai: who?.id ?? "", at: w.date.timeIntervalSince1970))
         return "记下了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方（系统有机会时会提前替你查一次，查到了通知里直接带结果），对方点开后你接着跟进「\(about)」"
     }
@@ -109,7 +109,7 @@ extension Home {
     }
 
     /// 她点开了跟进的通知：回到那段对话，替她问一句
-    func followed(_ about: String, chat: UUID?, every: String? = nil) {
+    func followed(_ about: String, chat: UUID?, every: String? = nil, ai: String? = nil) {
         let ask = every.map { "〔跟进〕" + $0 + " 要办的：" + about + "。到时间了，现在帮我办。" } ?? "〔跟进〕你之前说到时间帮我盯着：" + about + "。现在帮我看看怎么样了。"
         playing = nil
         goChat += 1
@@ -121,6 +121,7 @@ extension Home {
         }
         open(chat)
         guard id == chat, mind != nil else { return }
-        _ = say(ask, quick: true)
+        let who = isGroup ? ai.flatMap { a in minds.first { $0.id == a }?.name } : nil      // 群里：当初谁答应的，点名让谁来办
+        _ = say((who.map { $0 + "，" } ?? "") + ask, quick: true)
     }
 }

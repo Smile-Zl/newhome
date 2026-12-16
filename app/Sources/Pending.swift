@@ -8,20 +8,20 @@ nonisolated struct Queued: Sendable, Equatable {
     var text: String
     var at: Date            // 到地方的那种没有钟点：记成很久以后，排在最后
     var place: String? = nil
-    var every: Rhythm? = nil      // 重复的：at 是下一次
+    var rule: Rule? = nil      // 重复的：at 是下一次
 
     var name: String { ["remind": "提醒", "follow": "跟进", "call": "预约通话", "near": "到地方提醒"][kind] ?? "提醒" }
     var code: String { String(id.suffix(6)) }      // 给 AI 认的短编号：几条字一样（比如两通预约通话）时靠它分
-    var line: String { "- 〔\(name)〕" + (place.map { "「\($0)」附近" } ?? every?.label(at) ?? Phone.stamp(at)) + "  " + text + "（编号 \(code)）" }
+    var line: String { "- 〔\(name)〕" + (place.map { "「\($0)」附近" } ?? rule?.label ?? Phone.stamp(at)) + "  " + text + "（编号 \(code)）" }
 
     /// 重复的那几条（工作日有五条）并成一件，时间是最近那一次
-    static func fold(_ all: [Queued], every: [String: Rhythm]) -> [Queued] {
+    static func fold(_ all: [Queued], rules: [String: Rule]) -> [Queued] {
         var out: [Queued] = []
         for q in all {
-            let id = Rhythm.base(q.id)
+            let id = Rule.base(q.id)
             if let i = out.firstIndex(where: { $0.id == id }) { out[i].at = min(out[i].at, q.at); continue }
             var one = q
-            (one.id, one.every) = (id, every[q.id])
+            (one.id, one.rule) = (id, rules[q.id])
             out.append(one)
         }
         return out.sorted { $0.at != $1.at ? $0.at < $1.at : $0.id < $1.id }
@@ -43,12 +43,12 @@ extension Home {
     /// 现在还排着的
     static func queued() async -> [Queued] {
         let reqs = await UNUserNotificationCenter.current().pendingNotificationRequests()
-        let every = Dictionary(reqs.compactMap { r in Rhythm(rawValue: r.content.userInfo["every"] as? String ?? "").map { (r.identifier, $0) } }, uniquingKeysWith: { a, _ in a })
+        let rules = Dictionary(reqs.compactMap { r in Rule(r).map { (r.identifier, $0) } }, uniquingKeysWith: { a, _ in a })
         let all = Queued.from(reqs.map { r in
             (r.identifier, r.content.body, r.content.userInfo["follow"] as? String, r.content.userInfo["call"] != nil, (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
              r.trigger is UNLocationNotificationTrigger ? (r.content.userInfo["place"] as? String ?? "某个地方") : nil)
         })
-        return Queued.fold(all, every: every)
+        return Queued.fold(all, rules: rules)
     }
 
     /// 取消一件：通知撤掉，替它查的也停，聊天里的回执跟着变
@@ -80,7 +80,7 @@ extension Home {
         }
         guard one.kind != "near" else { return "到地方的提醒没有时间可改。要换地方，先取消这条再用 remind_near 重新定" }
         guard let w = Phone.when(d["to"] as? String ?? ""), !w.allDay else { return "to 写成 2026-12-08 15:00 这样，要具体到几点几分" }
-        guard one.every != nil || w.date > .now.addingTimeInterval(30) else { return "这个时间已经过了" }
+        guard one.rule != nil || w.date > .now.addingTimeInterval(30) else { return "这个时间已经过了" }
         guard w.date <= .now.addingTimeInterval((one.kind == "call" ? 30 : 366) * 86_400) else { return one.kind == "call" ? "预约通话只能排 30 天以内" : "只能排一年以内" }
         guard let old = await Notify.waiting(one.id) else { return "这条刚到点或者已经没了，改不了" }
         var content: UNNotificationContent = old.content
@@ -89,16 +89,16 @@ extension Home {
             n.userInfo["found"] = nil
             content = n
         }
+        let rule = one.rule.map { Rule($0.kind, w.date) }
         let before = Scout.watch(one.id)
         Scout.move(one.id, to: w.date)      // 先改这边记的时间：后台正好在查的话，不会拿旧时间把通知排回去
-        do { try await Notify.place(content, id: one.id, at: w.date, every: one.every) }
+        do { try await Notify.place(content, id: one.id, at: w.date, rule: rule) }
         catch {
             if let before { Scout.add(before) }
             return "没改成：\(error.localizedDescription)"
         }
-        let next = one.every?.next(w.date) ?? w.date
-        markTicket(one.id) { a in a.at = next.timeIntervalSince1970 }
-        if let e = one.every { return "改好了：" + e.said(w.date) + "  " + one.text + "（原来是 " + e.label(one.at) + "）" }
+        markTicket(one.id) { a in (a.at, a.rule) = ((rule?.next() ?? w.date).timeIntervalSince1970, rule) }
+        if let rule { return "改好了：" + rule.said(from: w.date) + "  " + one.text + "（原来是 " + (one.rule?.label ?? "") + "）" }
         return "改好了：" + Phone.stamp(w.date) + "  " + one.text + "（原来是 " + Phone.stamp(one.at) + "）"
     }
 
@@ -128,7 +128,12 @@ extension Notify {
         let again = req.content.userInfo["every"] != nil      // 重复的：另外排一条只响一次的，原来那条照旧每次响
         let id = again ? (req.identifier.hasPrefix("later.follow.") ? "later.follow." : "later.") + UUID().uuidString : req.identifier, from = req.identifier
         var content: UNNotificationContent = req.content
-        if again, let n = req.content.mutableCopy() as? UNMutableNotificationContent { n.userInfo["every"] = nil; content = n }
+        if again, let n = req.content.mutableCopy() as? UNMutableNotificationContent {
+            n.userInfo["label"] = Rule(req)?.label      // 点开时还知道这是每周五那件
+            n.userInfo["from"] = Rule.base(req.identifier)      // 原来那件取消了，这条也跟着撤
+            n.userInfo["every"] = nil
+            content = n
+        }
         if req.content.userInfo["found"] != nil, let n = req.content.mutableCopy() as? UNMutableNotificationContent {      // 带着后台查好的旧结果：换回普通提醒，到新时间再查
             n.body = Scout.plain(n.userInfo["follow"] as? String ?? n.body)
             n.userInfo["found"] = nil

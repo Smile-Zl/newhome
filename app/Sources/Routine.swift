@@ -1,51 +1,84 @@
 import SwiftUI
 import UserNotifications
 
-/// 重复的提醒和跟进：每天、工作日、每周、每月。几点、周几、几号都照定的那个时间来
-nonisolated enum Rhythm: String, CaseIterable, Sendable {
+/// 多久重复一次
+nonisolated enum Rhythm: String, Codable, Sendable {
     case daily, weekdays, weekly, monthly
-
-    /// 工具里写的 repeat
-    init?(_ d: [String: Any]?) { self.init(rawValue: d?["repeat"] as? String ?? "") }
 
     /// 写了 repeat 但写错的：告诉它能写哪几样，不当成只有一次的定下去
     static func wrong(_ d: [String: Any]) -> String? {
         let r = d["repeat"] as? String ?? ""
         return r.isEmpty || Rhythm(rawValue: r) != nil ? nil : "repeat 只能写 daily、weekdays、weekly、monthly；只有一次的不写"
     }
+}
+
+/// 重复的提醒和跟进：记的是墙上的钟（几点几分、周几、几号），不记哪一刻，换了时区还是那个点响
+nonisolated struct Rule: Codable, Equatable, Sendable {
+    var kind: Rhythm
+    var hour: Int
+    var minute: Int
+    var weekday: Int      // 1 是周日
+    var day: Int
+
+    init(_ kind: Rhythm, _ d: Date) {
+        let c = Calendar.current.dateComponents([.hour, .minute, .weekday, .day], from: d)
+        (self.kind, hour, minute, weekday, day) = (kind, c.hour ?? 0, c.minute ?? 0, c.weekday ?? 1, c.day ?? 1)
+    }
+
+    /// 工具里写的 repeat
+    init?(_ d: [String: Any], at: Date) {
+        guard let k = Rhythm(rawValue: d["repeat"] as? String ?? "") else { return nil }
+        self.init(k, at)
+    }
+
+    /// 从排着的通知里认回来
+    init?(_ r: UNNotificationRequest) {
+        guard let k = Rhythm(rawValue: r.content.userInfo["every"] as? String ?? ""), let c = (r.trigger as? UNCalendarNotificationTrigger)?.dateComponents else { return nil }
+        self.init(k, .now)
+        (hour, minute, weekday, day) = (c.hour ?? 0, c.minute ?? 0, c.weekday ?? 1, c.day ?? 1)
+    }
 
     /// 交给系统的触发时间。工作日系统没有现成的：周一到周五各排一条，编号后面带上 #周几
-    func parts(_ d: Date) -> [(tail: String, at: DateComponents)] {
-        let c = Calendar.current.dateComponents([.hour, .minute, .weekday, .day], from: d)
-        let time = DateComponents(hour: c.hour, minute: c.minute)
-        switch self {
-        case .daily: return [("", time)]
-        case .weekdays: return (2...6).map { n in var t = time; t.weekday = n; return ("#\(n)", t) }
-        case .weekly: var t = time; t.weekday = c.weekday; return [("", t)]
-        case .monthly: var t = time; t.day = c.day; return [("", t)]
+    var parts: [(tail: String, at: DateComponents)] {
+        var t = DateComponents(hour: hour, minute: minute)
+        switch kind {
+        case .daily: return [("", t)]
+        case .weekdays: return (2...6).map { (n: Int) -> (tail: String, at: DateComponents) in
+            t.weekday = n
+            return ("#\(n)", t)
         }
+        case .weekly: t.weekday = weekday
+        case .monthly: t.day = day
+        }
+        return [("", t)]
     }
 
-    /// 从现在起头一次是什么时候
-    func next(_ d: Date, after now: Date = .now) -> Date {
-        parts(d).compactMap { Calendar.current.nextDate(after: now, matching: $0.at, matchingPolicy: .nextTime) }.min() ?? d
+    /// 下一次什么时候响。每月 31 号：没有 31 号的月份跳过
+    func next(after now: Date = .now) -> Date {
+        let policy: Calendar.MatchingPolicy = kind == .monthly ? .strict : .nextTime
+        return parts.compactMap { Calendar.current.nextDate(after: now, matching: $0.at, matchingPolicy: policy) }.min() ?? now
     }
+
+    static let days = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
 
     /// 每周五 18:00
-    func label(_ d: Date) -> String {
-        let zh = Locale(identifier: "zh_CN"), time = d.formatted(.dateTime.locale(zh).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        switch self {
+    var label: String {
+        let time = String(format: "%02d:%02d", hour, minute)
+        switch kind {
         case .daily: return "每天 " + time
         case .weekdays: return "工作日 " + time
-        case .weekly: return "每" + d.formatted(.dateTime.locale(zh).weekday(.abbreviated)) + " " + time
-        case .monthly: return "每月 \(Calendar.current.component(.day, from: d)) 日 " + time
+        case .weekly: return "每" + Rule.days[(weekday + 6) % 7] + " " + time
+        case .monthly: return "每月 \(day) 日 " + time
         }
     }
 
-    /// 定好以后告诉 AI 的：每周五 18:00（头一次是 12月18日）
-    func said(_ d: Date) -> String {
-        let first = next(d), short = self == .monthly && Calendar.current.component(.day, from: d) > 28
-        return label(d) + "（头一次是 " + first.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.abbreviated)) + (short ? "；没有这一天的月份不会响" : "") + "）"
+    /// 定好以后告诉 AI 的：每周五 18:00（头一次是 12月18日）。want：对方想从哪天开始
+    func said(from want: Date, now: Date = .now) -> String {
+        let first = next(after: now)
+        var s = label + "（头一次是 " + first.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.abbreviated))
+        if first < want.addingTimeInterval(-60) { s += "；手机的重复提醒不能指定从哪天开始，所以会比对方说的早，要告诉对方" }
+        if kind == .monthly, day > 28 { s += "；没有这一天的月份不会响" }
+        return s + "）"
     }
 
     /// 同一件事的几条通知，认前面那个编号
@@ -54,29 +87,44 @@ nonisolated enum Rhythm: String, CaseIterable, Sendable {
     static func ids(_ tickets: [String]) -> [String] { tickets.flatMap { t in [t] + (2...6).map { t + "#\($0)" } } }
 }
 
+/// 排不下了：系统一个 App 最多留 64 条，多了会悄悄丢
+nonisolated struct Crammed: LocalizedError { var errorDescription: String? { "排着的提醒太多了，手机最多留 64 条，先取消几条再定" } }
+
 extension Notify {
-    /// 排一条（重复的排它那几条）。同一个编号以前排着的先撤掉
-    static func place(_ content: UNNotificationContent, id: String, at date: Date, every: Rhythm?) async throws {
+    /// 排一条（重复的排它那几条）。中间有一条没排上：都撤掉，原来的排回去
+    static func place(_ content: UNNotificationContent, id: String, at date: Date, rule: Rule?) async throws {
         let c = UNUserNotificationCenter.current()
-        guard let every else {
-            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-            return try await c.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+        let all = await c.pendingNotificationRequests(), old = all.filter { Rule.base($0.identifier) == id }
+        let once = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        let todo = rule?.parts ?? [("", once)]
+        guard all.count - old.count + todo.count <= 64 else { throw Crammed() }
+        do {
+            for p in todo { try await c.add(UNNotificationRequest(identifier: id + p.tail, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: p.at, repeats: rule != nil))) }
+        } catch {
+            c.removePendingNotificationRequests(withIdentifiers: Rule.ids([id]))
+            for o in old { try? await c.add(o) }
+            throw error
         }
-        for p in every.parts(date) { try await c.add(UNNotificationRequest(identifier: id + p.tail, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: p.at, repeats: true))) }
     }
 
-    /// 撤掉还没到点的（重复的几条一起）
-    static func revoke(_ tickets: [String]) { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: Rhythm.ids(tickets)) }
+    /// 撤掉：排着的（重复的几条一起）、通知中心里还摆着的、「晚点再提醒」另排的
+    static func revoke(_ tickets: [String]) {
+        let c = UNUserNotificationCenter.current(), ids = Rule.ids(tickets)
+        c.removePendingNotificationRequests(withIdentifiers: ids)
+        c.removeDeliveredNotifications(withIdentifiers: ids)
+        Task {
+            let mine: (UNNotificationRequest) -> Bool = { tickets.contains($0.content.userInfo["from"] as? String ?? "") }
+            let later = await c.pendingNotificationRequests().filter(mine).map(\.identifier)
+            let shown = await c.deliveredNotifications().map(\.request).filter(mine).map(\.identifier)
+            c.removePendingNotificationRequests(withIdentifiers: later)
+            c.removeDeliveredNotifications(withIdentifiers: shown)
+        }
+    }
 
     /// 还排着没有
     static func waiting(_ ticket: String) async -> UNNotificationRequest? {
-        await UNUserNotificationCenter.current().pendingNotificationRequests().first { Rhythm.base($0.identifier) == ticket }
+        await UNUserNotificationCenter.current().pendingNotificationRequests().first { Rule.base($0.identifier) == ticket }
     }
-}
-
-extension Act {
-    /// 回执上这件事重不重复
-    nonisolated var every: Rhythm? { name == "remind_at" || name == "follow_up" ? Rhythm(JSON.read(input)) : nil }
 }
 
 /// 已设定的提醒：AI 帮着排的提醒、跟进、预约通话都在这儿，左滑取消
@@ -108,11 +156,11 @@ struct QueuedPage: View {
 
     private func when(_ q: Queued) -> String {
         if let p = q.place { return "到「\(p)」附近时" }
-        return q.every?.label(q.at) ?? Receipt.label(q.at)
+        return q.rule?.label ?? Receipt.label(q.at)
     }
 
     private func icon(_ q: Queued) -> String {
-        if q.every != nil { return "repeat" }
+        if q.rule != nil { return "repeat" }
         return ["follow": "eye", "call": "phone.arrow.up.right", "near": "location"][q.kind] ?? "bell"
     }
 

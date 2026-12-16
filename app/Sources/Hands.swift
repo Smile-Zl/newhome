@@ -9,6 +9,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var shot: String? = nil      // look_at_screen 截的那张（pictures/ 里的文件名）
     var ticket: String? = nil    // 提醒、跟进、预约通话排上的那条通知
     var at: Double? = nil        // 它几点到
+    var rule: Rule? = nil        // 重复的：几点、周几、几号
     var gone: Bool? = nil        // 她在聊天里取消了
     var meme: String? = nil      // send_sticker 发出去的那张表情
 
@@ -719,7 +720,7 @@ extension Home {
         case "remind_at", "follow_up", "call_back":
             let ticket = (one.name == "follow_up" ? "later.follow." : "later.") + UUID().uuidString
             let r = one.name == "remind_at" ? await remindAt(d, ticket: ticket) : one.name == "follow_up" ? await followUp(d, ticket: ticket) : await callBack(d, ticket: ticket)
-            if ["定好了", "记下了", "已安排"].contains(where: r.hasPrefix), let w = Phone.when(d["at"] as? String ?? "") { ticketFor[one.id] = (ticket, one.every?.next(w.date) ?? w.date) }
+            if ["定好了", "记下了", "已安排"].contains(where: r.hasPrefix), let w = Phone.when(d["at"] as? String ?? "") { let rule = one.name == "call_back" ? nil : Rule(d, at: w.date); ticketFor[one.id] = (ticket, rule?.next() ?? w.date, rule) }
             return r
         case "hand_off":
             return await handOff(d)
