@@ -824,6 +824,71 @@ final class WalkTests: XCTestCase {
         shot("贴5-它只贴了个表情")
     }
 
+    /// 重复的提醒：每天一条、每周一件；回执能改时间；设置里「已设定的提醒」看得到、左滑能取消
+    @MainActor func testZRoutine() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
+        app.launch()
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        if app.buttons["连接"].waitForExistence(timeout: 8) {
+            app.buttons["连接"].firstMatch.tap()
+            XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
+            app.staticTexts["DeepSeek"].tap()
+            fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
+            fill(app.secureTextFields["密钥"], "good")
+            app.navigationBars.buttons["连接"].tap()
+            XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
+        } else if !app.navigationBars["对话"].exists {
+            app.navigationBars.buttons.firstMatch.tap()
+            if app.navigationBars["对话"].waitForExistence(timeout: 8) { app.navigationBars["对话"].buttons["新建对话"].tap() }
+        }
+        fill(say, "每天晚上十点提醒我吃药")
+        app.buttons["发送"].tap()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for name in ["允许", "Allow"] where board.buttons[name].waitForExistence(timeout: 8) { board.buttons[name].tap(); break }
+        XCTAssert(app.staticTexts["定好了，以后每天晚上十点叫你。"].waitForExistence(timeout: 30))
+        let daily = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '每天 22:00'")).firstMatch
+        XCTAssert(daily.waitForExistence(timeout: 8), "回执上没写每天几点")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)).tap()
+        sleep(2)
+        shot("重1-每天的回执")
+        fill(say, "每周五下午六点帮我理一下这周")
+        app.buttons["发送"].tap()
+        XCTAssert(app.staticTexts["好，每周五下午六点。"].waitForExistence(timeout: 30))
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '每周五 18:00'")).firstMatch.waitForExistence(timeout: 8), "回执上没写每周几")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)).tap()
+        sleep(2)
+        app.buttons.matching(identifier: "更改时间").allElementsBoundByIndex.last?.tap()
+        XCTAssert(app.navigationBars["更改时间"].waitForExistence(timeout: 8))
+        sleep(1)
+        shot("重2-改每周的")
+        app.navigationBars["更改时间"].buttons["保存"].tap()
+        XCTAssert(app.navigationBars["更改时间"].waitForNonExistence(timeout: 10), "改时间没成功")
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
+        let chat = app.buttons["聊天设置"].firstMatch
+        for _ in 0..<4 where !chat.isHittable { app.swipeUp() }
+        chat.tap()
+        let door = app.buttons["已设定的提醒"].firstMatch
+        for _ in 0..<4 where !door.isHittable { app.swipeUp() }
+        sleep(1)
+        shot("重3-聊天设置")
+        door.tap()
+        XCTAssert(app.navigationBars["已设定的提醒"].waitForExistence(timeout: 8))
+        sleep(1)
+        shot("重4-已设定的提醒")
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '该吃药啦' AND label CONTAINS '每天 22:00'")).firstMatch
+        XCTAssert(row.exists, "列表里没有每天那条")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '每周五 18:00'")).firstMatch.exists, "列表里没有每周那件")
+        row.swipeLeft()
+        app.buttons["取消"].firstMatch.tap()
+        sleep(1)
+        XCTAssert(!row.exists, "左滑取消，没拿掉")
+        shot("重5-取消了一条")
+    }
+
     /// 一段聊了一千多句：打开只有最近一截，翻到头接上更早的、画面停在原来那句，再能回到最新
     @MainActor func testZLong() {
         continueAfterFailure = true

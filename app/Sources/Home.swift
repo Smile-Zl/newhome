@@ -615,7 +615,7 @@ import UserNotifications
 
     static func unschedule(_ acts: ArraySlice<Act>) {
         let left = acts.filter { $0.gone != true }.compactMap(\.ticket)
-        if !left.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: left); Scout.remove(left) }
+        if !left.isEmpty { Notify.revoke(left); Scout.remove(left) }
     }
 
     func drop(_ one: UUID) {
@@ -1846,10 +1846,10 @@ extension Home {
             heldWatches = watches
             Task {
                 let c = UNUserNotificationCenter.current()
-                let keep = await c.pendingNotificationRequests().filter { tickets.contains($0.identifier) }
+                let keep = await c.pendingNotificationRequests().filter { tickets.contains(Rhythm.base($0.identifier)) }
                 guard removed?.token == token else { return }      // 查的这一会儿已经撤销了：提醒原样留着
                 held = keep
-                c.removePendingNotificationRequests(withIdentifiers: tickets)
+                Notify.revoke(tickets)
             }
         }
         Task {

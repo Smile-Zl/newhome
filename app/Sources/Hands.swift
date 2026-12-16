@@ -378,17 +378,19 @@ nonisolated struct Tool {
                 "query": s("歌手、歌名、专辑或风格"),
                 "shuffle": ["type": "boolean", "description": "随机放，默认 true"],
             ]),
-            Tool(part: .make, name: "follow_up", about: "对方让你「帮我盯着」「到时候帮我看看」的事：到点给对方发通知，对方点开后你会收到〔跟进〕，接着去查、去办（查快递、看结果、问进展）。只是提醒对方本人的用 remind_at。", fields: [
-                "at": s("几点，2026-12-09 10:00"),
+            Tool(part: .make, name: "follow_up", about: "对方让你「帮我盯着」「到时候帮我看看」的事：到点给对方发通知，对方点开后你会收到〔跟进〕，接着去查、去办（查快递、看结果、问进展）。定期要你办的（每周五帮我理一下这周、每天早上看看某件事）也用它，写上 repeat。只是提醒对方本人的用 remind_at。", fields: [
+                "at": s("几点，2026-12-09 10:00；重复的写头一次"),
+                "repeat": ["type": "string", "enum": ["daily", "weekdays", "weekly", "monthly"], "description": "要重复的才写：daily 每天、weekdays 周一到周五、weekly 每周（at 那天是周几就每周几）、monthly 每月（at 那天是几号就每月几号）。只有一次的不写"],
                 "about": s("要跟进什么，写清楚到时候要查什么"),
             ]),
             Tool(part: .make, name: "call_back", about: "约个时间跟对方语音通话：对方说「待会儿打给我」「九点叫我聊」「睡前给我打个电话」时用。到点对方会收到通知，点开后接通语音通话，由你先开口。时间至少在 30 秒以后。", fields: [
                 "at": s("几点，2026-12-08 21:00"),
                 "about": s("到时候想聊什么"),
             ]),
-            Tool(part: .make, name: "remind_at", about: "到点给对方发一条通知（用你的头像和名字）。对方说「三点提醒我」「半小时后叫我」时用；要进日历或者提醒事项 App 的用 reminder_add。急的、不能错过的（吃药、出门、截止）urgent 写 true，专注模式下也会弹出来。", fields: [
-                "at": s("几点，2026-12-08 15:00"),
+            Tool(part: .make, name: "remind_at", about: "到点给对方发一条通知（用你的头像和名字）。对方说「三点提醒我」「半小时后叫我」「每天十点提醒我吃药」时用；要进日历或者提醒事项 App 的用 reminder_add。急的、不能错过的（吃药、出门、截止）urgent 写 true，专注模式下也会弹出来。", fields: [
+                "at": s("几点，2026-12-08 15:00；重复的写头一次"),
                 "text": s("提醒的话，用你平常说话的口气"),
+                "repeat": ["type": "string", "enum": ["daily", "weekdays", "weekly", "monthly"], "description": "要重复的才写：daily 每天、weekdays 周一到周五、weekly 每周（at 那天是周几就每周几）、monthly 每月（at 那天是几号就每月几号）。只有一次的不写"],
                 "urgent": ["type": "boolean", "description": "要紧的写 true"],
             ]),
             Tool(part: .make, name: "remind_near", about: "到了（或者离开）某个地方时给对方发一条通知。对方说「到超市提醒我买牛奶」「离开公司提醒我打卡」时用。地方按名字在对方附近找、挑最近的一个，结果里会写找到的是哪里、多远，你要告诉对方。找到的地方很远、或者拿不到对方位置时不会直接定，会先让你问对方。要对方开了位置才能用。按钟点提醒用 remind_at。", fields: [
@@ -717,7 +719,7 @@ extension Home {
         case "remind_at", "follow_up", "call_back":
             let ticket = (one.name == "follow_up" ? "later.follow." : "later.") + UUID().uuidString
             let r = one.name == "remind_at" ? await remindAt(d, ticket: ticket) : one.name == "follow_up" ? await followUp(d, ticket: ticket) : await callBack(d, ticket: ticket)
-            if ["定好了", "记下了", "已安排"].contains(where: r.hasPrefix), let w = Phone.when(d["at"] as? String ?? "") { ticketFor[one.id] = (ticket, w.date) }
+            if ["定好了", "记下了", "已安排"].contains(where: r.hasPrefix), let w = Phone.when(d["at"] as? String ?? "") { ticketFor[one.id] = (ticket, one.every?.next(w.date) ?? w.date) }
             return r
         case "hand_off":
             return await handOff(d)

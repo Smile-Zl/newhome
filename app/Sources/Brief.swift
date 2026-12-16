@@ -48,21 +48,24 @@ extension Home {
         let about = (d["about"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !about.isEmpty else { return "没写要盯什么" }
         guard let w = Phone.when(d["at"] as? String ?? ""), !w.allDay else { return "时间写成 2026-12-08 15:00 这样，要具体到几点几分" }
-        guard w.date > .now, w.date < .now.addingTimeInterval(366 * 86_400) else { return "时间要在现在到一年以内" }
+        if let bad = Rhythm.wrong(d) { return bad }
+        let every = Rhythm(d)
+        guard every != nil || w.date > .now, w.date < .now.addingTimeInterval(366 * 86_400) else { return "时间要在现在到一年以内" }
         let chat = id, who = speaker ?? mind      // 等她点允许的时候可能换了对话：先记下
         await Notify.ask()
         guard !Task.isCancelled else { return "停下了" }
         guard await Notify.allowed() else { return "对方没允许 Yowo 发通知" }
-        guard w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }      // 等她点允许的时候可能过了点
+        guard every != nil || w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }      // 等她点允许的时候可能过了点
         let n = UNMutableNotificationContent()
         n.title = who?.name ?? "跟进"
         n.body = Scout.plain(about)
         n.sound = .default
         n.userInfo = ["chat": chat.uuidString, "follow": String(about.prefix(300)), "ai": who?.id ?? ""]
         n.categoryIdentifier = "remind"      // 长按能点「晚点再提醒」「完成」
-        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: w.date)
-        do { try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: ticket, content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) }
-        catch { return "没定上" }
+        if let every { n.userInfo["every"] = every.rawValue }
+        do { try await Notify.place(n, id: ticket, at: w.date, every: every) } catch { Notify.revoke([ticket]); return "没定上" }
+        // 重复的不提前替它查：系统里每次响的是同一条，换不进当次的结果。点开再办
+        if let every { return "记下了：\(every.said(w.date)) 发通知，对方点开后你接着办「\(about)」" }
         Scout.add(Watch(ticket: ticket, about: String(about.prefix(300)), chat: chat.uuidString, ai: who?.id ?? "", at: w.date.timeIntervalSince1970))
         return "记下了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方（系统有机会时会提前替你查一次，查到了通知里直接带结果），对方点开后你接着跟进「\(about)」"
     }
@@ -106,8 +109,8 @@ extension Home {
     }
 
     /// 她点开了跟进的通知：回到那段对话，替她问一句
-    func followed(_ about: String, chat: UUID?) {
-        let ask = "〔跟进〕你之前说到时间帮我盯着：" + about + "。现在帮我看看怎么样了。"
+    func followed(_ about: String, chat: UUID?, every: String? = nil) {
+        let ask = every.map { "〔跟进〕" + $0 + " 要办的：" + about + "。到时间了，现在帮我办。" } ?? "〔跟进〕你之前说到时间帮我盯着：" + about + "。现在帮我看看怎么样了。"
         playing = nil
         goChat += 1
         guard let chat, entries.contains(where: { $0.id == chat }) else {
@@ -119,38 +122,5 @@ extension Home {
         open(chat)
         guard id == chat, mind != nil else { return }
         _ = say(ask, quick: true)
-    }
-}
-
-/// 设置 → 聊天 里
-struct BriefSection: View {
-    @Environment(Home.self) private var home
-    @AppStorage("brief.on") private var on = false
-    @AppStorage("brief.at") private var at = 8 * 60
-    @State private var denied = false
-
-    var body: some View {
-        Section {
-            Toggle("早间简报", isOn: $on)
-                .onChange(of: on) { _, v in
-                    Task {
-                        if v { await Notify.ask(); if !(await Notify.allowed()) { on = false; denied = true; return } }
-                        denied = false
-                        if !(await Brief.schedule()) { on = false; denied = true }
-                    }
-                }
-            if on {
-                DatePicker("时间", selection: Binding {
-                    Calendar.current.date(bySettingHour: at / 60, minute: at % 60, second: 0, of: .now) ?? .now
-                } set: { d in
-                    let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-                    at = (c.hour ?? 8) * 60 + (c.minute ?? 0)
-                    Task { await Brief.schedule() }
-                }, displayedComponents: .hourAndMinute)
-                Button("试用早间简报") { home.switching = false; home.morning() }
-            }
-        } header: { Text("主动服务") } footer: {
-            Text(denied ? "未能开启：请在「设置 → 通知 → Yowo」中允许通知后再试。" : "每天到点发一条通知，点开后 AI 会帮你看今天的天气、日程和待办。没点开就不会调用 AI，不产生费用。")
-        }
     }
 }
