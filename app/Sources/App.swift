@@ -210,6 +210,7 @@ private struct TabRoom<Root: View>: View {
     @ViewBuilder let root: () -> Root
 
     var body: some View {
+        @Bindable var nav = nav
         let _ = nav.stacks[i]      // 在这儿读一下：这一摞变了，这一层自己就重画，马上推过去
         NavigationStack(path: $nav.stacks[i]) {
             root()
