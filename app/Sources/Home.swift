@@ -23,6 +23,8 @@ import UserNotifications
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     var files: [String] = []                   // 带的文件（「资料」里的文件名）
     var meme = ""                              // 发的是一张表情（表情包库里的编号）
+    var marks: [FaceMark] = []                 // 贴在这句上的表情
+    @ObservationIgnored var felt: [FaceNote] = []      // 跟着这句告诉 AI 的：给它哪句贴了什么
     @ObservationIgnored var sight = ""         // 手机从图里认出的字
     @ObservationIgnored var at: Date?          // 什么时候说的
     @ObservationIgnored var when = ""          // 说的时候按当时的时区写好的时间（以后原样带，换时区也不变）
@@ -55,6 +57,7 @@ import UserNotifications
         (pictures, sight, at) = (l.pictures ?? [], l.sight ?? "", l.at)
         files = l.files ?? []
         meme = l.meme ?? ""
+        (marks, felt) = (l.marks ?? [], l.felt ?? [])
         when = l.when ?? (l.at.map(Home.stamp) ?? "")
         quote = l.quote
         (edited, versions, pick) = (l.edited ?? false, l.versions ?? [], l.pick ?? 0)
@@ -661,6 +664,7 @@ import UserNotifications
         b.when = Home.stamp(.now)
         b.cue = cue      // 新家替 AI 起的头：一创建就标上，取证、保存都认得
         if !cue, let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
+        if !cue { b.felt = untold() }      // 这之前给它的话贴了什么表情
         b.pictures = pictures.compactMap { keepPicture($0) }
         b.files = files
         b.meme = meme
@@ -704,6 +708,7 @@ import UserNotifications
         b.at = .now
         b.when = Home.stamp(.now)
         if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
+        b.felt = untold()
         if !(writing && !streaming) { stop() }
         bubbles.append(rise(b, \.up))
         save()
@@ -833,6 +838,7 @@ import UserNotifications
         head = b
         current = b
         turn = (id, Home.turnLines(bubbles, head: b))
+        bubbles.last(where: \.mine)?.marks.removeAll { $0.by == mind.id }      // 重新说：上一版贴的不留
         save()
         let off = toolsOff, first = b
         hinted = Home.hints(bubbles.last(where: \.mine)?.text ?? "")      // 她这句看得出要用的，这一回先带上说明
@@ -986,7 +992,9 @@ import UserNotifications
                 for x in made { x.gate = false }
                 bubbles.removeAll { x in made.contains { $0 === x } && x.empty }
                 if made.contains(where: { m in !m.text.isEmpty && bubbles.contains { $0 === m } }) { queue.removeAll { $0.gate } }      // 有人补过了：后面排着补话的就不用了
-            } else if trouble == nil, b.empty, moved { bubbles.removeLast() } else { b.trouble = trouble ?? (b.empty ? .other("它没说话") : nil) }
+            } else if trouble == nil, b.empty, moved || bubbles.last(where: \.mine)?.marks.contains(where: { $0.by == mind.id }) == true {
+                bubbles.removeAll { $0 === b }      // 动了手没再说话、只贴了个表情：都算回过了
+            } else { b.trouble = trouble ?? (b.empty ? .other("它没说话") : nil) }
             b.doing = ""
             writing = false
             head = nil
@@ -1043,13 +1051,19 @@ import UserNotifications
             }
         }
         defer { pot.done = true }
-        var said = Said()
+        var said = Said(), held = "", faced = false
+        func write(_ s: String, final: Bool = false) {      // 它贴的表情挑出来贴上，剩下的才是写出来的字
+            let got = Reaction.sift(&held, s, final: final)
+            for f in got.faces { pinned(f, from: b); faced = true }
+            let blank = faced && pot.left.isEmpty && b.text.isEmpty      // 表情后面那个换行不留
+            pot.left.append(contentsOf: blank ? String(got.text.drop { $0.isWhitespace }) : got.text)
+        }
         var failed = true
         defer { if failed { pen.cancel() } }      // 中途断了：笔停下，别把剩的字接着往气泡里写（后面可能清掉重来）
         try await withTaskCancellationHandler {
             for try await n in stream {
                 switch n {
-                case .text(let s): pot.left.append(contentsOf: s)
+                case .text(let s): write(s)
                 case .thought(let s): first.thought += s
                 case .doing(let name, let n):
                     let now = Act.doing(name) + (n > 600 ? "，\(n / 300 * 300) 字" : "")
@@ -1057,6 +1071,7 @@ import UserNotifications
                 case .end(let all): said = all
                 }
             }
+            write("", final: true)
             pot.done = true
             await pen.value
         } onCancel: { pen.cancel() }
@@ -1199,7 +1214,7 @@ import UserNotifications
         let wish = Home.wish(me?.id)
         return (me.map { "你在这里叫「\($0.name)」。" } ?? "") + "你住在一个手机 app 里，对方在这里跟你聊天。用对方说的语言，像平常聊天那样说话，先说答案，再说别的。" + wish
             + ""
-            + (calling ? "\n\n现在在打语音电话：你说的话会念给对方听。口语、简短，一次说一两句；不分条、不列清单、不用符号和表情，也不用「> 原话」引用；对方随时会插话。" : Home.splitBrief)
+            + (calling ? "\n\n现在在打语音电话：你说的话会念给对方听。口语、简短，一次说一两句；不分条、不列清单、不用符号和表情，也不用「> 原话」引用；对方随时会插话。" : Home.splitBrief + Reaction.brief)
             + (calling && sleepy ? "对方开着睡眠定时器，准备睡了：说话轻一点、短一点、慢一点，不要问问题，不要主动开新话题，对方不说话就安静陪着。" : "")
             + (isGroup ? Crowd.brief(me: me?.id ?? "", members: members, minds: minds, gate: gate, talking: Crowd.talking(bubbles.last(where: \.mine)?.text ?? "")) : on(.memory, Crowd.news(me?.id)))
             + can("change_look", "这个 app 你能动手改：对方想让它变样，就用工具直接改好，再说一声。")
@@ -1251,10 +1266,18 @@ import UserNotifications
     /// 存好再往下
     func flush() { save(); if pushed { keepLooks() }; disk.sync {}; stash.flush() }
 
+    /// 一句话存成什么样
+    private func line(_ b: Bubble) -> Page.Line {
+        var l = Page.Line(id: b.id, mine: b.mine, text: b.text, acts: b.acts.isEmpty ? nil : Home.unhealthy(b.acts), raw: b.raw.isEmpty ? nil : b.raw, by: b.raw.isEmpty ? nil : b.by, trouble: b.trouble?.words ?? (writing && b.id == bubbles.last?.id ? "刚才断了" : nil), thought: b.thought.isEmpty ? nil : b.thought, usage: b.usage, model: b.model.isEmpty ? nil : b.model, base: b.base.isEmpty ? nil : b.base, memo: b.memo.isEmpty ? nil : b.memo, memoAt: b.memo.isEmpty ? nil : b.memoAt, pictures: b.pictures.isEmpty ? nil : b.pictures, sight: b.sight.isEmpty ? nil : b.sight, at: b.at, when: b.when.isEmpty ? nil : b.when, quote: b.quote, edited: b.edited ? true : nil, versions: b.versions.count > 1 ? b.versions : nil, pick: b.versions.count > 1 ? b.pick : nil, who: b.who.isEmpty ? nil : b.who, voice: b.voice.isEmpty ? nil : b.voice, seconds: b.voice.isEmpty ? nil : b.seconds, call: b.called ? true : nil, cue: b.cue ? true : nil, log: b.log.isEmpty ? nil : b.log, files: b.files.isEmpty ? nil : b.files, meme: b.meme.isEmpty ? nil : b.meme)
+        if !b.marks.isEmpty { l.marks = b.marks }
+        if !b.felt.isEmpty { l.felt = b.felt }
+        return l
+    }
+
     func save() {
         let first = bubbles.first(where: \.mine)
         guard first != nil || skip > 0 else { return }
-        let lines = bubbles.map { Page.Line(id: $0.id, mine: $0.mine, text: $0.text, acts: $0.acts.isEmpty ? nil : Home.unhealthy($0.acts), raw: $0.raw.isEmpty ? nil : $0.raw, by: $0.raw.isEmpty ? nil : $0.by, trouble: $0.trouble?.words ?? (writing && $0.id == bubbles.last?.id ? "刚才断了" : nil), thought: $0.thought.isEmpty ? nil : $0.thought, usage: $0.usage, model: $0.model.isEmpty ? nil : $0.model, base: $0.base.isEmpty ? nil : $0.base, memo: $0.memo.isEmpty ? nil : $0.memo, memoAt: $0.memo.isEmpty ? nil : $0.memoAt, pictures: $0.pictures.isEmpty ? nil : $0.pictures, sight: $0.sight.isEmpty ? nil : $0.sight, at: $0.at, when: $0.when.isEmpty ? nil : $0.when, quote: $0.quote, edited: $0.edited ? true : nil, versions: $0.versions.count > 1 ? $0.versions : nil, pick: $0.versions.count > 1 ? $0.pick : nil, who: $0.who.isEmpty ? nil : $0.who, voice: $0.voice.isEmpty ? nil : $0.voice, seconds: $0.voice.isEmpty ? nil : $0.seconds, call: $0.called ? true : nil, cue: $0.cue ? true : nil, log: $0.log.isEmpty ? nil : $0.log, files: $0.files.isEmpty ? nil : $0.files, meme: $0.meme.isEmpty ? nil : $0.meme) }
+        let lines = bubbles.map(line)
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
         let at = entries.firstIndex { $0.id == id }
@@ -1732,6 +1755,7 @@ extension Home {
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
+        (n.marks, n.felt) = (b.marks, b.felt)
         n.edited = !b.mine || b.edited
         bubbles[i] = n
         if again, n.mine {

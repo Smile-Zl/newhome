@@ -47,7 +47,7 @@ class H(BaseHTTPRequestHandler):
         at = max(i for i, m in enumerate(talk) if m['role'] == 'user')
         line = talk[at]['content']
         if isinstance(line, str) and line.startswith('〔系统按这句话'): line = line.rsplit('\n\n', 1)[-1]      # 前面贴着翻出来的记忆
-        if isinstance(line, str): line = re.sub(r'^〔[^〕]*〕', '', line)      # 前面写着什么时候说的
+        if isinstance(line, str): line = re.sub(r'^〔[^〕]*〕(〔对方给[^〕]*〕\n)*', '', line)      # 前面写着什么时候说的、给它的话贴了什么表情
         slow = '再讲' in line
         have = {(t.get('function') or t).get('name') for t in asked.get('tools', [])}
         fetched = lambda m: m['role'] == 'assistant' and m.get('tool_calls') and all(c['function']['name'] == 'load_tools' for c in m['tool_calls'])

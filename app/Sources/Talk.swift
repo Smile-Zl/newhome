@@ -234,6 +234,9 @@ struct Talk: View {
         .decorEditing("chat")      // 聊天页的贴纸：跟别的页一样在真页面上摆
     }
 
+    /// 一条回复分成的几条
+    static func pieces(_ text: String, hideActs: Bool) -> [String] { Row.pieces(text, hideActs: hideActs) }
+
     /// 聊天那一栏最宽多少（iPad、横屏时居中）
     static let column: CGFloat = 720
 
@@ -597,6 +600,7 @@ extension Talk {
         return (above, below)
     }
 }
+
 private struct Hello: View {
     @Environment(Home.self) private var home
 
@@ -640,6 +644,7 @@ private struct Row: View {
     var head = true              // 是这个回复的头一段（头像、名字只在这里标一次）
     @AppStorage("showUsage") private var showUsage = false
     @State private var editing = false
+    @State private var facing: Int?      // 正在给第几条挑表情
     @State private var asking = 0      // 要删的不止这一条（连着后面的回复）：先说清删几条
 
     var body: some View {
@@ -686,6 +691,7 @@ private struct Row: View {
                         .contextMenu { if !home.editingChat { copy } }
                         .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
                 }
+                if !bubble.marks.isEmpty { FaceChips(bubble: bubble, marks: bubble.marks).padding(.top, bubble.voice.isEmpty && bubble.text.isEmpty ? 0 : -14).padding(.horizontal, 10) }
                 if bubble.called { Label("语音通话", systemImage: "phone").font(.ui(.caption2)).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
@@ -698,13 +704,21 @@ private struct Row: View {
                 if thinks { Mull(bubble: bubble, live: home.head === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .thinking, corner: 8)) }
                 if !bubble.shown.isEmpty {
                     // 分条显示：一行一个气泡（只是显示，存的还是一整条）
-                    ForEach(Array(Row.pieces(bubble.shown, live: home.writing && home.current === bubble, hideActs: paint.act == "hide").enumerated()), id: \.offset) { _, part in
+                    let parts = Row.pieces(bubble.shown, live: home.writing && home.current === bubble, hideActs: paint.act == "hide")
+                    ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
                         Words(text: part).foregroundStyle(paint.theirInk.color)
                             .accessibilityHint(who + "说的")
                             .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : (paint.pad * 0.62).rounded())
                             .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha, who: 1) } }
-                            .contextMenu { if !home.editingChat { copy } }
+                            .contextMenu {
+                                if !home.editingChat {
+                                    if Reaction.on, bubble.trouble == nil, home.current !== bubble { FaceMenu(home: home, bubble: bubble, part: i) { facing = i } }
+                                    copy
+                                }
+                            }
                             .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
+                        let stuck = bubble.marks.filter { min($0.part ?? 0, parts.count - 1) == i }      // 分条改成了合并：都挂在最后一条上
+                        if !stuck.isEmpty { FaceChips(bubble: bubble, marks: stuck).padding(.top, paint.theirs == nil ? -4 : -18).padding(.leading, paint.theirs == nil ? 0 : 10) }      // 有气泡的挂在气泡下沿上
                     }
                 }
                 if bubble.trouble == nil, bubble.acts.isEmpty, bubble.shown.isEmpty || !bubble.doing.isEmpty {
@@ -729,6 +743,7 @@ private struct Row: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
+            .sheet(isPresented: Binding { facing != nil } set: { if !$0 { facing = nil } }) { FaceSheet(bubble: bubble, part: facing ?? 0).modifier(Follow()) }
         }
     }
 

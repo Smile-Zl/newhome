@@ -769,6 +769,59 @@ final class WalkTests: XCTestCase {
         XCTAssert(jumped != "点了还在", "「回到最新」点了没回到底")
     }
 
+    /// 表情回应：它给你的话贴一个；长按它的话贴一个、换一个；它只贴表情不说话也算回过了
+    @MainActor func testZFace() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
+        app.launch()
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        if app.buttons["连接"].waitForExistence(timeout: 8) {
+            app.buttons["连接"].firstMatch.tap()
+            XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
+            app.staticTexts["DeepSeek"].tap()
+            fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
+            fill(app.secureTextFields["密钥"], "good")
+            app.navigationBars.buttons["连接"].tap()
+            XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
+        } else if !app.navigationBars["对话"].exists {
+            app.navigationBars.buttons.firstMatch.tap()
+            if app.navigationBars["对话"].waitForExistence(timeout: 8) { app.navigationBars["对话"].buttons["新建对话"].tap() }
+        }
+        fill(say, "今天有点累")
+        app.buttons["发送"].tap()
+        XCTAssert(app.buttons["DeepSeek贴了🫶"].waitForExistence(timeout: 30), "它贴的表情没出来")
+        XCTAssert(app.staticTexts["明天的事明天再说。"].waitForExistence(timeout: 20))
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'react'")).count == 0, "标签露出来了")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)).tap()      // 收起键盘
+        sleep(2)
+        shot("贴1-它给我贴")
+        let its = app.staticTexts["抱抱。今天早点睡。"].firstMatch
+        its.press(forDuration: 1.2)
+        sleep(1)
+        shot("贴2-长按菜单")
+        let heart = app.buttons["❤️"].firstMatch
+        XCTAssert(heart.waitForExistence(timeout: 5), "菜单上没有那排表情")
+        heart.tap()
+        XCTAssert(app.buttons["你贴了❤️"].waitForExistence(timeout: 5), "贴上去没出来")
+        sleep(1)
+        shot("贴3-我给它贴")
+        its.press(forDuration: 1.2)
+        XCTAssert(app.buttons["更多表情"].waitForExistence(timeout: 5))
+        app.buttons["更多表情"].firstMatch.tap()
+        XCTAssert(app.navigationBars["表情回应"].waitForExistence(timeout: 8), "更多表情没出来")
+        sleep(1)
+        shot("贴4-更多表情")
+        app.buttons["🥰"].firstMatch.tap()
+        XCTAssert(app.buttons["你贴了🥰"].waitForExistence(timeout: 5) && !app.buttons["你贴了❤️"].exists, "换一个没换掉")
+        fill(say, "嗯嗯 晚安")
+        app.buttons["发送"].tap()
+        XCTAssert(app.buttons["DeepSeek贴了🌙"].waitForExistence(timeout: 30), "只贴表情的那一回没贴上")
+        sleep(2)
+        XCTAssert(!app.staticTexts["它没说话"].exists && !app.buttons["停止回复"].exists, "只贴了表情，当成没回")
+        shot("贴5-它只贴了个表情")
+    }
+
     /// 一段聊了一千多句：打开只有最近一截，翻到头接上更早的、画面停在原来那句，再能回到最新
     @MainActor func testZLong() {
         continueAfterFailure = true

@@ -35,6 +35,7 @@ jobs:
           ONLY=""; [ "$LOOK" = 1 ] && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZLook"
           [ "$PIN" = 1 ] && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZPin -only-testing:NewhomeUITests/WalkTests/testZLong -only-testing:NewhomeTests"
           [ "$DESK" = 1 ] && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testDesk -only-testing:NewhomeUITests/WalkTests/testTabs -only-testing:NewhomeTests"
+          git log -1 --format=%s | grep -q 看贴 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZFace -only-testing:NewhomeTests"      # 说明里写了看贴：只跑表情回应那一段
           [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
           mkdir -p out
           { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1

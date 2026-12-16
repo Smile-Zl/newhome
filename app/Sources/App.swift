@@ -468,6 +468,7 @@ struct ChatSettings: View {
     @AppStorage("split.mode") private var split = Home.splitMode
     @AppStorage("reply.show") private var show = "live"
     @AppStorage("reply.speed") private var speed = "mid"
+    @AppStorage("reactions") private var reactions = true
 
     var body: some View {
         List {
@@ -498,6 +499,7 @@ struct ChatSettings: View {
                     Text("多分条").tag("more")
                     Text("合并为一条").tag("one")
                 }
+                Toggle("表情回应", isOn: $reactions)
             }
             NotifySection()
           }

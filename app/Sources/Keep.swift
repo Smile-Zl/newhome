@@ -62,6 +62,8 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var log: String?          // 通话记录小气泡
         var files: [String]?      // 这句带的文件（「资料」里的文件名）
         var meme: String?         // 这句是一张表情（表情包库里的编号）
+        var marks: [FaceMark]?    // 贴在这句上的表情
+        var felt: [FaceNote]?     // 跟着这句告诉 AI 的：给它哪句贴了什么
         /// 没有内容的（通话记录、还没写出来的）：跟 Bubble.empty 一个意思
         var blank: Bool { text.isEmpty && (acts ?? []).isEmpty && (pictures ?? []).isEmpty && (files ?? []).isEmpty && (meme ?? "").isEmpty && (voice ?? "").isEmpty }
     }
