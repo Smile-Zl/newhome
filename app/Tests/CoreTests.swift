@@ -807,6 +807,10 @@ struct CoreTests {
         let moon = Slab(kind: .sticker, w: 1, h: 1, text: "🌙")
         #expect(!Slabs.plated(moon) && !Slabs.covers(moon) && Slabs.name(moon) == "小")
         #expect(Slabs.covers(Slab(kind: .note)) && !Slabs.covers(Slab(kind: .photo)))      // 卡片盖住的地方底下要藏掉，照片不用
+        // 便签换了纸：纸不透，不用挖底下的；关着「卡片背景」的换了纸也照样有纸
+        let paper = Slab(kind: .note, plate: false, style: "grid")
+        #expect(Slabs.papered(paper) && Slabs.plated(paper) && !Slabs.covers(paper) && !Slabs.papered(Slab(kind: .photo, style: "film")))
+        #expect(NoteFace.sheet(paper) == RGB("#FBF8EF") && NoteFace.sheet(Slab(kind: .note, style: "grid", paper: "#2E3340")) == RGB("#2E3340"))
         let tiny = Slabs.nearest(1.2, 0.8, .sticker)
         #expect(tiny.w == 1 && tiny.h == 1)
         // 以前存的板子（没有相纸、胶带这些）照样读得出来

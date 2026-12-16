@@ -76,13 +76,7 @@ struct PhotoFace: View {
             }
             .compositingGroup()      // 影子只给整张相片，里面的照片自己不再落一圈
             .shadow(color: .black.opacity(slab.style == nil ? 0 : 0.2), radius: 6, y: 3)
-            .overlay(alignment: .top) {
-                if let c = slab.tape.flatMap({ RGB($0) }) {
-                    let high = max(12, m * 0.12)
-                    Tape().fill(c.color.opacity(0.78)).frame(width: min(g.size.width * 0.5, m * 0.46), height: high)
-                        .rotationEffect(.degrees(-4)).offset(y: -high * 0.45)
-                }
-            }
+            .overlay(alignment: .topLeading) { TapeStrip(color: slab.tape, size: g.size) }
         }
     }
 
@@ -144,6 +138,21 @@ private nonisolated struct Stamp: Shape {
         row(r.height) { CGPoint(x: r.minX, y: r.minY + $0) }
         row(r.height) { CGPoint(x: r.maxX, y: r.minY + $0) }
         return Path(r).subtracting(bites)
+    }
+}
+
+/// 贴在上边正中的一条胶带（照片、便签共用）。color 不写就没有
+struct TapeStrip: View {
+    let color: String?
+    let size: CGSize      // 那一块多大
+    var body: some View {
+        if let c = color.flatMap({ RGB($0) }) {
+            let m = min(size.width, size.height), high = max(12, m * 0.12)
+            Tape().fill(c.color.opacity(0.78)).frame(width: min(size.width * 0.5, m * 0.46), height: high)
+                .rotationEffect(.degrees(-4)).offset(y: -high * 0.45)
+                .frame(width: size.width, alignment: .top)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 

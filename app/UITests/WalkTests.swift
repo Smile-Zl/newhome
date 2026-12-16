@@ -351,6 +351,12 @@ final class WalkTests: XCTestCase {
                 focus(words)
                 words.typeText("买牛奶")
                 XCTAssert((words.value as? String ?? "").contains("买牛奶"), "便签里没打上字")
+                let lined = app.buttons["便签样式.横线"].firstMatch
+                if !lined.isHittable { app.swipeUp() }
+                XCTAssert(lined.waitForExistence(timeout: 4), "改便签那页没有样式")
+                lined.tap()
+                sleep(1)
+                shot("板-便签挑样式")
                 app.buttons["板子.保存"].firstMatch.tap()
                 XCTAssert(app.buttons["板子.保存"].waitForNonExistence(timeout: 6), "便签那页没收起来")
             } else { XCTFail("加了便签，没接着出来改它的那页") }
@@ -457,6 +463,20 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         sleep(2)
         shot("家-深色霓虹手账")
+        for dark in [false, true] {      // 六种便签各一张
+            app.terminate()
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-noteDemo", "-home.board.free", "YES", "-appearance.mode", dark ? "dark" : "light"]
+            app.launch()
+            XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
+            sleep(2)
+            shot("板-六种便签\(dark ? "-深色" : "")")
+        }
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-neonDemo", "-boardDemo",
+                               "-home.board.free", "YES", "-home.date.size", "large", "-appearance.mode", "dark"]
+        app.launch()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
+        sleep(1)
         // 点开照片：取景框里拖一下，再换一种样式
         let day = app.descendants(matching: .any).matching(identifier: "首页.日期").firstMatch
         day.press(forDuration: 1.2)

@@ -19,8 +19,9 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     var y: Double? = nil
     var plate: Bool? = nil       // 垫不垫背景（不写：今天的日程不垫，跟原来的首页一样；别的垫）
     var style: String? = nil     // 照片的样式：不写是铺满，border 白边，polaroid 拍立得，film 胶片，stamp 邮票。贴纸：edge 描白边
-    var paper: String? = nil     // 相纸的颜色 #RRGGBB（不写按样式来）
-    var tape: String? = nil      // 照片上边贴一条胶带：它的颜色（不写没有）
+                                 // 便签：不写是卡片，sticky 便利贴，lined 横线，grid 方格，torn 撕边，loose 活页
+    var paper: String? = nil     // 相纸、便签纸的颜色 #RRGGBB（不写按样式来）
+    var tape: String? = nil      // 照片、便签上边贴一条胶带：它的颜色（不写没有）
     var fx: Double? = nil        // 照片取景：哪一点放在中间（0 到 1）
     var fy: Double? = nil
     var zoom: Double? = nil      // 照片放大多少（1 到 4）
@@ -39,14 +40,30 @@ nonisolated enum Slabs {
     static func save(_ s: [Slab]) { if !demo { UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: key) } }
 
     /// 测试截图用：摆好一板手账样子的（拍立得、白边、便签），只在这一次打开里，不存
-    static let demo = CommandLine.arguments.contains("-boardDemo")
+    static let demo = CommandLine.arguments.contains("-boardDemo") || CommandLine.arguments.contains("-noteDemo")
+    static let notes = CommandLine.arguments.contains("-noteDemo")      // 测试截图用：六种便签各一张
     static func sample(_ photo: String) -> [Slab] {
-        [Slab(kind: .photo, text: "今天也很好", photo: photo, turn: -6, x: 0, y: 0.2, style: "polaroid", tape: "#F2D6A2"),
+        if notes { return sampleNotes() }
+        return [Slab(kind: .photo, text: "今天也很好", photo: photo, turn: -6, x: 0, y: 0.2, style: "polaroid", tape: "#F2D6A2"),
          Slab(kind: .photo, photo: photo, turn: 5, x: 1.95, y: 0.5, style: "stamp"),
          Slab(kind: .countdown, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now), turn: -3, x: 0.2, y: 2.5),
          Slab(kind: .note, h: 1, text: "今天也要好好吃饭", turn: 4, x: 1.4, y: 2.3),
          Slab(kind: .photo, h: 1, photo: photo, turn: 3, x: 2, y: 3.6, style: "film"),
          Slab(kind: .sticker, w: 1, h: 1, text: "🌙", turn: 12, x: 1.45, y: 0)]
+    }
+
+    private static func sampleNotes() -> [Slab] {
+        let turns: [Double?] = [nil, -2, 1.5, -1, 1, nil], tapes: [String?] = [nil, nil, nil, "#F4B6B6", nil, "#F2D6A2"]
+        var out: [Slab] = []
+        for (i, s) in NoteFace.styles.enumerated() {
+            var one = Slab(kind: .note, text: "下午三点取快递\n顺路买牛奶\n晚上给妈妈打电话")
+            (one.turn, one.tape, one.style) = (turns[i], tapes[i], s.key == "card" ? nil : s.key)
+            (one.x, one.y) = (Double(i % 2) * 2, Double(i / 2) * 2.1)
+            out.append(one)
+        }
+        out.append(Slab(kind: .note, h: 1, text: "买牛奶", x: 0, y: 6.3, style: "loose", paper: "#2E3340"))
+        out.append(Slab(kind: .note, h: 1, text: "买牛奶", x: 2, y: 6.3, style: "sticky", paper: "#F9C6D3"))
+        return out
     }
 
     /// 拖出来是多大（按格子数，可以是小数）：就近挑一种
@@ -58,9 +75,11 @@ nonisolated enum Slabs {
     static func name(_ s: Slab) -> String { sizes(s.kind).first { $0.w == s.w && $0.h == s.h }?.name ?? "" }
 
     /// 这块垫不垫背景
-    static func plated(_ s: Slab) -> Bool { s.kind != .sticker && s.plate ?? (s.kind != .timeline) }
-    /// 上面这块盖住的地方，底下的要不要藏掉：卡片的底是半透明的，不藏字会透上来；照片本来就不透，贴纸是镂空的，都不用藏
-    static func covers(_ s: Slab) -> Bool { plated(s) && s.kind != .photo }
+    static func plated(_ s: Slab) -> Bool { papered(s) || s.kind != .sticker && s.plate ?? (s.kind != .timeline) }
+    /// 便签写在自己的纸上（不是卡片那种底）
+    static func papered(_ s: Slab) -> Bool { s.kind == .note && s.style != nil }
+    /// 上面这块盖住的地方，底下的要不要藏掉：卡片的底是半透明的，不藏字会透上来；照片、便签纸本来就不透，贴纸是镂空的，都不用藏
+    static func covers(_ s: Slab) -> Bool { plated(s) && s.kind != .photo && !papered(s) }
 
     /// 最多能歪多少度：占满一屏宽的大块歪多了，左右会探出屏幕
     static func most(_ s: Slab) -> Double { s.w >= 4 && s.h >= 4 ? 8 : 20 }
@@ -384,14 +403,7 @@ struct BoardView<Line: View>: View {
         case .sticker:
             SlabSticker(slab: s)
         case .note:
-            Group {
-                if let t = s.text, !t.isEmpty { Text(t).font(.ui(.body)) } else { Text("便签").font(.ui(.body)).foregroundStyle(.tertiary) }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .clipped()
-            .modifier(Plate(on: Slabs.plated(s)))
-            .onTapGesture { opened = s }
+            NoteFace(slab: s).contentShape(.rect).onTapGesture { opened = s }
         case .countdown:
             let c = Slabs.countdown(s.date)
             Group {
@@ -474,7 +486,7 @@ private struct Covered: ViewModifier {
 }
 
 /// 垫不垫背景
-private struct Plate: ViewModifier {
+struct Plate: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View { if on { content.surface(22) } else { content } }
 }
@@ -732,7 +744,7 @@ private struct SlabEdit: View {
                             Slider(value: Binding { draft.turn ?? 0 } set: { draft.turn = Slabs.tilt($0) }, in: -Slabs.most(draft)...Slabs.most(draft), step: 1)
                                 .accessibilityIdentifier("板子.角度")
                         }
-                        if draft.kind != .photo, draft.kind != .sticker {
+                        if draft.kind != .photo, draft.kind != .sticker, !Slabs.papered(draft) {
                             Toggle("卡片背景", isOn: Binding { Slabs.plated(draft) } set: { draft.plate = $0 == (draft.kind != .timeline) ? nil : $0 })
                                 .accessibilityIdentifier("板子.背景")
                         }
@@ -766,6 +778,15 @@ private struct SlabEdit: View {
         .interactiveDismissDisabled(draft.kind == .photo)      // 在取景框里往下拖是挪照片，不是关掉这页
     }
 
+    /// 上边贴不贴胶带、什么颜色（照片和便签都有）
+    @ViewBuilder private var tape: some View {
+        Toggle("胶带", isOn: Binding { draft.tape != nil } set: { draft.tape = $0 ? "#F2D6A2" : nil })
+            .accessibilityIdentifier("相片.胶带")
+        if let t = draft.tape {
+            ColorPicker("胶带颜色", selection: Binding { (RGB(t) ?? .white).color } set: { draft.tape = AppGlyph.hex($0) }, supportsOpacity: false)
+        }
+    }
+
     /// 这块自己的内容
     @ViewBuilder private var content: some View {
         switch draft.kind {
@@ -777,6 +798,15 @@ private struct SlabEdit: View {
                     .accessibilityIdentifier("便签内容")
             }
             .onAppear { if words { typing = true } }      // 平常点开就是要写字：键盘直接上来
+            if !words {
+                Section("样式") {
+                    NoteStyles(slab: $draft)
+                    if draft.style != nil {
+                        ColorPicker("纸张颜色", selection: Binding { NoteFace.sheet(draft).color } set: { draft.paper = AppGlyph.hex($0) }, supportsOpacity: false)
+                    }
+                    tape
+                }
+            }
         case .countdown:
             Section {
                 TextField("名称", text: Binding { draft.text ?? "" } set: { draft.text = String($0.prefix(20)) })
@@ -793,11 +823,7 @@ private struct SlabEdit: View {
                 if draft.style != nil {
                     ColorPicker("相纸颜色", selection: Binding { PhotoFace.sheet(draft).color } set: { draft.paper = AppGlyph.hex($0) }, supportsOpacity: false)
                 }
-                Toggle("胶带", isOn: Binding { draft.tape != nil } set: { draft.tape = $0 ? "#F2D6A2" : nil })
-                    .accessibilityIdentifier("相片.胶带")
-                if let t = draft.tape {
-                    ColorPicker("胶带颜色", selection: Binding { (RGB(t) ?? .white).color } set: { draft.tape = AppGlyph.hex($0) }, supportsOpacity: false)
-                }
+                tape
             }
             Section { PhotosPicker(selection: $photo, matching: .images) { Text("更换照片") } }
         case .sticker:
