@@ -162,6 +162,7 @@ struct FaceMenu: View {
             Button("更多表情", systemImage: "plus", action: more)
         }
         .controlGroupStyle(.palette)
+        .menuActionDismissBehavior(.enabled)      // 点了就收：开关式的那种，系统平常会让菜单留着
     }
 }
 

@@ -794,6 +794,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.staticTexts["明天的事明天再说。"].waitForExistence(timeout: 20))
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'react'")).count == 0, "标签露出来了")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)).tap()      // 收起键盘
+        _ = app.buttons["停止回复"].waitForNonExistence(timeout: 20)
         sleep(2)
         shot("贴1-它给我贴")
         let its = app.staticTexts["抱抱。今天早点睡。"].firstMatch
@@ -804,6 +805,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(heart.waitForExistence(timeout: 5), "菜单上没有那排表情")
         heart.tap()
         XCTAssert(app.buttons["你贴了❤️"].waitForExistence(timeout: 5), "贴上去没出来")
+        XCTAssert(app.buttons["引用"].waitForNonExistence(timeout: 5), "点了表情，菜单没收起来")
         sleep(1)
         shot("贴3-我给它贴")
         its.press(forDuration: 1.2)
