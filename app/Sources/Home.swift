@@ -23,8 +23,9 @@ import UserNotifications
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     var files: [String] = []                   // 带的文件（「资料」里的文件名）
     var meme = ""                              // 发的是一张表情（表情包库里的编号）
-    var marks: [FaceMark] = []                 // 贴在这句上的表情
-    @ObservationIgnored var felt: [FaceNote] = []      // 跟着这句告诉 AI 的：给它哪句贴了什么
+    var marks: [FaceMark] = []                 // 对方给这句（AI 说的）贴的表情
+    var gave: FaceNote?                         // AI 这段回复给对方哪句贴了什么（跟着回复走：删了、重新说，贴的也跟着没）
+    @ObservationIgnored var felt: [FaceNote] = []      // 跟着这句告诉 AI 的：这之前给它哪句贴了什么
     @ObservationIgnored var sight = ""         // 手机从图里认出的字
     @ObservationIgnored var at: Date?          // 什么时候说的
     @ObservationIgnored var when = ""          // 说的时候按当时的时区写好的时间（以后原样带，换时区也不变）
@@ -57,7 +58,7 @@ import UserNotifications
         (pictures, sight, at) = (l.pictures ?? [], l.sight ?? "", l.at)
         files = l.files ?? []
         meme = l.meme ?? ""
-        (marks, felt) = (l.marks ?? [], l.felt ?? [])
+        (marks, gave, felt) = (l.marks ?? [], l.gave, l.felt ?? [])
         when = l.when ?? (l.at.map(Home.stamp) ?? "")
         quote = l.quote
         (edited, versions, pick) = (l.edited ?? false, l.versions ?? [], l.pick ?? 0)
@@ -67,7 +68,9 @@ import UserNotifications
         log = l.log ?? ""
         (voice, seconds) = (l.voice ?? "", l.seconds ?? 0)
     }
-    var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && meme.isEmpty && voice.isEmpty }
+    var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && meme.isEmpty && voice.isEmpty && gave == nil }
+    /// 只贴了个表情、没说话的那一回：不占一行
+    var nod: Bool { gave != nil && text.isEmpty && acts.isEmpty && trouble == nil && thought.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
     /// 人看得见的一条消息：有字、有图、有文件、有表情、有语音。只动了手没说话的那几段不算（多选时不单独给它一个圈）
     var solid: Bool { !shown.isEmpty || !pictures.isEmpty || !files.isEmpty || !meme.isEmpty || !voice.isEmpty || acts.contains { $0.meme != nil } }
@@ -216,6 +219,7 @@ import UserNotifications
     var loreVersion = 0                          // 知识库改过：页面跟着刷新
     @ObservationIgnored var speaking: String?    // 这一回是哪一家在说（群里用）
     var cloudBusy = false                        // 正在往 iCloud 备份
+    @ObservationIgnored var olderFace: (marks: [FaceMark], gave: FaceNote?) = ([], nil)      // 换下来的那版上贴的表情
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
     @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
     @ObservationIgnored var looking = false      // 聊天页正在屏幕上
@@ -392,7 +396,7 @@ import UserNotifications
 
     /// 往上多画一截，回来的是原来最上面那句（画面停在它那儿）；没有了是 nil
     func rise() -> UUID? {
-        guard let was = shown.first?.id ?? bubbles.first?.id else { return nil }
+        guard let was = shown.first(where: { !$0.nod })?.id ?? bubbles.first?.id else { return nil }
         if top == 0, earlier() == nil { return nil }
         guard top > 0 else { return nil }
         top = max(0, top - Home.page)
@@ -764,6 +768,7 @@ import UserNotifications
             // 动过的手不重来；说过的话留着当旧版本，新的说完可以左右切
             var old: [String] = []
             while let last = bubbles.last, !last.mine, last.acts.isEmpty, !isGroup || last.who == was {      // 群里只重说最后那一家，前面别家的不动
+                if old.isEmpty { olderFace = (last.marks, last.gave) }
                 if !last.text.isEmpty { old.insert(contentsOf: last.versions.isEmpty ? [last.text] : last.versions, at: 0) }
                 bubbles.removeLast()
             }
@@ -838,7 +843,6 @@ import UserNotifications
         head = b
         current = b
         turn = (id, Home.turnLines(bubbles, head: b))
-        bubbles.last(where: \.mine)?.marks.removeAll { $0.by == mind.id }      // 重新说：上一版贴的不留
         save()
         let off = toolsOff, first = b
         hinted = Home.hints(bubbles.last(where: \.mine)?.text ?? "")      // 她这句看得出要用的，这一回先带上说明
@@ -899,6 +903,7 @@ import UserNotifications
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
                     if Task.isCancelled || id != chat { return }
                     interjected = false      // 插进来的话，这一次组装就带上了
+                    let heardLast = bubbles.last(where: \.mine)?.id      // 它这一次看到的最后一句：贴表情贴在这句上
                     let turns = gated(try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude, speaker: group ? mind.id : nil))
                     if Task.isCancelled || id != chat { return }
                     // 她插的话排在它这句前面：它这句挪到最后，记忆取证也算上她新说的
@@ -910,7 +915,7 @@ import UserNotifications
                     current = b
                     streaming = true
                     let said: Said
-                    do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, thinking: first) }
+                    do { said = try await ink(client.reply(turns, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, to: heardLast, thinking: first) }
                     catch Trouble.other(let why) where squeezes < 2 && Home.overflow(why) {
                         // 那一家说装不下：压一次再发（压不动就照实报）
                         guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
@@ -919,13 +924,13 @@ import UserNotifications
                         let system = brief(mind)
                         sent = (system, now.union(later))
                         let again = gated(try await turnsForModel(me: me, bare: true, claude: mind.style == .claude, speaker: group ? mind.id : nil))
-                        said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, thinking: first)
+                        said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, to: heardLast, thinking: first)
                     }
                     catch Trouble.other(let why) where mind.style == .claude && !retried && !bare && ["signature", "thinking"].contains(where: { why.localizedCaseInsensitiveContains($0) }) {
                         // 思考签名对不上被退回：丢掉这一回合的思考原样，再发一次
                         retried = true; bare = true
                         let again = gated(try await turnsForModel(me: me, bare: true, claude: true, speaker: group ? mind.id : nil))
-                        said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, thinking: first)
+                        said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, to: heardLast, thinking: first)
                     }
                     streaming = false
                     if said.blind, !blind, let i = minds.firstIndex(where: { $0.id == mind.id }) { minds[i].blind = true; keep() }      // 记住它看不了图
@@ -992,9 +997,7 @@ import UserNotifications
                 for x in made { x.gate = false }
                 bubbles.removeAll { x in made.contains { $0 === x } && x.empty }
                 if made.contains(where: { m in !m.text.isEmpty && bubbles.contains { $0 === m } }) { queue.removeAll { $0.gate } }      // 有人补过了：后面排着补话的就不用了
-            } else if trouble == nil, b.empty, moved || bubbles.last(where: \.mine)?.marks.contains(where: { $0.by == mind.id }) == true {
-                bubbles.removeAll { $0 === b }      // 动了手没再说话、只贴了个表情：都算回过了
-            } else { b.trouble = trouble ?? (b.empty ? .other("它没说话") : nil) }
+            } else if trouble == nil, b.empty, moved { bubbles.removeLast() } else { b.trouble = trouble ?? (b.empty ? .other("它没说话") : nil) }
             b.doing = ""
             writing = false
             head = nil
@@ -1023,7 +1026,7 @@ import UserNotifications
     }
 
     /// 网上来的字一坨一坨的，匀开了写出来
-    private func ink(_ stream: AsyncThrowingStream<News, any Error>, into b: Bubble, thinking first: Bubble) async throws -> Said {
+    private func ink(_ stream: AsyncThrowingStream<News, any Error>, into b: Bubble, to target: UUID?, thinking first: Bubble) async throws -> Said {
         let pot = Pot()
         let show = calling || Home.asking ? "live" : Home.replyShow, rate = Home.replyRate
         let pen = Task {
@@ -1051,12 +1054,12 @@ import UserNotifications
             }
         }
         defer { pot.done = true }
-        var said = Said(), held = "", faced = false
-        func write(_ s: String, final: Bool = false) {      // 它贴的表情挑出来贴上，剩下的才是写出来的字
-            let got = Reaction.sift(&held, s, final: final)
-            for f in got.faces { pinned(f, from: b); faced = true }
-            let blank = faced && pot.left.isEmpty && b.text.isEmpty      // 表情后面那个换行不留
-            pot.left.append(contentsOf: blank ? String(got.text.drop { $0.isWhitespace }) : got.text)
+        var said = Said(), opening = Reaction.Opening(gate: b.gate)
+        b.gave = nil
+        func write(_ s: String, final: Bool = false) {      // 开头贴的表情挑出来贴上，剩下的才是写出来的字
+            let got = opening.feed(s, final: final)
+            if let f = got.face, let target, Reaction.on, !calling { withAnimation(Motion.pick(Motion.layout)) { b.gave = FaceNote(to: target, face: f) } }
+            pot.left.append(contentsOf: got.text)
         }
         var failed = true
         defer { if failed { pen.cancel() } }      // 中途断了：笔停下，别把剩的字接着往气泡里写（后面可能清掉重来）
@@ -1270,6 +1273,7 @@ import UserNotifications
     private func line(_ b: Bubble) -> Page.Line {
         var l = Page.Line(id: b.id, mine: b.mine, text: b.text, acts: b.acts.isEmpty ? nil : Home.unhealthy(b.acts), raw: b.raw.isEmpty ? nil : b.raw, by: b.raw.isEmpty ? nil : b.by, trouble: b.trouble?.words ?? (writing && b.id == bubbles.last?.id ? "刚才断了" : nil), thought: b.thought.isEmpty ? nil : b.thought, usage: b.usage, model: b.model.isEmpty ? nil : b.model, base: b.base.isEmpty ? nil : b.base, memo: b.memo.isEmpty ? nil : b.memo, memoAt: b.memo.isEmpty ? nil : b.memoAt, pictures: b.pictures.isEmpty ? nil : b.pictures, sight: b.sight.isEmpty ? nil : b.sight, at: b.at, when: b.when.isEmpty ? nil : b.when, quote: b.quote, edited: b.edited ? true : nil, versions: b.versions.count > 1 ? b.versions : nil, pick: b.versions.count > 1 ? b.pick : nil, who: b.who.isEmpty ? nil : b.who, voice: b.voice.isEmpty ? nil : b.voice, seconds: b.voice.isEmpty ? nil : b.seconds, call: b.called ? true : nil, cue: b.cue ? true : nil, log: b.log.isEmpty ? nil : b.log, files: b.files.isEmpty ? nil : b.files, meme: b.meme.isEmpty ? nil : b.meme)
         if !b.marks.isEmpty { l.marks = b.marks }
+        l.gave = b.gave
         if !b.felt.isEmpty { l.felt = b.felt }
         return l
     }
@@ -1721,6 +1725,7 @@ extension Home {
         guard !older.isEmpty else { return }
         let back = Bubble(mine: false, text: older[older.count - 1])
         back.who = olderWho      // 群里放回去的还是原来那家说的
+        (back.marks, back.gave) = olderFace
         if older.count > 1 { (back.versions, back.pick) = (older, older.count - 1) }
         older = []
         if let last = bubbles.last, !last.mine, last.acts.isEmpty { bubbles.removeLast() }      // 新的那句没成（空的、报错、停在一半）：拿掉
@@ -1755,7 +1760,11 @@ extension Home {
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
-        (n.marks, n.felt) = (b.marks, b.felt)
+        (n.marks, n.gave, n.felt) = (b.marks, b.gave, b.felt)
+        for x in bubbles {      // 编号换了：指着它的跟着换
+            if x.gave?.to == b.id { x.gave?.to = n.id }
+            for k in x.felt.indices where x.felt[k].to == b.id { x.felt[k].to = n.id }
+        }
         n.edited = !b.mine || b.edited
         bubbles[i] = n
         if again, n.mine {

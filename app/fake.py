@@ -52,6 +52,7 @@ class H(BaseHTTPRequestHandler):
         have = {(t.get('function') or t).get('name') for t in asked.get('tools', [])}
         fetched = lambda m: m['role'] == 'assistant' and m.get('tool_calls') and all(c['function']['name'] == 'load_tools' for c in m['tool_calls'])
         me = ME[line][sum(m['role'] == 'assistant' and not fetched(m) for m in talk[at:])] if line in ME else {'text': TALK}
+        if line == '嗯嗯 晚安' and '〔对方给你说的“抱抱。今天早点睡。”贴了 🥰〕' not in json.dumps(talk[at], ensure_ascii=False): me = {'text': '没看到你贴的表情。'}      # 贴了什么得真的带到
         need = sorted({n for n, _ in me.get('calls', []) if n not in have})
         if need and 'load_tools' in have: me = {'calls': [['load_tools', {'names': need}]]}      # 先拿说明，下一步照原样做
         text = me.get('text', '')

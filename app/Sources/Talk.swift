@@ -342,6 +342,7 @@ struct Talk: View {
     /// 排这一页要先算好的：谁跟谁是同一个回复、工具行并到哪、整段复制的字、时间标在哪
     private struct Prep {
         var last: UUID?      // 整段最后一句
+        var gifts: [UUID: [FaceMark]] = [:]      // AI 给对方哪句贴了什么
         var joined = Set<ObjectIdentifier>()
         var carry: [ObjectIdentifier: [Act]] = [:]
         var folded = Set<ObjectIdentifier>()
@@ -388,7 +389,13 @@ struct Talk: View {
         close()
         var owners = Set(whole.keys)
         if home.writing, let live = newest { owners.remove(ObjectIdentifier(live)) }      // 还在写的那个回复：写完再标时间，不跟着跳
-        return Prep(last: newest?.id, joined: joined, carry: carry, folded: folded, whole: whole, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
+        var gifts: [UUID: [FaceMark]] = [:]
+        for b in all {
+            guard let g = b.gave else { continue }
+            gifts[g.to, default: []].removeAll { $0.by == b.who }      // 一家一句只留最后贴的
+            gifts[g.to, default: []].append(FaceMark(face: g.face, by: b.who))
+        }
+        return Prep(last: newest?.id, gifts: gifts, joined: joined, carry: carry, folded: folded, whole: whole, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
     }
 
     /// 还在等它回、它还在写
@@ -409,10 +416,10 @@ struct Talk: View {
         let newest = p.last, joined = p.joined, carry = p.carry, folded = p.folded, whole = p.whole, stamps = p.stamps
         let left = paint.left
         let pinned = tail.anchor      // 刚发的是哪句：量它的位置
-        return ForEach(some) { b in
+        return ForEach(some.filter { home.current === $0 || !$0.nod }) { b in
             VStack(spacing: 4) {
                 if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center).padding(.bottom, 8) }      // 隔了一阵：中间标一下时间
-                Row(bubble: b, last: b.id == newest, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b))).risen(b.up)
+                Row(bubble: b, last: b.id == newest, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b)), gifts: p.gifts[b.id] ?? []).risen(b.up)
                     .modifier(Pickable(bubble: b))
                 if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading) }      // 这一段最下面的时间
             }
@@ -642,6 +649,7 @@ private struct Row: View {
     var folded = false           // 这一段的工具并到后面那段去了：这里不再出一行
     var whole: String? = nil     // 有就是这个回复里放按钮的那段：整个回复的字（复制用）；朗读、重说这些只在这里出一次
     var head = true              // 是这个回复的头一段（头像、名字只在这里标一次）
+    var gifts: [FaceMark] = []   // AI 给这句（对方说的）贴的表情
     @AppStorage("showUsage") private var showUsage = false
     @State private var editing = false
     @State private var facing: Int?      // 正在给第几条挑表情
@@ -691,7 +699,7 @@ private struct Row: View {
                         .contextMenu { if !home.editingChat { copy } }
                         .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
                 }
-                if !bubble.marks.isEmpty { FaceChips(bubble: bubble, marks: bubble.marks).padding(.top, bubble.voice.isEmpty && bubble.text.isEmpty ? 0 : -14).padding(.horizontal, 10) }
+                if !gifts.isEmpty { FaceChips(bubble: bubble, marks: gifts).padding(.top, bubble.voice.isEmpty && bubble.text.isEmpty ? 0 : -14).padding(.horizontal, 10) }
                 if bubble.called { Label("语音通话", systemImage: "phone").font(.ui(.caption2)).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
@@ -721,7 +729,7 @@ private struct Row: View {
                         if !stuck.isEmpty { FaceChips(bubble: bubble, marks: stuck).padding(.top, paint.theirs == nil ? -4 : -18).padding(.leading, paint.theirs == nil ? 0 : 10) }      // 有气泡的挂在气泡下沿上
                     }
                 }
-                if bubble.trouble == nil, bubble.acts.isEmpty, bubble.shown.isEmpty || !bubble.doing.isEmpty {
+                if bubble.trouble == nil, bubble.acts.isEmpty, bubble.shown.isEmpty || !bubble.doing.isEmpty, bubble.gave == nil || home.current === bubble {
                     HStack(spacing: 10) {
                         Image(systemName: "ellipsis").font(.ui(.title2)).symbolEffect(.variableColor.iterative).accessibilityLabel("正在思考")
                         if !bubble.doing.isEmpty { Text(bubble.doing).font(.ui(.subheadline)).monospacedDigit().contentTransition(.numericText()).modifier(Shimmer(on: true)) }

@@ -62,10 +62,11 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var log: String?          // 通话记录小气泡
         var files: [String]?      // 这句带的文件（「资料」里的文件名）
         var meme: String?         // 这句是一张表情（表情包库里的编号）
-        var marks: [FaceMark]?    // 贴在这句上的表情
-        var felt: [FaceNote]?     // 跟着这句告诉 AI 的：给它哪句贴了什么
+        var marks: [FaceMark]?    // 对方给这句（AI 说的）贴的表情
+        var gave: FaceNote?       // AI 这段回复给对方哪句贴了什么
+        var felt: [FaceNote]?     // 跟着这句告诉 AI 的：这之前给它哪句贴了什么
         /// 没有内容的（通话记录、还没写出来的）：跟 Bubble.empty 一个意思
-        var blank: Bool { text.isEmpty && (acts ?? []).isEmpty && (pictures ?? []).isEmpty && (files ?? []).isEmpty && (meme ?? "").isEmpty && (voice ?? "").isEmpty }
+        var blank: Bool { text.isEmpty && (acts ?? []).isEmpty && (pictures ?? []).isEmpty && (files ?? []).isEmpty && (meme ?? "").isEmpty && (voice ?? "").isEmpty && gave == nil }
     }
     /// 聊得长了，早的那些一截一截分开存，每次存只写最后一截。一截写好就不改了：里面有句话变了，换个名字重写
     struct Part: Codable, Equatable, Sendable {

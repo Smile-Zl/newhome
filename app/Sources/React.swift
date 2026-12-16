@@ -3,17 +3,19 @@ import SwiftUI
 /// 贴在一句话上的一个表情
 nonisolated struct FaceMark: Codable, Equatable, Sendable {
     var face: String
-    var by: String?      // 哪个 AI 贴的；nil 是对方自己
+    var by: String?      // 哪个 AI 贴的（只在画的时候用）；nil 是对方自己
     var part: Int?       // 分条的回复：贴在第几条上
-    var told: Bool?      // 已经跟着哪句话告诉过 AI 了
     var key: String { (by ?? "") + "|\(part ?? 0)" }
 }
 
-/// 跟着对方下一句告诉 AI 的：给哪句贴了什么。只记编号，那句的字发的时候现取（忘掉、盖住的字不会从这儿漏出去）
+/// 给哪句贴了什么。两处用：AI 的回复带着它给对方那句贴的；对方的一句带着这之前给 AI 的话贴的（发出去时写给 AI 看）
 nonisolated struct FaceNote: Codable, Equatable, Sendable {
     var to: UUID
     var face: String
     var part: Int?
+    var words: String?      // 那句的开头几个字，发的时候就定下来：以后每次发都一样，缓存才接得上
+    var who: String?        // 群聊里那句是谁说的
+    var key: String { to.uuidString + "|\(part ?? 0)" }
 }
 
 /// 表情回应
@@ -52,31 +54,40 @@ nonisolated enum Reaction {
         return String(c)
     }
 
-    /// 它写出来的字一段段来，把 <react>😂</react> 挑出来，剩下的照常写。标签只来了半截的先留在 held 里，等后面的
-    static func sift(_ held: inout String, _ s: String, final: Bool = false) -> (text: String, faces: [String]) {
-        var left = held + s, out = "", faces: [String] = []
-        held = ""
-        while let a = left.range(of: open) {
-            let after = left[a.upperBound...]
-            if let b = after.range(of: close) {
-                let inside = String(after[..<b.lowerBound])
-                out += left[..<a.lowerBound]
-                if let f = face(inside) { faces.append(f) } else if !inside.isEmpty { out += open + inside + close }      // 里面不是表情（多半是在讲代码）：照原样写
-                left = String(after[b.upperBound...])
-            } else if !final, after.count < 24 {
-                out += left[..<a.lowerBound]
-                held = String(left[a.lowerBound...])
-                return (out, faces)
-            } else {      // 一直没收尾：当平常的字
-                out += left[..<a.upperBound]
-                left = String(after)
+    /// 它的回复一段段来：只认最开头那一个 <react>😂</react>，挑出来，剩下的照常写。后面正文里再写到的是在讲代码，不动
+    nonisolated struct Opening {
+        let gate: Bool      // 群里补话的：头一行先写 SAY，标签可能跟在它后面
+        private var held = "", open = true, trim = false
+        init(gate: Bool = false) { self.gate = gate }
+
+        mutating func feed(_ s: String, final: Bool = false) -> (text: String, face: String?) {
+            guard open else {
+                guard trim else { return (s, nil) }
+                let t = String(s.drop { $0.isWhitespace })      // 表情后面那个换行不留
+                if !t.isEmpty { trim = false }
+                return (t, nil)
             }
+            held += s
+            var rest = held.drop { $0.isWhitespace }, head = ""
+            if gate {
+                let up = rest.uppercased()
+                if !final, "SAY".hasPrefix(up) { return ("", nil) }
+                if up.hasPrefix("SAY") { head = "SAY\n"; rest = rest.dropFirst(3).drop { " :：\n\r".contains($0) } }
+            }
+            let tag = Reaction.open
+            if !final {      // 还看不出是不是：先等着
+                if rest.isEmpty || tag.hasPrefix(rest) { return ("", nil) }
+                if rest.hasPrefix(tag), rest.count < 40, rest.range(of: Reaction.close) == nil { return ("", nil) }
+            }
+            let whole = held
+            (held, open) = ("", false)
+            guard rest.hasPrefix(tag), let end = rest.range(of: Reaction.close) else { return (whole, nil) }
+            let inside = String(rest[..<end.lowerBound].dropFirst(tag.count)).filter { !$0.isWhitespace }
+            guard let f = Reaction.face(inside), inside.allSatisfy({ Reaction.face(String($0)) != nil }) else { return (whole, nil) }      // 里面不是表情：照原样写
+            let after = String(rest[end.upperBound...].drop { $0.isWhitespace })
+            trim = after.isEmpty
+            return (head + after, f)
         }
-        if !final, let k = (1..<open.count).reversed().first(where: { left.hasSuffix(String(open.prefix($0))) }) {      // 末尾是半个标签
-            held = String(left.suffix(k))
-            left = String(left.dropLast(k))
-        }
-        return (out + left, faces)
     }
 
     /// 菜单里那一排只认图：把表情画成图
@@ -92,7 +103,7 @@ nonisolated enum Reaction {
 }
 
 extension Home {
-    /// 对方给一句话贴表情。同一个再点一下是拿掉，换一个就换掉
+    /// 对方给 AI 的一句话贴表情。同一个再点一下是拿掉，换一个就换掉
     func react(_ b: Bubble, _ face: String, part: Int?) {
         let had = b.marks.first { $0.by == nil && $0.part == part }?.face
         withAnimation(Motion.pick(Motion.layout)) {
@@ -102,36 +113,33 @@ extension Home {
         save()
     }
 
-    /// 它给对方刚说的那句贴了一个：贴在它这段回复前面最近的那句上，一家一句只留一个
-    func pinned(_ face: String, from b: Bubble) {
-        guard Reaction.on, !calling, let i = bubbles.firstIndex(where: { $0 === b }), let m = bubbles[..<i].last(where: \.mine), !m.cue else { return }
-        withAnimation(Motion.pick(Motion.layout)) {
-            m.marks.removeAll { $0.by == b.who }
-            m.marks.append(FaceMark(face: face, by: b.who))
-        }
-    }
-
-    /// 对方贴了、还没告诉 AI 的：跟着这一句带过去
+    /// 对方贴了、还没告诉 AI 的：跟着这一句带过去。告诉过没有，看后面的话带没带着它（带着的那句删了，就还算没告诉）
     func untold() -> [FaceNote] {
+        guard Reaction.on, !calling else { return [] }
+        var last: [String: String] = [:]
+        for b in bubbles where b.mine { for f in b.felt { last[f.key] = f.face } }
         var out: [FaceNote] = []
         for b in bubbles where !b.mine {
-            for i in b.marks.indices where b.marks[i].by == nil && b.marks[i].told != true {
-                out.append(FaceNote(to: b.id, face: b.marks[i].face, part: b.marks[i].part))
-                b.marks[i].told = true
+            for m in b.marks where m.by == nil {
+                var n = FaceNote(to: b.id, face: m.face, part: m.part)
+                guard last[n.key] != m.face else { continue }
+                let all = Talk.pieces(b.text, hideActs: look.act == "hide")
+                let said = all[min(max(0, m.part ?? 0), all.count - 1)].split(whereSeparator: \.isNewline).joined(separator: " ")
+                n.words = said.count > 30 ? String(said.prefix(30)) + "…" : said
+                if isGroup { n.who = Crowd.author(b, members: members) }
+                out.append(n)
             }
         }
         return out
     }
 
-    /// 写给 AI 看的：「对方给你说的“……”贴了 ❤️」
-    func felt(_ b: Bubble, in shown: [Bubble], masks: [String: [Range<Int>]], speaker: String?) -> String {
+    /// 写给 AI 看的：「对方给你说的“……”贴了 ❤️」。那句里有忘掉、盖住的字：只说贴了，不带字
+    func felt(_ b: Bubble, masks: [String: [Range<Int>]], speaker: String?) -> String {
         b.felt.map { f in
-            guard let t = shown.first(where: { $0.id == f.to }) else { return "〔对方给前面的一句话贴了 \(f.face)〕\n" }
-            let who = speaker.map { s in Crowd.author(t, members: members) == s ? "你" : Crowd.name(Crowd.author(t, members: members), minds: minds) } ?? "你"
-            let all = Talk.pieces(Vault.cover(t.text, masks[t.id.uuidString] ?? []), hideActs: look.act == "hide")
-            let said = all[min(max(0, f.part ?? 0), all.count - 1)].split(whereSeparator: \.isNewline).joined(separator: " ")
-            let words = said.isEmpty ? "的那句" : "说的“" + (said.count > 30 ? String(said.prefix(30)) + "…" : said) + "”"
-            return "〔对方给\(who)\(words)贴了 \(f.face)〕\n"
+            let mine = speaker == nil || f.who == nil || f.who == speaker
+            let who = mine ? "你" : Crowd.name(f.who ?? "", minds: minds)
+            let words = masks[f.to.uuidString] == nil ? f.words ?? "" : ""
+            return "〔对方给\(who)" + (words.isEmpty ? "的一句话" : "说的“" + words + "”") + "贴了 \(f.face)〕\n"
         }.joined()
     }
 }
