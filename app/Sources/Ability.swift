@@ -58,6 +58,7 @@ struct AbilityPage: View {
             } header: { Text("图片识别") } footer: {
                 Text("当前对话的 AI 支持图片时，原图直接发送给它。不支持时，会先询问你，再把原图发送给这里选择的备用服务识别，识别结果随消息发送给当前 AI。不使用备用服务、或所选服务不可用时，只在本机识别图片中的文字和画面内容，识别结果随消息发送给当前 AI。")
             }
+            DrawSection()
             SpotSection()
             Section {
                 Toggle("语气识别", isOn: $tone)

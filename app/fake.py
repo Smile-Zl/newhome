@@ -1,6 +1,6 @@
 # 测试时演服务商的：密钥是 good 才让进，说话一坨一坨地吐。me.json 里有的话，照里面的原话答、原样动手
 import datetime
-import json, os, re, time
+import base64, json, os, re, struct, time, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TALK = """能用了。你问的事我分三步说：
@@ -38,10 +38,21 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         print('GET', self.path, self.headers.get('Authorization'), flush=True)
         if self.headers.get('Authorization') != 'Bearer good': return self.send(401, {'error': {'message': 'no'}})
-        self.send(200, {'data': [{'id': 'little-tree', 'created': 2}, {'id': 'text-embedding', 'created': 3}]})
+        self.send(200, {'data': [{'id': 'little-tree', 'created': 2}, {'id': 'text-embedding', 'created': 3}, {'id': 'gpt-image-fake', 'created': 1}]})
 
     def do_POST(self):
-        asked = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        raw = self.rfile.read(int(self.headers['Content-Length']))
+        if '/images/' in self.path:      # 画图：回一张渐变的 PNG。带 size 的先嫌一次，看它会不会去掉再试
+            edit = self.path.endswith('/edits')
+            print('画', self.path, len(raw), self.headers.get('Content-Type', '')[:40], flush=True)
+            if not edit and 'size' in json.loads(raw): return self.send(400, {'error': {'message': "Unknown parameter: 'size'"}})
+            time.sleep(2)
+            w, h = 600, 800
+            rows = b''.join(b'\0' + bytes(c for x in range(w) for c in ((40 + y * 150 // h, 90 + x * 110 // w, 210 - y * 90 // h) if not edit else (230 - y * 60 // h, 120 + x * 60 // w, 90 + y * 70 // h))) for y in range(h))
+            part = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
+            png = b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b'')
+            return self.send(200, {'created': 1, 'data': [{'b64_json': base64.b64encode(png).decode()}]})
+        asked = json.loads(raw)
         with open('../out/asked.jsonl', 'a', encoding='utf-8') as f: f.write(json.dumps(asked, ensure_ascii=False) + '\n')
         talk = asked['messages']
         at = max(i for i, m in enumerate(talk) if m['role'] == 'user' and not (isinstance(m['content'], list) and '刚才截的屏' in json.dumps(m['content'][:1], ensure_ascii=False)))      # 工具带回来的图也写成一条 user：不算新说的话

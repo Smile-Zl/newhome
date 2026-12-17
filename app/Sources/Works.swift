@@ -81,16 +81,7 @@ struct Works: View {
             .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
             .quickLookPreview($file, in: home.files())
             .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
-            .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in picture(p.name).zoomTarget("pic." + p.name) }
-    }
-
-    /// 看一张图：黑底铺满，右上角关
-    private func picture(_ name: String) -> some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
-            if let d = home.picture(name), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity) }
-            Button(role: .close) { showing = nil }.padding()
-        }
+            .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in PictureViewer(name: p.name).zoomTarget("pic." + p.name) }
     }
 
     /// 列表本身和它的标题、工具栏、删除确认（拆开写：一串太长编译器算不过来）
@@ -355,7 +346,7 @@ struct Works: View {
         } else if side == .out, home.files().isEmpty {
             ContentUnavailableView("没有文档", systemImage: "doc", description: Text("让 AI 把内容写成文档，比如计划、表格、网页，可以预览、编辑、分享。"))
         } else if side == .media, home.media().isEmpty {
-            ContentUnavailableView("没有媒体", systemImage: "photo.on.rectangle", description: Text("聊天里的图片会放在这里。"))
+            ContentUnavailableView("没有媒体", systemImage: "photo.on.rectangle", description: Text("AI 生成的图片会放在这里。"))
         }
     }
 }
@@ -803,7 +794,8 @@ extension Home {
     func media() -> [String] {
         var out: [String] = [], seen = Set<String>()
         for e in entries {
-            let lines = e.id == id && skip == 0 ? bubbles.filter { !$0.mine }.map { $0.pictures } : (shelf.page(e.id)?.lines.filter { !$0.mine }.map { $0.pictures ?? [] } ?? [])
+            func drawn(_ acts: [Act]) -> [String] { acts.filter { $0.name == "draw" }.compactMap(\.shot) }
+            let lines = e.id == id && skip == 0 ? bubbles.filter { !$0.mine }.map { $0.pictures + drawn($0.acts) } : (shelf.page(e.id)?.lines.filter { !$0.mine }.map { ($0.pictures ?? []) + drawn($0.acts ?? []) } ?? [])
             for n in lines.joined().reversed() where seen.insert(n).inserted { out.append(n) }
             if out.count > 300 { break }
         }

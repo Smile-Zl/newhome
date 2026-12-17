@@ -709,6 +709,7 @@ extension Home {
         var l = l
         if let s = l.scene, s != "none", let t = made(s) { l.scene = "#\(t.id)" }
         if l.photo == "last" { l.photo = lastPicture() ?? "none" }      // 对方最近发的那张图；没有就不动照片
+        if l.photo == "drawn" { l.photo = lastDrawn().flatMap(picture).flatMap { keepPicture($0) } ?? "none" }      // 拷一份：删了那句，背景也还在
         if l.photo == "none", look.photo == nil { l.photo = nil }
         return l
     }

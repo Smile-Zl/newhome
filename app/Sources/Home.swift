@@ -112,6 +112,7 @@ import UserNotifications
     @ObservationIgnored var vault: Vault?      // 锁着屏在后台醒来时打不开：解锁回到前台再开（wakeVault）
     @ObservationIgnored var saidIndex: SaidIndex?      // 以前原话的目录，用 echoes() 拿
     @ObservationIgnored var freshening = false
+    @ObservationIgnored var drawModels: [String: [String]] = [:]      // 各家能画图的型号，问过一次的
     var vaultTrouble: String?          // 记忆库出的事
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
     @ObservationIgnored var epoch = 0      // 记忆改过几次：之前翻出来的作废
@@ -1615,6 +1616,7 @@ import UserNotifications
             ("change_memory", ["记错", "别记", "不用记", "忘掉", "忘了吧", "改一下记忆"]),
             ("alarm", ["闹钟", "起床", "叫醒", "计时", "关火"]),
             ("contact", ["打电话", "打个电话", "短信", "发信息", "发个信息", "邮件", "通讯录", "手机号", "电话号码", "的电话"]),
+            ("draw", ["画一", "画个", "画张", "画只", "画幅", "帮我画", "给我画", "生图", "生成图", "生成一张", "插画", "海报", "壁纸", "改图", "修图", "P图", "p图", "动漫风", "漫画风"]),
             ("photos", ["照片", "截图", "相册", "拍的"]),
             ("device", ["手电筒", "亮度", "太亮", "太暗", "电量", "多少电"]),
             ("open_app", ["快捷指令", "扫一扫", "付款码", "乘车码", "打开微信", "打开支付宝", "微信上", "发微信"]),

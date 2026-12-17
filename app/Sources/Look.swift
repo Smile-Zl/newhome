@@ -197,7 +197,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         glass = (d["glass"] as? String).flatMap { ["regular", "clear", "tinted"].contains($0) ? $0 : nil }
         shimmer = d["shimmer"] as? Bool
         haptics = d["haptics"] as? Bool
-        photo = (d["photo"] as? String).flatMap { ["last", "none"].contains($0) ? $0 : nil }      // last：对方最近发的那张；none：不用照片
+        photo = (d["photo"] as? String).flatMap { ["last", "drawn", "none"].contains($0) ? $0 : nil }      // last：对方最近发的那张；drawn：AI 刚画的那张；none：不用照片
         photo_blur = number("photo_blur", 0...30)
         photo_dim = number("photo_dim", 0...90)
         my_pattern = (d["my_pattern"] as? String).flatMap { Pattern(rawValue: $0) }?.rawValue
@@ -726,6 +726,8 @@ struct Trace: View {
             }
         } else if act.name == "photos", let shot = act.shot {
             PictureStrip(names: [shot], leading: true)
+        } else if act.name == "draw", let shot = act.shot {
+            DrawnPicture(name: shot)
         } else if act.name == "start_group", let g = Home.groupMade(act.result) {
             Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.ui(.subheadline))
         } else if act.name == "remember", act.result.hasPrefix("记下了") {

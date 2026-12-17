@@ -10,8 +10,8 @@ extension Home {
     var pictureDir: URL { shelf.home.appending(path: "pictures") }
 
     /// 存一张，回文件名；读不出、存不下就算了
-    func keepPicture(_ data: Data) -> String? {
-        guard let small = Home.slim(data) else { return nil }
+    func keepPicture(_ data: Data, side: Int = 1600, quality: Double = 0.8) -> String? {
+        guard let small = Home.slim(data, side: side, quality: quality) else { return nil }
         let name = UUID().uuidString + ".jpg"
         do {
             try FileManager.default.createDirectory(at: pictureDir, withIntermediateDirectories: true)
@@ -70,11 +70,11 @@ extension Home {
         return UIGraphicsImageRenderer(size: size, format: f).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
     }
 
-    nonisolated static func slim(_ data: Data, side: Int = 1600) -> Data? {
+    nonisolated static func slim(_ data: Data, side: Int = 1600, quality: Double = 0.8) -> Data? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                      kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary) else { return nil }
-        return UIImage(cgImage: cg).jpegData(compressionQuality: 0.8)
+        return UIImage(cgImage: cg).jpegData(compressionQuality: quality)
     }
 
     nonisolated static func shrink(_ img: UIImage, to side: CGFloat = 1600) -> UIImage {
@@ -268,11 +268,7 @@ struct PictureStrip: View {
         .scrollIndicators(.hidden)
         .defaultScrollAnchor(leading || paint.left ? .leading : .trailing)
         .fullScreenCover(item: Binding { open.map(Shown.init) } set: { open = $0?.id }) { s in
-            ZStack(alignment: .topTrailing) {
-                Color.black.ignoresSafeArea()
-                if let d = home.picture(s.id), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                Button(role: .close) { open = nil }.padding()
-            }
+            PictureViewer(name: s.id)
         }
     }
 

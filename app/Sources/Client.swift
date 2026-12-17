@@ -415,7 +415,7 @@ nonisolated struct Client: Sendable {
     /// 官方的新模型能把想的写出来
     private func aloud(_ model: String) -> Bool { Client.aloud(base, model) }
 
-    private func open(_ path: String, wait: TimeInterval) throws -> (URLSession, URLRequest) {
+    func open(_ path: String, wait: TimeInterval) throws -> (URLSession, URLRequest) {
         guard let url = URL(string: base + "/" + path), url.host() != nil else { throw Trouble.address }
         var request = URLRequest(url: url, timeoutInterval: wait)
         if style == .claude {

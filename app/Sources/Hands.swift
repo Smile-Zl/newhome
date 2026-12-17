@@ -34,7 +34,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var slim: Act {
         var a = self
         if name == "read_made" { a.result = "看过了" }
-        if name == "look_at_screen" || name == "look_at_file" || name == "photos" { a.shot = nil }      // 以前截的屏、看过的画面不跟着发
+        if name == "look_at_screen" || name == "look_at_file" || name == "photos" || name == "draw" { a.shot = nil }      // 以前截的屏、看过的画面不跟着发
         if name == "ask_ai", !result.hasPrefix(Home.answered) {      // 没问成（不让发、停了）：那段原文不留在聊天里往后发
             var d = JSON.read(input) ?? [:]
             d["ask"] = "（没发出去，内容不带）"
@@ -98,6 +98,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "open_app": (d["shortcut"] as? String).flatMap { $0.isEmpty ? nil : "运行快捷指令：" + $0 } ?? "打开：" + ((d["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? d["url"] as? String ?? "")
         case "maps": (d["action"] as? String == "go" ? "导航去：" : "找地方：") + (d["place"] as? String ?? "")
         case "photos": (d["show"] == nil ? "翻相册" : "拿出一张照片")
+        case "draw": (d["from"] == nil ? "生成图片：" : "修改图片：") + String((d["prompt"] as? String ?? "").prefix(20))
         case "device": ["torch_on": "打开手电筒", "torch_off": "关掉手电筒", "brightness": "调屏幕亮度", "battery": "看电量"][d["action"] as? String ?? ""] ?? "操作设备"
         case "remind_at": "定提醒：" + (d["at"] as? String ?? "") + " " + (d["text"] as? String ?? "")
         case "make_widget": "拼小组件：" + (d["name"] as? String ?? "")
@@ -117,7 +118,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "note": "在写手记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在准备工具", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "alarm": "在定闹钟", "contact": "在翻通讯录", "open_app": "在打开", "maps": "在看地图", "photos": "在翻相册", "device": "在操作设备", "music": "在控制音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在控制家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在控制家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "note": "在写手记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在准备工具", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "alarm": "在定闹钟", "contact": "在翻通讯录", "open_app": "在打开", "maps": "在看地图", "photos": "在翻相册", "draw": "在生成图片", "device": "在操作设备", "music": "在控制音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在控制家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在控制家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 
@@ -161,6 +162,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     case readHealth = "看健康数据"
     case music = "放歌、切歌"
     case readPhotos = "看手机相册"
+    case draw = "画图"
     case readPeople = "看通讯录", reachPeople = "打电话、写信息和邮件", openApps = "打开别的 App 和快捷指令"
     case askAI = "找其他 AI 帮忙", handOff = "交给电脑去办"      // 以前没归到细项里的：现在也能单独关
 
@@ -187,6 +189,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readHealth: "读取健康数据"
         case .music: "播放和切换音乐"
         case .readPhotos: "读取相册"
+        case .draw: "生成图片"
         case .readPeople: "读取通讯录"
         case .reachPeople: "拨打电话、编写信息和邮件"
         case .openApps: "打开其他 App 和快捷指令"
@@ -220,6 +223,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readPeople, .reachPeople: []      // 一个工具管查和拨，分别在里面看
         case .openApps: ["open_app"]
         case .readPhotos: ["photos"]
+        case .draw: ["draw"]
         case .askAI: ["ask_ai"]
         case .handOff: ["hand_off"]
         }
@@ -312,7 +316,7 @@ nonisolated struct Tool {
             "glass": ["type": "string", "enum": ["regular", "clear", "tinted"], "description": "质感：输入框的玻璃，regular 平常，clear 更透，tinted 染上按钮色"],
             "shimmer": ["type": "boolean", "description": "质感：在想的时候那行字有流光，平常开着"],
             "haptics": ["type": "boolean", "description": "质感：发送、选中时轻轻震一下，平常开着"],
-            "photo": ["type": "string", "enum": ["last", "none"], "description": "背景用照片：last 是对方在聊天里最近发的那张图，none 是不用照片"],
+            "photo": ["type": "string", "enum": ["last", "drawn", "none"], "description": "背景用照片：last 是对方在聊天里最近发的那张图，drawn 是你刚画的那张，none 是不用照片"],
             "photo_blur": n("照片背景糊一点，0 到 30"),
             "photo_dim": n("照片上蒙一层底色让字看得清，0 到 90，平常 40"),
             "my_pattern": ["type": "string", "enum": Pattern.allCases.map(\.rawValue), "description": "对方气泡上的花纹：plain 纯色、dots 圆点、stripes 条纹、grid 格子、paper 纸纹、hearts 小心心、stars 星星"],
@@ -427,6 +431,11 @@ nonisolated struct Tool {
                 "input": s("给快捷指令的一段文字，不用就不写"),
                 "url": s("要打开的网页，https 开头"),
                 "copy": s("先替对方复制好的文字，打开以后对方粘贴就行（比如要发到微信里的话）"),
+            ]),
+            Tool(part: .make, name: "draw", about: "画一张图，或者照着一张图改。对方说「画……」「生成一张……」「做张海报、壁纸、插画」「把这张照片改成……」时用。画好直接摆在聊天里，不用贴链接。画一张要十几秒到一两分钟，按张花对方的钱：一次一张，对方没说不满意就别重画。", fields: [
+                "prompt": s("完整的画面：主体、场景、风格、构图、光线，图里要写的字用引号写清楚。照对方说的来，没说清的你定，别加对方没提的人。改图就写清楚改哪里、别的不动"),
+                "shape": ["type": "string", "enum": Brush.shapes, "description": "画幅：square 方、portrait 竖、landscape 横、tall 长竖（手机壁纸）、wide 宽横。不写是方的"],
+                "from": ["type": "string", "enum": ["photo", "drawn"], "description": "照着哪张改：photo 是对方最近发的那张，drawn 是你上一张画的。从头画就不写"],
             ]),
             Tool(part: .make, name: "photos", about: "在手机相册里找照片和截图，拿出来给对方看。先按日子、图里的字、画面里的东西找，结果是手机认出来的字，每张有编号；再写 show 把那一张放出来。对方说「把昨天那张小票找出来」「我前几天截的那个图」时用，别主动翻。", fields: [
                 "from": s("从哪天起，2026-12-08；不写就是最近一个月"),
@@ -558,7 +567,7 @@ nonisolated struct Tool {
                 "ground": s("底色 #RRGGBB，不写跟着 App"),
             ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
-            Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
+            Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；drawn 是你刚画的那张；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
             Tool(name: "change_me", about: "按对方的意思改你自己的设置：reach 主动消息开不开（开了你自己决定什么时候去找对方）；memory 你的记忆跟别的 AI 分不分（own 互不知道、split 关于对方的事共用、shared 全部共用）。对方说「你可以主动找我」「别主动发消息了」「让你们互相知道我的事」时用。", fields: [
                 "reach": ["type": "boolean", "description": "主动消息：开 true，关 false"],
                 "memory": ["type": "string", "enum": ["own", "split", "shared"], "description": "记忆分不分"],
@@ -592,7 +601,7 @@ nonisolated struct Tool {
 
 extension Home {
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || a.name == "photos" && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || (a.name == "photos" || a.name == "draw") && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
         || a.name == "start_group" && Home.groupMade(a.result) != nil }
 
@@ -633,6 +642,11 @@ extension Home {
                 guard let cut = await cutout(data) ?? keepPicture(data) else { return "图没存下来" }
                 setAvatar(m, "pic:" + cut)
                 return "换好了，用的是对方刚发的那张"
+            case "drawn":
+                guard let n = lastDrawn(), let data = picture(n) else { return "这段聊天里你还没画过" }
+                guard let cut = keepPicture(data) else { return "图没存下来" }
+                setAvatar(m, "pic:" + cut)
+                return "换好了，用的是你刚画的那张"
             default:
                 if a.hasPrefix("#"), RGB(a) != nil { setAvatar(m, a); return "换成纯色了" }
                 guard a.count <= 2 else { return "头像要么一个 emoji，要么 last、#RRGGBB、none" }
@@ -815,6 +829,8 @@ extension Home {
             return await maps(d)
         case "photos":
             return await photos(one, d, in: b)
+        case "draw":
+            return await draw(one, d, in: b)
         case "device":
             return await device(d)
         case "remind_at", "follow_up", "call_back":

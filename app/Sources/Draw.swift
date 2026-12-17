@@ -1,0 +1,380 @@
+import SwiftUI
+
+/// 让 AI 画图：对方接着的哪一家会画就用哪一家，密钥、中转跟着那家走。画好的摆在聊天里，也进作品的媒体。
+/// 各家的写法是 12-17 照它们文档对的：多半是 OpenAI 那套 images/generations，Gemini 和 MiniMax 各走各的
+nonisolated struct Brush: Sendable {
+    enum Kind: String, Sendable { case openai, qwen, silicon, glm, gemini, minimax, plain }      // plain：中转、自己电脑上的，按 OpenAI 那套试
+    let client: Client
+    let kind: Kind
+
+    init?(_ client: Client) {
+        guard let k = Brush.kind(client.base, client.style) else { return nil }
+        (self.client, kind) = (client, k)
+    }
+
+    /// 这家会不会画。回 nil 是明知道不会的
+    static func kind(_ base: String, _ style: Provider.Style) -> Kind? {
+        guard style == .openai, let h = URL(string: base)?.host()?.lowercased() else { return nil }
+        func at(_ s: String) -> Bool { h == s || h.hasSuffix("." + s) }
+        if at("deepseek.com") || at("moonshot.cn") || at("moonshot.ai") || at("anthropic.com") { return nil }
+        if at("openai.com") { return .openai }
+        if at("aliyuncs.com") { return .qwen }
+        if at("siliconflow.cn") || at("siliconflow.com") { return .silicon }
+        if at("bigmodel.cn") || at("z.ai") { return .glm }
+        if at("googleapis.com") { return .gemini }
+        if at("minimaxi.com") || at("minimax.io") || at("minimax.cn") { return .minimax }
+        return .plain
+    }
+
+    // MARK: 用哪个型号
+
+    /// 名单里能画图的
+    static func drawing(_ models: [String]) -> [String] {
+        let yes = ["gpt-image", "chatgpt-image", "dall-e", "imagen", "nano-banana", "-image", "image-0", "flux", "seedream", "kolors", "cogview", "z-image", "stable-diffusion", "sdxl", "wanx", "t2i", "hidream", "ideogram", "recraft", "grok-imagine"]
+        let no = ["embed", "video", "vision", "understanding", "i2v", "t2v", "layered", "upscal"]
+        return models.filter { m in
+            let l = m.lowercased()
+            return yes.contains { l.contains($0) } && !no.contains { l.contains($0) }
+        }
+    }
+
+    /// 只会改图、不会凭空画的
+    static func edits(_ model: String) -> Bool { ["edit", "kontext"].contains { model.lowercased().contains($0) } }
+
+    /// 挑一个：照偏好在名单里找；名单里没写（有的家只列聊天的），用那一家文档里写着的
+    static func pick(_ kind: Kind, _ models: [String], photo: Bool) -> String? {
+        let all = drawing(models)
+        let likes: [String] = switch kind {
+        case .openai: ["gpt-image-2.6-flare", "gpt-image-2.5-flare", "gpt-image-2", "gpt-image-1.5", "gpt-image"]
+        case .qwen: ["qwen-image-2.1-pro", "qwen-image-2.1-turbo", "qwen-image-3.0"]
+        case .silicon: photo ? ["Qwen/Qwen-Image-Edit-2509", "Qwen/Qwen-Image-Edit"] : ["Qwen/Qwen-Image", "Tongyi-MAI/Z-Image-Turbo", "Kwai-Kolors/Kolors"]
+        case .glm: ["glm-image", "cogview-4", "cogview-3-flash"]
+        case .gemini: ["gemini-nano-banana-3", "gemini-3.1-flash-image", "gemini-nano-banana", "gemini-2.5-flash-image"]
+        case .minimax: ["image-01"]
+        case .plain: ["gpt-image", "gemini-nano-banana", "nano-banana", "seedream", "qwen-image"]
+        }
+        func bare(_ m: String) -> String { (m.hasPrefix("models/") ? String(m.dropFirst(7)) : m).lowercased() }
+        let able = all.filter { photo || !edits($0) }
+        for l in likes {
+            let w = l.lowercased()
+            if let m = able.first(where: { bare($0) == w }) ?? able.first(where: { bare($0).hasPrefix(w) }) ?? (kind == .plain ? able.first(where: { bare($0).contains(w) }) : nil) { return m }
+        }
+        if let m = able.first { return m }
+        return kind == .plain ? nil : likes.first
+    }
+
+    /// 能不能照着一张图改
+    func canEdit(_ model: String) -> Bool {
+        switch kind {
+        case .openai, .gemini, .qwen: true
+        case .silicon: Brush.edits(model) || model.contains("Kolors")
+        case .plain: !model.lowercased().contains("dall-e-3")
+        case .glm, .minimax: false
+        }
+    }
+
+    // MARK: 怎么问
+
+    /// 画幅：方、竖、横、长竖（手机壁纸）、宽横
+    static let shapes = ["square", "portrait", "landscape", "tall", "wide"]
+
+    static func ratio(_ shape: String) -> String { ["portrait": "3:4", "landscape": "4:3", "tall": "9:16", "wide": "16:9"][shape] ?? "1:1" }
+
+    static func size(_ kind: Kind, _ model: String, _ shape: String) -> String {
+        let m = model.lowercased()
+        let all: [String: String] = if kind == .glm, m.contains("glm-image") {
+            ["square": "1280x1280", "portrait": "1088x1472", "landscape": "1472x1088", "tall": "960x1728", "wide": "1728x960"]
+        } else if kind == .glm {
+            ["square": "1024x1024", "portrait": "864x1152", "landscape": "1152x864", "tall": "768x1344", "wide": "1344x768"]
+        } else if m.contains("qwen-image") {
+            ["square": "1328x1328", "portrait": "1140x1472", "landscape": "1472x1140", "tall": "928x1664", "wide": "1664x928"]
+        } else if kind == .silicon {
+            ["square": "1024x1024", "portrait": "768x1024", "landscape": "1024x768", "tall": "576x1024", "wide": "1024x576"]
+        } else {
+            ["square": "1024x1024", "portrait": "1024x1536", "landscape": "1536x1024", "tall": "1024x1536", "wide": "1536x1024"]
+        }
+        return all[shape] ?? all["square"]!
+    }
+
+    static func embed(_ photo: Data) -> String { "data:image/jpeg;base64," + photo.base64EncodedString() }
+
+    /// 发过去的样子。lean：它嫌多写了什么（尺寸、格式），只留非要不可的再试一次
+    static func ask(_ kind: Kind, _ model: String, _ prompt: String, _ shape: String, photo: Data?, lean: Bool = false) -> (path: String, body: [String: Any]) {
+        switch kind {
+        case .gemini:
+            var input: [[String: Any]] = [["type": "text", "text": prompt]]
+            if let photo { input.append(["type": "image", "mime_type": "image/jpeg", "data": photo.base64EncodedString()]) }
+            var body: [String: Any] = ["model": model.hasPrefix("models/") ? String(model.dropFirst(7)) : model, "input": input]
+            body["response_format"] = lean ? ["type": "image"] : ["type": "image", "aspect_ratio": ratio(shape)]
+            return ("interactions", body)
+        case .minimax:
+            return ("image_generation", ["model": model, "prompt": String(prompt.prefix(1500)), "aspect_ratio": ratio(shape), "response_format": "base64", "n": 1])
+        default:
+            var body: [String: Any] = ["model": model, "prompt": prompt]
+            if let photo, kind == .qwen || kind == .silicon { body["image"] = embed(photo) }
+            guard !lean else { return ("images/generations", body) }
+            switch kind {
+            case .silicon: if photo == nil || model.contains("Kolors") { body["image_size"] = size(kind, model, shape) }; body["batch_size"] = 1
+            case .qwen: body["response_format"] = "b64_json"; if photo == nil { body["size"] = size(kind, model, shape) }
+            case .glm: body["size"] = size(kind, model, shape)
+            default: body["n"] = 1; body["size"] = size(kind, model, shape)
+            }
+            return ("images/generations", body)
+        }
+    }
+
+    /// 图在回的东西里哪儿：各家放的地方不一样，有的给原图、有的给一个会过期的链接
+    enum Got: Equatable { case data(Data), link(URL) }
+    static func find(_ any: Any?) -> Got? {
+        if let all = any as? [Any] { for x in all { if let g = find(x) { return g } }; return nil }
+        guard let d = any as? [String: Any], d["type"] as? String != "thought" else { return nil }
+        func raw(_ s: Any?) -> Got? { (s as? String).flatMap { Data(base64Encoded: $0.hasPrefix("data:") ? String($0.drop { $0 != "," }.dropFirst()) : $0, options: .ignoreUnknownCharacters) }.flatMap { $0.count > 100 ? Got.data($0) : nil } }
+        func link(_ s: Any?) -> Got? {
+            guard var t = s as? String else { return nil }
+            if t.hasPrefix("data:") { return raw(t) }
+            if t.hasPrefix("http://") { t = "https://" + t.dropFirst(7) }      // 有的给的是没加密的，同一个地方加密的也能下
+            return t.hasPrefix("https://") ? URL(string: t).map { Got.link($0) } : nil
+        }
+        if let g = raw(d["b64_json"]) ?? raw((d["image_base64"] as? [Any])?.first) ?? raw((d["inlineData"] as? [String: Any])?["data"]) { return g }
+        if d["type"] as? String == "image", let g = raw(d["data"]) { return g }
+        if let g = link(d["url"]) ?? link((d["image_urls"] as? [Any])?.first) ?? link(d["image"]) ?? link((d["image_url"] as? [String: Any])?["url"]) { return g }
+        for k in ["data", "images", "output", "choices", "message", "content", "steps", "candidates", "parts"] { if let g = find(d[k]) { return g } }
+        return nil
+    }
+
+    /// 被它的规矩拦下的：换个尺寸再问也没用
+    static func refused(_ body: String) -> Bool { ["safety", "policy", "moderation", "sensitive", "inappropriate", "inspection", "违规", "敏感", "不合规"].contains { body.localizedCaseInsensitiveContains($0) } }
+
+    /// 画一张。photo：照着改的那张（JPEG）
+    func paint(_ prompt: String, model: String, shape: String, photo: Data?) async throws -> Data {
+        var lean = false
+        while true {
+            let (session, sent) = try letter(prompt, model: model, shape: shape, photo: photo, lean: lean)
+            defer { session.finishTasksAndInvalidate() }
+            let (data, response) = try await session.data(for: sent)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0, text = status == 200 ? "" : String(decoding: data.prefix(4000), as: UTF8.self)
+            if status != 200 {
+                if Brush.refused(text) { throw Trouble.other("这个画面它不肯画（被那一家的内容规定拦下了）") }
+                if !lean, [400, 422].contains(status) { lean = true; continue }
+                throw Trouble(status: status, body: text)
+            }
+            let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if let r = all?["base_resp"] as? [String: Any], let code = r["status_code"] as? Int, code != 0 {      // MiniMax 出错也回 200
+                let said = r["status_msg"] as? String ?? "\(code)"
+                throw code == 1004 ? Trouble.key : code == 1008 ? .money : Brush.refused(said) || code == 1026 ? .other("这个画面它不肯画（被那一家的内容规定拦下了）") : .other(said)
+            }
+            switch Brush.find(all) {
+            case .data(let d): return d
+            case .link(let u):
+                let (img, r) = try await session.data(for: URLRequest(url: u, timeoutInterval: 60))      // 链接过一阵就失效，马上拿回来。不带密钥
+                guard (r as? HTTPURLResponse)?.statusCode == 200, img.count < 60_000_000 else { throw Trouble.other("画好了，可是图没下载下来") }
+                return img
+            case nil: throw Trouble.other("它回了话，可是里面没有图")
+            }
+        }
+    }
+
+    private func letter(_ prompt: String, model: String, shape: String, photo: Data?, lean: Bool) throws -> (URLSession, URLRequest) {
+        var c = client
+        if kind == .gemini, c.base.hasSuffix("/openai") { c.base.removeLast(7) }
+        let (path, body) = Brush.ask(kind, model, prompt, shape, photo: photo, lean: lean)
+        if let photo, kind == .openai || kind == .plain {      // 改图：这套要当文件传
+            var (session, r) = try c.open("images/edits", wait: 240)
+            r.httpMethod = "POST"
+            let mark = "yowo-" + UUID().uuidString
+            r.setValue("multipart/form-data; boundary=" + mark, forHTTPHeaderField: "Content-Type")
+            var form = Data()
+            for (k, v) in body.sorted(by: { $0.key < $1.key }) { form.append(Data("--\(mark)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n".utf8)) }
+            form.append(Data("--\(mark)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8))
+            form.append(photo)
+            form.append(Data("\r\n--\(mark)--\r\n".utf8))
+            r.httpBody = form
+            return (session, r)
+        }
+        var (session, r) = try c.open(path, wait: 240)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if kind == .gemini {      // 它自己这套认的是这个头；带着 Bearer 会当成别的凭证
+            r.setValue(nil, forHTTPHeaderField: "Authorization")
+            r.setValue(c.key, forHTTPHeaderField: "x-goog-api-key")
+            r.setValue("2026-05-20", forHTTPHeaderField: "Api-Revision")
+        }
+        r.httpBody = Data(JSON.write(body).utf8)
+        return (session, r)
+    }
+}
+
+extension Ability {
+    /// 画图用哪家。空＝自动（先用正在聊的，不会就找别家），none＝不画
+    static var draw: String { UserDefaults.standard.string(forKey: "ability.draw") ?? "" }
+    /// 指定了哪家以后，指定的型号。空＝自动
+    static var drawModel: String { UserDefaults.standard.string(forKey: "ability.draw.model") ?? "" }
+}
+
+extension Home {
+    struct Easel { var mind: Mind; var brush: Brush; var model: String }
+
+    /// 可能会画图的几家：设置里指定的就它一家；自动时正在聊的排前面
+    var painters: [Mind] {
+        let pick = Ability.draw
+        guard pick != "none" else { return [] }
+        let all = minds.filter { Brush.kind($0.base, $0.style) != nil }
+        if !pick.isEmpty { return all.filter { $0.id == pick } }
+        let now = (speaker ?? mind)?.id
+        let mine = all.filter { $0.id == now }, sure = all.filter { $0.id != now && Brush.kind($0.base, $0.style) != .plain }, maybe = all.filter { $0.id != now && Brush.kind($0.base, $0.style) == .plain }
+        return mine + sure + maybe
+    }
+
+    /// 那一家名单里能画图的（问一次，记在这次打开里）
+    func drawing(_ m: Mind) async -> [String]? {
+        let k = Home.eye(m)
+        if let had = drawModels[k] { return had }
+        guard let all = try? await m.client.models() else { return nil }
+        let got = Brush.drawing(all)
+        drawModels[k] = got
+        return got
+    }
+
+    /// 支起画架：哪一家、哪个型号。photo：要照着改一张
+    func easel(photo: Bool) async -> Easel? {
+        for m in painters {
+            guard let brush = Brush(m.client) else { continue }
+            let list = await drawing(m) ?? []
+            if Task.isCancelled { return nil }
+            let want = Ability.draw == m.id ? Ability.drawModel : ""
+            guard let model = !want.isEmpty && (!photo || brush.canEdit(want)) ? want : Brush.pick(brush.kind, list, photo: photo), !photo || brush.canEdit(model) else { continue }
+            return Easel(mind: m, brush: brush, model: model)
+        }
+        return nil
+    }
+
+    /// 这段聊天里 AI 最近画的那张
+    func lastDrawn() -> String? { bubbles.last { b in !b.mine && b.acts.contains { $0.name == "draw" && $0.shot != nil } }?.acts.last { $0.name == "draw" && $0.shot != nil }?.shot }
+
+    /// 问过一次就记住。认的是「哪一家 + 哪个地址」，跟借眼睛一样；拿照片去改的另外问
+    private func mayDraw(_ m: Mind, photo: Bool) async -> Bool {
+        let key = photo ? "painters.photo" : "painters", ok = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        if ok.contains(Home.eye(m)) { return true }
+        let what = photo ? "把这张图片发送给「\(m.name)」修改。修改按张计费，由该服务收取。允许后不再询问" : "使用「\(m.name)」生成图片。生成按张计费，由该服务收取。允许后不再询问"
+        guard await sure(what) else { return false }
+        UserDefaults.standard.set(Array(ok.union([Home.eye(m)])), forKey: key)
+        return true
+    }
+
+    /// 工具 draw：画一张，或者照着一张改
+    func draw(_ one: Act, _ d: [String: Any], in b: Bubble) async -> String {
+        let chat = id, prompt = (d["prompt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty else { return "没写要画什么，prompt 写上完整的画面" }
+        guard Ability.draw != "none" else { return "对方把图片生成关了，没画。要画就请对方到 设置 → 服务配置 → 图片生成 里打开" }
+        let from = bubbles.lastIndex(where: \.mine) ?? 0      // 这一回里画了几张：别自己没完没了地重画，张张都花钱
+        guard bubbles[from...].flatMap(\.acts).filter({ $0.name == "draw" && $0.shot != nil }).count < 4 else { return "这一回已经画了 4 张，没再画。先给对方看看，对方说了再接着画" }
+        var photo: Data?
+        switch d["from"] as? String ?? "" {
+        case "photo":
+            guard let n = lastPhoto(), let p = picture(n) else { return "这段聊天里对方没发过图，没画" }
+            photo = p
+        case "drawn":
+            guard let n = lastDrawn(), let p = picture(n) else { return "这段聊天里你还没画过，没画" }
+            photo = p
+        default: break
+        }
+        guard let e = await easel(photo: photo != nil) else {
+            if Task.isCancelled { return "停下了" }
+            return painters.isEmpty
+                ? "没画：对方接着的几家都不会画图。照实告诉对方：到 设置 → AI 连接 再接一家会画的就行，GPT、Gemini、Qwen、GLM、SiliconFlow、MiniMax 都可以"
+                : photo == nil ? "没画：接着的几家里没找到能画图的型号" : "没画：接着的几家只会从头画，不会照着图改。可以问对方要不要把画面说清楚，从头画一张（不写 from）"
+        }
+        guard await mayDraw(e.mind, photo: photo != nil) else { return "对方没同意，没画" }
+        guard !Task.isCancelled, id == chat else { return "停下了" }
+        let shape = (d["shape"] as? String).flatMap { Brush.shapes.contains($0) ? $0 : nil } ?? "square"
+        let data: Data
+        do { data = try await e.brush.paint(prompt, model: e.model, shape: shape, photo: photo) } catch {
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { return "停下了" }
+            return "没画成（\(e.mind.name) 的 \(e.model)）：" + Trouble(error).words + "。照实告诉对方，别自己一直重试"
+        }
+        guard !Task.isCancelled, id == chat else { return "停下了" }
+        guard let name = keepPicture(data, side: 2048, quality: 0.92) else { return "画好了，可是图存不下来" }
+        if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
+        shotFor[one.id] = name
+        filesVersion += 1      // 作品页的媒体跟着刷新
+        let note = mind?.blind == true ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(data) }.value) : ""
+        return "画好了，已经摆在聊天里，对方看得到，图也在这次结果里（\(e.mind.name) 的 \(e.model)）。别再贴链接，也别自己重画；哪里不对就说一句，等对方说了再改" + note
+    }
+}
+
+/// 聊天里 AI 画的那张：按原来的长宽摆，点开看大的
+struct DrawnPicture: View {
+    @Environment(Home.self) private var home
+    let name: String
+    @State private var open = false
+
+    var body: some View {
+        if let d = home.picture(name), let img = UIImage(data: d) {
+            let k = min(280 / max(img.size.width, 1), 340 / max(img.size.height, 1))      // 按原来的长宽，最宽 280、最高 340
+            Image(uiImage: img).resizable()
+                .frame(width: img.size.width * k, height: img.size.height * k)
+                .clipShape(.rect(cornerRadius: 16))
+                .contentShape(.rect(cornerRadius: 16))
+                .onTapGesture { open = true }
+                .accessibilityLabel("生成的图片").accessibilityAddTraits(.isButton)
+                .fullScreenCover(isPresented: $open) { PictureViewer(name: name) }
+        }
+    }
+}
+
+/// 看大图：能分享、存到相册（系统分享面板里有）
+struct PictureViewer: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+            if let d = home.picture(name), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            HStack {
+                Button(role: .close) { dismiss() }
+                Spacer()
+                if let u = home.pictureURL(name) { ShareLink(item: u) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") }
+            }
+            .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            .padding()
+        }
+    }
+}
+
+/// 设置 → 服务配置 → 图片生成
+struct DrawSection: View {
+    @Environment(Home.self) private var home
+    @AppStorage("ability.draw") private var draw = ""
+    @AppStorage("ability.draw.model") private var model = ""
+    @State private var models: [String] = []
+
+    var body: some View {
+        let able = home.minds.filter { Brush.kind($0.base, $0.style) != nil }
+        Section {
+            Picker("服务", selection: $draw) {
+                Text("自动").tag("")
+                ForEach(able) { Text($0.name).tag($0.id) }
+                if !draw.isEmpty, draw != "none", !able.contains(where: { $0.id == draw }) { Text("不可用的服务").tag(draw) }
+                Text("关闭").tag("none")
+            }
+            if let m = able.first(where: { $0.id == draw }), !models.isEmpty || !model.isEmpty {
+                Picker("模型", selection: $model) {
+                    Text("自动").tag("")
+                    ForEach(models, id: \.self) { Text($0.hasPrefix("models/") ? String($0.dropFirst(7)) : $0).tag($0) }
+                    if !model.isEmpty, !models.contains(model) { Text(model).tag(model) }
+                }
+                .id(m.id)
+            }
+        } header: { Text("图片生成") } footer: {
+            Text(able.isEmpty ? "已连接的服务不支持图片生成。可连接 GPT、Gemini、Qwen、GLM、SiliconFlow 或 MiniMax。" : "按张计费，费用由所选服务收取。")
+        }
+        .onChange(of: draw) { model = ""; models = [] }
+        .task(id: draw) {
+            guard let m = home.minds.first(where: { $0.id == draw }) else { return }
+            let got = await home.drawing(m) ?? []
+            if !Task.isCancelled, draw == m.id { models = got }
+        }
+    }
+}

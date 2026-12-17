@@ -904,6 +904,68 @@ final class WalkTests: XCTestCase {
         shot("重5-取消了一条")
     }
 
+    /// 画图：问一次要不要花钱，画好摆在聊天里，点开能分享；照着刚画的改一张；作品的媒体里也有
+    @MainActor func testZDraw() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
+        app.launch()
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        if app.buttons["连接"].waitForExistence(timeout: 8) {
+            app.buttons["连接"].firstMatch.tap()
+            XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
+            app.staticTexts["DeepSeek"].tap()
+            fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
+            fill(app.secureTextFields["密钥"], "good")
+            app.navigationBars.buttons["连接"].tap()
+            XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
+        } else if !app.navigationBars["对话"].exists {
+            app.navigationBars.buttons.firstMatch.tap()
+            if app.navigationBars["对话"].waitForExistence(timeout: 8) { app.navigationBars["对话"].buttons["新建对话"].tap() }
+        }
+        let drawn = app.descendants(matching: .any).matching(NSPredicate(format: "label == '生成的图片'"))
+        func ask(_ words: String, _ answer: String) {
+            fill(say, words)
+            app.buttons["发送"].tap()
+            let ok = app.alerts.buttons["允许"].firstMatch
+            XCTAssert(ok.waitForExistence(timeout: 20), "没先问一声：" + words)
+            shot("画0-先问-" + words.prefix(4))
+            if ok.exists { ok.tap() }
+            XCTAssert(app.staticTexts[answer].waitForExistence(timeout: 40), "没答：" + words)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.17)).tap()
+            sleep(2)
+        }
+        ask("画一只在窗台上晒太阳的猫", "画好了，喜欢吗？")
+        XCTAssert(drawn.firstMatch.exists, "图没摆出来")
+        shot("画1-画好了")
+        if drawn.firstMatch.isHittable {
+            drawn.firstMatch.tap()
+            XCTAssert(app.buttons["分享"].waitForExistence(timeout: 6), "看大图里没有分享")
+            sleep(1)
+            shot("画2-看大图")
+            app.buttons.matching(NSPredicate(format: "label IN {'关闭', 'Close', 'close'}")).firstMatch.tap()
+            sleep(1)
+        }
+        ask("改成晚上的", "改好了，天黑了。")
+        XCTAssert(drawn.count >= 2, "改的那张没摆出来")
+        shot("画3-改好了")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(app.navigationBars["对话"].waitForExistence(timeout: 8))
+        app.navigationBars["对话"].buttons["更多"].firstMatch.tap()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 5))
+        app.buttons["设置"].firstMatch.tap()
+        XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
+        let door = app.buttons["服务配置"].firstMatch
+        for _ in 0..<4 where !door.isHittable { app.swipeUp() }
+        door.tap()
+        XCTAssert(app.navigationBars["服务配置"].waitForExistence(timeout: 8))
+        let head = app.staticTexts["图片生成"].firstMatch
+        for _ in 0..<3 where !head.isHittable { app.swipeUp() }
+        XCTAssert(head.exists, "服务配置里没有图片生成")
+        sleep(1)
+        shot("画4-服务配置")
+    }
+
     /// 跑腿：真闹钟、记一笔账、翻相册、查通讯录、找地方、写信息
     @MainActor func testZErrand() {
         continueAfterFailure = true
