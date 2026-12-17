@@ -10,7 +10,7 @@ final class WalkTests: XCTestCase {
     }
 
     @MainActor private func fill(_ box: XCUIElement, _ text: String) {
-        XCTAssert(box.waitForExistence(timeout: 8), "没有\(box)")
+        XCTAssert(box.waitForExistence(timeout: 20), "没有\(box)")      // 测试机忙的时候，换一页要十来秒
         focus(box)
         box.typeText(text)
     }
@@ -929,9 +929,11 @@ final class WalkTests: XCTestCase {
         XCTAssert(web.webViews.staticTexts["正文在这里。"].waitForExistence(timeout: 30), "网页没打开")
         shot("享1-网页")
         let share = web.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label IN {'Share', '共享', '分享'}")).firstMatch
-        if !share.waitForExistence(timeout: 5) {      // iOS 26 的浏览器把分享收进了「更多」
-            let more = web.buttons.matching(NSPredicate(format: "identifier CONTAINS 'More' OR label IN {'More', '更多', 'Page Menu', '页面菜单'}")).firstMatch
-            if more.waitForExistence(timeout: 5) { more.tap(); sleep(1) }
+        for _ in 0..<3 where !share.waitForExistence(timeout: 4) {      // iOS 26 的浏览器把分享收进了「更多」；头一回打开还盖着一条小提示，第一下只是把它点掉
+            let tip = web.buttons["xmark.circle.fill"].firstMatch
+            if tip.exists { tip.tap(); sleep(1) }
+            let more = web.buttons["MoreMenuButton"].firstMatch
+            if more.waitForExistence(timeout: 5) { more.tap(); sleep(2) }
         }
         XCTAssert(share.waitForExistence(timeout: 5), "找不到分享按钮")
         shot("享2-菜单")
