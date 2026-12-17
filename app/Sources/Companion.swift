@@ -151,6 +151,7 @@ struct AboutIt: View {
         if let one {
             head(one)
             part("性格与风格", list(one, .ai), .ai, empty: "它会在相处中自己记。")
+            JotSection(owner: one.id)
             part("相处方式", list(one, .us), .us, empty: "它会记下你们之间的约定。")
                 .task(id: one.id) { c = Companion.of(one.id) }
                 .modifier(AboutAsks(adding: $adding, editing: $editing, draft: $draft, missed: $missed, owner: one.id))

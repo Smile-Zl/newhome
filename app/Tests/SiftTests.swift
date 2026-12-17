@@ -1,0 +1,73 @@
+import Foundation
+import Testing
+@testable import Newhome
+
+/// 聊完自动整理、手记
+@MainActor struct SiftTests {
+    private func home() -> Home { Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString))) }
+
+    @Test func 挑出来的读得懂() {
+        let said = """
+        好的，整理如下：
+        ```json
+        [{"t":"对方对虾过敏，连虾汤也不能喝","q":"我对虾过敏，汤都不行","kind":"boundary","about":"user","cues":["海鲜","点菜"],"happened":"","until":"","replaces":0},
+         {"t":"","q":"没写"},
+         {"t":"从周三改到周五休息","q":"以后改周五休息了","kind":"fact","cues":"排班 上班","replaces":"#12"}]
+        ```
+        """
+        let got = Sift.read(said)
+        #expect(got.count == 2 && got[0].kind == "boundary" && got[0].cues == "海鲜 点菜" && got[0].happened == nil && got[0].replaces == 0)
+        #expect(got[1].replaces == 12 && got[1].cues == "排班 上班" && got[1].about == "user")
+        #expect(Sift.read("没有值得记的").isEmpty && Sift.read("[]").isEmpty && Sift.read("[1, 2]").isEmpty)
+        #expect(Sift.secret("银行卡 6222020200112233445") && Sift.secret("wifi 密码是 abc") && !Sift.secret("小李电话 13800001111"))
+    }
+
+    @Test func 从上回那句接着() {
+        let t = Date.now
+        let all = (0..<100).map { Sift.Line(id: UUID(), mine: $0 % 2 == 0, text: "第 \($0) 句", at: t.addingTimeInterval(Double($0))) }
+        let first = Sift.batch(all, after: t.timeIntervalSince1970 + 9.5)
+        #expect(first.first?.text == "第 10 句" && first.count == 80)
+        #expect(Sift.batch(all, after: first.last!.at.timeIntervalSince1970).map(\.text).first == "第 90 句")
+        #expect(Sift.batch([Sift.Line(id: UUID(), mine: true, text: String(repeating: "长", count: 5000), at: t)], after: 0).count == 1)
+        let ask = Sift.ask([first[0]], known: ["#7 喜欢喝茶"])
+        #expect(ask.contains("对方：第 10 句") && ask.contains("#7 喜欢喝茶"))
+    }
+
+    @Test func 对得上原话才收() async throws {
+        let h = home(), v = try #require(h.vault), chat = UUID(), a = UUID(), b = UUID(), c = UUID()
+        let lines = [(id: a, mine: true, text: "我对虾过敏，汤都不行。"), (id: b, mine: false, text: "你应该很喜欢跑步吧"), (id: c, mine: true, text: "以后改成每周五休息了，我不喝无糖茶")]
+        func put(_ t: String, _ q: String, _ kind: String = "fact", replaces: Int = 0, near: [Memo] = []) async throws -> Home.Kept {
+            try await h.keep(Sift.Pick(text: t, quote: q, kind: kind, replaces: replaces), owner: "x", chat: chat, lines: lines, near: near, vault: v)
+        }
+        #expect(try await put("对虾过敏，虾汤也不行", "我对虾过敏，汤都不行", "boundary") == .added)
+        #expect(try await put("喜欢跑步", "你应该很喜欢跑步吧") == .no)      // AI 说的不算
+        #expect(try await put("喜欢游泳", "我喜欢游泳") == .no)      // 没说过
+        #expect(try await put("喜欢喝无糖茶", "喝无糖茶") == .no)      // 抄了半句，意思反了
+        #expect(try await put("对虾过敏，虾汤也不行", "我对虾过敏") == .no)      // 一样的不再记
+        let old = try await v.add(.init(text: "每周三休息", subject: .user, kind: .fact, proof: .selfSaid, cues: "排班"), ai: "x", project: nil, by: "ai")
+        #expect(try await put("每周五休息", "以后改成每周五休息了", replaces: old.n, near: [old]) == .replaced)
+        let now = try #require(try await v.memo(old.id))
+        #expect(now.text == "每周五休息" && now.rev == 2 && now.head.facts.cues == "排班" && now.head.by == "sift")
+        #expect(try await v.formerly([old.id])[old.id]?.first?.text == "每周三休息")
+        // 对方亲手写的，后台不改：另记一条
+        let hand = try await v.change(old.id, expect: 2, .edit, .init(text: "每周二休息", subject: .user, kind: .fact), by: "user")
+        #expect(try await put("改成每周五休息", "以后改成每周五休息了", replaces: hand.n, near: [hand]) == .added)
+        #expect(try await v.memo(old.id)?.text == "每周二休息")
+        let all = try await v.usable(Vault.daily)
+        #expect(all.filter { $0.head.facts.kind == .boundary }.count == 1 && all.allSatisfy { $0.head.facts.review == .accepted })
+    }
+
+    @Test func 手记写改撕() {
+        let h = home()
+        #expect(h.note(["title": "旅行计划", "text": "三月去大理，机票还没订"]) == "写好了「旅行计划」")
+        #expect(h.note(["title": "旅行计划", "text": "机票订好了"]) == "改好了「旅行计划」" && h.jots.count == 1)
+        #expect(h.note(["title": "", "text": "x"]).hasPrefix("没写") && h.note(["title": "长", "text": String(repeating: "字", count: 401)]).contains("没写"))
+        #expect(Jot.brief(h.jots).contains("【旅行计划】机票订好了"))
+        h.jots = []
+        h.loadJots()
+        #expect(h.jots.first?.text == "机票订好了")      // 存进手机了
+        #expect(h.note(["title": "旅行计划", "text": ""]) == "撕掉了「旅行计划」" && h.jots.isEmpty && Jot.brief(h.jots).isEmpty)
+        for i in 0..<Jot.most { _ = h.note(["title": "第 \(i) 页", "text": "x"]) }
+        #expect(h.note(["title": "再来一页", "text": "x"]).contains("先把用不着的撕掉"))
+    }
+}

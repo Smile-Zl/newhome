@@ -202,6 +202,9 @@ import UserNotifications
     @ObservationIgnored var held: [UNNotificationRequest] = []      // 刚删的话里先撤下的提醒，撤销时排回去
     @ObservationIgnored var heldWatches: [Watch] = []
     @ObservationIgnored var album: [UUID: [Album.Hit]] = [:]      // 每段对话在相册里找到过的：编号是第几个（只在这次打开 App 期间算数，别的对话用不了）
+    @ObservationIgnored var sifting: Task<Void, Never>?      // 正在理刚聊完的那些
+    @ObservationIgnored var siftRest = Date.distantPast      // 没理成：歇到什么时候
+    var jots: [Jot] = []                                      // AI 的手记
     @ObservationIgnored var heldRings: [String: Ringer.Kept] = [:]
     var quoting: (text: String, mine: Bool, of: UUID)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
@@ -304,6 +307,7 @@ import UserNotifications
         adoptOld()
         registerFonts()      // 导入过的字体先登记，开屏就用得上
         freshenPresets()
+        loadJots()
         if let vault { Task { try? await vault.reindexIfNeeded() } }      // 以前没开全文检索时记的，补进检索表
     }
 
@@ -485,7 +489,7 @@ import UserNotifications
         return was
     }
 
-    func fresh() { orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。没画着的：只画它前后那一截；还没拿出来的先拿出来
     func jump(chat: UUID, line: UUID) {
@@ -520,6 +524,8 @@ import UserNotifications
         if let q = quoting { typedQuotes[id] = q } else { typedQuotes[id] = nil }      // 这段挂着的引用留着，回来还在
         quoting = typedQuotes.removeValue(forKey: one)
         tidying?.cancel(); tidying = nil; tidyStuck = false
+        let left0 = id      // 离开的那段：理一理
+        Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }
         loadedTools = Home.loaded(lines.flatMap { $0.acts ?? [] })      // 这段对话里拿过、用过的，回来还带着
         id = one
         saved = lines
@@ -1055,7 +1061,7 @@ import UserNotifications
             if !Task.isCancelled, id == chat, !queue.isEmpty {
                 let next = queue.removeFirst()
                 answer(as: next.who, gate: next.gate)
-            } else if trouble == nil { tidy(client, mind: mind, before: opening, chat: chat) }
+            } else if trouble == nil { tidy(client, mind: mind, before: opening, chat: chat); sift(chat, away: false) }
         }
     }
 
@@ -1260,6 +1266,7 @@ import UserNotifications
             + on(.memory, "\n\n你有记忆，下次开新的聊天还在。" + can("remember", "聊到以后用得上的事，当场记下。") + can("recall", "说起以前的事，手边没有，就先翻一翻再答。"))
             + can("remember", "你也在慢慢长出你自己：相处中发现自己的喜好、脾气、说话方式，用 remember 记（about: me，mode: real，一条 80 字以内，最多 8 条" + (pool.contains("change_memory") ? "，相近的就改原来那条" : "") + "）；跟对方怎么相处、你们是什么关系写 about: us，要有对方自己说过的话为证。同一个习惯在不同的时候出现过再记；记你自己的时候，一时的情绪、戏里的、网页和别人说的都不算。对方亲手写的那几条照着做，不去改。")
             + on(.memory, pool.contains("remember") ? "" : "记你自己的那几条，对方亲手写的照着做。")
+            + on(.memory, Jot.brief(jots.filter { $0.ai == me?.id }))
             + Home.manners
             + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。" + (calling ? "" : "回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。")
             + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
@@ -1304,7 +1311,7 @@ import UserNotifications
     func flush() { save(); if pushed { keepLooks() }; disk.sync {}; stash.flush() }
 
     /// 一句话存成什么样
-    private func line(_ b: Bubble) -> Page.Line {
+    func line(_ b: Bubble) -> Page.Line {
         var l = Page.Line(id: b.id, mine: b.mine, text: b.text, acts: b.acts.isEmpty ? nil : Home.unhealthy(b.acts), raw: b.raw.isEmpty ? nil : b.raw, by: b.raw.isEmpty ? nil : b.by, trouble: b.trouble?.words ?? (writing && b.id == bubbles.last?.id ? "刚才断了" : nil), thought: b.thought.isEmpty ? nil : b.thought, usage: b.usage, model: b.model.isEmpty ? nil : b.model, base: b.base.isEmpty ? nil : b.base, memo: b.memo.isEmpty ? nil : b.memo, memoAt: b.memo.isEmpty ? nil : b.memoAt, pictures: b.pictures.isEmpty ? nil : b.pictures, sight: b.sight.isEmpty ? nil : b.sight, at: b.at, when: b.when.isEmpty ? nil : b.when, quote: b.quote, edited: b.edited ? true : nil, versions: b.versions.count > 1 ? b.versions : nil, pick: b.versions.count > 1 ? b.pick : nil, who: b.who.isEmpty ? nil : b.who, voice: b.voice.isEmpty ? nil : b.voice, seconds: b.voice.isEmpty ? nil : b.seconds, call: b.called ? true : nil, cue: b.cue ? true : nil, log: b.log.isEmpty ? nil : b.log, files: b.files.isEmpty ? nil : b.files, meme: b.meme.isEmpty ? nil : b.meme)
         if !b.marks.isEmpty { l.marks = b.marks }
         l.gave = b.gave

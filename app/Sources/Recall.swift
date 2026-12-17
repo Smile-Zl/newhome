@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// 记忆怎么交给模型：每次发之前现组装，改过的、忘掉的不会从别的路回来
 nonisolated enum Recall {
     static let ai = "main"      // 现在只有一个 AI，以后多了再分
-    static let tools: Set<String> = ["remember", "recall", "change_memory", "forget"]      // forget 是以前的名字，老聊天里还有
+    static let tools: Set<String> = ["remember", "recall", "change_memory", "note", "forget"]      // forget 是以前的名字，老聊天里还有
 
     /// 一条给模型看的样子：#编号·版本，固定的英文标签，再是原文
     /// mine：是现在说话这个 AI 自己的（才标 yours）；by：别家记的，写上是谁
@@ -321,8 +321,8 @@ extension Home {
     func ownedHere(_ m: Memo) -> Bool { m.ai == memoryOwner || (m.ai == Recall.ai && minds.first?.id == memoryOwner) }
 
     /// 同一件事，写成库里能筛的样子
-    func readable(_ vault: Vault) async -> Vault.Readable {
-        let me = memoryOwner, them = (try? await vault.owners()) ?? []
+    func readable(_ vault: Vault, for who: String? = nil) async -> Vault.Readable {
+        let me = who ?? memoryOwner, them = (try? await vault.owners()) ?? []
         return Vault.Readable(all: them.filter { Companion.sees(me, owner: $0, subject: .ai) }, user: them.filter { !Companion.sees(me, owner: $0, subject: .ai) && Companion.sees(me, owner: $0, subject: .user) })
     }
 
@@ -1138,7 +1138,7 @@ struct Story: View {
         case .forget: "删除"
         case .edit: "你编辑"
         }
-        return how + (v.by == "user" ? "" : v.by == "ai" ? "（它）" : "")
+        return how + (v.by == "user" ? "" : v.by == "ai" ? "（它）" : v.by == "sift" ? "（整理）" : "")
     }
 }
 
@@ -1160,6 +1160,7 @@ extension Home {
 struct MemorySettings: View {
     @Environment(Home.self) private var home
     @State private var budget = Double(Home.budget)
+    @AppStorage("sift") private var sift = true
     private let old: [Grip] = [.recall, .changeMemory]      // 「每句自动带上相关记忆」并进了滑块
 
     var body: some View {
@@ -1170,6 +1171,7 @@ struct MemorySettings: View {
             } footer: { Text("开着的时候，AI 在新聊天里也认得你，记得以前的事。") }
             Section {
                 Toggle("自动记下新事情", isOn: Binding { !home.gripsOff.contains(.remember) } set: { home.flip(.remember, $0) })
+                Toggle("自动整理记忆", isOn: $sift).disabled(home.gripsOff.contains(.remember))
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("每句带多少记忆")
@@ -1180,7 +1182,7 @@ struct MemorySettings: View {
                         .onChange(of: budget) { _, v in Home.budget = Int(v); home.memoEdits += 1 }      // 以前按旧预算贴的不再贴
                 }
                 .padding(.vertical, 4)
-            } footer: { Text("AI 会自动保存对话中值得记住的信息。每次对话会附带相关记忆：附带越多，回答越贴合你，但消耗的 token 也越多；需要时 AI 也会主动检索。") }
+            } footer: { Text("AI 会自动保存对话中值得记住的信息。自动整理在一段对话结束后补记遗漏的内容，由该对话的 AI 完成，每天最多 \(Sift.daily) 次，计入用量。每次对话会附带相关记忆：附带越多，回答越贴合你，但消耗的 token 也越多；需要时 AI 也会主动检索。") }
             .disabled(home.off.contains(.memory))
             if old.contains(where: home.gripsOff.contains) {
                 Section {

@@ -70,6 +70,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "change_look": looks.count > 1 ? "摆了 \(looks.count) 个样子" : "换样子"
         case "undo_look": "把样子改回去"
         case "remember": "记下：\(d["text"] as? String ?? "")"
+        case "note": ((d["text"] as? String ?? "").isEmpty ? "撕掉手记：" : "写手记：") + (d["title"] as? String ?? "")
         case "recall": "翻记忆：\(d["words"] as? String ?? d["project"] as? String ?? "日常")"
         case "change_memory": "改记忆"
         case "load_tools": "拿说明：" + ((d["names"] as? [String]) ?? []).joined(separator: "、")
@@ -116,7 +117,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "alarm": "在定闹钟", "contact": "在翻通讯录", "open_app": "在打开", "maps": "在看地图", "photos": "在翻相册", "device": "在动手机", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "note": "在写手记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "alarm": "在定闹钟", "contact": "在翻通讯录", "open_app": "在打开", "maps": "在看地图", "photos": "在翻相册", "device": "在动手机", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 
@@ -199,7 +200,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     /// 关了它，这些工具就不给 AI
     var tools: [String] {
         switch self {
-        case .remember: ["remember"]
+        case .remember: ["remember", "note"]
         case .recall: ["recall"]
         case .changeMemory: ["change_memory"]
         case .carryMemory: []
@@ -244,7 +245,7 @@ nonisolated struct Tool {
     }
 
     /// 每次都带说明的（最常用的）；别的平时只在 load_tools 的目录里留一行，要用时 AI 先拿说明（省 token）
-    static let core: Set<String> = ["remember", "recall", "remind_at", "follow_up"]
+    static let core: Set<String> = ["remember", "recall", "note", "remind_at", "follow_up"]
 
     /// 平时不带说明的那些（外接的 MCP 工具也算）
     static var deferred: Set<String> { Set(all.map(\.name)).subtracting(core) }
@@ -375,6 +376,10 @@ nonisolated struct Tool {
                 "project": s("项目名，跟已有的是同一件事就用原来的名字"),
                 "quote": s("出自哪句话的原文"),
                 "replaces": n("顶掉以前哪一条（写 #后面的编号）：同一件事有了新说法、情况变了时写，旧的会留在来历里。平常不写"),
+            ]),
+            Tool(part: .memory, name: "note", about: "写你自己的手记：你想一直记着的放这儿，比如答应过对方的、正在琢磨的、一件长事做到哪了、下次想聊什么。每次聊天都带着，对方看得到。写同一个 title 就是改那一页，text 写空是撕掉。关于对方的事实用 remember，不写在这里。", fields: [
+                "title": s("这一页叫什么，20 字以内"),
+                "text": s("写什么，400 字以内；改的时候写这一页的全文"),
             ]),
             Tool(part: .memory, name: "recall", about: "翻记忆。写 words 在记忆和以前的聊天里找；写 day 看那天所有聊天按时间排的原话，再写 until 就是从 day 到 until 这一段（可以同时写 words 只看提到它的）；只写 project 拿出那个项目记着的全部；都不写，拿出日常的。默认只翻你自己的聊天和记忆；要翻对方跟别的 AI 的聊天、别的 AI 记的，写 others: true（会先问对方同不同意）。", fields: ["words": s("找什么，写关键的词"), "day": s("哪天，写具体日期 2026-12-07；对方说「前天」「上周三」就按今天换算"), "until": s("看一段时间时写到哪天（含），比如 2026-12-09"), "project": s("项目名"), "others": ["type": "boolean", "description": "要翻对方和别的 AI 的聊天、别的 AI 记的就写 true（先问对方）"]]),
             Tool(part: .memory, name: "change_memory", about: "对方说记的不对、情况变了、或者不要记了，就改。id 和 rev 照记忆前面的 #编号·版本 写。correct：记错了，改成 text；update：以前对，现在变了（做完了、搬家了），写现在的 text；revoke：这条不算了；forget：对方不想让你记着。quote 抄对方这次说的原话，对不上不改。关于你自己的（about: me）那几条你自己说了算，不用 quote；对方亲手写的不改。", fields: [
@@ -771,6 +776,8 @@ extension Home {
             guard let text = await Task.detached(operation: { shelf.read(c) }).value else { return "「\(c.name)」里没有读得出来的字（加了密的要对方在聊天里点那张文件卡片输密码；也可能是空的，或者录音里没人说话）。有画面的可以用 look_at_file 看" }
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about))
             return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
+        case "note":
+            return note(d)
         case "remember", "recall", "change_memory":
             return await memoryAct(one, d, in: b)
         case "ask_ai":
