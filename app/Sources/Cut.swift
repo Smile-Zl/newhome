@@ -118,10 +118,6 @@ nonisolated enum Cut {
     static func loose(_ query: String, scopes: [String]) -> String? {
         guard !scopes.isEmpty else { return nil }
         func q(_ t: String) -> String { "\"" + t.replacing("\"", with: "\"\"") + "\"" }
-        func pick(_ all: [String], _ n: Int) -> [String] {
-            var seen = Set<String>()
-            return Array(all.lazy.filter { !common.contains($0) && seen.insert($0).inserted }.prefix(n))
-        }
         let s = norm(query), rs = runs(s)
         let ws = pick(words(s, rs).filter { $0.count > 1 }, 40), us = pick(singles(s), 60)
         let gs = pick(rs.filter { $0.0 != .other }.flatMap { grams($0.1) }, 80), fs = pick(ws.map(folded), 40)
@@ -142,6 +138,13 @@ nonisolated enum Cut {
         let x = set(a), y = set(b), both = Double(x.intersection(y).count)
         guard min(x.count, y.count) >= 3 else { return (0, 0) }
         return (both / Double(min(x.count, y.count)), both / Double(x.union(y).count))
+    }
+
+    /// 去掉太常见的、重复的，取前 n 个。别写成 lazy：取前几个时会走两遍，第二遍全算见过了，一个不剩（12-17 就这么整套找不出东西）
+    static func pick(_ all: [String], _ n: Int) -> [String] {
+        var seen = Set<String>(), out: [String] = []
+        for t in all where out.count < n && !common.contains(t) && seen.insert(t).inserted { out.append(t) }
+        return out
     }
 
     /// 没有全文检索时用：两个字两个字地对，对上越多越像

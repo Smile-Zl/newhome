@@ -56,11 +56,14 @@ extension Home {
     /// 这一下读到了私人原文吗（翻记忆时带出了资料的也算）
     func readPrivate(_ a: Act, in b: Bubble) -> Bool { Home.privateReads.contains(a.name) || a.name == "recall" && seen[Home.seenKey(a, in: b)]?.isEmpty == false }
 
+    /// 「读取导入资料」开着
+    var canReadCarried: Bool { !off.contains(.make) && !gripsOff.contains(.readCarried) }
+
     /// 这一回合里读到的，现在还在授权里吗。按读的那一下记下的那一份认（不按名字重找），也得还是同一个 AI
     func stillGranted(_ a: Act, in b: Bubble) -> Bool {
         guard readPrivate(a, in: b) else { return true }
         guard let all = seen[Home.seenKey(a, in: b)], !all.isEmpty else { return false }
-        return all.allSatisfy { $0.ai == whoAsks && granted($0.kind, $0.id) }
+        return all.allSatisfy { $0.ai == whoAsks && granted($0.kind, $0.id) && ($0.kind != "carried" || canReadCarried) }
     }
 
     /// 工具回给 AI 的那句：还没同意。最后带上是哪一份（卡片照这个认，不按名字重找）

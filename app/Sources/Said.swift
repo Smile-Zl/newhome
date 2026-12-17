@@ -53,7 +53,8 @@ actor SaidIndex {
             let now = shelf.units(one.id, had: had)
             if now.isEmpty { try db.tx { try wipe(id, nil) }; continue }      // 文件没了：别处删的
             for u in had.keys where !now.contains(where: { $0.name == u }) { try db.tx { try wipe(id, u) } }
-            for u in now where had[u.name] != u.sig {
+            // 主文件放最后：它记上了，就说明前面几截都编好了（下回看它没变，就不用再读它）
+            for u in now.sorted(by: { !$0.name.isEmpty && $1.name.isEmpty }) where had[u.name] != u.sig {
                 try Task.checkCancellation()
                 if Date.now > until { return }
                 guard let lines = u.name.isEmpty ? shelf.tail(one.id)?.lines : shelf.part(one.id, u.name) else { continue }
@@ -61,7 +62,7 @@ actor SaidIndex {
                     try wipe(id, u.name)
                     for (k, l) in lines.enumerated() where !l.text.isEmpty && l.cue != true {
                         try db.run("INSERT INTO said(chat, unit, seq, line, mine, who, at, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                                   .text(id), .text(u.name), Val(k), .text(l.id.uuidString), Val(l.mine), Val(l.mine ? nil : l.who ?? one.owner), l.at.map { .real($0.timeIntervalSince1970) } ?? .null, .text(l.text))
+                                   .text(id), .text(u.name), Val(k), .text(l.id.uuidString), Val(l.mine), Val(l.mine ? nil : l.who ?? one.owner), .real(l.at?.timeIntervalSince1970 ?? 0), .text(l.text))
                         let t = Cut.plain(String(l.text.prefix(4000)))
                         try db.run("INSERT INTO said_fts(rowid, grams, uni, words) VALUES (?, ?, ?, ?)", .int(db.lastRow), .text(t.grams.joined(separator: " ")), .text(t.uni.joined(separator: " ")), .text(t.words.joined(separator: " ")))
                     }
@@ -82,7 +83,7 @@ actor SaidIndex {
 
     nonisolated private static func read(_ r: DbRow) -> Hit? {
         guard let c = r["chat"].s.flatMap(UUID.init(uuidString:)), let l = r["line"].s.flatMap(UUID.init(uuidString:)) else { return nil }
-        return Hit(chat: c, line: l, mine: r["mine"].on, who: r["who"].s, at: r["at"].d.map { Date(timeIntervalSince1970: $0) }, text: r["text"].s ?? "", score: -(r["score"].d ?? 0), unit: r["unit"].s ?? "", seq: r["seq"].i ?? 0)
+        return Hit(chat: c, line: l, mine: r["mine"].on, who: r["who"].s, at: r["at"].d.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0) : nil }, text: r["text"].s ?? "", score: -(r["score"].d ?? 0), unit: r["unit"].s ?? "", seq: r["seq"].i ?? 0)
     }
 
     /// 找说到这些的话，最像的在前。only：只在这几段里；skip：眼前就带着的那几句不用找；days：只看这几天的
@@ -116,11 +117,13 @@ actor SaidIndex {
     func fill() async throws {
         guard Sense.any else { return }
         let names = Sense.names, marks = names.map { _ in "?" }.joined(separator: ",")
-        var at = Int.max, done = 0
-        while !Task.isCancelled, done < 8000 {
-            let part = try db.rows("SELECT s.n, s.text FROM said s LEFT JOIN vecs x ON x.n = s.n WHERE s.n < ? AND s.mine=1 AND length(s.text) >= 6 AND (x.vec IS NULL OR x.model NOT IN (\(marks))) ORDER BY s.n DESC LIMIT 6", [Val(at)] + names.map { .text($0) })
-            guard let last = part.last?["n"].i else { break }
-            (at, done) = (last, done + part.count)
+        let floor = try db.one("SELECT at FROM said WHERE mine=1 AND length(text) >= 6 ORDER BY at DESC LIMIT 1 OFFSET 8000")?["at"].d ?? -1      // 比这更早的不算
+        var at = Double.greatestFiniteMagnitude, n = Int.max
+        while !Task.isCancelled {
+            let part = try db.rows("SELECT s.n, s.at, s.text FROM said s LEFT JOIN vecs x ON x.n = s.n WHERE (s.at < ? OR (s.at = ? AND s.n < ?)) AND s.at > ? AND s.mine=1 AND length(s.text) >= 6 AND (x.vec IS NULL OR x.model NOT IN (\(marks))) ORDER BY s.at DESC, s.n DESC LIMIT 6",
+                                   [.real(at), .real(at), Val(n), .real(floor)] + names.map { .text($0) })
+            guard let last = part.last, let k = last["n"].i else { break }
+            (at, n) = (last["at"].d ?? 0, k)
             let got = part.compactMap { r in Sense.vector(String((r["text"].s ?? "").prefix(300))).map { (n: r["n"].i ?? 0, model: $0.model, vec: $0.vec) } }
             try db.tx { for g in got { try db.run("INSERT OR REPLACE INTO vecs(n, model, vec) VALUES (?, ?, ?)", Val(g.n), .text(g.model), .text(Sense.pack16(g.vec))) } }
             try await Task.sleep(for: .milliseconds(120))
@@ -131,7 +134,7 @@ actor SaidIndex {
     func near(_ words: String, limit: Int = 8, floor: Float = 0.3, only: Set<UUID>? = nil, skip: Set<UUID> = [], days: ClosedRange<Date>? = nil) throws -> [Hit] {
         guard let q = Sense.vector(words) else { return [] }
         let w = SaidIndex.narrow(only, skip, days)
-        let rows = try db.rows("SELECT s.n, x.vec FROM vecs x JOIN said s ON s.n = x.n WHERE x.model = ?\(w.sql) ORDER BY s.n DESC LIMIT 8000", [.text(q.model)] + w.args)
+        let rows = try db.rows("SELECT s.n, x.vec FROM vecs x JOIN said s ON s.n = x.n WHERE x.model = ?\(w.sql) ORDER BY s.at DESC LIMIT 8000", [.text(q.model)] + w.args)
         let all = rows.compactMap { r in (r["vec"].s.flatMap(Sense.unpack16)).map { (n: r["n"].i ?? 0, vec: $0) } }
         let top = zip(Sense.rank(q, all.map(\.vec)), all).filter { $0.0 >= floor }.sorted { $0.0 > $1.0 }.prefix(limit)
         return try top.compactMap { s, one in try db.one("SELECT * FROM said WHERE n=?", Val(one.n)).flatMap(SaidIndex.read).map { h in var h = h; h.score = Double(s); return h } }
@@ -144,12 +147,20 @@ actor SaidIndex {
             let had = Dictionary(try db.rows("SELECT unit, sig FROM units WHERE chat=?", [.text(c.uuidString)]).map { ($0["unit"].s ?? "", $0["sig"].s ?? "") }, uniquingKeysWith: { a, _ in a })
             for u in shelf.units(c, had: had) { ok[c.uuidString + u.name] = had[u.name] == u.sig }
         }
-        return hits.filter { ok[$0.chat.uuidString + $0.unit] == true }
+        // 目录里现在的那一句也得还是这些字（翻出来以后目录可能刚跟上）
+        return try hits.compactMap { h in
+            guard var now = try db.one("SELECT * FROM said WHERE chat=? AND line=?", .text(h.chat.uuidString), .text(h.line.uuidString)).flatMap(SaidIndex.read),
+                  now.text == h.text, ok[now.chat.uuidString + now.unit] == true else { return nil }
+            now.score = h.score
+            return now
+        }
     }
 
     /// 那句的前一句、后一句：要问的名字常常在旁边那句里
     func beside(_ h: Hit) throws -> [Hit] {
-        try db.rows("SELECT * FROM said WHERE chat=? AND unit=? AND seq IN (?, ?) ORDER BY seq", [.text(h.chat.uuidString), .text(h.unit), Val(h.seq - 1), Val(h.seq + 1)]).compactMap(SaidIndex.read)
+        let three = try db.rows("SELECT * FROM said WHERE chat=? AND unit=? AND seq BETWEEN ? AND ? ORDER BY seq", [.text(h.chat.uuidString), .text(h.unit), Val(h.seq - 1), Val(h.seq + 1)]).compactMap(SaidIndex.read)
+        guard three.contains(where: { $0.seq == h.seq && $0.line == h.line }) else { return [] }      // 这一截刚重编过，位置变了：不猜
+        return three.filter { $0.seq != h.seq }
     }
 
     func count() throws -> Int { try db.one("SELECT count(*) AS n FROM said")?["n"].i ?? 0 }
@@ -165,10 +176,6 @@ nonisolated extension Cut {
     /// 查原话目录的问法
     static func ask(_ query: String) -> String? {
         func q(_ t: String) -> String { "\"" + t.replacing("\"", with: "\"\"") + "\"" }
-        func pick(_ all: [String], _ n: Int) -> [String] {
-            var seen = Set<String>()
-            return Array(all.lazy.filter { !common.contains($0) && seen.insert($0).inserted }.prefix(n))
-        }
         let t = plain(query)
         let parts = [("grams", pick(t.grams, 60)), ("uni", pick(t.uni, 40)), ("words", pick(t.words.filter { $0.count > 1 }, 30))].filter { !$0.1.isEmpty }
         return parts.isEmpty ? nil : parts.map { $0.0 + ":(" + $0.1.map(q).joined(separator: " OR ") + ")" }.joined(separator: " OR ")
@@ -305,7 +312,7 @@ extension Home {
     /// 这几句没了、改了：别的聊天里贴过的话，今天贴的都不再发
     func untold(_ ids: [UUID]) {
         let all = Set((UserDefaults.standard.dictionary(forKey: "told") as? [String: [String]] ?? [:]).values.flatMap { $0 })
-        if !all.isEmpty, ids.contains(where: { all.contains($0.uuidString) }) { memoEdits += 1 }
+        if !all.isEmpty, ids.contains(where: { all.contains($0.uuidString) }) { memoEdits += 1; epoch += 1 }      // 贴在话上的、这一回里刚翻出来的，都作废
     }
 
     /// 一句原话写给 AI 看的样子。beside：连前后一句一起

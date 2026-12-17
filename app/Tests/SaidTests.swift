@@ -26,11 +26,14 @@ import Testing
         #expect(try await said.find("老鸭煲", skip: [page.lines[2].id]).first?.line != page.lines[2].id)
         #expect(try await said.find("老鸭煲", days: day(2026, 12, 1)...day(2026, 12, 2)).isEmpty)
         #expect(try await said.during(day(2026, 12, 7, 0)...day(2026, 12, 8, 0)).count == 3)
+        let was = try await said.find("老鸭煲")
+        #expect(try await said.fresh(was, s).count == 1)
         // 改了一句、删了一段：目录跟着变
         page.lines[2].text = "叫山里人家，招牌是酸菜鱼"
         try await Task.sleep(for: .milliseconds(20))
         try s.save(page, all)
         try await said.sync(s, ids)
+        #expect(try await said.fresh(was, s).isEmpty)      // 先翻出来、后来才改掉的，也不拿出来
         #expect(try await said.find("老鸭煲").isEmpty)
         #expect(try await said.find("酸菜鱼").count == 1)
         try await said.sync(s, [ids[1]])
@@ -46,7 +49,7 @@ import Testing
         #expect(d("12月5号那天") == "2026-12-05~2026-12-05" && d("上个月花了多少") == "2026-11-01~2026-11-30" && d("10月我去过哪") == "2026-10-01~2026-10-31")
         #expect(d("去年12月5号") == "2025-12-05~2025-12-05" && d("上上周末") == "2026-12-05~2026-12-06" && d("上个月底") == "2026-11-24~2026-11-30" && d("明天12月18号去哪") == nil)
         #expect(d("去年冬天") == "2025-01-01~2025-12-31" && d("今天好累") == nil && d("你在干嘛") == nil && d("明年三月去玩") == nil)
-        #expect(Recall.topic("上次那家店叫什么来着") == "那家店" && Recall.topic("昨天我们聊了什么？").count <= 4 && Recall.dangling("那她呢") && !Recall.dangling("帮我看看下个月去大理的机票"))
+        #expect(Recall.topic("上次那家店叫什么来着") == "店" && Recall.topic("昨天我们聊了什么？").count <= 4 && Recall.dangling("那她呢") && !Recall.dangling("帮我看看下个月去大理的机票"))
         #expect(Recall.past("上次那家店叫什么来着") && Recall.past("昨天我说几点走？") && !Recall.past("昨天没睡好") && !Recall.past("帮我写个请假条"))
         #expect(!Recall.past("之前的先不说，明天去哪家店？") && Recall.past("我们以前去过的那家店，叫什么？") && !Recall.past("我以前住在北京"))
         #expect(Recall.thin(Recall.topic("那她呢")) && Recall.thin(Recall.topic("她昨天去哪了")) && !Recall.thin(Recall.topic("昨天钥匙放哪了")))

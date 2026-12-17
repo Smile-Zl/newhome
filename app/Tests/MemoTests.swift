@@ -55,6 +55,12 @@ import Testing
         #expect(Recall.locate("我怕打雷", chat: chat, in: twice)?.quote.message == c.uuidString)
     }
 
+    @Test func 找的词一个不漏() {
+        #expect(Cut.pick(["猫", "打翻", "猫", "然后", "水"], 3) == ["猫", "打翻", "水"])
+        #expect(Cut.loose("猫打翻了水杯", scopes: ["s1"])?.contains("uni:(") == true)
+        #expect(Cut.ask("老鸭煲")?.contains("老鸭") == true)
+    }
+
     @Test func 差不多的和说反了的认得出() async throws {
         let v = try Vault(at: URL.temporaryDirectory.appending(path: UUID().uuidString), protect: false)
         _ = try await v.add(.init(text: "喜欢喝燕麦拿铁", proof: .selfSaid), ai: "main", project: nil, by: "ai")

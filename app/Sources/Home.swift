@@ -315,14 +315,7 @@ import UserNotifications
         freshenPresets()
         loadJots()
         Sift.begin()
-        if let vault, Sense.on, !ProcessInfo.processInfo.arguments.contains("-chatFirst") {      // 按意思找：模型备好，以前记的慢慢补上
-            Task {
-                try? await Task.sleep(for: .seconds(5))
-                await Sense.prepare(Sense.wanted)
-                try? await vault.fillVectors()
-            }
-        }
-        if let vault { Task { try? await vault.reindexIfNeeded() } }      // 以前没开全文检索时记的，补进检索表
+        warmVault()
     }
 
     var mind: Mind? { minds.first { $0.id == using } ?? minds.first }
@@ -671,6 +664,7 @@ import UserNotifications
         entries.removeAll { $0.id == one }
         disk.sync { try? shelf.drop(one, entries) }
         memoEdits += 1      // 别的段里贴过的「另一段刚聊的」可能出自这段：都不再贴
+        epoch += 1
     }
 
     /// 没接 AI 就先带去接，话留在输入框里
@@ -808,6 +802,7 @@ import UserNotifications
             while let last = bubbles.last, !last.mine, last.acts.isEmpty, !isGroup || last.who == was {      // 群里只重说最后那一家，前面别家的不动
                 if old.isEmpty { olderFace = (last.marks, last.gave) }
                 if !last.text.isEmpty { old.insert(contentsOf: last.versions.isEmpty ? [last.text] : last.versions, at: 0) }
+                untold([last.id])
                 bubbles.removeLast()
             }
             older = Array(old.suffix(8))
@@ -1812,6 +1807,7 @@ extension Home {
     /// 换成第几版（「重新说」留下的）
     func pick(_ b: Bubble, _ i: Int) {
         guard b.versions.indices.contains(i) else { return }
+        untold([b.id])
         b.pick = i
         b.text = b.versions[i]
         b.raw = ""      // 原样是那一版的，换了就不带

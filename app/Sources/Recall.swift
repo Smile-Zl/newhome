@@ -289,6 +289,19 @@ extension Home {
         guard vault != nil else { return }
         memoryVersion += 1
         adoptOld()
+        warmVault()
+    }
+
+    /// 记忆库打开以后在后台备着的：没进检索表的补进去，意思的模型和向量备好
+    func warmVault() {
+        guard let vault else { return }
+        Task { try? await vault.reindexIfNeeded() }
+        guard Sense.on, !ProcessInfo.processInfo.arguments.contains("-chatFirst") else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            await Sense.prepare(Sense.wanted)
+            try? await vault.fillVectors()
+        }
     }
 
     /// 以前存的 memory.json 搬进记忆库，条数对上了才把旧文件挪开
@@ -416,8 +429,12 @@ extension Home {
         if before.contains(where: { $0.contains("在做的项目：" + work) }) { work = "" }
         left -= work.count
         // 一句里问了几件：分开看（「上周三跟谁吃的饭，昨天钥匙放哪了」）
-        let asks = latest.split { "，。！？；,!?;\n".contains($0) }.map(String.init).filter { Recall.past($0) || Recall.past($0 + "？") && Recall.asking(latest) }
-        let past = Recall.past(latest)
+        let ask = Recall.asking(latest) && !Recall.ahead(latest)
+        let parts: [String] = latest.split(whereSeparator: { "，。！？；,!?;\n".contains($0) }).map { String($0) }
+        let asks: [String] = parts.filter { p in Recall.past(p) || (ask && Recall.past(p + "？")) }
+        let last: String = bubbles.filter { $0.mine && !$0.cue }.dropLast().last.map { String($0.text.prefix(80)) } ?? ""
+        var past = !asks.isEmpty || Recall.past(latest)
+        if !past, latest.count <= 12, Recall.thin(Recall.topic(latest)) { past = Recall.past(last) }      // 上一句在问以前，「那她呢」就还是在问以前
         for a in asks.isEmpty ? [latest] : Array(asks.prefix(2)) where past {
             if let days = Recall.span(a) { add(((try? await vault.within(days, who: who)) ?? []).filter(autoOK), 500) }      // 说到了哪天：那几天的事先摆出来
         }
@@ -425,7 +442,6 @@ extension Home {
         var told: [String] = []
         if past {
             let me = memoryOwner, only = Set(entries.filter { Companion.sees(me, chat: $0) }.map(\.id))
-            let last = bubbles.filter { $0.mine && !$0.cue }.dropLast().last.map { String($0.text.prefix(80)) } ?? ""
             for a in asks.isEmpty ? [latest] : Array(asks.prefix(2)) {
                 let n = asks.count > 1 ? 2 : 4, days = Recall.span(a)
                 var got = (await dig(a, limit: n, only: only, days: days)).map { ($0, a) }
@@ -874,7 +890,7 @@ extension Home {
 
     /// 对方放进来的资料里也找找：只翻已经同意给它看的、读得出字的
     func papers(_ words: String, for one: Act, in b: Bubble) async -> [String] {
-        guard !off.contains(.make), !gripsOff.contains(.readCarried) else { return [] }      // 「读取导入资料」关着
+        guard canReadCarried else { return [] }
         let some = hold.all().filter { $0.text && granted("carried", $0.id) }.suffix(20)
         guard !some.isEmpty else { return [] }
         let hold = hold
@@ -891,6 +907,7 @@ extension Home {
             }
             return Array(hits.sorted { $0.0 > $1.0 }.prefix(4))
         }.value
+        guard canReadCarried, some.allSatisfy({ granted("carried", $0.id) }) else { return [] }      // 翻的时候关了、收回了
         for c in some where hits.contains(where: { $0.2 == c.id }) { seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about)) }      // 授权收回了，这份结果就不再带
         return hits.map(\.1)
     }

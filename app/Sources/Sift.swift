@@ -239,8 +239,8 @@ extension Home {
         let alike = try await vault.similar(f.text, scope: Vault.daily, who: seen).filter { x in
             x.memo.head.facts.subject != .ai && ![.roleplay, .hypothetical].contains(x.memo.head.facts.mode)
         }
-        if alike.contains(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) && $0.memo.head.facts.review == .accepted }) {
-            if let m = alike.first(where: { $0.whole >= 0.85 })?.memo { try? await vault.again(m.id, quotes: s.all) }      // 又说起了：记得更牢
+        if let m = alike.first(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) && $0.memo.head.facts.review == .accepted })?.memo {
+            try? await vault.again(m.id, quotes: s.all)      // 又说起了：记得更牢
             return .no
         }
         // 它说的那条（要真在刚才摆给它看的里面），或者字差不多、意思说反了的那条（喜欢 → 不喜欢）。

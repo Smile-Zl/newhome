@@ -928,9 +928,15 @@ final class WalkTests: XCTestCase {
         func ask(_ words: String, _ answer: String, allow: [String] = []) {
             fill(say, words)
             app.buttons["发送"].tap()
-            for names in allow.map({ $0.components(separatedBy: "|") }) {
+            for one in allow {
+                if one.hasPrefix("@"), let y = Double(one.dropFirst()) {      // 系统另开的一整页，认不到里面的按钮：按位置点
+                    sleep(4)
+                    board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap()
+                    continue
+                }
+                let names = one.components(separatedBy: "|")
                 let hit = NSPredicate(format: names.map { _ in "label BEGINSWITH %@" }.joined(separator: " OR "), argumentArray: names)
-                let until = Date.now.addingTimeInterval(10)
+                let until = Date.now.addingTimeInterval(40)      // 慢的时候十来秒才弹出来
                 while Date.now < until {
                     if let b = [board, app].map({ $0.buttons.matching(hit).firstMatch }).first(where: { $0.exists && $0.isHittable }) { b.tap(); break }
                     usleep(400_000)
@@ -948,7 +954,7 @@ final class WalkTests: XCTestCase {
         ask("把以前拍的照片找一张出来", "是这张吧。", allow: ["允许完全访问|Allow Full Access"])
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label == '图片'")).firstMatch.waitForExistence(timeout: 8), "照片没放出来")
         shot("跑3-相册")
-        ask("小李的电话多少", "通讯录里翻到了。", allow: ["继续|允许|Continue|Allow", "共享所有|允许完全访问|允许所有|Share All|Allow Full"])
+        ask("小李的电话多少", "通讯录里翻到了。", allow: ["继续|允许|Continue|Allow", "@0.92"])
         ask("帮我看几样", "都看过了。")
         shot("跑4-看几样")
         fill(say, "跟 10086 说查话费")
