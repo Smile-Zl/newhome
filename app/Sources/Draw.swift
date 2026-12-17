@@ -343,12 +343,13 @@ struct PictureViewer: View {
             Color.black.ignoresSafeArea()
             if let d = home.picture(name), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity) }
             HStack {
-                Button(role: .close) { dismiss() }
+                Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("关闭")
                 Spacer()
                 if let u = home.pictureURL(name) { ShareLink(item: u) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") }
             }
-            .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large).foregroundStyle(.white)
             .padding()
+            .environment(\.colorScheme, .dark)      // 黑底上：跟着系统浅色的话按钮是深的，看不见
         }
     }
 }

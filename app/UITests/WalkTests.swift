@@ -1051,8 +1051,10 @@ final class WalkTests: XCTestCase {
                 if one.hasPrefix("@"), let y = Double(one.dropFirst()) {      // 系统另开的一整页，认不到里面的按钮：按位置点
                     let until = Date.now.addingTimeInterval(60)      // 那一页盖住整个 App 的时候，App 里的输入框就认不到了
                     while Date.now < until, !app.staticTexts[answer].exists {
-                        if !say.exists { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap() }
-                        sleep(2)
+                        app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.17)).tap()      // 先收键盘：那一页还没出来时，下面这一下就不会点到空格
+                        sleep(1)
+                        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap()
+                        sleep(3)
                     }
                     continue
                 }

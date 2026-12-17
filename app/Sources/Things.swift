@@ -140,7 +140,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             held.shot = image
             held.done = true
         }
-        for _ in 0..<120 where !held.done { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<300 where !held.done {      // 手机忙的时候截一张要好几秒：等满 15 秒才算卡死
+            try? await Task.sleep(for: .milliseconds(50)) }
         var oops = plug.oops
         if held.shot == nil, oops.isEmpty { oops.append("跑着跑着卡死了") }
         if oops.isEmpty, let shot = held.shot, blank(shot) { oops.append("画面是空的，整屏一个颜色") }
