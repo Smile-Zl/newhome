@@ -6,12 +6,9 @@ struct Receipt: View {
     @Environment(Home.self) private var home
     let bubble: Bubble
     let act: Act
-    @State private var moving = false
-    @State private var pick = Date.now
-    @State private var draft: Rule?      // 正在改的重复规则
+    @State private var moving: Slot?     // 正在改的那个时间
     @State private var live: Rule?       // 系统里现在排着的
     @State private var note: String?
-    @State private var moveNote: String?
     @State private var busy = false
     @State private var cancelling = false
     @State private var lost = false      // 系统里已经没有这条了（被清掉、或者别的原因）
@@ -58,7 +55,7 @@ struct Receipt: View {
                 .accessibilityElement(children: .combine)
                 if open {
                     HStack(spacing: 18) {
-                        Button("更改时间", systemImage: "clock") { pick = when; draft = rule; moveNote = nil; moving = true }
+                        Button("更改时间", systemImage: "clock") { moving = Slot(at: when, rule: rule) }
                             .accessibilityLabel("更改「\(act.gist)」的时间")
                             .accessibilityIdentifier("更改时间")
                         Button(kind.cancel, systemImage: "xmark", role: .destructive) { cancelling = true }
@@ -82,52 +79,7 @@ struct Receipt: View {
             lost = now == nil
             live = now.flatMap { Rule($0) }      // 在别处改过时间的：照系统里排着的显示
         }
-        .sheet(isPresented: $moving) {
-            NavigationStack {
-                Form {
-                  Group {
-                    if let d = draft {
-                        if d.kind == .weekly { Picker("重复", selection: Binding { draft?.weekday ?? 1 } set: { draft?.weekday = $0 }) { ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text("每" + Rule.days[$0 - 1]).tag($0) } } }
-                        if d.kind == .monthly { Picker("重复", selection: Binding { draft?.day ?? 1 } set: { draft?.day = $0 }) { ForEach(1...31, id: \.self) { Text("每月 \($0) 日").tag($0) } } }
-                        DatePicker("时间", selection: clock, displayedComponents: .hourAndMinute)
-                    } else {
-                        DatePicker("时间", selection: $pick, in: Date.now.addingTimeInterval(60)...Home.ticketLimit(act.name), displayedComponents: [.date, .hourAndMinute])
-                            .datePickerStyle(.graphical)
-                    }
-                    if let moveNote { Text(moveNote).foregroundStyle(.red) }
-                  }
-                  .themedRow()      // 行底跟着「表面」走
-                }
-                .modifier(Floor())
-                .navigationTitle("更改时间")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { moving = false } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("保存") {
-                            busy = true
-                            Task {
-                                moveNote = await home.moveTicket(act, in: bubble, to: draft?.next() ?? pick, rule: draft)
-                                busy = false
-                                if moveNote == nil { live = draft; moving = false }
-                            }
-                        }
-                        .disabled(busy)
-                    }
-                }
-            }
-            .presentationDetents(draft != nil ? [.medium] : [.large])
-            .interactiveDismissDisabled(busy)
-        }
-    }
-
-    /// 重复的只改几点几分
-    private var clock: Binding<Date> {
-        Binding { Calendar.current.date(bySettingHour: draft?.hour ?? 0, minute: draft?.minute ?? 0, second: 0, of: .now) ?? .now } set: { d in
-            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-            draft?.hour = c.hour ?? 0
-            draft?.minute = c.minute ?? 0
-        }
+        .sheet(item: $moving) { s in MoveSheet(act: act, bubble: bubble, slot: s) { live = $0 }.modifier(Follow()) }
     }
 
     /// 今天 15:00 / 明天 08:00 / 12月20日 周日 09:30
@@ -139,6 +91,74 @@ struct Receipt: View {
         if let t = cal.date(byAdding: .day, value: 2, to: now), cal.isDate(d, inSameDayAs: t) { return "后天 " + time }
         let year = cal.component(.year, from: d) == cal.component(.year, from: now)
         return d.formatted(.dateTime.year(year ? .omitted : .defaultDigits).month().day().weekday(.abbreviated)) + " " + time
+    }
+}
+
+/// 要改的那个时间：一次性的是哪天几点，重复的是哪条规则
+private struct Slot: Identifiable { let id = UUID(); var at: Date; var rule: Rule? }
+
+/// 更改时间：一次性的选日期和钟点，重复的选星期几（几号）和钟点
+private struct MoveSheet: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+    let act: Act
+    let bubble: Bubble
+    let saved: (Rule?) -> Void
+    @State private var slot: Slot
+    @State private var note: String?
+    @State private var busy = false
+
+    init(act: Act, bubble: Bubble, slot: Slot, saved: @escaping (Rule?) -> Void) {
+        (self.act, self.bubble, self.saved) = (act, bubble, saved)
+        _slot = State(initialValue: slot)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Group {
+                    if let r = slot.rule {
+                        if r.kind == .weekly { Picker("重复", selection: Binding { slot.rule?.weekday ?? 1 } set: { slot.rule?.weekday = $0 }) { ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text("每" + Rule.days[$0 - 1]).tag($0) } } }
+                        if r.kind == .monthly { Picker("重复", selection: Binding { slot.rule?.day ?? 1 } set: { slot.rule?.day = $0 }) { ForEach(1...31, id: \.self) { Text("每月 \($0) 日").tag($0) } } }
+                        DatePicker("时间", selection: clock, displayedComponents: .hourAndMinute)
+                    } else {
+                        DatePicker("时间", selection: $slot.at, in: Date.now.addingTimeInterval(60)...Home.ticketLimit(act.name), displayedComponents: [.date, .hourAndMinute])
+                            .datePickerStyle(.graphical)
+                    }
+                    if let note { Text(note).foregroundStyle(.red) }
+                }
+                .themedRow()      // 行底跟着「表面」走
+            }
+            .modifier(Floor())
+            .navigationTitle("更改时间")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        busy = true
+                        let s = slot
+                        Task {
+                            note = await home.moveTicket(act, in: bubble, to: s.rule?.next() ?? s.at, rule: s.rule)
+                            busy = false
+                            if note == nil { saved(s.rule); dismiss() }
+                        }
+                    }
+                    .disabled(busy)
+                }
+            }
+        }
+        .presentationDetents(slot.rule != nil ? [.medium] : [.large])
+        .interactiveDismissDisabled(busy)
+    }
+
+    /// 重复的只改几点几分
+    private var clock: Binding<Date> {
+        Binding { Calendar.current.date(bySettingHour: slot.rule?.hour ?? 0, minute: slot.rule?.minute ?? 0, second: 0, of: .now) ?? .now } set: { d in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+            slot.rule?.hour = c.hour ?? 0
+            slot.rule?.minute = c.minute ?? 0
+        }
     }
 }
 

@@ -663,7 +663,7 @@ private struct Row: View {
     var gifts: [FaceMark] = []   // AI 给这句（对方说的）贴的表情
     @AppStorage("showUsage") private var showUsage = false
     @State private var editing = false
-    private struct Facing { var part: Int; var stuck: [FaceMark] }
+    private struct Facing: Identifiable { let id = UUID(); var part: Int; var stuck: [FaceMark] }
     @State private var facing: Facing?      // 正在给第几条挑表情
     @State private var asking = 0      // 要删的不止这一条（连着后面的回复）：先说清删几条
 
@@ -763,7 +763,7 @@ private struct Row: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
-            .sheet(isPresented: Binding { facing != nil } set: { if !$0 { facing = nil } }) { FaceSheet(bubble: bubble, part: facing?.part ?? 0, stuck: facing?.stuck ?? []).modifier(Follow()) }
+            .sheet(item: $facing) { FaceSheet(bubble: bubble, part: $0.part, stuck: $0.stuck).modifier(Follow()) }
         }
     }
 

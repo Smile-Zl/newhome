@@ -863,7 +863,10 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.navigationBars["更改时间"].waitForExistence(timeout: 8))
         sleep(1)
         shot("重2-改每周的")
-        app.buttons["重复"].firstMatch.tap()
+        let which = app.buttons.matching(NSPredicate(format: "label CONTAINS '每周五' AND NOT label CONTAINS '更改' AND NOT label CONTAINS '取消'")).allElementsBoundByIndex.last { $0.isHittable }
+        XCTAssertNotNil(which, "重复的改时间，没给选星期几")
+        which?.tap()
+        XCTAssert(app.buttons["每周六"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["每周六"].firstMatch.tap()
         sleep(1)
         app.navigationBars["更改时间"].buttons["保存"].tap()
