@@ -93,7 +93,7 @@ extension Home {
             me = Recall.fit(((try? await vault.usable(nil, limit: 400, subjects: [.ai, .us])) ?? []).filter { own($0) && $0.head.facts.mode != .roleplay }.map { Recall.line($0, mine: true) }, 1300)
             // 别的记得的事：滑块开着才带；戏里的、别家的「关于它自己 / 相处」不带
             if Home.budget > 0 {
-                notes = Recall.fit(Array(all.prefix(80)).filter { $0.status == .active && $0.head.facts.mode != .roleplay && Companion.sees(m.id, owner: $0.ai, subject: $0.head.facts.subject) && (own($0) || ![.ai, .us].contains($0.head.facts.subject)) }.map { Recall.line($0) }, 1500)
+                notes = Recall.fit(Array(all.prefix(80)).filter { $0.status == .active && $0.head.facts.mode != .roleplay && Companion.sees(m.id, $0) && (own($0) || ![.ai, .us].contains($0.head.facts.subject)) }.map { Recall.line($0) }, 1500)
             }
         }
         let lastSaid = page.lines.last(where: { $0.mine })?.at.map { "对方上次说话：" + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""

@@ -47,6 +47,8 @@ nonisolated struct Memo: Sendable, Identifiable, Equatable {
     var path: String?         // 本子上的位置
     var legacy: Int?          // 以前的编号
     var head: Version
+    var room: String? = nil      // 在哪个群里说的（群聊的编号）。单独聊的是 nil
+    var heard: [String] = []     // 当时在场、听见了的几家。在群里说的可是谁也没写：这个群自己的事，只在群里用
 
     var rev: Int { head.rev }
     var text: String { head.facts.text }
@@ -162,6 +164,13 @@ actor Vault {
                 try db.exec("PRAGMA user_version=2")
             }
         }
+        if at < 3 {      // 12-17：群里说的，谁在场谁就记得
+            try db.tx {
+                try db.exec("ALTER TABLE items ADD COLUMN room TEXT")
+                try db.exec("CREATE TABLE heard(item TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE, ai TEXT NOT NULL, PRIMARY KEY(item, ai))")
+                try db.exec("PRAGMA user_version=3")
+            }
+        }
         // 检索表能整个重建，机器不支持就不建
         if search {
             let had = try db.rows("PRAGMA table_info(memo_fts)").compactMap { $0["name"].s }
@@ -201,8 +210,45 @@ actor Vault {
 
     /// 记一条新的
     @discardableResult func add(_ f: Facts, ai: String, project: String?, path: String? = nil, legacy: Int? = nil, quotes: [Quote] = [],
-                                by: String, reason: String? = nil, at: Date = .now) throws -> Memo {
-        try db.tx { try addIn(f, ai: ai, scope: scopeIn(project), path: path, legacy: legacy, quotes: quotes, action: .create, status: .active, by: by, reason: reason, at: at) }
+                                by: String, reason: String? = nil, at: Date = .now, room: String? = nil, heard: [String] = []) throws -> Memo {
+        try db.tx {
+            let m = try addIn(f, ai: ai, scope: scopeIn(project), path: path, legacy: legacy, quotes: quotes, action: .create, status: .active, by: by, reason: reason, at: at)
+            guard let room else { return m }
+            try hearIn(m.id, room, heard)
+            return try memoIn(m.id) ?? m
+        }
+    }
+
+    /// 这条是在哪个群里说的、谁听见了（再有人听见就添上）
+    private func hearIn(_ id: String, _ room: String, _ ais: [String]) throws {
+        try db.run("UPDATE items SET room=? WHERE id=?", .text(room), .text(id))
+        for a in ais { try db.run("INSERT OR IGNORE INTO heard(item, ai) VALUES (?, ?)", .text(id), .text(a)) }
+    }
+    func hear(_ id: String, room: String, _ ais: [String]) throws { try db.tx { try hearIn(id, room, ais) } }
+
+    /// 换成新说法。room、heard：这回是在哪儿说的、谁听见了（单独聊的 room 是 nil，听见的只有 me）
+    /// 群里大家都知道的那条，要是在别处说变了：只有这回听见的几家换成新的，别家没听见，照旧
+    @discardableResult func renew(_ id: String, expect: Int, _ action: Memo.Action, _ f: Facts, quotes: [Quote] = [], by: String, reason: String? = nil,
+                                  me: String, room: String?, heard: [String]) throws -> Memo {
+        try db.tx {
+            guard let now = try memoIn(id) else { throw VaultError.missing }
+            guard now.rev == expect else { throw VaultError.conflict(now.rev) }
+            let ears = room == nil ? [me] : heard, rest = now.heard.filter { !ears.contains($0) }
+            if now.room == nil || now.room == room || rest.isEmpty {
+                try changeIn(id, expect: expect, action, f, quotes: quotes, by: by, reason: reason)
+                if now.room != nil, now.room != room {      // 原来听见的都在这儿了：整条搬到这回说的地方
+                    try db.run("UPDATE items SET room=NULL, ai=? WHERE id=?", .text(me), .text(id))
+                    try db.run("DELETE FROM heard WHERE item=?", .text(id))
+                }
+                if let room, now.ai != "main" { try hearIn(id, room, heard) }      // 没分 AI 时记的、对方自己写的：本来就谁都看得到，不收窄
+                guard let m = try memoIn(id) else { throw VaultError.missing }
+                return m
+            }
+            for a in ears { try db.run("DELETE FROM heard WHERE item=? AND ai=?", .text(id), .text(a)) }
+            let m = try addIn(f, ai: me, scope: now.scope, path: nil, legacy: nil, quotes: quotes, action: .create, status: .active, by: by, reason: reason, at: .now)
+            if let room { try hearIn(m.id, room, heard) }
+            return try memoIn(m.id) ?? m
+        }
     }
 
     typealias Facts = Memo.Facts
@@ -403,18 +449,26 @@ actor Vault {
 
     // MARK: 读
 
-    /// 哪几家记的能看：all 全能看，user 只看得到「关于对方」的。在 SQL 里筛，别家看不到的不占名额
+    /// 哪几家记的能看：all 全能看，user 只看得到「关于对方」的。在 SQL 里筛，别家看不到的不占名额。
+    /// 群里说的按「谁听见了」算，不看是谁记的；room：现在就在哪个群里，那个群的都能看（后来拉进来的也翻得到以前的话）
     nonisolated struct Readable: Sendable {
-        var all: [String], user: [String]
-        fileprivate var sql: String { " AND (i.ai IN (" + all.map { _ in "?" }.joined(separator: ",") + ")" + (user.isEmpty ? "" : " OR (i.ai IN (" + user.map { _ in "?" }.joined(separator: ",") + ") AND v.subject='user')") + ")" }
-        fileprivate var args: [Val] { (all + user).map { .text($0) } }
+        var all: [String], user: [String], room: String? = nil
+        private func may(_ ai: String) -> String {
+            let a = all.map { _ in "?" }.joined(separator: ","), u = user.map { _ in "?" }.joined(separator: ",")
+            return "(\(ai) IN (\(a))" + (user.isEmpty ? "" : " OR (\(ai) IN (\(u)) AND v.subject='user')") + ")"
+        }
+        fileprivate var sql: String { " AND ((i.room IS NULL AND \(may("i.ai"))) OR i.room = ? OR EXISTS (SELECT 1 FROM heard h WHERE h.item = i.id AND \(may("h.ai"))))" }
+        fileprivate var args: [Val] {
+            let names = (all + user).map { Val.text($0) }
+            return names + [.text(room ?? "-")] + names
+        }
     }
 
     /// 库里有哪几家记过
-    func owners() throws -> [String] { try db.rows("SELECT DISTINCT ai FROM items").compactMap { $0["ai"].s } }
+    func owners() throws -> [String] { try db.rows("SELECT ai FROM items UNION SELECT ai FROM heard").compactMap { $0["ai"].s } }
 
     nonisolated private static let pick = """
-    SELECT i.id, i.n AS num, i.ai, i.scope, i.path, i.legacy, s.kind AS skind, s.name AS sname, v.* FROM items i
+    SELECT i.id, i.n AS num, i.ai, i.scope, i.path, i.legacy, i.room, (SELECT group_concat(h.ai, char(31)) FROM heard h WHERE h.item = i.id) AS ears, s.kind AS skind, s.name AS sname, v.* FROM items i
     JOIN versions v ON v.item = i.id AND v.rev = i.head JOIN scopes s ON s.id = i.scope
     """
 
@@ -437,20 +491,21 @@ actor Vault {
 
     /// 能自己拿出来用的：在用、确认过、没被关掉。scope 是 nil 就是全部
     /// only：只要这几类的，在 SQL 里就筛（先取最近几百条再挑，老的会漏掉）
-    func usable(_ scope: String?, limit: Int = 200, subjects: [Memo.Subject] = [], kinds: [Memo.Kind] = []) throws -> [Memo] {
+    /// room：只要这个群自己的事
+    func usable(_ scope: String?, limit: Int = 200, subjects: [Memo.Subject] = [], kinds: [Memo.Kind] = [], who: Readable? = nil, room: String? = nil) throws -> [Memo] {
         let now = Vault.current()
         func only(_ column: String, _ all: [String]) -> String { all.isEmpty ? "" : " AND v.\(column) IN (" + all.map { "'\($0)'" }.joined(separator: ",") + ")" }      // 都是自己定的英文名，不会有引号
-        return try db.rows(Vault.pick + " WHERE v.status='active' AND v.proactive=1 AND v.review='accepted'" + only("subject", subjects.map(\.rawValue)) + only("kind", kinds.map(\.rawValue)) + now.sql + (scope == nil ? "" : " AND i.scope=?")
-                    + " ORDER BY v.pinned DESC, v.at DESC, i.n DESC LIMIT ?", now.args + (scope.map { [Val.text($0)] } ?? []) + [Val(limit)]).map(Vault.read)
+        return try db.rows(Vault.pick + " WHERE v.status='active' AND v.proactive=1 AND v.review='accepted'" + only("subject", subjects.map(\.rawValue)) + only("kind", kinds.map(\.rawValue)) + now.sql + (scope == nil ? "" : " AND i.scope=?") + (who?.sql ?? "") + (room == nil ? "" : " AND i.room=? AND NOT EXISTS (SELECT 1 FROM heard h WHERE h.item = i.id)")
+                    + " ORDER BY v.pinned DESC, v.at DESC, i.n DESC LIMIT ?", now.args + (scope.map { [Val.text($0)] } ?? []) + (who?.args ?? []) + (room.map { [Val.text($0)] } ?? []) + [Val(limit)]).map(Vault.read)
     }
 
-    /// 每个项目里各家各记了几条，最近动过的项目在前
-    func tally() throws -> [(project: String, ai: String, subject: Memo.Subject, n: Int)] {
+    /// 每个项目里它看得到几条，最近动过的项目在前
+    func tally(who: Readable) throws -> [(project: String, n: Int)] {
         let rows = try db.rows("""
-            SELECT s.name, i.ai, v.subject, count(*) AS c, max(v.at) AS last FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head JOIN scopes s ON s.id=i.scope
-            WHERE s.kind='project' AND v.status='active' GROUP BY s.id, i.ai, v.subject ORDER BY last DESC
-            """)
-        return rows.map { ($0["name"].s ?? "", $0["ai"].s ?? "", $0["subject"].s.flatMap(Memo.Subject.init) ?? .unknown, $0["c"].i ?? 0) }
+            SELECT s.name, count(*) AS c, max(v.at) AS last FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head JOIN scopes s ON s.id=i.scope
+            WHERE s.kind='project' AND v.status='active'\(who.sql) GROUP BY s.id ORDER BY last DESC
+            """, who.args)
+        return rows.map { ($0["name"].s ?? "", $0["c"].i ?? 0) }
     }
 
     /// 今天在有效期里的：没写、写得不是日期的都算；只写到年或月的，按那一整年、整月算
@@ -469,8 +524,8 @@ actor Vault {
     }
 
     /// 同一范围里一字不差、还在用的
-    func same(_ text: String, scope: String) throws -> Memo? {
-        try db.one(Vault.pick + " WHERE i.scope=? AND v.status='active' AND v.text=?", .text(scope), .text(text)).map(Vault.read)
+    func same(_ text: String, scope: String, who: Readable? = nil) throws -> Memo? {
+        try db.rows(Vault.pick + " WHERE i.scope=? AND v.status='active' AND v.text=?" + (who?.sql ?? "") + " LIMIT 1", [.text(scope), .text(text)] + (who?.args ?? [])).first.map(Vault.read)
     }
 
     func counts() throws -> [String: Int] {
@@ -692,8 +747,8 @@ actor Vault {
     }
 
     /// 跟它差不多的，最像的在前：记新的之前对一下，免得一件事记好几遍、或者两条说反了都留着
-    func similar(_ text: String, scope: String, not id: String? = nil) throws -> [(memo: Memo, short: Double, whole: Double)] {
-        try hunt(text, scopes: [scope], limit: 12, usable: false, gate: 0).filter { $0.id != id }
+    func similar(_ text: String, scope: String, who: Readable? = nil) throws -> [(memo: Memo, short: Double, whole: Double)] {
+        try hunt(text, scopes: [scope], limit: 12, usable: false, gate: 0, who: who)
             .map { m in let o = Cut.overlap(text, m.text); return (memo: m, short: o.short, whole: o.whole) }
             .filter { $0.short >= 0.5 }.sorted { $0.short > $1.short }
     }
@@ -725,7 +780,7 @@ actor Vault {
 
     nonisolated private static func read(_ r: DbRow) -> Memo {
         Memo(id: r["id"].s ?? "", n: r["num"].i ?? 0, ai: r["ai"].s ?? "", scope: r["scope"].s ?? "", project: r["skind"].s == "project" ? r["sname"].s : nil,
-             path: r["path"].s, legacy: r["legacy"].i, head: readVersion(r))
+             path: r["path"].s, legacy: r["legacy"].i, head: readVersion(r), room: r["room"].s, heard: (r["ears"].s ?? "").split(separator: "\u{1F}").map(String.init))
     }
 
     nonisolated private static func readVersion(_ r: DbRow) -> Memo.Version {

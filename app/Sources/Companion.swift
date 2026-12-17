@@ -80,6 +80,13 @@ extension Companion {
         return subject == .user      // 有一边只共用「关于你」
     }
 
+    /// 整条看：群里说的按谁听见了算，不看是谁记的。room：现在就在哪个群里
+    static func sees(_ me: String, _ m: Memo, in room: String? = nil) -> Bool {
+        let s = m.head.facts.subject
+        guard let r = m.room else { return sees(me, owner: m.ai, subject: s) }
+        return r == room || m.heard.contains { sees(me, owner: $0, subject: s) }
+    }
+
     /// 这段聊天，这个 AI 能不能翻到：跟它聊的、它在的群、以前没分 AI 的；两边都全部共用才看得到别家的
     static func sees(_ me: String, chat e: Entry) -> Bool {
         if e.who == me || e.group?.contains(me) == true || (e.who == nil && e.group == nil) { return true }
@@ -160,7 +167,7 @@ struct AboutIt: View {
     }
 
     private func list(_ one: Mind, _ s: Memo.Subject) -> [Memo] {
-        memos.filter { $0.head.facts.subject == s && ($0.ai == one.id || $0.ai == Recall.ai) }
+        memos.filter { $0.head.facts.subject == s && ($0.ai == one.id || $0.ai == Recall.ai) && $0.room == nil }
     }
 
     private func save(_ id: String) {

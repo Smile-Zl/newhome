@@ -24,10 +24,10 @@ nonisolated enum Sift {
         d.set(n, forKey: "sift.count")
     }
 
-    struct Line: Sendable { var id: UUID; var mine: Bool; var text: String; var at: Date }
+    struct Line: Sendable { var id: UUID; var mine: Bool; var text: String; var at: Date; var who: String? = nil }
 
     /// 它挑出来的一条，还没对过
-    struct Pick: Sendable, Equatable { var text: String; var quote: String; var kind = ""; var about = "user"; var cues: String?; var happened: String?; var until: String?; var replaces = 0 }
+    struct Pick: Sendable, Equatable { var text: String; var quote: String; var kind = ""; var about = "user"; var cues: String?; var happened: String?; var until: String?; var replaces = 0; var to: String? }      // to：群聊里说给谁听的
 
     /// 这一次理哪些：从早的开始，一次别太多。最后一句要是对方的、它还没回，也照样算
     static func batch(_ all: [Line], after: Double, room: Int = 9000) -> [Line] {
@@ -41,11 +41,15 @@ nonisolated enum Sift {
         return out
     }
 
-    static func ask(_ lines: [Line], known: [String]) -> String {
+    /// names：群聊里在场的几家（编号 → 名字）；单聊是空的
+    static func ask(_ lines: [Line], known: [String], names: [(id: String, name: String)] = []) -> String {
         let talk = lines.map { l in
             let t = secret(l.text) ? "（这句不给看）" : l.text.split(whereSeparator: \.isNewline).joined(separator: " ")
-            return "〔" + Home.stamp(l.at) + "〕" + (l.mine ? "对方：" : "AI：") + String(t.prefix(l.mine ? 3000 : 160))
+            return "〔" + Home.stamp(l.at) + "〕" + (l.mine ? "对方：" : (names.first { $0.id == l.who }?.name ?? "AI") + "：") + String(t.prefix(l.mine ? 3000 : 160))
         }.joined(separator: "\n")
+        let crowd = names.isEmpty ? "" : """
+        \n这是群聊，在场的有 \(names.map(\.name).joined(separator: "、"))。每条多写一个 "to"：平常写 "all"（对方跟大家说的，在场的都记得）；明明只是跟某一家说的（给它起的称呼、跟它的约定），写那一家的名字；这个群自己的规矩和玩笑写 "group"。\n
+        """
         return """
         下面是一段聊天。把「对方」说过的、以后用得上的事挑出来，一件一条。没有就回 []。只回 JSON 数组，别写别的：
         [{"t":"记什么","q":"原话","kind":"fact","about":"user","cues":["词","词"],"happened":"2026-12-17","until":"","replaces":0}]
@@ -60,7 +64,7 @@ nonisolated enum Sift {
 
         不要挑：随口一句的闲聊；AI 说的、AI 建议的；演戏、讲故事、假设、玩笑里的话；对方转述别人的、贴来的文章；已经记着而且没变的；密码、证件号、银行卡号、验证码。
         对方认真提的意见照原样记，不要改成别的意思。
-
+        \(crowd)
         已经记着的：
         \(known.isEmpty ? "（还没有）" : known.joined(separator: "\n"))
 
@@ -78,7 +82,7 @@ nonisolated enum Sift {
         return all.prefix(12).compactMap { d in
             guard let t = s(d["t"]), let q = s(d["q"]), (4...160).contains(t.count) else { return nil }
             return Pick(text: t.split(whereSeparator: \.isNewline).joined(separator: " "), quote: q, kind: s(d["kind"]) ?? "", about: s(d["about"]) ?? "user", cues: Recall.cues(d["cues"]),
-                        happened: s(d["happened"]), until: s(d["until"]), replaces: (d["replaces"] as? NSNumber)?.intValue ?? Int(s(d["replaces"])?.filter(\.isNumber) ?? "") ?? 0)
+                        happened: s(d["happened"]), until: s(d["until"]), replaces: (d["replaces"] as? NSNumber)?.intValue ?? Int(s(d["replaces"])?.filter(\.isNumber) ?? "") ?? 0, to: s(d["to"]))
         }
     }
 
@@ -139,8 +143,12 @@ extension Home {
     private func siftNow(_ chat: UUID, away: Bool) async throws {
         guard let vault else { return }
         let after = max(Sift.marks[chat.uuidString] ?? 0, Sift.began)
-        // 只理单聊、知道是跟谁聊的：认不出归谁的、群里的，交给哪一家都可能是给了不该看的人
-        guard let who = entries.first(where: { $0.id == chat && $0.group == nil })?.who, let mind = minds.first(where: { $0.id == who }) else { return }
+        // 单聊交给跟对方聊的那家；群聊在场的都看见了，让最后说话的那家理，只理一次。认不出归谁的不理：给谁都可能是给了不该看的人
+        guard let e = entries.first(where: { $0.id == chat }) else { return }
+        let crowd = e.group ?? []
+        var lastSaid: String?
+        if chat == id { lastSaid = bubbles.last(where: { !$0.mine && crowd.contains($0.who) })?.who }
+        guard let who = crowd.isEmpty ? e.who : lastSaid ?? crowd.first(where: { c in minds.contains { $0.id == c } }), let mind = minds.first(where: { $0.id == who }) else { return }
         let was = forgets
         /// 等的时候忘掉了什么、删了这段、关掉了、断开了这家：这一次就不要了
         func still() -> Bool { !Task.isCancelled && forgets == was && siftOK && entries.contains { $0.id == chat } && minds.contains { $0.id == who } }
@@ -152,7 +160,7 @@ extension Home {
         for l in raw where l.cue != true && l.trouble == nil {
             let at = l.at ?? last      // 以前它的回复没记时间：算在它回的那句的时候
             last = at
-            if let at { all.append(Sift.Line(id: l.id, mine: l.mine, text: l.text, at: at)) }
+            if let at { all.append(Sift.Line(id: l.id, mine: l.mine, text: l.text, at: at, who: l.who)) }
         }
         let masks = try await vault.chatMasks(all.map(\.id.uuidString))
         for i in all.indices { all[i].text = Vault.cover(all[i].text, masks[all[i].id.uuidString] ?? []) }
@@ -161,13 +169,17 @@ extension Home {
         guard let end = part.last, hers.count >= (away ? Sift.few : Sift.many) || more, hers.reduce(0, { $0 + $1.text.count }) >= 40, still() else { return }
 
         // 已经记着、跟这些有关的摆给它看：别再记一遍，变了的换掉
-        let me = mind.id, seen = await readable(vault, for: me), said = hers.map(\.text).joined(separator: "\n")
+        let me = mind.id
+        var seen = await readable(vault, for: me)
+        if !crowd.isEmpty { seen.room = chat.uuidString }
+        let said = hers.map(\.text).joined(separator: "\n")
         var near = (try? await vault.hunt(String(said.suffix(1200)), scopes: [Vault.daily], limit: 20, who: seen)) ?? []
-        near += ((try? await vault.usable(Vault.daily, limit: 12)) ?? []).filter { m in Companion.sees(me, owner: m.ai, subject: m.head.facts.subject) && !near.contains { $0.id == m.id } }
+        near += ((try? await vault.usable(Vault.daily, limit: 12, who: seen)) ?? []).filter { m in !near.contains { $0.id == m.id } }
         near = near.filter { $0.head.facts.subject != .ai && !Sift.secret($0.text) }
         let known = Recall.fit(near.map { "#\($0.n) " + $0.text }, 1800)
         near = near.filter { m in known.contains { $0.hasPrefix("#\(m.n) ") } }      // 只有真给它看过的，才许它说要换掉
-        let ask = Sift.ask(part, known: known)
+        let names = crowd.compactMap { c in minds.first { $0.id == c }.map { (id: c, name: $0.name) } }
+        let ask = Sift.ask(part, known: known, names: names)
         var got = "", client = mind.client
         client.effort = "low"      // 不用想很久：省。不认这个的那家会自己去掉
         guard still() else { return }
@@ -187,7 +199,7 @@ extension Home {
         var kept = 0, changed = false
         for p in picks {
             guard still() else { return }
-            guard let r = try? await keep(p, owner: me, chat: chat, lines: lines, near: near, vault: vault) else { continue }
+            guard let r = try? await keep(p, owner: me, chat: chat, lines: lines, near: near, vault: vault, crowd: names) else { continue }
             if r != .no { kept += 1 }
             if r == .replaced { changed = true }
         }
@@ -199,33 +211,40 @@ extension Home {
     enum Kept { case no, added, replaced }
 
     /// 对过原话的才收。很像的：一样就不记，变了就换掉旧的（旧说法留在来历里）
-    func keep(_ p: Sift.Pick, owner: String, chat: UUID, lines: [(id: UUID, mine: Bool, text: String)], near: [Memo], vault: Vault) async throws -> Kept {
+    func keep(_ p: Sift.Pick, owner: String, chat: UUID, lines: [(id: UUID, mine: Bool, text: String)], near: [Memo], vault: Vault, crowd: [(id: String, name: String)] = []) async throws -> Kept {
         guard !Sift.secret(p.text + " " + p.quote + " " + (p.cues ?? "")), p.quote.filter({ $0.isLetter || $0.isNumber }).count >= 5, let s = Recall.locate(p.quote, chat: chat, in: lines), s.mine, !Recall.halved(s, in: lines) else { return .no }
         var f = Memo.Facts(text: p.text, subject: p.about == "us" ? .us : .user, kind: Memo.Kind(rawValue: p.kind) ?? .unknown, mode: .real, proof: .selfSaid)
         if Sift.turned(p.text) != Sift.turned(p.quote) { (f.review, f.proactive) = (.pending, false) }      // 一正一反：可能记反了，放着等对方确认
         f.cues = p.cues
         f.occurred = p.happened.flatMap { Recall.date($0, ahead: false) }
         f.validTo = p.until.flatMap { Recall.date($0) }
-        if let same = try await vault.same(f.text, scope: Vault.daily), Companion.sees(owner, owner: same.ai, subject: same.head.facts.subject) {      // 别家各记各的：它看不到的不算记过
-            guard f.review == .accepted, same.head.facts.review != .accepted, same.ai == owner || same.ai == Recall.ai else { return .no }
-            try await vault.change(same.id, expect: same.rev, .correct, f, quotes: s.all, by: "sift", reason: "整理时对上原话了")
+        // 群里：跟大家说的在场的都算听见；点了名的只归那一家；群自己的事只在群里用
+        let one = crowd.first { p.to != nil && $0.name == p.to }, group = p.to == "group"
+        let owner = one?.id ?? owner, room = crowd.isEmpty || one != nil ? nil : chat.uuidString, ears = group ? [] : crowd.map(\.id)
+        if crowd.isEmpty == false, one == nil, !group, f.subject == .us { f.subject = .user }      // 「你们之间」的约定没说是跟谁：当成跟大家说的一件事
+        var seen = await readable(vault, for: owner)
+        seen.room = room
+        if let same = try await vault.same(f.text, scope: Vault.daily, who: seen) {      // 别家各记各的：它看不到的不算记过
+            if let room, f.review == .accepted, same.head.facts.review == .accepted, same.ai != Recall.ai, same.room == nil || same.room == room { try await vault.hear(same.id, room: room, ears) }      // 原来只有一家知道，这回当着大家说了
+            guard f.review == .accepted, same.head.facts.review != .accepted, same.ai == owner || same.ai == Recall.ai || same.heard.contains(owner) else { return .no }
+            try await vault.renew(same.id, expect: same.rev, .correct, f, quotes: s.all, by: "sift", reason: "整理时对上原话了", me: owner, room: room, heard: ears)
             return .added
         }
-        let alike = try await vault.similar(f.text, scope: Vault.daily).filter { x in
-            x.memo.head.facts.subject != .ai && Companion.sees(owner, owner: x.memo.ai, subject: x.memo.head.facts.subject) && ![.roleplay, .hypothetical].contains(x.memo.head.facts.mode)
+        let alike = try await vault.similar(f.text, scope: Vault.daily, who: seen).filter { x in
+            x.memo.head.facts.subject != .ai && ![.roleplay, .hypothetical].contains(x.memo.head.facts.mode)
         }
         if alike.contains(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) && $0.memo.head.facts.review == .accepted }) { return .no }
         // 它说的那条（要真在刚才摆给它看的里面），或者字差不多、意思说反了的那条（喜欢 → 不喜欢）。
         // 光是字面像不算（周三在食堂吃、周五也在食堂吃是两件事）。对方亲手写的不在后台改，两条都留着
         let flip = alike.first { $0.short >= 0.8 && $0.memo.head.facts.subject == f.subject && Sift.turned($0.memo.text) != Sift.turned(f.text) }?.memo
-        if f.review == .accepted, let old = near.first(where: { p.replaces > 0 && $0.n == p.replaces && $0.head.facts.subject == f.subject }) ?? flip, old.head.facts.proof != .edited, let now = try await vault.memo(old.id), now.rev == old.rev, now.status == .active, f.subject == .user || now.ai == owner || now.ai == Recall.ai {
+        if f.review == .accepted, let old = near.first(where: { p.replaces > 0 && $0.n == p.replaces && $0.head.facts.subject == f.subject }) ?? flip, old.head.facts.proof != .edited, let now = try await vault.memo(old.id), now.rev == old.rev, now.status == .active, f.subject == .user || now.ai == owner || now.ai == Recall.ai || now.room != nil {
             f.validFrom = Recall.day(.now)
             f.cues = f.cues ?? now.head.facts.cues
             (f.pinned, f.proactive) = (now.head.facts.pinned, now.head.facts.review == .accepted ? now.head.facts.proactive : true)
-            try await vault.change(now.id, expect: now.rev, .update, f, quotes: s.all, by: "sift", reason: "update")
+            try await vault.renew(now.id, expect: now.rev, .update, f, quotes: s.all, by: "sift", reason: "update", me: owner, room: room, heard: ears)
             return .replaced
         }
-        try await vault.add(f, ai: owner, project: nil, quotes: s.all, by: "sift")
+        try await vault.add(f, ai: owner, project: nil, quotes: s.all, by: "sift", room: room, heard: ears)
         return .added
     }
 }
