@@ -290,11 +290,16 @@ extension Home {
         try? await said.sync(shelf, entries.map { (id: $0.id, owner: $0.who) }, until: .now.addingTimeInterval(1.2))      // 聊天在等：对不完先用有的
         let skip = Set(live().map(\.id)), topic = Recall.topic(words)
         let a = topic.isEmpty ? [] : (try? await said.find(topic, limit: 16, only: only, skip: skip, days: days)) ?? []
-        let b = topic.isEmpty || !Sense.on ? [] : (try? await said.near(topic, limit: 8, only: only, skip: skip, days: days)) ?? []
+        // 按意思的拿整句去找：12-17 量过，去掉虚词只剩几个词，20 道从 14 掉到 7
+        let b = topic.isEmpty || !Sense.on ? [] : (try? await said.near(words, limit: 8, only: only, skip: skip, days: days)) ?? []
         var score: [UUID: Double] = [:], hit: [UUID: SaidIndex.Hit] = [:]
         for (k, h) in a.enumerated() { score[h.line, default: 0] += 1 / Double(10 + k) + 1e-9; hit[h.line] = h }
         for (k, h) in b.enumerated() { score[h.line, default: 0] += 1 / Double(10 + k); hit[h.line] = h }
         var hits = score.sorted { $0.value > $1.value }.compactMap { hit[$0.key] }
+        for one in [a.first, b.first].compactMap({ $0 }) where hits.firstIndex(where: { $0.line == one.line }) ?? 0 >= limit {      // 两边各自的头一名都留着：别被两边都沾一点的挤掉
+            hits.removeAll { $0.line == one.line }
+            hits.insert(one, at: max(limit - 1, 0))
+        }
         if hits.isEmpty, let days, Recall.thin(topic) { hits = ((try? await said.during(days, only: only, skip: skip)) ?? []).sorted { $0.text.count > $1.text.count } }      // 光问那几天：挑话长的几句
         hits = (try? await said.fresh(hits, shelf)) ?? []
         guard let masks = try? await vault.chatMasks(hits.map(\.line.uuidString)) else { return [] }

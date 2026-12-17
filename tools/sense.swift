@@ -95,6 +95,17 @@ if CommandLine.arguments.count > 2, let t = try? String(contentsOfFile: CommandL
     let asks = part.matches(of: #/\("([^"]+)", "([^"]+)"\)/#).map { (String($0.output.1), String($0.output.2)) }
     let filler = ["还记得吗", "来着", "上次", "上回", "之前", "以前", "我说过", "我跟你说过", "记得我", "那次", "叫什么", "是什么", "什么时候", "在哪", "多少", "几号", "哪个", "哪项", "？"]
     let docs = talk.map(vec), lex = lexical(talk), dm = mean(docs), flat = less(docs, dm)
+    let short = asks.map { a in filler.reduce(a.0) { $0.replacingOccurrences(of: $1, with: "") } }, whole = less(asks.map { vec($0.0) }, q0)
+    for keep in [false, true] {      // App 里的做法：按字用去掉虚词的，按意思用整句；keep：两边的头一名都留着
+        var hit = 0, lost: [String] = []
+        for (i, a) in asks.enumerated() {
+            let x = lex(short[i]), y = flat.map { dot($0, whole[i]) }, s = fuse(x, y)
+            var top = Array(s.indices.sorted { s[$0] > s[$1] }.prefix(4))
+            if keep { for b in [x.indices.max { x[$0] < x[$1] }!, y.indices.max { y[$0] < y[$1] }!] where !top.contains(b) { top.insert(b, at: 3); top.removeLast() } }
+            if top.contains(where: { talk[$0].contains(a.1) }) { hit += 1 } else { lost.append(a.0) }
+        }
+        print("原话 App 的做法\(keep ? "，各留头一名" : "")：\(hit)/\(asks.count) 没想起来：\(lost.joined(separator: "、"))")
+    }
     for trim in [false, true] {
         let qs = asks.map { a in trim ? filler.reduce(a.0) { $0.replacingOccurrences(of: $1, with: "") } : a.0 }
         let qe = qs.map(vec), qq = less(qe, q0)

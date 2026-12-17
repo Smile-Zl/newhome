@@ -993,8 +993,11 @@ final class WalkTests: XCTestCase {
             app.buttons["发送"].tap()
             for one in allow {
                 if one.hasPrefix("@"), let y = Double(one.dropFirst()) {      // 系统另开的一整页，认不到里面的按钮：按位置点
-                    sleep(4)
-                    board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap()
+                    let until = Date.now.addingTimeInterval(60)      // 那一页盖住整个 App 的时候，App 里的输入框就认不到了
+                    while Date.now < until, !app.staticTexts[answer].exists {
+                        if !say.exists { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap() }
+                        sleep(2)
+                    }
                     continue
                 }
                 let names = one.components(separatedBy: "|")
