@@ -58,6 +58,9 @@ import Testing
         #expect(try await h.keep(Sift.Pick(text: "现在不喜欢喝燕麦拿铁了", quote: "我现在不喜欢喝燕麦拿铁了"), owner: "x", chat: chat, lines: more, near: [], vault: v) == .replaced)
         #expect(try await v.memo(latte.id)?.text == "现在不喜欢喝燕麦拿铁了")
         // 记反了的放着等确认
+        let late = [(id: a, mine: true, text: "我现在每天晚上都是八点钟开始在家里的书房写作业")]
+        _ = try await v.add(.init(text: "每天晚上都是七点钟开始在家里的书房写作业", subject: .user, kind: .fact, proof: .selfSaid), ai: "x", project: nil, by: "ai")
+        #expect(try await h.keep(Sift.Pick(text: "每天晚上都是八点钟开始在家里的书房写作业", quote: "每天晚上都是八点钟开始在家里的书房写作业"), owner: "x", chat: chat, lines: late, near: [], vault: v) == .added)      // 只差一个数：不当成记过了
         let thunder = [(id: a, mine: true, text: "我从小就怕打雷")]
         #expect(try await h.keep(Sift.Pick(text: "喜欢听打雷", quote: "我从小就怕打雷"), owner: "x", chat: chat, lines: thunder, near: [], vault: v) == .added)
         #expect(try await v.all(nil).first { $0.text == "喜欢听打雷" }?.head.facts.review == .pending)

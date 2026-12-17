@@ -89,6 +89,9 @@ nonisolated enum Sift {
 }
 
 extension Sift {
+    /// 里面的数：一长句只差「周三」和「周五」、「7 点」和「8 点」，字面上几乎一样，偏偏变的就是那个
+    static func figures(_ s: String) -> String { s.filter { $0.isNumber || "零一二两三四五六七八九十百千万半".contains($0) } }
+
     /// 一句话是正着说还是反着说：「不」和「讨厌、过敏、怕」都翻一下。原话和记下来的对不上，多半是记反了
     static func turned(_ s: String) -> Bool {
         (Recall.flips(s) + ["讨厌", "过敏", "忌", "怕"].reduce(0) { $0 + s.components(separatedBy: $1).count - 1 }) % 2 == 1
@@ -211,7 +214,7 @@ extension Home {
         let alike = try await vault.similar(f.text, scope: Vault.daily).filter { x in
             x.memo.head.facts.subject != .ai && Companion.sees(owner, owner: x.memo.ai, subject: x.memo.head.facts.subject) && ![.roleplay, .hypothetical].contains(x.memo.head.facts.mode)
         }
-        if alike.contains(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && $0.memo.head.facts.review == .accepted }) { return .no }
+        if alike.contains(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) && $0.memo.head.facts.review == .accepted }) { return .no }
         // 它说的那条（要真在刚才摆给它看的里面），或者字差不多、意思说反了的那条（喜欢 → 不喜欢）。
         // 光是字面像不算（周三在食堂吃、周五也在食堂吃是两件事）。对方亲手写的不在后台改，两条都留着
         let flip = alike.first { $0.short >= 0.8 && $0.memo.head.facts.subject == f.subject && Sift.turned($0.memo.text) != Sift.turned(f.text) }?.memo
