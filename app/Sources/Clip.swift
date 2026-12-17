@@ -1,0 +1,62 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// 在别的 App 里复制了链接再回来：输入框上面冒一条，点「粘贴」就进来。
+/// 平时只问系统「有没有链接」，不读内容，系统也不弹窗；点了系统的粘贴按钮才拿到字
+enum Clip {
+    /// 上回看过的是第几次复制：同一份不再冒第二遍，在 Yowo 里自己复制的也不冒
+    static var seen: Int {
+        get { UserDefaults.standard.integer(forKey: "clip.seen") }
+        set { UserDefaults.standard.set(newValue, forKey: "clip.seen") }
+    }
+    static var fresh: Bool { UIPasteboard.general.changeCount != seen && (UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs) }
+    static func done() { seen = UIPasteboard.general.changeCount }
+
+    /// 里面有没有链接（夹在一段话里的也算，小红书、抖音复制出来的就是那样）
+    static func linked() async -> Bool {
+        let want: Set<PartialKeyPath<UIPasteboard.DetectedValues>> = [\.links, \.probableWebURL]
+        return (try? await UIPasteboard.general.detectedPatterns(for: want))?.isEmpty == false
+    }
+}
+
+struct ClipChip: View {
+    let take: @MainActor (String) -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var showing = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if showing {
+                HStack(spacing: 10) {
+                    Image(systemName: "link").foregroundStyle(.secondary)
+                    Text("剪贴板中有链接").font(.ui(.footnote)).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    PasteButton(supportedContentTypes: [.plainText, .url]) { got in
+                        guard let p = got.first else { return }
+                        let kind: any NSItemProviderReading.Type = p.canLoadObject(ofClass: NSString.self) ? NSString.self : NSURL.self, take = take
+                        _ = p.loadObject(ofClass: kind) { @Sendable it, _ in
+                            let s = (it as? NSString).map { $0 as String } ?? (it as? NSURL)?.absoluteString ?? ""
+                            Task { @MainActor in if !s.isEmpty { take(s) } }
+                        }
+                        close()
+                    }
+                    .buttonBorderShape(.capsule).controlSize(.small)
+                    Button(action: close) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("忽略")
+                }
+                .padding(.horizontal, 20).padding(.top, 10)
+            }
+        }
+        .task { await look() }
+        .onChange(of: phase) { _, now in
+            if now == .active { Task { await look() } } else { if !showing { Clip.done() } }      // 离开时记一下：在这儿复制的不算从外面带来的
+        }
+    }
+
+    private func look() async {
+        guard Clip.fresh else { return }
+        let yes = await Clip.linked()
+        if yes { showing = true } else { Clip.done(); showing = false }
+    }
+
+    private func close() { showing = false; Clip.done() }
+}

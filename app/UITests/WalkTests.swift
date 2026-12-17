@@ -972,6 +972,20 @@ final class WalkTests: XCTestCase {
         sleep(1)
         XCTAssertFalse(web.buttons["打开 Yowo"].exists, "分享页还挡着")
         shot("享8-回到浏览器")
+        // 在别处复制了一段带链接的话，回来输入框上面冒一条，点粘贴就进来
+        UIPasteboard.general.string = "周末去哪玩 https://example.com/note/1 复制后打开看看"
+        sleep(1)
+        app.activate()
+        XCTAssert(app.staticTexts["剪贴板中有链接"].waitForExistence(timeout: 12), "复制了链接，没冒出来")
+        shot("享9-有链接")
+        let paste = app.buttons.matching(NSPredicate(format: "label IN {'粘贴', 'Paste'}")).firstMatch
+        XCTAssert(paste.exists, "没有粘贴按钮")
+        if paste.exists { paste.tap() }
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'example.com/note/1'")).firstMatch
+        XCTAssert(box.waitForExistence(timeout: 8), "点了粘贴，没进输入框")
+        XCTAssertFalse(app.staticTexts["剪贴板中有链接"].exists, "贴完了那条还在")
+        sleep(1)
+        shot("享91-贴好了")
     }
 
     /// 画图：问一次要不要花钱，画好摆在聊天里，点开能分享；照着刚画的改一张；作品的媒体里也有

@@ -1086,6 +1086,12 @@ private struct Composer: View {
                 }
                 .padding(.horizontal, 20).padding(.top, 10)
             }
+            if !tape.on {
+                ClipChip { s in
+                    text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? s : text + "\n" + s
+                    focused = true
+                }
+            }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
             if !docs.isEmpty || reading { PendingFiles(names: $docs, reading: reading) }
             if tape.on { recording } else {
