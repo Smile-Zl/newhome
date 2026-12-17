@@ -58,7 +58,7 @@ import Foundation
     @Test func 写歪的账不收() throws {
         let book = try #require(Preset.all.first { $0.name == "记账" }), habit = try #require(Preset.all.first { $0.name == "习惯打卡" })
         #expect(book.key == "items" && habit.key == "habits")
-        #expect(book.fits(["t": 1.5, "d": "2026-12-17", "k": "out", "c": "餐饮", "f": 3800, "n": "午饭"]) && book.fits(["t": 1, "d": "2026-12-17", "k": "in", "c": "工资", "a": 12.5]))
+        #expect(book.fits(["t": 1.5, "d": "2026-12-17", "k": "out", "c": "餐饮", "f": 3800, "n": "午饭"]) && book.fits(book.tidy(["t": 1, "d": "2026-12-17", "k": "in", "c": "工资", "a": 12.5])))
         #expect(!book.fits([String: Any]()) && !book.fits(["t": 1, "d": "12月17日", "k": "out", "c": "餐饮", "f": 1]) && !book.fits(["t": 1, "d": "2026-12-17", "k": "out", "c": "餐饮", "f": "38"]) && !book.fits(NSNull()))
         #expect(habit.fits(["id": 1, "n": "背单词", "days": ["2026-12-17"]]) && !habit.fits(["id": 1, "n": "背单词"]) && !habit.fits(["id": 1, "n": "背单词", "days": ["今天"]]))
     }

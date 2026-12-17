@@ -53,6 +53,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var at: Date?             // 什么时候说的
         var when: String?         // 当时写好的时间文字
         var quote: String?        // 她引用的那句
+        var ears: [String]?       // 群聊：说这句时在场的有谁
         var quoteOf: UUID?        // 引用的是哪一句：那句盖住了，引用也不带
         var edited: Bool?         // AI 这句被她改过
         var versions: [String]?   // 重新说留下的几版

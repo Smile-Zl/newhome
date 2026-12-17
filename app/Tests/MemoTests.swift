@@ -75,7 +75,7 @@ import Testing
         }
         do {
             let db = try Db(path: dir.appending(path: "vault.sqlite").path(percentEncoded: false), protect: false)
-            try db.exec("ALTER TABLE versions DROP COLUMN cues; PRAGMA user_version=1; DROP TABLE memo_fts;")
+            try db.exec("DROP TABLE heard; ALTER TABLE items DROP COLUMN room; ALTER TABLE versions DROP COLUMN cues; PRAGMA user_version=1; DROP TABLE memo_fts;")
             try db.exec("CREATE VIRTUAL TABLE memo_fts USING fts5(scope_key, words, grams, fold, \(Vault.tokenizer))")
         }
         let v = try Vault(at: dir, protect: false)

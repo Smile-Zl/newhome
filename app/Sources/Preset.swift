@@ -10,6 +10,14 @@ struct Preset: Identifiable, Sendable {
     /// 存在哪个键里
     var key: String? { data.split(separator: " ").dropFirst().first.map(String.init) }
 
+    /// 以前的记法换成现在的：账本早先按元存在 a 里，现在按分存在 f 里
+    func tidy(_ any: Any) -> Any {
+        guard name == "记账", var o = any as? [String: Any], o["f"] == nil, let a = (o["a"] as? NSNumber)?.doubleValue, a.isFinite, abs(a) < 1e12 else { return any }
+        o["f"] = Int((a * 100).rounded())
+        o["a"] = nil
+        return o
+    }
+
     /// 一条记录写得对不对：写歪一条，应用整个打不开
     func fits(_ any: Any) -> Bool {
         guard let o = any as? [String: Any] else { return false }

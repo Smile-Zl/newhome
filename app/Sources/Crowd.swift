@@ -163,6 +163,7 @@ extension Home {
         if final.count > 1 { for id in final where !before.contains(id) { Crowd.tell(id, "被对方拉进了群聊「\(title)」") } }
         if before.count > 1 { for id in before where !final.contains(id) { Crowd.tell(id, "被对方请出了群聊「\(title)」") } }
         members = final.count > 1 ? final : []
+        crowdChanged(from: before)
         if final.count == 1, let only = minds.first(where: { $0.id == final[0] }) { use(only, only.model) }      // 只剩它了：就跟它聊
         let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30))
         groupName = members.count > 1 && !n.isEmpty ? n : nil
@@ -173,8 +174,17 @@ extension Home {
         save()
     }
 
+    /// 在场的人变了：以前贴的记忆不再发（里面可能有只在群里用的）；新拉进来的翻得到群里以前的话，那些记忆也算它听见了
+    private func crowdChanged(from before: [String]) {
+        guard Set(before) != Set(members) || before.count > 1 && members.isEmpty else { return }
+        memoEdits += 1
+        let new = members.filter { !before.contains($0) }, room = id.uuidString
+        if let vault, !new.isEmpty, before.count > 1 { Task { try? await vault.welcome(room, new) } }
+    }
+
     func toggleMember(_ id: String) {
         var m = members.isEmpty ? [mind?.id].compactMap { $0 } : members
+        let before = m
         let title = groupName ?? Crowd.title(m, minds: minds)
         if m.contains(id) {
             m.removeAll { $0 == id }
@@ -184,6 +194,7 @@ extension Home {
             if m.count > 1 { Crowd.tell(id, "被对方拉进了群聊「\(title)」") }
         }
         members = m.count > 1 ? m : []
+        crowdChanged(from: before)
         if m.count == 1, let only = minds.first(where: { $0.id == m[0] }) { use(only, only.model) }      // 只剩它了：就跟它聊
         if members.count < 2 { groupName = nil }
         if blank, members.count > 1 { keepGroup(self.id, members, name: groupName) }      // 还没说话的群：直接改存着的那份（平常的存要等有人说话）

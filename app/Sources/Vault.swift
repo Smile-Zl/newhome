@@ -160,14 +160,14 @@ actor Vault {
         }
         if at < 2 {      // 12-17：记的时候带上联想词
             try db.tx {
-                try db.exec("ALTER TABLE versions ADD COLUMN cues TEXT")
+                if try db.one("SELECT 1 AS y FROM pragma_table_info('versions') WHERE name='cues'") == nil { try db.exec("ALTER TABLE versions ADD COLUMN cues TEXT") }
                 try db.exec("PRAGMA user_version=2")
             }
         }
         if at < 3 {      // 12-17：群里说的，谁在场谁就记得
             try db.tx {
-                try db.exec("ALTER TABLE items ADD COLUMN room TEXT")
-                try db.exec("CREATE TABLE heard(item TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE, ai TEXT NOT NULL, PRIMARY KEY(item, ai))")
+                if try db.one("SELECT 1 AS y FROM pragma_table_info('items') WHERE name='room'") == nil { try db.exec("ALTER TABLE items ADD COLUMN room TEXT") }
+                try db.exec("CREATE TABLE IF NOT EXISTS heard(item TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE, ai TEXT NOT NULL, PRIMARY KEY(item, ai))")
                 try db.exec("PRAGMA user_version=3")
             }
         }
@@ -226,15 +226,22 @@ actor Vault {
     }
     func hear(_ id: String, room: String, _ ais: [String]) throws { try db.tx { try hearIn(id, room, ais) } }
 
+    /// 群里拉进来新的：它看得到群里以前的话，大家都听见的那些它也算听见
+    func welcome(_ room: String, _ ais: [String]) throws {
+        try db.tx {
+            for a in ais { try db.run("INSERT OR IGNORE INTO heard(item, ai) SELECT i.id, ? FROM items i WHERE i.room=? AND EXISTS (SELECT 1 FROM heard h WHERE h.item = i.id)", .text(a), .text(room)) }
+        }
+    }
+
     /// 换成新说法。room、heard：这回是在哪儿说的、谁听见了（单独聊的 room 是 nil，听见的只有 me）
-    /// 群里大家都知道的那条，要是在别处说变了：只有这回听见的几家换成新的，别家没听见，照旧
+    /// 大家都知道的那条，这回听见的换成新的；当时听见、这回不在场的（请出去了的、在别处说的），还是旧的
     @discardableResult func renew(_ id: String, expect: Int, _ action: Memo.Action, _ f: Facts, quotes: [Quote] = [], by: String, reason: String? = nil,
                                   me: String, room: String?, heard: [String]) throws -> Memo {
         try db.tx {
             guard let now = try memoIn(id) else { throw VaultError.missing }
             guard now.rev == expect else { throw VaultError.conflict(now.rev) }
             let ears = room == nil ? [me] : heard, rest = now.heard.filter { !ears.contains($0) }
-            if now.room == nil || now.room == room || rest.isEmpty {
+            if now.room == nil || rest.isEmpty {      // 群自己的事没写谁听见（heard 是空的），也走这里
                 try changeIn(id, expect: expect, action, f, quotes: quotes, by: by, reason: reason)
                 if now.room != nil, now.room != room {      // 原来听见的都在这儿了：整条搬到这回说的地方
                     try db.run("UPDATE items SET room=NULL, ai=? WHERE id=?", .text(me), .text(id))
@@ -450,14 +457,14 @@ actor Vault {
     // MARK: 读
 
     /// 哪几家记的能看：all 全能看，user 只看得到「关于对方」的。在 SQL 里筛，别家看不到的不占名额。
-    /// 群里说的按「谁听见了」算，不看是谁记的；room：现在就在哪个群里，那个群的都能看（后来拉进来的也翻得到以前的话）
+    /// 群里说的按「谁听见了」算，不看是谁记的；room：现在就在哪个群里，那个群自己的事能看
     nonisolated struct Readable: Sendable {
         var all: [String], user: [String], room: String? = nil
         private func may(_ ai: String) -> String {
             let a = all.map { _ in "?" }.joined(separator: ","), u = user.map { _ in "?" }.joined(separator: ",")
             return "(\(ai) IN (\(a))" + (user.isEmpty ? "" : " OR (\(ai) IN (\(u)) AND v.subject='user')") + ")"
         }
-        fileprivate var sql: String { " AND ((i.room IS NULL AND \(may("i.ai"))) OR i.room = ? OR EXISTS (SELECT 1 FROM heard h WHERE h.item = i.id AND \(may("h.ai"))))" }
+        fileprivate var sql: String { " AND ((i.room IS NULL AND \(may("i.ai"))) OR (i.room = ? AND NOT EXISTS (SELECT 1 FROM heard h WHERE h.item = i.id)) OR EXISTS (SELECT 1 FROM heard h WHERE h.item = i.id AND \(may("h.ai"))))" }
         fileprivate var args: [Val] {
             let names = (all + user).map { Val.text($0) }
             return names + [.text(room ?? "-")] + names
@@ -671,18 +678,20 @@ actor Vault {
         try db.tx { for one in all { try db.run("INSERT OR REPLACE INTO memo_vec(item, rev, model, vec) VALUES (?, ?, ?, ?)", .text(one.m.id), Val(one.m.rev), .text(one.model), .text(Sense.pack(one.vec))) } }
     }
 
-    /// 还没算过向量的，在后台一点点补上。一次十条，中间让一让，不挡着聊天
+    /// 还没算过向量的，在后台一点点补上。一次五条，中间让一让，不挡着聊天
     func fillVectors() async throws {
         guard Sense.any else { return }
         try vecTable()
-        var skip: Set<String> = []      // 算不出来的（别的语言没模型）：这回不再试
+        let names = Sense.names, marks = names.map { _ in "?" }.joined(separator: ",")
+        var at = Int.max      // 从新的往老的翻，翻过的不回头：算不出来的（那种语言没模型）不会一直挡在前面
         while !Task.isCancelled {
-            // 以前用别的模型算的一起重算
-            let rows = try db.rows(Vault.pick + " LEFT JOIN memo_vec x ON x.item = i.id AND x.rev = i.head WHERE v.status = 'active' AND v.text != '' AND (x.vec IS NULL OR (x.model NOT LIKE 'ctx-%')) ORDER BY i.n DESC LIMIT 400").map(Vault.read)
-            let part = rows.filter { !skip.contains($0.id) }.prefix(10)
-            guard !part.isEmpty else { break }
+            // 没算过的，和以前用别的模型、别的版本算的
+            let part = try db.rows(Vault.pick + " LEFT JOIN memo_vec x ON x.item = i.id AND x.rev = i.head WHERE i.n < ? AND v.status = 'active' AND v.text != '' AND (x.vec IS NULL OR x.model NOT IN (\(marks))) ORDER BY i.n DESC LIMIT 5",
+                                   [Val(at)] + names.map { .text($0) }).map(Vault.read)
+            guard let last = part.last else { break }
+            at = last.n
             var done: [(m: Memo, model: String, vec: [Float])] = []
-            for m in part { if let v = Sense.vector(Vault.full(m)) { done.append((m, v.model, v.vec)) } else { skip.insert(m.id) } }
+            for m in part { if let v = Sense.vector(Vault.full(m)) { done.append((m, v.model, v.vec)) } }
             try keepVec(done)
             try await Task.sleep(for: .milliseconds(80))
         }
@@ -696,7 +705,7 @@ actor Vault {
         let now = Vault.current()
         let marks = scopes.map { _ in "?" }.joined(separator: ",")
         let only = (usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : "") + (who?.sql ?? "")
-        let ms = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks))\(only) ORDER BY i.n DESC LIMIT 3000",
+        let ms = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks))\(only) ORDER BY i.n DESC LIMIT 2000",
                              scopes.map { .text($0) } + (usable ? now.args : []) + (who?.args ?? [])).map(Vault.read)
         // 只读这些条的向量
         var have: [String: (rev: Int, model: String, vec: String)] = [:]

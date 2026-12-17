@@ -90,7 +90,7 @@ extension Home {
             let first = minds.first?.id == m.id
             func own(_ x: Memo) -> Bool { x.ai == m.id || (x.ai == Recall.ai && first) }
             // 它自己的样子和你们怎么相处：跟聊天里一样带着（不归记忆滑块管）
-            me = Recall.fit(((try? await vault.usable(nil, limit: 400, subjects: [.ai, .us])) ?? []).filter { own($0) && $0.head.facts.mode != .roleplay }.map { Recall.line($0, mine: true) }, 1300)
+            me = Recall.fit(((try? await vault.usable(nil, limit: 400, subjects: [.ai, .us])) ?? []).filter { $0.room == nil && own($0) && $0.head.facts.mode != .roleplay }.map { Recall.line($0, mine: true) }, 1300)
             // 别的记得的事：滑块开着才带；戏里的、别家的「关于它自己 / 相处」不带
             if Home.budget > 0 {
                 notes = Recall.fit(Array(all.prefix(80)).filter { $0.status == .active && $0.head.facts.mode != .roleplay && Companion.sees(m.id, $0) && (own($0) || ![.ai, .us].contains($0.head.facts.subject)) }.map { Recall.line($0) }, 1500)

@@ -30,11 +30,13 @@ extension Home {
     func loadJots() {
         guard let d = try? Data(contentsOf: jotURL) else { return }
         if let all = try? JSONDecoder().decode([Jot].self, from: d) { jots = all; return }
-        try? FileManager.default.moveItem(at: jotURL, to: shelf.home.appending(path: "jots.broken.json"))      // 读不懂：挪开留着，不让后来写的盖掉
+        // 读不懂：挪开留着，不让后来写的盖掉。挪不开就先不许写
+        jotStuck = (try? FileManager.default.moveItem(at: jotURL, to: shelf.home.appending(path: "jots.broken-\(Int(Date.now.timeIntervalSince1970)).json"))) == nil
     }
 
     /// 存好了才算
     @discardableResult func keepJots(_ all: [Jot]) -> Bool {
+        guard !jotStuck else { return false }
         try? FileManager.default.createDirectory(at: shelf.home, withIntermediateDirectories: true)
         guard let d = try? JSONEncoder().encode(all), (try? d.write(to: jotURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return false }
         jots = all

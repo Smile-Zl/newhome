@@ -48,7 +48,7 @@ enum Ringer {
 
     /// 排上。已经有这个编号的：新的排好了再撤旧的，没排成旧的原样留着
     static func set(_ ticket: String, _ want: Kept, tint: RGB) async throws {
-        if read == nil { UserDefaults.standard.set(true, forKey: "alarms.unsure") }      // 以前的记录坏了：从这回重新记，系统里多出来的不去清
+        if read == nil { UserDefaults.standard.set((ids ?? []).map(\.uuidString), forKey: "alarms.spare") }      // 以前的记录坏了：从这回重新记，那时系统里已经有的不去清
         let old = kept[ticket]
         var k = want
         k.sys = UUID()
@@ -77,7 +77,8 @@ enum Ringer {
         guard let ids, let was = read else { return [:] }
         let now = was.filter { ids.contains($0.value.sys) }
         // 系统里有、这边没记着的：改时间改到一半 App 被关了，或者旧的没撤掉。留着会多响一次
-        if !UserDefaults.standard.bool(forKey: "alarms.unsure") { for id in ids.subtracting(was.values.map(\.sys)).subtracting(arranging) { try? AlarmManager.shared.cancel(id: id) } }
+        let spare = Set((UserDefaults.standard.stringArray(forKey: "alarms.spare") ?? []).compactMap(UUID.init(uuidString:)))
+        for id in ids.subtracting(was.values.map(\.sys)).subtracting(arranging).subtracting(spare) { try? AlarmManager.shared.cancel(id: id) }
         if now.count != was.count { kept = now }      // 响完的不留
         return now
     }

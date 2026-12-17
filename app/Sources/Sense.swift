@@ -62,7 +62,7 @@ nonisolated enum Sense {
             let ask = mean(words.ask.compactMap { pool(e, $0, lang) }), note = mean(words.note.compactMap { pool(e, $0, lang) })
             let id = name(e)
             shelf.lock.withLock {
-                shelf.models[lang.rawValue] = e
+                for l in Set(e.languages + [lang]) { shelf.models[l.rawValue] = e }      // 一个模型管好几种语言：都登记上
                 if !ask.isEmpty, !note.isEmpty { shelf.usual[id] = (ask, note) }
             }
         }
@@ -77,6 +77,9 @@ nonisolated enum Sense {
         }
         return out.isEmpty ? [.simplifiedChinese] : out
     }
+
+    /// 装好了的是哪几个
+    static var names: [String] { shelf.lock.withLock { Array(Set(shelf.models.values.map(name))) } }
 
     /// 有没有一个装好了的
     static var any: Bool { shelf.lock.withLock { !shelf.models.isEmpty } }

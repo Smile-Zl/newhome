@@ -24,7 +24,7 @@ nonisolated enum Sift {
         d.set(n, forKey: "sift.count")
     }
 
-    struct Line: Sendable { var id: UUID; var mine: Bool; var text: String; var at: Date; var who: String? = nil }
+    struct Line: Sendable { var id: UUID; var mine: Bool; var text: String; var at: Date; var who: String? = nil; var ears: [String]? = nil }
 
     /// 它挑出来的一条，还没对过
     struct Pick: Sendable, Equatable { var text: String; var quote: String; var kind = ""; var about = "user"; var cues: String?; var happened: String?; var until: String?; var replaces = 0; var to: String? }      // to：群聊里说给谁听的
@@ -78,6 +78,7 @@ nonisolated enum Sift {
     static func read(_ said: String) -> [Pick]? {
         guard let a = said.firstIndex(of: "["), let b = said.lastIndex(of: "]"), a < b, let any = try? JSONSerialization.jsonObject(with: Data(said[a...b].utf8)) as? [Any] else { return nil }
         let all = any.compactMap { $0 as? [String: Any] }
+        if !any.isEmpty, !all.contains(where: { $0["t"] is String && $0["q"] is String }) { return nil }      // 有东西可是一条都不像样
         func s(_ v: Any?) -> String? { (v as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
         return all.prefix(12).compactMap { d in
             guard let t = s(d["t"]), let q = s(d["q"]), (4...160).contains(t.count) else { return nil }
@@ -160,7 +161,7 @@ extension Home {
         for l in raw where l.cue != true && l.trouble == nil {
             let at = l.at ?? last      // 以前它的回复没记时间：算在它回的那句的时候
             last = at
-            if let at { all.append(Sift.Line(id: l.id, mine: l.mine, text: l.text, at: at, who: l.who)) }
+            if let at { all.append(Sift.Line(id: l.id, mine: l.mine, text: l.text, at: at, who: l.who, ears: l.ears)) }
         }
         let masks = try await vault.chatMasks(all.map(\.id.uuidString))
         for i in all.indices { all[i].text = Vault.cover(all[i].text, masks[all[i].id.uuidString] ?? []) }
@@ -199,7 +200,7 @@ extension Home {
         var kept = 0, changed = false
         for p in picks {
             guard still() else { return }
-            guard let r = try? await keep(p, owner: me, chat: chat, lines: lines, near: near, vault: vault, crowd: names) else { continue }
+            guard let r = try? await keep(p, owner: me, chat: chat, lines: lines, near: near, vault: vault, crowd: names, ears: Dictionary(part.compactMap { l in l.ears.map { (l.id.uuidString, $0) } }, uniquingKeysWith: { a, _ in a })) else { continue }
             if r != .no { kept += 1 }
             if r == .replaced { changed = true }
         }
@@ -211,7 +212,7 @@ extension Home {
     enum Kept { case no, added, replaced }
 
     /// 对过原话的才收。很像的：一样就不记，变了就换掉旧的（旧说法留在来历里）
-    func keep(_ p: Sift.Pick, owner: String, chat: UUID, lines: [(id: UUID, mine: Bool, text: String)], near: [Memo], vault: Vault, crowd: [(id: String, name: String)] = []) async throws -> Kept {
+    func keep(_ p: Sift.Pick, owner: String, chat: UUID, lines: [(id: UUID, mine: Bool, text: String)], near: [Memo], vault: Vault, crowd: [(id: String, name: String)] = [], ears at: [String: [String]] = [:]) async throws -> Kept {
         guard !Sift.secret(p.text + " " + p.quote + " " + (p.cues ?? "")), p.quote.filter({ $0.isLetter || $0.isNumber }).count >= 5, let s = Recall.locate(p.quote, chat: chat, in: lines), s.mine, !Recall.halved(s, in: lines) else { return .no }
         var f = Memo.Facts(text: p.text, subject: p.about == "us" ? .us : .user, kind: Memo.Kind(rawValue: p.kind) ?? .unknown, mode: .real, proof: .selfSaid)
         if Sift.turned(p.text) != Sift.turned(p.quote) { (f.review, f.proactive) = (.pending, false) }      // 一正一反：可能记反了，放着等对方确认
@@ -220,12 +221,16 @@ extension Home {
         f.validTo = p.until.flatMap { Recall.date($0) }
         // 群里：跟大家说的在场的都算听见；点了名的只归那一家；群自己的事只在群里用
         let one = crowd.first { p.to != nil && $0.name == p.to }, group = p.to == "group"
-        let owner = one?.id ?? owner, room = crowd.isEmpty || one != nil ? nil : chat.uuidString, ears = group ? [] : crowd.map(\.id)
+        let owner = one?.id ?? owner, room = crowd.isEmpty || one != nil ? nil : chat.uuidString, ears = group ? [] : at[s.quote.message] ?? crowd.map(\.id)      // 说那句话时在场的，不是现在在场的
+        
         if crowd.isEmpty == false, one == nil, !group, f.subject == .us { f.subject = .user }      // 「你们之间」的约定没说是跟谁：当成跟大家说的一件事
         var seen = await readable(vault, for: owner)
         seen.room = room
         if let same = try await vault.same(f.text, scope: Vault.daily, who: seen) {      // 别家各记各的：它看不到的不算记过
-            if let room, f.review == .accepted, same.head.facts.review == .accepted, same.ai != Recall.ai, same.room == nil || same.room == room { try await vault.hear(same.id, room: room, ears) }      // 原来只有一家知道，这回当着大家说了
+            if let room, f.review == .accepted, same.head.facts.review == .accepted, same.ai != Recall.ai, same.room == nil || same.room == room {      // 原来只有一家知道，这回当着大家说了
+                if same.room == nil, same.head.facts.condition != nil { try await vault.add(f, ai: owner, project: nil, quotes: s.all, by: "sift", room: room, heard: ears); return .added }
+                try await vault.hear(same.id, room: room, ears)
+            }
             guard f.review == .accepted, same.head.facts.review != .accepted, same.ai == owner || same.ai == Recall.ai || same.heard.contains(owner) else { return .no }
             try await vault.renew(same.id, expect: same.rev, .correct, f, quotes: s.all, by: "sift", reason: "整理时对上原话了", me: owner, room: room, heard: ears)
             return .added
@@ -236,7 +241,7 @@ extension Home {
         if alike.contains(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) && $0.memo.head.facts.review == .accepted }) { return .no }
         // 它说的那条（要真在刚才摆给它看的里面），或者字差不多、意思说反了的那条（喜欢 → 不喜欢）。
         // 光是字面像不算（周三在食堂吃、周五也在食堂吃是两件事）。对方亲手写的不在后台改，两条都留着
-        let flip = alike.first { $0.short >= 0.8 && $0.memo.head.facts.subject == f.subject && Sift.turned($0.memo.text) != Sift.turned(f.text) }?.memo
+        let flip = alike.first { $0.short >= 0.8 && $0.memo.head.facts.subject == f.subject && Sift.turned($0.memo.text) != Sift.turned(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) }?.memo
         if f.review == .accepted, let old = near.first(where: { p.replaces > 0 && $0.n == p.replaces && $0.head.facts.subject == f.subject }) ?? flip, old.head.facts.proof != .edited, let now = try await vault.memo(old.id), now.rev == old.rev, now.status == .active, f.subject == .user || now.ai == owner || now.ai == Recall.ai || now.room != nil {
             f.validFrom = Recall.day(.now)
             f.cues = f.cues ?? now.head.facts.cues

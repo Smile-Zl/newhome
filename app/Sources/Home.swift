@@ -21,6 +21,7 @@ import UserNotifications
     @ObservationIgnored var memoBy = ""        // 替哪个 AI 翻的（群里各家不共用）
     @ObservationIgnored var memoAt = 0         // 贴的时候忘掉过几次
     @ObservationIgnored var searched = false   // 它这句自己联网搜过
+    @ObservationIgnored var ears: [String] = []      // 群聊：说这句时在场的有谁（之后拉进来、请出去都不变）
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     var files: [String] = []                   // 带的文件（「资料」里的文件名）
     var meme = ""                              // 发的是一张表情（表情包库里的编号）
@@ -62,7 +63,7 @@ import UserNotifications
         meme = l.meme ?? ""
         (marks, gave, felt) = (l.marks ?? [], l.gave, l.felt ?? [])
         when = l.when ?? (l.at.map(Home.stamp) ?? "")
-        (quote, quoteOf) = (l.quote, l.quoteOf)
+        (quote, quoteOf, ears) = (l.quote, l.quoteOf, l.ears ?? [])
         (edited, versions, pick) = (l.edited ?? false, l.versions ?? [], l.pick ?? 0)
         who = l.who ?? ""
         called = l.call ?? false
@@ -207,6 +208,7 @@ import UserNotifications
     @ObservationIgnored var siftRest: [UUID: Date] = [:]      // 没理成的那段：歇到什么时候
     @ObservationIgnored var siftMuddle: [String: Int] = [:]   // 没听懂几次了
     var jots: [Jot] = []                                      // AI 的手记
+    @ObservationIgnored var jotStuck = false                  // 手记的文件读不懂又挪不开
     @ObservationIgnored var heldRings: [String: Ringer.Kept] = [:]
     var quoting: (text: String, mine: Bool, of: UUID)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
@@ -703,6 +705,7 @@ import UserNotifications
         b.pictures = pictures.compactMap { keepPicture($0) }
         b.files = files
         b.meme = meme
+        if isGroup { b.ears = members }
         // 自己发给它的文件：就是让它看的，不用再问一遍同不同意
         // 群里：谁接话还没定，在场的几家都给；单聊：给现在这一家
         let readers = isGroup ? members.compactMap { id in minds.first { $0.id == id } }.map { $0.id + "|" + Home.mark($0.base) } : [whoAsks]
@@ -744,6 +747,7 @@ import UserNotifications
         b.when = Home.stamp(.now)
         if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
         b.felt = untold()
+        if isGroup { b.ears = members }
         if !(writing && !streaming) { stop() }
         bubbles.append(rise(b, \.up))
         save()
@@ -1328,6 +1332,7 @@ import UserNotifications
         l.quoteOf = b.quoteOf
         if !b.memo.isEmpty, !b.memoBy.isEmpty { l.memoBy = b.memoBy }
         if b.searched { l.searched = true }
+        if !b.ears.isEmpty { l.ears = b.ears }
         if !b.felt.isEmpty { l.felt = b.felt }
         return l
     }
@@ -1820,7 +1825,7 @@ extension Home {
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
-        (n.quoteOf, n.memoBy, n.searched) = (b.quoteOf, b.memoBy, b.searched)
+        (n.quoteOf, n.memoBy, n.searched, n.ears) = (b.quoteOf, b.memoBy, b.searched, b.ears)
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
         (n.marks, n.gave, n.felt) = (b.marks, b.gave, b.felt)
         for x in bubbles {      // 编号换了：指着它的跟着换

@@ -18,12 +18,14 @@ import Testing
         #expect(try await sees("kimi") == ["对虾过敏", "压力有点大"])
         #expect(try await sees("deepseek") == ["对虾过敏"])
         #expect(try await sees("claude").isEmpty)
-        #expect(try await sees("claude", room: "g1") == ["对虾过敏", "在这个群里输了的要唱歌"])      // 后来拉进来的：在这个群里翻得到
+        #expect(try await sees("claude", room: "g1") == ["在这个群里输了的要唱歌"])
         #expect(try await sees("deepseek", room: "g1") == ["对虾过敏", "在这个群里输了的要唱歌"])
         #expect(try await v.usable(nil, room: "g1").map(\.text) == ["在这个群里输了的要唱歌"])
         #expect(try await v.hunt("过敏", scopes: [Vault.daily], who: who("deepseek")).count == 1)
         #expect(try await v.hunt("过敏", scopes: [Vault.daily], who: who("claude")).isEmpty)
-        #expect(Companion.sees("deepseek", m) && !Companion.sees("claude", m) && Companion.sees("claude", m, in: "g1"))
+        #expect(Companion.sees("deepseek", m) && !Companion.sees("claude", m))
+        try await v.welcome("g1", ["claude"])      // 后来拉进来的：翻得到群里以前的话，也算听见了。群自己的事不变成它私下带着的
+        #expect(try await sees("claude") == ["对虾过敏"])
         #expect(Recall.line(m).contains("said_in_group"))
     }
 
@@ -36,9 +38,14 @@ import Testing
         #expect(try await v.usable(Vault.daily, who: who("deepseek")).map(\.text) == ["每周五休息"])
         #expect(try await v.usable(Vault.daily, who: who("kimi")).map(\.text) == ["每周三休息"])
         #expect(try await v.usable(Vault.daily, who: who("claude")).map(\.text) == ["每周三休息"])
-        // 在原来那个群里说：整条换掉，在场的都知道
-        let all = try await v.renew(m.id, expect: 1, .update, fact("每周日休息"), by: "ai", me: "kimi", room: "g1", heard: ["kimi", "claude", "deepseek"])
-        #expect(all.id == m.id && all.rev == 2 && all.heard.count == 3)
+        // 请出去了 claude 以后在群里又说：在场的换成新的，claude 没听见，还是旧的
+        let now = try await v.renew(m.id, expect: 1, .update, fact("每周日休息"), by: "ai", me: "kimi", room: "g1", heard: ["kimi", "deepseek"])
+        #expect(now.id != m.id)
+        #expect(try await v.usable(Vault.daily, who: who("kimi", room: "g1")).map(\.text) == ["每周日休息"])
+        #expect(try await v.usable(Vault.daily, who: who("claude")).map(\.text) == ["每周三休息"])
+        // 都在场时说：整条换掉，来历接着
+        let all = try await v.renew(now.id, expect: 1, .update, fact("每周一休息"), by: "ai", me: "kimi", room: "g1", heard: ["kimi", "deepseek", "claude"])
+        #expect(all.id == now.id && all.rev == 2 && all.heard.count == 3)
     }
 
     @Test func 私下知道的当着大家说了() async throws {
@@ -60,14 +67,14 @@ import Testing
         func put(_ t: String, _ q: String, _ to: String?, about: String = "user") async throws -> Home.Kept {
             var p = Sift.Pick(text: t, quote: q, about: about)
             p.to = to
-            return try await h.keep(p, owner: "deepseek", chat: chat, lines: lines, near: [], vault: v, crowd: crowd)
+            return try await h.keep(p, owner: "deepseek", chat: chat, lines: lines, near: [], vault: v, crowd: crowd, ears: [a.uuidString: ["kimi", "deepseek", "已经请出去的"]])
         }
         #expect(try await put("下个月要去大理", "我下个月要去大理玩", "all") == .added)
         #expect(try await put("让 Kimi 叫对方小米", "Kimi 你以后叫我小米", "Kimi", about: "us") == .added)
         #expect(try await put("群里迟到的人发红包", "这个群里谁迟到谁发红包", "group", about: "us") == .added)
         let all = try await v.all(nil)
         let trip = all.first { $0.text.contains("大理") }, name = all.first { $0.text.contains("小米") }, rule = all.first { $0.text.contains("红包") }
-        #expect(trip?.room == chat.uuidString && Set(trip?.heard ?? []) == ["kimi", "deepseek"])
+        #expect(trip?.room == chat.uuidString && Set(trip?.heard ?? []) == ["kimi", "deepseek", "已经请出去的"])      // 按说那句话时在场的算
         #expect(name?.ai == "kimi" && name?.room == nil && name?.head.facts.subject == .us)
         #expect(rule?.room == chat.uuidString && rule?.heard.isEmpty == true)
         let ask = Sift.ask([Sift.Line(id: a, mine: false, text: "好呀", at: .now, who: "kimi")], known: [], names: crowd)

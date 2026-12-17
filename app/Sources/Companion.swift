@@ -84,7 +84,7 @@ extension Companion {
     static func sees(_ me: String, _ m: Memo, in room: String? = nil) -> Bool {
         let s = m.head.facts.subject
         guard let r = m.room else { return sees(me, owner: m.ai, subject: s) }
-        return r == room || m.heard.contains { sees(me, owner: $0, subject: s) }
+        return m.heard.isEmpty ? r == room : m.heard.contains { sees(me, owner: $0, subject: s) }
     }
 
     /// 这段聊天，这个 AI 能不能翻到：跟它聊的、它在的群、以前没分 AI 的；两边都全部共用才看得到别家的

@@ -312,6 +312,12 @@ extension Home {
     /// 这条它能不能看到
     func sees(_ m: Memo) -> Bool { Companion.sees(memoryOwner, m, in: roomHere) }
 
+    /// 说那句话时在场的有谁：之后拉进来、请出去的都不影响。以前的话没记着，按现在的算
+    func present(_ spot: Recall.Spot?, in lines: [(id: UUID, mine: Bool, text: String)] = []) -> [String] {
+        let said = spot.flatMap { s in bubbles.first { $0.id.uuidString == s.quote.message } }?.ears ?? []
+        return said.isEmpty ? members : said
+    }
+
     /// 现在这段是群聊：它的编号
     var roomHere: String? { isGroup ? id.uuidString : nil }
 
@@ -616,7 +622,7 @@ extension Home {
                 }
                 // 群里说的：谁在场谁就记得。只跟它一家说的、关于它自己的，归它一家
                 let aim = isGroup && about != .ai ? str("heard") ?? (about == .us ? "me" : "all") : "me"
-                let room = aim == "me" ? nil : roomHere, ears = aim == "all" ? members : []
+                let room = aim == "me" ? nil : roomHere, ears = aim == "all" ? present(spot, in: near) : []
                 let seen = await readable(vault)
                 let same = was != nil ? nil : try await vault.same(f.text, scope: scope, who: seen).flatMap { $0.ai == memoryOwner || $0.ai == Recall.ai || $0.heard.contains(memoryOwner) || $0.room != nil && $0.room == roomHere ? $0 : nil }
                 if !sure { f.proof = .inferred } else if about == .ai { f.proof = .reported } else { f.proof = .selfSaid }
@@ -652,7 +658,13 @@ extension Home {
                         memoryVersion += 1
                         return "记下了，" + lineHere(c)
                     }
-                    if let room, ok, same.ai != Recall.ai, same.room == nil || same.room == room { try await vault.hear(same.id, room: room, ears); memoryVersion += 1 }      // 原来只有它知道，这回当着大家说了
+                    if let room, ok, same.ai != Recall.ai, same.room == nil || same.room == room {      // 原来只有它知道，这回当着大家说了
+                        if same.room == nil, same.head.facts.condition != nil {      // 私下那条还带着别的话：不动它，群里说的另记一条
+                            return "记下了，" + lineHere(try await vault.add(f, ai: memoryOwner, project: str("project"), quotes: proofs, by: "ai", room: room, heard: ears))
+                        }
+                        try await vault.hear(same.id, room: room, ears)
+                        memoryVersion += 1
+                    }
                     let old = same.head.facts
                     if (f.validTo != nil && f.validTo != old.validTo) || (f.occurred != nil && f.occurred != old.occurred) {
                         return "这句已经记着了，日子不一样：" + lineHere(same) + "。要改，用 change_memory 写 until 或 happened"
@@ -802,8 +814,11 @@ extension Home {
                 case "correct", "update":
                     guard str("text") != nil else { return "没写改成什么" }
                     if action == "update" { f.validFrom = Recall.day(.now) }
-                    let open = isGroup && (m.room != nil || ![.ai, .us].contains(m.head.facts.subject))      // 当着大家说的：在场的都知道了
-                    let c = try await vault.renew(m.id, expect: rev, action == "update" ? .update : .correct, f, quotes: proofs, by: "ai", reason: action, me: memoryOwner, room: open ? roomHere : nil, heard: open ? members : [])
+                    // 当着大家说的，在场的都知道了。群自己的事还是群自己的；只跟它一家说的（heard 写 me）还是它一家的
+                    let own = m.room != nil && m.heard.isEmpty
+                    let aim = !isGroup || selfOwn ? "me" : str("heard") ?? (own ? "group" : m.room == nil && [.ai, .us].contains(m.head.facts.subject) ? "me" : "all")
+                    if aim == "all", m.room == nil { f.condition = nil }      // 私下那条带着的话不跟着公开
+                    let c = try await vault.renew(m.id, expect: rev, action == "update" ? .update : .correct, f, quotes: proofs, by: "ai", reason: action, me: memoryOwner, room: aim == "me" ? nil : roomHere, heard: aim == "all" ? present(spot) : [])
                     memoEdits += 1      // 以前贴过的记忆里还是旧的那版
                     bump()
                     return "改好了：" + lineHere(c)
@@ -1002,7 +1017,7 @@ struct Notes: View {
                     AboutIt(who: $who, memos: groups.flatMap(\.memos).filter { $0.head.facts.mode != .roleplay })
                 } else {
                     ForEach(shown) { g in
-                        let ms = g.memos.filter { $0.room != nil || ![.ai, .us].contains($0.head.facts.subject) }      // 关于它的放在另一边
+                        let ms = g.memos.filter { m in m.room != nil || ![.ai, .us].contains(m.head.facts.subject) || m.head.facts.mode == .roleplay || m.ai != Recall.ai && !home.minds.contains { $0.id == m.ai } }      // 另一边列不出来的（戏里的、那家已经断开的）也在这边，不然看不见、删不掉      // 关于它的放在另一边
                         if !ms.isEmpty { Section(g.name) { ForEach(ms) { row($0) } } }
                     }
                     CarriedSection(items: carried) { carried = home.hold.all() }
