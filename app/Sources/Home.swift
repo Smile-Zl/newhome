@@ -472,9 +472,14 @@ import UserNotifications
     /// 对方最近发的那张图：眼前这截没有，往早的几截里找
     func lastPhoto() -> String? {
         if let n = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures.last { return n }
+        return earlierLine { $0.mine ? $0.pictures?.last : nil }
+    }
+
+    /// 眼前这截没有的，从近到远往早的几截里找
+    func earlierLine<T>(_ want: (Page.Line) -> T?) -> T? {
         for p in parts.prefix(skip).suffix(10).reversed() {
             let lines = disk.sync { [shelf, id] in shelf.part(id, p.name) } ?? []
-            if let n = lines.last(where: { $0.mine && !($0.pictures ?? []).isEmpty })?.pictures?.last { return n }
+            for l in lines.reversed() { if let got = want(l) { return got } }
         }
         return nil
     }

@@ -255,10 +255,7 @@ extension Home {
     func lastDrawn() -> String? {
         func shot(_ acts: [Act]) -> String? { acts.last(where: { $0.name == "draw" && $0.shot != nil })?.shot }
         for b in bubbles.reversed() where !b.mine { if let n = shot(b.acts) { return n } }
-        for p in parts.prefix(skip).suffix(10).reversed() {
-            for l in (disk.sync { [shelf, id] in shelf.part(id, p.name) } ?? []).reversed() where !l.mine { if let n = shot(l.acts ?? []) { return n } }
-        }
-        return nil
+        return earlierLine { $0.mine ? nil : shot($0.acts ?? []) }
     }
 
     /// 问过一次就记住。认的是「哪一家 + 哪个地址」，跟借眼睛一样；拿照片去改的另外问
