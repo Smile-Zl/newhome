@@ -63,7 +63,8 @@ import Testing
         for i in 0..<12 { _ = try await add("公园里的第 \(i) 件新鲜事", .event, days: Double(i)) }
         let now = try await v.blend("想去公园走走", scopes: [Vault.daily], limit: 40, semantic: false, fade: true).map(\.text)
         #expect(now.contains("周末去公园跑步") && !now.contains("下午在公园长椅上睡着了"))      // 三个月前的小事不自己冒出来
-        #expect(try await v.blend("想去公园走走", scopes: [Vault.daily], limit: 40, semantic: false).contains { $0.id == nap.id })      // 问以前的事：还在
+        #expect(try await v.blend("那回在长椅上睡着了", scopes: [Vault.daily], limit: 40, semantic: false).contains { $0.id == nap.id })      // 问以前的事：还在
+        #expect(try await v.blend("那回在长椅上睡着了", scopes: [Vault.daily], limit: 40, semantic: false, fade: true).first?.id == nap.id)      // 正好说到它：也想得起来
         try await v.again(nap.id)
         try await v.again(nap.id)
         let warm = try #require(try await v.memo(nap.id))

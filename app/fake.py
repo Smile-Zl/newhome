@@ -44,10 +44,11 @@ class H(BaseHTTPRequestHandler):
         asked = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         with open('../out/asked.jsonl', 'a', encoding='utf-8') as f: f.write(json.dumps(asked, ensure_ascii=False) + '\n')
         talk = asked['messages']
-        at = max(i for i, m in enumerate(talk) if m['role'] == 'user')
+        at = max(i for i, m in enumerate(talk) if m['role'] == 'user' and not (isinstance(m['content'], list) and '刚才截的屏' in json.dumps(m['content'][:1], ensure_ascii=False)))      # 工具带回来的图也写成一条 user：不算新说的话
         line = talk[at]['content']
         if isinstance(line, str) and line.startswith('〔系统按这句话'): line = line.rsplit('\n\n', 1)[-1]      # 前面贴着翻出来的记忆
         if isinstance(line, str): line = re.sub(r'^〔[^〕]*〕(〔对方给[^〕]*〕\n)*', '', line)      # 前面写着什么时候说的、给它的话贴了什么表情
+        if isinstance(line, list): line = next((p['text'] for p in line if p.get('type') == 'text'), '')      # 带图的话：只认字
         slow = '再讲' in line
         have = {(t.get('function') or t).get('name') for t in asked.get('tools', [])}
         fetched = lambda m: m['role'] == 'assistant' and m.get('tool_calls') and all(c['function']['name'] == 'load_tools' for c in m['tool_calls'])

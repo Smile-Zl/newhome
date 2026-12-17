@@ -18,7 +18,7 @@ import Testing
         let got = Sift.read(said) ?? []
         #expect(got.count == 2 && got[0].kind == "boundary" && got[0].cues == "海鲜 点菜" && got[0].happened == nil && got[0].replaces == 0)
         #expect(got[1].replaces == 12 && got[1].cues == "排班 上班" && got[1].about == "user")
-        #expect(Sift.read("没有值得记的") == nil && Sift.read("[]") == [] && Sift.read("[1, null]") == [])
+        #expect(Sift.read("没有值得记的") == nil && Sift.read("[]") == [] && Sift.read("[1, null]") == nil)
         #expect(Sift.secret("银行卡 6222020200112233445") && Sift.secret("wifi 密码是 abc") && !Sift.secret("小李电话 13800001111") && Sift.secret("3301 0619 9001 0112 34"))
         #expect(Sift.turned("我对花生过敏") != Sift.turned("对花生不过敏") && Sift.turned("汤都不行") == Sift.turned("虾汤不能喝") && Sift.turned("我受不了香菜") == Sift.turned("讨厌香菜"))
     }

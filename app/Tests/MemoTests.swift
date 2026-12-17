@@ -11,7 +11,7 @@ import Testing
         let h = home(), v = try #require(h.vault)
         for i in 0..<120 { _ = try await v.add(.init(text: "第 \(i) 件平常的事，写长一点好占地方，跟别的都不一样\(i * 7)", subject: .user, kind: .event, proof: .selfSaid), ai: "main", project: nil, by: "ai", at: .now.addingTimeInterval(Double(-i) * 3600)) }
         _ = try await v.add(.init(text: "对花生过敏，碰一点就起疹子", subject: .user, kind: .boundary, proof: .selfSaid), ai: "main", project: nil, by: "ai", at: .now.addingTimeInterval(-400 * 86_400))
-        _ = try await v.add(.init(text: "团团是只橘猫", subject: .user, kind: .fact, proof: .selfSaid, cues: "宠物 喂食"), ai: "main", project: nil, by: "ai", at: .now.addingTimeInterval(-300 * 86_400))
+        _ = try await v.add(.init(text: "团团是只橘猫，" + String(repeating: "圆滚滚的很能吃", count: 16), subject: .user, kind: .fact, proof: .selfSaid, cues: "宠物 喂食"), ai: "main", project: nil, by: "ai", at: .now.addingTimeInterval(-300 * 86_400))
         let first = await h.memoryBlock("在吗")
         #expect(first.contains("你记得的（") && first.contains("对花生过敏"))      // 碰不得的：一年多以前记的也带
         #expect(!first.contains("团团") && first.count > 2500)

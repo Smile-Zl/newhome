@@ -278,8 +278,9 @@ extension Home {
         freshening = true
         defer { freshening = false }
         try? await said.sync(shelf, entries.map { (id: $0.id, owner: $0.who) })
-        for _ in 0..<30 where Sense.on && !Sense.any { try? await Task.sleep(for: .seconds(20)) }      // 模型还在下：等一会儿，等不到下回再说
-        if Sense.on { try? await said.fill() }
+        guard Sense.on else { return }
+        if !Sense.any { await Sense.prepare(Sense.wanted) }      // 没装好的先备；这台没有就算了，按字找
+        try? await said.fill()
     }
 
     /// 在以前的原话里翻：按字找的和按意思找的合起来。眼前还带着的不翻；忘掉的盖上，盖完对不上的不要

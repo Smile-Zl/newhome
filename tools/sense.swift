@@ -87,3 +87,24 @@ show("按字") { i in plain(p.questions[i].q) }
 show("按字和联想词") { i in rich(p.questions[i].q) }
 show("按字 + 按意思") { i in fuse(plain(p.questions[i].q), cm.map { dot($0, cq[i]) }) }
 show("按字和联想词 + 按意思") { i in fuse(rich(p.questions[i].q), cc.map { dot($0, cq[i]) }) }
+
+// 以前的原话：60 句平常聊天，20 个「上次那个……」的问法，要的那句排进前四就算
+if CommandLine.arguments.count > 2, let t = try? String(contentsOfFile: CommandLine.arguments[2], encoding: .utf8) {
+    let talk = t.components(separatedBy: "static let talk = \"\"\"\n")[1].components(separatedBy: "\"\"\"")[0].split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    let part = t.components(separatedBy: "static let asks")[1].components(separatedBy: "static let talk")[0]
+    let asks = part.matches(of: #/\("([^"]+)", "([^"]+)"\)/#).map { (String($0.output.1), String($0.output.2)) }
+    let filler = ["还记得吗", "来着", "上次", "上回", "之前", "以前", "我说过", "我跟你说过", "记得我", "那次", "叫什么", "是什么", "什么时候", "在哪", "多少", "几号", "哪个", "哪项", "？"]
+    let docs = talk.map(vec), lex = lexical(talk), dm = mean(docs), flat = less(docs, dm)
+    for trim in [false, true] {
+        let qs = asks.map { a in trim ? filler.reduce(a.0) { $0.replacingOccurrences(of: $1, with: "") } : a.0 }
+        let qe = qs.map(vec), qq = less(qe, q0)
+        func line(_ name: String, _ rank: (Int) -> [Double]) {
+            var hit = 0, lost: [String] = []
+            for (i, a) in asks.enumerated() { let s = rank(i); if s.indices.sorted(by: { s[$0] > s[$1] }).prefix(4).contains(where: { talk[$0].contains(a.1) }) { hit += 1 } else { lost.append(a.0) } }
+            print("原话\(trim ? "（去掉虚词）" : "") \(name)：\(hit)/\(asks.count) 没想起来：\(lost.joined(separator: "、"))")
+        }
+        line("按字") { i in lex(qs[i]) }
+        line("按意思") { i in flat.map { dot($0, qq[i]) } }
+        line("合起来") { i in fuse(lex(qs[i]), flat.map { dot($0, qq[i]) }) }
+    }
+}

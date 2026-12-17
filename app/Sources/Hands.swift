@@ -73,7 +73,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "note": ((d["text"] as? String ?? "").isEmpty ? "撕掉手记：" : "写手记：") + (d["title"] as? String ?? "")
         case "recall": "翻记忆：\(d["words"] as? String ?? d["project"] as? String ?? "日常")"
         case "change_memory": "改记忆"
-        case "load_tools": "拿说明：" + ((d["names"] as? [String]) ?? []).joined(separator: "、")
+        case "load_tools": "准备工具：" + ((d["names"] as? [String]) ?? []).joined(separator: "、")
         case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
         case "rename": "改名叫：" + (d["name"] as? String ?? "")
         case "change_me": "改自己的设置"
@@ -98,7 +98,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "open_app": (d["shortcut"] as? String).flatMap { $0.isEmpty ? nil : "运行快捷指令：" + $0 } ?? "打开：" + ((d["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? d["url"] as? String ?? "")
         case "maps": (d["action"] as? String == "go" ? "导航去：" : "找地方：") + (d["place"] as? String ?? "")
         case "photos": (d["show"] == nil ? "翻相册" : "拿出一张照片")
-        case "device": ["torch_on": "打开手电筒", "torch_off": "关掉手电筒", "brightness": "调屏幕亮度", "battery": "看电量"][d["action"] as? String ?? ""] ?? "动手机"
+        case "device": ["torch_on": "打开手电筒", "torch_off": "关掉手电筒", "brightness": "调屏幕亮度", "battery": "看电量"][d["action"] as? String ?? ""] ?? "操作设备"
         case "remind_at": "定提醒：" + (d["at"] as? String ?? "") + " " + (d["text"] as? String ?? "")
         case "make_widget": "拼小组件：" + (d["name"] as? String ?? "")
         case "$web_search": "联网搜索"
@@ -117,7 +117,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "note": "在写手记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "alarm": "在定闹钟", "contact": "在翻通讯录", "open_app": "在打开", "maps": "在看地图", "photos": "在翻相册", "device": "在动手机", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "note": "在写手记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在准备工具", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "alarm": "在定闹钟", "contact": "在翻通讯录", "open_app": "在打开", "maps": "在看地图", "photos": "在翻相册", "device": "在操作设备", "music": "在控制音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在控制家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在控制家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 

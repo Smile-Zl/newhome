@@ -41,7 +41,7 @@ jobs:
           [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
           mkdir -p out
           { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
-          git log -1 --format=%s | grep -q 看意思 && { swift tools/sense.swift app/Tests/MemoryEval.swift > out/sense.txt 2>&1; tail -20 out/sense.txt; }      # 说明里写了看意思：量一下系统自带的中文模型按意思找准不准
+          git log -1 --format=%s | grep -q 看意思 && { swift tools/sense.swift app/Tests/MemoryEval.swift app/Tests/SaidTests.swift > out/sense.txt 2>&1; tail -20 out/sense.txt; }      # 说明里写了看意思：量一下系统自带的中文模型按意思找准不准
           command -v xcodegen || brew install xcodegen
           cd app && xcodegen generate || exit 1
           python3 -u fake.py > ../out/fake.txt 2>&1 &
@@ -76,8 +76,10 @@ jobs:
           xcrun simctl launch "$UDID" app.newhome -AppleLanguages "(zh-Hans)"; sleep 6
           xcrun simctl io "$UDID" screenshot "$PWD/../out/dark.png"
           cd ..
+          export LC_ALL=C      # 日志里有截断的汉字，按 UTF-8 认的话那几行 grep 会整行跳过，偏偏就是没过的原因
           # 编译错误先放（编译命令那几行很长、很多，不要；不然错误会被挤出前 150 行）
           grep -E "error:" out/full.log | grep -v "builtin-" | sort -u | head -60 > out/log.txt
+          grep -A 8 "recorded an issue" out/full.log | head -80 >> out/log.txt      # 没过的测试后面那几行是原因
           grep -E "warning: .*Sources|✘|✔|Test Case|TEST|BUILD|Testing failed|recorded an issue" out/full.log | grep -v "builtin-" | sort -u | head -150 >> out/log.txt
           grep -E "warning: .*Watch/" out/full.log | sort -u | head -30 >> out/log.txt
           echo "手表 App：编译记录 $(grep -c "in target 'NewhomeWatch'" out/full.log) 行，成品提到 $(grep -c "NewhomeWatch.app" out/full.log) 处" >> out/log.txt      # 是 0 就是根本没编它

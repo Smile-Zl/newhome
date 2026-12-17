@@ -1671,7 +1671,8 @@ struct Steps: View {
     }
 
     /// 做完了收成一句话：只有一步就是那一步本身；好几步按做的事说（「写代码、查天气 2 次」），说不出来的算「用了几个工具」
-    nonisolated static func summary(_ acts: [Act]) -> String {
+    nonisolated static func summary(_ all: [Act]) -> String {
+        let real = all.filter { $0.name != "load_tools" }, acts = real.isEmpty ? all : real      // 准备工具那一步是给 AI 看的，不跟人说
         if acts.count == 1, let a = acts.first { return a.brief }
         var names: [String] = [], count: [String: Int] = [:], other = 0
         for a in acts {
