@@ -617,7 +617,7 @@ extension Home {
         // 要带出去的字写全：只看见「打开网页」不知道它把什么带走了
         var more = ""
         for k in ["text", "subject", "url", "input", "copy"] {
-            if let v = d[k] as? String, !v.isEmpty, !one.brief.contains(v) { more += "\n" + String(v.prefix(200)) }
+            if let v = d[k] as? String, !v.isEmpty, !one.brief.contains(v) { more += "\n" + String(v.prefix(500)) }
         }
         if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)" + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
         switch one.name {
@@ -777,6 +777,7 @@ extension Home {
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about))
             return Hold.slice(text, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 60)
         case "note":
+            if heard - askedAt <= 1 { return "这一回问过别的 AI，它说的可能混进来，先不写手记；下一句再写" }
             return note(d)
         case "remember", "recall", "change_memory":
             return await memoryAct(one, d, in: b)

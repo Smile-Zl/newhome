@@ -9,14 +9,14 @@ nonisolated struct Jot: Codable, Identifiable, Equatable, Sendable {
     var at = Date.now
     var edited: Bool?      // 对方改过
 
-    static let most = 20, long = 400, room = 3000      // 一家最多几页、一页多长、一共多长
+    static let most = 20, long = 400, room = 4000      // 一家最多几页、一页多长、一共多长
 
     /// 给 AI 看的样子。装不下的从最早的丢起
     static func brief(_ all: [Jot]) -> String {
         var left = room, out: [String] = []
-        for j in all.sorted(by: { $0.at > $1.at }) {
+        for j in all.sorted(by: { ($0.edited == true ? 1 : 0, $0.at) > ($1.edited == true ? 1 : 0, $1.at) }) {      // 对方改过的先放
             let l = "【\(j.title)】" + (j.edited == true ? "（对方改过）" : "") + j.text
-            if l.count > left { break }
+            if l.count > left { continue }
             out.append(l)
             left -= l.count
         }
@@ -27,7 +27,11 @@ nonisolated struct Jot: Codable, Identifiable, Equatable, Sendable {
 extension Home {
     private var jotURL: URL { shelf.home.appending(path: "jots.json") }
 
-    func loadJots() { jots = (try? JSONDecoder().decode([Jot].self, from: Data(contentsOf: jotURL))) ?? [] }
+    func loadJots() {
+        guard let d = try? Data(contentsOf: jotURL) else { return }
+        if let all = try? JSONDecoder().decode([Jot].self, from: d) { jots = all; return }
+        try? FileManager.default.moveItem(at: jotURL, to: shelf.home.appending(path: "jots.broken.json"))      // 读不懂：挪开留着，不让后来写的盖掉
+    }
 
     /// 存好了才算
     @discardableResult func keepJots(_ all: [Jot]) -> Bool {
@@ -40,9 +44,12 @@ extension Home {
     /// 工具 note：写一页、改一页、撕掉一页
     func note(_ d: [String: Any]) -> String {
         let me = memoryOwner, title = String((d["title"] as? String ?? "").split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces).prefix(20))
-        let text = (d["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let raw = d["text"] as? String else { return "没写 text。写这一页的全文；真要撕掉就写空字符串" }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return "没写 title" }
         guard text.count <= Jot.long else { return "一页最多 \(Jot.long) 字，现在 \(text.count) 字，没写。删短一点，或者分成两页" }
+        let others = jots.filter { $0.ai == me && $0.title.localizedCaseInsensitiveCompare(title) != .orderedSame }.reduce(0) { $0 + $1.title.count + $1.text.count + 8 }
+        guard text.isEmpty || others + title.count + text.count + 8 <= Jot.room else { return "手记一共最多 \(Jot.room) 字，装不下了，没写。先把旧的删短或者撕掉" }
         var all = jots
         if let i = all.firstIndex(where: { $0.ai == me && $0.title.localizedCaseInsensitiveCompare(title) == .orderedSame }) {
             if text.isEmpty { all.remove(at: i); return keepJots(all) ? "撕掉了「\(title)」" : "手机没写进去，没动" }
@@ -79,7 +86,7 @@ struct JotSection: View {
                 .swipeActions(allowsFullSwipe: false) { Button("删除", role: .destructive) { binning = j } }
             }
         } header: { Text("手记") } footer: { if all.isEmpty { Text("它想一直记着的事会写在这里。") } }
-        .askDelete($binning, title: { "删除「\($0.title)」？" }, message: { _ in "这一页会从手记中删除，删除后无法恢复。" }) { j in home.keepJots(home.jots.filter { $0.id != j.id }) }
+        .askDelete($binning, title: { "删除「\($0.title)」？" }, message: { _ in "这一页会从手记中删除，删除后无法恢复。" }) { j in if !home.keepJots(home.jots.filter { $0.id != j.id }) { home.flash("未能删除，请重试") } }
         .sheet(item: $editing) { j in JotEdit(jot: j).modifier(Follow()) }
     }
 }
@@ -114,7 +121,7 @@ private struct JotEdit: View {
                     Button("保存") {
                         var all = home.jots
                         guard let i = all.firstIndex(where: { $0.id == jot.id }) else { dismiss(); return }      // 正改着，它自己撕掉了
-                        (all[i].title, all[i].text, all[i].edited) = (String(title.trimmingCharacters(in: .whitespaces).prefix(20)), String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Jot.long)), true)
+                        (all[i].at, all[i].title, all[i].text, all[i].edited) = (.now, String(title.trimmingCharacters(in: .whitespaces).prefix(20)), String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Jot.long)), true)
                         if home.keepJots(all) { dismiss() } else { failed = true }
                     }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

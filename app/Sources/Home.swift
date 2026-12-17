@@ -203,7 +203,9 @@ import UserNotifications
     @ObservationIgnored var heldWatches: [Watch] = []
     @ObservationIgnored var album: [UUID: [Album.Hit]] = [:]      // 每段对话在相册里找到过的：编号是第几个（只在这次打开 App 期间算数，别的对话用不了）
     @ObservationIgnored var sifting: Task<Void, Never>?      // 正在理刚聊完的那些
-    @ObservationIgnored var siftRest = Date.distantPast      // 没理成：歇到什么时候
+    @ObservationIgnored var siftNext: [UUID] = []             // 排着等理的
+    @ObservationIgnored var siftRest: [UUID: Date] = [:]      // 没理成的那段：歇到什么时候
+    @ObservationIgnored var siftMuddle: [String: Int] = [:]   // 没听懂几次了
     var jots: [Jot] = []                                      // AI 的手记
     @ObservationIgnored var heldRings: [String: Ringer.Kept] = [:]
     var quoting: (text: String, mine: Bool, of: UUID)?     // 输入框上面正挂着要引用的那句
@@ -239,7 +241,7 @@ import UserNotifications
         // 重开过 App、切去别的对话又回来：上面那个数对不上了，看这段里最近两句还带没带着
         guard let last = bubbles.lastIndex(where: \.mine) else { return false }
         let from = bubbles[..<last].lastIndex(where: \.mine) ?? last
-        return bubbles[from...].contains { b in b.searched || b.acts.contains { Home.outside($0.name) && !$0.result.isEmpty } }      // 正要读的那一次还没读到，不算
+        return bubbles[from...].contains { b in b.searched || b.raw.contains("web_search_tool_result") || b.acts.contains { Home.outside($0.name) && !$0.result.isEmpty } }      // 正要读的那一次还没读到，不算
     }
     /// 外面来的话：网页、联网搜到的、外接工具回的
     nonisolated static func outside(_ tool: String) -> Bool { ["read_page", "web_search", "$web_search"].contains(tool) || tool.hasPrefix(Mcp.prefix) }
@@ -308,6 +310,7 @@ import UserNotifications
         registerFonts()      // 导入过的字体先登记，开屏就用得上
         freshenPresets()
         loadJots()
+        Sift.begin()
         if let vault { Task { try? await vault.reindexIfNeeded() } }      // 以前没开全文检索时记的，补进检索表
     }
 
@@ -904,7 +907,7 @@ import UserNotifications
                 try await checkRecap()
                 if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) {
                     squeezes += 1
-                    if !had { await remind(query, carry: carry, owner: owner, chat: chat) }
+                    await remind(query, carry: carry, owner: owner, chat: chat)
                 }
                 if Task.isCancelled || id != chat { return }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
@@ -927,7 +930,7 @@ import UserNotifications
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
                     if Task.isCancelled || id != chat { return }
                     interjected = false      // 插进来的话，这一次组装就带上了
-                    if !had, let m = bubbles.last(where: \.mine), !m.memo.isEmpty, m.memoAt != memoEdits {      // 这一回里改了记忆、过了半夜：刚才翻的那份不算了，重新翻
+                    if let m = bubbles.last(where: \.mine), !m.memo.isEmpty, m.memoAt != memoEdits {      // 这一回里改了记忆、过了半夜：刚才翻的那份不算了，重新翻
                         await remind(query, carry: carry, owner: owner, chat: chat)
                         bare = true
                         if Task.isCancelled || id != chat { return }
@@ -949,7 +952,7 @@ import UserNotifications
                         // 那一家说装不下：压一次再发（压不动就照实报）
                         guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
                         squeezes += 1; bare = true
-                        if !had { await remind(query, carry: carry, owner: owner, chat: chat) }
+                        await remind(query, carry: carry, owner: owner, chat: chat)
                         if Task.isCancelled || id != chat { return }
                         (b.text, b.gave, heardLast) = ("", nil, lastHeard)
                         let system = brief(mind)

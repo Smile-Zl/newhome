@@ -96,7 +96,7 @@ $('#f').onsubmit=e=>{e.preventDefault();const v=$('#amt').value.trim().replace(/
   const now=new Date();items.push({t:Date.now()+Math.random(),d:now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'),k:kind,c:cat,f:a,n:$('#note').value.trim()});
   save();$('#amt').value='';$('#note').value='';view=new Date();newhome.haptic('success');draw()};
 // AI 在聊天里替你记了一笔：开着的这页跟着变，不然下次存会把它盖掉
-addEventListener('storage',e=>{if(e.key&&e.key!=='items')return;items=JSON.parse(localStorage.getItem('items')||'[]');sure=null;draw()});
+addEventListener('storage',e=>{if(e.key&&e.key!=='items')return;items=JSON.parse(localStorage.getItem('items')||'[]');items.forEach(x=>{if(x.f==null){x.f=Math.round((+x.a||0)*100);delete x.a}});sure=null;draw()});
 cats();draw();
 </script>
 </body>

@@ -90,9 +90,10 @@ enum Album {
         /// 不等了：系统那边的下载也停
         func quit() {
             lock.lock()
-            let n = done ? nil : request
+            let n = done ? nil : request, c = waiting
+            (waiting, done) = (nil, true)
             lock.unlock()
-            give(nil)
+            c?.resume(returning: nil)
             if let n { PHImageManager.default().cancelImageRequest(n) }
         }
         func hold(_ c: CheckedContinuation<UIImage?, Never>) {

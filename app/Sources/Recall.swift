@@ -495,7 +495,7 @@ extension Home {
             }
             var acts = b.acts, raw = b.by == me ? b.raw : "", cut = false
             // 以前回合里动记忆的整个不带；这一回合里，记忆改过之前动的也不带（连同它写的参数）
-            let keep = acts.filter { !Recall.tools.contains($0.name) || i >= last && stamped[b.key($0)] == epoch }
+            let keep = acts.filter { !Recall.tools.contains($0.name) || (b.by == me || b.by.isEmpty) && i >= last && stamped[b.key($0)] == epoch }
             if keep.count != acts.count { (acts, raw, cut) = (keep, "", true) }
             // 读过的私人资料原文：以前回合的不带（要看再读一次，会再查授权）；这一回合的，授权撤了也不带
             if acts.contains(where: { Home.privateReads.contains($0.name) }) {
@@ -513,7 +513,7 @@ extension Home {
             }
             for j in acts.indices where acts[j].name == "contact" && !readOK("contact") {      // 通讯录收回了：它手上查来的号码也不再带，连原样一起丢
                 var d = JSON.read(acts[j].input) ?? [:]
-                if let w = d["who"] as? String, Person.number(w) != nil || w.contains("@") { d["who"] = "（不再带）"; acts[j].input = JSON.write(d); hidLife = true }
+                if let w = d["who"] as? String, Person.number(w) != nil || w.contains("@") { d["who"] = "（不再带）"; acts[j].input = JSON.write(d); acts[j].result = "（办过了，号码不再带）"; hidLife = true }
             }
             // 读到以后，同一回合后面几步想的时候可能复述过：那几步的原样也不带
             if hidLife || lifeSeen { raw = ""; cut = true }
@@ -607,6 +607,9 @@ extension Home {
                     if othersOwn(m) { return "#\(n) 是别的 AI 关于它自己的，不归你改，没记" }
                     if m.head.facts.subject == .ai, m.head.facts.proof == .edited { return "#\(n) 是对方亲手写的，照着做，不顶掉" }
                     guard about == .unknown || m.head.facts.subject == .unknown || m.head.facts.subject == about else { return "#\(n) 说的不是同一个人的事，顶不了，没记" }
+                    // 顶完以后变成「关于谁」的：关于它自己、怎么相处的，只能落在它自己名下
+                    let becomes = m.head.facts.subject == .unknown ? about : m.head.facts.subject
+                    if [.ai, .us].contains(becomes), !ownedHere(m) { return "#\(n) 是别的 AI 记的，不能改成关于你自己的，没记" }
                     was = m
                 }
                 let same = was != nil ? nil : try await vault.same(f.text, scope: scope).flatMap { $0.ai == memoryOwner || $0.ai == Recall.ai ? $0 : nil }

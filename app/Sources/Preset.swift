@@ -15,7 +15,7 @@ struct Preset: Identifiable, Sendable {
         guard let o = any as? [String: Any] else { return false }
         func day(_ s: Any?) -> Bool { (s as? String)?.wholeMatch(of: #/\d{4}-\d{2}-\d{2}/#) != nil }
         switch name {
-        case "记账": return o["t"] is NSNumber && day(o["d"]) && ["out", "in"].contains(o["k"] as? String ?? "") && o["c"] is String && (o["f"] ?? o["a"]) is NSNumber && (o["n"] == nil || o["n"] is String)
+        case "记账": return o["t"] is NSNumber && day(o["d"]) && ["out", "in"].contains(o["k"] as? String ?? "") && o["c"] is String && o["f"] is NSNumber && (o["n"] == nil || o["n"] is String)
         case "习惯打卡": return o["id"] is NSNumber && o["n"] is String && (o["days"] as? [Any])?.allSatisfy { day($0) } == true
         default: return true
         }

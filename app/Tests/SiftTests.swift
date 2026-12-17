@@ -15,11 +15,12 @@ import Testing
          {"t":"从周三改到周五休息","q":"以后改周五休息了","kind":"fact","cues":"排班 上班","replaces":"#12"}]
         ```
         """
-        let got = Sift.read(said)
+        let got = Sift.read(said) ?? []
         #expect(got.count == 2 && got[0].kind == "boundary" && got[0].cues == "海鲜 点菜" && got[0].happened == nil && got[0].replaces == 0)
         #expect(got[1].replaces == 12 && got[1].cues == "排班 上班" && got[1].about == "user")
-        #expect(Sift.read("没有值得记的").isEmpty && Sift.read("[]").isEmpty && Sift.read("[1, 2]").isEmpty)
-        #expect(Sift.secret("银行卡 6222020200112233445") && Sift.secret("wifi 密码是 abc") && !Sift.secret("小李电话 13800001111"))
+        #expect(Sift.read("没有值得记的") == nil && Sift.read("[]") == [] && Sift.read("[1, null]") == [])
+        #expect(Sift.secret("银行卡 6222020200112233445") && Sift.secret("wifi 密码是 abc") && !Sift.secret("小李电话 13800001111") && Sift.secret("3301 0619 9001 0112 34"))
+        #expect(Sift.turned("我对花生过敏") != Sift.turned("对花生不过敏") && Sift.turned("汤都不行") == Sift.turned("虾汤不能喝") && Sift.turned("我受不了香菜") == Sift.turned("讨厌香菜"))
     }
 
     @Test func 从上回那句接着() {
@@ -49,11 +50,23 @@ import Testing
         let now = try #require(try await v.memo(old.id))
         #expect(now.text == "每周五休息" && now.rev == 2 && now.head.facts.cues == "排班" && now.head.by == "sift")
         #expect(try await v.formerly([old.id])[old.id]?.first?.text == "每周三休息")
+        // 字面像、可是两件事：都留着。意思说反了：换掉
+        _ = try await v.add(.init(text: "每周三晚上在学校食堂吃晚饭", subject: .user, kind: .fact, proof: .selfSaid), ai: "x", project: nil, by: "ai")
+        let more = [(id: a, mine: true, text: "每周五晚上在学校食堂吃晚饭"), (id: c, mine: true, text: "我现在不喜欢喝燕麦拿铁了")]
+        #expect(try await h.keep(Sift.Pick(text: "每周五晚上在学校食堂吃晚饭", quote: "每周五晚上在学校食堂吃晚饭"), owner: "x", chat: chat, lines: more, near: [], vault: v) == .added)
+        let latte = try await v.add(.init(text: "喜欢喝燕麦拿铁", subject: .user, kind: .preference, proof: .selfSaid), ai: "x", project: nil, by: "ai")
+        #expect(try await h.keep(Sift.Pick(text: "现在不喜欢喝燕麦拿铁了", quote: "我现在不喜欢喝燕麦拿铁了"), owner: "x", chat: chat, lines: more, near: [], vault: v) == .replaced)
+        #expect(try await v.memo(latte.id)?.text == "现在不喜欢喝燕麦拿铁了")
+        // 记反了的放着等确认
+        let thunder = [(id: a, mine: true, text: "我从小就怕打雷")]
+        #expect(try await h.keep(Sift.Pick(text: "喜欢听打雷", quote: "我从小就怕打雷"), owner: "x", chat: chat, lines: thunder, near: [], vault: v) == .added)
+        #expect(try await v.all(nil).first { $0.text == "喜欢听打雷" }?.head.facts.review == .pending)
         // 对方亲手写的，后台不改：另记一条
         let hand = try await v.change(old.id, expect: 2, .edit, .init(text: "每周二休息", subject: .user, kind: .fact), by: "user")
         #expect(try await put("改成每周五休息", "以后改成每周五休息了", replaces: hand.n, near: [hand]) == .added)
         #expect(try await v.memo(old.id)?.text == "每周二休息")
         let all = try await v.usable(Vault.daily)
+        #expect(h.note(["title": "旅行计划"]).hasPrefix("没写 text"))
         #expect(all.filter { $0.head.facts.kind == .boundary }.count == 1 && all.allSatisfy { $0.head.facts.review == .accepted })
     }
 

@@ -48,6 +48,7 @@ enum Ringer {
 
     /// 排上。已经有这个编号的：新的排好了再撤旧的，没排成旧的原样留着
     static func set(_ ticket: String, _ want: Kept, tint: RGB) async throws {
+        if read == nil { UserDefaults.standard.set(true, forKey: "alarms.unsure") }      // 以前的记录坏了：从这回重新记，系统里多出来的不去清
         let old = kept[ticket]
         var k = want
         k.sys = UUID()
@@ -76,14 +77,15 @@ enum Ringer {
         guard let ids, let was = read else { return [:] }
         let now = was.filter { ids.contains($0.value.sys) }
         // 系统里有、这边没记着的：改时间改到一半 App 被关了，或者旧的没撤掉。留着会多响一次
-        for id in ids.subtracting(was.values.map(\.sys)).subtracting(arranging) { try? AlarmManager.shared.cancel(id: id) }
+        if !UserDefaults.standard.bool(forKey: "alarms.unsure") { for id in ids.subtracting(was.values.map(\.sys)).subtracting(arranging) { try? AlarmManager.shared.cancel(id: id) } }
         if now.count != was.count { kept = now }      // 响完的不留
         return now
     }
 
     /// 撤掉。撤不掉、系统里还排着的，记录也留着，回 false
     @discardableResult static func cancel(_ tickets: [String]) -> Bool {
-        var all = kept, done = true
+        guard var all = read else { return false }      // 记录读不懂：不能存个空的回去，下回会把系统里的全当成没人要的
+        var done = true
         for t in tickets {
             guard let k = all[t] else { continue }
             do { try AlarmManager.shared.cancel(id: k.sys) } catch { if ids?.contains(k.sys) ?? true { done = false; continue } }
@@ -94,7 +96,7 @@ enum Ringer {
     }
 
     /// 整段对话删了：那段里定的都撤
-    static func drop(chat: UUID) { cancel(kept.filter { $0.value.chat == chat.uuidString }.map(\.key)) }
+    static func drop(chat: UUID) { cancel((read ?? [:]).filter { $0.value.chat == chat.uuidString }.map(\.key)) }
 
     /// 换个时间
     static func move(_ ticket: String, to at: Date, rule: Rule?, tint: RGB) async -> String? {
