@@ -79,4 +79,100 @@ import Testing
         #expect(got.contains("莫干小馆") && got.contains("以前聊天里的原话"))
         #expect(await h.memoryBlock("帮我写个请假条", latest: "帮我写个请假条").contains("莫干小馆") == false)
     }
+
+    /// 翻原话的考题：60 句平常聊天，20 个问以前的问法（很多换了说法）。要的那句在前四条里算想起来。分数打在日志里（✔ 原话评测）
+    @Test func 问以前的事翻得到原话() async throws {
+        let s = shelf(), chat = UUID(), d = day(2026, 11, 1)
+        let lines = SaidTests.talk.split(separator: "\n").map(String.init)
+        try s.save(Page(id: chat, lines: lines.enumerated().map { line(true, $0.element, d.addingTimeInterval(Double($0.offset) * 3600)) }), [Entry(id: chat, title: "聊天", date: d, who: "kimi")])
+        let h = Home(shelf: s)
+        h.fresh()
+        await Sense.prepare([.simplifiedChinese])
+        await h.freshenEchoes()
+        let said = try #require(h.echoes())
+        func score(_ name: String, _ find: (String) async throws -> [SaidIndex.Hit]) async throws -> Double {
+            var hit = 0, lost: [String] = []
+            for q in SaidTests.asks {
+                let got = try await find(q.0).prefix(4).map(\.text)
+                if got.contains(where: { $0.contains(q.1) }) { hit += 1 } else { lost.append(q.0) }
+            }
+            print("✔ 原话评测 \(name)：\(hit)/\(SaidTests.asks.count)；没想起来：\(lost.joined(separator: "、"))")
+            return Double(hit) / Double(SaidTests.asks.count)
+        }
+        let words = try await score("按字") { q in try await said.find(Recall.topic(q)) }
+        if Sense.ready != nil { _ = try await score("按意思") { q in try await said.near(Recall.topic(q)) } }
+        let both = try await score("合起来") { q in await h.dig(q, limit: 4, only: nil) }
+        #expect(both >= words - 0.05 && both >= 0.6, "按字 \(words) 合起来 \(both)")
+    }
+
+    static let asks: [(String, String)] = [
+        ("上次那家吃鸭子的店叫什么来着", "莫干小馆"), ("我之前说孩子对什么过敏来着", "芒果"), ("上回聚餐的地点在哪", "湖滨那家火锅"), ("我说过驾照什么时候到期吗", "驾驶证"),
+        ("记得我车停哪层吗", "负二层"), ("之前修空调的师傅电话留了没", "空调师傅"), ("上次看的那部让我哭的电影叫什么", "小偷家族"), ("我以前提过的那个大学室友现在在哪", "阿宁"),
+        ("我上次体检哪项不正常", "尿酸"), ("之前想买的那个相机是什么型号", "富士"), ("那次旅行我们住的民宿叫什么", "云上"), ("我跟你说过我奶奶的生日吧，几号", "腊月初八"),
+        ("上次给猫换的粮是哪个牌子", "渴望"), ("我之前面试的那家公司叫什么", "青禾"), ("上回说要还给谁钱来着", "表姐"), ("我的健身卡什么时候办的来着", "健身房"),
+        ("之前那个菜谱放多少糖", "两勺冰糖"), ("记得我说的那个噩梦吗", "电梯一直往下掉"), ("上次吵架是因为什么", "忘了纪念日"), ("我之前学的那首曲子叫什么", "卡农"),
+    ]
+
+    static let talk = """
+    中午去了莫干小馆，他们家笋干老鸭煲真好喝
+    带宝宝去了趟医院，医生说是芒果过敏，嘴边一圈红
+    今天部门团建，定在湖滨那家火锅，人太多了排了一小时
+    驾驶证明年三月就要换了，别让我忘了
+    我把车停在负二层 C 区，等下别找不到
+    空调师傅姓刘，号码是尾号 3307 那个，修得还挺快
+    昨晚看了小偷家族，最后那一段我眼泪止不住
+    阿宁是我大学上铺，她去年搬去成都开花店了
+    体检报告出来了，尿酸偏高，医生让少喝汤
+    看中了富士 X-T50，就是有点贵，再等等双十一
+    我们在莫干山住的那家叫云上，老板娘还送了一篮杨梅
+    奶奶是腊月初八生的，每年都要回去吃一顿
+    猫最近软便，给它换成渴望的鸡肉味了
+    下午去青禾面试，聊了一个多小时，感觉还行
+    表姐上个月垫了八百块，发工资了要转给她
+    在公司楼下的健身房办了张年卡，才去了两次
+    红烧肉我放了两勺冰糖，下次少一点，太甜了
+    做了个梦，电梯一直往下掉，醒来一身汗
+    他忘了纪念日，我一个晚上没理他
+    钢琴老师让我练卡农，左手老是跟不上
+    今天好累啊，什么都不想干
+    外面又下雨了，鞋全湿了
+    帮我写一段请假的话，明天上午不去
+    午饭吃的牛肉面，一般般
+    地铁上有人一直外放视频，烦死了
+    老板又改需求了，下班前才说
+    晚上想吃点清淡的
+    快递放门口被人拿错了，后来又送回来了
+    新买的耳机有点夹耳朵
+    周末想睡到自然醒
+    楼下新开了一家面包店，队排得老长
+    同事送了我一盆绿萝，放在显示器旁边
+    刚开完会，嗓子都哑了
+    今天走了一万三千步
+    手机屏幕又摔了一道裂
+    妈妈打电话来问我过年回不回去
+    公司楼下的咖啡涨价了
+    洗衣机转起来声音好大
+    今天把衣柜收拾了，扔了两大袋
+    晚上跟朋友打了两局游戏，全输了
+    有点感冒，喝了包冲剂
+    刚把报告交了，松了口气
+    楼上装修，一早就开始钻
+    买了两张话剧票，下个月的
+    路上看见一只特别胖的橘猫
+    今天被夸了，说我方案写得清楚
+    牙有点疼，不知道是不是智齿
+    晚饭自己煮了粥，配咸鸭蛋
+    刚下单了一箱牛奶
+    头发长了，想去剪短一点
+    今天风好大，伞都吹翻了
+    跟客户吃饭，喝了点酒，有点晕
+    作业还差一点，今晚肯定写得完
+    新同事是个很安静的人
+    刚追完一部剧，结局太仓促了
+    电脑又卡了，重启了三回
+    阳台的月季开了一朵
+    晚上十点才到家
+    想学游泳，就是怕水
+    今天发工资了，先存一半
+    """
 }
