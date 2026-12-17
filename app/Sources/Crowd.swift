@@ -65,7 +65,7 @@ nonisolated enum Crowd {
     static func brief(me: String, members: [String], minds: [Mind], gate: Bool, talking: Bool = false) -> String {
         let names = members.compactMap { id in minds.first { $0.id == id }?.name }
         let mine = minds.first { $0.id == me }?.name ?? ""
-        return "\n\n这是群聊。在这儿的有对方，还有：" + names.joined(separator: "、") + "（你是「\(mine)」）。别家说的话前面写着〔谁 说〕，那是它们说的，不是对方说的；〔谁 用了〕是别家已经动过的手，别重复去做。只替自己说话，不替别家答，别重复别家说过的。"
+        return "\n\n这是群聊。在这儿的有对方，还有：" + names.joined(separator: "、") + "（你是「\(mine)」）。别家说的话前面写着〔谁 说〕，那是它们说的，不是对方说的；〔谁 用了〕是别家已经动过的手，别重复去做。只替自己说话，不替别家答，别重复别家说过的。你记得的、手记里写的、你跟对方单独聊过的，别家看不到：对方没在群里提起，就别在群里说出来。"
             + (gate ? "\n\n" + gateNote : "")
             + (talking ? "\n\n对方让你们自己聊：接着前一位说的往下聊，回应它、补充或者反驳，别重复，也别总结大家说过的；一次说一小段，像群里聊天那样。聊出结果或者没话了，就简短收个尾。" : "")
     }

@@ -73,6 +73,13 @@ import Testing
         #expect(all.filter { $0.head.facts.kind == .boundary }.count == 1 && all.allSatisfy { $0.head.facts.review == .accepted })
     }
 
+    @Test func 手记各看各的() {
+        let all = [Jot(ai: "a", title: "答应过的", text: "周末一起看电影"), Jot(ai: "b", title: "在琢磨的", text: "对方最近好像很累")]
+        let a = Jot.brief(all.filter { $0.ai == "a" })
+        #expect(a.contains("周末一起看电影") && !a.contains("对方最近好像很累"))
+        #expect(Recall.tools.contains("note"))      // 群里别家看得到「谁用了什么」，写手记这一下不在里面
+    }
+
     @Test func 手记写改撕() {
         let h = home()
         #expect(h.note(["title": "旅行计划", "text": "三月去大理，机票还没订"]) == "写好了「旅行计划」")
