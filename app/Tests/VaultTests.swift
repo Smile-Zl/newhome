@@ -255,42 +255,21 @@ struct VaultTests {
         #expect(try await v.formerly([a.id])[a.id] == nil)
     }
 
-    /// 改述的问法：按字找不到的，按意思能不能找到。数字打在日志里（✔ 那行），够好才默认打开
+    /// 意思相近的：忘掉、改过的一改就删向量，不等下次查。模拟器上要不来模型就跳过
     @Test func 意思相近也找得到() async throws {
+        await Sense.prepare([.simplifiedChinese])
+        guard Sense.ready != nil else { print("✔ 按意思找：这台模拟器上没有模型"); return }
         let (v, _) = try open()
-        let pairs: [(String, String)] = [
-            ("对猫毛过敏", "家里能不能养只小猫"), ("每周三休息", "她哪天不上班"), ("不吃香菜", "做饭要避开什么调料"),
-            ("住在墨尔本", "她在哪个城市生活"), ("生日是1月27日", "什么时候给她过生日"), ("喜欢喝燕麦拿铁", "去咖啡店给她点什么"),
-            ("大学读的是市场营销", "她学的什么专业"), ("怕打雷", "下暴雨的晚上要注意什么"), ("最近在减肥", "晚饭要不要少吃点"),
-            ("养了一只叫豆豆的狗", "她的宠物叫什么"), ("一般半夜一点才睡", "她作息怎么样"), ("讨厌别人迟到", "约会可以晚点到吗"),
-            ("用的手机是 iPhone 17 Pro", "她手机什么型号"), ("周末喜欢去爬山", "放假一般去哪玩"), ("不喜欢太长的回复", "回答要写多长"),
-            ("对花生过敏", "能吃坚果吗"), ("在准备雅思考试", "她最近在复习什么"), ("喜欢听周杰伦", "给她推荐点歌"),
-            ("坐车会晕车", "坐长途大巴要准备什么"), ("每天早上跑五公里", "她平时运动吗"),
-        ]
-        let noise = ["首页用浅灰", "陶瓷店网站要做英文版", "下周交小组作业", "妈妈下个月来看她", "想换一个新的手机壳", "冬天手容易冰凉",
-                     "不喜欢被叫全名", "家里的猫粮快吃完了要提醒", "上次的拿铁太甜了", "想学做蛋糕"]
         var ids: [String] = []
-        for (m, _) in pairs { ids.append(try await v.add(.init(text: m, proof: .selfSaid), ai: "main", project: nil, by: "ai").id) }
-        for n in noise { _ = try await v.add(.init(text: n, proof: .selfSaid), ai: "main", project: nil, by: "ai") }
-        var words = 0, both = 0, alone = 0
-        for (i, (_, q)) in pairs.enumerated() {
-            if try await v.blend(q, scopes: [Vault.daily], limit: 5, semantic: false).contains(where: { $0.id == ids[i] }) { words += 1 }
-            if try await v.blend(q, scopes: [Vault.daily], limit: 5, semantic: true).contains(where: { $0.id == ids[i] }) { both += 1 }
-            if try await v.near(q, scopes: [Vault.daily], limit: 5, floor: -1).contains(where: { $0.id == ids[i] }) { alone += 1 }
-        }
-        print("✔ 意思相近评测 模型=\(Sense.ready ?? "没有") 前五命中：按字 \(words)/\(pairs.count)，只按意思 \(alone)/\(pairs.count)，合起来 \(both)/\(pairs.count)")
-        #expect(both >= words)      // 合起来不能比只按字差
-        guard Sense.ready != nil else { return }      // 这台机器没有中文句向量：下面的不用看
-        #expect(alone > 0)
-        // 忘掉、改过的：一改就删向量，不等下次查
-        let cat = ids[0], home = ids[3]
-        #expect(try await v.vectors(cat) == 1)
-        #expect(try await v.vectors(home) == 1)
-        try await v.forget(cat, expect: 1, purge: true, by: "user")
-        _ = try await v.change(home, expect: 1, .correct, .init(text: "住在悉尼"), by: "user")
-        #expect(try await v.vectors(cat) == 0)
-        #expect(try await v.vectors(home) == 0)
-        #expect(try await v.near("家里能不能养只小猫", scopes: [Vault.daily], limit: 20, floor: -1).contains { $0.id == cat } == false)
+        for t in ["对猫毛过敏", "住在墨尔本", "养了一只叫豆豆的狗", "每天早上跑五公里", "喜欢听周杰伦"] { ids.append(try await v.add(.init(text: t, proof: .selfSaid), ai: "main", project: nil, by: "ai").id) }
+        try await v.fillVectors()
+        #expect(try await v.near("她平时运动吗", scopes: [Vault.daily], limit: 2, floor: -1).contains { $0.id == ids[3] })
+        #expect(try await v.vectors(ids[0]) == 1)
+        try await v.forget(ids[0], expect: 1, purge: true, by: "user")
+        _ = try await v.change(ids[1], expect: 1, .correct, .init(text: "住在悉尼"), by: "user")
+        #expect(try await v.vectors(ids[0]) == 0)
+        #expect(try await v.vectors(ids[1]) == 0)
+        #expect(try await v.near("家里能不能养只小猫", scopes: [Vault.daily], limit: 20, floor: -1).contains { $0.id == ids[0] } == false)
     }
 
     @Test func 过没过期() {

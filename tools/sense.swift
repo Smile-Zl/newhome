@@ -59,6 +59,25 @@ func fuse(_ a: [Double], _ b: [Double]) -> [Double] {      // 两边的名次合
 }
 let m0 = mean(mv), c0 = mean(mc), q0 = mean(qv)
 let raw = mv.map(unit), rq = qv.map(unit), cm = less(mv, m0), cq = less(qv, q0), cc = less(mc, c0), cqm = less(qv, m0)
+// App 里真用的那套：问的减平常问话的平均，记忆减记忆自己的平均；门槛多高、带几条
+let asks = ["今天晚上吃什么好", "帮我看看这个怎么弄", "明天要带什么东西", "我有点累了", "你还记得我说过的那件事吗", "周末想出去走走", "这个多少钱合适", "帮我写一段话发给同事", "最近总是睡不好", "孩子明天上学要准备什么", "我妈刚打电话来", "这件衣服好看吗", "下班路上堵车了", "要不要买这个", "你觉得呢", "帮我想个办法", "他怎么还不回消息", "今天天气不错", "我想换个工作", "身体有点不舒服", "刚看完一部电影", "家里东西坏了找谁修", "下个月有什么安排", "给朋友挑个礼物"]
+let a0 = mean(asks.map(vec)), qa = less(qv, a0)
+show("App 里那套") { i in cc.map { dot($0, qa[i]) } }
+let richer = lexical(p.memories.map { $0.text + " " + $0.cues })
+for floor in [0.0, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35] {
+    var hit = 0, all = 0, brought = 0, idle = 0, alone = 0
+    for (i, q) in p.questions.enumerated() {
+        let s = cc.map { dot($0, qa[i]) }, near = s.indices.filter { s[$0] >= floor }.sorted { s[$0] > s[$1] }.prefix(12)
+        let w = richer(q.q), top = w.max() ?? 0, words = w.indices.filter { w[$0] > 0 && w[$0] >= top * 0.3 }.sorted { w[$0] > w[$1] }.prefix(40)
+        var score: [Int: Double] = [:]
+        for (k, j) in near.enumerated() { score[j, default: 0] += 1 / Double(20 + k) }
+        for (k, j) in words.enumerated() { score[j, default: 0] += 1 / Double(20 + k) }
+        let ids = Set(score.sorted { $0.value > $1.value }.prefix(10).map { p.memories[$0.key].id })
+        if q.need.isEmpty { idle += ids.count; continue }
+        brought += ids.count; all += q.need.count; hit += q.need.filter(ids.contains).count; alone += q.need.filter { n in near.contains { p.memories[$0].id == n } }.count
+    }
+    print("门槛 \(floor)：合起来 \(hit)/\(all)，每句带 \(brought / 60) 条，没答案的带 \(idle / 10) 条；光按意思 \(alone)/\(all)")
+}
 show("只按意思（原样）") { i in raw.map { dot($0, rq[i]) } }
 show("只按意思（减掉共同的部分）") { i in cm.map { dot($0, cqm[i]) } }
 show("只按意思（两边各减各的）") { i in cm.map { dot($0, cq[i]) } }

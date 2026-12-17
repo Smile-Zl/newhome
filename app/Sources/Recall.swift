@@ -730,7 +730,7 @@ extension Home {
                     let who = wide ? nil : await readable(vault)
                     var ms = Array(try await vault.search(w, scopes: scopes, limit: 20, who: who).filter(ok).prefix(10))
                     if ms.count < 3 { ms += Array(try await vault.hunt(w, scopes: scopes, limit: 20, usable: false, who: who).filter { m in ok(m) && !ms.contains { $0.id == m.id } }.prefix(6)) }      // 原样的词没找到几条：单个字、联想词也找
-                    if Sense.on { ms += ((try? await vault.near(w, scopes: scopes, limit: 5, usable: false)) ?? []).filter { m in !ms.contains { $0.id == m.id } } }      // 意思相近的（不主动提、过期的也算）
+                    if Sense.on { ms += ((try? await vault.near(w, scopes: scopes, limit: 5, usable: false, who: who)) ?? []).filter { m in !ms.contains { $0.id == m.id } } }      // 意思相近的（不主动提、过期的也算）
                     ms += try await vault.searchFormer(w, scopes: scopes).filter { m in !ms.contains { $0.id == m.id } }
                     ms = ms.filter(ok)
                     let former = try await vault.formerly(ms.map(\.id))

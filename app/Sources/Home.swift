@@ -80,7 +80,7 @@ import UserNotifications
 
 @Observable final class Home {
     private(set) var id = UUID()
-    private(set) var bubbles: [Bubble] = []
+    var bubbles: [Bubble] = []
     private(set) var top = 0         // 画面上从第几句画起（再前面的翻上去再画）
     @ObservationIgnored private var view: (was: (Int, Int?), now: (Int, Int?))?      // 删之前、删之后画到哪（撤销时还原）
     @ObservationIgnored var hopping: UUID?      // 正要跳到哪一句（还没滚过去）
@@ -311,6 +311,13 @@ import UserNotifications
         freshenPresets()
         loadJots()
         Sift.begin()
+        if let vault, Sense.on, !ProcessInfo.processInfo.arguments.contains("-chatFirst") {      // 按意思找：模型备好，以前记的慢慢补上
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                await Sense.prepare(Sense.wanted)
+                try? await vault.fillVectors()
+            }
+        }
         if let vault { Task { try? await vault.reindexIfNeeded() } }      // 以前没开全文检索时记的，补进检索表
     }
 

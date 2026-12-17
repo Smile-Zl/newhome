@@ -40,6 +40,15 @@ struct MemoryEval {
         let old = try await score("按词", cues: false) { v, q in try await v.search(q, scopes: [Vault.daily], limit: 10, usable: true) }
         let one = try await score("加单字", cues: false) { v, q in try await v.hunt(q, scopes: [Vault.daily], limit: 10) }
         let two = try await score("加单字和联想词", cues: true) { v, q in try await v.hunt(q, scopes: [Vault.daily], limit: 10) }
+        await Sense.prepare([.simplifiedChinese])
+        if Sense.ready != nil {
+            for floor in [Float(-1), 0.1, 0.2, 0.3] {
+                _ = try await score("只按意思 门槛 \(floor)", cues: true) { v, q in try await v.fillVectors(); return try await v.near(q, scopes: [Vault.daily], limit: 12, floor: floor) }
+            }
+            let three = try await score("三样合起来", cues: true) { v, q in try await v.fillVectors(); return Array(try await v.blend(q, scopes: [Vault.daily], limit: 40, semantic: true).prefix(10)) }
+            let bare = try await score("没有联想词，按字加按意思", cues: false) { v, q in try await v.fillVectors(); return Array(try await v.blend(q, scopes: [Vault.daily], limit: 40, semantic: true).prefix(10)) }
+            #expect(three >= two - 0.02 && bare >= one - 0.02)
+        }
         #expect(one > old && two >= one - 0.02 && two >= 0.85, "按词 \(old) 加单字 \(one) 加联想词 \(two)")
     }
 

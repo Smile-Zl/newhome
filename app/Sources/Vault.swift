@@ -602,19 +602,47 @@ actor Vault {
         return try db.one("SELECT count(*) AS n FROM memo_vec WHERE item = ?", .text(id))?["n"].i ?? 0
     }
 
-    /// 意思相近的，最像的在前。usable：只在能自己拿出来用的里面挑；主动翻（recall）时是所有还在用的。
-    /// 没算过向量的顺手算上，一次最多补 100 条，一个事务写完
-    func near(_ words: String, scopes: [String], limit: Int = 10, floor: Float = 0.55, usable: Bool = true) throws -> [Memo] {
-        guard !scopes.isEmpty, limit > 0, let q = Sense.vector(words) else { return [] }
-        if !vecs {
-            try db.exec("CREATE TABLE IF NOT EXISTS memo_vec(item TEXT NOT NULL, rev INTEGER NOT NULL, model TEXT NOT NULL, vec TEXT NOT NULL, PRIMARY KEY(item, rev))")
-            vecs = true
+    private func vecTable() throws {
+        guard !vecs else { return }
+        try db.exec("CREATE TABLE IF NOT EXISTS memo_vec(item TEXT NOT NULL, rev INTEGER NOT NULL, model TEXT NOT NULL, vec TEXT NOT NULL, PRIMARY KEY(item, rev))")
+        vecs = true
+    }
+
+    /// 算向量的是哪些字：联想词也算进去，意思更全
+    nonisolated private static func full(_ m: Memo) -> String { m.text + (m.head.facts.cues.map { "（" + $0 + "）" } ?? "") }
+
+    private func keepVec(_ all: [(m: Memo, model: String, vec: [Float])]) throws {
+        guard !all.isEmpty else { return }
+        try db.tx { for one in all { try db.run("INSERT OR REPLACE INTO memo_vec(item, rev, model, vec) VALUES (?, ?, ?, ?)", .text(one.m.id), Val(one.m.rev), .text(one.model), .text(Sense.pack(one.vec))) } }
+    }
+
+    /// 还没算过向量的，在后台一点点补上。一次十条，中间让一让，不挡着聊天
+    func fillVectors() async throws {
+        guard Sense.any else { return }
+        try vecTable()
+        var skip: Set<String> = []      // 算不出来的（别的语言没模型）：这回不再试
+        while !Task.isCancelled {
+            // 以前用别的模型算的一起重算
+            let rows = try db.rows(Vault.pick + " LEFT JOIN memo_vec x ON x.item = i.id AND x.rev = i.head WHERE v.status = 'active' AND v.text != '' AND (x.vec IS NULL OR (x.model NOT LIKE 'ctx-%')) ORDER BY i.n DESC LIMIT 400").map(Vault.read)
+            let part = rows.filter { !skip.contains($0.id) }.prefix(10)
+            guard !part.isEmpty else { break }
+            var done: [(m: Memo, model: String, vec: [Float])] = []
+            for m in part { if let v = Sense.vector(Vault.full(m)) { done.append((m, v.model, v.vec)) } else { skip.insert(m.id) } }
+            try keepVec(done)
+            try await Task.sleep(for: .milliseconds(80))
         }
+    }
+
+    /// 意思相近的，最像的在前。usable：只在能自己拿出来用的里面挑；主动翻（recall）时是所有还在用的。
+    /// floor：差得远的不要。没算过向量的顺手算几条，多的留给后台补
+    func near(_ words: String, scopes: [String], limit: Int = 10, floor: Float = 0.2, usable: Bool = true, who: Readable? = nil) throws -> [Memo] {
+        guard !scopes.isEmpty, limit > 0, let q = Sense.vector(words) else { return [] }
+        try vecTable()
         let now = Vault.current()
         let marks = scopes.map { _ in "?" }.joined(separator: ",")
-        let only = usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : ""
-        let ms = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks))\(only) ORDER BY i.n DESC LIMIT 2000",
-                             scopes.map { .text($0) } + (usable ? now.args : [])).map(Vault.read)
+        let only = (usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : "") + (who?.sql ?? "")
+        let ms = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks))\(only) ORDER BY i.n DESC LIMIT 3000",
+                             scopes.map { .text($0) } + (usable ? now.args : []) + (who?.args ?? [])).map(Vault.read)
         // 只读这些条的向量
         var have: [String: (rev: Int, model: String, vec: String)] = [:]
         for part in stride(from: 0, to: ms.count, by: 400) {
@@ -623,43 +651,32 @@ actor Vault {
                 have[r["item"].s ?? ""] = (r["rev"].i ?? 0, r["model"].s ?? "", r["vec"].s ?? "")
             }
         }
-        let tongue = q.model.split(separator: "-").dropLast().joined(separator: "-")      // 同一种语言，模型换了修订版要重算
-        var scored: [(Float, Memo)] = [], fresh: [(Memo, String, [Float])] = []
+        var found: [(m: Memo, vec: [Float])] = [], fresh: [(m: Memo, model: String, vec: [Float])] = []
         for m in ms {
-            var v: [Float]?
-            if let h = have[m.id], h.rev == m.rev, h.model == q.model {
-                v = Sense.unpack(h.vec)
-            } else if let h = have[m.id], h.rev == m.rev, h.model.split(separator: "-").dropLast().joined(separator: "-") != tongue {
-                continue      // 别的语言算的，跟这句比不了
-            } else if fresh.count < 100, let c = Sense.vector(m.text) {
+            if let h = have[m.id], h.rev == m.rev, h.model.hasPrefix("ctx-") {      // 别的语言、别的版本算的，跟这句比不了
+                if h.model == q.model, let v = Sense.unpack(h.vec) { found.append((m, v)) }
+            } else if fresh.count < 4, let c = Sense.vector(Vault.full(m)) {
                 fresh.append((m, c.model, c.vec))
-                if c.model == q.model { v = c.vec }
-            }
-            if let v { let s = Sense.cos(q.vec, v); if s >= floor { scored.append((s, m)) } }
-        }
-        if !fresh.isEmpty {
-            try db.tx {
-                for (m, model, vec) in fresh {
-                    try db.run("INSERT OR REPLACE INTO memo_vec(item, rev, model, vec) VALUES (?, ?, ?, ?)", .text(m.id), Val(m.rev), .text(model), .text(Sense.pack(vec)))
-                }
+                if c.model == q.model { found.append((m, c.vec)) }
             }
         }
-        return scored.sorted { $0.0 > $1.0 }.prefix(limit).map(\.1)
+        try keepVec(fresh)
+        return zip(Sense.rank(q, found.map(\.vec)), found).filter { $0.0 >= floor }.sorted { $0.0 > $1.0 }.prefix(limit).map(\.1.m)
     }
 
     /// 按字找的和按意思找的合在一起排（两边的名次都算分，按字找的同分在前）。意思那边没开就只按字
     func blend(_ words: String, scopes: [String], limit: Int = 20, semantic: Bool = Sense.on, who: Readable? = nil) throws -> [Memo] {
         let a = try hunt(words, scopes: scopes, limit: limit, usable: true, who: who)
         guard semantic else { return a }
-        let b = (try? near(words, scopes: scopes, limit: limit)) ?? []      // 向量那边出错：照旧用按字找的
+        let b = (try? near(words, scopes: scopes, limit: min(limit, 12), who: who)) ?? []      // 向量那边出错：照旧用按字找的
         var score: [String: Double] = [:], memo: [String: Memo] = [:]
-        for (i, m) in a.enumerated() { score[m.id, default: 0] += 1 / Double(60 + i) + 1e-9; memo[m.id] = m }
-        for (i, m) in b.enumerated() { score[m.id, default: 0] += 1 / Double(60 + i); memo[m.id] = m }
+        for (i, m) in a.enumerated() { score[m.id, default: 0] += 1 / Double(20 + i) + 1e-9; memo[m.id] = m }
+        for (i, m) in b.enumerated() { score[m.id, default: 0] += 1 / Double(20 + i); memo[m.id] = m }
         return score.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(limit).compactMap { memo[$0.key] }
     }
 
     /// 聊天时自己想起来：单个字、换了说法（联想词）也算对上。比最像的那条差太多的不要
-    /// 12-17 出了 70 句平常话测过：按词找前十条想得起来六成，加上单字和联想词九成五（Tests/MemoryEval.swift）
+    /// 12-17 出了 70 句平常话测过（Tests/MemoryEval.swift、tools/sense.swift）
     func hunt(_ words: String, scopes: [String], limit: Int = 10, usable: Bool = true, gate: Double = 0.3, who: Readable? = nil) throws -> [Memo] {
         guard canSearch, indexed else { return try search(words, scopes: scopes, limit: limit, usable: usable, who: who) }
         guard limit > 0, !scopes.isEmpty, let match = Cut.loose(words, scopes: try scopes.map(scopeKey)) else { return [] }
