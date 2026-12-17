@@ -978,7 +978,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.webViews.staticTexts["周末计划"].waitForExistence(timeout: 40), "没在旁边打开")
         sleep(2)
         shot("网6-旁边打开")
-        app.navigationBars.buttons["更多"].allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        app.navigationBars.buttons.matching(NSPredicate(format: "label == '更多'")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
         XCTAssert(app.buttons["网站数据"].waitForExistence(timeout: 5))
         shot("网7-更多")
         app.buttons["网站数据"].firstMatch.tap()
