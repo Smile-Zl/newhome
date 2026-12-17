@@ -64,7 +64,7 @@ enum Phone {
 
 extension Home {
     /// 读到她生活里东西的工具：结果只在这一回合里带着
-    nonisolated static let lifeReads: Set<String> = ["calendar_read", "reminders_read", "home_devices", "apple_home", "health_read", "location"]
+    nonisolated static let lifeReads: Set<String> = ["calendar_read", "reminders_read", "home_devices", "apple_home", "health_read", "location", "contact", "photos"]
 
     /// 这一回合读到的现在还能带着吗：开关还开着、系统权限还在、还连着
     func readOK(_ name: String, key: String? = nil) -> Bool {
@@ -76,6 +76,8 @@ extension Home {
         case "apple_home": return !gripsOff.contains(.readHome) && Nest.on
         case "health_read": return !gripsOff.contains(.readHealth)
         case "location": return Locator.shared.usable
+        case "photos": return !gripsOff.contains(.readPhotos) && Album.allowed
+        case "contact": return !gripsOff.contains(.readPeople) && People.allowed
         default: return true
         }
     }

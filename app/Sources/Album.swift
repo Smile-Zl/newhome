@@ -1,0 +1,113 @@
+import Photos
+import UIKit
+import Vision
+
+/// 手机相册：只在对方要找照片的时候翻。认字、认东西都在手机上做，发给 AI 的是认出来的字；
+/// 点名要哪一张才把那一张拿出来
+enum Album {
+    nonisolated struct Hit: Sendable, Equatable {
+        var id: String
+        var at: Date
+        var screen: Bool
+        var words = ""
+        var things: [String] = []
+
+        func line(_ n: Int) -> String {
+            "- #\(n) " + Phone.stamp(at) + (screen ? " 截图" : " 照片") + (things.isEmpty ? "" : "，画面：" + things.prefix(5).joined(separator: "、"))
+                + (words.isEmpty ? "" : "，图里的字：" + String(words.replacingOccurrences(of: "\n", with: " ").prefix(160)))
+        }
+    }
+
+    static var allowed: Bool { [.authorized, .limited].contains(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
+    static func ask() async -> Bool { [.authorized, .limited].contains(await PHPhotoLibrary.requestAuthorization(for: .readWrite)) }
+
+    /// 对得上没有：要找的字里有一个在图里，或者要找的东西里有一个在画面里；都没写就都算
+    nonisolated static func match(_ h: Hit, words: [String], things: [String]) -> Bool {
+        if words.isEmpty, things.isEmpty { return true }
+        let text = h.words.lowercased().filter { !$0.isWhitespace }
+        return words.contains { text.contains($0.lowercased().filter { !$0.isWhitespace }) } || things.contains { t in h.things.contains { $0.lowercased().contains(t.lowercased()) } }
+    }
+
+    /// 从新到旧翻这段日子里的照片，最多翻 60 张、25 秒
+    @concurrent static func find(from: Date, to: Date, screen: Bool?, words: [String], things: [String], want: Int) async -> (hits: [Hit], looked: Int, all: Int) {
+        let o = PHFetchOptions()
+        o.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@ AND mediaType == %d", from as NSDate, to as NSDate, PHAssetMediaType.image.rawValue)
+        o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        let found = PHAsset.fetchAssets(with: o), until = Date.now.addingTimeInterval(25)
+        var all: [PHAsset] = []
+        found.enumerateObjects { a, _, _ in all.append(a) }
+        if let screen { all.removeAll { $0.mediaSubtypes.contains(.photoScreenshot) != screen } }
+        var hits: [Hit] = [], looked = 0
+        for a in all.prefix(60) {
+            if Task.isCancelled || hits.count >= want || Date.now > until { break }
+            looked += 1
+            autoreleasepool {
+                var h = Hit(id: a.localIdentifier, at: a.creationDate ?? from, screen: a.mediaSubtypes.contains(.photoScreenshot))
+                if let cg = picture(a, side: 1400)?.cgImage { (h.words, h.things) = see(cg) }
+                if match(h, words: words, things: things) { hits.append(h) }
+            }
+        }
+        return (hits, looked, all.count)
+    }
+
+    @concurrent static func full(_ id: String) async -> Data? {
+        PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject.flatMap { picture($0, side: 1800) }?.jpegData(compressionQuality: 0.85)
+    }
+
+    nonisolated private static func picture(_ a: PHAsset, side: CGFloat) -> UIImage? {
+        let o = PHImageRequestOptions()
+        o.isSynchronous = true      // 已经在后台了，一张张来
+        o.isNetworkAccessAllowed = true      // 原图在 iCloud 上的也取
+        o.deliveryMode = .highQualityFormat
+        o.resizeMode = .exact
+        var out: UIImage?
+        PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: o) { i, _ in out = i }
+        return out
+    }
+
+    nonisolated private static func see(_ cg: CGImage) -> (String, [String]) {
+        let read = VNRecognizeTextRequest(), look = VNClassifyImageRequest()
+        read.recognitionLevel = .accurate
+        read.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
+        try? VNImageRequestHandler(cgImage: cg).perform([read, look])
+        return ((read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n"),
+                (look.results ?? []).filter { $0.confidence > 0.3 }.prefix(8).map(\.identifier))
+    }
+}
+
+extension Home {
+    /// 工具 photos：在相册里找、拿出一张
+    func photos(_ one: Act, _ d: [String: Any], in b: Bubble) async -> String {
+        let chat = id
+        guard await Album.ask() else { return "对方没让 Yowo 看相册。要用就请对方到 iPhone 的 设置 → Yowo → 照片 里打开，或者直接把那张发到聊天里" }
+        if let n = (d["show"] as? Int) ?? Int(d["show"] as? String ?? "") {
+            guard album.indices.contains(n - 1) else { return "没有 #\(n)，先找一遍再说要哪张" }
+            let h = album[n - 1]
+            guard let data = await Album.full(h.id) else { return "这张打不开，可能刚被删了，或者原图在 iCloud 上没下载下来" }
+            guard !Task.isCancelled, id == chat else { return "停下了" }
+            guard let name = keepPicture(data) else { return "这张没存下来" }
+            if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
+            shotFor[one.id] = name
+            let note = mind?.blind == true ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(data) }.value) : ""
+            return "放出来了，对方看得到，图也在这次结果里：" + Phone.stamp(h.at) + (h.screen ? " 的截图" : " 拍的") + note
+        }
+        let cal = Calendar.current
+        func day(_ k: String) -> Date? { (d[k] as? String).flatMap { $0.isEmpty ? nil : Phone.when($0)?.date }.map(cal.startOfDay) }
+        for k in ["from", "to"] { if let s = d[k] as? String, !s.isEmpty, day(k) == nil { return "\(k) 认不出是哪天，写成 2026-12-08" } }
+        let last = day("to") ?? day("from") ?? cal.startOfDay(for: .now)
+        let first = day("from") ?? cal.date(byAdding: .day, value: -30, to: last) ?? last      // 没说哪天：最近一个月
+        guard first <= last, let end = cal.date(byAdding: .day, value: 1, to: last) else { return "from 要在 to 前面" }
+        func list(_ k: String) -> [String] { ((d[k] as? [String]) ?? (d[k] as? String)?.components(separatedBy: CharacterSet(charactersIn: " ,，、")) ?? []).filter { !$0.isEmpty } }
+        let words = list("words"), things = list("things")
+        let screen: Bool? = ["photo": false, "screenshot": true][d["kind"] as? String ?? ""]
+        let got = await Album.find(from: first, to: end, screen: screen, words: words, things: things, want: 10)
+        guard !Task.isCancelled, id == chat else { return "停下了" }
+        let some = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited ? "（对方只给 Yowo 看了一部分照片，没给的找不到）" : ""
+        let range = Recall.day(first) + (first == last ? "" : " 到 " + Recall.day(last))
+        guard !got.hits.isEmpty else { return range + " 一共 \(got.all) 张，翻了最近的 \(got.looked) 张，没有对得上的。" + (got.looked < got.all ? "把日子说得具体一点再找" : "") + some }
+        let base = album.count
+        album += got.hits
+        return range + " 一共 \(got.all) 张，翻了 \(got.looked) 张，对得上的：\n" + got.hits.enumerated().map { $1.line(base + $0 + 1) }.joined(separator: "\n")
+            + "\n这些是手机认出来的字和东西，不一定准，也还没给对方看。要把哪张拿出来给对方看、自己也看清楚，就写 show" + some
+    }
+}

@@ -65,7 +65,7 @@ class H(BaseHTTPRequestHandler):
             for i in range(0, len(text), 9):
                 self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'content': text[i:i + 9]}}]}, ensure_ascii=False) + '\n\n').encode()); self.wfile.flush(); time.sleep(.7 if slow else .15)
             for n, (name, args) in enumerate(me.get('calls', [])):
-                args = json.dumps(args, ensure_ascii=False).replace('{明天}', (datetime.date.today() + datetime.timedelta(days=1)).isoformat())
+                args = json.dumps(args, ensure_ascii=False).replace('{明天}', (datetime.date.today() + datetime.timedelta(days=1)).isoformat()).replace('{今天}', datetime.date.today().isoformat())
                 for k in range(0, len(args), 40):
                     if len(args) > 2000: time.sleep(.012)      # 写代码要写一会儿
                     one = {'index': n, 'function': {'arguments': args[k:k + 40]}}

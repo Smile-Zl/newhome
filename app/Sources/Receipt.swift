@@ -16,6 +16,7 @@ struct Receipt: View {
 
     private var kind: (title: String, icon: String, cancel: String) {
         switch act.name {
+        case "alarm": ("闹钟", "alarm", "取消闹钟")
         case "follow_up": ("跟进", "eye", "取消跟进")
         case "call_back": ("语音通话预约", "phone.arrow.up.right", "取消预约")
         default: ("提醒", "bell", "取消提醒")
@@ -65,7 +66,7 @@ struct Receipt: View {
                     .font(.ui(.subheadline))
                     .disabled(busy)
                 }
-                if lost, !gone { Text("系统中已找不到这条通知，可以让 AI 重新设定。").font(.ui(.caption)).foregroundStyle(.secondary) }
+                if lost, !gone { Text("系统中已找不到这一条，可以让 AI 重新设定。").font(.ui(.caption)).foregroundStyle(.secondary) }
                 if open, act.name == "follow_up", rule == nil { Text("到时间前，系统允许时会先在后台查好，会计入用量。").font(.ui(.caption)).foregroundStyle(.secondary) }
                 if let note { Text(note).font(.ui(.caption)).foregroundStyle(.red) }
             }
@@ -75,6 +76,11 @@ struct Receipt: View {
         }
         .task(id: "\(act.at ?? 0)\(phase == .active)\(note ?? "")") {      // 回到聊天、回到前台、操作失败后，核对系统里还有没有这条
             guard let t = act.ticket, act.gone != true, rule != nil || when > .now else { return }
+            if Ringer.mine(t) {
+                let k = Ringer.live[t]
+                (lost, live) = (k == nil, k?.rule)
+                return
+            }
             let now = await Notify.waiting(t)
             lost = now == nil
             live = now.flatMap { Rule($0) }      // 在别处改过时间的：照系统里排着的显示
@@ -190,7 +196,8 @@ extension Home {
     /// 取消：撤掉还没发的通知，记录里也写上（AI 下次看得到）
     func cancelTicket(_ a: Act, in b: Bubble) async -> String? {
         guard let t = a.ticket, here(b, a) != nil else { return "请回到原对话再操作" }
-        guard await Notify.waiting(t) != nil else { return "已经到时间或已失效，无法取消" }
+        if Ringer.mine(t) { guard Ringer.live[t] != nil else { return "已经到时间或已失效，无法取消" } }
+        else { guard await Notify.waiting(t) != nil else { return "已经到时间或已失效，无法取消" } }
         guard let i = here(b, a), b.acts[i].gone != true else { return nil }
         Notify.revoke([t])
         Scout.remove([t])
@@ -205,6 +212,16 @@ extension Home {
         guard let t = a.ticket, here(b, a) != nil else { return "请回到原对话再操作" }
         guard rule != nil || date > .now.addingTimeInterval(30), date <= Home.ticketLimit(a.name) else { return a.name == "call_back" ? "请选 30 天以内、现在以后的时间" : "请选一年以内、现在以后的时间" }
         if a.name == "call_back", isGroup { return "群聊里不能预约语音通话" }
+        if Ringer.mine(t) {
+            let was = Ringer.kept[t]
+            if let bad = await Ringer.move(t, to: date, rule: rule, tint: ringTint) { return bad }
+            guard let j = here(b, a) else {
+                if removed?.groups.contains(where: { $0.lines.contains { $0 === b } }) == true { Ringer.cancel([t]); return nil }      // 改的那一会儿被删了：以删除为准
+                if let was { try? await Ringer.set(t, was, tint: ringTint) }      // 切走了：存不上，换回原来的
+                return "请回到原对话再操作"
+            }
+            return settled(b, j, t, date, rule)
+        }
         let c = UNUserNotificationCenter.current()
         guard let old = await Notify.waiting(t) else { return "已经到时间或已失效，无法更改" }
         guard let i = here(b, a), b.acts[i].gone != true else { return "这条已经取消了" }
@@ -231,6 +248,11 @@ extension Home {
             if rule == nil { try? await c.add(old) } else { try? await Notify.place(old.content, id: t, at: date, rule: Rule(old)) }
             return "请回到原对话再操作"
         }
+        return settled(b, j, t, date, rule)
+    }
+
+    /// 系统那边改好了：回执和记录跟着改
+    private func settled(_ b: Bubble, _ j: Int, _ t: String, _ date: Date, _ rule: Rule?) -> String? {
         guard b.acts[j].gone != true else {      // 改的那一会儿又被取消了：以取消为准
             Notify.revoke([t])
             return nil

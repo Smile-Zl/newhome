@@ -5,17 +5,29 @@ struct Preset: Identifiable, Sendable {
     let name: String
     let icon: String
     let about: String
+    var data = ""      // 数据怎么存的：告诉 AI，它才能替对方往里记
     var id: String { name }
 
     static let all = [
-        Preset(name: "记账", icon: "yensign.circle", about: "记支出和收入，按月看花在哪"),
+        Preset(name: "记账", icon: "yensign.circle", about: "记支出和收入，按月看花在哪",
+               data: "记在 items 这个键里，是个数组，一笔一条：{\"t\": \"now\", \"d\": \"2026-12-17\", \"k\": \"out\", \"c\": \"餐饮\", \"f\": 3800, \"n\": \"午饭\"}。d 是哪天；k 是 out 支出或 in 收入；c 支出只有 餐饮、交通、购物、娱乐、生活、其他，收入只有 工资、红包、其他；f 是金额，单位是分（38 元写 3800）；n 是备注"),
         Preset(name: "倒数日", icon: "hourglass", about: "考试、生日、纪念日还有几天"),
         Preset(name: "番茄钟", icon: "timer", about: "专注 25 分钟，休息 5 分钟"),
-        Preset(name: "习惯打卡", icon: "checkmark.circle", about: "每天打卡，看连续了几天"),
+        Preset(name: "习惯打卡", icon: "checkmark.circle", about: "每天打卡，看连续了几天",
+               data: "记在 habits 这个键里，是个数组，一个习惯一条：{\"id\": \"now\", \"n\": \"背单词\", \"days\": [\"2026-12-17\"]}。days 是打过卡的日子，今天打卡就把今天加进去（先 read_data 看现在的，再用 set 写回整个数组）"),
     ].filter { Bundle.main.url(forResource: $0.name, withExtension: "html", subdirectory: "Presets") != nil }
 }
 
 extension Home {
+    /// 工具 make 写 preset：对方要的正好有现成的，直接装，不用从头写
+    func takePreset(_ name: String) async -> String {
+        guard let p = Preset.all.first(where: { $0.name == name }) else { return "没有叫「\(name)」的现成应用。有：" + Preset.all.map(\.name).joined(separator: "、") + "。name 照着写" }
+        let how = p.data.isEmpty ? "" : "。数据" + p.data + "。加一条用 change_data 的 append"
+        if made(name) != nil { return "已经有「\(name)」了，直接用" + how }
+        let r = await install(p)
+        return r + (r.hasPrefix("做好了") ? how : "")
+    }
+
     /// 装一个现成的：跟 AI 做的一样走一遍试跑，装好就在作品页里
     func install(_ p: Preset) async -> String {
         guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"),

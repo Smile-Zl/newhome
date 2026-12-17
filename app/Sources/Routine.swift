@@ -109,6 +109,7 @@ extension Notify {
 
     /// 撤掉：排着的（重复的几条一起）、通知中心里还摆着的、「晚点再提醒」另排的
     static func revoke(_ tickets: [String]) {
+        Ringer.cancel(tickets)      // 里面是闹钟的，撤闹钟
         let c = UNUserNotificationCenter.current(), ids = Rule.ids(tickets)
         c.removePendingNotificationRequests(withIdentifiers: ids)
         c.removeDeliveredNotifications(withIdentifiers: ids)
@@ -127,7 +128,7 @@ extension Notify {
     }
 }
 
-/// 已设定的提醒：AI 帮着排的提醒、跟进、预约通话都在这儿，左滑取消
+/// 已设定的提醒：AI 帮着排的闹钟、提醒、跟进、预约通话都在这儿，左滑取消
 struct QueuedPage: View {
     @Environment(Home.self) private var home
     @State private var all: [Queued]?
@@ -160,6 +161,7 @@ struct QueuedPage: View {
     }
 
     private func icon(_ q: Queued) -> String {
+        if q.kind == "alarm" { return "alarm" }
         if q.rule != nil { return "repeat" }
         return ["follow": "eye", "call": "phone.arrow.up.right", "near": "location"][q.kind] ?? "bell"
     }

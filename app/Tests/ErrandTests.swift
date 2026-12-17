@@ -1,0 +1,66 @@
+import Testing
+import Foundation
+@testable import Newhome
+
+/// 跑腿：闹钟、通讯录、地图、打开别的 App、相册、往账本里加一笔
+@MainActor struct ErrandTests {
+    private func day(_ y: Int, _ m: Int, _ d: Int, _ h: Int) -> Date { Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: h))! }
+
+    @Test func 闹钟响在周几() {
+        let fri = day(2026, 12, 18, 7)
+        #expect(Ringer.days(Rule(.weekly, fri)) == [.friday] && Ringer.days(Rule(.weekly, day(2026, 12, 20, 7))) == [.sunday])
+        #expect(Ringer.days(Rule(.weekdays, fri)) == [.monday, .tuesday, .wednesday, .thursday, .friday] && Ringer.days(Rule(.daily, fri)).count == 7 && Ringer.days(Rule(.monthly, fri)).isEmpty)
+        let id = UUID()
+        #expect(Ringer.key(Ringer.head + id.uuidString) == id && Ringer.key("later." + id.uuidString) == nil && !Ringer.mine("later.x"))
+        let q = Queued(id: Ringer.head + id.uuidString, kind: "alarm", text: "起床", at: fri, rule: Rule(.weekdays, fri))
+        #expect(q.line.contains("〔闹钟〕工作日 07:00  起床"))
+        #expect(Act(id: "1", name: "alarm", input: #"{"minutes":8,"text":"关火"}"#).gist == "关火")
+    }
+
+    @Test func 找得对人() {
+        let all = [Person(name: "妈妈", phones: [.init(label: "住宅", value: "0571 8888"), .init(label: "手机", value: "+86 138-0000-1111")]),
+                   Person(name: "李明", nick: "小李"), Person(name: "李明华"), Person(name: "王小李"), Person(name: "张医生", org: "长生医院")]
+        #expect(Person.pick(all, "我妈").map(\.name) == ["妈妈"] && Person.pick(all, "老妈").first?.phone.map { Person.digits($0.value) } == "+8613800001111")
+        #expect(Person.pick(all, "小李").map(\.name) == ["李明"])      // 昵称一模一样的排在名字里带着的前面
+        #expect(Person.pick(all, "李明").map(\.name) == ["李明"] && Person.pick(all, "李").isEmpty && Person.pick(all, "医院").map(\.name) == ["张医生"])
+        #expect(Person.pick(all, "赵六").isEmpty && Person.pick(all, " ").isEmpty)
+        #expect(Person.number("138-0000 1111") == "13800001111" && Person.number("+86 10086") == "+8610086" && Person.number("小李2") == nil && Person.number("12") == nil)
+    }
+
+    @Test func 打开的地址() {
+        #expect(Door.link("微信") == "weixin://" && Door.link("Apple Music") == "music://" && Door.link("B站") == "bilibili://" && Door.link("没听过") == nil)
+        #expect(Door.web("12306.cn") == "https://12306.cn" && Door.web("tel://110") == nil && Door.web("javascript:alert(1)") == nil && Door.web("https://a:b@c.com") == nil && Door.web("weixin://") == nil)
+        #expect(Door.apps.allSatisfy { URL(string: $0.link) != nil })
+        let s = Door.shortcut("回家 模式", "a&b+c") ?? ""
+        #expect(s.hasPrefix("shortcuts://x-callback-url/run-shortcut?name=") && s.contains("a%26b%2Bc") && !s.contains(" "))
+        let spot = NearSpot(name: "虹桥火车站", address: "", lat: 31.2, lon: 121.3)
+        #expect(Door.route(spot, by: "walk", app: "apple")?.contains("dirflg=w") == true && Door.route(spot, by: "ride", app: "amap")?.contains("t=3") == true && Door.route(spot, by: "drive", app: "baidu")?.hasPrefix("baidumap://map/direction?") == true)
+        #expect(["apple", "amap", "baidu"].allSatisfy { Door.route(spot, by: "drive", app: $0).flatMap(URL.init(string:)) != nil })
+    }
+
+    @Test func 相册对得上才算() {
+        let h = Album.Hit(id: "1", at: .now, screen: false, words: "合 计\n38.00", things: ["receipt", "document"])
+        #expect(Album.match(h, words: ["合计"], things: []) && Album.match(h, words: ["发票"], things: ["Receipt"]) && !Album.match(h, words: ["发票"], things: ["cat"]) && Album.match(h, words: [], things: []))
+        #expect(h.line(3).hasPrefix("- #3 ") && h.line(3).contains("38.00"))
+    }
+
+    @Test func 往数组里加一条() throws {
+        let one = try #require(Stash.append(nil, ["t": "now", "d": "2026-12-17", "f": 3800]))
+        let two = try #require(Stash.append(one, #"{"t":"now","d":"2026-12-18","f":500}"#))
+        let list = try #require(try JSONSerialization.jsonObject(with: Data(two.utf8)) as? [[String: Any]])
+        #expect(list.count == 2 && list[0]["f"] as? Int == 3800 && list[1]["d"] as? String == "2026-12-18")
+        #expect((list[0]["t"] as? Double ?? 0) > 1_700_000_000_000 && list[0]["t"] as? Double != list[1]["t"] as? Double)
+        #expect(Stash.append(#"{"a":1}"#, ["b": 2]) == nil && Stash.append("", ["b": 2]) == #"[{"b":2}]"#)
+    }
+
+    @Test func 新本事都接上了() {
+        let names = Set(Tool.all.map(\.name)), new = ["alarm", "contact", "maps", "open_app", "photos", "device"]
+        #expect(names.isSuperset(of: new))
+        for n in new { #expect(!Act.doing(n).isEmpty) }
+        #expect(Home.hints("明早七点叫我起床") == ["alarm"] && Home.hints("附近有没有药店").contains("maps") && Home.hints("中午花了三十八").contains("change_data"))
+        var a = Act(id: "1", name: "contact", input: "{}", result: "给「妈妈」：对方没发，关掉了")
+        #expect(Home.sent(a))
+        a.result = "- 妈妈\n  电话：1"
+        #expect(!Home.sent(a))
+    }
+}

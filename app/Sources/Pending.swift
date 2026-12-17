@@ -4,13 +4,13 @@ import UserNotifications
 /// 新家自己排着、还没到点的一件事：提醒、帮着盯的跟进、约好的通话
 nonisolated struct Queued: Sendable, Equatable {
     var id: String
-    var kind: String        // remind 提醒 / follow 跟进 / call 预约通话 / near 到地方提醒
+    var kind: String        // alarm 闹钟 / remind 提醒 / follow 跟进 / call 预约通话 / near 到地方提醒
     var text: String
     var at: Date            // 到地方的那种没有钟点：记成很久以后，排在最后
     var place: String? = nil
     var rule: Rule? = nil      // 重复的：at 是下一次
 
-    var name: String { ["remind": "提醒", "follow": "跟进", "call": "预约通话", "near": "到地方提醒"][kind] ?? "提醒" }
+    var name: String { ["alarm": "闹钟", "remind": "提醒", "follow": "跟进", "call": "预约通话", "near": "到地方提醒"][kind] ?? "提醒" }
     var code: String { String(id.suffix(6)) }      // 给 AI 认的短编号：几条字一样（比如两通预约通话）时靠它分
     var line: String { "- 〔\(name)〕" + (place.map { "「\($0)」附近" } ?? rule?.label ?? Phone.stamp(at)) + "  " + text + "（编号 \(code)）" }
 
@@ -48,7 +48,8 @@ extension Home {
             (r.identifier, r.content.body, r.content.userInfo["follow"] as? String, r.content.userInfo["call"] != nil, (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
              r.trigger is UNLocationNotificationTrigger ? (r.content.userInfo["place"] as? String ?? "某个地方") : nil)
         })
-        return Queued.fold(all, rules: rules)
+        let rings = Ringer.live.map { t, k in Queued(id: t, kind: "alarm", text: k.text, at: k.rule?.next() ?? Date(timeIntervalSince1970: k.at), rule: k.rule) }
+        return (Queued.fold(all, rules: rules) + rings).sorted { $0.at != $1.at ? $0.at < $1.at : $0.id < $1.id }
     }
 
     /// 取消一件：通知撤掉，替它查的也停，聊天里的回执跟着变
@@ -63,7 +64,7 @@ extension Home {
         let action = d["action"] as? String ?? "list"
         let all = await Home.queued()
         if action == "list" {
-            return all.isEmpty ? "现在没有排着的提醒、跟进、预约通话和到地方提醒" : all.prefix(40).map(\.line).joined(separator: "\n")
+            return all.isEmpty ? "现在没有排着的闹钟、提醒、跟进、预约通话和到地方提醒" : all.prefix(40).map(\.line).joined(separator: "\n")
         }
         guard action == "cancel" || action == "move" else { return "action 只能写 list、cancel、move" }
         let find = (d["find"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -82,6 +83,12 @@ extension Home {
         guard let w = Phone.when(d["to"] as? String ?? ""), !w.allDay else { return "to 写成 2026-12-08 15:00 这样，要具体到几点几分" }
         guard one.rule != nil || w.date > .now.addingTimeInterval(30) else { return "这个时间已经过了" }
         guard w.date <= .now.addingTimeInterval((one.kind == "call" ? 30 : 366) * 86_400) else { return one.kind == "call" ? "预约通话只能排 30 天以内" : "只能排一年以内" }
+        if one.kind == "alarm" {
+            let rule = one.rule.map { Rule($0.kind, w.date) }
+            if let bad = await Ringer.move(one.id, to: w.date, rule: rule, tint: ringTint) { return bad }
+            markTicket(one.id) { a in (a.at, a.rule) = ((rule?.next() ?? w.date).timeIntervalSince1970, rule) }
+            return "改好了：" + (rule?.said(from: w.date) ?? Phone.stamp(w.date)) + " 的闹钟「\(one.text)」（原来是 " + (one.rule?.label ?? Phone.stamp(one.at)) + "）"
+        }
         guard let old = await Notify.waiting(one.id) else { return "这条刚到点或者已经没了，改不了" }
         var content: UNNotificationContent = old.content
         if old.content.userInfo["found"] != nil, let n = old.content.mutableCopy() as? UNMutableNotificationContent {      // 后台查好的结果是按旧时间查的：换回普通提醒，到新时间再查

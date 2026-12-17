@@ -199,6 +199,8 @@ import UserNotifications
     var removed: (chat: UUID, groups: [(at: Int, lines: [Bubble])], token: UUID)?      // 刚删的：几秒内能撤销
     @ObservationIgnored var held: [UNNotificationRequest] = []      // 刚删的话里先撤下的提醒，撤销时排回去
     @ObservationIgnored var heldWatches: [Watch] = []
+    @ObservationIgnored var album: [Album.Hit] = []      // 在相册里找到过的：编号是第几个（只在这次打开 App 期间算数）
+    @ObservationIgnored var heldRings: [String: Ringer.Kept] = [:]
     var quoting: (text: String, mine: Bool)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
@@ -1564,6 +1566,13 @@ import UserNotifications
             ("change_look", ["外观", "样子", "主题", "配色", "颜色", "背景", "字体", "字有点", "字太", "气泡", "风格"]),
             ("make", ["做个", "做一个", "写个", "写一个", "小程序", "应用", "小游戏", "小工具"]),
             ("change_memory", ["记错", "别记", "不用记", "忘掉", "忘了吧", "改一下记忆"]),
+            ("alarm", ["闹钟", "起床", "叫醒", "计时", "关火"]),
+            ("contact", ["打电话", "打个电话", "短信", "发信息", "发个信息", "邮件", "通讯录", "手机号", "电话号码", "的电话"]),
+            ("photos", ["照片", "截图", "相册", "拍的"]),
+            ("device", ["手电筒", "亮度", "太亮", "太暗", "电量", "多少电"]),
+            ("open_app", ["快捷指令", "扫一扫", "付款码", "乘车码", "打开微信", "打开支付宝", "微信上", "发微信"]),
+            ("change_data", ["记账", "记一笔", "花了", "打卡"]),
+            ("maps", ["导航", "附近", "周边", "离我近", "怎么走", "怎么去"]),
             ("call_back", ["打电话", "打个电话", "语音通话", "给我打"]),
             ("calendar_add", ["日程", "日历", "加个会", "排到"]),
             ("remind_near", ["到了", "到公司", "到家", "到超市", "路过", "离开的时候", "到那儿", "到地方"]),
@@ -1572,7 +1581,7 @@ import UserNotifications
             ("reminder_change", ["做完了", "完成了", "搞定了", "勾掉", "划掉", "待办"]),
             ("music", ["放歌", "放首", "听歌", "音乐", "下一首", "暂停"]),
             ("health_read", ["步数", "睡眠", "心率", "健康数据"]),
-            ("location", ["附近", "我在哪", "这附近", "周边", "离我近", "怎么走"]),
+            ("location", ["我在哪"]),
             ("hand_off", ["电脑上", "交给电脑", "后台跑"]),
         ]
         return Set(rules.filter { _, words in words.contains { said.localizedCaseInsensitiveContains($0) } }.prefix(2).map(\.0))
@@ -1844,6 +1853,7 @@ extension Home {
             let watches = Scout.list.filter { tickets.contains($0.ticket) }
             Scout.remove(tickets)
             heldWatches = watches
+            heldRings = Ringer.live.filter { tickets.contains($0.key) }
             Task {
                 let c = UNUserNotificationCenter.current()
                 let keep = await c.pendingNotificationRequests().filter { tickets.contains(Rule.base($0.identifier)) }
@@ -1869,6 +1879,9 @@ extension Home {
         held = []
         for w in heldWatches { Scout.add(w) }
         heldWatches = []
+        let rings = heldRings, tint = ringTint
+        heldRings = [:]
+        Task { for (t, k) in rings where k.rule != nil || k.at > Date.now.timeIntervalSince1970 { try? await Ringer.set(t, k, tint: tint) } }
         Task { for q in back where (q.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map({ $0 > .now }) ?? false { try? await UNUserNotificationCenter.current().add(q) } }
         save()
     }
@@ -1879,6 +1892,7 @@ extension Home {
         removed = nil
         held = []
         heldWatches = []
+        heldRings = [:]
         if r.chat == id, blank { drop(id); fresh() }      // 删空了的那段：整段删掉
         let lines = r.groups.flatMap(\.lines)
         for one in lines {

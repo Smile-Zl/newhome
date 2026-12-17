@@ -246,6 +246,7 @@ struct PictureStrip: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
     let names: [String]
+    var leading = false      // AI 从相册里拿出来的：跟它的话一起靠左
     @State private var open: String?
 
     var body: some View {
@@ -265,7 +266,7 @@ struct PictureStrip: View {
         }
         }
         .scrollIndicators(.hidden)
-        .defaultScrollAnchor(paint.left ? .leading : .trailing)
+        .defaultScrollAnchor(leading || paint.left ? .leading : .trailing)
         .fullScreenCover(item: Binding { open.map(Shown.init) } set: { open = $0?.id }) { s in
             ZStack(alignment: .topTrailing) {
                 Color.black.ignoresSafeArea()

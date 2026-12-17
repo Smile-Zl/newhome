@@ -872,7 +872,10 @@ final class WalkTests: XCTestCase {
         app.navigationBars["更改时间"].buttons["保存"].tap()
         XCTAssert(app.navigationBars["更改时间"].waitForNonExistence(timeout: 10), "改时间没成功")
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '每周六 18:00'")).firstMatch.waitForExistence(timeout: 8), "改成每周六，回执没跟着变")
-        app.buttons["更多"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()      // 设置在对话列表的「更多」里
+        XCTAssert(app.navigationBars["对话"].waitForExistence(timeout: 8))
+        app.navigationBars["对话"].buttons["更多"].firstMatch.tap()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 5))
         app.buttons["设置"].firstMatch.tap()
         XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 8))
         let chat = app.buttons["聊天设置"].firstMatch
@@ -899,6 +902,71 @@ final class WalkTests: XCTestCase {
         sleep(1)
         XCTAssert(!row.exists, "左滑取消，没拿掉")
         shot("重5-取消了一条")
+    }
+
+    /// 跑腿：真闹钟、记一笔账、翻相册、查通讯录、找地方、写信息
+    @MainActor func testZErrand() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
+        app.launch()
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        if app.buttons["连接"].waitForExistence(timeout: 8) {
+            app.buttons["连接"].firstMatch.tap()
+            XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
+            app.staticTexts["DeepSeek"].tap()
+            fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
+            fill(app.secureTextFields["密钥"], "good")
+            app.navigationBars.buttons["连接"].tap()
+            XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
+        } else if !app.navigationBars["对话"].exists {
+            app.navigationBars.buttons.firstMatch.tap()
+            if app.navigationBars["对话"].waitForExistence(timeout: 8) { app.navigationBars["对话"].buttons["新建对话"].tap() }
+        }
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        /// 发一句，系统问权限就点允许，等它答完
+        func ask(_ words: String, _ answer: String, allow: [String] = []) {
+            fill(say, words)
+            app.buttons["发送"].tap()
+            for names in allow.map({ $0.components(separatedBy: "|") }) {
+                let hit = NSPredicate(format: names.map { _ in "label BEGINSWITH %@" }.joined(separator: " OR "), argumentArray: names)
+                let until = Date.now.addingTimeInterval(10)
+                while Date.now < until {
+                    if let b = [board, app].map({ $0.buttons.matching(hit).firstMatch }).first(where: { $0.exists && $0.isHittable }) { b.tap(); break }
+                    usleep(400_000)
+                }
+            }
+            XCTAssert(app.staticTexts[answer].waitForExistence(timeout: 60), "没答：" + words)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.35)).tap()
+            sleep(2)
+        }
+        ask("明早七点叫我起床", "定好了，明早七点，静音也会响。", allow: ["允许|Allow"])
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '闹钟' AND label CONTAINS '明天 07:00'")).firstMatch.waitForExistence(timeout: 8), "闹钟的回执没出来")
+        shot("跑1-闹钟")
+        ask("中午吃饭花了三十八，记一下", "记好了，午饭三十八。")
+        shot("跑2-记账")
+        ask("把以前拍的照片找一张出来", "是这张吧。", allow: ["允许完全访问|Allow Full Access"])
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label == '图片'")).firstMatch.waitForExistence(timeout: 8), "照片没放出来")
+        shot("跑3-相册")
+        ask("小李的电话多少", "通讯录里翻到了。", allow: ["继续|允许|Continue|Allow", "共享所有|允许完全访问|允许所有|Share All|Allow Full"])
+        ask("帮我看几样", "都看过了。")
+        shot("跑4-看几样")
+        fill(say, "跟 10086 说查话费")
+        app.buttons["发送"].tap()
+        sleep(8)
+        shot("跑5-写信息")
+        let off = app.buttons.matching(NSPredicate(format: "label IN {'取消', 'Cancel'}")).firstMatch
+        if off.waitForExistence(timeout: 3) { off.tap() }
+        let drop = app.buttons.matching(NSPredicate(format: "label IN {'删除草稿', 'Delete Draft'}")).firstMatch
+        if drop.waitForExistence(timeout: 2) { drop.tap() }
+        XCTAssert(app.staticTexts["写好了，你看着发。"].waitForExistence(timeout: 30), "写信息那页关了以后没接着答")
+        let book = app.buttons.matching(NSPredicate(format: "identifier == '记账' OR label CONTAINS '记账'")).allElementsBoundByIndex.first { $0.isHittable }
+        if let book {
+            book.tap()
+            XCTAssert(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS '38.00'")).firstMatch.waitForExistence(timeout: 15), "账本里没有这一笔")
+            sleep(1)
+            shot("跑6-账本")
+        }
     }
 
     /// 一段聊了一千多句：打开只有最近一截，翻到头接上更早的、画面停在原来那句，再能回到最新

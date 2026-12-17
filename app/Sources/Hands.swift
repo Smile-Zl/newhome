@@ -34,7 +34,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var slim: Act {
         var a = self
         if name == "read_made" { a.result = "看过了" }
-        if name == "look_at_screen" || name == "look_at_file" { a.shot = nil }      // 以前截的屏、看过的画面不跟着发
+        if name == "look_at_screen" || name == "look_at_file" || name == "photos" { a.shot = nil }      // 以前截的屏、看过的画面不跟着发
         if name == "ask_ai", !result.hasPrefix(Home.answered) {      // 没问成（不让发、停了）：那段原文不留在聊天里往后发
             var d = JSON.read(input) ?? [:]
             d["ask"] = "（没发出去，内容不带）"
@@ -91,6 +91,12 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "follow_up": "记下要跟进的：" + (d["about"] as? String ?? "")
         case "call_back": "约好打电话：" + (d["at"] as? String ?? "")
         case "hand_off": "交给电脑：" + (d["title"] as? String ?? "")
+        case "alarm": "定闹钟：" + ((d["at"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? JSON.text(d["minutes"] ?? "") + " 分钟后") + " " + (d["text"] as? String ?? "")
+        case "contact": ["call": "打电话：", "facetime": "FaceTime：", "message": "写信息：", "mail": "写邮件："][d["action"] as? String ?? ""].map { $0 + (d["who"] as? String ?? "") } ?? "查通讯录：" + (d["who"] as? String ?? "")
+        case "open_app": (d["shortcut"] as? String).flatMap { $0.isEmpty ? nil : "运行快捷指令：" + $0 } ?? "打开：" + ((d["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? d["url"] as? String ?? "")
+        case "maps": (d["action"] as? String == "go" ? "导航去：" : "找地方：") + (d["place"] as? String ?? "")
+        case "photos": (d["show"] == nil ? "翻相册" : "拿出一张照片")
+        case "device": ["torch_on": "打开手电筒", "torch_off": "关掉手电筒", "brightness": "调屏幕亮度", "battery": "看电量"][d["action"] as? String ?? ""] ?? "动手机"
         case "remind_at": "定提醒：" + (d["at"] as? String ?? "") + " " + (d["text"] as? String ?? "")
         case "make_widget": "拼小组件：" + (d["name"] as? String ?? "")
         case "$web_search": "联网搜索"
@@ -109,7 +115,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在拿说明", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "alarm": "在定闹钟", "contact": "在翻通讯录", "open_app": "在打开", "maps": "在看地图", "photos": "在翻相册", "device": "在动手机", "music": "在弄音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在动家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在动家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
     }
 }
 
@@ -151,7 +157,10 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     case readPhone = "看日历和提醒", writePhone = "加日程和提醒"
     case readWeb = "读网页"
     case readHealth = "看健康数据"
-    case music = "放歌、切歌", askAI = "找其他 AI 帮忙", handOff = "交给电脑去办"      // 以前没归到细项里的：现在也能单独关
+    case music = "放歌、切歌"
+    case readPhotos = "看手机相册"
+    case readPeople = "看通讯录", reachPeople = "打电话、写信息和邮件", openApps = "打开别的 App 和快捷指令"
+    case askAI = "找其他 AI 帮忙", handOff = "交给电脑去办"      // 以前没归到细项里的：现在也能单独关
 
     var part: Part { [.remember, .recall, .changeMemory, .carryMemory].contains(self) ? .memory : .make }
 
@@ -175,12 +184,16 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readWeb: "读取网页和联网搜索"
         case .readHealth: "读取健康数据"
         case .music: "播放和切换音乐"
+        case .readPhotos: "读取相册"
+        case .readPeople: "读取通讯录"
+        case .reachPeople: "拨打电话、编写信息和邮件"
+        case .openApps: "打开其他 App 和快捷指令"
         case .askAI: "咨询其他 AI"
         case .handOff: "交给电脑处理"
         }
     }
     /// 只是看，不动东西
-    var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory, .readHome, .readPhone, .readWeb, .readHealth].contains(self) }
+    var reads: Bool { [.readMade, .readData, .readCarried, .lookAround, .recall, .carryMemory, .readHome, .readPhone, .readWeb, .readHealth, .readPeople, .readPhotos].contains(self) }
 
     /// 关了它，这些工具就不给 AI
     var tools: [String] {
@@ -198,10 +211,13 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readHome: ["home_devices", "apple_home"]
         case .controlHome: ["home_control", "apple_home_control"]
         case .readPhone: ["calendar_read", "reminders_read"]
-        case .writePhone: ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "remind_at", "remind_near", "follow_up", "call_back", "pending"]
+        case .writePhone: ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "alarm", "remind_at", "remind_near", "follow_up", "call_back", "pending"]
         case .readWeb: ["read_page", "web_search", "$web_search", "weather"]
         case .readHealth: ["health_read"]
         case .music: ["music"]
+        case .readPeople, .reachPeople: []      // 一个工具管查和拨，分别在里面看
+        case .openApps: ["open_app"]
+        case .readPhotos: ["photos"]
         case .askAI: ["ask_ai"]
         case .handOff: ["hand_off"]
         }
@@ -319,6 +335,7 @@ nonisolated struct Tool {
                 "kind": ["type": "string", "enum": ["background", "page"]],
                 "icon": s("应用图标：一个贴切的 SF Symbols 线条图标名（不带 .fill），比如 drop、hourglass、gamecontroller、book.closed。只换图标就只写 name 和 icon、color"),
                 "color": s("图标颜色 #RRGGBB，不写就跟主题色"),
+                "preset": ["type": "boolean", "description": "装现成的：记账、倒数日、番茄钟、习惯打卡 这四样已经做好了，对方要的就是它就只写 name（照着写）和 preset true，比从头写快"],
                 "html": s("完整的 HTML，样式和代码都写在里面"),
                 "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么"), "file": s("改拆开的哪个文件，不写是主页面")]], "description": "只改几处的时候用，就不用再写 html"],
                 "files": ["type": "array", "items": ["type": "object", "properties": ["path": s("比如 game.js、levels/1.json"), "content": s("文件全文")]], "description": "大一点的游戏、应用可以拆成几个文件，页面里用 <script src=\"/f/game.js\"></script>、fetch('/f/levels/1.json') 拿。不写的沿用上一版"],
@@ -337,13 +354,14 @@ nonisolated struct Tool {
             Tool(part: .make, name: "change_data", about: "直接改一个应用存的数据，比如对方说某笔记错了。改之前原来的会留一份，开着的页面当场跟着变。先 read_data 看清楚它怎么存的再改，值要照它原来的格式写（多半是 JSON 字符串）。", fields: [
                 "name": s("应用的名字"),
                 "set": ["type": "object", "additionalProperties": ["type": "string"], "description": "要写的键和值"],
+                "append": ["type": "object", "description": "往数组里加一条，不用把原来的重写一遍。键是存数组的那个键，值是要加的那一条（对象），比如 {\"items\": {\"t\": \"now\", …}}；里面写 \"now\" 的会换成现在的毫秒时间戳"],
                 "remove": ["type": "array", "items": ["type": "string"], "description": "要删的键"],
                 "clear": ["type": "boolean", "description": "true 是全部清空（先清再写 set）"],
             ]),
             Tool(name: "send_sticker", about: "发一张对方存的表情包。写想表达的意思（比如 委屈、得意、抱抱、笑死），会挑一张对得上的发出去，对方直接看到图。可以连着发几张；挑不到合适的就不发。", fields: ["intent": s("想表达的意思，几个字")]),
             Tool(part: .make, name: "look_at_file", about: "亲眼看资料里一份文件的画面：PDF 的某一页、视频的某一秒、图片本身。read_carried 读到的只是认出来的字；图表、照片、版式、手写要看这个。", fields: ["name": s("文件名"), "page": n("PDF 第几页，默认 1"), "second": n("视频第几秒，默认 0")]),
             Tool(part: .make, name: "read_carried", about: "看对方带过来、还没地方放的数据里写了什么，一次一段。", fields: ["name": s("文件名"), "from": n("从第几行看，默认 1"), "lines": n("看几行，默认 60，最多 400")]),
-            Tool(part: .memory, name: "remember", about: "记住一件以后用得上的事。一条只写一件，写得以后单看也懂。quote 抄这件事出自哪句话（一字不差抄一小段），对得上原话才当真，对不上的先放着等对方确认。关于这个人和平常日子的不写 project；一件长期在做的事写项目名，新名字会自动开一份。", fields: [
+            Tool(part: .memory, name: "remember", about: "记住一件以后用得上的事。一条只写一件，写得以后单看也懂。quote 抄这件事出自哪句话（一字不差抄一小段），对得上原话才当真，对不上的先放着等对方确认。关于这个人和平常日子的不写 project；一件长期在做的事写项目名，新名字会自动开一份。一笔笔攒着、以后要算总数的（花了多少钱、打卡）别写进记忆，记到应用里：有现成的「记账」「习惯打卡」，没装就用 make 装，再用 change_data 加。", fields: [
                 "text": s("要记的事"),
                 "about": ["type": "string", "enum": ["user", "me", "us"], "description": "关于谁：对方、你自己、你们俩"],
                 "kind": ["type": "string", "enum": ["event", "fact", "preference", "agreement", "state", "boundary"]],
@@ -379,6 +397,38 @@ nonisolated struct Tool {
                 "query": s("歌手、歌名、专辑或风格"),
                 "shuffle": ["type": "boolean", "description": "随机放，默认 true"],
             ]),
+            Tool(part: .make, name: "contact", about: "打电话、发短信、写邮件、查通讯录：find 查电话、邮箱、生日，call 打电话，facetime 视频，message 写短信，mail 写邮件。名字按对方说的写（我妈、小李），对不上会告诉你。call、facetime 会弹拨号确认，message、mail 会把写好的摆出来，发不发都由对方点，别说成已经替对方打了、发了。微信、QQ 上的人发不了：用 open_app 打开那个 App，要说的话写进 copy。", fields: [
+                "action": ["type": "string", "enum": ["find", "call", "facetime", "message", "mail"]],
+                "who": s("谁：名字，或者直接写号码、邮箱"),
+                "text": s("信息或邮件的正文，用对方的口气写"),
+                "subject": s("邮件标题"),
+            ]),
+            Tool(part: .make, name: "maps", about: "找附近的地方、打开导航：find 找地方（咖啡馆、药店、某个地址），go 打开导航去某个地方。对方开了位置就从现在的位置找；问的是别处附近就写 near。只有名字、地址、远近，评价和营业时间要另外用 web_search 查。", fields: [
+                "action": ["type": "string", "enum": ["find", "go"]],
+                "place": s("找什么、去哪儿，比如 咖啡馆、虹桥火车站"),
+                "near": s("在哪儿附近找，不写就是对方现在的位置"),
+                "by": ["type": "string", "enum": ["drive", "transit", "walk", "ride"], "description": "go 时怎么去：开车（平常）、公交地铁、走路、骑车"],
+                "app": ["type": "string", "enum": ["apple", "amap", "baidu"], "description": "go 时用哪家地图：苹果（平常）、高德、百度。对方说过习惯用哪家就用哪家"],
+            ]),
+            Tool(part: .make, name: "open_app", about: "打开别的 App、网页，或者运行对方在「快捷指令」里建好的一条。name 写 App 的名字：微信、支付宝、淘宝、小红书、滴滴、12306、地图这些常用的都行，还有 微信扫一扫、支付宝扫一扫、付款码、乘车码。打开以后对方就离开这里了，要说的先说完。只能打开，进去以后的事你看不到也点不了。", fields: [
+                "name": s("App 的名字"),
+                "shortcut": s("要运行的快捷指令的名字，跟对方说的一字不差"),
+                "input": s("给快捷指令的一段文字，不用就不写"),
+                "url": s("要打开的网页，https 开头"),
+                "copy": s("先替对方复制好的文字，打开以后对方粘贴就行（比如要发到微信里的话）"),
+            ]),
+            Tool(part: .make, name: "photos", about: "在手机相册里找照片和截图，拿出来给对方看。先按日子、图里的字、画面里的东西找，结果是手机认出来的字，每张有编号；再写 show 把那一张放出来。对方说「把昨天那张小票找出来」「我前几天截的那个图」时用，别主动翻。", fields: [
+                "from": s("从哪天起，2026-12-08；不写就是最近一个月"),
+                "to": s("到哪天（含），只找一天就只写 from"),
+                "kind": ["type": "string", "enum": ["photo", "screenshot"], "description": "只找拍的、只找截图；不写两样都找"],
+                "words": ["type": "array", "items": ["type": "string"], "description": "图里写着的字，有一个对得上就算，比如 合计、发票、订单号"],
+                "things": ["type": "array", "items": ["type": "string"], "description": "画面里的东西，写英文单词，有一个对得上就算，比如 receipt、document、cat、food"],
+                "show": n("把第几号放出来（先找过才有编号）"),
+            ]),
+            Tool(part: .make, name: "device", about: "开手电筒、调屏幕亮度、看电量：torch_on 开手电筒、torch_off 关手电筒、brightness 调屏幕亮度（value 1 到 100，不写就只看现在多少）、battery 看电量。音量、蓝牙、飞行模式、静音动不了，告诉对方在控制中心里调。", fields: [
+                "action": ["type": "string", "enum": ["torch_on", "torch_off", "brightness", "battery"]],
+                "value": ["type": "number", "description": "亮度，1 到 100"],
+            ]),
             Tool(part: .make, name: "follow_up", about: "对方让你「帮我盯着」「到时候帮我看看」的事：到点给对方发通知，对方点开后你会收到〔跟进〕，接着去查、去办（查快递、看结果、问进展）。定期要你办的（每周五帮我理一下这周、每天早上看看某件事）也用它，写上 repeat。只是提醒对方本人的用 remind_at。", fields: [
                 "at": s("几点，2026-12-09 10:00；重复的写头一次"),
                 "repeat": ["type": "string", "enum": ["daily", "weekdays", "weekly", "monthly"], "description": "要重复的才写：daily 每天、weekdays 周一到周五、weekly 每周（at 那天是周几就每周几）、monthly 每月（at 那天是几号就每月几号）。只有一次的不写"],
@@ -388,11 +438,17 @@ nonisolated struct Tool {
                 "at": s("几点，2026-12-08 21:00"),
                 "about": s("到时候想聊什么"),
             ]),
-            Tool(part: .make, name: "remind_at", about: "到点给对方发一条通知（用你的头像和名字）。对方说「三点提醒我」「半小时后叫我」「每天十点提醒我吃药」时用；要进日历或者提醒事项 App 的用 reminder_add。急的、不能错过的（吃药、出门、截止）urgent 写 true，专注模式下也会弹出来。", fields: [
+            Tool(part: .make, name: "remind_at", about: "到点给对方发一条通知（用你的头像和名字）。对方说「三点提醒我」「半小时后叫我」「每天十点提醒我吃药」时用；要进日历或者提醒事项 App 的用 reminder_add；叫起床、煮东西计时这种静音也得响的用 alarm。急的、不能错过的（吃药、出门、截止）urgent 写 true，专注模式下也会弹出来。", fields: [
                 "at": s("几点，2026-12-08 15:00；重复的写头一次"),
                 "text": s("提醒的话，用你平常说话的口气"),
                 "repeat": ["type": "string", "enum": ["daily", "weekdays", "weekly", "monthly"], "description": "要重复的才写：daily 每天、weekdays 周一到周五、weekly 每周（at 那天是周几就每周几）、monthly 每月（at 那天是几号就每月几号）。只有一次的不写"],
                 "urgent": ["type": "boolean", "description": "要紧的写 true"],
+            ]),
+            Tool(part: .make, name: "alarm", about: "定一个真闹钟：静音、专注模式下也响，一直响到对方关掉。叫起床、午睡叫醒、煮东西计时、赶车赶飞机这种必须听见的用它；只是提一句的用 remind_at，别什么都定闹钟。看、取消、改期用 pending。", fields: [
+                "at": s("几点，2026-12-18 07:00；重复的写头一次"),
+                "minutes": ["type": "number", "description": "多少分钟后响（计时用），写了它就不写 at"],
+                "text": s("闹钟上写的字，短一点，比如 起床、关火"),
+                "repeat": ["type": "string", "enum": ["daily", "weekdays", "weekly"], "description": "要重复的才写：daily 每天、weekdays 周一到周五、weekly 每周（at 那天是周几就每周几）"],
             ]),
             Tool(part: .make, name: "remind_near", about: "到了（或者离开）某个地方时给对方发一条通知。对方说「到超市提醒我买牛奶」「离开公司提醒我打卡」时用。地方按名字在对方附近找、挑最近的一个，结果里会写找到的是哪里、多远，你要告诉对方。找到的地方很远、或者拿不到对方位置时不会直接定，会先让你问对方。要对方开了位置才能用。按钟点提醒用 remind_at。", fields: [
                 "text": s("提醒什么"),
@@ -401,7 +457,7 @@ nonisolated struct Tool {
                 "radius": n("多近算到了，单位米，100 到 1000，平常 200"),
                 "sure": ["type": "boolean", "description": "对方已经确认过就是这个地方时写 true。平常不写"],
             ]),
-            Tool(part: .make, name: "pending", about: "看、取消、改期你自己排着还没到点的事：remind_at 定的提醒、remind_near 到地方的提醒、follow_up 的跟进、call_back 约的通话。对方问「我定了哪些提醒」「你还帮我盯着什么」时 list；说「三点那个不用了」时 cancel；说「改到明天」时 move。用 find 写那条里的字，找到不止一条不会动。系统「提醒事项」App 里的待办不归这个管，用 reminders_read / reminder_change。", fields: [
+            Tool(part: .make, name: "pending", about: "看、取消、改期你自己排着还没到点的事：alarm 定的闹钟、remind_at 定的提醒、remind_near 到地方的提醒、follow_up 的跟进、call_back 约的通话。对方问「我定了哪些提醒」「你还帮我盯着什么」时 list；说「三点那个不用了」时 cancel；说「改到明天」时 move。用 find 写那条里的字，找到不止一条不会动。系统「提醒事项」App 里的待办不归这个管，用 reminders_read / reminder_change。", fields: [
                 "action": ["type": "string", "enum": ["list", "cancel", "move"], "description": "list 看有哪些（平常）、cancel 取消一条、move 改时间"],
                 "find": s("那一条里的字（cancel、move 时写它或者写 id）"),
                 "id": s("list 里每条后面的编号；几条的字一样、或者对方说的是「三点那个」时用它"),
@@ -525,7 +581,7 @@ nonisolated struct Tool {
 
 extension Home {
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || a.name == "photos" && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
         || a.name == "start_group" && Home.groupMade(a.result) != nil }
 
@@ -655,6 +711,7 @@ extension Home {
             return now("改回去了，")
         case "make":
             b.doing = "在试跑"
+            if d["preset"] as? Bool == true { return await takePreset(one.thing) }
             return await make(d)
         case "make_file":
             return makeFile(d)
@@ -673,7 +730,7 @@ extension Home {
             await stash.prepare(t.root, first: first(t.root))
             guard granted("data", "\(t.root)") else { return asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }      // 等的时候可能撤了
             let s = stash.state(t.root)
-            if s.isEmpty { return "「\(t.name)」还什么都没存" }
+            if s.isEmpty { return "「\(t.name)」还什么都没存" + (Preset.all.first { $0.name == t.name && !$0.data.isEmpty }.map { "。它是现成的那个的话，数据" + $0.data } ?? "") }
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "data", id: "\(t.root)", ai: whoAsks, name: t.name))
             let out = JSON.write(s)
             return out.utf8.count > 30000 ? Hold.cut(out, 30000) + "…（太长，后面截了，一共 \(s.count) 项）" : out
@@ -681,7 +738,12 @@ extension Home {
             guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
             await stash.prepare(t.root, first: first(t.root))
             if Task.isCancelled { return "停下了，没改" }
-            let set = (d["set"] as? [String: Any] ?? [:]).mapValues { ($0 as? String) ?? JSON.text($0) }
+            var set = (d["set"] as? [String: Any] ?? [:]).mapValues { ($0 as? String) ?? JSON.text($0) }
+            for (k, v) in d["append"] as? [String: Any] ?? [:] {
+                guard set[k] == nil else { return "「\(k)」不能一边 set 一边 append，没改" }
+                guard let next = Stash.append(stash.state(t.root)[k], v) else { return "「\(k)」里存的不是数组，加不进去，没改。先 read_data 看清楚再用 set" }
+                set[k] = next
+            }
             let remove = d["remove"] as? [String] ?? []
             let clear = d["clear"] as? Bool ?? false
             if set.isEmpty, remove.isEmpty, !clear { return "没写要改什么" }
@@ -717,6 +779,20 @@ extension Home {
             return await weather(d)
         case "location":
             return await location()
+        case "alarm":
+            return await setAlarm(one, d)
+        case "contact":
+            let g: Grip = ["find", ""].contains(d["action"] as? String ?? "") ? .readPeople : .reachPeople
+            if gripsOff.contains(g) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
+            return await contact(d)
+        case "open_app":
+            return await openApp(d)
+        case "maps":
+            return await maps(d)
+        case "photos":
+            return await photos(one, d, in: b)
+        case "device":
+            return await device(d)
         case "remind_at", "follow_up", "call_back":
             let ticket = (one.name == "follow_up" ? "later.follow." : "later.") + UUID().uuidString
             let r = one.name == "remind_at" ? await remindAt(d, ticket: ticket) : one.name == "follow_up" ? await followUp(d, ticket: ticket) : await callBack(d, ticket: ticket)

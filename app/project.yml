@@ -98,6 +98,9 @@ targets:
         # 「帮我盯着」的事到点前在后台先查好
         BGTaskSchedulerPermittedIdentifiers: [app.newhome.scout, app.newhome.reach]
         NSUserActivityTypes: [INSendMessageIntent]
+        NSAlarmKitUsageDescription: 你让 AI 定闹钟、计时时用，静音时也会响
+        NSContactsUsageDescription: 你让 AI 打电话、写信息和邮件，或者查某个人的联系方式时，在通讯录里找到这个人
+        NSPhotoLibraryUsageDescription: 你让 AI 找某张照片或截图时，在相册里翻找。识别文字和画面在本机进行，识别结果和拿出来的那一张会发送给你使用的 AI
         NSHomeKitUsageDescription: 你让 AI 查看和控制「家庭」App 里的设备时用
         NSAppleMusicUsageDescription: 你让 AI 放歌、切歌时，从你的音乐资料库里挑歌
         NSHealthShareUsageDescription: 你问 AI 睡得怎样、走了多少步时，读取你允许的健康数据（只读，不会修改）

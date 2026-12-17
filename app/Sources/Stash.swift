@@ -139,6 +139,24 @@ import WebKit
         return "改好了，开着的页面也跟着变了。原来的那份留在 trash/\(trash.lastPathComponent)，要改回去跟对方说一声就行"
     }
 
+    /// 往一个 JSON 数组后面加一条；还没有就从空的开始，存的不是数组回 nil。写 now 的换成现在的毫秒时间戳（带点小数，连着加几条也不重）
+    nonisolated static func append(_ old: String?, _ item: Any) -> String? {
+        var list: [Any] = []
+        if let old, !old.isEmpty {
+            guard let a = try? JSONSerialization.jsonObject(with: Data(old.utf8)) as? [Any] else { return nil }
+            list = a
+        }
+        var one = item
+        if let s = item as? String, let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)) { one = o }      // 有的 AI 会把那一条写成字符串
+        if var o = one as? [String: Any] {
+            for (k, v) in o where v as? String == "now" { o[k] = (Date.now.timeIntervalSince1970 * 1000).rounded() + Double(Int.random(in: 1...999)) / 1000 }
+            one = o
+        }
+        list.append(one)
+        guard JSONSerialization.isValidJSONObject(list), let d = try? JSONSerialization.data(withJSONObject: list, options: [.withoutEscapingSlashes, .sortedKeys]) else { return nil }
+        return String(decoding: d, as: UTF8.self)
+    }
+
     /// 整份换回（撤销用）：落了盘才算，再告诉开着的页面
     func restore(_ root: Int, _ s: [String: String]) -> Bool {
         guard !dropped.contains(root) else { return false }
