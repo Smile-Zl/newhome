@@ -803,7 +803,7 @@ private struct Row: View {
     private var copy: some View {
         Group {
             Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash("已复制") }
-            Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine) }
+            Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine, bubble.id) }
             Button("编辑", systemImage: "pencil") { editing = true }
             Button("删除", systemImage: "trash", role: .destructive) {
                 let n = home.removalCount([bubble])

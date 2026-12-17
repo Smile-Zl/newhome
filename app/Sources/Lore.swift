@@ -37,12 +37,16 @@ extension Home {
 
     var lore: [Lore] {
         get { (try? JSONDecoder().decode([Lore].self, from: Data(contentsOf: loreURL))) ?? [] }
-        set {
-            try? FileManager.default.createDirectory(at: shelf.home, withIntermediateDirectories: true)
-            if let d = try? JSONEncoder().encode(newValue) { try? d.write(to: loreURL, options: [.atomic, .completeFileProtection]) }
-            loreVersion += 1
-            memoEdits += 1      // 以前贴在她那句上的资料可能是旧的：都不再贴
-        }
+        set { _ = keepLore(newValue) }
+    }
+
+    /// 存好了才算
+    func keepLore(_ all: [Lore]) -> Bool {
+        try? FileManager.default.createDirectory(at: shelf.home, withIntermediateDirectories: true)
+        guard let d = try? JSONEncoder().encode(all), (try? d.write(to: loreURL, options: [.atomic, .completeFileProtection])) != nil else { return false }
+        loreVersion += 1
+        memoEdits += 1      // 以前贴在她那句上的资料可能是旧的：都不再贴
+        return true
     }
 }
 
@@ -94,6 +98,7 @@ private struct LoreEdit: View {
     @State private var title = ""
     @State private var keys = ""
     @State private var text = ""
+    @State private var failed = false
 
     var body: some View {
         NavigationStack {
@@ -115,12 +120,12 @@ private struct LoreEdit: View {
                         (l.title, l.keys, l.text) = (title.trimmingCharacters(in: .whitespaces), Lore.keys(keys), text)
                         var all = home.lore
                         if let i = all.firstIndex(where: { $0.id == l.id }) { all[i] = l } else { all.append(l) }
-                        home.lore = all
-                        dismiss()
+                        if home.keepLore(all) { dismiss() } else { failed = true }
                     }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || Lore.keys(keys).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试，内容还在。") }
             .onAppear { (title, keys, text) = (lore.title, lore.keys.joined(separator: "，"), lore.text) }
         }
     }

@@ -7,11 +7,14 @@ nonisolated struct RingMeta: AlarmMetadata {}
 /// 真闹钟：由系统响，静音、专注模式下也响，一直响到关掉为止。编号用 alarm. 开头，跟提醒的通知编号分开；
 /// 系统只记几点响，不记上面写的什么、是哪段对话定的，那些自己留一份
 enum Ringer {
-    nonisolated struct Kept: Codable, Sendable, Equatable { var text: String; var chat: String; var at: Double; var rule: Rule? }
+    /// sys：系统里现在是哪个。改时间是先排好新的、再撤旧的，所以会换
+    nonisolated struct Kept: Codable, Sendable, Equatable { var text: String; var chat: String; var at: Double; var rule: Rule?; var sys = UUID() }
+
+    /// 排着的这一会儿，这个闹钟被取消、删掉了
+    nonisolated struct Gone: LocalizedError { var errorDescription: String? { "这个闹钟已经取消了" } }
 
     nonisolated static let head = "alarm."
     nonisolated static func mine(_ ticket: String) -> Bool { ticket.hasPrefix(head) }
-    nonisolated static func key(_ ticket: String) -> UUID? { mine(ticket) ? UUID(uuidString: String(ticket.dropFirst(head.count))) : nil }
 
     nonisolated static var kept: [String: Kept] {
         get { UserDefaults.standard.data(forKey: "alarms").flatMap { try? JSONDecoder().decode([String: Kept].self, from: $0) } ?? [:] }
@@ -38,9 +41,11 @@ enum Ringer {
         }
     }
 
-    /// 排上（同一个编号的换掉）
-    static func set(_ ticket: String, _ k: Kept, tint: RGB) async throws {
-        guard let id = key(ticket) else { throw CancellationError() }
+    /// 排上。已经有这个编号的：新的排好了再撤旧的，没排成旧的原样留着
+    static func set(_ ticket: String, _ want: Kept, tint: RGB) async throws {
+        let old = kept[ticket]
+        var k = want
+        k.sys = UUID()
         let when: Alarm.Schedule
         if let r = k.rule { when = .relative(.init(time: .init(hour: r.hour, minute: r.minute), repeats: .weekly(days(r)))) } else { when = .fixed(Date(timeIntervalSince1970: k.at)) }
         let title: LocalizedStringResource = "\(k.text)"
@@ -48,37 +53,45 @@ enum Ringer {
         if #available(iOS 26.1, *) { alert = AlarmPresentation.Alert(title: title) }
         else { alert = AlarmPresentation.Alert(title: title, stopButton: AlarmButton(text: "停止", textColor: .white, systemImageName: "stop.circle")) }
         let look = AlarmAttributes<RingMeta>(presentation: AlarmPresentation(alert: alert), metadata: RingMeta(), tintColor: tint.color)
-        try? AlarmManager.shared.cancel(id: id)
-        _ = try await AlarmManager.shared.schedule(id: id, configuration: AlarmManager.AlarmConfiguration<RingMeta>.alarm(schedule: when, attributes: look))
+        _ = try await AlarmManager.shared.schedule(id: k.sys, configuration: AlarmManager.AlarmConfiguration<RingMeta>.alarm(schedule: when, attributes: look))
+        guard kept[ticket] == old else {      // 等的这一会儿又取消了、或者又改了一次：以那次为准，这次刚排的撤掉
+            try? AlarmManager.shared.cancel(id: k.sys)
+            throw Gone()
+        }
         kept[ticket] = k
+        if let old { try? AlarmManager.shared.cancel(id: old.sys) }
     }
 
-    /// 系统里还排着的（响过、关掉了的就没了）
+    /// 系统里还排着的（响过、关掉了的就没了）。查不到系统那边时回 nil，不当成都没了
+    private static var ids: Set<UUID>? { (try? AlarmManager.shared.alarms).map { Set($0.map(\.id)) } }
     static var live: [String: Kept] {
-        guard let all = try? AlarmManager.shared.alarms else { return [:] }
-        let ids = Set(all.map(\.id)), was = kept
-        let now = was.filter { key($0.key).map(ids.contains) ?? false }
+        guard let ids else { return [:] }
+        let was = kept, now = was.filter { ids.contains($0.value.sys) }
         if now.count != was.count { kept = now }      // 响完的不留
         return now
     }
 
-    static func cancel(_ tickets: [String]) {
-        let mine = tickets.filter(Ringer.mine)
-        guard !mine.isEmpty else { return }
-        for t in mine { if let id = key(t) { try? AlarmManager.shared.cancel(id: id) } }
-        kept = kept.filter { !mine.contains($0.key) }
+    /// 撤掉。撤不掉、系统里还排着的，记录也留着，回 false
+    @discardableResult static func cancel(_ tickets: [String]) -> Bool {
+        var all = kept, done = true
+        for t in tickets {
+            guard let k = all[t] else { continue }
+            do { try AlarmManager.shared.cancel(id: k.sys) } catch { if ids?.contains(k.sys) ?? true { done = false; continue } }
+            all[t] = nil
+        }
+        kept = all
+        return done
     }
 
-    /// 换个时间。没换成就把原来那个排回去
+    /// 整段对话删了：那段里定的都撤
+    static func drop(chat: UUID) { cancel(kept.filter { $0.value.chat == chat.uuidString }.map(\.key)) }
+
+    /// 换个时间
     static func move(_ ticket: String, to at: Date, rule: Rule?, tint: RGB) async -> String? {
-        guard let old = live[ticket] else { return "已经到时间或已失效，无法更改" }
+        guard var k = live[ticket] else { return "已经到时间或已失效，无法更改" }
         guard rule?.kind != .monthly else { return "闹钟不能每月重复" }
-        var k = old
         (k.at, k.rule) = (at.timeIntervalSince1970, rule)
-        do { try await set(ticket, k, tint: tint); return nil } catch {
-            try? await set(ticket, old, tint: tint)
-            return "没改成：\(error.localizedDescription)"
-        }
+        do { try await set(ticket, k, tint: tint); return nil } catch { return "没改成：\(error.localizedDescription)" }
     }
 }
 

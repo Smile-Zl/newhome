@@ -355,8 +355,14 @@ actor Vault {
     /// 这个 app 里的聊天，哪几句有盖住的地方
     func chatMasks(_ ids: [String]) throws -> [String: [Range<Int>]] {
         guard !ids.isEmpty else { return [:] }
-        let want = Set(ids)
-        return try chatMasks().filter { want.contains($0.key) }
+        var out: [String: [Range<Int>]] = [:]
+        for at in stride(from: 0, to: ids.count, by: 400) {
+            let part = ids[at..<min(at + 400, ids.count)]
+            for r in try db.rows("SELECT message, start, end FROM masks WHERE source='chat' AND message IN (\(part.map { _ in "?" }.joined(separator: ",")))", part.map { .text($0) }) {
+                out[r["message"].s ?? "", default: []].append((r["start"].i ?? 0)..<(r["end"].i ?? 0))
+            }
+        }
+        return out
     }
 
     /// 所有聊天里盖住的
@@ -394,6 +400,16 @@ actor Vault {
     }
 
     // MARK: 读
+
+    /// 哪几家记的能看：all 全能看，user 只看得到「关于对方」的。在 SQL 里筛，别家看不到的不占名额
+    nonisolated struct Readable: Sendable {
+        var all: [String], user: [String]
+        fileprivate var sql: String { " AND (i.ai IN (" + all.map { _ in "?" }.joined(separator: ",") + ")" + (user.isEmpty ? "" : " OR (i.ai IN (" + user.map { _ in "?" }.joined(separator: ",") + ") AND v.subject='user')") + ")" }
+        fileprivate var args: [Val] { (all + user).map { .text($0) } }
+    }
+
+    /// 库里有哪几家记过
+    func owners() throws -> [String] { try db.rows("SELECT DISTINCT ai FROM items").compactMap { $0["ai"].s } }
 
     nonisolated private static let pick = """
     SELECT i.id, i.n AS num, i.ai, i.scope, i.path, i.legacy, s.kind AS skind, s.name AS sname, v.* FROM items i
@@ -630,8 +646,8 @@ actor Vault {
     }
 
     /// 按字找的和按意思找的合在一起排（两边的名次都算分，按字找的同分在前）。意思那边没开就只按字
-    func blend(_ words: String, scopes: [String], limit: Int = 20, semantic: Bool = Sense.on) throws -> [Memo] {
-        let a = try hunt(words, scopes: scopes, limit: limit, usable: true)
+    func blend(_ words: String, scopes: [String], limit: Int = 20, semantic: Bool = Sense.on, who: Readable? = nil) throws -> [Memo] {
+        let a = try hunt(words, scopes: scopes, limit: limit, usable: true, who: who)
         guard semantic else { return a }
         let b = (try? near(words, scopes: scopes, limit: limit)) ?? []      // 向量那边出错：照旧用按字找的
         var score: [String: Double] = [:], memo: [String: Memo] = [:]
@@ -642,16 +658,16 @@ actor Vault {
 
     /// 聊天时自己想起来：单个字、换了说法（联想词）也算对上。比最像的那条差太多的不要
     /// 12-17 出了 70 句平常话测过：按词找前十条想得起来六成，加上单字和联想词九成五（Tests/MemoryEval.swift）
-    func hunt(_ words: String, scopes: [String], limit: Int = 10, usable: Bool = true, gate: Double = 0.3) throws -> [Memo] {
-        guard canSearch, indexed else { return try search(words, scopes: scopes, limit: limit, usable: usable) }
+    func hunt(_ words: String, scopes: [String], limit: Int = 10, usable: Bool = true, gate: Double = 0.3, who: Readable? = nil) throws -> [Memo] {
+        guard canSearch, indexed else { return try search(words, scopes: scopes, limit: limit, usable: usable, who: who) }
         guard limit > 0, !scopes.isEmpty, let match = Cut.loose(words, scopes: try scopes.map(scopeKey)) else { return [] }
         let now = Vault.current()
-        let marks = scopes.map { _ in "?" }.joined(separator: ","), only = usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : ""
+        let marks = scopes.map { _ in "?" }.joined(separator: ","), only = (usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : "") + (who?.sql ?? "")
         let score = "bm25(memo_fts, 0.0, 1.0, 1.0, 1.0, 0.6, 1.2)"
         let rows = try db.rows(Vault.pick.replacingOccurrences(of: "SELECT i.id", with: "SELECT \(score) AS score, i.id") + """
              JOIN memo_fts f ON f.rowid = i.n WHERE memo_fts MATCH ? AND v.status = 'active' AND i.scope IN (\(marks))\(only)
              ORDER BY score, i.n DESC LIMIT ?
-            """, [.text(match)] + scopes.map { Val.text($0) } + (usable ? now.args : []) + [Val(limit)])
+            """, [.text(match)] + scopes.map { Val.text($0) } + (usable ? now.args : []) + (who?.args ?? []) + [Val(limit)])
         guard let top = rows.first?["score"].d, top < 0 else { return rows.map(Vault.read) }      // bm25 越小越像，是负数
         return rows.filter { ($0["score"].d ?? 0) <= top * gate }.map(Vault.read)
     }
@@ -665,11 +681,11 @@ actor Vault {
 
     /// 在给定的范围里找还在用的，最像的在前
     /// usable：只要能自己拿出来用的（确认过、没关），在 SQL 里就筛，免得待确认的挤掉名额
-    func search(_ words: String, scopes: [String], limit: Int = 10, usable: Bool = false) throws -> [Memo] {
+    func search(_ words: String, scopes: [String], limit: Int = 10, usable: Bool = false, who: Readable? = nil) throws -> [Memo] {
         guard !scopes.isEmpty, limit > 0 else { return [] }
         let now = Vault.current()
-        let marks = scopes.map { _ in "?" }.joined(separator: ","), only = usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : ""
-        let ids = scopes.map { Val.text($0) } + (usable ? now.args : [])
+        let marks = scopes.map { _ in "?" }.joined(separator: ","), only = (usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : "") + (who?.sql ?? "")
+        let ids = scopes.map { Val.text($0) } + (usable ? now.args : []) + (who?.args ?? [])
         if canSearch, indexed, let match = Cut.match(words, scopes: try scopes.map(scopeKey)) {
             return try db.rows(Vault.pick + """
              JOIN memo_fts f ON f.rowid = i.n WHERE memo_fts MATCH ? AND v.status = 'active' AND i.scope IN (\(marks))\(only)

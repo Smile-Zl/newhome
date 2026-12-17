@@ -40,7 +40,8 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
             d["ask"] = "（没发出去，内容不带）"
             a.input = JSON.write(d)
         }
-        if ["read_carried", "read_data", "look_around", "read_page"].contains(name), a.result.count > 300 { a.result = "看过了，要再看就再读一次" }      // 读过的原文不跟着每次都发
+        if Home.outside(name) { a.result = "看过了，要再看就再读一次" }      // 网上的话只带到下一句：再往后不提防了，原文也就不带
+        if ["read_carried", "read_data", "look_around"].contains(name), a.result.count > 300 { a.result = "看过了，要再看就再读一次" }      // 读过的原文不跟着每次都发
         if name == "make_file", var d = JSON.read(input), (d["content"] as? String ?? "").count > 1000 {
             d["content"] = "（存在作品页「带出去的」里）"
             a.input = JSON.write(d)

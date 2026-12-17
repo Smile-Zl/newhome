@@ -15,7 +15,7 @@ struct Finder: View {
     @AppStorage("myName") private var myName = ""
 
     /// 找到的一句：在哪段聊天、哪一句、原话一小段
-    nonisolated struct Hit: Identifiable, Hashable, Sendable { let id = UUID(); let chat: UUID; let line: UUID; let title: String; let text: String; let mine: Bool; let at: Date? }
+    nonisolated struct Hit: Identifiable, Hashable, Sendable { let id = UUID(); let chat: UUID; let line: UUID; let title: String; let text: String; let mine: Bool; let at: Date?; var who: String? = nil }      // who：AI 那句是哪一家说的
 
     var body: some View {
         NavigationStack {
@@ -156,7 +156,7 @@ extension Home {
                     let d = Recall.day(at)
                     guard d >= from, d <= to else { continue }
                     order[l.id] = order.count
-                    out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " "), mine: l.mine, at: at))
+                    out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " "), mine: l.mine, at: at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil)))
                 }
             }
             return Array(out.sorted { ($0.at ?? .distantPast, order[$0.line] ?? 0) < ($1.at ?? .distantPast, order[$1.line] ?? 0) }.prefix(cap))

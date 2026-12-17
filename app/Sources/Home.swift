@@ -30,6 +30,7 @@ import UserNotifications
     @ObservationIgnored var at: Date?          // 什么时候说的
     @ObservationIgnored var when = ""          // 说的时候按当时的时区写好的时间（以后原样带，换时区也不变）
     var quote: String?                          // 她引用的那句（谁说的：开头写着）
+    @ObservationIgnored var quoteOf: UUID?      // 引用的是哪一句
     var edited = false                          // 她改过这句（AI 的话被她改了，AI 会知道）
     var versions: [String] = []                 // 「重新说」以后，以前那几版也留着（连同现在这版）
     var pick = 0                                // 现在用的是第几版
@@ -60,7 +61,7 @@ import UserNotifications
         meme = l.meme ?? ""
         (marks, gave, felt) = (l.marks ?? [], l.gave, l.felt ?? [])
         when = l.when ?? (l.at.map(Home.stamp) ?? "")
-        quote = l.quote
+        (quote, quoteOf) = (l.quote, l.quoteOf)
         (edited, versions, pick) = (l.edited ?? false, l.versions ?? [], l.pick ?? 0)
         who = l.who ?? ""
         called = l.call ?? false
@@ -159,7 +160,7 @@ import UserNotifications
     var memeTurn = 0                                               // 表情包库动过了（面板跟着重读）
     var effortTurn = 0                                             // 思考强度改过了（胶囊的菜单跟着重画）
     @ObservationIgnored var memeFor: [String: String] = [:]       // AI 这一步发的是哪张表情
-    @ObservationIgnored var typedQuotes: [UUID: (text: String, mine: Bool)] = [:]      // 每段对话里挂着的引用
+    @ObservationIgnored var typedQuotes: [UUID: (text: String, mine: Bool, of: UUID)] = [:]      // 每段对话里挂着的引用
     @ObservationIgnored var draftFiles: [String: [String: String]] = [:]      // 跑起来有错的那一版拆开的文件
 
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -201,7 +202,7 @@ import UserNotifications
     @ObservationIgnored var heldWatches: [Watch] = []
     @ObservationIgnored var album: [Album.Hit] = []      // 在相册里找到过的：编号是第几个（只在这次打开 App 期间算数）
     @ObservationIgnored var heldRings: [String: Ringer.Kept] = [:]
-    var quoting: (text: String, mine: Bool)?     // 输入框上面正挂着要引用的那句
+    var quoting: (text: String, mine: Bool, of: UUID)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
     @ObservationIgnored var lookAnswer: CheckedContinuation<Bool, Never>?
@@ -228,7 +229,15 @@ import UserNotifications
     @ObservationIgnored var askedAt = -10        // 问别家 AI 是在她第几句的时候
     @ObservationIgnored var readAt = -10         // 读网页、联网搜是在她第几句的时候
     /// 这一句和下一句里读过网页：网页原文还在聊天里，网页里的话可能在使唤它，动东西先问她
-    var tainted: Bool { heard - readAt <= 1 }
+    var tainted: Bool {
+        if heard - readAt <= 1 { return true }
+        // 重开过 App、切去别的对话又回来：上面那个数对不上了，看这段里最近两句还带没带着
+        guard let last = bubbles.lastIndex(where: \.mine) else { return false }
+        let from = bubbles[..<last].lastIndex(where: \.mine) ?? last
+        return bubbles[from...].contains { b in b.acts.contains { Home.outside($0.name) } || b.raw.contains("web_search_tool_result") }
+    }
+    /// 外面来的话：网页、联网搜到的、外接工具回的
+    nonisolated static func outside(_ tool: String) -> Bool { ["read_page", "web_search", "$web_search"].contains(tool) || tool.hasPrefix(Mcp.prefix) }
     @ObservationIgnored var readHosts: Set<String> = []      // 这一回读过的网站
     @ObservationIgnored var lifeEra: [String: Int] = [:]      // 读家里设备的那一下，连的是第几次连上的 Home Assistant
     @ObservationIgnored var savedMembers: [String] = []
@@ -669,7 +678,7 @@ import UserNotifications
         b.at = .now
         b.when = Home.stamp(.now)
         b.cue = cue      // 新家替 AI 起的头：一创建就标上，取证、保存都认得
-        if !cue, let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
+        if !cue, let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
         if !cue { b.felt = untold() }      // 这之前给它的话贴了什么表情
         b.pictures = pictures.compactMap { keepPicture($0) }
         b.files = files
@@ -713,7 +722,7 @@ import UserNotifications
         (b.voice, b.seconds, b.hearing) = (name, seconds, true)
         b.at = .now
         b.when = Home.stamp(.now)
-        if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); quoting = nil }
+        if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
         b.felt = untold()
         if !(writing && !streaming) { stop() }
         bubbles.append(rise(b, \.up))
@@ -1256,7 +1265,7 @@ import UserNotifications
 
     /// 没带上的早先那些：有提要写提要，没有的说一声还有
     private func before(_ look: Bool) -> String {
-        if let r = recap { return "\n\n前情提要（更早的聊天压成的，原话没带在这里" + (look ? "，要细节、要原话就用 recall 翻" : "") + "）：\n" + r.text }
+        if let r = recap { return "\n\n前情提要（更早的聊天压成的，原话没带在这里；跟你记得的对不上时信记得的，那是后来改过的" + (look ? "，要细节、要原话就用 recall 翻" : "") + "）：\n" + r.text }
         return skip > 0 ? "\n\n这段对话更早还有很多，没带在这里" + (look ? "，要用就用 recall 翻" : "") + "。" : ""
     }
 
@@ -1292,6 +1301,7 @@ import UserNotifications
         var l = Page.Line(id: b.id, mine: b.mine, text: b.text, acts: b.acts.isEmpty ? nil : Home.unhealthy(b.acts), raw: b.raw.isEmpty ? nil : b.raw, by: b.raw.isEmpty ? nil : b.by, trouble: b.trouble?.words ?? (writing && b.id == bubbles.last?.id ? "刚才断了" : nil), thought: b.thought.isEmpty ? nil : b.thought, usage: b.usage, model: b.model.isEmpty ? nil : b.model, base: b.base.isEmpty ? nil : b.base, memo: b.memo.isEmpty ? nil : b.memo, memoAt: b.memo.isEmpty ? nil : b.memoAt, pictures: b.pictures.isEmpty ? nil : b.pictures, sight: b.sight.isEmpty ? nil : b.sight, at: b.at, when: b.when.isEmpty ? nil : b.when, quote: b.quote, edited: b.edited ? true : nil, versions: b.versions.count > 1 ? b.versions : nil, pick: b.versions.count > 1 ? b.pick : nil, who: b.who.isEmpty ? nil : b.who, voice: b.voice.isEmpty ? nil : b.voice, seconds: b.voice.isEmpty ? nil : b.seconds, call: b.called ? true : nil, cue: b.cue ? true : nil, log: b.log.isEmpty ? nil : b.log, files: b.files.isEmpty ? nil : b.files, meme: b.meme.isEmpty ? nil : b.meme)
         if !b.marks.isEmpty { l.marks = b.marks }
         l.gave = b.gave
+        l.quoteOf = b.quoteOf
         if !b.felt.isEmpty { l.felt = b.felt }
         return l
     }
@@ -1784,6 +1794,7 @@ extension Home {
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
+        n.quoteOf = b.quoteOf
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
         (n.marks, n.gave, n.felt) = (b.marks, b.gave, b.felt)
         for x in bubbles {      // 编号换了：指着它的跟着换
