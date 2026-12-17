@@ -26,6 +26,7 @@ nonisolated struct Memo: Sendable, Identifiable, Equatable {
         var occurred: String?       // 发生在什么时候，只知道日期就只写日期
         var validFrom: String?
         var validTo: String?
+        var cues: String?           // 联想词：聊到什么该想起它，空格隔开
     }
 
     struct Version: Sendable, Equatable {
@@ -153,9 +154,18 @@ actor Vault {
                 try db.exec("PRAGMA user_version=1")
             }
         }
+        if at < 2 {      // 12-17：记的时候带上联想词
+            try db.tx {
+                try db.exec("ALTER TABLE versions ADD COLUMN cues TEXT")
+                try db.exec("PRAGMA user_version=2")
+            }
+        }
         // 检索表能整个重建，机器不支持就不建
         if search {
-            for t in ["memo_fts", "archive_fts"] { try db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS \(t) USING fts5(scope_key, words, grams, fold, \(tokenizer))") }
+            let had = try db.rows("PRAGMA table_info(memo_fts)").compactMap { $0["name"].s }
+            if !had.isEmpty, !had.contains("cue") { try db.exec("DROP TABLE memo_fts") }      // 以前那张没有单字和联想词：丢掉重建，里面的字都在 versions 里
+            try db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS memo_fts USING fts5(scope_key, words, grams, fold, uni, cue, \(tokenizer))")
+            try db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS archive_fts USING fts5(scope_key, words, grams, fold, \(tokenizer))")
         }
     }
 
@@ -269,7 +279,7 @@ actor Vault {
             try cover(id)
             try db.run("INSERT OR IGNORE INTO hushed(source, origin, at) SELECT source, origin, ? FROM origins WHERE item=?", .real(Date.now.timeIntervalSince1970), .text(id))
             if purge {
-                try db.run("UPDATE versions SET text='', condition=NULL WHERE item=?", .text(id))
+                try db.run("UPDATE versions SET text='', condition=NULL, cues=NULL WHERE item=?", .text(id))
                 try db.run("DELETE FROM quotes WHERE item=?", .text(id))
                 try db.run("UPDATE origins SET raw=NULL WHERE item=?", .text(id))
             }
@@ -282,11 +292,11 @@ actor Vault {
         let f = v.facts
         try db.rows("""
         INSERT INTO versions(item, rev, action, status, text, subject, kind, mode, lasting, condition, proof, review, proactive, pinned,
-            occurred, valid_from, valid_to, by, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            occurred, valid_from, valid_to, by, reason, at, cues) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, [.text(id), .int(Int64(v.rev)), .text(v.action.rawValue), .text(v.status.rawValue), .text(f.text), .text(f.subject.rawValue),
               .text(f.kind.rawValue), .text(f.mode.rawValue), .text(f.lasting.rawValue), Val(f.condition), .text(f.proof.rawValue),
               .text(f.review.rawValue), Val(f.proactive), Val(f.pinned), Val(f.occurred), Val(f.validFrom), Val(f.validTo),
-              .text(v.by), Val(v.reason), .real(v.at.timeIntervalSince1970)])
+              .text(v.by), Val(v.reason), .real(v.at.timeIntervalSince1970), Val(f.cues)])
         for q in quotes {
             guard q.start >= 0, q.end > q.start else { throw VaultError.bad("原话的位置不对") }
             // 忘掉过的那段话不能再拿来作证
@@ -302,12 +312,13 @@ actor Vault {
 
     /// 只有还在用的才进检索
     func index(_ id: String) throws {
-        guard canSearch, let row = try db.one("SELECT i.n, i.scope, v.status, v.text FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head WHERE i.id=?", .text(id)),
+        guard canSearch, let row = try db.one("SELECT i.n, i.scope, v.status, v.text, v.cues FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head WHERE i.id=?", .text(id)),
               let n = row["n"].i else { return }
         try db.run("DELETE FROM memo_fts WHERE rowid=?", Val(n))
         guard row["status"].s == Memo.Status.active.rawValue, let text = row["text"].s, !text.isEmpty else { return }
         let c = Cut.terms(text)
-        try db.run("INSERT INTO memo_fts(rowid, scope_key, words, grams, fold) VALUES (?, ?, ?, ?, ?)", Val(n), .text(try scopeKey(row["scope"].s ?? "")), .text(c.words), .text(c.grams), .text(c.fold))
+        try db.run("INSERT INTO memo_fts(rowid, scope_key, words, grams, fold, uni, cue) VALUES (?, ?, ?, ?, ?, ?, ?)", Val(n), .text(try scopeKey(row["scope"].s ?? "")),
+                   .text(c.words), .text(c.grams), .text(c.fold), .text(Cut.singles(text).joined(separator: " ")), .text(Cut.cue(row["cues"].s ?? "")))
     }
 
     /// 档案里一句话盖住一部分以后，检索只认没盖住的
@@ -407,10 +418,21 @@ actor Vault {
     func scopes() throws -> [String] { try db.rows("SELECT id FROM scopes ORDER BY n").compactMap { $0["id"].s } }
 
     /// 能自己拿出来用的：在用、确认过、没被关掉。scope 是 nil 就是全部
-    func usable(_ scope: String?, limit: Int = 200) throws -> [Memo] {
+    /// only：只要这几类的，在 SQL 里就筛（先取最近几百条再挑，老的会漏掉）
+    func usable(_ scope: String?, limit: Int = 200, subjects: [Memo.Subject] = [], kinds: [Memo.Kind] = []) throws -> [Memo] {
         let now = Vault.current()
-        return try db.rows(Vault.pick + " WHERE v.status='active' AND v.proactive=1 AND v.review='accepted'" + now.sql + (scope == nil ? "" : " AND i.scope=?")
+        func only(_ column: String, _ all: [String]) -> String { all.isEmpty ? "" : " AND v.\(column) IN (" + all.map { "'\($0)'" }.joined(separator: ",") + ")" }      // 都是自己定的英文名，不会有引号
+        return try db.rows(Vault.pick + " WHERE v.status='active' AND v.proactive=1 AND v.review='accepted'" + only("subject", subjects.map(\.rawValue)) + only("kind", kinds.map(\.rawValue)) + now.sql + (scope == nil ? "" : " AND i.scope=?")
                     + " ORDER BY v.pinned DESC, v.at DESC, i.n DESC LIMIT ?", now.args + (scope.map { [Val.text($0)] } ?? []) + [Val(limit)]).map(Vault.read)
+    }
+
+    /// 每个项目里各家各记了几条，最近动过的项目在前
+    func tally() throws -> [(project: String, ai: String, subject: Memo.Subject, n: Int)] {
+        let rows = try db.rows("""
+            SELECT s.name, i.ai, v.subject, count(*) AS c, max(v.at) AS last FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head JOIN scopes s ON s.id=i.scope
+            WHERE s.kind='project' AND v.status='active' GROUP BY s.id, i.ai, v.subject ORDER BY last DESC
+            """)
+        return rows.map { ($0["name"].s ?? "", $0["ai"].s ?? "", $0["subject"].s.flatMap(Memo.Subject.init) ?? .unknown, $0["c"].i ?? 0) }
     }
 
     /// 今天在有效期里的：没写、写得不是日期的都算；只写到年或月的，按那一整年、整月算
@@ -609,13 +631,36 @@ actor Vault {
 
     /// 按字找的和按意思找的合在一起排（两边的名次都算分，按字找的同分在前）。意思那边没开就只按字
     func blend(_ words: String, scopes: [String], limit: Int = 20, semantic: Bool = Sense.on) throws -> [Memo] {
-        let a = try search(words, scopes: scopes, limit: limit, usable: true)
+        let a = try hunt(words, scopes: scopes, limit: limit, usable: true)
         guard semantic else { return a }
         let b = (try? near(words, scopes: scopes, limit: limit)) ?? []      // 向量那边出错：照旧用按字找的
         var score: [String: Double] = [:], memo: [String: Memo] = [:]
         for (i, m) in a.enumerated() { score[m.id, default: 0] += 1 / Double(60 + i) + 1e-9; memo[m.id] = m }
         for (i, m) in b.enumerated() { score[m.id, default: 0] += 1 / Double(60 + i); memo[m.id] = m }
         return score.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(limit).compactMap { memo[$0.key] }
+    }
+
+    /// 聊天时自己想起来：单个字、换了说法（联想词）也算对上。比最像的那条差太多的不要
+    /// 12-17 出了 70 句平常话测过：按词找前十条想得起来六成，加上单字和联想词九成五（Tests/MemoryEval.swift）
+    func hunt(_ words: String, scopes: [String], limit: Int = 10, usable: Bool = true, gate: Double = 0.3) throws -> [Memo] {
+        guard canSearch, indexed else { return try search(words, scopes: scopes, limit: limit, usable: usable) }
+        guard limit > 0, !scopes.isEmpty, let match = Cut.loose(words, scopes: try scopes.map(scopeKey)) else { return [] }
+        let now = Vault.current()
+        let marks = scopes.map { _ in "?" }.joined(separator: ","), only = usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : ""
+        let score = "bm25(memo_fts, 0.0, 1.0, 1.0, 1.0, 0.6, 1.2)"
+        let rows = try db.rows(Vault.pick.replacingOccurrences(of: "SELECT i.id", with: "SELECT \(score) AS score, i.id") + """
+             JOIN memo_fts f ON f.rowid = i.n WHERE memo_fts MATCH ? AND v.status = 'active' AND i.scope IN (\(marks))\(only)
+             ORDER BY score, i.n DESC LIMIT ?
+            """, [.text(match)] + scopes.map { Val.text($0) } + (usable ? now.args : []) + [Val(limit)])
+        guard let top = rows.first?["score"].d, top < 0 else { return rows.map(Vault.read) }      // bm25 越小越像，是负数
+        return rows.filter { ($0["score"].d ?? 0) <= top * gate }.map(Vault.read)
+    }
+
+    /// 跟它差不多的，最像的在前：记新的之前对一下，免得一件事记好几遍、或者两条说反了都留着
+    func similar(_ text: String, scope: String, not id: String? = nil) throws -> [(memo: Memo, short: Double, whole: Double)] {
+        try hunt(text, scopes: [scope], limit: 12, usable: false, gate: 0).filter { $0.id != id }
+            .map { m in let o = Cut.overlap(text, m.text); return (memo: m, short: o.short, whole: o.whole) }
+            .filter { $0.short >= 0.5 }.sorted { $0.short > $1.short }
     }
 
     /// 在给定的范围里找还在用的，最像的在前
@@ -652,7 +697,7 @@ actor Vault {
         func e<T: RawRepresentable>(_ k: String, _ d: T) -> T where T.RawValue == String { r[k].s.flatMap(T.init) ?? d }
         let f = Facts(text: r["text"].s ?? "", subject: e("subject", .unknown), kind: e("kind", .unknown), mode: e("mode", .unknown),
                       lasting: e("lasting", .unknown), condition: r["condition"].s, proof: e("proof", .inferred), review: e("review", .pending),
-                      proactive: r["proactive"].on, pinned: r["pinned"].on, occurred: r["occurred"].s, validFrom: r["valid_from"].s, validTo: r["valid_to"].s)
+                      proactive: r["proactive"].on, pinned: r["pinned"].on, occurred: r["occurred"].s, validFrom: r["valid_from"].s, validTo: r["valid_to"].s, cues: r["cues"].s)
         return Memo.Version(rev: r["rev"].i ?? 0, action: e("action", .create), status: e("status", .active), facts: f,
                             by: r["by"].s ?? "", reason: r["reason"].s, at: Date(timeIntervalSince1970: r["at"].d ?? 0))
     }

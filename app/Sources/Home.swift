@@ -874,16 +874,23 @@ import UserNotifications
                 let had = group && bubbles.last(where: \.mine).map { !$0.memo.isEmpty && $0.memoAt == edits && $0.memoBy == owner } == true
                 // 她让忘掉、盖住的字不拿来翻、不拿来对关键词
                 let hid = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
-                let query = recent.map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) }.joined(separator: "\n")
+                let query = recent.reversed().map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) }.joined(separator: "\n")      // 刚说的放前面：太长了要截，截的是前一句
                 let carry = !off.contains(.memory) && Home.budget > 0      // 带不带跨聊天的记忆：只看滑块
-                let found = had ? "" : await memoryBlock(query, carry: carry)      // 它自己的样子不跟着滑块关
+                let found = had ? "" : await memoryBlock(query, carry: carry, before: pasted())      // 它自己的样子不跟着滑块关
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
                 if !had, let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt, m.memoBy) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits, owner) }
                 // 知识库：只跟着她这一句（以后的请求不再带，提到了才有）
                 bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: 800) : ""
                 // 快装不下了：先把早的一半压成前情提要
                 try await checkRecap()
-                if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) { squeezes += 1 }
+                if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) {
+                    squeezes += 1
+                    if !had, id == chat, !Task.isCancelled, let m = bubbles.last(where: \.mine) {      // 带全的那份可能跟着早的那半压走了：重新看一遍要带什么
+                        let again = await memoryBlock(query, carry: carry, before: pasted())
+                        guard !Task.isCancelled, id == chat else { return }
+                        (m.memo, m.memoAt, m.memoBy) = (again.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + again, edits, owner)
+                    }
+                }
                 if Task.isCancelled || id != chat { return }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     if Task.isCancelled || id != chat { return }

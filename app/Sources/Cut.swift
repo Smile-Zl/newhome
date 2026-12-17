@@ -100,6 +100,50 @@ nonisolated enum Cut {
         return "scope_key:(" + scopes.map(q).joined(separator: " OR ") + ") AND (" + parts.joined(separator: " OR ") + ")"
     }
 
+    /// 单拿出来没意思的字：虚词、代词、数量、太泛的动词
+    static let thin = Set("的了是我你他她它在不有和就都也要会能好很这那个们吗呢吧啊呀哦嗯么什怎哪谁几多少没还再又把被给跟对从到去来上下里外前后中大小一二三四五六七八九十百千万两天日月年时分点次件条块回得着过地而但或与及之为以于所如此其可想说看听做用让叫请帮先才只更最太真挺算像样家人事话东西行完起出进开关因果每半")
+
+    /// 一个字也有意思的（猫、药、车、妈）。只拿汉字：假名单个没意思
+    static func singles(_ s: String) -> [String] {
+        runs(norm(s)).filter { $0.0 == .cjk }.flatMap(\.1).filter { c in !thin.contains(c) && (c.unicodeScalars.first?.value ?? 0) >= 0x3400 }.map { String($0) }
+    }
+
+    /// 联想词进检索的样子：词、两字一组、单字都要
+    static func cue(_ s: String) -> String {
+        let t = terms(s)
+        return ([t.words, t.grams, t.fold].filter { !$0.isEmpty } + singles(s)).joined(separator: " ")
+    }
+
+    /// 聊天时自己想起来用的查询：对上一样就算，像不像交给排名。平常说话不会正好用记的时候那几个字
+    static func loose(_ query: String, scopes: [String]) -> String? {
+        guard !scopes.isEmpty else { return nil }
+        func q(_ t: String) -> String { "\"" + t.replacing("\"", with: "\"\"") + "\"" }
+        func pick(_ all: [String], _ n: Int) -> [String] {
+            var seen = Set<String>()
+            return Array(all.lazy.filter { !common.contains($0) && seen.insert($0).inserted }.prefix(n))
+        }
+        let s = norm(query), rs = runs(s)
+        let ws = pick(words(s, rs).filter { $0.count > 1 }, 40), us = pick(singles(s), 60)
+        let gs = pick(rs.filter { $0.0 != .other }.flatMap { grams($0.1) }, 80), fs = pick(ws.map(folded), 40)
+        var parts: [String] = []
+        func add(_ column: String, _ terms: [String]) { if !terms.isEmpty { parts.append(column + ":(" + terms.map(q).joined(separator: " OR ") + ")") } }
+        add("words", ws)
+        add("grams", gs)
+        add("fold", fs)
+        add("uni", us)
+        add("cue", pick(ws + gs + us, 160))
+        guard !parts.isEmpty else { return nil }
+        return "scope_key:(" + scopes.map(q).joined(separator: " OR ") + ") AND (" + parts.joined(separator: " OR ") + ")"
+    }
+
+    /// 两条有多像：两字一组，重合的占短的那条几成、占合起来几成。太短的不比
+    static func overlap(_ a: String, _ b: String) -> (short: Double, whole: Double) {
+        func set(_ s: String) -> Set<String> { Set(grams(Array(folded(norm(s)).filter { $0.isLetter || $0.isNumber }))) }
+        let x = set(a), y = set(b), both = Double(x.intersection(y).count)
+        guard min(x.count, y.count) >= 3 else { return (0, 0) }
+        return (both / Double(min(x.count, y.count)), both / Double(x.union(y).count))
+    }
+
     /// 没有全文检索时用：两个字两个字地对，对上越多越像
     static func alike(_ words: String, _ text: String) -> Double {
         func plain(_ s: String) -> [Character] { Array(folded(norm(s)).filter { $0.isLetter || $0.isNumber }) }

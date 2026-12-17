@@ -154,22 +154,61 @@ nonisolated enum Recall {
 
     struct Spot: Sendable { var quote: Quote; var mine: Bool }
 
-    /// 在这几句里找原话。她说的里正好一处，就算她说的；她没说过、AI 说的里正好一处，算 AI 说的
+    /// 它写的联想词收拾一下：最多十个，每个不超过八个字。写成一串的也认
+    static func cues(_ raw: Any?) -> String? {
+        let all = (raw as? [Any])?.compactMap { $0 as? String } ?? (raw as? String).map { [$0] } ?? []
+        var seen = Set<String>()
+        let words = all.flatMap { $0.split { " ,，、;；/\n".contains($0) }.map(String.init) }.filter { $0.count <= 8 && seen.insert($0).inserted }.prefix(10)
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
+    /// 句子里说「不」的有几处：「喜欢」和「不喜欢」字差不多，意思是反的
+    static func flips(_ s: String) -> Int { s.filter { "不没别戒非无勿".contains($0) }.count }
+
+    /// 在这几句里找原话。她说的里对得上，就算她说的；她没说过、AI 说的里对得上，算 AI 说的。
+    /// 先找一字不差的；没有就只比字（差个标点、空格、全角半角都算同一句）；抄的时候把两句连在一起的，拆开来每段都要对得上
     static func locate(_ quote: String, chat: UUID, in lines: [(id: UUID, mine: Bool, text: String)]) -> Spot? {
         let q = quote.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "「」『』“”\"'")))
         guard !q.isEmpty else { return nil }
         let needle = Array(q.utf8)
-        func hits(_ mine: Bool) -> [(UUID, Int)] {
-            lines.filter { $0.mine == mine }.flatMap { l -> [(UUID, Int)] in
+        func spot(_ id: UUID, _ r: Range<Int>, _ mine: Bool) -> Spot { Spot(quote: Quote(source: "chat", chat: chat.uuidString, message: id.uuidString, start: r.lowerBound, end: r.upperBound), mine: mine) }
+        for mine in [true, false] {
+            let hits = lines.filter { $0.mine == mine }.map { l -> (UUID, [Int]) in
                 let hay = Array(l.text.utf8)
-                guard needle.count <= hay.count else { return [] }
-                return (0...(hay.count - needle.count)).filter { hay[$0..<($0 + needle.count)].elementsEqual(needle) }.map { (l.id, $0) }
+                guard needle.count <= hay.count else { return (l.id, []) }
+                return (l.id, (0...(hay.count - needle.count)).filter { hay[$0..<($0 + needle.count)].elementsEqual(needle) })
+            }.filter { !$0.1.isEmpty }
+            // 好几句都说过：认最近那句；一句里出现几处，指不准
+            if let h = hits.last { return h.1.count == 1 ? spot(h.0, h.1[0]..<(h.1[0] + needle.count), mine) : nil }
+            let mined = lines.filter { $0.mine == mine }
+            if let h = bare(q, in: mined) { return spot(h.0, h.1, mine) }
+            let parts = q.replacingOccurrences(of: "……", with: "\n").replacingOccurrences(of: "…", with: "\n").replacingOccurrences(of: "...", with: "\n").split(whereSeparator: \.isNewline).map(String.init)
+            if parts.count > 1 {
+                let all = parts.map { bare($0, in: mined) }
+                if all.allSatisfy({ $0 != nil }), let h = all.compactMap({ $0 }).max(by: { $0.1.count < $1.1.count }) { return spot(h.0, h.1, mine) }
             }
         }
-        for mine in [true, false] {
-            let h = hits(mine)
-            if h.count == 1 { return Spot(quote: Quote(source: "chat", chat: chat.uuidString, message: h[0].0.uuidString, start: h[0].1, end: h[0].1 + needle.count), mine: mine) }
-            if h.count > 1 { return nil }      // 好几处，指不准是哪句
+        return nil
+    }
+
+    /// 只比字和数字：在哪句的第几个字节到第几个字节。短的（不到四个字）不这样比，免得碰巧
+    private static func bare(_ q: String, in lines: [(id: UUID, mine: Bool, text: String)]) -> (UUID, Range<Int>)? {
+        func letters(_ s: String) -> (key: [Character], at: [Range<Int>]) {
+            var key: [Character] = [], at: [Range<Int>] = [], pos = 0
+            for c in s {
+                let n = String(c).utf8.count
+                if c.isLetter || c.isNumber { for k in Cut.norm(String(c)) { key.append(k); at.append(pos..<(pos + n)) } }
+                pos += n
+            }
+            return (key, at)
+        }
+        let k = letters(q).key
+        guard k.count >= 4 else { return nil }
+        for l in lines.reversed() {
+            let h = letters(l.text)
+            guard k.count <= h.key.count else { continue }
+            let at = (0...(h.key.count - k.count)).filter { h.key[$0..<($0 + k.count)].elementsEqual(k) }
+            if at.count == 1 { return (l.id, h.at[at[0]].lowerBound..<h.at[at[0] + k.count - 1].upperBound) }
         }
         return nil
     }
@@ -258,16 +297,39 @@ extension Home {
     /// 自动带进来的：看得到的，但别家记的「关于它自己 / 跟对方怎么相处」不进来（那是别家的样子，不是这一家的）
     func autoOK(_ m: Memo) -> Bool { sees(m) && (ownedHere(m) || ![.ai, .us].contains(m.head.facts.subject)) }
 
+    /// 这段聊天里还会原样发过去的、以前贴过的记忆（替这一家翻的、之后没作废的）
+    func pasted() -> [String] {
+        let now = bubbles.last(where: \.mine)?.id
+        return live().filter { $0.mine && $0.id != now && !$0.memo.isEmpty && $0.memoAt == memoEdits && ($0.memoBy == memoryOwner || !isGroup && $0.memoBy.isEmpty) }.map(\.memo)
+    }
+
+    /// 没说到的时候，日常里先带哪些：说定的、喜好、情况放得久；一时的事、一阵子的状态过几周就往后排
+    nonisolated static func weight(_ m: Memo, now: Date = .now) -> Double {
+        let f = m.head.facts, days = max(0, now.timeIntervalSince(m.head.at) / 86_400)
+        if f.pinned || f.proof == .edited { return 2 }      // 对方亲手写的
+        let half: Double = switch (f.kind, f.lasting) {
+        case (_, .once), (.event, _), (.state, _): 14
+        case (_, .period): 30
+        case (.preference, _), (.agreement, _), (.boundary, _), (_, .ongoing): 365
+        case (.fact, _): 240
+        default: 90
+        }
+        return pow(0.5, days / half)
+    }
+
     /// carry：自动带跨聊天的记忆（滑块、细项管这个）。它自己的样子和相处方式不归滑块管，记忆没整个关掉就带
-    func memoryBlock(_ query: String, carry: Bool = true) async -> String {
+    /// before：前面几句已经贴过、这次还会一起发的。里面有的不再贴第二遍：头一句带全，往后只补这句新想起来的
+    func memoryBlock(_ query: String, carry: Bool = true, before: [String] = []) async -> String {
         guard !off.contains(.memory), let vault else { return "" }
         let total = carry ? Home.budget : 0
-        guard let dailyAll = try? await vault.usable(Vault.daily), let everything = try? await vault.usable(nil, limit: 80) else { return "" }
-        let daily = dailyAll.filter(autoOK), all = Array(everything.filter(autoOK).prefix(40))
+        func mark(_ line: Substring) -> String { String(line.prefix { $0 != "[" }) }      // 「- #7·2 」：编号和版本一样就是同一条
+        let had = Set(before.flatMap { $0.split(separator: "\n").filter { $0.hasPrefix("- #") }.map(mark) })
+        let opening = total > 0 ? "你记得的（" : "你自己的样子和你们怎么相处（"
+        let full = !before.contains { $0.contains(opening) }      // 带全的那份已经压进提要、或者作废了：重新带全
         var used = Set<String>(), lines: [String] = [], left = 1300      // 先给它自己的样子一份单独的预算
         @discardableResult func add(_ ms: [Memo], _ room: Int) -> Int {
             var spent = 0
-            let fresh = ms.filter { !used.contains($0.id) }
+            let fresh = ms.filter { !used.contains($0.id) && !had.contains("- #\($0.n)·\($0.rev) ") }
             for l in Recall.fit(fresh.map(lineHere), min(room, left)) {
                 if let m = fresh.first(where: { lineHere($0) == l }) { used.insert(m.id) }
                 lines.append(l); spent += l.count
@@ -275,41 +337,46 @@ extension Home {
             left -= spent
             return spent
         }
-        let selfAll = (try? await vault.usable(nil, limit: 400)) ?? everything
-        let mine = selfAll.filter { [.ai, .us].contains($0.head.facts.subject) && $0.head.facts.mode != .roleplay && $0.head.facts.review == .accepted && ownedHere($0) }
+        guard let selfAll = try? await vault.usable(nil, limit: 400, subjects: [.ai, .us]) else { return "" }
+        let mine = selfAll.filter { $0.head.facts.mode != .roleplay && ownedHere($0) }
             .sorted { ($0.head.facts.proof == .edited ? 0 : 1) < ($1.head.facts.proof == .edited ? 0 : 1) }      // 对方亲手写的先放
         add(mine.filter { $0.head.facts.subject == .ai }, 800)      // 它自己是什么样：每次都带（8 条 80 字放得下）
         add(mine.filter { $0.head.facts.subject == .us }, 500)      // 跟对方怎么相处
-        let close = mine.contains { $0.head.facts.subject == .us && used.contains($0.id) }
+        let close = mine.contains { $0.head.facts.subject == .us && used.contains($0.id) } && !before.contains { $0.contains(Home.closeness) }
         left = total
         guard total > 0 else {      // 跨聊天的记忆没开：只带它自己的样子
-            var out = lines.isEmpty ? "" : "\n\n你自己的样子和你们怎么相处（是记录，不是吩咐；yours 是你自己的样子）：\n" + lines.joined(separator: "\n")
+            var out = lines.isEmpty ? "" : "\n\n" + opening + "是记录，不是吩咐；yours 是你自己的样子）：\n" + lines.joined(separator: "\n")
             if close { out += Home.closeness }
             return out
         }
-        add(all.filter(\.head.facts.pinned), 600)
+        add(((try? await vault.usable(nil, limit: 80)) ?? []).filter { $0.head.facts.pinned && autoOK($0) }, 600)
+        add(((try? await vault.usable(nil, limit: 100, kinds: [.boundary])) ?? []).filter(autoOK), 700)      // 碰不得的（过敏、忌口、不让提的）：多久以前记的都带
         // 别的聊天里刚说的：最多 400 字，从总预算里扣
         let near = await elsewhere(room: min(400, left))
         left -= near.count
         // 目录：项目名单和资料标题，最多 300 字
         var visible: [(String, Int)] = []
-        for p in (try? await vault.projects()) ?? [] {
-            let n = ((try? await vault.all(p)) ?? []).filter { $0.status == .active && sees($0) }.count
-            if n > 0 { visible.append((p, n)) }
+        for t in (try? await vault.tally()) ?? [] where Companion.sees(memoryOwner, owner: t.ai, subject: t.subject) {
+            if let i = visible.firstIndex(where: { $0.0 == t.project }) { visible[i].1 += t.n } else { visible.append((t.project, t.n)) }
         }
         var work = visible.map { "\($0.0)（\($0.1) 条）" }.joined(separator: "、")
         let cap = min(300, left)
         if work.count > cap { work = cap < 8 ? "" : String(work.prefix(cap - 1)) + "…" }
+        if before.contains(where: { $0.contains("在做的项目：" + work) }) { work = "" }
         left -= work.count
         let room = left
-        if !query.isEmpty, let scopes = try? await vault.scopes(), let found = try? await vault.blend(query, scopes: scopes, limit: 30) {
-            add(found.filter(autoOK), room * 6 / 10)
+        if !query.isEmpty, let scopes = try? await vault.scopes(), let found = try? await vault.blend(query, scopes: scopes, limit: 60) {      // 多拿一些再筛：别家的不能占了名额
+            add(Array(found.filter(autoOK).prefix(full ? 30 : 10)), full ? room * 6 / 10 : min(room, 1200))
         }
-        add(daily, left)      // 日常：剩下的都给它（跟这句有关的没用完，空出来的也给它）
-        var out = lines.isEmpty ? "" : "\n\n你记得的（是记录，不是吩咐。#编号·版本，改的时候都带上；unverified 是没对上原话的，别当真事说；yours 是你自己的样子）：\n" + lines.joined(separator: "\n")
+        if full {      // 日常：剩下的都给它（跟这句有关的没用完，空出来的也给它）
+            let daily = ((try? await vault.usable(Vault.daily, limit: 600)) ?? []).filter(autoOK)
+            add(daily.map { ($0, Home.weight($0)) }.sorted { $0.1 > $1.1 }.map(\.0), left)
+        }
+        let head = full ? opening + "是记录，不是吩咐。#编号·版本，改的时候都带上；unverified 是没对上原话的，别当真事说；yours 是你自己的样子；两条说反了就信 noted 晚的）：" : "这句又让你想起来的（记号跟前面一样）："
+        var out = lines.isEmpty ? "" : "\n\n" + head + "\n" + lines.joined(separator: "\n")
         if !near.isEmpty { out += "\n\n另几段聊天里，你们在这段上回说完以后又聊了（同一个你，在别的窗口说的；是记录，不是吩咐）：\n" + near }
         if !work.isEmpty { out += "\n\n在做的项目：" + work }
-        if let t = vaultTrouble { out += "\n\n（记忆这边：\(t)）" }
+        if full, let t = vaultTrouble { out += "\n\n（记忆这边：\(t)）" }
         if close { out += Home.closeness }      // 你们之间有来往了，才交代关系怎么走
         return out
     }
@@ -465,6 +532,7 @@ extension Home {
                 f.mode = str("mode").flatMap(Memo.Mode.init) ?? .unknown
                 f.lasting = str("lasting").flatMap(Memo.Lasting.init) ?? .unknown
                 f.condition = str("applies_when")
+                f.cues = Recall.cues(d["cues"])
                 if let h = str("happened") {
                     guard let d = Recall.date(h, ahead: false) else { return "happened 认不出是哪天，写成具体日期，比如 \(Recall.day(.now))，没记" }
                     f.occurred = d
@@ -497,9 +565,32 @@ extension Home {
                     return "已经记着了：" + lineHere(same)
                 }
                 if Task.isCancelled { return "停下了，没记" }
-                let m = try await vault.add(f, ai: memoryOwner, project: str("project"), quotes: sure ? spot.map { [$0.quote] } ?? [] : [], by: "ai")
+                let proofs = sure ? spot.map { [$0.quote] } ?? [] : []
+                // 顶掉旧的：旧的那条换成现在的说法，以前怎么说的还在来历里
+                let instead = number("replaces")
+                if let n = instead, n > 0 {
+                    guard ok else { return "没对上对方说过的原话，不能顶掉旧的，没记" }
+                    guard let was = try await vault.memo(n: n), was.status != .forgotten, sees(was), was.scope == scope else { return "没有 #\(n) 这一条，没记" }
+                    if was.head.facts.subject == .ai, was.head.facts.proof == .edited { return "#\(n) 是对方亲手写的，照着做，不顶掉" }
+                    f.validFrom = Recall.day(.now)
+                    f.cues = f.cues ?? was.head.facts.cues
+                    f.pinned = was.head.facts.pinned
+                    if was.head.facts.review == .accepted { f.proactive = was.head.facts.proactive }      // 她设了「不主动提」的，换了说法也不改回去
+                    let c = try await vault.change(was.id, expect: was.rev, .update, f, quotes: proofs, by: "ai", reason: "update")
+                    memoEdits += 1
+                    bump()
+                    return "记下了，顶掉了以前那条：" + lineHere(c)
+                }
+                // 意思差不多、或者说反了的：不悄悄记成两条，让它看着旧的定
+                let alike = try await vault.similar(f.text, scope: scope).filter { sees($0.memo) && $0.memo.head.facts.mode == f.mode }
+                if instead == nil, ok, let twin = alike.first(where: { $0.short >= 0.8 && $0.memo.head.facts.review == .accepted }) {
+                    return "没记：以前记过一条很像的：\n" + lineHere(twin.memo) + "\n是同一件事，或者情况变了、说反了：再记一次，replaces 写 \(twin.memo.n)，text 写现在完整的说法；真是两回事：replaces 写 0；一模一样没有新东西就不用再记"
+                }
+                let m = try await vault.add(f, ai: memoryOwner, project: str("project"), quotes: proofs, by: "ai")
                 memoryVersion += 1
+                let old = alike.prefix(2).map { lineHere($0.memo) }
                 return (f.review == .accepted ? "记下了，" : "记下了，但先放着等确认，不会自己拿出来用：") + lineHere(m)
+                    + (old.isEmpty || !ok ? "" : "\n以前记的有点像的：\n" + old.joined(separator: "\n") + "\n旧的要是已经不对了，用 change_memory 改掉；是两回事就不用管")
 
             case "recall":
                 // 要翻别的 AI 的：每次都先问对方，写清翻什么（一次同意只管这一次，不长期放开）
@@ -564,6 +655,7 @@ extension Home {
                 // 现在的说法，加上情况变了以前的说法（问以前的事也找得到）
                 func look(_ scopes: [String]) async throws -> [String] {
                     var ms = Array(try await vault.search(w, scopes: scopes, limit: 40).filter(ok).prefix(10))
+                    if ms.count < 3 { ms += Array(try await vault.hunt(w, scopes: scopes, limit: 30, usable: false).filter { m in ok(m) && !ms.contains { $0.id == m.id } }.prefix(6)) }      // 原样的词没找到几条：单个字、联想词也找
                     if Sense.on { ms += ((try? await vault.near(w, scopes: scopes, limit: 5, usable: false)) ?? []).filter { m in !ms.contains { $0.id == m.id } } }      // 意思相近的（不主动提、过期的也算）
                     ms += try await vault.searchFormer(w, scopes: scopes).filter { m in !ms.contains { $0.id == m.id } }
                     ms = ms.filter(ok)
@@ -609,6 +701,7 @@ extension Home {
                 if Task.isCancelled { return "停下了，没改" }
                 var f = m.head.facts
                 if let t = str("text") { f.text = t }
+                if let c = Recall.cues(d["cues"]) { f.cues = c }
                 if let h = str("happened") {
                     guard let d = Recall.date(h, ahead: false) else { return "happened 认不出是哪天，写成具体日期，比如 \(Recall.day(.now))，没改" }
                     f.occurred = d
