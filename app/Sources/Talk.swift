@@ -1043,8 +1043,10 @@ private struct Composer: View {
         guard let d = home.drop, d.chat == home.id else { return }
         home.drop = nil
         if !d.text.isEmpty { text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? d.text : text + "\n" + d.text }
-        picked = Array((picked + d.pictures).prefix(9))
-        docs = Array((docs + d.files.filter { !docs.contains($0) }).prefix(9))
+        let pictures = picked + d.pictures, files = docs + d.files.filter { !docs.contains($0) }, over = max(pictures.count - 9, 0) + max(files.count - 9, 0)
+        picked = Array(pictures.prefix(9))
+        docs = Array(files.prefix(9))
+        if over > 0 { home.flash("图片和文件各最多 9 个，\(over) 个未添加") }
     }
 
     private func loadDraft(_ chat: UUID) {

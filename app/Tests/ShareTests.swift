@@ -12,8 +12,11 @@ import UIKit
         let b = box()
         var p = Parcel(text: "一段话")
         p.at = .now.addingTimeInterval(-10)
-        try FileManager.default.createDirectory(at: Inbox.folder("半路关掉的", in: b), withIntermediateDirectories: true)
+        let old = Inbox.number(.now.addingTimeInterval(-2 * 86_400)), new = Inbox.number()
+        for n in [old, new] { try FileManager.default.createDirectory(at: Inbox.files(n, in: b), withIntermediateDirectories: true) }
         #expect(Inbox.waiting(in: b).isEmpty)
+        let left = try FileManager.default.contentsOfDirectory(atPath: b.path(percentEncoded: false))
+        #expect(left == [new])      // 半路关掉的：放了一天的清掉，刚放的留着
         try Inbox.post(p, in: b)
         let q = Parcel(text: "后来的")
         try Inbox.post(q, in: b)
@@ -24,16 +27,16 @@ import UIKit
 
     @Test func 名字放得下() {
         #expect(Inbox.name("报告.pdf", "pdf", taken: []) == "报告.pdf" && Inbox.name("报告", "pdf", taken: ["报告.pdf"]) == "报告 2.pdf")
-        #expect(Inbox.name("../../a/b", "txt", taken: []) == "ab.txt" && Inbox.name("", "", taken: []) == "分享的文件" && Inbox.name("parcel", "json", taken: []) == "分享的文件.json")
+        #expect(Inbox.name("../../a/b", "txt", taken: []) == "ab.txt" && Inbox.name("", "", taken: []) == "分享的文件")
     }
 
     @Test func 没写话的放进输入框() async throws {
         let b = box(), h = home()
         let p = Parcel(text: "一篇文章\nhttps://example.com/a", files: ["图.jpg", "说明.txt", "../../偷看.txt"])
-        try FileManager.default.createDirectory(at: Inbox.folder(p.id, in: b), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: Inbox.files(p.id, in: b), withIntermediateDirectories: true)
         let img = UIGraphicsImageRenderer(size: .init(width: 40, height: 30)).image { c in UIColor.red.setFill(); c.fill(.init(x: 0, y: 0, width: 40, height: 30)) }
-        try img.jpegData(compressionQuality: 0.8)!.write(to: Inbox.folder(p.id, in: b).appending(path: "图.jpg"))
-        try Data("正文".utf8).write(to: Inbox.folder(p.id, in: b).appending(path: "说明.txt"))
+        try img.jpegData(compressionQuality: 0.8)!.write(to: Inbox.files(p.id, in: b).appending(path: "图.jpg"))
+        try Data("正文".utf8).write(to: Inbox.files(p.id, in: b).appending(path: "说明.txt"))
         try Inbox.post(p, in: b)
         let was = h.id
         await h.takeShared(from: b)
@@ -45,6 +48,27 @@ import UIKit
         try Inbox.post(Parcel(text: "再来一段"), in: b)
         await h.takeShared(from: b)
         #expect(h.drop?.text == p.text + "\n再来一段" && h.drop?.pictures.count == 1)
+    }
+
+    @Test func 带到说好的那段() async throws {
+        let b = box(), s = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), one = UUID(), two = UUID()
+        let all = [Entry(id: one, title: "新的", date: .now, who: nil), Entry(id: two, title: "旧的", date: .now.addingTimeInterval(-9000), who: nil)]
+        for c in [one, two] { var l = Page.Line(id: UUID(), mine: true, text: "在"); l.at = .now.addingTimeInterval(c == one ? -60 : -9000); try s.save(Page(id: c, lines: [l]), all) }
+        let h = Home(shelf: s)
+        #expect(h.id == one)
+        try Inbox.post(Parcel(text: "给旧的", chat: two.uuidString), in: b)
+        await h.takeShared(from: b)
+        #expect(h.id == two && h.drop?.chat == two && h.drop?.text == "给旧的")
+        // 那段已经没了：不替人发，放在眼前这段的输入框里
+        h.drop = nil
+        try Inbox.post(Parcel(note: "帮我看看", text: "没处去的", chat: UUID().uuidString), in: b)
+        await h.takeShared(from: b)
+        #expect(h.drop?.text == "帮我看看\n\n没处去的" && h.bubbles.count == 1 && Inbox.waiting(in: b).isEmpty)
+        // 说好的那家断开了：也不发
+        h.drop = nil
+        try Inbox.post(Parcel(note: "帮我看看", text: "那家没了", ai: "没有这家"), in: b)
+        await h.takeShared(from: b)
+        #expect(h.drop?.text.contains("那家没了") == true && h.bubbles.count == 1)
     }
 
     @Test func 没接AI写了话也不丢() async throws {

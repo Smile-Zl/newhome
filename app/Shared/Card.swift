@@ -58,6 +58,8 @@ nonisolated struct Glance: Codable, Equatable, Sendable {
     nonisolated struct Reply: Codable, Equatable, Sendable { var ai: String; var name: String; var text: String; var at: Date }
     nonisolated struct App: Codable, Equatable, Sendable { var root: Int; var name: String }
     nonisolated struct Note: Codable, Equatable, Sendable { var title: String; var value: String; var at: Date }
+    nonisolated struct Chat: Codable, Equatable, Sendable { var id: String; var name: String }      // 正开着的那段：分享页写明会发给谁
+    var chat: Chat? = nil
     nonisolated struct Colors: Codable, Equatable, Sendable { var ground: String; var ink: String; var accent: String; var soft: String }
 
     var minds: [Mind] = []

@@ -1,29 +1,55 @@
 import Foundation
 
-/// 从别的 App 分享进来的：写了话的直接发，没写的放进输入框等着
+/// 从别的 App 分享进来的：写了话的发到分享页上写明的那段，没写的、那段找不到了的，放进输入框等着
 extension Home {
     struct Drop { var chat: UUID; var text: String; var pictures: [Data]; var files: [String] }
 
     func takeShared(from box: URL = Inbox.home) async {
-        guard !unpacking else { return }
+        guard !unpacking, !Inbox.waiting(in: box).isEmpty else { return }
         unpacking = true
         defer { unpacking = false }
+        for _ in 0..<600 where writing || holding || calling { try? await Task.sleep(for: .seconds(1)) }      // 正在回话、正在通话：等它完，不打断
+        guard !writing, !holding, !calling else { return }      // 还没完：下次回到前台再取
         for p in Inbox.waiting(in: box) {
-            let dir = Inbox.folder(p.id, in: box)
-            let urls = p.files.filter { $0 == URL(filePath: $0).lastPathComponent }.map { dir.appending(path: $0) }      // 只认这个文件夹里的
+            var done = UserDefaults.standard.stringArray(forKey: "shared.done") ?? []
+            if done.contains(p.id) { Inbox.clear(p.id, in: box); continue }      // 取过、可是没清掉的：不发第二遍
+            let urls = p.files.filter { $0 == URL(filePath: $0).lastPathComponent }.map { Inbox.files(p.id, in: box).appending(path: $0) }      // 只认这个文件夹里的
             let got: (pictures: [Data], took: [String], missed: [String]) = urls.isEmpty ? ([], [], []) : await sortPicked(urls)
-            defer { Inbox.clear(p.id, in: box) }      // 放进去了、发出去了才清：半路断了下回还在
             if !got.missed.isEmpty { flash("未添加：" + got.missed.joined(separator: "、")) }
             let words = [p.note, p.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
-            guard !words.isEmpty || !got.pictures.isEmpty || !got.took.isEmpty else { continue }
-            if p.fresh {
-                if !bubbles.isEmpty { fresh() }
-                if let m = minds.first(where: { $0.id == p.ai }), m.id != mind?.id { use(m, m.model) }
+            if !words.isEmpty || !got.pictures.isEmpty || !got.took.isEmpty {
+                let sure = aim(p)
+                goChat += 1
+                if !(sure && !p.note.isEmpty && send(words, got.pictures, got.took)) { lay(Drop(chat: id, text: words, pictures: got.pictures, files: got.took)) }
             }
-            goChat += 1
-            if !p.note.isEmpty, mind != nil, say(words, pictures: got.pictures, files: got.took) { continue }
-            lay(Drop(chat: id, text: words, pictures: got.pictures, files: got.took))
+            done.append(p.id)
+            UserDefaults.standard.set(Array(done.suffix(30)), forKey: "shared.done")
+            Inbox.clear(p.id, in: box)
         }
+    }
+
+    /// 带到说好的那段。找不到了（删了、那家断开了）回 false：不替人发
+    private func aim(_ p: Parcel) -> Bool {
+        if let a = p.ai {
+            guard let m = minds.first(where: { $0.id == a }) else { return false }
+            if !blank || isGroup { fresh() }
+            if m.id != mind?.id { use(m, m.model) }
+            return true
+        }
+        guard let c = p.chat.flatMap({ UUID(uuidString: $0) }) else { return false }
+        if c != id, entries.contains(where: { $0.id == c }) { open(c) }
+        return c == id
+    }
+
+    /// 直接发。输入框上挂着的引用是给下一句的，不让它用掉
+    private func send(_ words: String, _ pictures: [Data], _ files: [String]) -> Bool {
+        guard mind != nil else { return false }
+        let held = quoting
+        quoting = nil
+        let ok = say(words, pictures: pictures, files: files)
+        quoting = held
+        if ok { flush() }      // 存稳了，分享来的那份才清
+        return ok
     }
 
     /// 放进输入框：聊天页开着就接在打了一半的后面；没开着，等它出来再放

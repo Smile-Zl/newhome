@@ -1422,7 +1422,7 @@ import UserNotifications
     nonisolated static func draft(_ chat: UUID) -> String { (UserDefaults.standard.dictionary(forKey: "drafts.text") as? [String: String])?[chat.uuidString] ?? "" }
     nonisolated static func setDraft(_ chat: UUID, _ text: String) {
         var all = UserDefaults.standard.dictionary(forKey: "drafts.text") as? [String: String] ?? [:]
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : String(text.prefix(4000))
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : String(text.prefix(12_000))
         guard all[chat.uuidString] != t else { return }
         all[chat.uuidString] = t
         UserDefaults.standard.set(all, forKey: "drafts.text")

@@ -24,30 +24,29 @@ final class ShareController: UIViewController {
         extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
     }
 
-    /// 放好了：把 Yowo 打开（打不开也不要紧，下次打开 App 时会来取）
+    /// 放好了：把 Yowo 打开。系统不让开，就在这一页说一声存好了，下次打开 App 时会来取
     private func done() {
-        if let url = URL(string: "newhome://share") {
-            var next: UIResponder? = self
-            while let r = next {
-                if let app = r as? UIApplication { app.open(url, options: [:], completionHandler: nil); break }
-                next = r.next
-            }
-        }
-        extensionContext?.completeRequest(returningItems: nil)
+        if load.kept { finish(); return }
+        var next: UIResponder? = self
+        while let r = next, !(r is UIApplication) { next = r.next }
+        guard let app = next as? UIApplication, let url = URL(string: "newhome://share") else { load.kept = true; return }
+        app.open(url, options: [:]) { [weak self] ok in if ok { self?.finish() } else { self?.load.kept = true } }
     }
+
+    private func finish() { extensionContext?.completeRequest(returningItems: nil) }
 }
 
 /// 把分享过来的东西一样样收好：图和文件拷进 App Group，文字和链接记下来
 @Observable final class ShareLoad {
-    let id = UUID().uuidString
+    let id = Inbox.number()
     var text = ""
     var files: [String] = []
     var thumbs: [UIImage] = []
     var missed: [String] = []
     var ready = false
-    static let most = 20_000_000      // 跟 App 里收文件的上限一样
+    var kept = false      // 存好了，可是没能把 App 打开
 
-    var folder: URL { Inbox.folder(id) }
+    var folder: URL { Inbox.files(id) }
     var empty: Bool { text.isEmpty && files.isEmpty }
 
     func take(_ items: [NSExtensionItem]) async {
@@ -60,18 +59,18 @@ final class ShareController: UIViewController {
                 let types = p.registeredTypeIdentifiers.compactMap { UTType($0) }
                 if let t = types.first(where: { $0.conforms(to: .image) }) { await copy(p, t) }
                 else if types.contains(where: { $0.conforms(to: .fileURL) }) || types.contains(where: { $0.conforms(to: .movie) || $0.conforms(to: .audio) || $0.conforms(to: .pdf) }) {
-                    if let t = types.first(where: { $0.conforms(to: .data) && !$0.conforms(to: .url) }) { await copy(p, t) }
+                    if let t = types.first(where: { $0.conforms(to: .data) && !$0.conforms(to: .url) }) { await copy(p, t) } else { await copyLinked(p) }
                 } else if types.contains(where: { $0.conforms(to: .url) }) {
                     if let u = await string(p, NSURL.self) { words.append(title.isEmpty || title == u ? u : title + "\n" + u); link = true }
                 } else if types.contains(where: { $0.conforms(to: .text) }) {
                     if let s = await string(p, NSString.self), !s.isEmpty { words.append(s); said = true }
                 } else if let t = types.first(where: { $0.conforms(to: .data) }) { await copy(p, t) }
             }
-            if !link, !said, !title.isEmpty, files.isEmpty { words.append(title) }
+            if !link, !said, !title.isEmpty, !files.contains(where: { $0.hasPrefix(title) }) { words.append(title) }      // 图文一起分享的，字也要；只是文件名的不要
         }
         let all = words.joined(separator: "\n\n")
         if all.count > 4000 {      // 一大篇：存成一份文件，不把输入框塞满
-            let n = Inbox.name(String(all.prefix(20)), "txt", taken: files)
+            let n = Inbox.name("分享的文字", "txt", taken: files)
             if (try? Data(all.utf8).write(to: folder.appending(path: n))) != nil { files.append(n) } else { missed.append(n) }
         } else { text = all }
         ready = true
@@ -84,7 +83,7 @@ final class ShareController: UIViewController {
     }
 
     private func copy(_ p: NSItemProvider, _ type: UTType) async {
-        let name = Inbox.name(p.suggestedName ?? "", type.preferredFilenameExtension ?? "", taken: files), to = folder.appending(path: name), most = ShareLoad.most, image = type.conforms(to: .image)
+        let name = Inbox.name(p.suggestedName ?? "", type.preferredFilenameExtension ?? "", taken: files), to = folder.appending(path: name), most = Inbox.most, image = type.conforms(to: .image)
         let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             _ = p.loadFileRepresentation(forTypeIdentifier: type.identifier) { @Sendable url, _ in      // 给的是临时文件，出了这里就没了：当场拷走
                 guard let url, let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, image || size <= most else { c.resume(returning: false); return }
@@ -93,7 +92,7 @@ final class ShareController: UIViewController {
         }
         guard ok else { missed.append(name); return }
         var kept = name
-        if image, (name as NSString).pathExtension.isEmpty {      // 截屏、别的 App 内存里的图不说是什么格式：看一眼内容，补上后缀，App 才当图片发
+        if image, !ShareLoad.pictures.contains((name as NSString).pathExtension.lowercased()) {      // 截屏、别的 App 内存里的图不说是什么格式：看一眼内容，补上后缀，App 才当图片发
             let kind = CGImageSourceCreateWithURL(to as CFURL, nil).flatMap { CGImageSourceGetType($0) }.flatMap { UTType($0 as String) }
             kept = Inbox.name(name, kind?.preferredFilenameExtension ?? "jpg", taken: files)
             if (try? FileManager.default.moveItem(at: to, to: folder.appending(path: kept))) == nil { kept = name }
@@ -101,6 +100,24 @@ final class ShareController: UIViewController {
         files.append(kept)
         if image, let t = ShareLoad.thumb(folder.appending(path: kept)) { thumbs.append(t) }
     }
+
+    /// 只给了文件在哪的：照着地方拷过来
+    private func copyLinked(_ p: NSItemProvider) async {
+        let folder = folder, taken = files, most = Inbox.most
+        let name: String? = await withCheckedContinuation { c in
+            _ = p.loadObject(ofClass: NSURL.self) { @Sendable got, _ in
+                guard let url = got as? URL, url.isFileURL else { c.resume(returning: nil); return }
+                let open = url.startAccessingSecurityScopedResource()
+                defer { if open { url.stopAccessingSecurityScopedResource() } }
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? .max
+                let name = Inbox.name(url.deletingPathExtension().lastPathComponent, url.pathExtension, taken: taken)
+                c.resume(returning: size <= most && (try? FileManager.default.copyItem(at: url, to: folder.appending(path: name))) != nil ? name : nil)
+            }
+        }
+        if let name { files.append(name) } else { missed.append(p.suggestedName ?? "文件") }
+    }
+
+    static let pictures = ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "bmp", "tiff"]
 
     /// 小图直接按小尺寸取，不整张解开：分享页能用的内存很少
     private static func thumb(_ u: URL) -> UIImage? {
@@ -115,10 +132,9 @@ struct ShareForm: View {
     let cancel: () -> Void
     let done: () -> Void
     @State private var note = ""
-    @State private var fresh = false
-    @State private var ai = Board.glance.using ?? ""
+    @State private var to = Board.glance.chat == nil ? Board.glance.minds.first.map { "+" + $0.id } ?? "" : "now"      // now 是正开着的那段；+ 开头的是跟这家开一段新的
     @State private var failed = false
-    private let minds = Board.glance.minds
+    private let minds = Board.glance.minds, chat = Board.glance.chat
 
     var body: some View {
         NavigationStack {
@@ -134,25 +150,32 @@ struct ShareForm: View {
                             }
                         }
                     }
-                    ForEach(load.files.filter { n in !["jpg", "jpeg", "png", "heic", "gif", "webp"].contains((n as NSString).pathExtension.lowercased()) }, id: \.self) { Label($0, systemImage: "doc").lineLimit(1) }
+                    ForEach(load.files.filter { !ShareLoad.pictures.contains(($0 as NSString).pathExtension.lowercased()) }, id: \.self) { Label($0, systemImage: "doc").lineLimit(1) }
                     if !load.text.isEmpty { Text(load.text).lineLimit(4).foregroundStyle(.secondary) }
                     if load.ready, load.empty { Text("没有可以添加的内容").foregroundStyle(.secondary) }
                 } footer: {
                     if !load.missed.isEmpty { Text("未添加：" + load.missed.joined(separator: "、") + "。单个文件不超过 20 MB。") }
                 }
                 Section { TextField("添加说明", text: $note, axis: .vertical).lineLimit(2...6) }
-                Section {
-                    Picker("添加到", selection: $fresh) {
-                        Text("当前对话").tag(false)
-                        Text("新对话").tag(true)
+                if !minds.isEmpty {
+                    Section {
+                        Picker("发送给", selection: $to) {
+                            if let chat { Text(chat.name).tag("now") }
+                            ForEach(minds, id: \.id) { Text("\($0.name) · 新对话").tag("+" + $0.id) }
+                        }
                     }
-                    if fresh, minds.count > 1 { Picker("AI", selection: $ai) { ForEach(minds, id: \.id) { Text($0.name).tag($0.id) } } }
                 }
+            }
+            .overlay {
+                if load.kept { ContentUnavailableView("已保存到 Yowo", systemImage: "checkmark.circle", description: Text("打开 Yowo 继续。")).background(Color(.systemGroupedBackground)) }
             }
             .navigationTitle("Yowo").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消", action: cancel) }
-                ToolbarItem(placement: .confirmationAction) { Button(said.isEmpty ? "添加" : "发送", action: send).disabled(!load.ready || load.empty && said.isEmpty) }
+                if load.kept { ToolbarItem(placement: .confirmationAction) { Button("完成", action: done) } }
+                else {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消", action: cancel) }
+                    ToolbarItem(placement: .confirmationAction) { Button(said.isEmpty ? "添加" : "发送", action: send).disabled(!load.ready || load.empty && said.isEmpty) }
+                }
             }
             .alert("添加失败", isPresented: $failed) { Button("确定", role: .cancel) {} }
         }
@@ -161,7 +184,7 @@ struct ShareForm: View {
     private var said: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func send() {
-        let p = Parcel(id: load.id, note: said, text: load.text, files: load.files, fresh: fresh, ai: fresh && !ai.isEmpty ? ai : nil)
+        let p = Parcel(id: load.id, note: said, text: load.text, files: load.files, chat: to == "now" ? chat?.id : nil, ai: to.hasPrefix("+") ? String(to.dropFirst()) : nil)
         do { try Inbox.post(p); done() } catch { failed = true }
     }
 }
