@@ -97,6 +97,8 @@ actor Vault {
         try Vault.build(db, search: canSearch)
         vecs = (try? db.one("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='memo_vec'")?["n"].i) == 1
         self.db = db
+        // 刚升级、刚恢复备份：检索表是空的，补完以前先一条条对
+        indexed = !canSearch || (try? db.one("SELECT (SELECT count(*) FROM memo_fts) = (SELECT count(*) FROM items i JOIN versions v ON v.item=i.id AND v.rev=i.head WHERE v.status='active' AND v.text != '') AS y")?["y"].i) == 1
     }
 
     /// 跑一遍建表、插一句、搜一下，成了才算有全文检索

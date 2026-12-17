@@ -753,6 +753,9 @@ extension Home {
                 guard let next = Stash.append(d["clear"] as? Bool == true ? nil : stash.state(t.root)[k], v) else { return "「\(k)」加不进去：存的不是数组，或者要加的那条跟里面的不是一种。没改，先 read_data 看清楚" }
                 set[k] = next
             }
+            if let p = preset(t), let key = p.key, let v = set[key] {
+                guard let all = (try? JSONSerialization.jsonObject(with: Data(v.utf8))) as? [Any], all.allSatisfy(p.fits) else { return "有一条写得不对，存进去应用会打不开，没改。数据" + p.data }
+            }
             let remove = d["remove"] as? [String] ?? []
             let clear = d["clear"] as? Bool ?? false
             if set.isEmpty, remove.isEmpty, !clear { return "没写要改什么" }

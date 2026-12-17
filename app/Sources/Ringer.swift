@@ -16,8 +16,13 @@ enum Ringer {
     nonisolated static let head = "alarm."
     nonisolated static func mine(_ ticket: String) -> Bool { ticket.hasPrefix(head) }
 
+    /// 读不懂时是 nil：那时候不能当成一个都没有
+    nonisolated private static var read: [String: Kept]? {
+        guard let d = UserDefaults.standard.data(forKey: "alarms") else { return [:] }
+        return try? JSONDecoder().decode([String: Kept].self, from: d)
+    }
     nonisolated static var kept: [String: Kept] {
-        get { UserDefaults.standard.data(forKey: "alarms").flatMap { try? JSONDecoder().decode([String: Kept].self, from: $0) } ?? [:] }
+        get { read ?? [:] }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "alarms") }
     }
 
@@ -53,6 +58,8 @@ enum Ringer {
         if #available(iOS 26.1, *) { alert = AlarmPresentation.Alert(title: title) }
         else { alert = AlarmPresentation.Alert(title: title, stopButton: AlarmButton(text: "停止", textColor: .white, systemImageName: "stop.circle")) }
         let look = AlarmAttributes<RingMeta>(presentation: AlarmPresentation(alert: alert), metadata: RingMeta(), tintColor: tint.color)
+        arranging.insert(k.sys)
+        defer { arranging.remove(k.sys) }
         _ = try await AlarmManager.shared.schedule(id: k.sys, configuration: AlarmManager.AlarmConfiguration<RingMeta>.alarm(schedule: when, attributes: look))
         guard kept[ticket] == old else {      // 等的这一会儿又取消了、或者又改了一次：以那次为准，这次刚排的撤掉
             try? AlarmManager.shared.cancel(id: k.sys)
@@ -64,9 +71,12 @@ enum Ringer {
 
     /// 系统里还排着的（响过、关掉了的就没了）。查不到系统那边时回 nil，不当成都没了
     private static var ids: Set<UUID>? { (try? AlarmManager.shared.alarms).map { Set($0.map(\.id)) } }
+    private static var arranging: Set<UUID> = []      // 正在排、还没记上的
     static var live: [String: Kept] {
-        guard let ids else { return [:] }
-        let was = kept, now = was.filter { ids.contains($0.value.sys) }
+        guard let ids, let was = read else { return [:] }
+        let now = was.filter { ids.contains($0.value.sys) }
+        // 系统里有、这边没记着的：改时间改到一半 App 被关了，或者旧的没撤掉。留着会多响一次
+        for id in ids.subtracting(was.values.map(\.sys)).subtracting(arranging) { try? AlarmManager.shared.cancel(id: id) }
         if now.count != was.count { kept = now }      // 响完的不留
         return now
     }

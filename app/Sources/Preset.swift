@@ -7,6 +7,19 @@ struct Preset: Identifiable, Sendable {
     let about: String
     var data = ""      // 数据怎么存的：告诉 AI，它才能替对方往里记
     var id: String { name }
+    /// 存在哪个键里
+    var key: String? { data.split(separator: " ").dropFirst().first.map(String.init) }
+
+    /// 一条记录写得对不对：写歪一条，应用整个打不开
+    func fits(_ any: Any) -> Bool {
+        guard let o = any as? [String: Any] else { return false }
+        func day(_ s: Any?) -> Bool { (s as? String)?.wholeMatch(of: #/\d{4}-\d{2}-\d{2}/#) != nil }
+        switch name {
+        case "记账": return o["t"] is NSNumber && day(o["d"]) && ["out", "in"].contains(o["k"] as? String ?? "") && o["c"] is String && (o["f"] ?? o["a"]) is NSNumber && (o["n"] == nil || o["n"] is String)
+        case "习惯打卡": return o["id"] is NSNumber && o["n"] is String && (o["days"] as? [Any])?.allSatisfy { day($0) } == true
+        default: return true
+        }
+    }
 
     static let all = [
         Preset(name: "记账", icon: "yensign.circle", about: "记支出和收入，按月看花在哪",
@@ -21,9 +34,19 @@ struct Preset: Identifiable, Sendable {
 extension Home {
     /// 这个应用是不是装的现成的（名字一样、存数据的写法也还是那样）。对方自己做的同名应用不算
     func preset(_ t: Thing) -> Preset? {
-        guard let p = Preset.all.first(where: { $0.name == t.name && !$0.data.isEmpty }), let key = p.data.split(separator: " ").dropFirst().first,
+        guard let p = Preset.all.first(where: { $0.name == t.name && !$0.data.isEmpty }), let key = p.key,
               let html = try? String(contentsOf: box.page(t.id), encoding: .utf8), html.contains("setItem('\(key)'") else { return nil }
         return p
+    }
+
+    /// 以前装的现成应用，还是原样没改过的：换成现在这版（AI 在聊天里记了一笔，开着的那页会跟着变）。改过的不动
+    func freshenPresets() {
+        for p in Preset.all where p.key != nil {
+            guard let t = made(p.name), let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"), let new = try? String(contentsOf: u, encoding: .utf8),
+                  let had = try? String(contentsOf: box.page(t.id), encoding: .utf8), had != new else { continue }
+            let old = new.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("addEventListener('storage'") && !$0.hasPrefix("// AI 在聊天里替你记了一笔") }.joined(separator: "\n")
+            if had == old { try? new.write(to: box.page(t.id), atomically: true, encoding: .utf8) }
+        }
     }
 
     /// 工具 make 写 preset：对方要的正好有现成的，直接装，不用从头写

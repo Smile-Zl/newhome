@@ -20,6 +20,7 @@ import UserNotifications
     @ObservationIgnored var memo = ""          // 她这句发出去时贴的记忆
     @ObservationIgnored var memoBy = ""        // 替哪个 AI 翻的（群里各家不共用）
     @ObservationIgnored var memoAt = 0         // 贴的时候忘掉过几次
+    @ObservationIgnored var searched = false   // 它这句自己联网搜过
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     var files: [String] = []                   // 带的文件（「资料」里的文件名）
     var meme = ""                              // 发的是一张表情（表情包库里的编号）
@@ -55,7 +56,7 @@ import UserNotifications
         trouble = l.trouble.map { .other($0) }
         thought = l.thought ?? ""
         (usage, model, base) = (l.usage, l.model ?? "", l.base ?? "")
-        (memo, memoAt) = (l.memo ?? "", l.memoAt ?? 0)
+        (memo, memoAt, memoBy, searched) = (l.memo ?? "", l.memoAt ?? 0, l.memoBy ?? "", l.searched ?? false)
         (pictures, sight, at) = (l.pictures ?? [], l.sight ?? "", l.at)
         files = l.files ?? []
         meme = l.meme ?? ""
@@ -227,14 +228,15 @@ import UserNotifications
     @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
     @ObservationIgnored var looking = false      // 聊天页正在屏幕上
     @ObservationIgnored var askedAt = -10        // 问别家 AI 是在她第几句的时候
-    @ObservationIgnored var readAt = -10         // 读网页、联网搜是在她第几句的时候
+    @ObservationIgnored var readAt = -10 { didSet { readIn = id } }         // 读网页、联网搜是在她第几句的时候
+    @ObservationIgnored private var readIn: UUID?      // 在哪段对话里读的
     /// 这一句和下一句里读过网页：网页原文还在聊天里，网页里的话可能在使唤它，动东西先问她
     var tainted: Bool {
-        if heard - readAt <= 1 { return true }
+        if readIn == id, heard - readAt <= 1 { return true }
         // 重开过 App、切去别的对话又回来：上面那个数对不上了，看这段里最近两句还带没带着
         guard let last = bubbles.lastIndex(where: \.mine) else { return false }
         let from = bubbles[..<last].lastIndex(where: \.mine) ?? last
-        return bubbles[from...].contains { b in b.acts.contains { Home.outside($0.name) } || b.raw.contains("web_search_tool_result") }
+        return bubbles[from...].contains { b in b.searched || b.acts.contains { Home.outside($0.name) && !$0.result.isEmpty } }      // 正要读的那一次还没读到，不算
     }
     /// 外面来的话：网页、联网搜到的、外接工具回的
     nonisolated static func outside(_ tool: String) -> Bool { ["read_page", "web_search", "$web_search"].contains(tool) || tool.hasPrefix(Mcp.prefix) }
@@ -301,6 +303,7 @@ import UserNotifications
         if let last = entries.first { open(last.id) }
         adoptOld()
         registerFonts()      // 导入过的字体先登记，开屏就用得上
+        freshenPresets()
         if let vault { Task { try? await vault.reindexIfNeeded() } }      // 以前没开全文检索时记的，补进检索表
     }
 
@@ -895,11 +898,7 @@ import UserNotifications
                 try await checkRecap()
                 if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) {
                     squeezes += 1
-                    if !had, id == chat, !Task.isCancelled, let m = bubbles.last(where: \.mine) {      // 带全的那份可能跟着早的那半压走了：重新看一遍要带什么
-                        let again = await memoryBlock(query, carry: carry, before: pasted())
-                        guard !Task.isCancelled, id == chat else { return }
-                        (m.memo, m.memoAt, m.memoBy) = (again.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + again, edits, owner)
-                    }
+                    if !had { await remind(query, carry: carry, owner: owner, chat: chat) }
                 }
                 if Task.isCancelled || id != chat { return }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
@@ -922,6 +921,11 @@ import UserNotifications
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
                     if Task.isCancelled || id != chat { return }
                     interjected = false      // 插进来的话，这一次组装就带上了
+                    if !had, let m = bubbles.last(where: \.mine), !m.memo.isEmpty, m.memoAt != memoEdits {      // 这一回里改了记忆、过了半夜：刚才翻的那份不算了，重新翻
+                        await remind(query, carry: carry, owner: owner, chat: chat)
+                        bare = true
+                        if Task.isCancelled || id != chat { return }
+                    }
                     var heardLast = lastHeard      // 它这一次看到的最后一句：贴表情贴在这句上
                     let turns = gated(try await turnsForModel(me: me, bare: bare, claude: mind.style == .claude, speaker: group ? mind.id : nil))
                     if Task.isCancelled || id != chat { return }
@@ -939,6 +943,8 @@ import UserNotifications
                         // 那一家说装不下：压一次再发（压不动就照实报）
                         guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
                         squeezes += 1; bare = true
+                        if !had { await remind(query, carry: carry, owner: owner, chat: chat) }
+                        if Task.isCancelled || id != chat { return }
                         (b.text, b.gave, heardLast) = ("", nil, lastHeard)
                         let system = brief(mind)
                         sent = (system, now.union(later))
@@ -954,7 +960,7 @@ import UserNotifications
                     }
                     streaming = false
                     if said.blind, !blind, let i = minds.firstIndex(where: { $0.id == mind.id }) { minds[i].blind = true; keep() }      // 记住它看不了图
-                    if said.searched { readAt = heard }      // 它联网搜过：网上的话也可能在使唤它，之后动东西先问
+                    if said.searched { readAt = heard; b.searched = true }      // 它联网搜过：网上的话也可能在使唤它，之后动东西先问
                     let measured = said.usage.input + said.usage.cacheRead + said.usage.cacheWrite
                     if measured > 0 { (prompt, promptModel) = (measured, mind.model) }
                     spend(said.usage, on: b, model: mind.model, base: mind.base)
@@ -1303,6 +1309,8 @@ import UserNotifications
         if !b.marks.isEmpty { l.marks = b.marks }
         l.gave = b.gave
         l.quoteOf = b.quoteOf
+        if !b.memo.isEmpty, !b.memoBy.isEmpty { l.memoBy = b.memoBy }
+        if b.searched { l.searched = true }
         if !b.felt.isEmpty { l.felt = b.felt }
         return l
     }
@@ -1795,7 +1803,7 @@ extension Home {
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
-        n.quoteOf = b.quoteOf
+        (n.quoteOf, n.memoBy, n.searched) = (b.quoteOf, b.memoBy, b.searched)
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
         (n.marks, n.gave, n.felt) = (b.marks, b.gave, b.felt)
         for x in bubbles {      // 编号换了：指着它的跟着换

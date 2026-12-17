@@ -44,12 +44,13 @@ import Testing
         let s = Recall.locate("我最近在减肥 晚上就不吃米饭了。", chat: chat, in: said)
         #expect(s?.mine == true && s?.quote.message == a.uuidString && s?.quote.start == 0 && s?.quote.end == "我最近在减肥，晚上就不吃米饭了".utf8.count)
         #expect(Recall.locate("妈妈下周二做白内障手术", chat: chat, in: said)?.quote.message == c.uuidString)
-        #expect(Recall.locate("我最近在减肥……妈妈下周二做白内障手术", chat: chat, in: said)?.mine == true)
+        let both = Recall.locate("我最近在减肥……妈妈下周二做白内障手术", chat: chat, in: said)
+        #expect(both?.mine == true && both?.all.count == 2 && Set(both?.all.map(\.message) ?? []) == [a.uuidString, c.uuidString])
         #expect(Recall.locate("我最近在减肥……妈妈下周三做白内障手术", chat: chat, in: said) == nil)      // 有一段没说过：不认
         #expect(Recall.locate("减肥!", chat: chat, in: said) == nil)      // 太短，怕碰巧
         let no = "对，我不喝无糖茶，喝了胃疼"
-        func half(_ s: String) -> String? { Recall.locate(s, chat: chat, in: [(id: a, mine: true, text: no)]).flatMap { Recall.halved($0.quote, in: no) } }
-        #expect(half("喝无糖茶") == "我不喝无糖茶" && half("我不喝无糖茶") == nil && half("喝了胃疼") == nil)
+        func half(_ s: String, _ from: String) -> Bool? { Recall.locate(s, chat: chat, in: [(id: a, mine: true, text: from)]).map { Recall.halved($0, in: [(id: a, mine: true, text: from)]) } }
+        #expect(half("喝无糖茶", no) == true && half("我不喝无糖茶", no) == false && half("喝了胃疼", no) == false && half("吃花生", "我不 吃花生") == true)
         let twice = [(id: a, mine: true, text: "我怕打雷"), (id: c, mine: true, text: "说过了我怕打雷")]
         #expect(Recall.locate("我怕打雷", chat: chat, in: twice)?.quote.message == c.uuidString)
     }
@@ -78,6 +79,7 @@ import Testing
             try db.exec("CREATE VIRTUAL TABLE memo_fts USING fts5(scope_key, words, grams, fold, \(Vault.tokenizer))")
         }
         let v = try Vault(at: dir, protect: false)
+        #expect(try await v.hunt("橘猫", scopes: [Vault.daily]).count == 1)      // 检索表还没补完：先一条条对，也找得到
         try await v.reindexIfNeeded()
         #expect(try await v.hunt("猫呢", scopes: [Vault.daily]).map(\.text) == ["养了一只橘猫"])
         #expect(try await v.all(nil).first?.head.facts.cues == nil)

@@ -66,19 +66,35 @@ enum Album {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<UIImage?, Never>) in
                 once.hold(c)
-                let n = PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: o) { i, _ in once.give(i) }
+                once.begin(PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: o) { i, _ in once.give(i) })
                 Task {
                     try? await Task.sleep(for: .seconds(wait))
-                    if once.give(nil) { PHImageManager.default().cancelImageRequest(n) }
+                    once.quit()
                 }
             }
-        } onCancel: { once.give(nil) }
+        } onCancel: { once.quit() }
     }
 
     /// 几边都可能来回话：只算头一个
     private nonisolated final class Once: @unchecked Sendable {
         private let lock = NSLock()
-        private var waiting: CheckedContinuation<UIImage?, Never>?, done = false
+        private var waiting: CheckedContinuation<UIImage?, Never>?, done = false, request: PHImageRequestID?
+        /// 系统那边的编号。还没拿到就已经停下了：一拿到就撤
+        func begin(_ n: PHImageRequestID) {
+            lock.lock()
+            let late = done
+            request = n
+            lock.unlock()
+            if late { PHImageManager.default().cancelImageRequest(n) }
+        }
+        /// 不等了：系统那边的下载也停
+        func quit() {
+            lock.lock()
+            let n = done ? nil : request
+            lock.unlock()
+            give(nil)
+            if let n { PHImageManager.default().cancelImageRequest(n) }
+        }
         func hold(_ c: CheckedContinuation<UIImage?, Never>) {
             lock.lock()
             let late = done
