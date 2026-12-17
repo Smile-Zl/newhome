@@ -200,7 +200,7 @@ import UserNotifications
     var removed: (chat: UUID, groups: [(at: Int, lines: [Bubble])], token: UUID)?      // 刚删的：几秒内能撤销
     @ObservationIgnored var held: [UNNotificationRequest] = []      // 刚删的话里先撤下的提醒，撤销时排回去
     @ObservationIgnored var heldWatches: [Watch] = []
-    @ObservationIgnored var album: [Album.Hit] = []      // 在相册里找到过的：编号是第几个（只在这次打开 App 期间算数）
+    @ObservationIgnored var album: [UUID: [Album.Hit]] = [:]      // 每段对话在相册里找到过的：编号是第几个（只在这次打开 App 期间算数，别的对话用不了）
     @ObservationIgnored var heldRings: [String: Ringer.Kept] = [:]
     var quoting: (text: String, mine: Bool, of: UUID)?     // 输入框上面正挂着要引用的那句
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
@@ -631,6 +631,7 @@ import UserNotifications
 
     func drop(_ one: UUID) {
         Task { await Notify.drop(chat: one) }
+        Ringer.drop(chat: one)
         Scout.remove(chat: one)      // 这段里要跟进的不再替它查
         Home.setDraft(one, ""); typedPictures[one] = nil; typedFiles[one] = nil; typedQuotes[one] = nil      // 没发的草稿一起扔
         var waiting = Reach.waiting; waiting[one.uuidString] = nil; Reach.waiting = waiting      // 排着的主动消息也扔
@@ -1899,7 +1900,9 @@ extension Home {
         heldWatches = []
         let rings = heldRings, tint = ringTint
         heldRings = [:]
-        Task { for (t, k) in rings where k.rule != nil || k.at > Date.now.timeIntervalSince1970 { try? await Ringer.set(t, k, tint: tint) } }
+        Task { for (t, k) in rings where k.rule != nil || k.at > Date.now.timeIntervalSince1970 {
+            do { try await Ringer.set(t, k, tint: tint) } catch { flash("闹钟「\(k.text)」未能恢复，请重新设定") }
+        } }
         Task { for q in back where (q.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map({ $0 > .now }) ?? false { try? await UNUserNotificationCenter.current().add(q) } }
         save()
     }

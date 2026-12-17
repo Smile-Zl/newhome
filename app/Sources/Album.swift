@@ -41,9 +41,10 @@ enum Album {
         for a in all.prefix(60) {
             if Task.isCancelled || hits.count >= want || Date.now > until { break }
             looked += 1
+            let cg = await picture(a, side: 1400, wait: 4)?.cgImage
             autoreleasepool {
                 var h = Hit(id: a.localIdentifier, at: a.creationDate ?? from, screen: a.mediaSubtypes.contains(.photoScreenshot))
-                if let cg = picture(a, side: 1400)?.cgImage { (h.words, h.things) = see(cg) }
+                if let cg { (h.words, h.things) = see(cg) }
                 if match(h, words: words, things: things) { hits.append(h) }
             }
         }
@@ -51,18 +52,48 @@ enum Album {
     }
 
     @concurrent static func full(_ id: String) async -> Data? {
-        PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject.flatMap { picture($0, side: 1800) }?.jpegData(compressionQuality: 0.85)
+        guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
+        return await picture(a, side: 1800, wait: 30)?.jpegData(compressionQuality: 0.85)
     }
 
-    nonisolated private static func picture(_ a: PHAsset, side: CGFloat) -> UIImage? {
+    /// 取一张。原图在 iCloud 上的要下载：最多等 wait 秒，到时间、停下了就不等了
+    nonisolated private static func picture(_ a: PHAsset, side: CGFloat, wait: Double) async -> UIImage? {
         let o = PHImageRequestOptions()
-        o.isSynchronous = true      // 已经在后台了，一张张来
-        o.isNetworkAccessAllowed = true      // 原图在 iCloud 上的也取
-        o.deliveryMode = .highQualityFormat
+        o.isNetworkAccessAllowed = true
+        o.deliveryMode = .highQualityFormat      // 只回一次
         o.resizeMode = .exact
-        var out: UIImage?
-        PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: o) { i, _ in out = i }
-        return out
+        let once = Once()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<UIImage?, Never>) in
+                once.hold(c)
+                let n = PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: o) { i, _ in once.give(i) }
+                Task {
+                    try? await Task.sleep(for: .seconds(wait))
+                    if once.give(nil) { PHImageManager.default().cancelImageRequest(n) }
+                }
+            }
+        } onCancel: { once.give(nil) }
+    }
+
+    /// 几边都可能来回话：只算头一个
+    private nonisolated final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var waiting: CheckedContinuation<UIImage?, Never>?, done = false
+        func hold(_ c: CheckedContinuation<UIImage?, Never>) {
+            lock.lock()
+            let late = done
+            if !late { waiting = c }
+            lock.unlock()
+            if late { c.resume(returning: nil) }      // 还没开始就停下了
+        }
+        @discardableResult func give(_ i: UIImage?) -> Bool {
+            lock.lock()
+            let c = waiting
+            (waiting, done) = (nil, true)
+            lock.unlock()
+            c?.resume(returning: i)
+            return c != nil
+        }
     }
 
     nonisolated private static func see(_ cg: CGImage) -> (String, [String]) {
@@ -81,8 +112,9 @@ extension Home {
         let chat = id
         guard await Album.ask() else { return "对方没让 Yowo 看相册。要用就请对方到 iPhone 的 设置 → Yowo → 照片 里打开，或者直接把那张发到聊天里" }
         if let n = (d["show"] as? Int) ?? Int(d["show"] as? String ?? "") {
-            guard album.indices.contains(n - 1) else { return "没有 #\(n)，先找一遍再说要哪张" }
-            let h = album[n - 1]
+            let had = album[id] ?? []
+            guard n >= 1, n <= had.count else { return "没有 #\(n)，先找一遍再说要哪张" }
+            let h = had[n - 1]
             guard let data = await Album.full(h.id) else { return "这张打不开，可能刚被删了，或者原图在 iCloud 上没下载下来" }
             guard !Task.isCancelled, id == chat else { return "停下了" }
             guard let name = keepPicture(data) else { return "这张没存下来" }
@@ -105,8 +137,8 @@ extension Home {
         let some = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited ? "（对方只给 Yowo 看了一部分照片，没给的找不到）" : ""
         let range = Recall.day(first) + (first == last ? "" : " 到 " + Recall.day(last))
         guard !got.hits.isEmpty else { return range + " 一共 \(got.all) 张，翻了最近的 \(got.looked) 张，没有对得上的。" + (got.looked < got.all ? "把日子说得具体一点再找" : "") + some }
-        let base = album.count
-        album += got.hits
+        let base = album[id]?.count ?? 0
+        album[id, default: []] += got.hits
         return range + " 一共 \(got.all) 张，翻了 \(got.looked) 张，对得上的：\n" + got.hits.enumerated().map { $1.line(base + $0 + 1) }.joined(separator: "\n")
             + "\n这些是手机认出来的字和东西，不一定准，也还没给对方看。要把哪张拿出来给对方看、自己也看清楚，就写 show" + some
     }

@@ -65,6 +65,8 @@ function draw(){
   document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const id=+b.dataset.id;if(sure===id){hs=hs.filter(h=>h.id!==id);save();sure=null;newhome.haptic('warning')}else{sure=id;setTimeout(()=>{if(sure===id){sure=null;draw()}},3000)}draw()});
 }
 $('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim();if(!n){$('#name').focus();return}hs.push({id:Date.now()+Math.random(),n,days:[]});save();$('#name').value='';newhome.haptic('success');draw()};
+// AI 在聊天里替你记了一笔：开着的这页跟着变，不然下次存会把它盖掉
+addEventListener('storage',e=>{if(e.key&&e.key!=='habits')return;hs=JSON.parse(localStorage.getItem('habits')||'[]');sure=null;draw()});
 draw();
 </script>
 </body>

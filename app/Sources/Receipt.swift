@@ -8,6 +8,7 @@ struct Receipt: View {
     let act: Act
     @State private var moving: Slot?     // 正在改的那个时间
     @State private var live: Rule?       // 系统里现在排着的
+    @State private var due: Date?        // 系统里现在排着几点：在别的对话里改过，这张回执上的还是旧的
     @State private var note: String?
     @State private var busy = false
     @State private var cancelling = false
@@ -37,7 +38,7 @@ struct Receipt: View {
     }
 
     private var card: some View {
-        let when = act.at.map { Date(timeIntervalSince1970: $0) } ?? .now, rule = live ?? act.rule
+        let when = due ?? act.at.map { Date(timeIntervalSince1970: $0) } ?? .now, rule = live ?? act.rule
         return TimelineView(.everyMinute) { ctx in      // 到点、跨了天都跟着变
             let gone = act.gone == true
             let past = !gone && rule == nil && when <= ctx.date
@@ -75,17 +76,19 @@ struct Receipt: View {
             .card()
         }
         .task(id: "\(act.at ?? 0)\(phase == .active)\(note ?? "")") {      // 回到聊天、回到前台、操作失败后，核对系统里还有没有这条
-            guard let t = act.ticket, act.gone != true, rule != nil || when > .now else { return }
+            guard let t = act.ticket, act.gone != true else { return }
             if Ringer.mine(t) {
                 let k = Ringer.live[t]
-                (lost, live) = (k == nil, k?.rule)
+                (live, due) = (k?.rule, k.flatMap { $0.rule == nil ? Date(timeIntervalSince1970: $0.at) : nil })
+                lost = k == nil && (act.rule != nil || (act.at ?? 0) > Date.now.timeIntervalSince1970)      // 响过了的不算失效
                 return
             }
             let now = await Notify.waiting(t)
-            lost = now == nil
             live = now.flatMap { Rule($0) }      // 在别处改过时间的：照系统里排着的显示
+            due = live == nil ? (now?.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() : nil
+            lost = now == nil && (act.rule != nil || (act.at ?? 0) > Date.now.timeIntervalSince1970)
         }
-        .sheet(item: $moving) { s in MoveSheet(act: act, bubble: bubble, slot: s) { live = $0 }.modifier(Follow()) }
+        .sheet(item: $moving) { s in MoveSheet(act: act, bubble: bubble, slot: s) { (live, due) = ($0, nil) }.modifier(Follow()) }
     }
 
     /// 今天 15:00 / 明天 08:00 / 12月20日 周日 09:30
@@ -199,6 +202,7 @@ extension Home {
         if Ringer.mine(t) { guard Ringer.live[t] != nil else { return "已经到时间或已失效，无法取消" } }
         else { guard await Notify.waiting(t) != nil else { return "已经到时间或已失效，无法取消" } }
         guard let i = here(b, a), b.acts[i].gone != true else { return nil }
+        if Ringer.mine(t), !Ringer.cancel([t]) { return "没取消成，系统里还排着，请再试一次" }
         Notify.revoke([t])
         Scout.remove([t])
         b.acts[i].gone = true
@@ -217,7 +221,7 @@ extension Home {
             if let bad = await Ringer.move(t, to: date, rule: rule, tint: ringTint) { return bad }
             guard let j = here(b, a) else {
                 if removed?.groups.contains(where: { $0.lines.contains { $0 === b } }) == true { Ringer.cancel([t]); return nil }      // 改的那一会儿被删了：以删除为准
-                if let was { try? await Ringer.set(t, was, tint: ringTint) }      // 切走了：存不上，换回原来的
+                if let was, Ringer.kept[t] != nil { try? await Ringer.set(t, was, tint: ringTint) }      // 切走了：存不上，换回原来的
                 return "请回到原对话再操作"
             }
             return settled(b, j, t, date, rule)

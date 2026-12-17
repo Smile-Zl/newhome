@@ -53,10 +53,12 @@ extension Home {
     }
 
     /// 取消一件：通知撤掉，替它查的也停，聊天里的回执跟着变
-    func cancelQueued(_ one: Queued) {
+    @discardableResult func cancelQueued(_ one: Queued) -> Bool {
+        if Ringer.mine(one.id), !Ringer.cancel([one.id]) { return false }      // 系统那边没撤掉：还会响，不能说取消了
         Notify.revoke([one.id])
         Scout.remove([one.id])
         markTicket(one.id) { a in a.gone = true; a.result = Home.restate(a.result, "（对方在聊天里取消了）") }
+        return true
     }
 
     /// 工具 pending：看排着哪些、取消一条、改个时间。对方说「我定了哪些提醒」「三点那个不用了」「改到明天」时用
@@ -76,7 +78,7 @@ extension Home {
         }
         if hits.count > 1 { return "找到 \(hits.count) 条，不知道是哪条，没动。用 id 写清是哪个编号：\n" + hits.prefix(12).map(\.line).joined(separator: "\n") }
         if action == "cancel" {
-            cancelQueued(one)
+            guard cancelQueued(one) else { return "没取消成，系统里还排着，再试一次" }
             return "取消了：" + one.line
         }
         guard one.kind != "near" else { return "到地方的提醒没有时间可改。要换地方，先取消这条再用 remind_near 重新定" }

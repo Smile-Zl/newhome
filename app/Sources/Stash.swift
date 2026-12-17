@@ -152,6 +152,7 @@ import WebKit
             for (k, v) in o where v as? String == "now" { o[k] = (Date.now.timeIntervalSince1970 * 1000).rounded() + Double(Int.random(in: 1...999)) / 1000 }
             one = o
         }
+        if one is NSNull || (list.last is [String: Any]) != (one is [String: Any]) && !list.isEmpty { return nil }      // 里面都是一条条的记录，塞个别的进去应用就打不开了
         list.append(one)
         guard JSONSerialization.isValidJSONObject(list), let d = try? JSONSerialization.data(withJSONObject: list, options: [.withoutEscapingSlashes, .sortedKeys]) else { return nil }
         return String(decoding: d, as: UTF8.self)

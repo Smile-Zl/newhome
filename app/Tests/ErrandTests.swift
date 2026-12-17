@@ -11,7 +11,7 @@ import Foundation
         #expect(Ringer.days(Rule(.weekly, fri)) == [.friday] && Ringer.days(Rule(.weekly, day(2026, 12, 20, 7))) == [.sunday])
         #expect(Ringer.days(Rule(.weekdays, fri)) == [.monday, .tuesday, .wednesday, .thursday, .friday] && Ringer.days(Rule(.daily, fri)).count == 7 && Ringer.days(Rule(.monthly, fri)).isEmpty)
         let id = UUID()
-        #expect(Ringer.key(Ringer.head + id.uuidString) == id && Ringer.key("later." + id.uuidString) == nil && !Ringer.mine("later.x"))
+        #expect(Ringer.mine(Ringer.head + id.uuidString) && !Ringer.mine("later.x"))
         let q = Queued(id: Ringer.head + id.uuidString, kind: "alarm", text: "起床", at: fri, rule: Rule(.weekdays, fri))
         #expect(q.line.contains("〔闹钟〕工作日 07:00  起床"))
         #expect(Act(id: "1", name: "alarm", input: #"{"minutes":8,"text":"关火"}"#).gist == "关火")
@@ -25,11 +25,12 @@ import Foundation
         #expect(Person.pick(all, "李明").map(\.name) == ["李明"] && Person.pick(all, "李").isEmpty && Person.pick(all, "医院").map(\.name) == ["张医生"])
         #expect(Person.pick(all, "赵六").isEmpty && Person.pick(all, " ").isEmpty)
         #expect(Person.number("138-0000 1111") == "13800001111" && Person.number("+86 10086") == "+8610086" && Person.number("小李2") == nil && Person.number("12") == nil)
+        #expect(Person.digits("02 1234 5678 ext 99") == "0212345678" && Person.digits("+86 (571) 8888,12") == "+865718888")
     }
 
     @Test func 打开的地址() {
         #expect(Door.link("微信") == "weixin://" && Door.link("Apple Music") == "music://" && Door.link("B站") == "bilibili://" && Door.link("没听过") == nil)
-        #expect(Door.web("12306.cn") == "https://12306.cn" && Door.web("tel://110") == nil && Door.web("javascript:alert(1)") == nil && Door.web("https://a:b@c.com") == nil && Door.web("weixin://") == nil)
+        #expect(Door.web("12306.cn") == "https://12306.cn" && Door.web("tel://110") == nil && Door.web("javascript:alert(1)") == nil && Door.web("https://a:b@c.com") == nil && Door.web("weixin://") == nil && Door.web("http://a.com") == nil)
         #expect(Door.apps.allSatisfy { URL(string: $0.link) != nil })
         let s = Door.shortcut("回家 模式", "a&b+c") ?? ""
         #expect(s.hasPrefix("shortcuts://x-callback-url/run-shortcut?name=") && s.contains("a%26b%2Bc") && !s.contains(" "))
@@ -50,6 +51,7 @@ import Foundation
         let list = try #require(try JSONSerialization.jsonObject(with: Data(two.utf8)) as? [[String: Any]])
         #expect(list.count == 2 && list[0]["f"] as? Int == 3800 && list[1]["d"] as? String == "2026-12-18")
         #expect((list[0]["t"] as? Double ?? 0) > 1_700_000_000_000 && list[0]["t"] as? Double != list[1]["t"] as? Double)
+        #expect(Stash.append(one, NSNull()) == nil && Stash.append(one, 3) == nil && Stash.append("[1,2]", 3) == "[1,2,3]")
         #expect(Stash.append(#"{"a":1}"#, ["b": 2]) == nil && Stash.append("", ["b": 2]) == #"[{"b":2}]"#)
     }
 

@@ -14,7 +14,11 @@ nonisolated struct Person: Sendable, Equatable {
     var born = ""
 
     /// 拨号只认数字和开头的加号
-    static func digits(_ s: String) -> String { String(s.enumerated().filter { $0.element.isNumber || ($0.offset == 0 && $0.element == "+") }.map(\.element)) }
+    /// 后面的分机（ext、转、#、逗号）不要：连着拨会拨错
+    static func digits(_ raw: String) -> String {
+        let s = raw.trimmingCharacters(in: .whitespaces).prefix { !$0.isLetter && !",;#".contains($0) }
+        return String(s.enumerated().filter { $0.element.isNumber || ($0.offset == 0 && $0.element == "+") }.map(\.element))
+    }
     /// 写的就是一个号码（不是名字）
     static func number(_ s: String) -> String? {
         let t = s.trimmingCharacters(in: .whitespaces)
@@ -95,19 +99,21 @@ enum People {
         return await UIApplication.shared.open(u)
     }
 
-    /// 写好的信息、邮件：升一页系统的，等对方发出去或者关掉
+    /// 写好的信息、邮件：升一页系统的，等对方发出去或者关掉。不管怎么没的（点了发、点了取消、停下了、被别的页顶掉），都只回一次
     private final class Desk: NSObject, MFMessageComposeViewControllerDelegate, MFMailComposeViewControllerDelegate {
         var done: ((String) -> Void)?
-        private func end(_ c: UIViewController, _ s: String) {
-            c.dismiss(animated: true)
-            done?(s)
+        weak var page: UIViewController?
+        func end(_ s: String) {
+            guard let d = done else { return }
             done = nil
+            page?.dismiss(animated: true)
+            d(s)
         }
         nonisolated func messageComposeViewController(_ c: MFMessageComposeViewController, didFinishWith r: MessageComposeResult) {
-            MainActor.assumeIsolated { end(c, r == .sent ? "对方点了发送，信息发出去了" : r == .failed ? "信息没发成" : "对方没发，关掉了") }
+            MainActor.assumeIsolated { end(r == .sent ? "对方点了发送，交给系统去发了" : r == .failed ? "信息没发成" : "对方没发，关掉了") }
         }
         nonisolated func mailComposeController(_ c: MFMailComposeViewController, didFinishWith r: MFMailComposeResult, error: (any Error)?) {
-            MainActor.assumeIsolated { end(c, r == .sent ? "对方点了发送，邮件在发了" : r == .saved ? "对方没发，存成了草稿" : r == .failed ? "邮件没发成" : "对方没发，关掉了") }
+            MainActor.assumeIsolated { end(r == .sent ? "对方点了发送，交给系统去发了" : r == .saved ? "对方没发，存成了草稿" : r == .failed ? "邮件没发成" : "对方没发，关掉了") }
         }
     }
     private static var desk: Desk?      // 系统只弱引用它，得有人拿着
@@ -120,10 +126,20 @@ enum People {
         desk = d
         let page = make(d)
         page.isModalInPresentation = true      // 往下拉不会悄悄关掉：要点取消，才知道结果
-        return await withCheckedContinuation { c in
-            d.done = { s in desk = nil; c.resume(returning: s) }
-            top.present(page, animated: true)
-        }
+        d.page = page
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { c in
+                d.done = { s in desk = nil; c.resume(returning: s) }
+                top.present(page, animated: true)
+                Task {      // 没弹出来、或者被别的页一起收掉了：系统不会来说一声，自己看
+                    try? await Task.sleep(for: .seconds(3))
+                    while d.done != nil {
+                        if page.presentingViewController == nil { d.end("那一页关掉了，没发") }
+                        try? await Task.sleep(for: .seconds(1))
+                    }
+                }
+            }
+        } onCancel: { Task { @MainActor in d.end("停下了，没发") } }
     }
 
     static func message(to: [String], _ text: String) async -> String {
@@ -171,12 +187,14 @@ extension Home {
         guard !who.isEmpty else { return "没写是谁" }
         // 给的就是号码、邮箱：不用翻通讯录
         var to: String?
-        if action == "mail" { if who.contains("@") { to = who } } else if action != "find" { to = Person.number(who) }
+        if action == "mail" || action == "facetime", who.contains("@") { to = who } else if !["find", "mail"].contains(action) { to = Person.number(who) }
         var name = who
         if to == nil {
+            if gripsOff.contains(.readPeople) { return "「看通讯录」关着，按名字找不到人。请对方把号码告诉你，或者先用 set_switch 打开" }
             guard await People.ask() else { return "对方没让 Yowo 看通讯录。要用就请对方到 iPhone 的 设置 → Yowo → 通讯录 里打开，或者直接把号码告诉你" }
             let hits = Person.pick(await People.all(), who)
             guard !Task.isCancelled else { return "停下了" }
+            guard !gripsOff.contains(.readPeople) else { return "对方刚关掉了「看通讯录」" }
             guard let one = hits.first else { return "通讯录里没找到「\(who)」。可能存的是别的名字，问问对方存的是什么" }
             if action == "find" { return hits.prefix(8).map(\.line).joined(separator: "\n") + (hits.count > 8 ? "\n（还有 \(hits.count - 8) 个，写具体一点再找）" : "") }
             guard hits.count == 1 else { return "有 \(hits.count) 个对得上的，没动。问清楚是哪个，who 写全名或者号码：\n" + hits.prefix(8).map(\.line).joined(separator: "\n") }

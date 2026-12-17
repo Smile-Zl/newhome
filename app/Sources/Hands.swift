@@ -609,7 +609,12 @@ extension Home {
             loadedTools.insert(one.name)
         }
         // 这一回读过网页：网页里的话可能在使唤它。要动她的东西、往外发，先问一声
-        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)")) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
+        // 要带出去的字写全：只看见「打开网页」不知道它把什么带走了
+        var more = ""
+        for k in ["text", "subject", "url", "input", "copy"] {
+            if let v = d[k] as? String, !v.isEmpty, !one.brief.contains(v) { more += "\n" + String(v.prefix(200)) }
+        }
+        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)" + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
         switch one.name {
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }
@@ -734,7 +739,7 @@ extension Home {
             await stash.prepare(t.root, first: first(t.root))
             guard granted("data", "\(t.root)") else { return asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }      // 等的时候可能撤了
             let s = stash.state(t.root)
-            if s.isEmpty { return "「\(t.name)」还什么都没存" + (Preset.all.first { $0.name == t.name && !$0.data.isEmpty }.map { "。它是现成的那个的话，数据" + $0.data } ?? "") }
+            if s.isEmpty { return "「\(t.name)」还什么都没存" + (preset(t).map { "。数据" + $0.data } ?? "") }
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "data", id: "\(t.root)", ai: whoAsks, name: t.name))
             let out = JSON.write(s)
             return out.utf8.count > 30000 ? Hold.cut(out, 30000) + "…（太长，后面截了，一共 \(s.count) 项）" : out
@@ -744,8 +749,8 @@ extension Home {
             if Task.isCancelled { return "停下了，没改" }
             var set = (d["set"] as? [String: Any] ?? [:]).mapValues { ($0 as? String) ?? JSON.text($0) }
             for (k, v) in d["append"] as? [String: Any] ?? [:] {
-                guard set[k] == nil else { return "「\(k)」不能一边 set 一边 append，没改" }
-                guard let next = Stash.append(stash.state(t.root)[k], v) else { return "「\(k)」里存的不是数组，加不进去，没改。先 read_data 看清楚再用 set" }
+                guard set[k] == nil, !(d["remove"] as? [String] ?? []).contains(k) else { return "「\(k)」不能一边 set、remove 一边 append，没改" }
+                guard let next = Stash.append(d["clear"] as? Bool == true ? nil : stash.state(t.root)[k], v) else { return "「\(k)」加不进去：存的不是数组，或者要加的那条跟里面的不是一种。没改，先 read_data 看清楚" }
                 set[k] = next
             }
             let remove = d["remove"] as? [String] ?? []

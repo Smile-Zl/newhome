@@ -19,11 +19,18 @@ struct Preset: Identifiable, Sendable {
 }
 
 extension Home {
+    /// 这个应用是不是装的现成的（名字一样、存数据的写法也还是那样）。对方自己做的同名应用不算
+    func preset(_ t: Thing) -> Preset? {
+        guard let p = Preset.all.first(where: { $0.name == t.name && !$0.data.isEmpty }), let key = p.data.split(separator: " ").dropFirst().first,
+              let html = try? String(contentsOf: box.page(t.id), encoding: .utf8), html.contains("setItem('\(key)'") else { return nil }
+        return p
+    }
+
     /// 工具 make 写 preset：对方要的正好有现成的，直接装，不用从头写
     func takePreset(_ name: String) async -> String {
         guard let p = Preset.all.first(where: { $0.name == name }) else { return "没有叫「\(name)」的现成应用。有：" + Preset.all.map(\.name).joined(separator: "、") + "。name 照着写" }
         let how = p.data.isEmpty ? "" : "。数据" + p.data + "。加一条用 change_data 的 append"
-        if made(name) != nil { return "已经有「\(name)」了，直接用" + how }
+        if let had = made(name) { return preset(had) != nil ? "已经有「\(name)」了，直接用" + how : "已经有一个叫「\(name)」的，是对方自己的，不是现成的那个。要记就先 read_data 看它怎么存的，照着加" }
         let r = await install(p)
         return r + (r.hasPrefix("做好了") ? how : "")
     }

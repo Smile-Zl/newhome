@@ -95,6 +95,8 @@ $('#next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);dr
 $('#f').onsubmit=e=>{e.preventDefault();const v=$('#amt').value.trim().replace(/^(\d*)[,，](\d{1,2})$/,'$1.$2'),a=/^(\d{1,9}(\.\d{0,2})?|\.\d{1,2})$/.test(v)?Math.round(parseFloat(v)*100):0;if(!(a>=1)){$('#amt').focus();newhome.haptic('error');return}
   const now=new Date();items.push({t:Date.now()+Math.random(),d:now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'),k:kind,c:cat,f:a,n:$('#note').value.trim()});
   save();$('#amt').value='';$('#note').value='';view=new Date();newhome.haptic('success');draw()};
+// AI 在聊天里替你记了一笔：开着的这页跟着变，不然下次存会把它盖掉
+addEventListener('storage',e=>{if(e.key&&e.key!=='items')return;items=JSON.parse(localStorage.getItem('items')||'[]');sure=null;draw()});
 cats();draw();
 </script>
 </body>

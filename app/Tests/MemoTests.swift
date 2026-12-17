@@ -47,6 +47,9 @@ import Testing
         #expect(Recall.locate("我最近在减肥……妈妈下周二做白内障手术", chat: chat, in: said)?.mine == true)
         #expect(Recall.locate("我最近在减肥……妈妈下周三做白内障手术", chat: chat, in: said) == nil)      // 有一段没说过：不认
         #expect(Recall.locate("减肥!", chat: chat, in: said) == nil)      // 太短，怕碰巧
+        let no = "对，我不喝无糖茶，喝了胃疼"
+        func half(_ s: String) -> String? { Recall.locate(s, chat: chat, in: [(id: a, mine: true, text: no)]).flatMap { Recall.halved($0.quote, in: no) } }
+        #expect(half("喝无糖茶") == "我不喝无糖茶" && half("我不喝无糖茶") == nil && half("喝了胃疼") == nil)
         let twice = [(id: a, mine: true, text: "我怕打雷"), (id: c, mine: true, text: "说过了我怕打雷")]
         #expect(Recall.locate("我怕打雷", chat: chat, in: twice)?.quote.message == c.uuidString)
     }

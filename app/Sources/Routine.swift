@@ -167,7 +167,7 @@ struct QueuedPage: View {
     }
 
     private func cancel(_ q: Queued) {
+        guard home.cancelQueued(q) else { home.flash("未能取消，请重试"); return }
         withAnimation { all?.removeAll { $0.id == q.id } }
-        home.cancelQueued(q)
     }
 }

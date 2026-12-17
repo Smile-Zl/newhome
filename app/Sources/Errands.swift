@@ -28,7 +28,7 @@ nonisolated enum Door {
     /// 网页只认 https；别的开头能直接动别的 App，不让 AI 自己拼
     static func web(_ raw: String) -> String? {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let c = URLComponents(string: t.contains("://") ? t : "https://" + t), ["https", "http"].contains(c.scheme?.lowercased() ?? ""), c.host?.contains(".") == true, c.user == nil else { return nil }
+        guard let c = URLComponents(string: t.contains("://") ? t : "https://" + t), c.scheme?.lowercased() == "https", c.host?.contains(".") == true, c.user == nil else { return nil }
         return c.string
     }
 
@@ -88,6 +88,8 @@ extension Home {
 
     /// 工具 maps：找附近的地方、打开导航
     func maps(_ d: [String: Any]) async -> String {
+        if d["action"] as? String == "go", gripsOff.contains(.openApps) { return "「打开别的 App 和快捷指令」关着，导航打不开。对方想要就先用 set_switch 打开" }
+        if tainted, Locator.shared.usable { guard await sure("读过网页后，AI 要按你现在的位置找：「\((d["place"] as? String ?? "").prefix(40))」") else { return "对方没让找" } }
         let place = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !place.isEmpty else { return "没写找什么地方" }
         let around = (d["near"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -115,7 +117,7 @@ extension Home {
         // 说的那家没装：退回苹果地图
         for a in app == "apple" ? ["apple"] : [app, "apple"] {
             if let l = Door.route(first, by: by, app: a), await People.open(l) {
-                return "打开了" + (["amap": "高德地图", "baidu": "百度地图"][a] ?? "苹果地图") + (a == app ? "" : "（对方没装说的那个）") + "，去的是" + line(first) + (spots.count > 1 ? "。名字像的还有：" + spots.dropFirst().prefix(3).map(line).joined(separator: "；") : "")
+                return "在" + (["amap": "高德地图", "baidu": "百度地图"][a] ?? "苹果地图") + (a == app ? "" : "（对方没装说的那个）") + "里打开了路线，点开始就走。去的是" + line(first) + (spots.count > 1 ? "。名字像的还有：" + spots.dropFirst().prefix(3).map(line).joined(separator: "；") : "")
             }
         }
         return "没打开地图"
@@ -123,7 +125,7 @@ extension Home {
 
     /// 工具 device：手电筒、屏幕亮度、电量
     func device(_ d: [String: Any]) async -> String {
-        let value = (d["value"] as? Double) ?? Double(d["value"] as? String ?? "")
+        let value = ((d["value"] as? Double) ?? Double(d["value"] as? String ?? "")).flatMap { $0.isFinite ? $0 : nil }
         switch d["action"] as? String ?? "" {
         case "torch_on", "torch_off":
             let on = d["action"] as? String == "torch_on"
