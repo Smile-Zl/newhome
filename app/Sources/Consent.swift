@@ -53,9 +53,12 @@ extension Home {
     /// 读到私人原文的那一下，按哪条消息、哪次调用、写的什么认（供应商给的编号可能是空的、会撞）
     static func seenKey(_ a: Act, in b: Bubble) -> String { b.id.uuidString + "#" + a.id + "#" + a.input }
 
+    /// 这一下读到了私人原文吗（翻记忆时带出了资料的也算）
+    func readPrivate(_ a: Act, in b: Bubble) -> Bool { Home.privateReads.contains(a.name) || a.name == "recall" && seen[Home.seenKey(a, in: b)]?.isEmpty == false }
+
     /// 这一回合里读到的，现在还在授权里吗。按读的那一下记下的那一份认（不按名字重找），也得还是同一个 AI
     func stillGranted(_ a: Act, in b: Bubble) -> Bool {
-        guard Home.privateReads.contains(a.name) else { return true }
+        guard readPrivate(a, in: b) else { return true }
         guard let all = seen[Home.seenKey(a, in: b)], !all.isEmpty else { return false }
         return all.allSatisfy { $0.ai == whoAsks && granted($0.kind, $0.id) }
     }

@@ -109,8 +109,9 @@ import UserNotifications
     var helperBroken = false       // 模型装不起来：这次打开先不用它
     @ObservationIgnored var helperTask: Task<Void, Never>?
     var choosing = false           // 正在挑接哪一家
-    @ObservationIgnored let vault: Vault?
-    @ObservationIgnored let said: Said?      // 以前原话的目录
+    @ObservationIgnored var vault: Vault?      // 锁着屏在后台醒来时打不开：解锁回到前台再开（wakeVault）
+    @ObservationIgnored var saidIndex: SaidIndex?      // 以前原话的目录，用 echoes() 拿
+    @ObservationIgnored var freshening = false
     var vaultTrouble: String?          // 记忆库出的事
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
     @ObservationIgnored var epoch = 0      // 记忆改过几次：之前翻出来的作废
@@ -296,7 +297,6 @@ import UserNotifications
         worn = UserDefaults.standard.string(forKey: "worn") ?? ""
         let opened = Home.openVault(shelf)
         vault = opened.0
-        said = try? Said(at: URL.cachesDirectory.appending(path: "said/" + shelf.home.lastPathComponent))
         vaultTrouble = opened.1
         off = Set((UserDefaults.standard.stringArray(forKey: "off") ?? []).compactMap(Part.init))
         var grips = Set((UserDefaults.standard.stringArray(forKey: "grips_off") ?? []).compactMap(Grip.init))
@@ -321,10 +321,6 @@ import UserNotifications
                 await Sense.prepare(Sense.wanted)
                 try? await vault.fillVectors()
             }
-        }
-        if let said {      // 原话的目录：打开以后在后台跟聊天对一遍
-            let all = entries.map { (id: $0.id, owner: $0.who) }
-            Task { try? await Task.sleep(for: .seconds(6)); try? await said.sync(shelf, all) }
         }
         if let vault { Task { try? await vault.reindexIfNeeded() } }      // 以前没开全文检索时记的，补进检索表
     }
@@ -454,6 +450,7 @@ import UserNotifications
 
     /// 拿掉一段：画到哪的边界跟着挪
     private func cutOut(_ r: Range<Int>) {
+        untold(bubbles[r].map(\.id))
         bubbles.removeSubrange(r)
         func moved(_ n: Int) -> Int { n - max(0, min(n, r.upperBound) - r.lowerBound) }
         top = moved(top)
@@ -913,7 +910,8 @@ import UserNotifications
                 let had = group && bubbles.last(where: \.mine).map { !$0.memo.isEmpty && $0.memoAt == edits && $0.memoBy == owner } == true
                 // 她让忘掉、盖住的字不拿来翻、不拿来对关键词
                 let hid = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
-                let query = recent.reversed().map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) }.joined(separator: "\n")      // 刚说的放前面：太长了要截，截的是前一句
+                var query = recent.reversed().map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) }.joined(separator: "\n")      // 刚说的放前面：太长了要截，截的是前一句
+                if let t = recent.last?.text, Recall.dangling(t), let its = bubbles.last(where: { !$0.mine && !$0.text.isEmpty }) { query += "\n" + String(its.text.prefix(120)) }      // 「那她呢」：它上一句说到谁，也算进来
                 let carry = !off.contains(.memory) && Home.budget > 0      // 带不带跨聊天的记忆：只看滑块
                 let found = had ? "" : await memoryBlock(query, carry: carry, before: pasted(), latest: recent.last.map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) } ?? "")      // 它自己的样子不跟着滑块关
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
@@ -1827,6 +1825,7 @@ extension Home {
         guard !t.isEmpty, let i = bubbles.firstIndex(where: { $0 === b }) else { return }
         stop()
         touched(b)
+        untold([b.id])
         // 换一个新编号：以前按原文位置记的「忘掉了哪几个字」不会落到改过的字上
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)

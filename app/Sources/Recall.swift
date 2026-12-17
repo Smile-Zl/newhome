@@ -282,6 +282,15 @@ extension Home {
         catch { return (nil, "记忆库打不开（\(error)），先只聊天，记忆用不了") }
     }
 
+    /// 系统半夜在后台把 App 叫醒时锁着屏，记忆库打不开；人回来了就接着开，不用重新启动
+    func wakeVault() {
+        guard vault == nil else { return }
+        (vault, vaultTrouble) = Home.openVault(shelf)
+        guard vault != nil else { return }
+        memoryVersion += 1
+        adoptOld()
+    }
+
     /// 以前存的 memory.json 搬进记忆库，条数对上了才把旧文件挪开
     func adoptOld() {
         guard let vault, FileManager.default.fileExists(atPath: shelf.memory.path(percentEncoded: false)) else { return }
@@ -406,13 +415,26 @@ extension Home {
         if work.count > cap { work = cap < 8 ? "" : String(work.prefix(cap - 1)) + "…" }
         if before.contains(where: { $0.contains("在做的项目：" + work) }) { work = "" }
         left -= work.count
-        let past = Recall.past(latest), days = past ? Recall.span(latest) : nil
-        if let days { add(((try? await vault.within(days, who: who)) ?? []).filter(autoOK), 700) }      // 说到了哪天：那几天的事先摆出来
+        // 一句里问了几件：分开看（「上周三跟谁吃的饭，昨天钥匙放哪了」）
+        let asks = latest.split { "，。！？；,!?;\n".contains($0) }.map(String.init).filter { Recall.past($0) || Recall.past($0 + "？") && Recall.asking(latest) }
+        let past = Recall.past(latest)
+        for a in asks.isEmpty ? [latest] : Array(asks.prefix(2)) where past {
+            if let days = Recall.span(a) { add(((try? await vault.within(days, who: who)) ?? []).filter(autoOK), 500) }      // 说到了哪天：那几天的事先摆出来
+        }
         // 问以前的事：记下来的不一定有，原话也翻
         var told: [String] = []
         if past {
             let me = memoryOwner, only = Set(entries.filter { Companion.sees(me, chat: $0) }.map(\.id))
-            for h in await dig(latest, limit: 4, only: only, days: days) { told.append("- " + (await self.told(h, latest, room: 140, beside: told.count < 2))) }
+            let last = bubbles.filter { $0.mine && !$0.cue }.dropLast().last.map { String($0.text.prefix(80)) } ?? ""
+            for a in asks.isEmpty ? [latest] : Array(asks.prefix(2)) {
+                let n = asks.count > 1 ? 2 : 4, days = Recall.span(a)
+                var got = (await dig(a, limit: n, only: only, days: days)).map { ($0, a) }
+                if Recall.thin(Recall.topic(a)), !last.isEmpty {      // 「那她呢」「那家店叫什么」：把前一句也算上再找一遍，各占一半
+                    let more = (await dig(last + " " + a, limit: n, only: only, days: days)).map { ($0, last + " " + a) }.filter { m in !got.contains { $0.0.line == m.0.line } }
+                    got = Array(got.prefix(max(n - more.count, n / 2))) + more
+                }
+                for (h, w) in got.prefix(n) { told.append("- " + (await self.told(h, w, room: 140, beside: told.count < 2))) }
+            }
             told = Recall.fit(told.filter { l in !before.contains { $0.contains(l) } }, min(900, left))
             left -= told.reduce(0) { $0 + $1.count }
         }
@@ -507,9 +529,9 @@ extension Home {
             let keep = acts.filter { !Recall.tools.contains($0.name) || (b.by == me || b.by.isEmpty) && i >= last && stamped[b.key($0)] == epoch }
             if keep.count != acts.count { (acts, raw, cut) = (keep, "", true) }
             // 读过的私人资料原文：以前回合的不带（要看再读一次，会再查授权）；这一回合的，授权撤了也不带
-            if acts.contains(where: { Home.privateReads.contains($0.name) }) {
+            if acts.contains(where: { readPrivate($0, in: b) }) {
                 var hid = false
-                for j in acts.indices where Home.privateReads.contains(acts[j].name) && !acts[j].result.hasPrefix("对方还没同意") {
+                for j in acts.indices where readPrivate(acts[j], in: b) && !acts[j].result.hasPrefix("对方还没同意") {
                     if i < last || !stillGranted(acts[j], in: b) { acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hid = true }
                 }
                 if hid { raw = ""; cut = true }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
@@ -670,7 +692,7 @@ extension Home {
                     if (f.validTo != nil && f.validTo != old.validTo) || (f.occurred != nil && f.occurred != old.occurred) {
                         return "这句已经记着了，日子不一样：" + lineHere(same) + "。要改，用 change_memory 写 until 或 happened"
                     }
-                    if ok { try? await vault.again(same.id) }      // 又说了一次：记得更牢
+                    if ok { try? await vault.again(same.id, quotes: proofs) }      // 又说了一次：记得更牢
                     return "已经记着了：" + lineHere(same)
                 }
                 // 意思差不多、或者说反了的：不悄悄记成两条，让它看着旧的定。动不了的那几条不拿给它顶
@@ -771,9 +793,9 @@ extension Home {
                 var dug: [String] = []
                 for h in await dig(w, limit: 6, only: allowed, days: Recall.span(w)) { dug.append(await told(h, w, beside: dug.count < 3)) }
                 var chats = dug
-                if said == nil { chats = await Task.detached { [shelf, id] in Recall.chats(w, shelf: shelf, except: id, from: from, masks: masks, only: allowed, me: me, names: names) }.value }      // 目录开不了：照旧一段段翻
+                if echoes() == nil { chats = await Task.detached { [shelf, id] in Recall.chats(w, shelf: shelf, except: id, from: from, masks: masks, only: allowed, me: me, names: names) }.value }      // 目录开不了：照旧一段段翻
                 if !stillOK() { return "停下了，没给你看" }
-                let all = found + old + chats + (await papers(w))
+                let all = found + old + chats + (await papers(w, for: one, in: b))
                 return all.isEmpty ? "没找到" : all.joined(separator: "\n")
 
             case "change_memory":
@@ -851,12 +873,13 @@ extension Home {
     }
 
     /// 对方放进来的资料里也找找：只翻已经同意给它看的、读得出字的
-    func papers(_ words: String) async -> [String] {
+    func papers(_ words: String, for one: Act, in b: Bubble) async -> [String] {
+        guard !off.contains(.make), !gripsOff.contains(.readCarried) else { return [] }      // 「读取导入资料」关着
         let some = hold.all().filter { $0.text && granted("carried", $0.id) }.suffix(20)
         guard !some.isEmpty else { return [] }
         let hold = hold
-        return await Task.detached { () -> [String] in
-            var hits: [(Double, String)] = []
+        let hits = await Task.detached { () -> [(Double, String, String)] in
+            var hits: [(Double, String, String)] = []
             for c in some {
                 guard let text = hold.read(c) else { continue }
                 var best: [(Double, Int, String)] = []
@@ -864,10 +887,12 @@ extension Home {
                     let s = Cut.alike(words, String(l.prefix(600)))
                     if s >= 0.5 { best.append((s, n + 1, String(l))) }
                 }
-                for b in best.sorted(by: { $0.0 > $1.0 }).prefix(2) { hits.append((b.0, "资料「\(c.name)」第 \(b.1) 行：" + Recall.snippet(b.2, words, room: 120))) }
+                for b in best.sorted(by: { $0.0 > $1.0 }).prefix(2) { hits.append((b.0, "资料「\(c.name)」第 \(b.1) 行：" + Recall.snippet(b.2, words, room: 120), c.id)) }
             }
-            return hits.sorted { $0.0 > $1.0 }.prefix(4).map(\.1)
+            return Array(hits.sorted { $0.0 > $1.0 }.prefix(4))
         }.value
+        for c in some where hits.contains(where: { $0.2 == c.id }) { seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "carried", id: c.id, ai: whoAsks, name: c.about)) }      // 授权收回了，这份结果就不再带
+        return hits.map(\.1)
     }
 
     /// 记忆改过了：以前翻出来的都作废

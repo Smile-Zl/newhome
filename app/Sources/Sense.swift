@@ -115,6 +115,13 @@ nonisolated enum Sense {
     }
 
     static func pack(_ v: [Float]) -> String { v.withUnsafeBufferPointer { Data(buffer: $0) }.base64EncodedString() }
+    /// 原话多，存成半精度省一半地方
+    static func pack16(_ v: [Float]) -> String { v.map { Float16($0) }.withUnsafeBufferPointer { Data(buffer: $0) }.base64EncodedString() }
+    static func unpack16(_ s: String) -> [Float]? {
+        guard let d = Data(base64Encoded: s), d.count % 2 == 0 else { return nil }
+        return d.withUnsafeBytes { $0.bindMemory(to: Float16.self).map { Float($0) } }
+    }
+
     static func unpack(_ s: String) -> [Float]? {
         guard let d = Data(base64Encoded: s), d.count % 4 == 0 else { return nil }
         return d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }

@@ -149,15 +149,16 @@ nonisolated struct Shelf: Sendable {
     /// 只拿最后一截（再早的还有没有，看 parts）
     func tail(_ id: UUID) -> Page? { try? JSONDecoder().decode(Page.self, from: Data(contentsOf: file(id))) }
 
-    /// 这段聊天存成了哪几个文件、各是什么时候写的（最后一截叫空名字）：没变过的不用重读
-    func units(_ id: UUID) -> [(name: String, sig: String)] {
+    /// 这段聊天存成了哪几个文件、各是什么时候写的（最后一截叫空名字）：没变过的不用重读。had：上回看到的
+    /// 早的几截以主文件里列的为准：写到一半断了、还没算数的不认
+    func units(_ id: UUID, had: [String: String] = [:]) -> [(name: String, sig: String)] {
         func sig(_ u: URL) -> String? {
             guard let a = try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)), let d = a[.modificationDate] as? Date else { return nil }
             return "\(d.timeIntervalSince1970)-\((a[.size] as? NSNumber)?.intValue ?? 0)"
         }
         guard let main = sig(file(id)) else { return [] }
-        let parts = ((try? FileManager.default.contentsOfDirectory(atPath: folder(id).path(percentEncoded: false))) ?? []).filter { $0.hasSuffix(".json") }
-        return [("", main)] + parts.compactMap { f in sig(folder(id).appending(path: f)).map { (String(f.dropLast(5)), $0) } }
+        let names = had[""] == main ? had.keys.filter { !$0.isEmpty } : (tail(id)?.parts ?? []).map(\.name)
+        return [("", main)] + names.compactMap { n in sig(folder(id).appending(path: n + ".json")).map { (n, $0) } }
     }
 
     /// 早的某一截

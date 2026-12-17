@@ -63,9 +63,10 @@ nonisolated struct Memo: Sendable, Identifiable, Equatable {
         if f.pinned || f.proof == .edited || f.kind == .boundary { return 1 }
         let days = max(0, now.timeIntervalSince(max(head.at, warm ?? head.at)) / 86_400)
         let half: Double = switch (f.kind, f.lasting) {
+        case (_, .ongoing): 365      // 说明了是一直的：什么类型都放得久
         case (_, .once), (.event, _), (.state, _): 14
         case (_, .period): 30
-        case (.preference, _), (.agreement, _), (_, .ongoing): 365
+        case (.preference, _), (.agreement, _): 365
         case (.fact, _): 240
         default: 90
         }
@@ -256,9 +257,17 @@ actor Vault {
     }
     func hear(_ id: String, room: String, _ ais: [String]) throws { try db.tx { try hearIn(id, room, ais) } }
 
-    /// 又说起了：记得更牢一点。同一天里说几次只算一次
-    func again(_ id: String, at: Date = .now) throws {
-        try db.run("UPDATE items SET times = times + (CASE WHEN warm IS NULL OR warm < ? THEN 1 ELSE 0 END), warm = ? WHERE id=?", .real(at.timeIntervalSince1970 - 43_200), .real(at.timeIntervalSince1970), .text(id))
+    /// 又说起了：记得更牢一点，同一天里说几次只算一次。这回的原话也记上：以后忘掉这件事，两处原话一起盖
+    func again(_ id: String, quotes: [Quote] = [], at: Date = .now) throws {
+        try db.tx {
+            guard let m = try memoIn(id) else { return }
+            let new = m.warm.map { Recall.day($0) != Recall.day(at) } ?? true
+            try db.run("UPDATE items SET times = times + ?, warm = ? WHERE id=?", Val(new ? 1 : 0), .real(at.timeIntervalSince1970), .text(id))
+            for q in quotes {
+                guard try db.one("SELECT 1 AS y FROM quotes WHERE item=? AND source=? AND message=? AND start=?", .text(id), .text(q.source), .text(q.message), Val(q.start)) == nil else { continue }
+                try db.rows("INSERT INTO quotes(item, rev, source, chat, message, start, end) VALUES (?, ?, ?, ?, ?, ?, ?)", [.text(id), Val(m.rev), .text(q.source), Val(q.chat), .text(q.message), Val(q.start), Val(q.end)])
+            }
+        }
     }
 
     /// 那几天发生的、那几天记下的事
@@ -748,7 +757,7 @@ actor Vault {
         let now = Vault.current()
         let marks = scopes.map { _ in "?" }.joined(separator: ",")
         let only = (usable ? " AND v.proactive = 1 AND v.review = 'accepted'" + now.sql : "") + (who?.sql ?? "")
-        let ms = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks))\(only) ORDER BY i.n DESC LIMIT 2000",
+        let ms = try db.rows(Vault.pick + " WHERE v.status = 'active' AND i.scope IN (\(marks))\(only) ORDER BY i.n DESC LIMIT 5000",
                              scopes.map { .text($0) } + (usable ? now.args : []) + (who?.args ?? [])).map(Vault.read)
         // 只读这些条的向量
         var have: [String: (rev: Int, model: String, vec: String)] = [:]
@@ -778,9 +787,9 @@ actor Vault {
         var score: [String: Double] = [:], memo: [String: Memo] = [:]
         for (i, m) in a.enumerated() { score[m.id, default: 0] += 1 / Double(20 + i) + 1e-9; memo[m.id] = m }
         for (i, m) in b.enumerated() { score[m.id, default: 0] += 1 / Double(20 + i); memo[m.id] = m }
-        // 淡了的往后排；淡得差不多了，除非正好就说到它（哪一边排头两名），不自己冒出来
+        // 淡了的往后排；淡得差不多了，除非正好就说到它，不自己冒出来
         if fade {
-            let sure = Set((a.prefix(2) + b.prefix(2)).map(\.id))
+            let sure = b.isEmpty ? Set(a.prefix(1).map(\.id)) : Set(a.prefix(3).map(\.id)).intersection(b.prefix(3).map(\.id))      // 按字、按意思都说是它
             for (id, m) in memo {
                 let k = min(1, m.strength())
                 if k < Memo.faint, !sure.contains(id) { score[id] = nil } else { score[id]? *= 0.4 + 0.6 * k }
