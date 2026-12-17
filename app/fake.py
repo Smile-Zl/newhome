@@ -44,6 +44,8 @@ class H(BaseHTTPRequestHandler):
         raw = self.rfile.read(int(self.headers['Content-Length']))
         if '/images/' in self.path:      # 画图：回一张渐变的 PNG。带 size 的先嫌一次，看它会不会去掉再试
             edit = self.path.endswith('/edits')
+            if self.headers.get('Authorization') != 'Bearer good': return self.send(401, {'error': {'message': 'no key'}})
+            if edit and (b'filename="photo.jpg"' not in raw or len(raw) < 3000): return self.send(400, {'error': {'message': 'no image'}})
             print('画', self.path, len(raw), self.headers.get('Content-Type', '')[:40], flush=True)
             if not edit and 'size' in json.loads(raw): return self.send(400, {'error': {'message': "Unknown parameter: 'size'"}})
             time.sleep(2)

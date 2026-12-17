@@ -28,13 +28,13 @@ nonisolated struct Brush: Sendable {
 
     // MARK: 用哪个型号
 
-    /// 名单里能画图的
-    static func drawing(_ models: [String]) -> [String] {
+    /// 名单里能画图的。MiniMax 新出的几个走另一套接口，先只认 image-01
+    static func drawing(_ models: [String], _ kind: Kind = .plain) -> [String] {
         let yes = ["gpt-image", "chatgpt-image", "dall-e", "imagen", "nano-banana", "-image", "image-0", "flux", "seedream", "kolors", "cogview", "z-image", "stable-diffusion", "sdxl", "wanx", "t2i", "hidream", "ideogram", "recraft", "grok-imagine"]
         let no = ["embed", "video", "vision", "understanding", "i2v", "t2v", "layered", "upscal"]
         return models.filter { m in
             let l = m.lowercased()
-            return yes.contains { l.contains($0) } && !no.contains { l.contains($0) }
+            return yes.contains { l.contains($0) } && !no.contains { l.contains($0) } && (kind != .minimax || l.hasPrefix("image-01"))
         }
     }
 
@@ -43,7 +43,7 @@ nonisolated struct Brush: Sendable {
 
     /// 挑一个：照偏好在名单里找；名单里没写（有的家只列聊天的），用那一家文档里写着的
     static func pick(_ kind: Kind, _ models: [String], photo: Bool) -> String? {
-        let all = drawing(models)
+        let all = drawing(models, kind)
         let likes: [String] = switch kind {
         case .openai: ["gpt-image-2.6-flare", "gpt-image-2.5-flare", "gpt-image-2", "gpt-image-1.5", "gpt-image"]
         case .qwen: ["qwen-image-2.1-pro", "qwen-image-2.1-turbo", "qwen-image-3.0"]
@@ -104,7 +104,7 @@ nonisolated struct Brush: Sendable {
         case .gemini:
             var input: [[String: Any]] = [["type": "text", "text": prompt]]
             if let photo { input.append(["type": "image", "mime_type": "image/jpeg", "data": photo.base64EncodedString()]) }
-            var body: [String: Any] = ["model": model.hasPrefix("models/") ? String(model.dropFirst(7)) : model, "input": input]
+            var body: [String: Any] = ["model": model.hasPrefix("models/") ? String(model.dropFirst(7)) : model, "input": input, "store": false]      // 不让它替我们留着
             body["response_format"] = lean ? ["type": "image"] : ["type": "image", "aspect_ratio": ratio(shape)]
             return ("interactions", body)
         case .minimax:
@@ -114,7 +114,7 @@ nonisolated struct Brush: Sendable {
             if let photo, kind == .qwen || kind == .silicon { body["image"] = embed(photo) }
             guard !lean else { return ("images/generations", body) }
             switch kind {
-            case .silicon: if photo == nil || model.contains("Kolors") { body["image_size"] = size(kind, model, shape) }; body["batch_size"] = 1
+            case .silicon: if photo == nil || model.contains("Kolors") { body["image_size"] = size(kind, model, shape) }
             case .qwen: body["response_format"] = "b64_json"; if photo == nil { body["size"] = size(kind, model, shape) }
             case .glm: body["size"] = size(kind, model, shape)
             default: body["n"] = 1; body["size"] = size(kind, model, shape)
@@ -145,17 +145,20 @@ nonisolated struct Brush: Sendable {
     /// 被它的规矩拦下的：换个尺寸再问也没用
     static func refused(_ body: String) -> Bool { ["safety", "policy", "moderation", "sensitive", "inappropriate", "inspection", "违规", "敏感", "不合规"].contains { body.localizedCaseInsensitiveContains($0) } }
 
+    /// 是嫌多写了什么（尺寸、格式），还没开始画：去掉再问一次不会多花钱
+    static func picky(_ body: String) -> Bool { ["size", "response_format", "aspect", "param", "unsupported", "not support", "不支持", "参数"].contains { body.localizedCaseInsensitiveContains($0) } }
+
     /// 画一张。photo：照着改的那张（JPEG）
     func paint(_ prompt: String, model: String, shape: String, photo: Data?) async throws -> Data {
         var lean = false
         while true {
             let (session, sent) = try letter(prompt, model: model, shape: shape, photo: photo, lean: lean)
             defer { session.finishTasksAndInvalidate() }
-            let (data, response) = try await session.data(for: sent)
+            let (data, response) = try await session.data(for: sent, delegate: Seek.Stay())      // 不跟着跳转：密钥和照片不能被带去别处
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0, text = status == 200 ? "" : String(decoding: data.prefix(4000), as: UTF8.self)
             if status != 200 {
                 if Brush.refused(text) { throw Trouble.other("这个画面它不肯画（被那一家的内容规定拦下了）") }
-                if !lean, [400, 422].contains(status) { lean = true; continue }
+                if !lean, [400, 422].contains(status), Brush.picky(text) { lean = true; continue }
                 throw Trouble(status: status, body: text)
             }
             let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -230,7 +233,7 @@ extension Home {
         let k = Home.eye(m)
         if let had = drawModels[k] { return had }
         guard let all = try? await m.client.models() else { return nil }
-        let got = Brush.drawing(all)
+        let got = Brush.drawing(all, Brush.kind(m.base, m.style) ?? .plain)
         drawModels[k] = got
         return got
     }
@@ -248,8 +251,15 @@ extension Home {
         return nil
     }
 
-    /// 这段聊天里 AI 最近画的那张
-    func lastDrawn() -> String? { bubbles.last { b in !b.mine && b.acts.contains { $0.name == "draw" && $0.shot != nil } }?.acts.last { $0.name == "draw" && $0.shot != nil }?.shot }
+    /// 这段聊天里最近画的那张：眼前这截没有，往早的几截里找
+    func lastDrawn() -> String? {
+        func shot(_ acts: [Act]) -> String? { acts.last(where: { $0.name == "draw" && $0.shot != nil })?.shot }
+        for b in bubbles.reversed() where !b.mine { if let n = shot(b.acts) { return n } }
+        for p in parts.prefix(skip).suffix(10).reversed() {
+            for l in (disk.sync { [shelf, id] in shelf.part(id, p.name) } ?? []).reversed() where !l.mine { if let n = shot(l.acts ?? []) { return n } }
+        }
+        return nil
+    }
 
     /// 问过一次就记住。认的是「哪一家 + 哪个地址」，跟借眼睛一样；拿照片去改的另外问
     private func mayDraw(_ m: Mind, photo: Bool) async -> Bool {
@@ -266,15 +276,15 @@ extension Home {
         let chat = id, prompt = (d["prompt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else { return "没写要画什么，prompt 写上完整的画面" }
         guard Ability.draw != "none" else { return "对方把图片生成关了，没画。要画就请对方到 设置 → 服务配置 → 图片生成 里打开" }
-        let from = bubbles.lastIndex(where: \.mine) ?? 0      // 这一回里画了几张：别自己没完没了地重画，张张都花钱
-        guard bubbles[from...].flatMap(\.acts).filter({ $0.name == "draw" && $0.shot != nil }).count < 4 else { return "这一回已经画了 4 张，没再画。先给对方看看，对方说了再接着画" }
+        let asked = bubbles.last(where: \.mine)?.id ?? chat      // 对方这一句让画了几张：别自己没完没了地重画，张张都花钱
+        guard drawTries[asked, default: 0] < 4 else { return "对方这一句已经画了 4 次，没再画。先说说怎么样了，对方说了再接着画" }
         var photo: Data?
         switch d["from"] as? String ?? "" {
         case "photo":
             guard let n = lastPhoto(), let p = picture(n) else { return "这段聊天里对方没发过图，没画" }
             photo = p
         case "drawn":
-            guard let n = lastDrawn(), let p = picture(n) else { return "这段聊天里你还没画过，没画" }
+            guard let n = lastDrawn(), let p = picture(n) else { return "这段聊天里还没画过，没画" }
             photo = p
         default: break
         }
@@ -286,18 +296,21 @@ extension Home {
         }
         guard await mayDraw(e.mind, photo: photo != nil) else { return "对方没同意，没画" }
         guard !Task.isCancelled, id == chat else { return "停下了" }
+        // 等的时候关了开关、断开了那一家、换了地址：不发
+        guard !off.contains(.make), !gripsOff.contains(.draw), painters.contains(where: { $0.id == e.mind.id && Home.eye($0) == Home.eye(e.mind) }) else { return "刚才关掉了，没画" }
+        drawTries[asked, default: 0] += 1
         let shape = (d["shape"] as? String).flatMap { Brush.shapes.contains($0) ? $0 : nil } ?? "square"
         let data: Data
         do { data = try await e.brush.paint(prompt, model: e.model, shape: shape, photo: photo) } catch {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return "停下了" }
             return "没画成（\(e.mind.name) 的 \(e.model)）：" + Trouble(error).words + "。照实告诉对方，别自己一直重试"
         }
+        let blind = (speaker ?? mind)?.blind == true, note = blind ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(data) }.value) : ""
         guard !Task.isCancelled, id == chat else { return "停下了" }
         guard let name = keepPicture(data, side: 2048, quality: 0.92) else { return "画好了，可是图存不下来" }
         if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
         shotFor[one.id] = name
         filesVersion += 1      // 作品页的媒体跟着刷新
-        let note = mind?.blind == true ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(data) }.value) : ""
         return "画好了，已经摆在聊天里，对方看得到，图也在这次结果里（\(e.mind.name) 的 \(e.model)）。别再贴链接，也别自己重画；哪里不对就说一句，等对方说了再改" + note
     }
 }

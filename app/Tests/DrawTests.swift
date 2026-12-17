@@ -35,7 +35,25 @@ import Testing
         let sili = Brush.ask(.silicon, "Qwen/Qwen-Image-Edit-2509", "改", "square", photo: photo)
         #expect((sili.body["image"] as? String)?.hasPrefix("data:image/jpeg;base64,") == true && sili.body["image_size"] == nil)
         let lean = Brush.ask(.openai, "gpt-image-2.6-flare", "猫", "wide", photo: nil, lean: true)
+        #expect(gem.body["store"] as? Bool == false && Brush.drawing(["MiniMax-H3-Image", "image-01"], .minimax) == ["image-01"])
         #expect(lean.body.count == 2)      // 嫌多写了什么：只留型号和画面
+    }
+
+    @Test func 画的进媒体() throws {
+        let s = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), chat = UUID()
+        var a = Page.Line(id: UUID(), mine: true, text: "画只猫"), b = Page.Line(id: UUID(), mine: false, text: "画好了")
+        a.pictures = ["\(UUID().uuidString).jpg"]
+        var act = Act(id: "1", name: "draw", input: #"{"prompt":"猫"}"#, result: "画好了")
+        act.shot = "\(UUID().uuidString).jpg"
+        var look = Act(id: "2", name: "look_at_screen", input: "{}", result: "截好了")
+        look.shot = "\(UUID().uuidString).jpg"
+        b.acts = [act, look]
+        try s.save(Page(id: chat, lines: [a, b]), [Entry(id: chat, title: "猫", date: .now, who: nil)])
+        let h = Home(shelf: s)
+        #expect(h.media() == [act.shot!])      // 对方自己发的、截的屏都不算
+        h.open(chat)
+        #expect(h.lastDrawn() == act.shot && h.media() == [act.shot!])
+        #expect(Home.hints("帮我画一张海报").contains("draw") && Act(id: "3", name: "draw", input: #"{"prompt":"夜里","from":"drawn"}"#).brief == "修改图片：夜里")
     }
 
     @Test func 找得到回来的图() throws {
@@ -46,6 +64,6 @@ import Testing
         #expect(find(#"{"data":{"image_base64":["\#(b)"]},"base_resp":{"status_code":0}}"#) == .data(img))
         #expect(find(#"{"steps":[{"type":"thought","content":[{"type":"image","data":"AAAA"}]},{"type":"model_output","content":[{"type":"text","text":"好"},{"type":"image","mime_type":"image/png","data":"\#(b)"}]}]}"#) == .data(img))
         #expect(find(#"{"output":{"choices":[{"message":{"content":[{"image":"http://b.com/x.png"}]}}]}}"#) == .link(URL(string: "https://b.com/x.png")!))
-        #expect(find(#"{"error":{"message":"no"}}"#) == nil && Brush.refused("Your request was rejected by our safety system") && !Brush.refused("Unknown parameter: 'size'"))
+        #expect(find(#"{"error":{"message":"no"}}"#) == nil && Brush.refused("Your request was rejected by our safety system") && !Brush.refused("Unknown parameter: 'size'") && Brush.picky("Unknown parameter: 'size'") && !Brush.picky("Insufficient balance"))
     }
 }

@@ -113,6 +113,7 @@ import UserNotifications
     @ObservationIgnored var saidIndex: SaidIndex?      // 以前原话的目录，用 echoes() 拿
     @ObservationIgnored var freshening = false
     @ObservationIgnored var drawModels: [String: [String]] = [:]      // 各家能画图的型号，问过一次的
+    @ObservationIgnored var drawTries: [UUID: Int] = [:]      // 对方这句话已经让画了几张（发出去就算，不管成没成）
     var vaultTrouble: String?          // 记忆库出的事
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
     @ObservationIgnored var epoch = 0      // 记忆改过几次：之前翻出来的作废
@@ -1843,9 +1844,11 @@ extension Home {
                 let was = r.groups.sorted { $0.at < $1.at }.reduce(i) { $1.at <= $0 ? $0 + $1.lines.count : $0 }
                 if r.groups.contains(where: { $0.at > was }) { finishRemove() }
             }
+            let gone = Array(bubbles[(i + 1)...])
             cutOut((i + 1)..<bubbles.count)
             reopen()
             save()
+            tossMedia(gone)
             respond()
         } else { save() }
     }
@@ -1949,11 +1952,16 @@ extension Home {
         heldRings = [:]
         if r.chat == id, blank { drop(id); fresh() }      // 删空了的那段：整段删掉
         let lines = r.groups.flatMap(\.lines)
+        tossMedia(lines)
+        Home.unschedule(lines[...])
+    }
+
+    /// 这几句真没了：里面的图、录音一起删，不留在手机里、也不进备份
+    private func tossMedia(_ lines: [Bubble]) {
         for one in lines {
             for n in one.pictures + one.acts.compactMap(\.shot) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
             if let u = voiceURL(one.voice) { try? FileManager.default.removeItem(at: u) }
         }
-        Home.unschedule(lines[...])
     }
 
     /// 通话里这一来一回：她那句之后、她下一句之前 AI 回的，都记上「语音通话」（存由调用的地方定）

@@ -227,7 +227,7 @@ nonisolated struct Client: Sendable {
             // 这个账号、这个模型不让联网搜：关掉搜索再发一次
             if search, [400, 403, 404, 422].contains(status), ["web_search", "enable_search", "search"].contains(where: { text.localizedCaseInsensitiveContains($0) }) { Client.refuse(spot); return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: false, out) }
             // 看不了图：图换成手机认出的字再发一次
-            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: true, search: search, out) }
+            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: true, search: search, out) }
             // 这个模型不认思考强度：去掉再发一次（要排在下面那条前面，不然会被当成「不会用工具」把工具关掉）
             if !effort.isEmpty, [400, 422].contains(status), Client.effortless(text) {
                 Client.refuse(Client.effortSpot(base, model, effort))      // 记住：后面几步、下回都不带了，菜单里那一栏也收起

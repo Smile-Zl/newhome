@@ -316,7 +316,7 @@ nonisolated struct Tool {
             "glass": ["type": "string", "enum": ["regular", "clear", "tinted"], "description": "质感：输入框的玻璃，regular 平常，clear 更透，tinted 染上按钮色"],
             "shimmer": ["type": "boolean", "description": "质感：在想的时候那行字有流光，平常开着"],
             "haptics": ["type": "boolean", "description": "质感：发送、选中时轻轻震一下，平常开着"],
-            "photo": ["type": "string", "enum": ["last", "drawn", "none"], "description": "背景用照片：last 是对方在聊天里最近发的那张图，drawn 是你刚画的那张，none 是不用照片"],
+            "photo": ["type": "string", "enum": ["last", "drawn", "none"], "description": "背景用照片：last 是对方在聊天里最近发的那张图，drawn 是刚画的那张，none 是不用照片"],
             "photo_blur": n("照片背景糊一点，0 到 30"),
             "photo_dim": n("照片上蒙一层底色让字看得清，0 到 90，平常 40"),
             "my_pattern": ["type": "string", "enum": Pattern.allCases.map(\.rawValue), "description": "对方气泡上的花纹：plain 纯色、dots 圆点、stripes 条纹、grid 格子、paper 纸纹、hearts 小心心、stars 星星"],
@@ -435,7 +435,7 @@ nonisolated struct Tool {
             Tool(part: .make, name: "draw", about: "画一张图，或者照着一张图改。对方说「画……」「生成一张……」「做张海报、壁纸、插画」「把这张照片改成……」时用。画好直接摆在聊天里，不用贴链接。画一张要十几秒到一两分钟，按张花对方的钱：一次一张，对方没说不满意就别重画。", fields: [
                 "prompt": s("完整的画面：主体、场景、风格、构图、光线，图里要写的字用引号写清楚。照对方说的来，没说清的你定，别加对方没提的人。改图就写清楚改哪里、别的不动"),
                 "shape": ["type": "string", "enum": Brush.shapes, "description": "画幅：square 方、portrait 竖、landscape 横、tall 长竖（手机壁纸）、wide 宽横。不写是方的"],
-                "from": ["type": "string", "enum": ["photo", "drawn"], "description": "照着哪张改：photo 是对方最近发的那张，drawn 是你上一张画的。从头画就不写"],
+                "from": ["type": "string", "enum": ["photo", "drawn"], "description": "照着哪张改：photo 是对方最近发的那张，drawn 是这段聊天里最近画的那张。从头画就不写"],
             ]),
             Tool(part: .make, name: "photos", about: "在手机相册里找照片和截图，拿出来给对方看。先按日子、图里的字、画面里的东西找，结果是手机认出来的字，每张有编号；再写 show 把那一张放出来。对方说「把昨天那张小票找出来」「我前几天截的那个图」时用，别主动翻。", fields: [
                 "from": s("从哪天起，2026-12-08；不写就是最近一个月"),
@@ -567,7 +567,7 @@ nonisolated struct Tool {
                 "ground": s("底色 #RRGGBB，不写跟着 App"),
             ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
-            Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；drawn 是你刚画的那张；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
+            Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；drawn 是刚画的那张；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
             Tool(name: "change_me", about: "按对方的意思改你自己的设置：reach 主动消息开不开（开了你自己决定什么时候去找对方）；memory 你的记忆跟别的 AI 分不分（own 互不知道、split 关于对方的事共用、shared 全部共用）。对方说「你可以主动找我」「别主动发消息了」「让你们互相知道我的事」时用。", fields: [
                 "reach": ["type": "boolean", "description": "主动消息：开 true，关 false"],
                 "memory": ["type": "string", "enum": ["own", "split", "shared"], "description": "记忆分不分"],
@@ -620,14 +620,10 @@ extension Home {
             if let o = offered, !o.contains(one.name) { return "「\(one.name)」还没拿说明，没动。先用 load_tools 拿，下一步再用" }
             loadedTools.insert(one.name)
         }
-        if Tool.deferred.contains(one.name) {
-            if let o = offered, !o.contains(one.name) { return "「\(one.name)」还没拿说明，没动。先用 load_tools 拿，下一步再用" }
-            loadedTools.insert(one.name)
-        }
         // 这一回读过网页：网页里的话可能在使唤它。要动她的东西、往外发，先问一声
         // 要带出去的字写全：只看见「打开网页」不知道它把什么带走了
         var more = ""
-        for k in ["text", "subject", "url", "input", "copy"] {
+        for k in ["text", "subject", "url", "input", "copy", "prompt"] {
             if let v = d[k] as? String, !v.isEmpty, !one.brief.contains(v) { more += "\n" + String(v.prefix(500)) }
         }
         if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)" + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
@@ -643,10 +639,10 @@ extension Home {
                 setAvatar(m, "pic:" + cut)
                 return "换好了，用的是对方刚发的那张"
             case "drawn":
-                guard let n = lastDrawn(), let data = picture(n) else { return "这段聊天里你还没画过" }
+                guard let n = lastDrawn(), let data = picture(n) else { return "这段聊天里还没画过" }
                 guard let cut = keepPicture(data) else { return "图没存下来" }
                 setAvatar(m, "pic:" + cut)
-                return "换好了，用的是你刚画的那张"
+                return "换好了，用的是刚画的那张"
             default:
                 if a.hasPrefix("#"), RGB(a) != nil { setAvatar(m, a); return "换成纯色了" }
                 guard a.count <= 2 else { return "头像要么一个 emoji，要么 last、#RRGGBB、none" }

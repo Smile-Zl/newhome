@@ -938,6 +938,7 @@ final class WalkTests: XCTestCase {
         ask("画一只在窗台上晒太阳的猫", "画好了，喜欢吗？")
         XCTAssert(drawn.firstMatch.exists, "图没摆出来")
         shot("画1-画好了")
+        XCTAssert(drawn.firstMatch.isHittable, "图点不到")
         if drawn.firstMatch.isHittable {
             drawn.firstMatch.tap()
             XCTAssert(app.buttons["分享"].waitForExistence(timeout: 6), "看大图里没有分享")
