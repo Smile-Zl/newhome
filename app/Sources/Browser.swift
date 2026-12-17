@@ -224,13 +224,13 @@ final class WebReader: NSObject, WKNavigationDelegate {
         return (p, nil)
     }
 
-    private final class Once { var gone = false }
+    nonisolated private final class Once: @unchecked Sendable { var gone = false }      // 只在主线程上碰
     /// 网页卡死了也不跟着等：最多几秒
     private static func within<T: Sendable>(_ seconds: Double, _ start: (@escaping @MainActor (T?) -> Void) -> Void) async -> T? {
         await withCheckedContinuation { (c: CheckedContinuation<T?, Never>) in
             let once = Once()
-            func end(_ v: T?) { if !once.gone { once.gone = true; c.resume(returning: v) } }
-            start { end($0) }
+            let end: @MainActor (T?) -> Void = { v in if !once.gone { once.gone = true; c.resume(returning: v) } }
+            start(end)
             Task { try? await Task.sleep(for: .seconds(seconds)); end(nil) }
         }
     }
@@ -248,7 +248,7 @@ final class WebReader: NSObject, WKNavigationDelegate {
     struct Target { var label = "", href = "", link = false, form = false }
 
     /// 随便点的：翻页、展开、目录，还有点开同一个网站的另一页。会留下痕迹的（点赞、关注、提交、退出……）要先问
-    nonisolated static func free(_ t: Target, on site: String) -> Bool {
+    static func free(_ t: Target, on site: String) -> Bool {
         let s = t.label.lowercased().filter { !$0.isWhitespace }, h = t.href.lowercased()
         let bad = ["赞", "喜欢", "收藏", "关注", "评论", "回复", "转发", "分享", "发布", "发送", "提交", "确认", "购买", "支付", "下单", "购物车", "充值", "打赏", "投票", "删除", "注销", "退出", "登出", "拉黑", "举报", "签到", "领取",
                    "like", "follow", "comment", "reply", "post", "submit", "buy", "pay", "order", "delete", "logout", "signout", "vote", "subscribe"]
