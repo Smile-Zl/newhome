@@ -129,6 +129,7 @@ struct ShareForm: View {
     @State private var note = ""
     @State private var to = Board.glance.chat == nil ? Board.glance.minds.first.map { "+" + $0.id } ?? "" : "now"      // now 是正开着的那段；+ 开头的是跟这家开一段新的
     @State private var failed = false
+    @FocusState private var typing: Bool
     @Environment(\.openURL) private var openURL
     private let minds = Board.glance.minds, chat = Board.glance.chat
 
@@ -152,7 +153,7 @@ struct ShareForm: View {
                 } footer: {
                     if !load.missed.isEmpty { Text("未添加：" + load.missed.joined(separator: "、") + "。单个文件不超过 20 MB。") }
                 }
-                Section { TextField("添加说明", text: $note, axis: .vertical).lineLimit(2...6) }
+                Section { TextField("添加说明", text: $note, axis: .vertical).lineLimit(2...6).focused($typing) }
                 if !minds.isEmpty {
                     Section {
                         Picker("发送给", selection: $to) {
@@ -163,7 +164,7 @@ struct ShareForm: View {
                 }
             }
             .overlay {
-                if load.kept {      // 分享页不能自己把 App 打开：存好了说一声，给个按钮。系统不理这个按钮，自己点开 Yowo 也一样
+                if load.kept {      // 存好了就跳去 Yowo；没跳成就说一声、给个按钮，自己点开 Yowo 也一样
                     ContentUnavailableView {
                         Label("已保存到 Yowo", systemImage: "checkmark.circle")
                     } description: {
@@ -190,7 +191,10 @@ struct ShareForm: View {
 
     private func send() {
         let p = Parcel(id: load.id, note: said, text: load.text, files: load.files, chat: to == "now" ? chat?.id : nil, ai: to.hasPrefix("+") ? String(to.dropFirst()) : nil)
-        do { try Inbox.post(p); load.kept = true } catch { failed = true }
+        do { try Inbox.post(p) } catch { failed = true; return }
+        typing = false
+        load.kept = true      // 先摆上「已保存」：没跳过去的话，这一页还在，按钮也在
+        visit()
     }
 
     private func visit() { if let u = URL(string: "newhome://share") { openURL(u) } }

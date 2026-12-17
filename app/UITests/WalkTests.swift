@@ -955,17 +955,23 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("享5-写了话")
         web.buttons["发送"].firstMatch.tap()
-        let visit = web.buttons["打开 Yowo"].firstMatch
-        XCTAssert(visit.waitForExistence(timeout: 10), "存好了没说一声")
-        sleep(1)
-        shot("享6-存好了")
-        if visit.exists { visit.tap() }
-        let opened = app.wait(for: .runningForeground, timeout: 8)
-        shot(opened ? "享7-按钮打开了" : "享7-按钮打不开")      // 系统让不让开，记下来看
-        if !opened { app.activate() }
+        let jumped = app.wait(for: .runningForeground, timeout: 10)
+        XCTAssert(jumped, "没自己跳去 Yowo")
+        shot(jumped ? "享6-自己跳过来了" : "享6-没跳")
+        if !jumped {
+            let visit = web.buttons["打开 Yowo"].firstMatch
+            XCTAssert(visit.exists, "没跳成，也没给按钮")
+            if visit.exists { visit.tap() }
+            if !app.wait(for: .runningForeground, timeout: 8) { app.activate() }
+        }
         XCTAssert(app.staticTexts["看到你分享的文章了。"].waitForExistence(timeout: 40), "分享的没发出去")
         sleep(1)
-        shot("享8-答了")
+        shot("享7-答了")
+        web.activate()      // 回到浏览器：分享页自己收掉了，不挡着
+        XCTAssert(web.webViews.staticTexts["正文在这里。"].waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertFalse(web.buttons["打开 Yowo"].exists, "分享页还挡着")
+        shot("享8-回到浏览器")
     }
 
     /// 画图：问一次要不要花钱，画好摆在聊天里，点开能分享；照着刚画的改一张；作品的媒体里也有
