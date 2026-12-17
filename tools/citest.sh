@@ -51,6 +51,7 @@ echo "手表 App：编译记录 $(grep -c "in target 'NewhomeWatch'" out/full.lo
 tail -40 out/full.log >> out/log.txt
 cat out/asked.txt >> out/log.txt 2>/dev/null
 tail -20 out/fake.txt >> out/log.txt 2>/dev/null
+sleep 5; python3 tools/crash.py > out/crash.txt 2>&1; cat out/crash.txt >> out/log.txt      # App 闪退过的话：为什么、停在哪
 rm out/full.log
 echo "$code" > out/code.txt
 exit $code
