@@ -53,7 +53,7 @@ extension Home {
     }
 
     /// 放进输入框：聊天页开着就接在打了一半的后面；没开着，等它出来再放
-    private func lay(_ d: Drop) {
+    func lay(_ d: Drop) {
         if let had = drop {
             if had.chat == d.chat { drop = Drop(chat: d.chat, text: [had.text, d.text].filter { !$0.isEmpty }.joined(separator: "\n"), pictures: had.pictures + d.pictures, files: had.files + d.files); dropTurn += 1; return }
             Home.setDraft(had.chat, [Home.draft(had.chat), had.text].filter { !$0.isEmpty }.joined(separator: "\n"))      // 上一份是给另一段的：存到那段的草稿里

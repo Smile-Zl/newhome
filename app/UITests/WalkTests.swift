@@ -904,6 +904,74 @@ final class WalkTests: XCTestCase {
         shot("重5-取消了一条")
     }
 
+    /// 内置浏览器：自己登录，让 AI 看正开着的、再让它拿登好的去看；清得掉
+    @MainActor func testZWeb() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
+        app.launch()
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        if app.buttons["连接"].waitForExistence(timeout: 8) {
+            app.buttons["连接"].firstMatch.tap()
+            XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
+            app.staticTexts["DeepSeek"].tap()
+            fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
+            fill(app.secureTextFields["密钥"], "good")
+            app.navigationBars.buttons["连接"].tap()
+            XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
+        } else if !app.navigationBars["对话"].exists {
+            app.navigationBars.buttons.firstMatch.tap()
+            if app.navigationBars["对话"].waitForExistence(timeout: 8) { app.navigationBars["对话"].buttons["新建对话"].tap() }
+        }
+        XCTAssert(say.waitForExistence(timeout: 20))
+        app.navigationBars.buttons["更多"].firstMatch.tap()
+        XCTAssert(app.buttons["浏览器"].waitForExistence(timeout: 5), "更多里没有浏览器")
+        app.buttons["浏览器"].firstMatch.tap()
+        let box = app.textFields["网址"].firstMatch
+        XCTAssert(box.waitForExistence(timeout: 10), "浏览器没出来")
+        sleep(1)
+        shot("网1-刚打开")
+        box.tap()
+        box.typeText("http://127.0.0.1:8099/note\n")
+        XCTAssert(app.webViews.staticTexts["请先登录"].waitForExistence(timeout: 20), "网页没打开")
+        shot("网2-没登录")
+        app.webViews.links["登录"].firstMatch.tap()
+        XCTAssert(app.webViews.staticTexts["周末计划"].waitForExistence(timeout: 20), "没登录上")
+        sleep(2)
+        shot("网3-登好了")
+        app.buttons["关闭"].firstMatch.tap()
+        sleep(1)
+        func ask(_ words: String, _ answer: String, allow: Bool) {
+            fill(say, words)
+            app.buttons["发送"].tap()
+            let ok = app.alerts.buttons["允许"].firstMatch
+            if allow { XCTAssert(ok.waitForExistence(timeout: 20), "用登录看，没先问"); shot("网4-先问"); if ok.exists { ok.tap() } }
+            XCTAssert(app.staticTexts[answer].waitForExistence(timeout: 60), "没答：" + words)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.17)).tap()
+            sleep(2)
+        }
+        ask("看看我开着的这一页", "看到了，周六去爬山。", allow: true)
+        ask("再看看 http://127.0.0.1:8099/note", "用你登好的看到了。", allow: false)
+        shot("网5-看到了")
+        fill(say, "打开那个笔记")
+        app.buttons["发送"].tap()
+        XCTAssert(app.webViews.staticTexts["周末计划"].waitForExistence(timeout: 40), "没在旁边打开")
+        sleep(2)
+        shot("网6-旁边打开")
+        app.navigationBars.buttons["更多"].allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        XCTAssert(app.buttons["网站数据"].waitForExistence(timeout: 5))
+        shot("网7-更多")
+        app.buttons["网站数据"].firstMatch.tap()
+        XCTAssert(app.staticTexts["允许 AI 查看"].waitForExistence(timeout: 10), "网站数据里没列出同意过的")
+        sleep(1)
+        shot("网8-网站数据")
+        app.buttons["清除所有网站数据"].firstMatch.tap()
+        XCTAssert(app.buttons["清除"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["清除"].firstMatch.tap()
+        XCTAssert(app.staticTexts["没有网站数据"].waitForExistence(timeout: 15), "没清掉")
+        shot("网9-清掉了")
+    }
+
     /// 分享进来：浏览器里开一页，点分享选 Yowo，写一句话发出去，App 自己打开、AI 答上
     @MainActor func testZShare() {
         continueAfterFailure = true

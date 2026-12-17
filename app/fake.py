@@ -36,6 +36,13 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 
     def do_GET(self):
+        if self.path in ('/note', '/enter'):      # 测内置浏览器：不登录只看到「请先登录」，点了登录才看得到
+            me = 'me=1' in (self.headers.get('Cookie') or '')
+            print('网', self.path, '登录了' if me else '没登录', flush=True)
+            if self.path == '/enter':
+                self.send_response(302); self.send_header('Location', '/note'); self.send_header('Set-Cookie', 'me=1; Max-Age=86400; Path=/'); self.send_header('Content-Length', '0'); self.end_headers(); return
+            b = ('<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>笔记</title>' + ('<main><h1>周末计划</h1><p id=t></p></main><script>setTimeout(() => { document.getElementById("t").innerText = "周六去爬山，带两瓶水。" }, 700)</script>' if me else '<p>请先登录</p><a href="/enter" style="font-size:32px">登录</a>')).encode()
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
         if self.path == '/page':      # 测「分享进来」：浏览器里开的一页
             b = '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>一篇文章</title><h1>一篇文章</h1><p>正文在这里。</p>'.encode()
             self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
@@ -71,6 +78,7 @@ class H(BaseHTTPRequestHandler):
         fetched = lambda m: m['role'] == 'assistant' and m.get('tool_calls') and all(c['function']['name'] == 'load_tools' for c in m['tool_calls'])
         me = ME[line][sum(m['role'] == 'assistant' and not fetched(m) for m in talk[at:])] if line in ME else {'text': TALK}
         if line == '嗯嗯 晚安' and '〔对方给你说的“抱抱。今天早点睡。”贴了 🥰〕' not in json.dumps(talk[at], ensure_ascii=False): me = {'text': '没看到你贴的表情。'}      # 贴了什么得真的带到
+        if me.get('must') and me['must'] not in json.dumps([m for m in talk[at:] if m['role'] == 'tool'], ensure_ascii=False): me = {'text': '没看到该看到的。'}      # 工具真把东西拿回来了才照着答
         need = sorted({n for n, _ in me.get('calls', []) if n not in have})
         if need and 'load_tools' in have: me = {'calls': [['load_tools', {'names': need}]]}      # 先拿说明，下一步照原样做
         text = me.get('text', '')

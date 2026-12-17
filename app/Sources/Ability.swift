@@ -69,6 +69,7 @@ struct AbilityPage: View {
                 NavigationLink { TtsPage() } label: {
                     HStack { Text("语音朗读"); Spacer(); Text((Tts.Kind(rawValue: tts) ?? .system).name).foregroundStyle(.secondary) }
                 }
+                NavigationLink { SitesPage() } label: { Text("网站数据") }
                 NavigationLink { SeekPage() } label: {
                     HStack { Text("联网搜索"); Spacer(); Text(Seek.Kind(rawValue: seek).map(\.name) ?? "未配置").foregroundStyle(.secondary) }
                 }

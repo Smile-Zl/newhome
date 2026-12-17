@@ -198,6 +198,7 @@ struct Talk: View {
                     Menu {
                         if home.mind == nil, !home.bubbles.isEmpty { Button("添加 AI 连接", systemImage: "plus") { home.choosing = true } }
                         Button("查找", systemImage: "magnifyingglass") { home.finding = true }
+                        Button("浏览器", systemImage: "globe") { home.browse(nil) }
                         if home.isGroup { Button("成员", systemImage: "person.2") { home.crowding = true } }
                         Button("多选", systemImage: "checkmark.circle") { withAnimation(Motion.pick(Motion.layout)) { home.picking = [] } }.disabled(home.bubbles.isEmpty)
                     } label: { Image(systemName: "ellipsis") }
@@ -231,6 +232,7 @@ struct Talk: View {
             home.jumpTo = nil
         }
         .modifier(Asks())      // 几个「可以吗」的弹窗：单独放，链子太长编译器算不过来
+        .modifier(BrowserSide())      // 内置浏览器：iPad 在右边，iPhone 从底下升起
         .decorEditing("chat")      // 聊天页的贴纸：跟别的页一样在真页面上摆
     }
 
