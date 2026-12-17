@@ -1024,9 +1024,10 @@ private struct Composer: View {
 
     var body: some View {
         main
-            .onAppear { loadDraft(home.id) }
+            .onAppear { loadDraft(home.id); takeDrop() }
             .onDisappear { keepDraft(home.id) }
-            .onChange(of: home.id) { old, new in keepDraft(old); loadDraft(new) }      // 换对话：这段没发的字、图留着，回来还在
+            .onChange(of: home.dropTurn) { takeDrop() }
+            .onChange(of: home.id) { old, new in keepDraft(old); loadDraft(new); takeDrop() }      // 换对话：这段没发的字、图留着，回来还在
     }
 
     /// 这段对话里打了一半的字、挑好的图：存着
@@ -1035,6 +1036,15 @@ private struct Composer: View {
         home.typedPictures[chat] = picked.isEmpty ? nil : picked
         home.typedFiles[chat] = docs.isEmpty ? nil : docs
         Home.setDraft(chat, text)
+    }
+
+    /// 分享进来的：接在打了一半的后面
+    private func takeDrop() {
+        guard let d = home.drop, d.chat == home.id else { return }
+        home.drop = nil
+        if !d.text.isEmpty { text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? d.text : text + "\n" + d.text }
+        picked = Array((picked + d.pictures).prefix(9))
+        docs = Array((docs + d.files.filter { !docs.contains($0) }).prefix(9))
     }
 
     private func loadDraft(_ chat: UUID) {

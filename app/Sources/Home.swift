@@ -266,6 +266,9 @@ import UserNotifications
     @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
     @ObservationIgnored var prefill = ""              // 要放进输入框、让她自己决定发不发的话
     var prefillTurn = 0
+    @ObservationIgnored var drop: Drop?      // 分享进来、等着放进输入框的
+    var dropTurn = 0
+    @ObservationIgnored var unpacking = false
     @ObservationIgnored var typedAt = Date.distantPast      // 最后一次按键
     @ObservationIgnored private var waiting: Task<Void, Never>?      // 发完一句，等她说完再开口
     private(set) var holding = false                  // 正在等她说完（这时也能点停下）

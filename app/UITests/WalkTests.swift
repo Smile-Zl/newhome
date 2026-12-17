@@ -904,6 +904,62 @@ final class WalkTests: XCTestCase {
         shot("重5-取消了一条")
     }
 
+    /// 分享进来：浏览器里开一页，点分享选 Yowo，写一句话发出去，App 自己打开、AI 答上
+    @MainActor func testZShare() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
+        app.launch()
+        if app.buttons["连接"].waitForExistence(timeout: 8) {
+            app.buttons["连接"].firstMatch.tap()
+            XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
+            app.staticTexts["DeepSeek"].tap()
+            fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
+            fill(app.secureTextFields["密钥"], "good")
+            app.navigationBars.buttons["连接"].tap()
+            XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
+        }
+        XCUIDevice.shared.press(.home)      // 退到后台：把接着的 AI 记给分享页
+        sleep(2)
+        let web = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        web.launch()
+        sleep(3)
+        for n in ["Continue", "继续", "Not Now", "以后"] where web.buttons[n].firstMatch.exists { web.buttons[n].firstMatch.tap(); sleep(1) }
+        web.open(URL(string: "http://127.0.0.1:8099/page")!)
+        XCTAssert(web.webViews.staticTexts["正文在这里。"].waitForExistence(timeout: 30), "网页没打开")
+        shot("享1-网页")
+        let share = web.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label IN {'Share', '共享', '分享'}")).firstMatch
+        if !share.waitForExistence(timeout: 5) {      // iOS 26 的浏览器把分享收进了「更多」
+            let more = web.buttons.matching(NSPredicate(format: "identifier CONTAINS 'More' OR label IN {'More', '更多', 'Page Menu', '页面菜单'}")).firstMatch
+            if more.waitForExistence(timeout: 5) { more.tap(); sleep(1) }
+        }
+        XCTAssert(share.waitForExistence(timeout: 5), "找不到分享按钮")
+        shot("享2-菜单")
+        guard share.exists else { return }
+        share.tap()
+        let mine = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'Yowo'")).firstMatch
+        for _ in 0..<3 where !mine.waitForExistence(timeout: 6) {}
+        shot("享3-分享面板")
+        XCTAssert(mine.exists, "分享面板里没有 Yowo")
+        guard mine.exists else { return }
+        mine.tap()
+        let say = web.textFields["添加说明"].firstMatch.exists ? web.textFields["添加说明"].firstMatch : web.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '添加说明'")).firstMatch
+        XCTAssert(say.waitForExistence(timeout: 15), "分享页没出来")
+        sleep(1)
+        shot("享4-分享页")
+        guard say.exists else { return }
+        say.tap()
+        say.typeText("讲讲这篇")
+        sleep(1)
+        shot("享5-写了话")
+        web.buttons["发送"].firstMatch.tap()
+        XCTAssert(app.wait(for: .runningForeground, timeout: 15), "Yowo 没自己打开")
+        if app.state != .runningForeground { app.activate() }
+        XCTAssert(app.staticTexts["看到你分享的文章了。"].waitForExistence(timeout: 40), "分享的没发出去")
+        sleep(1)
+        shot("享6-答了")
+    }
+
     /// 画图：问一次要不要花钱，画好摆在聊天里，点开能分享；照着刚画的改一张；作品的媒体里也有
     @MainActor func testZDraw() {
         continueAfterFailure = true

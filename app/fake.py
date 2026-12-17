@@ -36,6 +36,9 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 
     def do_GET(self):
+        if self.path == '/page':      # 测「分享进来」：浏览器里开的一页
+            b = '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>一篇文章</title><h1>一篇文章</h1><p>正文在这里。</p>'.encode()
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
         print('GET', self.path, self.headers.get('Authorization'), flush=True)
         if self.headers.get('Authorization') != 'Bearer good': return self.send(401, {'error': {'message': 'no'}})
         self.send(200, {'data': [{'id': 'little-tree', 'created': 2}, {'id': 'text-embedding', 'created': 3}, {'id': 'gpt-image-fake', 'created': 1}]})

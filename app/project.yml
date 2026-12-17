@@ -43,6 +43,8 @@ targets:
         product: Tokenizers
       - target: NewhomeWidgets
         embed: true
+      - target: NewhomeShare
+        embed: true
       # 手表上的新家：跟着手机 App 一起装到配对的手表上
       - target: NewhomeWatch
         embed: true
@@ -175,6 +177,39 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
         NSCalendarsFullAccessUsageDescription: 在小组件上显示今天的日程
+  # 系统分享面板里的 Yowo：把文字、链接、图片、文件交给 App
+  NewhomeShare:
+    type: app-extension
+    platform: iOS
+    sources: [Share, Shared/Card.swift, Shared/Inbox.swift]
+    entitlements:
+      path: Share/Share.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.newhome]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.newhome.share
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        APPLICATION_EXTENSION_API_ONLY: NO      # 放好以后要把 App 打开
+        SKIP_INSTALL: YES
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Yowo
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 9
+              NSExtensionActivationSupportsMovieWithMaxCount: 3
+              NSExtensionActivationSupportsFileWithMaxCount: 9
   NewhomeTests:
     type: bundle.unit-test
     platform: iOS

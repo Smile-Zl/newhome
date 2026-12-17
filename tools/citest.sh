@@ -16,6 +16,7 @@ git log -1 --format=%s | grep -q 看重复 && ONLY="$ONLY -only-testing:NewhomeU
 git log -1 --format=%s | grep -q 看贴 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZFace -only-testing:NewhomeTests"      # 说明里写了看贴：只跑表情回应那一段
 git log -1 --format=%s | grep -q 看跑腿 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZErrand -only-testing:NewhomeTests"      # 说明里写了看跑腿：只跑闹钟、记账、相册、通讯录那一段
 git log -1 --format=%s | grep -q 看画 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZDraw -only-testing:NewhomeTests"      # 说明里写了看画：只跑画图那一段
+git log -1 --format=%s | grep -q 看分享 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZShare -only-testing:NewhomeTests"      # 说明里写了看分享：只跑从浏览器分享进来那一段
 [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
 mkdir -p out
 { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1

@@ -80,9 +80,9 @@ jobs:
             echo 签名 > "$S"
             keychain initialize
             # 没注册过的 bundle id、证书、描述文件，它都会先找、没有再建
-            # App 和桌面小组件各要一份（两个都要在开发者后台开通 App Groups：group.app.newhome）
+            # App、桌面小组件、分享页各要一份（三个都要在开发者后台开通 App Groups：group.app.newhome）
             # 手表 App 也要一份（要在开发者后台给它开通 HealthKit：实时心率用）
-            for id in "$BUNDLE_ID" "$BUNDLE_ID.widgets" "$BUNDLE_ID.watchkitapp"; do
+            for id in "$BUNDLE_ID" "$BUNDLE_ID.widgets" "$BUNDLE_ID.share" "$BUNDLE_ID.watchkitapp"; do
               app-store-connect fetch-signing-files "$id" --type IOS_APP_STORE --strict-match-identifier --certificate-key @env:CERTIFICATE_PRIVATE_KEY --create
             done
             keychain add-certificates
