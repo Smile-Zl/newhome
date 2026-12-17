@@ -266,7 +266,7 @@ final class WebReader: NSObject, WKNavigationDelegate {
     static func find(_ words: String, in w: WKWebView) async -> Target? {
         let js = """
         (() => {
-          const want = \(JSON.write([words])).map(x => x.replace(/\\s+/g, ''))[0];
+          const want = \(JSON.write(["w": words])).w.replace(/\\s+/g, '');
           const name = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').trim().replace(/\\s+/g, '');
           const all = [...document.querySelectorAll('a, button, [role=button], [role=link], [role=tab], input[type=button], input[type=submit], [onclick], li, span, div')].filter(e => {
             const r = e.getBoundingClientRect(), n = name(e);
