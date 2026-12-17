@@ -110,6 +110,7 @@ import UserNotifications
     @ObservationIgnored var helperTask: Task<Void, Never>?
     var choosing = false           // 正在挑接哪一家
     @ObservationIgnored let vault: Vault?
+    @ObservationIgnored let said: Said?      // 以前原话的目录
     var vaultTrouble: String?          // 记忆库出的事
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
     @ObservationIgnored var epoch = 0      // 记忆改过几次：之前翻出来的作废
@@ -295,6 +296,7 @@ import UserNotifications
         worn = UserDefaults.standard.string(forKey: "worn") ?? ""
         let opened = Home.openVault(shelf)
         vault = opened.0
+        said = try? Said(at: URL.cachesDirectory.appending(path: "said/" + shelf.home.lastPathComponent))
         vaultTrouble = opened.1
         off = Set((UserDefaults.standard.stringArray(forKey: "off") ?? []).compactMap(Part.init))
         var grips = Set((UserDefaults.standard.stringArray(forKey: "grips_off") ?? []).compactMap(Grip.init))
@@ -319,6 +321,10 @@ import UserNotifications
                 await Sense.prepare(Sense.wanted)
                 try? await vault.fillVectors()
             }
+        }
+        if let said {      // 原话的目录：打开以后在后台跟聊天对一遍
+            let all = entries.map { (id: $0.id, owner: $0.who) }
+            Task { try? await Task.sleep(for: .seconds(6)); try? await said.sync(shelf, all) }
         }
         if let vault { Task { try? await vault.reindexIfNeeded() } }      // 以前没开全文检索时记的，补进检索表
     }
@@ -909,7 +915,7 @@ import UserNotifications
                 let hid = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
                 let query = recent.reversed().map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) }.joined(separator: "\n")      // 刚说的放前面：太长了要截，截的是前一句
                 let carry = !off.contains(.memory) && Home.budget > 0      // 带不带跨聊天的记忆：只看滑块
-                let found = had ? "" : await memoryBlock(query, carry: carry, before: pasted())      // 它自己的样子不跟着滑块关
+                let found = had ? "" : await memoryBlock(query, carry: carry, before: pasted(), latest: recent.last.map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) } ?? "")      // 它自己的样子不跟着滑块关
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
                 if !had, let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt, m.memoBy) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits, owner) }
                 // 知识库：只跟着她这一句（以后的请求不再带，提到了才有）

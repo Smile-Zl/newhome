@@ -93,7 +93,7 @@ nonisolated enum Sift {
     }
 }
 
-extension Sift {
+nonisolated extension Sift {
     /// 里面的数：一长句只差「周三」和「周五」、「7 点」和「8 点」，字面上几乎一样，偏偏变的就是那个
     static func figures(_ s: String) -> String { s.filter { $0.isNumber || "零一二两三四五六七八九十百千万半".contains($0) } }
 
@@ -231,6 +231,7 @@ extension Home {
                 if same.room == nil, same.head.facts.condition != nil { try await vault.add(f, ai: owner, project: nil, quotes: s.all, by: "sift", room: room, heard: ears); return .added }
                 try await vault.hear(same.id, room: room, ears)
             }
+            if f.review == .accepted, same.head.facts.review == .accepted { try? await vault.again(same.id) }
             guard f.review == .accepted, same.head.facts.review != .accepted, same.ai == owner || same.ai == Recall.ai || same.heard.contains(owner) else { return .no }
             try await vault.renew(same.id, expect: same.rev, .correct, f, quotes: s.all, by: "sift", reason: "整理时对上原话了", me: owner, room: room, heard: ears)
             return .added
@@ -238,7 +239,10 @@ extension Home {
         let alike = try await vault.similar(f.text, scope: Vault.daily, who: seen).filter { x in
             x.memo.head.facts.subject != .ai && ![.roleplay, .hypothetical].contains(x.memo.head.facts.mode)
         }
-        if alike.contains(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) && $0.memo.head.facts.review == .accepted }) { return .no }
+        if alike.contains(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) && $0.memo.head.facts.review == .accepted }) {
+            if let m = alike.first(where: { $0.whole >= 0.85 })?.memo { try? await vault.again(m.id) }      // 又说起了：记得更牢
+            return .no
+        }
         // 它说的那条（要真在刚才摆给它看的里面），或者字差不多、意思说反了的那条（喜欢 → 不喜欢）。
         // 光是字面像不算（周三在食堂吃、周五也在食堂吃是两件事）。对方亲手写的不在后台改，两条都留着
         let flip = alike.first { $0.short >= 0.8 && $0.memo.head.facts.subject == f.subject && Sift.turned($0.memo.text) != Sift.turned(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) }?.memo

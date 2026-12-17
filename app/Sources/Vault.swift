@@ -48,11 +48,33 @@ nonisolated struct Memo: Sendable, Identifiable, Equatable {
     var legacy: Int?          // 以前的编号
     var head: Version
     var room: String? = nil      // 在哪个群里说的（群聊的编号）。单独聊的是 nil
+    var warm: Date? = nil        // 最近一次又说起这件事
+    var times = 0                // 又说起过几次
     var heard: [String] = []     // 当时在场、听见了的几家。在群里说的可是谁也没写：这个群自己的事，只在群里用
 
     var rev: Int { head.rev }
     var text: String { head.facts.text }
     var status: Status { head.status }
+
+    /// 记得多牢，1 是刚说的，越久越淡。一时的事两周淡一半，喜好、说定的能放一年；反复说起的淡得慢，再说一次就又新鲜了。
+    /// 碰不得的、每次都带的、对方亲手写的不淡
+    func strength(_ now: Date = .now) -> Double {
+        let f = head.facts
+        if f.pinned || f.proof == .edited || f.kind == .boundary { return 1 }
+        let days = max(0, now.timeIntervalSince(max(head.at, warm ?? head.at)) / 86_400)
+        let half: Double = switch (f.kind, f.lasting) {
+        case (_, .once), (.event, _), (.state, _): 14
+        case (_, .period): 30
+        case (.preference, _), (.agreement, _), (_, .ongoing): 365
+        case (.fact, _): 240
+        default: 90
+        }
+        return pow(0.5, days / (half * (1 + 0.6 * Double(min(times, 5)))))
+    }
+
+    /// 淡得差不多了：不自己冒出来，问起来还翻得到
+    static let faint = 0.06
+    var faded: Bool { status == .active && strength() < Memo.faint }
 }
 
 /// 原话在哪：哪段聊天的哪句话，第几个字节到第几个字节
@@ -171,6 +193,14 @@ actor Vault {
                 try db.exec("PRAGMA user_version=3")
             }
         }
+        if at < 4 {      // 12-17：遗忘，又说起过几次、最近一次是什么时候
+            try db.tx {
+                for (c, t) in [("warm", "REAL"), ("times", "INTEGER NOT NULL DEFAULT 0")] {
+                    if try db.one("SELECT 1 AS y FROM pragma_table_info('items') WHERE name='\(c)'") == nil { try db.exec("ALTER TABLE items ADD COLUMN \(c) \(t)") }
+                }
+                try db.exec("PRAGMA user_version=4")
+            }
+        }
         // 检索表能整个重建，机器不支持就不建
         if search {
             let had = try db.rows("PRAGMA table_info(memo_fts)").compactMap { $0["name"].s }
@@ -225,6 +255,19 @@ actor Vault {
         for a in ais { try db.run("INSERT OR IGNORE INTO heard(item, ai) VALUES (?, ?)", .text(id), .text(a)) }
     }
     func hear(_ id: String, room: String, _ ais: [String]) throws { try db.tx { try hearIn(id, room, ais) } }
+
+    /// 又说起了：记得更牢一点。同一天里说几次只算一次
+    func again(_ id: String, at: Date = .now) throws {
+        try db.run("UPDATE items SET times = times + (CASE WHEN warm IS NULL OR warm < ? THEN 1 ELSE 0 END), warm = ? WHERE id=?", .real(at.timeIntervalSince1970 - 43_200), .real(at.timeIntervalSince1970), .text(id))
+    }
+
+    /// 那几天发生的、那几天记下的事
+    func within(_ days: ClosedRange<Date>, limit: Int = 8, who: Readable? = nil) throws -> [Memo] {
+        let a = Recall.day(days.lowerBound), b = Recall.day(days.upperBound)
+        return try db.rows(Vault.pick + " WHERE v.status='active' AND v.review='accepted' AND ((v.occurred GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' AND substr(v.occurred,1,10) BETWEEN ? AND ?) OR (coalesce(v.occurred,'')='' AND v.kind IN ('event','state') AND v.at BETWEEN ? AND ?))"
+                           + (who?.sql ?? "") + " ORDER BY v.at DESC LIMIT ?",
+                           [.text(a), .text(b), .real(days.lowerBound.timeIntervalSince1970), .real(days.upperBound.timeIntervalSince1970)] + (who?.args ?? []) + [Val(limit)]).map(Vault.read)
+    }
 
     /// 群里拉进来新的：它看得到群里以前的话，大家都听见的那些它也算听见
     func welcome(_ room: String, _ ais: [String]) throws {
@@ -475,7 +518,7 @@ actor Vault {
     func owners() throws -> [String] { try db.rows("SELECT ai FROM items UNION SELECT ai FROM heard").compactMap { $0["ai"].s } }
 
     nonisolated private static let pick = """
-    SELECT i.id, i.n AS num, i.ai, i.scope, i.path, i.legacy, i.room, (SELECT group_concat(h.ai, char(31)) FROM heard h WHERE h.item = i.id) AS ears, s.kind AS skind, s.name AS sname, v.* FROM items i
+    SELECT i.id, i.n AS num, i.ai, i.scope, i.path, i.legacy, i.room, i.warm, i.times, (SELECT group_concat(h.ai, char(31)) FROM heard h WHERE h.item = i.id) AS ears, s.kind AS skind, s.name AS sname, v.* FROM items i
     JOIN versions v ON v.item = i.id AND v.rev = i.head JOIN scopes s ON s.id = i.scope
     """
 
@@ -728,14 +771,21 @@ actor Vault {
         return zip(Sense.rank(q, found.map(\.vec)), found).filter { $0.0 >= floor }.sorted { $0.0 > $1.0 }.prefix(limit).map(\.1.m)
     }
 
-    /// 按字找的和按意思找的合在一起排（两边的名次都算分，按字找的同分在前）。意思那边没开就只按字
-    func blend(_ words: String, scopes: [String], limit: Int = 20, semantic: Bool = Sense.on, who: Readable? = nil) throws -> [Memo] {
+    /// 按字找的和按意思找的合在一起排（两边的名次都算分，按字找的同分在前）。意思那边没开就只按字。fade：淡了的往后排（聊天时自己想起来用；问以前的事不用）
+    func blend(_ words: String, scopes: [String], limit: Int = 20, semantic: Bool = Sense.on, who: Readable? = nil, fade: Bool = false) throws -> [Memo] {
         let a = try hunt(words, scopes: scopes, limit: limit, usable: true, who: who)
-        guard semantic else { return a }
-        let b = (try? near(words, scopes: scopes, limit: min(limit, 12), who: who)) ?? []      // 向量那边出错：照旧用按字找的
+        let b = !semantic ? [] : (try? near(words, scopes: scopes, limit: min(limit, 12), who: who)) ?? []      // 向量那边出错：照旧用按字找的
         var score: [String: Double] = [:], memo: [String: Memo] = [:]
         for (i, m) in a.enumerated() { score[m.id, default: 0] += 1 / Double(20 + i) + 1e-9; memo[m.id] = m }
         for (i, m) in b.enumerated() { score[m.id, default: 0] += 1 / Double(20 + i); memo[m.id] = m }
+        // 淡了的往后排；淡得差不多了，除非正好就说到它（哪一边排头两名），不自己冒出来
+        if fade {
+            let sure = Set((a.prefix(2) + b.prefix(2)).map(\.id))
+            for (id, m) in memo {
+                let k = min(1, m.strength())
+                if k < Memo.faint, !sure.contains(id) { score[id] = nil } else { score[id]? *= 0.4 + 0.6 * k }
+            }
+        }
         return score.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(limit).compactMap { memo[$0.key] }
     }
 
@@ -789,7 +839,7 @@ actor Vault {
 
     nonisolated private static func read(_ r: DbRow) -> Memo {
         Memo(id: r["id"].s ?? "", n: r["num"].i ?? 0, ai: r["ai"].s ?? "", scope: r["scope"].s ?? "", project: r["skind"].s == "project" ? r["sname"].s : nil,
-             path: r["path"].s, legacy: r["legacy"].i, head: readVersion(r), room: r["room"].s, heard: (r["ears"].s ?? "").split(separator: "\u{1F}").map(String.init))
+             path: r["path"].s, legacy: r["legacy"].i, head: readVersion(r), room: r["room"].s, warm: r["warm"].d.map { Date(timeIntervalSince1970: $0) }, times: r["times"].i ?? 0, heard: (r["ears"].s ?? "").split(separator: "\u{1F}").map(String.init))
     }
 
     nonisolated private static func readVersion(_ r: DbRow) -> Memo.Version {
