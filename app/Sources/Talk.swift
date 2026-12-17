@@ -1420,14 +1420,15 @@ private struct VoiceNote: View {
 /// 聊天里要她点头的几个弹窗：借别家看图、要紧的操作、找别家帮忙
 struct Asks: ViewModifier {
     @Environment(Home.self) private var home
+    var on = true      // 这一页现在归不归它问
 
     func body(content: Content) -> some View {
         content
-            .alert(lookTitle, isPresented: Binding { home.lookAsk != nil } set: { if !$0, home.lookAsk != nil { home.answerLook(false) } }) {
+            .alert(lookTitle, isPresented: Binding { on && home.lookAsk != nil } set: { if on, !$0, home.lookAsk != nil { home.answerLook(false) } }) {
                 Button("允许") { home.answerLook(true) }
                 Button("不允许", role: .cancel) { home.answerLook(false) }
             } message: { Text(lookWords) }
-            .alert("确认操作", isPresented: Binding { home.sureAsk != nil } set: { if !$0, home.sureAsk != nil { home.answerSure(false) } }) {
+            .alert("确认操作", isPresented: Binding { on && home.sureAsk != nil } set: { if on, !$0, home.sureAsk != nil { home.answerSure(false) } }) {
                 Button("允许") { home.answerSure(true) }
                 Button("不允许", role: .cancel) { home.answerSure(false) }
             } message: { Text(home.sureAsk ?? "") }

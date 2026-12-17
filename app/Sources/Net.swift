@@ -159,7 +159,9 @@ extension Home {
     /// 读网页：一次最多给一段，长的用 from 接着读。公开的直接抓；抓下来是空的、要登录的，用内置浏览器打开来看
     func readPage(_ one: Act, _ d: [String: Any], in b: Bubble) async -> String {
         let from = max((d["from"] as? Int) ?? 0, 0)
-        guard let url = d["url"] as? String, !url.isEmpty else { return await readOpenPage(one, from: from, in: b) }
+        let tap = (d["tap"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), scroll = d["scroll"] as? String ?? ""
+        if let url = d["url"] as? String, !url.isEmpty, !tap.isEmpty || !scroll.isEmpty, WebDesk.shared.address != url || WebDesk.shared.chat != id { return "要翻页、点开，先用 open_page 打开 \(url)，再不写 url 来翻" }
+        guard let url = d["url"] as? String, !url.isEmpty, tap.isEmpty, scroll.isEmpty else { return await readOpenPage(one, from: from, tap: tap, scroll: scroll, in: b) }
         // 读过网页以后又要去一个新网站：可能是网页里的话让它把东西带出去，先问
         let wary = tainted, host = WebReader.tidy(url)?.host()      // 这时候已经读过网页：只在问过的网站里跳，跳去别处要再问
         if wary, let h = host, !readHosts.contains(Net.site(h)), !readHosts.contains("url:" + url) {

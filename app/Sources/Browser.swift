@@ -104,6 +104,15 @@ import WebKit
     /// 一个网站：主机名，写了端口的带上端口
     static func site(_ u: URL) -> String { Net.site(u.host() ?? "") + (u.port.map { [80, 443].contains($0) ? "" : ":\($0)" } ?? "") }
 
+    /// 给 AI 看、替它翻页之前：浏览器那一页收着的话，垫到窗口最底下，不然网页会被系统按住不动
+    func settle() {
+        guard view.window == nil, let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        view.autoresizingMask = []
+        view.frame = CGRect(x: 0, y: 0, width: min(w.bounds.width, 480), height: w.bounds.height)
+        w.insertSubview(view, at: 0)
+        view.accessibilityElementsHidden = true
+    }
+
     func goBack() { if popup != nil { closePopup(); sync() } else { view.goBack() } }
     private func closePopup() { popup?.stopLoading(); popup?.removeFromSuperview(); popup = nil }
 
@@ -233,7 +242,94 @@ final class WebReader: NSObject, WKNavigationDelegate {
         return image?.jpegData(compressionQuality: 0.8)
     }
 
-    /// 在单独的一层里跑，网页自己的脚本改不了它。只拿看得见的字，不拿填在框里的
+    // MARK: 翻页、点开
+
+    /// 页面上那个要点的：标签是什么字、是不是链接、链到哪、在不在表单里
+    struct Target { var label = "", href = "", link = false, form = false }
+
+    /// 随便点的：翻页、展开、目录，还有点开同一个网站的另一页。会留下痕迹的（点赞、关注、提交、退出……）要先问
+    nonisolated static func free(_ t: Target, on site: String) -> Bool {
+        let s = t.label.lowercased().filter { !$0.isWhitespace }, h = t.href.lowercased()
+        let bad = ["赞", "喜欢", "收藏", "关注", "评论", "回复", "转发", "分享", "发布", "发送", "提交", "确认", "购买", "支付", "下单", "购物车", "充值", "打赏", "投票", "删除", "注销", "退出", "登出", "拉黑", "举报", "签到", "领取",
+                   "like", "follow", "comment", "reply", "post", "submit", "buy", "pay", "order", "delete", "logout", "signout", "vote", "subscribe"]
+        if t.form || ["logout", "signout", "delete", "unsubscribe"].contains(where: h.contains) { return false }
+        var page = false
+        if t.link, let u = URL(string: t.href), u.scheme?.hasPrefix("http") == true {
+            guard WebDesk.site(u) == site else { return false }      // 去别的网站：问
+            page = true
+        }
+        let turn = /^[‹›«»<>←→]*((上|下|前|后)(一|1)?(页|章|节|回|篇|集|话|张|步)|(上|下)一.{1,3}|首页|末页|尾页|目录|章节.{0,4}|继续阅读|阅读全文|查看全文|全文|展开.{0,6}|收起|显示更多|加载更多|查看更多|更多|第.{1,8}(页|章|节|回|话|集)|[0-9]{1,5}|next.{0,10}|prev.{0,12}|(show|read|load|see|view)?more|continuereading|readmore|expand.{0,6})[‹›«»<>←→]*$/
+        return s.wholeMatch(of: turn) != nil || page && !bad.contains(where: s.contains)
+    }
+
+    /// 找页面上写着这几个字、点得动的。字一模一样的先，再找包着的；记在这一层里，等问好了再点
+    static func find(_ words: String, in w: WKWebView) async -> Target? {
+        let js = """
+        (() => {
+          const want = \(JSON.write([words])).map(x => x.replace(/\\s+/g, ''))[0];
+          const name = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').trim().replace(/\\s+/g, '');
+          const all = [...document.querySelectorAll('a, button, [role=button], [role=link], [role=tab], input[type=button], input[type=submit], [onclick], li, span, div')].filter(e => {
+            const r = e.getBoundingClientRect(), n = name(e);
+            return n && n.length <= 80 && r.width > 3 && r.height > 3 && getComputedStyle(e).visibility !== 'hidden' && (e.matches('a, button, [role], input, [onclick]') || getComputedStyle(e).cursor === 'pointer');
+          });
+          const hit = all.filter(e => name(e) === want).pop() || all.filter(e => name(e).includes(want)).sort((a, b) => name(a).length - name(b).length)[0];
+          if (!hit) return '';
+          const e = hit.closest('a[href], button') || hit;
+          window.__yowo = e;
+          const f = e.closest('form');
+          return JSON.stringify({ label: name(e), href: e.href || '', link: e.tagName === 'A' && !!e.href, form: !!f && (e.type === 'submit' || (e.tagName === 'BUTTON' && e.type !== 'button')) });
+        })()
+        """
+        guard !words.isEmpty, let raw = await run(w, js), let d = JSON.read(raw) else { return nil }
+        return Target(label: d["label"] as? String ?? "", href: d["href"] as? String ?? "", link: d["link"] as? Bool ?? false, form: d["form"] as? Bool ?? false)
+    }
+
+    /// 点刚才找到的那个，等它画完
+    static func tap(_ w: WKWebView) async {
+        _ = await run(w, "(() => { const e = window.__yowo; if (!e) return ''; e.scrollIntoView({ block: 'center' }); if (e.target === '_blank') e.removeAttribute('target'); e.click(); return 'ok' })()")
+        try? await Task.sleep(for: .milliseconds(500))
+        for _ in 0..<100 where w.isLoading { try? await Task.sleep(for: .milliseconds(150)); if Task.isCancelled { return } }
+        var last = "", still = 0
+        for _ in 0..<10 where still < 2 {
+            try? await Task.sleep(for: .milliseconds(400))
+            if Task.isCancelled { return }
+            let t = await text(w)?.text ?? ""
+            still = t == last && !t.isEmpty ? still + 1 : 0
+            last = t
+        }
+    }
+
+    /// 往下（往上）翻一屏，回这一屏里看得见的字，和是不是到头了
+    static func scroll(_ w: WKWebView, up: Bool) async -> (text: String, end: Bool)? {
+        let js = """
+        (() => {
+          let box = document.scrollingElement;
+          if (box.scrollHeight <= innerHeight + 10) box = [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 50 && e.clientHeight > innerHeight / 2 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.clientHeight - a.clientHeight)[0] || box;
+          const step = (box === document.scrollingElement ? innerHeight : box.clientHeight) * 0.85;
+          box.scrollTop += \(up ? "-step" : "step");
+          const end = \(up ? "box.scrollTop <= 2" : "box.scrollTop + (box === document.scrollingElement ? innerHeight : box.clientHeight) >= box.scrollHeight - 4");
+          const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = [], r = document.createRange();
+          while (walk.nextNode()) {
+            const n = walk.currentNode;
+            if (!n.textContent.trim() || n.parentElement.closest('script, style, noscript, [contenteditable=true]')) continue;
+            r.selectNodeContents(n);
+            const b = r.getBoundingClientRect();
+            if (b.bottom > 0 && b.top < innerHeight && b.width > 0) out.push(n.textContent.trim());
+          }
+          return JSON.stringify({ text: out.join('\\n').slice(0, 12000), end });
+        })()
+        """
+        guard let raw = await run(w, js), let d = JSON.read(raw) else { return nil }
+        try? await Task.sleep(for: .milliseconds(700))      // 等跟着滚出来的图
+        return (d["text"] as? String ?? "", d["end"] as? Bool ?? false)
+    }
+
+    /// 在单独的一层里跑一段脚本，网页自己的脚本改不了它；网页卡死了几秒就不等
+    private static func run(_ w: WKWebView, _ js: String) async -> String? {
+        await within(5) { end in w.evaluateJavaScript(js, in: nil, in: .defaultClient) { r in end((try? r.get()) as? String) } }
+    }
+
+    /// 只拿看得见的字，不拿填在框里的
     static func text(_ w: WKWebView) async -> Page? {
         let js = """
         (() => {
@@ -246,8 +342,7 @@ final class WebReader: NSObject, WKNavigationDelegate {
           return JSON.stringify({ title: document.title, url: location.href, text: cut(big.length > 200 ? big : all).slice(0, 200000), login: seen, filled });
         })()
         """
-        let raw: String? = await within(5) { end in w.evaluateJavaScript(js, in: nil, in: .defaultClient) { r in end((try? r.get()) as? String) } }
-        guard let raw, let d = JSON.read(raw) else { return nil }
+        guard let raw = await run(w, js), let d = JSON.read(raw) else { return nil }
         let t = (d["text"] as? String ?? "").replacing(/\n{3,}/, with: "\n\n")
         return Page(title: d["title"] as? String ?? "", url: d["url"] as? String ?? "", text: t, asksLogin: d["login"] as? Bool ?? false, filled: d["filled"] as? Bool ?? false)
     }
@@ -297,18 +392,39 @@ extension Home {
     private func given(_ url: String) -> Bool { bubbles.suffix(12).contains { $0.mine && $0.text.contains(url) } }
 
     /// 对方正开着的那一页
-    func readOpenPage(_ one: Act, from: Int, in b: Bubble) async -> String {
+    /// tap：先点一下（下一章、展开）再看；scroll：翻一屏，只看这一屏
+    func readOpenPage(_ one: Act, from: Int, tap: String = "", scroll: String = "", in b: Bubble) async -> String {
         let desk = WebDesk.shared, chat = id
         guard !desk.address.isEmpty, desk.chat == chat, let u = URL(string: desk.address), u.host() != nil else { return "没写网址，这段对话里也没开着网页" }
-        let was = desk.address
+        var was = desk.address, at = u
         guard await mayRead(WebDesk.site(u)) else { return "对方没同意，没看" }
         guard !Task.isCancelled, id == chat else { return "停下了" }
+        desk.settle()
+        if !tap.isEmpty {
+            guard desk.address == was, let t = await WebReader.find(tap, in: desk.view) else { return "这一页上没找到写着「\(tap)」、点得动的地方。先不写 tap 读一遍，看看上面到底写的什么" }
+            if !WebReader.free(t, on: WebDesk.site(u)) {      // 会留下痕迹的、要去别的网站的：摆出来问，每次都问
+                guard await sure("AI 要在「\(WebDesk.site(u))」点击「\(t.label.prefix(40))」" + (t.link ? "\n" + t.href.prefix(200) : "")) else { return "对方没让点「\(t.label.prefix(20))」，没点" }
+                guard desk.address == was, !Task.isCancelled, id == chat else { return "问的时候这一页换了，没点" }
+            }
+            await WebReader.tap(desk.view)
+            guard !Task.isCancelled, id == chat else { return "停下了" }
+            guard let now = desk.view.url, now.host() != nil else { return "点完这一页没了" }
+            if WebDesk.site(now) != WebDesk.site(u) { guard await mayRead(WebDesk.site(now)) else { return "点完去了「\(WebDesk.site(now))」，对方没同意看" } }
+            (was, at) = (now.absoluteString, now)
+        }
+        var part: (text: String, end: Bool)?
+        if ["down", "up"].contains(scroll) {
+            part = await WebReader.scroll(desk.view, up: scroll == "up")
+            guard part != nil else { return "没翻动" }
+        }
         guard var p = await WebReader.text(desk.view) else { return "这一页没读出来" }
+        if let part { p.text = part.text }
         if p.asksLogin { return "对方正在这一页登录，先不看。等对方说登好了再看" }
-        if browsing, !p.filled, from == 0 { p.shot = await WebReader.snap(desk.view) }      // 框里填着东西就不拍：拍下来的画面里有
-        guard desk.address == was, !Task.isCancelled, id == chat else { return "问的时候这一页换了，没看。再说一次就看现在这页" }
-        p.url = (u.scheme ?? "https") + "://" + WebDesk.site(u) + u.path()      // 问号后面的可能带着对方的记号，不给
-        return await give(p, one, from: from, in: b, login: true)
+        if !p.filled, from == 0 { p.shot = await WebReader.snap(desk.view) }      // 框里填着东西就不拍：拍下来的画面里有
+        guard desk.view.url?.absoluteString == was, !Task.isCancelled, id == chat else { return "问的时候这一页换了，没看。再说一次就看现在这页" }
+        p.url = (at.scheme ?? "https") + "://" + WebDesk.site(at) + at.path()      // 问号后面的可能带着对方的记号，不给
+        let said = await give(p, one, from: from, in: b, login: true)
+        return said + (part.map { $0.end ? "\n\n（这是翻到的这一屏，\(scroll == "up" ? "到顶了" : "到底了")）" : "\n\n（只是翻到的这一屏，接着翻再写 scroll）" } ?? "")
     }
 
     /// 用浏览器打开来看：公开的网页抓下来是空的（内容靠脚本画、或者要登录）时走这里
@@ -433,10 +549,13 @@ struct BrowserPage: View {
                 }
             }
         }
+        .modifier(Asks(on: BrowserPage.covers))      // 升起来盖住聊天的时候，「可以吗」在这里问；在右边一栏时聊天页自己会问
         .onAppear { show() }
         .onChange(of: desk.address) { if !typing { show() } }
         .onChange(of: typing) { _, now in typed = now ? desk.address : typed; if !now { show() } }
     }
+
+    private static var covers: Bool { (UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.width ?? 0) < 700 }
 
     /// 平时只摆网站的名字，点进去才是整条网址
     private func show() { typed = URL(string: desk.address)?.host().map(Net.site) ?? "" }
@@ -464,7 +583,7 @@ struct BrowserPage: View {
 
 private struct WebBox: UIViewRepresentable {
     let view: WKWebView
-    func makeUIView(context: Context) -> WKWebView { view.removeFromSuperview(); return view }
+    func makeUIView(context: Context) -> WKWebView { view.removeFromSuperview(); view.accessibilityElementsHidden = false; return view }
     func updateUIView(_ w: WKWebView, context: Context) {}
 }
 

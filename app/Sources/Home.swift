@@ -1622,7 +1622,7 @@ import UserNotifications
     nonisolated static func hints(_ said: String) -> Set<String> {
         let rules: [(String, [String])] = [
             ("weather", ["天气", "下雨", "下雪", "气温", "温度", "冷不冷", "热不热", "带伞", "刮风", "降温"]),
-            ("read_page", ["http://", "https://", "www.", "这个网页", "这一页", "开着的"]),
+            ("read_page", ["http://", "https://", "www.", "这个网页", "这一页", "开着的", "下一章", "下一页", "翻页", "往下翻"]),
             ("open_page", ["打开网页", "打开网站", "浏览器", "登录"]),
             ("web_search", ["搜一下", "搜搜", "查一下", "查查", "最新", "新闻", "热搜", "多少钱", "价格"]),
             ("change_look", ["外观", "样子", "主题", "配色", "颜色", "背景", "字体", "字有点", "字太", "气泡", "风格"]),

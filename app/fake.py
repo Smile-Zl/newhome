@@ -43,6 +43,11 @@ class H(BaseHTTPRequestHandler):
                 self.send_response(302); self.send_header('Location', '/note'); self.send_header('Set-Cookie', 'me=1; Max-Age=86400; Path=/'); self.send_header('Content-Length', '0'); self.end_headers(); return
             b = ('<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>笔记</title>' + ('<main><h1>周末计划</h1><p id=t></p></main><script>setTimeout(() => { document.getElementById("t").innerText = "周六去爬山，带两瓶水。" }, 700)</script>' if me else '<p>请先登录</p><a href="/enter" style="font-size:32px">登录</a>')).encode()
             self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if self.path.split('?')[0] == '/book':      # 测翻页：下一章是脚本按钮，还有一个点赞
+            b = ('<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>一本书</title><main><h1 id=h>第一章</h1><p id=t>头一章的正文。</p></main><button id=n type=button style="font-size:28px" onclick="setTimeout(() => { h.innerText = `第二章`; t.innerText = `第二章的正文，下雪了。` }, 600)">下一章</button> <button type=button style="font-size:28px" onclick="fetch(`/liked`); this.innerText = `已赞`">点赞</button>').encode()
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if self.path == '/liked':
+            print('网 /liked 点上了', flush=True); return self.send(200, {})
         if self.path == '/page':      # 测「分享进来」：浏览器里开的一页
             b = '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>一篇文章</title><h1>一篇文章</h1><p>正文在这里。</p>'.encode()
             self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
