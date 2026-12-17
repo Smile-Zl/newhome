@@ -191,7 +191,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.newhome.share
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES
-        APPLICATION_EXTENSION_API_ONLY: NO      # 放好以后要把 App 打开
+        APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
     info:
       path: Share/Info.plist

@@ -953,11 +953,17 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("享5-写了话")
         web.buttons["发送"].firstMatch.tap()
-        XCTAssert(app.wait(for: .runningForeground, timeout: 15), "Yowo 没自己打开")
-        if app.state != .runningForeground { app.activate() }
+        let visit = web.buttons["打开 Yowo"].firstMatch
+        XCTAssert(visit.waitForExistence(timeout: 10), "存好了没说一声")
+        sleep(1)
+        shot("享6-存好了")
+        if visit.exists { visit.tap() }
+        let opened = app.wait(for: .runningForeground, timeout: 8)
+        shot(opened ? "享7-按钮打开了" : "享7-按钮打不开")      // 系统让不让开，记下来看
+        if !opened { app.activate() }
         XCTAssert(app.staticTexts["看到你分享的文章了。"].waitForExistence(timeout: 40), "分享的没发出去")
         sleep(1)
-        shot("享6-答了")
+        shot("享8-答了")
     }
 
     /// 画图：问一次要不要花钱，画好摆在聊天里，点开能分享；照着刚画的改一张；作品的媒体里也有

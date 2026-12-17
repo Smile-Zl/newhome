@@ -9,7 +9,7 @@ final class ShareController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let page = UIHostingController(rootView: ShareForm(load: load, cancel: { [weak self] in self?.cancel() }, done: { [weak self] in self?.done() }))
+        let page = UIHostingController(rootView: ShareForm(load: load, cancel: { [weak self] in self?.cancel() }, done: { [weak self] in self?.finish() }))
         addChild(page)
         page.view.frame = view.bounds
         page.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -17,6 +17,7 @@ final class ShareController: UIViewController {
         page.didMove(toParent: self)
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         Task { await load.take(items) }
+        NotificationCenter.default.addObserver(self, selector: #selector(left), name: .NSExtensionHostDidEnterBackground, object: nil)
     }
 
     private func cancel() {
@@ -24,14 +25,8 @@ final class ShareController: UIViewController {
         extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
     }
 
-    /// 放好了：把 Yowo 打开。系统不让开，就在这一页说一声存好了，下次打开 App 时会来取
-    private func done() {
-        if load.kept { finish(); return }
-        var next: UIResponder? = self
-        while let r = next, !(r is UIApplication) { next = r.next }
-        guard let app = next as? UIApplication, let url = URL(string: "newhome://share") else { load.kept = true; return }
-        app.open(url, options: [:]) { [weak self] ok in if ok { self?.finish() } else { self?.load.kept = true } }
-    }
+    /// 存好以后人去了 Yowo（或者别处）：这一页收掉，回来时不再挡着
+    @objc private func left() { if load.kept { finish() } }
 
     private func finish() { extensionContext?.completeRequest(returningItems: nil) }
 }
@@ -44,7 +39,7 @@ final class ShareController: UIViewController {
     var thumbs: [UIImage] = []
     var missed: [String] = []
     var ready = false
-    var kept = false      // 存好了，可是没能把 App 打开
+    var kept = false      // 存好了，等着打开 App
 
     var folder: URL { Inbox.files(id) }
     var empty: Bool { text.isEmpty && files.isEmpty }
@@ -134,6 +129,7 @@ struct ShareForm: View {
     @State private var note = ""
     @State private var to = Board.glance.chat == nil ? Board.glance.minds.first.map { "+" + $0.id } ?? "" : "now"      // now 是正开着的那段；+ 开头的是跟这家开一段新的
     @State private var failed = false
+    @Environment(\.openURL) private var openURL
     private let minds = Board.glance.minds, chat = Board.glance.chat
 
     var body: some View {
@@ -167,7 +163,16 @@ struct ShareForm: View {
                 }
             }
             .overlay {
-                if load.kept { ContentUnavailableView("已保存到 Yowo", systemImage: "checkmark.circle", description: Text("打开 Yowo 继续。")).background(Color(.systemGroupedBackground)) }
+                if load.kept {      // 分享页不能自己把 App 打开：存好了说一声，给个按钮。系统不理这个按钮，自己点开 Yowo 也一样
+                    ContentUnavailableView {
+                        Label("已保存到 Yowo", systemImage: "checkmark.circle")
+                    } description: {
+                        Text(said.isEmpty ? "打开 Yowo 后，内容会出现在输入框中。" : "打开 Yowo 后自动发送。")
+                    } actions: {
+                        Button("打开 Yowo", action: visit).buttonStyle(.borderedProminent)
+                    }
+                    .background(Color(.systemGroupedBackground))
+                }
             }
             .navigationTitle("Yowo").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -185,6 +190,8 @@ struct ShareForm: View {
 
     private func send() {
         let p = Parcel(id: load.id, note: said, text: load.text, files: load.files, chat: to == "now" ? chat?.id : nil, ai: to.hasPrefix("+") ? String(to.dropFirst()) : nil)
-        do { try Inbox.post(p); done() } catch { failed = true }
+        do { try Inbox.post(p); load.kept = true } catch { failed = true }
     }
+
+    private func visit() { if let u = URL(string: "newhome://share") { openURL(u) } }
 }
