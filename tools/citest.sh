@@ -18,6 +18,7 @@ git log -1 --format=%s | grep -q 看跑腿 && ONLY="$ONLY -only-testing:NewhomeU
 [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
 mkdir -p out
 { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
+git log -1 --format=%s | grep -q 看意思 && { swift tools/sense.swift app/Tests/MemoryEval.swift > out/sense.txt 2>&1; tail -20 out/sense.txt; }      # 说明里写了看意思：量一下系统自带的中文模型按意思找准不准
 command -v xcodegen || brew install xcodegen
 cd app && xcodegen generate || exit 1
 python3 -u fake.py > ../out/fake.txt 2>&1 &

@@ -544,7 +544,7 @@ struct CoreTests {
         #expect(Phone.when("2026-12-10T07:00:00Z", now: wed)?.date == Date(timeIntervalSince1970: 1_796_886_000))
         #expect(Phone.when("等她有空", now: wed) == nil && Phone.when("", now: wed) == nil)
         #expect(Phone.when("2026-12-08T15:", now: wed) == nil && Phone.when("明天下午3点", now: wed) == nil)      // 写了几点却认不出：不悄悄当全天
-        #expect(Grip.readPhone.reads && !Grip.writePhone.reads && Grip.writePhone.tools == ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "remind_at", "remind_near", "follow_up", "call_back", "pending"])
+        #expect(Grip.readPhone.reads && !Grip.writePhone.reads && Grip.writePhone.tools == ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "alarm", "remind_at", "remind_near", "follow_up", "call_back", "pending"])
     }
 
     @Test func 家里的设备() {

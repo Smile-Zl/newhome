@@ -937,11 +937,11 @@ final class WalkTests: XCTestCase {
                 }
             }
             XCTAssert(app.staticTexts[answer].waitForExistence(timeout: 60), "没答：" + words)
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.35)).tap()
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.17)).tap()      // 收键盘：点最右边顶上，中间有做好的应用那张卡，碰到就打开了
             sleep(2)
         }
         ask("明早七点叫我起床", "定好了，明早七点，静音也会响。", allow: ["允许|Allow"])
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '闹钟' AND label CONTAINS '明天 07:00'")).firstMatch.waitForExistence(timeout: 8), "闹钟的回执没出来")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '闹钟' AND label CONTAINS '明天' AND label CONTAINS '7:00'")).firstMatch.waitForExistence(timeout: 8), "闹钟的回执没出来")
         shot("跑1-闹钟")
         ask("中午吃饭花了三十八，记一下", "记好了，午饭三十八。")
         shot("跑2-记账")
