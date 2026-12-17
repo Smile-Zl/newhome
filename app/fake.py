@@ -36,7 +36,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 
     def do_GET(self):
-        if self.path in ('/note', '/enter'):      # 测内置浏览器：不登录只看到「请先登录」，点了登录才看得到
+        if self.path.split('?')[0] in ('/note', '/enter'):      # 测内置浏览器：不登录只看到「请先登录」，点了登录才看得到
             me = 'me=1' in (self.headers.get('Cookie') or '')
             print('网', self.path, '登录了' if me else '没登录', flush=True)
             if self.path == '/enter':

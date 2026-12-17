@@ -530,7 +530,7 @@ struct CoreTests {
         #expect(p.title == "小店 & 咖啡")
         #expect(p.text.contains("今日推荐") && p.text.contains("燕麦拿铁 18 元") && p.text.contains("- 美式") && p.text.contains("拿&铁 ❤"))
         #expect(!p.text.contains("alert") && !p.text.contains("首页") && !p.text.contains("版权") && !p.text.contains("color"))
-        #expect(Grip.readWeb.reads && Grip.readWeb.tools == ["read_page", "web_search", "$web_search", "weather"])
+        #expect(Grip.readWeb.reads && Grip.readWeb.tools == ["read_page", "open_page", "web_search", "$web_search", "weather"])
     }
 
     @Test func 它写的时间() {

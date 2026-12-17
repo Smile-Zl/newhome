@@ -166,7 +166,10 @@ extension Home {
             guard await sure("读过网页后，AI 要打开另一个网站：\(h)") else { return "对方没让打开这个网站" }
         }
         if Task.isCancelled { return "停下了" }
-        let own = d["login"] as? Bool == true || host.map { WebDesk.opened.contains(Net.site($0)) } == true || WebReader.lab && Provider.inside(url)
+        if WebDesk.shared.chat == id, !WebDesk.shared.address.isEmpty, WebDesk.shared.address == url { return await readOpenPage(one, from: from, in: b) }      // 就是对方开着的那一页：看现在的，不另开
+        if from > 0, pageRead?.url == url { return await readInBrowser(url, one, from: from, in: b) }
+        guard await mayOpen(url, login: false) else { return "对方没让打开" }
+        let own = d["login"] as? Bool == true || WebReader.tidy(url).map { WebDesk.opened.contains(whoAsks + "|" + WebDesk.site($0)) } == true || WebReader.lab && Provider.inside(url)
         if own { return await readInBrowser(url, one, from: from, in: b) }
         do {
             let p = try await Net.read(url, stay: wary)
@@ -174,7 +177,7 @@ extension Home {
             readAt = heard      // 从这一句起（和下一句）动东西先问
             if let h = URL(string: p.url)?.host() { readHosts.insert(Net.site(h)) }
             if let h = host { readHosts.insert(Net.site(h)) }
-            return Net.part(p.title, p.url, p.text, from: from)
+            return Net.part(p.title, p.url, p.text, from: from) + (p.text.count < 500 ? "\n\n（只读到这些。正文不在里面的话，写 login: true 用浏览器打开再看一次）" : "")
         } catch let t as Net.Trouble {
             switch t {
             case .empty: return await readInBrowser(url, one, from: from, in: b)

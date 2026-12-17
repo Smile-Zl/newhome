@@ -25,7 +25,7 @@ extension Home {
         return pictureDir.appending(path: name)
     }
 
-    func picture(_ name: String) -> Data? { pictureURL(name).flatMap { try? Data(contentsOf: $0) } }
+    func picture(_ name: String) -> Data? { passing[name] ?? pictureURL(name).flatMap { try? Data(contentsOf: $0) } }
 
     /// 改外观时样例里那张图：头一回画一张存下，以后都用它（被清掉了就再画）
     func demoPicture() -> String? {

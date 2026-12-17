@@ -933,9 +933,11 @@ final class WalkTests: XCTestCase {
         shot("网1-刚打开")
         box.tap()
         box.typeText("http://127.0.0.1:8099/note\n")
-        XCTAssert(app.webViews.staticTexts["请先登录"].waitForExistence(timeout: 20), "网页没打开")
-        shot("网2-没登录")
-        app.webViews.links["登录"].firstMatch.tap()
+        if !app.webViews.staticTexts["周末计划"].waitForExistence(timeout: 6) {      // 上一回测到一半断了的话，登录还在
+            XCTAssert(app.webViews.staticTexts["请先登录"].waitForExistence(timeout: 20), "网页没打开")
+            shot("网2-没登录")
+            app.webViews.links["登录"].firstMatch.tap()
+        }
         XCTAssert(app.webViews.staticTexts["周末计划"].waitForExistence(timeout: 20), "没登录上")
         sleep(2)
         shot("网3-登好了")
@@ -951,7 +953,7 @@ final class WalkTests: XCTestCase {
             sleep(2)
         }
         ask("看看我开着的这一页", "看到了，周六去爬山。", allow: true)
-        ask("再看看 http://127.0.0.1:8099/note", "用你登好的看到了。", allow: false)
+        ask("再看看 http://127.0.0.1:8099/note?x=1", "用你登好的看到了。", allow: false)
         shot("网5-看到了")
         fill(say, "打开那个笔记")
         app.buttons["发送"].tap()
@@ -970,6 +972,10 @@ final class WalkTests: XCTestCase {
         app.buttons["清除"].firstMatch.tap()
         XCTAssert(app.staticTexts["没有网站数据"].waitForExistence(timeout: 15), "没清掉")
         shot("网9-清掉了")
+        app.navigationBars["网站数据"].buttons.firstMatch.tap()
+        XCTAssert(app.buttons["重新载入"].waitForExistence(timeout: 8))
+        app.buttons["重新载入"].firstMatch.tap()
+        XCTAssert(app.webViews.staticTexts["请先登录"].waitForExistence(timeout: 20), "清了以后还登着")
     }
 
     /// 分享进来：浏览器里开一页，点分享选 Yowo，写一句话发出去，App 自己打开、AI 答上

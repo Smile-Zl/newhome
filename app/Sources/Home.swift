@@ -269,6 +269,9 @@ import UserNotifications
     @ObservationIgnored var drop: Drop?      // 分享进来、等着放进输入框的
     var dropTurn = 0
     var browsing = false      // 内置浏览器开着
+    @ObservationIgnored var passing: [String: Data] = [:]      // 只过一下手的画面：看网页时拍的，给完 AI 就算，不存盘
+    @ObservationIgnored var pageRead: (url: String, page: WebReader.Page, login: Bool)?      // 刚读的那一页：长的接着读用
+    @ObservationIgnored var privateAt = -10      // 在她第几句的时候看过要登录的网页
     @ObservationIgnored var unpacking = false
     @ObservationIgnored var typedAt = Date.distantPast      // 最后一次按键
     @ObservationIgnored private var waiting: Task<Void, Never>?      // 发完一句，等她说完再开口
@@ -734,7 +737,7 @@ import UserNotifications
         bubbles.append(rise(b, \.up))
         save()
         heard += 1      // 她新说了一句：读过的网页隔一句以后才不再提防
-        if !tainted { readHosts = [] }
+        if !tainted { readHosts = []; passing = [:]; pageRead = nil }
         if quick { respond() } else { later() }
         return true
     }
@@ -760,7 +763,7 @@ import UserNotifications
         bubbles.append(rise(b, \.up))
         save()
         heard += 1
-        if !tainted { readHosts = [] }
+        if !tainted { readHosts = []; passing = [:]; pageRead = nil }
         let chat = id
         Task {
             let t = await Listener.transcribe(url)

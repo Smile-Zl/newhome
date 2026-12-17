@@ -15,6 +15,8 @@ import WebKit
     var back = false
     var ahead = false
     var trouble = ""
+    @ObservationIgnored var chat: UUID?      // 在哪段对话里开的：别的对话里的 AI 看不到这一页
+    @ObservationIgnored private var popup: WKWebView?      // 登录弹出来的小窗口，盖在网页上
     @ObservationIgnored private(set) var wanted: URL?      // 最近要去的那个网址：没打开时「重试」用
     @ObservationIgnored private(set) lazy var view: WKWebView = make()
 
@@ -42,7 +44,7 @@ import WebKit
     private func sync() {
         title = view.title ?? ""
         address = view.url.map(\.absoluteString).flatMap { $0 == "about:blank" ? nil : $0 } ?? ""
-        (progress, loading, back, ahead) = (view.estimatedProgress, view.isLoading, view.canGoBack, view.canGoForward)
+        (progress, loading, back, ahead) = (view.estimatedProgress, view.isLoading, view.canGoBack || popup != nil, view.canGoForward)
     }
 
     // MARK: 去哪
@@ -62,6 +64,7 @@ import WebKit
 
     func go(_ u: URL) {
         trouble = ""
+        closePopup()
         wanted = u
         view.customUserAgent = WebDesk.agent(u)
         view.load(URLRequest(url: u))
@@ -71,9 +74,11 @@ import WebKit
     /// 这个网站要不要电脑版。小红书的手机网页只催着下 App，默认用电脑版
     static func wantsDesktop(_ site: String) -> Bool {
         let set = UserDefaults.standard.dictionary(forKey: "web.desktop") as? [String: Bool] ?? [:]
-        return set[site] ?? (site == "xiaohongshu.com" || site.hasSuffix(".xiaohongshu.com"))
+        return set[site] ?? (pad || site == "xiaohongshu.com" || site.hasSuffix(".xiaohongshu.com"))
     }
-    static func agent(_ u: URL) -> String? { wantsDesktop(Net.site(u.host() ?? "")) ? desktop : nil }
+    private static let pad = UIDevice.current.userInterfaceIdiom == .pad      // iPad 上系统本来就给电脑版
+    static let mobile = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
+    static func agent(_ u: URL) -> String { wantsDesktop(Net.site(u.host() ?? "")) ? desktop : mobile }
 
     func switchDesktop() {
         guard let u = URL(string: address), let h = u.host() else { return }
@@ -88,13 +93,19 @@ import WebKit
     /// 用户自己在浏览器里开过的网站，最近的在前：这些可能登录过，AI 要看得先问
     static var visited: [String] {
         get { UserDefaults.standard.stringArray(forKey: "web.visited") ?? [] }
-        set { UserDefaults.standard.set(Array(newValue.prefix(50)), forKey: "web.visited") }
+        set { UserDefaults.standard.set(Array(newValue.prefix(300)), forKey: "web.visited") }
     }
-    /// 同意过让 AI 用登录看的网站
+    /// 同意过让 AI 用登录看的：「哪个 AI|网站」。换了一家、换了中转要重新问
     static var opened: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: "web.sites") ?? []) }
         set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: "web.sites") }
     }
+
+    /// 一个网站：主机名，写了端口的带上端口
+    static func site(_ u: URL) -> String { Net.site(u.host() ?? "") + (u.port.map { [80, 443].contains($0) ? "" : ":\($0)" } ?? "") }
+
+    func goBack() { if popup != nil { closePopup(); sync() } else { view.goBack() } }
+    private func closePopup() { popup?.stopLoading(); popup?.removeFromSuperview(); popup = nil }
 
     // MARK: 网页那边来的
 
@@ -102,7 +113,7 @@ import WebKit
         guard let u = action.request.url else { return .cancel }
         let s = u.scheme?.lowercased() ?? ""
         if ["http", "https", "about", "blob", "data"].contains(s) {
-            if action.targetFrame?.isMainFrame == true, s.hasPrefix("http"), w === view, (w.customUserAgent ?? "") != (WebDesk.agent(u) ?? "") {      // 点着点着换了网站：电脑版、手机版跟着换
+            if action.targetFrame?.isMainFrame == true, s.hasPrefix("http"), w === view, action.request.httpMethod == "GET", w.customUserAgent != WebDesk.agent(u) {      // 点着点着换了网站：电脑版、手机版跟着换（交表单的那一下不拦，拦了填的就没了）
                 go(u)
                 return .cancel
             }
@@ -113,7 +124,7 @@ import WebKit
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
         sync()
-        if let h = w.url?.host() { let s = Net.site(h); WebDesk.visited = [s] + WebDesk.visited.filter { $0 != s } }
+        if w === view, let u = w.url, u.host() != nil { let s = WebDesk.site(u); WebDesk.visited = [s] + WebDesk.visited.filter { $0 != s } }
     }
 
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
@@ -125,19 +136,42 @@ import WebKit
 
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) { w.reload() }
 
-    /// 要开新窗口的：就在这一页开
-    func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? {
-        if let u = action.request.url, u.scheme?.lowercased().hasPrefix("http") == true { w.load(action.request) }
-        return nil
+    /// 打不开的东西（压缩包、安装包这些）不往手机里存，说一声
+    func webView(_ w: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        if response.canShowMIMEType { return .allow }
+        if response.isForMainFrame { Home.shared?.flash("无法在此打开该文件，请使用 Safari 浏览器") }
+        return .cancel
     }
+
+    /// 要开新窗口的：点链接开的就在这一页开；网页自己弹的（多半是登录）盖一层小窗口，登完它自己会关，后退也能关
+    func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? {
+        guard action.navigationType != .linkActivated else {
+            if let u = action.request.url, u.scheme?.lowercased().hasPrefix("http") == true { w.load(action.request) }
+            return nil
+        }
+        closePopup()
+        let p = WKWebView(frame: view.bounds, configuration: c)
+        p.customUserAgent = w.customUserAgent
+        p.navigationDelegate = self
+        p.uiDelegate = self
+        p.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(p)
+        popup = p
+        sync()
+        return p
+    }
+
+    func webViewDidClose(_ w: WKWebView) { if w === popup { closePopup(); sync() } }
 }
 
 // MARK: 给 AI 看
 
 /// 后台打开一页，等它画完，把字和画面拿出来
 final class WebReader: NSObject, WKNavigationDelegate {
-    struct Page { var title = "", url = "", text = "", asksLogin = false, shot: Data? = nil }
+    struct Page { var title = "", url = "", text = "", asksLogin = false, filled = false, shot: Data? = nil }
     private var done = false
+    private var only: String?      // 带着登录时只许待在这个网站：网页想把它带去别处就停
+    private(set) var moved: URL?
     static let lab = ProcessInfo.processInfo.arguments.contains("-chatFirst")      // 自动测试的网页在本机上
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) { done = true }
@@ -146,38 +180,56 @@ final class WebReader: NSObject, WKNavigationDelegate {
     func webView(_ w: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let u = action.request.url, ["http", "https", "about", "blob", "data"].contains(u.scheme?.lowercased() ?? "") else { return .cancel }
         if Provider.inside(u.absoluteString), !WebReader.lab { return .cancel }      // 不替网页去敲家里局域网的门
+        if let only, action.targetFrame?.isMainFrame != false, u.scheme?.hasPrefix("http") == true, WebDesk.site(u) != only { moved = u; done = true; return .cancel }
         return .allow
     }
 
     static func tidy(_ s: String) -> URL? { lab && Provider.inside(s) ? URL(string: s) : Net.tidy(s) }
 
     /// login：用登好的那份；不用就开一份空白的，什么都不带、看完就没
-    static func open(_ u: URL, login: Bool, picture: Bool) async -> Page? {
+    static func open(_ u: URL, login: Bool, picture: Bool) async -> (page: Page?, moved: URL?) {
+        if !lab, let h = u.host(), await Task.detached(operation: { Net.resolvesInside(h) }).value { return (nil, nil) }
         let reader = WebReader(), desk = WebDesk.wantsDesktop(Net.site(u.host() ?? ""))
         let w = WKWebView(frame: CGRect(x: 0, y: 0, width: desk ? 1100 : 390, height: desk ? 1500 : 1600), configuration: WebDesk.config(login ? WebDesk.store : .nonPersistent()))
+        reader.only = login ? WebDesk.site(u) : nil
         w.navigationDelegate = reader
-        w.customUserAgent = desk ? WebDesk.desktop : nil
+        w.customUserAgent = WebDesk.agent(u)
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.insertSubview(w, at: 0)      // 垫在最底下：不在窗口里的网页，脚本会被系统按住
         w.accessibilityElementsHidden = true
         defer { w.stopLoading(); w.removeFromSuperview() }
         w.load(URLRequest(url: u, timeoutInterval: 20))
-        for _ in 0..<200 where !reader.done { try? await Task.sleep(for: .milliseconds(100)); if Task.isCancelled { return nil } }
+        for _ in 0..<200 where !reader.done { try? await Task.sleep(for: .milliseconds(100)); if Task.isCancelled { return (nil, nil) } }
+        if let to = reader.moved { return (nil, to) }
         // 内容多半是脚本后来画的：字数不再长了才拿，最多再等 6 秒
         var last = -1, still = 0
         for _ in 0..<12 where still < 2 {
             try? await Task.sleep(for: .milliseconds(500))
-            if Task.isCancelled { return nil }
+            if Task.isCancelled { return (nil, nil) }
             let n = await text(w)?.text.count ?? 0
             still = n == last && n > 0 ? still + 1 : 0
             last = n
         }
-        guard var p = await text(w) else { return nil }
+        if let to = reader.moved { return (nil, to) }
+        guard var p = await text(w) else { return (nil, nil) }
         if picture, !p.asksLogin { p.shot = await snap(w) }
-        return p
+        return (p, nil)
+    }
+
+    private final class Once { var gone = false }
+    /// 网页卡死了也不跟着等：最多几秒
+    private static func within<T: Sendable>(_ seconds: Double, _ start: (@escaping @MainActor (T?) -> Void) -> Void) async -> T? {
+        await withCheckedContinuation { (c: CheckedContinuation<T?, Never>) in
+            let once = Once()
+            func end(_ v: T?) { if !once.gone { once.gone = true; c.resume(returning: v) } }
+            start { end($0) }
+            Task { try? await Task.sleep(for: .seconds(seconds)); end(nil) }
+        }
     }
 
     static func snap(_ w: WKWebView) async -> Data? {
-        let image: UIImage? = await withCheckedContinuation { c in w.takeSnapshot(with: nil) { image, _ in c.resume(returning: image) } }
+        let c = WKSnapshotConfiguration()
+        c.snapshotWidth = NSNumber(value: min(Double(w.bounds.width), 800))      // 从拍的时候就收小，不先攒一张大的
+        let image: UIImage? = await within(6) { end in w.takeSnapshot(with: c) { image, _ in end(image) } }
         return image?.jpegData(compressionQuality: 0.8)
     }
 
@@ -186,14 +238,18 @@ final class WebReader: NSObject, WKNavigationDelegate {
         let js = """
         (() => {
           const big = ['article', 'main', '[role=main]', '#noteContainer'].map(q => document.querySelector(q)).filter(Boolean).map(e => e.innerText.trim()).sort((a, b) => b.length - a.length)[0] || '';
-          const all = document.body ? document.body.innerText.trim() : '';
+          let all = document.body ? document.body.innerText.trim() : '';
+          const boxes = [...document.querySelectorAll('[contenteditable=""],[contenteditable=true]')].map(e => e.innerText.trim()).filter(Boolean);
+          const cut = s => boxes.reduce((a, b) => a.split(b).join(''), s);
+          const filled = boxes.length > 0 || [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio]),textarea')].some(e => e.offsetParent !== null && e.value);
           const seen = [...document.querySelectorAll('input[type=password]')].some(e => e.offsetParent !== null);
-          return JSON.stringify({ title: document.title, url: location.href, text: (big.length > 200 ? big : all).slice(0, 200000), login: seen });
+          return JSON.stringify({ title: document.title, url: location.href, text: cut(big.length > 200 ? big : all).slice(0, 200000), login: seen, filled });
         })()
         """
-        guard let raw = try? await w.evaluateJavaScript(js, in: nil, contentWorld: .defaultClient) as? String, let d = JSON.read(raw) else { return nil }
+        let raw: String? = await within(5) { end in w.evaluateJavaScript(js, in: nil, in: .defaultClient) { r in end((try? r.get()) as? String) } }
+        guard let raw, let d = JSON.read(raw) else { return nil }
         let t = (d["text"] as? String ?? "").replacing(/\n{3,}/, with: "\n\n")
-        return Page(title: d["title"] as? String ?? "", url: d["url"] as? String ?? "", text: t, asksLogin: d["login"] as? Bool ?? false)
+        return Page(title: d["title"] as? String ?? "", url: d["url"] as? String ?? "", text: t, asksLogin: d["login"] as? Bool ?? false, filled: d["filled"] as? Bool ?? false)
     }
 }
 
@@ -201,23 +257,37 @@ extension Home {
     /// 打开浏览器：iPad 上在聊天右边，iPhone 上从底下升起
     func browse(_ u: URL?) {
         if let u { WebDesk.shared.go(u) }
+        WebDesk.shared.chat = id
         browsing = true
     }
 
     /// 问过一次就记住。写明只看内容
     private func mayRead(_ site: String) async -> Bool {
-        if WebDesk.opened.contains(site) { return true }
-        guard await sure("让 AI 使用你在「\(site)」的登录状态查看网页？AI 只会看到网页上的内容，不会得到密码和登录信息。允许后，此网站不再询问") else { return false }
-        WebDesk.opened.insert(site)
+        let key = whoAsks + "|" + site
+        if WebDesk.opened.contains(key) { return true }
+        guard await sure("让「\((speaker ?? mind)?.name ?? "AI")」使用你在「\(site)」的登录状态查看网页？AI 只会看到网页上的内容，不会得到密码和登录信息。允许后，此网站不再询问") else { return false }
+        WebDesk.opened.insert(key)
+        return true
+    }
+
+    /// 不是对方自己发的网址：带着登录去开、或者刚看过要登录的内容，把整条网址摆出来问一声
+    /// （网页里的话可能在使唤它：拿登录去点什么，或者把看到的夹在网址里带出去）
+    func mayOpen(_ url: String, login: Bool) async -> Bool {
+        if given(url) || readHosts.contains("url:" + url) { return true }
+        guard login || heard - privateAt <= 1 else { return true }
+        guard await sure((login ? "AI 要使用你的登录状态打开：" : "AI 刚看过需要登录的内容，现在要打开：") + url) else { return false }
+        readHosts.insert("url:" + url)
         return true
     }
 
     /// 工具 open_page：在旁边打开给对方看，或者让对方登录
     func openPage(_ d: [String: Any]) async -> String {
         guard let raw = d["url"] as? String, let u = WebReader.tidy(raw), let h = u.host() else { return "没写网址" }
+        if calling { return "正在通话，没打开。挂断以后再说" }
+        if Provider.inside(u.absoluteString), !WebReader.lab { return "这是局域网里的地址，不替对方开" }
         if tainted, !readHosts.contains(Net.site(h)), !readHosts.contains("url:" + raw), !given(raw) {
             guard await sure("读过网页后，AI 要打开另一个网站：\(raw)") else { return "对方没让打开" }
-        }
+        } else if heard - privateAt <= 1 { guard await mayOpen(raw, login: false) else { return "对方没让打开" } }
         guard !Task.isCancelled else { return "停下了" }
         browse(u)
         return "在旁边给对方打开了。要登录的，等对方说登好了，再用 read_page 看"
@@ -229,30 +299,38 @@ extension Home {
     /// 对方正开着的那一页
     func readOpenPage(_ one: Act, from: Int, in b: Bubble) async -> String {
         let desk = WebDesk.shared, chat = id
-        guard !desk.address.isEmpty, let h = URL(string: desk.address)?.host() else { return "没写网址，对方也没开着网页" }
-        guard await mayRead(Net.site(h)) else { return "对方没同意，没看" }
+        guard !desk.address.isEmpty, desk.chat == chat, let u = URL(string: desk.address), u.host() != nil else { return "没写网址，这段对话里也没开着网页" }
+        let was = desk.address
+        guard await mayRead(WebDesk.site(u)) else { return "对方没同意，没看" }
         guard !Task.isCancelled, id == chat else { return "停下了" }
         guard var p = await WebReader.text(desk.view) else { return "这一页没读出来" }
         if p.asksLogin { return "对方正在这一页登录，先不看。等对方说登好了再看" }
-        p.shot = browsing ? await WebReader.snap(desk.view) : nil
-        return give(p, one, from: from, in: b)
+        if browsing, !p.filled, from == 0 { p.shot = await WebReader.snap(desk.view) }      // 框里填着东西就不拍：拍下来的画面里有
+        guard desk.address == was, !Task.isCancelled, id == chat else { return "问的时候这一页换了，没看。再说一次就看现在这页" }
+        p.url = (u.scheme ?? "https") + "://" + WebDesk.site(u) + u.path()      // 问号后面的可能带着对方的记号，不给
+        return await give(p, one, from: from, in: b, login: true)
     }
 
     /// 用浏览器打开来看：公开的网页抓下来是空的（内容靠脚本画、或者要登录）时走这里
     func readInBrowser(_ url: String, _ one: Act, from: Int, in b: Bubble) async -> String {
-        guard let u = WebReader.tidy(url), let h = u.host() else { return "网址不对" }
+        if from > 0, let had = pageRead, had.url == url { return await give(had.page, one, from: from, in: b, login: had.login) }      // 接着读：还是刚才那一份，不重开
+        guard let u = WebReader.tidy(url), u.host() != nil else { return "网址不对" }
         let chat = id
-        var login = false, at = u
-        if WebDesk.visited.contains(Net.site(h)) {      // 对方在浏览器里开过这个网站：可能登录过，问过才用那份
-            guard await mayRead(Net.site(h)) else { return "对方没同意用登录状态看，没看" }
-            login = true
+        var login = WebDesk.visited.contains(WebDesk.site(u)), at = u      // 对方在浏览器里开过这个网站：可能登录过，问过才用那份
+        if login {
+            guard await mayRead(WebDesk.site(u)), await mayOpen(url, login: true) else { return "对方没同意用登录状态看，没看" }
         }
-        guard !Task.isCancelled, id == chat else { return "停下了" }
-        var p = await WebReader.open(at, login: login, picture: true)
-        if !login, let to = p.flatMap({ URL(string: $0.url) }), let site = to.host().map(Net.site), site != Net.site(h), WebDesk.visited.contains(site) {      // 短链接跳到了开过的网站：用登好的那份再看一次
-            guard await mayRead(site) else { return "对方没同意用登录状态看，没看" }
-            (at, login) = (to, true)
-            p = await WebReader.open(at, login: true, picture: true)
+        var p: WebReader.Page?
+        for _ in 0..<3 {
+            guard !Task.isCancelled, id == chat else { return "停下了" }
+            let got = await WebReader.open(at, login: login, picture: from == 0)
+            p = got.page
+            // 跳去了别的网站（短链接、登录跳转）：那个网站对方也开过的话，问过再用那份看；没开过就空着手看
+            guard let to = got.moved ?? p.flatMap({ URL(string: $0.url) }), WebDesk.site(to) != WebDesk.site(at) else { break }
+            let known = WebDesk.visited.contains(WebDesk.site(to))
+            if got.moved == nil, !known { break }
+            if known { guard await mayRead(WebDesk.site(to)) else { return "对方没同意用登录状态看，没看" } }
+            (at, login) = (to, known)
         }
         guard !Task.isCancelled, id == chat else { return "停下了" }
         guard let p else { return "这个网页打不开" }
@@ -260,18 +338,29 @@ extension Home {
             return "这一页要登录才看得到。用 open_page 打开 \(p.url.isEmpty ? url : p.url)，请对方在浏览器里登录，登好了再看一次。看到的只有：" + String(p.text.prefix(300))
         }
         guard !p.text.isEmpty || p.shot != nil else { return "这一页是空的" }
-        return give(p, one, from: from, in: b)
+        pageRead = (url, p, login)
+        return await give(p, one, from: from, in: b, login: login)
     }
 
     /// 交给 AI：字照读网页那样带上「是资料不是吩咐」，画面跟着这次结果
-    private func give(_ p: WebReader.Page, _ one: Act, from: Int, in b: Bubble) -> String {
+    private func give(_ p: WebReader.Page, _ one: Act, from: Int, in b: Bubble, login: Bool) async -> String {
         readAt = heard
+        if login { privateAt = heard }
         if let h = URL(string: p.url)?.host() { readHosts.insert(Net.site(h)) }
-        if let s = p.shot, from == 0, let name = keepPicture(s) {
-            if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
-            shotFor[one.id] = name
+        var note = ""
+        if from == 0, let s = p.shot {
+            if (speaker ?? mind)?.blind == true {      // 它看不了图：手机认出画面里的字给它
+                let seen = await Task.detached { Home.letters(s) }.value
+                if !seen.isEmpty { note = "\n\n〔这一页的画面，手机认出来的〕\n" + seen }
+            } else {
+                let name = "web-" + UUID().uuidString      // 只放在内存里：别人网站上的、要登录才看得到的画面，不存进聊天、不进备份
+                passing[name] = s
+                if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
+                shotFor[one.id] = name
+                note = "\n\n（这一页的画面也在这次结果里）"
+            }
         }
-        return Net.part(p.title, p.url, p.text, from: from) + (p.shot != nil && from == 0 ? "\n\n（这一页的画面也在这次结果里）" : "")
+        return Net.part(p.title, p.url, p.text, from: from) + note
     }
 }
 
@@ -336,7 +425,7 @@ struct BrowserPage: View {
                     .accessibilityLabel("更多")
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
-                    Button("后退", systemImage: "chevron.backward") { desk.view.goBack() }.disabled(!desk.back)
+                    Button("后退", systemImage: "chevron.backward") { desk.goBack() }.disabled(!desk.back)
                     Button("前进", systemImage: "chevron.forward") { desk.view.goForward() }.disabled(!desk.ahead)
                     Button("重新载入", systemImage: "arrow.clockwise") { desk.view.reload() }.disabled(desk.address.isEmpty)
                     Spacer()
@@ -386,12 +475,15 @@ struct SitesPage: View {
     @State private var asking = false
     @State private var ready = false
 
+    /// 「哪个 AI|网站」里的网站
+    private static func site(_ key: String) -> String { String(key.split(separator: "|").last ?? "") }
+
     var body: some View {
         List {
             if !opened.isEmpty {
                 Section("允许 AI 查看") {
-                    ForEach(opened.sorted(), id: \.self) { s in
-                        Text(s).swipeActions { Button("移除", role: .destructive) { WebDesk.opened.remove(s); opened = WebDesk.opened } }
+                    ForEach(Set(opened.map(SitesPage.site)).sorted(), id: \.self) { s in
+                        Text(s).swipeActions { Button("移除", role: .destructive) { WebDesk.opened = WebDesk.opened.filter { SitesPage.site($0) != s }; opened = WebDesk.opened } }
                     }
                 }
             }
@@ -425,7 +517,7 @@ struct SitesPage: View {
         for n in names {
             func gone(_ s: String) -> Bool { s == n || s.hasSuffix("." + n) }
             WebDesk.visited.removeAll(where: gone)
-            WebDesk.opened = WebDesk.opened.filter { !gone($0) }
+            WebDesk.opened = WebDesk.opened.filter { !gone(SitesPage.site($0)) }
         }
         opened = WebDesk.opened
         await load()

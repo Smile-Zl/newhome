@@ -53,9 +53,12 @@ struct ClipChip: View {
     }
 
     private func look() async {
-        guard Clip.fresh else { return }
+        let n = UIPasteboard.general.changeCount
+        guard Clip.fresh else { showing = false; return }
         let yes = await Clip.linked()
-        if yes { showing = true } else { Clip.done(); showing = false }
+        guard n == UIPasteboard.general.changeCount else { return }      // 问的这一会儿又换了一份：下回再看
+        showing = yes
+        if !yes { Clip.done() }
     }
 
     private func close() { showing = false; Clip.done() }

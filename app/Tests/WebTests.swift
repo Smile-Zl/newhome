@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Newhome
 
 /// 内置浏览器：输入的是网址还是要搜的字、哪些网站用电脑版、读到的一段段给
@@ -12,9 +13,11 @@ import Testing
     }
 
     @Test func 小红书默认电脑版() {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }      // iPad 上都是电脑版
         UserDefaults.standard.removeObject(forKey: "web.desktop")
         #expect(WebDesk.wantsDesktop("xiaohongshu.com") && WebDesk.wantsDesktop("creator.xiaohongshu.com") && !WebDesk.wantsDesktop("notxiaohongshu.com") && !WebDesk.wantsDesktop("zhihu.com"))
-        #expect(WebDesk.agent(URL(string: "https://www.xiaohongshu.com/explore")!) == WebDesk.desktop && WebDesk.agent(URL(string: "https://zhihu.com")!) == nil)
+        #expect(WebDesk.agent(URL(string: "https://www.xiaohongshu.com/explore")!) == WebDesk.desktop && WebDesk.agent(URL(string: "https://zhihu.com")!) == WebDesk.mobile)
+        #expect(WebDesk.site(URL(string: "https://www.a.com/x")!) == "a.com" && WebDesk.site(URL(string: "https://a.com:8443")!) == "a.com:8443" && WebDesk.site(URL(string: "https://a.com:443")!) == "a.com")
     }
 
     @Test func 长的一段段给() {
