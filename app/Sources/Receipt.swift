@@ -129,6 +129,7 @@ private struct MoveSheet: View {
                 }
                 .themedRow()      // 行底跟着「表面」走
             }
+            .disabled(busy)      // 存的那一下不能再改：改了也存不上
             .modifier(Floor())
             .navigationTitle("更改时间")
             .navigationBarTitleDisplayMode(.inline)
