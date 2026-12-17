@@ -12,7 +12,7 @@ extension Home {
             let dir = Inbox.folder(p.id, in: box)
             let urls = p.files.filter { $0 == URL(filePath: $0).lastPathComponent }.map { dir.appending(path: $0) }      // 只认这个文件夹里的
             let got: (pictures: [Data], took: [String], missed: [String]) = urls.isEmpty ? ([], [], []) : await sortPicked(urls)
-            Inbox.clear(p.id, in: box)
+            defer { Inbox.clear(p.id, in: box) }      // 放进去了、发出去了才清：半路断了下回还在
             if !got.missed.isEmpty { flash("未添加：" + got.missed.joined(separator: "、")) }
             let words = [p.note, p.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
             guard !words.isEmpty || !got.pictures.isEmpty || !got.took.isEmpty else { continue }

@@ -86,14 +86,20 @@ final class ShareController: UIViewController {
     private func copy(_ p: NSItemProvider, _ type: UTType) async {
         let name = Inbox.name(p.suggestedName ?? "", type.preferredFilenameExtension ?? "", taken: files), to = folder.appending(path: name), most = ShareLoad.most, image = type.conforms(to: .image)
         let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
-            p.loadFileRepresentation(forTypeIdentifier: type.identifier) { @Sendable url, _ in      // 给的是临时文件，出了这里就没了：当场拷走
+            _ = p.loadFileRepresentation(forTypeIdentifier: type.identifier) { @Sendable url, _ in      // 给的是临时文件，出了这里就没了：当场拷走
                 guard let url, let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, image || size <= most else { c.resume(returning: false); return }
                 c.resume(returning: (try? FileManager.default.copyItem(at: url, to: to)) != nil)
             }
         }
         guard ok else { missed.append(name); return }
-        files.append(name)
-        if image, let t = ShareLoad.thumb(to) { thumbs.append(t) }
+        var kept = name
+        if image, (name as NSString).pathExtension.isEmpty {      // 截屏、别的 App 内存里的图不说是什么格式：看一眼内容，补上后缀，App 才当图片发
+            let kind = CGImageSourceCreateWithURL(to as CFURL, nil).flatMap { CGImageSourceGetType($0) }.flatMap { UTType($0 as String) }
+            kept = Inbox.name(name, kind?.preferredFilenameExtension ?? "jpg", taken: files)
+            if (try? FileManager.default.moveItem(at: to, to: folder.appending(path: kept))) == nil { kept = name }
+        }
+        files.append(kept)
+        if image, let t = ShareLoad.thumb(folder.appending(path: kept)) { thumbs.append(t) }
     }
 
     /// 小图直接按小尺寸取，不整张解开：分享页能用的内存很少
