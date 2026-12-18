@@ -482,80 +482,94 @@ extension Home {
 
 // MARK: 界面
 
-/// 挂在聊天页上：iPad 右边一栏，iPhone 从底下升起。聊天里点链接也在这里开
+/// 挂在聊天页上：iPad 右边一栏，iPhone 从底下升起。聊天里点链接也在这里开。
+/// 不用系统的 inspector：挂在能前进后退的页面里，页面一跳就崩（12-18 测试机上抓到的）
 struct BrowserSide: ViewModifier {
     @Environment(Home.self) private var home
+    @Environment(\.horizontalSizeClass) private var width
 
     func body(content: Content) -> some View {
         @Bindable var home = home
+        let wide = width == .regular
         content
             .environment(\.openURL, OpenURLAction { u in
                 guard ["http", "https"].contains(u.scheme?.lowercased() ?? ""), !["apps.apple.com", "maps.apple.com"].contains(u.host() ?? "") else { return .systemAction }
                 home.browse(u)
                 return .handled
             })
-            .inspector(isPresented: $home.browsing) {
-                BrowserPage().modifier(Follow()).inspectorColumnWidth(min: 320, ideal: 480, max: 760)
+            .safeAreaInset(edge: .trailing, spacing: 0) {
+                if wide, home.browsing {
+                    HStack(spacing: 0) { Divider(); BrowserPage(covers: false).frame(width: 440) }
+                        .transition(.move(edge: .trailing))
+                }
+            }
+            .animation(Motion.pick(Motion.layout), value: home.browsing)
+            .sheet(isPresented: Binding { !wide && home.browsing } set: { if !$0 { home.browsing = false } }) {
+                BrowserPage(covers: true).modifier(Follow())
             }
     }
 }
 
+/// 浏览器那一页：顶上关闭、网址、更多，底下前进后退和「询问 AI」。自己画两条栏，不套导航（套在聊天的导航里会打架）
 struct BrowserPage: View {
     @Environment(Home.self) private var home
+    let covers: Bool      // 升起来盖住了聊天：「可以吗」在这里问
     @State private var typed = ""
     @FocusState private var typing: Bool
     @State private var sites = false
     private let desk = WebDesk.shared
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if desk.address.isEmpty, !desk.loading { start }
-                else { WebBox(view: desk.view).ignoresSafeArea(edges: .bottom) }
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button { home.browsing = false } label: { Image(systemName: "xmark").frame(width: 32, height: 32) }
+                    .accessibilityLabel("关闭")
+                TextField("搜索或输入网站", text: $typed)
+                    .focused($typing).textFieldStyle(.plain).keyboardType(.webSearch).submitLabel(.go)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .multilineTextAlignment(typing ? .leading : .center)
+                    .padding(.horizontal, 12).padding(.vertical, 8).background(.fill.tertiary, in: .capsule)
+                    .onSubmit { if let u = WebDesk.target(typed) { desk.go(u) } }
+                    .accessibilityIdentifier("网址")
+                Menu {
+                    if let u = URL(string: desk.address) {
+                        ShareLink(item: u) { Label("分享", systemImage: "square.and.arrow.up") }
+                        Button("在 Safari 浏览器中打开", systemImage: "safari") { UIApplication.shared.open(u) }
+                        Button(WebDesk.wantsDesktop(Net.site(u.host() ?? "")) ? "请求移动网站" : "请求桌面网站", systemImage: "desktopcomputer") { desk.switchDesktop() }
+                    }
+                    Button("网站数据", systemImage: "key") { sites = true }
+                } label: { Image(systemName: "ellipsis").frame(width: 32, height: 32) }
+                .accessibilityLabel("更多")
             }
-            .overlay { if !desk.trouble.isEmpty { ContentUnavailableView { Label(desk.trouble, systemImage: "wifi.exclamationmark") } actions: { Button("重试") { if let u = desk.wanted { desk.go(u) } } }.background(Color(.systemBackground)) } }
-            .overlay(alignment: .top) { if desk.loading { ProgressView(value: desk.progress).progressViewStyle(.linear).accessibilityHidden(true) } }
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(isPresented: $sites) { SitesPage() }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { home.browsing = false } }
-                ToolbarItem(placement: .principal) {
-                    TextField("搜索或输入网站", text: $typed)
-                        .focused($typing).textFieldStyle(.plain).keyboardType(.webSearch).submitLabel(.go)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .multilineTextAlignment(typing ? .leading : .center)
-                        .padding(.horizontal, 12).padding(.vertical, 7).background(.fill.tertiary, in: .capsule)
-                        .frame(minWidth: 180, maxWidth: 420)
-                        .onSubmit { if let u = WebDesk.target(typed) { desk.go(u) } }
-                        .accessibilityIdentifier("网址")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        if let u = URL(string: desk.address) {
-                            ShareLink(item: u) { Label("分享", systemImage: "square.and.arrow.up") }
-                            Button("在 Safari 浏览器中打开", systemImage: "safari") { UIApplication.shared.open(u) }
-                            Button(WebDesk.wantsDesktop(Net.site(u.host() ?? "")) ? "请求移动网站" : "请求桌面网站", systemImage: "desktopcomputer") { desk.switchDesktop() }
-                        }
-                        Button("网站数据", systemImage: "key") { sites = true }
-                    } label: { Image(systemName: "ellipsis") }
-                    .accessibilityLabel("更多")
-                }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button("后退", systemImage: "chevron.backward") { desk.goBack() }.disabled(!desk.back)
-                    Button("前进", systemImage: "chevron.forward") { desk.view.goForward() }.disabled(!desk.ahead)
-                    Button("重新载入", systemImage: "arrow.clockwise") { desk.view.reload() }.disabled(desk.address.isEmpty)
-                    Spacer()
-                    Button("询问 AI", systemImage: "text.bubble") { ask() }.disabled(desk.address.isEmpty)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            ZStack(alignment: .top) {
+                if desk.address.isEmpty, !desk.loading { start } else { WebBox(view: desk.view) }
+                if desk.loading { ProgressView(value: desk.progress).progressViewStyle(.linear).accessibilityHidden(true) }
+                if !desk.trouble.isEmpty {
+                    ContentUnavailableView { Label(desk.trouble, systemImage: "wifi.exclamationmark") } actions: { Button("重试") { if let u = desk.wanted { desk.go(u) } } }
+                        .background(Color(.systemBackground))
                 }
             }
+            .frame(maxHeight: .infinity)
+            HStack(spacing: 0) {
+                Button { desk.goBack() } label: { Image(systemName: "chevron.backward").frame(width: 44, height: 44) }.disabled(!desk.back).accessibilityLabel("后退")
+                Button { desk.view.goForward() } label: { Image(systemName: "chevron.forward").frame(width: 44, height: 44) }.disabled(!desk.ahead).accessibilityLabel("前进")
+                Button { desk.view.reload() } label: { Image(systemName: "arrow.clockwise").frame(width: 44, height: 44) }.disabled(desk.address.isEmpty).accessibilityLabel("重新载入")
+                Spacer()
+                Button("询问 AI", systemImage: "text.bubble") { ask() }.disabled(desk.address.isEmpty)
+            }
+            .padding(.horizontal, 8).padding(.bottom, covers ? 0 : 4)
+            .background(.bar)
         }
-        .modifier(Asks(on: BrowserPage.covers))      // 升起来盖住聊天的时候，「可以吗」在这里问；在右边一栏时聊天页自己会问
+        .background(Color(.systemBackground))
+        .sheet(isPresented: $sites) {
+            NavigationStack { SitesPage().toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { sites = false } } } }
+        }
+        .modifier(Asks(on: covers))
         .onAppear { show() }
         .onChange(of: desk.address) { if !typing { show() } }
         .onChange(of: typing) { _, now in typed = now ? desk.address : typed; if !now { show() } }
     }
-
-    private static var covers: Bool { (UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.width ?? 0) < 700 }
 
     /// 平时只摆网站的名字，点进去才是整条网址
     private func show() { typed = URL(string: desk.address)?.host().map(Net.site) ?? "" }
@@ -563,7 +577,7 @@ struct BrowserPage: View {
     /// 把这一页交给聊天：网址放进输入框，想问什么自己写
     private func ask() {
         home.lay(Home.Drop(chat: home.id, text: desk.address + "\n", pictures: [], files: []))
-        home.browsing = false
+        if covers { home.browsing = false }
     }
 
     private var start: some View {

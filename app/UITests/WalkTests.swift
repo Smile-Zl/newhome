@@ -978,7 +978,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.webViews.staticTexts["周末计划"].waitForExistence(timeout: 40), "没在旁边打开")
         sleep(2)
         shot("网6-旁边打开")
-        app.navigationBars.buttons.matching(NSPredicate(format: "label == '更多'")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        app.buttons.matching(NSPredicate(format: "label == '更多'")).allElementsBoundByIndex.last { $0.isHittable }?.tap()      // 浏览器自己的「更多」（聊天的那个在它后面）
         XCTAssert(app.buttons["网站数据"].waitForExistence(timeout: 5))
         shot("网7-更多")
         app.buttons["网站数据"].firstMatch.tap()
@@ -990,7 +990,8 @@ final class WalkTests: XCTestCase {
         app.buttons["清除"].firstMatch.tap()
         XCTAssert(app.staticTexts["没有网站数据"].waitForExistence(timeout: 15), "没清掉")
         shot("网9-清掉了")
-        app.navigationBars["网站数据"].buttons.firstMatch.tap()
+        app.buttons["关闭"].firstMatch.tap()      // 收起网站数据那一页
+        sleep(1)
         XCTAssert(app.buttons["重新载入"].waitForExistence(timeout: 8))
         app.buttons["重新载入"].firstMatch.tap()
         XCTAssert(app.webViews.staticTexts["请先登录"].waitForExistence(timeout: 20), "清了以后还登着")
