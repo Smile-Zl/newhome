@@ -288,15 +288,15 @@ struct MemePanel: View {
             }
             .navigationTitle("表情").navigationBarTitleDisplayMode(.inline)
             .alert("描述", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }) {
-                TextField("它表达什么", text: $words)
+                TextField("表达的含义", text: $words)
                 Button("保存") { if let m = naming { home.memes.setWords(m.id, words); home.memeTurn += 1 } }
                 Button("取消", role: .cancel) {}
             }
-            .confirmationDialog("让 \(home.mind?.name ?? "AI") 给表情写描述？", isPresented: $asking, titleVisibility: .visible) {
+            .confirmationDialog("让 \(home.mind?.name ?? "AI") 为表情添加描述？", isPresented: $asking, titleVisibility: .visible) {
                 Button("允许") { MemeBox.set(ai: true); take() }
-                Button("不用") { MemeBox.set(ai: false); take() }
+                Button("不使用") { MemeBox.set(ai: false); take() }
                 Button("取消", role: .cancel) { waiting = []; busy = false }
-            } message: { Text("AI 按描述挑表情。允许后，导入的图会发给当前连接的 AI 看一眼；选「不用」则只在手机上识别图里的文字。") }
+            } message: { Text("AI 会根据描述选择表情。允许后，导入的图片会发送给当前连接的 AI 进行识别；选择「不使用」则仅在本机识别图片中的文字。") }
         }
         .task(id: home.memeTurn) { all = home.memes.all() }
         .onChange(of: picked) { _, items in

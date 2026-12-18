@@ -60,7 +60,7 @@ struct MindPage: View {
                 c.prompt = now
                 Companion.save(id, c)
             }
-            .alert("主动消息没有打开", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }
+            .alert("主动消息未开启", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }
         }
     }
 

@@ -253,7 +253,7 @@ struct Tweak: View {
             ForEach(Tweak.iconSpots, id: \.key) { spot in
                 let on = look.icons?[spot.key]
                 Menu {
-                    Button("换成图片…", systemImage: "photo") { iconFor = spot.key; pickingIcon = true }
+                    Button("更换为图片…", systemImage: "photo") { iconFor = spot.key; pickingIcon = true }
                     if on != nil { Button("恢复默认", systemImage: "arrow.uturn.backward") { home.tweak { $0.icons?[spot.key] = nil; if $0.icons?.isEmpty == true { $0.icons = nil } } } }
                 } label: {
                     HStack {

@@ -303,7 +303,7 @@ struct CrowdSheet: View {
             .confirmationDialog(valid.count == 1 ? "转为单聊？" : "添加新成员？", isPresented: $asking, titleVisibility: .visible) {
                 Button("保存") { save() }
             } message: {
-                Text(valid.count == 1 ? "只剩一个成员，群聊将转为和它的单聊。" : "新成员可以查看此前的群聊记录。")
+                Text(valid.count == 1 ? "只剩一个成员时，群聊将转为与它的单聊。" : "新成员可以查看此前的群聊记录。")
             }
             .confirmationDialog("放弃更改？", isPresented: $leaving, titleVisibility: .visible) {
                 Button("放弃更改", role: .destructive) { dismiss() }

@@ -253,7 +253,7 @@ struct HassPage: View {
             Section {
                 Text("1. 在 Home Assistant 中打开「个人资料」→「安全」→「长期访问令牌」，创建并复制令牌").font(.ui(.subheadline))
                 Text("2. 仅在家中使用时，填写 homeassistant.local:8123 或局域网地址；外出时也要使用，请填写 Nabu Casa 或其他外网地址").font(.ui(.subheadline))
-                Text("3. 点右上角「连接」完成连接。之后可直接让 AI 控制设备；门锁、安防、车库门等操作每次都会先请你确认").font(.ui(.subheadline))
+                Text("3. 轻点右上角的「连接」完成连接。之后可直接让 AI 控制设备；门锁、安防、车库门等操作每次都会先请你确认").font(.ui(.subheadline))
             }
             if !saved.isEmpty {
                 Section { Button("断开连接", role: .destructive) { unlinking = true } }
@@ -265,7 +265,7 @@ struct HassPage: View {
         .navigationTitle("Home Assistant").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("断开 Home Assistant？", isPresented: $unlinking, titleVisibility: .visible) {
             Button("断开连接", role: .destructive) { unlinking = false; attempt += 1; Hass.unlink(); trying = false; said = nil; address = ""; key = "" }
-        } message: { Text("保存的地址和令牌会删除，AI 将无法查看和控制家里的设备。") }
+        } message: { Text("已保存的地址和令牌将被删除，AI 将无法查看和控制家中的设备。") }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 if trying { ProgressView() } else {

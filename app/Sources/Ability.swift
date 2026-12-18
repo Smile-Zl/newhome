@@ -63,7 +63,7 @@ struct AbilityPage: View {
             Section {
                 Toggle("语气识别", isOn: $tone)
             } footer: {
-                Text("语音通话时，在本机根据语速、停顿和音高，与你平时的说话习惯比较，把明显的变化作为参考提供给 AI。录音不会为此上传。")
+                Text("语音通话时，在本机根据语速、停顿和音高与你平时的说话习惯进行比较，并将明显的变化作为参考提供给 AI。录音不会因此上传。")
             }
             Section {
                 NavigationLink { TtsPage() } label: {

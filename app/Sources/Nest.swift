@@ -47,7 +47,7 @@ import SwiftUI
         if let t = await read(HMCharacteristicTypeTargetTemperature) as? Double { bits.append(String(format: "设定 %.1f°C", t)) }
         if let l = await read(HMCharacteristicTypeCurrentLockMechanismState) as? Int { bits.append(l == 1 ? "已锁" : l == 0 ? "未锁" : "锁状态不明") }
         if let d = await read(HMCharacteristicTypeCurrentDoorState) as? Int { bits.append(["开着", "关着", "正在开", "正在关", "停住了"][min(max(d, 0), 4)]) }
-        if !a.isReachable { bits.append("连不上") }
+        if !a.isReachable { bits.append("无法连接") }
         return "hk:\(a.uniqueIdentifier.uuidString)「\(a.name)」" + (a.room.map { "（\($0.name)）" } ?? "") + "：" + (bits.isEmpty ? "无状态" : bits.joined(separator: "，"))
     }
 }
@@ -115,7 +115,7 @@ struct NestRow: View {
     @AppStorage("homekit") private var on = false
     @State private var note: String?
     var body: some View {
-        Toggle(isOn: $on) { Label("苹果家庭（HomeKit）", systemImage: "homekit") }
+        Toggle(isOn: $on) { Label("Apple 家庭（HomeKit）", systemImage: "homekit") }
             .onChange(of: on) { _, v in
                 guard v else { note = nil; return }
                 Task {

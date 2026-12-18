@@ -631,7 +631,7 @@ struct BrowserPage: View {
                 }
             }
         }
-        .overlay { if WebDesk.visited.isEmpty { ContentUnavailableView("浏览器", systemImage: "globe", description: Text("在这里登录的网站，可以让 AI 查看。")) } }
+        .overlay { if WebDesk.visited.isEmpty { ContentUnavailableView("浏览器", systemImage: "globe", description: Text("在这里登录的网站，AI 可以查看。")) } }
     }
 }
 
@@ -669,7 +669,7 @@ struct SitesPage: View {
                 Section { Button("清除所有网站数据", role: .destructive) { asking = true } }
             }
         }
-        .overlay { if ready, sites.isEmpty, opened.isEmpty { ContentUnavailableView("没有网站数据", systemImage: "key") } }
+        .overlay { if ready, sites.isEmpty, opened.isEmpty { ContentUnavailableView("暂无网站数据", systemImage: "key") } }
         .navigationTitle("网站数据").navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .confirmationDialog("清除所有网站数据？", isPresented: $asking, titleVisibility: .visible) {

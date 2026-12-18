@@ -1,0 +1,260 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "%@ 回复了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Replied"
+          }
+        }
+      }
+    },
+    "%@ 正在回复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Is Replying"
+          }
+        }
+      }
+    },
+    "今天没有更多日程": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No More Events Today"
+          }
+        }
+      }
+    },
+    "今日 %@ token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Tokens Today"
+          }
+        }
+      }
+    },
+    "今日 token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tokens Today"
+          }
+        }
+      }
+    },
+    "入口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts"
+          }
+        }
+      }
+    },
+    "在 Yowo 的「设置 → 外观 → 桌面小组件」中创建": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create one in Yowo under Settings → Appearance → Home Screen Widgets"
+          }
+        }
+      }
+    },
+    "天": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Days"
+          }
+        }
+      }
+    },
+    "天气数据：Open-Meteo（CC BY 4.0）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather data: Open-Meteo (CC BY 4.0)"
+          }
+        }
+      }
+    },
+    "小组件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget"
+          }
+        }
+      }
+    },
+    "就在今天": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        }
+      }
+    },
+    "已过 %lld 天": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day ago"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "打开 Yowo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Yowo"
+          }
+        }
+      }
+    },
+    "打开 Yowo 并开始录音，录音结束后发送给 AI。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Yowo and starts recording. When you finish, it is sent to the AI."
+          }
+        }
+      }
+    },
+    "打开 Yowo，开始一段新的对话。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Yowo and starts a new conversation."
+          }
+        }
+      }
+    },
+    "新建对话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Conversation"
+          }
+        }
+      }
+    },
+    "显示你在 Yowo 中创建的小组件。可在 App 的「设置 → 外观 → 桌面小组件」中新建和修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows a widget you created in Yowo. Create and edit widgets in the app under Settings → Appearance → Home Screen Widgets."
+          }
+        }
+      }
+    },
+    "暂无回复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Replies Yet"
+          }
+        }
+      }
+    },
+    "语音提问": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask by Voice"
+          }
+        }
+      }
+    },
+    "还有 %lld 天": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day left"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days left"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "选择一个在 Yowo 中创建的小组件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a widget you created in Yowo."
+          }
+        }
+      }
+    },
+    "选择小组件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Widget"
+          }
+        }
+      }
+    },
+    "长按进行编辑，选择一个已创建的小组件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch and hold to edit, then choose a widget you created"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

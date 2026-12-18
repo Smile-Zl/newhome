@@ -91,7 +91,7 @@ struct AskPage: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    TextField("说一句", text: $text).onSubmit(ask)      // 点一下出来听写、手写、键盘
+                    TextField("发消息", text: $text).onSubmit(ask)      // 点一下出来听写、手写、键盘
                     if !asked.isEmpty { Text(asked).font(.footnote).foregroundStyle(.secondary) }
                     if !waiting.isEmpty {
                         HStack(spacing: 8) { ProgressView(); Text("正在回复") }.font(.footnote).foregroundStyle(.secondary)
@@ -103,7 +103,7 @@ struct AskPage: View {
                     if !note.isEmpty {
                         Text(note).font(.footnote).foregroundStyle(.secondary)
                     } else if !link.reachable, waiting.isEmpty {
-                        Text("连接不到 iPhone。请把 iPhone 放在附近。").font(.footnote).foregroundStyle(.secondary)
+                        Text("无法连接 iPhone。请将 iPhone 放在附近。").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,7 +193,7 @@ nonisolated struct Day: Sendable, Equatable {
     /// 列表下面那句说明；没什么要说的是 nil
     var hint: String? {
         if !events, !todos { return "请在 iPhone 的 Yowo 首页允许访问日历和提醒事项" }
-        if rows.isEmpty { return "今天没有安排" + (events ? "" : "（未允许访问日历）") + (todos ? "" : "（未允许访问提醒事项）") }
+        if rows.isEmpty { return "今天没有日程" + (events ? "" : "（未允许访问日历）") + (todos ? "" : "（未允许访问提醒事项）") }
         return events ? (todos ? nil : "未允许访问提醒事项，这里只有日程") : "未允许访问日历，这里只有待办"
     }
 }
@@ -213,7 +213,7 @@ struct TodayPage: View {
                 if loaded {
                     if let h = day.hint { Text(h).font(.footnote).foregroundStyle(.secondary) }
                 } else {
-                    Text(failed ? "没有读取到。请把 iPhone 放在附近，再点右上角刷新。" : "正在读取").font(.footnote).foregroundStyle(.secondary)
+                    Text(failed ? "未能读取。请将 iPhone 放在附近，然后轻点右上角的刷新。" : "正在读取").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle(day.title.isEmpty ? "今天" : day.title)

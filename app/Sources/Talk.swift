@@ -23,7 +23,7 @@ struct Talk: View {
                     let p = prep()      // 谁跟谁是一个回复、时间标在哪……整页算一次
                     if home.above { ProgressView().frame(maxWidth: .infinity).frame(height: 30).accessibilityLabel("正在载入更早的消息") }      // 再早的：翻到头停下来就接上
                     rows(home.shown, p)
-                    if home.foot != nil { ProgressView().frame(maxWidth: .infinity).frame(height: 30).accessibilityLabel("正在载入后面的消息") }
+                    if home.foot != nil { ProgressView().frame(maxWidth: .infinity).frame(height: 30).accessibilityLabel("正在载入之后的消息") }
                     // 最底下：量真内容的底在哪（下面垫的空白不算）、垫的空白、底边。合成一块，「回到最新」滚到这一块的底
                     VStack(spacing: 0) {
                         Color.clear.frame(height: 0)
@@ -706,7 +706,7 @@ private struct Row: View {
                 if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
                 else if !bubble.text.isEmpty {
                     Text(bubble.text).lineSpacing(paint.line).foregroundStyle(paint.mineInk.color)
-                        .accessibilityHint("你说的")      // 读屏读完原话再说是谁说的（原话不改，找得到）
+                        .accessibilityHint("你发送的")      // 读屏读完原话再说是谁说的（原话不改，找得到）
                         .padding(.horizontal, paint.pad).padding(.vertical, (paint.pad * 0.62).rounded())
                         .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha) }
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
@@ -828,7 +828,7 @@ private struct RemoveAsk: ViewModifier {
                 let n = home.removalCount([bubble])
                 if n == count { withAnimation { home.remove(bubble) } } else { Task { try? await Task.sleep(for: .milliseconds(400)); count = n } }      // 这期间又多了回复：按新的条数再问一次
             }
-        } message: { Text("这条消息和它后面的 AI 回复会一起删除，其中的提醒和预约也会取消。删除后几秒内可以撤销。") }
+        } message: { Text("此消息及其后的 AI 回复将一并删除，其中的提醒和预约也会取消。删除后几秒内可以撤销。") }
     }
 }
 
@@ -1123,7 +1123,7 @@ private struct Composer: View {
         .alert("无法录音", isPresented: $micFailed) {
             Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
             Button("取消", role: .cancel) {}
-        } message: { Text("请确认已在“设置”中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
+        } message: { Text("请确认已在「设置」中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
         .alert("语音消息未发送", isPresented: $voiceFailed) { Button("确定", role: .cancel) {} } message: { Text("请先连接 AI 服务，或检查设备存储空间后重新录制。") }
         .onDisappear { _ = tape.stop(keep: false); Player.shared.stop() }
         .animation(Motion.pick(Motion.control), value: tape.on)
@@ -1595,8 +1595,8 @@ private struct PickBar: View {
         HStack {
             // 两个图标：导出（点开选成图片还是文字）、删掉
             Menu {
-                Button("导出成图片", systemImage: "photo") { sharing = picture().map(Works.Shared.init) }
-                Button("导出成文字", systemImage: "doc.text") { sharing = words().map(Works.Shared.init) }
+                Button("导出为图片", systemImage: "photo") { sharing = picture().map(Works.Shared.init) }
+                Button("导出为文本", systemImage: "doc.text") { sharing = words().map(Works.Shared.init) }
             } label: { Image(systemName: "square.and.arrow.up").font(.ui(.title3)).frame(maxWidth: .infinity, minHeight: 44) }
             .accessibilityLabel("导出")
             Button { asking = true } label: { Image(systemName: "trash").font(.ui(.title3)).frame(maxWidth: .infinity, minHeight: 44) }

@@ -45,7 +45,7 @@ struct AttachmentCard: View {
                 }
             }
             Button("取消", role: .cancel) { password = "" }
-        } message: { Text("解锁后 AI 可以读取这份文件。密码不会保存。") }
+        } message: { Text("解锁后 AI 可以读取此文件。密码不会被保存。") }
     }
 
     private func load() async {

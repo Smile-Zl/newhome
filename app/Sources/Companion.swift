@@ -113,9 +113,9 @@ struct ReachSection: View {
                     }
                 }
             } header: { Text("主动消息") } footer: {
-                Text("打开后，它自己决定什么时候来找你，没什么可说的就不打扰。在后台用你的 API 密钥，会计入用量。什么时候能在后台醒来由 iPhone 决定，可能隔几个小时。")
+                Text("开启后，由 AI 决定何时主动发消息，没有需要说的内容时不会打扰。在后台使用你的 API 密钥运行，计入用量。后台唤醒时间由 iPhone 决定，可能间隔数小时。")
             }
-            .alert("主动消息没有打开", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }
+            .alert("主动消息未开启", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }
         }
     }
 
@@ -179,7 +179,7 @@ struct AboutIt: View {
     @ViewBuilder private func head(_ one: Mind) -> some View {
         Section {
             if home.minds.count > 1 {
-                Picker("哪个 AI", selection: $who) {
+                Picker("AI", selection: $who) {
                     ForEach(home.minds) { m in Text(m.name).tag(m.id) }
                 }
             }
@@ -205,7 +205,7 @@ struct AboutIt: View {
                     }
                 }
             })
-        } footer: { Text(c.reach == .off ? "打开后，它自己决定什么时候来找你；没什么可说的就不打扰。" : "它自己决定什么时候来找你。在后台用你自己的 API 密钥，会计入用量；系统专注模式下照样静音。") }
+        } footer: { Text(c.reach == .off ? "开启后，由 AI 决定何时主动发消息；没有需要说的内容时不会打扰。" : "由 AI 决定何时主动发消息。在后台使用你的 API 密钥，计入用量；系统专注模式开启时同样静音。") }
     }
 
     private func part(_ title: String, _ list: [Memo], _ subject: Memo.Subject, empty: String) -> some View {
@@ -238,7 +238,7 @@ private struct AboutAsks: ViewModifier {
     func body(content: Content) -> some View {
         content
             .alert(adding == .ai ? "性格与风格" : "相处方式", isPresented: Binding { adding != nil } set: { if !$0 { adding = nil } }) {
-                TextField(adding == .ai ? "比如：说话简洁，偶尔幽默" : "比如：先说结论，再讲细节", text: $draft)
+                TextField(adding == .ai ? "例如：说话简洁，偶尔幽默" : "例如：先说结论，再讲细节", text: $draft)
                 Button("添加") { add() }
                 Button("取消", role: .cancel) {}
             }

@@ -1,0 +1,16 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "CFBundleDisplayName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yowo"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

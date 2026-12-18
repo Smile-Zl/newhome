@@ -53,6 +53,6 @@ struct AskControl: ControlWidget {
             ControlWidgetButton(action: ControlOpenIntent(.ask)) { Label("语音提问", systemImage: "mic") }
         }
         .displayName("语音提问")
-        .description("打开 Yowo 并开始录音，说完发给 AI。")
+        .description("打开 Yowo 并开始录音，录音结束后发送给 AI。")
     }
 }

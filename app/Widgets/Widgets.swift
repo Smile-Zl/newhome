@@ -18,7 +18,7 @@ struct CardWidget: Widget {
             Face(entry: e)
         }
         .configurationDisplayName("Yowo")
-        .description("显示你在 Yowo 中拼好的小组件。可在 App 的「设置 → 外观 → 桌面小组件」中新建和修改。")
+        .description("显示你在 Yowo 中创建的小组件。可在 App 的「设置 → 外观 → 桌面小组件」中新建和修改。")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular])
     }
 }
@@ -42,7 +42,7 @@ struct CardQuery: EntityQuery {
 
 struct PickCard: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "选择小组件"
-    static let description = IntentDescription("选择在 Yowo 中拼好的一张小组件。")
+    static let description = IntentDescription("选择一个在 Yowo 中创建的小组件。")
     @Parameter(title: "小组件") var card: CardEntity?
 }
 
@@ -90,7 +90,7 @@ struct Face: View {
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "square.dashed").font(.title2)
-                    Text("在 Yowo 的「设置 → 外观 → 桌面小组件」中拼一张").font(.caption).multilineTextAlignment(.center)
+                    Text("在 Yowo 的「设置 → 外观 → 桌面小组件」中创建").font(.caption).multilineTextAlignment(.center)
                 }
                 .foregroundStyle(.secondary)
             }

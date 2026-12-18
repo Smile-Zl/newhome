@@ -128,7 +128,7 @@ struct IconEdit: View {
                         loading += 1; pic = nil; color = nil
                         mark = AppGlyph.mark(Thing(id: thing.id, root: thing.root, name: thing.name, scene: thing.scene, date: thing.date))
                     }
-                } footer: { Text("也可以让 AI 帮你换图标。") }
+                } footer: { Text("也可以让 AI 为你更换图标。") }
               }
               .themedRow()      // 行底跟着「表面」走
             }

@@ -370,7 +370,7 @@ struct BackupSection: View {
             guard case .success(let dir) = r else { return }
             chosen = dir
         }
-        .alert("恢复这份备份？", isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } }) {
+        .alert("恢复此备份？", isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } }) {
             Button("恢复备份", role: .destructive) {
                 guard let dir = chosen else { return }
                 chosen = nil

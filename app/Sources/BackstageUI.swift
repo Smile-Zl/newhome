@@ -17,7 +17,7 @@ struct BackstagePage: View {
                     LabeledContent("电脑", value: l.name)
                     LabeledContent("状态") {
                         if status != nil { Label("已连接", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-                        else if trouble != nil { Text("连不上").foregroundStyle(.secondary) }
+                        else if trouble != nil { Text("无法连接").foregroundStyle(.secondary) }
                         else { ProgressView() }
                     }
                     if let p = status?["providers"] as? [[String: Any]] {
@@ -25,16 +25,16 @@ struct BackstagePage: View {
                     }
                 } footer: { Text(trouble ?? "这台电脑开着，就能替你在后台干活：定时做、盯着网页、跑 Claude Code 或 Codex。进度、结果和需要你批准的事在 作品 → 项目 里查看。") }
                 Section {
-                    Button("断开这台电脑", role: .destructive) { forgetting = true }
-                        .confirmationDialog("断开这台电脑？", isPresented: $forgetting, titleVisibility: .visible) {
+                    Button("断开此电脑", role: .destructive) { forgetting = true }
+                        .confirmationDialog("断开此电脑？", isPresented: $forgetting, titleVisibility: .visible) {
                             Button("断开", role: .destructive) { Backstage.link = nil; link = nil; status = nil }
-                        } message: { Text("手机这边不再连接它；电脑上已经交代的任务会继续，可在电脑上用 newhome-host revoke 撤销这台手机。") }
+                        } message: { Text("此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑上执行 newhome-host revoke 撤销此设备的授权。") }
                 }
             } else {
                 Section {
                     Button("连接电脑") { adding = true }
                 } footer: {
-                    Text("在电脑或服务器上运行 Yowo 后台，执行 newhome-host pair，把得到的邀请粘贴或扫码到这里。活在你自己的电脑上干，内容全程加密。")
+                    Text("在电脑或服务器上运行 Yowo 后台，执行 newhome-host pair，将得到的邀请粘贴或扫码到这里。任务在你自己的电脑上运行，内容全程加密。")
                 }
             }
           }
@@ -74,13 +74,13 @@ struct BackstagePair: View {
                         PasteButton(payloadType: String.self) { got in Task { @MainActor in text = got.first ?? "" } }
                             .buttonBorderShape(.capsule).labelStyle(.iconOnly)
                     }
-                    Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }.buttonStyle(.borderless).accessibilityLabel("扫码")
+                    Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }.buttonStyle(.borderless).accessibilityLabel("扫描二维码")
                 }
                 TextField("其他地址（可选，如 Tailscale 地址）", text: $extra)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             } footer: {
                 if let trouble { Text(trouble).foregroundStyle(.red) }
-                else { Text("邀请在电脑上执行 newhome-host pair 得到，5 分钟内有效。出门在外要连回家里的电脑，可以在两边都装 Tailscale，把电脑的 Tailscale 地址填在第二格。") }
+                else { Text("在电脑上执行 newhome-host pair 获取邀请，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。") }
             }
           }
           .themedRow()      // 行底跟着「表面」走
@@ -144,7 +144,7 @@ struct Projects: View {
                     ContentUnavailableView {
                         Label("连接 Yowo 后台", systemImage: "desktopcomputer")
                     } description: {
-                        Text("连接一台一直开着的电脑或服务器，AI 可以在那边替你长时间干活：定时做、盯着网页、跑 Claude Code 或 Codex。")
+                        Text("连接一台持续运行的电脑或服务器，AI 可在其上为你执行长时间任务：定时执行、监测网页、运行 Claude Code 或 Codex。")
                     } actions: {
                         Button("连接") { linking = true }.buttonStyle(.borderedProminent)
                     }
@@ -163,11 +163,11 @@ struct Projects: View {
                 Section { ProgressView().frame(maxWidth: .infinity) }.listRowBackground(Color.clear)
             } else {
                 if !asks.isEmpty {
-                    Section("等你批准") { ForEach(asks, id: \.rowID) { a in AskRow(ask: a) { await load() } } }
+                    Section("等待你的批准") { ForEach(asks, id: \.rowID) { a in AskRow(ask: a) { await load() } } }
                 }
                 if tasks.isEmpty {
                     Section {
-                        ContentUnavailableView("还没有任务", systemImage: "checklist", description: Text("在对话里说「交给电脑去办」，或者在下面新建。"))
+                        ContentUnavailableView("暂无任务", systemImage: "checklist", description: Text("在对话中说「交给电脑去办」，或在下方新建。"))
                     }
                     .listRowBackground(Color.clear)
                 } else {
@@ -310,7 +310,7 @@ private struct TaskDetail: View {
                 LabeledContent("权限模式", value: Backstage.modeName(task["mode"] as? String ?? "auto"))
             }
             if runs.isEmpty {
-                Section { Text("还没有运行记录").foregroundStyle(.secondary) }
+                Section { Text("暂无运行记录").foregroundStyle(.secondary) }
             }
             ForEach(runs, id: \.rowID) { r in
                 Section {
@@ -323,8 +323,8 @@ private struct TaskDetail: View {
             }
             if (task["state"] as? String) == "active" {
                 Section {
-                    Button("停止这个任务", role: .destructive) { stopping = true }
-                        .confirmationDialog("停止这个任务？", isPresented: $stopping, titleVisibility: .visible) {
+                    Button("停止此任务", role: .destructive) { stopping = true }
+                        .confirmationDialog("停止此任务？", isPresented: $stopping, titleVisibility: .visible) {
                             Button("停止", role: .destructive) {
                                 Task {
                                     do { _ = try await Backstage.call("cancel", ["task": task["id"] as? String ?? ""]); await done(); dismiss() }
@@ -422,7 +422,7 @@ struct NewBackstageTask: View {
                     } else {
                         TextField("出现这段文字时提醒我", text: $contains)
                     }
-                } footer: { Text("每 15 分钟看一次，最多盯 30 天。只读公开网页。") }
+                } footer: { Text("每 15 分钟检查一次，最长持续 30 天。仅读取公开网页。") }
             } else {
                 Section {
                     TextField("任务说明", text: $prompt, axis: .vertical).lineLimit(3...10)

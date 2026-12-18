@@ -79,6 +79,7 @@ jobs:
           xcrun simctl ui "$UDID" appearance dark
           xcrun simctl launch "$UDID" app.newhome -AppleLanguages "(zh-Hans)"; sleep 6
           xcrun simctl io "$UDID" screenshot "$PWD/../out/dark.png"
+          git log -1 --format=%s | grep -q 看英文 && for v in desk chatFirst tabs; do xcrun simctl terminate "$UDID" app.newhome; xcrun simctl ui "$UDID" appearance light; xcrun simctl launch "$UDID" app.newhome -AppleLanguages "(en)" -AppleLocale en_US -$v; sleep 8; xcrun simctl io "$UDID" screenshot "$PWD/../out/en-$v.png"; done      # 说明里写了看英文：用英文开三种首页各截一张
           cd ..
           export LC_ALL=C      # 日志里有截断的汉字，按 UTF-8 认的话那几行 grep 会整行跳过，偏偏就是没过的原因
           # 编译错误先放（编译命令那几行很长、很多，不要；不然错误会被挤出前 150 行）

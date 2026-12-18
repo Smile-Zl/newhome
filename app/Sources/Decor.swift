@@ -169,7 +169,7 @@ struct DecorStudio: View {
                         ChatSwatch().frame(width: 76, height: 76)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("整体外观").font(.ui(.headline))
-                            Text("颜色、字体、气泡、背景，所有页面一起变").font(.ui(.footnote)).foregroundStyle(.secondary)
+                            Text("颜色、字体、气泡、背景，所有页面同步更改").font(.ui(.footnote)).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.ui(.footnote).weight(.semibold)).foregroundStyle(.tertiary)
@@ -183,15 +183,15 @@ struct DecorStudio: View {
             }
             Section {
                 ForEach([("chat", "聊天")] + DecorStudio.names, id: \.0) { key, name in pageRow(key, name) }
-            } header: { Text("到页面上改") } footer: {
-                Text("会回到那一页，点到哪里改哪里。背景和贴纸只影响那一页，长按可以恢复跟随整体。")
+            } header: { Text("前往页面修改") } footer: {
+                Text("将返回该页面，轻点需要修改的位置即可编辑。背景和贴纸仅作用于该页面，长按可恢复为跟随整体外观。")
             }
           }
           .themedRow()      // 行底跟着「表面」走
         }
         .confirmationDialog(clearing == "past" ? "恢复跟随首页？" : "恢复跟随整体？", isPresented: Binding { clearing != nil } set: { if !$0 { clearing = nil } }, titleVisibility: .visible, presenting: clearing) { key in
             Button(key == "past" ? "恢复跟随首页" : "恢复跟随整体", role: .destructive) { home.restyle { l in l.decor?[key] = nil; if l.decor?.isEmpty == true { l.decor = nil } } }
-        } message: { key in Text(key == "past" ? "这一页的背景照片和贴纸会移除，改回跟随首页。" : "这一页的背景照片和贴纸会移除，改回跟随整体外观。") }
+        } message: { key in Text(key == "past" ? "此页面的背景照片和贴纸将被移除，恢复为跟随首页。" : "此页面的背景照片和贴纸将被移除，恢复为跟随整体外观。") }
         .modifier(Floor(bare: embedded))
         .navigationTitle("编辑外观")
         .navigationBarTitleDisplayMode(.inline)

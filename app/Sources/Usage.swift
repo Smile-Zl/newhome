@@ -146,7 +146,7 @@ struct UsagePage: View {
         List {
           Group {
             Section {      // 不垫底的这行单独一组（跟下面放一组，霓虹那圈灯顶边会不封口）
-                Picker("多久", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                Picker("时长", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
             }
             Section {
@@ -157,9 +157,9 @@ struct UsagePage: View {
                 .padding(.top, 4)
                 Chart(points) { p in
                     LineMark(x: .value("时间", p.at, unit: span == .year ? .month : .day), y: .value("token", p.n))
-                        .foregroundStyle(by: .value("哪种", p.kind))
+                        .foregroundStyle(by: .value("类型", p.kind))
                         .interpolationMethod(.monotone)
-                    if span == .week { PointMark(x: .value("时间", p.at, unit: .day), y: .value("token", p.n)).foregroundStyle(by: .value("哪种", p.kind)).symbolSize(20) }
+                    if span == .week { PointMark(x: .value("时间", p.at, unit: .day), y: .value("token", p.n)).foregroundStyle(by: .value("类型", p.kind)).symbolSize(20) }
                 }
                 .chartForegroundStyleScale(["输入": Color.accentColor, "缓存": Color.accentColor.opacity(0.4), "输出": Color.orange])
                 .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let n = v.as(Int.self) { Text(Usage.count(n)) } } } }
@@ -173,7 +173,7 @@ struct UsagePage: View {
                 .frame(height: 220)
                 .padding(.vertical, 8)
             } footer: {
-                Text("输入是发给 AI 的，缓存是重复发的那部分（便宜很多），输出是它回的。")
+                Text("输入为发送给 AI 的内容，缓存为重复发送的部分（费用较低），输出为 AI 回复的内容。")
             }
             Section("按模型（" + span.rawValue + "）") {
                 let rows = byModel

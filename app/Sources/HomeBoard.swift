@@ -265,7 +265,7 @@ struct BoardView<Line: View>: View {
                         .onTapGesture { opened = s }
                         .gesture(move(s))
                         .simultaneousGesture(rotate(s))
-                        .accessibilityElement().accessibilityLabel(label(s)).accessibilityAddTraits(.isButton).accessibilityHint("轻点编辑，按住拖动可换位置")
+                        .accessibilityElement().accessibilityLabel(label(s)).accessibilityAddTraits(.isButton).accessibilityHint("轻点进行编辑，按住拖动可调整位置")
                         .accessibilityIdentifier("板子." + s.kind.rawValue)
                 }
             }
@@ -535,7 +535,7 @@ private struct SlabApp: View {
             .buttonStyle(.plain)
             .task { note = Board.glance.notes[String(t.root)] }
         } else {
-            Text("这个小应用已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22)
+            Text("此小应用已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22)
         }
     }
 }
@@ -558,7 +558,7 @@ private struct SlabCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .clipped()
             } else {
-                Text("这个小组件已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("此小组件已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .modifier(Plate(on: plated))
@@ -817,7 +817,7 @@ private struct SlabEdit: View {
             Section("样式") {
                 if let picture { PhotoStyles(image: picture, slab: $draft) }
                 if draft.style == "polaroid" {
-                    TextField("写一句", text: Binding { draft.text ?? "" } set: { draft.text = $0.isEmpty ? nil : String($0.prefix(20)) })
+                    TextField("输入文字", text: Binding { draft.text ?? "" } set: { draft.text = $0.isEmpty ? nil : String($0.prefix(20)) })
                         .accessibilityIdentifier("相片.写一句")
                 }
                 if draft.style != nil {

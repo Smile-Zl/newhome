@@ -77,7 +77,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
         case "rename": "改名叫：" + (d["name"] as? String ?? "")
         case "change_me": "改自己的设置"
-        case "set_avatar": "换头像"
+        case "set_avatar": "更换头像"
         case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
         case "start_group": "建群聊"
         case "name_group": "把群名改成了：" + (d["name"] as? String ?? "")

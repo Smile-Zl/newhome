@@ -34,7 +34,7 @@ struct Receipt: View {
                     Task { note = await home.cancelTicket(act, in: bubble); busy = false }
                 }
                 Button("保留", role: .cancel) {}
-            } message: { Text("「\(act.gist)」将不再提醒。之后可以让 AI 重新设定。") }
+            } message: { Text("「\(act.gist)」将不再提醒。之后可让 AI 重新设定。") }
     }
 
     private var card: some View {
@@ -67,8 +67,8 @@ struct Receipt: View {
                     .font(.ui(.subheadline))
                     .disabled(busy)
                 }
-                if lost, !gone { Text("系统中已找不到这一条，可以让 AI 重新设定。").font(.ui(.caption)).foregroundStyle(.secondary) }
-                if open, act.name == "follow_up", rule == nil { Text("到时间前，系统允许时会先在后台查好，会计入用量。").font(.ui(.caption)).foregroundStyle(.secondary) }
+                if lost, !gone { Text("系统中已找不到此提醒，可让 AI 重新设定。").font(.ui(.caption)).foregroundStyle(.secondary) }
+                if open, act.name == "follow_up", rule == nil { Text("在提醒时间之前，系统允许时会提前在后台完成查询，计入用量。").font(.ui(.caption)).foregroundStyle(.secondary) }
                 if let note { Text(note).font(.ui(.caption)).foregroundStyle(.red) }
             }
             .padding(12)

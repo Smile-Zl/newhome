@@ -206,7 +206,7 @@ struct Desk: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 14) { ForEach(items.prefix(n)) { row($0) } }
         } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
-            Text("今天没有安排").font(.ui(.subheadline)).foregroundStyle(dim)
+            Text("今天没有日程").font(.ui(.subheadline)).foregroundStyle(dim)
         }
         if loaded, !(Today.canSeeEvents && Today.canSeeTodos) {      // 少了权限：只在这块里说一回，缩成一行也放得下
             if Today.neverAsked {
@@ -231,8 +231,8 @@ struct Desk: View {
                 .modifier(Tappable(bit: .accent, page: "home"))      // 圆点、勾选圈用的是强调色
         } else if loaded, Today.canSeeEvents || Today.canSeeTodos {
             VStack(alignment: .leading, spacing: 12) {
-                Text("今天没有安排").font(.ui(.title3)).foregroundStyle(dim)
-                Text("在下面说一句，比如「下午三点提醒我取快递」。").font(.ui(.subheadline)).foregroundStyle(faint)
+                Text("今天没有日程").font(.ui(.title3)).foregroundStyle(dim)
+                Text("在下方输入，例如「下午三点提醒我取快递」。").font(.ui(.subheadline)).foregroundStyle(faint)
             }
         }
         if loaded, !(Today.canSeeEvents && Today.canSeeTodos) { access }
@@ -351,7 +351,7 @@ struct Desk: View {
                     .frame(width: 44, height: 50).contentShape(.rect)
             }
             .accessibilityLabel("添加")
-            TextField(home.mind.map { "对 \($0.name) 说一句" } ?? "输入消息", text: $text)
+            TextField(home.mind.map { "给 \($0.name) 发消息" } ?? "输入消息", text: $text)
                 .focused($typing)
                 .accessibilityIdentifier("首页.输入框")
                 .submitLabel(.send)

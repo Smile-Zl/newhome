@@ -717,10 +717,10 @@ struct Trace: View {
         } else if act.name == "make" {
             if let t = home.made(act.thing) { Cover(thing: t) }
         } else if act.name == "change_data", act.result.hasPrefix("改好了") {
-            if act.result.contains("对方撤销了") { Label("已撤销，已恢复修改前的数据", systemImage: "arrow.uturn.backward").font(.ui(.subheadline)).foregroundStyle(.secondary) }
+            if act.result.contains("对方撤销了") { Label("已撤销，数据已恢复到修改前", systemImage: "arrow.uturn.backward").font(.ui(.subheadline)).foregroundStyle(.secondary) }
             else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Button("撤销这次修改", systemImage: "arrow.uturn.backward") { Task { await home.undoData(act, in: bubble) } }.font(.ui(.subheadline))
+                    Button("撤销此次修改", systemImage: "arrow.uturn.backward") { Task { await home.undoData(act, in: bubble) } }.font(.ui(.subheadline))
                     if let n = home.undoNote { Text(n).font(.ui(.caption)).foregroundStyle(.red) }
                 }
             }

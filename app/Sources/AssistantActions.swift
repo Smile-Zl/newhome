@@ -9,14 +9,14 @@ struct AddTodoIntent: AppIntent {
     static let title: LocalizedStringResource = "添加待办"
     static let description = IntentDescription("向「提醒事项」添加一条待办，可以指定提醒时间。")
 
-    @Parameter(title: "内容", requestValueDialog: "要记什么？")
+    @Parameter(title: "内容", requestValueDialog: "要记录什么？")
     var text: String
     @Parameter(title: "提醒时间")
     var due: Date?
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return .result(dialog: "没有收到内容") }
+        guard !t.isEmpty else { return .result(dialog: "未收到内容") }
         if let no = await Phone.addTodo(t, due: due) { return .result(dialog: IntentDialog(stringLiteral: no)) }
         let when = due.map { "，" + Phone.stamp($0) + " 提醒" } ?? ""
         return .result(dialog: IntentDialog(stringLiteral: "已添加待办「\(t)」\(when)"))
@@ -27,17 +27,17 @@ struct RemindLaterIntent: AppIntent {
     static let title: LocalizedStringResource = "定时提醒"
     static let description = IntentDescription("到指定时间由 Yowo 发送一条提醒通知。")
 
-    @Parameter(title: "提醒内容", requestValueDialog: "提醒什么？")
+    @Parameter(title: "提醒内容", requestValueDialog: "提醒内容是什么？")
     var text: String
-    @Parameter(title: "时间", requestValueDialog: "什么时候提醒？")
+    @Parameter(title: "时间", requestValueDialog: "要在什么时间提醒？")
     var at: Date
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return .result(dialog: "没有收到提醒内容") }
-        guard at > Date.now.addingTimeInterval(5) else { throw $at.needsValueError("这个时间已经过了，请说一个之后的时间") }      // 当场再问一遍，不用从头来
+        guard !t.isEmpty else { return .result(dialog: "未收到提醒内容") }
+        guard at > Date.now.addingTimeInterval(5) else { throw $at.needsValueError("该时间已过，请指定之后的时间") }      // 当场再问一遍，不用从头来
         guard at < Date.now.addingTimeInterval(366 * 86_400) else { return .result(dialog: "只能设置一年以内的提醒") }
-        guard await Notify.allowed() else { return .result(dialog: "Yowo 还没有通知权限。请打开 Yowo，在「设置 → 聊天」里允许通知") }
+        guard await Notify.allowed() else { return .result(dialog: "Yowo 尚未获得通知权限。请打开 Yowo，在「设置 → 聊天」中允许通知") }
         // 点通知回到现在这段对话（要是存过的）；没有就只提醒
         let chat = Home.shared.flatMap { h in h.entries.contains { $0.id == h.id } ? h.id : nil }
         let failed = await Notify.later(String(t.prefix(200)), at: at, urgent: false, from: nil, chat: chat, tint: "", plain: true)

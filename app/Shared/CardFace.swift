@@ -89,7 +89,7 @@ struct CardFace: View {
 
     @ViewBuilder private var home: some View {
         if shown.isEmpty {
-            Label("长按编辑，选一张拼好的卡", systemImage: "square.dashed").font(.caption).foregroundStyle(ink.opacity(0.6))
+            Label("长按进行编辑，选择一个已创建的小组件", systemImage: "square.dashed").font(.caption).foregroundStyle(ink.opacity(0.6))
         } else if size == .medium, shown.allSatisfy({ [.chat, .app, .ask].contains($0.kind) }) {
             HStack(spacing: 10) { ForEach(shown) { tile($0) } }      // 一排入口
         } else {
@@ -159,7 +159,7 @@ struct CardFace: View {
                 let n = Board.days(to: d)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(b.text ?? "倒数日").font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
-                    Text(n == 0 ? "就是今天" : n > 0 ? "还有 \(n) 天" : "已过 \(-n) 天").font(.title3.weight(.semibold)).foregroundStyle(ink)
+                    Text(n == 0 ? "就在今天" : n > 0 ? "还有 \(n) 天" : "已过 \(-n) 天").font(.title3.weight(.semibold)).foregroundStyle(ink)
                 }
             } else { faint("倒数日：请设置日期", "hourglass") }
         case .note:
@@ -236,7 +236,7 @@ struct CardFace: View {
                         Text(r.name).font(.caption2.weight(.semibold))
                         Text(r.text).font(.caption).lineLimit(2)
                     }.frame(maxWidth: .infinity, alignment: .leading)
-                } else { Text("还没有回复").font(.caption) }
+                } else { Text("暂无回复").font(.caption) }
             case (_, .agenda):
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(Array(outside.agenda.prefix(2).enumerated()), id: \.offset) { _, l in Text(l.time + " " + l.title).font(.caption).lineLimit(1) }

@@ -76,6 +76,7 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
+        CFBundleLocalizations: [zh-Hans, en]      # 中文、英文
         CFBundleDisplayName: Yowo
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -101,27 +102,27 @@ targets:
         # 「帮我盯着」的事到点前在后台先查好
         BGTaskSchedulerPermittedIdentifiers: [app.newhome.scout, app.newhome.reach]
         NSUserActivityTypes: [INSendMessageIntent]
-        NSAlarmKitUsageDescription: 你让 AI 定闹钟、计时时用，静音时也会响
-        NSContactsUsageDescription: 你让 AI 打电话、写信息和邮件，或者查某个人的联系方式时，在通讯录里找到这个人
-        NSPhotoLibraryUsageDescription: 你让 AI 找某张照片或截图时，在相册里翻找。识别文字和画面在本机进行，识别结果和拿出来的那一张会发送给你使用的 AI
-        NSPhotoLibraryAddUsageDescription: 你把 AI 生成的图片或聊天里的图片存进相册时用
-        NSHomeKitUsageDescription: 你让 AI 查看和控制「家庭」App 里的设备时用
-        NSAppleMusicUsageDescription: 你让 AI 放歌、切歌时，从你的音乐资料库里挑歌
-        NSHealthShareUsageDescription: 你问 AI 睡得怎样、走了多少步时，读取你允许的健康数据（只读，不会修改）
+        NSAlarmKitUsageDescription: 当你让 AI 设定闹钟或计时器时使用，设备静音时也会响铃。
+        NSContactsUsageDescription: 当你让 AI 拨打电话、发送信息和邮件，或查询联系方式时，用于在通讯录中查找联系人。
+        NSPhotoLibraryUsageDescription: 当你让 AI 查找某张照片或截图时，用于在相册中查找。文字和画面识别在本机进行，识别结果和找到的照片会发送给你使用的 AI。
+        NSPhotoLibraryAddUsageDescription: 当你将 AI 生成的图片或对话中的图片存储到相册时使用。
+        NSHomeKitUsageDescription: 当你让 AI 查看和控制「家庭」App 中的设备时使用。
+        NSAppleMusicUsageDescription: 当你让 AI 播放或切换歌曲时，用于从你的音乐资料库中选择歌曲。
+        NSHealthShareUsageDescription: 当你向 AI 询问睡眠、步数等情况时，读取你允许的健康数据（只读取，不会修改）。
         # 苹果要求开了「健康」就两句都写，哪怕只读
-        NSHealthUpdateUsageDescription: 在手表上开启「实时心率」时，需要临时开始一次体能训练来持续测量，关闭后不保存记录。除此之外 Yowo 不会写入或修改「健康」里的内容
+        NSHealthUpdateUsageDescription: 在 Apple Watch 上开启「实时心率」时，需要临时开始一次体能训练以持续测量，关闭后不保存记录。除此之外，Yowo 不会写入或修改「健康」中的内容。
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # iPad 四个方向都能转（分屏、台前调度也要求写全）
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CADisableMinimumFrameDurationOnPhone: true
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
-        NSLocalNetworkUsageDescription: 连接你自己电脑上的本地模型（Ollama、LM Studio）、Yowo 后台和家里的 Home Assistant
+        NSLocalNetworkUsageDescription: 用于连接你电脑上的本地模型（Ollama、LM Studio）、Yowo 后台和家中的 Home Assistant。
         NSMicrophoneUsageDescription: 用于录制语音消息和语音通话
-        NSSpeechRecognitionUsageDescription: 用于语音消息转写和语音通话。根据所选识别位置和设备支持情况，音频可能发送给 Apple 进行识别
-        NSCalendarsFullAccessUsageDescription: 你让 AI 看日程、帮你加日程时用
-        NSLocationWhenInUseUsageDescription: 开启「位置」后，你问到附近、当地天气等问题时获取一次当前位置，地名会发送给你使用的 AI；你让 AI 到某个地方提醒你时，由系统判断是否到了那里
-        NSRemindersFullAccessUsageDescription: 你让 AI 看待办、帮你加提醒时用
-        NSCameraUsageDescription: 拍照发给 AI，或者扫中转站、服务器给的二维码
+        NSSpeechRecognitionUsageDescription: 用于语音消息转写和语音通话。根据所选识别位置和设备支持情况，音频可能会发送给 Apple 进行识别。
+        NSCalendarsFullAccessUsageDescription: 当你让 AI 查看或添加日程时使用。
+        NSLocationWhenInUseUsageDescription: 开启「位置」后，当你询问附近信息、当地天气等问题时获取一次当前位置，地名会发送给你使用的 AI；当你让 AI 在到达某地时提醒你，由系统判断是否已到达。
+        NSRemindersFullAccessUsageDescription: 当你让 AI 查看待办或添加提醒时使用。
+        NSCameraUsageDescription: 用于拍照发送给 AI，或扫描中转服务和服务器提供的二维码。
         ITSAppUsesNonExemptEncryption: false
   # 手表上的新家：说一句、今天的事、实时心率。自己不连网，都问配对的 iPhone（Sources/Wrist.swift）
   NewhomeWatch:
@@ -144,6 +145,7 @@ targets:
     info:
       path: Watch/Info.plist
       properties:
+        CFBundleLocalizations: [zh-Hans, en]      # 中文、英文
         CFBundleDisplayName: Yowo
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -152,8 +154,8 @@ targets:
         WKCompanionAppBundleIdentifier: app.newhome
         # 实时心率开着时，抬腕放下也接着测
         WKBackgroundModes: [workout-processing]
-        NSHealthShareUsageDescription: 开启「实时心率」后读取你的心率，让 AI 可以看到你现在的心率
-        NSHealthUpdateUsageDescription: 开启「实时心率」时，需要临时开始一次体能训练来持续测量，关闭后不保存记录
+        NSHealthShareUsageDescription: 开启「实时心率」后读取你的心率，使 AI 能够了解你当前的心率。
+        NSHealthUpdateUsageDescription: 开启「实时心率」时，需要临时开始一次体能训练以持续测量，关闭后不保存记录。
         ITSAppUsesNonExemptEncryption: false
   # 桌面、锁屏小组件：画用户在 App 里拼好的卡
   NewhomeWidgets:
@@ -173,11 +175,12 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
+        CFBundleLocalizations: [zh-Hans, en]      # 中文、英文
         CFBundleDisplayName: Yowo
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
-        NSCalendarsFullAccessUsageDescription: 在小组件上显示今天的日程
+        NSCalendarsFullAccessUsageDescription: 用于在小组件上显示今天的日程。
   # 系统分享面板里的 Yowo：把文字、链接、图片、文件交给 App
   NewhomeShare:
     type: app-extension
@@ -197,6 +200,7 @@ targets:
     info:
       path: Share/Info.plist
       properties:
+        CFBundleLocalizations: [zh-Hans, en]      # 中文、英文
         CFBundleDisplayName: Yowo
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleShortVersionString: $(MARKETING_VERSION)

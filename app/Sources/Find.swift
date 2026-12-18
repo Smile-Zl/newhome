@@ -34,13 +34,13 @@ struct Finder: View {
                             DatePicker("从", selection: $day, in: ...until, displayedComponents: .date)
                             DatePicker("到", selection: $until, in: day...Date.now, displayedComponents: .date)
                         } else {
-                            DatePicker("哪天", selection: $day, in: ...Date.now, displayedComponents: .date)
+                            DatePicker("日期", selection: $day, in: ...Date.now, displayedComponents: .date)
                                 .datePickerStyle(.graphical)
                         }
                     }
                     .environment(\.locale, Locale(identifier: "zh_CN"))
                     Section {
-                    } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，查看当天所有会话的消息，按时间排列。") }
+                    } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，按时间顺序查看当天所有对话中的消息。") }
                     if !line.isEmpty {
                         Section {
                             ForEach(line) { h in row(h, when: span ? .dateTime.month().day().hour().minute() : .dateTime.hour().minute(), mark: "") }

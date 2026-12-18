@@ -75,10 +75,10 @@ struct Connect: View {
             else if trying { checking }
         }
         Section {
-            SecureField("API 密钥", text: $key, prompt: Text("没设置就留空")).onSubmit(go)
+            SecureField("API 密钥", text: $key, prompt: Text("未设置可留空")).onSubmit(go)
         } header: { Text("API 密钥（可选）") } footer: {
             if trouble == .key { Text(Trouble.key.words).foregroundStyle(.red) }
-            else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接过本地模型，重新连接将替换原有配置。") }
+            else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接本地模型，重新连接将替换现有配置。") }
         }
         stepList("如何设置", [Step(text: "在电脑上启动 Ollama 或 LM Studio，并加载模型"),
                   Step(text: "开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」"),
@@ -108,13 +108,13 @@ struct Connect: View {
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
                     .accessibilityIdentifier("地址")
                 Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
-                    .buttonStyle(.borderless).accessibilityLabel("扫码")
+                    .buttonStyle(.borderless).accessibilityLabel("扫描二维码")
             }
         } header: { Text(provider.abroad ? "代理或中转地址（可选）" : "中转地址（可选）") } footer: {
             if let t = trouble, t != .key, t != .money, t != .busy {
                 Text(Connect.loopback(entry) ? Connect.loopNote : t.words + (t == .road && provider.abroad && entry.isEmpty ? "。可以填写自己服务器的地址再试" : "")).foregroundStyle(.red)
             } else if let said { Text(said).foregroundStyle(said.hasPrefix("已填入") ? Color.secondary : Color.red) }
-            else if provider.abroad { Text("如果要通过自己的服务器访问，填写它的地址。") }
+            else if provider.abroad { Text("如需通过自己的服务器访问，请填写其地址。") }
         }
         stepList("如何获取 API 密钥", steps)
     }

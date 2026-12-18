@@ -999,7 +999,7 @@ final class WalkTests: XCTestCase {
         app.buttons["清除所有网站数据"].firstMatch.tap()
         XCTAssert(app.buttons["清除"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["清除"].firstMatch.tap()
-        XCTAssert(app.staticTexts["没有网站数据"].waitForExistence(timeout: 15), "没清掉")
+        XCTAssert(app.staticTexts["暂无网站数据"].waitForExistence(timeout: 15), "没清掉")
         shot("网9-清掉了")
         app.buttons["关闭"].firstMatch.tap()      // 收起网站数据那一页
         sleep(1)

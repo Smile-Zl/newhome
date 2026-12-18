@@ -1,0 +1,26 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "CFBundleDisplayName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yowo"
+          }
+        }
+      }
+    },
+    "用于在小组件上显示今天的日程。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to show today’s events in widgets."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

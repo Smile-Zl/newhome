@@ -247,7 +247,7 @@ struct PhotoAim: View {
             .padding(.vertical, 14)      // 胶带会探出上边一点
             .accessibilityElement()
             .accessibilityLabel("照片取景")
-            .accessibilityHint("拖动选择显示的部分，双指缩放")
+            .accessibilityHint("拖动选择要显示的区域，双指缩放")
             .accessibilityIdentifier("板子.取景")
     }
 }

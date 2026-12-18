@@ -305,7 +305,7 @@ struct Grips: View {
           Group {
             Section {
                 Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(Part.make) } set: { home.flip(Part.make, $0) })
-            } footer: { Text("关闭后 AI 只聊天：不联网、不做应用和文件、不动日历和设备。记忆不受影响。") }
+            } footer: { Text("关闭后 AI 仅进行对话：不联网，不创建应用和文件，不访问日历和设备。记忆不受影响。") }
             Section {
                 Toggle(isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } }) {
                     Text("读取")
@@ -321,11 +321,11 @@ struct Grips: View {
                     }
                     Toggle("调整外观", isOn: Binding { !home.off.contains(.look) } set: { home.flip(.look, $0) })
                 }
-            } footer: { Text("读取是查看应用、资料、日历和设备；写入是创建、修改和控制它们。") }
+            } footer: { Text("读取指查看应用、资料、日历和设备；写入指创建、修改和控制它们。") }
             .disabled(home.off.contains(Part.make))
             Section {
                 Toggle("游戏开发", isOn: $engines)
-            } header: { Text("开发") } footer: { Text("开启后 AI 可以做 2D、3D 游戏，支持横屏和手柄。不做游戏时关掉，发给 AI 的内容更少。") }
+            } header: { Text("开发") } footer: { Text("开启后 AI 可以制作 2D、3D 游戏，支持横屏和游戏手柄。不制作游戏时建议关闭，以减少发送给 AI 的内容。") }
             .disabled(home.off.contains(Part.make))
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
@@ -365,7 +365,7 @@ struct Links: View {
                 NavigationLink { BackstagePage() } label: {
                     LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("Yowo 后台", systemImage: "desktopcomputer") }
                 }
-            } header: { Text("电脑") } footer: { Text("连接一台一直开着的电脑或服务器，让 AI 在那边长时间替你干活。") }
+            } header: { Text("电脑") } footer: { Text("连接一台持续运行的电脑或服务器，让 AI 在其上为你执行长时间任务。") }
           }
           .themedRow()      // 行底跟着「表面」走
         }
@@ -496,7 +496,7 @@ struct ChatSettings: View {
                 }
                 Picker("分条回复", selection: $split) {
                     Text("自动").tag("auto")
-                    Text("多分条").tag("more")
+                    Text("多条显示").tag("more")
                     Text("合并为一条").tag("one")
                 }
                 Toggle("表情回应", isOn: $reactions)
@@ -569,7 +569,7 @@ struct AvatarPicker: View {
             }
             if one.avatar != nil { Button("恢复默认头像", systemImage: "arrow.uturn.backward") { home.setAvatar(one, nil) } }
         } label: { Avatar(mind: one) }
-        .accessibilityLabel("换头像")
+        .accessibilityLabel("更换头像")
         .photosPicker(isPresented: $choosing, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
             guard let item else { return }

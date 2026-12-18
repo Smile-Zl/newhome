@@ -1099,7 +1099,7 @@ struct Notes: View {
             }
             .decorated("notes")
             .decorEditing("notes")
-            .overlay { if side == 0 && loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("暂无记忆", systemImage: "bookmark", description: Text("AI 会自动保存对话中值得记住的信息，也可以点右上角「新建」手动添加。")) } }
+            .overlay { if side == 0 && loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("暂无记忆", systemImage: "bookmark", description: Text("AI 会自动保存对话中值得记住的信息，也可以轻点右上角的「新建」手动添加。")) } }
             .searchable(text: $find, prompt: "搜索记忆")
             .alert("新建记忆", isPresented: $writing) {
                 TextField("例如：我每周三休息", text: $draft)
@@ -1200,7 +1200,7 @@ struct Story: View {
                                 Label(q.text, systemImage: "quote.opening").font(.ui(.subheadline)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityHint("跳到这句原话")
+                            .accessibilityHint("跳转到原消息")
                         } else {
                             Label(q.text, systemImage: "quote.opening").font(.ui(.subheadline)).foregroundStyle(.secondary)
                         }
@@ -1261,17 +1261,17 @@ struct MemorySettings: View {
           Group {
             Section {
                 Toggle("跨对话记忆", isOn: Binding { !home.off.contains(.memory) } set: { home.flip(.memory, $0) })
-            } footer: { Text("开着的时候，AI 在新聊天里也认得你，记得以前的事。") }
+            } footer: { Text("开启后，AI 在新对话中也能认出你，并记得以往的内容。") }
             Section {
-                Toggle("自动记下新事情", isOn: Binding { !home.gripsOff.contains(.remember) } set: { home.flip(.remember, $0) })
+                Toggle("自动记录新内容", isOn: Binding { !home.gripsOff.contains(.remember) } set: { home.flip(.remember, $0) })
                 Toggle("自动整理记忆", isOn: $sift).disabled(home.gripsOff.contains(.remember))
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("每句带多少记忆")
+                        Text("每条消息附带的记忆")
                         Spacer()
-                        Text(budget == 0 ? "不自动带" : "最多 \(Int(budget)) 字").foregroundStyle(.secondary).monospacedDigit()
+                        Text(budget == 0 ? "不自动附带" : "最多 \(Int(budget)) 字").foregroundStyle(.secondary).monospacedDigit()
                     }
-                    Slider(value: $budget, in: 0...6000, step: 500) { Text("每句带多少记忆") }
+                    Slider(value: $budget, in: 0...6000, step: 500) { Text("每条消息附带的记忆") }
                         .onChange(of: budget) { _, v in Home.budget = Int(v); home.memoEdits += 1 }      // 以前按旧预算贴的不再贴
                 }
                 .padding(.vertical, 4)

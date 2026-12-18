@@ -228,7 +228,7 @@ struct Works: View {
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("library.应用")
             }
-        } header: { Text("应用") } footer: { if home.apps.isEmpty { Text("让 AI 做一个，比如「做个喝水打卡」，做好的应用放在这里。") } }
+        } header: { Text("应用") } footer: { if home.apps.isEmpty { Text("可以让 AI 制作应用，例如「做一个喝水打卡」。制作完成的应用会显示在这里。") } }
         Section {
             // 左边一张大卡是媒体（AI 做的图，最近四张的缩略图；还没有也摆着），右边上下两张小卡是文档、项目
             HStack(spacing: 10) {
@@ -342,11 +342,11 @@ struct Works: View {
     @ViewBuilder private var empty: some View {
         let side = only ?? .home
         if only == .home, home.apps.isEmpty {
-            ContentUnavailableView("没有应用", systemImage: "square.grid.2x2", description: Text("让 AI 做一个，比如「做个记账的」「做个喝水打卡」。"))
+            ContentUnavailableView("暂无应用", systemImage: "square.grid.2x2", description: Text("可以让 AI 制作应用，例如「做一个记账应用」「做一个喝水打卡」。"))
         } else if side == .out, home.files().isEmpty {
-            ContentUnavailableView("没有文档", systemImage: "doc", description: Text("让 AI 把内容写成文档，比如计划、表格、网页，可以预览、编辑、分享。"))
+            ContentUnavailableView("暂无文档", systemImage: "doc", description: Text("可以让 AI 将内容写成文档，例如计划、表格、网页，支持预览、编辑和分享。"))
         } else if side == .media, home.media().isEmpty {
-            ContentUnavailableView("没有媒体", systemImage: "photo.on.rectangle", description: Text("AI 生成的图片会放在这里。"))
+            ContentUnavailableView("暂无媒体", systemImage: "photo.on.rectangle", description: Text("AI 生成的图片会显示在这里。"))
         }
     }
 }
@@ -458,7 +458,7 @@ struct ThingPreview: View {
             }
             Button("取消", role: .cancel) { rolling = nil }
         } message: { v in Text("当前的代码和配套文件会换成 " + v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 的版本。当前版本会留在历史版本里。应用里存的数据不受影响。") }
-        .alert("没有恢复", isPresented: Binding { rollNote != nil } set: { if !$0 { rollNote = nil } }) { Button("好", role: .cancel) {} } message: { Text(rollNote ?? "") }
+        .alert("未恢复", isPresented: Binding { rollNote != nil } set: { if !$0 { rollNote = nil } }) { Button("好", role: .cancel) {} } message: { Text(rollNote ?? "") }
         .sheet(isPresented: $iconing) { IconEdit(thing: home.apps.first { $0.root == thing.root } ?? thing).modifier(Follow()) }
         .presentationDetents([.large])
     }

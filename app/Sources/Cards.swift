@@ -139,7 +139,7 @@ struct CardsPage: View {
         List {
           Group {
             if cards.isEmpty {
-                Section { Text("还没有小组件。从下面选一款现成的，或者直接让 AI 帮你拼一个。").foregroundStyle(.secondary) }
+                Section { Text("暂无小组件。可从下方选择现成样式，或让 AI 为你制作。").foregroundStyle(.secondary) }
             } else {
                 Section {
                     ForEach(cards) { c in
@@ -147,17 +147,17 @@ struct CardsPage: View {
                             .swipeActions(allowsFullSwipe: false) { Button("删除", role: .destructive) { binning = c } }
                     }
                     .onMove { cards.move(fromOffsets: $0, toOffset: $1); Board.save(cards) }
-                } header: { Text("我的小组件") } footer: { Text("放到首页：在首页长按 → 编辑首页 → 添加。\n放到手机主屏幕：长按主屏幕空白处 → 编辑 → 添加小组件 → Yowo，添加后长按它选择要显示哪个。") }
+                } header: { Text("我的小组件") } footer: { Text("添加到首页：在首页长按，选择「编辑首页」→「添加」。\n添加到主屏幕：长按主屏幕空白处，选择「编辑」→「添加小组件」→「Yowo」，添加后长按小组件选择要显示的内容。") }
             }
             Section {
                 ForEach(Card.presets(home)) { p in
                     Button { var c = p; c.id = UUID().uuidString; editing = c } label: { Row(card: p) }.buttonStyle(.plain)      // 先看、先改，点「添加小组件」才加上
                 }
-            } header: { Text("添加") } footer: { Text("也可以在对话里说「帮我做一个显示天气和日程的小组件」。") }
+            } header: { Text("添加") } footer: { Text("也可以在对话中说「帮我做一个显示天气和日程的小组件」。") }
             Section {
                 Toggle("在灵动岛和锁屏显示回复进度", isOn: $live)
                 if live { Toggle("同时显示回复内容", isOn: $preview) }
-            } footer: { Text("AI 回复超过 3 秒时显示，回复完成后一分钟收起。显示内容时，锁屏上的人也能看到。") }
+            } footer: { Text("AI 回复超过 3 秒时显示，回复完成一分钟后收起。显示内容时，他人也可在锁定屏幕上看到。") }
           }
           .themedRow()      // 行底跟着「表面」走
         }

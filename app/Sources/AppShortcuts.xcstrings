@@ -1,0 +1,76 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "${applicationName}记个待办": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a to-do in ${applicationName}"
+          }
+        }
+      }
+    },
+    "在${applicationName}中提问": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask a question in ${applicationName}"
+          }
+        }
+      }
+    },
+    "在${applicationName}中新建对话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a new conversation in ${applicationName}"
+          }
+        }
+      }
+    },
+    "用${applicationName}定时提醒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a reminder with ${applicationName}"
+          }
+        }
+      }
+    },
+    "用${applicationName}添加待办": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a to-do with ${applicationName}"
+          }
+        }
+      }
+    },
+    "让${applicationName}提醒我": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Have ${applicationName} remind me"
+          }
+        }
+      }
+    },
+    "问${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

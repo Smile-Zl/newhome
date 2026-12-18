@@ -83,7 +83,7 @@ struct LoreList: View {
           .themedRow()      // 行底跟着「表面」走
         }
         .modifier(Floor())
-        .overlay { if all.isEmpty { ContentUnavailableView("暂无条目", systemImage: "books.vertical", description: Text("点右上角 + 添加。适合放菜单、规则、设定、常用资料等。")) } }
+        .overlay { if all.isEmpty { ContentUnavailableView("暂无条目", systemImage: "books.vertical", description: Text("轻点右上角的 + 添加。适合存放菜单、规则、设定、常用资料等。")) } }
         .navigationTitle("知识库").navigationBarTitleDisplayMode(.inline)
         .askDelete($binning, title: { "删除「\($0.title)」？" }, message: { _ in "这条内容会从知识库删除，删除后无法恢复。" }) { l in home.lore.removeAll { $0.id == l.id } }
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("添加", systemImage: "plus") { editing = Lore(title: "", keys: [], text: "") } } }
@@ -125,7 +125,7 @@ private struct LoreEdit: View {
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || Lore.keys(keys).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试，内容还在。") }
+            .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试，内容已保留。") }
             .onAppear { (title, keys, text) = (lore.title, lore.keys.joined(separator: "，"), lore.text) }
         }
     }

@@ -1,0 +1,76 @@
+# 界面文字：design/界面文字.tsv → 各个 target 的翻译文件（.xcstrings），顺便把改过的中文改进代码里
+# 表的四列：在哪（Sources / Widgets / Share / Watch / InfoPlist:Sources … / AppShortcuts）、原文（苹果导出的那个键）、改后中文（空着就是不改）、English
+# 英文要分单复数的写成 one:…|other:…（只对一个 %lld 的句子）
+# 用法：python tools/strings.py [--apply-zh]   不带参数只生成翻译文件；带 --apply-zh 先把中文改进 Swift 里（只改没有 %@ 这类占位的）
+import json, sys, re, pathlib, collections
+
+root = pathlib.Path(__file__).resolve().parent.parent
+app = root / 'app'
+table = root / 'design' / '界面文字.tsv'
+
+rows = []
+for n, line in enumerate(table.read_text(encoding='utf8').splitlines(), 1):
+    if not line.strip() or line.startswith('#'):
+        continue
+    parts = line.split('\t')
+    if len(parts) != 4:
+        sys.exit(f'第 {n} 行不是四列：{line[:60]}')
+    where, key, zh, en = parts
+    rows.append((where, key.replace('\\n', '\n'), zh.replace('\\n', '\n'), en.replace('\\n', '\n')))
+
+# 一、把改过的中文改进代码里（原文出现在 Swift 字符串里的地方原样换掉，测试里的也换）
+if '--apply-zh' in sys.argv:
+    files = [p for d in ('Sources', 'Widgets', 'Share', 'Watch', 'Shared', 'UITests', 'Tests') for p in (app / d).rglob('*.swift')]
+    texts = {p: p.read_text(encoding='utf8') for p in files}
+    todo = []
+    for where, key, zh, en in rows:
+        if not zh or zh == key or where.startswith('InfoPlist') or where == 'AppShortcuts':
+            continue
+        if re.search(r'%(@|lld|ld|d|f|\.\d+f|\d\$@|\d\$lld)', key):
+            todo.append(key)      # 带占位的：代码里是 \(…)，手改
+            continue
+        old = '"' + key.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
+        new = '"' + zh.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
+        hit = 0
+        for p in files:
+            c = texts[p].count(old)
+            if c:
+                texts[p] = texts[p].replace(old, new)
+                hit += c
+        if not hit:
+            todo.append(key)
+    for p in files:
+        if texts[p] != p.read_text(encoding='utf8'):
+            p.write_text(texts[p], encoding='utf8', newline='\n')
+    if todo:
+        print('这些要手改：')
+        for k in todo:
+            print('  ', k)
+
+# 二、生成翻译文件：键是改后的中文（没改就是原文）
+def unit(value):
+    return {'stringUnit': {'state': 'translated', 'value': value}}
+
+def english(en):
+    if en.startswith('one:') and '|other:' in en:
+        one, other = en[4:].split('|other:', 1)
+        return {'variations': {'plural': {'one': unit(one), 'other': unit(other)}}}
+    return unit(en)
+
+catalogs = collections.defaultdict(dict)
+for where, key, zh, en in rows:
+    if not en:
+        continue
+    k = zh or key
+    if where.startswith('InfoPlist:'):
+        target, name = where.split(':', 1)[1], 'InfoPlist'
+    elif where == 'AppShortcuts':
+        target, name = 'Sources', 'AppShortcuts'
+    else:
+        target, name = where, 'Localizable'
+    catalogs[(target, name)][k] = {'localizations': {'en': english(en)}}
+
+for (target, name), strings in catalogs.items():
+    out = app / target / f'{name}.xcstrings'
+    out.write_text(json.dumps({'sourceLanguage': 'zh-Hans', 'strings': dict(sorted(strings.items())), 'version': '1.0'}, ensure_ascii=False, indent=2) + '\n', encoding='utf8', newline='\n')
+    print(f'{out.relative_to(root)}：{len(strings)} 条')
