@@ -85,27 +85,48 @@ func open(a cipher.AEAD, e Envelope) ([]byte, error) {
 
 // 防重放：五分钟以外的、见过的编号都不认
 type seen struct {
-	mu  sync.Mutex
-	ids map[string]time.Time
+	mu   sync.Mutex
+	ids  map[string]time.Time
+	done map[string]*answer
+}
+
+// 一个请求的答案：办完了 ready 关上
+type answer struct {
+	ready chan struct{}
+	reply map[string]any
 }
 
 func (s *seen) fresh(c Call) bool {
+	_, first := s.claim("", c)
+	return first
+}
+
+// 认领一个请求：第一次来的返回新的答案位、true；同一台手机同一个编号又来了（超时后换了条路重发），
+// 返回第一次那份、false——照第一次的结果回，不再办一遍。过期的、没编号的返回 nil、false
+func (s *seen) claim(phone string, c Call) (*answer, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
 	if d := now.Sub(time.Unix(c.TS, 0)); d > 5*time.Minute || d < -5*time.Minute || c.ID == "" {
-		return false
+		return nil, false
+	}
+	if s.done == nil {
+		s.ids, s.done = map[string]time.Time{}, map[string]*answer{}
 	}
 	for k, t := range s.ids {
 		if now.Sub(t) > 11*time.Minute {
 			delete(s.ids, k)
+			delete(s.done, k)
 		}
 	}
-	if _, ok := s.ids[c.ID]; ok {
-		return false
+	k := phone + "|" + c.ID
+	if _, ok := s.ids[k]; ok {
+		return s.done[k], false
 	}
-	s.ids[c.ID] = now
-	return true
+	s.ids[k] = now
+	a := &answer{ready: make(chan struct{})}
+	s.done[k] = a
+	return a, true
 }
 
 // 配对邀请：一次性的码、这台机器的公钥、能连的地址。5 分钟内有效，用一次就作废
@@ -178,6 +199,11 @@ func (st *Store) Pair(e Envelope) (Envelope, error) {
 		return Envelope{}, errors.New("手机时间不对，或者请求太旧")
 	}
 	err = st.Do(func(s *State) error {
+		for _, p := range s.Phones { // 同一台手机（同一把钥匙）重发的配对：上一次已经成了，照样回成功
+			if p.ID == e.Phone && p.Pub == e.Pub {
+				return nil
+			}
+		}
 		ok := false
 		kept := s.Invites[:0]
 		for _, i := range s.Invites {

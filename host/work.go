@@ -57,6 +57,10 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 	step := func(text string) {
 		h.st.Do(func(s *State) error { s.log(t.ID, run, "step", firstLine(text, 160)); return nil })
 	}
+	if m := h.mode(t); m != t.Mode { // 电脑上关掉了「绕过权限」：以前建的任务也不再绕过
+		t.Mode = m
+		step("电脑上已经关掉了「绕过权限」，这次按自动模式跑，该问的照常问你")
+	}
 	var res Result
 	var err error
 	switch p.Style {
@@ -77,14 +81,16 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
+		settings, err := claudeSettings(h.st.Dir(), h.port, t.ID, run, dir, t.Mode)
+		if err != nil {
+			return Result{}, err
+		}
+		// 只读用户自己的设置（里面可能配了中转地址）；任务文件夹里的 .claude 设置是 AI 自己能写的，不读
 		args := []string{"-p", "--output-format", "stream-json", "--verbose", "--max-turns", strconv.Itoa(t.MaxTurns),
 			"--allowedTools", allowed, "--mcp-config", gate, "--strict-mcp-config",
-			"--permission-prompt-tool", "mcp__newhome__approve"}
+			"--permission-prompt-tool", "mcp__newhome__approve", "--setting-sources", "user", "--settings", settings}
 		if t.Mode == "plan" {
 			args = append(args, "--permission-mode", "plan")
-		}
-		if runtime.GOOS != "windows" { // Mac、Linux 再加一层它自带的沙盒；沙盒起不来就不跑
-			args = append(args, "--settings", `{"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":false}}`)
 		}
 		if p.Model != "" {
 			args = append(args, "--model", p.Model)
@@ -92,6 +98,10 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 		res, err = runCLI(ctx, dir, "claude", args, t.Prompt+outNote, step, claudeLine)
 	case "codex":
 		// 它自带的沙盒：在任务文件夹里随便写、随便执行，出了这个文件夹改不动；计划模式只读
+		// 它自己跑的命令不会来问「先问再做」：手动、接受编辑这两种答应了「命令先问」的，它做不到，不接
+		if t.Mode == "manual" || t.Mode == "edits" {
+			return Result{}, errors.New("Codex 自己执行命令时没法先问你，不能用「手动」「接受编辑」。换成自动或计划，或者换一种干活方式")
+		}
 		box := "workspace-write"
 		if t.Mode == "plan" {
 			box = "read-only"
@@ -121,6 +131,22 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 	}
 	res.Files = snapshot(dir, filepath.Join(h.st.Dir(), "runs", run))
 	return res, err
+}
+
+// 给 Claude Code 的 --settings：每一步之前先跑我们的钩子（用户设置里「总是允许」的也拦得住）；Mac、Linux 再加它自带的沙盒，沙盒起不来就不跑
+func claudeSettings(dataDir string, port int, task, run, dir, mode string) (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	q := func(s string) string { return `"` + strings.NewReplacer(`\`, `/`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(s) + `"` }
+	cmd := strings.Join([]string{q(self), "hook", "-data", q(dataDir), "-port", strconv.Itoa(port), "-task", q(task), "-run", q(run), "-dir", q(dir), "-mode", q(mode)}, " ")
+	set := map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "*", "hooks": []any{map[string]any{"type": "command", "command": cmd, "timeout": 86400}}}}}}
+	if runtime.GOOS != "windows" {
+		set["sandbox"] = map[string]any{"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false, "autoAllowBashIfSandboxed": false}
+	}
+	b, err := json.Marshal(set)
+	return string(b), err
 }
 
 const outNote = "\n\n（你在一台电脑上替用户在后台干活，用户现在不在旁边。当前目录是这个任务专用的文件夹，上次做的东西也在这里，可以接着做；只在这个文件夹里改东西。做完给一段简短的结果总结。要交给用户的文件放在当前目录最外层。）"
@@ -306,7 +332,7 @@ type tool struct {
 var tools = []tool{
 	{"read_web", "读一个公开网页的文字（只读）。", map[string]any{"type": "object", "properties": map[string]any{"url": map[string]any{"type": "string"}}, "required": []string{"url"}}},
 	{"write_file", "在这次任务的文件夹里写一个文件，交给用户（报告、表格、文本）。", map[string]any{"type": "object", "properties": map[string]any{"name": map[string]any{"type": "string"}, "content": map[string]any{"type": "string"}}, "required": []string{"name", "content"}}},
-	{"run_command", "在这个任务的文件夹里执行一条命令（Windows 上是 PowerShell，其他系统是 sh）：写代码、装依赖、跑程序、跑测试都用它。最多 10 分钟。删文件夹外的东西、提权、往外发布推送这类会先问用户。", map[string]any{"type": "object", "properties": map[string]any{"command": map[string]any{"type": "string"}}, "required": []string{"command"}}},
+	{"run_command", "在这个任务的文件夹里执行一条命令（Windows 上是 PowerShell，其他系统是 sh）：写代码、装依赖、跑程序、跑测试都用它。最多 10 分钟。除了只看一眼的命令（ls、cat、dir 这类），都会先问用户，用户不在旁边时可能要等。", map[string]any{"type": "object", "properties": map[string]any{"command": map[string]any{"type": "string"}}, "required": []string{"command"}}},
 	{"read_file", "读这个任务文件夹里的一个文件。", map[string]any{"type": "object", "properties": map[string]any{"path": map[string]any{"type": "string", "description": "相对任务文件夹的路径"}}, "required": []string{"path"}}},
 	{"ask_user", "要用户决定的事：发一个问题到用户手机，等用户点「允许」或「拒绝」。花钱、对外发东西、改用户的东西之前必须先问。", map[string]any{"type": "object", "properties": map[string]any{"question": map[string]any{"type": "string"}}, "required": []string{"question"}}},
 }

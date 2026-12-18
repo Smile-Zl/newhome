@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -41,16 +43,7 @@ func codexMCP(dataDir string, port int, task, run, dir, mode string, playwright 
 
 // 判断一件事要不要先问：要问就返回给她看的说明，不用问返回空
 func gateCheck(dir, mode, tool string, input map[string]any) (ask string, deny string) {
-	inside := func(p string) bool {
-		if p == "" {
-			return true
-		}
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(dir, p)
-		}
-		rel, err := filepath.Rel(dir, filepath.Clean(p))
-		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-	}
+	inside := func(p string) bool { return within(dir, p) }
 	if mode == "bypass" { // 电脑上打开了、这个任务也选了：什么都不问
 		return "", ""
 	}
@@ -61,7 +54,7 @@ func gateCheck(dir, mode, tool string, input map[string]any) (ask string, deny s
 	switch tool {
 	case "Bash", "PowerShell":
 		cmd := str(input["command"])
-		if needsAsk(cmd) || mode == "manual" || mode == "edits" { // 手动、接受编辑：命令都先问
+		if needsAsk(cmd) || mode == "manual" || mode == "edits" || (runtime.GOOS == "windows" && autoAsks(cmd)) { // 手动、接受编辑：命令都先问；Windows 上它没有沙盒，除了看一眼的都问
 			return "执行命令：\n" + cmd, ""
 		}
 		return "", ""
@@ -95,6 +88,14 @@ func gateCheck(dir, mode, tool string, input map[string]any) (ask string, deny s
 	}
 	if pw, ok := strings.CutPrefix(tool, "mcp__playwright__"); ok { // Playwright 的网页操作：跟自带浏览器同一套规矩
 		desc := str(input["element"]) + " " + str(input["text"]) + " " + str(input["key"])
+		if f := str(input["filename"]); f != "" { // 存成文件的：计划模式不存，存也只能存进任务文件夹
+			if mode == "plan" {
+				return "", "计划模式：不存文件"
+			}
+			if !inside(f) {
+				return "", "只能存进任务文件夹"
+			}
+		}
 		switch pw {
 		case "browser_snapshot", "browser_take_screenshot", "browser_navigate_back", "browser_tabs", "browser_wait_for", "browser_console_messages", "browser_network_requests", "browser_network_request", "browser_resize", "browser_close", "browser_install", "browser_find", "browser_emulate_media":
 			if mode == "plan" && pw == "browser_take_screenshot" {
@@ -135,6 +136,43 @@ func gateCheck(dir, mode, tool string, input map[string]any) (ask string, deny s
 	return "使用工具 " + tool, "" // 不认得的：问一声
 }
 
+// 这个路径在不在任务文件夹里：先按字面比，再把已经存在的那一截的链接、目录联接解开比一次
+// （任务文件夹里放一个指到外面的链接，字面上在里面，实际碰的是外面）
+func within(dir, p string) bool {
+	if p == "" {
+		return true
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(dir, p)
+	}
+	p = filepath.Clean(p)
+	under := func(root, p string) bool {
+		rel, err := filepath.Rel(root, p)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	}
+	if !under(filepath.Clean(dir), p) {
+		return false
+	}
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	real, rest := p, ""
+	for { // 新建的文件还不存在：看它最近的、已经存在的上一级
+		if r, err := filepath.EvalSymlinks(real); err == nil {
+			real = filepath.Join(r, rest)
+			break
+		}
+		parent := filepath.Dir(real)
+		if parent == real {
+			return false
+		}
+		rest = filepath.Join(filepath.Base(real), rest)
+		real = parent
+	}
+	return under(root, real)
+}
+
 // MCP 服务（stdio）：只有一个工具 approve
 func gateServe(port int, token, task, run, dir, mode string, pw bool) error {
 	return gateLoop(os.Stdin, os.Stdout, port, token, task, run, dir, mode, pw)
@@ -142,8 +180,24 @@ func gateServe(port int, token, task, run, dir, mode string, pw bool) error {
 
 func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode string, pw ...bool) error {
 	playwright := len(pw) > 0 && pw[0]
-	var child *mcpChild // Playwright：第一次要用时才开，这个会话结束一起关
-	defer func() {
+	var (
+		mu      sync.Mutex // 管下面这几样，和往回写
+		child   *mcpChild  // Playwright：第一次要用时才开，这个会话结束一起关
+		inboxed bool       // 这个任务读过邮箱或日历：之后往外连的每一步都先问
+		waits   = map[string]context.CancelFunc{}
+		wg      sync.WaitGroup
+	)
+	ctx, stopAll := context.WithCancel(context.Background())
+	defer func() { // 会话断了：马上能办完的办完；还在等她点头的作废，手机上不再能点
+		done := make(chan struct{})
+		go func() { wg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			stopAll()
+			<-done
+		}
+		stopAll()
 		if child != nil {
 			child.close()
 		}
@@ -155,36 +209,122 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 	in := bufio.NewScanner(r)
 	in.Buffer(make([]byte, 1<<20), 8<<20)
 	out := json.NewEncoder(w)
+	send := func(id any, result any, fail map[string]any) {
+		m := map[string]any{"jsonrpc": "2.0", "id": id}
+		if fail != nil {
+			m["error"] = fail
+		} else {
+			m["result"] = result
+		}
+		mu.Lock()
+		out.Encode(m)
+		mu.Unlock()
+	}
+	text := func(s string) any { return map[string]any{"content": []any{map[string]any{"type": "text", "text": s}}} }
 	was, _ := askRunning(port, token, "inboxed", map[string]string{"task": task})
-	inboxed := was == "1" // 这个任务读过邮箱或日历：之后往外连的每一步都先问
+	inboxed = was == "1"
 	guardAsk := func(tool string, args map[string]any) string {
-		if what := afterInbox(tool, args); inboxed && what != "" && mode != "bypass" {
+		mu.Lock()
+		read := inboxed
+		mu.Unlock()
+		if what := afterInbox(tool, args); read && what != "" && mode != "bypass" {
 			return inboxAsk + what
 		}
 		return ""
 	}
-	mailGuard := func(tool string, args map[string]any) bool {
-		q := guardAsk(tool, args)
-		return q == "" || waitAnswer(port, token, task, run, q)
-	}
 	noMail := os.Getenv("NEWHOME_NOMAIL") == "1" // Codex 在 Windows 上：它自己的命令不经过这里，拦不住，就不给邮箱
+	inboxNames := func() string {
+		names, err := askRunning(port, token, "inbox", nil)
+		if err != nil || noMail {
+			return ""
+		}
+		return names
+	}
+
+	// 一次工具调用：要问的回手机等，等的时候别的请求照样收
+	call := func(ctx context.Context, name string, raw map[string]any) (any, map[string]any) {
+		mu.Lock()
+		c := child
+		mu.Unlock()
+		if c != nil && c.has(name) { // Playwright 的一步：先检查，要问的回手机问，再交给它
+			ask, deny := gateCheck(dir, mode, "mcp__playwright__"+name, raw)
+			if g := guardAsk(name, raw); g != "" { // 两件要问的合成一次
+				ask = strings.TrimSpace(g + "\n\n" + ask)
+			}
+			switch {
+			case deny != "":
+				return text(deny), nil
+			case ask != "" && !waitAnswer(ctx, port, token, task, run, ask):
+				return text("用户没允许这一步"), nil
+			}
+			return text(c.use(name, raw)), nil
+		}
+		if isInbox(name) && strings.Contains(","+inboxNames()+",", ","+name+",") { // 只读，不用问
+			mu.Lock()
+			inboxed = true
+			mu.Unlock()
+			b, _ := json.Marshal(raw)
+			s, err := askRunning(port, token, "inbox", map[string]string{"task": task, "run": run, "tool": name, "args": string(b)})
+			if err != nil {
+				s = "邮箱、日历用不了：" + err.Error()
+			}
+			return text(s), nil
+		}
+		if isBrowserTool(name) {
+			if q := guardAsk(name, raw); q != "" && !waitAnswer(ctx, port, token, task, run, q) {
+				return text("用户没允许这一步"), nil
+			}
+			return text(gateBrowse(ctx, port, token, task, run, mode, name, raw)), nil
+		}
+		if name != "approve" {
+			return nil, map[string]any{"code": -32602, "message": "没有这个工具：" + name}
+		}
+		input, _ := raw["input"].(map[string]any)
+		tool := str(raw["tool_name"])
+		if tool == "" {
+			return nil, map[string]any{"code": -32602, "message": "缺 tool_name"}
+		}
+		b, _ := json.Marshal(gateDecide(ctx, port, token, task, run, dir, mode, tool, input, guardAsk(tool, input)))
+		return text(string(b)), nil
+	}
+
 	for in.Scan() {
 		var req struct {
 			ID     any             `json:"id"`
 			Method string          `json:"method"`
 			Params json.RawMessage `json:"params"`
 		}
-		if json.Unmarshal(in.Bytes(), &req) != nil || req.ID == nil {
-			continue // 通知不用回
+		if json.Unmarshal(in.Bytes(), &req) != nil {
+			continue
 		}
-		var result any
+		if req.ID == nil { // 通知：只管「不等了」
+			if req.Method == "notifications/cancelled" {
+				var p struct {
+					ID any `json:"requestId"`
+				}
+				json.Unmarshal(req.Params, &p)
+				mu.Lock()
+				if stop := waits[fmt.Sprint(p.ID)]; stop != nil {
+					stop()
+				}
+				mu.Unlock()
+			}
+			continue
+		}
 		switch req.Method {
+		case "ping":
+			send(req.ID, map[string]any{}, nil)
 		case "initialize":
 			var p struct {
 				Version string `json:"protocolVersion"`
 			}
 			json.Unmarshal(req.Params, &p)
-			result = map[string]any{"protocolVersion": orDefault(p.Version, "2025-06-18"), "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "newhome", "version": version}}
+			v := "2025-06-18"
+			switch p.Version {
+			case "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05":
+				v = p.Version
+			}
+			send(req.ID, map[string]any{"protocolVersion": v, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "newhome", "version": version}}, nil)
 		case "tools/list":
 			list := []any{map[string]any{
 				"name": "approve", "description": "新家后台：决定这一步能不能做",
@@ -192,17 +332,18 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 			}}
 			tools := browserTools // 浏览器：用这台电脑上用户登录好的浏览器
 			if playwright {      // 打开了 Playwright：转交它的工具（每一步还是先过这里的检查）
+				mu.Lock()
 				if child == nil {
-					c, err := startPlaywright(dataDir, dir)
-					if err == nil {
+					if c, err := startPlaywright(dataDir, dir); err == nil {
 						child = c
 					}
 				}
 				if child != nil {
 					tools = child.tools
 				}
+				mu.Unlock()
 			}
-			if names, err := askRunning(port, token, "inbox", nil); err == nil && names != "" && !noMail { // 邮箱、日历：设了哪样给哪样
+			if names := inboxNames(); names != "" { // 邮箱、日历：设了哪样给哪样
 				for _, t := range inboxTools {
 					if strings.Contains(","+names+",", ","+t.Name+",") {
 						tools = append(append([]tool{}, tools...), t)
@@ -212,106 +353,106 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 			for _, b := range tools {
 				list = append(list, map[string]any{"name": b.Name, "description": b.About, "inputSchema": b.Params})
 			}
-			result = map[string]any{"tools": list}
+			send(req.ID, map[string]any{"tools": list}, nil)
 		case "tools/call":
 			var p struct {
 				Name string         `json:"name"`
 				Raw  map[string]any `json:"arguments"`
 			}
-			json.Unmarshal(req.Params, &p)
-			if child != nil && child.has(p.Name) { // Playwright 的一步：先检查，要问的回手机问，再交给它
-				text := ""
-				ask, deny := gateCheck(dir, mode, "mcp__playwright__"+p.Name, p.Raw)
-				if g := guardAsk(p.Name, p.Raw); g != "" { // 两件要问的合成一次
-					ask = strings.TrimSpace(g + "\n\n" + ask)
-				}
-				switch {
-				case deny != "":
-					text = deny
-				case ask != "" && !waitAnswer(port, token, task, run, ask):
-					text = "用户没允许这一步"
-				default:
-					text = child.use(p.Name, p.Raw)
-				}
-				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
-				break
+			if err := json.Unmarshal(req.Params, &p); err != nil || p.Name == "" {
+				send(req.ID, nil, map[string]any{"code": -32602, "message": "参数看不懂"})
+				continue
 			}
-			if isInbox(p.Name) { // 只读，不用问
-				if noMail {
-					result = map[string]any{"content": []any{map[string]any{"type": "text", "text": "这种干活方式在这台电脑上不能看邮箱和日历"}}}
-					break
+			key := fmt.Sprint(req.ID)
+			cctx, cancel := context.WithCancel(ctx)
+			mu.Lock()
+			waits[key] = cancel
+			mu.Unlock()
+			wg.Add(1)
+			go func(id any) {
+				defer wg.Done()
+				defer func() { cancel(); mu.Lock(); delete(waits, key); mu.Unlock() }()
+				result, fail := call(cctx, p.Name, p.Raw)
+				if cctx.Err() != nil { // 对方已经不等了：不回
+					return
 				}
-				inboxed = true
-				raw, _ := json.Marshal(p.Raw)
-				text, err := askRunning(port, token, "inbox", map[string]string{"task": task, "run": run, "tool": p.Name, "args": string(raw)})
-				if err != nil {
-					text = "邮箱、日历用不了：" + err.Error()
-				}
-				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
-				break
-			}
-			if strings.HasPrefix(p.Name, "browser_") {
-				text := "用户没允许这一步"
-				if mailGuard(p.Name, p.Raw) {
-					text = gateBrowse(port, token, task, run, mode, p.Name, p.Raw)
-				}
-				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
-				break
-			}
-			input, _ := p.Raw["input"].(map[string]any)
-			decision := gateDecide(port, token, task, run, dir, mode, str(p.Raw["tool_name"]), input, guardAsk(str(p.Raw["tool_name"]), input))
-			b, _ := json.Marshal(decision)
-			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(b)}}}
+				send(id, result, fail)
+			}(req.ID)
 		default:
-			out.Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32601, "message": "不支持"}})
-			continue
+			send(req.ID, nil, map[string]any{"code": -32601, "message": "不支持"})
 		}
-		out.Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
 	}
 	return in.Err()
 }
 
-func gateDecide(port int, token, task, run, dir, mode, tool string, input map[string]any, extra ...string) map[string]any {
-	allow := map[string]any{"behavior": "allow", "updatedInput": orEmpty(input)}
-	ask, deny := gateCheck(dir, mode, tool, input)
-	if deny != "" { // 本来就不能做的直接拒，不先问
-		return map[string]any{"behavior": "deny", "message": deny}
-	}
-	if len(extra) > 0 && extra[0] != "" { // 读过邮件后的那一问，跟这一步本来要问的合成一次
-		ask = strings.TrimSpace(extra[0] + "\n\n" + ask)
-	}
-	if ask == "" {
-		return allow
-	}
-	if waitAnswer(port, token, task, run, ask) {
-		return allow
-	}
-	return map[string]any{"behavior": "deny", "message": "用户没允许这一步。换一个只在任务文件夹里、不危险的办法，或者跳过这一步"}
-}
-
-// 回手机问：后台登记一份待批准，这边隔几秒看一眼结果（最多等一天）
-func waitAnswer(port int, token, task, run, question string) bool {
-	id, err := askRunning(port, token, "gate", map[string]string{"task": task, "run": run, "question": question})
-	if err != nil {
-		return false
-	}
-	for end := time.Now().Add(24 * time.Hour); time.Now().Before(end); time.Sleep(3 * time.Second) {
-		state, err := askRunning(port, token, "gate_state", map[string]string{"id": id})
-		if err != nil {
-			continue
-		}
-		switch state {
-		case "approved":
+func isBrowserTool(name string) bool {
+	for _, t := range browserTools {
+		if t.Name == name {
 			return true
-		case "denied", "expired", "missing":
-			return false
 		}
 	}
 	return false
 }
 
+func gateDecide(ctx context.Context, port int, token, task, run, dir, mode, tool string, input map[string]any, extra ...string) map[string]any {
+	allow := map[string]any{"behavior": "allow", "updatedInput": orEmpty(input)}
+	ok, _, msg := gateJudge(ctx, port, token, task, run, dir, mode, tool, input, extra...)
+	if ok {
+		return allow
+	}
+	return map[string]any{"behavior": "deny", "message": msg}
+}
+
+// 这一步能不能做：能做返回 true；asked 说明是问过她、她点了头的
+func gateJudge(ctx context.Context, port int, token, task, run, dir, mode, tool string, input map[string]any, extra ...string) (ok, asked bool, msg string) {
+	ask, deny := gateCheck(dir, mode, tool, input)
+	if deny != "" { // 本来就不能做的直接拒，不先问
+		return false, false, deny
+	}
+	if len(extra) > 0 && extra[0] != "" { // 读过邮件后的那一问，跟这一步本来要问的合成一次
+		ask = strings.TrimSpace(extra[0] + "\n\n" + ask)
+	}
+	if ask == "" {
+		return true, false, ""
+	}
+	if waitAnswer(ctx, port, token, task, run, ask) {
+		return true, true, ""
+	}
+	return false, true, "用户没允许这一步。换一个只在任务文件夹里、不危险的办法，或者跳过这一步"
+}
+
+// 回手机问：后台登记一份待批准，这边隔几秒看一眼结果（最多等一天）；这边不等了就把那一份作废
+func waitAnswer(ctx context.Context, port int, token, task, run, question string) bool {
+	id, err := askRunning(port, token, "gate", map[string]string{"task": task, "run": run, "question": question})
+	if err != nil {
+		return false
+	}
+	return waitGate(ctx, port, token, id) == "approved"
+}
+
+func waitGate(ctx context.Context, port int, token, id string) string {
+	end := time.Now().Add(24 * time.Hour)
+	for {
+		state, err := askRunning(port, token, "gate_state", map[string]string{"id": id})
+		if err == nil && state != "pending" {
+			return state
+		}
+		if time.Now().After(end) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			askRunning(port, token, "gate_drop", map[string]string{"id": id})
+			return "dropped"
+		case <-time.After(3 * time.Second):
+		}
+	}
+	askRunning(port, token, "gate_drop", map[string]string{"id": id})
+	return "expired"
+}
+
 // Claude Code 用浏览器：交给开着的后台办；要问的先回手机问，批准了再办
-func gateBrowse(port int, token, task, run, mode, tool string, args map[string]any) string {
+func gateBrowse(ctx context.Context, port int, token, task, run, mode, tool string, args map[string]any) string {
 	if mode == "plan" && (tool == "browser_click" || tool == "browser_type") {
 		return "现在是计划模式：只看不点不填"
 	}
@@ -326,23 +467,53 @@ func gateBrowse(port int, token, task, run, mode, tool string, args map[string]a
 		if err != nil {
 			return "没能问到用户"
 		}
-		for end := time.Now().Add(24 * time.Hour); time.Now().Before(end); time.Sleep(3 * time.Second) {
-			st, _ := askRunning(port, token, "gate_state", map[string]string{"id": id})
-			if st == "approved" {
-				body["approved"] = "1"
-				out, err = askRunning(port, token, "browser", body)
-				if err != nil {
-					return "浏览器用不了：" + err.Error()
-				}
-				return out
+		switch waitGate(ctx, port, token, id) {
+		case "approved":
+			body["approved"] = "1"
+			if out, err = askRunning(port, token, "browser", body); err != nil {
+				return "浏览器用不了：" + err.Error()
 			}
-			if st == "denied" || st == "expired" {
-				return "用户没允许这一步"
-			}
+			return out
+		case "expired":
+			return "等了太久用户没回"
 		}
-		return "等了太久用户没回"
+		return "用户没允许这一步"
 	}
 	return out
+}
+
+// Claude Code 每一步之前先跑这个（PreToolUse 钩子）：用户自己设置里「总是允许」的命令、读写，也照样过一遍「先问再做」
+// 不用问的不表态（照它原来的规矩走，要问时还会来问 approve）；问过她、她点了头的直接放行，免得问两遍
+func gateHook(port int, token, task, run, dir, mode string, r io.Reader, w io.Writer) {
+	var in struct {
+		Tool  string         `json:"tool_name"`
+		Input map[string]any `json:"tool_input"`
+	}
+	say := func(decision, why string) {
+		json.NewEncoder(w).Encode(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": why}})
+	}
+	if json.NewDecoder(io.LimitReader(r, 8<<20)).Decode(&in) != nil {
+		say("deny", "看不懂这一步")
+		return
+	}
+	switch in.Tool {
+	case "Bash", "PowerShell", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "NotebookRead", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "ExitPlanMode":
+	default:
+		return // 我们自己的工具在里面检查；别的照它原来的规矩，要问时会来问 approve
+	}
+	extra := ""
+	if was, _ := askRunning(port, token, "inboxed", map[string]string{"task": task}); was == "1" && mode != "bypass" {
+		if what := afterInbox(in.Tool, in.Input); what != "" {
+			extra = inboxAsk + what
+		}
+	}
+	ok, asked, msg := gateJudge(context.Background(), port, token, task, run, dir, mode, in.Tool, orEmpty(in.Input), extra)
+	switch {
+	case !ok:
+		say("deny", msg)
+	case asked:
+		say("allow", "用户在手机上允许了")
+	}
 }
 
 // 给 Claude Code 的 MCP 配置：拉起自己当 gate

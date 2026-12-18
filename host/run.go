@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -24,12 +25,40 @@ var outside = regexp.MustCompile(`(^|\s|["'=])(/[A-Za-z]|[A-Za-z]:\|~/|\.\./)`)
 
 func needsAsk(cmd string) bool { return risky.MatchString(cmd) || outside.MatchString(cmd) }
 
+// 只是看一眼的命令：自动模式下不用问。跑脚本、装依赖、改东西、git（任务文件夹里的设置能让它去跑别的程序）都先问
+var lookHead = regexp.MustCompile(`(?i)^(ls|dir|pwd|cat|type|head|tail|wc|tree|grep|findstr|echo|get-childitem|gci|get-content|gc|select-string|get-location)(\s|$)`)
+
+func justLooking(cmd string) bool {
+	cmd = strings.TrimSpace(cmd)
+	return cmd != "" && !strings.ContainsAny(cmd, ";|&<>`$\n\r(){}") && lookHead.MatchString(cmd) && !needsAsk(cmd)
+}
+
+// 自动模式下这条命令要不要先问：没有系统沙盒挡着的，除了看一眼都问
+func autoAsks(cmd string) bool { return !justLooking(cmd) }
+
+// 给命令的环境变量：只留跑程序要的，别把电脑上的密钥（各种 KEY、TOKEN）带进去
+func plainEnv() []string {
+	keep := map[string]bool{}
+	for _, k := range []string{"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
+		"APPDATA", "LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "PROGRAMDATA", "COMMONPROGRAMFILES", "PSMODULEPATH",
+		"LANG", "LC_ALL", "LC_CTYPE", "TERM", "SHELL", "USER", "USERNAME", "LOGNAME", "OS", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"} {
+		keep[k] = true
+	}
+	var out []string
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && keep[strings.ToUpper(k)] {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
 func (h *Host) runCommand(ctx context.Context, t Task, run, dir, command string) string {
 	command = strings.TrimSpace(command)
 	if command == "" || len(command) > 4000 {
 		return "命令是空的或者太长"
 	}
-	if t.Mode != "bypass" && (needsAsk(command) || t.Mode == "manual" || t.Mode == "edits") { // 手动、接受编辑：命令都先问
+	if t.Mode != "bypass" && (autoAsks(command) || (t.Mode != "auto" && t.Mode != "")) { // 这种方式没有沙盒：除了看一眼的都先问；手动、接受编辑：命令都先问
 		yes, err := h.ask(ctx, t, run, "command", map[string]string{"title": "执行命令：" + firstLine(command, 100), "question": "允许在电脑上执行这条命令吗？\n" + command})
 		if err != nil || !yes {
 			return "用户没允许执行这条命令，换个不碰任务文件夹外面的办法，或者先问用户"
@@ -44,6 +73,7 @@ func (h *Host) runCommand(ctx context.Context, t Task, run, dir, command string)
 		c = exec.CommandContext(cctx, "/bin/sh", "-c", command)
 	}
 	c.Dir = dir
+	c.Env = plainEnv()
 	c.WaitDelay = 5 * time.Second
 	killTree(c)
 	var out bytes.Buffer

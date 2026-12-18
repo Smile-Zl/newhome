@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -333,12 +334,75 @@ func TestRunCommandInFolder(t *testing.T) {
 	st, _ := Open(t.TempDir())
 	h := NewHost(st)
 	dir := t.TempDir()
-	out := h.runCommand(context.Background(), Task{ID: "t"}, "t.r", dir, "echo hello > made.txt; echo done")
+	out := h.runCommand(context.Background(), Task{ID: "t", Mode: "bypass"}, "t.r", dir, "echo hello > made.txt; echo done")
 	if !strings.Contains(out, "done") {
 		t.Fatal("命令没跑：", out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "made.txt")); err != nil {
 		t.Fatal("命令应该在任务文件夹里跑")
+	}
+	// 自动模式：除了看一眼的命令都先问（这种方式没有沙盒）；没人回就不跑
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if out := h.runCommand(ctx, Task{ID: "t", Mode: "auto"}, "t.r", dir, "echo x > other.txt"); !strings.Contains(out, "没允许") {
+		t.Fatal("自动模式下写文件的命令要先问：", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "other.txt")); err == nil {
+		t.Fatal("没批准的命令跑了")
+	}
+	if out := h.runCommand(context.Background(), Task{ID: "t", Mode: "auto"}, "t.r", dir, "echo hi"); !strings.Contains(out, "hi") {
+		t.Fatal("看一眼的命令不用问：", out)
+	}
+	for _, c := range []string{"python main.py", "npm install", "git diff", "echo hi > a.txt", "cat a.txt | sh", "ls; rm x", "rg --pre sh x", "echo $(id)"} {
+		if !autoAsks(c) {
+			t.Fatal("自动模式下这条要先问：", c)
+		}
+	}
+	for _, c := range []string{"ls -la", "dir", "cat notes.txt", "Get-ChildItem", "grep -n todo main.py"} {
+		if autoAsks(c) {
+			t.Fatal("看一眼的不用问：", c)
+		}
+	}
+}
+
+func TestWithinFollowsLinks(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	if !within(dir, "a/b.txt") || !within(dir, filepath.Join(dir, "new.txt")) || within(dir, "../x") || within(dir, outside) {
+		t.Fatal("按字面判断不对")
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
+		t.Skip("这台机器建不了链接：", err)
+	}
+	if within(dir, "link/secret.txt") || within(dir, filepath.Join(dir, "link", "new", "f.txt")) {
+		t.Fatal("指到外面的链接要算外面")
+	}
+}
+
+func TestSlotsParkAndReturn(t *testing.T) {
+	st, _ := Open(t.TempDir())
+	h := NewHost(st)
+	h.running["a.1"], h.running["b.1"], h.running["c.1"] = func() {}, func() {}, func() {}
+	h.active = 2
+	h.park("a.1")
+	h.park("a.1") // 同一次运行等两样：只让一次
+	if h.slots() != 1 {
+		t.Fatal("等批准时要让出一个位子：", h.slots())
+	}
+	h.active++ // 空出来的位子被别的任务用上了
+	if !h.unpark("a.1") {
+		t.Fatal("还有一样在等：不用拿位子")
+	}
+	if h.unpark("a.1") {
+		t.Fatal("位子满了：要等")
+	}
+	h.active--
+	if !h.unpark("a.1") || h.active != 2 {
+		t.Fatal("空出来了就拿回：", h.active)
+	}
+	h.park("b.1")
+	h.unparkAll("b.1")
+	if h.active != 2 || len(h.waits) != 0 {
+		t.Fatal("运行结束要把让出的记回来：", h.active, h.waits)
 	}
 }
 
@@ -346,8 +410,17 @@ func TestGateModes(t *testing.T) {
 	dir := t.TempDir()
 	in := func(p string) map[string]any { return map[string]any{"file_path": p} }
 	cmd := map[string]any{"command": "npm install"}
-	if a, _ := gateCheck(dir, "auto", "Bash", cmd); a != "" {
-		t.Fatal("自动：普通命令直接做")
+	if a, _ := gateCheck(dir, "auto", "Bash", cmd); (a != "") != (runtime.GOOS == "windows") {
+		t.Fatal("自动：有沙盒的系统上普通命令直接做；Windows 上没沙盒，要问")
+	}
+	if a, _ := gateCheck(dir, "auto", "Bash", map[string]any{"command": "ls -la"}); a != "" {
+		t.Fatal("自动：看一眼的命令不用问")
+	}
+	if _, d := gateCheck(dir, "auto", "mcp__playwright__browser_snapshot", map[string]any{"filename": "../../x.md"}); d == "" {
+		t.Fatal("Playwright 存文件只能存进任务文件夹")
+	}
+	if _, d := gateCheck(dir, "plan", "mcp__playwright__browser_snapshot", map[string]any{"filename": "x.md"}); d == "" {
+		t.Fatal("计划模式不存文件")
 	}
 	if a, _ := gateCheck(dir, "auto", "Bash", map[string]any{"command": "git push"}); a == "" {
 		t.Fatal("自动：危险命令要问")
@@ -437,5 +510,77 @@ func TestMCPClient(t *testing.T) {
 	joined := strings.Join(extra, " ")
 	if !strings.Contains(joined, `mcp_servers.newhome.args=["gate","-data","C:`) || !strings.Contains(joined, `"-pw"]`) || !strings.Contains(joined, "NEWHOME_DATA=") {
 		t.Fatal("Codex 的 MCP 设置不对：", joined)
+	}
+}
+
+func TestRelayAddress(t *testing.T) {
+	for _, u := range []string{"https://relay.example.com", "http://127.0.0.1:9000", "http://localhost:9000"} {
+		if !relayOK(u) {
+			t.Fatal("这个能用：", u)
+		}
+	}
+	for _, u := range []string{"http://localhost.evil.com", "http://127.0.0.1.evil.com", "http://example.com", "ftp://x", "https://user:pw@x.com", ""} {
+		if relayOK(u) {
+			t.Fatal("这个不能用：", u)
+		}
+	}
+}
+
+// 手机等不及换条路重发同一个请求：给回第一次的结果，不再办一遍
+func TestRetrySameAnswer(t *testing.T) {
+	var s seen
+	c := Call{ID: "abc", TS: time.Now().Unix()}
+	a, first := s.claim("p1", c)
+	if a == nil || !first {
+		t.Fatal("第一次要认领")
+	}
+	b, again := s.claim("p1", c)
+	if b != a || again {
+		t.Fatal("同一台手机同一个编号：给回第一次那份")
+	}
+	if o, first := s.claim("p2", c); o == a || !first {
+		t.Fatal("别的手机碰巧同编号：各算各的")
+	}
+	if x, _ := s.claim("p1", Call{ID: "old", TS: time.Now().Add(-10 * time.Minute).Unix()}); x != nil {
+		t.Fatal("太旧的不认")
+	}
+}
+
+// 钩子：计划模式改文件直接拒；任务文件夹里看文件不表态
+func TestHookDecides(t *testing.T) {
+	dir := t.TempDir()
+	var out strings.Builder
+	gateHook(1, "x", "t", "r", dir, "plan", strings.NewReader(`{"tool_name":"Write","tool_input":{"file_path":"a.txt"}}`), &out)
+	if !strings.Contains(out.String(), `"deny"`) {
+		t.Fatal("计划模式改文件要拒：", out.String())
+	}
+	out.Reset()
+	gateHook(1, "x", "t", "r", dir, "auto", strings.NewReader(`{"tool_name":"Read","tool_input":{"file_path":"a.txt"}}`), &out)
+	if out.Len() != 0 {
+		t.Fatal("文件夹里看文件不用表态：", out.String())
+	}
+	out.Reset()
+	gateHook(1, "x", "t", "r", dir, "auto", strings.NewReader(`{"tool_name":"Read","tool_input":{"file_path":"`+filepath.ToSlash(filepath.Join(filepath.Dir(dir), "state.json"))+`"}}`), &out)
+	if !strings.Contains(out.String(), `"deny"`) {
+		t.Fatal("要问但问不到（后台没开）就拒：", out.String())
+	}
+}
+
+// 绕过权限关掉以后，以前建的任务也按自动跑
+func TestBypassTurnedOff(t *testing.T) {
+	st, _ := Open(t.TempDir())
+	h := NewHost(st)
+	st.Do(func(s *State) error { s.Bypass = true; return nil })
+	if h.mode(Task{Mode: "bypass"}) != "bypass" {
+		t.Fatal("开着时照选的")
+	}
+	stopped := false
+	st.Do(func(s *State) error { s.Tasks = append(s.Tasks, Task{ID: "b", Mode: "bypass"}); return nil })
+	h.running["b.1"] = func() { stopped = true }
+	if _, err := h.Admin("bypass", map[string]string{"on": "off"}); err != nil {
+		t.Fatal(err)
+	}
+	if h.mode(Task{Mode: "bypass"}) != "auto" || !stopped {
+		t.Fatal("关掉以后按自动、正在跑的停下")
 	}
 }

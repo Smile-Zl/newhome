@@ -21,6 +21,7 @@ func (h *Host) AddTask(phone string, t Task) (Task, error) {
 	if t.Watch == nil && strings.TrimSpace(t.Prompt) == "" {
 		return t, errors.New("要写清楚让它做什么")
 	}
+	style := ""
 	if t.Watch != nil {
 		if err := checkURL(t.Watch.URL); err != nil {
 			return t, err
@@ -43,12 +44,16 @@ func (h *Host) AddTask(phone string, t Task) (Task, error) {
 			for _, p := range s.Providers {
 				if p.ID == t.Provider {
 					ok = true
+					style = p.Style
 				}
 			}
 		})
 		if !ok {
 			return t, errors.New("这台电脑上还没设置这种干活方式：" + t.Provider)
 		}
+	}
+	if style == "codex" && (t.Mode == "manual" || t.Mode == "edits") {
+		return t, errors.New("Codex 自己执行命令时没法先问你，不能用「手动」「接受编辑」。换成自动或计划，或者换一种干活方式")
 	}
 	switch t.Mode {
 	case "", "auto":
@@ -348,11 +353,98 @@ func (h *Host) runDue(ctx context.Context) {
 	}
 }
 
+const maxRuns = 2 // 同时最多干几个活（等她批准的不算）
+
 // 正在跑（不算在等批准的）有几个空位
 func (h *Host) slots() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return 2 - h.active
+	return maxRuns - h.active
+}
+
+// 这次运行开始等她批准：让出位子（同一次运行同时等好几样，只让一次）
+func (h *Host) park(run string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.running[run]; !ok {
+		return
+	}
+	if h.waits[run] == 0 {
+		h.active--
+	}
+	h.waits[run]++
+}
+
+// 等完一样：最后一样等完要拿回位子，没空位就返回 false，过一会儿再来
+func (h *Host) unpark(run string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch n := h.waits[run]; {
+	case n == 0:
+		return true
+	case n > 1:
+		h.waits[run] = n - 1
+		return true
+	case h.active >= maxRuns:
+		return false
+	}
+	h.active++
+	delete(h.waits, run)
+	return true
+}
+
+// 不管有没有空位都拿回来（那边已经不等了，接着干的活不能卡住）
+func (h *Host) unparkNow(run string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if n := h.waits[run]; n > 1 {
+		h.waits[run] = n - 1
+	} else if n == 1 {
+		h.active++
+		delete(h.waits, run)
+	}
+}
+
+// 运行结束：还让着的位子记回来（调度那边结束时统一减掉）
+func (h *Host) unparkAll(run string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.waits[run] > 0 {
+		h.active++
+		delete(h.waits, run)
+	}
+}
+
+// 这个任务现在按什么权限跑：选了「绕过权限」、但电脑上已经关掉了的，按自动
+func (h *Host) mode(t Task) string {
+	if t.Mode != "bypass" {
+		return t.Mode
+	}
+	var on bool
+	h.st.Read(func(s *State) { on = s.Bypass })
+	if on {
+		return "bypass"
+	}
+	return "auto"
+}
+
+// 关掉「绕过权限」时：正在用它跑的都停下
+func (h *Host) stopBypass() {
+	byp := map[string]bool{}
+	h.st.Read(func(s *State) {
+		for _, t := range s.Tasks {
+			if t.Mode == "bypass" {
+				byp[t.ID] = true
+			}
+		}
+	})
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for run, stop := range h.running {
+		if task, _, _ := strings.Cut(run, "."); byp[task] {
+			stop()
+		}
+	}
 }
 
 func (h *Host) mark(task string, d int) {
@@ -380,6 +472,7 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 	h.mu.Unlock()
 	defer func() {
 		stop()
+		h.unparkAll(runID)
 		h.mu.Lock()
 		delete(h.running, runID)
 		h.mu.Unlock()
@@ -539,20 +632,52 @@ func (h *Host) approvalState(id string) string {
 	return state
 }
 
-// 要她点头：登记、通知，等到批准、拒绝或过期
+// 要她点头：登记、通知，等到批准、拒绝或过期。等的时候让出位子，回了以后等有空位再接着干
 func (h *Host) ask(ctx context.Context, t Task, run, kind string, detail map[string]string) (bool, error) {
 	id := h.newApproval(t, run, kind, detail)
-	h.mark(t.ID, -1) // 等她的时候不占干活的位子
-	defer h.mark(t.ID, +1)
+	h.park(run)
 	for {
-		if st := h.approvalState(id); st != "pending" {
+		if st := h.approvalState(id); st != "pending" && h.unpark(run) {
 			return st == "approved", nil
 		}
 		select {
 		case <-ctx.Done():
+			h.dropApproval(id) // 运行停了：手机上那一份作废（位子在运行结束时记回）
 			return false, ctx.Err()
 		case <-time.After(2 * time.Second):
 		}
+	}
+}
+
+// 这一份是哪次运行的
+func (h *Host) approvalRun(id string) string {
+	run := ""
+	h.st.Read(func(s *State) {
+		for _, a := range s.Approvals {
+			if a.ID == id {
+				run = a.Run
+			}
+		}
+	})
+	return run
+}
+
+// 那边不等了：还没回的作废，手机上不再能点；让出的位子拿回来
+func (h *Host) dropApproval(id string) {
+	run, was := "", false
+	h.st.Do(func(s *State) error {
+		for i := range s.Approvals {
+			if a := &s.Approvals[i]; a.ID == id {
+				run = a.Run
+				if a.State == "pending" {
+					a.State, was = "expired", true
+				}
+			}
+		}
+		return nil
+	})
+	if was {
+		h.unparkNow(run)
 	}
 }
 

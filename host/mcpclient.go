@@ -38,13 +38,16 @@ func startPlaywright(data, out string) (*mcpChild, error) {
 	if runtime.GOOS == "windows" {
 		npx = "npx.cmd"
 	}
-	// 它把读到的页面存成文件：放进任务文件夹，干活的 AI 能读到
-	return startMCP(npx, "-y", "@playwright/mcp@latest", "--browser", ch, "--user-data-dir", filepath.Join(data, "browser"), "--output-dir", out)
+	// 它把读到的页面存成文件：放进任务文件夹，干活的 AI 能读到；它自己也在任务文件夹里跑（带文件名存的不会落到别处）
+	return startMCPIn(out, npx, "-y", "@playwright/mcp@latest", "--browser", ch, "--user-data-dir", filepath.Join(data, "browser"), "--output-dir", out)
 }
 
-func startMCP(name string, args ...string) (*mcpChild, error) {
+func startMCP(name string, args ...string) (*mcpChild, error) { return startMCPIn("", name, args...) }
+
+func startMCPIn(dir, name string, args ...string) (*mcpChild, error) {
 	ctx, stop := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
 	cmd.WaitDelay = 5 * time.Second
 	in, err := cmd.StdinPipe()
 	if err != nil {

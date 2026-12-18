@@ -23,6 +23,7 @@ type Host struct {
 	mu      sync.Mutex
 	running map[string]context.CancelFunc // 正在跑的：运行编号 → 停下它
 	active  int                           // 正在干活（不算等批准的）的个数
+	waits   map[string]int                // 运行编号 → 正在等她批准的个数（有在等的，这次运行就让出位子）
 	port    int                           // 自己在哪个端口（给 Claude Code 的「先问再做」回来找）
 	browser *Browser
 	pw      map[string]*mcpChild // 运行编号 → 这次开的 Playwright（API 密钥方式用）
@@ -32,7 +33,7 @@ type Host struct {
 }
 
 func NewHost(st *Store) *Host {
-	return &Host{st: st, seen: seen{ids: map[string]time.Time{}}, running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1), browser: NewBrowser(st.Dir()), pw: map[string]*mcpChild{}, inboxed: map[string]bool{}}
+	return &Host{st: st, seen: seen{ids: map[string]time.Time{}}, running: map[string]context.CancelFunc{}, waits: map[string]int{}, wake: make(chan struct{}, 1), browser: NewBrowser(st.Dir()), pw: map[string]*mcpChild{}, inboxed: map[string]bool{}}
 }
 
 func (h *Host) Serve(ctx context.Context, addr string) error {
@@ -92,7 +93,11 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		p := Provider{ID: body["name"], Style: body["style"], Base: body["base"], Model: body["model"], Key: body["key"]}
 		return "设置好了：" + orDefault(p.ID, p.Style), h.SetProvider(p)
 	case "relay":
-		return "推送网关设好了", h.st.Do(func(s *State) error { s.Relay = body["relay"]; return nil })
+		r := strings.TrimRight(strings.TrimSpace(body["relay"]), "/")
+		if r != "" && !relayOK(r) {
+			return "", errors.New("网关地址要是 https://（只在本机测试时才能用 http://127.0.0.1）")
+		}
+		return "推送网关设好了", h.st.Do(func(s *State) error { s.Relay = r; return nil })
 	case "status":
 		return h.Status(), nil
 	case "playwright":
@@ -112,7 +117,13 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		if !on && body["on"] != "off" {
 			return "", errors.New("写 on 或 off")
 		}
-		return map[bool]string{true: "已允许任务使用「绕过权限」", false: "已禁止「绕过权限」"}[on], h.st.Do(func(s *State) error { s.Bypass = on; return nil })
+		if err := h.st.Do(func(s *State) error { s.Bypass = on; return nil }); err != nil {
+			return "", err
+		}
+		if !on { // 关掉：正在用「绕过权限」跑的马上停，以后到点的也按自动模式跑
+			h.stopBypass()
+		}
+		return map[bool]string{true: "已允许任务使用「绕过权限」", false: "已禁止「绕过权限」"}[on], nil
 	case "gate": // Claude Code 要做的一步需要她点头：登记一份，回编号
 		var t Task
 		h.st.Read(func(s *State) {
@@ -125,9 +136,18 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		if t.ID == "" {
 			return "", errors.New("没有这个任务")
 		}
-		return h.newApproval(t, body["run"], "command", map[string]string{"title": firstLine(body["question"], 100), "question": body["question"]}), nil
+		id := h.newApproval(t, body["run"], "command", map[string]string{"title": firstLine(body["question"], 100), "question": body["question"]})
+		h.park(body["run"]) // 等她的时候让出干活的位子
+		return id, nil
 	case "gate_state":
-		return h.approvalState(body["id"]), nil
+		st, run := h.approvalState(body["id"]), h.approvalRun(body["id"])
+		if st != "pending" && !h.unpark(run) { // 她回了，但两个位子都有人在干：等空出来再接着干
+			return "pending", nil
+		}
+		return st, nil
+	case "gate_drop": // 那边不等了（Claude 放弃了这一步、会话断了）：手机上那一份作废
+		h.dropApproval(body["id"])
+		return "ok", nil
 	case "browser":
 		return h.adminBrowse(body)
 	case "mail", "calendar", "inbox", "inboxed":
@@ -180,18 +200,33 @@ func (h *Host) call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var c Call
-	if err := json.Unmarshal(b, &c); err != nil || !h.seen.fresh(c) {
+	if err := json.Unmarshal(b, &c); err != nil {
 		http.Error(w, "请求过期或重复", 403)
 		return
 	}
-	res, err := h.handle(e.Phone, c)
-	reply := map[string]any{"id": c.ID}
-	if err != nil {
-		reply["error"] = err.Error()
-	} else {
-		reply["result"] = res
+	ans, first := h.seen.claim(e.Phone, c)
+	if ans == nil {
+		http.Error(w, "请求过期或重复", 403)
+		return
 	}
-	out, err := seal(a, e.Phone, reply)
+	if first {
+		res, err := h.handle(e.Phone, c)
+		reply := map[string]any{"id": c.ID}
+		if err != nil {
+			reply["error"] = err.Error()
+		} else {
+			reply["result"] = res
+		}
+		ans.reply = reply
+		close(ans.ready)
+	} else { // 手机等不及换了条路又发一遍：等第一次办完，回同一个结果
+		select {
+		case <-ans.ready:
+		case <-r.Context().Done():
+			return
+		}
+	}
+	out, err := seal(a, e.Phone, ans.reply)
 	if err != nil {
 		http.Error(w, "封不上", 500)
 		return

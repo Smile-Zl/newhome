@@ -433,12 +433,15 @@ struct NewBackstageTask: View {
                     }
                     Picker("权限模式", selection: $mode) {
                         Text("自动").tag("auto")
-                        Text("手动").tag("manual")
-                        Text("接受编辑").tag("edits")
+                        if !codex {      // Codex 自己执行命令时没法先问
+                            Text("手动").tag("manual")
+                            Text("接受编辑").tag("edits")
+                        }
                         Text("计划").tag("plan")
                         if bypassOK { Text("绕过权限").tag("bypass") }
                     }
                 } footer: { Text(modeNote) }
+                .onChange(of: provider) { if codex, mode == "manual" || mode == "edits" { mode = "auto" } }
             }
             if let trouble { Section { Text(trouble).foregroundStyle(.red) } }
           }
@@ -461,13 +464,15 @@ struct NewBackstageTask: View {
         }
     }
 
+    private var codex: Bool { providers.first { $0["id"] as? String == provider }?["style"] as? String == "codex" }
+
     private var modeNote: String {
         switch mode {
         case "manual": "改文件、执行命令前都先在手机上问你。"
         case "edits": "在任务文件夹里改文件不用问，执行命令前先问你。"
         case "plan": "只看、只想，给出计划，不改文件、不执行命令。"
         case "bypass": "什么都不问，直接做。只在你信得过的任务上用。"
-        default: "在任务文件夹里的普通操作直接做；碰文件夹外面、看着危险的先问你。任务内容会发送到你的电脑，由电脑上设置好的 AI 服务处理。"
+        default: "在任务文件夹里的普通操作直接做；碰文件夹外面、看着危险的，以及没有沙盒保护的命令，先问你。任务内容会发送到你的电脑，由电脑上设置好的 AI 服务处理。"
         }
     }
 

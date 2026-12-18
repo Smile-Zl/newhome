@@ -76,6 +76,7 @@ func (h *Host) adminBrowse(body map[string]string) (string, error) {
 	if !h.isRunning(body["run"]) || !strings.HasPrefix(body["run"], t.ID+".") { // 只给正在跑的这个任务用
 		return "", errors.New("这次运行已经结束")
 	}
+	t.Mode = h.mode(t) // 电脑上关掉了「绕过权限」：照自动的规矩
 	if t.Mode == "plan" && (body["tool"] == "browser_click" || body["tool"] == "browser_type" || body["tool"] == "browser_shot") {
 		return "现在是计划模式：只看不点不填", nil
 	}

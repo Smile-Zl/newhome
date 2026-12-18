@@ -143,6 +143,8 @@ func main() {
 		if err := gateServe(*port, st.adminToken(), *gTask, *gRun, *gDir, *gMode, *gPW); err != nil {
 			fail(err)
 		}
+	case "hook": // Claude Code 每一步之前跑的钩子：同一套「先问再做」
+		gateHook(*port, st.adminToken(), *gTask, *gRun, *gDir, *gMode, os.Stdin, os.Stdout)
 	case "version":
 		fmt.Println(version)
 	default:

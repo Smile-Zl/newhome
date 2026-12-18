@@ -94,9 +94,11 @@ nonisolated enum Backstage {
         let k = try key(hostPub: inv.pub, host: inv.id, phone: phone, mine: mine)
         var env = try seal(["code": inv.code, "name": name, "ts": Int(Date.now.timeIntervalSince1970)], key: k, phone: phone)
         env["pub"] = b64url(mine.publicKey.rawRepresentation)
-        let (reply, at) = try await post("/pair", env, addrs: addrs, relay: inv.relay, host: inv.id)
-        let back = try open(reply, key: k, phone: phone)
-        guard back["ok"] as? Bool == true else { throw Trouble.shape }
+        let (_, at) = try await post("/pair", env, addrs: addrs, relay: inv.relay, host: inv.id) { m in
+            let back = try open(m, key: k, phone: phone)
+            guard back["ok"] as? Bool == true else { throw Trouble.shape }
+            return back
+        }
         let l = Link(id: inv.id, pub: inv.pub, addrs: at == "relay" ? addrs : [at] + addrs.filter { $0 != at }, phone: phone, name: "电脑 " + String(inv.id.prefix(4)), relay: inv.relay)
         link = l
         return l
@@ -108,17 +110,20 @@ nonisolated enum Backstage {
         let k = try key(hostPub: l.pub, host: l.id, phone: l.phone, mine: myKey())
         let id = b64url(Data((0..<9).map { _ in UInt8.random(in: 0...255) }))
         let env = try seal(["ts": Int(Date.now.timeIntervalSince1970), "id": id, "method": method, "params": params], key: k, phone: l.phone)
-        let (reply, at) = try await post("/call", env, addrs: l.addrs, relay: l.relay, host: l.id)
-        if at != "relay", at != l.addrs.first, let now = link, now.phone == l.phone { var m = now; m.addrs = [at] + now.addrs.filter { $0 != at }; link = m }      // 记住这次连上的那个（配对没换过才记）
-        let back = try open(reply, key: k, phone: l.phone)
-        // 回的必须是这一问的答案：编号对得上，而且恰好有 result 或 error（原样弹回来的请求不算）
-        guard back["id"] as? String == id, back["method"] == nil, (back["result"] != nil) != (back["error"] != nil) else { throw Trouble.shape }
+        let (back, at) = try await post("/call", env, addrs: l.addrs, relay: l.relay, host: l.id) { m in
+            let back = try open(m, key: k, phone: l.phone)
+            // 回的必须是这一问的答案：编号对得上，而且恰好有 result 或 error（原样弹回来的请求不算）
+            guard back["id"] as? String == id, back["method"] == nil, (back["result"] != nil) != (back["error"] != nil) else { throw Trouble.shape }
+            return back
+        }
+        if at != "relay", at != l.addrs.first, let now = link, now.phone == l.phone { var m = now; m.addrs = [at] + now.addrs.filter { $0 != at }; link = m }      // 记住这次连上的那个（验过是电脑本人回的、配对没换过才记）
         if let e = back["error"] as? String { throw Trouble.refused(e) }
         return back["result"] is NSNull ? nil : back["result"]
     }
 
-    /// 挨个地址试，哪个通用哪个；家里的都不通再经新家服务器
-    private static func post(_ path: String, _ body: [String: String], addrs: [String], relay: String?, host: String) async throws -> ([String: Any], String) {
+    /// 挨个地址试，哪个通用哪个；家里的都不通再经新家服务器。
+    /// 回话要解得开、对得上（check 不抛错）才算这条路通：同一个网络里别人冒充电脑回一句，挡不住真正那条路
+    private static func post(_ path: String, _ body: [String: String], addrs: [String], relay: String?, host: String, check: ([String: Any]) throws -> [String: Any]) async throws -> ([String: Any], String) {
         guard !addrs.isEmpty || relay != nil else { throw Trouble.unreachable }
         let data = try JSONSerialization.data(withJSONObject: body)
         var refused: Trouble?
@@ -130,7 +135,11 @@ nonisolated enum Backstage {
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.httpBody = data
             guard let (d, resp) = try? await URLSession.shared.data(for: r), let http = resp as? HTTPURLResponse else { continue }
-            if http.statusCode == 200, let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { return (m, a) }
+            if http.statusCode == 200, let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                if let back = try? check(m) { return (back, a) }
+                refused = refused ?? Trouble.shape      // 解不开、对不上：当这条路不通，接着试下一条
+                continue
+            }
             if a == "relay", http.statusCode == 503 || http.statusCode == 504 { continue }      // 服务器说电脑不在线
             refused = .refused(String(decoding: d.prefix(300), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
         }
