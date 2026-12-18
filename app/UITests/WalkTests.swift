@@ -1049,7 +1049,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(mine.exists, "分享面板里没有 Yowo")
         guard mine.exists else { return }
         mine.tap()
-        let say = web.textFields["添加说明"].firstMatch.exists ? web.textFields["添加说明"].firstMatch : web.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '添加说明'")).firstMatch
+        let say = web.descendants(matching: .any).matching(identifier: "分享.说明").firstMatch      // 分享页跟着浏览器的语言走，模拟器是英文，按编号找
         XCTAssert(say.waitForExistence(timeout: 15), "分享页没出来")
         sleep(1)
         shot("享4-分享页")
@@ -1058,12 +1058,12 @@ final class WalkTests: XCTestCase {
         say.typeText("讲讲这篇")
         sleep(1)
         shot("享5-写了话")
-        web.buttons["发送"].firstMatch.tap()
+        web.buttons["分享.发送"].firstMatch.tap()
         let jumped = app.wait(for: .runningForeground, timeout: 10)
         XCTAssert(jumped, "没自己跳去 Yowo")
         shot(jumped ? "享6-自己跳过来了" : "享6-没跳")
         if !jumped {
-            let visit = web.buttons["打开 Yowo"].firstMatch
+            let visit = web.buttons["分享.打开"].firstMatch
             XCTAssert(visit.exists, "没跳成，也没给按钮")
             if visit.exists { visit.tap() }
             if !app.wait(for: .runningForeground, timeout: 8) { app.activate() }
@@ -1074,7 +1074,7 @@ final class WalkTests: XCTestCase {
         web.activate()      // 回到浏览器：分享页自己收掉了，不挡着
         XCTAssert(web.webViews.staticTexts["正文在这里。"].waitForExistence(timeout: 10))
         sleep(1)
-        XCTAssertFalse(web.buttons["打开 Yowo"].exists, "分享页还挡着")
+        XCTAssertFalse(web.buttons["分享.打开"].exists, "分享页还挡着")
         shot("享8-回到浏览器")
         // 在别处复制了一段带链接的话，回来输入框上面冒一条，点粘贴就进来
         UIPasteboard.general.string = "周末去哪玩 https://example.com/note/1 复制后打开看看"

@@ -153,7 +153,7 @@ struct ShareForm: View {
                 } footer: {
                     if !load.missed.isEmpty { let lost = load.missed.joined(separator: String(localized: "、")); Text("未添加：\(lost)。单个文件不超过 20 MB。") }
                 }
-                Section { TextField("添加说明", text: $note, axis: .vertical).lineLimit(2...6).focused($typing) }
+                Section { TextField("添加说明", text: $note, axis: .vertical).lineLimit(2...6).focused($typing).accessibilityIdentifier("分享.说明") }
                 if !minds.isEmpty {
                     Section {
                         Picker("发送给", selection: $to) {
@@ -170,7 +170,7 @@ struct ShareForm: View {
                     } description: {
                         Text(said.isEmpty ? "打开 Yowo 后，内容会出现在输入框中。" : "打开 Yowo 后自动发送。")
                     } actions: {
-                        Button("打开 Yowo", action: visit).buttonStyle(.borderedProminent)
+                        Button("打开 Yowo", action: visit).buttonStyle(.borderedProminent).accessibilityIdentifier("分享.打开")
                     }
                     .background(Color(.systemGroupedBackground))
                 }
@@ -180,7 +180,7 @@ struct ShareForm: View {
                 if load.kept { ToolbarItem(placement: .confirmationAction) { Button("完成", action: done) } }
                 else {
                     ToolbarItem(placement: .cancellationAction) { Button("取消", action: cancel) }
-                    ToolbarItem(placement: .confirmationAction) { Button(said.isEmpty ? "添加" : "发送", action: send).disabled(!load.ready || load.empty && said.isEmpty) }
+                    ToolbarItem(placement: .confirmationAction) { Button(said.isEmpty ? "添加" : "发送", action: send).disabled(!load.ready || load.empty && said.isEmpty).accessibilityIdentifier("分享.发送") }
                 }
             }
             .alert("添加失败", isPresented: $failed) { Button("确定", role: .cancel) {} }
