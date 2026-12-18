@@ -1102,6 +1102,7 @@ private struct Composer: View {
                 if !open { plus.padding(.leading, 6) }
                 TextField("输入消息", text: $text, prompt: Text("输入消息").foregroundStyle(Color(.secondaryLabel)), axis: .vertical)
                     .lineLimit(1...7).focused($focused)
+                    .accessibilityIdentifier("聊天.输入框")      // 自动测试按这个找：框里留着草稿时，那行灰字就没了
                     .padding(.vertical, 14).padding(.leading, open ? 18 : 0).padding(.trailing, 8)
                 if !open, home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.stop() } }
                 else if !open { mic.padding(.trailing, 4) }

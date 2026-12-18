@@ -10,8 +10,16 @@ final class WalkTests: XCTestCase {
     }
 
     @MainActor private func fill(_ box: XCUIElement, _ text: String) {
+        if !box.waitForExistence(timeout: 6) {      // 全套连着跑时偶尔开起来落在首页：从首页进聊天
+            let open = XCUIApplication().buttons["打开对话"].firstMatch
+            if open.exists { open.tap() }
+        }
         XCTAssert(box.waitForExistence(timeout: 20), "没有\(box)")      // 测试机忙的时候，换一页要十来秒
         focus(box)
+        if box.identifier == "聊天.输入框", let old = box.value as? String, !old.isEmpty, old != "输入消息" {      // 上一段测试没发出去的草稿：先删掉
+            box.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.9)).tap()
+            box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count + 2))
+        }
         box.typeText(text)
     }
 
@@ -33,7 +41,7 @@ final class WalkTests: XCTestCase {
         shot("1-打开")
 
         // 没接就说话：认出是哪家，直接带过去，话还在
-        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         fill(say, "我想用 Claude")
         app.buttons["发送"].tap()
         XCTAssert(app.navigationBars["Claude"].waitForExistence(timeout: 8))
@@ -619,7 +627,7 @@ final class WalkTests: XCTestCase {
             XCTAssertFalse(app.staticTexts["周末去哪玩"].exists, "点了 DeepSeek，还列着别家的对话")
             shot("列表-只看一个")
             // 点一段对话要进得去；看着谁就跟谁新建；从「更多」进设置，不该先跳到聊天
-            let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+            let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
             func back() {
                 if say.exists { app.navigationBars.buttons.firstMatch.tap() }
                 _ = app.buttons["folder.DeepSeek"].waitForExistence(timeout: 5)
@@ -687,7 +695,7 @@ final class WalkTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
         app.launch()
-        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         func note() -> String {
             let e = app.descendants(matching: .any).matching(identifier: "tail.debug").firstMatch
             return e.exists ? String(e.label.prefix(110)) : "没有标签"
@@ -775,7 +783,7 @@ final class WalkTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
         app.launch()
-        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
             XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
@@ -830,7 +838,7 @@ final class WalkTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
         app.launch()
-        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
             XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
@@ -913,7 +921,7 @@ final class WalkTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
         app.launch()
-        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
             XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
@@ -1090,7 +1098,7 @@ final class WalkTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
         app.launch()
-        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
             XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
@@ -1153,7 +1161,7 @@ final class WalkTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
         app.launch()
-        let say = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == '输入消息'")).firstMatch
+        let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
             XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
