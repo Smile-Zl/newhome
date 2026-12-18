@@ -634,7 +634,7 @@ struct SitesPage: View {
         .navigationTitle("网站数据").navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .confirmationDialog("清除所有网站数据？", isPresented: $asking, titleVisibility: .visible) {
-            Button("清除", role: .destructive) { Task { await drop(sites); WebDesk.visited = []; WebDesk.opened = []; opened = [] } }
+            Button("清除", role: .destructive) { Task { await drop(sites); WebDesk.visited = []; WebDesk.opened = []; opened = []; WebDesk.shared.view.reload() } }
         } message: { Text("将退出在内置浏览器中登录的所有网站。") }
     }
 
@@ -648,6 +648,11 @@ struct SitesPage: View {
         let kinds = WKWebsiteDataStore.allWebsiteDataTypes()
         let all = await WebDesk.store.dataRecords(ofTypes: kinds).filter { names.contains($0.displayName) }
         await WebDesk.store.removeData(ofTypes: kinds, for: all)
+        let jar = WebDesk.store.httpCookieStore      // 开着的网页手里还攥着登录用的小票：一张张撕掉
+        for c in await jar.allCookies() {
+            let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
+            if names.contains(where: { d == $0 || d.hasSuffix("." + $0) }) { await jar.deleteCookie(c) }
+        }
         for n in names {
             func gone(_ s: String) -> Bool { s == n || s.hasSuffix("." + n) }
             WebDesk.visited.removeAll(where: gone)
