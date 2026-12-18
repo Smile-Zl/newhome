@@ -47,6 +47,7 @@ jobs:
           git log -1 --format=%s | grep -q 看意思 && { swift tools/sense.swift app/Tests/MemoryEval.swift app/Tests/SaidTests.swift > out/sense.txt 2>&1; tail -20 out/sense.txt; }      # 说明里写了看意思：量一下系统自带的中文模型按意思找准不准
           command -v xcodegen || brew install xcodegen
           cd app && xcodegen generate || exit 1
+          git log -1 --format=%s | grep -q 导出文字 && { xcodebuild -exportLocalizations -project Newhome.xcodeproj -localizationPath ../out/loc -exportLanguage en > ../out/loc.log 2>&1; echo "导出文字：$?" >> ../out/loc.log; tail -30 ../out/loc.log; }      # 说明里写了导出文字：把界面上要翻译的字连同格式一起导出来（做英文版用）
           python3 -u fake.py > ../out/fake.txt 2>&1 &
           for i in $(seq 30); do curl -s -o /dev/null -H "Authorization: Bearer good" http://127.0.0.1:8099/v1/models && break; sleep 1; done
           echo "假 AI 起来了没：$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer good' http://127.0.0.1:8099/v1/models)" >> ../out/fake.txt
