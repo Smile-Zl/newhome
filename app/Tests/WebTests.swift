@@ -25,7 +25,7 @@ import UIKit
         for s in ["下一章", "下一页", "上一章 ›", "展开", "展开全文", "目录", "第 12 章", "3", "加载更多", "展开 5 条回复", "Next", "Read more"] { #expect(t(s), "\(s)") }
         for s in ["点赞", "关注", "发表评论", "提交", "立即购买", "退出登录", "确认", "Like", "随便什么按钮"] { #expect(!t(s), "\(s)") }
         #expect(t("周末去哪玩", "https://www.a.com/note/1") && !t("周末去哪玩", "https://b.com/note/1"))      // 点开同一个网站的另一篇随便点，去别处要问
-        #expect(!t("下一步", form: true) && !t("退出", "https://a.com/logout") && !t("清空", "https://a.com/delete?id=1"))
+        #expect(!t("下一步") && !t("下一步", form: true) && !t("退出", "https://a.com/logout") && !t("清空", "https://a.com/delete?id=1"))
     }
 
     @Test func 长的一段段给() {

@@ -535,7 +535,7 @@ extension Home {
             if let speaker, !b.mine, Crowd.author(b, members: members) != speaker {
                 let who = Crowd.name(Crowd.author(b, members: members), minds: minds)
                 // 它动过的手只写做了什么（结果不给：可能是只让它看的东西），免得后面这家再做一遍
-                let did = b.acts.filter { !Recall.tools.contains($0.name) }.map { "〔\(who) 用了：\($0.brief)〕" }.joined(separator: "\n")
+                let did = b.acts.filter { !Recall.tools.contains($0.name) }.map { "〔\(who) 用了：\(Home.outside($0.name) || $0.name == "open_page" ? "看网页" : $0.brief)〕" }      // 网页上点了什么字、开了哪个网址，别家不用知道.joined(separator: "\n")
                 let both = [did, text.isEmpty ? "" : "〔\(who) 说〕" + text].filter { !$0.isEmpty }.joined(separator: "\n")
                 if !both.isEmpty { out.append(Turn(mine: true, text: both)) }
                 continue

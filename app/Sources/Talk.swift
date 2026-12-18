@@ -1432,7 +1432,7 @@ struct Asks: ViewModifier {
                 Button("允许") { home.answerSure(true) }
                 Button("不允许", role: .cancel) { home.answerSure(false) }
             } message: { Text(home.sureAsk ?? "") }
-            .alert(helpTitle, isPresented: Binding { home.helpAsk != nil } set: { if !$0, home.helpAsk != nil { home.answerHelp(false) } }) {
+            .alert(helpTitle, isPresented: Binding { on && home.helpAsk != nil } set: { if on, !$0, home.helpAsk != nil { home.answerHelp(false) } }) {
                 Button("允许") { home.answerHelp(true) }
                 Button("不允许", role: .cancel) { home.answerHelp(false) }
             } message: { Text(helpWords) }
