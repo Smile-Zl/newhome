@@ -23,7 +23,7 @@ type Host struct {
 	mu      sync.Mutex
 	running map[string]context.CancelFunc // 正在跑的：运行编号 → 停下它
 	active  int                           // 正在干活（不算等批准的）的个数
-	waits   map[string]int                // 运行编号 → 正在等她批准的个数（有在等的，这次运行就让出位子）
+	waits   map[string]map[string]bool    // 运行编号 → 正在等她批准的那几份（有在等的，这次运行就让出位子）
 	port    int                           // 自己在哪个端口（给 Claude Code 的「先问再做」回来找）
 	browser *Browser
 	pw      map[string]*mcpChild // 运行编号 → 这次开的 Playwright（API 密钥方式用）
@@ -33,7 +33,7 @@ type Host struct {
 }
 
 func NewHost(st *Store) *Host {
-	return &Host{st: st, seen: seen{ids: map[string]time.Time{}}, running: map[string]context.CancelFunc{}, waits: map[string]int{}, wake: make(chan struct{}, 1), browser: NewBrowser(st.Dir()), pw: map[string]*mcpChild{}, inboxed: map[string]bool{}}
+	return &Host{st: st, seen: seen{}, running: map[string]context.CancelFunc{}, waits: map[string]map[string]bool{}, wake: make(chan struct{}, 1), browser: NewBrowser(st.Dir()), pw: map[string]*mcpChild{}, inboxed: map[string]bool{}}
 }
 
 func (h *Host) Serve(ctx context.Context, addr string) error {
@@ -137,11 +137,14 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 			return "", errors.New("没有这个任务")
 		}
 		id := h.newApproval(t, body["run"], "command", map[string]string{"title": firstLine(body["question"], 100), "question": body["question"]})
-		h.park(body["run"]) // 等她的时候让出干活的位子
+		if id == "" {
+			return "", errors.New("没记下这一问")
+		}
+		h.park(body["run"], id) // 等她的时候让出干活的位子
 		return id, nil
 	case "gate_state":
 		st, run := h.approvalState(body["id"]), h.approvalRun(body["id"])
-		if st != "pending" && !h.unpark(run) { // 她回了，但两个位子都有人在干：等空出来再接着干
+		if st != "pending" && !h.unpark(run, body["id"]) { // 她回了，但两个位子都有人在干：等空出来再接着干
 			return "pending", nil
 		}
 		return st, nil
@@ -209,6 +212,7 @@ func (h *Host) call(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请求过期或重复", 403)
 		return
 	}
+	var body json.RawMessage
 	if first {
 		res, err := h.handle(e.Phone, c)
 		reply := map[string]any{"id": c.ID}
@@ -217,7 +221,14 @@ func (h *Host) call(w http.ResponseWriter, r *http.Request) {
 		} else {
 			reply["result"] = res
 		}
-		ans.reply = reply
+		if body, err = json.Marshal(reply); err != nil {
+			close(ans.ready)
+			http.Error(w, "封不上", 500)
+			return
+		}
+		if len(body) <= 256<<10 { // 留的是办完那一刻的字；大的（取文件）不留，重发就当重复
+			ans.reply = body
+		}
 		close(ans.ready)
 	} else { // 手机等不及换了条路又发一遍：等第一次办完，回同一个结果
 		select {
@@ -225,8 +236,13 @@ func (h *Host) call(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		}
+		if ans.reply == nil {
+			http.Error(w, "请求过期或重复", 403)
+			return
+		}
+		body = ans.reply
 	}
-	out, err := seal(a, e.Phone, ans.reply)
+	out, err := seal(a, e.Phone, body)
 	if err != nil {
 		http.Error(w, "封不上", 500)
 		return
@@ -322,6 +338,10 @@ func (h *Host) List(phone string, since int64) map[string]any {
 		for _, t := range s.Tasks {
 			if t.Phone == phone {
 				mine[t.ID] = true
+				if t.Watch != nil { // 拷一份：后台改 LastSeen 时别跟回包共用
+					w := *t.Watch
+					t.Watch = &w
+				}
 				tasks = append(tasks, t)
 			}
 		}

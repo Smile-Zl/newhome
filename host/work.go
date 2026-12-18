@@ -133,22 +133,16 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 	return res, err
 }
 
-// 给 Claude Code 的 --settings：每一步之前先跑我们的钩子（用户设置里「总是允许」的也拦得住）；Mac、Linux 再加它自带的沙盒，沙盒起不来就不跑
+// 给 Claude Code 的 --settings：每一步之前先跑我们的钩子（用户设置里「总是允许」的也拦得住）。
+// 钩子直接启动后台程序、不经过命令行（路径里有空格也不怕）；钩子起不来、超时就拦下这一步。Mac、Linux 再加它自带的沙盒，沙盒起不来就不跑
 func claudeSettings(dataDir string, port int, task, run, dir, mode string) (string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	q := func(s string) string { // Windows：换成没有空格的短路径，不加引号（bash、cmd、PowerShell 都认）；别的系统按 sh 加引号
-		if runtime.GOOS == "windows" {
-			if s = filepath.ToSlash(shortPath(s)); !strings.ContainsAny(s, " \t\"'`$&|;<>()^%!") {
-				return s
-			}
-		}
-		return `"` + strings.NewReplacer(`\`, `/`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(s) + `"`
-	}
-	cmd := strings.Join([]string{q(self), "hook", "-data", q(dataDir), "-port", strconv.Itoa(port), "-task", q(task), "-run", q(run), "-dir", q(dir), "-mode", q(mode)}, " ")
-	set := map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "*", "hooks": []any{map[string]any{"type": "command", "command": cmd, "timeout": 86400}}}}}}
+	args := []string{"hook", "-data", dataDir, "-port", strconv.Itoa(port), "-task", task, "-run", run, "-dir", dir, "-mode", mode}
+	hook := map[string]any{"type": "command", "command": self, "args": args, "timeout": 86400, "onFailure": "block"}
+	set := map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "*", "hooks": []any{hook}}}}}
 	if runtime.GOOS != "windows" {
 		set["sandbox"] = map[string]any{"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false, "autoAllowBashIfSandboxed": false}
 	}

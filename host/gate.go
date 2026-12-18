@@ -181,7 +181,8 @@ func gateServe(port int, token, task, run, dir, mode string, pw bool) error {
 func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode string, pw ...bool) error {
 	playwright := len(pw) > 0 && pw[0]
 	var (
-		mu      sync.Mutex // 管下面这几样，和往回写
+		mu      sync.Mutex // 管下面这几样
+		wmu     sync.Mutex // 往回写：单独一把，那边不读了卡在这里，也不挡着取消
 		child   *mcpChild  // Playwright：第一次要用时才开，这个会话结束一起关
 		inboxed bool       // 这个任务读过邮箱或日历：之后往外连的每一步都先问
 		waits   = map[string]context.CancelFunc{}
@@ -209,16 +210,16 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 	in := bufio.NewScanner(r)
 	in.Buffer(make([]byte, 1<<20), 8<<20)
 	out := json.NewEncoder(w)
-	send := func(id any, result any, fail map[string]any) {
+	send := func(id json.RawMessage, result any, fail map[string]any) { // 编号原样回（数字 1 和字符串 "1" 是两个）
 		m := map[string]any{"jsonrpc": "2.0", "id": id}
 		if fail != nil {
 			m["error"] = fail
 		} else {
 			m["result"] = result
 		}
-		mu.Lock()
+		wmu.Lock()
 		out.Encode(m)
-		mu.Unlock()
+		wmu.Unlock()
 	}
 	text := func(s string) any { return map[string]any{"content": []any{map[string]any{"type": "text", "text": s}}} }
 	was, _ := askRunning(port, token, "inboxed", map[string]string{"task": task})
@@ -290,21 +291,21 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 
 	for in.Scan() {
 		var req struct {
-			ID     any             `json:"id"`
+			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
 			Params json.RawMessage `json:"params"`
 		}
 		if json.Unmarshal(in.Bytes(), &req) != nil {
 			continue
 		}
-		if req.ID == nil { // 通知：只管「不等了」
+		if len(req.ID) == 0 || string(req.ID) == "null" { // 通知：只管「不等了」
 			if req.Method == "notifications/cancelled" {
 				var p struct {
-					ID any `json:"requestId"`
+					ID json.RawMessage `json:"requestId"`
 				}
 				json.Unmarshal(req.Params, &p)
 				mu.Lock()
-				if stop := waits[fmt.Sprint(p.ID)]; stop != nil {
+				if stop := waits[string(p.ID)]; stop != nil {
 					stop()
 				}
 				mu.Unlock()
@@ -363,13 +364,13 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 				send(req.ID, nil, map[string]any{"code": -32602, "message": "参数看不懂"})
 				continue
 			}
-			key := fmt.Sprint(req.ID)
+			key := string(req.ID)
 			cctx, cancel := context.WithCancel(ctx)
 			mu.Lock()
 			waits[key] = cancel
 			mu.Unlock()
 			wg.Add(1)
-			go func(id any) {
+			go func(id json.RawMessage) {
 				defer wg.Done()
 				defer func() { cancel(); mu.Lock(); delete(waits, key); mu.Unlock() }()
 				result, fail := call(cctx, p.Name, p.Raw)

@@ -86,14 +86,16 @@ func open(a cipher.AEAD, e Envelope) ([]byte, error) {
 // 防重放：五分钟以外的、见过的编号都不认
 type seen struct {
 	mu   sync.Mutex
-	ids  map[string]time.Time
-	done map[string]*answer
+	ids  map[callKey]time.Time
+	done map[callKey]*answer
 }
 
-// 一个请求的答案：办完了 ready 关上
+type callKey struct{ phone, id string }
+
+// 一个请求的答案：办完了 ready 关上；reply 是办完那一刻的 JSON，太大的不留（nil）
 type answer struct {
 	ready chan struct{}
-	reply map[string]any
+	reply json.RawMessage
 }
 
 func (s *seen) fresh(c Call) bool {
@@ -111,7 +113,7 @@ func (s *seen) claim(phone string, c Call) (*answer, bool) {
 		return nil, false
 	}
 	if s.done == nil {
-		s.ids, s.done = map[string]time.Time{}, map[string]*answer{}
+		s.ids, s.done = map[callKey]time.Time{}, map[callKey]*answer{}
 	}
 	for k, t := range s.ids {
 		if now.Sub(t) > 11*time.Minute {
@@ -119,7 +121,7 @@ func (s *seen) claim(phone string, c Call) (*answer, bool) {
 			delete(s.done, k)
 		}
 	}
-	k := phone + "|" + c.ID
+	k := callKey{phone, c.ID}
 	if _, ok := s.ids[k]; ok {
 		return s.done[k], false
 	}
@@ -128,6 +130,7 @@ func (s *seen) claim(phone string, c Call) (*answer, bool) {
 	s.done[k] = a
 	return a, true
 }
+
 
 // 配对邀请：一次性的码、这台机器的公钥、能连的地址。5 分钟内有效，用一次就作废
 func (st *Store) NewInvite(port int, ttl time.Duration) (string, error) {

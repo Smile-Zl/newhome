@@ -326,7 +326,7 @@ func (h *Host) loop(ctx context.Context) {
 
 // 到点的任务：认领（把下一次推到很远）再开跑；同时最多跑 2 个，等她批准的不算在里面
 func (h *Host) runDue(ctx context.Context) {
-	for ctx.Err() == nil && h.slots() > 0 {
+	for ctx.Err() == nil && h.take() {
 		var due Task
 		var found bool
 		h.st.Do(func(s *State) error {
@@ -345,11 +345,11 @@ func (h *Host) runDue(ctx context.Context) {
 			return nil
 		})
 		if !found {
+			h.release()
 			return
 		}
 		h.wg.Add(1)
-		h.mark(due.ID, +1)
-		go func() { defer h.wg.Done(); defer h.mark(due.ID, -1); h.runOnce(ctx, due); h.poke() }()
+		go func() { defer h.wg.Done(); defer h.release(); h.runOnce(ctx, due); h.poke() }()
 	}
 }
 
@@ -362,30 +362,63 @@ func (h *Host) slots() int {
 	return maxRuns - h.active
 }
 
-// 这次运行开始等她批准：让出位子（同一次运行同时等好几样，只让一次）
-func (h *Host) park(run string) {
+// 占一个位子：满了返回 false。开新活、等完批准接着干，都走这一个，不会两边抢同一个空位
+func (h *Host) take() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, ok := h.running[run]; !ok {
-		return
+	if h.active >= maxRuns {
+		return false
 	}
-	if h.waits[run] == 0 {
-		h.active--
-	}
-	h.waits[run]++
+	h.active++
+	return true
 }
 
-// 等完一样：最后一样等完要拿回位子，没空位就返回 false，过一会儿再来
-func (h *Host) unpark(run string) bool {
+func (h *Host) release() {
+	h.mu.Lock()
+	h.active--
+	h.mu.Unlock()
+}
+
+func (h *Host) mark(task string, d int) {
+	h.mu.Lock()
+	h.active += d
+	h.mu.Unlock()
+}
+
+// 这次运行开始等她批准（按批准编号记）：第一份让出位子，同时等好几份只让一次
+func (h *Host) park(run, id string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	switch n := h.waits[run]; {
-	case n == 0:
+	if _, ok := h.running[run]; !ok || id == "" {
+		return
+	}
+	w := h.waits[run]
+	if w == nil {
+		w = map[string]bool{}
+		h.waits[run] = w
+		h.active--
+	}
+	w[id] = true
+}
+
+// 这一份等完了：最后一份等完要拿回位子，没空位就返回 false，过一会儿再来。同一份结算两次不会多扣
+func (h *Host) unpark(run, id string) bool { return h.settle(run, id, false) }
+
+// 不管有没有空位都结算（那边已经不等了）：最后一份时拿回位子，满了也拿，宁可短时间多一个，不让运行没人记
+func (h *Host) unparkNow(run, id string) { h.settle(run, id, true) }
+
+func (h *Host) settle(run, id string, force bool) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	w := h.waits[run]
+	if !w[id] {
 		return true
-	case n > 1:
-		h.waits[run] = n - 1
+	}
+	if len(w) > 1 {
+		delete(w, id)
 		return true
-	case h.active >= maxRuns:
+	}
+	if h.active >= maxRuns && !force {
 		return false
 	}
 	h.active++
@@ -393,26 +426,15 @@ func (h *Host) unpark(run string) bool {
 	return true
 }
 
-// 不管有没有空位都拿回来（那边已经不等了，接着干的活不能卡住）
-func (h *Host) unparkNow(run string) {
+// 运行结束：还让着的位子记回来（调度那边结束时统一减掉），同一把锁里从「正在跑」里拿掉，之后迟到的等待不会再让位
+func (h *Host) endRun(run string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if n := h.waits[run]; n > 1 {
-		h.waits[run] = n - 1
-	} else if n == 1 {
+	if h.waits[run] != nil {
 		h.active++
 		delete(h.waits, run)
 	}
-}
-
-// 运行结束：还让着的位子记回来（调度那边结束时统一减掉）
-func (h *Host) unparkAll(run string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.waits[run] > 0 {
-		h.active++
-		delete(h.waits, run)
-	}
+	delete(h.running, run)
 }
 
 // 这个任务现在按什么权限跑：选了「绕过权限」、但电脑上已经关掉了的，按自动
@@ -447,11 +469,6 @@ func (h *Host) stopBypass() {
 	}
 }
 
-func (h *Host) mark(task string, d int) {
-	h.mu.Lock()
-	h.active += d
-	h.mu.Unlock()
-}
 
 func (h *Host) busy(task string) bool {
 	h.mu.Lock()
@@ -472,10 +489,7 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 	h.mu.Unlock()
 	defer func() {
 		stop()
-		h.unparkAll(runID)
-		h.mu.Lock()
-		delete(h.running, runID)
-		h.mu.Unlock()
+		h.endRun(runID)
 	}()
 	var still bool // 认领以后、登记以前被停掉的：不跑
 	h.st.Read(func(s *State) {
@@ -590,9 +604,10 @@ func (h *Host) after(t Task, hit bool, err error) (time.Time, string) {
 }
 
 // 登记一份要她点头的，通知手机，回编号
+// 登记一份要她批准的；没存下来返回空（别让那边空等）
 func (h *Host) newApproval(t Task, run, kind string, detail map[string]string) string {
 	id := randomID(8)
-	h.st.Do(func(s *State) error {
+	err := h.st.Do(func(s *State) error {
 		s.Approvals = append(s.Approvals, Approval{ID: id, Run: run, Task: t.ID, Kind: kind, Detail: detail, State: "pending", Expires: time.Now().Add(24 * time.Hour)})
 		for i := range s.Runs {
 			if s.Runs[i].ID == run {
@@ -602,6 +617,9 @@ func (h *Host) newApproval(t Task, run, kind string, detail map[string]string) s
 		s.log(t.ID, run, "waiting", "等你批准："+detail["title"])
 		return nil
 	})
+	if err != nil {
+		return ""
+	}
 	h.notify(t.Phone)
 	return id
 }
@@ -635,9 +653,12 @@ func (h *Host) approvalState(id string) string {
 // 要她点头：登记、通知，等到批准、拒绝或过期。等的时候让出位子，回了以后等有空位再接着干
 func (h *Host) ask(ctx context.Context, t Task, run, kind string, detail map[string]string) (bool, error) {
 	id := h.newApproval(t, run, kind, detail)
-	h.park(run)
+	if id == "" {
+		return false, errors.New("没记下这一问")
+	}
+	h.park(run, id)
 	for {
-		if st := h.approvalState(id); st != "pending" && h.unpark(run) {
+		if st := h.approvalState(id); st != "pending" && h.unpark(run, id) {
 			return st == "approved", nil
 		}
 		select {
@@ -662,23 +683,21 @@ func (h *Host) approvalRun(id string) string {
 	return run
 }
 
-// 那边不等了：还没回的作废，手机上不再能点；让出的位子拿回来
+// 那边不等了：还没回的作废，手机上不再能点；这一份的等待结算掉（回过了、还在等空位的也算）
 func (h *Host) dropApproval(id string) {
-	run, was := "", false
+	run := ""
 	h.st.Do(func(s *State) error {
 		for i := range s.Approvals {
 			if a := &s.Approvals[i]; a.ID == id {
 				run = a.Run
 				if a.State == "pending" {
-					a.State, was = "expired", true
+					a.State = "expired"
 				}
 			}
 		}
 		return nil
 	})
-	if was {
-		h.unparkNow(run)
-	}
+	h.unparkNow(run, id)
 }
 
 func firstLine(s string, n int) string {

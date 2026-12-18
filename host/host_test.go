@@ -167,7 +167,6 @@ func TestRollback(t *testing.T) {
 
 func TestReplayRefused(t *testing.T) {
 	var s seen
-	s.ids = map[string]time.Time{}
 	c := Call{TS: time.Now().Unix(), ID: "abc"}
 	if !s.fresh(c) || s.fresh(c) {
 		t.Fatal("同一条请求第二次要拒")
@@ -383,26 +382,35 @@ func TestSlotsParkAndReturn(t *testing.T) {
 	h := NewHost(st)
 	h.running["a.1"], h.running["b.1"], h.running["c.1"] = func() {}, func() {}, func() {}
 	h.active = 2
-	h.park("a.1")
-	h.park("a.1") // 同一次运行等两样：只让一次
+	h.park("a.1", "q1")
+	h.park("a.1", "q2") // 同一次运行等两样：只让一次
 	if h.slots() != 1 {
 		t.Fatal("等批准时要让出一个位子：", h.slots())
 	}
-	h.active++ // 空出来的位子被别的任务用上了
-	if !h.unpark("a.1") {
-		t.Fatal("还有一样在等：不用拿位子")
+	if !h.take() { // 空出来的位子被别的任务用上了
+		t.Fatal("让出的位子要能用")
 	}
-	if h.unpark("a.1") {
+	if !h.unpark("a.1", "q1") || !h.unpark("a.1", "q1") {
+		t.Fatal("还有一样在等：不用拿位子；同一份结算两次不多扣")
+	}
+	if h.unpark("a.1", "q2") {
 		t.Fatal("位子满了：要等")
 	}
-	h.active--
-	if !h.unpark("a.1") || h.active != 2 {
-		t.Fatal("空出来了就拿回：", h.active)
+	h.release()
+	if !h.unpark("a.1", "q2") || h.active != 2 || len(h.waits) != 0 {
+		t.Fatal("空出来了就拿回：", h.active, h.waits)
 	}
-	h.park("b.1")
-	h.unparkAll("b.1")
+	h.park("b.1", "q3")
+	h.endRun("b.1")
+	h.park("b.1", "q4") // 运行已经结束，迟到的等待不再让位
 	if h.active != 2 || len(h.waits) != 0 {
 		t.Fatal("运行结束要把让出的记回来：", h.active, h.waits)
+	}
+	h.park("c.1", "q5")
+	h.unparkNow("c.1", "q5")
+	h.unparkNow("c.1", "q5")
+	if h.active != 2 {
+		t.Fatal("作废的那一份只结算一次：", h.active)
 	}
 }
 
@@ -585,7 +593,7 @@ func TestBypassTurnedOff(t *testing.T) {
 	}
 }
 
-// 钩子命令：Windows 上不带引号（bash、cmd、PowerShell 都能跑）；里面带着这次的任务和模式
+// 钩子：直接启动程序、不经过命令行；起不来就拦下；带着这次的任务和模式
 func TestHookCommand(t *testing.T) {
 	dir := t.TempDir()
 	s, err := claudeSettings(dir, 8787, "t1", "t1.r", filepath.Join(dir, "work", "t1"), "auto")
@@ -595,8 +603,10 @@ func TestHookCommand(t *testing.T) {
 	var set struct {
 		Hooks map[string][]struct {
 			Hooks []struct {
-				Command string
-				Timeout int
+				Command   string
+				Args      []string
+				Timeout   int
+				OnFailure string
 			}
 		}
 	}
@@ -604,11 +614,8 @@ func TestHookCommand(t *testing.T) {
 		t.Fatal("设置不对：", s)
 	}
 	h := set.Hooks["PreToolUse"][0].Hooks[0]
-	if !strings.Contains(h.Command, " hook ") || !strings.Contains(h.Command, "-mode auto") || h.Timeout < 3600 {
-		t.Fatal("钩子命令不对：", h.Command)
-	}
-	if runtime.GOOS == "windows" && strings.ContainsAny(h.Command, `"'`) {
-		t.Fatal("Windows 上不该带引号：", h.Command)
+	if h.Command == "" || len(h.Args) == 0 || h.Args[0] != "hook" || h.Args[len(h.Args)-1] != "auto" || h.Timeout < 3600 || h.OnFailure != "block" {
+		t.Fatal("钩子不对：", s)
 	}
 	if a := pwArgs(dir, map[string]any{"filename": "x.md"}); a["filename"] != filepath.Join(dir, "x.md") {
 		t.Fatal("相对文件名要落在任务文件夹里：", a)
