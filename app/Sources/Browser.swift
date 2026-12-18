@@ -307,11 +307,11 @@ final class WebReader: NSObject, WKNavigationDelegate {
         """
         guard await run(w, js) == "ok" else { return false }
         try? await Task.sleep(for: .milliseconds(500))
-        for _ in 0..<100 where w.isLoading { try? await Task.sleep(for: .milliseconds(150)); if Task.isCancelled { return } }
+        for _ in 0..<100 where w.isLoading { try? await Task.sleep(for: .milliseconds(150)); if Task.isCancelled { return false } }
         var last = "", still = 0
         for _ in 0..<10 where still < 2 {
             try? await Task.sleep(for: .milliseconds(400))
-            if Task.isCancelled { return }
+            if Task.isCancelled { return false }
             let t = await text(w)?.text ?? ""
             still = t == last && !t.isEmpty ? still + 1 : 0
             last = t
