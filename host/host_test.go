@@ -621,3 +621,11 @@ func TestHookCommand(t *testing.T) {
 		t.Fatal("相对文件名要落在任务文件夹里：", a)
 	}
 }
+
+func TestClaudeVersion(t *testing.T) {
+	for s, ok := range map[string]bool{"2.1.295 (Claude Code)": true, "2.1.300 (Claude Code)": true, "2.2.0": true, "3.0.1": true, "2.1.294 (Claude Code)": false, "1.9.999": false, "": false} {
+		if versionAtLeast(s, 2, 1, 295) != ok {
+			t.Fatal("版本判断不对：", s)
+		}
+	}
+}

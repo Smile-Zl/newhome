@@ -81,6 +81,9 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
+		if err := claudeNewEnough(ctx); err != nil {
+			return Result{}, err
+		}
 		settings, err := claudeSettings(h.st.Dir(), h.port, t.ID, run, dir, t.Mode)
 		if err != nil {
 			return Result{}, err
@@ -131,6 +134,37 @@ func (h *Host) work(ctx context.Context, t Task, run string) (Result, error) {
 	}
 	res.Files = snapshot(dir, filepath.Join(h.st.Dir(), "runs", run))
 	return res, err
+}
+
+// 钩子的 command + args、出错就拦（onFailure）要 Claude Code 2.1.295 以上；旧的会当成没钩子，不跑
+func claudeNewEnough(ctx context.Context) error {
+	path, err := exec.LookPath("claude")
+	if err != nil {
+		return errors.New("这台电脑上没找到 claude，请先安装并登录")
+	}
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	b, _ := exec.CommandContext(cctx, path, "--version").Output()
+	if !versionAtLeast(string(b), 2, 1, 295) {
+		return fmt.Errorf("这台电脑上的 Claude Code 太旧了（%s），请先运行 claude update 升级到 2.1.295 以上", strings.TrimSpace(firstLine(string(b), 40)))
+	}
+	return nil
+}
+
+var versionRe = regexp.MustCompile(`(\d+)\.(\d+)\.(\d+)`)
+
+func versionAtLeast(s string, want ...int) bool {
+	m := versionRe.FindStringSubmatch(s)
+	if m == nil {
+		return false
+	}
+	for i, w := range want {
+		n, _ := strconv.Atoi(m[i+1])
+		if n != w {
+			return n > w
+		}
+	}
+	return true
 }
 
 // 给 Claude Code 的 --settings：每一步之前先跑我们的钩子（用户设置里「总是允许」的也拦得住）。

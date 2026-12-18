@@ -84,6 +84,10 @@ func (h *Host) AddTask(phone string, t Task) (Task, error) {
 			for _, old := range s.Tasks {
 				if old.Key == t.Key && old.Phone == phone {
 					out = old
+					if old.Watch != nil { // 拷一份：回包时别跟后台写的共用
+						w := *old.Watch
+						out.Watch = &w
+					}
 					return nil
 				}
 			}
@@ -92,6 +96,10 @@ func (h *Host) AddTask(phone string, t Task) (Task, error) {
 		s.Tasks = append(s.Tasks, t)
 		s.log(t.ID, "", "note", "收到任务："+t.Title)
 		out = t
+		if t.Watch != nil {
+			w := *t.Watch
+			out.Watch = &w
+		}
 		return nil
 	})
 	h.poke()
@@ -610,7 +618,7 @@ func (h *Host) newApproval(t Task, run, kind string, detail map[string]string) s
 	err := h.st.Do(func(s *State) error {
 		s.Approvals = append(s.Approvals, Approval{ID: id, Run: run, Task: t.ID, Kind: kind, Detail: detail, State: "pending", Expires: time.Now().Add(24 * time.Hour)})
 		for i := range s.Runs {
-			if s.Runs[i].ID == run {
+			if s.Runs[i].ID == run && s.Runs[i].State == "running" { // 已经结束的不改回去
 				s.Runs[i].State, s.Runs[i].Wait = "waiting", "approval"
 			}
 		}

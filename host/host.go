@@ -136,6 +136,9 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		if t.ID == "" {
 			return "", errors.New("没有这个任务")
 		}
+		if !h.isRunning(body["run"]) || !strings.HasPrefix(body["run"], t.ID+".") { // 迟到的：这次运行已经结束，不再登记
+			return "", errors.New("这次运行已经结束")
+		}
 		id := h.newApproval(t, body["run"], "command", map[string]string{"title": firstLine(body["question"], 100), "question": body["question"]})
 		if id == "" {
 			return "", errors.New("没记下这一问")
