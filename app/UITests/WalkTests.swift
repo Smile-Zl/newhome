@@ -839,6 +839,9 @@ final class WalkTests: XCTestCase {
             fill(app.secureTextFields["密钥"], "good")
             app.navigationBars.buttons["连接"].tap()
             XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
+        } else if !say.waitForExistence(timeout: 6), app.buttons["打开对话"].exists {      // 全套连着跑时偶尔落在首页：从首页进聊天
+            shot("重0-开起来在首页")
+            app.buttons["打开对话"].firstMatch.tap()
         } else if !app.navigationBars["对话"].exists {
             app.navigationBars.buttons.firstMatch.tap()
             if app.navigationBars["对话"].waitForExistence(timeout: 8) { app.navigationBars["对话"].buttons["新建对话"].tap() }
