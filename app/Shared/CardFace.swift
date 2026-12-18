@@ -8,11 +8,11 @@ nonisolated enum CardSize: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
     var name: String {
         switch self {
-        case .small: "小"
-        case .medium: "中"
-        case .large: "大"
-        case .circle: "锁屏圆形"
-        case .rect: "锁屏长条"
+        case .small: String(localized: "小")
+        case .medium: String(localized: "中")
+        case .large: String(localized: "大")
+        case .circle: String(localized: "锁屏圆形")
+        case .rect: String(localized: "锁屏长条")
         }
     }
     /// 这么大放得下几块积木
@@ -61,9 +61,8 @@ nonisolated struct Outside: Equatable, Sendable {
         let end = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) ?? now
         let events = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
             .sorted { $0.startDate < $1.startDate }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return (events.prefix(5).map { Line(time: $0.isAllDay ? "全天" : f.string(from: $0.startDate), title: $0.title ?? "") }, true)
+        let shown = Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? Locale(identifier: "zh_CN") : Locale.autoupdatingCurrent      // 中文界面照旧 24 小时制，英文跟着系统
+        return (events.prefix(5).map { Line(time: $0.isAllDay ? String(localized: "全天") : $0.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: shown)), title: $0.title ?? "") }, true)
     }
 }
 
@@ -121,7 +120,7 @@ struct CardFace: View {
                     }
                     Text(r.text).font(.subheadline).foregroundStyle(ink).lineLimit(size == .large ? 5 : 3)
                 }
-            } else { faint("AI 的最新回复会显示在这里", "text.bubble") }
+            } else { faint(String(localized: "AI 的最新回复会显示在这里"), "text.bubble") }
         case .chat, .ask, .app:
             tile(b)
         case .weather:
@@ -134,10 +133,10 @@ struct CardFace: View {
                         if size == .large { Text("天气数据：Open-Meteo（CC BY 4.0）").font(.system(size: 9)).foregroundStyle(ink.opacity(0.4)) }
                     }
                 }
-            } else { faint((b.text ?? "").isEmpty ? "天气：请设置地点" : "\(b.text ?? "") 天气暂不可用", "cloud.sun") }
+            } else { let place = b.text ?? ""; faint(place.isEmpty ? String(localized: "天气：请设置地点") : String(localized: "\(place) 天气暂不可用"), "cloud.sun") }
         case .agenda:
-            if !outside.calendar { faint("允许访问日历后显示今日日程", "calendar") }
-            else if outside.agenda.isEmpty { faint("今天没有更多日程", "calendar") }
+            if !outside.calendar { faint(String(localized: "允许访问日历后显示今日日程"), "calendar") }
+            else if outside.agenda.isEmpty { faint(String(localized: "今天没有更多日程"), "calendar") }
             else {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(Array(outside.agenda.prefix(size == .large ? 5 : 3).enumerated()), id: \.offset) { _, l in
@@ -152,23 +151,23 @@ struct CardFace: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("今日 token").font(.caption).foregroundStyle(ink.opacity(0.6))
                 Text(Self.count(glance.today)).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(ink)
-                Text("本月 " + Self.count(glance.month)).font(.caption).foregroundStyle(ink.opacity(0.6))
+                Text("本月 \(Self.count(glance.month))").font(.caption).foregroundStyle(ink.opacity(0.6))
             }
         case .countdown:
             if let d = b.date {
                 let n = Board.days(to: d)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(b.text ?? "倒数日").font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
+                    Text(b.text ?? String(localized: "倒数日")).font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
                     Text(n == 0 ? "就在今天" : n > 0 ? "还有 \(n) 天" : "已过 \(-n) 天").font(.title3.weight(.semibold)).foregroundStyle(ink)
                 }
-            } else { faint("倒数日：请设置日期", "hourglass") }
+            } else { faint(String(localized: "倒数日：请设置日期"), "hourglass") }
         case .note:
             if let r = b.app, let n = glance.notes[String(r)] {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(n.title).font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
                     Text(n.value).font(.title3.weight(.semibold)).foregroundStyle(ink).lineLimit(2)
                 }
-            } else { faint("小程序暂无数据", "doc.text") }
+            } else { faint(String(localized: "小程序暂无数据"), "doc.text") }
         }
     }
 
@@ -188,9 +187,9 @@ struct CardFace: View {
 
     private func title(_ b: Brick) -> String {
         switch b.kind {
-        case .chat: glance.mind(b.ai)?.name ?? "对话"
-        case .ask: "语音提问"
-        case .app: glance.apps.first { $0.root == b.app }?.name ?? "小程序"
+        case .chat: glance.mind(b.ai)?.name ?? String(localized: "对话")
+        case .ask: String(localized: "语音提问")
+        case .app: glance.apps.first { $0.root == b.app }?.name ?? String(localized: "小程序")
         default: b.kind.name
         }
     }

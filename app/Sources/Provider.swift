@@ -12,7 +12,7 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
     var abroad = false         // 在国内连它要换条路
     var likes: [String] = []   // 默认用哪个模型，按顺序挑名单里第一个对得上的
     var words: [String] = []   // 人会怎么叫它
-    var pay = "账户里要有余额"      // 接入页步骤里说钱的那一句
+    var pay = String(localized: "确保账户中有余额")      // 接入页步骤里说钱的那一句
     var plan = false           // 能用订阅（经电脑上的原版程序）
     var local = false          // 自己电脑上跑的模型（Ollama、LM Studio 这些）：填地址，密钥可以空着
 
@@ -40,10 +40,10 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
         Provider(id: "gemini", name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", keys: "https://aistudio.google.com/apikey", abroad: true, likes: ["models/gemini-pro-latest", "models/gemini-flash-latest", "models/gemini"], words: ["gemini", "谷歌"], pay: "有免费额度"),
         Provider(id: "kimi", name: "Kimi", base: "https://api.moonshot.cn/v1", keys: "https://platform.moonshot.cn/console/api-keys", likes: ["kimi-latest", "kimi"], words: ["kimi", "月之暗面"]),
         Provider(id: "qwen", name: "Qwen", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", keys: "https://bailian.console.aliyun.com/?tab=model#/api-key", likes: ["qwen-max-latest", "qwen-max", "qwen-plus"], words: ["qwen", "千问", "通义"]),
-        Provider(id: "glm", name: "GLM", base: "https://open.bigmodel.cn/api/paas/v4", keys: "https://open.bigmodel.cn/usercenter/apikeys", likes: ["glm"], words: ["glm", "智谱"], pay: "有免费的模型"),
+        Provider(id: "glm", name: "GLM", base: "https://open.bigmodel.cn/api/paas/v4", keys: "https://open.bigmodel.cn/usercenter/apikeys", likes: ["glm"], words: ["glm", "智谱"], pay: String(localized: "提供免费模型")),
         Provider(id: "minimax", name: "MiniMax", base: "https://api.minimaxi.com/v1", keys: "https://platform.minimaxi.com/user-center/basic-information/interface-key", likes: ["MiniMax"], words: ["minimax"]),
         Provider(id: "silicon", name: "SiliconFlow", base: "https://api.siliconflow.cn/v1", keys: "https://cloud.siliconflow.cn/account/ak", likes: ["deepseek-ai/"], words: ["硅基", "silicon"]),
-        Provider(id: "local", name: "本地模型", base: "", words: ["本地模型", "本地部署", "ollama", "lm studio", "lmstudio"], pay: "", local: true),
+        Provider(id: "local", name: String(localized: "本地模型"), base: "", words: ["本地模型", "本地部署", "ollama", "lm studio", "lmstudio"], pay: "", local: true),
     ]
 
     static func named(in text: String) -> Provider? {
@@ -89,9 +89,9 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     /// 这一家能调的思考强度：发给它的原样的值、界面上的叫法（各家的档不一样，照它们文档来）。空的是调不了
     var efforts: [(value: String, title: String)] {
         let all: [(value: String, title: String)]
-        if style == .claude { all = Client.aloud(base, model) ? [("low", "低"), ("medium", "中"), ("high", "高"), ("xhigh", "超高"), ("max", "最高")] : [] }      // 跟请求里真带上的对上
-        else if onDeepSeek { all = [("none", "关闭"), ("low", "低"), ("high", "高"), ("max", "最高")] }
-        else if URL(string: base)?.host()?.lowercased() == "api.openai.com" { all = [("low", "低"), ("medium", "中"), ("high", "高")] }      // 别的档各个型号认的不一样，只摆都认的
+        if style == .claude { all = Client.aloud(base, model) ? [("low", String(localized: "低")), ("medium", String(localized: "中")), ("high", String(localized: "高")), ("xhigh", String(localized: "超高")), ("max", String(localized: "最高"))] : [] }      // 跟请求里真带上的对上
+        else if onDeepSeek { all = [("none", String(localized: "关闭")), ("low", String(localized: "低")), ("high", String(localized: "高")), ("max", String(localized: "最高"))] }
+        else if URL(string: base)?.host()?.lowercased() == "api.openai.com" { all = [("low", String(localized: "低")), ("medium", String(localized: "中")), ("high", String(localized: "高"))] }      // 别的档各个型号认的不一样，只摆都认的
         else { all = [] }
         return all.filter { !Client.refusedEffort(base, model, $0.value) }      // 试过不认的那一档不摆
     }

@@ -160,7 +160,7 @@ extension Home {
                 if case .end(let said) = news { got = said.text; spend(said.usage, on: nil, model: mind.model, base: mind.base) }
             }
             got = got.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !got.isEmpty else { throw Trouble.other("压缩前面的聊天没成功，再试一次") }
+            guard !got.isEmpty else { throw Trouble.other(String(localized: "未能压缩较早的聊天内容，请重试")) }
             text = got
         }
         guard id == chat, !Task.isCancelled else { return nil }      // 压的时候换了聊天、停了：不要了

@@ -11,12 +11,62 @@
         }
       }
     },
+    "%@ 天气暂不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather for %@ is unavailable."
+          }
+        }
+      }
+    },
     "%@ 正在回复": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ Is Replying"
+          }
+        }
+      }
+    },
+    "AI 的最新回复会显示在这里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI’s latest reply appears here."
+          }
+        }
+      }
+    },
+    "中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
+          }
+        }
+      }
+    },
+    "中雨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moderate Rain"
+          }
+        }
+      }
+    },
+    "中雪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moderate Snow"
           }
         }
       }
@@ -51,12 +101,102 @@
         }
       }
     },
+    "今日日程": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today’s Events"
+          }
+        }
+      }
+    },
+    "倒数日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Countdown"
+          }
+        }
+      }
+    },
+    "倒数日：请设置日期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Countdown: Set a date."
+          }
+        }
+      }
+    },
+    "允许访问日历后显示今日日程": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow calendar access to show today’s events."
+          }
+        }
+      }
+    },
     "入口": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Shortcuts"
+          }
+        }
+      }
+    },
+    "全天": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Day"
+          }
+        }
+      }
+    },
+    "冻毛毛雨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freezing Drizzle"
+          }
+        }
+      }
+    },
+    "冻雨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freezing Rain"
+          }
+        }
+      }
+    },
+    "分享的文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared File"
+          }
+        }
+      }
+    },
+    "回复中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replying"
           }
         }
       }
@@ -71,12 +211,72 @@
         }
       }
     },
+    "多云": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partly Cloudy"
+          }
+        }
+      }
+    },
+    "大": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large"
+          }
+        }
+      }
+    },
+    "大致晴朗": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostly Clear"
+          }
+        }
+      }
+    },
+    "大雨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heavy Rain"
+          }
+        }
+      }
+    },
+    "大雪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heavy Snow"
+          }
+        }
+      }
+    },
     "天": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Days"
+          }
+        }
+      }
+    },
+    "天气": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather"
           }
         }
       }
@@ -91,12 +291,112 @@
         }
       }
     },
+    "天气：请设置地点": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather: Set a location."
+          }
+        }
+      }
+    },
+    "对话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        }
+      }
+    },
+    "对话入口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat Shortcut"
+          }
+        }
+      }
+    },
+    "小": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small"
+          }
+        }
+      }
+    },
+    "小程序": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mini App"
+          }
+        }
+      }
+    },
+    "小程序入口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mini App Shortcut"
+          }
+        }
+      }
+    },
+    "小程序数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mini App Data"
+          }
+        }
+      }
+    },
+    "小程序暂无数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No mini app data yet."
+          }
+        }
+      }
+    },
     "小组件": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Widget"
+          }
+        }
+      }
+    },
+    "小雨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light Rain"
+          }
+        }
+      }
+    },
+    "小雪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light Snow"
           }
         }
       }
@@ -133,6 +433,16 @@
         }
       }
     },
+    "强阵雨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heavy Rain Showers"
+          }
+        }
+      }
+    },
     "打开 Yowo": {
       "localizations": {
         "en": {
@@ -163,6 +473,16 @@
         }
       }
     },
+    "文字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
+          }
+        }
+      }
+    },
     "新建对话": {
       "localizations": {
         "en": {
@@ -183,12 +503,102 @@
         }
       }
     },
+    "晴": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
     "暂无回复": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No Replies Yet"
+          }
+        }
+      }
+    },
+    "最近回复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest Reply"
+          }
+        }
+      }
+    },
+    "未知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        }
+      }
+    },
+    "本月 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ This Month"
+          }
+        }
+      }
+    },
+    "正在回复…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replying…"
+          }
+        }
+      }
+    },
+    "毛毛雨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drizzle"
+          }
+        }
+      }
+    },
+    "用量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage"
+          }
+        }
+      }
+    },
+    "示例": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample"
+          }
+        }
+      }
+    },
+    "米雪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snow Grains"
           }
         }
       }
@@ -245,12 +655,92 @@
         }
       }
     },
+    "锁屏圆形": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Screen Circular"
+          }
+        }
+      }
+    },
+    "锁屏长条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Screen Rectangular"
+          }
+        }
+      }
+    },
     "长按进行编辑，选择一个已创建的小组件": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Touch and hold to edit, then choose a widget you created"
+          }
+        }
+      }
+    },
+    "阴": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overcast"
+          }
+        }
+      }
+    },
+    "阵雨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rain Showers"
+          }
+        }
+      }
+    },
+    "阵雪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snow Showers"
+          }
+        }
+      }
+    },
+    "雷阵雨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thunderstorm"
+          }
+        }
+      }
+    },
+    "雷阵雨伴冰雹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thunderstorm with Hail"
+          }
+        }
+      }
+    },
+    "雾": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fog"
           }
         }
       }

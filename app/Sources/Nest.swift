@@ -101,7 +101,7 @@ extension Home {
             }
             guard let c = a.services.lazy.flatMap(\.characteristics).first(where: { $0.characteristicType == type }) else { done.append("「\(a.name)」不能\(action)"); continue }
             if Nest.risky(a) || ["unlock", "open"].contains(action) {
-                guard await sure("AI 要对「\(a.name)」执行：\(action)\n门锁、车库门、安防等操作每次都需要你确认。") else { done.append("对方没让动「\(a.name)」"); continue }
+                guard await sure(String(localized: "AI 请求对「\(a.name)」执行以下操作：\(action)\n门锁、车库门、安防等设备的操作每次都需要你确认。")) else { done.append("对方没让动「\(a.name)」"); continue }
             }
             do { try await c.writeValue(v); done.append("「\(a.name)」\(action) 好了") }
             catch { done.append("「\(a.name)」没动成：\(error.localizedDescription)") }
@@ -120,7 +120,7 @@ struct NestRow: View {
                 guard v else { note = nil; return }
                 Task {
                     let homes = await Nest.shared.homes()
-                    note = Nest.shared.denied ? "未获得访问权限，请在系统设置 → 隐私与安全性 → HomeKit 中允许 Yowo" : "已连接 \(homes.count) 个家、\(homes.flatMap(\.accessories).count) 个设备"
+                    note = Nest.shared.denied ? String(localized: "未获得访问权限。请在「设置 → 隐私与安全性 → HomeKit」中允许 Yowo 访问") : String(localized: "已连接 \(homes.count) 个家、\(homes.flatMap(\.accessories).count) 个设备")
                 }
             }
         if let note { Text(note).font(.ui(.footnote)).foregroundStyle(.secondary) }

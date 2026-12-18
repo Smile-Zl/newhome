@@ -40,15 +40,15 @@ struct AppGlyph: View {
 
     /// 按名字猜图标用的：关键词 → 线条图标
     static let guesses: [(String, [String])] = [
-        ("yensign.circle", ["记账", "账本", "花销", "存钱", "预算"]), ("book.closed", ["日记", "手账"]), ("checklist", ["待办", "清单", "任务", "todo"]),
-        ("hourglass", ["倒数", "倒计时", "纪念日"]), ("timer", ["计时", "番茄", "秒表"]), ("drop", ["喝水"]), ("cloud.sun", ["天气"]),
-        ("calendar", ["打卡", "习惯", "日历", "课表"]), ("checkerboard.rectangle", ["棋"]), ("gamecontroller", ["游戏", "闯关", "消除", "跑酷"]),
-        ("music.note", ["音乐", "歌", "节拍"]), ("books.vertical", ["读书", "书单", "阅读"]), ("character.book.closed", ["单词", "背词", "英语"]),
-        ("figure.run", ["健身", "运动", "跑步", "锻炼"]), ("moon.zzz", ["睡眠", "睡觉", "晚安"]), ("wind", ["冥想", "呼吸", "放松"]),
-        ("fork.knife", ["菜谱", "食谱", "做饭", "吃什么"]), ("cart", ["购物", "买菜"]), ("airplane", ["旅行", "行程"]),
-        ("paintpalette", ["画", "涂鸦", "配色"]), ("note.text", ["笔记", "便签", "备忘"]), ("function", ["计算", "汇率", "换算"]),
-        ("dice", ["抽签", "骰子", "随机", "转盘"]), ("pawprint", ["猫", "宠物", "狗"]), ("face.smiling", ["心情", "情绪"]),
-        ("envelope", ["情书", "信"]), ("drop.circle", ["经期", "姨妈"]),
+        ("yensign.circle", ["记账", "账本", "花销", "存钱", "预算", "budget", "expense", "spending", "savings", "ledger"]), ("book.closed", ["日记", "手账", "diary", "journal"]), ("checklist", ["待办", "清单", "任务", "todo", "to-do", "checklist", "task"]),
+        ("hourglass", ["倒数", "倒计时", "纪念日", "countdown", "anniversary"]), ("timer", ["计时", "番茄", "秒表", "timer", "pomodoro", "stopwatch"]), ("drop", ["喝水", "water", "hydration"]), ("cloud.sun", ["天气", "weather"]),
+        ("calendar", ["打卡", "习惯", "日历", "课表", "habit", "calendar", "schedule", "timetable"]), ("checkerboard.rectangle", ["棋", "chess", "checkers", "gomoku"]), ("gamecontroller", ["游戏", "闯关", "消除", "跑酷", "game", "puzzle"]),
+        ("music.note", ["音乐", "歌", "节拍", "music", "song", "rhythm", "metronome"]), ("books.vertical", ["读书", "书单", "阅读", "reading", "books", "bookshelf"]), ("character.book.closed", ["单词", "背词", "英语", "vocab", "flashcard", "english"]),
+        ("figure.run", ["健身", "运动", "跑步", "锻炼", "fitness", "workout", "exercise", "running"]), ("moon.zzz", ["睡眠", "睡觉", "晚安", "sleep", "bedtime", "good night"]), ("wind", ["冥想", "呼吸", "放松", "meditation", "breathing", "relax"]),
+        ("fork.knife", ["菜谱", "食谱", "做饭", "吃什么", "recipe", "cooking", "meal"]), ("cart", ["购物", "买菜", "shopping", "grocery", "groceries"]), ("airplane", ["旅行", "行程", "travel", "trip", "itinerary"]),
+        ("paintpalette", ["画", "涂鸦", "配色", "drawing", "paint", "doodle", "palette"]), ("note.text", ["笔记", "便签", "备忘", "note", "memo"]), ("function", ["计算", "汇率", "换算", "calculator", "currency", "converter"]),
+        ("dice", ["抽签", "骰子", "随机", "转盘", "dice", "random", "spinner", "roulette"]), ("pawprint", ["猫", "宠物", "狗", "pets", "kitten", "puppy"]), ("face.smiling", ["心情", "情绪", "mood", "emotion", "feeling"]),
+        ("envelope", ["情书", "信", "love letter", "letter"]), ("drop.circle", ["经期", "姨妈", "period", "menstrual"]),
     ]
 
     /// 图标上画什么：自己挑的；没挑就按名字猜一个；猜不到用名字第一个字

@@ -21,9 +21,9 @@ struct BackstagePage: View {
                         else { ProgressView() }
                     }
                     if let p = status?["providers"] as? [[String: Any]] {
-                        LabeledContent("执行服务", value: p.isEmpty ? "未设置" : p.compactMap { Backstage.styleName($0["style"] as? String) }.joined(separator: "、"))
+                        LabeledContent("执行服务", value: p.isEmpty ? String(localized: "未设置") : p.compactMap { Backstage.styleName($0["style"] as? String) }.joined(separator: String(localized: "、")))
                     }
-                } footer: { Text(trouble ?? "这台电脑开着，就能替你在后台干活：定时做、盯着网页、跑 Claude Code 或 Codex。进度、结果和需要你批准的事在 作品 → 项目 里查看。") }
+                } footer: { Text(trouble ?? String(localized: "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项可在「作品 → 项目」中查看。")) }
                 Section {
                     Button("断开此电脑", role: .destructive) { forgetting = true }
                         .confirmationDialog("断开此电脑？", isPresented: $forgetting, titleVisibility: .visible) {
@@ -110,7 +110,7 @@ struct BackstagePair: View {
 extension Backstage {
     static func styleName(_ s: String?) -> String? {
         switch s {
-        case "openai", "anthropic": "API 密钥"
+        case "openai", "anthropic": String(localized: "API 密钥")
         case "claude-code": "Claude Code"
         case "codex": "Codex"
         default: nil
@@ -203,30 +203,41 @@ struct Projects: View {
 
     static func when(_ t: [String: Any]) -> String {
         if let w = t["watch"] as? [String: Any] {
-            if let b = w["below"] as? Double, b > 0 { return "盯着网页：价格低于 \(b.formatted())" }
-            return "盯着网页：出现「\(w["contains"] as? String ?? "")」"
+            if let b = w["below"] as? Double, b > 0 { return String(localized: "监测网页：价格低于 \(b.formatted())") }
+            let words = w["contains"] as? String ?? ""
+            return String(localized: "监测网页：出现「\(words)」")
         }
         let s = t["schedule"] as? [String: Any] ?? [:]
         let hm = String(format: "%02d:%02d", s["hour"] as? Int ?? 0, s["minute"] as? Int ?? 0)
         switch s["kind"] as? String {
-        case "daily": return "每天 " + hm
-        case "weekly": return "每周" + ["日", "一", "二", "三", "四", "五", "六"][min(6, max(0, s["weekday"] as? Int ?? 0))] + " " + hm
+        case "daily": return String(localized: "每天 \(hm)")
+        case "weekly":
+            let day = Projects.weekday(min(6, max(0, s["weekday"] as? Int ?? 0)))
+            return String(localized: "每\(day) \(hm)")
         default:
-            if let at = (s["at"] as? String).flatMap(Projects.date), at > .now { return "单次 · " + at.formatted(date: .abbreviated, time: .shortened) }
-            return "单次"
+            if let at = (s["at"] as? String).flatMap(Projects.date), at > .now { return String(localized: "单次 · \(at.formatted(date: .abbreviated, time: .shortened))") }
+            return String(localized: "单次")
         }
     }
 
     /// 运行状态：跟执行时间分开说。看最近一次运行
     static func status(_ t: [String: Any], runs: [[String: Any]], asks: [[String: Any]]) -> String {
-        if (t["state"] as? String) == "paused" { return "已暂停" }
-        guard let last = runs.first else { return (t["state"] as? String) == "ended" ? "已结束" : "等待执行" }      // 后台给的新的在前
+        if (t["state"] as? String) == "paused" { return String(localized: "已暂停") }
+        guard let last = runs.first else { return (t["state"] as? String) == "ended" ? String(localized: "已结束") : String(localized: "等待执行") }      // 后台给的新的在前
         return TaskDetail.state(last, asks: asks)
     }
 
     /// 列表里那一行：执行时间 · 运行状态
     static func line(_ t: [String: Any], runs: [[String: Any]], asks: [[String: Any]]) -> String {
         when(t) + " · " + status(t, runs: runs, asks: asks)
+    }
+
+    /// 星期几的简称（0 是星期日）：中文界面是「周日」，英文是 Sun
+    static func weekday(_ i: Int) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.locale = .shown
+        let all = cal.shortStandaloneWeekdaySymbols
+        return all.indices.contains(i) ? all[i] : ""
     }
 
     static func date(_ s: String) -> Date? {
@@ -347,9 +358,9 @@ private struct TaskDetail: View {
     static func state(_ r: [String: Any], asks: [[String: Any]]) -> String {
         if r["state"] as? String == "waiting" {
             switch r["wait"] as? String {      // 新版后台写明了等什么；旧版的按有没有待批准的猜
-            case "approval": return "等待批准"
-            case "quota": return "今天额度用完，明天再跑"
-            default: return asks.contains { $0["run"] as? String == r.rowID } ? "等待批准" : "等待中"
+            case "approval": return String(localized: "等待批准")
+            case "quota": return String(localized: "今日额度已用完，将于明天运行")
+            default: return asks.contains { $0["run"] as? String == r.rowID } ? String(localized: "等待批准") : String(localized: "等待中")
             }
         }
         return state(r["state"] as? String)
@@ -357,13 +368,13 @@ private struct TaskDetail: View {
 
     static func state(_ s: String?) -> String {
         switch s {
-        case "running": "运行中"
-        case "waiting": "等待中"
-        case "done": "已完成"
-        case "failed": "失败"
-        case "cancelled": "已停止"
-        case "interrupted": "已中断"
-        default: "记录"
+        case "running": String(localized: "运行中")
+        case "waiting": String(localized: "等待中")
+        case "done": String(localized: "已完成")
+        case "failed": String(localized: "失败")
+        case "cancelled": String(localized: "已停止")
+        case "interrupted": String(localized: "已中断")
+        default: String(localized: "记录")
         }
     }
 
@@ -382,7 +393,7 @@ private struct TaskDetail: View {
 /// 新建任务：做什么、用哪种方式、什么时候
 struct NewBackstageTask: View {
     @Environment(\.dismiss) private var dismiss
-    enum Kind: String, CaseIterable { case now = "现在", daily = "每天", weekly = "每周", watch = "盯网页" }
+    enum Kind: String, CaseIterable { case now = "现在", daily = "每天", weekly = "每周", watch = "监测网页" }
     @State private var title = ""
     @State private var prompt = ""
     @State private var kind = Kind.now
@@ -406,10 +417,10 @@ struct NewBackstageTask: View {
           Group {
             Section { TextField("名称", text: $title) }
             Section {
-                Picker("时间", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+                Picker("时间", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text(String(localized: String.LocalizationValue($0.rawValue))).tag($0) } }.pickerStyle(.segmented)
                 if kind == .daily || kind == .weekly { DatePicker("时刻", selection: $at, displayedComponents: .hourAndMinute) }
                 if kind == .weekly {
-                    Picker("星期", selection: $weekday) { ForEach(0..<7, id: \.self) { Text("周" + ["日", "一", "二", "三", "四", "五", "六"][$0]).tag($0) } }
+                    Picker("星期", selection: $weekday) { ForEach(0..<7, id: \.self) { Text(Projects.weekday($0)).tag($0) } }
                 }
             }
             if kind == .watch {
@@ -468,11 +479,11 @@ struct NewBackstageTask: View {
 
     private var modeNote: String {
         switch mode {
-        case "manual": "改文件、执行命令前都先在手机上问你。"
-        case "edits": "在任务文件夹里改文件不用问，执行命令前先问你。"
-        case "plan": "只看、只想，给出计划，不改文件、不执行命令。"
-        case "bypass": "什么都不问，直接做。只在你信得过的任务上用。"
-        default: "在任务文件夹里的普通操作直接做；碰文件夹外面、看着危险的，以及没有沙盒保护的命令，先问你。任务内容会发送到你的电脑，由电脑上设置好的 AI 服务处理。"
+        case "manual": String(localized: "修改文件和执行命令前都会先在手机上询问你。")
+        case "edits": String(localized: "在任务文件夹中修改文件无需询问，执行命令前会先询问你。")
+        case "plan": String(localized: "仅查看和分析并给出计划，不修改文件、不执行命令。")
+        case "bypass": String(localized: "不进行任何询问，直接执行。请仅用于你信任的任务。")
+        default: String(localized: "任务文件夹中的常规操作直接执行；涉及文件夹以外、看起来有风险或没有沙盒保护的命令，会先询问你。任务内容会发送到你的电脑，由电脑上配置的 AI 服务处理。")
         }
     }
 
@@ -486,11 +497,11 @@ struct NewBackstageTask: View {
         case .watch:
             var w: [String: Any] = ["url": url.trimmingCharacters(in: .whitespaces), "every": 15]
             if byPrice {
-                guard let b = Double(below.replacingOccurrences(of: ",", with: ".")), b > 0, b.isFinite else { trouble = "请填写有效的价格"; return }
+                guard let b = Double(below.replacingOccurrences(of: ",", with: ".")), b > 0, b.isFinite else { trouble = String(localized: "请填写有效的价格"); return }
                 w["below"] = b
                 if !near.isEmpty { w["near"] = near }
             } else {
-                guard !contains.isEmpty else { trouble = "请填写要出现的文字"; return }
+                guard !contains.isEmpty else { trouble = String(localized: "请填写要出现的文字"); return }
                 w["contains"] = contains
             }
             t["watch"] = w

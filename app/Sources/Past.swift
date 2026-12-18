@@ -99,7 +99,7 @@ struct Past: View {
                                 HStack {
                                     Text(h.title).lineLimit(1)
                                     Spacer()
-                                    if let at = h.at { Text(at.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN")))) }
+                                    if let at = h.at { Text(at.formatted(.dateTime.month().day().hour().minute().locale(.shown))) }
                                 }
                                 .font(.ui(.caption)).foregroundStyle(ink.opacity(0.7))
                             }
@@ -150,7 +150,7 @@ struct Past: View {
         list(Poster.paint(paint, in: home).ink.color)
         .modifier(TweakHost(page: folder == nil ? "past" : nil))
         .modifier(DecorIf(page: folder == nil ? "past" : nil))
-        .navigationTitle(folder == nil ? "对话" : name).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(folder == nil ? String(localized: "对话") : name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {      // 页面里已经有大字标题，滚上去了顶上才写
                 Text(name).font(.ui(.headline)).lineLimit(1).foregroundStyle(Poster.paint(paint, in: home).ink.color)
@@ -192,7 +192,7 @@ struct Past: View {
         .onAppear { here = true }
         .onDisappear { here = false }
         .sheet(isPresented: $grouping, onDismiss: { if let g = made { made = nil; home.open(g); enter() } }) { NewGroup { made = $0 }.modifier(Follow()) }      // 等那页收好了再进去，不抢着推
-        .askDelete($dropping, title: { "删除「\($0.title)」？" }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }
+        .askDelete($dropping, title: { String(localized: "删除「\($0.title)」？") }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }
         .alert("重命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
             TextField("名称", text: $newName)
             Button("取消", role: .cancel) { renaming = nil }
@@ -217,10 +217,10 @@ struct Past: View {
     /// 现在看的是谁
     private var name: String {
         switch scope {
-        case .ai(let id): home.minds.first { $0.id == id }?.name ?? "对话"
-        case .groups: "群聊"
-        case .loose: "其他"
-        case nil: "对话"
+        case .ai(let id): home.minds.first { $0.id == id }?.name ?? String(localized: "对话")
+        case .groups: String(localized: "群聊")
+        case .loose: String(localized: "其他")
+        case nil: String(localized: "对话")
         }
     }
 
@@ -260,19 +260,19 @@ struct Past: View {
     private func dots(_ ink: Color) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 10) {
-                if solo == nil, !home.entries.isEmpty { dot(nil, "全部", ink) { Dot.symbol("bubble.left", ink) } }
+                if solo == nil, !home.entries.isEmpty { dot(nil, String(localized: "全部"), ink, tag: "全部") { Dot.symbol("bubble.left", ink) } }
                 ForEach(home.minds) { m in dot(.ai(m.id), m.name, ink) { Avatar(mind: m, side: Dot.side, quiet: ink) } }
-                if any(.groups) { dot(.groups, "群聊", ink) { Dot.symbol("person.2.fill", ink) } }
-                if any(.loose) { dot(.loose, "其他", ink) { Dot.symbol("tray", ink) } }
+                if any(.groups) { dot(.groups, String(localized: "群聊"), ink, tag: "群聊") { Dot.symbol("person.2.fill", ink) } }
+                if any(.loose) { dot(.loose, String(localized: "其他"), ink, tag: "其他") { Dot.symbol("tray", ink) } }
                 AIPlus(ink: ink) { adding = true; home.choosing = true }
             }
             .padding(.horizontal, 14).padding(.vertical, 3)
         }
     }
 
-    private func dot<Icon: View>(_ f: Folder?, _ name: String, _ ink: Color, @ViewBuilder icon: @escaping () -> Icon) -> some View {
+    private func dot<Icon: View>(_ f: Folder?, _ name: String, _ ink: Color, tag: String? = nil, @ViewBuilder icon: @escaping () -> Icon) -> some View {
         AIDot(name: name, on: scope == f, ink: ink, icon: icon) { withAnimation(Motion.pick(Motion.layout)) { pick = f } }
-            .accessibilityIdentifier("folder." + name)
+            .accessibilityIdentifier("folder." + (tag ?? name))
     }
 
     /// 列表里那行预览：Markdown 的记号（**、#、`、> 这些）不显示，几行并成一行
@@ -323,11 +323,11 @@ struct Past: View {
 
     /// 什么时候聊的：刚刚、今天写几点、昨天、这一周写星期几，再往前写日期
     nonisolated static func day(_ d: Date, now: Date) -> String {
-        let cal = Calendar.current, zh = Locale(identifier: "zh_CN")
-        if abs(now.timeIntervalSince(d)) < 60 { return "刚刚" }
+        let cal = Calendar.current, zh = Locale.shown
+        if abs(now.timeIntervalSince(d)) < 60 { return String(localized: "刚刚") }
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: now)).day ?? 0
         if days <= 0 { return d.formatted(.dateTime.hour().minute().locale(zh)) }
-        if days == 1 { return "昨天" }
+        if days == 1 { return String(localized: "昨天") }
         if days < 7 { return d.formatted(.dateTime.weekday(.wide).locale(zh)) }
         if cal.component(.year, from: d) == cal.component(.year, from: now) { return d.formatted(.dateTime.month().day().locale(zh)) }
         return d.formatted(.dateTime.year().month().day().locale(zh))
@@ -366,7 +366,7 @@ private struct PickGround: ViewModifier {
                 let d = try? await item.loadTransferable(type: Data.self)
                 guard !Task.isCancelled else { return }
                 picture = nil
-                guard let d, let n = home.keepPicture(d) else { home.flash("未能更换照片"); return }
+                guard let d, let n = home.keepPicture(d) else { home.flash(String(localized: "未能更换照片")); return }
                 use(n)
             }
     }
@@ -409,7 +409,7 @@ struct AIPlus: View {
     let ink: Color
     let tap: () -> Void
     var body: some View {
-        AIDot(name: "添加", ink: ink, icon: {
+        AIDot(name: String(localized: "添加"), ink: ink, icon: {
             Image(systemName: "plus").font(.ui(.body).weight(.medium)).foregroundStyle(ink.opacity(0.7))
                 .frame(width: Dot.side, height: Dot.side)
                 .overlay { Circle().strokeBorder(ink.opacity(0.4), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [4, 4.5])) }

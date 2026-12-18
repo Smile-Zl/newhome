@@ -125,7 +125,7 @@ struct AskPage: View {
             case .answer(let a): show(a)
             case .working: await wait(id)
             case nil:      // 没送到：话放回输入框，好再发一次
-                (text, asked, waiting, note) = (t, "", "", "没有发送成功。请把 iPhone 放在附近后重试。")
+                (text, asked, waiting, note) = (t, "", "", String(localized: "发送失败。请将 iPhone 放在附近后重试。"))
                 WKInterfaceDevice.current().play(.failure)
             }
         }
@@ -140,7 +140,7 @@ struct AskPage: View {
             if i % 10 == 9, case .answer(let a) = await link.send(["result": id], Got.read) { show(a); return }
         }
         guard waiting == id else { return }
-        (waiting, note) = ("", "等待回复超时，请稍后重试。")
+        (waiting, note) = ("", String(localized: "等待回复超时，请稍后重试。"))
         WKInterfaceDevice.current().play(.failure)
     }
 
@@ -192,9 +192,9 @@ nonisolated struct Day: Sendable, Equatable {
 
     /// 列表下面那句说明；没什么要说的是 nil
     var hint: String? {
-        if !events, !todos { return "请在 iPhone 的 Yowo 首页允许访问日历和提醒事项" }
-        if rows.isEmpty { return "今天没有日程" + (events ? "" : "（未允许访问日历）") + (todos ? "" : "（未允许访问提醒事项）") }
-        return events ? (todos ? nil : "未允许访问提醒事项，这里只有日程") : "未允许访问日历，这里只有待办"
+        if !events, !todos { return String(localized: "请在 iPhone 的 Yowo 首页允许访问日历和提醒事项") }
+        if rows.isEmpty { return events ? (todos ? String(localized: "今天没有日程") : String(localized: "今天没有日程（未允许访问提醒事项）")) : String(localized: "今天没有日程（未允许访问日历）") }
+        return events ? (todos ? nil : String(localized: "未允许访问提醒事项，此处仅显示日程")) : String(localized: "未允许访问日历，此处仅显示待办")
     }
 }
 
@@ -235,7 +235,7 @@ struct TodayPage: View {
                 }
             }
             .disabled(sending.contains(r.id))
-            .accessibilityLabel((r.done ? "已完成，" : "待办，") + r.title)
+            .accessibilityLabel(r.done ? String(localized: "已完成，\(r.title)") : String(localized: "待办，\(r.title)"))
         } else {
             VStack(alignment: .leading, spacing: 1) {
                 Text(r.title).lineLimit(2)
@@ -281,7 +281,7 @@ struct TodayPage: View {
     private var round = 0      // 第几次开：上一次留下的回调、等待都不算数
 
     func start() async {
-        guard HKHealthStore.isHealthDataAvailable() else { note = "这块手表读不了健康数据"; return }
+        guard HKHealthStore.isHealthDataAvailable() else { note = String(localized: "此手表无法读取健康数据"); return }
         await close()
         let mine = round
         do {
@@ -302,7 +302,7 @@ struct TodayPage: View {
         } catch {
             guard mine == round else { return }
             await close()
-            note = "没有开启成功。如果正在进行体能训练，请先结束；并确认已在 iPhone 的「健康」里允许 Yowo 读取心率。"
+            note = String(localized: "未能开启。如果正在进行体能训练，请先结束，并确认已在 iPhone 的「健康」中允许 Yowo 读取心率。")
             return
         }
         // 开了一阵还没有数：多半是没允许读心率（系统不告诉我们拒没拒），或者没戴好
@@ -310,7 +310,7 @@ struct TodayPage: View {
             try? await Task.sleep(for: .seconds(45))
             guard mine == round, on, bpm == 0 else { return }
             await close()
-            note = "没有读到心率，已关闭。请确认手表戴好，并在 iPhone 的「健康」里允许 Yowo 读取心率。"
+            note = String(localized: "未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。")
         }
     }
 
@@ -351,7 +351,7 @@ struct TodayPage: View {
         Task { @MainActor in
             guard self.current(key) else { return }
             await self.close()
-            self.note = "测心率已停止。"
+            self.note = String(localized: "心率测量已停止。")
         }
     }
 
@@ -360,7 +360,7 @@ struct TodayPage: View {
         Task { @MainActor in
             guard self.current(key) else { return }
             await self.close()
-            self.note = "测心率中断了，请重新开启。"
+            self.note = String(localized: "心率测量已中断，请重新开启。")
         }
     }
 
@@ -403,7 +403,7 @@ struct HeartPage: View {
                             HStack(spacing: 8) { ProgressView(); Text("正在测量") }.font(.footnote).foregroundStyle(.secondary)
                         }
                     }
-                    Text(heart.note.isEmpty ? "开启后，手表会持续测量心率，AI 可以看到你现在的心率。会多耗一些手表电量；关闭后不保存运动记录。" : heart.note)
+                    Text(heart.note.isEmpty ? String(localized: "开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。") : heart.note)
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

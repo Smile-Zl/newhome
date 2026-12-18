@@ -206,8 +206,9 @@ struct FaceChips: View {
     }
 
     private func label(_ m: FaceMark) -> String {
-        guard let id = m.by else { return "你贴了" + m.face }
-        return (home.minds.first { $0.id == id }?.name ?? "AI") + "贴了" + m.face
+        guard let id = m.by else { return String(localized: "你贴了\(m.face)") }
+        let name = home.minds.first { $0.id == id }?.name ?? "AI"
+        return String(localized: "\(name)贴了\(m.face)")
     }
 }
 

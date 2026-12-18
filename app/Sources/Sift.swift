@@ -89,7 +89,7 @@ nonisolated enum Sift {
 
     /// 像证件号、卡号、密码的不存，它挑了也不要
     static func secret(_ s: String) -> Bool {
-        s.filter { !" -".contains($0) }.contains(#/\d{15,}/#) || s.contains(#/(sk|ghp|gho|xoxb|AKIA)[-_A-Za-z0-9]{12,}/#) || ["密码", "验证码", "口令", "password", "身份证号", "卡号"].contains { s.localizedCaseInsensitiveContains($0) }
+        s.filter { !" -".contains($0) }.contains(#/\d{15,}/#) || s.contains(#/(sk|ghp|gho|xoxb|AKIA)[-_A-Za-z0-9]{12,}/#) || ["密码", "验证码", "口令", "password", "身份证号", "卡号", "passcode", "verification code", "card number", "security code"].contains { s.localizedCaseInsensitiveContains($0) }
     }
 }
 

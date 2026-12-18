@@ -5,6 +5,7 @@ import PhotosUI
 nonisolated enum Bit: String, CaseIterable, Identifiable, Sendable {
     case ground = "背景", mine = "你的消息", theirs = "AI 回复", words = "文字", thinking = "思考", time = "时间", header = "头像和名字", bar = "输入框", accent = "按钮和链接", surface = "卡片", layout = "排版", page = "页面背景", decor = "贴纸", colors = "颜色"
     var id: Self { self }
+    var title: String { String(localized: String.LocalizationValue(rawValue)) }
 }
 
 extension RGB {
@@ -31,7 +32,7 @@ struct Tappable: ViewModifier {
                     .padding(-5)
                     .contentShape(.rect)
                     .onTapGesture { home.bit = bit }
-                    .accessibilityElement().accessibilityLabel("编辑" + bit.rawValue).accessibilityAddTraits(.isButton)
+                    .accessibilityElement().accessibilityLabel(String(localized: "编辑\(bit.title)")).accessibilityAddTraits(.isButton)
                     .transition(.opacity)
             }
         }
@@ -55,10 +56,10 @@ struct Parts: View {
                 .disabled(home.tweakSteps.isEmpty)
             Menu {
                 Picker("编辑区域", selection: Binding { home.bit } set: { home.bit = $0 }) {
-                    ForEach(Parts.bits(on: page)) { b in Text(b.rawValue).tag(Optional(b)) }
+                    ForEach(Parts.bits(on: page)) { b in Text(b.title).tag(Optional(b)) }
                 }
             } label: {
-                Label(home.bit?.rawValue ?? "选择区域", systemImage: "square.dashed")
+                Label(home.bit?.title ?? String(localized: "选择区域"), systemImage: "square.dashed")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glass).controlSize(.large)
@@ -144,7 +145,7 @@ struct Tweak: View {
             let bit = home.bit ?? .ground
             NavigationStack {
                 form([bit])
-                    .navigationTitle(bit.rawValue).navigationBarTitleDisplayMode(.inline)
+                    .navigationTitle(bit.title).navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { home.bit = nil } } }
             }
             .presentationDetents([.height(64), .height(300), .medium], selection: $height)      // 往下一拨收成一条（只剩名字），整页都看得见
@@ -158,7 +159,7 @@ struct Tweak: View {
         Form {
           Group {
             ForEach(bits) { bit in
-                Section { fields(bit) } header: { if bits.count > 1 { Text(bit.rawValue) } }
+                Section { fields(bit) } header: { if bits.count > 1 { Text(bit.title) } }
             }
           }
           .themedRow()      // 行底跟着「表面」走
@@ -241,7 +242,7 @@ struct Tweak: View {
         case .accent:
             if sections == nil {
                 let picked = look.accent.flatMap { RGB($0) } ?? p.accent
-                ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown("颜色", picked, p.accent) }
+                ColorPicker(selection: shade(picked) { $0.accent = $1 }, supportsOpacity: false) { shown(String(localized: "颜色"), picked, p.accent) }
             }
             Picker("发送按钮", selection: Binding { look.button_style ?? "fill" } set: { v in home.tweak { $0.button_style = v == "fill" ? nil : v } }) {
                 Text("实心").tag("fill")
@@ -277,11 +278,11 @@ struct Tweak: View {
             .pickerStyle(.menu)
         case .page:
             let page = home.tweakOn ?? "home"
-            Button { home.endTweak(); home.startDecor(page) } label: { row("照片和贴纸", "photo.on.rectangle", look.decor?[page] != nil ? "已设置" : "") }
+            Button { home.endTweak(); home.startDecor(page) } label: { row(String(localized: "照片和贴纸"), "photo.on.rectangle", look.decor?[page] != nil ? String(localized: "已设置") : "") }
                 .buttonStyle(.plain)
         case .decor:
             let n = (look.stickers ?? []).count
-            Button { home.decorateChat() } label: { row("贴纸", "face.smiling", n > 0 ? "\(n) 个" : "") }
+            Button { home.decorateChat() } label: { row(String(localized: "贴纸"), "face.smiling", n > 0 ? String(localized: "\(n) 个") : "") }
                 .buttonStyle(.plain)
         case .colors: colorFields(look, p)
         }
@@ -396,7 +397,7 @@ struct Tweak: View {
         if sections == nil {
             // 色块显示自己选的；屏幕上为了看得清可能深一点浅一点，旁边说一声
             let picked = look.text.flatMap { RGB($0) } ?? p.ink
-            ColorPicker(selection: shade(picked) { $0.text = $1 }, supportsOpacity: false) { shown("颜色", picked, p.ink) }
+            ColorPicker(selection: shade(picked) { $0.text = $1 }, supportsOpacity: false) { shown(String(localized: "颜色"), picked, p.ink) }
         }
         Picker("字体", selection: Binding { look.font ?? "plain" } set: { f in home.tweak { $0.font = f == "plain" ? nil : f } }) {
             Text("默认").tag("plain")
@@ -419,7 +420,7 @@ struct Tweak: View {
         if sections == nil {      // 外观页上已经有字号那根滑杆了，底下这页不再放一遍
             Stepper(value: Binding { look.text_size ?? 0 } set: { n in home.tweak { $0.text_size = n == 0 ? nil : n } }, in: -2...4) {
                 let n = look.text_size ?? 0
-                LabeledContent("字号", value: n == 0 ? "标准" : n > 0 ? "大 \(n) 号" : "小 \(-n) 号")
+                LabeledContent("字号", value: n == 0 ? String(localized: "标准") : n > 0 ? String(localized: "大 \(n) 号") : String(localized: "小 \(-n) 号"))
             }
         }
         LabeledContent("行距") {
@@ -536,7 +537,7 @@ struct Tweak: View {
     }
 
     /// 能换成自己图片的按钮
-    static let iconSpots: [(key: String, name: String, icon: String)] = [("send", "发送按钮的图", "arrow.up.circle"), ("plus", "加号", "plus"), ("home", "首页标签", "house"), ("chats", "对话标签", "bubble.left.and.bubble.right"), ("works", "作品标签", "square.grid.2x2")]
+    static let iconSpots: [(key: String, name: String, icon: String)] = [("send", String(localized: "发送按钮图标"), "arrow.up.circle"), ("plus", String(localized: "加号按钮"), "plus"), ("home", String(localized: "首页标签"), "house"), ("chats", String(localized: "对话标签"), "bubble.left.and.bubble.right"), ("works", String(localized: "作品标签"), "square.grid.2x2")]
 
     /// 卡片和列表用什么材质（全 app 一起变）
     /// 材质四格：两行两列，画得大。每格后面垫两团颜色、上面压一张带字的卡片——
@@ -602,7 +603,7 @@ struct Tweak: View {
 
     /// 气泡的材质、留白、不透明度（你的和 AI 的气泡一起变）
     @ViewBuilder private func shape(_ p: Paint) -> some View {
-        tiles(p.bubbleStyle, [("solid", "实色"), ("material", "磨砂"), ("glass", "玻璃")]) { key in
+        tiles(p.bubbleStyle, [("solid", String(localized: "实色")), ("material", String(localized: "磨砂")), ("glass", String(localized: "玻璃"))]) { key in
             AnyView(BubbleFill(color: p.mine.color, ink: p.mineInk.color, pattern: nil, corner: 12, style: key, alpha: p.alpha))
         } pick: { v in home.tweak { $0.bubble_style = v == "solid" ? nil : v } }
         LabeledContent("留白") {

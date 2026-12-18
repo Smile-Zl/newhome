@@ -9,13 +9,13 @@ extension Home {
         let days = min(max((d["days"] as? Int) ?? 3, 1), 7)
         if name.isEmpty {      // 没写地点：对方开了位置就查现在所在的地方
             guard Locator.shared.usable else { return "没写哪里。不知道对方在哪就先问一句" }
-            if tainted { guard await sure("读过网页后，AI 要按你现在的位置查询天气") else { return "对方没让查" } }
+            if tainted { guard await sure(String(localized: "读取网页后，AI 请求根据你当前的位置查询天气")) else { return "对方没让查" } }
             guard let p = await herePlace() else { return "没定到对方的位置，问一句对方在哪" }
             if let apple = await Home.appleWeather(p, days: days) { return apple }
             do { return Sky.text(p, try await Sky.forecast(p, days: days)) } catch { return "天气没查到，网络可能不通" }
         }
         // 读过网页以后：地名也是往外发的字，先问
-        if tainted { guard await sure("读过网页后，AI 要查询天气：「\(String(name.prefix(40)))」") else { return "对方没让查" } }
+        if tainted { let asked = String(name.prefix(40)); guard await sure(String(localized: "读取网页后，AI 请求查询天气：「\(asked)」")) else { return "对方没让查" } }
         do {
             let all = try await Sky.find(name)
             guard let p = all.first else { return "没找到「\(name)」这个地方，换个写法试试（比如写城市名）" }

@@ -186,13 +186,13 @@ nonisolated extension Recall {
     /// 这句是不是在问以前的事
     static func past(_ s: String) -> Bool {
         guard s.count >= 4 else { return false }
-        if ["上次", "上回", "那次", "说过", "提过", "聊过", "讲过", "问过", "记得", "还记", "记不记", "来着"].contains(where: s.contains) { return true }
+        if ["上次", "上回", "那次", "说过", "提过", "聊过", "讲过", "问过", "记得", "还记", "记不记", "来着", "last time", "do you remember", "you said", "i said", "i told you", "you told me", "we talked about", "we discussed", "you mentioned", "i mentioned"].contains(where: { s.localizedCaseInsensitiveContains($0) }) { return true }      // 英文的不分大小写
         guard asking(s) else { return false }
-        return span(s) != nil || !ahead(s) && ["之前", "以前", "那天", "那家", "当时", "最早", "第一次"].contains(where: s.contains)
+        return span(s) != nil || !ahead(s) && ["之前", "以前", "那天", "那家", "当时", "最早", "第一次", "earlier", "previously", "back then", "that day", "the first time"].contains(where: { s.localizedCaseInsensitiveContains($0) })
     }
 
     /// 说的是以后
-    static func ahead(_ s: String) -> Bool { ["明年", "后年", "明天", "后天", "下个月", "下月", "下周", "下星期", "下礼拜"].contains { s.contains($0) } }
+    static func ahead(_ s: String) -> Bool { ["明年", "后年", "明天", "后天", "下个月", "下月", "下周", "下星期", "下礼拜", "tomorrow", "next week", "next month", "next year"].contains { s.localizedCaseInsensitiveContains($0) } }
 
     /// 去掉「上次、记得、昨天」这些，剩下真要找的词。什么都不剩就是空的
     static func topic(_ s: String) -> String {

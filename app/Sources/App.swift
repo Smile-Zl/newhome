@@ -274,7 +274,7 @@ private struct CloudOffer: ViewModifier {
                 }
                 Button("暂不恢复", role: .cancel) { UserDefaults.standard.set(found?.lastPathComponent, forKey: "cloudOffered"); found = nil }
             } message: {
-                Text((found.flatMap(Cloud.when).map { "备份时间：" + $0.formatted(date: .abbreviated, time: .shortened) + "。" } ?? "") + "恢复后，聊天、记忆、作品和设置会换成这份备份。")
+                Text((found.flatMap(Cloud.when).map { String(localized: "备份时间：\($0.formatted(date: .abbreviated, time: .shortened))。") } ?? "") + String(localized: "恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。"))
             }
             .alert("iCloud 备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }
@@ -294,10 +294,11 @@ struct Grips: View {
     /// 一组里有开有关：「部分开启：已关闭 某某、某某」；全开、全关回 nil
     private func partly(_ gs: [Grip], look: Bool = false) -> String? {
         var shut = gs.filter { home.gripsOff.contains($0) }.map(\.title)
-        if look, home.off.contains(.look) { shut.append("调整外观") }
+        if look, home.off.contains(.look) { shut.append(String(localized: "调整外观")) }
         let total = gs.count + (look ? 1 : 0)
         guard !shut.isEmpty, shut.count < total else { return nil }
-        return "部分开启：已关闭" + shut.joined(separator: "、")
+        let list = shut.joined(separator: String(localized: "、"))
+        return String(localized: "部分开启：已关闭\(list)")
     }
 
     var body: some View {
@@ -330,7 +331,7 @@ struct Grips: View {
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
-                        Text(g.name + " · 给 " + home.aiName(g.ai)).swipeActions { Button("撤销授权", role: .destructive) { home.revoke(g) } }
+                        Text(String(localized: "\(g.name) · 授权给 \(home.aiName(g.ai))")).swipeActions { Button("撤销授权", role: .destructive) { home.revoke(g) } }
                     }
                 } header: { Text("已授权的内容") } footer: { Text("向左轻扫可撤销授权。撤销后，AI 再次读取时会重新请求许可。") }
                 .id(home.consentVersion)
@@ -449,7 +450,7 @@ struct ContextRow: View {
             HStack {
                 Text("上下文")
                 Spacer()
-                Text(Int(n) >= one.window ? "最大 " + Usage.count(one.window) : Usage.count(Int(n))).foregroundStyle(.secondary).monospacedDigit()
+                Text(Int(n) >= one.window ? String(localized: "最大 \(Usage.count(one.window))") : Usage.count(Int(n))).foregroundStyle(.secondary).monospacedDigit()
             }
             Slider(value: $n, in: low...max(top, low + 1), step: max(1000, (top - low) / 40))
                 .onChange(of: n) { _, v in home.limit(one, Int(v) >= one.window - 1000 ? one.window : Int(v)) }
@@ -564,7 +565,7 @@ struct AvatarPicker: View {
             Button("使用 Emoji", systemImage: "face.smiling") { typing = true }
             Menu("纯色", systemImage: "circle.fill") {
                 ForEach(["#5B8CFF", "#FF7AA8", "#34C759", "#FF9F0A", "#AF52DE", "#1C1C1E"], id: \.self) { c in
-                    Button(["#5B8CFF": "蓝", "#FF7AA8": "粉", "#34C759": "绿", "#FF9F0A": "橙", "#AF52DE": "紫", "#1C1C1E": "黑"][c] ?? c) { home.setAvatar(one, c) }
+                    Button(["#5B8CFF": String(localized: "蓝色"), "#FF7AA8": String(localized: "粉色"), "#34C759": String(localized: "绿色"), "#FF9F0A": String(localized: "橙色"), "#AF52DE": String(localized: "紫色"), "#1C1C1E": String(localized: "黑色")][c] ?? c) { home.setAvatar(one, c) }
                 }
             }
             if one.avatar != nil { Button("恢复默认头像", systemImage: "arrow.uturn.backward") { home.setAvatar(one, nil) } }
@@ -586,5 +587,12 @@ struct AvatarPicker: View {
             Button("保存") { let m = String(mark.trimmingCharacters(in: .whitespaces).prefix(2)); if !m.isEmpty { home.setAvatar(one, m) }; mark = "" }
             Button("取消", role: .cancel) { mark = "" }
         }
+    }
+}
+
+extension Locale {
+    /// 写日期、时间用的语言：界面是中文时照旧按 zh_CN 写（跟原来一样），英文界面跟着系统
+    nonisolated static var shown: Locale {
+        Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? Locale(identifier: "zh_CN") : .autoupdatingCurrent
     }
 }

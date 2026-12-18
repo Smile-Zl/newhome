@@ -85,7 +85,7 @@ nonisolated struct Hold: Sendable {
     func takeAll(_ dir: URL, abouts: [String: String] = [:], from: String, skip: Set<String> = []) -> (took: [Carried], missed: [String]) {
         var took: [Carried] = [], missed: [String] = []
         for rel in Backup.files(dir) where !skip.contains(rel) && !rel.split(separator: "/").contains(where: { $0.hasPrefix(".") }) {
-            guard took.count + missed.count < 200 else { missed.append("还有更多，没收"); break }
+            guard took.count + missed.count < 200 else { missed.append(String(localized: "其余文件")); break }
             guard Backup.safe(rel), Backup.plain(dir, rel) else { missed.append(rel); continue }
             do { took.append(try take(dir.appending(path: rel), about: abouts[rel], from: from)) } catch { missed.append(rel) }
         }
@@ -218,8 +218,9 @@ extension Home {
     /// 自己挑的文件放进来
     func carry(_ urls: [URL]) async -> String {
         let (took, missed) = await carryFiles(urls)
-        return (took.isEmpty ? "" : "放进来了：" + took.joined(separator: "、") + "。跟 AI 说一声，它能帮你做个应用装进去。")
-            + (missed.isEmpty ? "" : (took.isEmpty ? "" : "\n") + "没放进来：" + missed.joined(separator: "、"))
+        let sep = String(localized: "、"), added = took.joined(separator: sep), lost = missed.joined(separator: sep)
+        return (took.isEmpty ? "" : String(localized: "已添加：\(added)。可以让 AI 将其做成应用。"))
+            + (missed.isEmpty ? "" : (took.isEmpty ? "" : "\n") + String(localized: "未添加：\(lost)"))
     }
 
     /// 收进「资料」，回来的是收进去的文件名和没收进去的（带原因）
@@ -231,8 +232,8 @@ extension Home {
                 let open = u.startAccessingSecurityScopedResource()
                 defer { if open { u.stopAccessingSecurityScopedResource() } }
                 do { took.append(try hold.take(u, from: "自己放的").name) }
-                catch Carried.Trouble.tooBig(let n) { missed.append(n + "（太大，超过 20MB）") }
-                catch { missed.append(u.lastPathComponent + "（读不出来）") }
+                catch Carried.Trouble.tooBig(let n) { missed.append(String(localized: "\(n)（文件过大，超过 20 MB）")) }
+                catch { missed.append(String(localized: "\(u.lastPathComponent)（无法读取）")) }
             }
             return (took, missed)
         }.value
@@ -255,10 +256,10 @@ extension Home {
         let (pictures, lost) = await Task.detached { () -> ([Data], [String]) in
             var ok: [Data] = [], lost: [String] = []
             for (i, u) in images.enumerated() {
-                guard i < 9 else { lost.append(u.lastPathComponent + "（一次最多 9 张）"); continue }
+                guard i < 9 else { lost.append(String(localized: "\(u.lastPathComponent)（一次最多添加 9 张图片）")); continue }
                 let open = u.startAccessingSecurityScopedResource()
                 defer { if open { u.stopAccessingSecurityScopedResource() } }
-                if let small = (try? Data(contentsOf: u)).flatMap({ Home.slim($0) }) { ok.append(small) } else { lost.append(u.lastPathComponent + "（读不出来）") }
+                if let small = (try? Data(contentsOf: u)).flatMap({ Home.slim($0) }) { ok.append(small) } else { lost.append(String(localized: "\(u.lastPathComponent)（无法读取）")) }
             }
             return (ok, lost)
         }.value
@@ -291,10 +292,11 @@ struct CarriedSection: View {
         if !items.isEmpty {
             Section {
                 ForEach(items) { c in
+                    let used = c.used.map { String(localized: "「\($0)」") }.formatted(.list(type: .and))      // 倒进了哪些应用
                     VStack(alignment: .leading, spacing: 4) {
                         Text(c.about)
-                        Text([c.about == c.name ? nil : c.name, c.text ? "\(c.lines) 行" : "不是文字", c.from,
-                              c.used.isEmpty ? "还没地方放" : "倒进了「" + c.used.joined(separator: "」「") + "」"].compactMap { $0 }.joined(separator: " · "))
+                        Text([c.about == c.name ? nil : c.name, c.text ? String(localized: "\(c.lines) 行") : String(localized: "非文本文件"), c.from == "自己放的" ? String(localized: "手动添加") : c.from,
+                              c.used.isEmpty ? String(localized: "尚未使用") : String(localized: "已导入\(used)")].compactMap { $0 }.joined(separator: " · "))
                             .font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                     .contextMenu {
@@ -306,7 +308,7 @@ struct CarriedSection: View {
             } footer: {
                 Text("导入的文件将原样保存。AI 先看到标题，需要时再打开查看（会先征得你的同意）。也可以让 AI 将其做成应用。")
             }
-            .askDelete($erasing, title: { "删除「\($0.about)」？" }, message: { c in "这份资料会从 Yowo 删除，AI 以后看不到它" + (c.used.isEmpty ? "" : "；已经倒进应用里的数据不受影响") + "。" }) { c in
+            .askDelete($erasing, title: { String(localized: "删除「\($0.about)」？") }, message: { c in c.used.isEmpty ? String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看。") : String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看；已导入应用的数据不受影响。") }) { c in
                 try? home.hold.drop(c); changed()
             }
         }

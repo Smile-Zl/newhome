@@ -71,7 +71,7 @@ struct Connect: View {
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
                 .accessibilityIdentifier("地址")
         } header: { Text("服务器地址") } footer: {
-            if let t = trouble, t != .key { Text(Connect.loopback(entry) ? Connect.loopNote : t == .road ? "无法连接。请确认手机与电脑在同一 Wi-Fi 下，且模型服务已开启局域网访问。" : t.words).foregroundStyle(.red) }
+            if let t = trouble, t != .key { Text(Connect.loopback(entry) ? Connect.loopNote : t == .road ? String(localized: "无法连接。请确认手机与电脑在同一 Wi-Fi 下，且模型服务已开启局域网访问。") : t.words).foregroundStyle(.red) }
             else if trying { checking }
         }
         Section {
@@ -80,10 +80,10 @@ struct Connect: View {
             if trouble == .key { Text(Trouble.key.words).foregroundStyle(.red) }
             else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接本地模型，重新连接将替换现有配置。") }
         }
-        stepList("如何设置", [Step(text: "在电脑上启动 Ollama 或 LM Studio，并加载模型"),
-                  Step(text: "开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」"),
-                  Step(text: "将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后点右上角「连接」"),
-                  Step(text: "外出时使用：需通过电脑端程序转发（开发中）")])
+        stepList(String(localized: "如何设置"), [Step(text: String(localized: "在电脑上启动 Ollama 或 LM Studio，并加载模型")),
+                  Step(text: String(localized: "开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」")),
+                  Step(text: String(localized: "将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后轻点右上角的「连接」")),
+                  Step(text: String(localized: "外出时使用：需通过电脑端程序转发（开发中）"))])
     }
 
     @ViewBuilder private var api: some View {
@@ -112,11 +112,11 @@ struct Connect: View {
             }
         } header: { Text(provider.abroad ? "代理或中转地址（可选）" : "中转地址（可选）") } footer: {
             if let t = trouble, t != .key, t != .money, t != .busy {
-                Text(Connect.loopback(entry) ? Connect.loopNote : t.words + (t == .road && provider.abroad && entry.isEmpty ? "。可以填写自己服务器的地址再试" : "")).foregroundStyle(.red)
-            } else if let said { Text(said).foregroundStyle(said.hasPrefix("已填入") ? Color.secondary : Color.red) }
+                Text(Connect.loopback(entry) ? Connect.loopNote : t.words + (t == .road && provider.abroad && entry.isEmpty ? String(localized: "。可填写自己服务器的地址后重试") : "")).foregroundStyle(.red)
+            } else if let said { Text(said).foregroundStyle(said == String(localized: "已填入扫码结果，请核对后轻点「连接」") ? Color.secondary : Color.red) }
             else if provider.abroad { Text("如需通过自己的服务器访问，请填写其地址。") }
         }
-        stepList("如何获取 API 密钥", steps)
+        stepList(String(localized: "如何获取 API 密钥"), steps)
     }
 
     /// 正在验证：写在格子下面，不只是右上角转圈
@@ -129,7 +129,7 @@ struct Connect: View {
         let host = (URL(string: s.contains("://") ? s : "http://" + s)?.host() ?? "").lowercased()
         return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
     }
-    static let loopNote = "无法连接：这是手机本机的地址。请填写运行服务的电脑地址（比如 192.168.1.5）。"
+    static let loopNote = String(localized: "无法连接：这是手机本机的地址。请填写运行服务的电脑地址（例如 192.168.1.5）。")
 
     /// 一步一步怎么接：默认收起
     private func stepList(_ title: String, _ steps: [Step]) -> some View {
@@ -168,17 +168,17 @@ struct Connect: View {
         }
         if let a = r.address { entry = a }
         if let k = r.key { key = k }
-        if !keyFirst { said = "已填入扫码结果，请核对后轻点「连接」" }
+        if !keyFirst { said = String(localized: "已填入扫码结果，请核对后轻点「连接」") }
     }
 
     private struct Step { let text: String; var label: String? = nil; var act: (() -> Void)? = nil }
 
     /// 这一家怎么接，一步一步
     private var steps: [Step] {
-        [Step(text: "在官网登录", label: "打开官网", act: { site = true }),
-         Step(text: "创建并复制 API 密钥"),
+        [Step(text: String(localized: "在官网登录"), label: String(localized: "打开官网"), act: { site = true }),
+         Step(text: String(localized: "创建并复制 API 密钥")),
          Step(text: provider.pay),
-         Step(text: "回到这里点「粘贴」，再点右上角「连接」")]
+         Step(text: String(localized: "返回此处轻点「粘贴」，再轻点右上角的「连接」"))]
     }
 
     private func go() {
@@ -233,7 +233,7 @@ struct Site: View {
             context.coordinator.proxied = road != nil
             // 填了代理但写错了：不打开，免得绕过代理直连
             if proxy.trimmingCharacters(in: .whitespaces).isEmpty || road != nil { w.load(URLRequest(url: url)) }
-            else { w.loadHTMLString("<p style='font:17px -apple-system;padding:24px'>代理地址写得不对，没打开。回去改一下再来。</p>", baseURL: nil) }
+            else { w.loadHTMLString("<p style='font:17px -apple-system;padding:24px'>" + String(localized: "代理地址格式不正确，未能打开。请返回修改后重试。") + "</p>", baseURL: nil) }
             return w
         }
 
@@ -251,9 +251,9 @@ struct Site: View {
                 let ns = e as NSError
                 if ns.domain == NSURLErrorDomain, ns.code == NSURLErrorCancelled { return }      // 自己跳走的，不算
                 if ns.domain == "WebKitErrorDomain", ns.code == 102 { return }                    // 下载之类的，不算
-                let why = proxied ? "服务器连不上，或者这条路到不了它。回去看看第二格填得对不对。" : "连不上。在国内打开海外的官网，要在第二格填上自己服务器的代理。"
-                let again = url.map { "<p><a href='\($0.absoluteString)' style='font-size:17px'>再试一次</a></p>" } ?? ""
-                w.loadHTMLString("<meta name='viewport' content='width=device-width'><div style='font:17px -apple-system;padding:24px;color:#444'><p>打不开。</p><p>\(why)</p>\(again)</div>", baseURL: nil)
+                let why = proxied ? String(localized: "无法连接到服务器，或当前线路无法访问该服务器。请返回检查第二栏是否填写正确。") : String(localized: "无法连接。在中国大陆访问海外官网时，需要在第二栏填写自己服务器的代理地址。")
+                let again = url.map { "<p><a href='\($0.absoluteString)' style='font-size:17px'>" + String(localized: "再试一次") + "</a></p>" } ?? ""
+                w.loadHTMLString("<meta name='viewport' content='width=device-width'><div style='font:17px -apple-system;padding:24px;color:#444'><p>" + String(localized: "无法打开。") + "</p><p>\(why)</p>\(again)</div>", baseURL: nil)
             }
         }
     }

@@ -1,0 +1,414 @@
+# 界面文字（补的第一张，Sources 里用 String(localized:) 包起来的那些）：在哪 | 原文（就是代码里现在的中文） | 改后中文（空着=不改） | English
+Sources	请先在 iPhone 上打开一次 Yowo		Open Yowo on your iPhone first
+Sources	文件，%@		File, %@
+Sources	移除 %@		Remove %@
+Sources	（仅显示最近 60 条）		 (showing the most recent 60)
+Sources	（仅显示前 %lld 条）		 (showing the first %lld)
+Sources	（无标题）		(Untitled)
+Sources	逾期		Overdue
+Sources	全天		All Day
+Sources	需要在「设置 → Yowo」中开启麦克风和语音识别		Turn on Microphone and Speech Recognition in Settings → Yowo
+Sources	当前无法使用语音识别		Speech recognition is currently unavailable
+Sources	麦克风暂时无法使用		The microphone is temporarily unavailable
+Sources	单色		Single Color
+Sources	轮流		Alternate
+Sources	按种类		By Type
+Sources	磨皮		Smooth
+Sources	提亮		Brighten
+Sources	红润		Rosy
+Sources	此对话中的消息、草稿、图片、语音和通话记录都将被删除，对话中设定的提醒、跟进和通话预约也将取消。记忆、应用和文档不受影响。删除后无法恢复。		All messages, drafts, images, voice messages, and call history in this conversation will be deleted, and any reminders, follow-ups, and scheduled calls set in it will be canceled. Memories, apps, and documents are not affected. This action can’t be undone.
+Sources	此应用的所有版本、文件及应用中存储的数据都将被删除。删除后无法恢复。		All versions and files of this app, along with the data stored in it, will be deleted. This action can’t be undone.
+Sources	此文档将从本机删除。删除后无法恢复。		This document will be deleted from this device. This action can’t be undone.
+Sources	此记忆及其所有历史版本都将被删除，AI 之后不会再想起。删除后无法恢复。		This memory and all of its previous versions will be deleted, and the AI will no longer recall it. This action can’t be undone.
+Sources	断开「%@」？		Disconnect “%@”?
+Sources	与它的单独对话将无法继续发送消息，其授权也将被撤销。对话记录和记忆将会保留，重新连接后可继续使用。		You won’t be able to send messages in your one-on-one conversation with this AI, and its authorization will be revoked. Conversation history and memories will be kept, and you can continue after reconnecting.
+Sources	Yowo 尚未获得通知权限。请前往「设置 → Yowo → 通知」允许通知后再开启。		Yowo doesn’t have permission to send notifications. Allow notifications in Settings → Yowo → Notifications, then turn this on again.
+Sources	左移		Move Left
+Sources	上移		Move Up
+Sources	下移		Move Down
+Sources	右移		Move Right
+Sources	置于底层		Send to Back
+Sources	下移一层		Send Backward
+Sources	上移一层		Bring Forward
+Sources	置于顶层		Bring to Front
+Sources	卡片		Card
+Sources	便利贴		Sticky Note
+Sources	横线		Lined
+Sources	方格		Grid
+Sources	撕边		Torn Edge
+Sources	活页		Loose-Leaf
+Sources	铺满		Fill
+Sources	拍立得		Instant
+Sources	胶片		Film
+Sources	邮票		Stamp
+Sources	照片，%@		Photo, %@
+Sources	你贴了%@		You reacted with %@
+Sources	%@贴了%@		%1$@ reacted with %2$@
+Sources	%lld 张未添加（已存在、文件过大或无法读取）		one:%lld image wasn’t added (it already exists, is too large, or can’t be read)|other:%lld images weren’t added (they already exist, are too large, or can’t be read)
+Sources	这是代理工具的节点链接，无法在此使用。请填写中转或代理服务的地址。		This is a proxy node link and can’t be used here. Enter the address of a relay or proxy service.
+Sources	未识别到地址或密钥		No address or key was recognized
+Sources	找不到修改前的数据，无法撤销		Unable to undo because the data from before this change can’t be found
+Sources	修改前的数据已被清除（保存超过一个月），无法撤销		Unable to undo because the data from before this change was cleared after being kept for more than a month
+Sources	当前数据与修改完成时不一致，为避免覆盖之后的更改，未执行撤销		Not undone because the current data doesn’t match the state right after this change, and undoing could overwrite later changes
+Sources	此后数据又被修改过（在应用中使用过或再次修改），撤销会覆盖之后的更改，因此未执行撤销		Not undone because the data has changed since then (the app was used or it was edited again), and undoing would overwrite those changes
+Sources	无法写入本机存储，撤销失败		Unable to undo because the data couldn’t be written to this device
+Sources	该服务		the service
+Sources	AI 填写的参数（可能包含对话内容）将发送到 %@，服务返回的内容将发送给当前 AI 服务。服务标为只读的工具将直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。		Parameters filled in by the AI (which may include conversation content) will be sent to %@, and content returned by the service will be sent to the current AI service. Tools marked read-only by the service are used directly; for other tools, you’ll be asked each time before use. You can revoke this in Settings → Tool Permissions.
+Sources	内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在「设置 → 工具权限」中撤销。		The content will be sent to the connected AI service. This setting is kept after you allow it. You can revoke it in Settings → Tool Permissions.
+Sources	正在备份		Backup in progress
+Sources	iCloud 未开启，或此设备未登录 iCloud		iCloud isn’t turned on, or this device isn’t signed in to iCloud
+Sources	备份失败		Backup failed
+Sources	后台时间不足，备份已取消，下次将自动重试		Not enough background time. The backup was canceled and will be retried automatically next time
+Sources	未能保存到 iCloud：%@		Unable to save to iCloud: %@
+Sources	备份尚未从 iCloud 下载完成，请稍后重试		The backup hasn’t finished downloading from iCloud. Try again later
+Sources	已有一份待恢复的备份。如需改用 iCloud 中的备份，请先在设置中取消恢复		A backup is already waiting to be restored. To use the iCloud backup instead, cancel the restore in Settings first
+Sources	实时语音需要该服务商的 API 密钥		Live Voice requires an API key from this provider
+Sources	需要在「设置 → Yowo」中开启麦克风		Turn on Microphone in Settings → Yowo
+Sources	实时语音未能接通，请稍后重试或关闭「实时语音」		Live Voice couldn’t connect. Try again later or turn off Live Voice
+Sources	实时语音连接已断开		Live Voice disconnected
+Sources	实时语音未能接通，请检查密钥或关闭「实时语音」		Live Voice couldn’t connect. Check your key or turn off Live Voice
+Sources	实时语音出错：%@		Live Voice error: %@
+Sources	删除「%@」？		Delete “%@”?
+Sources	群聊		Group Chat
+Sources	其他		Other
+Sources	全部		All
+Sources	刚刚		Just now
+Sources	昨天		Yesterday
+Sources	未能更换照片		Unable to change photo
+Sources	%@ · 一起玩		%@ · Play Together
+Sources	「%@」想与 %@ 一起玩，游戏中的局面将发送给 %@。允许后将不再询问，可在「设置 → 工具权限」中撤销。		“%1$@” wants to play with %2$@. The game state will be sent to %3$@. You won’t be asked again after you allow this. You can revoke it in Settings → Tool Permissions.
+Sources	圆点		Dots
+Sources	条纹		Stripes
+Sources	格子		Grid
+Sources	纸纹		Paper
+Sources	星星		Stars
+Sources	对话列表		Conversations
+Sources	通话		Calls
+Sources	有贴纸		Stickers Added
+Sources	已单独设置		Customized
+Sources	本月 %@		%@ This Month
+Sources	一周		7 Days
+Sources	一个月		30 Days
+Sources	一年		12 Months
+Sources	输入		Input
+Sources	缓存		Cache
+Sources	输出		Output
+Sources	%@一共		Total for the Last %@
+Sources	暂无用量		No Usage
+Sources	按模型（%@）		By Model (Last %@)
+Sources	点选		Select
+Sources	涂抹		Brush
+Sources	擦除		Erase
+Sources	整张		Whole Photo
+Sources	原样		Original
+Sources	正在识别…		Identifying…
+Sources	未识别到物体。请使用「涂抹」在图上涂出要保留的部分。		No subject was found. Use Brush to paint over the part you want to keep.
+Sources	此处未识别到物体。可以使用「涂抹」手动涂出。		No subject was found here. You can use Brush to paint it manually.
+Sources	轻点图中的物体以选中或取消选中。双指可放大。		Tap a subject in the image to select or deselect it. Pinch to zoom in.
+Sources	涂抹要保留的部分。双指可放大、移动。		Paint over the part you want to keep. Use two fingers to zoom and move.
+Sources	擦除不需要的部分。双指可放大、移动。		Erase the parts you don’t need. Use two fingers to zoom and move.
+Sources	不抠图，使用整张照片。		Use the whole photo without lifting a subject.
+Sources	备份时间：%@。		Backup date: %@. 
+Sources	恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。		Restoring will replace your chats, memories, works, and settings with the contents of this backup.
+Sources	部分开启：已关闭%@		Partially On: %@ Off
+Sources	、		, 
+Sources	%@ · 授权给 %@		%1$@ · Granted to %2$@
+Sources	最大 %@		Max %@
+Sources	蓝色		Blue
+Sources	粉色		Pink
+Sources	绿色		Green
+Sources	橙色		Orange
+Sources	紫色		Purple
+Sources	黑色		Black
+Sources	仅在本机		On Device Only
+Sources	Apple 服务器		Apple Servers
+Sources	此设备不支持本机语音识别，可在「设置 → 服务配置」中更改识别位置		This device doesn’t support on-device speech recognition. You can change Recognition in Settings → Services
+Sources	未配置		Not Set Up
+Sources	用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。		Used for voice message transcription and voice calls. When supported, speech is recognized on device and audio isn’t sent to Apple for recognition. Otherwise, audio is sent to Apple servers for recognition.
+Sources	语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。		Speech recognition happens on device, and audio isn’t sent to Apple for recognition. Recordings of sent voice messages are saved and backed up with your chat history.
+Sources	此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。		This device doesn’t support on-device recognition for the current language, so voice message transcription and voice calls won’t be available. Choose Automatic instead.
+Sources	优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。		Apple servers are used first for recognition. Audio is sent to Apple, and an internet connection is required. If the servers are unavailable, the system may use on-device recognition instead.
+Sources	由 AI 决定		Let AI Decide
+Sources	偶尔		Occasionally
+Sources	每天		Daily
+Sources	各自保留		Keep Separate
+Sources	共享关于你的信息		Share Info About You
+Sources	全部共享		Share Everything
+Sources	该 AI 记住的内容仅它自己知道，它也无法得知其他 AI 记住的内容。		What this AI remembers is known only to it, and it can’t see what other AIs remember.
+Sources	你的生日、喜好、近期在忙的事等信息，其他 AI 也能知道；该 AI 自己的事以及与你的约定仅它自己知道。		Information such as your birthday, preferences, and what you’re busy with is also available to other AIs. This AI’s own details and its agreements with you are known only to it.
+Sources	该 AI 记住的内容其他 AI 都能知道（并会知道由谁记录）。		Everything this AI remembers is available to other AIs, including who remembered it.
+Sources	AI 会在相处中自动记录。		The AI records this automatically as you spend time together.
+Sources	AI 会记录你们之间的约定。		The AI records the agreements between you.
+Sources	删除这条记忆？		Delete This Memory?
+Sources	Yowo 尚未获得通知权限，主动消息已关闭。请前往「设置 → Yowo → 通知」允许通知后再开启。		Yowo doesn’t have permission to send notifications, so Proactive Messages has been turned off. Allow notifications in Settings → Yowo → Notifications, then turn it on again.
+Sources	纸张		Paper
+Sources	浮雕		Raised
+Sources	霓虹		Neon
+Sources	已应用「%@」		Applied “%@”
+Sources	此文件不是 Yowo 主题。		This file isn’t a Yowo theme.
+Sources	此主题中的图片过大，无法分享。		The images in this theme are too large to share.
+Sources	面板		Panels
+Sources	排布		Layout
+Sources	表情：%@		Sticker: %@
+Sources	%@，%@		%1$@, %2$@
+Sources	心形		Hearts
+Sources	箭头		Arrow
+Sources	纸飞机		Paper Plane
+Sources	爱心		Heart
+Sources	闪光		Sparkles
+Sources	爪印		Paw Print
+Sources	月亮		Moon
+Sources	叶子		Leaf
+Sources	此资料		this document
+Sources	%@ 中存储的数据		data stored in %@
+Sources	此数据		this data
+Sources	此页将从手记中删除，删除后无法恢复。		This page will be deleted from the journal. This action can’t be undone.
+Sources	未能删除，请重试		Unable to delete. Try again
+Sources	此文件夹不是 Yowo 备份		This folder isn’t a Yowo backup
+Sources	备份中缺少 %@		The backup is missing %@
+Sources	%@ 与备份时不一致，可能未完整传输或已损坏		%@ doesn’t match the backed-up version. It may be incomplete or damaged
+Sources	备份中的内容有误：%@		The backup contains an invalid item: %@
+Sources	记忆库未打开，此时备份将缺少记忆，因此暂不备份		The memory store isn’t open, so a backup now would be missing memories. The backup wasn’t made
+Sources	「%@」中存储的数据暂未整理完成，因此暂不备份。请稍后重试		The data stored in “%@” isn’t ready yet, so the backup wasn’t made. Try again later
+Sources	备份失败：%@		Backup failed: %@
+Sources	校验完成：共 %lld 个文件，备份于 %@。\n完全退出并重新打开 App 后将替换为此备份，当前数据会在本机保留一份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。		Verified: %1$lld files, backed up %2$@.\nAfter you quit and reopen the app, your data will be replaced with this backup, and a copy of your current data will be kept on this device.\nConnected AI services and keys aren’t included in the backup. After restoring, the ones set up on this device will continue to be used.
+Sources	校验失败：%@		Verification failed: %@
+Sources	已备份到 iCloud		Backed up to iCloud
+Sources	上次备份：%@。		Last backup: %@. 
+Sources	每天最多自动备份一次，保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。		Backs up automatically at most once a day and keeps the 3 most recent backups in your own iCloud. When you switch to a new iPhone, Yowo asks whether to restore when you open it. AI keys aren’t included.
+Sources	未能存储：%@		Unable to save: %@
+Sources	之前选择的待恢复备份将被此备份替换。		The backup previously selected for restore will be replaced with this one. 
+Sources	当前的对话、记忆、应用和外观设置将替换为此备份中的内容，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。		Your current conversations, memories, apps, and appearance settings will be replaced with the contents of this backup. This takes effect after you quit and reopen the app. Connected AI services and keys aren’t affected.
+Sources	一键对话		Quick Chat
+Sources	最近回复		Latest Reply
+Sources	今日用量		Today’s Usage
+Sources	今日安排		Today’s Schedule
+Sources	小程序入口		Mini App Shortcut
+Sources	倒数日		Countdown
+Sources	纪念日		Anniversary
+Sources	锁屏 · 语音提问		Lock Screen · Ask by Voice
+Sources	此小组件将从首页和 iOS 主屏幕上移除，删除后无法恢复。		This widget will be removed from Home and your Home Screen. This action can’t be undone.
+Sources	删除小组件		Delete Widget
+Sources	日历		Calendars
+Sources	提醒事项		Reminders
+Sources	和		 and 
+Sources	待办		to-dos
+Sources	日程		events
+Sources	日程和待办		events and to-dos
+Sources	日程，%@，%@		Event, %1$@, %2$@
+Sources	待办，%@，%@		To-Do, %1$@, %2$@
+Sources	提醒，%@，%@		Reminder, %1$@, %2$@
+Sources	未能更新待办		Unable to update the to-do
+Sources	已查到结果，轻点查看		Results found. Tap to view
+Sources	已到时间，轻点继续		It’s time. Tap to continue
+Sources	%@ 提醒		Reminds at %@
+Sources	 · 已提前查询 %lld 次		one: · Checked %lld time in advance|other: · Checked %lld times in advance
+Sources	未添加：%@		Not added: %@
+Sources	无法连接。请确认手机与电脑在同一 Wi-Fi 下，且模型服务已开启局域网访问。		Unable to connect. Make sure your iPhone and computer are on the same Wi-Fi network and that the model service allows local network access.
+Sources	如何设置		How to Set Up
+Sources	在电脑上启动 Ollama 或 LM Studio，并加载模型		Start Ollama or LM Studio on your computer and load a model
+Sources	开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」		Turn on local network access: for Ollama, set OLLAMA_HOST=0.0.0.0; for LM Studio, turn on “Serve on Local Network”
+Sources	将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后轻点右上角的「连接」		Connect your iPhone and computer to the same Wi-Fi network, enter the computer’s local network address (the default port is 11434 for Ollama and 1234 for LM Studio), then tap Connect in the upper-right corner
+Sources	外出时使用：需通过电脑端程序转发（开发中）		To use it away from home, traffic must be forwarded through a program on your computer (in development)
+Sources	。可填写自己服务器的地址后重试		. You can enter your own server’s address and try again
+Sources	如何获取 API 密钥		How to Get an API Key
+Sources	无法连接：这是手机本机的地址。请填写运行服务的电脑地址（例如 192.168.1.5）。		Unable to connect: this is the iPhone’s own address. Enter the address of the computer running the service (for example, 192.168.1.5).
+Sources	已填入扫码结果，请核对后轻点「连接」		The scanned details have been filled in. Check them, then tap Connect
+Sources	在官网登录		Sign in on the official website
+Sources	打开官网		Open Website
+Sources	创建并复制 API 密钥		Create and copy an API key
+Sources	返回此处轻点「粘贴」，再轻点右上角的「连接」		Return here and tap Paste, then tap Connect in the upper-right corner
+Sources	代理地址格式不正确，未能打开。请返回修改后重试。		The proxy address is invalid, so the page wasn’t opened. Go back, correct it, and try again.
+Sources	无法连接到服务器，或当前线路无法访问该服务器。请返回检查第二栏是否填写正确。		Unable to reach the server, or it can’t be reached through this route. Go back and check that the second field is correct.
+Sources	无法连接。在中国大陆访问海外官网时，需要在第二栏填写自己服务器的代理地址。		Unable to connect. To open an overseas website from mainland China, enter your own server’s proxy address in the second field.
+Sources	无法打开。		Unable to open.
+Sources	头像和名字		Avatar & Name
+Sources	输入框		Message Field
+Sources	排版		Layout
+Sources	页面背景		Page Background
+Sources	编辑%@		Edit %@
+Sources	选择区域		Choose Area
+Sources	照片和贴纸		Photos & Stickers
+Sources	已设置		Customized
+Sources	大 %lld 号		+%lld
+Sources	小 %lld 号		−%lld
+Sources	发送按钮图标		Send Button Icon
+Sources	加号按钮		Plus Button
+Sources	首页标签		Home Tab
+Sources	对话标签		Conversations Tab
+Sources	作品标签		Works Tab
+Sources	实色		Solid
+Sources	磨砂		Frosted
+Sources	文档		Documents
+Sources	项目		Projects
+Sources	帮我做一个应用：		Make me an app: 
+Sources	%@，%lld 项		%1$@, %2$lld items
+Sources	创建于 %@		Created %@
+Sources	当前的代码和配套文件将替换为 %@ 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。		The current code and related files will be replaced with the version from %@. The current version will be kept in Version History. Data stored in the app isn’t affected.
+Sources	导入的主题		Imported Theme
+Sources	无法导入		Unable to Import
+Sources	闹钟		Alarm
+Sources	取消闹钟		Cancel Alarm
+Sources	跟进		Follow-Up
+Sources	取消跟进		Cancel Follow-Up
+Sources	语音通话预约		Scheduled Voice Call
+Sources	取消预约		Cancel Scheduled Call
+Sources	取消提醒		Cancel Reminder
+Sources	%@？		%@?
+Sources	 · 已取消		 · Canceled
+Sources	 · 已过预定时间		 · Time Passed
+Sources	 · 已失效		 · Expired
+Sources	今天 %@		Today at %@
+Sources	明天 %@		Tomorrow at %@
+Sources	后天 %@		Day after tomorrow at %@
+Sources	请返回原对话再进行操作		Go back to the original conversation to do this
+Sources	已到时间或已失效，无法取消		This time has already passed or is no longer valid, so it can’t be canceled.
+Sources	未能取消，此项仍在系统中排定，请重试		Unable to cancel. It’s still scheduled in the system. Try again
+Sources	请选择 30 天以内的未来时间		Choose a future time within 30 days
+Sources	请选择一年以内的未来时间		Choose a future time within one year
+Sources	群聊中无法预约语音通话		Voice calls can’t be scheduled in group chats
+Sources	已到时间或已失效，无法更改		This time has already passed or is no longer valid, so it can’t be changed.
+Sources	此项已取消		This has already been canceled
+Sources	未能更改：%@		Unable to change: %@
+Sources	10 分钟后再提醒		Remind Me in 10 Minutes
+Sources	1 小时后再提醒		Remind Me in 1 Hour
+Sources	AI 请求对「%@」执行以下操作：%@\n门锁、车库门、安防等设备的操作每次都需要你确认。		The AI is requesting to perform the following action on “%1$@”: %2$@\nActions on locks, garage doors, security systems, and similar devices always require your confirmation.
+Sources	未获得访问权限。请在「设置 → 隐私与安全性 → HomeKit」中允许 Yowo 访问		Access not granted. Allow Yowo in Settings → Privacy & Security → HomeKit
+Sources	已连接 %lld 个家、%lld 个设备		Connected: %1$lld homes, %2$lld accessories
+Sources	窄条		Narrow
+Sources	小		Small
+Sources	长条		Wide
+Sources	今天也很好		Today was a good day
+Sources	今天也要好好吃饭		Remember to eat well today
+Sources	下午三点取快递\n顺路买牛奶\n晚上给妈妈打电话		Pick up package at 3 PM\nBuy milk on the way\nCall Mom tonight
+Sources	买牛奶		Buy milk
+Sources	还有		In
+Sources	就是		It’s
+Sources	已经过了		It’s been
+Sources	从首页移除%@		Remove %@ from Home
+Sources	今天的日程		Today’s Schedule
+Sources	未能添加图片		Unable to add image
+Sources	未能添加照片		Unable to add photo
+Sources	未能打开照片		Unable to open photo
+Sources	未能添加贴纸		Unable to add sticker
+Sources	AI 请求删除日程：\n%@		The AI is requesting to delete this event:\n%@
+Sources	\n这是重复日程，仅删除此次。		\nThis is a repeating event. Only this occurrence will be deleted.
+Sources	AI 请求删除待办：\n%@		The AI is requesting to delete this to-do:\n%@
+Sources	未能打开。请关闭后重新打开。		Unable to open. Close it and open it again.
+Sources	此应用占用内存过多，无法运行。请关闭后重新打开。		This app is using too much memory to run. Close it and open it again.
+Sources	未设置		Not Set
+Sources	此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项可在「作品 → 项目」中查看。		While this computer is on, it can run tasks for you in the background: scheduled jobs, monitoring webpages, and running Claude Code or Codex. You can find progress, results, and items awaiting your approval in Works → Projects.
+Sources	监测网页：价格低于 %@		Monitoring webpage: price below %@
+Sources	监测网页：出现「%@」		Monitoring webpage: “%@” appears
+Sources	每天 %@		Daily at %@
+Sources	每%@ %@		Every %1$@ at %2$@
+Sources	单次 · %@		Once · %@
+Sources	单次		Once
+Sources	已暂停		Paused
+Sources	已结束		Ended
+Sources	等待执行		Waiting to Run
+Sources	等待批准		Awaiting Approval
+Sources	今日额度已用完，将于明天运行		Today’s quota has been used up. It will run tomorrow
+Sources	运行中		Running
+Sources	失败		Failed
+Sources	已停止		Stopped
+Sources	已中断		Interrupted
+Sources	记录		Record
+Sources	现在		Now
+Sources	每周		Weekly
+Sources	监测网页		Watch Webpage
+Sources	修改文件和执行命令前都会先在手机上询问你。		Asks you on your iPhone before modifying files or running commands.
+Sources	在任务文件夹中修改文件无需询问，执行命令前会先询问你。		Modifies files in the task folder without asking, and asks you before running commands.
+Sources	仅查看和分析并给出计划，不修改文件、不执行命令。		Only reviews and analyzes to produce a plan. Doesn’t modify files or run commands.
+Sources	不进行任何询问，直接执行。请仅用于你信任的任务。		Runs everything without asking. Use only for tasks you trust.
+Sources	任务文件夹中的常规操作直接执行；涉及文件夹以外、看起来有风险或没有沙盒保护的命令，会先询问你。任务内容会发送到你的电脑，由电脑上配置的 AI 服务处理。		Routine actions in the task folder run directly. Commands that reach outside the folder, look risky, or lack sandbox protection ask you first. Task content is sent to your computer and handled by the AI service configured there.
+Sources	请填写有效的价格		Enter a valid price
+Sources	请填写要出现的文字		Enter the text to watch for
+Sources	今晚想听点轻松的歌		I’d like some relaxing songs tonight
+Sources	（把灯调暗了一点）\n好，给你挑了两首：\n\n- **晚风**\n- 慢慢\n\n> 轻一点的，适合收尾。\n\n```\nplay("晚风")\n```\n\n详情见[歌单](https://example.com)。		(dims the lights a little)\nSure, I picked two songs for you:\n\n- **Evening Breeze**\n- Slowly\n\n> Something soft to end the day.\n\n```\nplay("Evening Breeze")\n```\n\nSee the [playlist](https://example.com) for details.
+Sources	就第一首吧		Let’s go with the first one
+Sources	正在查找歌曲		Looking for songs
+Sources	对方想放松，挑两首节奏慢的。		They want to relax, so I’ll pick two slow songs.
+Sources	AI：晚风		AI：Evening Breeze
+Sources	已播放		Played
+Sources	语音通话，%@		Voice Call, %@
+Sources	%@说的		Said by %@
+Sources	文件仍在读取中		Files are still loading
+Sources	图片和文件各最多 9 个，%lld 个未添加		one:You can add up to 9 images and 9 files. %lld item wasn’t added.|other:You can add up to 9 images and 9 files. %lld items weren’t added.
+Sources	发送语音消息		Send Voice Message
+Sources	停止回复		Stop Responding
+Sources	当前模型		Current Model
+Sources	%@ 无法识别图片		%@ Can’t Recognize Images
+Sources	其他 AI		Another AI
+Sources	是否让 %@ 先识别图片并生成文字描述，再交给 %@？图片将发送给 %@。允许后将不再询问。		Let %1$@ recognize the image and write a text description first, then pass it to %2$@? The image will be sent to %3$@. You won’t be asked again after you allow this.
+Sources	允许咨询 %@？		Allow Consulting %@?
+Sources	%@ 将把一段内容（%lld 字）发送给 %@（%@）以获取意见。允许后将不再询问。		%1$@ will send some content (%2$lld characters) to %3$@ (%4$@) for input. You won’t be asked again after you allow this.
+Sources	包括你的消息之后的 %lld 条 AI 回复。		one:This includes %lld AI reply after your messages. |other:This includes %lld AI replies after your messages. 
+Sources	其中的提醒和预约也会取消。删除后几秒内可以撤销。		Any reminders and scheduled items in them will also be canceled. You can undo within a few seconds.
+Sources	正在处理		Processing
+Sources	 · 第 %lld/%lld 步		 · Step %1$lld of %2$lld
+Sources	 · %lld 项未完成		 · %lld not completed
+Sources	%@ %lld 次		%1$@ (%2$lld times)
+Sources	使用了 %lld 个工具		one:Used %lld tool|other:Used %lld tools
+Sources	另外 %lld 项		%lld more
+Sources	工具调用		Tool Call
+Sources	设备未连接网络		Your device isn’t connected to the internet.
+Sources	无法打开此网页		Can’t Open This Page
+Sources	无法在此打开该文件，请使用 Safari 浏览器		This file can’t be opened here. Use Safari instead.
+Sources	让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问		Let “%1$@” view webpages on “%2$@” using your signed-in session? The AI only sees the content on the page and doesn’t get your password or sign-in details. After you allow this, you won’t be asked again for this website.
+Sources	AI 请求使用你的登录状态打开：%@		The AI is requesting to open this using your signed-in session: %@
+Sources	AI 刚查看过需要登录的内容，现在请求打开：%@		The AI just viewed content that requires signing in and is now requesting to open: %@
+Sources	读取网页后，AI 请求打开另一个网站：%@		After reading a webpage, the AI wants to open another website: %@
+Sources	AI 请求在「%@」点击「%@」		The AI is requesting to tap “%2$@” on “%1$@”
+Sources	点击后，AI 请求打开另一个网站：%@		After tapping, the AI is requesting to open another website: %@
+Sources	已取消		Canceled.
+Sources	未接通		Not Connected
+Sources	通话时长 %@		Duration %@
+Sources	无法打开摄像头，请在「设置 → Yowo」中允许使用相机		Unable to open the camera. Allow camera access in Settings → Yowo
+Sources	对话或 AI 已更换，预约的语音通话未接通		The conversation or AI has changed, so the scheduled voice call wasn’t connected
+Sources	语音识别连续出错，通话已结束		Speech recognition failed repeatedly, so the call has ended
+Sources	对话已切换，通话已结束		You switched conversations, so the call has ended
+Sources	未能发送，请先连接 AI		Unable to send. Connect an AI first
+Sources	系统音频服务已重置，请重新发起通话		The system audio service was reset. Start the call again
+Sources	通话已中断，音频未能恢复		The call was interrupted and audio couldn’t be restored
+Sources	（代码略）		(code omitted)
+Sources	（链接）		(link)
+Sources	好，都恢复原样了。		OK, everything’s back to normal.
+Sources	好，我说慢一点。		OK, I’ll speak more slowly.
+Sources	好，我说快一点。		OK, I’ll speak a little faster.
+Sources	好，我大声一点。		OK, I’ll speak louder.
+Sources	好，我小声一点。		OK, I’ll speak more quietly.
+Sources	好，我等你说完再说。		OK, I’ll wait until you’ve finished.
+Sources	关闭相机		Turn Off Camera
+Sources	相机		Camera
+Sources	打断		Interrupt
+Sources	挂断		End
+Sources	这个群聊中各个 AI 使用的服务		the services used by each AI in this group chat
+Sources	「%@」使用的 AI 服务		the AI service used by “%@”
+Sources	已入睡 · 安静陪伴中		Asleep · Keeping You Company
+Sources	实时语音 · 正在聆听		Live Voice · Listening
+Sources	正在接通…		Connecting…
+Sources	正在聆听		Listening
+Sources	正在讲话 · 开口即可打断		Speaking · Start Talking to Interrupt
+Sources	已挂断		Call Ended
+Sources	请说话，停顿后将自动发送		Start speaking. What you say is sent automatically when you pause.
+Sources	[语音]		[Voice Message]
+Sources	[文件]		[File]
+Sources	[表情]		[Sticker]
+Sources	[图片]		[Image]
+Sources	你：		You: 
+Sources	这段对话的 AI 已断开，请新建对话		The AI in this conversation has been disconnected. Start a new conversation
+Sources	AI 未回复		The AI didn’t reply
+Sources	回应了 %@		Reacted with %@
+Sources	，%lld 字		, %lld characters
+Sources	回复已中断		The reply was interrupted
+Sources	语音		Voice Message
+Sources	未接听		Missed Call
+Sources	此服务没有可用于对话的模型		This service has no models available for chat
+Sources	密钥未能保存，请重试		Unable to save the key. Try again
+Sources	闹钟「%@」未能恢复，请重新设定		The alarm “%@” couldn’t be restored. Set it again
+Sources	引用：%@		Quote: %@
+Sources	切换模型，当前为 %@		Switch Model, Currently %@
+Sources	复制%@		Copy %@
+Sources	调整大小，当前为%@		Resize, Current Size: %@
+Sources	每%@		Every %@

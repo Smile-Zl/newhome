@@ -7,6 +7,8 @@ struct Preset: Identifiable, Sendable {
     let about: String
     var data = ""      // 数据怎么存的：告诉 AI，它才能替对方往里记
     var id: String { name }
+    /// 界面上显示的名字（name 是内置文件名、装好后的应用名，也给 AI 用，不改）
+    var title: String { String(localized: String.LocalizationValue(name)) }
     /// 存在哪个键里
     var key: String? { data.split(separator: " ").dropFirst().first.map(String.init) }
 
@@ -30,11 +32,11 @@ struct Preset: Identifiable, Sendable {
     }
 
     static let all = [
-        Preset(name: "记账", icon: "yensign.circle", about: "记支出和收入，按月看花在哪",
+        Preset(name: "记账", icon: "yensign.circle", about: String(localized: "记录支出和收入，按月查看开销"),
                data: "记在 items 这个键里，是个数组，一笔一条：{\"t\": \"now\", \"d\": \"2026-12-17\", \"k\": \"out\", \"c\": \"餐饮\", \"f\": 3800, \"n\": \"午饭\"}。d 是哪天；k 是 out 支出或 in 收入；c 支出只有 餐饮、交通、购物、娱乐、生活、其他，收入只有 工资、红包、其他；f 是金额，单位是分（38 元写 3800）；n 是备注"),
-        Preset(name: "倒数日", icon: "hourglass", about: "考试、生日、纪念日还有几天"),
-        Preset(name: "番茄钟", icon: "timer", about: "专注 25 分钟，休息 5 分钟"),
-        Preset(name: "习惯打卡", icon: "checkmark.circle", about: "每天打卡，看连续了几天",
+        Preset(name: "倒数日", icon: "hourglass", about: String(localized: "查看距离考试、生日、纪念日还有几天")),
+        Preset(name: "番茄钟", icon: "timer", about: String(localized: "专注 25 分钟，休息 5 分钟")),
+        Preset(name: "习惯打卡", icon: "checkmark.circle", about: String(localized: "每天打卡，查看连续天数"),
                data: "记在 habits 这个键里，是个数组，一个习惯一条：{\"id\": \"now\", \"n\": \"背单词\", \"days\": [\"2026-12-17\"]}。days 是打过卡的日子，今天打卡就把今天加进去（先 read_data 看现在的，再用 set 写回整个数组）"),
     ].filter { Bundle.main.url(forResource: $0.name, withExtension: "html", subdirectory: "Presets") != nil }
 }
@@ -94,7 +96,7 @@ struct FeaturedCard: View {
                 Image(systemName: preset.icon).font(.system(size: 30, weight: .medium)).foregroundStyle(deep)
                     .frame(width: 64, height: 64).background(.white, in: .rect(cornerRadius: 15, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(preset.name).font(.ui(.title2).weight(.bold)).foregroundStyle(ink)
+                    Text(preset.title).font(.ui(.title2).weight(.bold)).foregroundStyle(ink)
                     Text(said ?? preset.about).font(.ui(.subheadline)).foregroundStyle(ink).lineLimit(2)
                 }
                 Spacer(minLength: 0)
@@ -104,7 +106,7 @@ struct FeaturedCard: View {
                 Task {
                     let r = await home.install(preset)
                     busy = false
-                    said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? r : "没有获取成功，请稍后再试")
+                    said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? String(localized: "已有同名作品「\(preset.name)」，请先在作品中重命名或删除") : String(localized: "获取失败，请稍后重试"))
                 }
             } label: {
                 Group { if busy { ProgressView() } else { Text("获取") } }
@@ -113,7 +115,7 @@ struct FeaturedCard: View {
             }
             .buttonStyle(Press(depth: 0.97))
             .disabled(busy)
-            .accessibilityLabel(busy ? "正在获取\(preset.name)" : "获取\(preset.name)")
+            .accessibilityLabel(busy ? "正在获取\(preset.title)" : "获取\(preset.title)")
         }
         .padding(20)
         .background(LinearGradient(colors: [c.mix(.white, 0.12).color, c.color], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24, style: .continuous))
@@ -130,7 +132,7 @@ struct PresetRow: View {
         HStack(spacing: 12) {
             Image(systemName: preset.icon).font(.ui(.title3)).foregroundStyle(.tint).frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
-                Text(preset.name)
+                Text(preset.title)
                 Text(said ?? preset.about).font(.ui(.caption)).foregroundStyle(said == nil ? Color.secondary : Color.red).lineLimit(2)
             }
             Spacer()
@@ -140,7 +142,7 @@ struct PresetRow: View {
                     Task {
                         let r = await home.install(preset)
                         busy = false
-                        said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? r : "没装上，请稍后再试")
+                        said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? String(localized: "已有同名作品「\(preset.name)」，请先在作品中重命名或删除") : String(localized: "获取失败，请稍后重试"))
                     }
                 }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)

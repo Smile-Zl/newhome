@@ -65,7 +65,7 @@ final class ShareController: UIViewController {
         }
         let all = words.joined(separator: "\n\n")
         if all.count > 4000 {      // 一大篇：存成一份文件，不把输入框塞满
-            let n = Inbox.name("分享的文字", "txt", taken: files)
+            let n = Inbox.name(String(localized: "分享的文字"), "txt", taken: files)
             if (try? Data(all.utf8).write(to: folder.appending(path: n))) != nil { files.append(n) } else { missed.append(n) }
         } else { text = all }
         ready = true
@@ -151,7 +151,7 @@ struct ShareForm: View {
                     if !load.text.isEmpty { Text(load.text).lineLimit(4).foregroundStyle(.secondary) }
                     if load.ready, load.empty { Text("没有可以添加的内容").foregroundStyle(.secondary) }
                 } footer: {
-                    if !load.missed.isEmpty { Text("未添加：" + load.missed.joined(separator: "、") + "。单个文件不超过 20 MB。") }
+                    if !load.missed.isEmpty { let lost = load.missed.joined(separator: String(localized: "、")); Text("未添加：\(lost)。单个文件不超过 20 MB。") }
                 }
                 Section { TextField("添加说明", text: $note, axis: .vertical).lineLimit(2...6).focused($typing) }
                 if !minds.isEmpty {

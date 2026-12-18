@@ -278,7 +278,7 @@ extension Vault {
     /// 把一个搬家包搬进来。先放聊天（看不见），再一次把记忆和这一包的聊天一起亮出来。
     /// 再搬一次结果一样；不冲掉这边改过的、忘掉的；上回没搬完的，同一个包接着用，不是同一个包就丢掉。
     func move(_ pack: Move.Pack, ai: String, batch: Int = 500) async throws -> Moved {
-        guard !moving else { throw VaultError.bad("正在搬另一个包，等它搬完") }
+        guard !moving else { throw VaultError.bad(String(localized: "正在导入另一个迁移包，请等待完成")) }
         moving = true
         defer { moving = false }
         let source = pack.manifest.source, run = UUID().uuidString.lowercased()
@@ -439,7 +439,7 @@ extension Vault {
                 note(o.id, s.outcome, s.why)
             }
         }
-        guard out.closed else { throw VaultError.bad("搬家的账对不上：\(out.outcomes.values.reduce(0, +)) / \(out.total)") }
+        guard out.closed else { throw VaultError.bad(String(localized: "迁移数量核对不一致：\(out.outcomes.values.reduce(0, +)) / \(out.total)")) }
         let report = (try? JSONEncoder().encode(out)).map { String(decoding: $0, as: UTF8.self) }
         try raw.run("UPDATE runs SET state='done', ended=?, report=? WHERE id=?", .real(Date.now.timeIntervalSince1970), Val(report), .text(run))
         return out

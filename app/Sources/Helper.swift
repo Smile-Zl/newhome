@@ -252,10 +252,10 @@ extension Home {
             }
             if Task.isCancelled {
                 // 退到后台、内存紧被停下的：还在这段聊天里就说一声，别一直转圈
-                if bubbles.contains(where: { $0 === b }), b.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { b.text = "刚才停下了，再跟我说一遍吧。" }
+                if bubbles.contains(where: { $0 === b }), b.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { b.text = String(localized: "操作已中断，请重新发送。") }
                 return
             }
-            if b.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { b.text = "我这边卡了一下。你可以点「接上」自己选一家。" }
+            if b.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { b.text = String(localized: "暂时无法回复。你可以轻点「添加 AI 连接」自行选择服务。") }
             b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines)
             mine.text = Home.hideSecrets(mine.text)      // 代理里的名字密码不留在聊天里
             helping = false

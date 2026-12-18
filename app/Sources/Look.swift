@@ -153,7 +153,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
 
     /// 发送按钮能挑的图标
     static let sendIcons = ["arrow.up", "paperplane.fill", "heart.fill", "star.fill", "sparkles", "pawprint.fill", "moon.fill", "leaf.fill"]
-    static let sendIconNames = ["arrow.up": "箭头", "paperplane.fill": "纸飞机", "heart.fill": "爱心", "star.fill": "星星", "sparkles": "闪光", "pawprint.fill": "爪印", "moon.fill": "月亮", "leaf.fill": "叶子"]
+    static let sendIconNames = ["arrow.up": String(localized: "箭头"), "paperplane.fill": String(localized: "纸飞机"), "heart.fill": String(localized: "爱心"), "star.fill": String(localized: "星星"), "sparkles": String(localized: "闪光"), "pawprint.fill": String(localized: "爪印"), "moon.fill": String(localized: "月亮"), "leaf.fill": String(localized: "叶子")]
 
     /// AI 写来的，认得的留下
     init(_ d: [String: Any]) {
@@ -711,7 +711,7 @@ struct Trace: View {
         } else if act.ticket != nil {
             Receipt(bubble: bubble, act: act)
         } else if act.result.hasPrefix("对方还没同意"), let w = Home.asked(act.result) {
-            AskCard(act: act, kind: w.kind, id: w.id, ai: w.ai, name: w.kind == "carried" ? (home.hold.all().first { $0.id == w.id }?.about ?? "这份资料") : w.kind == "mcp" ? (Mcp.servers.first { $0.id == w.id }?.name ?? "MCP 服务") : (home.things.first { "\($0.root)" == w.id }.map { $0.name + " 里存的数据" } ?? "这份数据"))
+            AskCard(act: act, kind: w.kind, id: w.id, ai: w.ai, name: w.kind == "carried" ? (home.hold.all().first { $0.id == w.id }?.about ?? String(localized: "此资料")) : w.kind == "mcp" ? (Mcp.servers.first { $0.id == w.id }?.name ?? String(localized: "MCP 服务")) : (home.things.first { "\($0.root)" == w.id }.map { String(localized: "\($0.name) 中存储的数据") } ?? String(localized: "此数据")))
         } else if act.name == "make_file", let name = Home.madeFile(act.result) {
             FileCard(name: name)
         } else if act.name == "make" {
@@ -788,7 +788,7 @@ struct Sample: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .contentShape(.rect)
-        .accessibilityElement(children: .ignore).accessibilityLabel(look.name ?? "样子").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityElement(children: .ignore).accessibilityLabel(look.name ?? String(localized: "外观")).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
 

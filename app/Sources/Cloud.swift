@@ -128,22 +128,22 @@ extension Home {
     /// 现在就备份到 iCloud。回一句说明（成了是 nil）。
     /// 跟系统要一段后台时间：做到一半退到后台也能做完；时间到了还没做完就放弃这次，不硬撑
     func cloudBackupNow() async -> String? {
-        guard !cloudBusy else { return "正在备份" }
+        guard !cloudBusy else { return String(localized: "正在备份") }
         cloudBusy = true
         let lease = Lease("iCloud 备份")
         defer { cloudBusy = false; lease.end() }
-        guard let root = await Task.detached(operation: { Cloud.folder() }).value else { return "iCloud 未开通，或者这台设备没有登录 iCloud" }
+        guard let root = await Task.detached(operation: { Cloud.folder() }).value else { return String(localized: "iCloud 未开启，或此设备未登录 iCloud") }
         let r = await makeBackup()
-        guard let made = r.made else { return r.trouble ?? "备份失败" }
+        guard let made = r.made else { return r.trouble ?? String(localized: "备份失败") }
         defer { try? FileManager.default.removeItem(at: made.deletingLastPathComponent()) }
-        guard !lease.expired else { return "后台时间不足，备份已取消，下次将自动重试" }
+        guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
         let gone = lease.gone
         do {
             _ = try await Task.detached { try Cloud.store(made, into: root, gone: { gone.value }) }.value
-            guard !lease.expired else { return "后台时间不足，备份已取消，下次将自动重试" }
+            guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
             cloudAt = .now
             return nil
-        } catch { return "未能保存到 iCloud：\(error.localizedDescription)" }
+        } catch { return String(localized: "未能保存到 iCloud：\(error.localizedDescription)") }
     }
 
     /// 打开时：这台手机还没聊过、iCloud 里有备份，回最新那份（问她要不要换上）
@@ -154,9 +154,9 @@ extension Home {
 
     /// 从 iCloud 那份换回来：先下载，再照手动换回的路走（下次打开换上）
     func cloudRestore(_ dir: URL) async -> String {
-        guard await Cloud.download(dir) else { return "备份尚未从 iCloud 下载完成，请稍后重试" }
+        guard await Cloud.download(dir) else { return String(localized: "备份尚未从 iCloud 下载完成，请稍后重试") }
         // 下载的时候在设置里手动选了别的备份：以那份为准，不覆盖
-        guard !Backup.pending(root: .applicationSupportDirectory) else { return "已有一份待恢复的备份。如需改用 iCloud 中的备份，请先在设置中取消恢复" }
+        guard !Backup.pending(root: .applicationSupportDirectory) else { return String(localized: "已有一份待恢复的备份。如需改用 iCloud 中的备份，请先在设置中取消恢复") }
         return await stageRestore(dir)
     }
 }

@@ -13,10 +13,10 @@ nonisolated enum Door {
         (["美团"], "imeituan://"), (["大众点评", "点评"], "dianping://"), (["饿了么"], "eleme://"), (["盒马"], "wdkhema://"),
         (["滴滴", "滴滴出行"], "diditaxi://"), (["高德", "高德地图"], "iosamap://"), (["百度地图"], "baidumap://"), (["12306", "铁路12306"], "cn.12306://"), (["携程"], "ctrip://"), (["飞猪"], "taobaotravel://"),
         (["抖音"], "snssdk1128://"), (["快手"], "kwai://"), (["小红书"], "xhsdiscover://"), (["微博"], "sinaweibo://"), (["知乎"], "zhihu://"), (["哔哩哔哩", "b站", "bilibili"], "bilibili://"), (["豆瓣"], "douban://"),
-        (["网易云音乐", "网易云"], "orpheus://"), (["qq音乐"], "qqmusic://"), (["酷狗", "酷狗音乐"], "kugouURL://"), (["spotify"], "spotify://"), (["音乐", "apple music"], "music://"),
+        (["网易云音乐", "网易云"], "orpheus://"), (["qq音乐"], "qqmusic://"), (["酷狗", "酷狗音乐"], "kugouURL://"), (["spotify"], "spotify://"), (["音乐", "apple music", "music"], "music://"),
         (["youtube"], "youtube://"), (["instagram", "ins"], "instagram://"), (["x", "推特", "twitter"], "twitter://"), (["whatsapp"], "whatsapp://"), (["telegram"], "tg://"), (["google 地图", "google maps", "谷歌地图"], "comgooglemaps://"), (["gmail"], "googlegmail://"),
-        (["地图", "苹果地图"], "maps://"), (["日历"], "calshow://"), (["提醒事项"], "x-apple-reminderkit://"), (["备忘录"], "mobilenotes://"), (["邮件"], "message://"), (["信息", "短信"], "sms://"), (["快捷指令"], "shortcuts://"), (["app store", "应用商店"], "itms-apps://itunes.apple.com"),
-        (["健康"], "x-apple-health://"), (["文件"], "shareddocuments://"), (["播客"], "podcasts://"), (["图书"], "ibooks://"), (["钱包"], "shoebox://"), (["facetime"], "facetime://"),
+        (["地图", "苹果地图", "maps", "apple maps"], "maps://"), (["日历", "calendar"], "calshow://"), (["提醒事项", "reminders"], "x-apple-reminderkit://"), (["备忘录", "notes"], "mobilenotes://"), (["邮件", "mail"], "message://"), (["信息", "短信", "messages"], "sms://"), (["快捷指令", "shortcuts"], "shortcuts://"), (["app store", "应用商店"], "itms-apps://itunes.apple.com"),
+        (["健康", "health"], "x-apple-health://"), (["文件", "files"], "shareddocuments://"), (["播客", "podcasts"], "podcasts://"), (["图书", "books", "apple books"], "ibooks://"), (["钱包", "wallet"], "shoebox://"), (["facetime"], "facetime://"),
     ]
 
     static func link(_ name: String) -> String? {
@@ -89,7 +89,10 @@ extension Home {
     /// 工具 maps：找附近的地方、打开导航
     func maps(_ d: [String: Any]) async -> String {
         if d["action"] as? String == "go", gripsOff.contains(.openApps) { return "「打开别的 App 和快捷指令」关着，导航打不开。对方想要就先用 set_switch 打开" }
-        if tainted, Locator.shared.usable { guard await sure("读过网页后，AI 要按你现在的位置找：「\((d["place"] as? String ?? "").prefix(40))」") else { return "对方没让找" } }
+        if tainted, Locator.shared.usable {
+            let asked = String((d["place"] as? String ?? "").prefix(40))
+            guard await sure(String(localized: "读取网页后，AI 请求根据你当前的位置查找：「\(asked)」")) else { return "对方没让找" }
+        }
         let place = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !place.isEmpty else { return "没写找什么地方" }
         let around = (d["near"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

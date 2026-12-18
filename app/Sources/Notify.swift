@@ -92,7 +92,7 @@ import UserNotifications
     static func later(_ text: String, at date: Date, urgent: Bool, from m: Mind?, chat: UUID?, tint: String, extra: [String: String] = [:], plain: Bool = false, rule: Rule? = nil, id: String = "later." + UUID().uuidString) async -> String? {
         guard await allowed() else { return "对方没允许 Yowo 发通知" }
         let c = UNMutableNotificationContent()
-        c.title = m?.name ?? "提醒"
+        c.title = m?.name ?? String(localized: "提醒")
         c.body = text
         c.sound = .default
         c.interruptionLevel = urgent ? .timeSensitive : .active

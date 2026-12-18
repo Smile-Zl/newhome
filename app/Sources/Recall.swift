@@ -729,8 +729,10 @@ extension Home {
                 var wide = false
                 if d["others"] as? Bool == true {
                     let name = (speaker ?? mind)?.name ?? "AI"
-                    let what = [str("day").map { "\($0)" + (str("until").map { " 到 \($0)" } ?? "") + " 的" }, str("words").map { "提到「\($0)」的" }, str("project").map { "「\($0)」里的" }].compactMap { $0 }.joined(separator: "、")
-                    guard await sure("让「\(name)」这一次翻看你和其他 AI 的" + (what.isEmpty ? "" : what) + "聊天记录和记忆") else { return "对方没同意，只翻你自己的" }
+                    let dates: String? = str("day").map { from in str("until").map { String(localized: "\(from) 至 \($0)") } ?? from }
+                    let parts: [String?] = [dates, str("words").map { String(localized: "包含「\($0)」") }, str("project").map { String(localized: "项目「\($0)」") }]
+                    let what = parts.compactMap { $0 }.joined(separator: String(localized: "、"))
+                    guard await sure(what.isEmpty ? String(localized: "允许「\(name)」本次查看你与其他 AI 的聊天记录和记忆？") : String(localized: "允许「\(name)」本次查看你与其他 AI 的聊天记录和记忆？\n范围：\(what)")) else { return "对方没同意，只翻你自己的" }
                     if Task.isCancelled { return "停下了，没翻" }
                     wide = true
                 }
@@ -920,7 +922,7 @@ extension Home {
     func memoryGroups() async -> [MemoGroup] {
         guard let vault else { return [] }
         var out: [MemoGroup] = []
-        if let d = try? await vault.all(nil), !d.isEmpty { out.append(MemoGroup(name: "日常", memos: d)) }
+        if let d = try? await vault.all(nil), !d.isEmpty { out.append(MemoGroup(name: String(localized: "日常"), memos: d)) }
         for p in (try? await vault.projects()) ?? [] {
             if let ms = try? await vault.all(p), !ms.isEmpty { out.append(MemoGroup(name: p, memos: ms)) }
         }
@@ -930,7 +932,7 @@ extension Home {
     /// 她在记忆页上动的：正在说的话停下，免得接着用旧的
     /// 没成就回一句人话，页面弹出来；不悄悄吞掉
     func touch(_ m: Memo, _ how: (inout Memo.Facts) -> Void) async -> String? {
-        guard let vault else { return "记忆库没打开" }
+        guard let vault else { return String(localized: "记忆库未打开") }
         var f = m.head.facts
         how(&f)
         if writing { stop() }
@@ -940,8 +942,9 @@ extension Home {
     }
 
     static func missed(_ error: Error) -> String {
-        if case VaultError.conflict = error { return "这条刚被改过了，页面已经换成新的，再看一眼再动" }
-        return "没改成：" + ((error as? VaultError)?.words ?? "\(error)")
+        if case VaultError.conflict = error { return String(localized: "此记忆刚刚已被修改，页面已更新，请查看后再操作。") }
+        let why = (error as? VaultError)?.words ?? "\(error)"
+        return String(localized: "未能修改：\(why)")
     }
 
     /// 来历里的一句原话；还在聊天里的，记着在哪段哪句，点了跳过去
@@ -964,12 +967,12 @@ extension Home {
                 } else {
                     text = (try? await vault.archivedRaw(source: q.source, message: q.message))
                 }
-                guard let t = text else { said.append(Cited(text: "（原话找不到了）")); continue }
+                guard let t = text else { said.append(Cited(text: String(localized: "（找不到原消息）"))); continue }
                 // 在原文上按位置切；跟忘掉过的那段重叠，就不给看
                 let masks = (try? await vault.masks(source: q.source, message: q.message)) ?? []
-                if masks.contains(where: { $0.overlaps(q.start..<q.end) }) { said.append(Cited(text: "（这段原话盖住了）")); continue }
+                if masks.contains(where: { $0.overlaps(q.start..<q.end) }) { said.append(Cited(text: String(localized: "（此段原消息已隐藏）"))); continue }
                 let b = Array(t.utf8)
-                said.append(q.end <= b.count ? Cited(text: String(decoding: b[q.start..<q.end], as: UTF8.self), chat: chat, line: at) : Cited(text: "（原话找不到了）"))
+                said.append(q.end <= b.count ? Cited(text: String(decoding: b[q.start..<q.end], as: UTF8.self), chat: chat, line: at) : Cited(text: String(localized: "（找不到原消息）")))
             }
             out.append((v, said))
         }
@@ -979,7 +982,7 @@ extension Home {
 
     /// 选一个搬家包的文件夹搬进来。读包和对校验和在后台做
     func moveIn(_ dir: URL) async -> String {
-        guard let vault else { return "记忆库没打开，没法搬" }
+        guard let vault else { return String(localized: "记忆库未打开，无法导入") }
         let open = dir.startAccessingSecurityScopedResource()
         defer { if open { dir.stopAccessingSecurityScopedResource() } }
         do {
@@ -992,43 +995,46 @@ extension Home {
             let (took, missed) = await Task.detached { hold.takeAll(dir, abouts: abouts, from: m.source, skip: ["manifest.json", m.memories.name, m.messages.name]) }.value
             memoEdits += 1      // 搬进来的可能改了已有的
             bump()
-            return Home.words(r) + (took.isEmpty ? "" : "\n还有 \(took.count) 份别的数据（" + took.map(\.about).joined(separator: "、") + "），原样收进了「带过来的」")
-                + (missed.isEmpty ? "" : "\n没收进来：" + missed.joined(separator: "、"))
+            let sep = String(localized: "、"), others = took.map(\.about).joined(separator: sep), lost = missed.joined(separator: sep)
+            return Home.words(r) + (took.isEmpty ? "" : "\n" + String(localized: "另有 \(took.count) 份其他数据（\(others)）已原样保存到「资料」"))
+                + (missed.isEmpty ? "" : "\n" + String(localized: "未导入：\(lost)"))
         } catch Move.Trouble.manifest where FileManager.default.fileExists(atPath: dir.appending(path: "manifest.json").path(percentEncoded: false)) {
-            return "这像是个搬家包，可是 manifest.json 读不懂，没搬。包可能坏了"
+            return String(localized: "此文件夹看似为迁移包，但无法读取 manifest.json，未导入。迁移包可能已损坏。")
         } catch Move.Trouble.manifest {
             // 不是搬家包：里面的文件都当成带过来的数据收着
             let hold = hold
             let (took, missed) = await Task.detached { hold.takeAll(dir, from: dir.lastPathComponent) }.value
             bump()
-            if took.isEmpty { return "这个文件夹里没有能收的文件" + (missed.isEmpty ? "" : "（\(missed.joined(separator: "、")) 没读出来）") }
-            return "不是搬家包，里面的 \(took.count) 个文件原样收进了「带过来的」：" + took.map(\.name).joined(separator: "、") + "。跟 AI 说一声，它能帮你做个应用装进去。"
+            let sep = String(localized: "、"), names = took.map(\.name).joined(separator: sep), lost = missed.joined(separator: sep)
+            if took.isEmpty { return missed.isEmpty ? String(localized: "此文件夹中没有可导入的文件") : String(localized: "此文件夹中没有可导入的文件（无法读取：\(lost)）") }
+            return String(localized: "此文件夹不是迁移包，其中的 \(took.count) 个文件已原样保存到「资料」：\(names)。可以让 AI 将其做成应用。")
         } catch let t as Move.Trouble {
             return switch t {
-            case .manifest: "这个文件夹里没有搬家包"
-            case .file(let n): "包里少了 \(n)"
-            case .count(let n): "\(n) 的条数对不上，包可能没传完整"
-            case .sha(let n): "\(n) 跟导出时不一样，包可能坏了或者被改过"
+            case .manifest: String(localized: "此文件夹中没有迁移包")
+            case .file(let n): String(localized: "迁移包中缺少 \(n)")
+            case .count(let n): String(localized: "\(n) 的条目数量不符，迁移包可能不完整")
+            case .sha(let n): String(localized: "\(n) 与导出时不一致，迁移包可能已损坏或被修改")
             }
         } catch {
-            return "没搬成：" + ((error as? VaultError)?.words ?? "\(error)")
+            let why = (error as? VaultError)?.words ?? "\(error)"
+            return String(localized: "导入失败：\(why)")
         }
     }
 
     /// 搬完的账，用人话说
     static func words(_ r: Moved) -> String {
-        let names = ["imported": "搬进来", "already": "以前搬过", "updated": "旧库里改过、跟着更新", "conflict": "对不上、放进待确认",
-                     "hushed": "你忘掉过、没搬", "changed_both": "两边都改过、先放着", "duplicate": "编号重复", "unreadable": "读不懂或者是空的",
-                     "history_changed": "旧库改了以前的版本、这边不动", "history_added": "补上的旧版本"]
-        var lines = ["记忆 \(r.total) 条，每条都有着落：" + (r.closed ? "" : "（账没对上！）")]
+        let names = ["imported": String(localized: "已导入"), "already": String(localized: "此前已导入"), "updated": String(localized: "原记忆库中已修改，已同步更新"), "conflict": String(localized: "存在冲突，已标记为待确认"),
+                     "hushed": String(localized: "你此前已删除，未导入"), "changed_both": String(localized: "双方均有修改，暂不处理"), "duplicate": String(localized: "编号重复"), "unreadable": String(localized: "无法读取或内容为空"),
+                     "history_changed": String(localized: "原记忆库修改了历史版本，此处未更改"), "history_added": String(localized: "已补充的历史版本")]
+        var lines = [r.closed ? String(localized: "共 \(r.total) 条记忆，处理结果如下：") : String(localized: "共 \(r.total) 条记忆，处理结果如下（数量核对不一致）：")]
         for (k, n) in r.outcomes.sorted(by: { $0.value > $1.value }) { lines.append("· \(names[k] ?? k) \(n)") }
-        lines.append("聊天 \(r.messages) 句，新搬进来 \(r.newMessages) 句" + (r.badMessages > 0 ? "，\(r.badMessages) 句读不懂没搬" : ""))
-        if let d = r.flags["draft"] { lines.append("其中 \(d) 条是旧稿，先不主动用") }
+        lines.append(r.badMessages > 0 ? String(localized: "共 \(r.messages) 条聊天消息，新导入 \(r.newMessages) 条，\(r.badMessages) 条无法读取，未导入") : String(localized: "共 \(r.messages) 条聊天消息，新导入 \(r.newMessages) 条"))
+        if let d = r.flags["draft"] { lines.append(String(localized: "其中 \(d) 条为旧版草稿，暂不主动使用")) }
         return lines.joined(separator: "\n")
     }
 
     func forget(_ m: Memo) async -> String? {
-        guard let vault else { return "记忆库没打开" }
+        guard let vault else { return String(localized: "记忆库未打开") }
         if writing { stop() }
         defer { bump() }
         forgets += 1      // 先记上：正在压的、还没发出去的提要里可能有它；盖好了再记一次，盖之前刚读走的也作废
@@ -1135,7 +1141,7 @@ struct Notes: View {
             .overlay { if moving { ProgressView("正在导入…").padding().glassEffect(in: .rect(cornerRadius: 16)) } }
             .alert("导入完成", isPresented: Binding { report != nil } set: { if !$0 { report = nil } }) { Button("确定") {} } message: { Text(report ?? "") }
             .alert("操作未完成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("确定") {} } message: { Text(missed ?? "") }
-            .askDelete($erasing, title: { _ in "删除这条记忆？" }, message: { _ in DeleteNote.memory }) { m in Task { missed = await home.forget(m) } }
+            .askDelete($erasing, title: { _ in String(localized: "删除此记忆？") }, message: { _ in DeleteNote.memory }) { m in Task { missed = await home.forget(m) } }
             .task(id: home.memoryVersion) {
                 let g = await home.memoryGroups()
                 let c = home.hold.all()
@@ -1148,9 +1154,9 @@ struct Notes: View {
     private func row(_ m: Memo) -> some View {
         let f = m.head.facts, unsure = f.review != .accepted, past = Notes.expired(f)
         let quiet = !unsure && !f.proactive && m.status == .active
-        let tags = [unsure ? "待确认" : nil, m.room != nil ? "群聊" : nil, m.faded && f.proactive ? "已淡忘" : nil, f.pinned ? "始终参考" : nil, quiet ? "不主动提及" : nil,
-                    past ? "已过期" : f.validTo.map { "有效期至 \($0)" },
-                    m.status == .revoked ? "已撤销" : m.status == .ended ? "已结束" : nil].compactMap { $0 }
+        let tags = [unsure ? String(localized: "待确认") : nil, m.room != nil ? String(localized: "群聊") : nil, m.faded && f.proactive ? String(localized: "已淡忘") : nil, f.pinned ? String(localized: "始终参考") : nil, quiet ? String(localized: "不主动提及") : nil,
+                    past ? String(localized: "已过期") : f.validTo.map { String(localized: "有效期至 \($0)") },
+                    m.status == .revoked ? String(localized: "已撤销") : m.status == .ended ? String(localized: "已结束") : nil].compactMap { $0 }
         return NavigationLink { Story(memo: m) } label: { VStack(alignment: .leading, spacing: 4) {
             Text(m.text).foregroundStyle(m.status == .active && !past ? .primary : .secondary)
             if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(.secondary) }
@@ -1193,7 +1199,7 @@ struct Story: View {
           Group {
             ForEach(story, id: \.version.rev) { s in
                 Section {
-                    Text(s.version.facts.text.isEmpty ? "（删掉了）" : s.version.facts.text)
+                    Text(s.version.facts.text.isEmpty ? String(localized: "（已删除）") : s.version.facts.text)
                     ForEach(s.quotes, id: \.self) { q in
                         if let chat = q.chat, let line = q.line {
                             Button { home.jump(chat: chat, line: line) } label: {
@@ -1209,7 +1215,7 @@ struct Story: View {
                     Text(Recall.day(s.version.at) + " · " + Story.words(s.version))
                 } footer: {
                     let f = s.version.facts
-                    let when = [f.occurred.map { "发生日期：" + $0 }, f.validTo.map { "有效期至：" + $0 }].compactMap { $0 }
+                    let when = [f.occurred.map { String(localized: "发生日期：\($0)") }, f.validTo.map { String(localized: "有效期至：\($0)") }].compactMap { $0 }
                     if !when.isEmpty { Text(when.joined(separator: " · ")) }
                 }
             }
@@ -1223,15 +1229,15 @@ struct Story: View {
 
     static func words(_ v: Memo.Version) -> String {
         let how: String = switch v.action {
-        case .create: "新建"
-        case .imported: "导入"
-        case .correct: "更正"
-        case .update: "更新"
-        case .revoke: "撤销"
-        case .forget: "删除"
-        case .edit: "你编辑"
+        case .create: String(localized: "已创建")
+        case .imported: String(localized: "已导入")
+        case .correct: String(localized: "已更正")
+        case .update: String(localized: "已更新")
+        case .revoke: String(localized: "已撤销")
+        case .forget: String(localized: "已删除")
+        case .edit: String(localized: "由你编辑")
         }
-        return how + (v.by == "user" ? "" : v.by == "ai" ? "（它）" : v.by == "sift" ? "（整理）" : "")
+        return how + (v.by == "user" ? "" : v.by == "ai" ? String(localized: "（AI）") : v.by == "sift" ? String(localized: "（自动整理）") : "")
     }
 }
 
@@ -1240,7 +1246,7 @@ extension Home {
     func write(_ text: String, about: Memo.Subject = .user, owner: String = Recall.ai) async -> String? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
-        guard let vault else { return "记忆库没打开" }
+        guard let vault else { return String(localized: "记忆库未打开") }
         do {
             _ = try await vault.add(.init(text: t, subject: about, mode: .real, proof: .edited, review: .accepted), ai: owner, project: nil, by: "user")
             bump()

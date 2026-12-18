@@ -46,7 +46,7 @@ struct MindPage: View {
             }
             .modifier(Floor())
             .navigationTitle(one.name).navigationBarTitleDisplayMode(.inline)
-            .askDelete($cutting, title: { "断开「\($0.name)」？" }, message: { _ in "和它的单独对话将无法继续发送消息，它的授权会撤销。对话记录和记忆会保留；之后重新连接可以继续使用。" }, button: "断开连接") { dismiss(); home.cut($0) }
+            .askDelete($cutting, title: { String(localized: "断开「\($0.name)」？") }, message: { _ in String(localized: "与它的单独对话将无法继续发送消息，其授权也将被撤销。对话记录和记忆将会保留，重新连接后可继续使用。") }, button: String(localized: "断开连接")) { dismiss(); home.cut($0) }
             .onAppear { home.freshenModels(force: true) }      // 点进来就去问一次有没有新模型
             .task(id: id) {
                 let c = Companion.of(id)
@@ -81,7 +81,7 @@ struct MindPage: View {
             reach = false
             Reach.forget(m.id)
             Scout.plan()
-            missed = "Yowo 没有通知权限。到系统「设置 → Yowo → 通知」打开后再开。"
+            missed = String(localized: "Yowo 尚未获得通知权限。请前往「设置 → Yowo → 通知」允许通知后再开启。")
         }
     }
 }

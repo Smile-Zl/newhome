@@ -94,8 +94,8 @@ nonisolated enum VaultError: Error, Sendable, Equatable {
 
     var words: String {
         switch self {
-        case .conflict: "这条刚被改过，先看看现在的"
-        case .missing: "没有这一条"
+        case .conflict: String(localized: "此记忆刚刚已被修改，请先查看当前内容")
+        case .missing: String(localized: "找不到此记忆")
         case .bad(let s): s
         }
     }

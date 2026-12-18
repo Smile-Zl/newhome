@@ -83,7 +83,7 @@ nonisolated enum Scout {
     }
 
     /// 没查到时通知原来写的那句
-    static func plain(_ about: String) -> String { "到时间了：" + String(about.prefix(120)) + "。点开我接着帮你看。" }
+    static func plain(_ about: String) -> String { let what = String(about.prefix(120)); return String(localized: "已到跟进时间：\(what)。轻点以继续跟进。") }
 }
 
 extension Home {

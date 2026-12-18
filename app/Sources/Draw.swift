@@ -262,7 +262,7 @@ extension Home {
     private func mayDraw(_ m: Mind, photo: Bool) async -> Bool {
         let key = photo ? "painters.photo" : "painters", ok = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
         if ok.contains(Home.eye(m)) { return true }
-        let what = photo ? "把这张图片发送给「\(m.name)」修改。修改按张计费，由该服务收取。允许后不再询问" : "使用「\(m.name)」生成图片。生成按张计费，由该服务收取。允许后不再询问"
+        let what = photo ? String(localized: "将此图片发送给「\(m.name)」进行修改。修改按张计费，费用由该服务收取。允许后将不再询问。") : String(localized: "使用「\(m.name)」生成图片。生成按张计费，费用由该服务收取。允许后将不再询问。")
         guard await sure(what) else { return false }
         UserDefaults.standard.set(Array(ok.union([Home.eye(m)])), forKey: key)
         return true

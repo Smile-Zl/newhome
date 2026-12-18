@@ -97,7 +97,7 @@ struct NeonFill<S: Shape>: View {
 
 nonisolated enum Neon {
     static let defaults = ["#22D3EE", "#F472B6", "#A78BFA"]      // 青、粉、紫
-    static let styles: [(key: String, name: String)] = [("fade", "渐变"), ("one", "单色"), ("cycle", "轮流"), ("kind", "按种类")]
+    static let styles: [(key: String, name: String)] = [("fade", String(localized: "渐变")), ("one", String(localized: "单色")), ("cycle", String(localized: "轮流")), ("kind", String(localized: "按种类"))]
 }
 
 extension EnvironmentValues {

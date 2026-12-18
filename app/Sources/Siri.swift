@@ -47,30 +47,30 @@ extension Home {
     /// 从 Siri、快捷指令来的一句：照常发进现在这段对话，等它答完，把它说的话交回去（最多等两分钟）
     func askAside(_ q: String) async -> String {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return "没有收到问题" }
-        guard mind != nil else { return "尚未连接 AI 服务，请先打开 Yowo 完成连接" }
-        guard !Home.asking else { return "上一个问题还在回复中，请稍后再问" }      // 一次只问一个，免得两个问题拿到同一个回答
+        guard !text.isEmpty else { return String(localized: "未收到问题") }
+        guard mind != nil else { return String(localized: "尚未连接 AI 服务，请先打开 Yowo 完成连接") }
+        guard !Home.asking else { return String(localized: "上一个问题仍在回复中，请稍后再问") }      // 一次只问一个，免得两个问题拿到同一个回答
         Home.asking = true
         defer { Home.asking = false }
         if isGroup { fresh() }      // 群里不插话：开一段新的单聊问
         let chat = id
-        guard say(text), let mine = bubbles.last(where: \.mine) else { return "未能发送，请打开 Yowo 重试" }
+        guard say(text), let mine = bubbles.last(where: \.mine) else { return String(localized: "未能发送，请打开 Yowo 重试") }
         let until = Date.now.addingTimeInterval(100)
         var started = false, quiet = 0
         while Date.now < until {
             try? await Task.sleep(for: .milliseconds(300))
-            if Task.isCancelled { return "已取消" }
-            guard id == chat else { return "对话已切换，请打开 Yowo 查看回答" }
+            if Task.isCancelled { return String(localized: "已取消") }
+            guard id == chat else { return String(localized: "对话已切换，请打开 Yowo 查看回答") }
             // 要她点确认的（开门锁、借图、找帮手）后台点不了：这一回停下，不留着等
-            if sureAsk != nil || lookAsk != nil || helpAsk != nil { stop(); return "这一步需要你在 Yowo 中确认，已暂停。请打开 Yowo 重新发送" }
+            if sureAsk != nil || lookAsk != nil || helpAsk != nil { stop(); return String(localized: "这一步需要你在 Yowo 中确认，已暂停。请打开 Yowo 重新发送") }
             if writing || holding { started = true; quiet = 0; continue }
             let after = bubbles.firstIndex { $0 === mine }.map { bubbles[($0 + 1)...] } ?? []
             let said = after.filter { !$0.mine }.map(\.text).filter { !$0.isEmpty }
             if !said.isEmpty { return said.joined(separator: "\n\n") }
             quiet += 1
-            if started, quiet > 3 { return "AI 未能回复，请打开 Yowo 查看" }      // 回完了却没有字：多半出错了
-            if !started, quiet > 30 { return "AI 未能开始回复，请打开 Yowo 查看" }
+            if started, quiet > 3 { return String(localized: "AI 未能回复，请打开 Yowo 查看") }      // 回完了却没有字：多半出错了
+            if !started, quiet > 30 { return String(localized: "AI 未能开始回复，请打开 Yowo 查看") }
         }
-        return "AI 仍在回复，请打开 Yowo 查看"
+        return String(localized: "AI 仍在回复，请打开 Yowo 查看")
     }
 }

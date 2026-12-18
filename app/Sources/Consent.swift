@@ -84,16 +84,16 @@ extension Home {
 
     /// AI 改小程序数据那一下撤回：用改之前留的那份整个换回去（按快照里的编号认小程序，不按名字）
     func undoData(_ a: Act, in b: Bubble) async {
-        guard let r = a.result.range(of: "trash/"), let end = a.result[r.upperBound...].firstIndex(of: "，") else { undoNote = "找不到改之前那份了，撤不回"; return }
+        guard let r = a.result.range(of: "trash/"), let end = a.result[r.upperBound...].firstIndex(of: "，") else { undoNote = String(localized: "找不到修改前的数据，无法撤销"); return }
         let name = String(a.result[r.upperBound..<end])
         let parts = name.split(separator: "-")
-        guard parts.count >= 2, parts[0] == "data", let root = Int(parts[1]) else { undoNote = "找不到改之前那份了，撤不回"; return }
+        guard parts.count >= 2, parts[0] == "data", let root = Int(parts[1]) else { undoNote = String(localized: "找不到修改前的数据，无法撤销"); return }
         let file = shelf.home.appending(path: "trash").appending(path: name)
-        guard let d = try? Data(contentsOf: file), let before = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = "改之前那份已经清掉了（放了一个月以上），撤不回"; return }
-        guard let d = try? Data(contentsOf: Stash.after(file)), let after = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = "对不上改完时的样子，怕冲掉后来的，没撤"; return }
+        guard let d = try? Data(contentsOf: file), let before = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = String(localized: "修改前的数据已被清除（保存超过一个月），无法撤销"); return }
+        guard let d = try? Data(contentsOf: Stash.after(file)), let after = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = String(localized: "当前数据与修改完成时不一致，为避免覆盖之后的更改，未执行撤销"); return }
         await stash.prepare(root, first: first(root))
-        guard stash.state(root) == after else { undoNote = "这之后它又被改过（应用里用过，或者又改了一次），撤回去会把后来的也冲掉，没撤"; return }
-        guard stash.restore(root, before) else { undoNote = "手机没写进去，没撤成"; return }
+        guard stash.state(root) == after else { undoNote = String(localized: "此后数据又被修改过（在应用中使用过或再次修改），撤销会覆盖之后的更改，因此未执行撤销"); return }
+        guard stash.restore(root, before) else { undoNote = String(localized: "无法写入本机存储，撤销失败"); return }
         if let i = b.acts.firstIndex(where: { $0.id == a.id }) { b.acts[i].result += "（对方撤销了，已经换回改之前的）" }
         save()
     }
@@ -109,8 +109,8 @@ struct AskCard: View {
     let name: String
 
     private var mcpNote: String {
-        let host = Mcp.servers.first { $0.id == id }.flatMap { URL(string: $0.url)?.host() } ?? "该服务"
-        return "AI 填写的参数（可能包含对话内容）将发送到 \(host)，服务返回的内容将发送给当前 AI 服务。服务标为只读的工具将直接使用，其他工具每次使用前都会询问你。可在“设置 → 工具权限”中撤销。"
+        let host = Mcp.servers.first { $0.id == id }.flatMap { URL(string: $0.url)?.host() } ?? String(localized: "该服务")
+        return String(localized: "AI 填写的参数（可能包含对话内容）将发送到 \(host)，服务返回的内容将发送给当前 AI 服务。服务标为只读的工具将直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。")
     }
 
     var body: some View {
@@ -124,7 +124,7 @@ struct AskCard: View {
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text(kind == "mcp" ? "允许 AI 使用 MCP 服务「\(name)」？" : "允许 AI 读取「\(name)」？").font(.ui(.subheadline).weight(.medium))
-                Text(kind == "mcp" ? mcpNote : "内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在“设置 → 工具权限”中撤销。").font(.ui(.caption)).foregroundStyle(.secondary)
+                Text(kind == "mcp" ? mcpNote : String(localized: "内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在「设置 → 工具权限」中撤销。")).font(.ui(.caption)).foregroundStyle(.secondary)
                 HStack(spacing: 18) {
                     Button("不允许") { home.declined.insert(act.id) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
                     Button("允许") { home.grant(kind, id, name: name, to: ai) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)

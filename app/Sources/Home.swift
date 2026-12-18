@@ -347,8 +347,8 @@ import UserNotifications
         guard let b = bs.last(where: { !$0.text.isEmpty || !$0.voice.isEmpty || !$0.pictures.isEmpty || !$0.files.isEmpty || !$0.meme.isEmpty || $0.acts.contains { $0.meme != nil } }) else { return nil }
         let words = Home.plain(b.text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !Piece.isAct(Substring($0)) }.joined(separator: " ")
-        let body = !words.isEmpty ? words : !b.voice.isEmpty ? "[语音]" : !b.files.isEmpty ? "[文件]" : !b.meme.isEmpty || b.acts.contains { $0.meme != nil } ? "[表情]" : "[图片]"
-        return String((b.mine ? "你：" : "") + body).prefix(80).description
+        let body = !words.isEmpty ? words : !b.voice.isEmpty ? String(localized: "[语音]") : !b.files.isEmpty ? String(localized: "[文件]") : !b.meme.isEmpty || b.acts.contains { $0.meme != nil } ? String(localized: "[表情]") : String(localized: "[图片]")
+        return String((b.mine ? String(localized: "你：") : "") + body).prefix(80).description
     }
 
     /// 列表里那条还没说过话的空对话拿掉（人还留在这段里）
@@ -684,7 +684,7 @@ import UserNotifications
     /// 没接 AI 就先带去接，话留在输入框里
     /// quick：通话里说完就发，不等「她还在打字」那一下
     func say(_ text: String, pictures: [Data] = [], files: [String] = [], meme: String = "", quick: Bool = false, cue: Bool = false) -> Bool {
-        if orphan, !bubbles.isEmpty { flash("这段对话的 AI 已断开，请新建对话"); return false }
+        if orphan, !bubbles.isEmpty { flash(String(localized: "这段对话的 AI 已断开，请新建对话")); return false }
         guard mind != nil else {
             if !pictures.isEmpty || !files.isEmpty || !meme.isEmpty { choosing = true; return false }      // 带着图、文件：没接 AI 发不出去，东西留在输入框里，先带去接
             // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
@@ -864,7 +864,7 @@ import UserNotifications
 
     /// 谁来回：群里按点名、轮流排好，一家一家说；不是群就现在接着的那一家
     func respond() {
-        if orphan, !isGroup { flash("这段对话的 AI 已断开，请新建对话"); return }
+        if orphan, !isGroup { flash(String(localized: "这段对话的 AI 已断开，请新建对话")); return }
         guard isGroup else { queue = []; answer(); return }
         let plan = Crowd.plan(said: bubbles.last(where: \.mine)?.text ?? "", members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine && !$0.nod }.map(\.who))
         guard let first = plan.first else { answer(); return }
@@ -1056,7 +1056,7 @@ import UserNotifications
                 for x in made { x.gate = false }
                 bubbles.removeAll { x in made.contains { $0 === x } && x.empty }
                 if made.contains(where: { m in !m.text.isEmpty && bubbles.contains { $0 === m } }) { queue.removeAll { $0.gate } }      // 有人补过了：后面排着补话的就不用了
-            } else if trouble == nil, b.empty, moved { bubbles.removeLast() } else { b.trouble = trouble ?? (b.empty ? .other("它没说话") : nil) }
+            } else if trouble == nil, b.empty, moved { bubbles.removeLast() } else { b.trouble = trouble ?? (b.empty ? .other(String(localized: "AI 未回复")) : nil) }
             b.doing = ""
             writing = false
             head = nil
@@ -1064,7 +1064,7 @@ import UserNotifications
             // 她不在 App 里：像聊天软件一样发条通知
             if UIApplication.shared.applicationState != .active, b.trouble == nil, !b.shown.isEmpty || b.gave != nil, let m = speaker ?? self.mind {
                 // 最后只贴了个表情：前面说过话就写那句，没说过就写贴了什么
-                let news = made.last { !$0.shown.isEmpty }?.shown ?? ("回应了 " + (b.gave?.face ?? ""))
+                let news = made.last { !$0.shown.isEmpty }?.shown ?? String(localized: "回应了 \(b.gave?.face ?? "")")
                 Notify.reply(b.shown.isEmpty ? news : b.shown, from: m, chat: id, tint: paintHex(\.accent))
             }
             speaking = nil
@@ -1136,7 +1136,7 @@ import UserNotifications
                 case .text(let s): write(s)
                 case .thought(let s): first.thought += s
                 case .doing(let name, let n):
-                    let now = Act.doing(name) + (n > 600 ? "，\(n / 300 * 300) 字" : "")
+                    let now = Act.doing(name) + (n > 600 ? String(localized: "，\(n / 300 * 300) 字") : "")
                     if b.doing != now { b.doing = now }
                 case .end(let all): said = all
                 }
@@ -1339,7 +1339,7 @@ import UserNotifications
 
     /// 一句话存成什么样
     func line(_ b: Bubble) -> Page.Line {
-        var l = Page.Line(id: b.id, mine: b.mine, text: b.text, acts: b.acts.isEmpty ? nil : Home.unhealthy(b.acts), raw: b.raw.isEmpty ? nil : b.raw, by: b.raw.isEmpty ? nil : b.by, trouble: b.trouble?.words ?? (writing && b.id == bubbles.last?.id ? "刚才断了" : nil), thought: b.thought.isEmpty ? nil : b.thought, usage: b.usage, model: b.model.isEmpty ? nil : b.model, base: b.base.isEmpty ? nil : b.base, memo: b.memo.isEmpty ? nil : b.memo, memoAt: b.memo.isEmpty ? nil : b.memoAt, pictures: b.pictures.isEmpty ? nil : b.pictures, sight: b.sight.isEmpty ? nil : b.sight, at: b.at, when: b.when.isEmpty ? nil : b.when, quote: b.quote, edited: b.edited ? true : nil, versions: b.versions.count > 1 ? b.versions : nil, pick: b.versions.count > 1 ? b.pick : nil, who: b.who.isEmpty ? nil : b.who, voice: b.voice.isEmpty ? nil : b.voice, seconds: b.voice.isEmpty ? nil : b.seconds, call: b.called ? true : nil, cue: b.cue ? true : nil, log: b.log.isEmpty ? nil : b.log, files: b.files.isEmpty ? nil : b.files, meme: b.meme.isEmpty ? nil : b.meme)
+        var l = Page.Line(id: b.id, mine: b.mine, text: b.text, acts: b.acts.isEmpty ? nil : Home.unhealthy(b.acts), raw: b.raw.isEmpty ? nil : b.raw, by: b.raw.isEmpty ? nil : b.by, trouble: b.trouble?.words ?? (writing && b.id == bubbles.last?.id ? String(localized: "回复已中断") : nil), thought: b.thought.isEmpty ? nil : b.thought, usage: b.usage, model: b.model.isEmpty ? nil : b.model, base: b.base.isEmpty ? nil : b.base, memo: b.memo.isEmpty ? nil : b.memo, memoAt: b.memo.isEmpty ? nil : b.memoAt, pictures: b.pictures.isEmpty ? nil : b.pictures, sight: b.sight.isEmpty ? nil : b.sight, at: b.at, when: b.when.isEmpty ? nil : b.when, quote: b.quote, edited: b.edited ? true : nil, versions: b.versions.count > 1 ? b.versions : nil, pick: b.versions.count > 1 ? b.pick : nil, who: b.who.isEmpty ? nil : b.who, voice: b.voice.isEmpty ? nil : b.voice, seconds: b.voice.isEmpty ? nil : b.seconds, call: b.called ? true : nil, cue: b.cue ? true : nil, log: b.log.isEmpty ? nil : b.log, files: b.files.isEmpty ? nil : b.files, meme: b.meme.isEmpty ? nil : b.meme)
         if !b.marks.isEmpty { l.marks = b.marks }
         l.gave = b.gave
         l.quoteOf = b.quoteOf
@@ -1393,7 +1393,7 @@ import UserNotifications
     private static func title(_ first: Bubble?) -> String {
         guard let b = first else { return "" }
         if !b.text.isEmpty { return String(b.text.prefix(40)).replacing("\n", with: " ") }
-        return !b.voice.isEmpty ? "语音" : b.files.first ?? (!b.meme.isEmpty ? "表情" : !b.pictures.isEmpty ? "图片" : "")
+        return !b.voice.isEmpty ? String(localized: "语音") : b.files.first ?? (!b.meme.isEmpty ? String(localized: "表情") : !b.pictures.isEmpty ? String(localized: "图片") : "")
     }
 
     // MARK: 样子
@@ -1621,31 +1621,31 @@ import UserNotifications
     /// 她这句话看得出要用什么：这一回先带上说明（最多两样，不额外问模型）
     nonisolated static func hints(_ said: String) -> Set<String> {
         let rules: [(String, [String])] = [
-            ("weather", ["天气", "下雨", "下雪", "气温", "温度", "冷不冷", "热不热", "带伞", "刮风", "降温"]),
-            ("read_page", ["http://", "https://", "www.", "这个网页", "这一页", "开着的", "下一章", "下一页", "翻页", "往下翻"]),
-            ("open_page", ["打开网页", "打开网站", "浏览器", "登录"]),
-            ("web_search", ["搜一下", "搜搜", "查一下", "查查", "最新", "新闻", "热搜", "多少钱", "价格"]),
-            ("change_look", ["外观", "样子", "主题", "配色", "颜色", "背景", "字体", "字有点", "字太", "气泡", "风格"]),
-            ("make", ["做个", "做一个", "写个", "写一个", "小程序", "应用", "小游戏", "小工具"]),
-            ("change_memory", ["记错", "别记", "不用记", "忘掉", "忘了吧", "改一下记忆"]),
-            ("alarm", ["闹钟", "起床", "叫醒", "计时", "关火"]),
-            ("contact", ["打电话", "打个电话", "短信", "发信息", "发个信息", "邮件", "通讯录", "手机号", "电话号码", "的电话"]),
-            ("draw", ["画一", "画个", "画张", "画只", "画幅", "帮我画", "给我画", "生图", "生成图", "生成一张", "插画", "海报", "壁纸", "改图", "修图", "P图", "p图", "动漫风", "漫画风"]),
-            ("photos", ["照片", "截图", "相册", "拍的"]),
-            ("device", ["手电筒", "亮度", "太亮", "太暗", "电量", "多少电"]),
-            ("open_app", ["快捷指令", "扫一扫", "付款码", "乘车码", "打开微信", "打开支付宝", "微信上", "发微信"]),
-            ("change_data", ["记账", "记一笔", "花了", "打卡"]),
-            ("maps", ["导航", "附近", "周边", "离我近", "怎么走", "怎么去"]),
-            ("call_back", ["打电话", "打个电话", "语音通话", "给我打"]),
-            ("calendar_add", ["日程", "日历", "加个会", "排到"]),
-            ("remind_near", ["到了", "到公司", "到家", "到超市", "路过", "离开的时候", "到那儿", "到地方"]),
-            ("pending", ["取消提醒", "提醒取消", "别提醒", "不用提醒", "哪些提醒", "定了什么", "还盯着", "盯着什么", "提醒改"]),
-            ("calendar_change", ["改到", "改期", "挪到", "推迟", "提前到", "取消日程", "不去了"]),
-            ("reminder_change", ["做完了", "完成了", "搞定了", "勾掉", "划掉", "待办"]),
-            ("music", ["放歌", "放首", "听歌", "音乐", "下一首", "暂停"]),
-            ("health_read", ["步数", "睡眠", "心率", "健康数据"]),
-            ("location", ["我在哪"]),
-            ("hand_off", ["电脑上", "交给电脑", "后台跑"]),
+            ("weather", ["天气", "下雨", "下雪", "气温", "温度", "冷不冷", "热不热", "带伞", "刮风", "降温", "weather", "rain", "snow", "temperature", "umbrella", "forecast", "windy"]),
+            ("read_page", ["http://", "https://", "www.", "这个网页", "这一页", "开着的", "下一章", "下一页", "翻页", "往下翻", "this page", "next page", "next chapter", "scroll down"]),
+            ("open_page", ["打开网页", "打开网站", "浏览器", "登录", "open the website", "open the page", "browser", "log in", "sign in"]),
+            ("web_search", ["搜一下", "搜搜", "查一下", "查查", "最新", "新闻", "热搜", "多少钱", "价格", "search for", "look up", "latest", "news", "trending", "how much", "price"]),
+            ("change_look", ["外观", "样子", "主题", "配色", "颜色", "背景", "字体", "字有点", "字太", "气泡", "风格", "appearance", "theme", "color scheme", "background", "font", "bubble"]),
+            ("make", ["做个", "做一个", "写个", "写一个", "小程序", "应用", "小游戏", "小工具", "make an app", "make me an app", "build an app", "mini app", "make a game", "build a game"]),
+            ("change_memory", ["记错", "别记", "不用记", "忘掉", "忘了吧", "改一下记忆", "forget that", "forget it", "don't remember", "don’t remember", "remembered wrong"]),
+            ("alarm", ["闹钟", "起床", "叫醒", "计时", "关火", "alarm", "wake me", "timer"]),
+            ("contact", ["打电话", "打个电话", "短信", "发信息", "发个信息", "邮件", "通讯录", "手机号", "电话号码", "的电话", "phone call", "text message", "send a text", "email", "contacts", "phone number"]),
+            ("draw", ["画一", "画个", "画张", "画只", "画幅", "帮我画", "给我画", "生图", "生成图", "生成一张", "插画", "海报", "壁纸", "改图", "修图", "P图", "p图", "动漫风", "漫画风", "draw", "generate an image", "generate a picture", "illustration", "poster", "wallpaper"]),
+            ("photos", ["照片", "截图", "相册", "拍的", "photo", "screenshot", "album", "camera roll"]),
+            ("device", ["手电筒", "亮度", "太亮", "太暗", "电量", "多少电", "flashlight", "brightness", "too bright", "too dark", "battery"]),
+            ("open_app", ["快捷指令", "扫一扫", "付款码", "乘车码", "打开微信", "打开支付宝", "微信上", "发微信", "shortcut", "open wechat", "open alipay", "open the app"]),
+            ("change_data", ["记账", "记一笔", "花了", "打卡", "log an expense", "spent", "check in"]),
+            ("maps", ["导航", "附近", "周边", "离我近", "怎么走", "怎么去", "navigate", "directions", "nearby", "near me", "how do i get"]),
+            ("call_back", ["打电话", "打个电话", "语音通话", "给我打", "call me", "voice call", "give me a call"]),
+            ("calendar_add", ["日程", "日历", "加个会", "排到", "calendar", "schedule", "add an event", "meeting"]),
+            ("remind_near", ["到了", "到公司", "到家", "到超市", "路过", "离开的时候", "到那儿", "到地方", "when i get to", "when i arrive", "when i leave", "get home"]),
+            ("pending", ["取消提醒", "提醒取消", "别提醒", "不用提醒", "哪些提醒", "定了什么", "还盯着", "盯着什么", "提醒改", "cancel the reminder", "cancel reminder", "what reminders", "my reminders", "stop reminding"]),
+            ("calendar_change", ["改到", "改期", "挪到", "推迟", "提前到", "取消日程", "不去了", "reschedule", "postpone", "push back", "cancel the event", "cancel the meeting"]),
+            ("reminder_change", ["做完了", "完成了", "搞定了", "勾掉", "划掉", "待办", "mark as done", "mark done", "check off", "to-do", "todo"]),
+            ("music", ["放歌", "放首", "听歌", "音乐", "下一首", "暂停", "play a song", "play some music", "play music", "next song", "music", "pause"]),
+            ("health_read", ["步数", "睡眠", "心率", "健康数据", "steps", "sleep", "heart rate", "health data"]),
+            ("location", ["我在哪", "where am i"]),
+            ("hand_off", ["电脑上", "交给电脑", "后台跑", "on my computer", "hand it off", "run in the background"]),
         ]
         return Set(rules.filter { _, words in words.contains { said.localizedCaseInsensitiveContains($0) } }.prefix(2).map(\.0))
     }
@@ -1679,8 +1679,8 @@ import UserNotifications
         }
         let models = Provider.talking(got.map(\.id))
         let windows = Dictionary(got.compactMap { m in m.window.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
-        guard let model = p.pick(models) else { throw Trouble.other("它没有能聊天的模型") }
-        guard Keychain.write(p.id + ".proxy", proxy), Keychain.write(p.id, key) else { throw Trouble.other("密钥没存住，再试一次") }
+        guard let model = p.pick(models) else { throw Trouble.other(String(localized: "此服务没有可用于对话的模型")) }
+        guard Keychain.write(p.id + ".proxy", proxy), Keychain.write(p.id, key) else { throw Trouble.other(String(localized: "密钥未能保存，请重试")) }
         let name = p.own && !p.local ? (URL(string: base)?.host() ?? p.name) : p.name
         stop()
         var fresh = Mind(id: p.id, name: name, base: base, style: style, models: models, model: model, windows: windows.isEmpty ? nil : windows)
@@ -1950,7 +1950,7 @@ extension Home {
         let rings = heldRings, tint = ringTint
         heldRings = [:]
         Task { for (t, k) in rings where k.rule != nil || k.at > Date.now.timeIntervalSince1970 {
-            do { try await Ringer.set(t, k, tint: tint) } catch { flash("闹钟「\(k.text)」未能恢复，请重新设定") }
+            do { try await Ringer.set(t, k, tint: tint) } catch { flash(String(localized: "闹钟「\(k.text)」未能恢复，请重新设定")) }
         } }
         Task { for q in back where (q.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map({ $0 > .now }) ?? false { try? await UNUserNotificationCenter.current().add(q) } }
         save()

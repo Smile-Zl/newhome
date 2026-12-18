@@ -8,13 +8,13 @@ extension Card {
         let apps = home.apps.prefix(4).map { Brick(kind: .app, app: $0.root) }
         return [
             // 一样的只留一个：对话入口有几个 AI 就摆几个（一个都没有就一个大按钮）；天气、日程、回复想放一起，加好以后在里面加积木
-            Card(name: "一键对话", bricks: home.minds.count > 1 ? home.minds.prefix(4).map { Brick(kind: .chat, ai: $0.id) } : [Brick(kind: .chat)]),
-            Card(name: "最近回复", bricks: [Brick(kind: .reply)]),
-            Card(name: "今日用量", bricks: [Brick(kind: .usage)]),
-            Card(name: "今日安排", bricks: [Brick(kind: .weather, text: ""), Brick(kind: .agenda)]),
-            Card(name: "小程序入口", bricks: apps.isEmpty ? [Brick(kind: .app)] : Array(apps)),
-            Card(name: "倒数日", bricks: [Brick(kind: .countdown, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now))]),
-            Card(name: "锁屏 · 语音提问", bricks: [Brick(kind: .ask)]),
+            Card(name: String(localized: "一键对话"), bricks: home.minds.count > 1 ? home.minds.prefix(4).map { Brick(kind: .chat, ai: $0.id) } : [Brick(kind: .chat)]),
+            Card(name: String(localized: "最近回复"), bricks: [Brick(kind: .reply)]),
+            Card(name: String(localized: "今日用量"), bricks: [Brick(kind: .usage)]),
+            Card(name: String(localized: "今日安排"), bricks: [Brick(kind: .weather, text: ""), Brick(kind: .agenda)]),
+            Card(name: String(localized: "小程序入口"), bricks: apps.isEmpty ? [Brick(kind: .app)] : Array(apps)),
+            Card(name: String(localized: "倒数日"), bricks: [Brick(kind: .countdown, text: String(localized: "纪念日"), date: Calendar.current.date(byAdding: .day, value: 30, to: .now))]),
+            Card(name: String(localized: "锁屏 · 语音提问"), bricks: [Brick(kind: .ask)]),
         ]
     }
 }
@@ -163,7 +163,7 @@ struct CardsPage: View {
         }
         .modifier(Floor())
         .navigationTitle("小组件").navigationBarTitleDisplayMode(.inline)
-        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in "这个小组件会从首页和 iOS 主屏幕上移除，删除后无法恢复。" }, button: "删除小组件") { c in
+        .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in String(localized: "此小组件将从首页和 iOS 主屏幕上移除，删除后无法恢复。") }, button: String(localized: "删除小组件")) { c in
             cards.removeAll { $0.id == c.id }; Board.save(cards)
         }
         .toolbar {

@@ -186,9 +186,9 @@ struct EyeView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Toggle("美颜", isOn: $beauty).onChange(of: beauty) { _, v in eye.beauty = v }
                             if beauty {
-                                slider("磨皮", \.smooth)
-                                slider("提亮", \.bright)
-                                slider("红润", \.warm)
+                                slider(String(localized: "磨皮"), \.smooth)
+                                slider(String(localized: "提亮"), \.bright)
+                                slider(String(localized: "红润"), \.warm)
                             }
                         }
                         .font(.ui(.footnote)).foregroundStyle(.white).tint(.white)

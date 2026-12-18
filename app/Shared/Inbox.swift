@@ -45,7 +45,7 @@ nonisolated enum Inbox {
         var stem = String(want.filter { !"/\\:\0".contains($0) && !$0.isNewline }.trimmingCharacters(in: .whitespaces).prefix(80))
         while stem.hasPrefix(".") { stem.removeFirst() }
         if !ext.isEmpty, stem.lowercased().hasSuffix("." + ext.lowercased()) { stem.removeLast(ext.count + 1) }
-        if stem.isEmpty { stem = "分享的文件" }
+        if stem.isEmpty { stem = String(localized: "分享的文件") }
         let tail = ext.isEmpty ? "" : "." + ext
         var out = stem + tail, k = 2
         while taken.contains(out) { out = "\(stem) \(k)\(tail)"; k += 1 }

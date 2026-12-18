@@ -70,7 +70,7 @@ extension Home {
         region.notifyOnEntry = !leaving
         region.notifyOnExit = leaving
         let n = UNMutableNotificationContent()
-        n.title = who?.name ?? "提醒"
+        n.title = who?.name ?? String(localized: "提醒")
         n.body = String(text.prefix(200))
         n.sound = .default
         n.categoryIdentifier = "remind"      // 长按能点「晚点再提醒」「完成」

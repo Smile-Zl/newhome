@@ -20,12 +20,12 @@ nonisolated enum Trouble: Error, Equatable {
 
     var words: String {
         switch self {
-        case .key: "密钥不对"
-        case .money: "这个账户没有余额了"
-        case .busy: "它现在太忙了"
-        case .road: "这条网络连不上它"
-        case .offline: "手机没有网"
-        case .address: "地址不对"
+        case .key: String(localized: "密钥不正确")
+        case .money: String(localized: "此账户余额不足")
+        case .busy: String(localized: "服务繁忙，请稍后重试")
+        case .road: String(localized: "当前网络无法连接此服务")
+        case .offline: String(localized: "设备未连接网络")
+        case .address: String(localized: "地址无效")
         case .other(let s): s
         }
     }
@@ -41,7 +41,7 @@ nonisolated enum Trouble: Error, Equatable {
         case 429: self = has("quota", "balance", "余额") ? .money : .busy
         case 404: self = .address
         case 500...: self = .busy
-        default: self = .other(((JSON.read(body)?["error"] as? [String: Any])?["message"] as? String) ?? "出错了（\(status)）")
+        default: self = .other(((JSON.read(body)?["error"] as? [String: Any])?["message"] as? String) ?? String(localized: "发生错误（\(status)）"))
         }
     }
 
@@ -49,10 +49,10 @@ nonisolated enum Trouble: Error, Equatable {
         if let t = e as? Trouble { self = t; return }
         switch (e as? URLError)?.code {
         case .notConnectedToInternet?, .dataNotAllowed?: self = .offline
-        case .appTransportSecurityRequiresSecureConnection?: self = .other("这个中转地址要 https:// 开头的才行")
+        case .appTransportSecurityRequiresSecureConnection?: self = .other(String(localized: "此中转地址必须以 https:// 开头"))
         case .badURL?, .unsupportedURL?: self = .address
         case .some: self = .road
-        case nil: self = .other("出错了")
+        case nil: self = .other(String(localized: "发生错误"))
         }
     }
 }
@@ -76,7 +76,7 @@ nonisolated struct Reader {
         guard line.hasPrefix("data:") else { return nil }
         if line.hasSuffix("[DONE]") { why = why ?? "done" }
         guard let d = JSON.read(String(line.dropFirst(5))) else { return nil }
-        if let e = d["error"] as? [String: Any] { throw Trouble.other(e["message"] as? String ?? "出错了") }
+        if let e = d["error"] as? [String: Any] { throw Trouble.other(e["message"] as? String ?? String(localized: "发生错误")) }
         let news = style == .claude ? try claude(d) : openai(d)
         if case .text(let s) = news { text += s }
         return news
@@ -87,7 +87,7 @@ nonisolated struct Reader {
         if let u = d["usage"] as? [String: Any] { usage.claude(u) }                                        // message_delta
         let i = d["index"] as? Int ?? 0, delta = d["delta"] as? [String: Any] ?? [:]
         if let r = delta["stop_reason"] as? String { why = r }
-        if why == "refusal" { throw Trouble.other("这句它不肯接") }
+        if why == "refusal" { throw Trouble.other(String(localized: "AI 拒绝了此请求")) }
         if let b = d["content_block"] as? [String: Any] {
             if i == blocks.count { blocks.append(b) }
             switch b["type"] as? String {
@@ -141,7 +141,7 @@ nonisolated struct Reader {
 
     func end() throws -> Said {
         if why == "model_context_window_exceeded" { throw Trouble.other("prompt is too long (model_context_window_exceeded)") }      // 装满了：当成装不下，压一次重来
-        if [nil, "length", "max_tokens"].contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Trouble.other("说到一半断了") }
+        if [nil, "length", "max_tokens"].contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Trouble.other(String(localized: "回复中断")) }
         var acts: [Act] = []
         if style == .claude {
             var all = blocks

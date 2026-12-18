@@ -99,7 +99,7 @@ extension Home {
     /// 工具：对方现在在哪
     func location() async -> String {
         guard Locator.shared.usable else { return "对方没开位置，或者系统里没给 Yowo 定位权限。要用就请对方在「设置 → 服务配置」里打开「位置」" }      // 系统权限只在设置页问
-        if tainted { guard await sure("读过网页后，AI 要获取你现在的位置") else { return "对方没让看位置" } }
+        if tainted { guard await sure(String(localized: "读取网页后，AI 请求获取你当前的位置")) else { return "对方没让看位置" } }
         guard Locator.shared.usable, let l = await Locator.shared.here() else { return "没定到位置，可能信号不好，过会儿再试或者直接问对方" }
         let precise = Locator.shared.precise
         let place = await Locator.words(l, precise: precise)
@@ -138,7 +138,7 @@ struct SpotSection: View {
                 }
             })
             if on, Locator.shared.allowed {
-                LabeledContent("精确度", value: precise ? "精确位置" : "大致位置")
+                LabeledContent("精确度", value: precise ? String(localized: "精确位置") : String(localized: "大致位置"))
             }
         } header: { Text("位置") } footer: {
             Text("开启后，AI 在你问到附近、当地天气等需要位置的问题时获取一次当前位置，不会持续跟踪，也不会在后台定位。地名（最细到街道）会发送给当前对话的 AI；换算地名时坐标会发送给 Apple，查当地天气时大致位置会发送给天气服务。精确位置可在系统「设置 → Yowo → 位置」中开关。")

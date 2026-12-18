@@ -130,13 +130,13 @@ struct CutoutSheet: View {
     private var hint: String {
         switch tool {
         case .pick:
-            if finding { return "正在识别…" }
-            if masks.isEmpty { return "没有认出物体。用「涂抹」在图上涂出要保留的部分。" }
-            if missed { return "这里没有认出的物体。可以用「涂抹」自己涂出来。" }
-            return "点图中的物体，选中或取消。双指可放大。"
-        case .keep: return "涂抹要保留的部分。双指可放大、移动。"
-        case .erase: return "擦掉不要的部分。双指可放大、移动。"
-        case .whole: return "不抠图，使用整张照片。"
+            if finding { return String(localized: "正在识别…") }
+            if masks.isEmpty { return String(localized: "未识别到物体。请使用「涂抹」在图上涂出要保留的部分。") }
+            if missed { return String(localized: "此处未识别到物体。可以使用「涂抹」手动涂出。") }
+            return String(localized: "轻点图中的物体以选中或取消选中。双指可放大。")
+        case .keep: return String(localized: "涂抹要保留的部分。双指可放大、移动。")
+        case .erase: return String(localized: "擦除不需要的部分。双指可放大、移动。")
+        case .whole: return String(localized: "不抠图，使用整张照片。")
         }
     }
 
@@ -155,14 +155,14 @@ struct CutoutSheet: View {
                 }
             }
             if tool == .whole {
-                Picker("形状", selection: $shape) { ForEach(Outline.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+                Picker("形状", selection: $shape) { ForEach(Outline.allCases, id: \.self) { Text(String(localized: String.LocalizationValue($0.rawValue))) } }.pickerStyle(.segmented)
             }
             HStack(spacing: 0) {
                 ForEach(Tool.allCases, id: \.self) { t in
                     Button { tool = t; missed = false } label: {
                         VStack(spacing: 4) {
                             Image(systemName: t.icon).font(.ui(.title3))
-                            Text(t.rawValue).font(.ui(.caption))
+                            Text(String(localized: String.LocalizationValue(t.rawValue))).font(.ui(.caption))
                         }
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .foregroundStyle(tool == t ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))

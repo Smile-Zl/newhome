@@ -45,7 +45,7 @@ extension Home {
         guard e.calendar?.allowsContentModifications == true else { return "「\(e.title ?? "")」在只读的日历里（订阅的或别人共享的），改不了" }
         let before = Phone.line(e), repeats = e.hasRecurrenceRules
         if delete {
-            guard await sure("AI 要删除日程：\n\(before)" + (repeats ? "\n这是重复日程，只删除这一次。" : "")) else { return "对方没让删，日程还在" }
+            guard await sure(String(localized: "AI 请求删除日程：\n\(before)") + (repeats ? String(localized: "\n这是重复日程，仅删除此次。") : "")) else { return "对方没让删，日程还在" }
             guard e.refresh(), Phone.line(e) == before else { return "对方确认的这会儿，这个日程被改了或者删了，没动。再看一眼现在的日程" }
             do { try Phone.store.remove(e, span: .thisEvent) } catch { return "没删掉：\(error.localizedDescription)" }
             return "删掉了：" + before + (repeats ? "（重复日程，只删了这一次）" : "")
@@ -104,7 +104,7 @@ extension Home {
         guard let r = Phone.store.calendarItem(withIdentifier: hit.id) as? EKReminder else { return "刚找到的那条又不见了，再试一次" }
         guard r.calendar?.allowsContentModifications == true else { return show(hit) + " 在只读的列表里，改不了" }
         if delete {
-            guard await sure("AI 要删除待办：\n\(show(hit))") else { return "对方没让删，待办还在" }
+            guard await sure(String(localized: "AI 请求删除待办：\n\(show(hit))")) else { return "对方没让删，待办还在" }
             guard r.refresh(), (r.title ?? "（没标题）") == hit.title, !r.isCompleted else { return "对方确认的这会儿，这条待办被改了、做完了或者删了，没动" }
             do { try Phone.store.remove(r, commit: true) } catch { return "没删掉：\(error.localizedDescription)" }
             return "删掉了：" + show(hit)

@@ -128,7 +128,7 @@ extension Home {
         if chat == id {
             let b = Bubble(mine: false, text: text)
             (b.at, b.when, b.who) = (.now, Home.stamp(.now), m.id)
-            if !why.isEmpty { b.thought = "主动来找你：" + why }
+            if !why.isEmpty { b.thought = String(localized: "主动发消息的原因：\(why)") }
             place(b)
         } else {
             var all = Reach.waiting
@@ -148,7 +148,7 @@ extension Home {
             let at = Double(x["at"] ?? "").map(Date.init(timeIntervalSince1970:)) ?? .now
             let b = Bubble(mine: false, text: x["text"] ?? "")
             (b.at, b.when, b.who) = (at, Home.stamp(at), x["who"] ?? "")
-            if let w = x["why"], !w.isEmpty { b.thought = "主动来找你：" + w }
+            if let w = x["why"], !w.isEmpty { b.thought = String(localized: "主动发消息的原因：\(w)") }
             place(b)
         }
         save()

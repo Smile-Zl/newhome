@@ -15,10 +15,10 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
         case off, auto, sometimes, daily
         var title: String {
             switch self {
-            case .off: "关闭"
-            case .auto: "它自己决定"
-            case .sometimes: "偶尔"
-            case .daily: "每天"
+            case .off: String(localized: "关闭")
+            case .auto: String(localized: "由 AI 决定")
+            case .sometimes: String(localized: "偶尔")
+            case .daily: String(localized: "每天")
             }
         }
     }
@@ -40,16 +40,16 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
         case own, split, shared
         var title: String {
             switch self {
-            case .own: "各自保留"
-            case .split: "关于你的事共用"
-            case .shared: "全部共用"
+            case .own: String(localized: "各自保留")
+            case .split: String(localized: "共享关于你的信息")
+            case .shared: String(localized: "全部共享")
             }
         }
         var note: String {
             switch self {
-            case .own: "它记的只有它自己知道，它也不知道别的 AI 记了什么。"
-            case .split: "你的生日、口味、在忙的事，别的 AI 也能知道；它自己的事、跟你的约定只有它知道。"
-            case .shared: "它记的别的 AI 都能知道（会知道是谁记的）。"
+            case .own: String(localized: "该 AI 记住的内容仅它自己知道，它也无法得知其他 AI 记住的内容。")
+            case .split: String(localized: "你的生日、喜好、近期在忙的事等信息，其他 AI 也能知道；该 AI 自己的事以及与你的约定仅它自己知道。")
+            case .shared: String(localized: "该 AI 记住的内容其他 AI 都能知道（并会知道由谁记录）。")
             }
         }
     }
@@ -135,7 +135,7 @@ struct ReachSection: View {
             on[m.id] = false
             Reach.forget(m.id)
             Scout.plan()
-            missed = "Yowo 没有通知权限。到系统「设置 → Yowo → 通知」打开后再开。"
+            missed = String(localized: "Yowo 尚未获得通知权限。请前往「设置 → Yowo → 通知」允许通知后再开启。")
         }
     }
 }
@@ -157,12 +157,12 @@ struct AboutIt: View {
     var body: some View {
         if let one {
             head(one)
-            part("性格与风格", list(one, .ai), .ai, empty: "它会在相处中自己记。")
+            part(String(localized: "性格与风格"), list(one, .ai), .ai, empty: String(localized: "AI 会在相处中自动记录。"))
             JotSection(owner: one.id)
-            part("相处方式", list(one, .us), .us, empty: "它会记下你们之间的约定。")
+            part(String(localized: "相处方式"), list(one, .us), .us, empty: String(localized: "AI 会记录你们之间的约定。"))
                 .task(id: one.id) { c = Companion.of(one.id) }
                 .modifier(AboutAsks(adding: $adding, editing: $editing, draft: $draft, missed: $missed, owner: one.id))
-                .askDelete($erasing, title: { _ in "删除这条记忆？" }, message: { _ in DeleteNote.memory }) { m in Task { missed = await home.forget(m) } }
+                .askDelete($erasing, title: { _ in String(localized: "删除这条记忆？") }, message: { _ in DeleteNote.memory }) { m in Task { missed = await home.forget(m) } }
         }
     }
 
@@ -201,7 +201,7 @@ struct AboutIt: View {
                     Task {      // 没有通知权限：消息来了也看不见，还在后台花钱。关回去，说清楚
                         if await Notify.ask() { return }
                         c.reach = .off; save(one.id); Reach.forget(one.id); Scout.plan()
-                        missed = "Yowo 没有通知权限，主动消息先关上了。到系统「设置 → Yowo → 通知」打开后再开。"
+                        missed = String(localized: "Yowo 尚未获得通知权限，主动消息已关闭。请前往「设置 → Yowo → 通知」允许通知后再开启。")
                     }
                 }
             })

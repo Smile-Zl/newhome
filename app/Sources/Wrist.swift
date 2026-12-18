@@ -59,7 +59,7 @@ final class Wrist: NSObject, WCSessionDelegate {
         working.insert(id)
         let bg = UIApplication.shared.beginBackgroundTask(withName: "wrist.ask")      // 后台被叫起来的：多要一点时间把这一问回完
         Task {
-            let a = String((await Home.shared?.askAside(ask) ?? "请先在 iPhone 上打开一次 Yowo").prefix(4000))
+            let a = String((await Home.shared?.askAside(ask) ?? String(localized: "请先在 iPhone 上打开一次 Yowo")).prefix(4000))
             working.remove(id)
             answers.append((id, a))
             if answers.count > 5 { answers.removeFirst() }
@@ -112,7 +112,7 @@ final class Wrist: NSObject, WCSessionDelegate {
         } else if m["today"] != nil {
             Task { @MainActor in
                 let items = await Today.all()
-                let title = Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.wide))
+                let title = Date.now.formatted(.dateTime.locale(.shown).month().day().weekday(.wide))
                 reply(["title": title, "items": items.prefix(30).map { Wrist.pack($0, stamp: Today.stamp($0)) }, "events": Today.canSeeEvents, "todos": Today.canSeeTodos])
             }
         } else if let id = m["done"] as? String {

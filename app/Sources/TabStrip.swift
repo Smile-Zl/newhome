@@ -41,7 +41,7 @@ struct TabStrip: View {
                         .frame(maxWidth: .infinity).frame(height: 44)
                         .contentShape(.rect)
                         .accessibilityElement()
-                        .accessibilityLabel(TabStrip.items[i].name)
+                        .accessibilityLabel(String(localized: String.LocalizationValue(TabStrip.items[i].name)))
                         .accessibilityAddTraits(i == tab ? [.isButton, .isSelected] : .isButton)
                         .accessibilityAction { tab = i }
                         .accessibilityIdentifier("标签." + TabStrip.items[i].name)

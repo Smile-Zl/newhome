@@ -86,7 +86,7 @@ nonisolated struct Night: Sendable {
     static func wakes(_ text: String, name: String) -> Bool {
         let t = text.replacingOccurrences(of: " ", with: "")
         if !name.isEmpty, t.localizedCaseInsensitiveContains(name) { return true }
-        return ["我醒了", "醒了", "在吗", "你还在吗", "睡不着", "还没睡", "我没睡"].contains { t.contains($0) }
+        return ["我醒了", "醒了", "在吗", "你还在吗", "睡不着", "还没睡", "我没睡", "awake", "wokeup", "youthere", "can'tsleep", "can’tsleep", "cannotsleep", "notasleep", "stillup"].contains { t.localizedCaseInsensitiveContains($0) }
     }
 
     /// 早上给 AI 看、给她看的那一条

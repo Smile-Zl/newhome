@@ -72,6 +72,18 @@ nonisolated struct Rule: Codable, Equatable, Sendable {
         }
     }
 
+    /// 界面上显示的：跟着系统语言和 12/24 小时制（label 给 AI、通知和测试用，不改）
+    var shown: String {
+        let time = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: .now)?.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale.shown)) ?? String(format: "%02d:%02d", hour, minute)
+        let weekdayName = String(localized: String.LocalizationValue(Rule.days[(weekday + 6) % 7]))
+        switch kind {
+        case .daily: return String(localized: "每天 \(time)")
+        case .weekdays: return String(localized: "工作日 \(time)")
+        case .weekly: return String(localized: "每\(weekdayName) \(time)")
+        case .monthly: return String(localized: "每月 \(day) 日 \(time)")
+        }
+    }
+
     /// 定好以后告诉 AI 的：每周五 18:00（头一次是 12月18日）。want：对方想从哪天开始
     func said(from want: Date, now: Date = .now) -> String {
         let first = next(after: now)
@@ -88,7 +100,7 @@ nonisolated struct Rule: Codable, Equatable, Sendable {
 }
 
 /// 排不下了：系统一个 App 最多留 64 条，多了会悄悄丢
-nonisolated struct Crammed: LocalizedError { var errorDescription: String? { "排着的提醒太多了，手机最多留 64 条，先取消几条再定" } }
+nonisolated struct Crammed: LocalizedError { var errorDescription: String? { String(localized: "已设定的提醒过多，系统最多保留 64 条，请先取消部分提醒") } }
 
 extension Notify {
     /// 排一条（重复的排它那几条）。中间有一条没排上：都撤掉，原来的排回去
@@ -156,8 +168,8 @@ struct QueuedPage: View {
     }
 
     private func when(_ q: Queued) -> String {
-        if let p = q.place { return "到「\(p)」附近时" }
-        return q.rule?.label ?? Receipt.label(q.at)
+        if let p = q.place { return String(localized: "到达「\(p)」附近时") }
+        return q.rule?.shown ?? Receipt.label(q.at)
     }
 
     private func icon(_ q: Queued) -> String {
@@ -167,7 +179,7 @@ struct QueuedPage: View {
     }
 
     private func cancel(_ q: Queued) {
-        guard home.cancelQueued(q) else { home.flash("未能取消，请重试"); return }
+        guard home.cancelQueued(q) else { home.flash(String(localized: "未能取消，请重试")); return }
         withAnimation { all?.removeAll { $0.id == q.id } }
     }
 }

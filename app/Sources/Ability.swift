@@ -9,9 +9,9 @@ enum Ability {
         var id: String { rawValue }
         var name: String {
             switch self {
-            case .auto: "自动"
-            case .device: "仅在本机"
-            case .cloud: "Apple 服务器"
+            case .auto: String(localized: "自动")
+            case .device: String(localized: "仅在本机")
+            case .cloud: String(localized: "Apple 服务器")
             }
         }
     }
@@ -25,7 +25,7 @@ enum Ability {
         case .cloud: false
         }
     }
-    static let noDevice = "此设备不支持本机语音识别，可在「设置 → 服务配置」中更改识别位置"
+    static let noDevice = String(localized: "此设备不支持本机语音识别，可在「设置 → 服务配置」中更改识别位置")
 
     /// 看图：正在聊的 AI 看不了图时向谁借。空＝自动（第一家能看图的），none＝不借、只在手机上认字
     static var eyes: String { UserDefaults.standard.string(forKey: "ability.eyes") ?? "" }
@@ -71,7 +71,7 @@ struct AbilityPage: View {
                 }
                 NavigationLink { SitesPage() } label: { Text("网站数据") }
                 NavigationLink { SeekPage() } label: {
-                    HStack { Text("联网搜索"); Spacer(); Text(Seek.Kind(rawValue: seek).map(\.name) ?? "未配置").foregroundStyle(.secondary) }
+                    HStack { Text("联网搜索"); Spacer(); Text(Seek.Kind(rawValue: seek).map(\.name) ?? String(localized: "未配置")).foregroundStyle(.secondary) }
                 }
             } footer: {
                 Text("当前对话的 AI 自带联网搜索时会优先使用；外部搜索服务供其他 AI 使用。")
@@ -86,9 +86,9 @@ struct AbilityPage: View {
     private var hearNote: String {
         let local = (SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")))?.supportsOnDeviceRecognition == true
         switch Ability.Hear(rawValue: hear) ?? .auto {
-        case .auto: return "用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。"
-        case .device: return local ? "语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。" : "此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。"
-        case .cloud: return "优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。"
+        case .auto: return String(localized: "用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。")
+        case .device: return local ? String(localized: "语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。") : String(localized: "此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。")
+        case .cloud: return String(localized: "优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。")
         }
     }
 }

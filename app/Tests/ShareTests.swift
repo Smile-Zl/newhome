@@ -27,7 +27,7 @@ import UIKit
 
     @Test func 名字放得下() {
         #expect(Inbox.name("报告.pdf", "pdf", taken: []) == "报告.pdf" && Inbox.name("报告", "pdf", taken: ["报告.pdf"]) == "报告 2.pdf")
-        #expect(Inbox.name("../../a/b", "txt", taken: []) == "ab.txt" && Inbox.name("", "", taken: []) == "分享的文件")
+        #expect(Inbox.name("../../a/b", "txt", taken: []) == "ab.txt" && Inbox.name("", "", taken: []) == String(localized: "分享的文件"))
     }
 
     @Test func 没写话的放进输入框() async throws {

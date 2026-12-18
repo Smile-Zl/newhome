@@ -63,10 +63,11 @@ struct LoreList: View {
           Group {
             Section {
                 ForEach(all) { l in
+                    let keys = l.keys.joined(separator: String(localized: "、"))
                     Button { editing = l } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(l.title).foregroundStyle(l.on ? .primary : .secondary)
-                            Text("关键词：" + l.keys.joined(separator: "、")).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                            Text("关键词：\(keys)").font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     }
@@ -85,7 +86,7 @@ struct LoreList: View {
         .modifier(Floor())
         .overlay { if all.isEmpty { ContentUnavailableView("暂无条目", systemImage: "books.vertical", description: Text("轻点右上角的 + 添加。适合存放菜单、规则、设定、常用资料等。")) } }
         .navigationTitle("知识库").navigationBarTitleDisplayMode(.inline)
-        .askDelete($binning, title: { "删除「\($0.title)」？" }, message: { _ in "这条内容会从知识库删除，删除后无法恢复。" }) { l in home.lore.removeAll { $0.id == l.id } }
+        .askDelete($binning, title: { String(localized: "删除「\($0.title)」？") }, message: { _ in String(localized: "此条目将从知识库中删除，删除后无法恢复。") }) { l in home.lore.removeAll { $0.id == l.id } }
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("添加", systemImage: "plus") { editing = Lore(title: "", keys: [], text: "") } } }
         .sheet(item: $editing) { l in LoreEdit(lore: l).modifier(Follow()) }
     }

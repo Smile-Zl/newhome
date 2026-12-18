@@ -124,9 +124,9 @@ extension Home {
 extension Notify {
     /// 提醒弹出来时，长按（或下拉）能直接点的动作：晚点再提醒、完成。不用打开 App
     static func registerActions() {
-        let soon = UNNotificationAction(identifier: "snooze10", title: "10 分钟后再提醒")
-        let hour = UNNotificationAction(identifier: "snooze60", title: "1 小时后再提醒")
-        let done = UNNotificationAction(identifier: "done", title: "完成")
+        let soon = UNNotificationAction(identifier: "snooze10", title: String(localized: "10 分钟后再提醒"))
+        let hour = UNNotificationAction(identifier: "snooze60", title: String(localized: "1 小时后再提醒"))
+        let done = UNNotificationAction(identifier: "done", title: String(localized: "完成"))
         UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: "remind", actions: [soon, hour, done], intentIdentifiers: [])])
     }
 

@@ -20,7 +20,7 @@ struct AttachmentCard: View {
                     Image(systemName: locked ? "lock.doc" : AttachmentCard.icon(name)).font(.ui(.title3)).foregroundStyle(.secondary).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name).font(.ui(.subheadline)).lineLimit(1).truncationMode(.middle)
-                        Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? "文件").font(.ui(.caption)).foregroundStyle(.secondary)
+                        Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? String(localized: "文件")).font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
@@ -29,7 +29,7 @@ struct AttachmentCard: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("文件，" + name)
+            .accessibilityLabel(String(localized: "文件，\(name)"))
             if locked { Button("输入密码", systemImage: "lock.open") { (password, wrong, asking) = ("", false, true) }.font(.ui(.footnote)) }
         }
         .quickLookPreview($showing)
@@ -87,7 +87,7 @@ struct PendingFiles: View {
                         Text(n).font(.ui(.footnote)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160)
                         Button { names.removeAll { $0 == n } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("移除 " + n)
+                            .accessibilityLabel(String(localized: "移除 \(n)"))
                     }
                     .padding(.horizontal, 10).frame(height: 34)
                     .background(.fill.tertiary, in: .capsule)

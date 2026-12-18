@@ -435,7 +435,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         if tries >= 2, let again = fresh { fresh = nil; again(); return }
         guard tries <= 4 else {
             w.alpha = 1
-            w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>没打开。关掉再开一次试试。</p>", baseURL: url)
+            w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>" + String(localized: "未能打开。请关闭后重新打开。") + "</p>", baseURL: url)
             return
         }
         w.stopLoading()
@@ -475,7 +475,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         ready = false
         committed = false
         if died < 3 { w.load(URLRequest(url: url)); if !trial { watch() } }
-        else if !trial { w.alpha = 1; w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>它太费内存，跑不起来了。关掉再开一次试试。</p>", baseURL: url) }
+        else if !trial { w.alpha = 1; w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>" + String(localized: "此应用占用内存过多，无法运行。请关闭后重新打开。") + "</p>", baseURL: url) }
     }
 
     /// 页面收起来了：不再收它报来的，也不再告诉它
@@ -484,7 +484,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         view?.navigationDelegate = nil      // 关了：之后的加载回调都不再理
         stash.leave(thing.root, self)
         // 关掉了：在问的不再等；正在问她要不要一起玩的那句也收回
-        if asking != nil, let h = home, h.sureAsk?.hasPrefix("「\(thing.name)」想和") == true { h.answerSure(false) }
+        let head = Home.playAsk(thing.name, "\u{1}").components(separatedBy: "\u{1}").first ?? ""      // 那句问话 AI 名字前面的部分（中英文都认得）
+        if asking != nil, let h = home, !head.isEmpty, h.sureAsk?.hasPrefix(head) == true { h.answerSure(false) }
         asking?.cancel()
         asking = nil
         view?.configuration.userContentController.removeScriptMessageHandler(forName: "store")
@@ -623,7 +624,7 @@ struct Cover: View {
         .buttonStyle(Press(depth: 0.97))
         .accessibilityElement(children: .ignore).accessibilityLabel(thing.name).accessibilityAddTraits(.isButton)
         .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { binning = thing } }
-        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
+        .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in DeleteNote.app }) { home.bin($0) }
     }
 }
 

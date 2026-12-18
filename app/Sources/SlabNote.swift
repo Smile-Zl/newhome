@@ -47,7 +47,7 @@ struct NoteFace: View {
     }
 
     @ViewBuilder private var words: some View {
-        if let t = slab.text, !t.isEmpty { line(t) } else { line("便签").opacity(0.35) }
+        if let t = slab.text, !t.isEmpty { line(t) } else { line(String(localized: "便签")).opacity(0.35) }
     }
 
     /// 看不见的一行、两行字：量出行高和行距
@@ -186,6 +186,7 @@ struct NoteStyles: View {
         HStack(spacing: 4) {
             ForEach(NoteFace.styles, id: \.key) { key, name in
                 let on = (slab.style ?? "card") == key
+                let title = String(localized: String.LocalizationValue(name))
                 Button {
                     guard !on else { return }
                     slab.style = key == "card" ? nil : key
@@ -196,12 +197,12 @@ struct NoteStyles: View {
                             .frame(maxWidth: .infinity).padding(.vertical, 10)
                             .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 12, style: .continuous))
                             .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.tint, lineWidth: on ? 2 : 0) }
-                        Text(name).font(.ui(.caption2)).foregroundStyle(on ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(title).font(.ui(.caption2)).foregroundStyle(on ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("便签样式." + name)
             }
         }

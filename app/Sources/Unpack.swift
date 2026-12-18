@@ -15,7 +15,7 @@ extension Home {
             if done.contains(p.id) { Inbox.clear(p.id, in: box); continue }      // 取过、可是没清掉的：不发第二遍
             let urls = p.files.filter { $0 == URL(filePath: $0).lastPathComponent }.map { Inbox.files(p.id, in: box).appending(path: $0) }      // 只认这个文件夹里的
             let got: (pictures: [Data], took: [String], missed: [String]) = urls.isEmpty ? ([], [], []) : await sortPicked(urls)
-            if !got.missed.isEmpty { flash("未添加：" + got.missed.joined(separator: "、")) }
+            if !got.missed.isEmpty { let lost = got.missed.joined(separator: String(localized: "、")); flash(String(localized: "未添加：\(lost)")) }
             let words = [p.note, p.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
             if !words.isEmpty || !got.pictures.isEmpty || !got.took.isEmpty {
                 let sure = aim(p)

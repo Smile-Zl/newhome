@@ -165,7 +165,7 @@ extension Home {
         // 读过网页以后又要去一个新网站：可能是网页里的话让它把东西带出去，先问
         let wary = tainted, host = WebReader.tidy(url)?.host()      // 这时候已经读过网页：只在问过的网站里跳，跳去别处要再问
         if wary, let h = host, !readHosts.contains(Net.site(h)), !readHosts.contains("url:" + url) {
-            guard await sure("读过网页后，AI 要打开另一个网站：\(h)") else { return "对方没让打开这个网站" }
+            guard await sure(String(localized: "读取网页后，AI 请求打开另一个网站：\(h)")) else { return "对方没让打开这个网站" }
         }
         if Task.isCancelled { return "停下了" }
         if WebDesk.shared.chat == id, !WebDesk.shared.address.isEmpty, WebDesk.shared.address == url { return await readOpenPage(one, from: from, in: b) }      // 就是对方开着的那一页：看现在的，不另开

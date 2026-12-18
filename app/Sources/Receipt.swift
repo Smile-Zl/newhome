@@ -17,16 +17,16 @@ struct Receipt: View {
 
     private var kind: (title: String, icon: String, cancel: String) {
         switch act.name {
-        case "alarm": ("闹钟", "alarm", "取消闹钟")
-        case "follow_up": ("跟进", "eye", "取消跟进")
-        case "call_back": ("语音通话预约", "phone.arrow.up.right", "取消预约")
-        default: ("提醒", "bell", "取消提醒")
+        case "alarm": (String(localized: "闹钟"), "alarm", String(localized: "取消闹钟"))
+        case "follow_up": (String(localized: "跟进"), "eye", String(localized: "取消跟进"))
+        case "call_back": (String(localized: "语音通话预约"), "phone.arrow.up.right", String(localized: "取消预约"))
+        default: (String(localized: "提醒"), "bell", String(localized: "取消提醒"))
         }
     }
 
     var body: some View {
         card
-            .confirmationDialog(kind.cancel + "？", isPresented: $cancelling, titleVisibility: .visible) {
+            .confirmationDialog(String(localized: "\(kind.cancel)？"), isPresented: $cancelling, titleVisibility: .visible) {
                 Button(kind.cancel, role: .destructive) {
                     cancelling = false
                     guard act.gone != true else { return }
@@ -48,7 +48,7 @@ struct Receipt: View {
                     Image(systemName: kind.icon).foregroundStyle(open ? Color.accentColor : Color.secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(kind.title + (gone ? " · 已取消" : past ? " · 已过预定时间" : lost ? " · 已失效" : ""))
+                        Text(kind.title + (gone ? String(localized: " · 已取消") : past ? String(localized: " · 已过预定时间") : lost ? String(localized: " · 已失效") : ""))
                             .font(.ui(.caption)).foregroundStyle(.secondary)
                         Text(rule?.label ?? Receipt.label(when, now: ctx.date)).font(.ui(.headline)).strikethrough(gone)
                         if !act.gist.isEmpty { Text(act.gist).font(.ui(.subheadline)).foregroundStyle(.secondary) }
@@ -95,9 +95,9 @@ struct Receipt: View {
     nonisolated static func label(_ d: Date, now: Date = .now) -> String {
         let cal = Calendar.current
         let time = d.formatted(date: .omitted, time: .shortened)
-        if cal.isDate(d, inSameDayAs: now) { return "今天 " + time }
-        if let t = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(d, inSameDayAs: t) { return "明天 " + time }
-        if let t = cal.date(byAdding: .day, value: 2, to: now), cal.isDate(d, inSameDayAs: t) { return "后天 " + time }
+        if cal.isDate(d, inSameDayAs: now) { return String(localized: "今天 \(time)") }
+        if let t = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(d, inSameDayAs: t) { return String(localized: "明天 \(time)") }
+        if let t = cal.date(byAdding: .day, value: 2, to: now), cal.isDate(d, inSameDayAs: t) { return String(localized: "后天 \(time)") }
         let year = cal.component(.year, from: d) == cal.component(.year, from: now)
         return d.formatted(.dateTime.year(year ? .omitted : .defaultDigits).month().day().weekday(.abbreviated)) + " " + time
     }
@@ -127,7 +127,7 @@ private struct MoveSheet: View {
             Form {
                 Group {
                     if let r = slot.rule {
-                        if r.kind == .weekly { Picker("重复", selection: Binding { slot.rule?.weekday ?? 1 } set: { slot.rule?.weekday = $0 }) { ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text("每" + Rule.days[$0 - 1]).tag($0) } } }
+                        if r.kind == .weekly { Picker("重复", selection: Binding { slot.rule?.weekday ?? 1 } set: { slot.rule?.weekday = $0 }) { ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text(String(localized: "每\(Projects.weekday($0 - 1))")).tag($0) } } }
                         if r.kind == .monthly { Picker("重复", selection: Binding { slot.rule?.day ?? 1 } set: { slot.rule?.day = $0 }) { ForEach(1...31, id: \.self) { Text("每月 \($0) 日").tag($0) } } }
                         DatePicker("时间", selection: clock, displayedComponents: .hourAndMinute)
                     } else {
@@ -198,11 +198,11 @@ extension Home {
 
     /// 取消：撤掉还没发的通知，记录里也写上（AI 下次看得到）
     func cancelTicket(_ a: Act, in b: Bubble) async -> String? {
-        guard let t = a.ticket, here(b, a) != nil else { return "请回到原对话再操作" }
-        if Ringer.mine(t) { guard Ringer.live[t] != nil else { return "已经到时间或已失效，无法取消" } }
-        else { guard await Notify.waiting(t) != nil else { return "已经到时间或已失效，无法取消" } }
+        guard let t = a.ticket, here(b, a) != nil else { return String(localized: "请返回原对话再进行操作") }
+        if Ringer.mine(t) { guard Ringer.live[t] != nil else { return String(localized: "已到时间或已失效，无法取消") } }
+        else { guard await Notify.waiting(t) != nil else { return String(localized: "已到时间或已失效，无法取消") } }
         guard let i = here(b, a), b.acts[i].gone != true else { return nil }
-        if Ringer.mine(t), !Ringer.cancel([t]) { return "没取消成，系统里还排着，请再试一次" }
+        if Ringer.mine(t), !Ringer.cancel([t]) { return String(localized: "未能取消，此项仍在系统中排定，请重试") }
         Notify.revoke([t])
         Scout.remove([t])
         b.acts[i].gone = true
@@ -213,22 +213,22 @@ extension Home {
 
     /// 改时间：同一条通知换个时间重新排
     func moveTicket(_ a: Act, in b: Bubble, to date: Date, rule: Rule? = nil) async -> String? {
-        guard let t = a.ticket, here(b, a) != nil else { return "请回到原对话再操作" }
-        guard rule != nil || date > .now.addingTimeInterval(30), date <= Home.ticketLimit(a.name) else { return a.name == "call_back" ? "请选 30 天以内、现在以后的时间" : "请选一年以内、现在以后的时间" }
-        if a.name == "call_back", isGroup { return "群聊里不能预约语音通话" }
+        guard let t = a.ticket, here(b, a) != nil else { return String(localized: "请返回原对话再进行操作") }
+        guard rule != nil || date > .now.addingTimeInterval(30), date <= Home.ticketLimit(a.name) else { return a.name == "call_back" ? String(localized: "请选择 30 天以内的未来时间") : String(localized: "请选择一年以内的未来时间") }
+        if a.name == "call_back", isGroup { return String(localized: "群聊中无法预约语音通话") }
         if Ringer.mine(t) {
             let was = Ringer.kept[t]
             if let bad = await Ringer.move(t, to: date, rule: rule, tint: ringTint) { return bad }
             guard let j = here(b, a) else {
                 if removed?.groups.contains(where: { $0.lines.contains { $0 === b } }) == true { Ringer.cancel([t]); return nil }      // 改的那一会儿被删了：以删除为准
                 if let was, Ringer.kept[t] != nil { try? await Ringer.set(t, was, tint: ringTint) }      // 切走了：存不上，换回原来的
-                return "请回到原对话再操作"
+                return String(localized: "请返回原对话再进行操作")
             }
             return settled(b, j, t, date, rule)
         }
         let c = UNUserNotificationCenter.current()
-        guard let old = await Notify.waiting(t) else { return "已经到时间或已失效，无法更改" }
-        guard let i = here(b, a), b.acts[i].gone != true else { return "这条已经取消了" }
+        guard let old = await Notify.waiting(t) else { return String(localized: "已到时间或已失效，无法更改") }
+        guard let i = here(b, a), b.acts[i].gone != true else { return String(localized: "此项已取消") }
         var content = old.content
         if old.content.userInfo["found"] != nil, let n = old.content.mutableCopy() as? UNMutableNotificationContent {      // 查好的结果是旧时间的：换回普通提醒
             n.body = Scout.plain(a.gist)
@@ -240,7 +240,7 @@ extension Home {
         do { try await Notify.place(content, id: t, at: date, rule: rule) }
         catch {
             if let before { Scout.add(before) }
-            return "没改成：\(error.localizedDescription)"
+            return String(localized: "未能更改：\(error.localizedDescription)")
         }
         guard let j = here(b, a) else {
             if let r = removed, r.groups.contains(where: { $0.lines.contains { $0 === b } }) {      // 改的那一会儿被删了：以删除为准
@@ -250,7 +250,7 @@ extension Home {
             // 改的那一会儿切走了：存不上，换回原来那条
             if let before { Scout.add(before) }
             if rule == nil { try? await c.add(old) } else { try? await Notify.place(old.content, id: t, at: date, rule: Rule(old)) }
-            return "请回到原对话再操作"
+            return String(localized: "请返回原对话再进行操作")
         }
         return settled(b, j, t, date, rule)
     }

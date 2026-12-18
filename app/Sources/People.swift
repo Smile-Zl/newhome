@@ -39,14 +39,15 @@ nonisolated struct Person: Sendable, Equatable {
     }
 
     /// 家里人有好几种叫法：「我妈」「老妈」「母亲」说的是同一个人
-    static let kin: [[String]] = [["妈妈", "妈", "老妈", "母亲", "娘"], ["爸爸", "爸", "老爸", "父亲", "爹"], ["老公", "丈夫", "先生"], ["老婆", "妻子", "媳妇", "太太"],
-                                  ["爷爷", "祖父"], ["奶奶", "祖母"], ["外公", "姥爷"], ["外婆", "姥姥"], ["哥哥", "哥", "大哥"], ["姐姐", "姐", "大姐"], ["弟弟", "弟"], ["妹妹", "妹"]]
+    static let kin: [[String]] = [["妈妈", "妈", "老妈", "母亲", "娘", "Mom", "Mother", "Mum", "Mommy", "Mama"], ["爸爸", "爸", "老爸", "父亲", "爹", "Dad", "Father", "Daddy", "Papa"], ["老公", "丈夫", "先生", "Husband", "Hubby"], ["老婆", "妻子", "媳妇", "太太", "Wife"],
+                                  ["爷爷", "祖父"], ["奶奶", "祖母"], ["外公", "姥爷"], ["外婆", "姥姥"], ["哥哥", "哥", "大哥"], ["姐姐", "姐", "大姐"], ["弟弟", "弟"], ["妹妹", "妹"],
+                                  ["Grandpa", "Grandfather"], ["Grandma", "Grandmother", "Granny"], ["Brother", "Bro"], ["Sister", "Sis"]]
 
     /// 找谁要试的几种叫法：原样的在最前面
     static func calls(_ who: String) -> [String] {
         var w = who.trimmingCharacters(in: .whitespacesAndNewlines)
-        for p in ["我的", "我"] where w.hasPrefix(p) && w.count > p.count { w = String(w.dropFirst(p.count)); break }
-        return [w] + (kin.first { $0.contains(w) } ?? []).filter { $0 != w }
+        for p in ["我的", "我", "my ", "My "] where w.hasPrefix(p) && w.count > p.count { w = String(w.dropFirst(p.count)); break }
+        return [w] + (kin.first { $0.contains { $0.caseInsensitiveCompare(w) == .orderedSame } } ?? []).filter { $0 != w }
     }
 
     /// 几分像：名字或昵称一模一样 3，开头对得上 2，里面有 1，单位里有也算 1，都不沾 0

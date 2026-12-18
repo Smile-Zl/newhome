@@ -9,7 +9,7 @@ nonisolated enum Tts {
         var id: String { rawValue }
         var name: String {
             switch self {
-            case .system: "iPhone 自带"
+            case .system: String(localized: "iPhone 内置")
             case .elevenlabs: "ElevenLabs"
             case .minimax: "MiniMax"
             case .openai: "OpenAI"
@@ -35,9 +35,9 @@ nonisolated enum Tts {
         var voiceHint: String {
             switch self {
             case .system: ""
-            case .elevenlabs: "音色编号（在 ElevenLabs 的 Voices 页面复制）"
-            case .minimax: "音色编号，例如 female-shaonv、male-qn-jingying"
-            case .openai: "音色，例如 coral、nova、alloy、sage"
+            case .elevenlabs: String(localized: "音色 ID（可在 ElevenLabs 的 Voices 页面复制）")
+            case .minimax: String(localized: "音色 ID，例如 female-shaonv、male-qn-jingying")
+            case .openai: String(localized: "音色，例如 coral、nova、alloy、sage")
             }
         }
     }
@@ -54,10 +54,10 @@ nonisolated enum Tts {
     nonisolated enum Trouble: Error, Equatable { case key, status(Int), said(String), net }
     static func words(_ t: Trouble) -> String {
         switch t {
-        case .key: "密钥不对，或者没有额度了"
-        case .status(let s): "声音服务返回错误（\(s)）"
-        case .said(let m): "声音服务说：\(m.prefix(120))"
-        case .net: "连不上声音服务"
+        case .key: String(localized: "密钥不正确，或额度已用完")
+        case .status(let s): String(localized: "声音服务返回错误（\(s)）")
+        case .said(let m): String(localized: "声音服务返回：\(String(m.prefix(120)))")
+        case .net: String(localized: "无法连接声音服务")
         }
     }
 
@@ -66,7 +66,7 @@ nonisolated enum Tts {
         let k = key ?? Tts.key(kind), v = voice ?? Tts.voice(kind)
         var r: URLRequest
         switch kind {
-        case .system: throw Trouble.said("没有接声音服务")
+        case .system: throw Trouble.said(String(localized: "未连接声音服务"))
         case .openai:
             r = URLRequest(url: URL(string: "https://api.openai.com/v1/audio/speech")!)
             r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization")
@@ -96,9 +96,9 @@ nonisolated enum Tts {
         guard status == 200 else { throw Trouble.status(status) }
         guard kind == .minimax else { return data }
         // MiniMax 把声音写成十六进制字符串放在 JSON 里
-        guard let d = JSON.read(String(decoding: data, as: UTF8.self)) else { throw Trouble.said("回的内容认不出来") }
-        if let b = d["base_resp"] as? [String: Any], (b["status_code"] as? Int ?? 0) != 0 { throw Trouble.said(b["status_msg"] as? String ?? "出错了") }
-        guard let hex = (d["data"] as? [String: Any])?["audio"] as? String, let audio = Tts.hex(hex) else { throw Trouble.said("没拿到声音") }
+        guard let d = JSON.read(String(decoding: data, as: UTF8.self)) else { throw Trouble.said(String(localized: "无法识别返回的内容")) }
+        if let b = d["base_resp"] as? [String: Any], (b["status_code"] as? Int ?? 0) != 0 { throw Trouble.said(b["status_msg"] as? String ?? String(localized: "发生错误")) }
+        guard let hex = (d["data"] as? [String: Any])?["audio"] as? String, let audio = Tts.hex(hex) else { throw Trouble.said(String(localized: "未能获取音频")) }
         return audio
     }
 
@@ -157,9 +157,9 @@ struct TtsPage: View {
     private var best: Bool { level == .premium }
     private var quality: String {
         switch level {
-        case .premium: "高级"
-        case .enhanced: "增强"
-        default: "标准"
+        case .premium: String(localized: "高级")
+        case .enhanced: String(localized: "增强")
+        default: String(localized: "标准")
         }
     }
 
@@ -180,7 +180,7 @@ struct TtsPage: View {
                         sample.speak(u)
                     }
                 } footer: {
-                    Text((best ? "已使用本机上质量最高的中文声音。" : "可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。") + "开启旁白时，朗读优先使用旁白的设置。")
+                    Text(best ? String(localized: "已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。") : String(localized: "可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。"))
                 }
             }
             if kind != .system {
@@ -214,11 +214,11 @@ struct TtsPage: View {
         let typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         let k = typed.isEmpty ? Tts.key(which) : typed
         let v = voice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? which.voice : voice.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !k.isEmpty else { good = false; said = "请填写 API 密钥"; return }
+        guard !k.isEmpty else { good = false; said = String(localized: "请填写 API 密钥"); return }
         do {
-            let pcm = try await Tts.pcm("你好呀，以后我就用这个声音跟你说话啦。", kind: which, key: k, voice: v)
+            let pcm = try await Tts.pcm(String(localized: "你好呀，以后我就用这个声音跟你说话啦。"), kind: which, key: k, voice: v)
             guard (kind, key, voice) == asked else { return }
-            guard Keychain.write("tts.key." + which.rawValue, k) else { good = false; said = "密钥未能保存"; return }
+            guard Keychain.write("tts.key." + which.rawValue, k) else { good = false; said = String(localized: "密钥未能保存"); return }
             Tts.setVoice(which, v)
             Tts.kind = which
             UserDefaults.standard.set(true, forKey: "tts.ok." + which.rawValue)
@@ -226,7 +226,7 @@ struct TtsPage: View {
             try? AVAudioSession.sharedInstance().setCategory(.playback)
             player = try? AVAudioPlayer(data: Tts.wav(pcm))
             player?.play()
-            good = true; said = "已启用。"
+            good = true; said = String(localized: "已启用。")
         } catch let t as Tts.Trouble { if (kind, key, voice) == asked { good = false; said = Tts.words(t) } } catch { if (kind, key, voice) == asked { good = false; said = Tts.words(.net) } }
     }
 }

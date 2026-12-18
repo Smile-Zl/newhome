@@ -88,6 +88,12 @@ import SwiftUI
         if !talked, secs < 5 { return "已取消" }
         return String(format: "通话时长 %02d:%02d", secs / 60, secs % 60)
     }
+
+    /// 那条小气泡存的是中文（上面这几种）：显示时换成当前界面的语言，存的不动
+    static func shownLog(_ log: String) -> String {
+        if log.hasPrefix("通话时长 ") { return String(localized: "通话时长 \(String(log.dropFirst(5)))") }
+        return String(localized: String.LocalizationValue(log))
+    }
     /// 摄像头开着：她说完一句，把那一刻的画面一起发
     private(set) var seeing = false
     @ObservationIgnored let eye = Eye()
@@ -101,7 +107,7 @@ import SwiftUI
         guard eye.ticket() == r.ticket else { return }      // 等权限时关了、退后台了：这次的结果作废
         seeing = r.ok
         if seeing, phase == .ended { eye.close(); seeing = false; return }      // 开的时候已经挂了
-        if !seeing { trouble = "无法打开摄像头，请在「设置 → Yowo」中允许使用相机" }
+        if !seeing { trouble = String(localized: "无法打开摄像头，请在「设置 → Yowo」中允许使用相机") }
     }
 
     /// 实时语音那一通（Realtime.swift 里跑）用的
@@ -133,12 +139,12 @@ import SwiftUI
         let openAI = home.callOpener?.ai
         var opener = home.callOpener.flatMap { $0.chat == openFor ? $0.text : nil }      // 约好的回聊：接通后先让 AI 开口；一开始就取走，失败了也不留给下次
         home.callOpener = nil
-        guard await Listener.allowed() else { trouble = "需要在「设置 → Yowo」中开启麦克风和语音识别"; phase = .ended; return }
-        guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { trouble = "当前无法使用语音识别"; phase = .ended; return }
+        guard await Listener.allowed() else { trouble = String(localized: "需要在「设置 → Yowo」中开启麦克风和语音识别"); phase = .ended; return }
+        guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { trouble = String(localized: "当前无法使用语音识别"); phase = .ended; return }
         guard Ability.onDevice(rec) != nil else { trouble = Ability.noDevice; phase = .ended; return }
         guard !Task.isCancelled, phase != .ended, home.id == openFor else { phase = .ended; return }      // 等权限的时候挂了、换了对话：不开麦克风
         recognizer = rec
-        do { try wire.open() } catch { trouble = "麦克风暂时无法使用"; phase = .ended; return }
+        do { try wire.open() } catch { trouble = String(localized: "麦克风暂时无法使用"); phase = .ended; return }
         since = .now
         defer { wire.close() }
         let meter = Task { [weak self] in      // 音量给动画用，一秒十几次够了
@@ -152,7 +158,7 @@ import SwiftUI
         let bound = home.id      // 通话绑在开始时那段对话上：中途换了对话就结束，免得话和照片发错地方
         defer { sleeper?.cancel() }
         if opener != nil, bound != openFor || home.isGroup || home.mind?.id != openAI {      // 等权限的时候换了对话、换了 AI：这次预约不接通
-            trouble = "对话或 AI 已更换，预约的语音通话未接通"; phase = .ended; return
+            trouble = String(localized: "对话或 AI 已更换，预约的语音通话未接通"); phase = .ended; return
         }
         while !Task.isCancelled, phase != .ended {
             if closing { try? await Task.sleep(for: .milliseconds(100)); continue }      // 正在淡出：等它挂断
@@ -169,7 +175,7 @@ import SwiftUI
                 let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
                 if ended, text.isEmpty {      // 认字那边自己停了、什么也没认到：歇一下重新开一轮，一直出错就结束
                     restarts += 1
-                    guard restarts <= 5 else { trouble = "语音识别连续出错，通话已结束"; phase = .ended; return }
+                    guard restarts <= 5 else { trouble = String(localized: "语音识别连续出错，通话已结束"); phase = .ended; return }
                     try? await Task.sleep(for: .milliseconds(300 * restarts))
                     if closing || phase == .ended { continue }
                     listen()
@@ -201,7 +207,7 @@ import SwiftUI
             night.active = .now
             // 只是在说「说慢点」「别接话」这种：手机当场改了、回一句就行，不用麻烦 AI
             // 只认短短一句就是要求的（「视频太快了怎么办」这种长句交给 AI，它会用 set_voice）
-            guard home.id == bound else { trouble = "对话已切换，通话已结束"; phase = .ended; return }
+            guard home.id == bound else { trouble = String(localized: "对话已切换，通话已结束"); phase = .ended; return }
             if text.count <= 12, let ok = Voice.heard(text) {
                 talked = true
                 phase = .speaking
@@ -209,14 +215,14 @@ import SwiftUI
                 while wire.playing, phase != .ended { try? await Task.sleep(for: .milliseconds(80)) }
                 continue
             }
-            guard home.id == bound else { trouble = "对话已切换，通话已结束"; phase = .ended; return }
+            guard home.id == bound else { trouble = String(localized: "对话已切换，通话已结束"); phase = .ended; return }
             // 想、说：发出去，边写边念；这时候你一开口就打断
             phase = .thinking
             cut = false
             let cue = text.hasPrefix("〔预约回聊〕")      // 替 AI 起的头：不是她说的，不带画面
             let frame = seeing && !cue ? eye.snapshot() : nil      // 摄像头开着：她说完的这一刻的画面
             guard !closing else { continue }
-            guard home.say(text, pictures: frame.map { [$0] } ?? [], quick: true, cue: cue), let mine = home.bubbles.last(where: \.mine) else { trouble = "没发出去，请先连接 AI"; phase = .ended; return }
+            guard home.say(text, pictures: frame.map { [$0] } ?? [], quick: true, cue: cue), let mine = home.bubbles.last(where: \.mine) else { trouble = String(localized: "未能发送，请先连接 AI"); phase = .ended; return }
             if !cue { talked = true }      // 她说了话才算
             mine.called = true      // 发出去就记上是通话里说的
             if !mine.cue, let t = tone { mine.tone = Tone.note(t, text: text) }      // 跟她平时比，听出的语气附在这一句
@@ -252,13 +258,13 @@ import SwiftUI
         stopListening()
         for _ in 0..<60 {
             if phase == .ended || Task.isCancelled { return }
-            if wire.wasReset { trouble = "系统音频服务已重置，请重新发起通话"; phase = .ended; return }      // 苹果要求这种情况由用户自己重新开始
+            if wire.wasReset { trouble = String(localized: "系统音频服务已重置，请重新发起通话"); phase = .ended; return }      // 苹果要求这种情况由用户自己重新开始
             try? await Task.sleep(for: .seconds(1))
             if phase == .ended || Task.isCancelled { return }      // 等的这一秒里挂了
-            if wire.wasReset { trouble = "系统音频服务已重置，请重新发起通话"; phase = .ended; return }
+            if wire.wasReset { trouble = String(localized: "系统音频服务已重置，请重新发起通话"); phase = .ended; return }
             if (try? wire.reopen()) != nil { return }
         }
-        trouble = "通话中断了，音频没能恢复"
+        trouble = String(localized: "通话已中断，音频未能恢复")
         phase = .ended
     }
 
@@ -313,9 +319,9 @@ import SwiftUI
     nonisolated static func wait(after text: String) -> Double {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let tail = String(t.suffix(8))
-        if ["让我想想", "我想想", "等一下", "等等", "我组织一下", "怎么说呢", "嗯……", "呃"].contains(where: { tail.hasSuffix($0) }) { return 2.2 }
-        if ["因为", "然后", "但是", "所以", "而且", "就是", "还有", "我想说", "如果", "可是", "不过", "比如"].contains(where: { tail.hasSuffix($0) || tail.hasSuffix($0 + "，") }) { return 1.1 }
-        if let last = t.last, "。？！?!".contains(last) || ["吗", "呢", "吧", "啊", "呀", "了", "哦", "嘛"].contains(String(last)) { return 0.5 }
+        if ["让我想想", "我想想", "等一下", "等等", "我组织一下", "怎么说呢", "嗯……", "呃", " um", " uh", " hmm"].contains(where: { tail.hasSuffix($0) }) { return 2.2 }
+        if ["因为", "然后", "但是", "所以", "而且", "就是", "还有", "我想说", "如果", "可是", "不过", "比如", " because", " and", " but", " so", " then", " if", " like", " or"].contains(where: { tail.hasSuffix($0) || tail.hasSuffix($0 + "，") || tail.hasSuffix($0 + ",") }) { return 1.1 }
+        if let last = t.last, "。？！?!.".contains(last) || ["吗", "呢", "吧", "啊", "呀", "了", "哦", "嘛"].contains(String(last)) { return 0.5 }
         return t.count <= 2 ? 0.65 : 0.7
     }
 
@@ -344,8 +350,8 @@ import SwiftUI
 
     /// 念之前去掉 markdown 的符号、网址、代码
     nonisolated static func plain(_ s: String) -> String {
-        var t = s.replacing(/```[\s\S]*?```/, with: "（代码略）")
-        t = t.replacing(/https?:\/\/\S+/, with: "（链接）")
+        var t = s.replacing(/```[\s\S]*?```/, with: String(localized: "（代码略）"))
+        t = t.replacing(/https?:\/\/\S+/, with: String(localized: "（链接）"))
         t = t.replacing(/[*#>`|~_\[\]]/, with: "")
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -362,15 +368,15 @@ nonisolated enum Voice {
     /// 她这句里有没有对说话方式的要求：有就当场改，回一句；没有回 nil
     static func heard(_ text: String) -> String? {
         // 整句就是这个要求才算：去掉标点、语气词和「你、请、能不能」这类开头，剩下的要正好是那句话
-        var t = String(text.filter { !$0.isPunctuation && !$0.isWhitespace && !"吧呀啊呢嘛哦啦".contains($0) })
-        for p in ["能不能", "可不可以", "可以", "麻烦", "请", "你", "再"] where t.hasPrefix(p) { t.removeFirst(p.count) }
+        var t = String(text.filter { !$0.isPunctuation && !$0.isWhitespace && !"吧呀啊呢嘛哦啦".contains($0) }).lowercased()
+        for p in ["能不能", "可不可以", "可以", "麻烦", "请", "你", "再", "please", "canyou", "couldyou"] where t.hasPrefix(p) { t.removeFirst(p.count) }
         func has(_ w: [String]) -> Bool { w.contains(t) }
-        if has(["恢复正常", "恢复默认", "还是原来那样"]) { (pace, loud, patience, nod) = (1, 1, 1, true); return "好，都恢复原样了。" }
-        if has(["说慢点", "慢一点", "慢点说", "太快了", "说慢些", "讲慢点"]) { pace -= 0.15; return "好，我说慢一点。" }
-        if has(["说快点", "快一点", "快点说", "太慢了", "讲快点"]) { pace += 0.15; return "好，我说快一点。" }
-        if has(["大声点", "大点声", "声音大点", "听不清"]) { loud += 0.25; return "好，我大声一点。" }
-        if has(["小声点", "小点声", "声音小点", "轻一点", "太吵了"]) { loud -= 0.25; return "好，我小声一点。" }
-        if has(["等我说完", "别打断我", "别抢话", "我还没说完", "让我说完"]) { patience += 0.4; return "好，我等你说完再说。" }
+        if has(["恢复正常", "恢复默认", "还是原来那样", "backtonormal", "resettodefault"]) { (pace, loud, patience, nod) = (1, 1, 1, true); return String(localized: "好，都恢复原样了。") }
+        if has(["说慢点", "慢一点", "慢点说", "太快了", "说慢些", "讲慢点", "slowdown", "slower", "speakslower", "talkslower", "toofast", "speakmoreslowly"]) { pace -= 0.15; return String(localized: "好，我说慢一点。") }
+        if has(["说快点", "快一点", "快点说", "太慢了", "讲快点", "speedup", "faster", "speakfaster", "talkfaster", "tooslow"]) { pace += 0.15; return String(localized: "好，我说快一点。") }
+        if has(["大声点", "大点声", "声音大点", "听不清", "speakup", "louder", "speaklouder", "canthearyou", "icanthearyou"]) { loud += 0.25; return String(localized: "好，我大声一点。") }
+        if has(["小声点", "小点声", "声音小点", "轻一点", "太吵了", "quieter", "softer", "speakquieter", "speaksofter", "tooloud"]) { loud -= 0.25; return String(localized: "好，我小声一点。") }
+        if has(["等我说完", "别打断我", "别抢话", "我还没说完", "让我说完", "letmefinish", "dontinterrupt", "dontinterruptme", "imnotdone", "imnotfinished"]) { patience += 0.4; return String(localized: "好，我等你说完再说。") }
         return nil
     }
 
@@ -752,12 +758,12 @@ struct CallView: View {
             Spacer()
             HStack(spacing: 36) {
                 if !call.live || call.seeing {      // 实时语音那条线路发不了画面：不摆相机按钮
-                    round(call.seeing ? "video.slash.fill" : "video.fill", call.seeing ? "关闭相机" : "相机", tint: Color(.secondarySystemFill), on: true) {
+                    round(call.seeing ? "video.slash.fill" : "video.fill", call.seeing ? String(localized: "关闭相机") : String(localized: "相机"), tint: Color(.secondarySystemFill), on: true) {
                         if call.seeing || eyeOK { Task { await call.toggleEye() } } else { askEye = true }
                     }
                 }
-                round("hand.raised.fill", "打断", tint: Color(.secondarySystemFill), on: call.phase == .speaking || call.phase == .thinking) { call.interrupt(home) }
-                round("phone.down.fill", "挂断", tint: .red, on: true) {
+                round("hand.raised.fill", String(localized: "打断"), tint: Color(.secondarySystemFill), on: call.phase == .speaking || call.phase == .thinking) { call.interrupt(home) }
+                round("phone.down.fill", String(localized: "挂断"), tint: .red, on: true) {
                     if home.sureAsk != nil { home.answerSure(false) }      // 等她确认的，挂了就算不同意
                     if home.lookAsk != nil { home.answerLook(false) }
                     if home.helpAsk != nil { home.answerHelp(false) }
@@ -829,12 +835,18 @@ struct CallView: View {
         .alert("向 AI 发送相机画面？", isPresented: $askEye) {
             Button("不允许", role: .cancel) {}
             Button("允许") { eyeOK = true; Task { await call.toggleEye() } }
-        } message: { Text("开启后，每次发送语音转写文本时，将附上当前画面，发送给\(home.isGroup ? "这个群聊中各个 AI 使用的服务" : "「\(home.mind?.name ?? "AI")」使用的 AI 服务")。") }
+        } message: { Text("开启后，每次发送语音转写文本时，将附上当前画面，发送给\(eyeTarget)。") }
         .onChange(of: phase) { _, p in if p != .active { call.closeEye() } }      // 锁屏、切走：相机关掉（正在开的也作废）
         .onDisappear { call.hangUp(); home.sleepy = false }
         .alert("无法通话", isPresented: Binding { call.trouble != nil } set: { if !$0 { call.trouble = nil; dismiss() } }) {
             Button("确定", role: .cancel) {}
         } message: { Text(call.trouble ?? "") }
+    }
+
+    /// 开相机时说画面会发给谁
+    private var eyeTarget: String {
+        let name = home.mind?.name ?? "AI"
+        return home.isGroup ? String(localized: "这个群聊中各个 AI 使用的服务") : String(localized: "「\(name)」使用的 AI 服务")
     }
 
     private var mark: String {
@@ -843,20 +855,20 @@ struct CallView: View {
     }
 
     private var status: String {
-        if call.asleep, call.phase != .ended { return "已入睡 · 安静陪伴中" }
-        if call.live, call.phase == .listening { return "实时语音 · 正在聆听" }
+        if call.asleep, call.phase != .ended { return String(localized: "已入睡 · 安静陪伴中") }
+        if call.live, call.phase == .listening { return String(localized: "实时语音 · 正在聆听") }
         return switch call.phase {
-        case .starting: "正在接通…"
-        case .listening: "正在聆听"
-        case .thinking: "正在思考"
-        case .speaking: "正在讲话 · 开口即可打断"
-        case .ended: "已挂断"
+        case .starting: String(localized: "正在接通…")
+        case .listening: String(localized: "正在聆听")
+        case .thinking: String(localized: "正在思考")
+        case .speaking: String(localized: "正在讲话 · 开口即可打断")
+        case .ended: String(localized: "已挂断")
         }
     }
 
     private var words: String {
         switch call.phase {
-        case .listening: call.heard.isEmpty ? "请说话，停顿后将自动发送" : call.heard
+        case .listening: call.heard.isEmpty ? String(localized: "请说话，停顿后将自动发送") : call.heard
         case .speaking, .thinking: String(Call.plain(call.said).suffix(120))
         default: ""
         }

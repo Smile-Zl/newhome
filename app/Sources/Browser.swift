@@ -145,7 +145,7 @@ import WebKit
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
         let e = e as NSError
         guard e.code != NSURLErrorCancelled, !(e.domain == "WebKitErrorDomain" && e.code == 102) else { return }      // 换了一页、被上面拦下的，不算打不开
-        trouble = e.code == NSURLErrorNotConnectedToInternet ? "设备未连接网络" : "无法打开此网页"
+        trouble = e.code == NSURLErrorNotConnectedToInternet ? String(localized: "设备未连接网络") : String(localized: "无法打开此网页")
         sync()
     }
 
@@ -154,7 +154,7 @@ import WebKit
     /// 打不开的东西（压缩包、安装包这些）不往手机里存，说一声
     func webView(_ w: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         if response.canShowMIMEType { return .allow }
-        if response.isForMainFrame { Home.shared?.flash("无法在此打开该文件，请使用 Safari 浏览器") }
+        if response.isForMainFrame { Home.shared?.flash(String(localized: "无法在此打开该文件，请使用 Safari 浏览器")) }
         return .cancel
     }
 
@@ -388,7 +388,8 @@ extension Home {
     private func mayRead(_ site: String) async -> Bool {
         let key = whoAsks + "|" + site
         if WebDesk.opened.contains(key) { return true }
-        guard await sure("让「\((speaker ?? mind)?.name ?? "AI")」使用你在「\(site)」的登录状态查看网页？AI 只会看到网页上的内容，不会得到密码和登录信息。允许后，此网站不再询问") else { return false }
+        let who = (speaker ?? mind)?.name ?? "AI"
+        guard await sure(String(localized: "让「\(who)」使用你在「\(site)」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问")) else { return false }
         WebDesk.opened.insert(key)
         return true
     }
@@ -399,7 +400,7 @@ extension Home {
         if given(url) || readHosts.contains("url:" + url) { return true }
         guard login || heard - privateAt <= 1 else { return true }
         if !login, let u = WebReader.tidy(url), WebDesk.opened.contains(whoAsks + "|" + WebDesk.site(u)) { return true }      // 回到对方答应过的那个网站：东西本来就是从那儿来的，带不出去
-        guard await sure((login ? "AI 要使用你的登录状态打开：" : "AI 刚看过需要登录的内容，现在要打开：") + url) else { return false }
+        guard await sure(login ? String(localized: "AI 请求使用你的登录状态打开：\(url)") : String(localized: "AI 刚查看过需要登录的内容，现在请求打开：\(url)")) else { return false }
         readHosts.insert("url:" + url)
         return true
     }
@@ -410,7 +411,7 @@ extension Home {
         if calling { return "正在通话，没打开。挂断以后再说" }
         if Provider.inside(u.absoluteString), !WebReader.lab { return "这是局域网里的地址，不替对方开" }
         if tainted, !readHosts.contains(Net.site(h)), !readHosts.contains("url:" + raw), !given(raw) {
-            guard await sure("读过网页后，AI 要打开另一个网站：\(raw)") else { return "对方没让打开" }
+            guard await sure(String(localized: "读取网页后，AI 请求打开另一个网站：\(raw)")) else { return "对方没让打开" }
         } else if heard - privateAt <= 1 { guard await mayOpen(raw, login: false) else { return "对方没让打开" } }
         guard !Task.isCancelled else { return "停下了" }
         browse(u)
@@ -432,7 +433,7 @@ extension Home {
         if !tap.isEmpty {
             guard desk.address == was, let t = await WebReader.find(tap, in: desk.view) else { return "这一页上没找到写着「\(tap)」、点得动的地方。先不写 tap 读一遍，看看上面到底写的什么" }
             if !WebReader.free(t, on: WebDesk.site(u)) {      // 会留下痕迹的、要去别的网站的：摆出来问，每次都问
-                guard await sure("AI 要在「\(WebDesk.site(u))」点击「\(t.label.prefix(40))」" + (t.link ? "\n" + t.href.prefix(200) : "")) else { return "对方没让点「\(t.label.prefix(20))」，没点" }
+                guard await sure(String(localized: "AI 请求在「\(WebDesk.site(u))」点击「\(String(t.label.prefix(40)))」") + (t.link ? "\n" + t.href.prefix(200) : "")) else { return "对方没让点「\(t.label.prefix(20))」，没点" }
                 guard desk.address == was, !Task.isCancelled, id == chat else { return "问的时候这一页换了，没点" }
             }
             desk.guardSite(WebDesk.site(u))
@@ -442,7 +443,7 @@ extension Home {
             guard done else { return "要点的「\(t.label.prefix(20))」变了或者没了，没点。再读一遍这一页看看" }
             guard !Task.isCancelled, id == chat else { return "停下了" }
             if let away {      // 点完要去别的网站：拦下来了，问过再去
-                guard await sure("AI 点完要打开另一个网站：\(away.absoluteString.prefix(300))") else { return "点完要去「\(WebDesk.site(away))」，对方没让去" }
+                guard await sure(String(localized: "点击后，AI 请求打开另一个网站：\(String(away.absoluteString.prefix(300)))")) else { return "点完要去「\(WebDesk.site(away))」，对方没让去" }
                 desk.go(away)
                 for _ in 0..<100 where desk.view.isLoading || desk.view.url?.absoluteString != away.absoluteString { try? await Task.sleep(for: .milliseconds(150)); if Task.isCancelled { return "停下了" } }
             }

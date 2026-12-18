@@ -7,27 +7,27 @@ nonisolated enum Sky {
     /// WMO 天气代码 → 中文
     static func words(_ code: Int) -> String {
         switch code {
-        case 0: "晴"
-        case 1: "大致晴朗"
-        case 2: "多云"
-        case 3: "阴"
-        case 45, 48: "雾"
-        case 51, 53, 55: "毛毛雨"
-        case 56, 57: "冻毛毛雨"
-        case 61: "小雨"
-        case 63: "中雨"
-        case 65: "大雨"
-        case 66, 67: "冻雨"
-        case 71: "小雪"
-        case 73: "中雪"
-        case 75: "大雪"
-        case 77: "米雪"
-        case 80, 81: "阵雨"
-        case 82: "强阵雨"
-        case 85, 86: "阵雪"
-        case 95: "雷阵雨"
-        case 96, 99: "雷阵雨伴冰雹"
-        default: "未知"
+        case 0: String(localized: "晴")
+        case 1: String(localized: "大致晴朗")
+        case 2: String(localized: "多云")
+        case 3: String(localized: "阴")
+        case 45, 48: String(localized: "雾")
+        case 51, 53, 55: String(localized: "毛毛雨")
+        case 56, 57: String(localized: "冻毛毛雨")
+        case 61: String(localized: "小雨")
+        case 63: String(localized: "中雨")
+        case 65: String(localized: "大雨")
+        case 66, 67: String(localized: "冻雨")
+        case 71: String(localized: "小雪")
+        case 73: String(localized: "中雪")
+        case 75: String(localized: "大雪")
+        case 77: String(localized: "米雪")
+        case 80, 81: String(localized: "阵雨")
+        case 82: String(localized: "强阵雨")
+        case 85, 86: String(localized: "阵雪")
+        case 95: String(localized: "雷阵雨")
+        case 96, 99: String(localized: "雷阵雨伴冰雹")
+        default: String(localized: "未知")
         }
     }
 

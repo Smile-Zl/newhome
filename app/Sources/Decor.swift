@@ -41,7 +41,7 @@ nonisolated struct Sticker: Codable, Equatable, Hashable, Sendable {
 /// 气泡上的花纹
 enum Pattern: String, CaseIterable {
     case plain, dots, stripes, grid, paper, hearts, stars
-    var title: String { ["plain": "纯色", "dots": "圆点", "stripes": "条纹", "grid": "格子", "paper": "纸纹", "hearts": "小心心", "stars": "星星"][rawValue] ?? rawValue }
+    var title: String { ["plain": String(localized: "纯色"), "dots": String(localized: "圆点"), "stripes": String(localized: "条纹"), "grid": String(localized: "格子"), "paper": String(localized: "纸纹"), "hearts": String(localized: "心形"), "stars": String(localized: "星星")][rawValue] ?? rawValue }
 }
 
 /// 气泡的底：颜色上叠一层花纹（花纹用字的颜色、很淡，不挡字）
@@ -157,7 +157,7 @@ struct DecorStudio: View {
     @State private var clearing: String?      // 要恢复跟随整体的那一页
     var embedded = false      // 放在主题页「页面」栏里：不再放整体外观和聊天（主题页自己有）
 
-    static let names: [(String, String)] = [("home", "首页"), ("past", "对话列表"), ("works", "作品"), ("notes", "记忆"), ("call", "通话")]      // 设置不跟主题，不在这里
+    static let names: [(String, String)] = [("home", String(localized: "首页")), ("past", String(localized: "对话列表")), ("works", String(localized: "作品")), ("notes", String(localized: "记忆")), ("call", String(localized: "通话"))]      // 设置不跟主题，不在这里
 
     var body: some View {
         List {
@@ -182,7 +182,7 @@ struct DecorStudio: View {
             }
             }
             Section {
-                ForEach([("chat", "聊天")] + DecorStudio.names, id: \.0) { key, name in pageRow(key, name) }
+                ForEach([("chat", String(localized: "聊天"))] + DecorStudio.names, id: \.0) { key, name in pageRow(key, name) }
             } header: { Text("前往页面修改") } footer: {
                 Text("将返回该页面，轻点需要修改的位置即可编辑。背景和贴纸仅作用于该页面，长按可恢复为跟随整体外观。")
             }
@@ -203,7 +203,7 @@ struct DecorStudio: View {
     /// 一页一行：图标、名字、现在是跟随整体还是单独设置过；点进去到那一页上改，长按（或读屏动作）恢复跟随整体
     private func pageRow(_ key: String, _ name: String) -> some View {
         let own: Bool = key == "chat" ? !(home.look.stickers ?? []).isEmpty : home.look.decor?[key] != nil
-        let status: String = key == "chat" ? (own ? "有贴纸" : "") : own ? "已单独设置" : key == "past" ? "跟随首页" : "跟随整体"
+        let status: String = key == "chat" ? (own ? String(localized: "有贴纸") : "") : own ? String(localized: "已单独设置") : key == "past" ? String(localized: "跟随首页") : String(localized: "跟随整体")
         return Button { open(key) } label: {
             HStack {
                 Label(name, systemImage: DecorStudio.icons[key] ?? "rectangle").foregroundStyle(.primary)
@@ -214,7 +214,7 @@ struct DecorStudio: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(status.isEmpty ? name : name + "，" + status)
+        .accessibilityLabel(status.isEmpty ? name : String(localized: "\(name)，\(status)"))
         .accessibilityIdentifier("page." + key)
         .accessibilityAction(named: key == "past" ? "恢复跟随首页" : "恢复跟随整体") { if own, key != "chat" { clearing = key } }
         .contextMenu { if own, key != "chat" { Button(key == "past" ? "恢复跟随首页" : "恢复跟随整体", systemImage: "arrow.counterclockwise") { clearing = key } } }

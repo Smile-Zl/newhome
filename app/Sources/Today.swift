@@ -31,7 +31,7 @@ enum Today {
         guard let to = cal.date(byAdding: .day, value: 1, to: from) else { return [] }
         return Phone.store.events(matching: Phone.store.predicateForEvents(withStart: from, end: to, calendars: nil)).map { e in
             TodayItem(id: "e." + (e.eventIdentifier ?? "") + "." + String(Int(e.startDate.timeIntervalSince1970)), kind: .event,
-                      at: e.isAllDay ? nil : e.startDate, title: e.title ?? "（无标题）")
+                      at: e.isAllDay ? nil : e.startDate, title: e.title ?? String(localized: "（无标题）"))
         }
     }
 
@@ -45,7 +45,7 @@ enum Today {
             let got: @Sendable ([EKReminder]?) -> Void = { rs in
                 c.resume(returning: (rs ?? []).compactMap { r in
                     guard let parts = r.dueDateComponents, let due = Calendar.current.date(from: parts) else { return nil }
-                    return TodayItem(id: "t." + r.calendarItemIdentifier, kind: .todo, at: parts.hour == nil ? nil : due, title: r.title ?? "（无标题）", late: due < dayStart)
+                    return TodayItem(id: "t." + r.calendarItemIdentifier, kind: .todo, at: parts.hour == nil ? nil : due, title: r.title ?? String(localized: "（无标题）"), late: due < dayStart)
                 })
             }
             Phone.store.fetchReminders(matching: pred, completion: got)
@@ -84,8 +84,8 @@ enum Today {
 
     /// 时间线左边那一格写什么
     static func stamp(_ i: TodayItem) -> String {
-        if i.late { return "逾期" }
-        guard let at = i.at else { return i.kind == .event ? "全天" : "今天" }
-        return at.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "zh_CN")))
+        if i.late { return String(localized: "逾期") }
+        guard let at = i.at else { return i.kind == .event ? String(localized: "全天") : String(localized: "今天") }
+        return at.formatted(.dateTime.hour().minute().locale(.shown))
     }
 }

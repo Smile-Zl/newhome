@@ -7,7 +7,7 @@ nonisolated enum Road {
     static func parse(_ raw: String) -> (address: String?, key: String?, trouble: String?) {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let s = t.split(separator: ":").first.map({ $0.lowercased() }), ["ss", "ssr", "vmess", "vless", "trojan", "hysteria", "hysteria2", "hy2", "tuic"].contains(s), t.contains("://") {
-            return (nil, nil, "这是梯子的节点码，用不了。要中转或代理的地址")
+            return (nil, nil, String(localized: "这是代理工具的节点链接，无法在此使用。请填写中转或代理服务的地址。"))
         }
         // JSON：{"base_url": "...", "api_key": "..."} 这类
         if let d = t.data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
@@ -31,7 +31,7 @@ nonisolated enum Road {
                 key = s
             }
         }
-        if address == nil, key == nil { return (nil, nil, "没认出地址或密钥") }
+        if address == nil, key == nil { return (nil, nil, String(localized: "未识别到地址或密钥")) }
         return (address, key, nil)
     }
 

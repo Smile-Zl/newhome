@@ -105,7 +105,7 @@ struct UsageRow: View {
         HStack {
             Label("用量", systemImage: "chart.bar")
             Spacer()
-            if !month.isEmpty { Text("本月 " + month.words).foregroundStyle(.secondary) }
+            if !month.isEmpty { Text(String(localized: "本月 \(month.words)")).foregroundStyle(.secondary) }
         }
         .task(id: home.spent) { month = Ledger.load(home.shelf.home).total(String(Ledger.day().prefix(7))).reduce(Usage()) { $0 + $1.usage } }
     }
@@ -117,7 +117,10 @@ struct UsagePage: View {
     @State private var ledger = Ledger()
     @State private var span = Span.week
 
-    enum Span: String, CaseIterable { case week = "一周", month = "一个月", year = "一年" }
+    enum Span: String, CaseIterable {
+        case week = "一周", month = "一个月", year = "一年"
+        var title: String { String(localized: String.LocalizationValue(rawValue)) }
+    }
     private struct Point: Identifiable { let id = UUID(); let at: Date; let kind: String; let n: Int }
 
     /// 这段时间里的每一个点：一周、一个月按天，一年按月
@@ -136,7 +139,7 @@ struct UsagePage: View {
     private var points: [Point] {
         slots.flatMap { s -> [Point] in
             let u = ledger.total(s.prefix).reduce(Usage()) { $0 + $1.usage }
-            return [Point(at: s.at, kind: "输入", n: u.input + u.cacheWrite), Point(at: s.at, kind: "缓存", n: u.cacheRead), Point(at: s.at, kind: "输出", n: u.output)]
+            return [Point(at: s.at, kind: String(localized: "输入"), n: u.input + u.cacheWrite), Point(at: s.at, kind: String(localized: "缓存"), n: u.cacheRead), Point(at: s.at, kind: String(localized: "输出"), n: u.output)]
         }
     }
 
@@ -146,13 +149,13 @@ struct UsagePage: View {
         List {
           Group {
             Section {      // 不垫底的这行单独一组（跟下面放一组，霓虹那圈灯顶边会不封口）
-                Picker("时长", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                Picker("时长", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.title).tag($0) } }
                     .pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(.init())
             }
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(span.rawValue + "一共").font(.ui(.subheadline)).foregroundStyle(.secondary)
-                    Text(sum.isEmpty ? "暂无用量" : Usage.count(sum.total)).font(.ui(.largeTitle).weight(.semibold).monospacedDigit())
+                    Text(String(localized: "\(span.title)一共")).font(.ui(.subheadline)).foregroundStyle(.secondary)
+                    Text(sum.isEmpty ? String(localized: "暂无用量") : Usage.count(sum.total)).font(.ui(.largeTitle).weight(.semibold).monospacedDigit())
                 }
                 .padding(.top, 4)
                 Chart(points) { p in
@@ -161,7 +164,7 @@ struct UsagePage: View {
                         .interpolationMethod(.monotone)
                     if span == .week { PointMark(x: .value("时间", p.at, unit: .day), y: .value("token", p.n)).foregroundStyle(by: .value("类型", p.kind)).symbolSize(20) }
                 }
-                .chartForegroundStyleScale(["输入": Color.accentColor, "缓存": Color.accentColor.opacity(0.4), "输出": Color.orange])
+                .chartForegroundStyleScale([String(localized: "输入"): Color.accentColor, String(localized: "缓存"): Color.accentColor.opacity(0.4), String(localized: "输出"): Color.orange])
                 .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let n = v.as(Int.self) { Text(Usage.count(n)) } } } }
                 .chartXAxis {
                     switch span {
@@ -175,7 +178,7 @@ struct UsagePage: View {
             } footer: {
                 Text("输入为发送给 AI 的内容，缓存为重复发送的部分（费用较低），输出为 AI 回复的内容。")
             }
-            Section("按模型（" + span.rawValue + "）") {
+            Section(String(localized: "按模型（\(span.title)）")) {
                 let rows = byModel
                 if rows.isEmpty { Text("暂无记录").foregroundStyle(.secondary) }
                 ForEach(rows, id: \.model) { r in

@@ -33,7 +33,7 @@ struct CoreTests {
         #expect(b.text == "在")
         #expect(b.acts == [Act(id: "t", name: "undo_look", input: #"{"original":true}"#)])
         #expect(b.raw.contains(#""signature":"sig""#))
-        #expect(throws: Trouble.other("说到一半断了")) { try read(.openai, [#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","function":{"name":"undo_look","arguments":"{"}}]}}]}"#]) }
+        #expect(throws: Trouble.other(String(localized: "回复中断"))) { try read(.openai, [#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","function":{"name":"undo_look","arguments":"{"}}]}}]}"#]) }
         #expect(throws: Trouble.other("太忙")) { try read(.claude, [#"{"type":"error","error":{"message":"太忙"}}"#]) }
     }
 
@@ -436,7 +436,7 @@ struct CoreTests {
         let long = "今天杭州下着小雨，气温八到十四度，出门"
         #expect(Call.next(long, from: 0, first: true, done: false)! == ("今天杭州下着小雨，气温八到十四度，", 17))
         #expect(Call.next("真的吗？！好", from: 0, first: false, done: false)! == ("真的吗？！", 5))
-        #expect(Call.plain("**重点**：看 https://a.com 这个") == "重点：看 （链接） 这个")
+        #expect(Call.plain("**重点**：看 https://a.com 这个") == "重点：看 " + String(localized: "（链接）") + " 这个")
         // 说完没有：完整的快点发，话没说完多等，在想的再多等
         #expect(Call.wait(after: "明天会下雨吗") == 0.5 && Call.wait(after: "帮我订个闹钟。") == 0.5)
         #expect(Call.wait(after: "我今天不想去上课因为") == 1.1 && Call.wait(after: "我觉得还行，但是，") == 1.1)
@@ -516,8 +516,8 @@ struct CoreTests {
         let daily: [String: Any] = ["time": ["2026-12-08"], "weather_code": [3], "temperature_2m_max": [14.0], "temperature_2m_min": [8.0], "precipitation_probability_max": [40], "uv_index_max": [2.1]]
         let d: [String: Any] = ["current": now, "daily": daily]
         let t = Sky.text(p!, d)
-        #expect(t.contains("现在：小雨，12°C（体感 10°C），湿度 80%") && t.contains("2026-12-08：阴，8~14°C，降水概率 40%"))
-        #expect(Sky.words(0) == "晴" && Sky.words(999) == "未知")
+        #expect(t.contains("现在：\(String(localized: "小雨"))，12°C（体感 10°C），湿度 80%") && t.contains("2026-12-08：\(String(localized: "阴"))，8~14°C，降水概率 40%"))      // 天气现象跟着系统语言
+        #expect(Sky.words(0) == String(localized: "晴") && Sky.words(999) == String(localized: "未知"))
     }
 
     @Test func 网页变成字() {
@@ -721,9 +721,9 @@ struct CoreTests {
 
     @Test func 工具调用收成一句话() {
         func act(_ n: String) -> Act { Act(id: UUID().uuidString, name: n, input: "{}", result: "好了") }
-        #expect(Steps.summary([act("weather"), act("weather"), act("make")]) == "查天气 2 次、写代码")
-        #expect(Steps.summary([act("没有这个工具"), act("另一个")]) == "用了 2 个工具")
-        #expect(Steps.summary([act("weather"), act("没有这个工具")]) == "查天气、另外 1 项")
+        #expect(Steps.summary([act("weather"), act("weather"), act("make")]) == String(localized: "\("查天气") \(2) 次") + String(localized: "、") + "写代码")
+        #expect(Steps.summary([act("没有这个工具"), act("另一个")]) == String(localized: "使用了 \(2) 个工具"))
+        #expect(Steps.summary([act("weather"), act("没有这个工具")]) == "查天气" + String(localized: "、") + String(localized: "另外 \(1) 项"))
     }
 
     @Test func 照片上蒙的那层跟着深浅色() {
@@ -781,18 +781,22 @@ struct CoreTests {
     @Test func 对话列表的时间() {
         let cal = Calendar.current, now = cal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 14))!      // 星期三
         func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 9, _ n: Int = 5) -> String { Past.day(cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: n))!, now: now) }
-        #expect(Past.day(now.addingTimeInterval(-20), now: now) == "刚刚")
-        #expect(at(2026, 12, 16) == "09:05")
-        #expect(at(2026, 12, 15, 23, 59) == "昨天")
-        #expect(at(2026, 12, 11) == "星期五")
-        #expect(at(2026, 12, 9) == "12月9日")
-        #expect(at(2025, 12, 31) == "2025年12月31日")
+        #expect(Past.day(now.addingTimeInterval(-20), now: now) == String(localized: "刚刚"))
+        #expect(at(2026, 12, 15, 23, 59) == String(localized: "昨天"))
+        if Locale.shown.identifier == "zh_CN" {      // 中文界面：跟原来一样按中文写
+            #expect(at(2026, 12, 16) == "09:05")
+            #expect(at(2026, 12, 11) == "星期五")
+            #expect(at(2026, 12, 9) == "12月9日")
+            #expect(at(2025, 12, 31) == "2025年12月31日")
+        }
     }
 
     @Test func 首页日期的写法() {
         let d = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12))!
-        #expect(DeskDate.text("full", d).hasPrefix("12月15日") && DeskDate.text("full", d).hasSuffix("星期二"))
-        #expect(DeskDate.text("dots", d) == "12.15 周二")
+        if Locale.shown.identifier == "zh_CN" {      // 中文界面：跟原来一样按中文写
+            #expect(DeskDate.text("full", d).hasPrefix("12月15日") && DeskDate.text("full", d).hasSuffix("星期二"))
+            #expect(DeskDate.text("dots", d) == "12.15 周二")
+        }
         #expect(DeskDate.text("en", d) == "TUE DEC 15")
     }
 
@@ -805,7 +809,7 @@ struct CoreTests {
         #expect(PhotoFace.window(f, nil).size == f)
         for g in stride(from: 0.0, through: 1, by: 0.1) { let s = RGB(r: g, g: g, b: g); #expect(PhotoFace.pen(s).contrast(s) >= 4.4) }      // 相纸什么颜色，写的字都看得清
         let moon = Slab(kind: .sticker, w: 1, h: 1, text: "🌙")
-        #expect(!Slabs.plated(moon) && !Slabs.covers(moon) && Slabs.name(moon) == "小")
+        #expect(!Slabs.plated(moon) && !Slabs.covers(moon) && Slabs.name(moon) == String(localized: "小"))
         #expect(Slabs.covers(Slab(kind: .note)) && !Slabs.covers(Slab(kind: .photo)))      // 卡片盖住的地方底下要藏掉，照片不用
         // 便签换了纸：纸不透，不用挖底下的；关着「卡片背景」的换了纸也照样有纸
         let paper = Slab(kind: .note, plate: false, style: "grid")
@@ -859,7 +863,7 @@ struct CoreTests {
         #expect(Slabs.load() == s)
         Slabs.save([])
         #expect(Slabs.countdown(Calendar.current.date(byAdding: .day, value: 3, to: .now)).number == "3")
-        #expect(Slabs.countdown(.now).number == "今天")
+        #expect(Slabs.countdown(.now).number == String(localized: "今天"))
     }
 
     @Test func 列表预览不带记号() {
@@ -1186,8 +1190,8 @@ struct CoreTests {
         let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 10))!
         let time = { (d: Date) in d.formatted(date: .omitted, time: .shortened) }
         let t1 = cal.date(byAdding: .hour, value: 3, to: now)!, t2 = cal.date(byAdding: .day, value: 1, to: now)!
-        #expect(Receipt.label(t1, now: now) == "今天 " + time(t1))
-        #expect(Receipt.label(t2, now: now) == "明天 " + time(t2))
+        #expect(Receipt.label(t1, now: now) == String(localized: "今天 \(time(t1))"))
+        #expect(Receipt.label(t2, now: now) == String(localized: "明天 \(time(t2))"))
         #expect(!Receipt.label(cal.date(byAdding: .day, value: 9, to: now)!, now: now).hasPrefix("明天"))
         #expect(Act(id: "1", name: "remind_at", input: #"{"at":"x","text":" 起床 "}"#).gist == "起床")
         #expect(Act(id: "2", name: "follow_up", input: #"{"about":"快递"}"#).gist == "快递")

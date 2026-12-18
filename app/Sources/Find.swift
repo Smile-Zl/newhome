@@ -25,7 +25,7 @@ struct Finder: View {
                     if looking { ProgressView().frame(maxWidth: .infinity) }
                     Section {
                         ForEach(hits) { h in row(h, when: .dateTime.month().day().hour().minute(), mark: words) }
-                    } header: { if !looking { Text(hits.isEmpty ? "无结果" : "\(hits.count) 条结果\(hits.count >= 60 ? "（仅显示最近 60 条）" : "")") } }
+                    } header: { if !looking { Text(hits.isEmpty ? "无结果" : "\(hits.count) 条结果\(hits.count >= 60 ? String(localized: "（仅显示最近 60 条）") : "")") } }
                 } else {
                     Section {
                         Picker("范围", selection: $span) { Text("某一天").tag(false); Text("一段时间").tag(true) }
@@ -38,13 +38,13 @@ struct Finder: View {
                                 .datePickerStyle(.graphical)
                         }
                     }
-                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                    .environment(\.locale, .shown)
                     Section {
                     } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，按时间顺序查看当天所有对话中的消息。") }
                     if !line.isEmpty {
                         Section {
                             ForEach(line) { h in row(h, when: span ? .dateTime.month().day().hour().minute() : .dateTime.hour().minute(), mark: "") }
-                        } header: { Text("\(line.count) 条消息\(line.count >= Home.dayCap ? "（仅显示前 \(Home.dayCap) 条）" : "")") }
+                        } header: { Text("\(line.count) 条消息\(line.count >= Home.dayCap ? String(localized: "（仅显示前 \(Home.dayCap) 条）") : "")") }
                     } else if !days.isEmpty {
                         Text("当天没有消息").foregroundStyle(.secondary)
                     }
@@ -79,7 +79,7 @@ struct Finder: View {
                 HStack(spacing: 8) {
                     let who = h.mine ? myName.trimmingCharacters(in: .whitespaces) : (home.mind?.name ?? "AI")
                     if !who.isEmpty { Text(who).font(.ui(.subheadline).weight(.semibold)) }
-                    if let at = h.at { Text(at.formatted(when.locale(Locale(identifier: "zh_CN")))).font(.ui(.caption)).foregroundStyle(.secondary) }
+                    if let at = h.at { Text(at.formatted(when.locale(.shown))).font(.ui(.caption)).foregroundStyle(.secondary) }
                     Spacer()
                 }
                 Text(Finder.mark(h.text, mark)).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(3)

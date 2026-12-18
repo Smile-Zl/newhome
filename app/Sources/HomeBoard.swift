@@ -30,9 +30,9 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
 nonisolated enum Slabs {
     static let key = "home.board"
     /// 能有的几种大小：宽 × 高（按格子数）
-    static let sizes: [(w: Int, h: Int, name: String)] = [(2, 1, "窄条"), (2, 2, "小"), (4, 1, "长条"), (4, 2, "中"), (4, 4, "大")]
+    static let sizes: [(w: Int, h: Int, name: String)] = [(2, 1, String(localized: "窄条")), (2, 2, String(localized: "小")), (4, 1, String(localized: "长条")), (4, 2, String(localized: "中")), (4, 4, String(localized: "大"))]
     /// 贴纸是正方形的，能做得很小
-    static func sizes(_ k: Slab.Kind) -> [(w: Int, h: Int, name: String)] { k == .sticker ? [(1, 1, "小"), (2, 2, "中"), (3, 3, "大"), (4, 4, "特大")] : sizes }
+    static func sizes(_ k: Slab.Kind) -> [(w: Int, h: Int, name: String)] { k == .sticker ? [(1, 1, String(localized: "小")), (2, 2, String(localized: "中")), (3, 3, String(localized: "大")), (4, 4, String(localized: "特大"))] : sizes }
 
     static func load() -> [Slab] {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Slab].self, from: $0) } ?? []
@@ -44,10 +44,10 @@ nonisolated enum Slabs {
     static let notes = CommandLine.arguments.contains("-noteDemo")      // 测试截图用：六种便签各一张
     static func sample(_ photo: String) -> [Slab] {
         if notes { return sampleNotes() }
-        return [Slab(kind: .photo, text: "今天也很好", photo: photo, turn: -6, x: 0, y: 0.2, style: "polaroid", tape: "#F2D6A2"),
+        return [Slab(kind: .photo, text: String(localized: "今天也很好"), photo: photo, turn: -6, x: 0, y: 0.2, style: "polaroid", tape: "#F2D6A2"),
          Slab(kind: .photo, photo: photo, turn: 5, x: 1.95, y: 0.5, style: "stamp"),
-         Slab(kind: .countdown, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now), turn: -3, x: 0.2, y: 2.5),
-         Slab(kind: .note, h: 1, text: "今天也要好好吃饭", turn: 4, x: 1.4, y: 2.3),
+         Slab(kind: .countdown, text: String(localized: "纪念日"), date: Calendar.current.date(byAdding: .day, value: 30, to: .now), turn: -3, x: 0.2, y: 2.5),
+         Slab(kind: .note, h: 1, text: String(localized: "今天也要好好吃饭"), turn: 4, x: 1.4, y: 2.3),
          Slab(kind: .photo, h: 1, photo: photo, turn: 3, x: 2, y: 3.6, style: "film"),
          Slab(kind: .sticker, w: 1, h: 1, text: "🌙", turn: 12, x: 1.45, y: 0)]
     }
@@ -56,13 +56,13 @@ nonisolated enum Slabs {
         let turns: [Double?] = [nil, -2, 1.5, -1, 1, nil], tapes: [String?] = [nil, nil, nil, "#F4B6B6", nil, "#F2D6A2"]
         var out: [Slab] = []
         for (i, s) in NoteFace.styles.enumerated() {
-            var one = Slab(kind: .note, text: "下午三点取快递\n顺路买牛奶\n晚上给妈妈打电话")
+            var one = Slab(kind: .note, text: String(localized: "下午三点取快递\n顺路买牛奶\n晚上给妈妈打电话"))
             (one.turn, one.tape, one.style) = (turns[i], tapes[i], s.key == "card" ? nil : s.key)
             (one.x, one.y) = (Double(i % 2) * 2, Double(i / 2) * 2.1)
             out.append(one)
         }
-        out.append(Slab(kind: .note, h: 1, text: "买牛奶", x: 0, y: 6.3, style: "loose", paper: "#2E3340"))
-        out.append(Slab(kind: .note, h: 1, text: "买牛奶", x: 2, y: 6.3, style: "sticky", paper: "#F9C6D3"))
+        out.append(Slab(kind: .note, h: 1, text: String(localized: "买牛奶"), x: 0, y: 6.3, style: "loose", paper: "#2E3340"))
+        out.append(Slab(kind: .note, h: 1, text: String(localized: "买牛奶"), x: 2, y: 6.3, style: "sticky", paper: "#F9C6D3"))
         return out
     }
 
@@ -115,9 +115,9 @@ nonisolated enum Slabs {
     /// 倒数日那块写什么：还有几天 / 就是今天 / 已经过了几天
     static func countdown(_ d: Date?) -> (lead: String, number: String, unit: String) {
         let n = Board.days(to: d ?? .now)
-        if n > 0 { return ("还有", "\(n)", "天") }
-        if n == 0 { return ("就是", "今天", "") }
-        return ("已经过了", "\(-n)", "天")
+        if n > 0 { return (String(localized: "还有"), "\(n)", String(localized: "天")) }
+        if n == 0 { return (String(localized: "就是"), String(localized: "今天"), "") }
+        return (String(localized: "已经过了"), "\(-n)", String(localized: "天"))
     }
 }
 
@@ -278,7 +278,7 @@ struct BoardView<Line: View>: View {
                     }
                     .buttonStyle(.plain)
                     .offset(x: Slabs.plated(s) || s.kind == .sticker ? -out : -28, y: Slabs.plated(s) || s.kind == .sticker ? -out : -28)      // 没框的字顶着角：减号往外挪，别压着字
-                    .accessibilityLabel("从首页移除" + label(s)).accessibilityIdentifier("板子.移除")
+                    .accessibilityLabel(String(localized: "从首页移除\(label(s))")).accessibilityIdentifier("板子.移除")
                     .transition(.scale.combined(with: .opacity))
                 }
             }
@@ -291,7 +291,7 @@ struct BoardView<Line: View>: View {
                         .contentShape(.rect)
                         .highPriorityGesture(resize(s))
                         .offset(x: out - 16, y: out - 16)
-                        .accessibilityElement().accessibilityLabel("调整大小，现在是" + Slabs.name(s))
+                        .accessibilityElement().accessibilityLabel(String(localized: "调整大小，当前为\(Slabs.name(s))"))
                         .accessibilityIdentifier("板子.大小." + s.kind.rawValue)
                         .transition(.opacity)
                 }
@@ -301,13 +301,13 @@ struct BoardView<Line: View>: View {
 
     private func label(_ s: Slab) -> String {
         switch s.kind {
-        case .timeline: "今天"
-        case .photo: "照片"
-        case .note: "便签"
-        case .countdown: "倒数日"
-        case .sticker: "贴纸"
-        case .app: home.apps.first { $0.root == s.app }?.name ?? "小应用"
-        case .card: Board.cards.first { $0.id == s.card }?.name ?? "小组件"
+        case .timeline: String(localized: "今天")
+        case .photo: String(localized: "照片")
+        case .note: String(localized: "便签")
+        case .countdown: String(localized: "倒数日")
+        case .sticker: String(localized: "贴纸")
+        case .app: home.apps.first { $0.root == s.app }?.name ?? String(localized: "小应用")
+        case .card: Board.cards.first { $0.id == s.card }?.name ?? String(localized: "小组件")
         }
     }
 
@@ -409,7 +409,7 @@ struct BoardView<Line: View>: View {
             Group {
                 if s.h <= 1 {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(s.text ?? "倒数日").font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(s.text ?? String(localized: "倒数日")).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
                         Spacer(minLength: 4)
                         Text(c.number).font(.ui(.title2).weight(.semibold)).monospacedDigit()
                         Text(c.unit).font(.ui(.footnote)).foregroundStyle(.secondary)
@@ -417,7 +417,7 @@ struct BoardView<Line: View>: View {
                     .frame(maxHeight: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.text ?? "倒数日").font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
+                        Text(s.text ?? String(localized: "倒数日")).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
                         Spacer(minLength: 0)
                         Text(c.lead).font(.ui(.footnote)).foregroundStyle(.secondary)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -598,14 +598,14 @@ private struct BoardAdd: View {
                     } label: { label("贴纸", "face.dashed").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("板子.加.贴纸")
-                    row("倒数日", "hourglass") { add(Slab(kind: .countdown, w: 2, h: 2, text: "纪念日", date: Calendar.current.date(byAdding: .day, value: 30, to: .now)), true) }
+                    row("倒数日", "hourglass") { add(Slab(kind: .countdown, w: 2, h: 2, text: String(localized: "纪念日"), date: Calendar.current.date(byAdding: .day, value: 30, to: .now)), true) }
                 }
                 if !media.isEmpty {
                     Section("媒体") {      // 资料库里的图：点一张放上首页，跟照片一样能取景、换样式
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                             ForEach(media.prefix(24), id: \.self) { n in
                                 Button {      // 复制一份归首页：原来那条对话删了，首页这张还在
-                                    guard let d = home.picture(n), let mine = home.keepPicture(d) else { home.flash("未能添加图片"); return }
+                                    guard let d = home.picture(n), let mine = home.keepPicture(d) else { home.flash(String(localized: "未能添加图片")); return }
                                     add(Slab(kind: .photo, w: 2, h: 2, photo: mine), false)
                                 } label: { MediaThumb(name: n) }
                                     .buttonStyle(.plain)
@@ -645,7 +645,7 @@ private struct BoardAdd: View {
                 let d = try? await item.loadTransferable(type: Data.self)
                 guard !Task.isCancelled else { return }
                 photo = nil
-                guard let d, let name = home.keepPicture(d) else { home.flash("未能添加照片"); return }
+                guard let d, let name = home.keepPicture(d) else { home.flash(String(localized: "未能添加照片")); return }
                 add(Slab(kind: .photo, w: 2, h: 2, photo: name), false)
             }
             .task(id: cut) {
@@ -653,12 +653,12 @@ private struct BoardAdd: View {
                 let d = try? await item.loadTransferable(type: Data.self)
                 guard !Task.isCancelled else { return }
                 cut = nil
-                guard let d, let img = await Task.detached(operation: { Home.shrink(d) }).value else { home.flash("未能打开照片"); return }
+                guard let d, let img = await Task.detached(operation: { Home.shrink(d) }).value else { home.flash(String(localized: "未能打开照片")); return }
                 cutting = CutImage(image: img)
             }
             .sheet(item: $cutting) { c in
                 CutoutSheet(image: c.image) { png in
-                    guard let n = home.keepCutout(png) else { home.flash("未能添加贴纸"); return }
+                    guard let n = home.keepCutout(png) else { home.flash(String(localized: "未能添加贴纸")); return }
                     add(Slab(kind: .sticker, w: 2, h: 2, photo: n), false)
                 }
             }
@@ -675,7 +675,7 @@ private struct BoardAdd: View {
     }
 
     private func label(_ name: String, _ icon: String) -> some View {
-        Label { Text(name).foregroundStyle(.primary) } icon: { Image(systemName: icon) }
+        Label { Text(String(localized: String.LocalizationValue(name))).foregroundStyle(.primary) } icon: { Image(systemName: icon) }
     }
 
     private func row(_ name: String, _ icon: String, _ act: @escaping () -> Void) -> some View {
@@ -768,7 +768,7 @@ private struct SlabEdit: View {
                 let d = try? await item.loadTransferable(type: Data.self)
                 guard !Task.isCancelled else { return }
                 photo = nil
-                guard let d, let name = home.keepPicture(d) else { home.flash("未能更换照片"); return }
+                guard let d, let name = home.keepPicture(d) else { home.flash(String(localized: "未能更换照片")); return }
                 draft.photo = name
                 draft.fx = nil; draft.fy = nil; draft.zoom = nil      // 换了照片：取景从中间重来
             }
@@ -811,7 +811,7 @@ private struct SlabEdit: View {
             Section {
                 TextField("名称", text: Binding { draft.text ?? "" } set: { draft.text = String($0.prefix(20)) })
                 DatePicker("日期", selection: Binding { draft.date ?? .now } set: { draft.date = $0 }, displayedComponents: .date)
-                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                    .environment(\.locale, .shown)
             }
         case .photo:
             Section("样式") {
@@ -837,13 +837,13 @@ private struct SlabEdit: View {
 
     private var title: String {
         switch draft.kind {
-        case .timeline: "今天的日程"
-        case .photo: "照片"
-        case .note: "便签"
-        case .countdown: "倒数日"
-        case .sticker: "贴纸"
-        case .app: "小应用"
-        case .card: "小组件"
+        case .timeline: String(localized: "今天的日程")
+        case .photo: String(localized: "照片")
+        case .note: String(localized: "便签")
+        case .countdown: String(localized: "倒数日")
+        case .sticker: String(localized: "贴纸")
+        case .app: String(localized: "小应用")
+        case .card: String(localized: "小组件")
         }
     }
 }

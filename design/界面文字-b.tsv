@@ -1,0 +1,494 @@
+# 界面文字（补）：在哪 | 原文（苹果导出的键） | 改后中文（空着=不改） | English。逻辑和服务文件里给人看的字（12-19 做英文版时补的）
+# Hands.swift：思考过程里的步骤、设置里的细项、确认框
+Sources	恢复到以前的版本：%@		Restore Previous Version: %@
+Sources	未能恢复版本：%@		Couldn’t Restore Version: %@
+Sources	编写代码：%@，运行正常		Write Code: %@ (Runs Without Errors)
+Sources	编写代码：%@，存在错误，需要修改		Write Code: %@ (Errors Found, Needs Revision)
+Sources	编写文档：%@		Write Document: %@
+Sources	查看 App 概况		View App Overview
+Sources	查看屏幕		View Screen
+Sources	发送表情		Send Sticker
+Sources	查看「%@」的画面		View Images in “%@”
+Sources	查看「%@」中存储的数据		View Data Stored in “%@”
+Sources	修改「%@」中存储的数据		Edit Data Stored in “%@”
+Sources	查看导入资料「%@」		View Imported Document “%@”
+Sources	查看代码：%@		View Code: %@
+Sources	提供 %lld 种外观供选择		one:Suggest %lld Appearance|other:Suggest %lld Appearances
+Sources	更换外观		Change Appearance
+Sources	恢复之前的外观		Restore Previous Appearance
+Sources	保存记忆：%@		Save Memory: %@
+Sources	删除手记：%@		Delete Journal Entry: %@
+Sources	编写手记：%@		Write Journal Entry: %@
+Sources	查找记忆：%@		Search Memories: %@
+Sources	查找记忆：日常		Search Memories: General
+Sources	修改记忆		Edit Memory
+Sources	准备工具：%@		Prepare Tools: %@
+Sources	开启「%@」		Turn On “%@”
+Sources	关闭「%@」		Turn Off “%@”
+Sources	更改名称：%@		Rename: %@
+Sources	修改 AI 设置		Edit AI Settings
+Sources	咨询 %@		Ask %@
+Sources	咨询另一个 AI		Ask Another AI
+Sources	创建群聊		Create Group Chat
+Sources	更改群名称：%@		Rename Group: %@
+Sources	更改说话方式		Change Speaking Style
+Sources	轻点：%@		Tap: %@
+Sources	滚动页面		Scroll Page
+Sources	读取网页：%@		Read Webpage: %@
+Sources	读取当前网页		Read Current Webpage
+Sources	打开网页：%@		Open Webpage: %@
+Sources	搜索：%@		Search: %@
+Sources	查询天气：%@		Check Weather: %@
+Sources	查询当前位置的天气		Check Weather for Current Location
+Sources	获取位置		Get Location
+Sources	控制家居设备：%@		Control Home Devices: %@
+Sources	音乐：播放		Music: Play
+Sources	音乐：暂停		Music: Pause
+Sources	音乐：继续播放		Music: Resume
+Sources	音乐：下一首		Music: Next Track
+Sources	音乐：上一首		Music: Previous Track
+Sources	音乐：查看正在播放的内容		Music: Now Playing
+Sources	音乐		Music
+Sources	添加跟进：%@		Add Follow-Up: %@
+Sources	预约语音通话：%@		Schedule Voice Call: %@
+Sources	交给电脑处理：%@		Hand Off to Computer: %@
+Sources	设置闹钟：%@		Set Alarm: %@
+Sources	设置闹钟：%@ 分钟后		Set Alarm: In %@ Minutes
+Sources	拨打电话：%@		Call: %@
+Sources	FaceTime 通话：%@		FaceTime: %@
+Sources	编写信息：%@		Write Message: %@
+Sources	编写邮件：%@		Write Email: %@
+Sources	查找联系人：%@		Look Up Contact: %@
+Sources	运行快捷指令：%@		Run Shortcut: %@
+Sources	打开：%@		Open: %@
+Sources	导航前往：%@		Get Directions to %@
+Sources	查找地点：%@		Find Place: %@
+Sources	浏览相册		Browse Photos
+Sources	显示照片		Show Photo
+Sources	生成图片：%@		Generate Image: %@
+Sources	修改图片：%@		Edit Image: %@
+Sources	打开手电筒		Turn On Flashlight
+Sources	关闭手电筒		Turn Off Flashlight
+Sources	调节屏幕亮度		Adjust Screen Brightness
+Sources	查看电量		Check Battery Level
+Sources	操作设备		Control Device
+Sources	设置提醒：%@ %@		Set Reminder: %1$@ %2$@
+Sources	制作小组件：%@		Create Widget: %@
+Sources	查看日历		View Calendar
+Sources	添加日程：%@		Add Event: %@
+Sources	查看提醒事项		View Reminders
+Sources	添加提醒事项：%@		Add Reminder: %@
+Sources	删除日程：%@		Delete Event: %@
+Sources	修改日程：%@		Edit Event: %@
+Sources	删除待办：%@		Delete To-Do: %@
+Sources	完成待办：%@		Complete To-Do: %@
+Sources	修改待办：%@		Edit To-Do: %@
+Sources	设置位置提醒：%@		Set Location Reminder: %@
+Sources	取消提醒：%@		Cancel Reminder: %@
+Sources	更改提醒时间：%@		Reschedule Reminder: %@
+Sources	查看已设定的提醒		View Scheduled Reminders
+Sources	控制家居设备：%@.%@ %@		Control Home Devices: %1$@.%2$@ %3$@
+Sources	保存记忆		Save Memories
+Sources	读取记忆		Read Memories
+Sources	修改和删除记忆		Edit and Delete Memories
+Sources	自动参考相关记忆		Reference Related Memories Automatically
+Sources	查看应用和动态壁纸的代码		View Code for Apps and Live Wallpapers
+Sources	创建和修改应用、动态壁纸		Create and Edit Apps and Live Wallpapers
+Sources	读取应用数据		Read App Data
+Sources	修改应用数据		Edit App Data
+Sources	读取导入资料		Read Imported Documents
+Sources	查看家居设备		View Home Devices
+Sources	控制家居设备		Control Home Devices
+Sources	读取日历和提醒事项		Read Calendars and Reminders
+Sources	添加和修改日程、提醒事项		Add and Edit Events and Reminders
+Sources	读取网页和联网搜索		Read Webpages and Search the Web
+Sources	读取健康数据		Read Health Data
+Sources	播放和切换音乐		Play and Change Music
+Sources	读取相册		Read Photos
+Sources	生成图片		Generate Images
+Sources	读取通讯录		Read Contacts
+Sources	拨打电话、编写信息和邮件		Make Calls and Write Messages and Emails
+Sources	打开其他 App 和快捷指令		Open Other Apps and Shortcuts
+Sources	咨询其他 AI		Consult Other AIs
+Sources	交给电脑处理		Hand Off to Computer
+Sources	读取网页后，AI 请求执行：%@		After reading a webpage, the AI wants to perform this action: %@
+Sources	开启主动消息（将在后台使用你的 API 密钥，由 AI 决定何时主动发消息，计入用量）		turn on Proactive Messages (runs in the background with your API key, the AI decides when to message you, and it counts toward usage)
+Sources	将「记忆」改为「%@」（其他 AI 可了解更多信息）		change Memory to “%@” (other AIs can learn more about you)
+Sources	；		; 
+Sources	读取网页后，AI 请求更改「%@」的设置：%@		After reading a webpage, the AI wants to change settings for “%1$@”: %2$@
+Sources	更改「%@」的设置：%@		Change settings for “%1$@”: %2$@
+Sources	重新开启你已关闭的「%@」		Turn back on “%@”, which you turned off.
+Sources	重新开启「%@」		Turn back on “%@”.
+# Mcp.swift
+Sources	使用「%@」的 %@		Use %2$@ from “%1$@”
+Sources	使用外部工具		Use External Tool
+Sources	地址无效：需以 https:// 开头（局域网地址可使用 http://）		Invalid address. It must start with https:// (local network addresses can use http://).
+Sources	需要密钥，或密钥不正确		A key is required, or the key is incorrect.
+Sources	服务返回错误（%lld）		The server returned an error (%lld).
+Sources	服务返回：%@		Server message: %@
+Sources	无法识别服务返回的内容，该地址可能不是 MCP 服务		Unable to read the server’s response. This address may not be an MCP server.
+Sources	无法连接此服务		Unable to connect to this server.
+Sources	使用密钥的服务必须使用 https 地址		Servers that use a key must use an https address.
+Sources	返回的内容过大		The response is too large.
+Sources	发生错误		An error occurred.
+Sources	暂不支持此服务的 MCP 版本（%@）		This server’s MCP version (%@) isn’t supported yet.
+Sources	AI 请求使用「%@」的工具 %@\n参数：%@		The AI wants to use the tool %2$@ from “%1$@”.\nParameters: %3$@
+Sources	%lld 个工具 · %@		Tools: %lld · %@
+Sources	删除「%@」？		Delete “%@”?
+Sources	此服务及已保存的密钥将被删除，AI 将无法再使用其工具。		This server and its saved key will be deleted, and the AI will no longer be able to use its tools.
+Sources	已更新：%lld 个工具		one:Updated. %lld tool available.|other:Updated. %lld tools available.
+Sources	密钥未能保存		The key couldn’t be saved.
+# Hass.swift
+Sources	地址无效		The address is invalid.
+Sources	无法识别返回内容，请检查地址是否为 Home Assistant		Unable to read the response. Check that the address belongs to Home Assistant.
+Sources	访问令牌无效或已失效		The access token is invalid or has expired.
+Sources	无法连接。请确认与 Home Assistant 处于同一网络，或使用外网地址		Unable to connect. Make sure you’re on the same network as Home Assistant, or use an external address.
+Sources	Home Assistant 返回错误（%lld）		Home Assistant returned an error (%lld).
+Sources	、		, 
+Sources	，		, 
+Sources	%@.%@（未指定设备）		%1$@.%2$@ (no device specified)
+Sources	%@.%@：%@		%1$@.%2$@: %3$@
+Sources	门锁、安防、车库门、脚本等操作每次都需要你确认。		Locks, security systems, garage doors, scripts, and similar actions always require your confirmation.
+Sources	已连接：%@		Connected: %@
+Sources	令牌保存失败，请重试		Unable to save the token. Try again.
+Sources	已连接，共 %lld 个设备		one:Connected. %lld device found.|other:Connected. %lld devices found.
+# Brief.swift
+Sources	今天的简报		Today’s Briefing
+Sources	轻点以让 AI 为你查看今天的天气、日程和待办。		Tap to have the AI check today’s weather, events, and to-dos.
+Sources	跟进		Follow-Up
+Sources	预约的语音通话时间已到，轻点以接通。		It’s time for your scheduled voice call. Tap to connect.
+Sources	帮我看看这件事现在怎么样了：%@		Check on how this is going: %@
+Sources	未接听		Missed Call
+# Draw.swift
+Sources	将此图片发送给「%@」进行修改。修改按张计费，费用由该服务收取。允许后将不再询问。		This image will be sent to “%@” for editing. Edits are billed per image by that service. You won’t be asked again after you allow this.
+Sources	使用「%@」生成图片。生成按张计费，费用由该服务收取。允许后将不再询问。		Images will be generated with “%@”. Each image is billed by that service. You won’t be asked again after you allow this.
+# Client.swift（对话里的出错提示）
+Sources	密钥不正确		The API key is incorrect.
+Sources	此账户余额不足		This account has insufficient balance.
+Sources	服务繁忙，请稍后重试		The service is busy. Try again later.
+Sources	当前网络无法连接此服务		This service can’t be reached on the current network.
+Sources	设备未连接网络		Your device isn’t connected to the internet.
+Sources	发生错误（%lld）		An error occurred (%lld).
+Sources	此中转地址必须以 https:// 开头		This relay URL must start with https://.
+Sources	AI 拒绝了此请求		The AI declined this request.
+Sources	回复中断		The reply was interrupted.
+# Recall.swift（记忆页、导入报告、确认框）
+Sources	%@ 至 %@		%1$@ to %2$@
+Sources	包含「%@」		containing “%@”
+Sources	项目「%@」		project “%@”
+Sources	允许「%@」本次查看你与其他 AI 的聊天记录和记忆？		Allow “%@” to view your chats and memories with other AIs this time?
+Sources	允许「%@」本次查看你与其他 AI 的聊天记录和记忆？\n范围：%@		Allow “%1$@” to view your chats and memories with other AIs this time?\nScope: %2$@
+Sources	日常		General
+Sources	记忆库未打开		Memories aren’t available right now.
+Sources	此记忆刚刚已被修改，页面已更新，请查看后再操作。		This memory was just changed, and the page has been updated. Review it before making changes.
+Sources	未能修改：%@		Couldn’t make the change: %@
+Sources	（找不到原消息）		(Original message not found)
+Sources	（此段原消息已隐藏）		(This part of the original message is hidden)
+Sources	删除此记忆？		Delete This Memory?
+Sources	已淡忘		Faded
+Sources	已过期		Expired
+Sources	有效期至 %@		Valid Until %@
+Sources	已撤销		Revoked
+Sources	已结束		Ended
+Sources	（已删除）		(Deleted)
+Sources	发生日期：%@		Occurred: %@
+Sources	有效期至：%@		Valid Until: %@
+Sources	已创建		Created
+Sources	已导入		Imported
+Sources	已更正		Corrected
+Sources	已更新		Updated
+Sources	已删除		Deleted
+Sources	由你编辑		Edited by You
+Sources	（AI）		 (AI)
+Sources	（自动整理）		 (Auto-Organize)
+Sources	记忆库未打开，无法导入		Memories aren’t available right now, so nothing was imported.
+Sources	另有 %lld 份其他数据（%@）已原样保存到「资料」		Other files saved as is to Documents (%1$lld): %2$@
+Sources	未导入：%@		Not imported: %@
+Sources	此文件夹看似为迁移包，但无法读取 manifest.json，未导入。迁移包可能已损坏。		This folder looks like a migration package, but manifest.json couldn’t be read, so nothing was imported. The package may be damaged.
+Sources	此文件夹中没有可导入的文件		This folder has no files that can be imported.
+Sources	此文件夹中没有可导入的文件（无法读取：%@）		This folder has no files that can be imported (unreadable: %@).
+Sources	此文件夹不是迁移包，其中的 %lld 个文件已原样保存到「资料」：%@。可以让 AI 将其做成应用。		This folder isn’t a migration package. Its files (%1$lld) were saved as is to Documents: %2$@. You can ask the AI to turn them into an app.
+Sources	此文件夹中没有迁移包		This folder doesn’t contain a migration package.
+Sources	迁移包中缺少 %@		The migration package is missing %@.
+Sources	%@ 的条目数量不符，迁移包可能不完整		The number of entries in %@ doesn’t match. The package may be incomplete.
+Sources	%@ 与导出时不一致，迁移包可能已损坏或被修改		%@ doesn’t match the exported version. The package may be damaged or modified.
+Sources	导入失败：%@		Import failed: %@
+Sources	此前已导入		Previously imported
+Sources	原记忆库中已修改，已同步更新		Updated to match changes in the original library
+Sources	存在冲突，已标记为待确认		Conflicting, marked as pending
+Sources	你此前已删除，未导入		Previously deleted by you, not imported
+Sources	双方均有修改，暂不处理		Changed in both places, left as is
+Sources	编号重复		Duplicate ID
+Sources	无法读取或内容为空		Unreadable or empty
+Sources	原记忆库修改了历史版本，此处未更改		Earlier versions changed in the original library, not changed here
+Sources	已补充的历史版本		Earlier versions added
+Sources	共 %lld 条记忆，处理结果如下：		one:%lld memory processed:|other:%lld memories processed:
+Sources	共 %lld 条记忆，处理结果如下（数量核对不一致）：		one:%lld memory processed (the counts don’t match):|other:%lld memories processed (the counts don’t match):
+Sources	共 %lld 条聊天消息，新导入 %lld 条，%lld 条无法读取，未导入		Messages: %1$lld. Newly imported: %2$lld. Unreadable and not imported: %3$lld.
+Sources	共 %lld 条聊天消息，新导入 %lld 条		Messages: %1$lld. Newly imported: %2$lld.
+Sources	其中 %lld 条为旧版草稿，暂不主动使用		one:%lld of these is an old draft and won’t be used proactively for now.|other:%lld of these are old drafts and won’t be used proactively for now.
+# Carried.swift（导入的资料）
+Sources	其余文件		remaining files
+Sources	已添加：%@。可以让 AI 将其做成应用。		Added: %@. You can ask the AI to turn it into an app.
+Sources	未添加：%@		Not added: %@
+Sources	%@（文件过大，超过 20 MB）		%@ (larger than 20 MB)
+Sources	%@（无法读取）		%@ (unreadable)
+Sources	%@（一次最多添加 9 张图片）		%@ (up to 9 images at a time)
+Sources	「%@」		“%@”
+Sources	%lld 行		one:%lld line|other:%lld lines
+Sources	非文本文件		Not a Text File
+Sources	手动添加		Added Manually
+Sources	尚未使用		Not Used Yet
+Sources	已导入%@		Imported into %@
+Sources	此资料将从 Yowo 中删除，AI 将无法再查看。		This document will be deleted from Yowo, and the AI will no longer be able to see it.
+Sources	此资料将从 Yowo 中删除，AI 将无法再查看；已导入应用的数据不受影响。		This document will be deleted from Yowo, and the AI will no longer be able to see it. Data already imported into apps is not affected.
+# Crowd.swift（群聊）
+Sources	群聊 · %@		Group Chat · %@
+Sources	另一个 AI		Another AI
+# Errands.swift
+Sources	读取网页后，AI 请求根据你当前的位置查找：「%@」		After reading a webpage, the AI wants to search near your current location for “%@”.
+# Preset.swift（作品页的现成应用；名字按内置文件名在显示时翻）
+Sources	记账		Budget
+Sources	倒数日		Countdown
+Sources	番茄钟		Pomodoro Timer
+Sources	习惯打卡		Habit Tracker
+Sources	记录支出和收入，按月查看开销		Track spending and income, and see where your money goes each month.
+Sources	查看距离考试、生日、纪念日还有几天		See how many days are left until exams, birthdays, and anniversaries.
+Sources	专注 25 分钟，休息 5 分钟		Focus for 25 minutes, then take a 5-minute break.
+Sources	每天打卡，查看连续天数		Check in every day and see your streak.
+Sources	已有同名作品「%@」，请先在作品中重命名或删除		A work named “%@” already exists. Rename or delete it in Works first.
+Sources	获取失败，请稍后重试		Unable to get the app. Try again later.
+# Vault.swift / Move.swift（记忆库出错，会显示在记忆页和导入报告里）
+Sources	此记忆刚刚已被修改，请先查看当前内容		This memory was just changed. Check the current version first.
+Sources	找不到此记忆		This memory can’t be found.
+Sources	正在导入另一个迁移包，请等待完成		Another migration package is being imported. Wait for it to finish.
+Sources	迁移数量核对不一致：%lld / %lld		The migration counts don’t match: %1$lld / %2$lld.
+# Lore.swift（知识库）
+Sources	关键词：%@		Keywords: %@
+Sources	此条目将从知识库中删除，删除后无法恢复。		This entry will be deleted from the knowledge base. This can’t be undone.
+# Helper.swift（小帮手）
+Sources	操作已中断，请重新发送。		Interrupted. Please send your message again.
+Sources	暂时无法回复。你可以轻点「添加 AI 连接」自行选择服务。		Unable to respond right now. You can tap Add AI Connection to choose a service yourself.
+# Tts.swift（语音朗读设置）
+Sources	iPhone 内置		iPhone Built-In
+Sources	音色 ID（可在 ElevenLabs 的 Voices 页面复制）		Voice ID (copy it from the Voices page in ElevenLabs)
+Sources	音色 ID，例如 female-shaonv、male-qn-jingying		Voice ID, e.g., female-shaonv, male-qn-jingying
+Sources	音色，例如 coral、nova、alloy、sage		Voice, e.g., coral, nova, alloy, sage
+Sources	密钥不正确，或额度已用完		The key is incorrect, or your quota has run out.
+Sources	声音服务返回错误（%lld）		The voice service returned an error (%lld).
+Sources	声音服务返回：%@		Voice service message: %@
+Sources	无法连接声音服务		Unable to connect to the voice service.
+Sources	未连接声音服务		No voice service is connected.
+Sources	无法识别返回的内容		Unable to read the response.
+Sources	未能获取音频		No audio was received.
+Sources	高级		Premium
+Sources	增强		Enhanced
+Sources	请填写 API 密钥		Enter an API key.
+Sources	你好呀，以后我就用这个声音跟你说话啦。		Hi! This is the voice I’ll use to talk with you from now on.
+Sources	已启用。		Turned on.
+Sources	已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。		The highest-quality Chinese voice on this device is in use. When VoiceOver is on, Read Aloud uses the VoiceOver settings first.
+Sources	可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。		You can download more natural Chinese voices for free. Go to Settings → Accessibility → Read & Speak → Voices → Chinese, then choose and download a voice marked Enhanced or Premium. Yowo uses it automatically after it downloads. When VoiceOver is on, Read Aloud uses the VoiceOver settings first.
+# Provider.swift（接入步骤、本地模型、思考强度）
+Sources	确保账户中有余额		Make sure your account has a balance
+Sources	提供免费模型		Free models are available
+Sources	本地模型		Local Model
+Sources	低		Low
+Sources	高		High
+Sources	超高		Extra High
+Sources	最高		Max
+# Seek.swift（联网搜索设置）/ Net.swift
+Sources	博查		Bocha
+Sources	SearXNG（自建）		SearXNG (Self-Hosted)
+Sources	API 密钥无效或已过期		The API key is invalid or has expired.
+Sources	请求过于频繁或额度已用完		Too many requests, or your quota has run out.
+Sources	搜索服务返回错误（%lld）		The search service returned an error (%lld).
+Sources	搜索服务返回的内容无法识别。SearXNG 需要在设置中启用 JSON 格式		Unable to read the search service’s response. SearXNG requires JSON output to be turned on in its settings.
+Sources	无法连接到搜索服务		Unable to connect to the search service.
+Sources	读取网页后，AI 请求联网搜索：「%@」		After reading a webpage, the AI wants to search the web for “%@”.
+Sources	连接成功，已启用。		Connected and turned on.
+Sources	读取网页后，AI 请求打开另一个网站：%@		After reading a webpage, the AI wants to open another website: %@
+# Backstage.swift（Yowo 后台）
+Sources	此内容不是 Yowo 后台的配对邀请		This isn’t a Yowo Host pairing invitation.
+Sources	无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；如果不在同一网络中，需要在电脑上设置 Yowo 服务器（或在两端连接 Tailscale）		Unable to connect to the computer. Make sure the computer is on and Yowo Host is running. If you’re not on the same network, set up a Yowo server on the computer, or connect both devices to Tailscale.
+Sources	电脑拒绝了请求		The computer declined the request.
+Sources	无法识别电脑返回的内容		Unable to read the computer’s response.
+Sources	电脑 %@		Computer %@
+Sources	尚未连接电脑		No computer is connected.
+Sources	发生错误，请稍后重试		An error occurred. Try again later.
+Sources	内容：%@		Content: %@
+Sources	网页：%@		Webpage: %@
+Sources	交给电脑处理：%@\n%@\n权限模式：%@\n任务内容将发送到你连接的电脑，由电脑上设置的 AI 服务处理。		Hand off to computer: %1$@\n%2$@\nPermission mode: %3$@\nThe task will be sent to your connected computer and handled by the AI service set up there.
+# Routine.swift（已设定的提醒）
+Sources	每天 %@		Daily at %@
+Sources	工作日 %@		Weekdays at %@
+Sources	每%@ %@		Every %1$@ at %2$@
+Sources	每月 %lld 日 %@		Monthly on day %1$lld at %2$@
+Sources	周日		Sunday
+Sources	周一		Monday
+Sources	周二		Tuesday
+Sources	周三		Wednesday
+Sources	周四		Thursday
+Sources	周五		Friday
+Sources	周六		Saturday
+Sources	已设定的提醒过多，系统最多保留 64 条，请先取消部分提醒		There are too many scheduled reminders. The system keeps up to 64, so cancel some first.
+Sources	到达「%@」附近时		When you arrive near “%@”
+Sources	未能取消，请重试		Unable to cancel. Try again.
+# Reach.swift（主动消息）
+Sources	主动发消息的原因：%@		Reason for this message: %@
+# Siri.swift / AssistantActions.swift（Siri 和快捷指令的回答）
+Sources	未收到问题		No question was received.
+Sources	尚未连接 AI 服务，请先打开 Yowo 完成连接		No AI service is connected. Open Yowo and connect one first.
+Sources	上一个问题仍在回复中，请稍后再问		The previous question is still being answered. Try again in a moment.
+Sources	未能发送，请打开 Yowo 重试		Unable to send. Open Yowo and try again.
+Sources	已取消		Canceled.
+Sources	对话已切换，请打开 Yowo 查看回答		The conversation changed. Open Yowo to see the answer.
+Sources	这一步需要你在 Yowo 中确认，已暂停。请打开 Yowo 重新发送		This step needs your confirmation in Yowo, so it was paused. Open Yowo and send it again.
+Sources	AI 未能回复，请打开 Yowo 查看		The AI couldn’t respond. Open Yowo to check.
+Sources	AI 未能开始回复，请打开 Yowo 查看		The AI couldn’t start responding. Open Yowo to check.
+Sources	AI 仍在回复，请打开 Yowo 查看		The AI is still responding. Open Yowo to check.
+Sources	已添加待办「%@」，将于 %@ 提醒		Added the to-do “%1$@”. You’ll be reminded on %2$@.
+Sources	已添加待办「%@」		Added the to-do “%@”.
+Sources	好的，将于 %@ 提醒你「%@」		OK. You’ll be reminded about “%2$@” on %1$@.
+Sources	Yowo 尚未获得「提醒事项」权限。请打开 Yowo，让 AI 添加一次待办并选择「允许」		Yowo doesn’t have access to Reminders yet. Open Yowo, ask the AI to add a to-do, and choose Allow.
+Sources	Yowo 没有「提醒事项」权限。请在 iPhone 的「设置 → Yowo」中开启		Yowo doesn’t have access to Reminders. Turn it on in Settings → Yowo on your iPhone.
+Sources	此设备上没有可添加待办的列表		There’s no list on this device that to-dos can be added to.
+Sources	未能添加待办，请稍后重试		Unable to add the to-do. Try again later.
+# Ringer.swift（闹钟）
+Sources	此闹钟已取消		This alarm has been canceled.
+Sources	已到时间或已失效，无法更改		This time has already passed or is no longer valid, so it can’t be changed.
+Sources	闹钟不支持每月重复		Alarms can’t repeat monthly.
+Sources	闹钟		Alarm
+# Locator.swift / Weather.swift / Context.swift
+Sources	读取网页后，AI 请求获取你当前的位置		After reading a webpage, the AI wants to get your current location.
+Sources	精确位置		Precise Location
+Sources	大致位置		Approximate Location
+Sources	读取网页后，AI 请求根据你当前的位置查询天气		After reading a webpage, the AI wants to check the weather for your current location.
+Sources	读取网页后，AI 请求查询天气：「%@」		After reading a webpage, the AI wants to check the weather for “%@”.
+Sources	未能压缩较早的聊天内容，请重试		Couldn’t condense earlier messages. Try again.
+# Scout.swift（跟进的通知）
+Sources	已到跟进时间：%@。轻点以继续跟进。		Time to follow up: %@. Tap to continue.
+# Shared/Sky.swift（天气现象，App 和小组件都用）
+Sources	晴		Clear
+Widgets	晴		Clear
+Sources	大致晴朗		Mostly Clear
+Widgets	大致晴朗		Mostly Clear
+Sources	多云		Partly Cloudy
+Widgets	多云		Partly Cloudy
+Sources	阴		Overcast
+Widgets	阴		Overcast
+Sources	雾		Fog
+Widgets	雾		Fog
+Sources	毛毛雨		Drizzle
+Widgets	毛毛雨		Drizzle
+Sources	冻毛毛雨		Freezing Drizzle
+Widgets	冻毛毛雨		Freezing Drizzle
+Sources	小雨		Light Rain
+Widgets	小雨		Light Rain
+Sources	中雨		Moderate Rain
+Widgets	中雨		Moderate Rain
+Sources	大雨		Heavy Rain
+Widgets	大雨		Heavy Rain
+Sources	冻雨		Freezing Rain
+Widgets	冻雨		Freezing Rain
+Sources	小雪		Light Snow
+Widgets	小雪		Light Snow
+Sources	中雪		Moderate Snow
+Widgets	中雪		Moderate Snow
+Sources	大雪		Heavy Snow
+Widgets	大雪		Heavy Snow
+Sources	米雪		Snow Grains
+Widgets	米雪		Snow Grains
+Sources	阵雨		Rain Showers
+Widgets	阵雨		Rain Showers
+Sources	强阵雨		Heavy Rain Showers
+Widgets	强阵雨		Heavy Rain Showers
+Sources	阵雪		Snow Showers
+Widgets	阵雪		Snow Showers
+Sources	雷阵雨		Thunderstorm
+Widgets	雷阵雨		Thunderstorm
+Sources	雷阵雨伴冰雹		Thunderstorm with Hail
+Widgets	雷阵雨伴冰雹		Thunderstorm with Hail
+Sources	未知		Unknown
+Widgets	未知		Unknown
+# Shared/Card.swift（积木的名字；Card.swift 三个 target 都编）
+Widgets	文字		Text
+Share	文字		Text
+Sources	最近回复		Latest Reply
+Widgets	最近回复		Latest Reply
+Share	最近回复		Latest Reply
+Sources	对话入口		Chat Shortcut
+Widgets	对话入口		Chat Shortcut
+Share	对话入口		Chat Shortcut
+Share	语音提问		Ask by Voice
+Sources	天气		Weather
+Widgets	天气		Weather
+Share	天气		Weather
+Sources	今日日程		Today’s Events
+Widgets	今日日程		Today’s Events
+Share	今日日程		Today’s Events
+Widgets	用量		Usage
+Share	用量		Usage
+Sources	小程序入口		Mini App Shortcut
+Widgets	小程序入口		Mini App Shortcut
+Share	小程序入口		Mini App Shortcut
+Widgets	倒数日		Countdown
+Share	倒数日		Countdown
+Sources	小程序数据		Mini App Data
+Widgets	小程序数据		Mini App Data
+Share	小程序数据		Mini App Data
+# Shared/CardFace.swift（小组件的样子，App 里预览也用）
+Sources	小		Small
+Widgets	小		Small
+Widgets	中		Medium
+Widgets	大		Large
+Sources	锁屏圆形		Lock Screen Circular
+Widgets	锁屏圆形		Lock Screen Circular
+Sources	锁屏长条		Lock Screen Rectangular
+Widgets	锁屏长条		Lock Screen Rectangular
+Sources	全天		All Day
+Widgets	全天		All Day
+Sources	AI 的最新回复会显示在这里		The AI’s latest reply appears here.
+Widgets	AI 的最新回复会显示在这里		The AI’s latest reply appears here.
+Sources	天气：请设置地点		Weather: Set a location.
+Widgets	天气：请设置地点		Weather: Set a location.
+Sources	%@ 天气暂不可用		Weather for %@ is unavailable.
+Widgets	%@ 天气暂不可用		Weather for %@ is unavailable.
+Sources	允许访问日历后显示今日日程		Allow calendar access to show today’s events.
+Widgets	允许访问日历后显示今日日程		Allow calendar access to show today’s events.
+Sources	本月 %@		%@ This Month
+Widgets	本月 %@		%@ This Month
+Sources	倒数日：请设置日期		Countdown: Set a date.
+Widgets	倒数日：请设置日期		Countdown: Set a date.
+Sources	小程序暂无数据		No mini app data yet.
+Widgets	小程序暂无数据		No mini app data yet.
+Widgets	对话		Chat
+Widgets	小程序		Mini App
+# Shared/Inbox.swift / Share（分享进来的）
+Sources	分享的文件		Shared File
+Widgets	分享的文件		Shared File
+Share	分享的文件		Shared File
+Share	分享的文字		Shared Text
+Share	、		, 
+Share	未添加：%@。单个文件不超过 20 MB。		Not added: %@. Each file must be 20 MB or smaller.
+# Watch
+Watch	发送失败。请将 iPhone 放在附近后重试。		Couldn’t send. Keep your iPhone nearby and try again.
+Watch	等待回复超时，请稍后重试。		Timed out waiting for a reply. Try again later.
+Watch	请在 iPhone 的 Yowo 首页允许访问日历和提醒事项		Allow access to Calendars and Reminders on the Yowo Home page on your iPhone.
+Watch	今天没有日程		No Events Today
+Watch	今天没有日程（未允许访问提醒事项）		No events today. Reminders access isn’t allowed.
+Watch	今天没有日程（未允许访问日历）		No events today. Calendar access isn’t allowed.
+Watch	未允许访问提醒事项，此处仅显示日程		Reminders access isn’t allowed, so only events are shown.
+Watch	未允许访问日历，此处仅显示待办		Calendar access isn’t allowed, so only to-dos are shown.
+Watch	已完成，%@		Completed, %@
+Watch	待办，%@		To-Do, %@
+Watch	此手表无法读取健康数据		This watch can’t read health data.
+Watch	未能开启。如果正在进行体能训练，请先结束，并确认已在 iPhone 的「健康」中允许 Yowo 读取心率。		Couldn’t turn on. If a workout is in progress, end it first, and make sure Yowo is allowed to read heart rate in the Health app on your iPhone.
+Watch	未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。		No heart rate was detected, so measuring was turned off. Make sure you’re wearing your watch snugly and that Yowo is allowed to read heart rate in the Health app on your iPhone.
+Watch	心率测量已停止。		Heart rate measuring stopped.
+Watch	心率测量已中断，请重新开启。		Heart rate measuring was interrupted. Turn it on again.
+Watch	开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。		When on, Apple Watch continuously measures your heart rate so the AI can see your current heart rate. This uses more battery. The workout isn’t saved after you turn it off.
+# Widgets（灵动岛、小组件占位）
+Widgets	正在回复…		Replying…
+Widgets	回复中		Replying
+Widgets	示例		Sample
+Sources	群聊		Group Chat

@@ -240,8 +240,8 @@ struct Desk: View {
 
     /// 日历、提醒事项少了哪样的权限，就提示哪样
     private var access: some View {
-        let missing = [Today.canSeeEvents ? nil : "日历", Today.canSeeTodos ? nil : "提醒事项"].compactMap { $0 }.joined(separator: "和")
-        let shows = Today.canSeeEvents ? "待办" : Today.canSeeTodos ? "日程" : "日程和待办"
+        let missing = [Today.canSeeEvents ? nil : String(localized: "日历"), Today.canSeeTodos ? nil : String(localized: "提醒事项")].compactMap { $0 }.joined(separator: String(localized: "和"))
+        let shows = Today.canSeeEvents ? String(localized: "待办") : Today.canSeeTodos ? String(localized: "日程") : String(localized: "日程和待办")
         return VStack(alignment: .leading, spacing: 12) {
             if Today.neverAsked {
                 Text("允许访问\(missing)后，这里会按时间列出今天的\(shows)。").font(.ui(.subheadline)).foregroundStyle(dim)
@@ -266,7 +266,7 @@ struct Desk: View {
         }
         .opacity(gone ? 0.45 : 1)
         .accessibilityElement(children: .combine)      // 待办：整行就是那个勾选按钮
-        .accessibilityLabel((i.kind == .event ? "日程，" : i.kind == .todo ? "待办，" : "提醒，") + Today.stamp(i) + "，" + i.title)
+        .accessibilityLabel(i.kind == .event ? String(localized: "日程，\(Today.stamp(i))，\(i.title)") : i.kind == .todo ? String(localized: "待办，\(Today.stamp(i))，\(i.title)") : String(localized: "提醒，\(Today.stamp(i))，\(i.title)"))
         .accessibilityValue(i.kind == .todo ? (i.done ? "已完成" : "未完成") : "")
     }
 
@@ -289,7 +289,7 @@ struct Desk: View {
 
     private func toggle(_ i: TodayItem) {
         guard let k = items.firstIndex(where: { $0.id == i.id }) else { return }
-        guard Today.setDone(i.id, !i.done) else { home.flash("未能更新待办"); return }
+        guard Today.setDone(i.id, !i.done) else { home.flash(String(localized: "未能更新待办")); return }
         if home.look.haptics != false { Home.buzz("light") }
         withAnimation(Motion.pick(Motion.fade)) { items[k].done.toggle() }
         tick += 1      // 勾之前发出去的查询作废：晚到的旧结果不能把这一下盖回去
@@ -320,11 +320,11 @@ struct Desk: View {
     }
 
     private func note(_ w: Watch) -> String {
-        if w.found != nil { return "已查到结果，轻点查看" }
-        let at = Date(timeIntervalSince1970: w.at), zh = Locale(identifier: "zh_CN")
-        if at < .now { return "已到时间，轻点继续" }
+        if w.found != nil { return String(localized: "已查到结果，轻点查看") }
+        let at = Date(timeIntervalSince1970: w.at), zh = Locale.shown
+        if at < .now { return String(localized: "已到时间，轻点继续") }
         let when = Calendar.current.isDateInToday(at) ? at.formatted(.dateTime.hour().minute().locale(zh)) : at.formatted(.dateTime.month().day().hour().minute().locale(zh))
-        return when + " 提醒" + (w.tries > 0 ? " · 已提前查询 \(w.tries) 次" : "")
+        return String(localized: "\(when) 提醒") + (w.tries > 0 ? String(localized: " · 已提前查询 \(w.tries) 次") : "")
     }
 
     /// 点一件在跟进的事：回到当时那段对话；后台已经查好的直接给结果
@@ -351,7 +351,7 @@ struct Desk: View {
                     .frame(width: 44, height: 50).contentShape(.rect)
             }
             .accessibilityLabel("添加")
-            TextField(home.mind.map { "给 \($0.name) 发消息" } ?? "输入消息", text: $text)
+            TextField(home.mind.map { String(localized: "给 \($0.name) 发消息") } ?? String(localized: "输入消息"), text: $text)
                 .focused($typing)
                 .accessibilityIdentifier("首页.输入框")
                 .submitLabel(.send)
@@ -381,7 +381,7 @@ struct Desk: View {
             guard case .success(let urls) = r, !urls.isEmpty else { return }
             Task {
                 let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
-                if !got.missed.isEmpty { home.flash("未添加：" + got.missed.joined(separator: "、")) }
+                if !got.missed.isEmpty { let list = got.missed.joined(separator: String(localized: "、")); home.flash(String(localized: "未添加：\(list)")) }
                 guard !got.took.isEmpty || !got.pictures.isEmpty else { return }
                 if !home.bubbles.isEmpty { home.fresh() }
                 carryText()
@@ -439,9 +439,9 @@ nonisolated enum DeskDate {
 
     static func text(_ kind: String, _ d: Date) -> String {
         switch kind {
-        case "dots": write("MM.dd EEE", "zh_CN", d)
+        case "dots": write("MM.dd EEE", Locale.shown.identifier, d)
         case "en": write("EEE MMM d", "en_US_POSIX", d).uppercased()
-        default: d.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.wide))
+        default: d.formatted(.dateTime.locale(.shown).month().day().weekday(.wide))
         }
     }
 

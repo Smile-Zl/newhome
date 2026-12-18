@@ -107,17 +107,17 @@ nonisolated enum Mcp {
         }
     }
 
-    static func brief(_ name: String) -> String { find(name).map { "用了「\($0.0.name)」的 \($0.1.name)" } ?? "用了外部工具" }
+    static func brief(_ name: String) -> String { find(name).map { String(localized: "使用「\($0.0.name)」的 \($0.1.name)") } ?? String(localized: "使用外部工具") }
 
     nonisolated enum Trouble: Error, Equatable { case address, key, status(Int), said(String), shape, net }
     static func words(_ t: Trouble) -> String {
         switch t {
-        case .address: "地址不对：要以 https:// 开头（局域网里的可以用 http://）"
-        case .key: "需要密钥，或者密钥不对"
-        case .status(let s): "服务返回错误（\(s)）"
-        case .said(let m): "服务说：\(m.prefix(200))"
-        case .shape: "服务回的内容认不出来，可能不是 MCP 地址"
-        case .net: "连不上这个服务"
+        case .address: String(localized: "地址无效：需以 https:// 开头（局域网地址可使用 http://）")
+        case .key: String(localized: "需要密钥，或密钥不正确")
+        case .status(let s): String(localized: "服务返回错误（\(s)）")
+        case .said(let m): String(localized: "服务返回：\(String(m.prefix(200)))")
+        case .shape: String(localized: "无法识别服务返回的内容，该地址可能不是 MCP 服务")
+        case .net: String(localized: "无法连接此服务")
         }
     }
 
@@ -136,7 +136,7 @@ nonisolated enum Mcp {
 
     /// 发一条 JSON-RPC 出去（请求、通知、回应都走这里）；回的状态不对就报错
     private static func post(_ url: URL, key: String, session: String?, version: String?, body: [String: Any]) async throws -> (URLSession.AsyncBytes, HTTPURLResponse, URLSession) {
-        if !key.isEmpty, url.scheme?.lowercased() != "https" { throw Trouble.said("带密钥的服务必须用 https 地址") }
+        if !key.isEmpty, url.scheme?.lowercased() != "https" { throw Trouble.said(String(localized: "使用密钥的服务必须使用 https 地址")) }
         var r = URLRequest(url: url)
         r.httpMethod = "POST"
         r.timeoutInterval = 60
@@ -182,7 +182,7 @@ nonisolated enum Mcp {
         do {
             for try await b in bytes {      // 边收边看，按收到的字节数限大小
                 size += 1
-                guard size <= 4_000_000 else { throw Trouble.said("回的内容太大") }
+                guard size <= 4_000_000 else { throw Trouble.said(String(localized: "返回的内容过大")) }
                 guard stream else { all.append(b); continue }
                 // 行尾可能是 LF、CR 或 CRLF
                 if b == 10, lastCR { lastCR = false; continue }
@@ -205,7 +205,7 @@ nonisolated enum Mcp {
         } catch let t as Trouble { throw t } catch { throw Trouble.net }
         if !stream, let m = JSON.read(String(decoding: all, as: UTF8.self)) { take(m) }
         guard let m = found else { throw Trouble.shape }
-        if let e = m["error"] as? [String: Any] { throw Trouble.said(e["message"] as? String ?? "出错了") }
+        if let e = m["error"] as? [String: Any] { throw Trouble.said(e["message"] as? String ?? String(localized: "发生错误")) }
         return (m["result"] as? [String: Any] ?? [:], sid)
     }
 
@@ -234,7 +234,7 @@ nonisolated enum Mcp {
             "protocolVersion": versions[0], "capabilities": [String: Any](), "clientInfo": ["name": "newhome", "version": "1.0"],
         ], id: 1)
         guard let version = r?["protocolVersion"] as? String else { throw Trouble.shape }
-        guard versions.contains(version) else { throw Trouble.said("这个服务的 MCP 版本（\(version)）暂不支持") }
+        guard versions.contains(version) else { throw Trouble.said(String(localized: "暂不支持此服务的 MCP 版本（\(version)）")) }
         _ = try await rpc(url, key: key, session: sid, method: "notifications/initialized", params: nil, id: nil, version: version)
         return (sid, version)
     }
@@ -262,7 +262,7 @@ nonisolated enum Mcp {
     static func call(_ s: McpServer, _ t: McpTool, args: [String: Any]) async throws -> String {
         guard let url = tidy(s.url) else { throw Trouble.address }
         let key = Mcp.key(s.id)
-        if !key.isEmpty, url.scheme?.lowercased() != "https" { throw Trouble.said("带密钥的服务必须用 https 地址") }
+        if !key.isEmpty, url.scheme?.lowercased() != "https" { throw Trouble.said(String(localized: "使用密钥的服务必须使用 https 地址")) }
         // 五分钟内用过这个服务：接着用上次的会话，不每次重新握手（服务器那边不会攒一堆会话）
         let k = s.id + "|" + url.absoluteString + "|" + String(key.hashValue)
         let greet: @Sendable () async throws -> (session: String?, version: String) = { try await hello(url, key: key) }
@@ -310,7 +310,7 @@ extension Home {
         // 服务没说只读的：每次都问一声（可能会改东西）
         if t.readOnly != true {
             let args = JSON.write(d)
-            guard await sure("AI 要使用「\(s.name)」的工具 \(t.name)\n参数：\(args.prefix(300))") else { return "对方没让用" }
+            guard await sure(String(localized: "AI 请求使用「\(s.name)」的工具 \(t.name)\n参数：\(String(args.prefix(300)))")) else { return "对方没让用" }
         }
         if Task.isCancelled { return "停下了" }
         do {
@@ -342,7 +342,7 @@ struct McpPage: View {
                     Toggle(isOn: $s.on) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.name)
-                            Text("\(s.tools.count) 个工具 · " + (URL(string: s.url)?.host() ?? s.url)).font(.ui(.caption)).foregroundStyle(.secondary)
+                            Text("\(s.tools.count) 个工具 · \(URL(string: s.url)?.host() ?? s.url)").font(.ui(.caption)).foregroundStyle(.secondary)
                         }
                     }
                     if !s.tools.isEmpty {
@@ -367,7 +367,7 @@ struct McpPage: View {
         }
         .modifier(Floor())
         .navigationTitle("MCP 服务").navigationBarTitleDisplayMode(.inline)
-        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in "这个服务和保存的密钥会删除，AI 将无法再使用它的工具。" }, button: "删除服务") { s in
+        .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in String(localized: "此服务及已保存的密钥将被删除，AI 将无法再使用其工具。") }, button: String(localized: "删除服务")) { s in
             Keychain.write("mcp." + s.id, "")
             servers.removeAll { $0.id == s.id }
             for g in home.grants where g.kind == "mcp" && g.id == s.id { home.revoke(g) }      // 它的授权也撤掉
@@ -384,7 +384,7 @@ struct McpPage: View {
         do {
             let tools = try await Mcp.list(u, key: Mcp.key(s.id))
             if let i = servers.firstIndex(where: { $0.id == s.id }) { servers[i].tools = tools }
-            said = "已更新：\(tools.count) 个工具"
+            said = String(localized: "已更新：\(tools.count) 个工具")
         } catch let e as Mcp.Trouble { said = Mcp.words(e) } catch { said = Mcp.words(.net) }
     }
 }
@@ -424,11 +424,11 @@ private struct McpAdd: View {
         defer { busy = false }
         guard let u = Mcp.tidy(url) else { said = Mcp.words(.address); return }
         let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !k.isEmpty, u.scheme?.lowercased() != "https" { said = "带密钥的服务必须用 https 地址"; return }
+        if !k.isEmpty, u.scheme?.lowercased() != "https" { said = String(localized: "使用密钥的服务必须使用 https 地址"); return }
         do {
             let tools = try await Mcp.list(u, key: k)
             var s = McpServer(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? (u.host() ?? "MCP") : name.trimmingCharacters(in: .whitespaces), url: u.absoluteString, tools: tools)
-            if !k.isEmpty { guard Keychain.write("mcp." + s.id, k) else { said = "密钥未能保存"; return } }
+            if !k.isEmpty { guard Keychain.write("mcp." + s.id, k) else { said = String(localized: "密钥未能保存"); return } }
             s.on = true
             done(s)
             dismiss()

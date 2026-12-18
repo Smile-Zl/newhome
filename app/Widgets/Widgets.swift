@@ -55,7 +55,7 @@ struct Entry: TimelineEntry {
 
 struct Feed: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry {
-        Entry(date: .now, card: Card(name: "示例", bricks: [Brick(kind: .text, text: "Yowo")]), glance: Glance(), outside: Outside())
+        Entry(date: .now, card: Card(name: String(localized: "示例"), bricks: [Brick(kind: .text, text: "Yowo")]), glance: Glance(), outside: Outside())
     }
 
     func snapshot(for configuration: PickCard, in context: Context) async -> Entry { await entry(configuration) }

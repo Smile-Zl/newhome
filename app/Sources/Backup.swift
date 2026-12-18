@@ -21,11 +21,11 @@ nonisolated enum Backup {
         case notBackup, missing(String), broken(String), badPath(String), noVault
         var words: String {
             switch self {
-            case .notBackup: "这个文件夹不是 Yowo 的备份"
-            case .missing(let f): "备份里少了 \(f)"
-            case .broken(let f): "\(f) 跟备份时不一样，可能没传完整或者坏了"
-            case .badPath(let f): "备份里有个东西不对：\(f)"
-            case .noVault: "记忆库没打开，现在备份会缺记忆，先不备份"
+            case .notBackup: String(localized: "此文件夹不是 Yowo 备份")
+            case .missing(let f): String(localized: "备份中缺少 \(f)")
+            case .broken(let f): String(localized: "\(f) 与备份时不一致，可能未完整传输或已损坏")
+            case .badPath(let f): String(localized: "备份中的内容有误：\(f)")
+            case .noVault: String(localized: "记忆库未打开，此时备份将缺少记忆，因此暂不备份")
             }
         }
     }
@@ -283,7 +283,8 @@ extension Home {
         let bad = await stash.settle(things)
         if !bad.isEmpty {
             let names = bad.compactMap { r in things.last { $0.root == r }?.name }
-            return (nil, "「" + names.joined(separator: "」「") + "」存的数据这会儿没整理好，先没备份。过一会儿再试")
+            let list = names.formatted(.list(type: .and))
+            return (nil, String(localized: "「\(list)」中存储的数据暂未整理完成，因此暂不备份。请稍后重试"))
         }
         flush()
         let stamp = Date.now.formatted(.iso8601.year().month().day()) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
@@ -294,7 +295,7 @@ extension Home {
             return (out, nil)
         } catch {
             try? FileManager.default.removeItem(at: out.deletingLastPathComponent())
-            return (nil, (error as? Backup.Trouble)?.words ?? "没备份成：\(error)")
+            return (nil, (error as? Backup.Trouble)?.words ?? String(localized: "备份失败：\(String(describing: error))"))
         }
     }
 
@@ -304,11 +305,11 @@ extension Home {
         defer { if open { dir.stopAccessingSecurityScopedResource() } }
         do {
             let m = try await Task.detached { try Backup.stage(dir, root: .applicationSupportDirectory) }.value
-            return "核对过了：\(m.files.count) 个文件，备份于 \(m.made.formatted(date: .abbreviated, time: .shortened))。\n把 app 彻底关掉再打开，就整个换成这份；现在这些会留一份在手机里。\n接的 AI 和密钥不在备份里，换好后接着用这台手机上接好的。"
+            return String(localized: "校验完成：共 \(m.files.count) 个文件，备份于 \(m.made.formatted(date: .abbreviated, time: .shortened))。\n完全退出并重新打开 App 后将替换为此备份，当前数据会在本机保留一份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。")
         } catch let t as Backup.Trouble {
             return t.words
         } catch {
-            return "没核对成：\(error)"
+            return String(localized: "校验失败：\(String(describing: error))")
         }
     }
 }
@@ -331,13 +332,13 @@ struct BackupSection: View {
         Section {
             Toggle("自动备份到 iCloud", isOn: $cloudOn).onChange(of: cloudOn) { _, v in home.cloudOn = v }
             Button(home.cloudBusy ? "正在备份到 iCloud…" : "立即备份到 iCloud", systemImage: "icloud.and.arrow.up") {
-                Task { cloudSaid = await home.cloudBackupNow() ?? "已备份到 iCloud" }
+                Task { cloudSaid = await home.cloudBackupNow() ?? String(localized: "已备份到 iCloud") }
             }
             .disabled(home.cloudBusy)
         } header: {
             Text("iCloud")
         } footer: {
-            Text((home.cloudAt.map { "上次备份：" + $0.formatted(date: .abbreviated, time: .shortened) + "。" } ?? "") + "每天最多自动备份一次，保留最近 3 份，存在你自己的 iCloud 里。换新手机后，打开 Yowo 会询问是否恢复。AI 的密钥不包含在内。")
+            Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(date: .abbreviated, time: .shortened))。") } ?? "") + String(localized: "每天最多自动备份一次，保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。"))
         }
         .alert("iCloud 备份", isPresented: Binding { cloudSaid != nil } set: { if !$0 { cloudSaid = nil } }) { Button("确定") {} } message: { Text(cloudSaid ?? "") }
         Section {
@@ -363,7 +364,7 @@ struct BackupSection: View {
         }
         .disabled(busy)
         .fileMover(isPresented: $moving, file: made) { r in
-            if case .failure(let e) = r { said = "没放好：\(e.localizedDescription)" }
+            if case .failure(let e) = r { said = String(localized: "未能存储：\(e.localizedDescription)") }
             tidy()
         } onCancellation: { tidy() }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in
@@ -382,7 +383,7 @@ struct BackupSection: View {
                 }
             }
             Button("取消", role: .cancel) { chosen = nil }
-        } message: { Text((pending ? "之前选择的待恢复备份会被这份替换。" : "") + "当前的对话、记忆、应用和外观设置会换成这份备份，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。") }
+        } message: { Text((pending ? String(localized: "之前选择的待恢复备份将被此备份替换。") : "") + String(localized: "当前的对话、记忆、应用和外观设置将替换为此备份中的内容，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。")) }
         .alert("备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }
 

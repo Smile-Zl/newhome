@@ -88,7 +88,7 @@ struct JotSection: View {
                 .swipeActions(allowsFullSwipe: false) { Button("删除", role: .destructive) { binning = j } }
             }
         } header: { Text("手记") } footer: { if all.isEmpty { Text("AI 希望长期记住的内容会显示在这里。") } }
-        .askDelete($binning, title: { "删除「\($0.title)」？" }, message: { _ in "这一页会从手记中删除，删除后无法恢复。" }) { j in if !home.keepJots(home.jots.filter { $0.id != j.id }) { home.flash("未能删除，请重试") } }
+        .askDelete($binning, title: { String(localized: "删除「\($0.title)」？") }, message: { _ in String(localized: "此页将从手记中删除，删除后无法恢复。") }) { j in if !home.keepJots(home.jots.filter { $0.id != j.id }) { home.flash(String(localized: "未能删除，请重试")) } }
         .sheet(item: $editing) { j in JotEdit(jot: j).modifier(Follow()) }
     }
 }

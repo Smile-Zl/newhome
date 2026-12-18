@@ -242,7 +242,7 @@ struct Talk: View {
     /// 顶上的标题：群聊写成员，单聊写那家的名字
     private var title: String {
         guard home.isGroup else { return home.mind?.name ?? "" }
-        return home.groupName ?? home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: "、")
+        return home.groupName ?? home.members.map { Crowd.name($0, minds: home.minds) }.joined(separator: String(localized: "、"))
     }
 
     /// 翻到头、手也停了：往上多画一截，画面停在原来那句。手每翻一回最多接一截，不会自己一直接下去
@@ -519,8 +519,8 @@ private struct TimeMark: View {
     let edge: Alignment
     var tap: Bit? = nil      // 样例里：点它改哪一块
     var body: some View {
-        Text(Calendar.current.isDateInToday(date) ? date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "zh_CN")))
-                                                  : date.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN"))))
+        Text(Calendar.current.isDateInToday(date) ? date.formatted(.dateTime.hour().minute().locale(.shown))
+                                                  : date.formatted(.dateTime.month().day().hour().minute().locale(.shown)))
             .font(.ui(.caption2)).foregroundStyle(.secondary).monospacedDigit()
             .modifier(TapIf(bit: tap))
             .frame(maxWidth: .infinity, alignment: edge)
@@ -537,20 +537,20 @@ private struct TapIf: ViewModifier {
 /// 改外观时样例用的几句话。只在内存里，不进对话、不存盘
 private struct Demo {
     let start = Date.now.addingTimeInterval(-1500)
-    let ask = Bubble(mine: true, text: "今晚想听点轻松的歌")
+    let ask = Bubble(mine: true, text: String(localized: "今晚想听点轻松的歌"))
     let thinking = Bubble(mine: false)
-    let reply = Bubble(mine: false, text: "（把灯调暗了一点）\n好，给你挑了两首：\n\n- **晚风**\n- 慢慢\n\n> 轻一点的，适合收尾。\n\n```\nplay(\"晚风\")\n```\n\n详情见[歌单](https://example.com)。")
+    let reply = Bubble(mine: false, text: String(localized: "（把灯调暗了一点）\n好，给你挑了两首：\n\n- **晚风**\n- 慢慢\n\n> 轻一点的，适合收尾。\n\n```\nplay(\"晚风\")\n```\n\n详情见[歌单](https://example.com)。"))
     let photo = Bubble(mine: true)
     let file = Bubble(mine: true)
-    let quoted = Bubble(mine: true, text: "就第一首吧")
+    let quoted = Bubble(mine: true, text: String(localized: "就第一首吧"))
     let tools = Bubble(mine: false)
 
     init() {
-        thinking.doing = "正在查找歌曲"
-        reply.thought = "对方想放松，挑两首节奏慢的。"
-        quoted.quote = "AI：晚风"
-        file.files = ["歌单.pdf"]
-        tools.acts = [Act(id: "demo", name: "music", input: "{}", result: "已播放")]
+        thinking.doing = String(localized: "正在查找歌曲")
+        reply.thought = String(localized: "对方想放松，挑两首节奏慢的。")
+        quoted.quote = String(localized: "AI：晚风")
+        file.files = [String(localized: "歌单.pdf")]
+        tools.acts = [Act(id: "demo", name: "music", input: "{}", result: String(localized: "已播放"))]
     }
 }
 
@@ -671,12 +671,12 @@ private struct Row: View {
 
     var body: some View {
         if !bubble.log.isEmpty {      // 通话记录：居中一个小胶囊
-            Label(bubble.log, systemImage: bubble.log.hasPrefix("通话时长") ? "phone" : "phone.down")
+            Label(Call.shownLog(bubble.log), systemImage: bubble.log.hasPrefix("通话时长") ? "phone" : "phone.down")
                 .font(.ui(.footnote)).foregroundStyle(.secondary)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(.fill.tertiary, in: .capsule)
                 .frame(maxWidth: .infinity)
-                .accessibilityLabel("语音通话，" + bubble.log)
+                .accessibilityLabel(String(localized: "语音通话，\(Call.shownLog(bubble.log))"))
         } else if bubble.cue, bubble.text.hasPrefix(Night.mark) {      // 陪睡记录：一张小卡
             VStack(alignment: .leading, spacing: 4) {
                 Label("陪睡记录", systemImage: "moon.zzz").font(.ui(.footnote).weight(.semibold))
@@ -698,7 +698,7 @@ private struct Row: View {
                     Text(q.drop { $0 != "：" }.dropFirst()).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(2)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .overlay(alignment: .leading) { Capsule().fill(.tint.opacity(0.5)).frame(width: 2) }
-                        .accessibilityLabel("引用：" + q)
+                        .accessibilityLabel(String(localized: "引用：\(q)"))
                 }
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .mine, corner: paint.corner + 5)) }
                 if !bubble.meme.isEmpty { MemeView(id: bubble.meme).allowsHitTesting(false) }
@@ -730,7 +730,7 @@ private struct Row: View {
                     ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
                         let stuck = self.stuck(i, parts)
                         Words(text: part.text).foregroundStyle(paint.theirInk.color)
-                            .accessibilityHint(who + "说的")
+                            .accessibilityHint(String(localized: "\(who)说的"))
                             .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : (paint.pad * 0.62).rounded())
                             .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha, who: 1) } }
                             .contextMenu {
@@ -794,7 +794,7 @@ private struct Row: View {
             if last, !home.writing, bubble.by != "guide" {      // 重新说只给最后一句：重说前面的，后面就对不上了
                 Button { home.again() } label: { Image(systemName: "arrow.clockwise").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("重新生成")
             }
-            Button { UIPasteboard.general.string = Home.plain(whole ?? bubble.text); home.flash("已复制") } label: { Image(systemName: "doc.on.doc").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("复制")      // 复制整个回复，不用长按也找得到
+            Button { UIPasteboard.general.string = Home.plain(whole ?? bubble.text); home.flash(String(localized: "已复制")) } label: { Image(systemName: "doc.on.doc").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("复制")      // 复制整个回复，不用长按也找得到
             Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "朗读")
         }
         .font(.ui(.footnote)).foregroundStyle(.secondary).buttonStyle(.plain)
@@ -804,7 +804,7 @@ private struct Row: View {
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关
     private var copy: some View {
         Group {
-            Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash("已复制") }
+            Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash(String(localized: "已复制")) }
             Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine, bubble.id) }
             Button("编辑", systemImage: "pencil") { editing = true }
             Button("删除", systemImage: "trash", role: .destructive) {
@@ -999,7 +999,7 @@ private struct Composer: View {
 
     private func send() {
         guard !words.isEmpty || !picked.isEmpty || !docs.isEmpty else { return }
-        guard !reading else { home.flash("文件还在读取"); return }      // 等读完一起发，不把字和文件拆成两条
+        guard !reading else { home.flash(String(localized: "文件仍在读取中")); return }      // 等读完一起发，不把字和文件拆成两条
         said()
         importing?.cancel()      // 还在导的图不混进下一句
         if home.say(words, pictures: picked, files: docs) { text = ""; picked = []; docs = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil; home.typedFiles[home.id] = nil }
@@ -1048,7 +1048,7 @@ private struct Composer: View {
         let pictures = picked + d.pictures, files = docs + d.files.filter { !docs.contains($0) }, over = max(pictures.count - 9, 0) + max(files.count - 9, 0)
         picked = Array(pictures.prefix(9))
         docs = Array(files.prefix(9))
-        if over > 0 { home.flash("图片和文件各最多 9 个，\(over) 个未添加") }
+        if over > 0 { home.flash(String(localized: "图片和文件各最多 9 个，\(over) 个未添加")) }
     }
 
     private func loadDraft(_ chat: UUID) {
@@ -1158,7 +1158,7 @@ private struct Composer: View {
                 reading = true
                 let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
                 reading = false
-                if !got.missed.isEmpty { home.flash("未添加：" + got.missed.joined(separator: "、")) }
+                if !got.missed.isEmpty { let list = got.missed.joined(separator: String(localized: "、")); home.flash(String(localized: "未添加：\(list)")) }
                 if home.id == chat {
                     picked = Array((picked + got.pictures).prefix(9))
                     docs = Array((docs + got.took.filter { !docs.contains($0) }).prefix(9))
@@ -1230,7 +1230,7 @@ private struct Composer: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(name)
+        .accessibilityLabel(String(localized: String.LocalizationValue(name)))
         .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
 }
@@ -1439,15 +1439,22 @@ struct Asks: ViewModifier {
             } message: { Text(helpWords) }
     }
 
-    private var lookTitle: String { (home.mind?.name ?? "当前模型") + " 无法识别图片" }
-    private var lookWords: String {
-        let other = home.lookAsk?.name ?? "其他 AI"
-        return "是否让 \(other) 先识别图片并生成文字描述，再交给 \(home.mind?.name ?? "当前模型")？图片将发送给 \(other)。允许后将不再询问。"
+    private var lookTitle: String {
+        let name = home.mind?.name ?? String(localized: "当前模型")
+        return String(localized: "\(name) 无法识别图片")
     }
-    private var helpTitle: String { "允许咨询 " + (home.helpAsk?.to.name ?? "其他 AI") + "？" }
+    private var lookWords: String {
+        let other = home.lookAsk?.name ?? String(localized: "其他 AI"), now = home.mind?.name ?? String(localized: "当前模型")
+        return String(localized: "是否让 \(other) 先识别图片并生成文字描述，再交给 \(now)？图片将发送给 \(other)。允许后将不再询问。")
+    }
+    private var helpTitle: String {
+        let name = home.helpAsk?.to.name ?? String(localized: "其他 AI")
+        return String(localized: "允许咨询 \(name)？")
+    }
     private var helpWords: String {
         let a = home.helpAsk
-        return (home.speaker?.name ?? "AI") + " 将把一段内容（\(a?.words ?? 0) 字）发送给 " + (a?.to.name ?? "其他 AI") + "（" + (a?.whereTo ?? "") + "）以获取意见。允许后将不再询问。"
+        let who = home.speaker?.name ?? "AI", to = a?.to.name ?? String(localized: "其他 AI"), place = a?.whereTo ?? "", n = a?.words ?? 0
+        return String(localized: "\(who) 将把一段内容（\(n) 字）发送给 \(to)（\(place)）以获取意见。允许后将不再询问。")
     }
 }
 
@@ -1551,7 +1558,7 @@ struct ModelChip: View {
                 .padding(.horizontal, 12).frame(minHeight: 32)
                 .background(.fill.tertiary, in: .capsule)
             }
-            .accessibilityLabel("切换模型，当前为 " + now.model)
+            .accessibilityLabel(String(localized: "切换模型，当前为 \(now.model)"))
         }
     }
 }
@@ -1608,7 +1615,7 @@ private struct PickBar: View {
                     }
                 } message: {
                     let extra = home.removalCount(chosen) - chosen.count
-                    Text((extra > 0 ? "包括你的消息后面的 \(extra) 条 AI 回复。" : "") + "其中的提醒和预约也会取消。删除后几秒内可以撤销。")
+                    Text((extra > 0 ? String(localized: "包括你的消息之后的 \(extra) 条 AI 回复。") : "") + String(localized: "其中的提醒和预约也会取消。删除后几秒内可以撤销。"))
                 }
         }
         .buttonStyle(.plain)
@@ -1634,7 +1641,7 @@ private struct PickBar: View {
         // 像微信的聊天记录：名字 + 时间，下一行是话。她那边写她设的称呼，没设就只写时间
         let who = home.mind?.name ?? "AI"
         let t = chosen.map { b in
-            let when = b.at.map { $0.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) } ?? ""
+            let when = b.at.map { $0.formatted(.dateTime.locale(.shown).month().day().hour().minute()) } ?? ""
             let name = b.mine ? myName.trimmingCharacters(in: .whitespaces) : who
             return [name, when].filter { !$0.isEmpty }.joined(separator: "  ") + "\n" + b.text
         }.joined(separator: "\n\n")
@@ -1686,10 +1693,11 @@ struct Steps: View {
     private var title: String {
         if running, let at = acts.firstIndex(where: { $0.result.isEmpty }) {
             let now = acts[at], i = at + 1
-            return (Act.doing(now.name).isEmpty ? "正在处理" : "正" + Act.doing(now.name)) + (acts.count > 1 ? " · 第 \(i)/\(acts.count) 步" : "")
+            let d = Act.doing(now.name)
+            return (d.isEmpty ? String(localized: "正在处理") : d.hasPrefix("在") ? "正" + d : d) + (acts.count > 1 ? String(localized: " · 第 \(i)/\(acts.count) 步") : "")
         }
         let bad = acts.filter(\.refused).count
-        return Steps.summary(acts) + (bad > 0 ? " · \(bad) 项未完成" : "")
+        return Steps.summary(acts) + (bad > 0 ? String(localized: " · \(bad) 项未完成") : "")
     }
 
     /// 做完了收成一句话：只有一步就是那一步本身；好几步按做的事说（「写代码、查天气 2 次」），说不出来的算「用了几个工具」
@@ -1704,11 +1712,11 @@ struct Steps: View {
             if count[w] == nil { names.append(w) }
             count[w, default: 0] += 1
         }
-        var parts = names.prefix(3).map { w in (count[w] ?? 1) > 1 ? "\(w) \(count[w] ?? 1) 次" : w }
+        var parts = names.prefix(3).map { w in (count[w] ?? 1) > 1 ? String(localized: "\(w) \(count[w] ?? 1) 次") : w }
         let rest = names.dropFirst(3).reduce(0) { $0 + (count[$1] ?? 0) } + other
-        if parts.isEmpty { return "用了 \(acts.count) 个工具" }
-        if rest > 0 { parts.append("另外 \(rest) 项") }
-        return parts.joined(separator: "、")
+        if parts.isEmpty { return String(localized: "使用了 \(acts.count) 个工具") }
+        if rest > 0 { parts.append(String(localized: "另外 \(rest) 项")) }
+        return parts.joined(separator: String(localized: "、"))
     }
 
     var body: some View {
@@ -1794,8 +1802,8 @@ private struct ActBlocks: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            block("输入", ActBlocks.pretty(act.input))
-            if !act.result.isEmpty { block("输出", act.result) }
+            block(String(localized: "输入"), ActBlocks.pretty(act.input))
+            if !act.result.isEmpty { block(String(localized: "输出"), act.result) }
         }
     }
 
@@ -1810,7 +1818,7 @@ private struct ActBlocks: View {
                     Task { try? await Task.sleep(for: .seconds(1.5)); if copied == name { copied = nil } }
                 } label: { Image(systemName: copied == name ? "checkmark" : "doc.on.doc") }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
-                .accessibilityLabel("复制" + name)
+                .accessibilityLabel(String(localized: "复制\(name)"))
             }
             Text(String(text.prefix(20000))).font(.ui(.footnote).monospaced())
                 .textSelection(.enabled)
@@ -1828,7 +1836,7 @@ private struct ActSheet: View {
 
     private var title: String {
         let d = Act.doing(act.name)
-        return d.hasPrefix("在") ? String(d.dropFirst()) : (d.isEmpty ? "工具调用" : d)
+        return d.hasPrefix("在") ? String(d.dropFirst()) : (d.isEmpty ? String(localized: "工具调用") : d)
     }
 
     var body: some View {

@@ -17,16 +17,16 @@ nonisolated struct Brick: Codable, Identifiable, Equatable, Sendable {
         var id: String { rawValue }
         var name: String {
             switch self {
-            case .text: "文字"
-            case .reply: "最近回复"
-            case .chat: "对话入口"
-            case .ask: "语音提问"
-            case .weather: "天气"
-            case .agenda: "今日日程"
-            case .usage: "用量"
-            case .app: "小程序入口"
-            case .countdown: "倒数日"
-            case .note: "小程序数据"
+            case .text: String(localized: "文字")
+            case .reply: String(localized: "最近回复")
+            case .chat: String(localized: "对话入口")
+            case .ask: String(localized: "语音提问")
+            case .weather: String(localized: "天气")
+            case .agenda: String(localized: "今日日程")
+            case .usage: String(localized: "用量")
+            case .app: String(localized: "小程序入口")
+            case .countdown: String(localized: "倒数日")
+            case .note: String(localized: "小程序数据")
             }
         }
         var icon: String {

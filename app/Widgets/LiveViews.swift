@@ -20,14 +20,14 @@ struct ReplyLiveWidget: Widget {
                     else { Text(ctx.state.started, style: .timer).font(.caption.monospacedDigit()).frame(width: 44) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(ctx.state.line.isEmpty ? (ctx.state.doing.isEmpty ? "正在回复…" : ctx.state.doing + "…") : ctx.state.line)
+                    Text(ctx.state.line.isEmpty ? (ctx.state.doing.isEmpty ? String(localized: "正在回复…") : ctx.state.doing + "…") : ctx.state.line)
                         .font(.subheadline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
                 Mark(a: ctx.attributes, size: 22)
             } compactTrailing: {
                 if ctx.state.done { Image(systemName: "checkmark").foregroundStyle(Color(hex: ctx.attributes.tint)) }
-                else { Text(ctx.state.doing.isEmpty ? "回复中" : String(ctx.state.doing.prefix(4))).font(.caption2).foregroundStyle(.secondary) }
+                else { Text(ctx.state.doing.isEmpty ? String(localized: "回复中") : String(ctx.state.doing.prefix(4))).font(.caption2).foregroundStyle(.secondary) }
             } minimal: {
                 Mark(a: ctx.attributes, size: 22)
             }

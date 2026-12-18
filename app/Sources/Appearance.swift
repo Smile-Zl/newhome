@@ -234,7 +234,7 @@ struct AppearancePage: View {
     @State private var undo: (now: Look, words: String, id: UUID)?      // 刚换的主题：几秒内能撤销。now 是换上以后的样子，之后又改过别的就不给撤了
 
     /// 材质只有四种（卡片、面板用的）
-    static let materials: [(key: String, name: String)] = [("native", "默认"), ("liquid", "玻璃"), ("paper", "纸张"), ("raised", "浮雕"), ("neon", "霓虹")]
+    static let materials: [(key: String, name: String)] = [("native", String(localized: "默认")), ("liquid", String(localized: "玻璃")), ("paper", String(localized: "纸张")), ("raised", String(localized: "浮雕")), ("neon", String(localized: "霓虹"))]
 
     private var plain: Look { var l = home.look.reset(); l.name = "默认"; return l }
 
@@ -243,7 +243,8 @@ struct AppearancePage: View {
         let before = home.look
         guard before != (keep ? l.keeping(before) : l) else { return }
         home.wear(l, keep: keep)
-        undo = (home.look, "已应用「\(l.name ?? "默认")」", UUID())
+        let shown = l.name.map { $0 == "默认" ? String(localized: "默认") : $0 } ?? String(localized: "默认")
+        undo = (home.look, String(localized: "已应用「\(shown)」"), UUID())
         drop()
     }
 
@@ -272,7 +273,7 @@ struct AppearancePage: View {
             }
             .clipShape(.rect(cornerRadius: 16, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.separator)), lineWidth: on ? 2.5 : 0.5) }
-            Text(l.name ?? "").font(.ui(.caption)).lineLimit(1).foregroundStyle(on ? .primary : .secondary)
+            Text(l.name == "默认" ? String(localized: "默认") : l.name ?? "").font(.ui(.caption)).lineLimit(1).foregroundStyle(on ? .primary : .secondary)
         }
         .frame(width: 76)
         .contentShape(.rect)
@@ -282,7 +283,7 @@ struct AppearancePage: View {
         Button(action: pick) { chipFace(l, dark: dark, on: on) }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(l.name ?? "主题").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityLabel(l.name == "默认" ? String(localized: "默认") : l.name ?? String(localized: "主题")).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             .accessibilityIdentifier("主题." + (l.name ?? ""))
     }
 
@@ -302,7 +303,7 @@ struct AppearancePage: View {
                         chipFace(l, dark: paint.dark, on: look.name == l.name)
                     } primaryAction: { apply(l) }
                     .menuStyle(.button).buttonStyle(.plain).menuOrder(.fixed)
-                    .accessibilityLabel(l.name ?? "主题").accessibilityIdentifier("主题." + (l.name ?? ""))
+                    .accessibilityLabel(l.name == "默认" ? String(localized: "默认") : l.name ?? String(localized: "主题")).accessibilityIdentifier("主题." + (l.name ?? ""))
                 }
                 Button { home.newTheme() } label: {
                     VStack(spacing: 6) {
@@ -330,12 +331,12 @@ struct AppearancePage: View {
 
     private var wallpaper: String {
         let look = home.look
-        if home.thing(look.scene) != nil { return "动态背景" }      // 它盖在最上面
-        if look.photo != nil { return "照片" }
+        if home.thing(look.scene) != nil { return String(localized: "动态背景") }      // 它盖在最上面
+        if look.photo != nil { return String(localized: "照片") }
         switch look.mesh ?? Tweak.groundKind((look.background ?? []).compactMap { RGB($0) }) {
-        case "solid": return "纯色"
-        case "gradient", "still", "flow": return "渐变"
-        default: return "默认"
+        case "solid": return String(localized: "纯色")
+        case "gradient", "still", "flow": return String(localized: "渐变")
+        default: return String(localized: "默认")
         }
     }
 
@@ -343,7 +344,7 @@ struct AppearancePage: View {
     private var basics: some View {
         let look = home.look
         return Section {
-            link("壁纸", wallpaper, id: "壁纸") {
+            link(String(localized: "壁纸"), wallpaper, id: "壁纸") {
                 Tweak(sections: [.ground]).navigationTitle("壁纸").navigationBarTitleDisplayMode(.inline).modifier(WithPreview())
             }
             LabeledContent("字号") {
@@ -359,10 +360,10 @@ struct AppearancePage: View {
     private var deeper: some View {
         let n = (["chat"] + DecorStudio.names.map(\.0)).reduce(0) { $0 + (home.look.allDecor[$1]?.stickers?.count ?? 0) }      // 各页加起来（设置页以前贴的不算，那页不再装饰）
         return Section {
-            link("精调", "", id: "精调") { FinePage() }
+            link(String(localized: "精调"), "", id: "精调") { FinePage() }
             Menu {      // 贴纸要摆位置：先选哪一页，到那一页上弄
                 Section("选择页面") {
-                    ForEach([("chat", "聊天")] + DecorStudio.names, id: \.0) { key, name in
+                    ForEach([("chat", String(localized: "聊天"))] + DecorStudio.names, id: \.0) { key, name in
                         Button(name, systemImage: DecorStudio.icons[key] ?? "rectangle") { decorate(key) }
                     }
                 }
@@ -470,7 +471,7 @@ struct AppearancePage: View {
         .share($sharing)
         .fullScreenCover(isPresented: $staging) { CallStage() }
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
-            if case .success(let u) = r { note = home.showIncoming(u) ? nil : "这个文件不是 Yowo 的主题。" }      // 先摆出来看一眼，点「使用」才换上
+            if case .success(let u) = r { note = home.showIncoming(u) ? nil : String(localized: "此文件不是 Yowo 主题。") }      // 先摆出来看一眼，点「使用」才换上
         }
         .sheet(isPresented: Binding { packing != nil } set: { if !$0 { packing = nil } }, onDismiss: {
             if let u = packed { packed = nil; Share.present(u) }      // 这一页收干净了再弹分享面板
@@ -486,7 +487,7 @@ struct AppearancePage: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("分享") {
                             packed = packing.flatMap { home.packLook($0, name: packName, author: author) }
-                            if packed == nil { note = "这套主题里的图片太大，无法分享。" }
+                            if packed == nil { note = String(localized: "此主题中的图片过大，无法分享。") }
                             packing = nil
                         }
                         .accessibilityIdentifier("主题.分享出去")
@@ -524,7 +525,7 @@ struct FinePage: View {
             .safeAreaBar(edge: .top) {
                 VStack(spacing: 10) {
                     Picker("类别", selection: $kind) {
-                        ForEach(Kind.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(Kind.allCases) { Text(String(localized: String.LocalizationValue($0.rawValue))).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     LookPreview(kind: kind)
@@ -581,7 +582,7 @@ struct ScenesPage: View {
         .modifier(Floor())
         .navigationTitle("动态背景").navigationBarTitleDisplayMode(.inline)
         .modifier(WithPreview())
-        .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
+        .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in DeleteNote.app }) { home.bin($0) }
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
     }
 }

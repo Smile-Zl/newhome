@@ -22,7 +22,7 @@ struct SlabPhoto: View {
             else { Image(systemName: "photo").font(.ui(.title2)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22).clipShape(.rect(cornerRadius: 22, style: .continuous)) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(slab.text.map { "照片，" + $0 } ?? "照片")
+        .accessibilityLabel(slab.text.map { String(localized: "照片，\($0)") } ?? String(localized: "照片"))
     }
 }
 
@@ -260,6 +260,7 @@ struct PhotoStyles: View {
         HStack(spacing: 4) {
             ForEach(PhotoFace.styles, id: \.key) { key, name in
                 let on = (slab.style ?? "fill") == key
+                let title = String(localized: String.LocalizationValue(name))
                 Button {
                     guard !on else { return }
                     slab.style = key == "fill" ? nil : key
@@ -270,12 +271,12 @@ struct PhotoStyles: View {
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
                             .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 12, style: .continuous))
                             .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.tint, lineWidth: on ? 2 : 0) }
-                        Text(name).font(.ui(.caption2)).foregroundStyle(on ? .primary : .secondary).lineLimit(1)
+                        Text(title).font(.ui(.caption2)).foregroundStyle(on ? .primary : .secondary).lineLimit(1)
                     }
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("样式." + name)
             }
         }

@@ -828,7 +828,7 @@ final class WalkTests: XCTestCase {
         app.buttons["发送"].tap()
         XCTAssert(app.buttons["DeepSeek贴了🌙"].waitForExistence(timeout: 30), "只贴表情的那一回没贴上")
         sleep(2)
-        XCTAssert(!app.staticTexts["它没说话"].exists && !app.buttons["停止回复"].exists, "只贴了表情，当成没回")
+        XCTAssert(!app.staticTexts["AI 未回复"].exists && !app.buttons["停止回复"].exists, "只贴了表情，当成没回")
         shot("贴5-它只贴了个表情")
     }
 

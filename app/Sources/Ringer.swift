@@ -11,7 +11,7 @@ enum Ringer {
     nonisolated struct Kept: Codable, Sendable, Equatable { var text: String; var chat: String; var at: Double; var rule: Rule?; var sys = UUID() }
 
     /// 排着的这一会儿，这个闹钟被取消、删掉了
-    nonisolated struct Gone: LocalizedError { var errorDescription: String? { "这个闹钟已经取消了" } }
+    nonisolated struct Gone: LocalizedError { var errorDescription: String? { String(localized: "此闹钟已取消") } }
 
     nonisolated static let head = "alarm."
     nonisolated static func mine(_ ticket: String) -> Bool { ticket.hasPrefix(head) }
@@ -101,10 +101,10 @@ enum Ringer {
 
     /// 换个时间
     static func move(_ ticket: String, to at: Date, rule: Rule?, tint: RGB) async -> String? {
-        guard var k = live[ticket] else { return "已经到时间或已失效，无法更改" }
-        guard rule?.kind != .monthly else { return "闹钟不能每月重复" }
+        guard var k = live[ticket] else { return String(localized: "已到时间或已失效，无法更改") }
+        guard rule?.kind != .monthly else { return String(localized: "闹钟不支持每月重复") }
         (k.at, k.rule) = (at.timeIntervalSince1970, rule)
-        do { try await set(ticket, k, tint: tint); return nil } catch { return "没改成：\(error.localizedDescription)" }
+        do { try await set(ticket, k, tint: tint); return nil } catch { return String(localized: "未能修改：\(error.localizedDescription)") }
     }
 }
 
@@ -114,7 +114,7 @@ extension Home {
     /// 工具 alarm：定一个真闹钟
     func setAlarm(_ one: Act, _ d: [String: Any]) async -> String {
         let said = (d["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let text = said.isEmpty ? "闹钟" : String(said.prefix(40))
+        let text = said.isEmpty ? String(localized: "闹钟") : String(said.prefix(40))
         let wait = (d["minutes"] as? Double) ?? Double(d["minutes"] as? String ?? "")
         var at = Date.now, rule: Rule?
         if let wait {

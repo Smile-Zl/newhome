@@ -204,7 +204,7 @@ struct MemeView: View {
             else { RoundedRectangle(cornerRadius: 12).fill(.fill.tertiary) }
         }
         .frame(maxWidth: side, maxHeight: side)
-        .accessibilityElement().accessibilityLabel("表情" + (words.isEmpty ? "" : "：" + words))
+        .accessibilityElement().accessibilityLabel(words.isEmpty ? String(localized: "表情") : String(localized: "表情：\(words)"))
         .task(id: id) {
             let box = home.memes
             let frozen = still
@@ -259,7 +259,7 @@ struct MemePanel: View {
                 added += await home.addMemes([d])
             }
             busy = false
-            if added < items.count { home.flash("有 \(items.count - added) 张没有添加（已经有了、太大或读不出来）") }
+            if added < items.count { home.flash(String(localized: "\(items.count - added) 张未添加（已存在、文件过大或无法读取）")) }
         }
     }
 

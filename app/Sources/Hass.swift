@@ -21,13 +21,13 @@ enum Hass {
         case address, token, road, late, odd, moved, status(Int)
         var words: String {
             switch self {
-            case .address: "地址无效"
+            case .address: String(localized: "地址无效")
             case .late: "发过去了，但没等到回音，不知道动没动。先用 home_devices 看看现在的状态，别直接再发一次"
-            case .odd: "无法识别返回内容，请检查地址是否为 Home Assistant"
+            case .odd: String(localized: "无法识别返回内容，请检查地址是否为 Home Assistant")
             case .moved: "Home Assistant 刚断开或者换了，没动"
-            case .token: "访问令牌无效或已失效"
-            case .road: "无法连接。请确认与 Home Assistant 处于同一网络，或使用外网地址"
-            case .status(let n): "Home Assistant 回了 \(n)"
+            case .token: String(localized: "访问令牌无效或已失效")
+            case .road: String(localized: "无法连接。请确认与 Home Assistant 处于同一网络，或使用外网地址")
+            case .status(let n): String(localized: "Home Assistant 返回错误（\(n)）")
             }
         }
     }
@@ -197,7 +197,9 @@ extension Home {
         if Hass.risky(domain, targets, body, states: states) {
             let what = "\(domain).\(service)" + (targets.isEmpty ? "（没写具体设备）" : "：" + targets.joined(separator: "、"))
             let extra = ["area_id", "device_id", "floor_id", "label_id"].compactMap { k in body[k].map { "\(k)=\(JSON.text($0))" } }
-            guard await sure(what + (extra.isEmpty ? "" : "，" + extra.joined(separator: "，")) + "\n门锁、安防、车库门、脚本等操作每次都需要你确认。") else { return "对方没让动「\(what)」" }
+            let list = targets.joined(separator: String(localized: "、"))      // 确认框里给人看的；what 是回给 AI 的
+            let shown = (targets.isEmpty ? String(localized: "\(domain).\(service)（未指定设备）") : String(localized: "\(domain).\(service)：\(list)")) + extra.map { String(localized: "，") + $0 }.joined()
+            guard await sure(shown + "\n" + String(localized: "门锁、安防、车库门、脚本等操作每次都需要你确认。")) else { return "对方没让动「\(what)」" }
         }
         guard Hass.still(link) else { return Hass.Trouble.moved.words }      // 等她点的时候断开或换了：不发给新的那个
         do {
@@ -248,7 +250,7 @@ struct HassPage: View {
                 SecureField(saved.isEmpty || moved ? "长期访问令牌" : "长期访问令牌（留空则不更改）", text: $key)
             } footer: {
                 if let said { Text(said).foregroundStyle(bad ? Color.red : Color.secondary) }
-                else if !saved.isEmpty { Text("已连接：" + saved) }
+                else if !saved.isEmpty { Text("已连接：\(saved)") }
             }
             Section {
                 Text("1. 在 Home Assistant 中打开「个人资料」→「安全」→「长期访问令牌」，创建并复制令牌").font(.ui(.subheadline))
@@ -289,9 +291,9 @@ struct HassPage: View {
             do {
                 let got = try await Hass.check(address, key)
                 guard Hass.era == era, attempt == mine, Hass.tidy(address) == asked, key == typed else { return }
-                guard Hass.save(got.base, got.key) else { bad = true; said = "令牌保存失败，请重试"; return }
+                guard Hass.save(got.base, got.key) else { bad = true; said = String(localized: "令牌保存失败，请重试"); return }
                 key = ""; bad = false
-                said = "已连接，共 \(got.count) 个设备"
+                said = String(localized: "已连接，共 \(got.count) 个设备")
             } catch {
                 guard Hass.era == era, attempt == mine, Hass.tidy(address) == asked, key == typed else { return }
                 key = ""      // 没连上：填的令牌清掉，免得改了地址又发给别处

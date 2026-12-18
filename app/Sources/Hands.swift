@@ -56,64 +56,67 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     /// 记在思考过程里的一句
     var brief: String {
         let d = JSON.read(input) ?? [:]
+        let v = { (k: String) in d[k] as? String ?? "" }
+        let ok = result.hasPrefix("做好了")
+        let opened = (d["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? d["url"] as? String ?? ""
         return switch name {
-        case "make": d["back"] != nil ? (result.hasPrefix("做好了") ? "退回以前的版本：\(thing)" : "没退回去：\(thing)") : "写代码：\(thing)" + (result.hasPrefix("做好了") ? "，跑起来没问题" : "，有错，再改")
-        case "make_file": "写文件：" + (d["name"] as? String ?? "")
-        case "look_around": "看了看整个 app"
-        case "look_at_screen": "看了一眼屏幕"
-        case "send_sticker": "发了个表情"
-        case "look_at_file": "看「\(d["name"] as? String ?? "")」的画面"
-        case "read_data": "看「\(thing)」存的数据"
-        case "change_data": "改「\(thing)」存的数据"
-        case "read_carried": "看带过来的「\(d["name"] as? String ?? "")」"
-        case "read_made": "看代码：\(thing)"
-        case "change_look": looks.count > 1 ? "摆了 \(looks.count) 个样子" : "换样子"
-        case "undo_look": "把样子改回去"
-        case "remember": "记下：\(d["text"] as? String ?? "")"
-        case "note": ((d["text"] as? String ?? "").isEmpty ? "撕掉手记：" : "写手记：") + (d["title"] as? String ?? "")
-        case "recall": "翻记忆：\(d["words"] as? String ?? d["project"] as? String ?? "日常")"
-        case "change_memory": "改记忆"
-        case "load_tools": "准备工具：" + ((d["names"] as? [String]) ?? []).joined(separator: "、")
-        case "set_switch": (d["on"] as? Bool == true ? "打开" : "关掉") + (d["name"] as? String ?? "")
-        case "rename": "改名叫：" + (d["name"] as? String ?? "")
-        case "change_me": "改自己的设置"
-        case "set_avatar": "更换头像"
-        case "ask_ai": "问了 " + (d["who"] as? String ?? "别的 AI")
-        case "start_group": "建群聊"
-        case "name_group": "把群名改成了：" + (d["name"] as? String ?? "")
-        case "set_voice": "改了说话的方式"
-        case "read_page": (d["tap"] as? String).map { "点击：" + $0 } ?? (d["scroll"] != nil ? "翻页" : "读网页：" + (d["url"] as? String ?? "正在浏览的网页"))
-        case "open_page": "打开网页：" + (d["url"] as? String ?? "")
-        case "web_search": "搜索：" + (d["query"] as? String ?? "")
-        case "weather": "查天气：" + ((d["place"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "当前位置")
-        case "location": "获取位置"
-        case "health_read": "看健康数据"
-        case "apple_home": "看家里的设备"
-        case "apple_home_control": "控制家里的设备：" + (d["action"] as? String ?? "")
-        case "music": "音乐：" + ["play": "放歌", "pause": "暂停", "resume": "接着放", "next": "下一首", "previous": "上一首", "now": "看在放什么"][d["action"] as? String ?? "", default: ""] + ((d["query"] as? String).map { " " + $0 } ?? "")
-        case "follow_up": "记下要跟进的：" + (d["about"] as? String ?? "")
-        case "call_back": "约好打电话：" + (d["at"] as? String ?? "")
-        case "hand_off": "交给电脑：" + (d["title"] as? String ?? "")
-        case "alarm": "定闹钟：" + ((d["at"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? JSON.text(d["minutes"] ?? "") + " 分钟后") + " " + (d["text"] as? String ?? "")
-        case "contact": ["call": "打电话：", "facetime": "FaceTime：", "message": "写信息：", "mail": "写邮件："][d["action"] as? String ?? ""].map { $0 + (d["who"] as? String ?? "") } ?? "查通讯录：" + (d["who"] as? String ?? "")
-        case "open_app": (d["shortcut"] as? String).flatMap { $0.isEmpty ? nil : "运行快捷指令：" + $0 } ?? "打开：" + ((d["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? d["url"] as? String ?? "")
-        case "maps": (d["action"] as? String == "go" ? "导航去：" : "找地方：") + (d["place"] as? String ?? "")
-        case "photos": (d["show"] == nil ? "翻相册" : "拿出一张照片")
-        case "draw": (d["from"] == nil ? "生成图片：" : "修改图片：") + String((d["prompt"] as? String ?? "").prefix(20))
-        case "device": ["torch_on": "打开手电筒", "torch_off": "关掉手电筒", "brightness": "调屏幕亮度", "battery": "看电量"][d["action"] as? String ?? ""] ?? "操作设备"
-        case "remind_at": "定提醒：" + (d["at"] as? String ?? "") + " " + (d["text"] as? String ?? "")
-        case "make_widget": "拼小组件：" + (d["name"] as? String ?? "")
-        case "$web_search": "联网搜索"
-        case "calendar_read": "看日历"
-        case "calendar_add": "加日程：" + (d["title"] as? String ?? "")
-        case "reminders_read": "看提醒事项"
-        case "reminder_add": "加提醒：" + (d["title"] as? String ?? "")
-        case "calendar_change": (d["delete"] as? Bool == true ? "删日程：" : "改日程：") + (d["find"] as? String ?? "")
-        case "reminder_change": (d["delete"] as? Bool == true ? "删待办：" : d["done"] as? Bool == true ? "完成待办：" : "改待办：") + (d["find"] as? String ?? "")
-        case "remind_near": "到地方提醒：" + (d["place"] as? String ?? "")
-        case "pending": ["cancel": "取消提醒：", "move": "提醒改期："][d["action"] as? String ?? ""].map { $0 + (d["find"] as? String ?? "") } ?? "看排着的提醒"
-        case "home_devices": "看家里的设备"
-        case "home_control": "控制家里的设备：" + (d["domain"] as? String ?? "") + "." + (d["service"] as? String ?? "") + " " + (JSON.text(d["entity_id"] ?? ""))
+        case "make": d["back"] != nil ? (ok ? String(localized: "恢复到以前的版本：\(thing)") : String(localized: "未能恢复版本：\(thing)")) : (ok ? String(localized: "编写代码：\(thing)，运行正常") : String(localized: "编写代码：\(thing)，存在错误，需要修改"))
+        case "make_file": String(localized: "编写文档：\(v("name"))")
+        case "look_around": String(localized: "查看 App 概况")
+        case "look_at_screen": String(localized: "查看屏幕")
+        case "send_sticker": String(localized: "发送表情")
+        case "look_at_file": String(localized: "查看「\(v("name"))」的画面")
+        case "read_data": String(localized: "查看「\(thing)」中存储的数据")
+        case "change_data": String(localized: "修改「\(thing)」中存储的数据")
+        case "read_carried": String(localized: "查看导入资料「\(v("name"))」")
+        case "read_made": String(localized: "查看代码：\(thing)")
+        case "change_look": looks.count > 1 ? String(localized: "提供 \(looks.count) 种外观供选择") : String(localized: "更换外观")
+        case "undo_look": String(localized: "恢复之前的外观")
+        case "remember": String(localized: "保存记忆：\(v("text"))")
+        case "note": v("text").isEmpty ? String(localized: "删除手记：\(v("title"))") : String(localized: "编写手记：\(v("title"))")
+        case "recall": (d["words"] as? String ?? d["project"] as? String).map { String(localized: "查找记忆：\($0)") } ?? String(localized: "查找记忆：日常")
+        case "change_memory": String(localized: "修改记忆")
+        case "load_tools": String(localized: "准备工具：\(((d["names"] as? [String]) ?? []).joined(separator: "、"))")
+        case "set_switch": d["on"] as? Bool == true ? String(localized: "开启「\(Grip(rawValue: v("name"))?.title ?? v("name"))」") : String(localized: "关闭「\(Grip(rawValue: v("name"))?.title ?? v("name"))」")
+        case "rename": String(localized: "更改名称：\(v("name"))")
+        case "change_me": String(localized: "修改 AI 设置")
+        case "set_avatar": String(localized: "更换头像")
+        case "ask_ai": (d["who"] as? String).map { String(localized: "咨询 \($0)") } ?? String(localized: "咨询另一个 AI")
+        case "start_group": String(localized: "创建群聊")
+        case "name_group": String(localized: "更改群名称：\(v("name"))")
+        case "set_voice": String(localized: "更改说话方式")
+        case "read_page": (d["tap"] as? String).map { String(localized: "轻点：\($0)") } ?? (d["scroll"] != nil ? String(localized: "滚动页面") : (d["url"] as? String).map { String(localized: "读取网页：\($0)") } ?? String(localized: "读取当前网页"))
+        case "open_page": String(localized: "打开网页：\(v("url"))")
+        case "web_search": String(localized: "搜索：\(v("query"))")
+        case "weather": (d["place"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "查询天气：\($0)") } ?? String(localized: "查询当前位置的天气")
+        case "location": String(localized: "获取位置")
+        case "health_read": String(localized: "读取健康数据")
+        case "apple_home": String(localized: "查看家居设备")
+        case "apple_home_control": String(localized: "控制家居设备：\(v("action"))")
+        case "music": (["play": String(localized: "音乐：播放"), "pause": String(localized: "音乐：暂停"), "resume": String(localized: "音乐：继续播放"), "next": String(localized: "音乐：下一首"), "previous": String(localized: "音乐：上一首"), "now": String(localized: "音乐：查看正在播放的内容")][v("action")] ?? String(localized: "音乐")) + ((d["query"] as? String).map { " " + $0 } ?? "")
+        case "follow_up": String(localized: "添加跟进：\(v("about"))")
+        case "call_back": String(localized: "预约语音通话：\(v("at"))")
+        case "hand_off": String(localized: "交给电脑处理：\(v("title"))")
+        case "alarm": ((d["at"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "设置闹钟：\($0)") } ?? String(localized: "设置闹钟：\(JSON.text(d["minutes"] ?? "")) 分钟后")) + " " + v("text")
+        case "contact": ["call": String(localized: "拨打电话：\(v("who"))"), "facetime": String(localized: "FaceTime 通话：\(v("who"))"), "message": String(localized: "编写信息：\(v("who"))"), "mail": String(localized: "编写邮件：\(v("who"))")][v("action")] ?? String(localized: "查找联系人：\(v("who"))")
+        case "open_app": (d["shortcut"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "运行快捷指令：\($0)") } ?? String(localized: "打开：\(opened)")
+        case "maps": d["action"] as? String == "go" ? String(localized: "导航前往：\(v("place"))") : String(localized: "查找地点：\(v("place"))")
+        case "photos": d["show"] == nil ? String(localized: "浏览相册") : String(localized: "显示照片")
+        case "draw": d["from"] == nil ? String(localized: "生成图片：\(String(v("prompt").prefix(20)))") : String(localized: "修改图片：\(String(v("prompt").prefix(20)))")
+        case "device": ["torch_on": String(localized: "打开手电筒"), "torch_off": String(localized: "关闭手电筒"), "brightness": String(localized: "调节屏幕亮度"), "battery": String(localized: "查看电量")][v("action")] ?? String(localized: "操作设备")
+        case "remind_at": String(localized: "设置提醒：\(v("at")) \(v("text"))")
+        case "make_widget": String(localized: "制作小组件：\(v("name"))")
+        case "$web_search": String(localized: "联网搜索")
+        case "calendar_read": String(localized: "查看日历")
+        case "calendar_add": String(localized: "添加日程：\(v("title"))")
+        case "reminders_read": String(localized: "查看提醒事项")
+        case "reminder_add": String(localized: "添加提醒事项：\(v("title"))")
+        case "calendar_change": d["delete"] as? Bool == true ? String(localized: "删除日程：\(v("find"))") : String(localized: "修改日程：\(v("find"))")
+        case "reminder_change": d["delete"] as? Bool == true ? String(localized: "删除待办：\(v("find"))") : d["done"] as? Bool == true ? String(localized: "完成待办：\(v("find"))") : String(localized: "修改待办：\(v("find"))")
+        case "remind_near": String(localized: "设置位置提醒：\(v("place"))")
+        case "pending": ["cancel": String(localized: "取消提醒：\(v("find"))"), "move": String(localized: "更改提醒时间：\(v("find"))")][v("action")] ?? String(localized: "查看已设定的提醒")
+        case "home_devices": String(localized: "查看家居设备")
+        case "home_control": String(localized: "控制家居设备：\(v("domain")).\(v("service")) \(JSON.text(d["entity_id"] ?? ""))")
         default: name.hasPrefix(Mcp.prefix) ? Mcp.brief(name) : name
         }
     }
@@ -172,30 +175,30 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
     /// 界面上显示的名字（rawValue 存在设置里、AI 也用，不能改）
     var title: String {
         switch self {
-        case .remember: "保存记忆"
-        case .recall: "读取记忆"
-        case .changeMemory: "修改和删除记忆"
-        case .carryMemory: "自动参考相关记忆"
-        case .readMade: "查看应用和动态壁纸的代码"
-        case .make: "创建和修改应用、动态壁纸"
-        case .readData: "读取应用数据"
-        case .changeData: "修改应用数据"
-        case .readCarried: "读取导入资料"
-        case .lookAround: "查看 App 概况"
-        case .readHome: "查看家居设备"
-        case .controlHome: "控制家居设备"
-        case .readPhone: "读取日历和提醒事项"
-        case .writePhone: "添加和修改日程、提醒事项"
-        case .readWeb: "读取网页和联网搜索"
-        case .readHealth: "读取健康数据"
-        case .music: "播放和切换音乐"
-        case .readPhotos: "读取相册"
-        case .draw: "生成图片"
-        case .readPeople: "读取通讯录"
-        case .reachPeople: "拨打电话、编写信息和邮件"
-        case .openApps: "打开其他 App 和快捷指令"
-        case .askAI: "咨询其他 AI"
-        case .handOff: "交给电脑处理"
+        case .remember: String(localized: "保存记忆")
+        case .recall: String(localized: "读取记忆")
+        case .changeMemory: String(localized: "修改和删除记忆")
+        case .carryMemory: String(localized: "自动参考相关记忆")
+        case .readMade: String(localized: "查看应用和动态壁纸的代码")
+        case .make: String(localized: "创建和修改应用、动态壁纸")
+        case .readData: String(localized: "读取应用数据")
+        case .changeData: String(localized: "修改应用数据")
+        case .readCarried: String(localized: "读取导入资料")
+        case .lookAround: String(localized: "查看 App 概况")
+        case .readHome: String(localized: "查看家居设备")
+        case .controlHome: String(localized: "控制家居设备")
+        case .readPhone: String(localized: "读取日历和提醒事项")
+        case .writePhone: String(localized: "添加和修改日程、提醒事项")
+        case .readWeb: String(localized: "读取网页和联网搜索")
+        case .readHealth: String(localized: "读取健康数据")
+        case .music: String(localized: "播放和切换音乐")
+        case .readPhotos: String(localized: "读取相册")
+        case .draw: String(localized: "生成图片")
+        case .readPeople: String(localized: "读取通讯录")
+        case .reachPeople: String(localized: "拨打电话、编写信息和邮件")
+        case .openApps: String(localized: "打开其他 App 和快捷指令")
+        case .askAI: String(localized: "咨询其他 AI")
+        case .handOff: String(localized: "交给电脑处理")
         }
     }
     /// 只是看，不动东西
@@ -605,6 +608,18 @@ nonisolated struct Tool {
 }
 
 extension Home {
+    /// 开关在设置里显示的名字（确认框用；rawValue 和 title 是 AI 用的，不改）
+    static func switchName(_ part: Part?, _ name: String) -> String {
+        switch part {
+        case .memory?: String(localized: "记忆")
+        case .look?: String(localized: "调整外观")
+        case .make?: String(localized: "工具")
+        case .thought?: String(localized: "显示思考过程")
+        case .motion?: String(localized: "播放动态背景")
+        case nil: Grip(rawValue: name)?.title ?? name
+        }
+    }
+
     /// 动过手以后，聊天里要不要留个痕迹
     func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || (a.name == "photos" || a.name == "draw") && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
@@ -631,7 +646,7 @@ extension Home {
         for k in ["text", "subject", "url", "input", "copy", "prompt"] {
             if let v = d[k] as? String, !v.isEmpty, !one.brief.contains(v) { more += "\n" + String(v.prefix(500)) }
         }
-        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure("读过网页后，AI 要执行：\(one.brief)" + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
+        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure(String(localized: "读取网页后，AI 请求执行：\(one.brief)") + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
         switch one.name {
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }
@@ -677,10 +692,11 @@ extension Home {
             let now = Companion.of(m.id)
             // 放开的事（在后台花钱、让别的 AI 知道更多）先问一声，列在一起问一次；收紧的不用问。拒了就都不改，免得改一半
             var wider: [String] = []
-            if reach == true, now.reach == .off { wider.append("打开主动消息（它在后台用你的 API 密钥，自己决定什么时候来找你，会计入用量）") }
-            if let mem, (order.firstIndex(of: mem) ?? 0) > (order.firstIndex(of: now.memory) ?? 0) { wider.append("记忆改成「\(mem.title)」（别的 AI 能知道更多）") }
+            if reach == true, now.reach == .off { wider.append(String(localized: "开启主动消息（将在后台使用你的 API 密钥，由 AI 决定何时主动发消息，计入用量）")) }
+            if let mem, (order.firstIndex(of: mem) ?? 0) > (order.firstIndex(of: now.memory) ?? 0) { wider.append(String(localized: "将「记忆」改为「\(mem.title)」（其他 AI 可了解更多信息）")) }
             if !wider.isEmpty {
-                let ok = await sure((tainted ? "读过网页后，AI 要" : "") + "让「\(m.name)」" + wider.joined(separator: "；"))
+                let list = wider.joined(separator: String(localized: "；"))
+                let ok = await sure(tainted ? String(localized: "读取网页后，AI 请求更改「\(m.name)」的设置：\(list)") : String(localized: "更改「\(m.name)」的设置：\(list)"))
                 if Task.isCancelled { return "停下了，什么都没改" }      // 问的时候对方点了停下
                 if !ok { return "对方没同意，什么都没改" }
             }
@@ -711,10 +727,10 @@ extension Home {
             let name = d["name"] as? String ?? ""
             let part = Part(rawValue: name) ?? Part.allCases.first { $0.title == name }      // 界面上的名字（工具）也认
             let wasOff = part.map(off.contains) ?? Grip(rawValue: name).map(gripsOff.contains) ?? false
-            if on, wasOff, !(await sure("重新开启你已关闭的「\(part?.title ?? name)」")) { return "对方没让打开「\(name)」" }
+            if on, wasOff, !(await sure(String(localized: "重新开启你已关闭的「\(Home.switchName(part, name))」"))) { return "对方没让打开「\(name)」" }
             if let p = part { flip(p, on) }
             else if Grip(rawValue: name) == .carryMemory {      // 并进了记忆滑块：开就回到平常的量，关就拉到 0
-                if on, Home.budget == 0, !(await sure("重新开启「每句自动带上相关记忆」")) { return "对方没让打开" }
+                if on, Home.budget == 0, !(await sure(String(localized: "重新开启「\(Grip.carryMemory.title)」"))) { return "对方没让打开" }
                 Home.budget = on ? (Home.budget == 0 ? 3500 : Home.budget) : 0
                 memoEdits += 1
                 return on ? "打开了：每句会自动带上相关记忆" : "关掉了：以后不自动带别的聊天里的记忆（它自己的样子照样带）"

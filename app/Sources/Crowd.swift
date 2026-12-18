@@ -29,7 +29,7 @@ nonisolated enum Crowd {
             if talking(said), tagged.count > 1 { return (0..<4).map { (who: tagged[$0 % tagged.count], gate: false) } }
             return tagged.map { (who: $0, gate: false) }
         }
-        let everyone = ["你们", "大家", "各位", "都说说", "每个人", "所有人", "@所有人"].contains { said.contains($0) }
+        let everyone = ["你们", "大家", "各位", "都说说", "每个人", "所有人", "@所有人", "everyone", "everybody", "all of you", "you all", "you guys", "each of you", "@everyone"].contains { t.contains($0) }      // 英文的对小写后的 t 比
         let first = called.first ?? recent.last(where: { here.contains($0) }) ?? (here.contains(using) ? using : here[0])
         // 让他们自己聊：轮着说，最多 4 句（她一发话就停）
         if talking(said) {
@@ -59,7 +59,7 @@ nonisolated enum Crowd {
     /// 开头那段里的群聊说明
     /// 她让它们自己聊：「你们聊聊」「你们俩商量一下」「你们讨论」……
     static func talking(_ said: String) -> Bool {
-        ["你们聊", "你们俩聊", "你们自己聊", "你们商量", "你们俩商量", "你们讨论", "你们辩论", "你们互相", "你们吵", "你们俩吵"].contains { said.contains($0) }
+        ["你们聊", "你们俩聊", "你们自己聊", "你们商量", "你们俩商量", "你们讨论", "你们辩论", "你们互相", "你们吵", "你们俩吵", "talk to each other", "talk among yourselves", "discuss among yourselves", "debate each other", "argue with each other", "you two discuss", "you two talk", "you two debate"].contains { said.localizedCaseInsensitiveContains($0) }
     }
 
     static func brief(me: String, members: [String], minds: [Mind], gate: Bool, talking: Bool = false) -> String {
@@ -96,10 +96,13 @@ nonisolated enum Crowd {
     /// 这句是哪一家说的（以前没记的，算这段最早的那家）
     @MainActor static func author(_ b: Bubble, members: [String]) -> String { b.who.isEmpty ? (members.first ?? "") : b.who }
 
-    static func name(_ id: String, minds: [Mind]) -> String { minds.first { $0.id == id }?.name ?? "另一个 AI" }
+    static func name(_ id: String, minds: [Mind]) -> String { minds.first { $0.id == id }?.name ?? String(localized: "另一个 AI") }
 
     /// 群聊在列表里叫什么
-    static func title(_ members: [String], minds: [Mind]) -> String { "群聊 · " + members.map { name($0, minds: minds) }.joined(separator: "、") }
+    static func title(_ members: [String], minds: [Mind]) -> String {
+        let names = members.map { name($0, minds: minds) }.joined(separator: String(localized: "、"))
+        return String(localized: "群聊 · \(names)")
+    }
 }
 
 extension Home {

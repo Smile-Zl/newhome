@@ -18,10 +18,10 @@ nonisolated enum Backstage {
         case link, unreachable, refused(String), shape
         var words: String {
             switch self {
-            case .link: "这不是 Yowo 后台的配对邀请"
-            case .unreachable: "无法连接电脑。请确认电脑开着、Yowo 后台在运行；不在同一个网络时，电脑上要设置 Yowo 服务器（或两边都连着 Tailscale）"
-            case .refused(let m): m.isEmpty ? "电脑拒绝了请求" : m
-            case .shape: "电脑回的内容认不出来"
+            case .link: String(localized: "此内容不是 Yowo 后台的配对邀请")
+            case .unreachable: String(localized: "无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；如果不在同一网络中，需要在电脑上设置 Yowo 服务器（或在两端连接 Tailscale）")
+            case .refused(let m): m.isEmpty ? String(localized: "电脑拒绝了请求") : m
+            case .shape: String(localized: "无法识别电脑返回的内容")
             }
         }
     }
@@ -99,14 +99,14 @@ nonisolated enum Backstage {
             guard back["ok"] as? Bool == true else { throw Trouble.shape }
             return back
         }
-        let l = Link(id: inv.id, pub: inv.pub, addrs: at == "relay" ? addrs : [at] + addrs.filter { $0 != at }, phone: phone, name: "电脑 " + String(inv.id.prefix(4)), relay: inv.relay)
+        let l = Link(id: inv.id, pub: inv.pub, addrs: at == "relay" ? addrs : [at] + addrs.filter { $0 != at }, phone: phone, name: String(localized: "电脑 \(String(inv.id.prefix(4)))"), relay: inv.relay)
         link = l
         return l
     }
 
     /// 跟电脑说一件事
     static func call(_ method: String, _ params: [String: Any] = [:]) async throws -> Any? {
-        guard let l = link else { throw Trouble.refused("还没连接电脑") }
+        guard let l = link else { throw Trouble.refused(String(localized: "尚未连接电脑")) }
         let k = try key(hostPub: l.pub, host: l.id, phone: l.phone, mine: myKey())
         let id = b64url(Data((0..<9).map { _ in UInt8.random(in: 0...255) }))
         let env = try seal(["ts": Int(Date.now.timeIntervalSince1970), "id": id, "method": method, "params": params], key: k, phone: l.phone)
@@ -146,15 +146,15 @@ nonisolated enum Backstage {
         throw refused ?? Trouble.unreachable
     }
 
-    static func words(_ e: Error) -> String { (e as? Trouble)?.words ?? "出错了，请稍后再试" }
+    static func words(_ e: Error) -> String { (e as? Trouble)?.words ?? String(localized: "发生错误，请稍后重试") }
 
     static func modeName(_ m: String) -> String {
         switch m {
-        case "manual": "手动"
-        case "edits": "接受编辑"
-        case "plan": "计划"
-        case "bypass": "绕过权限"
-        default: "自动"
+        case "manual": String(localized: "手动")
+        case "edits": String(localized: "接受编辑")
+        case "plan": String(localized: "计划")
+        case "bypass": String(localized: "绕过权限")
+        default: String(localized: "自动")
         }
     }
 }
@@ -194,8 +194,8 @@ extension Home {
             t["provider"] = p
         }
         // 给她看实际要发出去的东西，点了同意才发；等的时候换了电脑就不发
-        let what = (t["prompt"] as? String).map { "内容：" + String($0.prefix(300)) } ?? ((t["watch"] as? [String: Any])?["url"] as? String).map { "网页：" + $0 } ?? ""
-        guard await sure("交给电脑去办：\(title)\n\(what)\n权限模式：\(Backstage.modeName(mode))\n任务内容会发送到你连接的电脑，由电脑上设置好的 AI 服务处理。") else { return "对方没同意交给电脑" }
+        let what = (t["prompt"] as? String).map { String(localized: "内容：\(String($0.prefix(300)))") } ?? ((t["watch"] as? [String: Any])?["url"] as? String).map { String(localized: "网页：\($0)") } ?? ""
+        guard await sure(String(localized: "交给电脑处理：\(title)\n\(what)\n权限模式：\(Backstage.modeName(mode))\n任务内容将发送到你连接的电脑，由电脑上设置的 AI 服务处理。")) else { return "对方没同意交给电脑" }
         guard Backstage.link?.phone == host else { return "电脑连接变了，没交" }
         do {
             _ = try await Backstage.call("add_task", t)

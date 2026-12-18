@@ -128,7 +128,7 @@ import SwiftUI
         wanted = true
         let ok = await Listener.allowed()
         guard wanted, round == mine else { return }      // 等权限的时候停了、离开了、又点了一次
-        guard ok else { wanted = false; trouble = "需要在「设置 → Yowo」中开启麦克风和语音识别"; return }
+        guard ok else { wanted = false; trouble = String(localized: "需要在「设置 → Yowo」中开启麦克风和语音识别"); return }
         // 先用苹果新的识别（全在手机上、更快）；用不了再用原来的
         let l = await Analyze.locale()
         guard wanted, round == mine else { return }
@@ -136,7 +136,7 @@ import SwiftUI
             if await startLive(l, mine) { return }
             guard wanted, round == mine else { return }
         }
-        guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { wanted = false; trouble = "当前无法使用语音识别"; return }
+        guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { wanted = false; trouble = String(localized: "当前无法使用语音识别"); return }
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
         guard let local = Ability.onDevice(rec) else { wanted = false; trouble = Ability.noDevice; return }
@@ -150,7 +150,7 @@ import SwiftUI
         } catch {
             Listener.release()
             wanted = false
-            trouble = "麦克风暂时无法使用"
+            trouble = String(localized: "麦克风暂时无法使用")
             return
         }
         heard = ""
@@ -190,7 +190,7 @@ import SwiftUI
             live.cancel()
             Listener.release()
             wanted = false
-            trouble = "麦克风暂时无法使用"
+            trouble = String(localized: "麦克风暂时无法使用")
             return true
         }
         heard = ""

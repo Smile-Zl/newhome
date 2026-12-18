@@ -8,11 +8,11 @@ nonisolated enum Seek {
         var id: String { rawValue }
         var name: String {
             switch self {
-            case .none: "不使用"
+            case .none: String(localized: "不使用")
             case .tavily: "Tavily"
             case .brave: "Brave Search"
-            case .bocha: "博查"
-            case .searxng: "SearXNG（自建）"
+            case .bocha: String(localized: "博查")
+            case .searxng: String(localized: "SearXNG（自建）")
             }
         }
         /// 去哪拿密钥
@@ -68,11 +68,11 @@ nonisolated enum Seek {
 
     static func say(_ t: Trouble) -> String {
         switch t {
-        case .key: "API 密钥无效或已过期"
-        case .address: "地址无效"
-        case .status(let s): s == 429 ? "请求过于频繁或额度已用完" : "搜索服务返回错误（\(s)）"
-        case .shape: "搜索服务返回的内容无法识别。SearXNG 需要在设置中启用 JSON 格式"
-        case .net: "无法连接到搜索服务"
+        case .key: String(localized: "API 密钥无效或已过期")
+        case .address: String(localized: "地址无效")
+        case .status(let s): s == 429 ? String(localized: "请求过于频繁或额度已用完") : String(localized: "搜索服务返回错误（\(s)）")
+        case .shape: String(localized: "搜索服务返回的内容无法识别。SearXNG 需要在设置中启用 JSON 格式")
+        case .net: String(localized: "无法连接到搜索服务")
         }
     }
 
@@ -172,7 +172,7 @@ extension Home {
         guard Seek.ready else { return "没有配置搜索服务，可以请对方在 设置 → 服务配置 → 联网搜索 里配置" }
         let count = min(max((d["count"] as? Int) ?? 5, 1), 10)
         // 读过网页、搜过以后又要搜：搜的字会发给搜索服务，可能是网页里的话让它把东西带出去，先问
-        if tainted { guard await sure("读过网页后，AI 要联网搜索：「\(String(q.prefix(80)))」") else { return "对方没让搜" } }
+        if tainted { let asked = String(q.prefix(80)); guard await sure(String(localized: "读取网页后，AI 请求联网搜索：「\(asked)」")) else { return "对方没让搜" } }
         do {
             let hits = try await Seek.find(q, kind: kind, key: Seek.key(kind), address: Seek.address, count: count)
             if Task.isCancelled { return "停下了" }
@@ -240,14 +240,14 @@ struct SeekPage: View {
         let typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         let secret = typed.isEmpty ? Seek.key(k) : typed
         let where_ = k == .searxng ? (Seek.tidy(address) ?? "") : ""
-        if k.needsKey, secret.isEmpty { good = false; said = "请填写 API 密钥"; return }
+        if k.needsKey, secret.isEmpty { good = false; said = String(localized: "请填写 API 密钥"); return }
         if k == .searxng, where_.isEmpty { good = false; said = Seek.say(.address); return }
         do {
             _ = try await Seek.find("today", kind: k, key: secret, address: where_, count: 1)
             guard mine == tries, kind == k else { return }      // 测的时候换了服务：这次不算
-            guard Seek.save(k, key: secret, address: where_) else { good = false; said = "密钥未能保存"; return }
+            guard Seek.save(k, key: secret, address: where_) else { good = false; said = String(localized: "密钥未能保存"); return }
             key = ""; if k == .searxng { address = where_ }
-            good = true; said = "连接成功，已启用。"
+            good = true; said = String(localized: "连接成功，已启用。")
         } catch let t as Seek.Trouble {
             guard mine == tries else { return }
             good = false; said = Seek.say(t)

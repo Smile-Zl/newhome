@@ -68,7 +68,10 @@ struct Works: View {
     @State private var file: URL?
     struct Shared: Identifiable { let id = UUID(); let url: URL }
 
-    enum Side: String, CaseIterable, Hashable { case home = "应用", out = "文档", media = "媒体", project = "项目" }
+    enum Side: String, CaseIterable, Hashable {
+        case home = "应用", out = "文档", media = "媒体", project = "项目"
+        var title: String { String(localized: String.LocalizationValue(rawValue)) }
+    }
     @State private var editing: URL?
     @State private var showing: String?
     @State private var binning: Thing?      // 要删的应用：先问一声
@@ -87,11 +90,11 @@ struct Works: View {
     /// 列表本身和它的标题、工具栏、删除确认（拆开写：一串太长编译器算不过来）
     private var page: some View {
         lists
-            .askDelete($binning, title: { "删除「\($0.name)」？" }, message: { _ in DeleteNote.app }) { home.bin($0) }
-            .askDelete($tossing, title: { "删除「\($0.deletingPathExtension().lastPathComponent)」？" }, message: { _ in DeleteNote.file }) { u in
+            .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in DeleteNote.app }) { home.bin($0) }
+            .askDelete($tossing, title: { String(localized: "删除「\($0.deletingPathExtension().lastPathComponent)」？") }, message: { _ in DeleteNote.file }) { u in
                 try? FileManager.default.removeItem(at: u); home.filesVersion += 1
             }
-            .navigationTitle(only?.rawValue ?? "作品").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(only?.title ?? String(localized: "作品")).navigationBarTitleDisplayMode(.inline)
             .toolbar(tabbed && only == nil && !home.editing("works") ? .hidden : .automatic, for: .navigationBar)      // 点着改这一页时顶栏要在：「完成」在上面
             .navigationDestination(item: $opened) { Works(only: $0).toolbarVisibility(.hidden, for: .tabBar) }
             .onChange(of: home.pageAsk) { if home.pageWanted == "works" { opened = nil } }      // 要来装饰作品页：资料库子页先收回来
@@ -205,7 +208,7 @@ struct Works: View {
                     }
                 }
                 Button {
-                    home.prefill = "帮我做一个应用："
+                    home.prefill = String(localized: "帮我做一个应用：")
                     home.prefillTurn += 1
                     home.goChat += 1
                 } label: {
@@ -254,7 +257,7 @@ struct Works: View {
                     GridRow { thumb(all, 2); thumb(all, 3) }
                 }
                 HStack {
-                    Text(Side.media.rawValue).font(.ui(.subheadline).weight(.medium))
+                    Text(Side.media.title).font(.ui(.subheadline).weight(.medium))
                     Spacer()
                     Text("\(all.count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit()
                 }
@@ -284,7 +287,7 @@ struct Works: View {
                 Image(systemName: icon).font(.ui(.title3)).foregroundStyle(.primary)
                 Spacer(minLength: 8)
                 HStack {
-                    Text(s.rawValue).font(.ui(.subheadline).weight(.medium))
+                    Text(s.title).font(.ui(.subheadline).weight(.medium))
                     Spacer()
                     if let count {
                         Text("\(count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit()
@@ -300,7 +303,7 @@ struct Works: View {
         }
         .buttonStyle(Press())
         .modifier(Tappable(bit: .surface, page: "works", corner: 18))
-        .accessibilityLabel(count.map { "\(s.rawValue)，\($0) 项" } ?? s.rawValue)
+        .accessibilityLabel(count.map { String(localized: "\(s.title)，\($0) 项") } ?? s.title)
         .accessibilityIdentifier("library." + s.rawValue)
     }
 
@@ -399,7 +402,7 @@ struct ThingPreview: View {
                 Still(thing: thing).aspectRatio(0.62, contentMode: .fit).clipShape(.rect(cornerRadius: 26))
                     .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Color(.separator), lineWidth: 0.5) }
                     .frame(maxHeight: .infinity)
-                Text(thing.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 做的").font(.ui(.footnote)).foregroundStyle(.secondary)
+                Text(String(localized: "创建于 \(thing.date.formatted(.dateTime.locale(.shown).month().day().hour().minute()))")).font(.ui(.footnote)).foregroundStyle(.secondary)
                 if !thing.scene {
                     Button { iconing = true } label: {
                         HStack(spacing: 10) {
@@ -435,7 +438,7 @@ struct ThingPreview: View {
                         Menu {
                             Section("历史版本") {
                                 ForEach(older.prefix(20)) { v in
-                                    Button(v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute())) { rolling = v }
+                                    Button(v.date.formatted(.dateTime.locale(.shown).month().day().hour().minute())) { rolling = v }
                                 }
                             }
                         } label: { Image(systemName: "clock.arrow.circlepath") }
@@ -457,7 +460,7 @@ struct ThingPreview: View {
                 }
             }
             Button("取消", role: .cancel) { rolling = nil }
-        } message: { v in Text("当前的代码和配套文件会换成 " + v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 的版本。当前版本会留在历史版本里。应用里存的数据不受影响。") }
+        } message: { v in Text(String(localized: "当前的代码和配套文件将替换为 \(v.date.formatted(.dateTime.locale(.shown).month().day().hour().minute())) 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。")) }
         .alert("未恢复", isPresented: Binding { rollNote != nil } set: { if !$0 { rollNote = nil } }) { Button("好", role: .cancel) {} } message: { Text(rollNote ?? "") }
         .sheet(isPresented: $iconing) { IconEdit(thing: home.apps.first { $0.root == thing.root } ?? thing).modifier(Follow()) }
         .presentationDetents([.large])
@@ -486,7 +489,7 @@ struct FileRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(url.lastPathComponent).lineLimit(1)
                 if let d = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-                    Text(d.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute())).font(.ui(.caption)).foregroundStyle(.secondary)
+                    Text(d.formatted(.dateTime.locale(.shown).month().day().hour().minute())).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -562,7 +565,7 @@ enum Share {
     static func alert(_ title: String, _ words: String) {
         guard let top = top() else { return }
         let a = UIAlertController(title: title, message: words, preferredStyle: .alert)
-        a.addAction(UIAlertAction(title: "好", style: .default))
+        a.addAction(UIAlertAction(title: String(localized: "好"), style: .default))
         top.present(a, animated: true)
     }
 
@@ -697,7 +700,7 @@ extension Home {
         }
         if let f = l.font, f.hasPrefix("custom:"), l.custom == nil { l.font = nil }      // 对方的字体这边没有：用平常的
         l.scene = nil      // 会动的背景是这台手机上的小程序，文件里写的编号对不上
-        l.name = Home.short(l.name) ?? "导入的主题"
+        l.name = Home.short(l.name) ?? String(localized: "导入的主题")
         return Incoming(look: l, author: Home.short(p.author), files: fresh)
     }
 
@@ -734,7 +737,7 @@ extension Home {
         if plain(url.deletingLastPathComponent()) == plain(URL.documentsDirectory.appending(path: "Inbox")) {      // 系统拷进来的那一份，读完就不留
             try? FileManager.default.removeItem(at: url)
         }
-        if !shown { Share.alert("无法导入", "这个文件不是 Yowo 的主题。") }
+        if !shown { Share.alert(String(localized: "无法导入"), String(localized: "此文件不是 Yowo 主题。")) }
     }
 
     /// 自动测试用的一份现成主题。带一张竖长的照片当壁纸：铺进扁的预览里上下会多出一大截，正好看它溢不溢出来
@@ -760,7 +763,7 @@ struct IncomingTheme: View {
     let item: Home.Incoming
     let taken: Home.Taken
     let close: () -> Void
-    var title = "导入主题"
+    var title = String(localized: "导入主题")
     var taking: () -> Void = {}      // 点了「使用」以后，叫它的那一页要做的事
 
     var body: some View {

@@ -53,7 +53,7 @@ import Testing
         #expect(h.media() == [act.shot!])      // 对方自己发的、截的屏都不算
         h.open(chat)
         #expect(h.lastDrawn() == act.shot && h.media() == [act.shot!])
-        #expect(Home.hints("帮我画一张海报").contains("draw") && Act(id: "3", name: "draw", input: #"{"prompt":"夜里","from":"drawn"}"#).brief == "修改图片：夜里")
+        #expect(Home.hints("帮我画一张海报").contains("draw") && Act(id: "3", name: "draw", input: #"{"prompt":"夜里","from":"drawn"}"#).brief == String(localized: "修改图片：\("夜里")"))
     }
 
     @Test func 找得到回来的图() throws {

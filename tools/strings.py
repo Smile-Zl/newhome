@@ -1,5 +1,5 @@
 # 界面文字：design/界面文字.tsv → 各个 target 的翻译文件（.xcstrings），顺便把改过的中文改进代码里
-# 表的四列：在哪（Sources / Widgets / Share / Watch / InfoPlist:Sources … / AppShortcuts）、原文（苹果导出的那个键）、改后中文（空着就是不改）、English
+# 表的四列（design/界面文字*.tsv 都读）：在哪（Sources / Widgets / Share / Watch / InfoPlist:Sources … / AppShortcuts）、原文（苹果导出的那个键）、改后中文（空着就是不改）、English
 # 英文要分单复数的写成 one:…|other:…（只对一个 %lld 的句子）
 # 用法：python tools/strings.py [--apply-zh]   不带参数只生成翻译文件；带 --apply-zh 先把中文改进 Swift 里（只改没有 %@ 这类占位的）
 import json, sys, re, pathlib, collections
@@ -9,7 +9,10 @@ app = root / 'app'
 table = root / 'design' / '界面文字.tsv'
 
 rows = []
-for n, line in enumerate(table.read_text(encoding='utf8').splitlines(), 1):
+lines = []
+for t in sorted(table.parent.glob('界面文字*.tsv')):      # 主表加上后来补的几张（界面文字-a.tsv 这样）
+    lines += t.read_text(encoding='utf8').splitlines()
+for n, line in enumerate(lines, 1):
     if not line.strip() or line.startswith('#'):
         continue
     parts = line.split('\t')

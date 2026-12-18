@@ -12,7 +12,7 @@ extension Home {
         if !grants.contains(where: { $0.kind == "play2" && $0.id == "\(root)" && $0.ai == to }) {
             guard await sure(Home.playAsk(game, mind.name)) else { return ["error": "对方没有允许"] }
             guard let now = self.mind, now.id + "|" + Home.mark(now.base) == to else { return ["error": "AI 换了，再试一次"] }
-            grant("play2", "\(root)", name: game + " · 一起玩", to: to)      // play2：早先的 play 可能记错了是给哪家的，要重新问
+            grant("play2", "\(root)", name: String(localized: "\(game) · 一起玩"), to: to)      // play2：早先的 play 可能记错了是给哪家的，要重新问
         }
         guard let list = (try? JSONSerialization.jsonObject(with: Data(actions.utf8), options: [.fragmentsAllowed])) as? [Any], !list.isEmpty else { return ["error": "actions 要是一串可选的动作"] }
         let options = Array(list.prefix(200))
@@ -34,7 +34,7 @@ extension Home {
     }
 
     static func playAsk(_ game: String, _ ai: String) -> String {
-        "「\(game)」想和 \(ai) 一起玩，会把游戏里的局面发送给 \(ai)。允许后不再询问，可在「设置 → 工具权限」中撤回。"
+        String(localized: "「\(game)」想与 \(ai) 一起玩，游戏中的局面将发送给 \(ai)。允许后将不再询问，可在「设置 → 工具权限」中撤销。")
     }
 
     /// 从它回的话里找 {"pick": n, "say": "..."}；找不到编号就当选了第一个

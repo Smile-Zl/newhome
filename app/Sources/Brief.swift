@@ -20,8 +20,8 @@ enum Brief {
         c.removePendingNotificationRequests(withIdentifiers: [id])
         guard on else { return true }
         let n = UNMutableNotificationContent()
-        n.title = "今天的简报"
-        n.body = "点开，让 AI 帮你看看今天的天气、日程和待办。"
+        n.title = String(localized: "今天的简报")
+        n.body = String(localized: "轻点以让 AI 为你查看今天的天气、日程和待办。")
         n.sound = .default
         n.userInfo = ["brief": true]
         let t = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: minutes / 60, minute: minutes % 60), repeats: true)
@@ -57,7 +57,7 @@ extension Home {
         guard await Notify.allowed() else { return "对方没允许 Yowo 发通知" }
         guard rule != nil || w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }      // 等她点允许的时候可能过了点
         let n = UNMutableNotificationContent()
-        n.title = who?.name ?? "跟进"
+        n.title = who?.name ?? String(localized: "跟进")
         n.body = Scout.plain(about)
         n.sound = .default
         n.userInfo = ["chat": chat.uuidString, "follow": String(about.prefix(300)), "ai": who?.id ?? ""]
@@ -82,7 +82,7 @@ extension Home {
         guard !Task.isCancelled else { return "停下了" }
         guard w.date > .now.addingTimeInterval(5) else { return "预约时间已过，请重新选时间" }
         // 锁屏上只显示「时间到了」，聊什么不写出来
-        if let bad = await Notify.later("预约的语音通话时间已到，轻点以接通。", at: w.date, urgent: false, from: m, chat: chat, tint: tint, extra: ["call": String((about.isEmpty ? "（没说聊什么）" : about).prefix(300)), "ai": m.id], plain: true, id: ticket) { return bad }
+        if let bad = await Notify.later(String(localized: "预约的语音通话时间已到，轻点以接通。"), at: w.date, urgent: false, from: m, chat: chat, tint: tint, extra: ["call": String((about.isEmpty ? "（没说聊什么）" : about).prefix(300)), "ai": m.id], plain: true, id: ticket) { return bad }
         return "已安排：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方接通语音通话，对方点开后接通，由你先开口"
     }
 
@@ -115,7 +115,7 @@ extension Home {
         goChat += 1
         guard let chat, entries.contains(where: { $0.id == chat }) else {
             // 原来那段对话删了：不替她发，放进输入框，她看一眼、想发到眼前这段再发
-            prefill = "帮我看看这件事现在怎么样了：" + about
+            prefill = String(localized: "帮我看看这件事现在怎么样了：\(about)")
             prefillTurn += 1
             return
         }

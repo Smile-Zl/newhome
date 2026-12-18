@@ -18,8 +18,8 @@ struct AddTodoIntent: AppIntent {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return .result(dialog: "未收到内容") }
         if let no = await Phone.addTodo(t, due: due) { return .result(dialog: IntentDialog(stringLiteral: no)) }
-        let when = due.map { "，" + Phone.stamp($0) + " 提醒" } ?? ""
-        return .result(dialog: IntentDialog(stringLiteral: "已添加待办「\(t)」\(when)"))
+        let said = due.map { String(localized: "已添加待办「\(t)」，将于 \($0.formatted(.dateTime.locale(Locale.shown).year().month().day().weekday(.abbreviated).hour().minute())) 提醒") } ?? String(localized: "已添加待办「\(t)」")      // 中文界面跟原来 Phone.stamp 一样
+        return .result(dialog: IntentDialog(stringLiteral: said))
     }
 }
 
@@ -42,7 +42,7 @@ struct RemindLaterIntent: AppIntent {
         let chat = Home.shared.flatMap { h in h.entries.contains { $0.id == h.id } ? h.id : nil }
         let failed = await Notify.later(String(t.prefix(200)), at: at, urgent: false, from: nil, chat: chat, tint: "", plain: true)
         if failed != nil { return .result(dialog: "未能设置提醒，请稍后重试") }
-        return .result(dialog: IntentDialog(stringLiteral: "好，\(Phone.stamp(at)) 提醒你「\(t)」"))
+        return .result(dialog: IntentDialog(stringLiteral: String(localized: "好的，将于 \(at.formatted(.dateTime.locale(Locale.shown).year().month().day().weekday(.abbreviated).hour().minute())) 提醒你「\(t)」")))
     }
 }
 
@@ -52,10 +52,10 @@ extension Phone {
         switch EKEventStore.authorizationStatus(for: .reminder) {
         case .fullAccess: break
         case .notDetermined:      // 还没问过：在后台问不出来，问到了就接着加
-            if await allow(.reminder) != nil { return "Yowo 还没有「提醒事项」的权限。请打开 Yowo，让 AI 添加一次待办并选择允许" }
-        default: return "Yowo 没有「提醒事项」的权限。请到 iPhone 的「设置 → Yowo」里打开"
+            if await allow(.reminder) != nil { return String(localized: "Yowo 尚未获得「提醒事项」权限。请打开 Yowo，让 AI 添加一次待办并选择「允许」") }
+        default: return String(localized: "Yowo 没有「提醒事项」权限。请在 iPhone 的「设置 → Yowo」中开启")
         }
-        guard let into = store.defaultCalendarForNewReminders() else { return "手机上没有可以添加待办的列表" }
+        guard let into = store.defaultCalendarForNewReminders() else { return String(localized: "此设备上没有可添加待办的列表") }
         let r = EKReminder(eventStore: store)
         r.title = title
         r.calendar = into
@@ -69,7 +69,7 @@ extension Phone {
             r.dueDateComponents = parts
             r.addAlarm(EKAlarm(absoluteDate: due))      // 到点响
         }
-        do { try store.save(r, commit: true) } catch { return "未能添加待办，请稍后重试" }
+        do { try store.save(r, commit: true) } catch { return String(localized: "未能添加待办，请稍后重试") }
         return nil
     }
 }

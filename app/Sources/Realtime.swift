@@ -369,8 +369,8 @@ extension Call {
     func runRealtime(_ home: Home, _ m: Mind) async {
         let bound = home.id, who = m.id      // 一开始就定好是哪段对话、哪一家
         let key = Keychain.read(m.keyID)
-        guard let k = Realtime.kind(m), !key.isEmpty, let req = Realtime.request(m, key: key) else { trouble = "实时语音需要这家服务商的 API 密钥"; setPhase(.ended); return }
-        guard await AVAudioApplication.requestRecordPermission() else { trouble = "需要在「设置 → Yowo」中开启麦克风"; setPhase(.ended); return }
+        guard let k = Realtime.kind(m), !key.isEmpty, let req = Realtime.request(m, key: key) else { trouble = String(localized: "实时语音需要该服务商的 API 密钥"); setPhase(.ended); return }
+        guard await AVAudioApplication.requestRecordPermission() else { trouble = String(localized: "需要在「设置 → Yowo」中开启麦克风"); setPhase(.ended); return }
         func gone() -> Bool { Task.isCancelled || phase == .ended || home.id != bound || home.mind?.id != who }
         guard !gone() else { setPhase(.ended); return }      // 等权限的时候挂了、换了对话或 AI：不连
         let opening = await home.callBrief(m)      // 开场先备好（要翻记忆、查盖住的字），备好了再看一眼还要不要连
@@ -398,7 +398,7 @@ extension Call {
             if home.id == bound { home.save() }
         }
         do { try await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: opening)) }
-        catch { trouble = "实时语音没有接通，请稍后再试或关闭「实时语音」"; setPhase(.ended); return }
+        catch { trouble = String(localized: "实时语音未能接通，请稍后重试或关闭「实时语音」"); setPhase(.ended); return }
         let meter = Task { [weak self] in
             while !Task.isCancelled { self?.setLevel(link.level); try? await Task.sleep(for: .milliseconds(66)) }
         }
@@ -406,17 +406,17 @@ extension Call {
         while !gone() {
             let raw: [String: Any]
             do { raw = try await link.next() } catch {
-                if phase != .ended { trouble = started ? "实时语音连接已断开" : "实时语音没有接通，请检查密钥或关闭「实时语音」" }
+                if phase != .ended { trouble = started ? String(localized: "实时语音连接已断开") : String(localized: "实时语音未能接通，请检查密钥或关闭「实时语音」") }
                 setPhase(.ended)
                 return
             }
             if gone() { break }      // 等消息的时候挂了、换了对话
-            if link.failed { trouble = "实时语音连接已断开"; setPhase(.ended); return }
+            if link.failed { trouble = String(localized: "实时语音连接已断开"); setPhase(.ended); return }
             for e in Realtime.parse(k, raw) {
                 switch e {
                 case .ready:
                     guard !started else { break }
-                    do { try link.start() } catch { trouble = "麦克风暂时无法使用"; setPhase(.ended); return }
+                    do { try link.start() } catch { trouble = String(localized: "麦克风暂时无法使用"); setPhase(.ended); return }
                     started = true
                     began()
                     setPhase(.listening)
@@ -475,7 +475,7 @@ extension Call {
                     playing = nil
                     if phase != .ended { setPhase(.listening) }
                 case .failed(let msg):
-                    trouble = "实时语音出错：" + String(msg.prefix(80))
+                    trouble = String(localized: "实时语音出错：\(String(msg.prefix(80)))")
                     setPhase(.ended)
                     return
                 case .other: break
