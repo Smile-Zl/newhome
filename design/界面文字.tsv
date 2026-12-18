@@ -853,3 +853,46 @@ Widgets	选择在 Yowo 中拼好的一张小组件。	选择一个在 Yowo 中�
 Widgets	选择小组件		Choose Widget
 Widgets	长按编辑，选一张拼好的卡	长按进行编辑，选择一个已创建的小组件	Touch and hold to edit, then choose a widget you created
 InfoPlist:Sources	NSAlarmKitUsageDescription		Used when you ask the AI to set alarms or timers. Alarms sound even when your device is silenced.
+Sources	正在写代码		Writing code
+Sources	正在生成文件		Creating a file
+Sources	正在查看屏幕		Viewing the screen
+Sources	正在查看代码		Reading code
+Sources	正在查看		Viewing
+Sources	正在读取数据		Reading data
+Sources	正在修改数据		Editing data
+Sources	正在查看文件		Viewing a file
+Sources	正在选择表情		Choosing a sticker
+Sources	正在更换外观		Changing the appearance
+Sources	正在保存记忆		Saving to memory
+Sources	正在写手记		Writing a journal entry
+Sources	正在检索记忆		Searching memory
+Sources	正在修改记忆		Editing memory
+Sources	正在询问其他 AI		Asking another AI
+Sources	正在搜索		Searching the web
+Sources	正在加载工具		Loading tools
+Sources	正在查询天气		Checking the weather
+Sources	正在获取位置		Getting location
+Sources	正在设置提醒		Setting a reminder
+Sources	正在设置闹钟		Setting an alarm
+Sources	正在查找联系人		Searching contacts
+Sources	正在打开		Opening
+Sources	正在查看地图		Checking maps
+Sources	正在浏览照片		Browsing photos
+Sources	正在生成图片		Generating an image
+Sources	正在操作设备		Controlling the device
+Sources	正在控制音乐		Controlling music
+Sources	正在添加跟进事项		Adding a follow-up
+Sources	正在预约通话		Scheduling a call
+Sources	正在交给电脑处理		Handing off to the computer
+Sources	正在查看家居设备		Viewing home devices
+Sources	正在读取健康数据		Reading health data
+Sources	正在控制家居设备		Controlling home devices
+Sources	正在制作小组件		Building a widget
+Sources	正在读取网页		Reading a web page
+Sources	正在打开网页		Opening a web page
+Sources	正在查看日历		Checking the calendar
+Sources	正在添加日程		Adding an event
+Sources	正在查看提醒事项		Checking reminders
+Sources	正在添加提醒事项		Adding a reminder
+Sources	正在使用外部工具		Using an external tool
+Sources	正在试运行		Running a test

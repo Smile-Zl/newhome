@@ -305,7 +305,7 @@ extension Home {
         defer { if open { dir.stopAccessingSecurityScopedResource() } }
         do {
             let m = try await Task.detached { try Backup.stage(dir, root: .applicationSupportDirectory) }.value
-            return String(localized: "校验完成：共 \(m.files.count) 个文件，备份于 \(m.made.formatted(date: .abbreviated, time: .shortened))。\n完全退出并重新打开 App 后将替换为此备份，当前数据会在本机保留一份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。")
+            return String(localized: "校验完成：共 \(m.files.count) 个文件，备份于 \(m.made.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。\n完全退出并重新打开 App 后将替换为此备份，当前数据会在本机保留一份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。")
         } catch let t as Backup.Trouble {
             return t.words
         } catch {
@@ -338,7 +338,7 @@ struct BackupSection: View {
         } header: {
             Text("iCloud")
         } footer: {
-            Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(date: .abbreviated, time: .shortened))。") } ?? "") + String(localized: "每天最多自动备份一次，保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。"))
+            Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + String(localized: "每天最多自动备份一次，保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。"))
         }
         .alert("iCloud 备份", isPresented: Binding { cloudSaid != nil } set: { if !$0 { cloudSaid = nil } }) { Button("确定") {} } message: { Text(cloudSaid ?? "") }
         Section {

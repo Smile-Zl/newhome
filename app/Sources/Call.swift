@@ -337,9 +337,10 @@ import SwiftUI
         guard from < all.count else { return nil }
         let rest = all[from...]
         let ends: Set<Character> = ["。", "！", "？", "；", "…", "!", "?", ";", "\n", Home.split]
-        if let i = rest.firstIndex(where: { ends.contains($0) }) {
+        func stop(_ k: Int) -> Bool { ends.contains(all[k]) || all[k] == "." && k + 1 < all.count && all[k + 1].isWhitespace }      // 英文句号后面跟空格才算一句完（3.5 不断）
+        if let i = rest.indices.first(where: stop) {
             var j = i
-            while j + 1 < all.count, ends.contains(all[j + 1]) { j += 1 }      // ……、？！ 连着的一起
+            while j + 1 < all.count, ends.contains(all[j + 1]) || all[j + 1] == "." { j += 1 }      // ……、？！ 连着的一起
             return (String(all[from...j]), j + 1)
         }
         if first, rest.count >= 14, let c = rest.lastIndex(where: { "，,、".contains($0) }), c - from >= 8 {
@@ -747,7 +748,7 @@ struct CallView: View {
                 Text(home.mind?.name ?? "").font(.ui(.title2).weight(.semibold))
                 Text(status).font(.ui(.subheadline)).foregroundStyle(.secondary).contentTransition(.opacity).animation(Motion.pick(Motion.layout), value: call.phase)
                 if let s = call.sleepAt {
-                    Label("将于 \(s.formatted(date: .omitted, time: .shortened)) 结束通话", systemImage: "moon.fill").font(.ui(.footnote)).foregroundStyle(.secondary)
+                    Label("将于 \(s.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale.shown))) 结束通话", systemImage: "moon.fill").font(.ui(.footnote)).foregroundStyle(.secondary)
                 }
             }
             if paint.callWords {

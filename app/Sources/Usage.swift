@@ -31,15 +31,15 @@ nonisolated struct Usage: Codable, Equatable, Sendable {
         output = u["completion_tokens"] as? Int ?? 0
     }
 
-    /// 380、3.2k、1.2w 这样
+    /// 380、3.2k、128k、1.2M 这样：中英文界面一样，模型上下文也都这么写
     static func count(_ n: Int) -> String {
         func short(_ v: Double, _ u: String) -> String { (String(format: "%.1f", v).replacing(".0", with: "")) + u }
         if n < 1000 { return "\(n)" }
-        if n < 10_000 { return short(Double(n) / 1000, "k") }
-        return short(Double(n) / 10_000, "w")
+        if n < 999_950 { return short(Double(n) / 1000, "k") }
+        return short(Double(n) / 1_000_000, "M")
     }
 
-    /// 「token 1.2 万」：输入、输出、缓存都算上的总数
+    /// 「token 12.3k」：输入、输出、缓存都算上的总数
     var words: String { "token \(Usage.count(total))" }
 
     var total: Int { input + output + cacheRead + cacheWrite }

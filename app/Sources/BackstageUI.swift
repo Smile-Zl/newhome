@@ -215,7 +215,7 @@ struct Projects: View {
             let day = Projects.weekday(min(6, max(0, s["weekday"] as? Int ?? 0)))
             return String(localized: "每\(day) \(hm)")
         default:
-            if let at = (s["at"] as? String).flatMap(Projects.date), at > .now { return String(localized: "单次 · \(at.formatted(date: .abbreviated, time: .shortened))") }
+            if let at = (s["at"] as? String).flatMap(Projects.date), at > .now { return String(localized: "单次 · \(at.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))") }
             return String(localized: "单次")
         }
     }

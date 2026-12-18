@@ -50,7 +50,7 @@ struct Receipt: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(kind.title + (gone ? String(localized: " · 已取消") : past ? String(localized: " · 已过预定时间") : lost ? String(localized: " · 已失效") : ""))
                             .font(.ui(.caption)).foregroundStyle(.secondary)
-                        Text(rule?.label ?? Receipt.label(when, now: ctx.date)).font(.ui(.headline)).strikethrough(gone)
+                        Text(rule?.shown ?? Receipt.label(when, now: ctx.date)).font(.ui(.headline)).strikethrough(gone)
                         if !act.gist.isEmpty { Text(act.gist).font(.ui(.subheadline)).foregroundStyle(.secondary) }
                     }
                 }
@@ -94,12 +94,12 @@ struct Receipt: View {
     /// 今天 15:00 / 明天 08:00 / 12月20日 周日 09:30
     nonisolated static func label(_ d: Date, now: Date = .now) -> String {
         let cal = Calendar.current
-        let time = d.formatted(date: .omitted, time: .shortened)
+        let time = d.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale.shown))
         if cal.isDate(d, inSameDayAs: now) { return String(localized: "今天 \(time)") }
         if let t = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(d, inSameDayAs: t) { return String(localized: "明天 \(time)") }
         if let t = cal.date(byAdding: .day, value: 2, to: now), cal.isDate(d, inSameDayAs: t) { return String(localized: "后天 \(time)") }
         let year = cal.component(.year, from: d) == cal.component(.year, from: now)
-        return d.formatted(.dateTime.year(year ? .omitted : .defaultDigits).month().day().weekday(.abbreviated)) + " " + time
+        return d.formatted(.dateTime.year(year ? .omitted : .defaultDigits).month().day().weekday(.abbreviated).locale(Locale.shown)) + " " + time
     }
 }
 

@@ -10503,6 +10503,26 @@
         }
       }
     },
+    "正在交给电脑处理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handing off to the computer"
+          }
+        }
+      }
+    },
+    "正在使用外部工具": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using an external tool"
+          }
+        }
+      }
+    },
     "正在使用的": {
       "localizations": {
         "en": {
@@ -10513,12 +10533,82 @@
         }
       }
     },
+    "正在保存记忆": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving to memory"
+          }
+        }
+      }
+    },
+    "正在修改数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing data"
+          }
+        }
+      }
+    },
+    "正在修改记忆": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing memory"
+          }
+        }
+      }
+    },
+    "正在写代码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing code"
+          }
+        }
+      }
+    },
+    "正在写手记": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing a journal entry"
+          }
+        }
+      }
+    },
+    "正在制作小组件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building a widget"
+          }
+        }
+      }
+    },
     "正在刷新…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Refreshing…"
+          }
+        }
+      }
+    },
+    "正在加载工具": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading tools"
           }
         }
       }
@@ -10593,12 +10683,82 @@
         }
       }
     },
+    "正在打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening"
+          }
+        }
+      }
+    },
+    "正在打开网页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening a web page"
+          }
+        }
+      }
+    },
     "正在接通…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Connecting…"
+          }
+        }
+      }
+    },
+    "正在控制家居设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlling home devices"
+          }
+        }
+      }
+    },
+    "正在控制音乐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlling music"
+          }
+        }
+      }
+    },
+    "正在搜索": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching the web"
+          }
+        }
+      }
+    },
+    "正在操作设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlling the device"
+          }
+        }
+      }
+    },
+    "正在更换外观": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the appearance"
           }
         }
       }
@@ -10613,12 +10773,182 @@
         }
       }
     },
+    "正在查找联系人": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching contacts"
+          }
+        }
+      }
+    },
+    "正在查看": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewing"
+          }
+        }
+      }
+    },
+    "正在查看代码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading code"
+          }
+        }
+      }
+    },
+    "正在查看地图": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking maps"
+          }
+        }
+      }
+    },
+    "正在查看家居设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewing home devices"
+          }
+        }
+      }
+    },
+    "正在查看屏幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewing the screen"
+          }
+        }
+      }
+    },
+    "正在查看提醒事项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking reminders"
+          }
+        }
+      }
+    },
+    "正在查看文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewing a file"
+          }
+        }
+      }
+    },
+    "正在查看日历": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the calendar"
+          }
+        }
+      }
+    },
+    "正在查询天气": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the weather"
+          }
+        }
+      }
+    },
+    "正在检索记忆": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching memory"
+          }
+        }
+      }
+    },
     "正在测试…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Testing…"
+          }
+        }
+      }
+    },
+    "正在浏览照片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browsing photos"
+          }
+        }
+      }
+    },
+    "正在添加提醒事项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding a reminder"
+          }
+        }
+      }
+    },
+    "正在添加日程": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding an event"
+          }
+        }
+      }
+    },
+    "正在添加跟进事项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding a follow-up"
+          }
+        }
+      }
+    },
+    "正在生成图片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generating an image"
+          }
+        }
+      }
+    },
+    "正在生成文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating a file"
           }
         }
       }
@@ -10643,12 +10973,42 @@
         }
       }
     },
+    "正在获取位置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting location"
+          }
+        }
+      }
+    },
     "正在讲话 · 开口即可打断": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Speaking · Start Talking to Interrupt"
+          }
+        }
+      }
+    },
+    "正在设置提醒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setting a reminder"
+          }
+        }
+      }
+    },
+    "正在设置闹钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setting an alarm"
           }
         }
       }
@@ -10683,12 +11043,62 @@
         }
       }
     },
+    "正在试运行": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running a test"
+          }
+        }
+      }
+    },
+    "正在询问其他 AI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking another AI"
+          }
+        }
+      }
+    },
     "正在读取": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Loading"
+          }
+        }
+      }
+    },
+    "正在读取健康数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading health data"
+          }
+        }
+      }
+    },
+    "正在读取数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading data"
+          }
+        }
+      }
+    },
+    "正在读取网页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading a web page"
           }
         }
       }
@@ -10729,6 +11139,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Loading Earlier Messages"
+          }
+        }
+      }
+    },
+    "正在选择表情": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choosing a sticker"
+          }
+        }
+      }
+    },
+    "正在预约通话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduling a call"
           }
         }
       }

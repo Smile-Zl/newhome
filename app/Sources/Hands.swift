@@ -121,8 +121,10 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    /// 正在做什么：灵动岛、气泡里那一行。表里是中文原文，显示时按界面语言翻
     static func doing(_ name: String) -> String {
-        ["make": "在写代码", "make_file": "在写文件", "look_at_screen": "在看屏幕", "read_made": "在看代码", "look_around": "在看", "read_data": "在看数据", "change_data": "在改数据", "read_carried": "在看", "look_at_file": "在看", "send_sticker": "在挑表情", "change_look": "在换样子", "remember": "在记", "note": "在写手记", "recall": "在翻记忆", "change_memory": "在改记忆", "ask_ai": "在问别的 AI", "web_search": "在搜索", "load_tools": "在准备工具", "$web_search": "在搜索", "weather": "在查天气", "location": "在看位置", "remind_at": "在定提醒", "alarm": "在定闹钟", "contact": "在翻通讯录", "open_app": "在打开", "maps": "在看地图", "photos": "在翻相册", "draw": "在生成图片", "device": "在操作设备", "music": "在控制音乐", "follow_up": "在记要跟进的", "call_back": "在约时间打电话", "hand_off": "在交给电脑", "apple_home": "在看家里的设备", "health_read": "在看健康数据", "apple_home_control": "在控制家里的设备", "make_widget": "在拼小组件", "read_page": "在读网页", "open_page": "在打开网页", "home_devices": "在看家里的设备", "calendar_read": "在看日历", "calendar_add": "在加日程", "reminders_read": "在看提醒", "reminder_add": "在加提醒", "home_control": "在控制家里的设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "在用外部工具" : "")
+        let zh = ["make": "正在写代码", "make_file": "正在生成文件", "look_at_screen": "正在查看屏幕", "read_made": "正在查看代码", "look_around": "正在查看", "read_data": "正在读取数据", "change_data": "正在修改数据", "read_carried": "正在查看", "look_at_file": "正在查看文件", "send_sticker": "正在选择表情", "change_look": "正在更换外观", "remember": "正在保存记忆", "note": "正在写手记", "recall": "正在检索记忆", "change_memory": "正在修改记忆", "ask_ai": "正在询问其他 AI", "web_search": "正在搜索", "load_tools": "正在加载工具", "$web_search": "正在搜索", "weather": "正在查询天气", "location": "正在获取位置", "remind_at": "正在设置提醒", "alarm": "正在设置闹钟", "contact": "正在查找联系人", "open_app": "正在打开", "maps": "正在查看地图", "photos": "正在浏览照片", "draw": "正在生成图片", "device": "正在操作设备", "music": "正在控制音乐", "follow_up": "正在添加跟进事项", "call_back": "正在预约通话", "hand_off": "正在交给电脑处理", "apple_home": "正在查看家居设备", "health_read": "正在读取健康数据", "apple_home_control": "正在控制家居设备", "make_widget": "正在制作小组件", "read_page": "正在读取网页", "open_page": "正在打开网页", "home_devices": "正在查看家居设备", "calendar_read": "正在查看日历", "calendar_add": "正在添加日程", "reminders_read": "正在查看提醒事项", "reminder_add": "正在添加提醒事项", "home_control": "正在控制家居设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "正在使用外部工具" : "")
+        return zh.isEmpty ? "" : String(localized: String.LocalizationValue(zh))
     }
 }
 
@@ -757,7 +759,7 @@ extension Home {
             if d["original"] as? Bool == true { wear(Look(), by: b.key(one), keep: true) } else { back() }
             return now("改回去了，")
         case "make":
-            b.doing = "在试跑"
+            b.doing = String(localized: "正在试运行")
             if d["preset"] as? Bool == true { return await takePreset(one.thing) }
             return await make(d)
         case "make_file":

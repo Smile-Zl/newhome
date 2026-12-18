@@ -27,7 +27,7 @@ struct ReplyLiveWidget: Widget {
                 Mark(a: ctx.attributes, size: 22)
             } compactTrailing: {
                 if ctx.state.done { Image(systemName: "checkmark").foregroundStyle(Color(hex: ctx.attributes.tint)) }
-                else { Text(ctx.state.doing.isEmpty ? String(localized: "回复中") : String(ctx.state.doing.prefix(4))).font(.caption2).foregroundStyle(.secondary) }
+                else { Text(ctx.state.doing.isEmpty ? String(localized: "回复中") : IslandWords.short(ctx.state.doing)).font(.caption2).foregroundStyle(.secondary) }
             } minimal: {
                 Mark(a: ctx.attributes, size: 22)
             }
@@ -64,5 +64,13 @@ struct Mark: View {
         Text(a.mark ?? String(a.name.prefix(1)))
             .font(.system(size: size * (a.mark == nil ? 0.45 : 0.6), weight: .semibold)).foregroundStyle(.white)
             .frame(width: size, height: size).background(Color(hex: a.tint), in: .circle)
+    }
+}
+
+nonisolated enum IslandWords {
+    /// 灵动岛缩小时那几个字：中文去掉「正在」留四个字（写代码、检索记忆），英文留第一个词（Writing、Searching）
+    static func short(_ doing: String) -> String {
+        if doing.first?.isASCII == true { return String(doing.split(separator: " ").first ?? "") }
+        return String((doing.hasPrefix("正在") ? doing.dropFirst(2) : Substring(doing)).prefix(4))
     }
 }

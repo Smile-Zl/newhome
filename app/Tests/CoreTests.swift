@@ -436,6 +436,9 @@ struct CoreTests {
         let long = "今天杭州下着小雨，气温八到十四度，出门"
         #expect(Call.next(long, from: 0, first: true, done: false)! == ("今天杭州下着小雨，气温八到十四度，", 17))
         #expect(Call.next("真的吗？！好", from: 0, first: false, done: false)! == ("真的吗？！", 5))
+        #expect(Call.next("OK. It is 3.5 degrees", from: 0, first: false, done: false)! == ("OK.", 3))      // 英文句号后面有空格才断
+        #expect(Call.next("It is 3.5 degrees", from: 0, first: false, done: false) == nil)
+        #expect(Usage.count(380) == "380" && Usage.count(12_345) == "12.3k" && Usage.count(128_000) == "128k" && Usage.count(1_000_000) == "1M")
         #expect(Call.plain("**重点**：看 https://a.com 这个") == "重点：看 " + String(localized: "（链接）") + " 这个")
         // 说完没有：完整的快点发，话没说完多等，在想的再多等
         #expect(Call.wait(after: "明天会下雨吗") == 0.5 && Call.wait(after: "帮我订个闹钟。") == 0.5)
@@ -1359,11 +1362,11 @@ struct UsageTests {
         #expect(b.usage == Usage(input: 50, output: 42, cacheRead: 9000, cacheWrite: 300))
     }
 
-    @Test func 显示成k和w() {
-        #expect(Usage(input: 1_000_000, output: 100_000).words == "token 110w")
+    @Test func 显示成k和M() {
+        #expect(Usage(input: 1_000_000, output: 100_000).words == "token 1.1M")
         #expect(Usage(input: 200, output: 30, cacheRead: 1000).words == "token 1.2k")
         #expect(Usage(input: 380).words == "token 380")
-        #expect(Usage(input: 12_345).words == "token 1.2w")
+        #expect(Usage(input: 12_345).words == "token 12.3k")
         #expect(Usage.count(3000) == "3k")
     }
 
