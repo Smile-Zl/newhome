@@ -139,7 +139,14 @@ func claudeSettings(dataDir string, port int, task, run, dir, mode string) (stri
 	if err != nil {
 		return "", err
 	}
-	q := func(s string) string { return `"` + strings.NewReplacer(`\`, `/`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(s) + `"` }
+	q := func(s string) string { // Windows：换成没有空格的短路径，不加引号（bash、cmd、PowerShell 都认）；别的系统按 sh 加引号
+		if runtime.GOOS == "windows" {
+			if s = filepath.ToSlash(shortPath(s)); !strings.ContainsAny(s, " \t\"'`$&|;<>()^%!") {
+				return s
+			}
+		}
+		return `"` + strings.NewReplacer(`\`, `/`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(s) + `"`
+	}
 	cmd := strings.Join([]string{q(self), "hook", "-data", q(dataDir), "-port", strconv.Itoa(port), "-task", q(task), "-run", q(run), "-dir", q(dir), "-mode", q(mode)}, " ")
 	set := map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "*", "hooks": []any{map[string]any{"type": "command", "command": cmd, "timeout": 86400}}}}}}
 	if runtime.GOOS != "windows" {
@@ -462,7 +469,7 @@ func (h *Host) useTool(ctx context.Context, t Task, run, dir string, c toolCall)
 				return "用户没允许这一步"
 			}
 		}
-		return child.use(c.Name, c.Args)
+		return child.use(c.Name, pwArgs(dir, c.Args))
 	}
 	if isInbox(c.Name) {
 		var s State

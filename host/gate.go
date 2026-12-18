@@ -257,7 +257,7 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 			case ask != "" && !waitAnswer(ctx, port, token, task, run, ask):
 				return text("用户没允许这一步"), nil
 			}
-			return text(c.use(name, raw)), nil
+			return text(c.use(name, pwArgs(dir, raw))), nil
 		}
 		if isInbox(name) && strings.Contains(","+inboxNames()+",", ","+name+",") { // 只读，不用问
 			mu.Lock()

@@ -584,3 +584,33 @@ func TestBypassTurnedOff(t *testing.T) {
 		t.Fatal("关掉以后按自动、正在跑的停下")
 	}
 }
+
+// 钩子命令：Windows 上不带引号（bash、cmd、PowerShell 都能跑）；里面带着这次的任务和模式
+func TestHookCommand(t *testing.T) {
+	dir := t.TempDir()
+	s, err := claudeSettings(dir, 8787, "t1", "t1.r", filepath.Join(dir, "work", "t1"), "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Command string
+				Timeout int
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(s), &set); err != nil || len(set.Hooks["PreToolUse"]) != 1 {
+		t.Fatal("设置不对：", s)
+	}
+	h := set.Hooks["PreToolUse"][0].Hooks[0]
+	if !strings.Contains(h.Command, " hook ") || !strings.Contains(h.Command, "-mode auto") || h.Timeout < 3600 {
+		t.Fatal("钩子命令不对：", h.Command)
+	}
+	if runtime.GOOS == "windows" && strings.ContainsAny(h.Command, `"'`) {
+		t.Fatal("Windows 上不该带引号：", h.Command)
+	}
+	if a := pwArgs(dir, map[string]any{"filename": "x.md"}); a["filename"] != filepath.Join(dir, "x.md") {
+		t.Fatal("相对文件名要落在任务文件夹里：", a)
+	}
+}
