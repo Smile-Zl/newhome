@@ -64,14 +64,18 @@ catalogs = collections.defaultdict(dict)
 for where, key, zh, en in rows:
     if not en:
         continue
-    k = zh or key
+    named = re.fullmatch(r'[a-z][A-Za-z0-9_.]*\.[A-Za-z0-9_.]+', key) is not None      # 「theme.defaultName」这种编号键：改后中文那列是中文原文
+    k = key if named else (zh or key)
     if where.startswith('InfoPlist:'):
         target, name = where.split(':', 1)[1], 'InfoPlist'
     elif where == 'AppShortcuts':
         target, name = 'Sources', 'AppShortcuts'
     else:
         target, name = where, 'Localizable'
-    catalogs[(target, name)][k] = {'localizations': {'en': english(en)}}
+    loc = {'en': english(en)}
+    if named and zh:
+        loc['zh-Hans'] = unit(zh)
+    catalogs[(target, name)][k] = {'localizations': loc}
 
 for (target, name), strings in catalogs.items():
     out = app / target / f'{name}.xcstrings'

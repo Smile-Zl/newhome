@@ -788,7 +788,7 @@ struct Sample: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .contentShape(.rect)
-        .accessibilityElement(children: .ignore).accessibilityLabel(look.name ?? String(localized: "外观")).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityElement(children: .ignore).accessibilityLabel(look.name ?? String(localized: "外观")).accessibilityIdentifier("样子").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
 

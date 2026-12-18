@@ -1039,6 +1039,22 @@
         }
       }
     },
+    "theme.defaultName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Theme"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的主题"
+          }
+        }
+      }
+    },
     "、": {
       "localizations": {
         "en": {

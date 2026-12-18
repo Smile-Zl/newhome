@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 extension Home {
     /// 自己的主题起个不重样的名字：「我的主题」「我的主题 2」……
-    func freshThemeName(_ base: String = "我的主题") -> String {
+    func freshThemeName(_ base: String = String(localized: "theme.defaultName", defaultValue: "我的主题")) -> String {      // 跟「我的主题」那个列表标题分开翻：这里是一个主题的名字
         let taken = Set(themes.compactMap(\.name) + ["默认"])
         var n = base, i = 2
         while taken.contains(n) { n = base + " \(i)"; i += 1 }
@@ -478,7 +478,7 @@ struct AppearancePage: View {
         }) {
             NavigationStack {
                 Form {
-                    LabeledContent("名称") { TextField("我的主题", text: $packName).multilineTextAlignment(.trailing) }
+                    LabeledContent("名称") { TextField(String(localized: "theme.defaultName", defaultValue: "我的主题"), text: $packName).multilineTextAlignment(.trailing) }
                     LabeledContent("作者") { TextField("选填", text: $author).multilineTextAlignment(.trailing) }
                 }
                 .navigationTitle("分享主题").navigationBarTitleDisplayMode(.inline)

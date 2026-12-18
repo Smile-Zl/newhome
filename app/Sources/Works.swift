@@ -642,7 +642,7 @@ extension Home {
         for n in names where files[n] == nil { if let d = picture(n) { files[n] = d } }
         var out = l
         out.scene = nil      // 会动的背景是小程序，另外分享
-        out.name = Home.short(name) ?? Home.short(l.name) ?? "我的主题"
+        out.name = Home.short(name) ?? Home.short(l.name) ?? String(localized: "theme.defaultName", defaultValue: "我的主题")
         guard let d = try? JSONEncoder().encode(LookPack(look: out, files: files, author: Home.short(author))), d.count < Home.themeLimit else { return nil }
         let file = (out.name ?? "我的主题").filter { !"/\\:".contains($0) }
         let u = URL.temporaryDirectory.appending(path: file + "." + Home.themeFile)
