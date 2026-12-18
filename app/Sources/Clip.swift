@@ -47,8 +47,9 @@ struct ClipChip: View {
             }
         }
         .task { await look() }
-        .onChange(of: phase) { _, now in
-            if now == .active { Task { await look() } } else { if !showing { Clip.done() } }      // 离开时记一下：在这儿复制的不算从外面带来的
+        .onChange(of: phase) { old, now in
+            if now == .active { Task { await look() } }
+            else if old == .active, !showing { Clip.done() }      // 离开的那一下记一下：在这儿复制的不算从外面带来的（回来时也会先经过一下「不活跃」，那一下不能记）
         }
     }
 

@@ -370,6 +370,7 @@ extension Home {
     func mayOpen(_ url: String, login: Bool) async -> Bool {
         if given(url) || readHosts.contains("url:" + url) { return true }
         guard login || heard - privateAt <= 1 else { return true }
+        if !login, let u = WebReader.tidy(url), readHosts.contains(Net.site(u.host() ?? "")) || WebDesk.visited.contains(WebDesk.site(u)) { return true }      // 还在刚看过、开过的网站里：带不出去，不问
         guard await sure((login ? "AI 要使用你的登录状态打开：" : "AI 刚看过需要登录的内容，现在要打开：") + url) else { return false }
         readHosts.insert("url:" + url)
         return true
