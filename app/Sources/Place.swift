@@ -34,8 +34,6 @@ nonisolated struct Place: Codable, Equatable, Sendable {
         return gone >= -60 && gone < good ? p : nil
     }
 
-    static func clear() { try? FileManager.default.removeItem(at: file) }
-
     func save(_ f: URL = file) { try? JSONEncoder().encode(self).write(to: f, options: .atomic) }
 }
 
@@ -114,6 +112,10 @@ struct Comeback: ViewModifier {
         (home.deskText, home.pastPick) = (p.desk, p.pick)
         let chat = p.chat.map { home.sit($0, blank: p.blank) } ?? false
         nav.restore(p, chat: chat)
-        Task { try? await Task.sleep(for: .milliseconds(400)); home.reopen(p) }      // 等这一页摆好，再把上回开着的小应用、网页打开
+        let (tab, stacks, path) = (nav.tab, nav.stacks, nav.path)
+        Task {      // 等这一页摆好，再把上回开着的小应用、网页打开；这一会儿自己点去了别处就算了
+            try? await Task.sleep(for: .milliseconds(400))
+            if nav.tab == tab, nav.stacks == stacks, nav.path == path { home.reopen(p) }
+        }
     }
 }

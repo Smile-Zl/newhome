@@ -195,7 +195,7 @@ struct BoardView<Line: View>: View {
             guard now != nil, let was = stretch else { return }
             voided = was.from
             stretch = nil
-            guard let k = slabs.firstIndex(where: { $0.id == was.id }), slabs[k].w != was.was.w || slabs[k].h != was.was.h else { return }
+            guard let k = slabs.firstIndex(where: { $0.id == was.id }), (slabs[k].w, slabs[k].h) != (was.was.w, was.was.h) || slabs[k].x != was.was.x else { return }
             withAnimation(Motion.pick(Motion.layout)) { (slabs[k].w, slabs[k].h, slabs[k].x) = (was.was.w, was.was.h, was.was.x) }
         }
         .onChange(of: free) { _, on in

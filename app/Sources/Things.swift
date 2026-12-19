@@ -674,9 +674,6 @@ final class Spin: NSObject, UIApplicationDelegate {
         UIDevice.current.userInterfaceIdiom == .pad ? .all : Spin.now
     }
 
-    /// 还没睡着就被划掉的（刚退到后台、放着声音）：会先来这儿说一声
-    func applicationWillTerminate(_ application: UIApplication) { Place.clear() }
-
     static func mask(_ s: String) -> UIInterfaceOrientationMask? {
         switch s {
         case "landscape": .landscape

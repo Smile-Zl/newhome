@@ -322,7 +322,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         if l.names == false { l.names = nil }
         if l.time == "gap" { l.time = nil }
         if l.surface == "native" { l.surface = nil }
-        if l.surface_alpha == 100 || l.surface == nil { l.surface_alpha = nil }
+        if l.surface_alpha == 100 || l.surface == nil && l.bubble_style != "neon" { l.surface_alpha = nil }      // 只有气泡是霓虹的：灯的亮度也存在这儿
         if l.neon_style == "fade" { l.neon_style = nil }
         if l.neon_flow == false { l.neon_flow = nil }
         if l.bubble_kind == "standard" { l.bubble_kind = nil }

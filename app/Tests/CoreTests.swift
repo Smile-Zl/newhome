@@ -1421,6 +1421,8 @@ struct UsageTests {
             }
         }
         #expect(Look(["bubble_style": "没有这种"]).bubble_style == nil)
+        let gray = BubbleFill.ends(RGB("#767676")!, .black)      // 不深不浅的灰：两头不能拉开到黑字白字都看不清
+        #expect([RGB.white, .black].contains { ink in gray.allSatisfy { ink.contrast($0) >= 4.5 } })
         for (style, kind) in [("glass", "clear"), ("glass", "tinted"), ("material", "thin"), ("material", "thick")] {      // 里面再细分的，字也看得清
             let p = Paint(Look(["bubble_style": style, "bubble_kind": kind, "my_bubble": "#20242C", "background": ["#F6EFE7"]]), dark: false)
             #expect(p.bubbleKind == kind && p.mineInk.contrast(p.ground[1].mix(RGB("#20242C")!, BubbleFill.veil(style, kind))) >= 4, "\(style) \(kind)")

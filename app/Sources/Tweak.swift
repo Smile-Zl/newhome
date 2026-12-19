@@ -110,6 +110,7 @@ struct Tweak: View {
     @State private var pickingIcon = false
     @State private var iconPhoto: PhotosPickerItem?
     @State private var iconCutting: CutImage?
+    @State private var swatch: UIImage?           // 气泡材质小样后面垫的那张照片
 
     @State private var sendMark = ""
     private func useSendMark() {
@@ -307,7 +308,7 @@ struct Tweak: View {
                 Button { pick(key) } label: {
                     VStack(spacing: 6) {
                         ZStack {
-                            if scene { SwatchScene() } else { LinearGradient(colors: p.ground.map(\.color), startPoint: .top, endPoint: .bottom) }
+                            if scene { SwatchScene(photo: swatch) } else { LinearGradient(colors: p.ground.map(\.color), startPoint: .top, endPoint: .bottom) }
                             draw(key).padding(scene ? 9 : 6)
                         }
                         .frame(height: 48)
@@ -620,6 +621,10 @@ struct Tweak: View {
         tiles(p.bubbleStyle, BubbleFill.styles.map { ($0.key, $0.name) }, scene: true) { key in
             AnyView(BubbleFill(color: p.mine.color, ink: p.mineInk.color, pattern: nil, corner: 12, style: key, alpha: p.alpha))
         } pick: { v in if v != p.bubbleStyle { home.tweak { ($0.bubble_style, $0.bubble_kind) = (v == "solid" ? nil : v, nil) } } }
+        .task(id: p.photo) {      // 小样后面垫的照片：只读、缩一次，十格共用
+            guard let n = p.photo, let d = home.picture(n) else { swatch = nil; return }
+            swatch = await Task.detached { Home.slim(d, side: 240) }.value.flatMap(UIImage.init(data:))
+        }
         switch p.bubbleStyle {      // 选了哪种，下面才出来它自己的小选项
         case "glass": glassKind(p.bubbleKind) { $0.bubble_kind = $1 }
         case "material":
@@ -648,9 +653,8 @@ struct Tweak: View {
 
 /// 气泡材质小样后面垫的：用着照片就是那张照片，没有就画一小片有深有浅的——白底上实色、磨砂、玻璃看着一个样，没法挑
 private struct SwatchScene: View {
-    @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
-    @State private var photo: UIImage?
+    let photo: UIImage?
 
     var body: some View {
         Color.clear
@@ -662,9 +666,5 @@ private struct SwatchScene: View {
                 }
             }
             .clipped()
-            .task(id: paint.photo) {
-                guard let n = paint.photo, let d = home.picture(n) else { photo = nil; return }
-                photo = await Task.detached { Home.slim(d, side: 240) }.value.flatMap(UIImage.init(data:))
-            }
     }
 }

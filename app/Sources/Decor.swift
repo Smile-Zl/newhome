@@ -76,7 +76,14 @@ struct BubbleFill: View {
     }
 
     /// 渐变的两头：自己挑了另一头就从气泡的颜色到那个颜色；没挑，从浅一点到带一点按钮的颜色
-    nonisolated static func ends(_ c: RGB, _ tip: RGB, own: Bool = false) -> [RGB] { own ? [c, tip] : [c.mix(.white, 0.3), c.mix(tip, 0.28)] }
+    /// 两头差得太远、黑字白字都有一头看不清的：往气泡自己的颜色收一收
+    nonisolated static func ends(_ c: RGB, _ tip: RGB, own: Bool = false) -> [RGB] {
+        for k in [1, 0.75, 0.5, 0.25] {
+            let two = own ? [c, c.mix(tip, k)] : [c.mix(.white, 0.3 * k), c.mix(tip, 0.28 * k)]
+            if [RGB.white, .black].contains(where: { ink in two.allSatisfy { ink.contrast($0) >= 4.5 } }) { return two }
+        }
+        return [c, c]
+    }
 
     /// 外面亮不亮灯、鼓不鼓起来：气泡自己选了就照自己的，没选就跟着面板的材质
     private var lamp: String { ["neon", "raised"].contains(style) ? style : paint.surface }
