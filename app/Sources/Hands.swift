@@ -464,7 +464,7 @@ nonisolated struct Tool {
             Tool(part: .make, name: "follow_up", about: "对方让你「帮我盯着」「到时候帮我看看」的事：到点给对方发通知，对方点开后你会收到〔跟进〕，接着去查、去办（查快递、看结果、问进展）。定期要你办的（每周五帮我理一下这周、每天早上看看某件事）也用它，写上 repeat。只是提醒对方本人的用 remind_at。", fields: [
                 "at": s("几点，2026-12-09 10:00；重复的写头一次"),
                 "repeat": ["type": "string", "enum": ["daily", "weekdays", "weekly", "monthly"], "description": "要重复的才写：daily 每天、weekdays 周一到周五、weekly 每周（at 那天是周几就每周几）、monthly 每月（at 那天是几号就每月几号）。只有一次的不写"],
-                "about": s("要跟进什么，写清楚到时候要查什么"),
+                "about": s("要跟进什么，写清楚到时候要查什么，用对方说话的语言写"),
             ]),
             Tool(part: .make, name: "call_back", about: "约个时间跟对方语音通话：对方说「待会儿打给我」「九点叫我聊」「睡前给我打个电话」时用。到点对方会收到通知，点开后接通语音通话，由你先开口。时间至少在 30 秒以后。", fields: [
                 "at": s("几点，2026-12-08 21:00"),

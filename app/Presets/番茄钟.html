@@ -51,7 +51,7 @@ body{display:flex;flex-direction:column;align-items:center}
 <div class="today"><div class="cap" style="margin-left:16px">今天</div><div class="group"><div><b id="count">0</b> 个专注</div><div class="dots" id="dots"></div></div></div>
 <script>
 // 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
-const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"专注": "Focus", "短休息": "Short Break", "长休息": "Long Break", "重置": "Reset", "开始": "Start", "暂停": "Pause", "继续": "Resume", "今天": "Today", "个专注": "focus sessions", "休息": "Break"}:{}, t=s=>L[s]??s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"专注": "Focus", "短休息": "Short Break", "长休息": "Long Break", "重置": "Reset", "开始": "Start", "暂停": "Pause", "继续": "Resume", "今天": "Today", "个专注": "focus sessions", "休息": "Break"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
 if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
 const C=741.4, $=s=>document.querySelector(s);
 const dayKey=()=>new Date().toDateString();

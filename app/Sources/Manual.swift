@@ -50,27 +50,34 @@ nonisolated enum Manual {
         return out
     }
 
-    /// 最相关的几条：按字对上多少算分，标题里对上的算三倍；一条都对不上就看系统的多语言模型按意思排
-    static func find(_ q: String, in list: [Entry] = all, top: Int = 2) -> [Entry] {
+    /// 每条多像（0 到 3）：对上的小块越少见越算数（「设置」到处都有，几乎不算），标题里对上的算三倍
+    static func scores(_ want: Set<String>, _ list: [Entry]) -> [Double] {
+        let cut = list.map { (t: grams($0.title), b: grams($0.body)) }
+        let weight = want.map { w in (w, log(1 + Double(list.count) / Double(1 + cut.count { $0.t.contains(w) || $0.b.contains(w) }))) }
+        let all = weight.reduce(0) { $0 + $1.1 }
+        guard all > 0 else { return list.map { _ in 0 } }
+        return cut.map { c in weight.reduce(0.0) { $0 + $1.1 * (c.t.contains($1.0) ? 3 : c.b.contains($1.0) ? 1 : 0) } / all }
+    }
+
+    /// 最相关的几条，和是不是真对上了。字面上对得不牢的，有系统的多语言模型就把按意思最像的那条放前面
+    static func search(_ q: String, in list: [Entry] = all, top: Int = 2) -> (hits: [Entry], sure: Bool) {
         let want = grams(q)
-        guard !want.isEmpty, !list.isEmpty else { return [] }
-        let scores = list.map { e -> Double in
-            let t = grams(e.title), b = grams(e.body)
-            let hit = want.reduce(0.0) { $0 + (t.contains($1) ? 3 : b.contains($1) ? 1 : 0) }
-            return hit / Double(want.count)
-        }
-        var order = list.indices.filter { scores[$0] > 0 }.sorted { scores[$0] > scores[$1] }
-        if order.isEmpty, let qv = Sense.vector(q) {
+        guard !want.isEmpty, !list.isEmpty else { return ([], false) }
+        let s = scores(want, list)
+        let order = list.indices.filter { s[$0] > 0 }.sorted { s[$0] > s[$1] }
+        if let best = order.first, s[best] >= 0.5 { return (order.prefix(top).filter { s[$0] >= s[best] * 0.5 }.map { list[$0] }, true) }      // 第二条差一截就不带
+        var pick = Array(order.prefix(1))
+        if let qv = Sense.vector(q) {
             let vs = list.map { Sense.vector($0.title + "：" + $0.body) }
             if vs.allSatisfy({ $0?.model == qv.model }) {
                 let r = Sense.rank(qv, vs.compactMap { $0?.vec })
-                order = list.indices.sorted { r[$0] > r[$1] }
+                if let near = list.indices.max(by: { r[$0] < r[$1] }), !pick.contains(near) { pick.insert(near, at: 0) }
             }
         }
-        guard let best = order.first else { return [] }
-        // 第二条明显差一截就不带，免得把不相干的也塞给它
-        return order.prefix(top).filter { $0 == best || scores[$0] >= scores[best] * 0.5 }.map { list[$0] }
+        return (pick.map { list[$0] }, false)
     }
+
+    static func find(_ q: String, in list: [Entry] = all) -> [Entry] { search(q, in: list).hits }
 
     /// 给 AI 看的一条。界面是英文时，「」里的叫法后面补上英文界面上的叫法，AI 才能照着告诉对方
     static func shown(_ e: Entry, english: Bool = Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true) -> String {
@@ -86,10 +93,11 @@ nonisolated enum Manual {
     /// read_guide 的回话
     static func answer(_ words: String) -> String {
         guard !all.isEmpty else { return "说明书没装上。照你知道的说，拿不准就直说。" }
-        let hits = find(words)
-        guard !hits.isEmpty else { return "说明书里没查到「\(words)」。换个说法再查一次，或者看目录里有没有相近的一条；还是没有就直说不清楚，不要猜。" }
+        let (hits, sure) = search(words)
+        guard !hits.isEmpty else { return "说明书里没查到「\(words)」。照目录里相近的标题再查一次；还是没有就直说不清楚，不要猜。" }
         let english = Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true
-        return hits.map { shown($0, english: english) }.joined(separator: "\n\n")
+        return (sure ? "" : "（没有完全对上的，下面是最接近的。不相干就照目录里的标题再查，或者直说说明书里没有）\n\n")
+            + hits.map { shown($0, english: english) }.joined(separator: "\n\n")
             + (english ? "\n\n（对方的界面是英文：告诉对方时用括号里的英文叫法。）" : "")
     }
 }

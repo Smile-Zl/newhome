@@ -331,16 +331,28 @@ import SwiftUI
         return home.bubbles[(i + 1)...].filter { !$0.mine }.map(\.shown).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
+    private nonisolated static let closers: Set<Character> = ["\"", "”", "'", "’", ")"]
+    private nonisolated static let shorts: Set<String> = ["mr", "mrs", "ms", "dr", "prof", "st", "vs", "etc", "no", "jr", "sr", "e.g", "i.e", "a.m", "p.m", "approx", "dept", "inc", "ltd"]
+
+    /// 英文句号是不是一句完了：后面（隔着收尾的引号也算）要跟空格，前面不能是 Dr. 这种缩写或单个字母（U. S.）
+    private nonisolated static func closes(_ all: [Character], _ k: Int) -> Bool {
+        var n = k + 1
+        while n < all.count, closers.contains(all[n]) { n += 1 }
+        guard n < all.count, all[n].isWhitespace else { return false }
+        let word = String(all[..<k].reversed().prefix { $0.isLetter || $0 == "." }.reversed()).lowercased()
+        return !shorts.contains(word) && !(word.count == 1 && word != "i")
+    }
+
     /// 下一段念什么：到句号、问号、叹号、分号、省略号、换行为止；第一段十几个字就从逗号先念出去（快点出声）；写完了剩下的全念
     nonisolated static func next(_ text: String, from: Int, first: Bool, done: Bool) -> (String, Int)? {
         let all = Array(text)
         guard from < all.count else { return nil }
         let rest = all[from...]
         let ends: Set<Character> = ["。", "！", "？", "；", "…", "!", "?", ";", "\n", Home.split]
-        func stop(_ k: Int) -> Bool { ends.contains(all[k]) || all[k] == "." && k + 1 < all.count && all[k + 1].isWhitespace }      // 英文句号后面跟空格才算一句完（3.5 不断）
+        func stop(_ k: Int) -> Bool { ends.contains(all[k]) || all[k] == "." && Call.closes(all, k) }
         if let i = rest.indices.first(where: stop) {
             var j = i
-            while j + 1 < all.count, ends.contains(all[j + 1]) || all[j + 1] == "." { j += 1 }      // ……、？！ 连着的一起
+            while j + 1 < all.count, ends.contains(all[j + 1]) || all[j + 1] == "." || all[i] == "." && Call.closers.contains(all[j + 1]) { j += 1 }      // ……、？！ 连着的一起
             return (String(all[from...j]), j + 1)
         }
         if first, rest.count >= 14, let c = rest.lastIndex(where: { "，,、".contains($0) }), c - from >= 8 {

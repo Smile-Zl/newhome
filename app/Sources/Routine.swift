@@ -74,7 +74,9 @@ nonisolated struct Rule: Codable, Equatable, Sendable {
 
     /// 界面上显示的：跟着系统语言和 12/24 小时制（label 给 AI、通知和测试用，不改）
     var shown: String {
-        let time = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: .now)?.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale.shown)) ?? String(format: "%02d:%02d", hour, minute)
+        var cal = Calendar(identifier: .gregorian)      // 拿一个固定的日子、不走夏令时的时区来写：用今天的话，拨快那天的 02:30 会写成 03:00
+        cal.timeZone = .gmt
+        let time = cal.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: hour, minute: minute))?.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale.shown, calendar: cal, timeZone: .gmt)) ?? String(format: "%02d:%02d", hour, minute)
         let weekdayName = String(localized: String.LocalizationValue(Rule.days[(weekday + 6) % 7]))
         switch kind {
         case .daily: return String(localized: "每天 \(time)")

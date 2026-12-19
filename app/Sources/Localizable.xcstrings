@@ -3779,6 +3779,16 @@
         }
       }
     },
+    "发消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message"
+          }
+        }
+      }
+    },
     "发现 iCloud 中的备份": {
       "localizations": {
         "en": {
@@ -3865,6 +3875,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Send Button Icon"
+          }
+        }
+      }
+    },
+    "发送给": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send To"
           }
         }
       }
@@ -5409,6 +5429,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live"
+          }
+        }
+      }
+    },
+    "实时心率": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Heart Rate"
           }
         }
       }
@@ -12159,6 +12189,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Sticker"
+          }
+        }
+      }
+    },
+    "添加说明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a Note"
           }
         }
       }

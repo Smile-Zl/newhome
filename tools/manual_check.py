@@ -4,7 +4,7 @@ import glob, json, re, sys
 
 text = open('app/Manual/manual.md', encoding='utf-8').read()
 keys, en = set(), {}
-for f in glob.glob('app/*/Localizable.xcstrings') + glob.glob('app/*/AppShortcuts.xcstrings') + glob.glob('app/*/InfoPlist.xcstrings'):
+for f in ('app/Sources/Localizable.xcstrings',):      # App 里查英文叫法只查这一张；分享页、手表上的叫法，说明书提到的也要在这张里有
     for k, v in json.load(open(f, encoding='utf-8'))['strings'].items():
         loc = v.get('localizations', {})
         zh = loc.get('zh-Hans', {}).get('stringUnit', {}).get('value', k)

@@ -52,7 +52,7 @@ input::placeholder{color:var(--sec)}
 <div style="margin-top:14px"><button class="btn add" form="f">添加</button></div>
 <script>
 // 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
-const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"全部日子": "All Dates", "添加": "Add", "名称，例如 考试、生日": "Name, e.g. Exam or Birthday", "日期": "Date", "每年重复": "Repeat Yearly", "生日、纪念日打开「每年重复」，会自动算到下一次。": "Turn on Repeat Yearly for birthdays and anniversaries to count down to the next one.", "删除": "Delete"}:{}, t=s=>L[s]??s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"全部日子": "All Dates", "添加": "Add", "名称，例如 考试、生日": "Name, e.g. Exam or Birthday", "日期": "Date", "每年重复": "Repeat Yearly", "生日、纪念日打开「每年重复」，会自动算到下一次。": "Turn on Repeat Yearly for birthdays and anniversaries to count down to the next one.", "删除": "Delete"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
 if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
 let days=JSON.parse(localStorage.getItem('days')||'[]'), sure=null;
 const $=s=>document.querySelector(s);

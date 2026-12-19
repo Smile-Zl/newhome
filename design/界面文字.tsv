@@ -911,3 +911,8 @@ Sources	异常记录		Issues
 Sources	意外退出		Unexpected Quit
 Sources	长时间无响应		Not Responding
 Sources	Yowo 反馈		Yowo Feedback
+# 分享页、手表上的叫法，主 App 里没有；说明书提到它们，英文界面要给 AI 英文叫法
+Sources	发送给		Send To
+Sources	添加说明		Add a Note
+Sources	实时心率		Live Heart Rate
+Sources	发消息		Message

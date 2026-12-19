@@ -46,7 +46,7 @@ form{display:flex;align-items:center;min-height:44px;padding:0 8px 0 16px}
 <form id="f" class="group"><input id="name" placeholder="例如 喝八杯水、背单词" maxlength="20"><button class="add">添加</button></form>
 <script>
 // 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
-const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"今天": "Today", "新习惯": "New Habit", "例如 喝八杯水、背单词": "e.g. Read 10 pages", "添加": "Add"}:{}, t=s=>L[s]??s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"今天": "Today", "新习惯": "New Habit", "例如 喝八杯水、背单词": "e.g. Read 10 pages", "添加": "Add"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
 if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
 let hs=JSON.parse(localStorage.getItem('habits')||'[]'), sure=null;
 const $=s=>document.querySelector(s);
