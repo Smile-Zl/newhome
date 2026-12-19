@@ -114,7 +114,7 @@ extension Home {
         guard !prompt.isEmpty else { return "没写要拍什么，prompt 写上画面和动作" }
         guard Ability.draw != "none" else { return "对方把图片生成关了，没做。要做就请对方到 设置 → 服务配置 → 图片生成 里打开" }
         guard let s = filmers.first else { return "没做：还没接能做视频的服务。照实告诉对方：到 设置 → 服务配置 → 图片服务 里接火山方舟或者 fal，都要密钥、按秒收费；自己电脑的和苹果图乐园只能画图" }
-        guard films.filter({ $0.oops == nil }).count < 3 else { return "没做：已经有三段在做了，等它们好了再说" }
+        guard films.filter({ $0.oops == nil }).count + filmSending < 3 else { return "没做：已经有三段在做了，等它们好了再说" }
         var photo: Data?
         switch d["from"] as? String ?? "" {
         case "photo":
@@ -136,7 +136,9 @@ extension Home {
         let (url, body) = Reel.order(s, prompt, shape: shape == "landscape" ? "wide" : shape == "portrait" ? "tall" : shape, seconds: long, photo: photo)      // 视频的横竖是 16:9、9:16
         // 交单子单独跑：对方这会儿换了对话、点了停，也要等到回信把单号记下来，不然钱花了视频找不回来
         let name = filmName(d["name"] as? String ?? "", prompt), sent = Data(JSON.write(body).utf8)
+        filmSending += 1      // 还没等到回信的也占一个名额
         let got = await Task { () -> (status: Int, text: String)? in
+            defer { filmSending -= 1 }
             guard let r = try? await Reel.call(s, key, url, sent) else { return nil }
             if (200..<300).contains(r.status), let slip = JSON.read(r.text).flatMap({ Reel.slip(s, $0) }) {
                 films.append(Reel(studio: s.rawValue, ask: slip.ask, take: slip.take, file: name))
@@ -174,7 +176,10 @@ extension Home {
         filming = Task {
             defer { filming = nil }
             while films.contains(where: { $0.oops == nil }) {
-                for f in films where f.oops == nil { await peek(f) }
+                for f in films where f.oops == nil && !filmAsking.contains(f.file) {      // 各问各的：一段问得慢，不耽误别的
+                    filmAsking.insert(f.file)
+                    Task { await peek(f); filmAsking.remove(f.file) }
+                }
                 try? await Task.sleep(for: .seconds(8))
             }
         }
@@ -194,6 +199,7 @@ extension Home {
         if step == .fetch {
             guard let r = try? await Reel.call(s, key, f.take) else { return }
             got = r
+            if [401, 403, 404].contains(got.status) { return }      // 刚好这会儿换了密钥：单子留着，换回来再取
             if got.status >= 500 || got.status == 429 {      // 说做好了却取不出来：多试几回，一直这样就是没做成
                 filmTries[f.file, default: 0] += 1
                 return filmTries[f.file, default: 0] < 6 ? () : end(Reel.plain(""))

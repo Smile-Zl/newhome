@@ -3,6 +3,7 @@ import SwiftUI
 /// AI 还没开口时的那个小动画。一共九种，或者用自己挑的一个 Emoji 跳着等。外观 → 精调 → 气泡 → 思考 里换，也能让 AI 换
 struct ThinkMark: View {
     @Environment(\.accessibilityReduceMotion) private var still
+    @ScaledMetric(relativeTo: .title2) private var grown: CGFloat = 1      // 字调大了，它跟着大
     let style: String
 
     nonisolated static let styles: [(key: String, name: String)] = [
@@ -17,15 +18,19 @@ struct ThinkMark: View {
     }
 
     var body: some View {
+        let k = min(max(grown, 0.9), 1.5)
         Group {
             if style == "dots" {
                 Image(systemName: "ellipsis").font(.ui(.title2)).symbolEffect(.variableColor.iterative, isActive: !still)
             } else {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { t in
                     let s = still ? 0.35 : t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
-                    Canvas { c, size in ThinkMark.draw(style, s, &c, size) }
+                    Canvas { c, _ in
+                        c.scaleBy(x: k, y: k)
+                        ThinkMark.draw(style, s, &c, CGSize(width: 34, height: 24))
+                    }
                 }
-                .frame(width: 34, height: 24)
+                .frame(width: 34 * k, height: 24 * k)
             }
         }
         .accessibilityElement().accessibilityLabel("正在思考")

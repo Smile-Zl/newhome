@@ -220,6 +220,8 @@ import UserNotifications
     @ObservationIgnored var filmSeen: [String: Date] = [:]      // 每段上回什么时候看的
     @ObservationIgnored var filmTries: [String: Int] = [:]
     @ObservationIgnored var filmLoading: Set<String> = []      // 正在下载的
+    @ObservationIgnored var filmAsking: Set<String> = []      // 正在问做好了没有的
+    @ObservationIgnored var filmSending = 0      // 交出去了、还没等到回信的
     @ObservationIgnored var filming: Task<Void, Never>?      // 隔一会儿去看一眼做好了没有
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图

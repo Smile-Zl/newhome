@@ -136,7 +136,7 @@ struct Comeback: ViewModifier {
 
     private func done() {
         settled = true
-        if Place.kept != nil { Tether.shared.loose() }
+        Task.detached(priority: .utility) { Tether.shared.sweep() }      // 隔了一天以上、位置已经作废的也一起撤
     }
 
     private func back(_ p: Place) {
@@ -182,6 +182,11 @@ nonisolated final class Tether: NSObject, URLSessionDownloadDelegate, @unchecked
     /// 撤掉。查名单要一会儿，这当口又离开、新排上的那个不能误撤
     func loose() {
         lock.withLock { now = nil }
+        sweep()
+    }
+
+    /// 除了这会儿该留着的那个，都撤掉
+    func sweep() {
         line.getAllTasks { all in
             let keep = self.lock.withLock { self.now }
             for t in all where t.taskDescription != keep || keep == nil { t.cancel() }
