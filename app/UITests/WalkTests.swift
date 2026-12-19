@@ -735,25 +735,25 @@ final class WalkTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"]
         app.launch()
-        let box = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
+        let typed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         XCTAssert(tabItem(app, "对话").waitForExistence(timeout: 20))
         tabItem(app, "对话").tap()
         XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
         app.buttons["新建对话"].firstMatch.tap()
-        fill(box, "写到一半")
+        fill(typed, "写到一半")
         XCUIDevice.shared.press(.home)
         sleep(3)
         app.terminate()
         app.launch()
-        XCTAssert(box.waitForExistence(timeout: 20), "重新打开没回到聊天")
-        XCTAssertEqual(box.value as? String, "写到一半", "回来不是那段对话，或者没发的字丢了")
+        XCTAssert(typed.waitForExistence(timeout: 20), "重新打开没回到聊天")
+        XCTAssertEqual(typed.value as? String, "写到一半", "回来不是那段对话，或者没发的字丢了")
         shot("回到离开时那页")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8), "返回不是对话列表")
 
         // 自己在后台把它划掉：再点开从首页开始
         app.buttons["新建对话"].firstMatch.tap()
-        XCTAssert(box.waitForExistence(timeout: 8))
+        XCTAssert(typed.waitForExistence(timeout: 8))
         sleep(1)
         let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         func at(_ y: CGFloat) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
@@ -768,7 +768,7 @@ final class WalkTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         app.launch()
         XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20), "划掉以后重开，没从首页开始")
-        XCTAssertFalse(box.exists, "划掉以后重开，还在聊天里")
+        XCTAssertFalse(typed.exists, "划掉以后重开，还在聊天里")
         shot("划掉以后重开")
     }
 
