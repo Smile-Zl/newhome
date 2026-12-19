@@ -95,9 +95,7 @@ struct Comeback: ViewModifier {
     @Environment(Nav.self) private var nav
     @Environment(\.scenePhase) private var phase
     @SceneStorage("seat") private var seat = ""
-    @SceneStorage("seat.late") private var late = ""      // 试：只在离开时写、打开时不碰
     @State private var settled = false
-    static var mark: URL { .libraryDirectory.appending(path: "Saved Application State/yowo.seat") }
     static var session: UISceneSession? { UIApplication.shared.connectedScenes.first?.session }
     @State private var more = ""
     static var scene: String? { UIApplication.shared.connectedScenes.first?.session.persistentIdentifier }
@@ -105,19 +103,11 @@ struct Comeback: ViewModifier {
 
     func body(content: Content) -> some View {
         if settled {
-            content.onChange(of: phase) { if phase != .active { late = seat }
-                if phase == .background {
-                    var u = Comeback.session?.userInfo ?? [:]
-                    u["seat"] = seat
-                    Comeback.session?.userInfo = u
-                    try? Data(seat.utf8).write(to: Comeback.mark)
-                    home.keepPlace(nav, seat: seat); Comeback.quit()
-                }
-            }
+            content.onChange(of: phase) { if phase == .background { home.keepPlace(nav, seat: seat); Comeback.quit() } }
                 .task {      // 自动测试用：晚一点才来的消息（系统说哪个窗口被划掉了）也记上
                     guard !Comeback.said.isEmpty else { return }
                     try? await Task.sleep(for: .seconds(2))
-                    more = " 晚一点看离开时写的：\(late.prefix(4))；关之前存着 \(UserDefaults.standard.string(forKey: "back.disk") ?? "没看")；打开时 \(Comeback.woke)"
+                    more = "；关之前存着 \(UserDefaults.standard.string(forKey: "back.disk") ?? "没看")；打开时 \(Comeback.woke)"
                 }
                 .overlay(alignment: .topLeading) {
                     if !Comeback.said.isEmpty { Text(verbatim: Comeback.said + more).font(.system(size: 1)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("回来.说明") }
@@ -157,10 +147,7 @@ struct Comeback: ViewModifier {
         if UserDefaults.standard.bool(forKey: "back.test") {
             let s = Comeback.session, p = Place.kept      // 一样样写：连成一长串，编译器要算半天
             var t: [String] = []
-            t.append("离开时写的：" + String(late.prefix(4)))
-            t.append("窗口带的：" + String(((s?.userInfo?["seat"] as? String) ?? "没有").prefix(4)))
             t.append("活动：" + (s?.stateRestorationActivity == nil ? "没有" : "有"))
-            t.append("文件：" + String(((try? String(contentsOf: Comeback.mark, encoding: .utf8)) ?? "没有").prefix(4)))
             t.append("纸条：" + (was.isEmpty ? "没有" : String(was.prefix(4))))
             t.append("记着的：" + String((p?.seat ?? "没有").prefix(4)))
             Comeback.said = t.joined(separator: "；")
