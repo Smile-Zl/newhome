@@ -50,7 +50,7 @@ struct Talk: View {
             }
         }
         .id(home.id)
-        .modifier(Edges(fade: paint.bubbleStyle == "solid"))      // 滚到顶栏、输入框边上的字：淡掉，不跟标题糊在一起
+        .modifier(Edges(fade: !BubbleFill.through(paint.bubbleStyle)))      // 滚到顶栏、输入框边上的字：淡掉，不跟标题糊在一起
         .onAppear { home.looking = true; home.front = "chat"; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
         .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; tail.pulled = false; land(); if home.looking { Seen.chat = home.id.uuidString } }

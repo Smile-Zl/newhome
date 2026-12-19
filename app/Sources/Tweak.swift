@@ -217,7 +217,7 @@ struct Tweak: View {
         case .mine:
             if sections == nil { ColorPicker("颜色", selection: shade(p.mine) { $0.my_bubble = $1 }, supportsOpacity: false) }
             pattern(look.my_pattern) { l, v in l.my_pattern = v }
-            shape(p)
+            shape(look, p)
             round(p)
         case .theirs:
             Toggle("气泡", isOn: Binding { p.theirs != nil } set: { on in home.tweak { $0.ai_bubble = on ? p.soft.hex : "none" } })
@@ -549,24 +549,27 @@ struct Tweak: View {
             }
         }
         .padding(.vertical, 6)
-        if p.surface == "neon" {      // 霓虹的灯：怎么排、什么颜色、动不动、多亮
-            Picker("灯光", selection: Binding { p.neonStyle } set: { v in home.tweak { $0.neon_style = v == "fade" ? nil : v } }) {
-                ForEach(Neon.styles, id: \.key) { Text($0.name).tag($0.key) }
-            }
-            .pickerStyle(.menu)
-            let lights = (look.neon_colors ?? Neon.defaults).compactMap { RGB($0) }
-            ForEach(0..<(p.neonStyle == "one" ? 1 : 3), id: \.self) { i in
-                ColorPicker(p.neonStyle == "one" ? "颜色" : "颜色 \(i + 1)", selection: shade(i < lights.count ? lights[i] : RGB(Neon.defaults[i])!) { l, hex in
-                    var all = l.neon_colors ?? Neon.defaults
-                    while all.count < 3 { all.append(Neon.defaults[all.count]) }
-                    all[i] = hex
-                    l.neon_colors = all
-                }, supportsOpacity: false)
-            }
-            Toggle("流动", isOn: Binding { p.neonFlow } set: { v in home.tweak { $0.neon_flow = v ? true : nil } })
-            LabeledContent("亮度") {
-                Slider(value: Binding { p.surfaceAlpha * 100 } set: { v in home.tweak(animated: false) { $0.surface_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 10...100)
-            }
+        if p.surface == "neon" { neonFields(look, p) }
+    }
+
+    /// 霓虹的灯：怎么排、什么颜色、动不动、多亮。面板和气泡共用一套灯
+    @ViewBuilder private func neonFields(_ look: Look, _ p: Paint) -> some View {
+        Picker("灯光", selection: Binding { p.neonStyle } set: { v in home.tweak { $0.neon_style = v == "fade" ? nil : v } }) {
+            ForEach(Neon.styles, id: \.key) { Text($0.name).tag($0.key) }
+        }
+        .pickerStyle(.menu)
+        let lights = (look.neon_colors ?? Neon.defaults).compactMap { RGB($0) }
+        ForEach(0..<(p.neonStyle == "one" ? 1 : 3), id: \.self) { i in
+            ColorPicker(p.neonStyle == "one" ? "颜色" : "颜色 \(i + 1)", selection: shade(i < lights.count ? lights[i] : RGB(Neon.defaults[i])!) { l, hex in
+                var all = l.neon_colors ?? Neon.defaults
+                while all.count < 3 { all.append(Neon.defaults[all.count]) }
+                all[i] = hex
+                l.neon_colors = all
+            }, supportsOpacity: false)
+        }
+        Toggle("流动", isOn: Binding { p.neonFlow } set: { v in home.tweak { $0.neon_flow = v ? true : nil } })
+        LabeledContent("亮度") {
+            Slider(value: Binding { p.surfaceAlpha * 100 } set: { v in home.tweak(animated: false) { $0.surface_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 10...100)
         }
     }
 
@@ -602,10 +605,11 @@ struct Tweak: View {
     }
 
     /// 气泡的材质、留白、不透明度（你的和 AI 的气泡一起变）
-    @ViewBuilder private func shape(_ p: Paint) -> some View {
-        tiles(p.bubbleStyle, [("solid", String(localized: "实色")), ("material", String(localized: "磨砂")), ("glass", String(localized: "玻璃"))], scene: true) { key in
+    @ViewBuilder private func shape(_ look: Look, _ p: Paint) -> some View {
+        tiles(p.bubbleStyle, BubbleFill.styles.map { ($0.key, $0.name) }, scene: true) { key in
             AnyView(BubbleFill(color: p.mine.color, ink: p.mineInk.color, pattern: nil, corner: 12, style: key, alpha: p.alpha))
         } pick: { v in home.tweak { $0.bubble_style = v == "solid" ? nil : v } }
+        if p.bubbleStyle == "neon", p.surface != "neon" { neonFields(look, p) }      // 面板也是霓虹的：灯在面板那一栏调
         LabeledContent("留白") {
             Slider(value: Binding<Double> { p.pad } set: { v in home.tweak(animated: false) { $0.pad = Int(v.rounded()) == 16 ? nil : Int(v.rounded()) } }, in: 8...22, step: 1) { Text("留白") }
         }

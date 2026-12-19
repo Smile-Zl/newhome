@@ -51,17 +51,37 @@ struct BubbleFill: View {
     let ink: Color
     let pattern: String?
     let corner: Double
-    var style = "solid"      // solid 实色、material 系统磨砂、glass 液态玻璃
+    var style = "solid"      // 哪一种材质，见 styles
     var alpha = 1.0
-    var who = 0              // 0 你的、1 AI 的：霓虹「按种类」时各一个颜色
+    var who = 0              // 0 你的、1 AI 的：霓虹「按种类」时各一个颜色，尾巴朝自己那边
 
-    /// 不透明度拉满时染多重：实色就是它自己；磨砂以前染四成，照片上看着跟实色一样（12-19）
-    nonisolated static func veil(_ style: String) -> Double { style == "material" ? 0.16 : style == "glass" ? 0.45 : 1 }
+    /// 气泡的材质。霓虹、浮雕也能单独给气泡用，不用整个面板跟着变
+    nonisolated static let styles: [(key: String, name: String)] = [
+        ("solid", String(localized: "实色")), ("gradient", String(localized: "渐变")), ("material", String(localized: "磨砂")), ("glass", String(localized: "玻璃")),
+        ("outline", String(localized: "描边")), ("shadow", String(localized: "投影")), ("raised", String(localized: "浮雕")), ("neon", String(localized: "霓虹")),
+        ("tail", String(localized: "尾巴")), ("note", String(localized: "便签")),
+    ]
 
-    /// 气泡的底子：实色、磨砂、玻璃照旧由气泡那一栏挑；卡片选了霓虹，外面再亮一圈灯；选了浮雕，再加光影和一圈亮暗边
+    /// 后面透得上来的几种：字滚到顶栏底下时不用淡掉
+    nonisolated static func through(_ style: String) -> Bool { ["material", "glass", "outline"].contains(style) }
+
+    /// 不透明度拉满时染多重：实底的就是它自己；磨砂以前染四成，照片上看着跟实色一样（12-19）
+    nonisolated static func veil(_ style: String) -> Double {
+        switch style { case "material": 0.16; case "glass": 0.45; case "outline": 0.35; default: 1 }
+    }
+
+    /// 渐变的两头：从浅一点，到带一点按钮的颜色
+    nonisolated static func ends(_ c: RGB, _ accent: RGB) -> [RGB] { [c.mix(.white, 0.3), c.mix(accent, 0.28)] }
+
+    /// 外面亮不亮灯、鼓不鼓起来：气泡自己选了就照自己的，没选就跟着面板的材质
+    private var lamp: String { ["neon", "raised"].contains(style) ? style : paint.surface }
+    private var round: Double { style == "note" ? min(corner, 5) : corner }
+    /// 尾巴朝哪边：你的朝右；排成左对齐、或者是 AI 的，朝左
+    private var rightward: Bool { who == 0 && !paint.left }
+
     @ViewBuilder private var base: some View {
-        let shape = RoundedRectangle(cornerRadius: corner)
-        switch paint.surface {
+        let shape = RoundedRectangle(cornerRadius: round)
+        switch lamp {
         case "neon": plain(shape).overlay { NeonFill(shape: shape, dense: false, ring: true).environment(\.neonSlot, who).environment(\.neonKind, who) }
         case "raised":
             plain(shape)
@@ -77,13 +97,25 @@ struct BubbleFill: View {
             shape.fill(.ultraThinMaterial)
                 .overlay { shape.fill(color.opacity(BubbleFill.veil(style) * alpha)) }
                 .overlay { shape.strokeBorder(.white.opacity(paint.dark ? 0.16 : 0.55), lineWidth: 0.8) }
-        case "glass": Color.clear.glassEffect(.regular.tint(color.opacity(BubbleFill.veil(style) * alpha)), in: .rect(cornerRadius: corner))
+        case "glass": Color.clear.glassEffect(.regular.tint(color.opacity(BubbleFill.veil(style) * alpha)), in: .rect(cornerRadius: round))
+        case "outline": shape.fill(color.opacity(BubbleFill.veil(style) * alpha)).overlay { shape.strokeBorder(ink.opacity(0.8), lineWidth: 1.3) }
+        case "gradient":
+            let two = (RGB(color).map { BubbleFill.ends($0, paint.accent) } ?? []).map(\.color)
+            shape.fill(LinearGradient(colors: two.isEmpty ? [color, color] : two, startPoint: .topLeading, endPoint: .bottomTrailing)).opacity(alpha)
+        case "shadow": shape.fill(color.opacity(alpha)).shadow(color: .black.opacity(paint.dark ? 0.5 : 0.2), radius: 7, x: 0, y: 4)
+        case "tail": Tailed(corner: round, right: rightward).fill(color.opacity(alpha))
+        case "note":      // 便签：右下角折起来一点，歪一点点；只歪底下这张纸，字还是正的
+            let fold = 13.0
+            Folded(fold: fold).fill(color.opacity(alpha))
+                .overlay(alignment: .bottomTrailing) { Flap().fill(ink.opacity(0.16)).frame(width: fold, height: fold) }
+                .shadow(color: .black.opacity(paint.dark ? 0.45 : 0.16), radius: 3, x: 0, y: 2)
+                .rotationEffect(.degrees(who == 0 ? 0.7 : -0.6))
         default: shape.fill(color.opacity(alpha))
         }
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: corner)
+        let shape = RoundedRectangle(cornerRadius: round)
         base
             .overlay {
                 if let p = pattern.flatMap(Pattern.init), p != .plain {
@@ -120,6 +152,53 @@ struct BubbleFill: View {
                 for (j, y) in stride(from: 8.0, to: size.height, by: 16).enumerated() { ctx.draw(s, at: CGPoint(x: x + ((i + j) % 2 == 0 ? 0 : 5), y: y)) }
             }
         case .plain: break
+        }
+    }
+}
+
+/// 圆角方块，底下一角拖出一条小尾巴（画在外面一点，不占字的地方）
+nonisolated struct Tailed: Shape {
+    var corner: Double
+    var right: Bool
+
+    func path(in r: CGRect) -> Path {
+        let k = min(corner, r.height / 2, r.width / 2)
+        let body = Path(roundedRect: r, cornerRadius: k)
+        guard k >= 4 else { return body }      // 方的就没有尾巴
+        var t = Path()
+        t.move(to: CGPoint(x: r.maxX, y: r.maxY - k))
+        t.addQuadCurve(to: CGPoint(x: r.maxX + 6, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY - 2))
+        t.addQuadCurve(to: CGPoint(x: r.maxX - k * 0.7, y: r.maxY - k * 0.12), control: CGPoint(x: r.maxX - k * 0.2, y: r.maxY + 0.5))
+        t.addLine(to: CGPoint(x: r.maxX - k, y: r.maxY - k))
+        t.closeSubpath()
+        if !right { t = t.applying(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: r.minX + r.maxX, ty: 0)) }
+        return body.union(t)
+    }
+}
+
+/// 一张纸，右下角缺一个小三角（折起来的那一角由 Flap 画）
+nonisolated struct Folded: Shape {
+    var fold: Double
+    func path(in r: CGRect) -> Path {
+        let f = min(fold, r.height / 2, r.width / 2)
+        return Path { p in
+            p.move(to: r.origin)
+            p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - f))
+            p.addLine(to: CGPoint(x: r.maxX - f, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+            p.closeSubpath()
+        }
+    }
+}
+
+nonisolated struct Flap: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.maxX, y: r.minY))
+            p.addLine(to: r.origin)
+            p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+            p.closeSubpath()
         }
     }
 }

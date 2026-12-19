@@ -1608,7 +1608,7 @@ final class WalkTests: XCTestCase {
             }
         }
 
-        // 气泡三种材质，放在有深有浅的照片上各拍一张：磨砂要看得出后面的颜色，不能跟实色一个样
+        // 气泡每种材质，放在有深有浅的照片上各拍一张：磨砂要看得出后面的颜色，不能跟实色一个样
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-posterDemo"]
         app.launch()
@@ -1620,8 +1620,9 @@ final class WalkTests: XCTestCase {
         looks.tap()
         tapFine(app)
         XCTAssert(app.navigationBars["精调"].waitForExistence(timeout: 8))
-        for name in ["实色", "磨砂", "玻璃"] {
+        for name in ["实色", "渐变", "磨砂", "玻璃", "描边", "投影", "浮雕", "霓虹", "尾巴", "便签"] {
             let tile = app.buttons[name].firstMatch
+            for _ in 0..<4 where tile.exists && !tile.isHittable { app.buttons["描边"].firstMatch.isHittable ? app.buttons["描边"].firstMatch.swipeLeft() : app.swipeUp() }      // 一排放不下：往左划
             XCTAssert(tile.waitForExistence(timeout: 6), "没有「" + name + "」")
             tile.tap()
             sleep(1)

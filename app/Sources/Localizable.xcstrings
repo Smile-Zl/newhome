@@ -6133,6 +6133,16 @@
         }
       }
     },
+    "尾巴": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tail"
+          }
+        }
+      }
+    },
     "层级": {
       "localizations": {
         "en": {
@@ -7837,6 +7847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This memory can’t be found."
+          }
+        }
+      }
+    },
+    "投影": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shadow"
           }
         }
       }

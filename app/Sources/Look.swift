@@ -179,7 +179,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         gap = number("gap", 8...40)
         pad = number("pad", 8...22)
         bubble_alpha = number("bubble_alpha", 30...100)
-        bubble_style = (d["bubble_style"] as? String).flatMap { ["solid", "material", "glass"].contains($0) ? $0 : nil }
+        bubble_style = (d["bubble_style"] as? String).flatMap { s in BubbleFill.styles.contains { $0.key == s } ? s : nil }
         line = number("line", 0...12)
         angle = number("angle", 0...360)
         avatar = d["avatar"] as? Bool
@@ -401,11 +401,12 @@ nonisolated struct Paint: Equatable, Sendable {
         alpha = Double(l.bubble_alpha ?? 100) / 100
         bubbleStyle = l.bubble_style ?? "solid"
         let through = alpha * BubbleFill.veil(bubbleStyle)
-        let mineNow = mine      // 闭包里不能碰还没填完的自己：先拿出来
-        mineFlat = ink.clear(on: [mineNow])
-        mineInk = ink.clear(on: all.map { $0.mix(mineNow, through) })      // 渐变一路上每一处都要看得清，不只看中间
-        theirInk = ink.clear(on: theirs.map { t in all.map { $0.mix(t, through) } } ?? all)
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
+        let mineNow = mine, tip = accent, two = bubbleStyle == "gradient"      // 闭包里不能碰还没填完的自己：先拿出来
+        func shown(_ c: RGB) -> [RGB] { (two ? BubbleFill.ends(c, tip) : [c]).flatMap { b in all.map { $0.mix(b, through) } } }      // 气泡渐变的：两头都要看得清
+        mineFlat = ink.clear(on: [mineNow])
+        mineInk = ink.clear(on: shown(mineNow))      // 渐变一路上每一处都要看得清，不只看中间
+        theirInk = ink.clear(on: theirs.map(shown) ?? all)
         corner = Double(l.corner ?? 22)
         face = ["round": "ui-rounded", "serif": "ui-serif", "mono": "ui-monospace"][l.font ?? ""] ?? "-apple-system"
         gap = Double(l.gap ?? 26)

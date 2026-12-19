@@ -323,7 +323,7 @@ nonisolated struct Tool {
             "bar": ["type": "string", "enum": ["float", "flat"], "description": "布局：输入框 float 浮在下面（平常）；flat 贴底一整条"],
             "pad": n("气泡留白，8 到 22，平常 16"),
             "bubble_alpha": n("气泡不透明度，30 到 100，平常 100"),
-            "bubble_style": ["type": "string", "enum": ["solid", "material", "glass"], "description": "气泡材质：solid 实色（平常）、material 系统磨砂、glass 液态玻璃。字的颜色会自动配到看得清"],
+            "bubble_style": ["type": "string", "enum": BubbleFill.styles.map(\.key), "description": "气泡材质：solid 实色（平常）、gradient 渐变、material 磨砂、glass 液态玻璃、outline 描边、shadow 投影（浮起来）、raised 浮雕、neon 霓虹（灯用 neon_style、neon_colors 调）、tail 带尾巴、note 便签（折一角、歪一点）。字的颜色会自动配到看得清"],
             "line": n("行距，0 到 12，平常 4"),
             "angle": n("底色渐变的方向，0 到 360 度：180 从上到下（平常），90 从左到右，135 斜着"),
             "avatar": ["type": "boolean", "description": "每个回复前面放你的头像，平常不放"],

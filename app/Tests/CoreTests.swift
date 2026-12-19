@@ -1410,6 +1410,22 @@ struct UsageTests {
         #expect(!Act.called(["open_page"]).contains("open_page") && Act.called(["open_page", "open_page"]) == Act.done("open_page"))
     }
 
+    @Test func 气泡材质都认得字都看得清() {
+        for (key, _) in BubbleFill.styles {
+            for mine in ["#F3C9D6", "#20242C", "#FFFFFF"] {
+                let l = Look(["bubble_style": key, "my_bubble": mine, "accent": "#0A84FF", "background": ["#F6EFE7"]])
+                #expect(l.bubble_style == key)
+                let p = Paint(l, dark: false), c = RGB(mine)!
+                let under = (key == "gradient" ? BubbleFill.ends(c, p.accent) : [c]).map { p.ground[1].mix($0, BubbleFill.veil(key)) }
+                #expect(under.allSatisfy { p.mineInk.contrast($0) >= 4 }, "\(key) \(mine)")
+            }
+        }
+        #expect(Look(["bubble_style": "没有这种"]).bubble_style == nil)
+        let box = CGRect(x: 0, y: 0, width: 120, height: 44)      // 尾巴朝自己那边，只多出来一点点
+        let right = Tailed(corner: 22, right: true).path(in: box).boundingRect, left = Tailed(corner: 22, right: false).path(in: box).boundingRect
+        #expect(right.maxX > 122 && right.maxX < 128 && right.minX > -0.5 && left.minX < -2 && left.minX > -8 && left.maxX < 120.5)
+    }
+
     @MainActor @Test func 回到离开时那一页() throws {
         for r: Route in [.chat, .past, .works, .folder(.ai("a:b")), .folder(.groups), .folder(.loose)] { #expect(Route(code: r.code) == r) }
         let f = URL.temporaryDirectory.appending(path: UUID().uuidString)
