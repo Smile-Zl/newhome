@@ -824,20 +824,26 @@ final class WalkTests: XCTestCase {
             app.buttons["新建对话"].firstMatch.tap()
             fill(typed, "写到一半")
         }
-        func cut() { XCUIDevice.shared.press(.home); sleep(4); app.terminate() }      // 放到后台，停一会儿，再关掉：跟系统腾内存最像
-        func seat() { if !typed.exists { chat() } }
+        func cut(_ wait: UInt32) { XCUIDevice.shared.press(.home); sleep(wait); app.terminate() }      // 放到后台，停一会儿，再关掉：跟系统腾内存最像
+        func seat() {      // 从桌面点开的是英文界面
+            if typed.exists { return }
+            tabItem(app, "对话").tap()
+            let new = app.buttons.matching(NSPredicate(format: "label IN {'新建对话', 'New Conversation'}")).firstMatch
+            XCTAssert(new.waitForExistence(timeout: 8), "没有新建对话")
+            new.tap()
+            XCTAssert(typed.waitForExistence(timeout: 8))
+            sleep(2)
+        }
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"]
         app.launch()
         XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20))
-        seat(); cut(); direct(); tell("1平常")
-        seat(); cut(); direct(); tell("2再来一次")
-        seat(); toss(); direct(); tell("3划掉（该在首页）")
-        seat(); cut(); direct(); tell("4划掉以后平常关")
-        seat(); cut(); direct(); tell("5再来一次")
-        app.terminate(); direct(); tell("6在前台被关掉（哪页都行）")
-        seat(); cut(); direct(); tell("7前台关过以后平常关")
-        seat(); toss(); direct(); tell("8又划掉（该在首页）")
-        seat(); cut(); direct(); tell("9又划掉以后平常关")
+        seat(); toss(); icon(); tell("1划掉（该在首页）")
+        seat(); cut(6); icon(); tell("2划掉以后，都点图标")
+        seat(); cut(6); icon(); tell("3再来一次")
+        seat(); toss(); icon(); tell("4又划掉（该在首页）")
+        seat(); cut(25); icon(); tell("5在后台多待一会儿")
+        seat(); toss(); icon(); seat(); XCUIDevice.shared.press(.home); sleep(6); icon(); sleep(2); cut(6); icon(); tell("6中间先回来过一次")
+        seat(); cut(6); direct(); tell("7最后一下用测试拉起来")
     }
 
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。
