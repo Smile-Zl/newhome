@@ -40,7 +40,7 @@ nonisolated struct Place: Codable, Equatable, Sendable {
     func save(_ f: URL = file) { try? JSONEncoder().encode(self).write(to: f, options: .atomic) }
 }
 
-/// 每次打开时怎么定的：诊断信息里看得到，留最近十次。code：W1 被划掉时系统知会过；N 没有记着位置；P 纸条在不在；T 任务在不在，后面是为什么、用了多久
+/// 每次打开时怎么定的：诊断信息里看得到，留最近十次。code：W1 被划掉时系统知会过；D1 这次打开系统补说的；N 没有记着位置；P 纸条在不在；T 任务在不在，后面是为什么、用了多久
 nonisolated struct Opening: Codable, Equatable, Identifiable, Sendable {
     var id: Date { at }
     var at = Date.now
@@ -128,6 +128,7 @@ struct Comeback: ViewModifier {
 
     /// 正在被划掉：位置扔掉，也别再记
     static var closing = false
+    static var discarded = false      // 这次打开时，系统说上回那个窗口是被划掉的
     static func watch() {
         NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: nil) { _ in
             MainActor.assumeIsolated { closing = true }
@@ -144,20 +145,16 @@ struct Comeback: ViewModifier {
         asked = true
         let was = seat
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
-        func byHand() -> Bool {
-            defer { UserDefaults.standard.removeObject(forKey: "closedByHand") }
-            return UserDefaults.standard.bool(forKey: "closedByHand")
-        }
-        let early = byHand()
-        guard let p = Place.kept else { return done(false, early ? "W1" : "N") }
+        let told = UserDefaults.standard.bool(forKey: "closedByHand")
+        UserDefaults.standard.removeObject(forKey: "closedByHand")
+        guard let p = Place.kept else { return done(false, told ? "W1" : "N") }
         let tossed = CommandLine.arguments.contains("-tossed")      // 自动测试用：装作是睡着以后划掉的（模拟器划掉时不撤排着的任务，真机才撤）
         let paper = !was.isEmpty && p.seat == was
         Task {
             let (held, why) = await Tether.shared.held(p.knot)
-            let hand = byHand() || early      // 系统说「这个窗口被划掉了」可能这会儿才到
-            let go = held && !tossed && !hand
+            let go = held && !tossed && !told && !Comeback.discarded      // 系统说「这个窗口被划掉了」可能这会儿才到
             if go { back(p) }
-            done(go, "P\(paper ? 1 : 0) T\(held ? 1 : 0) \(why)" + (hand ? " W1" : ""))
+            done(go, "P\(paper ? 1 : 0) T\(held ? 1 : 0) \(why)" + (told ? " W1" : "") + (Comeback.discarded ? " D1" : ""))
         }
     }
 

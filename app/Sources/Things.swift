@@ -676,7 +676,7 @@ final class Spin: NSObject, UIApplicationDelegate {
 
     /// 系统说哪个窗口被划掉了（睡着时划掉的，下次打开才说）。iPad 上关掉多开的一个窗口也走这里，不算
     func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) {
-        if UIDevice.current.userInterfaceIdiom == .phone { UserDefaults.standard.set(true, forKey: "closedByHand") }
+        if UIDevice.current.userInterfaceIdiom == .phone { Comeback.discarded = true }      // 只管这一次打开：说晚了的不能留到下回，不然下回系统关的也当成划掉的
     }
 
     static func mask(_ s: String) -> UIInterfaceOrientationMask? {
