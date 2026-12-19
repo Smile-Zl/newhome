@@ -155,8 +155,15 @@ struct Comeback: ViewModifier {
         let was = seat
         if CommandLine.arguments.contains("-keepPlace") { UserDefaults.standard.set(true, forKey: "back.test") }
         if UserDefaults.standard.bool(forKey: "back.test") {
-            let s = Comeback.session
-            Comeback.said = "离开时写的：\(late.prefix(4))；窗口带的：\((s?.userInfo?["seat"] as? String)?.prefix(4) ?? "没有")；活动：\(s?.stateRestorationActivity.map { "\($0.userInfo?.count ?? 0)样" } ?? "没有")；文件：\((try? String(contentsOf: Comeback.mark, encoding: .utf8))?.prefix(4) ?? "没有")；窗口：\(Place.kept.map { $0.scene == Comeback.scene ? "同" : "不同" } ?? "没记") 现在\(Comeback.scene?.prefix(4) ?? "没有")；纸条：\(was.isEmpty ? "没有" : String(was.prefix(6)))；记着的：\(Place.kept.map { "\($0.seat.prefix(6)) 标签\($0.tab) \($0.stacks)" } ?? "没有")；通知：\(home.goChat) \(home.pageAsk)"
+            let s = Comeback.session, p = Place.kept      // 一样样写：连成一长串，编译器要算半天
+            var t: [String] = []
+            t.append("离开时写的：" + String(late.prefix(4)))
+            t.append("窗口带的：" + String(((s?.userInfo?["seat"] as? String) ?? "没有").prefix(4)))
+            t.append("活动：" + (s?.stateRestorationActivity == nil ? "没有" : "有"))
+            t.append("文件：" + String(((try? String(contentsOf: Comeback.mark, encoding: .utf8)) ?? "没有").prefix(4)))
+            t.append("纸条：" + (was.isEmpty ? "没有" : String(was.prefix(4))))
+            t.append("记着的：" + String((p?.seat ?? "没有").prefix(4)))
+            Comeback.said = t.joined(separator: "；")
         }
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
         guard !was.isEmpty, let p = Place.kept, p.seat == was, home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
