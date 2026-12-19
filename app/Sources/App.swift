@@ -47,6 +47,7 @@ import UserNotifications
         Notify.registerActions()      // 提醒上的「晚点再提醒」「完成」
         Scout.register()      // 跟进的事到点前在后台先查好
         Wrist.shared.start()      // 手表上的新家：说的话、要的东西从这里接
+        Diagnostics.begin()      // 意外退出的记录，只存在本机
         _home = State(initialValue: h)
     }
 
@@ -405,6 +406,10 @@ struct Switches: View {
                     NavigationLink { UsagePage() } label: { UsageRow() }
                     NavigationLink { List { BackupSection().themedRow() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 } header: { Text("数据") }
+                Section {
+                    NavigationLink { FeedbackPage() } label: { Label("反馈", systemImage: "exclamationmark.bubble") }
+                    LabeledContent { Text(Report.version) } label: { Label("版本", systemImage: "info.circle") }
+                } header: { Text("关于") }
               }
               .themedRow()      // 行底跟着「表面」走
             }

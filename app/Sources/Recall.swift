@@ -271,7 +271,8 @@ nonisolated enum Recall {
 struct MemoGroup: Identifiable {
     var name: String
     var memos: [Memo]
-    var id: String { name }
+    var project: String? = nil      // 日常的是 nil：项目名跟「日常」的译名撞了也分得开
+    var id: String { project.map { "p:" + $0 } ?? "daily" }
 }
 
 extension Home {
@@ -924,7 +925,7 @@ extension Home {
         var out: [MemoGroup] = []
         if let d = try? await vault.all(nil), !d.isEmpty { out.append(MemoGroup(name: String(localized: "日常"), memos: d)) }
         for p in (try? await vault.projects()) ?? [] {
-            if let ms = try? await vault.all(p), !ms.isEmpty { out.append(MemoGroup(name: p, memos: ms)) }
+            if let ms = try? await vault.all(p), !ms.isEmpty { out.append(MemoGroup(name: p, memos: ms, project: p)) }
         }
         return out
     }
@@ -1071,7 +1072,7 @@ struct Notes: View {
         guard !f.isEmpty else { return groups }
         return groups.compactMap { g in
             let ms = g.memos.filter { $0.text.localizedCaseInsensitiveContains(f) }
-            return ms.isEmpty ? nil : MemoGroup(name: g.name, memos: ms)
+            return ms.isEmpty ? nil : MemoGroup(name: g.name, memos: ms, project: g.project)
         }
     }
 

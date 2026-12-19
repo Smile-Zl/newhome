@@ -923,6 +923,7 @@ struct CoreTests {
     }
 
     @MainActor @Test func 自己的主题和材质并档() {
+        let base = String(localized: "theme.defaultName", defaultValue: "我的主题")      // 起的名字跟着界面语言：测试机是英文的，就是 My Theme
         UserDefaults.standard.removeObject(forKey: "themes")
         UserDefaults.standard.removeObject(forKey: "looks")
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
@@ -931,7 +932,7 @@ struct CoreTests {
         // 在默认上改了点东西：自动成了「我的主题」，不用特意去存
         home.tweak { $0.my_bubble = "#DCE9DF" }
         home.endTweak()
-        #expect(home.look.name == "我的主题" && home.themes.map(\.name) == ["我的主题"])
+        #expect(home.look.name == base && home.themes.map(\.name) == [base])
         // 接着改：记在它身上，不另起一个
         home.tweak { $0.accent = "#3D6050" }
         home.endTweak()
@@ -941,12 +942,12 @@ struct CoreTests {
         #expect(home.look.name == nil && home.themes.count == 1)
         // 新建：从默认开始另起一个
         home.newTheme()
-        #expect(home.look.name == "我的主题 2" && home.themes.count == 2)
-        home.renameTheme("我的主题 2", to: "夜里用的")
-        #expect(home.look.name == "夜里用的" && Set(home.themes.compactMap(\.name)) == ["我的主题", "夜里用的"])
-        home.renameTheme("夜里用的", to: "我的主题")      // 重名不收
+        #expect(home.look.name == base + " 2" && home.themes.count == 2)
+        home.renameTheme(base + " 2", to: "夜里用的")
+        #expect(home.look.name == "夜里用的" && Set(home.themes.compactMap(\.name)) == [base, "夜里用的"])
+        home.renameTheme("夜里用的", to: base)      // 重名不收
         #expect(home.themes.contains { $0.name == "夜里用的" })
-        home.dropTheme("我的主题")
+        home.dropTheme(base)
         #expect(home.themes.compactMap(\.name) == ["夜里用的"])
         // 换了三十多回样子，自己的主题也不丢（以前是从那三十条历史里找出来的）
         for i in 0..<35 { home.wear(Look(["background": [String(format: "#%02X2030", i * 5)], "name": "临时"])) }
@@ -1360,6 +1361,58 @@ struct UsageTests {
             #"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":42}}"#,
         ])
         #expect(b.usage == Usage(input: 50, output: 42, cacheRead: 9000, cacheWrite: 300))
+    }
+
+    @MainActor @Test func 自带应用没改过的换成新版() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        for p in Preset.all {      // 现在这版不该在「以前的版本」里：在的话每次打开都白写一遍
+            let now = try Data(contentsOf: #require(Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets")))
+            #expect(!Preset.past.contains(Preset.fingerprint(now)), "\(p.name)")
+        }
+        #expect(await home.takePreset("番茄钟").hasPrefix("做好了"))
+        let page = home.box.page(try #require(home.made("番茄钟")).id)
+        try Data("<b>我改过的</b>".utf8).write(to: page)
+        home.freshenPresets()
+        #expect(try String(contentsOf: page, encoding: .utf8) == "<b>我改过的</b>")      // 改过的不动
+    }
+
+    @Test func 异常记录只留十份() throws {
+        let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let crash = Data(#"{"crashDiagnostics":[{"diagnosticMetaData":{"terminationReason":"Namespace SIGNAL, Code 6","signal":6},"callStackTree":{}}]}"#.utf8)
+        for i in 0..<12 { Diagnostics.keep(crash, at: Date(timeIntervalSince1970: 1_797_600_000 + Double(i)), in: dir) }
+        Diagnostics.keep(Data(#"{"hangDiagnostics":[{"diagnosticMetaData":{"hangDuration":"20 sec"}}]}"#.utf8), at: Date(timeIntervalSince1970: 1_797_700_000), in: dir)
+        let all = Diagnostics.faults(in: dir)
+        #expect(all.count == 10 && all[0].crash == false && all[0].note == "20 sec")      // 新的在前，旧的清掉
+        #expect(all[1].crash && all[1].note == "Namespace SIGNAL, Code 6" && all[1].at == Date(timeIntervalSince1970: 1_797_600_011))
+        let t = Report.text(" 点了没反应 ", faults: all)
+        #expect(t.hasPrefix("点了没反应\n\nYowo ") && t.contains("hang") && t.contains("SIGNAL"))
+        #expect(Report.text("只有话", faults: nil) == "只有话")      // 没附诊断就只有写的话
+    }
+
+    @Test func 说明书按需查() {
+        let text = """
+        ## 查看应用的历史版本
+        在「作品」中轻点应用，再轻点「历史版本」。
+
+        ## 调整思考强度
+        在「设置」→「AI 连接」中选择模型后调整「思考强度」。
+
+        ## 添加表情
+        在聊天中长按图片，选择「添加到表情」。
+        """
+        let all = Manual.parse(text)
+        #expect(all.map(\.title) == ["查看应用的历史版本", "调整思考强度", "添加表情"])
+        #expect(all[1].body == "在「设置」→「AI 连接」中选择模型后调整「思考强度」。")
+        #expect(Manual.find("历史版本在哪", in: all).first?.title == "查看应用的历史版本")
+        #expect(Manual.find("思考强度", in: all).map(\.title) == ["调整思考强度"])      // 差一截的不带
+        #expect(Manual.find("表情", in: all).first?.title == "添加表情")
+        #expect(Manual.find("", in: all).isEmpty)
+        #expect(Manual.shown(all[0], english: false) == "【查看应用的历史版本】\n在「作品」中轻点应用，再轻点「历史版本」。")
+        #expect(!Manual.all.isEmpty && Manual.all.allSatisfy { !$0.title.isEmpty && !$0.body.isEmpty })      // 装进 App 的那份读得出来
+        for (q, want) in [("历史版本在哪", "历史版本"), ("思考强度", "思考强度"), ("怎么添加表情", "表情"), ("系统提示词", "Prompt"), ("换手机", "更换手机"), ("闪退了怎么反馈", "反馈"), ("群聊怎么加人", "群")] {
+            #expect(Manual.find(q).first?.title.contains(want) == true, "\(q) → \(Manual.find(q).map(\.title))")
+        }
+        #expect(Manual.answer("历史版本").contains("【"))
     }
 
     @Test func 显示成k和M() {

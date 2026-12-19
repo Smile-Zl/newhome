@@ -86,7 +86,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         c.setURLSchemeHandler(self, forURLScheme: "plug")
         c.userContentController.add(self, name: "oops")
         if !thing.scene { c.userContentController.add(self, name: "home") }      // 小程序能用的原生本事：问 AI、震动
-        c.userContentController.addUserScript(WKUserScript(source: Plug.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        c.userContentController.addUserScript(WKUserScript(source: Plug.script.replacing("__LANG__", with: Plug.lang), injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // 存的数据交给这边管（见 Stash）；试跑只给一份看得见、存不下的
         self.trial = trial
         if !trial {
@@ -298,6 +298,9 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     /// 应用里不许双击、双指放大（测试看这个）
     static var calms: Bool { script.contains("touchAction='pan-x pan-y'") }
 
+    /// 界面是哪种语言：zh 或 en。应用里用 newhome.lang 跟着换字
+    static var lang: String { Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == false ? "en" : "zh" }
+
     /// 出错告诉这边；省电的时候能停住
     private static let script = #"""
     (()=>{
@@ -317,7 +320,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const remind=(at,text,key)=>{post({op:'remind',at:Number(at),text:String(text??''),key:String(key??'main')})};
       const unremind=key=>{post({op:'unremind',key:String(key??'main')})};
       const screen=o=>{o=typeof o==='string'?{orient:o}:(o||{});post({op:'screen',orient:String(o.orient||''),full:'full' in o?!!o.full:null})};
-      Object.defineProperty(window,'newhome',{value:Object.freeze({haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,ai:Object.freeze({turn})})});
+      Object.defineProperty(window,'newhome',{value:Object.freeze({lang:'__LANG__',haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,ai:Object.freeze({turn})})});
       const calm=()=>{try{const h=document.documentElement;if(!h)return;h.style.touchAction='pan-x pan-y';const m=document.querySelector('meta[name=viewport]');if(m&&!/user-scalable=no/.test(m.content))m.content=m.content.replace(/,?\s*(user-scalable|maximum-scale)\s*=\s*[^,]*/g,'')+',maximum-scale=1,user-scalable=no'}catch(e){}};
       calm();addEventListener('DOMContentLoaded',calm);
       const rgba=c=>{c=c||'';if(!/^(rgba?|color)\(/.test(c))return null;let k=1;if(/^color\(/.test(c)){c=c.replace(/^color\(\s*[\w-]+/,'');k=255}const m=c.match(/[\d.]+/g);if(!m||m.length<3)return null;return[+m[0]*k,+m[1]*k,+m[2]*k,m.length>3?+m[3]:1]};

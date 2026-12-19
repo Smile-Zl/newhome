@@ -687,23 +687,13 @@ import UserNotifications
         if orphan, !bubbles.isEmpty { flash(String(localized: "这段对话的 AI 已断开，请新建对话")); return false }
         guard mind != nil else {
             if !pictures.isEmpty || !files.isEmpty || !meme.isEmpty { choosing = true; return false }      // 带着图、文件：没接 AI 发不出去，东西留在输入框里，先带去接
-            // 说了想接哪一家，直接带去接；不然小帮手听懂了就照说明书答
+            // 有小帮手就它来带；没有，说了想接哪一家就直接带去接
             if helperReady {      // 有小帮手：它来带
                 guard !helping else { return false }
                 helperSay(text)
                 return true
             }
             if let p = Provider.named(in: text) { connecting = p; return false }
-            if let g = Guide.shared?.ask(text) {
-                let asked = Bubble(mine: true, text: text)
-                asked.at = .now
-                bubbles.append(rise(asked, \.up))
-                let b = Bubble(mine: false, text: g.answer)
-                b.by = "guide"
-                bubbles.append(rise(b, \.up))
-                save()
-                return true
-            }
             choosing = true
             return false
         }

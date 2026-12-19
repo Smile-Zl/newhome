@@ -47,9 +47,12 @@ body{display:flex;flex-direction:column;align-items:center}
   <div class="time" id="time">25:00</div>
   <div class="what" id="what">专注</div>
 </div>
-<div class="ctl"><button class="reset" id="reset">重来</button><button class="go" id="go">开始</button></div>
+<div class="ctl"><button class="reset" id="reset">重置</button><button class="go" id="go">开始</button></div>
 <div class="today"><div class="cap" style="margin-left:16px">今天</div><div class="group"><div><b id="count">0</b> 个专注</div><div class="dots" id="dots"></div></div></div>
 <script>
+// 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"专注": "Focus", "短休息": "Short Break", "长休息": "Long Break", "重置": "Reset", "开始": "Start", "暂停": "Pause", "继续": "Resume", "今天": "Today", "个专注": "focus sessions", "休息": "Break"}:{}, t=s=>L[s]??s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
 const C=741.4, $=s=>document.querySelector(s);
 const dayKey=()=>new Date().toDateString();
 let st=JSON.parse(localStorage.getItem('pomo')||'{}');
@@ -59,7 +62,7 @@ function remain(){return st.end?Math.max(0,Math.round((st.end-Date.now())/1000))
 function tick(){
   if(st.end&&remain()===0){
     const day=new Date(st.end).toDateString(); st.end=0;st.left=0;
-    if(st.mins===25&&day===st.day){st.done++;try{newhome.widget('今天的专注',st.done+' 个番茄')}catch(e){}}
+    if(st.mins===25&&day===st.day){st.done++;try{newhome.widget(EN?'Focus Today':'今天的专注',st.done+(EN?' sessions':' 个番茄'))}catch(e){}}
     newhome.haptic('success');setTimeout(()=>newhome.haptic('success'),300);
     const next=st.mins===25?(st.done%4===0?15:5):25; st.mins=next; st.left=next*60; save();
   }
@@ -67,8 +70,8 @@ function tick(){
   const r=remain(), total=st.mins*60;
   $('#time').textContent=String(Math.floor(r/60)).padStart(2,'0')+':'+String(r%60).padStart(2,'0');
   $('#arc').style.strokeDashoffset=C*(1-r/total);
-  $('#what').textContent=st.mins===25?'专注':'休息';
-  $('#go').textContent=st.end?'暂停':(r<total?'继续':'开始');
+  $('#what').textContent=t(st.mins===25?'专注':'休息');
+  $('#go').textContent=t(st.end?'暂停':(r<total?'继续':'开始'));
   $('#go').classList.toggle('pause',!!st.end);
   $('#count').textContent=st.done;
   $('#dots').innerHTML='<i></i>'.repeat(Math.min(st.done,24));
@@ -76,7 +79,7 @@ function tick(){
   if(st.end)requestAnimationFrame(()=>setTimeout(tick,250));
 }
 // 锁屏了也要响：开始时定一条系统提醒，暂停、重来、换模式就取消
-function bell(){try{if(st.end)newhome.remind(st.end,st.mins===25?'专注时间到了，休息一下吧':'休息结束，开始下一个专注','timer');else newhome.unremind('timer')}catch(e){}}
+function bell(){try{if(st.end)newhome.remind(st.end,EN?(st.mins===25?'Focus session complete. Time for a break.':'Break is over. Start your next focus session.'):(st.mins===25?'专注时间结束，休息一下吧':'休息结束，开始下一个专注'),'timer');else newhome.unremind('timer')}catch(e){}}
 $('#go').onclick=()=>{if(st.end){st.left=remain();st.end=0}else{st.end=Date.now()+remain()*1000}newhome.haptic('medium');save();bell();tick()};
 $('#reset').onclick=()=>{st.end=0;st.left=st.mins*60;newhome.haptic('light');save();bell();tick()};
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{st.mins=+b.dataset.m;st.end=0;st.left=st.mins*60;newhome.haptic('select');save();bell();tick()});

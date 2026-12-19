@@ -30,6 +30,10 @@ targets:
       - path: Engines
         type: folder
         buildPhase: resources
+      # 说明书：AI 用 read_guide 按需查
+      - path: Manual
+        type: folder
+        buildPhase: resources
       # 作品页「推荐」里的现成小程序（点一下装，装下来能改）
       - path: Presets
         type: folder

@@ -909,6 +909,16 @@
         }
       }
     },
+    "Yowo 反馈": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yowo Feedback"
+          }
+        }
+      }
+    },
     "Yowo 后台": {
       "localizations": {
         "en": {
@@ -2881,6 +2891,16 @@
         }
       }
     },
+    "关于": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About"
+          }
+        }
+      }
+    },
     "关于你": {
       "localizations": {
         "en": {
@@ -3745,6 +3765,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Changed in both places, left as is"
+          }
+        }
+      }
+    },
+    "反馈": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback"
           }
         }
       }
@@ -7011,6 +7041,16 @@
         }
       }
     },
+    "异常记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues"
+          }
+        }
+      }
+    },
     "引用": {
       "localizations": {
         "en": {
@@ -7457,6 +7497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "What would you like to ask?"
+          }
+        }
+      }
+    },
+    "意外退出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unexpected Quit"
           }
         }
       }
@@ -7947,6 +7997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Description"
+          }
+        }
+      }
+    },
+    "描述遇到的问题或建议": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Describe the Issue or Suggestion"
           }
         }
       }
@@ -10213,6 +10273,16 @@
         }
       }
     },
+    "查看使用说明：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View User Guide: %@"
+          }
+        }
+      }
+    },
     "查看家居设备": {
       "localizations": {
         "en": {
@@ -10299,6 +10369,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check Battery Level"
+          }
+        }
+      }
+    },
+    "查看诊断信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Diagnostics"
           }
         }
       }
@@ -10859,6 +10939,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checking the calendar"
+          }
+        }
+      }
+    },
+    "正在查看说明书": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the user guide"
           }
         }
       }
@@ -12243,6 +12333,16 @@
         }
       }
     },
+    "版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        }
+      }
+    },
     "特大": {
       "localizations": {
         "en": {
@@ -12399,6 +12499,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Interface"
+          }
+        }
+      }
+    },
+    "界面语言": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Language"
           }
         }
       }
@@ -13773,6 +13883,16 @@
         }
       }
     },
+    "设备型号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device Model"
+          }
+        }
+      }
+    },
     "设备未连接网络": {
       "localizations": {
         "en": {
@@ -13859,6 +13979,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recognition"
+          }
+        }
+      }
+    },
+    "诊断信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics"
           }
         }
       }
@@ -15447,6 +15577,16 @@
         }
       }
     },
+    "长时间无响应": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Responding"
+          }
+        }
+      }
+    },
     "长期访问令牌": {
       "localizations": {
         "en": {
@@ -15603,6 +15743,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Snow Showers"
+          }
+        }
+      }
+    },
+    "附上诊断信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include Diagnostics"
           }
         }
       }

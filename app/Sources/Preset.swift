@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 /// 作品页「推荐」：几个现成的小程序（随 App 带着，Presets 文件夹里）。点一下装，装下来就是自己的，能改
@@ -11,6 +12,16 @@ struct Preset: Identifiable, Sendable {
     var title: String { String(localized: String.LocalizationValue(name)) }
     /// 存在哪个键里
     var key: String? { data.split(separator: " ").dropFirst().first.map(String.init) }
+
+    /// 以前发出去过的每一版的指纹：装着的跟其中一版一模一样，就是没改过，能换成新的。
+    /// 改了 Presets 里哪个文件，把改之前那版的指纹加进来（python tools/preset_past.py 会列出来）
+    static let past: Set<String> = [
+        "4345b74f1d196f91", "f9a9388130025e82", "722613e2cbe20a39", "b69338dac9cfe8f4", "f39ce97c65b26aa6",      // 记账
+        "3d4e4396e5b1e5fd", "728df474fdc51d50",      // 倒数日
+        "1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe",      // 番茄钟
+        "934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c",      // 习惯打卡
+    ]
+    static func fingerprint(_ d: Data) -> String { SHA256.hash(data: d).prefix(8).map { String(format: "%02x", $0) }.joined() }
 
     /// 以前的记法换成现在的：账本早先按元存在 a 里，现在按分存在 f 里
     func tidy(_ any: Any) -> Any {
@@ -49,13 +60,12 @@ extension Home {
         return p
     }
 
-    /// 以前装的现成应用，还是原样没改过的：换成现在这版（AI 在聊天里记了一笔，开着的那页会跟着变）。改过的不动
+    /// 以前装的现成应用，还是原样没改过的：换成现在这版。改过的不动
     func freshenPresets() {
-        for p in Preset.all where p.key != nil {
-            guard let t = made(p.name), let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"), let new = try? String(contentsOf: u, encoding: .utf8),
-                  let had = try? String(contentsOf: box.page(t.id), encoding: .utf8), had != new else { continue }
-            let old = new.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("addEventListener('storage'") && !$0.hasPrefix("// AI 在聊天里替你记了一笔") }.joined(separator: "\n")
-            if had == old { try? new.write(to: box.page(t.id), atomically: true, encoding: .utf8) }
+        for p in Preset.all {
+            guard let t = made(p.name), let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"), let new = try? Data(contentsOf: u),
+                  let had = try? Data(contentsOf: box.page(t.id)), Preset.past.contains(Preset.fingerprint(had)) else { continue }
+            try? new.write(to: box.page(t.id), options: .atomic)
         }
     }
 

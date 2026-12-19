@@ -45,6 +45,9 @@ form{display:flex;align-items:center;min-height:44px;padding:0 8px 0 16px}
 <div class="cap">新习惯</div>
 <form id="f" class="group"><input id="name" placeholder="例如 喝八杯水、背单词" maxlength="20"><button class="add">添加</button></form>
 <script>
+// 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"今天": "Today", "新习惯": "New Habit", "例如 喝八杯水、背单词": "e.g. Read 10 pages", "添加": "Add"}:{}, t=s=>L[s]??s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
 let hs=JSON.parse(localStorage.getItem('habits')||'[]'), sure=null;
 const $=s=>document.querySelector(s);
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -53,14 +56,14 @@ function save(){localStorage.setItem('habits',JSON.stringify(hs))}
 function streak(h){let n=0;for(let i=h.days.includes(ymd(ago(0)))?0:1;;i++){if(h.days.includes(ymd(ago(i))))n++;else break}return n}
 function draw(){
   const t=ymd(new Date()), done=hs.filter(h=>h.days.includes(t)).length;
-  $('#title').textContent=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'});
-  $('#sum').textContent=hs.length?`完成 ${done}/${hs.length}`:'';
-  if(hs.length)try{newhome.widget('今天的打卡',done+'/'+hs.length)}catch(e){}
-  if(!hs.length){$('#list').innerHTML='<div class="empty">添加一个想坚持的习惯</div>';return}
-  const names=['日','一','二','三','四','五','六'];
+  $('#title').textContent=new Date().toLocaleDateString(LOC,{month:EN?'short':'long',day:'numeric',weekday:'short'});
+  $('#sum').textContent=hs.length?(EN?`${done}/${hs.length} Done`:`完成 ${done}/${hs.length}`):'';
+  if(hs.length)try{newhome.widget(EN?'Habits Today':'今天的打卡',done+'/'+hs.length)}catch(e){}
+  if(!hs.length){$('#list').innerHTML='<div class="empty">'+(EN?'Add a habit you want to keep':'添加一个想坚持的习惯')+'</div>';return}
+  const names=EN?['S','M','T','W','T','F','S']:['日','一','二','三','四','五','六'];
   $('#list').innerHTML=hs.map((h,i)=>{const on=h.days.includes(t),s=streak(h);
-    const week=[6,5,4,3,2,1,0].map(n=>{const d=ago(n);return `<span>${n===0?'今':names[d.getDay()]}<i class="${h.days.includes(ymd(d))?'on':''}"></i></span>`}).join('');
-    return `<div class="h"><div class="top"><button class="check ${on?'on':''}" data-i="${i}" aria-label="${on?'取消打卡':'打卡'}">${on?'✓':''}</button><div class="t"><div>${h.n.replace(/</g,'&lt;')}</div><small>${s?'连续 '+s+' 天':'还没开始'}</small></div><button class="x ${sure===h.id?'sure':''}" data-id="${h.id}" aria-label="删除">${sure===h.id?'删除':'×'}</button></div><div class="week">${week}</div></div>`}).join('');
+    const week=[6,5,4,3,2,1,0].map(n=>{const d=ago(n);return `<span>${n===0&&!EN?'今':names[d.getDay()]}<i class="${h.days.includes(ymd(d))?'on':''}"></i></span>`}).join('');
+    return `<div class="h"><div class="top"><button class="check ${on?'on':''}" data-i="${i}" aria-label="${EN?(on?'Mark as Not Done':'Mark as Done'):(on?'取消打卡':'打卡')}">${on?'✓':''}</button><div class="t"><div>${h.n.replace(/</g,'&lt;')}</div><small>${EN?(s?s+'-day streak':'Not started'):(s?'连续 '+s+' 天':'尚未开始')}</small></div><button class="x ${sure===h.id?'sure':''}" data-id="${h.id}" aria-label="${EN?'Delete':'删除'}">${sure===h.id?(EN?'Delete':'删除'):'×'}</button></div><div class="week">${week}</div></div>`}).join('');
   document.querySelectorAll('.check').forEach(b=>b.onclick=()=>{const h=hs[+b.dataset.i];if(h.days.includes(t)){h.days=h.days.filter(d=>d!==t);newhome.haptic('light')}else{h.days.push(t);h.days=h.days.slice(-400);newhome.haptic('success')}save();draw()});
   document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const id=+b.dataset.id;if(sure===id){hs=hs.filter(h=>h.id!==id);save();sure=null;newhome.haptic('warning')}else{sure=id;setTimeout(()=>{if(sure===id){sure=null;draw()}},3000)}draw()});
 }

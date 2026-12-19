@@ -63,6 +63,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "make": d["back"] != nil ? (ok ? String(localized: "恢复到以前的版本：\(thing)") : String(localized: "未能恢复版本：\(thing)")) : (ok ? String(localized: "编写代码：\(thing)，运行正常") : String(localized: "编写代码：\(thing)，存在错误，需要修改"))
         case "make_file": String(localized: "编写文档：\(v("name"))")
         case "look_around": String(localized: "查看 App 概况")
+        case "read_guide": String(localized: "查看使用说明：\(v("words"))")
         case "look_at_screen": String(localized: "查看屏幕")
         case "send_sticker": String(localized: "发送表情")
         case "look_at_file": String(localized: "查看「\(v("name"))」的画面")
@@ -123,7 +124,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
 
     /// 正在做什么：灵动岛、气泡里那一行。表里是中文原文，显示时按界面语言翻
     static func doing(_ name: String) -> String {
-        let zh = ["make": "正在写代码", "make_file": "正在生成文件", "look_at_screen": "正在查看屏幕", "read_made": "正在查看代码", "look_around": "正在查看", "read_data": "正在读取数据", "change_data": "正在修改数据", "read_carried": "正在查看", "look_at_file": "正在查看文件", "send_sticker": "正在选择表情", "change_look": "正在更换外观", "remember": "正在保存记忆", "note": "正在写手记", "recall": "正在检索记忆", "change_memory": "正在修改记忆", "ask_ai": "正在询问其他 AI", "web_search": "正在搜索", "load_tools": "正在加载工具", "$web_search": "正在搜索", "weather": "正在查询天气", "location": "正在获取位置", "remind_at": "正在设置提醒", "alarm": "正在设置闹钟", "contact": "正在查找联系人", "open_app": "正在打开", "maps": "正在查看地图", "photos": "正在浏览照片", "draw": "正在生成图片", "device": "正在操作设备", "music": "正在控制音乐", "follow_up": "正在添加跟进事项", "call_back": "正在预约通话", "hand_off": "正在交给电脑处理", "apple_home": "正在查看家居设备", "health_read": "正在读取健康数据", "apple_home_control": "正在控制家居设备", "make_widget": "正在制作小组件", "read_page": "正在读取网页", "open_page": "正在打开网页", "home_devices": "正在查看家居设备", "calendar_read": "正在查看日历", "calendar_add": "正在添加日程", "reminders_read": "正在查看提醒事项", "reminder_add": "正在添加提醒事项", "home_control": "正在控制家居设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "正在使用外部工具" : "")
+        let zh = ["make": "正在写代码", "make_file": "正在生成文件", "look_at_screen": "正在查看屏幕", "read_made": "正在查看代码", "look_around": "正在查看", "read_guide": "正在查看说明书", "read_data": "正在读取数据", "change_data": "正在修改数据", "read_carried": "正在查看", "look_at_file": "正在查看文件", "send_sticker": "正在选择表情", "change_look": "正在更换外观", "remember": "正在保存记忆", "note": "正在写手记", "recall": "正在检索记忆", "change_memory": "正在修改记忆", "ask_ai": "正在询问其他 AI", "web_search": "正在搜索", "load_tools": "正在加载工具", "$web_search": "正在搜索", "weather": "正在查询天气", "location": "正在获取位置", "remind_at": "正在设置提醒", "alarm": "正在设置闹钟", "contact": "正在查找联系人", "open_app": "正在打开", "maps": "正在查看地图", "photos": "正在浏览照片", "draw": "正在生成图片", "device": "正在操作设备", "music": "正在控制音乐", "follow_up": "正在添加跟进事项", "call_back": "正在预约通话", "hand_off": "正在交给电脑处理", "apple_home": "正在查看家居设备", "health_read": "正在读取健康数据", "apple_home_control": "正在控制家居设备", "make_widget": "正在制作小组件", "read_page": "正在读取网页", "open_page": "正在打开网页", "home_devices": "正在查看家居设备", "calendar_read": "正在查看日历", "calendar_add": "正在添加日程", "reminders_read": "正在查看提醒事项", "reminder_add": "正在添加提醒事项", "home_control": "正在控制家居设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "正在使用外部工具" : "")
         return zh.isEmpty ? "" : String(localized: String.LocalizationValue(zh))
     }
 }
@@ -255,7 +256,7 @@ nonisolated struct Tool {
     }
 
     /// 每次都带说明的（最常用的）；别的平时只在 load_tools 的目录里留一行，要用时 AI 先拿说明（省 token）
-    static let core: Set<String> = ["remember", "recall", "note", "remind_at", "follow_up"]
+    static let core: Set<String> = ["remember", "recall", "note", "remind_at", "follow_up", "read_guide"]
 
     /// 平时不带说明的那些（外接的 MCP 工具也算）
     static var deferred: Set<String> { Set(all.map(\.name)).subtracting(core) }
@@ -357,6 +358,7 @@ nonisolated struct Tool {
             ]),
             Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。拆开的文件写 file 看。", fields: ["name": s("名字"), "file": s("拆开的文件路径，不写看主页面")]),
             Tool(name: "look_at_screen", about: "截一张现在屏幕上的样子自己看（只截这个 app）。换了样子、排版，做好应用打开后，看一眼对不对、好不好看，不对就接着改。", fields: [:]),
+            Tool(name: "read_guide", about: "查这个 App 的说明书。对方问某个东西在哪、怎么用、能不能做时，先查再答，照查到的路径和「」里的叫法说，不要凭印象猜；说明书里没有的就直说不清楚。说明书是中文的，words 用中文写，目录里有对得上的就照抄那一条的标题。目录：" + Manual.index, fields: ["words": s("目录里那一条的标题；没有对得上的，写几个词，比如 历史版本、思考强度")]),
             Tool(name: "look_around", about: "看看这个 app 现在整个是什么样：样子、开关、做过的东西和每个存了多少数据、带过来还没地方放的数据、记忆和聊天有多少。拿不准现在什么情况就先看一眼。", fields: [:]),
             Tool(part: .make, name: "make_file", about: "写一份能带出去用的文件：文档、清单、表格、网页、日历、代码……存进作品页「带出去的」，对方能预览、分享到别的 app。要在这个 app 里点开就能用的，用 make。", fields: [
                 "name": s("文件名，带后缀，比如 旅行计划.md、账单.csv、邀请函.html、会议.ics"),
@@ -771,6 +773,8 @@ extension Home {
             return html + (files.isEmpty ? "" : "\n\n〔还有拆开的文件，要看哪个写 file：" + files.keys.sorted().map { "\($0)（\(files[$0]!.count) 字）" }.joined(separator: "、") + "〕")
         case "look_around":
             return await around()
+        case "read_guide":
+            return Manual.answer(d["words"] as? String ?? "")
         case "look_at_screen":
             return await lookAtScreen(one, in: b)
         case "read_data":
