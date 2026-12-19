@@ -6,7 +6,7 @@ import SwiftUI
 /// 一天以内算数，隔得更久从首页开始。单独一个文件，不进备份（里面可能有正看着的网址）
 nonisolated struct Place: Codable, Equatable, Sendable {
     var at = Date.now
-    var scene: String? = nil         // 系统给这个窗口的编号
+    var knot: String? = nil          // 离开时在系统那儿排的那个任务（Tether）
     var seat = ""                    // 那张小纸条上写的
     var path: [String] = []          // 主屏幕版的页面
     var tab = 0                      // 标签版：哪个标签、各自的页面
@@ -74,9 +74,9 @@ extension Nav {
 
 extension Home {
     /// 退到后台时记一下
-    func keepPlace(_ nav: Nav, seat: String) {
+    func keepPlace(_ nav: Nav, seat: String, knot: String? = nil) {
         let web = browsing ? WebDesk.shared.address : ""
-        Place(scene: Comeback.scene, seat: seat, path: nav.path.map(\.code), tab: nav.tab, stacks: nav.stacks.map { $0.map(\.code) }, chat: id,
+        Place(knot: knot, seat: seat, path: nav.path.map(\.code), tab: nav.tab, stacks: nav.stacks.map { $0.map(\.code) }, chat: id,
               blank: bubbles.isEmpty && !isGroup && !entries.contains { $0.id == id },      // 建好还没说话的群：成员、名字要照存着的来
               app: playing?.id, web: web.isEmpty ? nil : web, desk: deskText, pick: pastPick).save()
     }
@@ -96,21 +96,17 @@ struct Comeback: ViewModifier {
     @Environment(\.scenePhase) private var phase
     @SceneStorage("seat") private var seat = ""
     @State private var settled = false
-    static var session: UISceneSession? { UIApplication.shared.connectedScenes.first?.session }
-    @State private var more = ""
-    static var scene: String? { UIApplication.shared.connectedScenes.first?.session.persistentIdentifier }
-    static var tossed = 0
+    @State private var asked = false
+    @State private var left = false
 
     func body(content: Content) -> some View {
         if settled {
-            content.onChange(of: phase) { if phase == .background { home.keepPlace(nav, seat: seat); Comeback.quit() } }
-                .task {      // 自动测试用：晚一点才来的消息（系统说哪个窗口被划掉了）也记上
-                    guard !Comeback.said.isEmpty else { return }
-                    try? await Task.sleep(for: .seconds(2))
-                    more = "；关之前存着 \(UserDefaults.standard.string(forKey: "back.disk") ?? "没看")；打开时 \(Comeback.woke)"
-                }
+            content.onChange(of: phase) {
+                if phase == .background { left = true; home.keepPlace(nav, seat: seat, knot: Tether.shared.tie()); Comeback.quit() }
+                if phase == .active, left { left = false; Tether.shared.loose() }      // 回来了：那个任务用不着了
+            }
                 .overlay(alignment: .topLeading) {
-                    if !Comeback.said.isEmpty { Text(verbatim: Comeback.said + more).font(.system(size: 1)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("回来.说明") }
+                    if !Comeback.said.isEmpty { Text(verbatim: Comeback.said).font(.system(size: 1)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("回来.说明") }
                 }
         } else {
             Color(.systemBackground).ignoresSafeArea().onAppear(perform: settle)
@@ -120,40 +116,37 @@ struct Comeback: ViewModifier {
     /// 自动测试用：学系统腾内存那样，在后台把自己直接关掉（测试框架自带的关法，系统不一定当成「腾内存」）
     static func quit() {
         guard CommandLine.arguments.contains("-quitAway") else { return }
-        let wait = max(UserDefaults.standard.integer(forKey: "quitAfter"), 2)
-        Task.detached { try? await Task.sleep(for: .seconds(wait)); UserDefaults.standard.set(Comeback.disk(), forKey: "back.disk"); try? await Task.sleep(for: .milliseconds(300)); kill(getpid(), SIGKILL) }
+        Task.detached { try? await Task.sleep(for: .seconds(2)); kill(getpid(), SIGKILL) }
     }
-
-    /// 自动测试用：系统替这个窗口存的东西现在有几份、多大、多久以前写的
-    nonisolated static func disk() -> String {
-        let root = URL.libraryDirectory.appending(path: "Saved Application State")
-        guard let all = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]) else { return "没有" }
-        var out: [String] = []
-        for case let u as URL in all {
-            guard let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]), v.isRegularFile == true else { continue }
-            out.append("\(u.lastPathComponent.prefix(8)) \(v.fileSize ?? 0)字节 \(Int(Date.now.timeIntervalSince(v.contentModificationDate ?? .now)))秒前")
-        }
-        return out.isEmpty ? "空的" : out.prefix(3).joined(separator: "、")
-    }
-    static let woke = disk()      // 一打开、还没动过的时候
 
     /// 自动测试用：这次是照什么决定回不回去的，没回去时好知道差在哪
     static var said = ""
 
     private func settle() {
-        defer { settled = true }
+        guard !asked else { return }
+        asked = true
         let was = seat
         if CommandLine.arguments.contains("-keepPlace") { UserDefaults.standard.set(true, forKey: "back.test") }
-        if UserDefaults.standard.bool(forKey: "back.test") {
-            let s = Comeback.session, p = Place.kept      // 一样样写：连成一长串，编译器要算半天
-            var t: [String] = []
-            t.append("活动：" + (s?.stateRestorationActivity == nil ? "没有" : "有"))
-            t.append("纸条：" + (was.isEmpty ? "没有" : String(was.prefix(4))))
-            t.append("记着的：" + String((p?.seat ?? "没有").prefix(4)))
-            Comeback.said = t.joined(separator: "；")
-        }
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
-        guard !was.isEmpty, let p = Place.kept, p.seat == was, home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
+        guard let p = Place.kept else { return done() }
+        let sure = !was.isEmpty && p.seat == was      // 纸条还在：一定是系统关的
+        let test = UserDefaults.standard.bool(forKey: "back.test")
+        if sure, !test { back(p); return done() }
+        Task {      // 纸条没了不一定是划掉的（划掉过一次以后，系统就不再替我们留纸条了，12-19 在模拟器上量的）：再看那个任务还在不在
+            let (held, why) = await Tether.shared.held(p.knot)
+            if test { Comeback.said = "纸条：" + (sure ? "在" : "没有") + "；任务：" + why }
+            if sure || held { back(p) }
+            done()
+        }
+    }
+
+    private func done() {
+        settled = true
+        if Place.kept != nil { Tether.shared.loose() }
+    }
+
+    private func back(_ p: Place) {
+        guard home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
         (home.deskText, home.pastPick) = (p.desk, p.pick)
         let chat = p.chat.map { home.sit($0, blank: p.blank) } ?? false
         nav.restore(p, chat: chat)
@@ -163,4 +156,68 @@ struct Comeback: ViewModifier {
             if nav.tab == tab, nav.stacks == stacks, nav.path == path { home.reopen(p) }
         }
     }
+}
+
+/// 上回是系统关的，还是对方划掉的：离开时在系统那儿排一个后台下载，定在一天以后才开始（回来就撤，不会真去下载）。
+/// 系统腾内存关掉 App，排着的任务照样留着；对方在后台划掉，系统会把它一起取消——苹果文档写明的（userForceQuitApplication）
+nonisolated final class Tether: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    static let shared = Tether()
+    private let lock = NSLock()
+    private var gone: [String: String] = [:]      // 已经没了的：为什么
+    private var now: String?      // 这会儿该留着的那个
+    private var line: URLSession!
+
+    override init() {
+        super.init()
+        let c = URLSessionConfiguration.background(withIdentifier: "app.newhome.tether")
+        c.sessionSendsLaunchEvents = false
+        line = URLSession(configuration: c, delegate: self, delegateQueue: nil)
+    }
+
+    /// 排上一个，回它的编号
+    func tie() -> String {
+        let knot = UUID().uuidString, t = line.downloadTask(with: URL(string: "https://127.0.0.1/")!)      // 万一真开始了，也只是找手机自己，什么都不往外发
+        t.taskDescription = knot
+        t.earliestBeginDate = .now + Place.good
+        lock.withLock { now = knot }
+        t.resume()
+        return knot
+    }
+
+    /// 撤掉。查名单要一会儿，这当口又离开、新排上的那个不能误撤
+    func loose() {
+        lock.withLock { now = nil }
+        line.getAllTasks { all in
+            let keep = self.lock.withLock { self.now }
+            for t in all where t.taskDescription != keep || keep == nil { t.cancel() }
+        }
+    }
+
+    /// 还在不在。最多等一秒，问不出来当不在
+    func held(_ knot: String?) async -> (Bool, String) {
+        guard let knot else { return (false, "没排") }
+        let start = Date.now
+        func spent() -> String { " \(Int(Date.now.timeIntervalSince(start) * 1000)) 毫秒" }
+        return await withTaskGroup(of: (Bool, String)?.self) { g in
+            g.addTask {
+                let all = await self.line.allTasks, mine = all.first { $0.taskDescription == knot }
+                try? await Task.sleep(for: .milliseconds(60))      // 取消的消息可能紧跟着才到
+                if let why = self.lock.withLock({ self.gone[knot] }) { return (false, why) }
+                guard let mine else { return (false, "不在了") }
+                return mine.state == .running || mine.state == .suspended ? (true, "还在") : (false, "状态 \(mine.state.rawValue)")
+            }
+            g.addTask { try? await Task.sleep(for: .seconds(1)); return nil }
+            let first = await g.next() ?? nil
+            g.cancelAll()
+            return first.map { ($0.0, $0.1 + spent()) } ?? (false, "没问出来")
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        guard let k = task.taskDescription else { return }
+        let why = (error as? URLError)?.backgroundTaskCancelledReason
+        lock.withLock { gone[k] = why == .userForceQuitApplication ? "被划掉的" : "没了（\(why?.rawValue ?? -1)，\((error as? URLError)?.errorCode ?? 0)）" }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 }

@@ -674,8 +674,6 @@ final class Spin: NSObject, UIApplicationDelegate {
         UIDevice.current.userInterfaceIdiom == .pad ? .all : Spin.now
     }
 
-    func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) { Comeback.tossed += sceneSessions.count }
-
     static func mask(_ s: String) -> UIInterfaceOrientationMask? {
         switch s {
         case "landscape": .landscape

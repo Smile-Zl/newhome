@@ -837,13 +837,13 @@ final class WalkTests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"]
         app.launch()
         XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20))
-        seat(); toss(); icon(); tell("1划掉（该在首页）")
-        seat(); cut(6); icon(); tell("2划掉以后，都点图标")
-        seat(); cut(6); icon(); tell("3再来一次")
-        seat(); toss(); icon(); tell("4又划掉（该在首页）")
-        seat(); cut(25); icon(); tell("5在后台多待一会儿")
-        seat(); toss(); icon(); seat(); XCUIDevice.shared.press(.home); sleep(6); icon(); sleep(2); cut(6); icon(); tell("6中间先回来过一次")
-        seat(); cut(6); direct(); tell("7最后一下用测试拉起来")
+        seat(); cut(6); icon(); tell("1平常")
+        seat(); toss(); icon(); tell("2划掉（该在首页）")
+        seat(); cut(6); icon(); tell("3划掉以后平常关")
+        seat(); cut(20); icon(); tell("4在后台多待一会儿")
+        seat(); XCUIDevice.shared.press(.home); sleep(15); toss(); icon(); tell("5睡着了才划掉（该在首页）")
+        seat(); cut(6); icon(); tell("6又平常关")
+        app.terminate(); start(["-quitAway"]); away(); icon(); tell("7自己退")
     }
 
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。

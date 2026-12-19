@@ -39,7 +39,6 @@ import UserNotifications
     }
 
     init() {
-        if UserDefaults.standard.bool(forKey: "back.test") { _ = Comeback.woke }
         Backup.applyAtLaunch()      // 有等着换上的备份，先换，再读
         if Brief.on { Brief.on = false; Task { await Brief.schedule() } }      // 早间简报不做了：以前开过的，那条每天的通知撤掉
         let h = Home()
