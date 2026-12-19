@@ -1615,6 +1615,16 @@
         }
       }
     },
+    "二维码和邀请显示在电脑的 Yowo 后台页面中，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The code and invitation are shown on the Yowo Host page on your computer and are valid for 5 minutes. To reach your home computer while you’re away, install Tailscale on both devices and enter the computer’s Tailscale address in the second field."
+          }
+        }
+      }
+    },
     "交给电脑处理": {
       "localizations": {
         "en": {
@@ -4691,22 +4701,12 @@
         }
       }
     },
-    "在电脑上执行 newhome-host pair 获取邀请，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。": {
+    "在电脑上打开 Yowo 后台，扫描页面中的二维码即可连接。任务在你自己的电脑上运行，内容全程加密。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run newhome-host pair on your computer to get an invitation, valid for 5 minutes. To connect to your home computer while away, install Tailscale on both devices and enter the computer’s Tailscale address in the second field."
-          }
-        }
-      }
-    },
-    "在电脑或服务器上运行 Yowo 后台，执行 newhome-host pair，将得到的邀请粘贴或扫码到这里。任务在你自己的电脑上运行，内容全程加密。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Run Yowo Host on your computer or server, run newhome-host pair, then paste or scan the invitation here. Tasks run on your own computer, and all content is end-to-end encrypted."
+            "value": "Open Yowo Host on your computer and scan the code on its page to connect. Tasks run on your own computer, and everything is encrypted end to end."
           }
         }
       }
@@ -11633,12 +11633,12 @@
         }
       }
     },
-    "此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑上执行 newhome-host revoke 撤销此设备的授权。": {
+    "此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This device will no longer connect to the computer. Tasks already handed off will continue to run. To revoke this device’s access, run newhome-host revoke on the computer."
+            "value": "This device will no longer connect to the computer. Tasks already handed off will continue to run. You can remove this device on the Yowo Host page on your computer."
           }
         }
       }

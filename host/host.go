@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ type Host struct {
 	inboxed map[string]bool      // 运行编号 → 这次读过邮箱或日历：之后往外连的每一步都先问
 	wg      sync.WaitGroup
 	wake    chan struct{}
+	quit    context.CancelFunc // 让整个后台停下（设置页的「退出」、换新版本时用）
 }
 
 func NewHost(st *Store) *Host {
@@ -41,6 +43,7 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 	mux.HandleFunc("POST /pair", h.pair)
 	mux.HandleFunc("POST /call", h.call)
 	mux.HandleFunc("POST /admin/{op}", h.admin)
+	mux.HandleFunc("GET /setup", h.setup)
 	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) {      // 手机找后台用：只说是谁，别的不说
 		json.NewEncoder(w).Encode(map[string]string{"app": "newhome-host", "id": h.st.s.HostID, "pub": h.st.PublicKey()})
 	})
@@ -67,8 +70,7 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 
 // 本机管理：pair、revoke、provider、status 跟开着的后台说话（只认这台电脑自己、带口令的）
 func (h *Host) admin(w http.ResponseWriter, r *http.Request) {
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() || r.Header.Get("X-Admin") != h.st.adminToken() {
+	if !localRequest(r) || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Admin")), []byte(h.st.adminToken())) != 1 {
 		http.Error(w, "只能在这台电脑上用", 403)
 		return
 	}
@@ -91,6 +93,11 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		return "已撤销", h.st.Revoke(body["id"])
 	case "provider":
 		p := Provider{ID: body["name"], Style: body["style"], Base: body["base"], Model: body["model"], Key: body["key"]}
+		if p.Style == "claude-code" { // 太旧、没装的当场说，别等到干活时才失败
+			if err := claudeNewEnough(context.Background()); err != nil {
+				return "", err
+			}
+		}
 		return "设置好了：" + orDefault(p.ID, p.Style), h.SetProvider(p)
 	case "relay":
 		r := strings.TrimRight(strings.TrimSpace(body["relay"]), "/")
@@ -154,6 +161,8 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 	case "gate_drop": // 那边不等了（Claude 放弃了这一步、会话断了）：手机上那一份作废
 		h.dropApproval(body["id"])
 		return "ok", nil
+	case "page", "qr", "provider_off", "autostart", "quit":
+		return h.adminSetup(op, body)
 	case "browser":
 		return h.adminBrowse(body)
 	case "mail", "calendar", "inbox", "inboxed":

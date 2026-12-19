@@ -28,13 +28,13 @@ struct BackstagePage: View {
                     Button("断开此电脑", role: .destructive) { forgetting = true }
                         .confirmationDialog("断开此电脑？", isPresented: $forgetting, titleVisibility: .visible) {
                             Button("断开", role: .destructive) { Backstage.link = nil; link = nil; status = nil }
-                        } message: { Text("此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑上执行 newhome-host revoke 撤销此设备的授权。") }
+                        } message: { Text("此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。") }
                 }
             } else {
                 Section {
                     Button("连接电脑") { adding = true }
                 } footer: {
-                    Text("在电脑或服务器上运行 Yowo 后台，执行 newhome-host pair，将得到的邀请粘贴或扫码到这里。任务在你自己的电脑上运行，内容全程加密。")
+                    Text("在电脑上打开 Yowo 后台，扫描页面中的二维码即可连接。任务在你自己的电脑上运行，内容全程加密。")
                 }
             }
           }
@@ -80,7 +80,7 @@ struct BackstagePair: View {
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             } footer: {
                 if let trouble { Text(trouble).foregroundStyle(.red) }
-                else { Text("在电脑上执行 newhome-host pair 获取邀请，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。") }
+                else { Text("二维码和邀请显示在电脑的 Yowo 后台页面中，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。") }
             }
           }
           .themedRow()      // 行底跟着「表面」走

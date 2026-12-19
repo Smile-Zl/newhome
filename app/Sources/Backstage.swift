@@ -189,7 +189,7 @@ extension Home {
             t["prompt"] = String(prompt.prefix(8000))
             // 用电脑上设置的第一种干活方式
             guard let s = try? await Backstage.call("status") as? [String: Any], let p = (s["providers"] as? [[String: Any]])?.first?["id"] as? String else {
-                return "电脑上还没设置执行服务（在电脑上运行 newhome-host provider）"
+                return "电脑上还没有开启执行任务的 AI（在电脑上打开 Yowo 后台的页面，在「执行任务的 AI」中开启）"
             }
             t["provider"] = p
         }

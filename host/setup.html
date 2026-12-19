@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yowo 后台</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--ink:#000;--soft:#6c6c70;--line:#d8d8dc;--tint:#0066d6;--red:#d70015;--off:#dcdce0}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#fff;--soft:#a0a0a6;--line:#38383a;--tint:#4aa3ff;--red:#ff6961;--off:#48484c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:560px;margin:0 auto;padding:40px 16px 64px}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:13px;font-weight:500;color:var(--soft);margin:28px 16px 8px}
+.sub{color:var(--soft);margin:0}
+.card{background:var(--card);border-radius:12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 16px}
+.row+.row{border-top:1px solid var(--line)}
+.row>.t{flex:1;min-width:0;overflow-wrap:anywhere}
+.row small{display:block;color:var(--soft);font-size:13px}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;color:var(--tint);padding:8px 4px;cursor:pointer;border-radius:8px}
+button:disabled{opacity:.4;cursor:default}
+button.red{color:var(--red)}
+.row>button:first-child{margin-left:-4px}
+:focus-visible{outline:2px solid var(--tint);outline-offset:2px}
+.switch{appearance:none;width:48px;height:28px;border-radius:14px;background:var(--off);position:relative;cursor:pointer;margin:0;flex:none;transition:background .2s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .2s}
+.switch:checked{background:#34c759}.switch:checked::after{transform:translateX(20px)}
+.switch:disabled{opacity:.4;cursor:default}
+.pair{display:flex;gap:20px;padding:20px 16px;align-items:center;flex-wrap:wrap}
+.pair svg{width:220px;height:220px;border-radius:8px;display:block}
+.pair ol{margin:0;padding-left:20px;flex:1;min-width:200px}
+.pair li{margin-bottom:8px}
+.old svg{opacity:.12}
+form .row input,form .row select{flex:1;min-width:0;border:0;background:none;text-align:right;padding:8px 0}
+form .row label{flex:none}
+#said{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:20px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#said.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Yowo 后台</h1>
+  <p class="sub" id="where"></p>
+
+  <h2>连接手机</h2>
+  <div class="card">
+    <div class="pair" id="pair" hidden>
+      <div id="qr"></div>
+      <ol>
+        <li>在手机上打开 Yowo</li>
+        <li>前往「设置」→「外部连接」→「Yowo 后台」→「连接电脑」</li>
+        <li>扫描二维码，然后轻点「连接」</li>
+      </ol>
+    </div>
+    <div class="row" id="pairbar" hidden><div class="t" id="left"></div><button id="copy">拷贝邀请</button><button id="again">刷新</button></div>
+    <div id="phones"></div>
+    <div class="row" id="more" hidden><button id="add">连接其他手机</button></div>
+  </div>
+
+  <h2>执行任务的 AI</h2>
+  <div class="card" id="ais"></div>
+  <form class="card" id="api" style="margin-top:12px" hidden autocomplete="off">
+    <div class="row"><label for="style">接口类型</label><select id="style"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option></select></div>
+    <div class="row"><label for="name">名称</label><input id="name" maxlength="40" required></div>
+    <div class="row"><label for="base">API 地址</label><input id="base" placeholder="https://" spellcheck="false"></div>
+    <div class="row"><label for="model">模型</label><input id="model" required spellcheck="false"></div>
+    <div class="row"><label for="key">API 密钥</label><input id="key" type="password" autocomplete="new-password"></div>
+    <div class="row"><div class="t"></div><button type="button" id="cancel">取消</button><button>保存</button></div>
+  </form>
+
+  <h2>通用</h2>
+  <div class="card">
+    <div class="row"><label class="t" for="auto">登录电脑时自动启动</label><input type="checkbox" role="switch" class="switch" id="auto"></div>
+    <div class="row"><div class="t">版本</div><span id="ver" style="color:var(--soft)"></span></div>
+    <div class="row"><button class="red" id="quit">退出后台</button></div>
+  </div>
+</main>
+<div id="said" role="status"></div>
+<script>
+const EN=!/^zh/i.test(navigator.language), D=EN?{
+'Yowo 后台':'Yowo Host','连接手机':'Connect iPhone','在手机上打开 Yowo':'Open Yowo on your iPhone',
+'前往「设置」→「外部连接」→「Yowo 后台」→「连接电脑」':'Go to Settings > External Connections > Yowo Host > Connect Computer',
+'扫描二维码，然后轻点「连接」':'Scan the code, then tap Connect','拷贝邀请':'Copy Invitation','刷新':'Refresh','连接其他手机':'Connect Another iPhone',
+'执行任务的 AI':'AI for Tasks','接口类型':'API Type','OpenAI 兼容':'OpenAI Compatible','名称':'Name','API 地址':'API URL','模型':'Model','API 密钥':'API Key','取消':'Cancel','保存':'Save',
+'通用':'General','登录电脑时自动启动':'Start at Login','版本':'Version','退出后台':'Quit','移除':'Remove','确认移除':'Confirm','添加 API 服务':'Add API Service','未安装':'Not Installed',
+'已拷贝':'Copied','二维码已过期':'Code expired','后台已退出，可以关闭此页面':'The service has quit. You can close this page.','确认退出':'Confirm Quit',
+'后台未运行，请重新打开 Yowo 后台':'The service isn’t running. Open it again.','请重新打开 Yowo 后台进入此页面':'Open Yowo Host again to access this page.','已保存':'Saved','手机已连接':'iPhone connected',
+}:{};
+const t=s=>Object.hasOwn(D,s)?D[s]:s, $=s=>document.querySelector(s);
+if(EN){document.documentElement.lang='en';document.title=t(document.title);const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(Object.hasOwn(D,k))n.nodeValue=n.nodeValue.replace(k,D[k])}}
+
+// 口令在网址 # 后面：拿到就从地址栏抹掉，刷新时从这个标签页自己记着的读
+let key=location.hash.slice(1);
+if(key){sessionStorage.setItem('k',key);history.replaceState(null,'',location.pathname)}else key=sessionStorage.getItem('k')||'';
+async function call(op,body){
+  let r;
+  try{r=await fetch('/admin/'+op,{method:'POST',headers:{'X-Admin':key,'Content-Type':'application/json'},body:JSON.stringify(body||{})})}
+  catch(e){throw new Error(t('后台未运行，请重新打开 Yowo 后台'))}
+  const s=await r.text();
+  if(r.status===403)throw new Error(t('请重新打开 Yowo 后台进入此页面'));
+  if(!r.ok)throw new Error(s.trim());
+  return s;
+}
+let hush;
+function say(s){$('#said').textContent=s;$('#said').classList.add('on');clearTimeout(hush);hush=setTimeout(()=>$('#said').classList.remove('on'),3500)}
+const run=f=>async(...a)=>{try{await f(...a)}catch(e){say(e.message);await load().catch(()=>{})}};
+function el(tag,o={},...kids){const e=Object.assign(document.createElement(tag),o);e.append(...kids);return e}
+// 删东西点两下：第一下变成「确认移除」，三秒不点就变回来
+function twice(label,sure,act){const b=el('button',{type:'button',className:'red',textContent:t(label)});let on=false,back;
+  b.onclick=()=>{if(on){clearTimeout(back);act()}else{on=true;b.textContent=t(sure);back=setTimeout(()=>{on=false;b.textContent=t(label)},3000)}};return b}
+
+let info,code,ends=0,asking=false,form=false,stopped=false;
+function draw(){
+  $('#where').textContent=info.computer; $('#ver').textContent=info.version; $('#auto').checked=info.autostart;
+  const day=s=>new Date(s).toLocaleDateString(EN?'en-US':'zh-CN',{year:'numeric',month:'long',day:'numeric'});
+  $('#phones').replaceChildren(...info.phones.map(p=>el('div',{className:'row'},el('div',{className:'t'},p.name,el('small',{textContent:day(p.added)})),twice('移除','确认移除',run(async()=>{await call('revoke',{id:p.id});await load()})))));
+  $('#pair').hidden=$('#pairbar').hidden=!asking; $('#more').hidden=asking;
+  const rows=[['claude-code','Claude Code'],['codex','Codex']].map(([id,name])=>{
+    const have=info.providers.find(p=>p.style===id), b=el('input',{type:'checkbox',className:'switch',checked:!!have,disabled:!have&&!info.found[id]});
+    b.setAttribute('role','switch');b.setAttribute('aria-label',name);
+    b.onchange=run(async()=>{b.disabled=true;await (b.checked?call('provider',{style:id}):call('provider_off',{id:have.id}));await load()});
+    return el('div',{className:'row'},el('div',{className:'t'},name,...(info.found[id]?[]:[el('small',{textContent:t('未安装')})])),b)});
+  for(const p of info.providers.filter(p=>!['claude-code','codex'].includes(p.style)))
+    rows.push(el('div',{className:'row'},el('div',{className:'t'},p.id,el('small',{textContent:p.model||p.style})),twice('移除','确认移除',run(async()=>{await call('provider_off',{id:p.id});await load()}))));
+  rows.push(el('div',{className:'row',hidden:form},el('button',{type:'button',textContent:t('添加 API 服务'),onclick:()=>{form=true;draw();$('#style').focus()}})));
+  $('#ais').replaceChildren(...rows); $('#api').hidden=!form;
+}
+function clock(){
+  if(!asking||!ends)return;
+  const n=Math.max(0,Math.round((ends-Date.now())/1000));
+  $('#qr').classList.toggle('old',!n);
+  const at=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+  $('#left').textContent=n?(EN?'Expires in '+at:at+' 后过期'):t('二维码已过期'); $('#copy').disabled=!n;
+}
+async function ask(){const r=JSON.parse(await call('qr'));code=r.invite;ends=Date.now()+r.seconds*1000;asking=true;
+  $('#qr').replaceChildren(document.importNode(new DOMParser().parseFromString(r.svg,'image/svg+xml').documentElement,true));draw();clock()}
+async function load(){info=JSON.parse(await call('page'));draw()}
+$('#add').onclick=$('#again').onclick=run(ask);
+$('#copy').onclick=run(async()=>{await navigator.clipboard.writeText(code);say(t('已拷贝'))});
+$('#auto').onchange=run(async()=>{await call('autostart',{on:$('#auto').checked?'on':'off'});await load()});
+$('#cancel').onclick=()=>{$('#api').reset();form=false;draw()};
+$('#api').onsubmit=e=>{e.preventDefault();run(async()=>{await call('provider',{style:$('#style').value,name:$('#name').value.trim(),base:$('#base').value.trim(),model:$('#model').value.trim(),key:$('#key').value.trim()});$('#api').reset();form=false;await load();say(t('已保存'))})()};
+$('#quit').replaceWith(Object.assign(twice('退出后台','确认退出',run(async()=>{await call('quit');stopped=true;document.querySelectorAll('button,input').forEach(b=>b.disabled=true);$('#said').textContent=t('后台已退出，可以关闭此页面');$('#said').classList.add('on')})),{id:'quit'}));
+setInterval(clock,1000);
+setInterval(async()=>{if(!asking||stopped||document.hidden)return;const had=info.phones.length;   // 扫好了就收起二维码
+  try{const now=JSON.parse(await call('page'));if(now.phones.length>had){info=now;asking=false;draw();say(t('手机已连接'))}}catch(e){}},2500);
+run(async()=>{await load();if(!info.phones.length)await ask()})();
+</script>
+</body>
+</html>

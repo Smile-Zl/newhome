@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -24,16 +25,19 @@ import (
 )
 
 const version = "0.1.0"
+const defaultPort = 8787
 
 func main() {
-	if len(os.Args) < 2 {
+	cmd, args := "open", []string(nil) // 双击打开：没有参数，直接开设置页
+	if len(os.Args) > 1 {
+		cmd, args = os.Args[1], os.Args[2:]
+	} else if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" { // 没有桌面的服务器：还是用命令
 		usage()
 		return
 	}
-	cmd, args := os.Args[1], os.Args[2:]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	dir := fs.String("data", defaultDir(), "数据放哪")
-	port := fs.Int("port", 8787, "监听的端口")
+	port := fs.Int("port", defaultPort, "监听的端口")
 	addr := fs.String("listen", "", "只在这个地址上听（比如 100.x.x.x:8787）；不写就是所有网卡")
 	style := fs.String("style", "", "provider：openai | anthropic | claude-code | codex")
 	base := fs.String("base", "", "provider：API 地址（openai 兼容的可填各家地址）")
@@ -82,7 +86,7 @@ func main() {
 			fail(err)
 		}
 		if op == "invite" {
-			fmt.Println("在手机上打开新家 → 设置 → 外部连接 → 新家后台 → 添加，粘贴下面这一行（5 分钟内有效）：")
+			fmt.Println("在手机上打开 Yowo →「设置」→「外部连接」→「Yowo 后台」→「连接电脑」，粘贴下面这一行（5 分钟内有效）：")
 			fmt.Println()
 		}
 		fmt.Println(out)
@@ -97,9 +101,34 @@ func main() {
 		}
 		defer lock()
 		h := NewHost(st)
-		fmt.Printf("新家后台 %s 在运行，地址 %s，数据在 %s\n", version, listen, *dir)
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		h.quit = cancel
+		fmt.Printf("Yowo 后台 %s 在运行，地址 %s，数据在 %s\n", version, listen, *dir)
 		if err := h.Serve(ctx, listen); err != nil && ctx.Err() == nil {
 			fail(err)
+		}
+	case "open", "start": // open 打开设置页；start 只在后台开起来（登录时自启用这个）
+		if err := st.Do(func(*State) error { return nil }); err != nil { // 第一次用：先把钥匙存下
+			fail(err)
+		}
+		if cmd == "start" {
+			exe, err := os.Executable()
+			if err == nil {
+				err = startBackground(exe, *dir, *port, st.adminToken())
+			}
+			if err != nil {
+				fail(err)
+			}
+			return
+		}
+		if err := openSetup(*dir, *port, st.adminToken()); err != nil {
+			fmt.Fprintln(os.Stderr, "未能打开 Yowo 后台：", err)
+			if len(os.Args) < 2 { // 双击开的窗口：停一下，让人看清
+				fmt.Println("按回车键关闭")
+				fmt.Scanln()
+			}
+			os.Exit(1)
 		}
 	case "pair":
 		manage("invite", map[string]string{"port": strconv.Itoa(*port)})
@@ -191,8 +220,9 @@ func takeLock(dir string) (func(), error) {
 }
 
 func usage() {
-	fmt.Println(`新家后台 ` + version + `
+	fmt.Println(`Yowo 后台 ` + version + `
 用法：
+  newhome-host open     打开设置页：扫码连接手机、选择执行任务的 AI、登录时自动启动（双击程序也是它）
   newhome-host run      开始干活（一直开着）
   newhome-host pair     给手机一个配对邀请
   newhome-host status   看配对的手机和任务
