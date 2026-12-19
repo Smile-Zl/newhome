@@ -106,7 +106,7 @@ struct Comeback: ViewModifier {
                 .task {      // 自动测试用：晚一点才来的消息（系统说哪个窗口被划掉了）也记上
                     guard !Comeback.said.isEmpty else { return }
                     try? await Task.sleep(for: .seconds(2))
-                    more = "；划掉的消息 \(Comeback.tossed)"
+                    more = "；关之前存着 \(UserDefaults.standard.string(forKey: "back.disk") ?? "没看")；打开时 \(Comeback.woke)"
                 }
                 .overlay(alignment: .topLeading) {
                     if !Comeback.said.isEmpty { Text(verbatim: Comeback.said + more).font(.system(size: 1)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("回来.说明") }
@@ -119,8 +119,22 @@ struct Comeback: ViewModifier {
     /// 自动测试用：学系统腾内存那样，在后台把自己直接关掉（测试框架自带的关法，系统不一定当成「腾内存」）
     static func quit() {
         guard CommandLine.arguments.contains("-quitAway") else { return }
-        Task.detached { try? await Task.sleep(for: .seconds(2)); kill(getpid(), SIGKILL) }
+        let wait = max(UserDefaults.standard.integer(forKey: "quitAfter"), 2)
+        Task.detached { try? await Task.sleep(for: .seconds(wait)); UserDefaults.standard.set(Comeback.disk(), forKey: "back.disk"); try? await Task.sleep(for: .milliseconds(300)); kill(getpid(), SIGKILL) }
     }
+
+    /// 自动测试用：系统替这个窗口存的东西现在有几份、多大、多久以前写的
+    nonisolated static func disk() -> String {
+        let root = URL.libraryDirectory.appending(path: "Saved Application State")
+        guard let all = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]) else { return "没有" }
+        var out: [String] = []
+        for case let u as URL in all {
+            guard let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]), v.isRegularFile == true else { continue }
+            out.append("\(u.lastPathComponent.prefix(8)) \(v.fileSize ?? 0)字节 \(Int(Date.now.timeIntervalSince(v.contentModificationDate ?? .now)))秒前")
+        }
+        return out.isEmpty ? "空的" : out.prefix(3).joined(separator: "、")
+    }
+    static let woke = disk()      // 一打开、还没动过的时候
 
     /// 自动测试用：这次是照什么决定回不回去的，没回去时好知道差在哪
     static var said = ""

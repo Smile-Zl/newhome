@@ -817,11 +817,26 @@ final class WalkTests: XCTestCase {
             sleep(3)
             shot("回-" + name + (typed.exists ? "-在聊天-" : "-在首页-") + (why.exists ? why.label : "没有说明"))
         }
-        start(["-quitAway"]); away(); direct(); tell("1自己退再launch")
-        start(["-quitAway"]); away(); icon(); tell("2自己退再点图标")
-        start(); XCUIDevice.shared.press(.home); sleep(3); app.terminate(); icon(); tell("3框架关再点图标")
-        start(); toss(); icon(); tell("4划掉再点图标")
-        start(); toss(); direct(); tell("5划掉再launch")
+        func chat() {
+            tabItem(app, "对话").tap()
+            XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
+            app.buttons["新建对话"].firstMatch.tap()
+            fill(typed, "写到一半")
+        }
+        func abrupt() {      // 在前台被关掉几次（长测试里就是这样）
+            for _ in 0..<3 {
+                app.terminate()
+                app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-posterDemo"]
+                app.launch()
+                XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20))
+            }
+        }
+        start(["-quitAway"]); away(); direct(); tell("1平常")
+        abrupt(); start(["-quitAway"]); away(); direct(); tell("2前台关过几次")
+        start(["-quitAway"]); away(); direct(); tell("3紧接着再来")
+        abrupt(); start(["-quitAway", "-quitAfter", "8"]); away(); direct(); tell("4前台关过几次等八秒")
+        start(); toss(); direct(); chat(); XCUIDevice.shared.press(.home); sleep(4); app.terminate(); direct(); tell("5划掉过一次以后")
+        start(); toss(); app.launchArguments += ["-quitAway"]; app.launch(); chat(); away(); direct(); tell("6划掉以后自己退")
     }
 
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。
