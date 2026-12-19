@@ -3163,16 +3163,6 @@
         }
       }
     },
-    "准备工具：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prepare Tools: %@"
-          }
-        }
-      }
-    },
     "出现文字": {
       "localizations": {
         "en": {
@@ -3593,6 +3583,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plus Button"
+          }
+        }
+      }
+    },
+    "加载工具：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load Tools: %@"
           }
         }
       }

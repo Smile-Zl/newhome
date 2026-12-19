@@ -515,7 +515,9 @@ extension Home {
                 note = "\n\n（这一页的画面也在这次结果里）"
             }
         }
-        return Net.part(p.title, p.url, p.text, from: from) + note
+        let how = login ? "这次用的是内置浏览器里对方开过这个网站的那份状态，登没登录看页面上写的，别猜"
+            : "这次没有用任何登录：对方没在内置浏览器里开过这个网站，看到的是谁都能看的内容。内置浏览器跟手机上别的 App、Safari 的登录不通，别说成借了对方的登录"
+        return Net.part(p.title, p.url, p.text, from: from, how: how) + note
     }
 }
 

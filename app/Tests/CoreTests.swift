@@ -1402,6 +1402,11 @@ struct UsageTests {
         #expect(Home.lands(p, entry: "socks5://1.2.3.4:1080") == "api.deepseek.com")      // 只是代理：内容还是到官方
     }
 
+    @Test func 工具名不露内部的() {
+        #expect(Act.called(["open_page", "draw"]) == Act.done("open_page") + String(localized: "、") + Act.done("draw"))
+        #expect(!Act.called(["open_page"]).contains("open_page") && Act.called(["open_page", "open_page"]) == Act.done("open_page"))
+    }
+
     @Test func 说明书按需查() {
         let text = """
         ## 查看应用的历史版本

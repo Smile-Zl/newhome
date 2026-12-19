@@ -1802,8 +1802,14 @@ private struct ActBlocks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             block(String(localized: "输入"), ActBlocks.pretty(act.input))
-            if !act.result.isEmpty { block(String(localized: "输出"), act.result) }
+            if !act.result.isEmpty { block(String(localized: "输出"), ActBlocks.clean(act.result)) }
         }
+    }
+
+    /// 网页正文前面那句〔……〕是嘱咐 AI 的，不给人看
+    nonisolated static func clean(_ s: String) -> String {
+        guard s.hasPrefix("〔网页内容"), let end = s.firstIndex(of: "\n") else { return s }
+        return String(s[s.index(after: end)...])
     }
 
     private func block(_ name: String, _ text: String) -> some View {
