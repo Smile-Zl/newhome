@@ -98,15 +98,30 @@ struct Comeback: ViewModifier {
 
     func body(content: Content) -> some View {
         if settled {
-            content.onChange(of: phase) { if phase == .background { home.keepPlace(nav, seat: seat) } }
+            content.onChange(of: phase) { if phase == .background { home.keepPlace(nav, seat: seat); Comeback.quit() } }
+                .overlay(alignment: .topLeading) {
+                    if !Comeback.said.isEmpty { Text(verbatim: Comeback.said).font(.system(size: 1)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("回来.说明") }
+                }
         } else {
             Color(.systemBackground).ignoresSafeArea().onAppear(perform: settle)
         }
     }
 
+    /// 自动测试用：学系统腾内存那样，在后台把自己直接关掉（测试框架自带的关法，系统不一定当成「腾内存」）
+    static func quit() {
+        guard CommandLine.arguments.contains("-quitAway") else { return }
+        Task.detached { try? await Task.sleep(for: .seconds(2)); kill(getpid(), SIGKILL) }
+    }
+
+    /// 自动测试用：这次是照什么决定回不回去的，没回去时好知道差在哪
+    static var said = ""
+
     private func settle() {
         defer { settled = true }
         let was = seat
+        if CommandLine.arguments.contains("-keepPlace") {
+            Comeback.said = "纸条：\(was.isEmpty ? "没有" : String(was.prefix(6)))；记着的：\(Place.kept.map { "\($0.seat.prefix(6)) 标签\($0.tab) \($0.stacks)" } ?? "没有")；通知：\(home.goChat) \(home.pageAsk)"
+        }
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
         guard !was.isEmpty, let p = Place.kept, p.seat == was, home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
         (home.deskText, home.pastPick) = (p.desk, p.pick)

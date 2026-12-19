@@ -144,6 +144,7 @@ struct BoardView<Line: View>: View {
     @State private var thenOpen: Slab?      // 刚加的便签、倒数日：加完接着改
     @AppStorage("home.board.free") private var free = false      // 手账排法
     @GestureState private var twist: (id: String, angle: Double)? = nil      // 两指正拧着的那块，拧了多少度
+    @State private var twisted = Date.distantPast      // 最近一次在拧是什么时候：拧完先抬起来的那一指，不算「轻点」
 
     private var cell: CGFloat { max((width - 3 * gap) / 4, 1) }
     private func len(_ n: Int) -> CGFloat { CGFloat(n) * cell + CGFloat(n - 1) * gap }
@@ -270,7 +271,7 @@ struct BoardView<Line: View>: View {
             .overlay {
                 if arranging {
                     Color.clear.contentShape(.rect)
-                        .onTapGesture { opened = s }
+                        .onTapGesture { if twist == nil, Date.now.timeIntervalSince(twisted) > 0.6 { opened = s } }
                         .gesture(move(s))
                         .accessibilityElement().accessibilityLabel(label(s)).accessibilityAddTraits(.isButton).accessibilityHint("轻点进行编辑，按住拖动可调整位置")
                         .accessibilityIdentifier("板子." + s.kind.rawValue)
@@ -387,7 +388,9 @@ struct BoardView<Line: View>: View {
     private func rotate(_ s: Slab) -> some Gesture {
         RotateGesture(minimumAngleDelta: .zero)      // 两指一动就算，别等拧出角度：那一会儿大小已经被拖变了
             .updating($twist) { v, state, _ in state = (id: s.id, angle: v.rotation.degrees) }
+            .onChanged { _ in twisted = .now }
             .onEnded { v in
+                twisted = .now
                 guard let k = slabs.firstIndex(where: { $0.id == s.id }) else { return }
                 slabs[k].turn = Slabs.tilt((slabs[k].turn ?? 0) + v.rotation.degrees, most: Slabs.most(slabs[k]))
             }

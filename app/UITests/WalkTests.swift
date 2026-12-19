@@ -466,6 +466,7 @@ final class WalkTests: XCTestCase {
                     corner.rotate(-0.5, withVelocity: -1.5)
                     sleep(1)
                     XCTAssertEqual(corner.label, was, "两指转的时候，把大小也改了")
+                    XCTAssertFalse(app.sliders["板子.角度"].exists, "两指转完，编辑页自己弹出来了")
                 }
                 shot("板-手账-挪了拧了")
             } else { XCTFail("编辑首页里没有「网格／手账」") }
@@ -733,7 +734,7 @@ final class WalkTests: XCTestCase {
 
         // 放后台被系统关掉，再点开：回到离开时那段对话，不从首页开始
         app.terminate()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"]
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace", "-quitAway"]
         app.launch()
         let typed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         XCTAssert(tabItem(app, "对话").waitForExistence(timeout: 20))
@@ -742,10 +743,13 @@ final class WalkTests: XCTestCase {
         app.buttons["新建对话"].firstMatch.tap()
         fill(typed, "写到一半")
         XCUIDevice.shared.press(.home)
-        sleep(3)
-        app.terminate()
+        XCTAssert(app.wait(for: .notRunning, timeout: 15), "放到后台以后没关掉，这一段没测成")
+        app.launchArguments.removeAll { $0 == "-quitAway" }
         app.launch()
-        XCTAssert(typed.waitForExistence(timeout: 20), "重新打开没回到聊天")
+        let back = typed.waitForExistence(timeout: 20)
+        let why = app.staticTexts["回来.说明"].firstMatch
+        XCTAssert(back, "重新打开没回到聊天（\(why.exists ? why.label : "没有说明")）")
+        guard back else { return }
         XCTAssertEqual(typed.value as? String, "写到一半", "回来不是那段对话，或者没发的字丢了")
         shot("回到离开时那页")
         app.navigationBars.buttons.firstMatch.tap()
