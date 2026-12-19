@@ -95,18 +95,29 @@ struct Comeback: ViewModifier {
     @Environment(Nav.self) private var nav
     @Environment(\.scenePhase) private var phase
     @SceneStorage("seat") private var seat = ""
+    @SceneStorage("seat.late") private var late = ""      // 试：只在离开时写、打开时不碰
     @State private var settled = false
+    static var mark: URL { .libraryDirectory.appending(path: "Saved Application State/yowo.seat") }
+    static var session: UISceneSession? { UIApplication.shared.connectedScenes.first?.session }
     @State private var more = ""
     static var scene: String? { UIApplication.shared.connectedScenes.first?.session.persistentIdentifier }
     static var tossed = 0
 
     func body(content: Content) -> some View {
         if settled {
-            content.onChange(of: phase) { if phase == .background { home.keepPlace(nav, seat: seat); Comeback.quit() } }
+            content.onChange(of: phase) { if phase != .active { late = seat }
+                if phase == .background {
+                    var u = Comeback.session?.userInfo ?? [:]
+                    u["seat"] = seat
+                    Comeback.session?.userInfo = u
+                    try? Data(seat.utf8).write(to: Comeback.mark)
+                    home.keepPlace(nav, seat: seat); Comeback.quit()
+                }
+            }
                 .task {      // 自动测试用：晚一点才来的消息（系统说哪个窗口被划掉了）也记上
                     guard !Comeback.said.isEmpty else { return }
                     try? await Task.sleep(for: .seconds(2))
-                    more = "；关之前存着 \(UserDefaults.standard.string(forKey: "back.disk") ?? "没看")；打开时 \(Comeback.woke)"
+                    more = " 晚一点看离开时写的：\(late.prefix(4))；关之前存着 \(UserDefaults.standard.string(forKey: "back.disk") ?? "没看")；打开时 \(Comeback.woke)"
                 }
                 .overlay(alignment: .topLeading) {
                     if !Comeback.said.isEmpty { Text(verbatim: Comeback.said + more).font(.system(size: 1)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("回来.说明") }
@@ -144,7 +155,8 @@ struct Comeback: ViewModifier {
         let was = seat
         if CommandLine.arguments.contains("-keepPlace") { UserDefaults.standard.set(true, forKey: "back.test") }
         if UserDefaults.standard.bool(forKey: "back.test") {
-            Comeback.said = "窗口：\(Place.kept.map { $0.scene == Comeback.scene ? "同" : "不同" } ?? "没记") 现在\(Comeback.scene?.prefix(4) ?? "没有")；纸条：\(was.isEmpty ? "没有" : String(was.prefix(6)))；记着的：\(Place.kept.map { "\($0.seat.prefix(6)) 标签\($0.tab) \($0.stacks)" } ?? "没有")；通知：\(home.goChat) \(home.pageAsk)"
+            let s = Comeback.session
+            Comeback.said = "离开时写的：\(late.prefix(4))；窗口带的：\((s?.userInfo?["seat"] as? String)?.prefix(4) ?? "没有")；活动：\(s?.stateRestorationActivity.map { "\($0.userInfo?.count ?? 0)样" } ?? "没有")；文件：\((try? String(contentsOf: Comeback.mark, encoding: .utf8))?.prefix(4) ?? "没有")；窗口：\(Place.kept.map { $0.scene == Comeback.scene ? "同" : "不同" } ?? "没记") 现在\(Comeback.scene?.prefix(4) ?? "没有")；纸条：\(was.isEmpty ? "没有" : String(was.prefix(6)))；记着的：\(Place.kept.map { "\($0.seat.prefix(6)) 标签\($0.tab) \($0.stacks)" } ?? "没有")；通知：\(home.goChat) \(home.pageAsk)"
         }
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
         guard !was.isEmpty, let p = Place.kept, p.seat == was, home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
