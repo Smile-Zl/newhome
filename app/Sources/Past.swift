@@ -37,7 +37,7 @@ struct Past: View {
     }
 
     /// 对话按谁分：每个 AI 一个文件夹，群聊一个，找不到是谁的放「其他」
-    enum Folder: Hashable { case ai(String), groups, loose }
+    nonisolated enum Folder: Hashable { case ai(String), groups, loose }
 
     private func inFolder(_ e: Entry, _ f: Folder) -> Bool {
         switch f {

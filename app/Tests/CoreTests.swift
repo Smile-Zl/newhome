@@ -1410,6 +1410,22 @@ struct UsageTests {
         #expect(!Act.called(["open_page"]).contains("open_page") && Act.called(["open_page", "open_page"]) == Act.done("open_page"))
     }
 
+    @MainActor @Test func 回到离开时那一页() throws {
+        for r: Route in [.chat, .past, .works, .folder(.ai("a:b")), .folder(.groups), .folder(.loose)] { #expect(Route(code: r.code) == r) }
+        let f = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let p = Place(at: .now, path: ["past", "chat"], tab: 1, stacks: [[], ["ai:deepseek", "chat"], []], chat: UUID())
+        p.save(f)
+        let got = try #require(Place.take(f))
+        #expect(got.chat == p.chat && got.stacks == p.stacks && Place.take(f) == nil)      // 读一次就没了
+        p.save(f)
+        #expect(Place.take(f, now: .now.addingTimeInterval(25 * 3600)) == nil)      // 隔了一天多：从首页开始
+        let n = Nav()
+        n.restore(p, chat: true)
+        #expect(n.tab == 1 && n.chatting && n.stacks[1] == [.folder(.ai("deepseek")), .chat] && n.path == [.past, .chat])
+        n.restore(p, chat: false)      // 那段对话删了：停在它外面那一层
+        #expect(!n.chatting && n.stacks[1] == [.folder(.ai("deepseek"))] && n.path == [.past])
+    }
+
     @Test func 长文切段一个字不丢() {
         let text = "标题\n\n" + String(repeating: "第一句话，接着说。\n", count: 200) + String(repeating: "没有换行的一大段，", count: 300) + "\n结尾"
         let parts = LongText.cut(text)

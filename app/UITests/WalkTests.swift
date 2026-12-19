@@ -721,6 +721,26 @@ final class WalkTests: XCTestCase {
             sleep(1)
             shot("设置-点进一个 AI")
         }
+
+        // 放后台被系统关掉，再点开：回到离开时那段对话，不从首页开始
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"]
+        app.launch()
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
+        XCTAssert(tabItem(app, "对话").waitForExistence(timeout: 20))
+        tabItem(app, "对话").tap()
+        XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
+        app.buttons["新建对话"].firstMatch.tap()
+        fill(box, "写到一半")
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.terminate()
+        app.launch()
+        XCTAssert(box.waitForExistence(timeout: 20), "重新打开没回到聊天")
+        XCTAssertEqual(box.value as? String, "写到一半", "回来不是那段对话，或者没发的字丢了")
+        shot("回到离开时那页")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8), "返回不是对话列表")
     }
 
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。

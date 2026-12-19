@@ -319,7 +319,9 @@ import UserNotifications
         }
         gripsOff = grips
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
-        if let last = entries.first { open(last.id) }
+        if let p = Place.kept, let one = p.chat, p.blank || entries.contains(where: { $0.id == one }) {      // 离开时开着的那段，不一定是最新的
+            if p.blank { id = one } else { open(one) }
+        } else if let last = entries.first { open(last.id) }
         adoptOld()
         registerFonts()      // 导入过的字体先登记，开屏就用得上
         freshenPresets()
