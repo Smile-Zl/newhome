@@ -2827,6 +2827,16 @@
         }
       }
     },
+    "光标": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor"
+          }
+        }
+      }
+    },
     "入口": {
       "localizations": {
         "en": {
@@ -4469,6 +4479,16 @@
         }
       }
     },
+    "呼吸": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulse"
+          }
+        }
+      }
+    },
     "和": {
       "localizations": {
         "en": {
@@ -4687,6 +4707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dots"
+          }
+        }
+      }
+    },
+    "圆环": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring"
           }
         }
       }
@@ -9333,6 +9363,16 @@
         }
       }
     },
+    "星光": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stars"
+          }
+        }
+      }
+    },
     "星星": {
       "localizations": {
         "en": {
@@ -12233,6 +12273,16 @@
         }
       }
     },
+    "波浪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wave"
+          }
+        }
+      }
+    },
     "活页": {
       "localizations": {
         "en": {
@@ -12759,6 +12809,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Status"
+          }
+        }
+      }
+    },
+    "环绕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
           }
         }
       }
@@ -15213,6 +15273,16 @@
         }
       }
     },
+    "跳动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bounce"
+          }
+        }
+      }
+    },
     "跳转到原消息": {
       "localizations": {
         "en": {
@@ -16443,6 +16513,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Music: Resume"
+          }
+        }
+      }
+    },
+    "音律": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bars"
           }
         }
       }

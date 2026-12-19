@@ -118,6 +118,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     }
     var mesh: String?       // 质感：底色 flow 是流动的网格渐变，still 是不动的网格；不写是普通上下渐变
     var glass: String?      // 质感：输入框的玻璃 regular（平常）、clear 更透、tinted 染上按钮色
+    var think: String?      // AI 还没开口时那个小动画：dots 圆点（平常）、bounce、wave……（ThinkMark.styles），或者一个 emoji
     var shimmer: Bool?      // 质感：在想的时候那行字有流光（平常开着）
     var haptics: Bool?      // 质感：发送、选中时轻轻震一下（平常开着）
     var photo: String?      // 自己的照片当背景（pictures/ 里的文件名）
@@ -155,6 +156,9 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     }
 
     /// 发送按钮能挑的图标
+    /// 是不是正好一个 Emoji
+    static func emoji(_ s: String) -> Bool { s.count == 1 && s.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F } }
+
     static let sendIcons = ["arrow.up", "paperplane.fill", "heart.fill", "star.fill", "sparkles", "pawprint.fill", "moon.fill", "leaf.fill"]
     static let sendIconNames = ["arrow.up": String(localized: "箭头"), "paperplane.fill": String(localized: "纸飞机"), "heart.fill": String(localized: "爱心"), "star.fill": String(localized: "星星"), "sparkles": String(localized: "闪光"), "pawprint.fill": String(localized: "爪印"), "moon.fill": String(localized: "月亮"), "leaf.fill": String(localized: "叶子")]
 
@@ -202,6 +206,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         mesh = (d["mesh"] as? String).flatMap { ["flow", "still", "none"].contains($0) ? $0 : nil }
         glass = (d["glass"] as? String).flatMap { ["regular", "clear", "tinted"].contains($0) ? $0 : nil }
         shimmer = d["shimmer"] as? Bool
+        think = (d["think"] as? String).flatMap(ThinkMark.clean)
         haptics = d["haptics"] as? Bool
         photo = (d["photo"] as? String).flatMap { ["last", "drawn", "none"].contains($0) ? $0 : nil }      // last：对方最近发的那张；drawn：AI 刚画的那张；none：不用照片
         photo_blur = number("photo_blur", 0...30)
@@ -217,7 +222,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         button_style = (d["button_style"] as? String).flatMap { ["fill", "glass", "outline"].contains($0) ? $0 : nil }
         send_icon = (d["send_icon"] as? String).flatMap { s in
             let s = s.trimmingCharacters(in: .whitespaces)
-            return Look.sendIcons.contains(s) || (s.count == 1 && s.unicodeScalars.contains { $0.properties.isEmojiPresentation }) ? s : nil
+            return Look.sendIcons.contains(s) || Look.emoji(s) ? s : nil
         }
         if let pages = d["decor"] as? [String: Any] {
             var out: [String: PageLook] = [:]
@@ -274,6 +279,8 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.mesh = mesh == "none" ? nil : mesh ?? l.mesh
         l.glass = glass ?? l.glass
         l.shimmer = shimmer ?? l.shimmer
+        l.think = think ?? l.think
+        if l.think == "dots" { l.think = nil }
         l.haptics = haptics ?? l.haptics
         l.photo = photo == "none" ? nil : photo ?? l.photo
         l.photo_blur = photo_blur ?? l.photo_blur
@@ -368,6 +375,7 @@ nonisolated struct Paint: Equatable, Sendable {
     var mesh: String?      // 网格渐变：flow 流动、still 不动
     var glass: String      // 输入框玻璃
     var shimmer, haptics: Bool
+    var think: String      // 还没开口时的小动画
     var pad, alpha, line, angle: Double      // 气泡留白、不透明度（0 到 1）、行距、渐变方向
     var bubbleStyle, time: String
     var surface: String            // 卡片、列表行用什么材质
@@ -431,6 +439,7 @@ nonisolated struct Paint: Equatable, Sendable {
         mesh = l.mesh
         glass = l.glass ?? "regular"
         shimmer = l.shimmer ?? true
+        think = l.think.flatMap(ThinkMark.clean) ?? "dots"
         haptics = l.haptics ?? true
         photo = l.photo
         blur = Double(l.photo_blur ?? 0)

@@ -112,6 +112,12 @@ struct Tweak: View {
     @State private var iconCutting: CutImage?
     @State private var swatch: UIImage?           // 气泡材质小样后面垫的那张照片
 
+    @State private var thinkMark = ""
+    private func useThinkMark() {
+        if let c = thinkMark.trimmingCharacters(in: .whitespaces).first, Look.emoji(String(c)) { home.tweak { $0.think = String(c) } }
+        thinkMark = ""
+    }
+
     @State private var sendMark = ""
     private func useSendMark() {
         guard let c = sendMark.trimmingCharacters(in: .whitespaces).first, String(c).unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) else { sendMark = ""; return }
@@ -228,6 +234,14 @@ struct Tweak: View {
             }
         case .words: wordsFields(look, p)
         case .thinking:
+            let own = !ThinkMark.styles.contains { $0.key == p.think }
+            tiles(p.think, ThinkMark.styles.map { ($0.key, $0.name) } + (own ? [(p.think, "Emoji")] : [])) { key in
+                AnyView(ThinkMark(style: key).foregroundStyle(p.ink.color.opacity(0.7)).allowsHitTesting(false))
+            } pick: { v in home.tweak { $0.think = v == "dots" ? nil : v } }
+            HStack {
+                TextField("Emoji", text: $thinkMark).onSubmit(useThinkMark).accessibilityIdentifier("思考.Emoji")
+                Button("使用", action: useThinkMark).disabled(thinkMark.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
             Toggle("流光", isOn: Binding { look.shimmer ?? true } set: { v in home.tweak { $0.shimmer = v ? nil : false } })
         case .time:
             Picker("显示", selection: Binding<String> { look.time ?? "gap" } set: { v in home.tweak { $0.time = v == "gap" ? nil : v } }) {
@@ -477,7 +491,7 @@ struct Tweak: View {
         case .mine: (l.my_bubble, l.my_pattern, l.bubble_style, l.bubble_kind, l.bubble_tip, l.corner, l.pad, l.bubble_alpha) = (nil, nil, nil, nil, nil, nil, nil, nil)
         case .theirs: (l.ai_bubble, l.ai_pattern) = (nil, nil)
         case .words: (l.text, l.font, l.text_size, l.line, l.act) = (nil, nil, nil, nil, nil)
-        case .thinking: l.shimmer = nil
+        case .thinking: (l.think, l.shimmer) = (nil, nil)
         case .time: l.time = nil
         case .header: (l.avatar, l.names) = (nil, nil)
         case .bar: (l.bar, l.glass, l.send_icon) = (nil, nil, nil)

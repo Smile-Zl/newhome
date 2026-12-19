@@ -745,7 +745,7 @@ private struct Row: View {
                 }
                 if bubble.trouble == nil, bubble.acts.isEmpty, bubble.shown.isEmpty || !bubble.doing.isEmpty, bubble.gave == nil || home.current === bubble {
                     HStack(spacing: 10) {
-                        Image(systemName: "ellipsis").font(.ui(.title2)).symbolEffect(.variableColor.iterative).accessibilityLabel("正在思考")
+                        ThinkMark(style: paint.think)
                         if !bubble.doing.isEmpty { Text(bubble.doing).font(.ui(.subheadline)).monospacedDigit().contentTransition(.numericText()).modifier(Shimmer(on: true)) }
                     }
                     .foregroundStyle(.secondary)

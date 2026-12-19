@@ -972,6 +972,21 @@ struct CoreTests {
         #expect(huge.sizeStep == 4)      // 收进范围：跟最大那一档一样
     }
 
+    @Test func 思考的小动画() {
+        #expect(ThinkMark.styles.count == 9 && Set(ThinkMark.styles.map(\.key)).count == 9)
+        for s in ThinkMark.styles { #expect(Look(["think": s.key]).think == s.key && Paint(Look(["think": s.key]), dark: false).think == s.key) }
+        #expect(Look(["think": "🐟"]).think == "🐟" && Look(["think": "❤️"]).think == "❤️")
+        #expect(Look(["think": "鱼"]).think == nil && Look(["think": "🐟🐟"]).think == nil && Look(["think": "a"]).think == nil && Look(["think": ""]).think == nil)
+        var l = Look()
+        #expect(Paint(l, dark: false).think == "dots" && Look(["think": "dots"]).over(Look(["think": "wave"])).think == nil)      // 换回圆点＝平常
+        l.think = "乱写的"
+        #expect(Paint(l, dark: false).think == "dots")      // 导入的主题里写了不认得的
+        l.think = "wave"
+        #expect(Tweak.changed(.thinking, l))
+        Tweak.restore(.thinking, &l)
+        #expect(l == Look())
+    }
+
     @Test func 一块恢复默认不动别的块() {
         var l = Look()
         (l.my_bubble, l.corner, l.font, l.shimmer, l.avatar, l.bar, l.surface) = ("#5C5140", 4, "round", false, true, "flat", "frosted")

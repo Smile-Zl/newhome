@@ -508,7 +508,7 @@ struct FinePage: View {
         var id: Self { self }
         var bits: [Bit] {
             switch self {
-            case .bubble: [.mine, .theirs]
+            case .bubble: [.mine, .theirs, .thinking]
             case .color: [.colors]
             case .panel: [.surface, .bar, .accent]
             case .layout: [.layout, .header, .time, .words]

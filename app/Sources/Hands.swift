@@ -341,6 +341,7 @@ nonisolated struct Tool {
             "neon_colors": ["type": "array", "items": ["type": "string"], "description": "霓虹灯的颜色，一到三个 #RRGGBB，不写是青、粉、紫"],
             "neon_flow": ["type": "boolean", "description": "霓虹灯流动：渐变沿着边转、单色一明一暗，平常不动"],
             "glass": ["type": "string", "enum": ["regular", "clear", "tinted"], "description": "质感：输入框的玻璃，regular 平常，clear 更透，tinted 染上按钮色"],
+            "think": s("你还没开口时的小动画：dots 圆点（平常）、bounce 跳动、wave 波浪、breath 呼吸、ring 圆环、orbit 环绕、bars 音律、stars 星光、cursor 光标，或者一个 emoji（三个排着跳）"),
             "shimmer": ["type": "boolean", "description": "质感：在想的时候那行字有流光，平常开着"],
             "haptics": ["type": "boolean", "description": "质感：发送、选中时轻轻震一下，平常开着"],
             "photo": ["type": "string", "enum": ["last", "drawn", "none"], "description": "背景用照片：last 是对方在聊天里最近发的那张图，drawn 是刚画的那张，none 是不用照片"],

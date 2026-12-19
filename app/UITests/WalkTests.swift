@@ -1638,5 +1638,18 @@ final class WalkTests: XCTestCase {
                 if kind.exists { kind.tap(); pickMenu(app, "透明"); sleep(1); app.swipeDown(); sleep(1); shot("52-气泡-玻璃-透明") }
             }
         }
+        // 思考时的小动画：同一页往下，挑一种、再用自己的 Emoji
+        let wave = app.buttons["波浪"].firstMatch
+        for _ in 0..<5 where !(wave.exists && wave.isHittable) { app.swipeUp() }
+        XCTAssert(wave.exists, "精调里没有思考动画")
+        if wave.exists {
+            wave.tap()
+            sleep(1)
+            XCTAssert(wave.isSelected, "点了「波浪」没换上")
+            shot("54-思考-波浪")
+            app.buttons["音律"].firstMatch.swipeLeft()
+            sleep(1)
+            shot("54-思考-后面几种")
+        }
     }
 }
