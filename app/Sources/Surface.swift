@@ -19,7 +19,7 @@ struct SurfaceFill<S: Shape>: View {
         case "opaque": shape.fill(tone)
         case "liquid":
             if dense { shape.fill(.ultraThinMaterial.opacity(0.75)).overlay { shape.fill(tone.opacity(0.22 * k)) } }
-            else { Color.clear.glassEffect(.regular.tint(tone.opacity(0.35 * k)), in: shape) }
+            else { Color.clear.glassEffect((paint.surfaceKind == "clear" ? Glass.clear : .regular).tint(tone.opacity((paint.surfaceKind == "clear" ? 0.12 : paint.surfaceKind == "tinted" ? 0.7 : 0.35) * k)), in: shape) }
         case "raised":
             // 浮雕（新拟态）：跟底一个颜色的一块，左上一层白光、右下一层灰影，边上一圈左上亮右下暗——鼓起来。
             // 底是 Paint 换好的柔和灰（或者自己配的纯色）；放了照片，底是照片上那层蒙色，再透一点照片，靠边和底下的影子立起来

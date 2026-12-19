@@ -3749,6 +3749,26 @@
         }
       }
     },
+    "厚": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thick"
+          }
+        }
+      }
+    },
+    "厚度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thickness"
+          }
+        }
+      }
+    },
     "原有设置": {
       "localizations": {
         "en": {
@@ -12053,6 +12073,16 @@
         }
       }
     },
+    "液态玻璃": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liquid Glass"
+          }
+        }
+      }
+    },
     "淡入": {
       "localizations": {
         "en": {
@@ -12299,6 +12329,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gradient"
+          }
+        }
+      }
+    },
+    "渐变颜色": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradient Color"
           }
         }
       }
@@ -13679,6 +13719,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blue"
+          }
+        }
+      }
+    },
+    "薄": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thin"
           }
         }
       }

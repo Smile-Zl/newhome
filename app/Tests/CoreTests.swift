@@ -1421,6 +1421,12 @@ struct UsageTests {
             }
         }
         #expect(Look(["bubble_style": "没有这种"]).bubble_style == nil)
+        for (style, kind) in [("glass", "clear"), ("glass", "tinted"), ("material", "thin"), ("material", "thick")] {      // 里面再细分的，字也看得清
+            let p = Paint(Look(["bubble_style": style, "bubble_kind": kind, "my_bubble": "#20242C", "background": ["#F6EFE7"]]), dark: false)
+            #expect(p.bubbleKind == kind && p.mineInk.contrast(p.ground[1].mix(RGB("#20242C")!, BubbleFill.veil(style, kind))) >= 4, "\(style) \(kind)")
+        }
+        let g = Paint(Look(["bubble_style": "gradient", "my_bubble": "#FFFFFF", "bubble_tip": "#FFD6E0", "background": ["#F6EFE7"]]), dark: false)
+        #expect(g.bubbleTip.hex.uppercased() == "#FFD6E0" && g.mineInk.contrast(g.bubbleTip) >= 4)
         let box = CGRect(x: 0, y: 0, width: 120, height: 44)      // 尾巴朝自己那边，只多出来一点点
         let right = Tailed(corner: 22, right: true).path(in: box).boundingRect, left = Tailed(corner: 22, right: false).path(in: box).boundingRect
         #expect(right.maxX > 122 && right.maxX < 128 && right.minX > -0.5 && left.minX < -2 && left.minX > -8 && left.maxX < 120.5)

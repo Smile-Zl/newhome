@@ -1627,6 +1627,12 @@ final class WalkTests: XCTestCase {
             tile.tap()
             sleep(1)
             shot("52-气泡-" + name)
+            if name == "玻璃" {      // 玻璃里面再分：标准、透明、着色
+                app.swipeUp()
+                let kind = app.buttons.matching(NSPredicate(format: "label CONTAINS '液态玻璃'")).firstMatch
+                XCTAssert(kind.waitForExistence(timeout: 5), "选了玻璃，没出来它自己的小选项")
+                if kind.exists { kind.tap(); pickMenu(app, "透明"); sleep(1); app.swipeDown(); sleep(1); shot("52-气泡-玻璃-透明") }
+            }
         }
     }
 }

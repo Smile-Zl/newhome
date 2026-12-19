@@ -66,15 +66,21 @@ struct BubbleFill: View {
     nonisolated static func through(_ style: String) -> Bool { ["material", "glass", "outline"].contains(style) }
 
     /// 不透明度拉满时染多重：实底的就是它自己；磨砂以前染四成，照片上看着跟实色一样（12-19）
-    nonisolated static func veil(_ style: String) -> Double {
-        switch style { case "material": 0.16; case "glass": 0.45; case "outline": 0.35; default: 1 }
+    nonisolated static func veil(_ style: String, _ kind: String = "standard") -> Double {
+        switch style {
+        case "material": kind == "thin" ? 0.05 : kind == "thick" ? 0.25 : 0.16
+        case "glass": kind == "clear" ? 0.15 : kind == "tinted" ? 0.75 : 0.4
+        case "outline": 0.35
+        default: 1
+        }
     }
 
-    /// 渐变的两头：从浅一点，到带一点按钮的颜色
-    nonisolated static func ends(_ c: RGB, _ accent: RGB) -> [RGB] { [c.mix(.white, 0.3), c.mix(accent, 0.28)] }
+    /// 渐变的两头：自己挑了另一头就从气泡的颜色到那个颜色；没挑，从浅一点到带一点按钮的颜色
+    nonisolated static func ends(_ c: RGB, _ tip: RGB, own: Bool = false) -> [RGB] { own ? [c, tip] : [c.mix(.white, 0.3), c.mix(tip, 0.28)] }
 
     /// 外面亮不亮灯、鼓不鼓起来：气泡自己选了就照自己的，没选就跟着面板的材质
     private var lamp: String { ["neon", "raised"].contains(style) ? style : paint.surface }
+    private var kind: String { paint.bubbleKind }
     private var round: Double { style == "note" ? min(corner, 5) : corner }
     /// 尾巴朝哪边：你的朝右；排成左对齐、或者是 AI 的，朝左
     private var rightward: Bool { who == 0 && !paint.left }
@@ -94,13 +100,13 @@ struct BubbleFill: View {
     @ViewBuilder private func plain(_ shape: RoundedRectangle) -> some View {
         switch style {
         case "material":      // 磨砂：后面糊开、看得出颜色，只薄薄染一层；边上一圈细亮线，像磨砂玻璃的边
-            shape.fill(.ultraThinMaterial)
-                .overlay { shape.fill(color.opacity(BubbleFill.veil(style) * alpha)) }
+            shape.fill(kind == "thick" ? Material.regular : .ultraThin)
+                .overlay { shape.fill(color.opacity(BubbleFill.veil(style, kind) * alpha)) }
                 .overlay { shape.strokeBorder(.white.opacity(paint.dark ? 0.16 : 0.55), lineWidth: 0.8) }
-        case "glass": Color.clear.glassEffect(.regular.tint(color.opacity(BubbleFill.veil(style) * alpha)), in: .rect(cornerRadius: round))
+        case "glass": Color.clear.glassEffect((kind == "clear" ? Glass.clear : .regular).tint(color.opacity(BubbleFill.veil(style, kind) * alpha)), in: .rect(cornerRadius: round))
         case "outline": shape.fill(color.opacity(BubbleFill.veil(style) * alpha)).overlay { shape.strokeBorder(ink.opacity(0.8), lineWidth: 1.3) }
         case "gradient":
-            let two = (RGB(color).map { BubbleFill.ends($0, paint.accent) } ?? []).map(\.color)
+            let two = (RGB(color).map { BubbleFill.ends($0, paint.bubbleTip, own: paint.bubbleTip != paint.accent) } ?? []).map(\.color)
             shape.fill(LinearGradient(colors: two.isEmpty ? [color, color] : two, startPoint: .topLeading, endPoint: .bottomTrailing)).opacity(alpha)
         case "shadow": shape.fill(color.opacity(alpha)).shadow(color: .black.opacity(paint.dark ? 0.5 : 0.2), radius: 7, x: 0, y: 4)
         case "tail": Tailed(corner: round, right: rightward).fill(color.opacity(alpha))

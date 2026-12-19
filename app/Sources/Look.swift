@@ -93,7 +93,10 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var bar: String?        // 布局：输入框 float 浮着（平常）；flat 贴底一整条
     var pad: Int?           // 气泡留白：8 到 22（平常 16）
     var bubble_alpha: Int?  // 气泡不透明度：30 到 100（平常 100）
-    var bubble_style: String?   // 气泡材质：solid 实色（平常）、material 磨砂、glass 液态玻璃
+    var bubble_style: String?   // 气泡材质：solid 实色（平常），其他见 BubbleFill.styles
+    var bubble_kind: String?    // 材质里再细分的一种：玻璃 clear 透明、tinted 着色；磨砂 thin 薄、thick 厚（不写是标准）
+    var bubble_tip: String?     // 渐变的另一头是什么颜色（不写：带一点按钮的颜色）
+    var surface_kind: String?   // 面板的玻璃：clear 透明、tinted 着色（不写是标准）
     var line: Int?          // 行距：0 到 12（平常 4）
     var angle: Int?         // 底色渐变的方向：0 到 360 度（平常 180，从上到下）
     var avatar: Bool?       // 每个回复前面放 AI 的头像（平常不放）
@@ -180,6 +183,9 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         pad = number("pad", 8...22)
         bubble_alpha = number("bubble_alpha", 30...100)
         bubble_style = (d["bubble_style"] as? String).flatMap { s in BubbleFill.styles.contains { $0.key == s } ? s : nil }
+        bubble_kind = (d["bubble_kind"] as? String).flatMap { ["standard", "clear", "tinted", "thin", "thick"].contains($0) ? $0 : nil }
+        bubble_tip = (d["bubble_tip"] as? String).flatMap { RGB($0)?.hex }
+        surface_kind = (d["surface_kind"] as? String).flatMap { ["standard", "clear", "tinted"].contains($0) ? $0 : nil }
         line = number("line", 0...12)
         angle = number("angle", 0...360)
         avatar = d["avatar"] as? Bool
@@ -259,6 +265,9 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.neon_style = neon_style ?? l.neon_style
         l.neon_colors = neon_colors ?? l.neon_colors
         l.neon_flow = neon_flow ?? l.neon_flow
+        l.bubble_kind = bubble_kind ?? l.bubble_kind
+        l.bubble_tip = bubble_tip ?? l.bubble_tip
+        l.surface_kind = surface_kind ?? l.surface_kind
         l.home_ground = home_ground ?? l.home_ground
         l.align = align ?? l.align
         l.bar = bar ?? l.bar
@@ -316,6 +325,8 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         if l.surface_alpha == 100 || l.surface == nil { l.surface_alpha = nil }
         if l.neon_style == "fade" { l.neon_style = nil }
         if l.neon_flow == false { l.neon_flow = nil }
+        if l.bubble_kind == "standard" { l.bubble_kind = nil }
+        if l.surface_kind == "standard" { l.surface_kind = nil }
         if l.home_ground == "theme" { l.home_ground = nil }
         return l
     }
@@ -364,6 +375,9 @@ nonisolated struct Paint: Equatable, Sendable {
     var neonStyle: String          // 霓虹的灯：fade 渐变、one 单色、cycle 轮流、kind 按种类
     var neonColors: [RGB]          // 霓虹灯的颜色（至少一个）
     var neonFlow: Bool
+    var bubbleKind: String         // 玻璃 clear；磨砂 thin、thick；平常 standard
+    var bubbleTip: RGB             // 渐变的另一头
+    var surfaceKind: String
     var avatar, names: Bool
     var homeFlow: Bool             // 首页的底是流动的颜色
     var photo: String?
@@ -400,10 +414,12 @@ nonisolated struct Paint: Equatable, Sendable {
         // 气泡半透明、磨砂、玻璃的时候，后面的底色会透上来：字按透出来以后的颜色配，照样看得清
         alpha = Double(l.bubble_alpha ?? 100) / 100
         bubbleStyle = l.bubble_style ?? "solid"
-        let through = alpha * BubbleFill.veil(bubbleStyle)
+        bubbleKind = l.bubble_kind ?? "standard"
+        let through = alpha * BubbleFill.veil(bubbleStyle, bubbleKind)
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
-        let mineNow = mine, tip = accent, two = bubbleStyle == "gradient"      // 闭包里不能碰还没填完的自己：先拿出来
-        func shown(_ c: RGB) -> [RGB] { (two ? BubbleFill.ends(c, tip) : [c]).flatMap { b in all.map { $0.mix(b, through) } } }      // 气泡渐变的：两头都要看得清
+        bubbleTip = l.bubble_tip.flatMap { RGB($0) } ?? accent
+        let mineNow = mine, tip = bubbleTip, own2 = l.bubble_tip != nil, two = bubbleStyle == "gradient"      // 闭包里不能碰还没填完的自己：先拿出来
+        func shown(_ c: RGB) -> [RGB] { (two ? BubbleFill.ends(c, tip, own: own2) : [c]).flatMap { b in all.map { $0.mix(b, through) } } }      // 气泡渐变的：两头都要看得清
         mineFlat = ink.clear(on: [mineNow])
         mineInk = ink.clear(on: shown(mineNow))      // 渐变一路上每一处都要看得清，不只看中间
         theirInk = ink.clear(on: theirs.map(shown) ?? all)
@@ -445,6 +461,7 @@ nonisolated struct Paint: Equatable, Sendable {
         let lights = (l.neon_colors ?? []).compactMap { RGB($0) }
         neonColors = lights.isEmpty ? Neon.defaults.compactMap { RGB($0) } : lights
         neonFlow = l.neon_flow ?? false
+        surfaceKind = l.surface_kind ?? "standard"
         homeFlow = l.home_ground == "flow"
         if surface == "neon" {      // 霓虹：气泡也是半透明的底加一圈灯，字照着底色配，不照原来挑的气泡色
             let s0 = soft, veil = dark ? RGB.black : RGB.white, a = dark ? 0.45 : 0.72      // 跟画出来的一样：底上叠 45% 黑（深色）或 72% 白（浅色）

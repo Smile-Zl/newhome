@@ -473,7 +473,7 @@ struct Tweak: View {
             if l.background != nil { l.plainGround() }      // 有背景颜色才连着配色一起回；只改过按钮颜色的，不算背景改过
             (l.photo, l.photo_blur, l.photo_dim, l.angle, l.mesh, l.scene) = (nil, nil, nil, nil, nil, nil)
             if page == "home" { l.home_ground = nil }
-        case .mine: (l.my_bubble, l.my_pattern, l.bubble_style, l.corner, l.pad, l.bubble_alpha) = (nil, nil, nil, nil, nil, nil)
+        case .mine: (l.my_bubble, l.my_pattern, l.bubble_style, l.bubble_kind, l.bubble_tip, l.corner, l.pad, l.bubble_alpha) = (nil, nil, nil, nil, nil, nil, nil, nil)
         case .theirs: (l.ai_bubble, l.ai_pattern) = (nil, nil)
         case .words: (l.text, l.font, l.text_size, l.line, l.act) = (nil, nil, nil, nil, nil)
         case .thinking: l.shimmer = nil
@@ -481,7 +481,7 @@ struct Tweak: View {
         case .header: (l.avatar, l.names) = (nil, nil)
         case .bar: (l.bar, l.glass, l.send_icon) = (nil, nil, nil)
         case .accent: (l.accent, l.button_style) = (nil, nil)
-        case .surface: (l.surface, l.surface_alpha, l.neon_style, l.neon_colors, l.neon_flow) = (nil, nil, nil, nil, nil)
+        case .surface: (l.surface, l.surface_kind, l.surface_alpha, l.neon_style, l.neon_colors, l.neon_flow) = (nil, nil, nil, nil, nil, nil)
         case .layout: (l.gap, l.align) = (nil, nil)
         case .page:
             if let page { l.decor?[page] = nil; if l.decor?.isEmpty == true { l.decor = nil } }
@@ -549,7 +549,18 @@ struct Tweak: View {
             }
         }
         .padding(.vertical, 6)
+        if p.surface == "liquid" { glassKind(p.surfaceKind) { $0.surface_kind = $1 } }
         if p.surface == "neon" { neonFields(look, p) }
+    }
+
+    /// 液态玻璃三种（跟输入框的一样叫法）：标准的会糊开后面；透明的看得清后面；着色的颜色浓
+    private func glassKind(_ now: String, _ set: @escaping (inout Look, String?) -> Void) -> some View {
+        Picker("液态玻璃", selection: Binding { ["clear", "tinted"].contains(now) ? now : "standard" } set: { v in home.tweak { set(&$0, v == "standard" ? nil : v) } }) {
+            Text("标准").tag("standard")
+            Text("透明").tag("clear")
+            Text("着色").tag("tinted")
+        }
+        .pickerStyle(.menu)
     }
 
     /// 霓虹的灯：怎么排、什么颜色、动不动、多亮。面板和气泡共用一套灯
@@ -608,7 +619,19 @@ struct Tweak: View {
     @ViewBuilder private func shape(_ look: Look, _ p: Paint) -> some View {
         tiles(p.bubbleStyle, BubbleFill.styles.map { ($0.key, $0.name) }, scene: true) { key in
             AnyView(BubbleFill(color: p.mine.color, ink: p.mineInk.color, pattern: nil, corner: 12, style: key, alpha: p.alpha))
-        } pick: { v in home.tweak { $0.bubble_style = v == "solid" ? nil : v } }
+        } pick: { v in if v != p.bubbleStyle { home.tweak { ($0.bubble_style, $0.bubble_kind) = (v == "solid" ? nil : v, nil) } } }
+        switch p.bubbleStyle {      // 选了哪种，下面才出来它自己的小选项
+        case "glass": glassKind(p.bubbleKind) { $0.bubble_kind = $1 }
+        case "material":
+            Picker("厚度", selection: Binding { ["thin", "thick"].contains(p.bubbleKind) ? p.bubbleKind : "standard" } set: { v in home.tweak { $0.bubble_kind = v == "standard" ? nil : v } }) {
+                Text("薄").tag("thin")
+                Text("标准").tag("standard")
+                Text("厚").tag("thick")
+            }
+            .pickerStyle(.menu)
+        case "gradient": ColorPicker("渐变颜色", selection: shade(p.bubbleTip) { $0.bubble_tip = $1 }, supportsOpacity: false)
+        default: EmptyView()
+        }
         if p.bubbleStyle == "neon", p.surface != "neon" { neonFields(look, p) }      // 面板也是霓虹的：灯在面板那一栏调
         LabeledContent("留白") {
             Slider(value: Binding<Double> { p.pad } set: { v in home.tweak(animated: false) { $0.pad = Int(v.rounded()) == 16 ? nil : Int(v.rounded()) } }, in: 8...22, step: 1) { Text("留白") }
