@@ -1394,6 +1394,14 @@ struct UsageTests {
         #expect(Report.text("只有话", faults: nil) == "只有话")      // 没附诊断就只有写的话
     }
 
+    @Test func 说得清内容发到哪() throws {
+        let p = try #require(Provider.all.first { $0.id == "deepseek" })
+        #expect(Home.lands(p, entry: "") == "api.deepseek.com")
+        #expect(Home.lands(p, entry: " https://relay.example.com/v1 ") == "relay.example.com")
+        #expect(Home.lands(p, entry: "relay.example.com/v1") == "relay.example.com")
+        #expect(Home.lands(p, entry: "socks5://1.2.3.4:1080") == "api.deepseek.com")      // 只是代理：内容还是到官方
+    }
+
     @Test func 说明书按需查() {
         let text = """
         ## 查看应用的历史版本

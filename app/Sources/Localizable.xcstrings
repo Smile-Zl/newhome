@@ -2105,6 +2105,16 @@
         }
       }
     },
+    "你发送的消息、照片和文件，以及你允许 AI 读取的内容，将发送至 %@ 处理，并适用该服务的隐私政策。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages, photos, and files you send, and any content you allow the AI to read, will be sent to %@ for processing under its privacy policy."
+          }
+        }
+      }
+    },
     "你好呀，以后我就用这个声音跟你说话啦。": {
       "localizations": {
         "en": {
@@ -2713,6 +2723,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allow Consulting %@?"
+          }
+        }
+      }
+    },
+    "允许将内容发送给「%@」？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Content to Be Sent to “%@”?"
           }
         }
       }

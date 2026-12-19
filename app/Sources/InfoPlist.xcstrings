@@ -141,12 +141,12 @@
         }
       }
     },
-    "用于拍照发送给 AI，或扫描中转服务和服务器提供的二维码。": {
+    "用于拍照发送给 AI、在语音通话中向 AI 展示画面，以及扫描二维码。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used to take photos to send to the AI, or to scan QR codes provided by relay services and servers."
+            "value": "Used to take photos to send to the AI, show the AI what you see during voice calls, and scan QR codes."
           }
         }
       }

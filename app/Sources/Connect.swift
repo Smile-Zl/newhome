@@ -191,7 +191,8 @@ struct Connect: View {
                 trouble = nil
                 linked = true
                 if let done { done() } else { dismiss() }
-            } catch { trouble = Trouble(error) }
+            } catch is CancellationError { trouble = nil }      // 没同意把内容发过去：留在这页
+            catch { trouble = Trouble(error) }
         }
     }
 }

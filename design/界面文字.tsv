@@ -25,7 +25,7 @@ AppShortcuts	问${applicationName}		Ask ${applicationName}
 InfoPlist:Sources	CFBundleDisplayName		Yowo
 InfoPlist:Sources	NSAppleMusicUsageDescription	当你让 AI 播放或切换歌曲时，用于从你的音乐资料库中选择歌曲。	Used to choose songs from your music library when you ask the AI to play or skip a song.
 InfoPlist:Sources	NSCalendarsFullAccessUsageDescription	当你让 AI 查看或添加日程时使用。	Used when you ask the AI to view or add calendar events.
-InfoPlist:Sources	NSCameraUsageDescription	用于拍照发送给 AI，或扫描中转服务和服务器提供的二维码。	Used to take photos to send to the AI, or to scan QR codes provided by relay services and servers.
+InfoPlist:Sources	NSCameraUsageDescription	用于拍照发送给 AI、在语音通话中向 AI 展示画面，以及扫描二维码。	Used to take photos to send to the AI, show the AI what you see during voice calls, and scan QR codes.
 InfoPlist:Sources	NSContactsUsageDescription	当你让 AI 拨打电话、发送信息和邮件，或查询联系方式时，用于在通讯录中查找联系人。	Used to find a contact when you ask the AI to make a call, send a message or email, or look up contact details.
 InfoPlist:Sources	NSHealthShareUsageDescription	当你向 AI 询问睡眠、步数等情况时，读取你允许的健康数据（只读取，不会修改）。	Reads the health data you allow when you ask the AI about your sleep, steps, and similar topics. Data is read only and never modified.
 InfoPlist:Sources	NSHealthUpdateUsageDescription	在 Apple Watch 上开启「实时心率」时，需要临时开始一次体能训练以持续测量，关闭后不保存记录。除此之外，Yowo 不会写入或修改「健康」中的内容。	When Live Heart Rate is turned on on Apple Watch, a temporary workout is started for continuous measurement. It is not saved after you turn it off. Yowo does not otherwise write to or modify data in Health.
@@ -916,3 +916,5 @@ Sources	发送给		Send To
 Sources	添加说明		Add a Note
 Sources	实时心率		Live Heart Rate
 Sources	发消息		Message
+Sources	允许将内容发送给「%@」？		Allow Content to Be Sent to “%@”?
+Sources	你发送的消息、照片和文件，以及你允许 AI 读取的内容，将发送至 %@ 处理，并适用该服务的隐私政策。		Messages, photos, and files you send, and any content you allow the AI to read, will be sent to %@ for processing under its privacy policy.

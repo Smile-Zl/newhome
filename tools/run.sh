@@ -24,7 +24,7 @@ while [ "$(git log -1 --format=%s origin/ci)" != "$want" ]; do
 done
 echo "结果 $(git show origin/ci:code.txt) $(date +%T)"
 # 没过的先列出来：单元测试（✘）和模拟点屏幕的（Test Case … failed）都在这儿。系统自己吵的那几种不算（12-18 它们把没过的单元测试挤出了前 50 行，漏看过一回）
-noise='copyPlist|naturallang|ProcessSuspension|ResourceLoadStatistics'
+noise='copyPlist|naturallang|ProcessSuspension|ResourceLoadStatistics|DownloadFailed'
 echo "没过的："; git show origin/ci:log.txt | grep -aE "✘ Test .* failed after|Test Case.*failed|error: -\[" | grep -avE "$noise" | sort -u | cut -c1-300
 echo "——"
 git show origin/ci:log.txt | grep -avE "$noise" | grep -aE "error:|warning: .*Sources|✘|recorded an issue|Test Case.*(failed|passed)|TEST" | sort -u | head -50

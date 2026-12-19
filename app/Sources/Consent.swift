@@ -1,6 +1,37 @@
 import SwiftUI
 import CryptoKit
 
+/// 头一次接某一家 AI（或换了地址）：说清楚内容会发给谁，点了「允许」才连。苹果要求（审核指南 5.1.2）。自己电脑上的模型不问
+extension Home {
+    /// 内容实际会到哪个地方：填了中转就是中转，没填、或者填的只是代理，就是官方
+    nonisolated static func lands(_ p: Provider, entry: String) -> String {
+        let e = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+        let relay = e.isEmpty || e.lowercased().hasPrefix("socks") ? "" : e
+        let s = relay.isEmpty ? p.base : relay.contains("://") ? relay : "https://" + relay
+        return URL(string: s)?.host()?.lowercased() ?? relay
+    }
+
+    func agree(_ p: Provider, entry: String) async -> Bool {
+        let to = Home.lands(p, entry: entry), mark = p.id + "|" + to
+        var had = UserDefaults.standard.stringArray(forKey: "aiAgreed") ?? []
+        guard !p.local, !had.contains(mark) else { return true }
+        guard let top = Share.top() else { return false }
+        let yes = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            let a = UIAlertController(title: String(localized: "允许将内容发送给「\(p.name)」？"),
+                                      message: String(localized: "你发送的消息、照片和文件，以及你允许 AI 读取的内容，将发送至 \(to) 处理，并适用该服务的隐私政策。"), preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: String(localized: "取消"), style: .cancel) { _ in c.resume(returning: false) })
+            let ok = UIAlertAction(title: String(localized: "允许"), style: .default) { _ in c.resume(returning: true) }
+            a.addAction(ok)
+            a.preferredAction = ok
+            top.present(a, animated: true)
+        }
+        guard yes else { return false }
+        had.append(mark)
+        UserDefaults.standard.set(had, forKey: "aiAgreed")
+        return true
+    }
+}
+
 /// 私人资料给 AI 看之前问一句；点过「允许」就记住，只对「这份东西 × 这个 AI」。随时能在工具页撤回
 nonisolated struct Grant: Codable, Hashable, Sendable {
     var kind: String        // carried（导入的资料）/ data（小程序里的数据）

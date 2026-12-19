@@ -54,12 +54,15 @@ extension Home {
             guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return "对方没让粘贴，或者剪贴板是空的" }
             do {
                 // 第二格填了就照它接（中转的密钥不能发去官方）；没填用替人存过的代理
-                if pageEntry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { try await connect(p, key: key, address: "", proxy: Keychain.read(p.id + ".proxy")) }
-                else { try await connect(p, key: key, entry: pageEntry) }
+                if pageEntry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    guard await agree(p, entry: "") else { throw CancellationError() }
+                    try await connect(p, key: key, address: "", proxy: Keychain.read(p.id + ".proxy"))
+                } else { try await connect(p, key: key, entry: pageEntry) }
                 helperTrouble = nil
                 connecting = nil
                 choosing = false
                 return "接上了"
+            } catch is CancellationError { return "对方没有同意把内容发给这一家，没有接"
             } catch {
                 // 那边回的原话不给它看，免得里面带着什么又被说出来
                 let t = Trouble(error)

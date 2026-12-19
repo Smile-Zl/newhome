@@ -68,6 +68,7 @@ extension Home {
     func connect(_ p: Provider, key: String, entry: String) async throws {
         let ways = Road.tries(entry, own: p.own)
         guard !ways.isEmpty else { throw Trouble.address }
+        guard await agree(p, entry: entry) else { throw CancellationError() }
         var seen: [Trouble] = []
         for w in ways {
             do { try await connect(p, key: key, address: w.address, proxy: w.proxy); return }

@@ -9,6 +9,13 @@ final class WalkTests: XCTestCase {
         add(a)
     }
 
+    /// 点「连接」。头一次连这个地址会先问能不能把内容发过去：点「允许」
+    @MainActor private func tapConnect(_ app: XCUIApplication) {
+        app.navigationBars.buttons["连接"].tap()
+        let ok = app.alerts.buttons["允许"].firstMatch
+        if ok.waitForExistence(timeout: 4) { ok.tap() }
+    }
+
     @MainActor private func fill(_ box: XCUIElement, _ text: String) {
         if !box.waitForExistence(timeout: 6) {      // 全套连着跑时偶尔开起来落在首页：从首页进聊天
             let open = XCUIApplication().buttons["打开对话"].firstMatch
@@ -58,7 +65,12 @@ final class WalkTests: XCTestCase {
         app.staticTexts["DeepSeek"].tap()      // 中转地址填在第二格
         fill(app.textFields["地址"], "http://127.0.0.1:8098")
         fill(app.secureTextFields["密钥"], "good")
-        app.navigationBars.buttons["连接"].tap()
+        app.navigationBars.buttons["连接"].tap()      // 头一次连：先说清楚内容发给谁。不同意就不连，留在这页
+        XCTAssert(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS '127.0.0.1'")).firstMatch.waitForExistence(timeout: 8), "没说内容会发到哪儿")
+        shot("4-发给谁")
+        app.alerts.buttons["取消"].firstMatch.tap()
+        XCTAssert(app.secureTextFields["密钥"].waitForExistence(timeout: 5), "不同意以后没留在接入页")
+        tapConnect(app)
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '连不上' OR label CONTAINS '无法连接'")).firstMatch.waitForExistence(timeout: 20))
         sleep(1)
         shot("4-连不上")
@@ -68,7 +80,7 @@ final class WalkTests: XCTestCase {
         focus(box)
         // 删的次数正好等于原来的字数：多按的退格偶尔会被当成看不见的字留在里面，地址就坏了
         box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((box.value as? String) ?? "").count) + "http://127.0.0.1:8099/v1")
-        app.navigationBars.buttons["连接"].tap()
+        tapConnect(app)
         if !app.textFields["地址"].waitForNonExistence(timeout: 20) {      // 接入页关了才算接上（聊天页标题也叫 DeepSeek）
                  // 没接上：拍一张，把页上写的原因带出来
             shot("5-没接上")
@@ -722,7 +734,7 @@ final class WalkTests: XCTestCase {
             app.staticTexts["DeepSeek"].tap()
             fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
             fill(app.secureTextFields["密钥"], "good")
-            app.navigationBars.buttons["连接"].tap()
+            tapConnect(app)
             XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
         } else if !app.navigationBars["对话"].exists {      // 跟在全套后面跑：已经接着了，开一段新的
             app.navigationBars.buttons.firstMatch.tap()
@@ -802,7 +814,7 @@ final class WalkTests: XCTestCase {
             app.staticTexts["DeepSeek"].tap()
             fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
             fill(app.secureTextFields["密钥"], "good")
-            app.navigationBars.buttons["连接"].tap()
+            tapConnect(app)
             XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
         } else if !app.navigationBars["对话"].exists {
             app.navigationBars.buttons.firstMatch.tap()
@@ -857,7 +869,7 @@ final class WalkTests: XCTestCase {
             app.staticTexts["DeepSeek"].tap()
             fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
             fill(app.secureTextFields["密钥"], "good")
-            app.navigationBars.buttons["连接"].tap()
+            tapConnect(app)
             XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
         } else if !say.waitForExistence(timeout: 6), app.buttons["打开对话"].exists {      // 全套连着跑时偶尔落在首页：从首页进聊天
             shot("重0-开起来在首页")
@@ -940,7 +952,7 @@ final class WalkTests: XCTestCase {
             app.staticTexts["DeepSeek"].tap()
             fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
             fill(app.secureTextFields["密钥"], "good")
-            app.navigationBars.buttons["连接"].tap()
+            tapConnect(app)
             XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
         } else if !app.navigationBars["对话"].exists {
             app.navigationBars.buttons.firstMatch.tap()
@@ -1032,7 +1044,7 @@ final class WalkTests: XCTestCase {
             app.staticTexts["DeepSeek"].tap()
             fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
             fill(app.secureTextFields["密钥"], "good")
-            app.navigationBars.buttons["连接"].tap()
+            tapConnect(app)
             XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
         }
         XCUIDevice.shared.press(.home)      // 退到后台：把接着的 AI 记给分享页
@@ -1117,7 +1129,7 @@ final class WalkTests: XCTestCase {
             app.staticTexts["DeepSeek"].tap()
             fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
             fill(app.secureTextFields["密钥"], "good")
-            app.navigationBars.buttons["连接"].tap()
+            tapConnect(app)
             XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
         } else if !app.navigationBars["对话"].exists {
             app.navigationBars.buttons.firstMatch.tap()
@@ -1180,7 +1192,7 @@ final class WalkTests: XCTestCase {
             app.staticTexts["DeepSeek"].tap()
             fill(app.textFields["地址"], "http://127.0.0.1:8099/v1")
             fill(app.secureTextFields["密钥"], "good")
-            app.navigationBars.buttons["连接"].tap()
+            tapConnect(app)
             XCTAssert(app.textFields["地址"].waitForNonExistence(timeout: 20), "没接上")
         } else if !app.navigationBars["对话"].exists {
             app.navigationBars.buttons.firstMatch.tap()
