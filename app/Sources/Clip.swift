@@ -59,7 +59,7 @@ struct ClipChip: View {
         let n = UIPasteboard.general.changeCount
         guard Clip.fresh else { showing = false; return }
         let yes = await Clip.linked()
-        guard n == UIPasteboard.general.changeCount else { return }      // 问的这一会儿又换了一份：下回再看
+        guard n == UIPasteboard.general.changeCount, Clip.fresh else { return }      // 问的这一会儿又换了一份（下回再看），或者已经点了粘贴、忽略（别又放出来）
         showing = yes
         if !yes { Clip.done() }
     }
