@@ -746,6 +746,8 @@ struct Trace: View {
             PictureStrip(names: [shot], leading: true)
         } else if act.name == "draw", let shot = act.shot {
             DrawnPicture(name: shot)
+        } else if act.name == "film", let name = Film.named(act.result) {
+            FilmCard(name: name)
         } else if act.name == "start_group", let g = Home.groupMade(act.result) {
             Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.ui(.subheadline))
         } else if act.name == "remember", act.result.hasPrefix("记下了") {

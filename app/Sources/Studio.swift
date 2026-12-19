@@ -148,7 +148,7 @@ private struct StudioPage: View {
                     Section {
                         SecureField(ready ? "已保存，留空则不更改" : "API 密钥", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
                         if let k = studio.keys, let u = URL(string: k) { Link("获取 API 密钥", destination: u) }
-                    } footer: { Text(studio == .ark ? "需先在火山方舟控制台的「开通管理」中开通 Seedream。密钥仅保存在本机钥匙串中。" : "密钥仅保存在本机钥匙串中。") }
+                    } footer: { Text(studio == .ark ? "可生成图片和视频。需先在火山方舟控制台的「开通管理」中开通 Seedream（图片）和 Seedance（视频）。密钥仅保存在本机钥匙串中。" : "可生成图片和视频。密钥仅保存在本机钥匙串中。") }
                 }
                 Section {
                     Button(busy ? "正在测试…" : "测试并保存") { Task { await test() } }.disabled(busy || (studio == .mine ? address : key).trimmingCharacters(in: .whitespaces).isEmpty)

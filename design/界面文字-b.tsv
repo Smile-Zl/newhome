@@ -105,7 +105,6 @@ Sources	读取网页和联网搜索		Read Webpages and Search the Web
 Sources	读取健康数据		Read Health Data
 Sources	播放和切换音乐		Play and Change Music
 Sources	读取相册		Read Photos
-Sources	生成图片		Generate Images
 Sources	读取通讯录		Read Contacts
 Sources	拨打电话、编写信息和邮件		Make Calls and Write Messages and Emails
 Sources	打开其他 App 和快捷指令		Open Other Apps and Shortcuts
@@ -494,3 +493,17 @@ Widgets	示例		Sample
 Sources	群聊		Group Chat
 Sources	将此图片发送至 %@ 进行修改。允许后将不再询问。		This image will be sent to %@ for editing. You won’t be asked again after you allow it.
 Sources	将图片描述发送至 %@ 生成图片。允许后将不再询问。		Your image description will be sent to %@ to create the image. You won’t be asked again after you allow it.
+Sources	生成图片和视频		Generate Images and Videos
+Sources	正在提交视频		Submitting the video
+Sources	生成视频：%@		Generate Video: %@
+Sources	使用「%@」生成一段 %lld 秒的视频？预计费用 %@，由该服务收取，以实际账单为准。		Create a %2$lld-second video with “%1$@”? Estimated cost: %3$@, billed by that service. The actual charge may differ.
+Sources	将此图片发送给「%@」，生成一段 %lld 秒的视频？预计费用 %@，由该服务收取，以实际账单为准。		Send this image to “%1$@” to create a %2$lld-second video? Estimated cost: %3$@, billed by that service. The actual charge may differ.
+Sources	视频未能生成		The video couldn’t be created
+Sources	内容未通过该服务的审核		The content didn’t pass the service’s review
+Sources	服务已移除，无法取回视频		The service was removed, so the video can’t be retrieved
+Sources	视频已过期，无法取回		The video has expired and can’t be retrieved
+Sources	存储空间不足，视频未能保存		Not enough storage. The video couldn’t be saved
+Sources	视频已生成		Video created
+Sources	播放视频：%@		Play Video: %@
+Sources	正在生成视频		Creating the video
+Sources	视频		Video

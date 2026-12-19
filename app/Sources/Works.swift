@@ -334,7 +334,7 @@ struct Works: View {
                     Button { file = u } label: { FileRow(url: u) }.buttonStyle(.plain)
                         .swipeActions {
                             Button("删除", role: .destructive) { tossing = u }
-                            Button("编辑") { editing = u }.tint(.orange)
+                            if u.pathExtension.lowercased() != "mp4" { Button("编辑") { editing = u }.tint(.orange) }
                             ShareLink(item: u) { Label("分享", systemImage: "square.and.arrow.up") }.tint(.blue)
                         }
                 }
@@ -477,6 +477,7 @@ struct FileRow: View {
         case "html", "htm": "globe"
         case "svg": "photo"
         case "ics": "calendar"
+        case "mp4": "film"
         case "vcf": "person.crop.circle"
         case "md", "txt", "tex", "srt": "doc.text"
         default: "chevron.left.forwardslash.chevron.right"

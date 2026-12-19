@@ -104,6 +104,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "maps": d["action"] as? String == "go" ? String(localized: "导航前往：\(v("place"))") : String(localized: "查找地点：\(v("place"))")
         case "photos": d["show"] == nil ? String(localized: "浏览相册") : String(localized: "显示照片")
         case "draw": d["from"] == nil ? String(localized: "生成图片：\(String(v("prompt").prefix(20)))") : String(localized: "修改图片：\(String(v("prompt").prefix(20)))")
+        case "film": String(localized: "生成视频：\(String(v("prompt").prefix(20)))")
         case "device": ["torch_on": String(localized: "打开手电筒"), "torch_off": String(localized: "关闭手电筒"), "brightness": String(localized: "调节屏幕亮度"), "battery": String(localized: "查看电量")][v("action")] ?? String(localized: "操作设备")
         case "remind_at": String(localized: "设置提醒：\(v("at")) \(v("text"))")
         case "make_widget": String(localized: "制作小组件：\(v("name"))")
@@ -124,7 +125,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
 
     /// 正在做什么：灵动岛、气泡里那一行。表里是中文原文，显示时按界面语言翻
     static func doing(_ name: String) -> String {
-        let zh = ["make": "正在写代码", "make_file": "正在生成文件", "look_at_screen": "正在查看屏幕", "read_made": "正在查看代码", "look_around": "正在查看", "read_guide": "正在查看说明书", "read_data": "正在读取数据", "change_data": "正在修改数据", "read_carried": "正在查看", "look_at_file": "正在查看文件", "send_sticker": "正在选择表情", "change_look": "正在更换外观", "remember": "正在保存记忆", "note": "正在写手记", "recall": "正在检索记忆", "change_memory": "正在修改记忆", "ask_ai": "正在询问其他 AI", "web_search": "正在搜索", "load_tools": "正在加载工具", "$web_search": "正在搜索", "weather": "正在查询天气", "location": "正在获取位置", "remind_at": "正在设置提醒", "alarm": "正在设置闹钟", "contact": "正在查找联系人", "open_app": "正在打开", "maps": "正在查看地图", "photos": "正在浏览照片", "draw": "正在生成图片", "device": "正在操作设备", "music": "正在控制音乐", "follow_up": "正在添加跟进事项", "call_back": "正在预约通话", "hand_off": "正在交给电脑处理", "apple_home": "正在查看家居设备", "health_read": "正在读取健康数据", "apple_home_control": "正在控制家居设备", "make_widget": "正在制作小组件", "read_page": "正在读取网页", "open_page": "正在打开网页", "home_devices": "正在查看家居设备", "calendar_read": "正在查看日历", "calendar_add": "正在添加日程", "reminders_read": "正在查看提醒事项", "reminder_add": "正在添加提醒事项", "home_control": "正在控制家居设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "正在使用外部工具" : "")
+        let zh = ["make": "正在写代码", "make_file": "正在生成文件", "look_at_screen": "正在查看屏幕", "read_made": "正在查看代码", "look_around": "正在查看", "read_guide": "正在查看说明书", "read_data": "正在读取数据", "change_data": "正在修改数据", "read_carried": "正在查看", "look_at_file": "正在查看文件", "send_sticker": "正在选择表情", "change_look": "正在更换外观", "remember": "正在保存记忆", "note": "正在写手记", "recall": "正在检索记忆", "change_memory": "正在修改记忆", "ask_ai": "正在询问其他 AI", "web_search": "正在搜索", "load_tools": "正在加载工具", "$web_search": "正在搜索", "weather": "正在查询天气", "location": "正在获取位置", "remind_at": "正在设置提醒", "alarm": "正在设置闹钟", "contact": "正在查找联系人", "open_app": "正在打开", "maps": "正在查看地图", "photos": "正在浏览照片", "draw": "正在生成图片", "film": "正在提交视频", "device": "正在操作设备", "music": "正在控制音乐", "follow_up": "正在添加跟进事项", "call_back": "正在预约通话", "hand_off": "正在交给电脑处理", "apple_home": "正在查看家居设备", "health_read": "正在读取健康数据", "apple_home_control": "正在控制家居设备", "make_widget": "正在制作小组件", "read_page": "正在读取网页", "open_page": "正在打开网页", "home_devices": "正在查看家居设备", "calendar_read": "正在查看日历", "calendar_add": "正在添加日程", "reminders_read": "正在查看提醒事项", "reminder_add": "正在添加提醒事项", "home_control": "正在控制家居设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "正在使用外部工具" : "")
         return zh.isEmpty ? "" : String(localized: String.LocalizationValue(zh))
     }
 
@@ -212,7 +213,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readHealth: String(localized: "读取健康数据")
         case .music: String(localized: "播放和切换音乐")
         case .readPhotos: String(localized: "读取相册")
-        case .draw: String(localized: "生成图片")
+        case .draw: String(localized: "生成图片和视频")
         case .readPeople: String(localized: "读取通讯录")
         case .reachPeople: String(localized: "拨打电话、编写信息和邮件")
         case .openApps: String(localized: "打开其他 App 和快捷指令")
@@ -246,7 +247,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readPeople, .reachPeople: []      // 一个工具管查和拨，分别在里面看
         case .openApps: ["open_app"]
         case .readPhotos: ["photos"]
-        case .draw: ["draw"]
+        case .draw: ["draw", "film"]
         case .askAI: ["ask_ai"]
         case .handOff: ["hand_off"]
         }
@@ -468,6 +469,13 @@ nonisolated struct Tool {
                 "shape": ["type": "string", "enum": Brush.shapes, "description": "画幅：square 方、portrait 竖、landscape 横、tall 长竖（手机壁纸）、wide 宽横。不写是方的"],
                 "from": ["type": "string", "enum": ["photo", "drawn"], "description": "照着哪张改：photo 是对方最近发的那张，drawn 是这段聊天里最近画的那张。从头画就不写"],
             ]),
+            Tool(part: .make, name: "film", about: "做一段视频，或者让一张图动起来。对方明确说要视频时才用，别拿它代替画图。一段 5 秒或 10 秒，要做几分钟、花对方几块钱，app 每次都会先问对方。交上去就行，不用等，做好会自己出现在聊天里。", fields: [
+                "prompt": s("画面和动作：谁、在哪、做什么、镜头怎么动、光线、要有什么声音。让图动起来就写清楚哪里怎么动"),
+                "name": s("给这段视频起个短名字，不带后缀"),
+                "seconds": ["type": "integer", "enum": [5, 10], "description": "几秒，不写是 5"],
+                "shape": ["type": "string", "enum": ["landscape", "portrait", "square"], "description": "横、竖、方，不写是横的。照着图做的跟图一样，不用写"],
+                "from": ["type": "string", "enum": ["photo", "drawn"], "description": "让哪张图动起来：photo 是对方最近发的那张，drawn 是这段聊天里最近画的那张。从头做就不写"],
+            ]),
             Tool(part: .make, name: "photos", about: "在手机相册里找照片和截图，拿出来给对方看。先按日子、图里的字、画面里的东西找，结果是手机认出来的字，每张有编号；再写 show 把那一张放出来。对方说「把昨天那张小票找出来」「我前几天截的那个图」时用，别主动翻。", fields: [
                 "from": s("从哪天起，2026-12-08；不写就是最近一个月"),
                 "to": s("到哪天（含），只找一天就只写 from"),
@@ -644,7 +652,7 @@ extension Home {
     }
 
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || (a.name == "photos" || a.name == "draw") && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || (a.name == "photos" || a.name == "draw") && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.name == "film" && Film.named(a.result) != nil || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
         || a.name == "start_group" && Home.groupMade(a.result) != nil }
 
@@ -875,6 +883,8 @@ extension Home {
             return await photos(one, d, in: b)
         case "draw":
             return await draw(one, d, in: b)
+        case "film":
+            return await film(one, d)
         case "device":
             return await device(d)
         case "remind_at", "follow_up", "call_back":

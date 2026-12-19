@@ -216,6 +216,8 @@ import UserNotifications
     @ObservationIgnored var jotStuck = false                  // 手记的文件读不懂又挪不开
     @ObservationIgnored var heldRings: [String: Ringer.Kept] = [:]
     var quoting: (text: String, mine: Bool, of: UUID)?     // 输入框上面正挂着要引用的那句
+    var films: [Film] = Film.kept { didSet { Film.kept = films } }      // 正在做的、没做成的视频
+    @ObservationIgnored var filming: Task<Void, Never>?      // 隔一会儿去看一眼做好了没有
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
     @ObservationIgnored var lookAnswer: CheckedContinuation<Bool, Never>?
@@ -1635,6 +1637,7 @@ import UserNotifications
             ("alarm", ["闹钟", "起床", "叫醒", "计时", "关火", "alarm", "wake me", "timer"]),
             ("contact", ["打电话", "打个电话", "短信", "发信息", "发个信息", "邮件", "通讯录", "手机号", "电话号码", "的电话", "phone call", "text message", "send a text", "email", "contacts", "phone number"]),
             ("draw", ["画一", "画个", "画张", "画只", "画幅", "帮我画", "给我画", "生图", "生成图", "生成一张", "插画", "海报", "壁纸", "改图", "修图", "P图", "p图", "动漫风", "漫画风", "draw", "generate an image", "generate a picture", "illustration", "poster", "wallpaper"]),
+            ("film", ["生成视频", "视频生成", "做个视频", "做一个视频", "做段视频", "做一段视频", "拍个视频", "变成视频", "成视频", "动起来", "make a video", "generate a video", "create a video", "animate"]),
             ("photos", ["照片", "截图", "相册", "拍的", "photo", "screenshot", "album", "camera roll"]),
             ("device", ["手电筒", "亮度", "太亮", "太暗", "电量", "多少电", "flashlight", "brightness", "too bright", "too dark", "battery"]),
             ("open_app", ["快捷指令", "扫一扫", "付款码", "乘车码", "打开微信", "打开支付宝", "微信上", "发微信", "shortcut", "open wechat", "open alipay", "open the app"]),

@@ -934,8 +934,8 @@ Sources	图片服务		Image Services
 Sources	如 192.168.1.5:7860		e.g. 192.168.1.5:7860
 Sources	用户名:密码（可选）		Username:Password (Optional)
 Sources	适用于 Stable Diffusion WebUI、Forge 等。启动时需加上 --api --listen，手机与电脑需连接同一 Wi-Fi。		Works with Stable Diffusion WebUI, Forge, and similar tools. Start it with --api --listen, and connect your phone and computer to the same Wi-Fi network.
-Sources	需先在火山方舟控制台的「开通管理」中开通 Seedream。密钥仅保存在本机钥匙串中。		Seedream must first be activated under 开通管理 in the Volcengine Ark console. Your key is stored only in the keychain on this device.
-Sources	密钥仅保存在本机钥匙串中。		Your key is stored only in the keychain on this device.
+Sources	可生成图片和视频。需先在火山方舟控制台的「开通管理」中开通 Seedream（图片）和 Seedance（视频）。密钥仅保存在本机钥匙串中。		Creates images and videos. Seedream (images) and Seedance (videos) must first be activated under 开通管理 in the Volcengine Ark console. Your key is stored only in the keychain on this device.
+Sources	可生成图片和视频。密钥仅保存在本机钥匙串中。		Creates images and videos. Your key is stored only in the keychain on this device.
 Sources	地址格式不正确		Invalid address format
 Sources	密钥有效，但尚未开通 Seedream。请在火山方舟控制台开通后使用。		The key is valid, but Seedream isn’t activated yet. Activate it in the Volcengine Ark console to use it.
 Sources	用户名或密码不正确		Incorrect username or password

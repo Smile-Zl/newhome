@@ -157,7 +157,7 @@ nonisolated enum Net {
 
 extension Home {
     /// 读过网页以后要先问的：动她的日程、数据、家里设备、记忆，往别家 AI 发东西，建群
-    nonisolated static let sideEffects: Set<String> = ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "change_data", "home_control", "apple_home_control", "alarm", "contact", "open_app", "photos", "draw", "remind_at", "remind_near", "follow_up", "call_back", "pending", "hand_off", "music", "remember", "change_memory", "note", "ask_ai", "start_group"]      // change_me 自己会问（写清读过网页），不在这里再问一次
+    nonisolated static let sideEffects: Set<String> = ["calendar_add", "calendar_change", "reminder_add", "reminder_change", "change_data", "home_control", "apple_home_control", "alarm", "contact", "open_app", "photos", "draw", "film", "remind_at", "remind_near", "follow_up", "call_back", "pending", "hand_off", "music", "remember", "change_memory", "note", "ask_ai", "start_group"]      // change_me 自己会问（写清读过网页），不在这里再问一次
 
     /// 读网页：一次最多给一段，长的用 from 接着读。公开的直接抓；抓下来是空的、要登录的，用内置浏览器打开来看
     func readPage(_ one: Act, _ d: [String: Any], in b: Bubble) async -> String {

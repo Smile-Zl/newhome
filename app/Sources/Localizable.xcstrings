@@ -2235,6 +2235,16 @@
         }
       }
     },
+    "使用「%@」生成一段 %lld 秒的视频？预计费用 %@，由该服务收取，以实际账单为准。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a %2$lld-second video with “%1$@”? Estimated cost: %3$@, billed by that service. The actual charge may differ."
+          }
+        }
+      }
+    },
     "使用「%@」生成图片。生成按张计费，费用由该服务收取。允许后将不再询问。": {
       "localizations": {
         "en": {
@@ -3139,6 +3149,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The content will be sent to the connected AI service. This setting is kept after you allow it. You can revoke it in Settings → Tool Permissions."
+          }
+        }
+      }
+    },
+    "内容未通过该服务的审核": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The content didn’t pass the service’s review"
           }
         }
       }
@@ -4195,6 +4215,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "You can download more natural Chinese voices for free. Go to Settings → Accessibility → Read & Speak → Voices → Chinese, then choose and download a voice marked Enhanced or Premium. Yowo uses it automatically after it downloads. When VoiceOver is on, Read Aloud uses the VoiceOver settings first."
+          }
+        }
+      }
+    },
+    "可生成图片和视频。密钥仅保存在本机钥匙串中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creates images and videos. Your key is stored only in the keychain on this device."
+          }
+        }
+      }
+    },
+    "可生成图片和视频。需先在火山方舟控制台的「开通管理」中开通 Seedream（图片）和 Seedance（视频）。密钥仅保存在本机钥匙串中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creates images and videos. Seedream (images) and Seedance (videos) must first be activated under 开通管理 in the Volcengine Ark console. Your key is stored only in the keychain on this device."
           }
         }
       }
@@ -5463,6 +5503,16 @@
         }
       }
     },
+    "存储空间不足，视频未能保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough storage. The video couldn’t be saved"
+          }
+        }
+      }
+    },
     "存在冲突，已标记为待确认": {
       "localizations": {
         "en": {
@@ -5659,16 +5709,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The key is incorrect, or your quota has run out."
-          }
-        }
-      }
-    },
-    "密钥仅保存在本机钥匙串中。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your key is stored only in the keychain on this device."
           }
         }
       }
@@ -6019,6 +6059,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This image will be sent to “%@” for editing. Edits are billed per image by that service. You won’t be asked again after you allow this."
+          }
+        }
+      }
+    },
+    "将此图片发送给「%@」，生成一段 %lld 秒的视频？预计费用 %@，由该服务收取，以实际账单为准。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send this image to “%1$@” to create a %2$lld-second video? Estimated cost: %3$@, billed by that service. The actual charge may differ."
           }
         }
       }
@@ -8513,6 +8563,16 @@
         }
       }
     },
+    "播放视频：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play Video: %@"
+          }
+        }
+      }
+    },
     "操作已中断，请重新发送。": {
       "localizations": {
         "en": {
@@ -9853,6 +9913,16 @@
         }
       }
     },
+    "服务已移除，无法取回视频": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service was removed, so the video can’t be retrieved"
+          }
+        }
+      }
+    },
     "服务繁忙，请稍后重试": {
       "localizations": {
         "en": {
@@ -11083,6 +11153,16 @@
         }
       }
     },
+    "正在提交视频": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Submitting the video"
+          }
+        }
+      }
+    },
     "正在搜索": {
       "localizations": {
         "en": {
@@ -11309,6 +11389,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Creating a file"
+          }
+        }
+      }
+    },
+    "正在生成视频": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating the video"
           }
         }
       }
@@ -12693,12 +12783,12 @@
         }
       }
     },
-    "生成图片": {
+    "生成图片和视频": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Generate Images"
+            "value": "Generate Images and Videos"
           }
         }
       }
@@ -12719,6 +12809,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Generated Images"
+          }
+        }
+      }
+    },
+    "生成视频：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate Video: %@"
           }
         }
       }
@@ -14039,6 +14139,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "What should I note down?"
+          }
+        }
+      }
+    },
+    "视频": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
+          }
+        }
+      }
+    },
+    "视频已生成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video created"
+          }
+        }
+      }
+    },
+    "视频已过期，无法取回": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video has expired and can’t be retrieved"
+          }
+        }
+      }
+    },
+    "视频未能生成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video couldn’t be created"
           }
         }
       }
@@ -16163,16 +16303,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fog"
-          }
-        }
-      }
-    },
-    "需先在火山方舟控制台的「开通管理」中开通 Seedream。密钥仅保存在本机钥匙串中。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seedream must first be activated under 开通管理 in the Volcengine Ark console. Your key is stored only in the keychain on this device."
           }
         }
       }
