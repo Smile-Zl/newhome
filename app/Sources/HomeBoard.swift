@@ -409,7 +409,7 @@ struct BoardView<Line: View>: View {
             .padding(plated ? (s.h > 1 ? 16 : 12) : 0)
             .frame(maxHeight: s.h > 1 ? nil : .infinity)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .clipped()
+            .clipShape(Rectangle().inset(by: plated ? 0 : -24))      // 没垫背景时：「允许访问」那颗玻璃按钮的影子别被切出一条直边
             .modifier(Plate(on: plated))
         case .photo:
             SlabPhoto(slab: s)

@@ -1638,7 +1638,7 @@ final class WalkTests: XCTestCase {
                 app.swipeUp()
                 let kind = app.buttons.matching(NSPredicate(format: "label CONTAINS '液态玻璃'")).firstMatch
                 XCTAssert(kind.waitForExistence(timeout: 5), "选了玻璃，没出来它自己的小选项")
-                if kind.exists { kind.tap(); pickMenu(app, "透明"); sleep(1); app.swipeDown(); sleep(1); shot("52-气泡-玻璃-透明") }
+                if kind.exists { kind.tap(); pickMenu(app, "透明"); sleep(1); if !app.buttons["玻璃"].firstMatch.isHittable { app.swipeDown(); sleep(1) }; shot("52-气泡-玻璃-透明") }      // 已经在最上面时再往下划，会把整页设置划掉
             }
         }
         // 思考时的小动画：同一页往下，挑一种、再用自己的 Emoji
