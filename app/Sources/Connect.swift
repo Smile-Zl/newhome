@@ -183,8 +183,9 @@ struct Connect: View {
 
     private func go() {
         guard ready else { return }
-        trying = true
         Task {
+            guard await home.agree(provider, entry: entry), ready else { return }      // 先问，同意了才开始验证
+            trying = true
             defer { trying = false }
             do {
                 try await home.connect(provider, key: key, entry: provider.local ? Provider.lan(entry) : entry)

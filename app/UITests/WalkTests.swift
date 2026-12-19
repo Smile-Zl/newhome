@@ -28,6 +28,11 @@ final class WalkTests: XCTestCase {
             box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count + 2))
         }
         box.typeText(text)
+        // 键盘刚从英文换成拼音那一下，模拟器会把打的字整段丢掉：没进去就再打一次（密钥框看不到原文，不查）
+        if box.elementType != .secureTextField, XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", String(text.prefix(4))), object: box)], timeout: 3) != .completed {
+            focus(box)
+            if let now = box.value as? String, now.isEmpty || now == box.placeholderValue { box.typeText(text) }
+        }
     }
 
     /// 点一下，等键盘真出来、焦点真在它身上再打字；机器慢的时候点一次常常没点上
