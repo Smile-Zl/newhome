@@ -131,7 +131,7 @@ nonisolated struct Brush: Sendable {
             return (model, body)
         case .sd:
             let wh = size(kind, model, shape).split(separator: "x").compactMap { Int($0) }
-            var body: [String: Any] = ["prompt": prompt, "steps": 24]
+            var body: [String: Any] = ["prompt": prompt, "steps": 20]
             if let photo {
                 body["init_images"] = [photo.base64EncodedString()]
                 body["denoising_strength"] = 0.55
@@ -235,7 +235,7 @@ nonisolated struct Brush: Sendable {
             r.httpBody = form
             return (session, r)
         }
-        var (session, r) = try c.open(path, wait: 240)
+        var (session, r) = try c.open(path, wait: kind == .sd ? 900 : 240)      // 自己电脑上画：显卡慢的一张要好几分钟（12-19 在 3070 Ti 笔记本上量的，头一张连加载三分钟）
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if kind == .gemini {      // 它自己这套认的是这个头；带着 Bearer 会当成别的凭证
