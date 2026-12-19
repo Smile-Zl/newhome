@@ -165,6 +165,7 @@ nonisolated final class Tether: NSObject, URLSessionDownloadDelegate, @unchecked
         super.init()
         let c = URLSessionConfiguration.background(withIdentifier: "app.newhome.tether")
         c.sessionSendsLaunchEvents = false
+        c.timeoutIntervalForResource = Place.good + 600      // 一直没回来：到点自己作废，不反复重试
         line = URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }
 
@@ -191,20 +192,31 @@ nonisolated final class Tether: NSObject, URLSessionDownloadDelegate, @unchecked
     func held(_ knot: String?) async -> (Bool, String) {
         guard let knot else { return (false, "没排") }
         let start = Date.now
-        func spent() -> String { " \(Int(Date.now.timeIntervalSince(start) * 1000)) 毫秒" }
-        return await withTaskGroup(of: (Bool, String)?.self) { g in
-            g.addTask {
-                let all = await self.line.allTasks, mine = all.first { $0.taskDescription == knot }
-                try? await Task.sleep(for: .milliseconds(60))      // 取消的消息可能紧跟着才到
-                if let why = self.lock.withLock({ self.gone[knot] }) { return (false, why) }
-                guard let mine else { return (false, "不在了") }
-                return mine.state == .running || mine.state == .suspended ? (true, "还在") : (false, "状态 \(mine.state.rawValue)")
+        @Sendable func spent() -> String { " \(Int(Date.now.timeIntervalSince(start) * 1000)) 毫秒" }
+        // 不用 TaskGroup：它要等里面每一个都完，系统那边一直不回话，开 App 就会跟着卡住
+        return await withCheckedContinuation { (c: CheckedContinuation<(Bool, String), Never>) in
+            let turn = Turn()
+            @Sendable func say(_ ok: Bool, _ why: String) { if turn.first() { c.resume(returning: (ok, why + spent())) } }
+            line.getAllTasks { all in
+                let state = all.first { $0.taskDescription == knot }?.state
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.06) {      // 取消的消息可能紧跟着才到
+                    if let why = self.lock.withLock({ self.gone[knot] }) { return say(false, why) }
+                    switch state {
+                    case .running?, .suspended?: say(true, "还在")
+                    case nil: say(false, "不在了")
+                    default: say(false, "已经取消")
+                    }
+                }
             }
-            g.addTask { try? await Task.sleep(for: .seconds(1)); return nil }
-            let first = await g.next() ?? nil
-            g.cancelAll()
-            return first.map { ($0.0, $0.1 + spent()) } ?? (false, "没问出来")
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { say(false, "没问出来") }
         }
+    }
+
+    /// 两头谁先到算谁的，只答一次
+    private final class Turn: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func first() -> Bool { lock.withLock { defer { done = true }; return !done } }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
