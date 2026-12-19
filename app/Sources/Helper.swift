@@ -55,7 +55,6 @@ extension Home {
             do {
                 // 第二格填了就照它接（中转的密钥不能发去官方）；没填用替人存过的代理
                 if pageEntry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    guard await agree(p, entry: "") else { throw CancellationError() }
                     try await connect(p, key: key, address: "", proxy: Keychain.read(p.id + ".proxy"))
                 } else { try await connect(p, key: key, entry: pageEntry) }
                 helperTrouble = nil

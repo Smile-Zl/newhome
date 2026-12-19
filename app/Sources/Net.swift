@@ -77,8 +77,10 @@ nonisolated enum Net {
         var r = URLRequest(url: u, timeoutInterval: 15)
         r.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         r.setValue("zh-CN,zh;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+        let bare = URLSession(configuration: .ephemeral)      // 每次一个空的：不带以前留下的 Cookie 和登录
+        defer { bare.finishTasksAndInvalidate() }
         let bytes: URLSession.AsyncBytes, resp: URLResponse
-        do { (bytes, resp) = try await URLSession.shared.bytes(for: r, delegate: Guard(stay: stay ? host : nil)) } catch { throw Trouble.road }
+        do { (bytes, resp) = try await bare.bytes(for: r, delegate: Guard(stay: stay ? host : nil)) } catch { throw Trouble.road }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if (300..<400).contains(code), let to = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location"), let t = URL(string: to, relativeTo: u)?.host() { bytes.task.cancel(); throw Trouble.moved(t) }      // 没跟的跳转：告诉它跳去哪了
         guard (200..<300).contains(code) else { bytes.task.cancel(); throw Trouble.status(code) }
@@ -180,7 +182,7 @@ extension Home {
             readAt = heard      // 从这一句起（和下一句）动东西先问
             if let h = URL(string: p.url)?.host() { readHosts.insert(Net.site(h)) }
             if let h = host { readHosts.insert(Net.site(h)) }
-            return Net.part(p.title, p.url, p.text, from: from, how: "直接取的网页，没有用任何登录") + (p.text.count < 500 ? "\n\n（只读到这些。正文不在里面的话，写 login: true 用浏览器打开再看一次）" : "")
+            return Net.part(p.title, p.url, p.text, from: from, how: "这次没有用对方的登录") + (p.text.count < 500 ? "\n\n（只读到这些。正文不在里面的话，写 login: true 用浏览器打开再看一次）" : "")
         } catch let t as Net.Trouble {
             switch t {
             case .empty: return await readInBrowser(url, one, from: from, in: b)

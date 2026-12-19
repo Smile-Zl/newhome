@@ -68,10 +68,10 @@ extension Home {
     func connect(_ p: Provider, key: String, entry: String) async throws {
         let ways = Road.tries(entry, own: p.own)
         guard !ways.isEmpty else { throw Trouble.address }
-        guard await agree(p, entry: entry) else { throw CancellationError() }
         var seen: [Trouble] = []
         for w in ways {
             do { try await connect(p, key: key, address: w.address, proxy: w.proxy); return }
+            catch is CancellationError { throw CancellationError() }      // 没同意：别的路也不试了
             catch {
                 let t = Trouble(error)
                 if t == .key || t == .money { throw error }

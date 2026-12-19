@@ -1395,11 +1395,13 @@ struct UsageTests {
     }
 
     @Test func 说得清内容发到哪() throws {
-        let p = try #require(Provider.all.first { $0.id == "deepseek" })
-        #expect(Home.lands(p, entry: "") == "api.deepseek.com")
-        #expect(Home.lands(p, entry: " https://relay.example.com/v1 ") == "relay.example.com")
-        #expect(Home.lands(p, entry: "relay.example.com/v1") == "relay.example.com")
-        #expect(Home.lands(p, entry: "socks5://1.2.3.4:1080") == "api.deepseek.com")      // 只是代理：内容还是到官方
+        let d = try #require(Provider.all.first { $0.id == "deepseek" }), mine = try #require(Provider.all.first { $0.local })
+        #expect(Home.place(d.base) == "api.deepseek.com" && Home.place("http://1.2.3.4:8080/v1") == "1.2.3.4:8080" && Home.place("乱写") == nil)
+        #expect(Home.athome(mine, "http://192.168.1.5:11434/v1") && !Home.athome(mine, "https://llm.example.com/v1") && !Home.athome(d, "http://192.168.1.5:8080/v1"))      // 外面的地址，本地模型也要问
+        // 跳转只跟到同一台服务器
+        let a = URL(string: "https://a.com/v1/chat")
+        #expect(Client.Near.ok(a, URL(string: "https://a.com/v2/chat")) && Client.Near.ok(URL(string: "http://a.com/v1"), URL(string: "https://a.com/v1")))
+        #expect(!Client.Near.ok(a, URL(string: "https://b.com/v1/chat")) && !Client.Near.ok(a, URL(string: "http://a.com/v1")) && !Client.Near.ok(a, URL(string: "https://a.com:8443/v1")))
     }
 
     @Test func 工具名不露内部的() {

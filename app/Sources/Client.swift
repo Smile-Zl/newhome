@@ -189,7 +189,7 @@ nonisolated struct Client: Sendable {
         struct List: Decodable { struct One: Decodable { var id: String; var created: Double?; var max_input_tokens: Int?; var context_length: Int? }; var data: [One] }
         let (session, request) = try open(style == .claude ? "models?limit=100" : "models", wait: 12)
         defer { session.finishTasksAndInvalidate() }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: Near())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Trouble(status: status, body: String(decoding: data, as: UTF8.self)) }
         guard let list = try? JSONDecoder().decode(List.self, from: data).data else { throw Trouble.address }
@@ -219,7 +219,7 @@ nonisolated struct Client: Sendable {
         if search { asked = Client.withSearch(asked, style: style, base: base, model: model) }      // 能自己联网搜的那几家：打开
         if style == .openai, count { asked["stream_options"] = ["include_usage": true] }      // 让它最后报一下用了多少
         request.httpBody = Data(JSON.write(asked).utf8)
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.bytes(for: request, delegate: Near())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status != 200 {
             var text = ""
@@ -414,6 +414,17 @@ nonisolated struct Client: Sendable {
 
     /// 官方的新模型能把想的写出来
     private func aloud(_ model: String) -> Bool { Client.aloud(base, model) }
+
+    /// 跳转只跟到同一台服务器：聊天内容和密钥不能被带去没同意过的地方
+    nonisolated final class Near: NSObject, URLSessionTaskDelegate, Sendable {
+        static func ok(_ from: URL?, _ to: URL?) -> Bool {
+            guard let a = from, let b = to, let h = a.host()?.lowercased(), h == b.host()?.lowercased() else { return false }
+            return a.port == b.port && (a.scheme == b.scheme) || a.scheme == "http" && b.scheme == "https"
+        }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(Near.ok(task.originalRequest?.url, request.url) ? request : nil)
+        }
+    }
 
     func open(_ path: String, wait: TimeInterval) throws -> (URLSession, URLRequest) {
         guard let url = URL(string: base + "/" + path), url.host() != nil else { throw Trouble.address }

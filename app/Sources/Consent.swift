@@ -1,34 +1,52 @@
 import SwiftUI
 import CryptoKit
 
-/// 头一次接某一家 AI（或换了地址）：说清楚内容会发给谁，点了「允许」才连。苹果要求（审核指南 5.1.2）。自己电脑上的模型不问
+/// 头一次接某一家 AI（或换了地址）：说清楚内容会发给谁，点了「允许」才连。苹果要求（审核指南 5.1.2）
 extension Home {
-    /// 内容实际会到哪个地方：填了中转就是中转，没填、或者填的只是代理，就是官方
-    nonisolated static func lands(_ p: Provider, entry: String) -> String {
-        let e = entry.trimmingCharacters(in: .whitespacesAndNewlines)
-        let relay = e.isEmpty || e.lowercased().hasPrefix("socks") ? "" : e
-        let s = relay.isEmpty ? p.base : relay.contains("://") ? relay : "https://" + relay
-        return URL(string: s)?.host()?.lowercased() ?? relay
+    /// 内容实际会发到的地方，给人看：api.deepseek.com、1.2.3.4:8080
+    nonisolated static func place(_ base: String) -> String? {
+        guard let u = URL(string: base), let h = u.host()?.lowercased(), !h.isEmpty else { return nil }
+        return u.port.map { "\(h):\($0)" } ?? h
     }
 
-    func agree(_ p: Provider, entry: String) async -> Bool {
-        let to = Home.lands(p, entry: entry), mark = p.id + "|" + to
-        var had = UserDefaults.standard.stringArray(forKey: "aiAgreed") ?? []
-        guard !p.local, !had.contains(mark) else { return true }
-        guard let top = Share.top() else { return false }
+    /// 自己家里电脑上的模型不算发给别人；填的是外面的地址，本地模型也照问
+    nonisolated static func athome(_ p: Provider, _ base: String) -> Bool { p.local && Provider.inside(base) }
+
+    /// 真要往 base 发东西之前问。同一个地方同意过就不再问；填的东西两头都说得通、要换一条路试时，换一处问一处
+    func agree(_ p: Provider, base: String) async -> Bool {
+        guard let to = Home.place(base), !Home.athome(p, base) else { return true }      // 地址不成样的：后面自己会报，没东西发出去
+        let mark = p.id + "|" + Home.mark(base)
+        guard UserDefaults.standard.stringArray(forKey: "aiAgreed")?.contains(mark) != true else { return true }
+        asking = true
+        defer { asking = false }
+        var top = Share.ready()
+        for _ in 0..<12 where top == nil { try? await Task.sleep(for: .milliseconds(250)); top = Share.ready() }      // 有页面正在进出：等它停稳
+        guard let top, !Task.isCancelled else { return false }
         let yes = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            let answer = Answer(c)
             let a = UIAlertController(title: String(localized: "允许将内容发送给「\(p.name)」？"),
                                       message: String(localized: "你发送的消息、照片和文件，以及你允许 AI 读取的内容，将发送至 \(to) 处理，并适用该服务的隐私政策。"), preferredStyle: .alert)
-            a.addAction(UIAlertAction(title: String(localized: "取消"), style: .cancel) { _ in c.resume(returning: false) })
-            let ok = UIAlertAction(title: String(localized: "允许"), style: .default) { _ in c.resume(returning: true) }
+            a.addAction(UIAlertAction(title: String(localized: "取消"), style: .cancel) { _ in answer.say(false) })
+            let ok = UIAlertAction(title: String(localized: "允许"), style: .default) { _ in answer.say(true) }
             a.addAction(ok)
             a.preferredAction = ok
             top.present(a, animated: true)
+            Task {      // 没弹出来、或者被连着底下那页一起收掉：当没同意，别一直等着
+                repeat { try? await Task.sleep(for: .seconds(1)) } while a.presentingViewController != nil
+                try? await Task.sleep(for: .seconds(1))
+                answer.say(false)
+            }
         }
         guard yes else { return false }
-        had.append(mark)
-        UserDefaults.standard.set(had, forKey: "aiAgreed")
+        UserDefaults.standard.set((UserDefaults.standard.stringArray(forKey: "aiAgreed") ?? []) + [mark], forKey: "aiAgreed")
         return true
+    }
+
+    /// 只答一次
+    private final class Answer {
+        private var c: CheckedContinuation<Bool, Never>?
+        init(_ c: CheckedContinuation<Bool, Never>) { self.c = c }
+        func say(_ yes: Bool) { c?.resume(returning: yes); c = nil }
     }
 }
 

@@ -71,11 +71,17 @@ final class WalkTests: XCTestCase {
         fill(app.textFields["地址"], "http://127.0.0.1:8098")
         fill(app.secureTextFields["密钥"], "good")
         app.navigationBars.buttons["连接"].tap()      // 头一次连：先说清楚内容发给谁。不同意就不连，留在这页
-        XCTAssert(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS '127.0.0.1'")).firstMatch.waitForExistence(timeout: 8), "没说内容会发到哪儿")
+        func says(_ place: String) -> XCUIElement { app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", place)).firstMatch }
+        XCTAssert(says("api.deepseek.com").waitForExistence(timeout: 8), "没说内容会发到哪儿")      // 「主机:端口」先当代理：内容是到官方的
         shot("4-发给谁")
         app.alerts.buttons["取消"].firstMatch.tap()
         XCTAssert(app.secureTextFields["密钥"].waitForExistence(timeout: 5), "不同意以后没留在接入页")
-        tapConnect(app)
+        sleep(1)
+        app.navigationBars.buttons["连接"].tap()
+        XCTAssert(says("api.deepseek.com").waitForExistence(timeout: 8))
+        app.alerts.buttons["允许"].firstMatch.tap()
+        XCTAssert(says("127.0.0.1:8098").waitForExistence(timeout: 20), "换成当中转试，没再问一次")      // 当代理不通，再当中转：换了地方，另问
+        app.alerts.buttons["允许"].firstMatch.tap()
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '连不上' OR label CONTAINS '无法连接'")).firstMatch.waitForExistence(timeout: 20))
         sleep(1)
         shot("4-连不上")

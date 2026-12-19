@@ -121,7 +121,7 @@ struct Connect: View {
 
     /// 正在验证：写在格子下面，不只是右上角转圈
     private var checking: some View {
-        HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("正在验证…") }
+        HStack(spacing: 6) { if !home.asking { ProgressView().controlSize(.mini); Text("正在验证…") } }      // 还在问同不同意：没开始验证
     }
 
     /// 填的是 127.0.0.1、localhost：那是手机自己
@@ -183,9 +183,8 @@ struct Connect: View {
 
     private func go() {
         guard ready else { return }
+        trying = true
         Task {
-            guard await home.agree(provider, entry: entry), ready else { return }      // 先问，同意了才开始验证
-            trying = true
             defer { trying = false }
             do {
                 try await home.connect(provider, key: key, entry: provider.local ? Provider.lan(entry) : entry)

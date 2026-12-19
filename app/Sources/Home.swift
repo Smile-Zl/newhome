@@ -105,6 +105,7 @@ import UserNotifications
     var spent = 0                  // 记了一笔用量，用量页跟着刷新
     var consentVersion = 0         // 允许、撤回过：卡片和工具页跟着变
     var undoNote: String?          // 撤销没成的原因
+    var asking = false             // 正问着「允许将内容发送给……」
     var roads = 0                  // 小帮手替人填过代理，接入页要重新读
     var helperBroken = false       // 模型装不起来：这次打开先不用它
     @ObservationIgnored var helperTask: Task<Void, Never>?
@@ -1659,6 +1660,7 @@ import UserNotifications
 
     func connect(_ p: Provider, key: String, address: String, proxy: String) async throws {
         let base = address.isEmpty ? p.base : Client.tidy(address)
+        guard await agree(p, base: base) else { throw CancellationError() }      // 密钥也算：没同意就一个字都不发
         var style = p.style, got: [(id: String, window: Int?)]
         do { got = try await Client(base: base, style: style, key: key, proxy: proxy).catalog() }
         catch {
