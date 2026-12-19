@@ -492,3 +492,5 @@ Widgets	正在回复…		Replying…
 Widgets	回复中		Replying
 Widgets	示例		Sample
 Sources	群聊		Group Chat
+Sources	将此图片发送至 %@ 进行修改。允许后将不再询问。		This image will be sent to %@ for editing. You won’t be asked again after you allow it.
+Sources	将图片描述发送至 %@ 生成图片。允许后将不再询问。		Your image description will be sent to %@ to create the image. You won’t be asked again after you allow it.

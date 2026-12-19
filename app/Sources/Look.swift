@@ -419,7 +419,7 @@ nonisolated struct Paint: Equatable, Sendable {
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         bubbleTip = l.bubble_tip.flatMap { RGB($0) } ?? accent
         let mineNow = mine, tip = bubbleTip, own2 = l.bubble_tip != nil, two = bubbleStyle == "gradient"      // 闭包里不能碰还没填完的自己：先拿出来
-        func shown(_ c: RGB) -> [RGB] { (two ? BubbleFill.ends(c, tip, own: own2) : [c]).flatMap { b in all.map { $0.mix(b, through) } } }      // 气泡渐变的：两头都要看得清
+        func shown(_ c: RGB) -> [RGB] { (two ? BubbleFill.ends(c, tip, own: own2, over: all, by: through) : [c]).flatMap { b in all.map { $0.mix(b, through) } } }      // 气泡渐变的：两头都要看得清
         mineFlat = ink.clear(on: [mineNow])
         mineInk = ink.clear(on: shown(mineNow))      // 渐变一路上每一处都要看得清，不只看中间
         theirInk = ink.clear(on: theirs.map(shown) ?? all)
@@ -480,7 +480,7 @@ nonisolated struct Paint: Equatable, Sendable {
     }
 
     /// 渐变一路上的颜色
-    private static func steps(_ g: [RGB]) -> [RGB] { stride(from: 0, through: 1, by: 0.1).flatMap { [g[0].mix(g[1], $0), g[1].mix(g[2], $0)] } }
+    static func steps(_ g: [RGB]) -> [RGB] { stride(from: 0, through: 1, by: 0.1).flatMap { [g[0].mix(g[1], $0), g[1].mix(g[2], $0)] } }
 }
 
 private nonisolated struct PaintKey: EnvironmentKey { static let defaultValue = Paint(Look(), dark: false) }

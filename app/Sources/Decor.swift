@@ -77,10 +77,12 @@ struct BubbleFill: View {
 
     /// 渐变的两头：自己挑了另一头就从气泡的颜色到那个颜色；没挑，从浅一点到带一点按钮的颜色
     /// 两头差得太远、黑字白字都有一头看不清的：往气泡自己的颜色收一收
-    nonisolated static func ends(_ c: RGB, _ tip: RGB, own: Bool = false) -> [RGB] {
+    /// over、by：半透明的时候，底下的颜色会透上来，按透出来的样子量
+    nonisolated static func ends(_ c: RGB, _ tip: RGB, own: Bool = false, over: [RGB] = [], by: Double = 1) -> [RGB] {
         for k in [1, 0.75, 0.5, 0.25] {
             let two = own ? [c, c.mix(tip, k)] : [c.mix(.white, 0.3 * k), c.mix(tip, 0.28 * k)]
-            if [RGB.white, .black].contains(where: { ink in two.allSatisfy { ink.contrast($0) >= 4.5 } }) { return two }
+            let seen = over.isEmpty ? two : two.flatMap { t in over.map { $0.mix(t, by) } }
+            if [RGB.white, .black].contains(where: { ink in seen.allSatisfy { ink.contrast($0) >= 4.5 } }) { return two }
         }
         return [c, c]
     }
@@ -113,7 +115,7 @@ struct BubbleFill: View {
         case "glass": Color.clear.glassEffect((kind == "clear" ? Glass.clear : .regular).tint(color.opacity(BubbleFill.veil(style, kind) * alpha)), in: .rect(cornerRadius: round))
         case "outline": shape.fill(color.opacity(BubbleFill.veil(style) * alpha)).overlay { shape.strokeBorder(ink.opacity(0.8), lineWidth: 1.3) }
         case "gradient":
-            let two = (RGB(color).map { BubbleFill.ends($0, paint.bubbleTip, own: paint.bubbleTip != paint.accent) } ?? []).map(\.color)
+            let two = (RGB(color).map { BubbleFill.ends($0, paint.bubbleTip, own: paint.bubbleTip != paint.accent, over: Paint.steps(paint.ground), by: paint.alpha * BubbleFill.veil("gradient", paint.bubbleKind)) } ?? []).map(\.color)
             shape.fill(LinearGradient(colors: two.isEmpty ? [color, color] : two, startPoint: .topLeading, endPoint: .bottomTrailing)).opacity(alpha)
         case "shadow": shape.fill(color.opacity(alpha)).shadow(color: .black.opacity(paint.dark ? 0.5 : 0.2), radius: 7, x: 0, y: 4)
         case "tail": Tailed(corner: round, right: rightward).fill(color.opacity(alpha))

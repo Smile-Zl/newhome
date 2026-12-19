@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 直接画图的服务：不用先接一个聊天的 AI，填一把密钥（或者自己电脑的地址）就能画。谁在聊天都能叫它画。
+/// 直接画图的服务：聊天的 AI 自己不会画也行，填一把密钥（或者自己电脑的地址），谁在聊天都能叫它画。
 /// 写法 12-19 照官方文档对的：火山方舟 docs/82379/1541523；fal 各模型的 llms.txt；电脑上的照 Stable Diffusion WebUI（Forge、reForge 一样）的 /sdapi/v1
 nonisolated enum Studio: String, CaseIterable, Identifiable, Sendable {
     case ark, fal, mine
@@ -38,7 +38,9 @@ nonisolated enum Studio: String, CaseIterable, Identifiable, Sendable {
     }
 
     static func tidy(_ s: String) -> String? {
-        var t = Provider.lan(s)
+        guard var c = URLComponents(string: Provider.lan(s)) else { return nil }      // 从浏览器里抄来的：问号、井号后面的、写在地址里的账号都不要
+        (c.query, c.fragment, c.user, c.password) = (nil, nil, nil, nil)
+        guard var t = c.string else { return nil }
         while t.hasSuffix("/") { t.removeLast() }
         for tail in ["/sdapi/v1", "/sdapi", "/docs"] where t.hasSuffix(tail) { t.removeLast(tail.count) }
         guard let u = URL(string: t), u.host() != nil, u.scheme == "https" || Provider.inside(t) else { return nil }      // 没加密的只许是家里的电脑
@@ -93,7 +95,7 @@ nonisolated enum Studio: String, CaseIterable, Identifiable, Sendable {
     static func read(_ s: Studio, _ status: Int, _ body: String) -> Check {
         if status == 401 || status == 403 && s != .ark { return .key }
         if body.contains("ModelNotOpen") { return .closed }
-        if s == .mine { return status == 200 ? .ok : .odd("\(status)") }
+        if s == .mine { return status != 200 ? .odd("\(status)") : body.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("[") ? .ok : .away }      // 回的得是一串模型：随便一个网页也会回 200
         return [200, 400, 422].contains(status) ? .ok : .odd("\(status)")
     }
 
@@ -131,6 +133,7 @@ private struct StudioPage: View {
     @State private var said: String?
     @State private var good = false
     @State private var ready = false
+    @State private var trial = 0      // 正在测的是第几回：测到一半点了移除，那一回就不算了
 
     var body: some View {
         Form {
@@ -149,7 +152,7 @@ private struct StudioPage: View {
                 }
                 Section {
                     Button(busy ? "正在测试…" : "测试并保存") { Task { await test() } }.disabled(busy || (studio == .mine ? address : key).trimmingCharacters(in: .whitespaces).isEmpty)
-                    if ready { Button("移除", role: .destructive) { studio.forget(); (key, address, said, ready) = ("", "", nil, false); done() } }
+                    if ready { Button("移除", role: .destructive) { trial += 1; studio.forget(); (key, address, said, ready) = ("", "", nil, false); done() } }
                 } footer: { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }
             }
             .themedRow()
@@ -168,7 +171,10 @@ private struct StudioPage: View {
             guard let t = Studio.tidy(address) else { (good, said) = (false, String(localized: "地址格式不正确")); return }
             at = t
         }
-        switch await studio.check(key: secret, address: at) {
+        trial += 1
+        let turn = trial, got = await studio.check(key: secret, address: at)
+        guard turn == trial else { return }
+        switch got {
         case .ok, .closed where studio != .ark:
             guard Keychain.write(studio.spot, secret) else { (good, said) = (false, String(localized: "密钥未能保存")); return }
             if studio == .mine { Studio.address = at }

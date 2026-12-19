@@ -89,6 +89,9 @@ import Testing
         #expect(Studio.read(.ark, 401, "") == .key && Studio.read(.ark, 400, "") == .ok && Studio.read(.ark, 404, #"{"error":{"code":"ModelNotOpen"}}"#) == .closed)
         #expect(Studio.read(.fal, 422, "") == .ok && Studio.read(.fal, 401, "") == .key && Studio.read(.mine, 200, "[]") == .ok && Studio.read(.mine, 500, "") == .odd("500"))
         #expect(Studio.tidy("192.168.1.5:7860/") == "http://192.168.1.5:7860/sdapi/v1" && Studio.tidy("http://example.com:7860") == nil && Studio.tidy("") == nil)
+        #expect(Studio.tidy("http://192.168.1.5:7860/?__theme=dark#x") == "http://192.168.1.5:7860/sdapi/v1" && Studio.tidy("https://me:pw@sd.example.com/") == "https://sd.example.com/sdapi/v1")
+        #expect(Studio.read(.mine, 200, "<!doctype html>") == .away)
+        #expect(Brush.hush("bad key sk-abcdef123 (me)", "sk-abcdef123") == "bad key *** (me)" && Brush.hush("没事", "") == "没事" && Brush.hush("Basic bWU6cGFzcw==, pass", "me:pass") == "Basic ***, ***")
         #expect(Studio.basic("me:pw") == "Basic bWU6cHc=" && Studio.basic("") == nil)
     }
 }

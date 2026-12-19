@@ -5993,6 +5993,16 @@
         }
       }
     },
+    "将图片描述发送至 %@ 生成图片。允许后将不再询问。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your image description will be sent to %@ to create the image. You won’t be asked again after you allow it."
+          }
+        }
+      }
+    },
     "将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后轻点右上角的「连接」": {
       "localizations": {
         "en": {
@@ -6009,6 +6019,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This image will be sent to “%@” for editing. Edits are billed per image by that service. You won’t be asked again after you allow this."
+          }
+        }
+      }
+    },
+    "将此图片发送至 %@ 进行修改。允许后将不再询问。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This image will be sent to %@ for editing. You won’t be asked again after you allow it."
           }
         }
       }

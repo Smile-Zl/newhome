@@ -220,6 +220,14 @@ nonisolated struct Brush: Sendable {
         }
     }
 
+    /// 那边的报错原话要给 AI 看：里面要是把密钥念了回来，先抹掉，也别太长
+    func hush(_ s: String) -> String { Brush.hush(s, client.key) }
+    static func hush(_ s: String, _ key: String) -> String {
+        var t = s
+        for k in [key, Data(key.utf8).base64EncodedString()] + key.split(separator: ":").map(String.init) where k.count >= 4 { t = t.replacingOccurrences(of: k, with: "***") }
+        return t.count > 300 ? String(t.prefix(300)) + "…" : t
+    }
+
     private func letter(_ prompt: String, model: String, shape: String, photo: Data?, lean: Bool) throws -> (URLSession, URLRequest) {
         var c = client
         if kind == .gemini, c.base.hasSuffix("/openai") { c.base.removeLast(7) }
@@ -291,7 +299,7 @@ extension Home {
             let list = await drawing(m) ?? []
             if Task.isCancelled { return nil }
             let want = Ability.draw == m.id ? Ability.drawModel : ""
-            guard let model = !want.isEmpty && (!photo || brush.canEdit(want)) ? want : Brush.pick(brush.kind, list, photo: photo), !photo || brush.canEdit(model) else { continue }
+            guard let model = !want.isEmpty && (photo ? brush.canEdit(want) : !Brush.edits(want)) ? want : Brush.pick(brush.kind, list, photo: photo), !photo || brush.canEdit(model) else { continue }
             return Easel(mind: m, brush: brush, model: model)
         }
         return nil
@@ -307,8 +315,12 @@ extension Home {
     /// 问过一次就记住。认的是「哪一家 + 哪个地址」，跟借眼睛一样；拿照片去改的另外问
     private func mayDraw(_ m: Mind, photo: Bool) async -> Bool {
         let key = photo ? "painters.photo" : "painters", ok = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
-        if ok.contains(Home.eye(m)) || Studio.of(m) == .mine { return true }      // 自己电脑上画的：不花钱，也不出家门
-        let what = photo ? String(localized: "将此图片发送给「\(m.name)」进行修改。修改按张计费，费用由该服务收取。允许后将不再询问。") : String(localized: "使用「\(m.name)」生成图片。生成按张计费，费用由该服务收取。允许后将不再询问。")
+        if ok.contains(Home.eye(m)) { return true }
+        let own = Studio.of(m) == .mine
+        if own, Provider.inside(m.base) { return true }      // 家里的电脑：不花钱，也不出家门
+        let host = Home.place(m.base) ?? m.name
+        let what = own ? (photo ? String(localized: "将此图片发送至 \(host) 进行修改。允许后将不再询问。") : String(localized: "将图片描述发送至 \(host) 生成图片。允许后将不再询问。"))      // 填的是外面的地址
+            : photo ? String(localized: "将此图片发送给「\(m.name)」进行修改。修改按张计费，费用由该服务收取。允许后将不再询问。") : String(localized: "使用「\(m.name)」生成图片。生成按张计费，费用由该服务收取。允许后将不再询问。")
         guard await sure(what) else { return false }
         UserDefaults.standard.set(Array(ok.union([Home.eye(m)])), forKey: key)
         return true
@@ -331,14 +343,10 @@ extension Home {
             photo = p
         default: break
         }
-        if Playground.ok, Ability.draw == "apple" || Ability.draw.isEmpty && painters.isEmpty {      // 选了图乐园，或者一家会画的都没接
-            guard !calling else { return "正在通话，没打开图乐园。挂断以后再画" }
-            guard let d = await Playground.paint(prompt, photo: photo) else { return Task.isCancelled ? "停下了" : "打开了苹果的图乐园，对方没有选图，没画成。别自己再打开一次" }
-            guard !Task.isCancelled, id == chat else { return "停下了" }
-            return await hang(d, one, in: b, by: "苹果图乐园，对方自己挑的")
-        }
+        if Playground.ok, Ability.draw == "apple" || Ability.draw.isEmpty && painters.isEmpty { return await play(prompt, photo, one, in: b) }      // 选了图乐园，或者一家会画的都没接
         guard let e = await easel(photo: photo != nil) else {
-            if Task.isCancelled { return "停下了" }
+            if Task.isCancelled || id != chat { return "停下了" }
+            if Playground.ok, Ability.draw.isEmpty { return await play(prompt, photo, one, in: b) }      // 接着的几家里挑不出能画的
             return painters.isEmpty
                 ? "没画：对方接着的几家都不会画图。照实告诉对方：到 设置 → 服务配置 → 图片服务 里直接接一个画图的（火山方舟、fal、自己的电脑），或者到 设置 → AI 连接 接一家会画的（GPT、Gemini、Qwen、GLM、SiliconFlow、MiniMax）"
                 : photo == nil ? "没画：接着的几家里没找到能画图的型号" : "没画：接着的几家只会从头画，不会照着图改。可以问对方要不要把画面说清楚，从头画一张（不写 from）"
@@ -352,9 +360,18 @@ extension Home {
         let data: Data
         do { data = try await e.brush.paint(prompt, model: e.model, shape: shape, photo: photo) } catch {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return "停下了" }
-            return "没画成（\(e.mind.name) 的 \(e.model)）：" + Trouble(error).words + "。照实告诉对方，别自己一直重试"
+            return "没画成（\(e.mind.name) 的 \(e.model)）：" + e.brush.hush(Trouble(error).words) + "。照实告诉对方，别自己一直重试"
         }
         return await hang(data, one, in: b, by: "\(e.mind.name) 的 \(e.model)")
+    }
+
+    /// 用苹果的图乐园画
+    private func play(_ prompt: String, _ photo: Data?, _ one: Act, in b: Bubble) async -> String {
+        let chat = id
+        guard !calling else { return "正在通话，没打开图乐园。挂断以后再画" }
+        guard let d = await Playground.paint(prompt, photo: photo) else { return Task.isCancelled ? "停下了" : "打开了苹果的图乐园，对方没有选图，没画成。别自己再打开一次" }
+        guard !Task.isCancelled, id == chat else { return "停下了" }
+        return await hang(d, one, in: b, by: "苹果图乐园，对方自己挑的")
     }
 
     /// 画好的摆进聊天

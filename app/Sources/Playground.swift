@@ -13,12 +13,12 @@ import UIKit
     private func say(_ d: Data?) {
         wait?.resume(returning: d)
         wait = nil
-        Playground.now = nil
     }
 
     /// 没弹出来、对方点了取消，都回 nil
     static func paint(_ prompt: String, photo: Data?) async -> Data? {
-        guard ok, now == nil, let top = Share.ready() ?? Share.top() else { return nil }
+        for _ in 0..<12 where now != nil { try? await Task.sleep(for: .milliseconds(250)) }      // 上一张的页面还没收完：等一下
+        guard ok, now == nil, !Task.isCancelled, let top = Share.ready() ?? Share.top() else { return nil }
         let me = Playground(), page = ImagePlaygroundViewController()
         page.delegate = me
         page.concepts = [prompt.count <= 60 ? .text(prompt) : .extracted(from: prompt, title: nil)]
@@ -28,10 +28,11 @@ import UIKit
             await withCheckedContinuation { c in
                 me.wait = c
                 top.present(page, animated: true)
-                Task {      // 没弹出来、被连着底下那页一起收掉：当没画
-                    repeat { try? await Task.sleep(for: .seconds(1)) } while page.presentingViewController != nil
+                Task {      // 页面真收起来了才让下一张弹；没弹出来、被连着底下那页一起收掉的，当没画
                     try? await Task.sleep(for: .seconds(1))
+                    while page.presentingViewController != nil { try? await Task.sleep(for: .milliseconds(300)) }
                     me.say(nil)
+                    now = nil
                 }
             }
         } onCancel: { Task { @MainActor in page.dismiss(animated: true) } }
