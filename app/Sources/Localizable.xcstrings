@@ -889,6 +889,16 @@
         }
       }
     },
+    "Emoji": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emoji"
+          }
+        }
+      }
+    },
     "FaceTime 通话：%@": {
       "localizations": {
         "en": {
@@ -9953,16 +9963,6 @@
         }
       }
     },
-    "服务已移除，无法取回视频": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The service was removed, so the video can’t be retrieved"
-          }
-        }
-      }
-    },
     "服务繁忙，请稍后重试": {
       "localizations": {
         "en": {
@@ -14213,6 +14213,16 @@
         }
       }
     },
+    "视频已删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video deleted"
+          }
+        }
+      }
+    },
     "视频已生成": {
       "localizations": {
         "en": {
@@ -16083,6 +16093,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reload"
+          }
+        }
+      }
+    },
+    "重新连接「%@」后取回视频": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect “%@” to retrieve the video"
           }
         }
       }

@@ -216,7 +216,10 @@ import UserNotifications
     @ObservationIgnored var jotStuck = false                  // 手记的文件读不懂又挪不开
     @ObservationIgnored var heldRings: [String: Ringer.Kept] = [:]
     var quoting: (text: String, mine: Bool, of: UUID)?     // 输入框上面正挂着要引用的那句
-    var films: [Film] = Film.kept { didSet { Film.kept = films } }      // 正在做的、没做成的视频
+    var films: [Reel] = Reel.kept { didSet { Reel.kept = films } }      // 正在做的、没做成的视频
+    @ObservationIgnored var filmSeen: [String: Date] = [:]      // 每段上回什么时候看的
+    @ObservationIgnored var filmTries: [String: Int] = [:]
+    @ObservationIgnored var filmLoading: Set<String> = []      // 正在下载的
     @ObservationIgnored var filming: Task<Void, Never>?      // 隔一会儿去看一眼做好了没有
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图

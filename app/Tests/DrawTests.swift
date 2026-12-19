@@ -96,25 +96,26 @@ import Testing
     }
 
     @Test func 生成视频() {
-        let a = Film.order(.ark, "猫跑过屋顶", shape: "tall", seconds: 5, photo: nil)
+        let a = Reel.order(.ark, "猫跑过屋顶", shape: "tall", seconds: 5, photo: nil)
         #expect(a.url == "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks" && a.body["ratio"] as? String == "9:16" && a.body["duration"] as? Int == 5)
-        let b = Film.order(.ark, "动起来", shape: "wide", seconds: 10, photo: Data([1, 2, 3]))
+        let b = Reel.order(.ark, "动起来", shape: "wide", seconds: 10, photo: Data([1, 2, 3]))
         #expect((b.body["content"] as? [[String: Any]])?.last?["role"] as? String == "first_frame" && b.body["ratio"] == nil)
-        let c = Film.order(.fal, "猫", shape: "wide", seconds: 5, photo: nil), d = Film.order(.fal, "猫", shape: "wide", seconds: 5, photo: Data([1]))
+        let c = Reel.order(.fal, "猫", shape: "wide", seconds: 5, photo: nil), d = Reel.order(.fal, "猫", shape: "wide", seconds: 5, photo: Data([1]))
         #expect(c.url.hasSuffix("/text-to-video") && c.body["aspect_ratio"] as? String == "16:9" && d.url.hasSuffix("/image-to-video") && d.body["start_image_url"] != nil)
         // 单子：地址只认它自己的，密钥不会被带去别处
-        #expect(Film.slip(.ark, ["id": "cgt-2026_ab"])?.ask.hasSuffix("/tasks/cgt-2026_ab") == true && Film.slip(.ark, ["id": "../x"]) == nil)
-        #expect(Film.slip(.fal, ["status_url": "https://queue.fal.run/a/status", "response_url": "https://queue.fal.run/a"])?.take == "https://queue.fal.run/a")
-        #expect(Film.slip(.fal, ["status_url": "https://evil.example/a", "response_url": "https://queue.fal.run/a"]) == nil)
+        #expect(Reel.slip(.ark, ["id": "cgt-2026_ab"])?.ask.hasSuffix("/tasks/cgt-2026_ab") == true && Reel.slip(.ark, ["id": "../x"]) == nil)
+        #expect(Reel.slip(.fal, ["status_url": "https://queue.fal.run/a/status", "response_url": "https://queue.fal.run/a"])?.take == "https://queue.fal.run/a")
+        #expect(Reel.slip(.fal, ["status_url": "https://evil.example/a", "response_url": "https://queue.fal.run/a"]) == nil)
         // 看一眼
         let v = URL(string: "https://x.example/a.mp4")!
-        #expect(Film.step(.ark, ["status": "running"]) == .wait && Film.step(.ark, ["status": "succeeded", "content": ["video_url": v.absoluteString]]) == .done(v))
-        #expect(Film.step(.ark, ["status": "failed", "error": ["message": "x"]]) == .failed("x") && Film.step(.fal, ["status": "IN_PROGRESS"]) == .wait)
-        #expect(Film.step(.fal, ["status": "COMPLETED"]) == .fetch && Film.step(.fal, ["video": ["url": v.absoluteString]]) == .done(v) && Film.step(.fal, ["status": "COMPLETED", "error": "bad"]) == .failed("bad"))
-        #expect(Film.price(.ark, 5) == "¥5" && Film.price(.fal, 5) == "$0.50")
-        #expect(Film.named("交上去了「雨夜.mp4」，正在做") == "雨夜.mp4" && Film.named("没做成") == nil)
+        #expect(Reel.step(.ark, ["status": "running"]) == .wait && Reel.step(.ark, ["status": "succeeded", "content": ["video_url": v.absoluteString]]) == .done(v))
+        #expect(Reel.step(.ark, ["status": "failed", "error": ["message": "x"]]) == .failed("x") && Reel.step(.fal, ["status": "IN_PROGRESS"]) == .wait)
+        #expect(Reel.step(.fal, ["status": "COMPLETED"]) == .fetch && Reel.step(.fal, ["video": ["url": v.absoluteString]]) == .done(v) && Reel.step(.fal, ["status": "COMPLETED", "error": "bad"]) == .failed("bad"))
+        #expect(Reel.price(.ark, 5) == "¥5" && Reel.price(.fal, 5) == "$0.50")
+        #expect(Reel.named("交上去了「雨夜.mp4」，正在做") == "雨夜.mp4" && Reel.named("没做成") == nil)
         #expect(Home.hints("帮我生成视频").contains("film") && Grip.draw.tools.contains("film") && Tool.all.contains { $0.name == "film" })
-        let f = Film(studio: "fal", ask: "a", file: "b.mp4")
-        #expect((try? JSONDecoder().decode(Film.self, from: JSONEncoder().encode(f))) == f)
+        #expect(Reel.fits(CGSize(width: 900, height: 1600)) && !Reel.fits(CGSize(width: 200, height: 400)) && !Reel.fits(CGSize(width: 3000, height: 600)))
+        let f = Reel(studio: "fal", ask: "a", file: "b.mp4")
+        #expect((try? JSONDecoder().decode(Reel.self, from: JSONEncoder().encode(f))) == f)
     }
 }

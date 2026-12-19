@@ -653,7 +653,7 @@ extension Home {
     }
 
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || (a.name == "photos" || a.name == "draw") && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.name == "film" && Film.named(a.result) != nil || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || (a.name == "photos" || a.name == "draw") && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.name == "film" && Reel.named(a.result) != nil || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
         || a.name == "start_group" && Home.groupMade(a.result) != nil }
 

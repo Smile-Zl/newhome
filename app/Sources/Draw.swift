@@ -202,6 +202,7 @@ nonisolated struct Brush: Sendable {
                 if text.contains("AccountOverdue") || text.contains("ServiceOverdue") { throw Trouble.money }
                 if Brush.refused(text) { throw Trouble.other("这个画面它不肯画（被那一家的内容规定拦下了）") }
                 if !lean, [400, 422].contains(status), Brush.picky(text) { lean = true; continue }
+                if kind == .sd { throw status == 401 || status == 403 ? Trouble.key : Trouble.other("那边报错了（\(status)）") }      // 自己填的地址：原话不带给 AI，里面可能有密码
                 throw Trouble(status: status, body: text)
             }
             let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -262,9 +263,9 @@ nonisolated struct Brush: Sendable {
 
 extension Ability {
     /// 画图用哪家。空＝自动（先用正在聊的，不会就找别家），none＝不画
-    static var draw: String { UserDefaults.standard.string(forKey: "ability.draw") ?? "" }
+    nonisolated static var draw: String { UserDefaults.standard.string(forKey: "ability.draw") ?? "" }
     /// 指定了哪家以后，指定的型号。空＝自动
-    static var drawModel: String { UserDefaults.standard.string(forKey: "ability.draw.model") ?? "" }
+    nonisolated static var drawModel: String { UserDefaults.standard.string(forKey: "ability.draw.model") ?? "" }
 }
 
 extension Home {

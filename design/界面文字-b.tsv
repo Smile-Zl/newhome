@@ -500,7 +500,9 @@ Sources	使用「%@」生成一段 %lld 秒的视频？预计费用 %@，由该�
 Sources	将此图片发送给「%@」，生成一段 %lld 秒的视频？预计费用 %@，由该服务收取，以实际账单为准。		Send this image to “%1$@” to create a %2$lld-second video? Estimated cost: %3$@, billed by that service. The actual charge may differ.
 Sources	视频未能生成		The video couldn’t be created
 Sources	内容未通过该服务的审核		The content didn’t pass the service’s review
-Sources	服务已移除，无法取回视频		The service was removed, so the video can’t be retrieved
+Sources	重新连接「%@」后取回视频		Reconnect “%@” to retrieve the video
+Sources	视频已删除		Video deleted
+Sources	Emoji		Emoji
 Sources	视频已过期，无法取回		The video has expired and can’t be retrieved
 Sources	存储空间不足，视频未能保存		Not enough storage. The video couldn’t be saved
 Sources	视频已生成		Video created

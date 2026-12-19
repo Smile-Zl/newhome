@@ -5,7 +5,7 @@ import SwiftUI
 /// 生成视频：走图片服务里的火山方舟（Seedance）或 fal（Happy Wan），用同一把密钥。
 /// 一段要做几分钟、几块钱：每次都先问；交上去就不让 AI 干等，手机自己隔一会儿去看一眼，做好了下载下来，聊天里那张卡片变成能放的。
 /// 写法 12-19 照官方文档对的：火山方舟 docs/82379/1520757、1521309；fal alibaba/happy-wan 的 llms.txt 和 queue 那一页
-nonisolated struct Film: Codable, Equatable, Identifiable, Sendable {
+nonisolated struct Reel: Codable, Equatable, Identifiable, Sendable {
     var id: String { file }
     var studio: String          // ark、fal
     var ask: String             // 去哪儿看做好了没有
@@ -15,12 +15,21 @@ nonisolated struct Film: Codable, Equatable, Identifiable, Sendable {
     var oops: String? = nil     // 没做成：为什么
 
     static let makers: [Studio] = [.ark, .fal]
-    static let good: TimeInterval = 24 * 3600      // 做好的在那边只留一天
+    static let good: TimeInterval = 7 * 86400      // 隔了一个礼拜还取不回来的，不再等
 
-    static var kept: [Film] {
-        get { UserDefaults.standard.data(forKey: "films").flatMap { try? JSONDecoder().decode([Film].self, from: $0) } ?? [] }
+    static var kept: [Reel] {
+        get { UserDefaults.standard.data(forKey: "films").flatMap { try? JSONDecoder().decode([Reel].self, from: $0) } ?? [] }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(Array(newValue.suffix(30))), forKey: "films") }
     }
+
+    /// 用过的名字：删掉以后也不再给别的视频用，不然以前那张卡片会放出后来的视频
+    static var used: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "films.used") ?? [] }
+        set { UserDefaults.standard.set(Array(newValue.suffix(500)), forKey: "films.used") }
+    }
+
+    /// 方舟照着图做视频，图太小、太长都不收（12-19 照文档：短边 300 以上，宽高比 0.4 到 2.5）。先看一眼，别让对方点了头才被退回来
+    static func fits(_ size: CGSize) -> Bool { min(size.width, size.height) >= 300 && (0.4...2.5).contains(size.width / max(size.height, 1)) }
 
     /// 大概多少钱，给对方看一眼再点头（12-19 查的价：Seedance 2.0 720p 五秒 4.97 元；Happy Wan 720p 一秒 0.1 美元）
     static func price(_ s: Studio, _ seconds: Int) -> String { s == .ark ? "¥\(seconds)" : "$" + String(format: "%.2f", Double(seconds) * 0.1) }
@@ -53,7 +62,7 @@ nonisolated struct Film: Codable, Equatable, Identifiable, Sendable {
 
     /// 看一眼回来的是什么
     static func step(_ s: Studio, _ d: [String: Any]) -> Step {
-        func link(_ any: Any?) -> Step { (any as? String).flatMap { URL(string: $0) }.flatMap { $0.scheme == "https" ? .done($0) : nil } ?? .failed("") }
+        func link(_ any: Any?) -> Step { (any as? String).flatMap { URL(string: $0) }.flatMap { $0.scheme == "https" ? Step.done($0) : nil } ?? Step.failed("") }
         func why(_ any: Any?) -> String { (any as? [String: Any])?["message"] as? String ?? any as? String ?? "" }
         if let v = (d["video"] as? [String: Any])?["url"] { return link(v) }
         let now = (d["status"] as? String ?? "").lowercased()
@@ -70,10 +79,10 @@ nonisolated struct Film: Codable, Equatable, Identifiable, Sendable {
         said.isEmpty ? String(localized: "视频未能生成") : Brush.refused(said) ? String(localized: "内容未通过该服务的审核") : said
     }
 
-    static func call(_ s: Studio, _ url: String, _ body: Data? = nil) async throws -> (status: Int, text: String) {
+    static func call(_ s: Studio, _ key: String, _ url: String, _ body: Data? = nil) async throws -> (status: Int, text: String) {
         guard let u = URL(string: url) else { throw Trouble.address }
         var r = URLRequest(url: u, timeoutInterval: body == nil ? 30 : 120)
-        r.setValue((s == .ark ? "Bearer " : "Key ") + Keychain.read(s.spot), forHTTPHeaderField: "Authorization")
+        r.setValue((s == .ark ? "Bearer " : "Key ") + key, forHTTPHeaderField: "Authorization")
         if let body {
             r.httpMethod = "POST"
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -95,7 +104,7 @@ nonisolated struct Film: Codable, Equatable, Identifiable, Sendable {
 extension Home {
     /// 能做视频的：图片生成里指定了它俩之一就先用它
     var filmers: [Studio] {
-        let all = Film.makers.filter(\.ready)
+        let all = Reel.makers.filter(\.ready)
         return all.filter { $0.spot == Ability.draw } + all.filter { $0.spot != Ability.draw }
     }
 
@@ -116,16 +125,26 @@ extension Home {
             photo = p
         default: break
         }
-        let long = (d["seconds"] as? Int ?? 5) > 7 ? 10 : 5, cost = Film.price(s, long), key = Keychain.read(s.spot)
+        if s == .ark, let photo, let img = UIImage(data: photo), !Reel.fits(CGSize(width: img.size.width * img.scale, height: img.size.height * img.scale)) { return "没做：这张图太小或者太长太扁，「\(s.name)」不收（短边要 300 像素以上，长宽比别超过 2.5）。请对方换一张" }
+        let long = (d["seconds"] as? Int ?? 5) > 7 ? 10 : 5, cost = Reel.price(s, long), key = Keychain.read(s.spot)
         let what = photo == nil ? String(localized: "使用「\(s.name)」生成一段 \(long) 秒的视频？预计费用 \(cost)，由该服务收取，以实际账单为准。")
             : String(localized: "将此图片发送给「\(s.name)」，生成一段 \(long) 秒的视频？预计费用 \(cost)，由该服务收取，以实际账单为准。")
         guard await sure(what) else { return "对方没同意，没做" }      // 几块钱一段：每次都问
         guard !Task.isCancelled, id == chat else { return "停下了" }
         guard !off.contains(.make), !gripsOff.contains(.draw), Ability.draw != "none", Keychain.read(s.spot) == key else { return "刚才关掉了，没做" }
         let shape = (d["shape"] as? String).flatMap { Brush.shapes.contains($0) ? $0 : nil } ?? "landscape"
-        let (url, body) = Film.order(s, prompt, shape: shape == "landscape" ? "wide" : shape == "portrait" ? "tall" : shape, seconds: long, photo: photo)      // 视频的横竖是 16:9、9:16
-        let got: (status: Int, text: String)
-        do { got = try await Film.call(s, url, Data(JSON.write(body).utf8)) } catch {
+        let (url, body) = Reel.order(s, prompt, shape: shape == "landscape" ? "wide" : shape == "portrait" ? "tall" : shape, seconds: long, photo: photo)      // 视频的横竖是 16:9、9:16
+        // 交单子单独跑：对方这会儿换了对话、点了停，也要等到回信把单号记下来，不然钱花了视频找不回来
+        let name = filmName(d["name"] as? String ?? "", prompt), sent = Data(JSON.write(body).utf8)
+        let got = await Task { () -> (status: Int, text: String)? in
+            guard let r = try? await Reel.call(s, key, url, sent) else { return nil }
+            if (200..<300).contains(r.status), let slip = JSON.read(r.text).flatMap({ Reel.slip(s, $0) }) {
+                films.append(Reel(studio: s.rawValue, ask: slip.ask, take: slip.take, file: name))
+                watchFilms()
+            }
+            return r
+        }.value
+        guard let got else {
             return "没等到回信，不知道交上去没有，说不定已经开始做、会收费。照实告诉对方，让对方到「\(s.name)」的控制台看一眼，别自己再交一次"
         }
         guard (200..<300).contains(got.status) else {
@@ -134,10 +153,7 @@ extension Home {
             if Brush.refused(got.text) { return "没做成：这个画面它不肯做（被那一家的内容规定拦下了）" }
             return "没做成（\(s.name)）：" + Brush.hush(Trouble(status: got.status, body: got.text).words, key) + "。照实告诉对方，别自己一直重试"
         }
-        guard let slip = JSON.read(got.text).flatMap({ Film.slip(s, $0) }) else { return "交上去了，可是没拿到单号，取不回来。请对方到「\(s.name)」的控制台看，别自己再交一次" }
-        let name = filmName(d["name"] as? String ?? "", prompt)
-        films.append(Film(studio: s.rawValue, ask: slip.ask, take: slip.take, file: name))
-        watchFilms()
+        guard films.contains(where: { $0.file == name }) else { return "交上去了，可是没拿到单号，取不回来。请对方到「\(s.name)」的控制台看，别自己再交一次" }
         return "交上去了「\(name)」，正在做，一般要几分钟。做好会自己出现在聊天里这张卡片上，也在作品页的文档里。你不用等，也别再交一次；对方问好了没有，就请对方看卡片"
     }
 
@@ -146,7 +162,9 @@ extension Home {
         let clean = (raw.isEmpty ? String(prompt.prefix(16)) : raw).filter { !"/\\:*?\"<>|「」.".contains($0) && !$0.isNewline }.trimmingCharacters(in: .whitespaces)
         let stem = clean.isEmpty ? String(localized: "视频") : String(clean.prefix(40))
         var name = stem + ".mp4", n = 2
-        while fileURL(name) != nil || films.contains(where: { $0.file == name }) { name = "\(stem) (\(n)).mp4"; n += 1 }
+        let used = Set(Reel.used)
+        while fileURL(name) != nil || used.contains(name) { name = "\(stem) (\(n)).mp4"; n += 1 }
+        Reel.used.append(name)
         return name
     }
 
@@ -156,42 +174,61 @@ extension Home {
         filming = Task {
             defer { filming = nil }
             while films.contains(where: { $0.oops == nil }) {
-                for f in films where f.oops == nil { await look(f) }
+                for f in films where f.oops == nil { await peek(f) }
                 try? await Task.sleep(for: .seconds(8))
             }
         }
     }
 
-    private func look(_ f: Film) async {
+    private func peek(_ f: Reel) async {
         func end(_ why: String) { if let i = films.firstIndex(of: f) { films[i].oops = why } }
-        guard let s = Studio(rawValue: f.studio), s.ready else { return end(String(localized: "服务已移除，无法取回视频")) }
-        guard Date.now.timeIntervalSince(f.at) < Film.good else { return end(String(localized: "视频已过期，无法取回")) }
-        guard var got = try? await Film.call(s, f.ask) else { return }      // 没网：下回再看
-        if got.status == 404 { return end(String(localized: "视频已过期，无法取回")) }
-        if got.status == 401 || got.status == 403 { return end(String(localized: "密钥不正确")) }
+        let age = Date.now.timeIntervalSince(f.at)
+        guard age < Reel.good else { return end(String(localized: "视频已过期，无法取回")) }
+        guard let s = Studio(rawValue: f.studio), s.ready, !filmLoading.contains(f.file) else { return }      // 服务移除了：先放着，接回来再取
+        if let t = filmSeen[f.file], Date.now.timeIntervalSince(t) < (age < 1200 ? 7 : 120) { return }      // 二十分钟还没好的，两分钟看一回
+        filmSeen[f.file] = .now
+        let key = Keychain.read(s.spot)
+        guard var got = try? await Reel.call(s, key, f.ask) else { return }      // 没网：下回再看。401、404 也许只是换了密钥，同样下回再看
         guard (200..<300).contains(got.status), let d = JSON.read(got.text) else { return }
-        var step = Film.step(s, d)
+        var step = Reel.step(s, d)
         if step == .fetch {
-            guard let r = try? await Film.call(s, f.take) else { return }
+            guard let r = try? await Reel.call(s, key, f.take) else { return }
             got = r
-            if got.status >= 500 || got.status == 429 { return }
+            if got.status >= 500 || got.status == 429 {      // 说做好了却取不出来：多试几回，一直这样就是没做成
+                filmTries[f.file, default: 0] += 1
+                return filmTries[f.file, default: 0] < 6 ? () : end(Reel.plain(""))
+            }
             let d = JSON.read(got.text) ?? [:]
-            step = got.status < 300 ? Film.step(s, d) : .failed((d["detail"] as? [[String: Any]])?.first?["msg"] as? String ?? d["detail"] as? String ?? "")
+            step = got.status < 300 ? Reel.step(s, d) : .failed((d["detail"] as? [[String: Any]])?.first?["msg"] as? String ?? d["detail"] as? String ?? "")
         }
         switch step {
         case .wait, .fetch: return
-        case .failed(let why): end(Film.plain(Brush.hush(why, Keychain.read(s.spot))))
+        case .failed(let why): end(Reel.plain(Brush.hush(why, key)))
         case .done(let u):
-            guard let (t, r) = try? await URLSession.shared.download(from: u), (r as? HTTPURLResponse)?.statusCode == 200 else { return }      // 下载断了：链接一天内都在，下回再下。不带密钥
-            let to = fileDir.appending(path: f.file)
-            do {
-                try FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
-                if !FileManager.default.fileExists(atPath: to.path(percentEncoded: false)) { try FileManager.default.moveItem(at: t, to: to) }
-            } catch { return end(String(localized: "存储空间不足，视频未能保存")) }
-            films.removeAll { $0.file == f.file }
-            filesVersion += 1
-            flash(String(localized: "视频已生成"))
+            filmLoading.insert(f.file)      // 下载另外跑：一段下得慢，不耽误看别的做好了没有
+            Task { await bring(f, u); filmLoading.remove(f.file) }
         }
+    }
+
+    /// 把做好的下载到作品里。不带密钥；断了下回再下
+    private func bring(_ f: Reel, _ u: URL) async {
+        guard let (t, r) = try? await URLSession.shared.download(from: u) else { return }
+        let status = (r as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            if [403, 404, 410].contains(status), Date.now.timeIntervalSince(f.at) > 86400, let i = films.firstIndex(of: f) { films[i].oops = String(localized: "视频已过期，无法取回") }
+            return
+        }
+        let to = fileDir.appending(path: f.file)
+        do {
+            try FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
+            if !FileManager.default.fileExists(atPath: to.path(percentEncoded: false)) { try FileManager.default.moveItem(at: t, to: to) }
+        } catch {
+            if let i = films.firstIndex(of: f) { films[i].oops = String(localized: "存储空间不足，视频未能保存") }
+            return
+        }
+        films.removeAll { $0.file == f.file }
+        filesVersion += 1
+        flash(String(localized: "视频已生成"))
     }
 }
 
@@ -226,6 +263,8 @@ struct FilmCard: View {
         } else if let f = home.films.first(where: { $0.file == name }) {
             if let why = f.oops {
                 Label(why, systemImage: "exclamationmark.circle").font(.ui(.subheadline)).foregroundStyle(.secondary)
+            } else if let s = Studio(rawValue: f.studio), !s.ready {
+                Label("重新连接「\(s.name)」后取回视频", systemImage: "exclamationmark.circle").font(.ui(.subheadline)).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -236,6 +275,8 @@ struct FilmCard: View {
                 .card()
                 .accessibilityElement(children: .combine)
             }
+        } else {
+            Label("视频已删除", systemImage: "trash").font(.ui(.subheadline)).foregroundStyle(.secondary)
         }
     }
 }
