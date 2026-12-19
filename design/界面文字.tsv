@@ -945,3 +945,5 @@ Sources	无法连接，请检查网络		Couldn’t connect. Check your network.
 Sources	服务返回错误（%@），请稍后重试		The service returned an error (%@). Try again later.
 Sources	当前没有可用的服务。可在「图片服务」中直接连接，或连接支持图片生成的 AI。		No service is available. Connect one directly in Image Services, or connect an AI that supports image generation.
 Sources	按张计费，费用由所选服务收取。使用自己的电脑时不产生费用。		Billed per image by the selected service. There’s no charge when you use your own computer.
+Sources	Apple 图乐园		Apple Image Playground
+Sources	未连接其他服务时，使用 Apple 图乐园生成图片，不产生费用。		When no other service is connected, images are created with Apple Image Playground at no charge.

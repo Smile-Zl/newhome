@@ -263,7 +263,7 @@ extension Home {
     /// 可能会画图的几家：设置里指定的就它一家；自动时正在聊的排前面
     var painters: [Mind] {
         let pick = Ability.draw
-        guard pick != "none" else { return [] }
+        guard pick != "none", pick != "apple" else { return [] }
         let studios = Studio.all, all = minds.filter { Brush.kind($0.base, $0.style) != nil } + studios
         if !pick.isEmpty { return all.filter { $0.id == pick } }
         let now = (speaker ?? mind)?.id
@@ -329,6 +329,12 @@ extension Home {
             photo = p
         default: break
         }
+        if Playground.ok, Ability.draw == "apple" || Ability.draw.isEmpty && painters.isEmpty {      // 选了图乐园，或者一家会画的都没接
+            guard !calling else { return "正在通话，没打开图乐园。挂断以后再画" }
+            guard let d = await Playground.paint(prompt, photo: photo) else { return Task.isCancelled ? "停下了" : "打开了苹果的图乐园，对方没有选图，没画成。别自己再打开一次" }
+            guard !Task.isCancelled, id == chat else { return "停下了" }
+            return await hang(d, one, in: b, by: "苹果图乐园，对方自己挑的")
+        }
         guard let e = await easel(photo: photo != nil) else {
             if Task.isCancelled { return "停下了" }
             return painters.isEmpty
@@ -346,13 +352,19 @@ extension Home {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return "停下了" }
             return "没画成（\(e.mind.name) 的 \(e.model)）：" + Trouble(error).words + "。照实告诉对方，别自己一直重试"
         }
+        return await hang(data, one, in: b, by: "\(e.mind.name) 的 \(e.model)")
+    }
+
+    /// 画好的摆进聊天
+    private func hang(_ data: Data, _ one: Act, in b: Bubble, by: String) async -> String {
+        let chat = id
         let blind = (speaker ?? mind)?.blind == true, note = blind ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(data) }.value) : ""
         guard !Task.isCancelled, id == chat else { return "停下了" }
         guard let name = keepPicture(data, side: 2048, quality: 0.92) else { return "画好了，可是图存不下来" }
         if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
         shotFor[one.id] = name
         filesVersion += 1      // 作品页的媒体跟着刷新
-        return "画好了，已经摆在聊天里，对方看得到，图也在这次结果里（\(e.mind.name) 的 \(e.model)）。别再贴链接，也别自己重画；哪里不对就说一句，等对方说了再改" + note
+        return "画好了，已经摆在聊天里，对方看得到，图也在这次结果里（\(by)）。别再贴链接，也别自己重画；哪里不对就说一句，等对方说了再改" + note
     }
 }
 
@@ -411,7 +423,8 @@ struct DrawSection: View {
             Picker("服务", selection: $draw) {
                 Text("自动").tag("")
                 ForEach(able) { Text($0.name).tag($0.id) }
-                if !draw.isEmpty, draw != "none", !able.contains(where: { $0.id == draw }) { Text("不可用的服务").tag(draw) }
+                if Playground.ok || draw == "apple" { Text("Apple 图乐园").tag("apple") }
+                if !draw.isEmpty, draw != "none", draw != "apple", !able.contains(where: { $0.id == draw }) { Text("不可用的服务").tag(draw) }
                 Text("关闭").tag("none")
             }
             if let m = able.first(where: { $0.id == draw }), !models.isEmpty || !model.isEmpty {
@@ -424,7 +437,7 @@ struct DrawSection: View {
             }
             NavigationLink { StudiosPage() } label: { Text("图片服务") }.accessibilityIdentifier("图片服务")
         } header: { Text("图片生成") } footer: {
-            Text(able.isEmpty ? "当前没有可用的服务。可在「图片服务」中直接连接，或连接支持图片生成的 AI。" : "按张计费，费用由所选服务收取。使用自己的电脑时不产生费用。")
+            Text(able.isEmpty && Playground.ok ? "未连接其他服务时，使用 Apple 图乐园生成图片，不产生费用。" : able.isEmpty ? "当前没有可用的服务。可在「图片服务」中直接连接，或连接支持图片生成的 AI。" : "按张计费，费用由所选服务收取。使用自己的电脑时不产生费用。")
         }
         .onChange(of: draw) { model = ""; models = [] }
         .task(id: draw) {

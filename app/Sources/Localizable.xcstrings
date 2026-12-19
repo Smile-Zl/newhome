@@ -839,6 +839,16 @@
         }
       }
     },
+    "Apple 图乐园": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Image Playground"
+          }
+        }
+      }
+    },
     "Apple 天气 · 数据来源": {
       "localizations": {
         "en": {
@@ -10279,6 +10289,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not Connected"
+          }
+        }
+      }
+    },
+    "未连接其他服务时，使用 Apple 图乐园生成图片，不产生费用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When no other service is connected, images are created with Apple Image Playground at no charge."
           }
         }
       }
