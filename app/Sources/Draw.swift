@@ -92,7 +92,9 @@ nonisolated struct Brush: Sendable {
         let m = model.lowercased()
         let all: [String: String] = if kind == .ark {      // 都在 260 万像素以内：再大贵一档
             ["square": "1536x1536", "portrait": "1344x1792", "landscape": "1792x1344", "tall": "1152x2048", "wide": "2048x1152"]
-        } else if kind == .sd {
+        } else if kind == .sd {      // 12-19 在 8G 显存的笔记本上量的：896×1152 一张两分多钟，640×832 不到半分钟
+            ["square": "768x768", "portrait": "704x896", "landscape": "896x704", "tall": "576x1024", "wide": "1024x576"]
+        } else if kind == .fal {
             ["square": "1024x1024", "portrait": "896x1152", "landscape": "1152x896", "tall": "768x1344", "wide": "1344x768"]
         } else if kind == .glm, m.contains("glm-image") {
             ["square": "1280x1280", "portrait": "1088x1472", "landscape": "1472x1088", "tall": "960x1728", "wide": "1728x960"]
@@ -125,7 +127,7 @@ nonisolated struct Brush: Sendable {
             guard !lean else { return (model, body) }
             body["output_format"] = "jpeg"
             if model.hasPrefix("fal-ai/flux") {      // 这两个认宽高，别的认比例
-                let wh = size(.sd, model, shape).split(separator: "x").compactMap { Int($0) }
+                let wh = size(kind, model, shape).split(separator: "x").compactMap { Int($0) }
                 body["image_size"] = ["width": wh[0], "height": wh[1]]
             } else if photo == nil { body["aspect_ratio"] = ratio(shape) }      // 照着改的：默认跟原图一样
             return (model, body)
@@ -134,7 +136,7 @@ nonisolated struct Brush: Sendable {
             var body: [String: Any] = ["prompt": prompt, "steps": 20]
             if let photo {
                 body["init_images"] = [photo.base64EncodedString()]
-                body["denoising_strength"] = 0.55
+                body["denoising_strength"] = 0.75      // 0.55 几乎改不动：让白猫变黑猫，还是白的
             }
             if !lean { (body["width"], body["height"]) = (wh[0], wh[1]) }
             return (photo == nil ? "txt2img" : "img2img", body)

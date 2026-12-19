@@ -79,7 +79,7 @@ import Testing
         #expect((Brush.ask(.fal, "fal-ai/flux-2", "猫", "wide", photo: nil).body["image_size"] as? [String: Int]) == ["width": 1344, "height": 768])
         #expect(Brush.pick(.fal, Studio.fal.models, photo: true) == "fal-ai/nano-banana-2/edit" && Brush.pick(.fal, Studio.fal.models, photo: false) == "blackforestlabs/flux-3.1/text-to-image")
         let sd = Brush.ask(.sd, "Stable Diffusion", "cat", "square", photo: photo)
-        #expect(sd.path == "img2img" && (sd.body["init_images"] as? [String])?.count == 1 && Brush.ask(.sd, "x", "cat", "square", photo: nil).path == "txt2img")
+        #expect(sd.path == "img2img" && (sd.body["init_images"] as? [String])?.count == 1 && sd.body["width"] as? Int == 768 && Brush.ask(.sd, "x", "cat", "square", photo: nil).path == "txt2img")
         let raw = Data(repeating: 7, count: 900)
         #expect(Brush.find(["images": [raw.base64EncodedString()]] as [String: Any]) == .data(raw))      // 电脑上的：图直接是一串字
         #expect(Brush.find(["images": [["url": "https://v3.fal.media/a.jpg"]]] as [String: Any]) == .link(URL(string: "https://v3.fal.media/a.jpg")!))

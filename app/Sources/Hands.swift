@@ -463,7 +463,7 @@ nonisolated struct Tool {
                 "url": s("要打开的网页，https 开头"),
                 "copy": s("先替对方复制好的文字，打开以后对方粘贴就行（比如要发到微信里的话）"),
             ]),
-            Tool(part: .make, name: "draw", about: "画一张图，或者照着一张图改。对方说「画……」「生成一张……」「做张海报、壁纸、插画」「把这张照片改成……」时用。画好直接摆在聊天里，不用贴链接。画一张要十几秒到一两分钟，按张花对方的钱：一次一张，对方没说不满意就别重画。", fields: [
+            Tool(part: .make, name: "draw", about: "画一张图，或者照着一张图改。对方说「画……」「生成一张……」「做张海报、壁纸、插画」「把这张照片改成……」时用。画好直接摆在聊天里，不用贴链接。画一张要十几秒到一两分钟，按张花对方的钱：一次一张，对方没说不满意就别重画。" + (Studio.mine.ready ? "对方接着自己电脑上的 Stable Diffusion：prompt 用英文写；照着改的时候，把改好以后的整个画面写全，不能只写改哪里。" : ""), fields: [
                 "prompt": s("完整的画面：主体、场景、风格、构图、光线，图里要写的字用引号写清楚。照对方说的来，没说清的你定，别加对方没提的人。改图就写清楚改哪里、别的不动"),
                 "shape": ["type": "string", "enum": Brush.shapes, "description": "画幅：square 方、portrait 竖、landscape 横、tall 长竖（手机壁纸）、wide 宽横。不写是方的"],
                 "from": ["type": "string", "enum": ["photo", "drawn"], "description": "照着哪张改：photo 是对方最近发的那张，drawn 是这段聊天里最近画的那张。从头画就不写"],
