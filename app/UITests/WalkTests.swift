@@ -654,6 +654,7 @@ final class WalkTests: XCTestCase {
             app.swipeUp()      // 反馈在最底下
             app.buttons["反馈"].firstMatch.tap()
             XCTAssert(app.navigationBars["反馈"].waitForExistence(timeout: 5), "没打开反馈")
+            XCTAssertFalse(app.navigationBars["反馈"].buttons["分享"].isEnabled, "什么都没写也能分享")
             shot("设置-反馈")
             app.buttons["查看诊断信息"].firstMatch.tap()
             XCTAssert(app.staticTexts["设备型号"].waitForExistence(timeout: 5), "没打开诊断信息")

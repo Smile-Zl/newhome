@@ -1694,7 +1694,7 @@ struct Steps: View {
         if running, let at = acts.firstIndex(where: { $0.result.isEmpty }) {
             let now = acts[at], i = at + 1
             let d = Act.doing(now.name)
-            return (d.isEmpty ? String(localized: "正在处理") : d.hasPrefix("在") ? "正" + d : d) + (acts.count > 1 ? String(localized: " · 第 \(i)/\(acts.count) 步") : "")
+            return (d.isEmpty ? String(localized: "正在处理") : d) + (acts.count > 1 ? String(localized: " · 第 \(i)/\(acts.count) 步") : "")
         }
         let bad = acts.filter(\.refused).count
         return Steps.summary(acts) + (bad > 0 ? String(localized: " · \(bad) 项未完成") : "")
@@ -1706,9 +1706,8 @@ struct Steps: View {
         if acts.count == 1, let a = acts.first { return a.brief }
         var names: [String] = [], count: [String: Int] = [:], other = 0
         for a in acts {
-            let d = Act.doing(a.name)
-            guard d.hasPrefix("在"), d.count > 1 else { other += 1; continue }
-            let w = String(d.dropFirst())
+            let w = Act.done(a.name)
+            guard !w.isEmpty else { other += 1; continue }
             if count[w] == nil { names.append(w) }
             count[w, default: 0] += 1
         }
@@ -1835,8 +1834,8 @@ private struct ActSheet: View {
     let act: Act
 
     private var title: String {
-        let d = Act.doing(act.name)
-        return d.hasPrefix("在") ? String(d.dropFirst()) : (d.isEmpty ? String(localized: "工具调用") : d)
+        let d = Act.done(act.name)
+        return d.isEmpty ? String(localized: "工具调用") : d
     }
 
     var body: some View {

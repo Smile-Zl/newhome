@@ -727,9 +727,11 @@ struct CoreTests {
 
     @Test func 工具调用收成一句话() {
         func act(_ n: String) -> Act { Act(id: UUID().uuidString, name: n, input: "{}", result: "好了") }
-        #expect(Steps.summary([act("weather"), act("weather"), act("make")]) == String(localized: "\("查天气") \(2) 次") + String(localized: "、") + "写代码")
+        let did = Act.done      // 测试机是英文的：跟着界面语言比
+        #expect(Steps.summary([act("weather"), act("weather"), act("make")]) == String(localized: "\(did("weather")) \(2) 次") + String(localized: "、") + did("make"))
+        #expect(!did("weather").isEmpty && !did("make").isEmpty && did("没有这个工具").isEmpty)
         #expect(Steps.summary([act("没有这个工具"), act("另一个")]) == String(localized: "使用了 \(2) 个工具"))
-        #expect(Steps.summary([act("weather"), act("没有这个工具")]) == "查天气" + String(localized: "、") + String(localized: "另外 \(1) 项"))
+        #expect(Steps.summary([act("weather"), act("没有这个工具")]) == did("weather") + String(localized: "、") + String(localized: "另外 \(1) 项"))
     }
 
     @Test func 照片上蒙的那层跟着深浅色() {
