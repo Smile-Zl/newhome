@@ -138,7 +138,8 @@ struct BoardView<Line: View>: View {
     @State private var target: String?      // 拖着的那块现在压在谁上面：松手就跟它换位置
     @GestureState private var holding = false      // 手还按着（中途被打断也会变回 false，好把抬起来的放回去）
     @GestureState private var sizing = false
-    @State private var stretch: (id: String, base: CGSize)?      // 正拖着角改大小的那块，开始时多大
+    @State private var stretch: (id: String, base: CGSize, was: Slab, from: CGPoint)?      // 正拖着角改大小的那块：开始时多大、原来什么样、手从哪儿按下的
+    @State private var voided: CGPoint?      // 这一下拖角不算了（其实是在拧）：记着它从哪儿按下的，手抬起来才清
     @State private var opened: Slab?        // 轻点了哪块：改它
     @State private var thenOpen: Slab?      // 刚加的便签、倒数日：加完接着改
     @AppStorage("home.board.free") private var free = false      // 手账排法
@@ -189,7 +190,14 @@ struct BoardView<Line: View>: View {
         .padding(.top, top)
         .animation(Motion.pick(Motion.layout), value: slabs)
         .onChange(of: holding) { _, now in if !now, lifted != nil { withAnimation(Motion.pick(Motion.layout)) { lifted = nil }; target = nil } }
-        .onChange(of: sizing) { _, now in if !now { stretch = nil } }
+        .onChange(of: sizing) { _, now in if !now { stretch = nil; voided = nil } }
+        .onChange(of: twist?.id) { _, now in      // 拧起来了：有一指正好压在拖大小的角上的话，那一指不算，已经变了的大小退回去
+            guard now != nil, let was = stretch else { return }
+            voided = was.from
+            stretch = nil
+            guard let k = slabs.firstIndex(where: { $0.id == was.id }), slabs[k].w != was.was.w || slabs[k].h != was.was.h else { return }
+            withAnimation(Motion.pick(Motion.layout)) { (slabs[k].w, slabs[k].h, slabs[k].x) = (was.was.w, was.was.h, was.was.x) }
+        }
         .onChange(of: free) { _, on in
             let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
             withAnimation(Motion.pick(Motion.layout)) {
@@ -264,7 +272,6 @@ struct BoardView<Line: View>: View {
                     Color.clear.contentShape(.rect)
                         .onTapGesture { opened = s }
                         .gesture(move(s))
-                        .simultaneousGesture(rotate(s))
                         .accessibilityElement().accessibilityLabel(label(s)).accessibilityAddTraits(.isButton).accessibilityHint("轻点进行编辑，按住拖动可调整位置")
                         .accessibilityIdentifier("板子." + s.kind.rawValue)
                 }
@@ -296,6 +303,7 @@ struct BoardView<Line: View>: View {
                         .transition(.opacity)
                 }
             }
+            .simultaneousGesture(rotate(s), isEnabled: arranging)      // 挂在整块上，连右下角的把手也算：一指压在把手上时也数得到两指，知道是在拧，不是在拖大小
             .modifier(SlabMenu(on: !arranging, arrange: { arranging = true }, remove: { slabs.removeAll { $0.id == s.id } }))
     }
 
@@ -355,7 +363,9 @@ struct BoardView<Line: View>: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("board"))
             .updating($sizing) { _, state, _ in state = true }
             .onChanged { v in
-                if stretch?.id != s.id { stretch = (s.id, CGSize(width: len(s.w), height: len(s.h))) }
+                if twist != nil { voided = v.startLocation }      // 正拧着，这一指是拧的那两指之一
+                guard voided != v.startLocation else { return }
+                if stretch?.id != s.id { stretch = (s.id, CGSize(width: len(s.w), height: len(s.h)), s, v.startLocation) }
                 guard let base = stretch?.base, let k = slabs.firstIndex(where: { $0.id == s.id }) else { return }
                 let n = Slabs.nearest((base.width + v.translation.width + gap) / (cell + gap), (base.height + v.translation.height + gap) / (cell + gap), s.kind)
                 guard n.w != slabs[k].w || n.h != slabs[k].h else { return }
@@ -375,7 +385,7 @@ struct BoardView<Line: View>: View {
 
     /// 两指一拧：歪过去（离摆正很近就吸回摆正）
     private func rotate(_ s: Slab) -> some Gesture {
-        RotateGesture()
+        RotateGesture(minimumAngleDelta: .zero)      // 两指一动就算，别等拧出角度：那一会儿大小已经被拖变了
             .updating($twist) { v, state, _ in state = (id: s.id, angle: v.rotation.degrees) }
             .onEnded { v in
                 guard let k = slabs.firstIndex(where: { $0.id == s.id }) else { return }

@@ -14,6 +14,8 @@ nonisolated struct Place: Codable, Equatable, Sendable {
     var blank = false                // 那段对话还一句没说：编号留着，没发的字才找得回来
     var app: Int?                    // 正开着的小应用
     var web: String?                 // 聊天旁边正开着的网页
+    var desk = ""                    // 首页输入框里没发的字
+    var pick = ""                    // 对话列表顶上选着的那一类
 
     static var file: URL { .libraryDirectory.appending(path: "place.json") }
     static let good: TimeInterval = 24 * 3600
@@ -75,13 +77,14 @@ extension Home {
     /// 退到后台时记一下
     func keepPlace(_ nav: Nav, seat: String) {
         let web = browsing ? WebDesk.shared.address : ""
-        Place(seat: seat, path: nav.path.map(\.code), tab: nav.tab, stacks: nav.stacks.map { $0.map(\.code) }, chat: id, blank: bubbles.isEmpty,
-              app: playing?.id, web: web.isEmpty ? nil : web).save()
+        Place(seat: seat, path: nav.path.map(\.code), tab: nav.tab, stacks: nav.stacks.map { $0.map(\.code) }, chat: id,
+              blank: bubbles.isEmpty && !isGroup && !entries.contains { $0.id == id },      // 建好还没说话的群：成员、名字要照存着的来
+              app: playing?.id, web: web.isEmpty ? nil : web, desk: deskText, pick: pastPick).save()
     }
 
     /// 上回开着的小应用、网页也打开。一启动就被通知、小组件带去了别处的，不管
     func reopen(_ p: Place) {
-        guard goChat == 0, pageAsk == 0 else { return }
+        guard goChat == 0, pageAsk == 0, playing == nil, !browsing, id == p.chat else { return }
         if let a = p.app, let t = things.first(where: { $0.id == a }) { playing = t }
         else if let w = p.web.flatMap({ URL(string: $0) }), p.chat == id { browse(w) }
     }
@@ -108,6 +111,7 @@ struct Comeback: ViewModifier {
         let was = seat
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
         guard !was.isEmpty, let p = Place.kept, p.seat == was, home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
+        (home.deskText, home.pastPick) = (p.desk, p.pick)
         let chat = p.chat.map { home.sit($0, blank: p.blank) } ?? false
         nav.restore(p, chat: chat)
         Task { try? await Task.sleep(for: .milliseconds(400)); home.reopen(p) }      // 等这一页摆好，再把上回开着的小应用、网页打开

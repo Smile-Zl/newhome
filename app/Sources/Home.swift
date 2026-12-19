@@ -270,6 +270,8 @@ import UserNotifications
     @ObservationIgnored var drop: Drop?      // 分享进来、等着放进输入框的
     var dropTurn = 0
     var browsing = false      // 内置浏览器开着
+    @ObservationIgnored var deskText = ""      // 首页输入框里没发的字、对话列表选着哪一类：记着，系统关掉再开还在（Place）
+    @ObservationIgnored var pastPick = ""
     @ObservationIgnored var passing: [String: Data] = [:]      // 只过一下手的画面：看网页时拍的，给完 AI 就算，不存盘
     @ObservationIgnored var pageRead: (url: String, page: WebReader.Page, login: Bool)?      // 刚读的那一页：长的接着读用
     @ObservationIgnored var privateAt = -10      // 在她第几句的时候看过要登录的网页

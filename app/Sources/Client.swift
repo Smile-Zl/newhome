@@ -419,7 +419,7 @@ nonisolated struct Client: Sendable {
     nonisolated final class Near: NSObject, URLSessionTaskDelegate, Sendable {
         static func ok(_ from: URL?, _ to: URL?) -> Bool {
             guard let a = from, let b = to, let h = a.host()?.lowercased(), h == b.host()?.lowercased() else { return false }
-            return a.port == b.port && (a.scheme == b.scheme) || a.scheme == "http" && b.scheme == "https"
+            return a.scheme == b.scheme && a.port == b.port || a.scheme == "http" && b.scheme == "https" && [nil, 80].contains(a.port) && [nil, 443].contains(b.port)      // 换了端口就可能是另一个服务
         }
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
             completionHandler(Near.ok(task.originalRequest?.url, request.url) ? request : nil)

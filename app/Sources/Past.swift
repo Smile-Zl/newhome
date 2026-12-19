@@ -190,6 +190,8 @@ struct Past: View {
         .sheet(item: Binding { here && !home.switching ? home.connecting : nil } set: { if $0 == nil { home.connecting = nil } }) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()).modifier(Frosted()) }      // 小帮手替人选了哪一家
         .modifier(PickGround(on: $choosing) { ground($0) })
         .onAppear { here = true }
+        .onAppear { if folder == nil, pick == nil, case .folder(let f)? = Route(code: home.pastPick) { pick = f } }      // 选着哪一类：被系统关掉再开还在
+        .onChange(of: pick) { if folder == nil { home.pastPick = pick.map { Route.folder($0).code } ?? "" } }
         .onDisappear { here = false }
         .sheet(isPresented: $grouping, onDismiss: { if let g = made { made = nil; home.open(g); enter() } }) { NewGroup { made = $0 }.modifier(Follow()) }      // 等那页收好了再进去，不抢着推
         .askDelete($dropping, title: { String(localized: "删除「\($0.title)」？") }, message: { _ in DeleteNote.chat }) { home.drop($0.id) }

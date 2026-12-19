@@ -105,6 +105,8 @@ struct Desk: View {
         .task { if CommandLine.arguments.contains("-cutDemo"), let i = SlabPics.image(home.demoPicture(), home) { cutDemo = CutImage(image: i) } }      // 测试用：直接打开抠图，试双指放大
         .sheet(item: $cutDemo) { CutoutSheet(image: $0.image) { _ in } }
         .onAppear { visible = true; tick += 1; home.publishGlance() }
+        .onAppear { if text.isEmpty { text = home.deskText } }      // 打了一半、被系统关掉再开：还在
+        .onChange(of: text) { home.deskText = text }
         .onDisappear { visible = false }
         .onChange(of: phase) { _, p in if p == .active { tick += 1 } }      // 回到前台：日历可能变了
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in tick += 1 }

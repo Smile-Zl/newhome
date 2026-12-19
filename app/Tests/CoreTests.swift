@@ -1402,7 +1402,7 @@ struct UsageTests {
         // 跳转只跟到同一台服务器
         let a = URL(string: "https://a.com/v1/chat")
         #expect(Client.Near.ok(a, URL(string: "https://a.com/v2/chat")) && Client.Near.ok(URL(string: "http://a.com/v1"), URL(string: "https://a.com/v1")))
-        #expect(!Client.Near.ok(a, URL(string: "https://b.com/v1/chat")) && !Client.Near.ok(a, URL(string: "http://a.com/v1")) && !Client.Near.ok(a, URL(string: "https://a.com:8443/v1")))
+        #expect(!Client.Near.ok(a, URL(string: "https://b.com/v1/chat")) && !Client.Near.ok(a, URL(string: "http://a.com/v1")) && !Client.Near.ok(a, URL(string: "https://a.com:8443/v1")) && !Client.Near.ok(URL(string: "http://a.com:3000/v1"), URL(string: "https://a.com/v1")))
     }
 
     @Test func 工具名不露内部的() {
@@ -1413,10 +1413,10 @@ struct UsageTests {
     @MainActor @Test func 回到离开时那一页() throws {
         for r: Route in [.chat, .past, .works, .folder(.ai("a:b")), .folder(.groups), .folder(.loose)] { #expect(Route(code: r.code) == r) }
         let f = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        let p = Place(at: .now, seat: "甲", path: ["past", "chat"], tab: 1, stacks: [[], ["ai:deepseek", "chat"], []], chat: UUID())
+        let p = Place(at: .now, seat: "甲", path: ["past", "chat"], tab: 1, stacks: [[], ["ai:deepseek", "chat"], []], chat: UUID(), desk: "写到一半", pick: "groups")
         p.save(f)
         let got = try #require(Place.take(f))
-        #expect(got.seat == "甲" && got.chat == p.chat && got.stacks == p.stacks && Place.take(f) == nil)      // 读一次就没了
+        #expect(got.desk == "写到一半" && got.pick == "groups" && got.seat == "甲" && got.chat == p.chat && got.stacks == p.stacks && Place.take(f) == nil)      // 读一次就没了
         p.save(f)
         #expect(Place.take(f, now: .now.addingTimeInterval(25 * 3600)) == nil)      // 隔了一天多：从首页开始
         let n = Nav()

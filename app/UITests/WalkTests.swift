@@ -458,6 +458,15 @@ final class WalkTests: XCTestCase {
                 }
                 let count = app.descendants(matching: .any).matching(identifier: "板子.countdown").firstMatch
                 if count.exists { count.rotate(0.3, withVelocity: 1); sleep(1) }
+                // 两指压在右下角那个把手上转：只转，大小不变
+                let corner = app.descendants(matching: .any).matching(identifier: "板子.大小.countdown").firstMatch
+                XCTAssert(corner.exists, "没有改大小的把手")
+                if corner.exists {
+                    let was = corner.label
+                    corner.rotate(-0.5, withVelocity: -1.5)
+                    sleep(1)
+                    XCTAssertEqual(corner.label, was, "两指转的时候，把大小也改了")
+                }
                 shot("板-手账-挪了拧了")
             } else { XCTFail("编辑首页里没有「网格／手账」") }
             app.buttons["板子.完成"].firstMatch.tap()

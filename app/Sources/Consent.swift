@@ -22,10 +22,11 @@ extension Home {
         var top = Share.ready()
         for _ in 0..<12 where top == nil { try? await Task.sleep(for: .milliseconds(250)); top = Share.ready() }      // 有页面正在进出：等它停稳
         guard let top, !Task.isCancelled else { return false }
-        let yes = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+        let a = UIAlertController(title: String(localized: "允许将内容发送给「\(p.name)」？"),
+                                  message: String(localized: "你发送的消息、照片和文件，以及你允许 AI 读取的内容，将发送至 \(to) 处理，并适用该服务的隐私政策。"), preferredStyle: .alert)
+        let yes = await withTaskCancellationHandler {
+          await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             let answer = Answer(c)
-            let a = UIAlertController(title: String(localized: "允许将内容发送给「\(p.name)」？"),
-                                      message: String(localized: "你发送的消息、照片和文件，以及你允许 AI 读取的内容，将发送至 \(to) 处理，并适用该服务的隐私政策。"), preferredStyle: .alert)
             a.addAction(UIAlertAction(title: String(localized: "取消"), style: .cancel) { _ in answer.say(false) })
             let ok = UIAlertAction(title: String(localized: "允许"), style: .default) { _ in answer.say(true) }
             a.addAction(ok)
@@ -36,8 +37,9 @@ extension Home {
                 try? await Task.sleep(for: .seconds(1))
                 answer.say(false)
             }
-        }
-        guard yes else { return false }
+          }
+        } onCancel: { Task { @MainActor in a.dismiss(animated: true) } }      // 这边不接了（小帮手接到一半、退到后台）：框也收掉，上面那个等着的会答「没同意」
+        guard yes, !Task.isCancelled else { return false }
         UserDefaults.standard.set((UserDefaults.standard.stringArray(forKey: "aiAgreed") ?? []) + [mark], forKey: "aiAgreed")
         return true
     }
