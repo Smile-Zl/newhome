@@ -17,6 +17,7 @@ git log -1 --format=%s | sed 's/：.*//' | grep -q 看贴 && ONLY="$ONLY -only-t
 git log -1 --format=%s | sed 's/：.*//' | grep -q 看跑腿 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZErrand -only-testing:NewhomeTests"      # 说明里写了看跑腿：只跑闹钟、记账、相册、通讯录那一段
 git log -1 --format=%s | sed 's/：.*//' | grep -q 看画 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZDraw -only-testing:NewhomeTests"      # 说明里写了看画：只跑画图那一段
 git log -1 --format=%s | sed 's/：.*//' | grep -q 看分享 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZShare -only-testing:NewhomeTests"      # 说明里写了看分享：只跑从浏览器分享进来那一段
+git log -1 --format=%s | sed 's/：.*//' | grep -q 看回来 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZBack"      # 说明里写了看回来：只跑关掉再打开那一段
 git log -1 --format=%s | sed 's/：.*//' | grep -q 看网页 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZWeb -only-testing:NewhomeTests"      # 说明里写了看网页：只跑内置浏览器那一段
 [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
 mkdir -p out

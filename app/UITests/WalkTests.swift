@@ -776,6 +776,54 @@ final class WalkTests: XCTestCase {
         shot("划掉以后重开")
     }
 
+    /// 几种关法各走一遍，看系统留下什么：提交说明里写「看回来」只跑这一段
+    @MainActor func testZBack() {
+        continueAfterFailure = true
+        let app = XCUIApplication(), board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let typed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
+        func start(_ more: [String] = []) {
+            app.terminate()
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"] + more
+            app.launch()
+            XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20) || typed.exists)
+            if !typed.exists {
+                tabItem(app, "对话").tap()
+                XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
+                app.buttons["新建对话"].firstMatch.tap()
+            }
+            XCTAssert(typed.waitForExistence(timeout: 8))
+            sleep(1)
+        }
+        func icon() {      // 像人一样在桌面上点图标（不带测试参数）
+            XCUIDevice.shared.press(.home)
+            sleep(1)
+            let i = board.icons["Yowo"].firstMatch
+            for _ in 0..<4 where !(i.exists && i.isHittable) { board.swipeLeft(); sleep(1) }
+            XCTAssert(i.exists, "桌面上没找到图标")
+            i.tap()
+        }
+        func direct() { app.launchArguments.removeAll { $0 == "-quitAway" }; app.launch() }
+        func toss() {
+            func at(_ y: CGFloat) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+            at(0.998).press(forDuration: 0.05, thenDragTo: at(0.55), withVelocity: .slow, thenHoldForDuration: 1.5)
+            sleep(1)
+            at(0.5).press(forDuration: 0.05, thenDragTo: at(0.03), withVelocity: .fast, thenHoldForDuration: 0)
+            XCTAssert(app.wait(for: .notRunning, timeout: 10), "没划掉")
+        }
+        func away() { XCUIDevice.shared.press(.home); XCTAssert(app.wait(for: .notRunning, timeout: 15), "没自己关掉") }
+        func tell(_ name: String) {
+            let why = app.staticTexts["回来.说明"].firstMatch
+            _ = why.waitForExistence(timeout: 20)
+            sleep(3)
+            shot("回-" + name + (typed.exists ? "-在聊天-" : "-在首页-") + (why.exists ? why.label : "没有说明"))
+        }
+        start(["-quitAway"]); away(); direct(); tell("1自己退再launch")
+        start(["-quitAway"]); away(); icon(); tell("2自己退再点图标")
+        start(); XCUIDevice.shared.press(.home); sleep(3); app.terminate(); icon(); tell("3框架关再点图标")
+        start(); toss(); icon(); tell("4划掉再点图标")
+        start(); toss(); direct(); tell("5划掉再launch")
+    }
+
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。
     /// 每一步把滚动里头的数字记在截图名字里（看不见的标签 tail.debug）。提交说明里写「看滚动」只跑这一段，几分钟
     @MainActor func testZPin() {
@@ -1647,7 +1695,7 @@ final class WalkTests: XCTestCase {
             sleep(1)
             XCTAssert(wave.isSelected, "点了「波浪」没换上")
             shot("54-思考-波浪")
-            app.buttons["音律"].firstMatch.swipeLeft()
+            app.buttons["呼吸"].firstMatch.swipeLeft()
             sleep(1)
             shot("54-思考-后面几种")
         }

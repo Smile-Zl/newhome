@@ -6,6 +6,7 @@ import SwiftUI
 /// 一天以内算数，隔得更久从首页开始。单独一个文件，不进备份（里面可能有正看着的网址）
 nonisolated struct Place: Codable, Equatable, Sendable {
     var at = Date.now
+    var scene: String? = nil         // 系统给这个窗口的编号
     var seat = ""                    // 那张小纸条上写的
     var path: [String] = []          // 主屏幕版的页面
     var tab = 0                      // 标签版：哪个标签、各自的页面
@@ -75,7 +76,7 @@ extension Home {
     /// 退到后台时记一下
     func keepPlace(_ nav: Nav, seat: String) {
         let web = browsing ? WebDesk.shared.address : ""
-        Place(seat: seat, path: nav.path.map(\.code), tab: nav.tab, stacks: nav.stacks.map { $0.map(\.code) }, chat: id,
+        Place(scene: Comeback.scene, seat: seat, path: nav.path.map(\.code), tab: nav.tab, stacks: nav.stacks.map { $0.map(\.code) }, chat: id,
               blank: bubbles.isEmpty && !isGroup && !entries.contains { $0.id == id },      // 建好还没说话的群：成员、名字要照存着的来
               app: playing?.id, web: web.isEmpty ? nil : web, desk: deskText, pick: pastPick).save()
     }
@@ -95,12 +96,20 @@ struct Comeback: ViewModifier {
     @Environment(\.scenePhase) private var phase
     @SceneStorage("seat") private var seat = ""
     @State private var settled = false
+    @State private var more = ""
+    static var scene: String? { UIApplication.shared.connectedScenes.first?.session.persistentIdentifier }
+    static var tossed = 0
 
     func body(content: Content) -> some View {
         if settled {
             content.onChange(of: phase) { if phase == .background { home.keepPlace(nav, seat: seat); Comeback.quit() } }
+                .task {      // 自动测试用：晚一点才来的消息（系统说哪个窗口被划掉了）也记上
+                    guard !Comeback.said.isEmpty else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    more = "；划掉的消息 \(Comeback.tossed)"
+                }
                 .overlay(alignment: .topLeading) {
-                    if !Comeback.said.isEmpty { Text(verbatim: Comeback.said).font(.system(size: 1)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("回来.说明") }
+                    if !Comeback.said.isEmpty { Text(verbatim: Comeback.said + more).font(.system(size: 1)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("回来.说明") }
                 }
         } else {
             Color(.systemBackground).ignoresSafeArea().onAppear(perform: settle)
@@ -119,8 +128,9 @@ struct Comeback: ViewModifier {
     private func settle() {
         defer { settled = true }
         let was = seat
-        if CommandLine.arguments.contains("-keepPlace") {
-            Comeback.said = "纸条：\(was.isEmpty ? "没有" : String(was.prefix(6)))；记着的：\(Place.kept.map { "\($0.seat.prefix(6)) 标签\($0.tab) \($0.stacks)" } ?? "没有")；通知：\(home.goChat) \(home.pageAsk)"
+        if CommandLine.arguments.contains("-keepPlace") { UserDefaults.standard.set(true, forKey: "back.test") }
+        if UserDefaults.standard.bool(forKey: "back.test") {
+            Comeback.said = "窗口：\(Place.kept.map { $0.scene == Comeback.scene ? "同" : "不同" } ?? "没记") 现在\(Comeback.scene?.prefix(4) ?? "没有")；纸条：\(was.isEmpty ? "没有" : String(was.prefix(6)))；记着的：\(Place.kept.map { "\($0.seat.prefix(6)) 标签\($0.tab) \($0.stacks)" } ?? "没有")；通知：\(home.goChat) \(home.pageAsk)"
         }
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
         guard !was.isEmpty, let p = Place.kept, p.seat == was, home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
