@@ -299,7 +299,7 @@ struct Tweak: View {
     }
 
     /// 一排样子：每格画的就是选了以后的真样子（垫着现在的背景，材质透不透看得出来），下面一行名字，点一下换上
-    private func tiles(_ now: String, _ all: [(String, String)], draw: @escaping (String) -> AnyView, pick: @escaping (String) -> Void) -> some View {
+    private func tiles(_ now: String, _ all: [(String, String)], scene: Bool = false, draw: @escaping (String) -> AnyView, pick: @escaping (String) -> Void) -> some View {
         let p = Paint(home.look, dark: scheme == .dark)
         return ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 10) {
@@ -307,8 +307,8 @@ struct Tweak: View {
                 Button { pick(key) } label: {
                     VStack(spacing: 6) {
                         ZStack {
-                            LinearGradient(colors: p.ground.map(\.color), startPoint: .top, endPoint: .bottom)
-                            draw(key).padding(6)
+                            if scene { SwatchScene() } else { LinearGradient(colors: p.ground.map(\.color), startPoint: .top, endPoint: .bottom) }
+                            draw(key).padding(scene ? 9 : 6)
                         }
                         .frame(height: 48)
                         .clipShape(.rect(cornerRadius: 12))
@@ -603,7 +603,7 @@ struct Tweak: View {
 
     /// 气泡的材质、留白、不透明度（你的和 AI 的气泡一起变）
     @ViewBuilder private func shape(_ p: Paint) -> some View {
-        tiles(p.bubbleStyle, [("solid", String(localized: "实色")), ("material", String(localized: "磨砂")), ("glass", String(localized: "玻璃"))]) { key in
+        tiles(p.bubbleStyle, [("solid", String(localized: "实色")), ("material", String(localized: "磨砂")), ("glass", String(localized: "玻璃"))], scene: true) { key in
             AnyView(BubbleFill(color: p.mine.color, ink: p.mineInk.color, pattern: nil, corner: 12, style: key, alpha: p.alpha))
         } pick: { v in home.tweak { $0.bubble_style = v == "solid" ? nil : v } }
         LabeledContent("留白") {
@@ -616,5 +616,28 @@ struct Tweak: View {
 
     private func shade(_ now: RGB, _ set: @escaping (inout Look, String) -> Void) -> Binding<Color> {
         Binding { now.color } set: { c in if let r = RGB(c) { home.tweak(animated: false) { set(&$0, r.hex) } } }
+    }
+}
+
+/// 气泡材质小样后面垫的：用着照片就是那张照片，没有就画一小片有深有浅的——白底上实色、磨砂、玻璃看着一个样，没法挑
+private struct SwatchScene: View {
+    @Environment(Home.self) private var home
+    @Environment(\.paint) private var paint
+    @State private var photo: UIImage?
+
+    var body: some View {
+        Color.clear
+            .overlay {
+                if let photo { Image(uiImage: photo).resizable().scaledToFill() }
+                else {
+                    LinearGradient(colors: [paint.accent.color.opacity(0.55), paint.ground[0].color], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Circle().fill(paint.accent.color).frame(width: 30).offset(x: 12, y: 10)
+                }
+            }
+            .clipped()
+            .task(id: paint.photo) {
+                guard let n = paint.photo, let d = home.picture(n) else { photo = nil; return }
+                photo = await Task.detached { Home.slim(d, side: 240) }.value.flatMap(UIImage.init(data:))
+            }
     }
 }

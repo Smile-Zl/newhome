@@ -400,7 +400,7 @@ nonisolated struct Paint: Equatable, Sendable {
         // 气泡半透明、磨砂、玻璃的时候，后面的底色会透上来：字按透出来以后的颜色配，照样看得清
         alpha = Double(l.bubble_alpha ?? 100) / 100
         bubbleStyle = l.bubble_style ?? "solid"
-        let through = bubbleStyle == "solid" ? alpha : alpha * 0.4
+        let through = alpha * BubbleFill.veil(bubbleStyle)
         let mineNow = mine      // 闭包里不能碰还没填完的自己：先拿出来
         mineFlat = ink.clear(on: [mineNow])
         mineInk = ink.clear(on: all.map { $0.mix(mineNow, through) })      // 渐变一路上每一处都要看得清，不只看中间

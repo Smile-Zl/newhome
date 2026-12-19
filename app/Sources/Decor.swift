@@ -55,6 +55,9 @@ struct BubbleFill: View {
     var alpha = 1.0
     var who = 0              // 0 你的、1 AI 的：霓虹「按种类」时各一个颜色
 
+    /// 不透明度拉满时染多重：实色就是它自己；磨砂以前染四成，照片上看着跟实色一样（12-19）
+    nonisolated static func veil(_ style: String) -> Double { style == "material" ? 0.16 : style == "glass" ? 0.45 : 1 }
+
     /// 气泡的底子：实色、磨砂、玻璃照旧由气泡那一栏挑；卡片选了霓虹，外面再亮一圈灯；选了浮雕，再加光影和一圈亮暗边
     @ViewBuilder private var base: some View {
         let shape = RoundedRectangle(cornerRadius: corner)
@@ -70,8 +73,11 @@ struct BubbleFill: View {
 
     @ViewBuilder private func plain(_ shape: RoundedRectangle) -> some View {
         switch style {
-        case "material": shape.fill(.ultraThinMaterial).overlay { shape.fill(color.opacity(0.4 * alpha)) }
-        case "glass": Color.clear.glassEffect(.regular.tint(color.opacity(0.45 * alpha)), in: .rect(cornerRadius: corner))
+        case "material":      // 磨砂：后面糊开、看得出颜色，只薄薄染一层；边上一圈细亮线，像磨砂玻璃的边
+            shape.fill(.ultraThinMaterial)
+                .overlay { shape.fill(color.opacity(BubbleFill.veil(style) * alpha)) }
+                .overlay { shape.strokeBorder(.white.opacity(paint.dark ? 0.16 : 0.55), lineWidth: 0.8) }
+        case "glass": Color.clear.glassEffect(.regular.tint(color.opacity(BubbleFill.veil(style) * alpha)), in: .rect(cornerRadius: corner))
         default: shape.fill(color.opacity(alpha))
         }
     }

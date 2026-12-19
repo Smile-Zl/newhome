@@ -1607,5 +1607,25 @@ final class WalkTests: XCTestCase {
                 }
             }
         }
+
+        // 气泡三种材质，放在有深有浅的照片上各拍一张：磨砂要看得出后面的颜色，不能跟实色一个样
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-posterDemo"]
+        app.launch()
+        XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
+        sleep(2)
+        app.buttons["设置"].firstMatch.tap()
+        let looks = app.buttons["外观设置"].firstMatch
+        XCTAssert(looks.waitForExistence(timeout: 8))
+        looks.tap()
+        tapFine(app)
+        XCTAssert(app.navigationBars["精调"].waitForExistence(timeout: 8))
+        for name in ["实色", "磨砂", "玻璃"] {
+            let tile = app.buttons[name].firstMatch
+            XCTAssert(tile.waitForExistence(timeout: 6), "没有「" + name + "」")
+            tile.tap()
+            sleep(1)
+            shot("52-气泡-" + name)
+        }
     }
 }
