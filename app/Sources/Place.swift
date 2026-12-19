@@ -3,7 +3,7 @@ import SwiftUI
 /// 离开时在哪一页：放后台久了，系统会把 App 关掉腾内存，再点开等于重新启动——照这个回到原来那页，不从首页开始。
 /// 自己在后台划掉的不算：从首页开始。怎么分得清，有一样说是划掉的就算划掉的：
 /// 一、App 还醒着的时候被划掉（从那一页直接上滑、划走），系统会先知会一声（willTerminate）；系统自己腾内存不知会。听到就把记着的位置扔掉；
-/// 二、睡着以后才被划掉的，没有人知会：看离开时排的那个任务（Tether）还在不在。
+/// 二、睡着以后才被划掉的：系统可能在下次打开时补说一声（didDiscardSceneSessions），没说就看离开时排的那个任务（Tether）还在不在。
 /// 窗口在系统那里存的小纸条（SceneStorage）只记下来对照，不拿它做主：划掉过以后它有时就不再留了（12-19 在模拟器上量的）。
 /// 一天以内算数，隔得更久从首页开始。单独一个文件，不进备份（里面可能有正看着的网址）
 nonisolated struct Place: Codable, Equatable, Sendable {
@@ -48,7 +48,7 @@ nonisolated struct Opening: Codable, Equatable, Identifiable, Sendable {
     var code: String
 
     static var all: [Opening] { UserDefaults.standard.data(forKey: "openings").flatMap { try? JSONDecoder().decode([Opening].self, from: $0) } ?? [] }
-    static func note(_ back: Bool, _ code: String) { UserDefaults.standard.set(try? JSONEncoder().encode(([Opening(back: back, code: code)] + all).prefix(10)), forKey: "openings") }
+    static func note(_ back: Bool, _ code: String) { UserDefaults.standard.set(try? JSONEncoder().encode(Array(([Opening(back: back, code: code)] + all).prefix(10))), forKey: "openings") }
 }
 
 extension Route {
@@ -144,13 +144,17 @@ struct Comeback: ViewModifier {
         asked = true
         let was = seat
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
-        let hand = UserDefaults.standard.bool(forKey: "closedByHand")
-        UserDefaults.standard.removeObject(forKey: "closedByHand")
+        func byHand() -> Bool {
+            defer { UserDefaults.standard.removeObject(forKey: "closedByHand") }
+            return UserDefaults.standard.bool(forKey: "closedByHand")
+        }
+        let hand = byHand()
         guard let p = Place.kept else { return done(false, hand ? "W1" : "N") }
         let tossed = CommandLine.arguments.contains("-tossed")      // 自动测试用：装作是睡着以后划掉的（模拟器划掉时不撤排着的任务，真机才撤）
         let paper = !was.isEmpty && p.seat == was
         Task {
-            let (held, why) = await Tether.shared.held(p.knot), go = held && !tossed && !hand
+            let (held, why) = await Tether.shared.held(p.knot), hand = byHand() || hand      // 系统说「这个窗口被划掉了」可能这会儿才到
+            let go = held && !tossed && !hand
             if go { back(p) }
             done(go, "P\(paper ? 1 : 0) T\(held ? 1 : 0) \(why)" + (hand ? " W1" : ""))
         }
@@ -195,10 +199,11 @@ nonisolated final class Tether: NSObject, URLSessionDownloadDelegate, @unchecked
 
     /// 排上一个，回它的编号
     func tie() -> String {
-        let knot = UUID().uuidString, t = line.downloadTask(with: URL(string: "https://127.0.0.1/")!)      // 万一真开始了，也只是找手机自己，什么都不往外发
+        let knot = UUID().uuidString
+        lock.withLock { now = knot }      // 先登记再排：正好有一遍清扫在跑，也不会把它扫掉
+        let t = line.downloadTask(with: URL(string: "https://127.0.0.1/")!)      // 万一真开始了，也只是找手机自己，什么都不往外发
         t.taskDescription = knot
         t.earliestBeginDate = .now + Place.good
-        lock.withLock { now = knot }
         t.resume()
         return knot
     }

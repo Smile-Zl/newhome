@@ -674,6 +674,11 @@ final class Spin: NSObject, UIApplicationDelegate {
         UIDevice.current.userInterfaceIdiom == .pad ? .all : Spin.now
     }
 
+    /// 系统说哪个窗口被划掉了（睡着时划掉的，下次打开才说）。iPad 上关掉多开的一个窗口也走这里，不算
+    func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) {
+        if UIDevice.current.userInterfaceIdiom == .phone { UserDefaults.standard.set(true, forKey: "closedByHand") }
+    }
+
     static func mask(_ s: String) -> UIInterfaceOrientationMask? {
         switch s {
         case "landscape": .landscape
