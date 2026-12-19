@@ -1,0 +1,259 @@
+/Users/runner/work/newhome/newhome/app/UITests/WalkTests.swift:758: error: -[NewhomeUITests.WalkTests testZBack] : XCTAssertTrue failed - 第 1 回重新打开没回到聊天（P0 T1 alive 154ms W1）
+2026-12-19 17:59:34.858250+0000 Newhome[16518:50306] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:34.876816+0000 Newhome[16518:50306] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:34.882240+0000 Newhome[16518:50306] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:34.887702+0000 Newhome[16518:50306] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:34.947338+0000 Newhome[16518:50306] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:49.373547+0000 Newhome[16518:50308] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:49.378692+0000 Newhome[16518:50308] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:49.456807+0000 Newhome[16518:50269] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:49.460948+0000 Newhome[16518:50269] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:49.664757+0000 Newhome[16518:50307] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:49.675098+0000 Newhome[16518:50307] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.327377+0000 Newhome[16518:54573] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.340042+0000 Newhome[16518:54573] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.433388+0000 Newhome[16518:50269] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.438030+0000 Newhome[16518:50269] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.485160+0000 Newhome[16518:50307] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.488747+0000 Newhome[16518:50307] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.574585+0000 Newhome[16518:54573] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.615259+0000 Newhome[16518:54573] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.674687+0000 Newhome[16518:50269] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:51.680498+0000 Newhome[16518:50269] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:53.440695+0000 Newhome[16518:50308] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:53.444381+0000 Newhome[16518:50308] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:54.400665+0000 Newhome[16518:50269] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:54.404624+0000 Newhome[16518:50269] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:56.211326+0000 Newhome[16518:50306] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:56.214632+0000 Newhome[16518:50306] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 17:59:58.502920+0000 Newhome[16518:51248] [ProcessSuspension] 0x126168600 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=18674, error: (null)
+2026-12-19 18:00:00.353596+0000 Newhome[16518:50306] [ProcessSuspension] 0x126168600 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19275, error: (null)
+2026-12-19 18:00:00.363897+0000 Newhome[16518:50306] [ProcessSuspension] 0x1261686c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=19275, error: (null)
+2026-12-19 18:00:00.366055+0000 Newhome[16518:50306] [ProcessSuspension] 0x126168780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=18694, error: (null)
+2026-12-19 18:00:02.999191+0000 Newhome[16518:55902] [ProcessSuspension] 0x1261686c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19279, error: (null)
+2026-12-19 18:00:03.000626+0000 Newhome[16518:55902] [ProcessSuspension] 0x126168840 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=19279, error: (null)
+2026-12-19 18:00:05.026240+0000 Newhome[16518:55902] [ProcessSuspension] 0x126168840 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19286, error: (null)
+2026-12-19 18:00:05.033833+0000 Newhome[16518:55902] [ProcessSuspension] 0x126168900 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=19286, error: (null)
+2026-12-19 18:00:05.573889+0000 Newhome[16518:54574] [ProcessSuspension] 0x1261689c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=18675, error: (null)
+2026-12-19 18:00:05.795685+0000 Newhome[16518:54574] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 18:00:05.803452+0000 Newhome[16518:54574] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 18:00:05.886248+0000 Newhome[16518:54576] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 18:00:05.988372+0000 Newhome[16518:54576] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 18:00:08.005949+0000 Newhome[16518:54574] [ProcessSuspension] 0x126168900 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19294, error: (null)
+2026-12-19 18:00:08.008388+0000 Newhome[16518:54574] [ProcessSuspension] 0x126168a80 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=19294, error: (null)
+2026-12-19 18:00:10.039216+0000 Newhome[16518:54574] [ProcessSuspension] 0x1261683c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'NetworkProcess Background Assertion' for process with PID=19281, error: (null)
+2026-12-19 18:00:10.114313+0000 Newhome[16518:54574] [ProcessSuspension] 0x126168a80 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19305, error: (null)
+2026-12-19 18:00:10.117444+0000 Newhome[16518:54574] [ProcessSuspension] 0x126168b40 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=19305, error: (null)
+2026-12-19 18:00:10.182680+0000 Newhome[16518:54574] [ProcessSuspension] 0x126168c00 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19281, error: (null)
+2026-12-19 18:00:12.526630+0000 Newhome[16518:54575] [ProcessSuspension] 0x126168b40 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19386, error: (null)
+2026-12-19 18:00:12.527877+0000 Newhome[16518:54575] [ProcessSuspension] 0x126168cc0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=19386, error: (null)
+2026-12-19 18:00:14.734012+0000 Newhome[16518:56347] [ProcessSuspension] 0x126168cc0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19485, error: (null)
+2026-12-19 18:00:14.736578+0000 Newhome[16518:56347] [ProcessSuspension] 0x126168d80 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=19485, error: (null)
+2026-12-19 18:00:15.271297+0000 Newhome[16518:51248] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 18:00:15.275204+0000 Newhome[16518:51248] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 18:00:15.342318+0000 Newhome[16518:54575] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 18:00:15.346803+0000 Newhome[16518:54575] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 18:00:16.631199+0000 Newhome[16518:51248] [ProcessSuspension] 0x126168f00 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19387, error: (null)
+2026-12-19 18:00:18.991199+0000 Newhome[16518:55902] [ProcessSuspension] 0x126168fc0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=19873, error: (null)
+2026-12-19 18:00:21.106809+0000 Newhome[16518:56347] [ProcessSuspension] 0x126169140 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=19876, error: (null)
+2026-12-19 18:00:21.807908+0000 Newhome[16518:54574] [default] Failed to load embedding from MIL representation: filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+2026-12-19 18:00:21.813028+0000 Newhome[16518:54574] [default] filesystem error: in create_directories: Permission denied ["/var/db/com.apple.naturallanguaged/com.apple.e5rt.e5bundlecache"]
+** TEST FAILED **
+Test Case '-[NewhomeUITests.WalkTests testDesk]' passed (294.365 seconds).
+Test Case '-[NewhomeUITests.WalkTests testDesk]' started.
+Test Case '-[NewhomeUITests.WalkTests testTabs]' passed (182.940 seconds).
+Test Case '-[NewhomeUITests.WalkTests testTabs]' started.
+Test Case '-[NewhomeUITests.WalkTests testZBack]' failed (68.072 seconds).
+Test Case '-[NewhomeUITests.WalkTests testZBack]' started.
+◇ Test 长文点开不卡() started.
+✔ Suite BackstageTests passed after 0.012 seconds.
+✔ Suite BackupTests passed after 15.679 seconds.
+✔ Suite CarriedTests passed after 0.178 seconds.
+✔ Suite ContextTests passed after 0.010 seconds.
+✔ Suite CoreTests passed after 70.699 seconds.
+✔ Suite CrowdMemoryTests passed after 0.297 seconds.
+✔ Suite DrawTests passed after 0.042 seconds.
+✔ Suite ErrandTests passed after 0.055 seconds.
+✔ Suite HelperTests passed after 0.003 seconds.
+✔ Suite ListGroundTests passed after 0.001 seconds.
+✔ Suite LongTests passed after 0.893 seconds.
+✔ Suite MemoTests passed after 1.340 seconds.
+✔ Suite MemoryEval passed after 9.720 seconds.
+✔ Suite PictureTests passed after 0.258 seconds.
+✔ Suite PlugTests passed after 0.189 seconds.
+✔ Suite ReactTests passed after 0.089 seconds.
+✔ Suite RoadTests passed after 0.062 seconds.
+✔ Suite RoutineTests passed after 0.011 seconds.
+✔ Suite SaidTests passed after 0.602 seconds.
+✔ Suite ScreenTests passed after 0.010 seconds.
+✔ Suite ShareTests passed after 0.145 seconds.
+✔ Suite SiftTests passed after 0.204 seconds.
+✔ Suite UsageTests passed after 2.922 seconds.
+✔ Suite VaultTests passed after 0.603 seconds.
+✔ Suite WebTests passed after 0.068 seconds.
+✔ Test AI改要么全改要么不改() passed after 0.078 seconds.
+✔ Test MCP工具的名字和地址() passed after 0.035 seconds.
+✔ Test app这边按先后改再落盘() passed after 0.068 seconds.
+✔ Test iCloud里只留最近三份() passed after 1.149 seconds.
+✔ Test run with 208 tests in 25 suites passed after 104.108 seconds.
+✔ Test 一个空先当中转再当代理() passed after 0.060 seconds.
+✔ Test 一个颜色配一套主题() passed after 0.001 seconds.
+✔ Test 一块恢复默认不动别的块() passed after 0.001 seconds.
+✔ Test 一段段给AI看() passed after 0.001 seconds.
+✔ Test 上下文默认十万能调() passed after 0.001 seconds.
+✔ Test 不常用的按需拿说明() passed after 0.013 seconds.
+✔ Test 两种流都拼得回来() passed after 0.015 seconds.
+✔ Test 两种流都记得用了多少() passed after 0.001 seconds.
+✔ Test 中文字体下载会收尾() passed after 2.593 seconds.
+✔ Test 主动消息自己定() passed after 0.040 seconds.
+✔ Test 主题打包和导入() passed after 0.638 seconds.
+✔ Test 从上回那句接着() passed after 0.001 seconds.
+✔ Test 从回复里挑出表情() passed after 0.001 seconds.
+✔ Test 从通知里认回来() passed after 0.001 seconds.
+✔ Test 代理地址() passed after 0.014 seconds.
+✔ Test 代理地址多写的不收() passed after 0.003 seconds.
+✔ Test 以前回合想过的不再带回去() passed after 0.001 seconds.
+✔ Test 以前的一整个文件存一次就分开() passed after 0.061 seconds.
+✔ Test 以前的库能接着用() passed after 0.028 seconds.
+✔ Test 以前的记忆搬过来() passed after 0.015 seconds.
+✔ Test 以前的说法问得到() passed after 0.034 seconds.
+✔ Test 做的东西会试跑会改() passed after 11.256 seconds.
+✔ Test 健康数据不存盘() passed after 0.001 seconds.
+✔ Test 关掉的不给它用() passed after 0.022 seconds.
+✔ Test 写歪的账不收() passed after 0.001 seconds.
+✔ Test 几条并成一件() passed after 0.001 seconds.
+✔ Test 几点响写得对() passed after 0.008 seconds.
+✔ Test 分条记号() passed after 0.002 seconds.
+✔ Test 切词一致() passed after 0.003 seconds.
+✔ Test 列表预览不带记号() passed after 0.001 seconds.
+✔ Test 删了撤销了画到哪不乱() passed after 0.051 seconds.
+✔ Test 别的页面改了跟着变() passed after 0.002 seconds.
+✔ Test 到地方提醒先看远不远() passed after 0.002 seconds.
+✔ Test 办公文档取得出字() passed after 0.009 seconds.
+✔ Test 动作神态单独一行() passed after 0.004 seconds.
+✔ Test 动过的手带得回去() passed after 0.022 seconds.
+✔ Test 包不对就不搬() passed after 0.011 seconds.
+✔ Test 单子写好才认() passed after 0.005 seconds.
+✔ Test 单独说变了别家照旧() passed after 0.064 seconds.
+✔ Test 原样收着同样的不收两遍() passed after 0.020 seconds.
+✔ Test 原话差个标点也认() passed after 0.005 seconds.
+✔ Test 原话翻得到跟着改跟着删() passed after 0.045 seconds.
+✔ Test 原话要对得上() passed after 0.001 seconds.
+✔ Test 另一段刚聊的这段也知道() passed after 0.800 seconds.
+✔ Test 叫别家帮忙() passed after 19.746 seconds.
+✔ Test 各家的写法() passed after 0.001 seconds.
+✔ Test 各种语言都搜得到() passed after 0.227 seconds.
+✔ Test 名字放得下() passed after 0.001 seconds.
+✔ Test 回到离开时那一页() passed after 0.004 seconds.
+✔ Test 图跟着那句发过去() passed after 0.011 seconds.
+✔ Test 在场的都知道不在的不知道() passed after 0.119 seconds.
+✔ Test 地址怎么贴都能用() passed after 0.001 seconds.
+✔ Test 坏了少了不对的不换() passed after 0.081 seconds.
+✔ Test 声音服务回来的声音能放() passed after 0.009 seconds.
+✔ Test 备份带着早的那几截() passed after 0.046 seconds.
+✔ Test 大游戏能拆成几个文件() passed after 4.474 seconds.
+✔ Test 天气读成一段话() passed after 0.001 seconds.
+✔ Test 太大存不下会报错() passed after 0.004 seconds.
+✔ Test 它写的时间() passed after 0.012 seconds.
+✔ Test 它和连接分开() passed after 0.003 seconds.
+✔ Test 定提醒要写清楚几点() passed after 0.042 seconds.
+✔ Test 实时语音三家() passed after 0.003 seconds.
+✔ Test 家里的设备() passed after 0.002 seconds.
+✔ Test 密钥进钥匙串() passed after 0.024 seconds.
+✔ Test 对得上原话才收() passed after 0.152 seconds.
+✔ Test 对话列表的时间() passed after 0.001 seconds.
+✔ Test 对话列表的时间是最后一句话的时间() passed after 0.001 seconds.
+✔ Test 对话能改名而且不算聊过() passed after 0.150 seconds.
+✔ Test 导出再换回来一样不少() passed after 15.387 seconds.
+✔ Test 小事慢慢淡反复提的记得牢() passed after 0.070 seconds.
+✔ Test 小程序拿得到原文() passed after 0.157 seconds.
+✔ Test 小程序能用装好的游戏引擎() passed after 11.051 seconds.
+✔ Test 小红书默认电脑版() passed after 0.031 seconds.
+✔ Test 小组件的积木() passed after 0.022 seconds.
+✔ Test 工具名不露内部的() passed after 0.002 seconds.
+✔ Test 工具调用收成一句话() passed after 0.009 seconds.
+✔ Test 差不多的和说反了的认得出() passed after 0.064 seconds.
+✔ Test 带到说好的那段() passed after 0.058 seconds.
+✔ Test 带过的不再带一遍() passed after 1.235 seconds.
+✔ Test 平常话想得起来() passed after 9.720 seconds.
+✔ Test 异常记录只留十份() passed after 0.071 seconds.
+✔ Test 往上翻一截一截画() passed after 0.036 seconds.
+✔ Test 往数组里加一条() passed after 0.003 seconds.
+✔ Test 忘掉的不能再拿来作证() passed after 0.016 seconds.
+✔ Test 思考强度照各家的叫法带上() passed after 0.002 seconds.
+✔ Test 思考的小动画() passed after 0.010 seconds.
+✔ Test 思考那一行不摆代码不留空() passed after 0.002 seconds.
+✔ Test 想的和做的带得出来() passed after 0.091 seconds.
+✔ Test 意思相近也找得到() passed after 0.047 seconds.
+✔ Test 截的屏跟着工具结果() passed after 0.010 seconds.
+✔ Test 手表来的实时心率() passed after 0.002 seconds.
+✔ Test 手记写改撕() passed after 0.025 seconds.
+✔ Test 手记各看各的() passed after 0.001 seconds.
+✔ Test 打开只拿最近的翻上去再接() passed after 0.043 seconds.
+✔ Test 打开的地址() passed after 0.002 seconds.
+✔ Test 扫到贴进来的都认得() passed after 0.001 seconds.
+✔ Test 找得到回来的图() passed after 0.002 seconds.
+✔ Test 找得对人() passed after 0.001 seconds.
+✔ Test 找的词一个不漏() passed after 0.005 seconds.
+✔ Test 挑出来的读得懂() passed after 0.023 seconds.
+✔ Test 挑得对型号() passed after 0.001 seconds.
+✔ Test 换到一半被打断() passed after 0.206 seconds.
+✔ Test 排着的提醒挑得对() passed after 0.007 seconds.
+✔ Test 推荐的小程序都能装() passed after 9.577 seconds.
+✔ Test 提要正好压到没拿出来的那截() passed after 0.023 seconds.
+✔ Test 提要记着盖过的字() passed after 0.001 seconds.
+✔ Test 提醒回执() passed after 0.015 seconds.
+✔ Test 搬家逐条对账() passed after 0.072 seconds.
+✔ Test 撤销只写这一个() passed after 0.004 seconds.
+✔ Test 改坏的应用能退回上一版() passed after 6.423 seconds.
+✔ Test 改早的删早的都对得上() passed after 0.114 seconds.
+✔ Test 改要对版本忘了就找不到() passed after 0.078 seconds.
+手表 App：编译记录 62 行，成品提到 44 处
+    t =    65.04s             Find: Elements matching predicate 'identifier == "聊天.输入框"'
+    t =    65.04s             Requesting snapshot of accessibility hierarchy for app with pid 43849
+    t =    65.08s             Find: Descendants matching type Any
+    t =    65.08s             Requesting snapshot of accessibility hierarchy for app with pid 43849
+    t =    65.80s     Checking `Expect predicate `existsNoRetry == 1` for object "聊天.输入框" Any`
+    t =    65.80s         Checking existence of `"聊天.输入框" Any`
+    t =    65.94s         Capturing element debug description
+    t =    65.94s             Requesting snapshot of accessibility hierarchy for app with pid 43849
+    t =    66.00s             Requesting snapshot of accessibility hierarchy for app with pid 43849
+    t =    66.05s             Find: Descendants matching type Any
+    t =    66.05s             Find: Elements matching predicate 'identifier == "聊天.输入框"'
+    t =    66.05s             Requesting snapshot of accessibility hierarchy for app with pid 43849
+    t =    66.05s             Requesting snapshot of accessibility hierarchy for app with pid 43849
+    t =    66.06s     Checking existence of `"聊天.输入框" Any`
+    t =    66.23s Collecting debug information to assist test failure triage
+    t =    66.23s     Requesting snapshot of accessibility hierarchy for app with pid 43849
+    t =    66.32s Checking existence of `"回来.说明" StaticText`
+    t =    66.33s Find the "回来.说明" StaticText
+/Users/runner/work/newhome/newhome/app/UITests/WalkTests.swift:758: error: -[NewhomeUITests.WalkTests testZBack] : XCTAssertTrue failed - 第 1 回重新打开没回到聊天（P0 T1 alive 154ms W1）
+    t =    67.72s Tear Down
+Test Case '-[NewhomeUITests.WalkTests testZBack]' failed (68.072 seconds).
+Test Suite 'WalkTests' failed at 2026-12-19 18:10:15.362.
+	 Executed 3 tests, with 1 failure (0 unexpected) in 545.377 (545.382) seconds
+Test Suite 'NewhomeUITests.xctest' failed at 2026-12-19 18:10:15.363.
+	 Executed 3 tests, with 1 failure (0 unexpected) in 545.377 (545.383) seconds
+Test Suite 'Selected tests' failed at 2026-12-19 18:10:15.363.
+	 Executed 3 tests, with 1 failure (0 unexpected) in 545.377 (545.385) seconds
+2026-12-19 18:10:56.284 xcodebuild[2477:12490] [MT] IDETestOperationsObserverDebug: 765.445 elapsed -- Testing started completed.
+2026-12-19 18:10:56.285 xcodebuild[2477:12490] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-19 18:10:56.285 xcodebuild[2477:12490] [MT] IDETestOperationsObserverDebug: 765.445 sec, +765.445 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/newhome/newhome/app/r.xcresult
+
+Failing tests:
+	WalkTests.testZBack()
+
+** TEST FAILED **
+
+Testing started
+GET /v1/models Bearer good
+GET /v1/models Bearer good
+GET /v1/models Bearer 
+GET /v1/models Bearer 
+GET /v1/models Bearer 
+GET /v1/models Bearer good
+测完假 AI 还在不在：200
+闪退报告 0 份

@@ -1,0 +1,9 @@
+app.newhome: 49379
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 5A41E730-C6C5-4167-A1BA-A2F6185F9A60 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-home.png
+app.newhome: 50286
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 5A41E730-C6C5-4167-A1BA-A2F6185F9A60 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-chat.png
+截好了

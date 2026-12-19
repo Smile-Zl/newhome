@@ -1,0 +1,10 @@
+Attributes: Any, 0x1159f2f80, {{inf, inf}, {0.0, 0.0}}, identifier: '聊天.输入框', value: 写到一半
+Element subtree:
+ →Any, 0x1159f2f80, {{inf, inf}, {0.0, 0.0}}, identifier: '聊天.输入框', value: 写到一半
+Path to element:
+ →Any, 0x1159f2f80, {{inf, inf}, {0.0, 0.0}}, identifier: '聊天.输入框', value: 写到一半
+Query chain:
+ →Find: Target Application 'app.newhome'
+  ↪︎Find: Descendants matching type Any
+    ↪︎Find: Elements matching predicate 'identifier == "聊天.输入框"'
+      ↪︎Find: First Match

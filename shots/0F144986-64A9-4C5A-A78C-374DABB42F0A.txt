@@ -1,0 +1,67 @@
+Attributes: Any, 0x1159f2f80, {{inf, inf}, {0.0, 0.0}}, identifier: '聊天.输入框', value: 写到一半
+Element subtree:
+ →Any, 0x1159f2f80, {{inf, inf}, {0.0, 0.0}}, identifier: '聊天.输入框', value: 写到一半
+Path to element:
+ →Any, 0x1159f2f80, {{inf, inf}, {0.0, 0.0}}, identifier: '聊天.输入框', value: 写到一半
+Query chain:
+ →Find: Target Application 'app.newhome'
+  Output: {
+    Application, 0x115a15a40, pid: 43849, label: 'Yowo'
+  }
+  ↪︎Find: Descendants matching type Any
+    Output: {
+      Window (Main), 0x1158ebd40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x1158e9400, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x1158e8dc0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x1158eaf80, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x1158eb0c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x1158ead00, {{0.0, 0.0}, {402.0, 874.0}}
+      StaticText, 0x11581f340, {{0.0, 62.0}, {11.0, 1.3}}, identifier: '回来.说明', label: 'P0 T1 alive 154ms W1'
+      Other, 0x1158eae40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x11581e800, {{0.0, 791.0}, {402.0, 83.0}}
+      Other, 0x115a143c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x11581f200, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x11581cf00, {{0.0, 791.0}, {402.0, 83.0}}
+      Other, 0x115a14000, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115a14140, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115a14280, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115a14500, {{0.0, 0.0}, {402.0, 874.0}}
+      NavigationBar, 0x115a14640, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+      Other, 0x115a14780, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x11581f480, {{0.0, 0.0}, {402.0, 874.0}}
+      Button, 0x115a14b40, {{346.0, 66.0}, {36.0, 36.0}}, label: '设置'
+      Other, 0x115a148c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x11581e6c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115a14dc0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115a14a00, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115a15040, {{0.0, 116.0}, {402.0, 606.0}}
+      ScrollView, 0x115a14c80, {{0.0, 0.0}, {402.0, 874.0}}
+      Button, 0x11581cdc0, {{16.0, 730.0}, {44.0, 50.0}}, label: '添加'
+      TextField, 0x11581ee40, {{60.0, 744.0}, {274.0, 22.0}}, identifier: '首页.输入框', placeholderValue: '输入消息', value: 输入消息
+      Button, 0x11581f840, {{344.0, 738.0}, {34.0, 34.0}}, identifier: 'bubble.left', label: '打开对话'
+      Button, 0x11581f700, {{28.0, 794.0}, {115.3, 44.0}}, identifier: '标签.首页', label: '首页', Selected
+      Button, 0x11581ca00, {{143.3, 794.0}, {115.3, 44.0}}, identifier: '标签.对话', label: '对话'
+      Button, 0x11581d040, {{258.7, 794.0}, {115.3, 44.0}}, identifier: '标签.作品', label: '作品'
+      Other, 0x115a14f00, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115a15400, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115a15180, {{0.0, 116.0}, {402.0, 461.3}}
+      Other, 0x11581c640, {{369.0, 116.0}, {30.0, 606.0}}, label: '垂直滚动条, 1页', value: 0%
+      Button, 0x11581e580, {{16.0, 730.0}, {44.0, 50.0}}
+      Image, 0x11581e940, {{28.0, 794.0}, {115.3, 44.0}}, identifier: 'house.fill', label: '主页'
+      Image, 0x11581c8c0, {{143.3, 794.0}, {115.3, 44.0}}, identifier: 'bubble.left.and.bubble.right', label: '对话'
+      Image, 0x11581ef80, {{258.7, 794.0}, {115.3, 44.0}}, identifier: 'square.grid.2x2', label: '网格视图'
+      Other, 0x115a152c0, {{0.0, 0.0}, {402.0, 170.8}}
+      StaticText, 0x115a15540, {{24.0, 124.0}, {204.7, 33.7}}, identifier: '首页.日期', label: '12月19日 星期六'
+      Button, 0x11581fac0, {{24.0, 210.7}, {188.0, 32.0}}, label: '允许访问日历和提醒事项'
+      StaticText, 0x11581fc00, {{71.3, 383.3}, {170.0, 170.0}}, label: '买牛奶'
+      StaticText, 0x11581fd40, {{190.4, 262.0}, {205.3, 205.3}}, label: '纪念日、还有、30、天'
+      StaticText, 0x11581c500, {{29.7, 465.3}, {67.0, 74.7}}, label: '贴纸'
+      Other, 0x11581c780, {{396.0, 263.7}, {3.0, 455.3}}
+      Image, 0x11581f0c0, {{16.0, 730.0}, {44.0, 50.0}}, identifier: 'plus', label: '添加'
+      StaticText, 0x11581fe80, {{204.6, 308.2}, {48.1, 32.2}}, label: '纪念日'
+      StaticText, 0x11581c280, {{229.3, 382.5}, {29.8, 23.6}}, label: '还有'
+      StaticText, 0x11581c000, {{235.3, 390.4}, {64.7, 62.7}}, label: '30'
+      StaticText, 0x11581c140, {{295.4, 406.2}, {20.3, 22.0}}, label: '天'
+    }
+    ↪︎Find: Elements matching predicate 'identifier == "聊天.输入框"'
+      ↪︎Find: First Match
