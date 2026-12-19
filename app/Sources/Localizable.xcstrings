@@ -1925,6 +1925,16 @@
         }
       }
     },
+    "从首页开始": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started from Home"
+          }
+        }
+      }
+    },
     "从首页移除": {
       "localizations": {
         "en": {
@@ -4405,6 +4415,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Swipe left to revoke access. After revoking, the AI will ask for permission again the next time it reads."
+          }
+        }
+      }
+    },
+    "启动记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launch History"
           }
         }
       }
@@ -7597,6 +7617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore Previous Appearance"
+          }
+        }
+      }
+    },
+    "恢复到上次页面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Returned to the last page"
           }
         }
       }

@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// 离开时在哪一页：放后台久了，系统会把 App 关掉腾内存，再点开等于重新启动——照这个回到原来那页，不从首页开始。
-/// 自己在后台划掉的不算：从首页开始。怎么分得清，看两样：
-/// 一、每个窗口在系统那里存着一张小纸条（SceneStorage），用户划掉时系统会清掉，纸条在就一定是系统关的；
-/// 二、纸条没了也可能是系统没留，再看离开时排的那个任务（Tether）还在不在。
+/// 自己在后台划掉的不算：从首页开始。怎么分得清，有一样说是划掉的就算划掉的：
+/// 一、App 还醒着的时候被划掉（从那一页直接上滑、划走），系统会先知会一声（willTerminate）；系统自己腾内存不知会。听到就把记着的位置扔掉；
+/// 二、睡着以后才被划掉的，没有人知会：看离开时排的那个任务（Tether）还在不在。
+/// 窗口在系统那里存的小纸条（SceneStorage）只记下来对照，不拿它做主：划掉过以后它有时就不再留了（12-19 在模拟器上量的）。
 /// 一天以内算数，隔得更久从首页开始。单独一个文件，不进备份（里面可能有正看着的网址）
 nonisolated struct Place: Codable, Equatable, Sendable {
     var at = Date.now
@@ -37,6 +38,17 @@ nonisolated struct Place: Codable, Equatable, Sendable {
     }
 
     func save(_ f: URL = file) { try? JSONEncoder().encode(self).write(to: f, options: .atomic) }
+}
+
+/// 每次打开时怎么定的：诊断信息里看得到，留最近十次。code：W1 被划掉时系统知会过；N 没有记着位置；P 纸条在不在；T 任务在不在，后面是为什么、用了多久
+nonisolated struct Opening: Codable, Equatable, Identifiable, Sendable {
+    var id: Date { at }
+    var at = Date.now
+    var back: Bool      // 回到了上回那页
+    var code: String
+
+    static var all: [Opening] { UserDefaults.standard.data(forKey: "openings").flatMap { try? JSONDecoder().decode([Opening].self, from: $0) } ?? [] }
+    static func note(_ back: Bool, _ code: String) { UserDefaults.standard.set(try? JSONEncoder().encode(([Opening(back: back, code: code)] + all).prefix(10)), forKey: "openings") }
 }
 
 extension Route {
@@ -103,7 +115,7 @@ struct Comeback: ViewModifier {
     func body(content: Content) -> some View {
         if settled {
             content.onChange(of: phase) {
-                if phase == .background { left = true; home.keepPlace(nav, seat: seat, knot: Tether.shared.tie()) }
+                if phase == .background, !Comeback.closing { left = true; home.keepPlace(nav, seat: seat, knot: Tether.shared.tie()) }
                 if phase == .active, left { left = false; Tether.shared.loose() }      // 回来了：那个任务用不着了
             }
                 .overlay(alignment: .topLeading) {
@@ -111,6 +123,16 @@ struct Comeback: ViewModifier {
                 }
         } else {
             Color(.systemBackground).ignoresSafeArea().onAppear(perform: settle)
+        }
+    }
+
+    /// 正在被划掉：位置扔掉，也别再记
+    static var closing = false
+    static func watch() {
+        NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { closing = true }
+            try? FileManager.default.removeItem(at: Place.file)
+            UserDefaults.standard.set(true, forKey: "closedByHand")
         }
     }
 
@@ -122,19 +144,21 @@ struct Comeback: ViewModifier {
         asked = true
         let was = seat
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
-        guard let p = Place.kept else { return done() }
-        let args = CommandLine.arguments, test = args.contains("-keepPlace"), tossed = args.contains("-tossed")      // 自动测试用：记下照什么决定的；装作是划掉的（模拟器划掉时不撤排着的任务，真机才撤）
-        let sure = !tossed && !was.isEmpty && p.seat == was      // 纸条还在：一定是系统关的
-        if sure, !test { back(p); return done() }
-        Task {      // 纸条没了不一定是划掉的（划掉过以后，系统有时就不再替我们留纸条，12-19 在模拟器上量的）：再看那个任务还在不在
-            let (held, why) = await Tether.shared.held(p.knot)
-            if test { Comeback.said = "纸条：" + (sure ? "在" : "没有") + "；任务：" + why }
-            if sure || held && !tossed { back(p) }
-            done()
+        let hand = UserDefaults.standard.bool(forKey: "closedByHand")
+        UserDefaults.standard.removeObject(forKey: "closedByHand")
+        guard let p = Place.kept else { return done(false, hand ? "W1" : "N") }
+        let tossed = CommandLine.arguments.contains("-tossed")      // 自动测试用：装作是睡着以后划掉的（模拟器划掉时不撤排着的任务，真机才撤）
+        let paper = !was.isEmpty && p.seat == was
+        Task {
+            let (held, why) = await Tether.shared.held(p.knot), go = held && !tossed && !hand
+            if go { back(p) }
+            done(go, "P\(paper ? 1 : 0) T\(held ? 1 : 0) \(why)" + (hand ? " W1" : ""))
         }
     }
 
-    private func done() {
+    private func done(_ back: Bool, _ code: String) {
+        Opening.note(back, code)
+        if CommandLine.arguments.contains("-keepPlace") { Comeback.said = code }
         settled = true
         Task.detached(priority: .utility) { Tether.shared.sweep() }      // 隔了一天以上、位置已经作废的也一起撤
     }
@@ -195,25 +219,25 @@ nonisolated final class Tether: NSObject, URLSessionDownloadDelegate, @unchecked
 
     /// 还在不在。最多等一秒，问不出来当不在
     func held(_ knot: String?) async -> (Bool, String) {
-        guard let knot else { return (false, "没排") }
+        guard let knot else { return (false, "none") }
         let start = Date.now
-        @Sendable func spent() -> String { " \(Int(Date.now.timeIntervalSince(start) * 1000)) 毫秒" }
+        @Sendable func spent() -> String { " \(Int(Date.now.timeIntervalSince(start) * 1000))ms" }
         // 不用 TaskGroup：它要等里面每一个都完，系统那边一直不回话，开 App 就会跟着卡住
         return await withCheckedContinuation { (c: CheckedContinuation<(Bool, String), Never>) in
             let turn = Turn()
             @Sendable func say(_ ok: Bool, _ why: String) { if turn.first() { c.resume(returning: (ok, why + spent())) } }
             line.getAllTasks { all in
                 let state = all.first { $0.taskDescription == knot }?.state
-                DispatchQueue.global().asyncAfter(deadline: .now() + 0.06) {      // 取消的消息可能紧跟着才到
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.15) {      // 取消的消息可能紧跟着才到
                     if let why = self.lock.withLock({ self.gone[knot] }) { return say(false, why) }
                     switch state {
-                    case .running?, .suspended?: say(true, "还在")
-                    case nil: say(false, "不在了")
-                    default: say(false, "已经取消")
+                    case .running?, .suspended?: say(true, "alive")
+                    case nil: say(false, "missing")
+                    default: say(false, "cancelled")
                     }
                 }
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { say(false, "没问出来") }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { say(false, "timeout") }
         }
     }
 
@@ -227,7 +251,7 @@ nonisolated final class Tether: NSObject, URLSessionDownloadDelegate, @unchecked
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let k = task.taskDescription else { return }
         let why = (error as? URLError)?.backgroundTaskCancelledReason
-        lock.withLock { gone[k] = why == .userForceQuitApplication ? "被划掉的" : "没了（\(why?.rawValue ?? -1)，\((error as? URLError)?.errorCode ?? 0)）" }
+        lock.withLock { gone[k] = why == .userForceQuitApplication ? "quit" : "ended(\(why?.rawValue ?? -1),\((error as? URLError)?.errorCode ?? 0))" }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}

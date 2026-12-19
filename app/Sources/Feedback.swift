@@ -76,6 +76,8 @@ nonisolated enum Report {
         var out = [words.trimmingCharacters(in: .whitespacesAndNewlines)].filter { !$0.isEmpty }
         if let faults {
             out.append("Yowo \(version)\niOS \(system)\n\(device)\n\(language)")
+            let opened = Opening.all.map { "\($0.at.formatted(.iso8601)) \($0.back ? "back" : "home") \($0.code)" }
+            if !opened.isEmpty { out.append("openings\n" + opened.joined(separator: "\n")) }
             for f in faults {
                 let raw = (try? String(contentsOf: f.file, encoding: .utf8)) ?? ""
                 out.append("—— \(f.crash ? "crash" : "hang") \(f.at.formatted(.iso8601)) \(f.note)\n\(raw)")
@@ -135,6 +137,17 @@ private struct DiagnosticsPage: View {
                     LabeledContent("系统", value: "iOS \(Report.system)")
                     LabeledContent("设备型号", value: Report.device)
                     LabeledContent("界面语言", value: Locale.current.localizedString(forIdentifier: Report.language) ?? Report.language)
+                }
+                let opened = Opening.all
+                if !opened.isEmpty {
+                    Section("启动记录") {
+                        ForEach(opened) { o in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(o.back ? "恢复到上次页面" : "从首页开始")
+                                Text(verbatim: o.at.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: Locale.shown)) + " · " + o.code).font(.ui(.footnote)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 }
                 if !faults.isEmpty {
                     Section("异常记录") {

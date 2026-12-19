@@ -768,7 +768,26 @@ final class WalkTests: XCTestCase {
         for _ in 0..<4 where !(icon.exists && icon.isHittable) { board.swipeLeft(); sleep(1) }
         icon.tap()
         XCTAssert(typed.waitForExistence(timeout: 20), "从桌面点开，没回到聊天")
-        // 划掉的
+        // 从那一页直接上滑、划掉（App 还醒着）：真划一次，从首页开始；划掉过以后，系统关的照样回得来
+        for n in 1...2 {
+            func at(_ y: CGFloat) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+            at(0.998).press(forDuration: 0.05, thenDragTo: at(0.55), withVelocity: .slow, thenHoldForDuration: 1.5)      // 从底下拉上来停住：出后台那一排
+            sleep(1)
+            at(0.5).press(forDuration: 0.05, thenDragTo: at(0.03), withVelocity: .fast, thenHoldForDuration: 0)
+            XCTAssert(app.wait(for: .notRunning, timeout: 10), "没能在后台划掉，这一段没测成")
+            launch([])
+            XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20), "真划掉 \(n)：没从首页开始（\(why())）")
+            XCTAssertFalse(typed.exists, "真划掉 \(n)：还在聊天里（\(why())）")
+            tabItem(app, "对话").tap()
+            XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
+            app.buttons["新建对话"].firstMatch.tap()
+            XCTAssert(typed.waitForExistence(timeout: 8))
+            sleep(1)
+            cut()
+            launch([])
+            XCTAssert(typed.waitForExistence(timeout: 20), "划掉过 \(n) 回以后，系统关的没回到聊天（\(why())）")
+        }
+        // 睡着以后才划掉的
         cut()
         launch(["-tossed"])
         XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20), "划掉以后重开，没从首页开始（\(why())）")
