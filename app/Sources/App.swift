@@ -5,7 +5,7 @@ import UserNotifications
 @main struct NewhomeApp: App {
     @UIApplicationDelegateAdaptor(Spin.self) private var spin
     @State private var home: Home
-    @State private var nav: Nav
+    @State private var nav = Nav()
     @Environment(\.scenePhase) private var phase
     /// 导航方式：底部三个标签（首页、对话、作品，默认）或主屏幕。设置 → 外观 里换
     @AppStorage("layout.tabs") private var tabs = true
@@ -49,9 +49,6 @@ import UserNotifications
         Wrist.shared.start()      // 手表上的新家：说的话、要的东西从这里接
         Diagnostics.begin()      // 意外退出的记录，只存在本机
         _home = State(initialValue: h)
-        let n = Nav()
-        if let p = Place.kept { n.restore(p, chat: p.chat == h.id) }      // 上回是被系统关掉的：回到离开时那一页
-        _nav = State(initialValue: n)
     }
 
     var body: some Scene {
@@ -59,6 +56,7 @@ import UserNotifications
             Group {
                 if useTabs { TabsRoot() } else { DeskRoot() }
             }
+            .modifier(Comeback())
             .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()).modifier(Frosted()) }
             .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
             .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
@@ -121,9 +119,9 @@ import UserNotifications
             }
             .onOpenURL { home.open($0) }      // 点桌面小组件
             .onReceive(NotificationCenter.default.publisher(for: ControlInbox.note)) { _ in home.takeControl() }      // 点控制中心的按钮
-            .task { home.takeControl(); if let p = Place.kept { home.reopen(p) } }      // App 是被控制中心叫起来的：一醒就照着走；不是的话，上回开着的小应用、网页接着开
+            .task { home.takeControl() }      // App 是被控制中心叫起来的：一醒就照着走
             .onChange(of: phase) {
-                if phase == .background { home.keepPlace(nav); home.flush(); home.siftAway(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
+                if phase == .background { home.flush(); home.siftAway(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
                 if phase == .active { Task { await home.takeShared() }; home.wakeVault(); home.freshenModels(); home.siftMissed(); _ = Ringer.live; Task(priority: .utility) { try? await Task.sleep(for: .seconds(6)); await home.freshenEchoes() }; Task { await home.missedCalls() } }
                 home.keepScouting(phase == .active)      // 开着的时候每分钟看一眼快到点的跟进
             }

@@ -1,9 +1,12 @@
-import Foundation
+import SwiftUI
 
 /// 离开时在哪一页：放后台久了，系统会把 App 关掉腾内存，再点开等于重新启动——照这个回到原来那页，不从首页开始。
+/// 自己在后台划掉的不算：从首页开始。怎么分得清——每个窗口在系统那里存着一张小纸条（SceneStorage），
+/// 系统为了腾内存关掉 App 时会留着，用户划掉时系统会一起清掉；纸条跟这里记的对得上才回去。
 /// 一天以内算数，隔得更久从首页开始。单独一个文件，不进备份（里面可能有正看着的网址）
 nonisolated struct Place: Codable, Equatable, Sendable {
     var at = Date.now
+    var seat = ""                    // 那张小纸条上写的
     var path: [String] = []          // 主屏幕版的页面
     var tab = 0                      // 标签版：哪个标签、各自的页面
     var stacks: [[String]] = []
@@ -28,6 +31,8 @@ nonisolated struct Place: Codable, Equatable, Sendable {
         let gone = now.timeIntervalSince(p.at)
         return gone >= -60 && gone < good ? p : nil
     }
+
+    static func clear() { try? FileManager.default.removeItem(at: file) }
 
     func save(_ f: URL = file) { try? JSONEncoder().encode(self).write(to: f, options: .atomic) }
 }
@@ -68,9 +73,9 @@ extension Nav {
 
 extension Home {
     /// 退到后台时记一下
-    func keepPlace(_ nav: Nav) {
+    func keepPlace(_ nav: Nav, seat: String) {
         let web = browsing ? WebDesk.shared.address : ""
-        Place(path: nav.path.map(\.code), tab: nav.tab, stacks: nav.stacks.map { $0.map(\.code) }, chat: id, blank: bubbles.isEmpty,
+        Place(seat: seat, path: nav.path.map(\.code), tab: nav.tab, stacks: nav.stacks.map { $0.map(\.code) }, chat: id, blank: bubbles.isEmpty,
               app: playing?.id, web: web.isEmpty ? nil : web).save()
     }
 
@@ -79,5 +84,32 @@ extension Home {
         guard goChat == 0, pageAsk == 0 else { return }
         if let a = p.app, let t = things.first(where: { $0.id == a }) { playing = t }
         else if let w = p.web.flatMap({ URL(string: $0) }), p.chat == id { browse(w) }
+    }
+}
+
+/// 挂在最底下那一层：先看要不要回到上回那一页，定了再摆出来（不先闪一下首页）
+struct Comeback: ViewModifier {
+    @Environment(Home.self) private var home
+    @Environment(Nav.self) private var nav
+    @Environment(\.scenePhase) private var phase
+    @SceneStorage("seat") private var seat = ""
+    @State private var settled = false
+
+    func body(content: Content) -> some View {
+        if settled {
+            content.onChange(of: phase) { if phase == .background { home.keepPlace(nav, seat: seat) } }
+        } else {
+            Color(.systemBackground).ignoresSafeArea().onAppear(perform: settle)
+        }
+    }
+
+    private func settle() {
+        defer { settled = true }
+        let was = seat
+        if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
+        guard !was.isEmpty, let p = Place.kept, p.seat == was, home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
+        let chat = p.chat.map { home.sit($0, blank: p.blank) } ?? false
+        nav.restore(p, chat: chat)
+        Task { try? await Task.sleep(for: .milliseconds(400)); home.reopen(p) }      // 等这一页摆好，再把上回开着的小应用、网页打开
     }
 }

@@ -741,6 +741,26 @@ final class WalkTests: XCTestCase {
         shot("回到离开时那页")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8), "返回不是对话列表")
+
+        // 自己在后台把它划掉：再点开从首页开始
+        app.buttons["新建对话"].firstMatch.tap()
+        XCTAssert(box.waitForExistence(timeout: 8))
+        sleep(1)
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func at(_ y: CGFloat) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        at(0.998).press(forDuration: 0.05, thenDragTo: at(0.55), withVelocity: .slow, thenHoldForDuration: 1.5)      // 从底下拉上来停住：出后台那一排
+        sleep(1)
+        shot("后台那一排")
+        at(0.5).press(forDuration: 0.05, thenDragTo: at(0.03), withVelocity: .fast, thenHoldForDuration: 0)      // 把它划掉
+        let gone = app.wait(for: .notRunning, timeout: 10)
+        shot(gone ? "划掉了" : "没划掉")
+        XCTAssert(gone, "没能在后台划掉，这一段没测成")
+        guard gone else { return }
+        XCUIDevice.shared.press(.home)
+        app.launch()
+        XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20), "划掉以后重开，没从首页开始")
+        XCTAssertFalse(box.exists, "划掉以后重开，还在聊天里")
+        shot("划掉以后重开")
     }
 
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。

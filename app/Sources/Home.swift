@@ -319,9 +319,7 @@ import UserNotifications
         }
         gripsOff = grips
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
-        if let p = Place.kept, let one = p.chat, p.blank || entries.contains(where: { $0.id == one }) {      // 离开时开着的那段，不一定是最新的
-            if p.blank { id = one } else { open(one) }
-        } else if let last = entries.first { open(last.id) }
+        if let last = entries.first { open(last.id) }
         adoptOld()
         registerFonts()      // 导入过的字体先登记，开屏就用得上
         freshenPresets()
@@ -529,6 +527,17 @@ import UserNotifications
         hopping = line
         goChat += 1
         Task { try? await Task.sleep(for: .milliseconds(450)); if id == chat, hopping == line { jumpTo = line } }
+    }
+
+    /// 回到离开时开着的那段对话。还一句没说的：另起一段，编号用原来的，没发的字跟着回来
+    func sit(_ one: UUID, blank: Bool) -> Bool {
+        if blank {
+            if id != one { fresh(); id = one }
+            return true
+        }
+        guard entries.contains(where: { $0.id == one }) else { return false }
+        open(one)
+        return id == one
     }
 
     func open(_ one: UUID) {

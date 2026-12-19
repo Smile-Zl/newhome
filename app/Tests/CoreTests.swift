@@ -1413,10 +1413,10 @@ struct UsageTests {
     @MainActor @Test func 回到离开时那一页() throws {
         for r: Route in [.chat, .past, .works, .folder(.ai("a:b")), .folder(.groups), .folder(.loose)] { #expect(Route(code: r.code) == r) }
         let f = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        let p = Place(at: .now, path: ["past", "chat"], tab: 1, stacks: [[], ["ai:deepseek", "chat"], []], chat: UUID())
+        let p = Place(at: .now, seat: "甲", path: ["past", "chat"], tab: 1, stacks: [[], ["ai:deepseek", "chat"], []], chat: UUID())
         p.save(f)
         let got = try #require(Place.take(f))
-        #expect(got.chat == p.chat && got.stacks == p.stacks && Place.take(f) == nil)      // 读一次就没了
+        #expect(got.seat == "甲" && got.chat == p.chat && got.stacks == p.stacks && Place.take(f) == nil)      // 读一次就没了
         p.save(f)
         #expect(Place.take(f, now: .now.addingTimeInterval(25 * 3600)) == nil)      // 隔了一天多：从首页开始
         let n = Nav()
