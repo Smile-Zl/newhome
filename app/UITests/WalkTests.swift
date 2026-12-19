@@ -731,119 +731,52 @@ final class WalkTests: XCTestCase {
             sleep(1)
             shot("设置-点进一个 AI")
         }
+    }
 
-        // 放后台被系统关掉，再点开：回到离开时那段对话，不从首页开始
-        app.terminate()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace", "-quitAway"]
-        app.launch()
+    /// 放后台被系统关掉，再点开：回到离开时那段对话，没发的字还在。自己划掉的：从首页开始。提交说明里写「看回来」只跑这一段
+    /// 真划掉这一步在模拟器上测不准（它不撤排着的任务），用 -tossed 装作划掉过；真机上要亲手试一次
+    @MainActor func testZBack() {
+        continueAfterFailure = true
+        let app = XCUIApplication(), board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let typed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
+        func why() -> String { let w = app.staticTexts["回来.说明"].firstMatch; return w.exists ? w.label : "没有说明" }
+        func launch(_ more: [String]) {
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"] + more
+            app.launch()
+        }
+        func cut() { XCUIDevice.shared.press(.home); sleep(6); app.terminate() }      // 放到后台，停一会儿，再关掉：跟系统腾内存最像
+        launch([])
         XCTAssert(tabItem(app, "对话").waitForExistence(timeout: 20))
         tabItem(app, "对话").tap()
         XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
         app.buttons["新建对话"].firstMatch.tap()
         fill(typed, "写到一半")
-        XCUIDevice.shared.press(.home)
-        XCTAssert(app.wait(for: .notRunning, timeout: 15), "放到后台以后没关掉，这一段没测成")
-        app.launchArguments.removeAll { $0 == "-quitAway" }
-        app.launch()
-        let back = typed.waitForExistence(timeout: 20)
-        let why = app.staticTexts["回来.说明"].firstMatch
-        XCTAssert(back, "重新打开没回到聊天（\(why.exists ? why.label : "没有说明")）")
-        guard back else { return }
-        XCTAssertEqual(typed.value as? String, "写到一半", "回来不是那段对话，或者没发的字丢了")
+        for n in 1...3 {      // 多来几回：头一回行、后面不行的，以前就漏过
+            cut()
+            launch([])
+            let back = typed.waitForExistence(timeout: 20)
+            XCTAssert(back, "第 \(n) 回重新打开没回到聊天（\(why())）")
+            guard back else { return }
+            XCTAssertEqual(typed.value as? String, "写到一半", "第 \(n) 回：回来不是那段对话，或者没发的字丢了")
+        }
         shot("回到离开时那页")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8), "返回不是对话列表")
-
-        // 自己在后台把它划掉：再点开从首页开始
-        app.buttons["新建对话"].firstMatch.tap()
-        XCTAssert(typed.waitForExistence(timeout: 8))
-        sleep(1)
-        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        func at(_ y: CGFloat) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
-        at(0.998).press(forDuration: 0.05, thenDragTo: at(0.55), withVelocity: .slow, thenHoldForDuration: 1.5)      // 从底下拉上来停住：出后台那一排
-        sleep(1)
-        shot("后台那一排")
-        at(0.5).press(forDuration: 0.05, thenDragTo: at(0.03), withVelocity: .fast, thenHoldForDuration: 0)      // 把它划掉
-        let gone = app.wait(for: .notRunning, timeout: 10)
-        shot(gone ? "划掉了" : "没划掉")
-        XCTAssert(gone, "没能在后台划掉，这一段没测成")
-        guard gone else { return }
+        // 像人一样从桌面点图标（不带测试参数）
+        cut()
         XCUIDevice.shared.press(.home)
-        app.launch()
-        XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20), "划掉以后重开，没从首页开始")
-        XCTAssertFalse(typed.exists, "划掉以后重开，还在聊天里")
+        sleep(1)
+        let icon = board.icons["Yowo"].firstMatch
+        for _ in 0..<4 where !(icon.exists && icon.isHittable) { board.swipeLeft(); sleep(1) }
+        icon.tap()
+        XCTAssert(typed.waitForExistence(timeout: 20), "从桌面点开，没回到聊天")
+        // 划掉的
+        cut()
+        launch(["-tossed"])
+        XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20), "划掉以后重开，没从首页开始（\(why())）")
+        XCTAssertFalse(typed.exists, "划掉以后重开，还在聊天里（\(why())）")
         shot("划掉以后重开")
-    }
-
-    /// 几种关法各走一遍，看系统留下什么：提交说明里写「看回来」只跑这一段
-    @MainActor func testZBack() {
-        continueAfterFailure = true
-        let app = XCUIApplication(), board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let typed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
-        func start(_ more: [String] = []) {
-            app.terminate()
-            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"] + more
-            app.launch()
-            XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20) || typed.exists)
-            if !typed.exists {
-                tabItem(app, "对话").tap()
-                XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
-                app.buttons["新建对话"].firstMatch.tap()
-            }
-            XCTAssert(typed.waitForExistence(timeout: 8))
-            sleep(1)
-        }
-        func icon() {      // 像人一样在桌面上点图标（不带测试参数）
-            XCUIDevice.shared.press(.home)
-            sleep(1)
-            let i = board.icons["Yowo"].firstMatch
-            for _ in 0..<4 where !(i.exists && i.isHittable) { board.swipeLeft(); sleep(1) }
-            XCTAssert(i.exists, "桌面上没找到图标")
-            i.tap()
-        }
-        func direct() { app.launchArguments.removeAll { $0 == "-quitAway" }; app.launch() }
-        func toss() {
-            func at(_ y: CGFloat) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
-            at(0.998).press(forDuration: 0.05, thenDragTo: at(0.55), withVelocity: .slow, thenHoldForDuration: 1.5)
-            sleep(1)
-            at(0.5).press(forDuration: 0.05, thenDragTo: at(0.03), withVelocity: .fast, thenHoldForDuration: 0)
-            XCTAssert(app.wait(for: .notRunning, timeout: 10), "没划掉")
-        }
-        func away() { XCUIDevice.shared.press(.home); XCTAssert(app.wait(for: .notRunning, timeout: 15), "没自己关掉") }
-        func tell(_ name: String) {
-            let why = app.staticTexts["回来.说明"].firstMatch
-            _ = why.waitForExistence(timeout: 20)
-            sleep(3)
-            shot("回-" + name)
-            XCTFail("记一笔 " + name + (typed.exists ? "：在聊天，" : "：在首页，") + (why.exists ? why.label : "没有说明"))      // 试的时候用：字长，写进失败里才看得全
-        }
-        func chat() {
-            tabItem(app, "对话").tap()
-            XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
-            app.buttons["新建对话"].firstMatch.tap()
-            fill(typed, "写到一半")
-        }
-        func cut(_ wait: UInt32) { XCUIDevice.shared.press(.home); sleep(wait); app.terminate() }      // 放到后台，停一会儿，再关掉：跟系统腾内存最像
-        func seat() {      // 从桌面点开的是英文界面
-            if typed.exists { return }
-            tabItem(app, "对话").tap()
-            let new = app.buttons.matching(NSPredicate(format: "label IN {'新建对话', 'New Conversation'}")).firstMatch
-            XCTAssert(new.waitForExistence(timeout: 8), "没有新建对话")
-            new.tap()
-            XCTAssert(typed.waitForExistence(timeout: 8))
-            sleep(2)
-        }
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"]
-        app.launch()
-        XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20))
-        seat(); cut(6); icon(); tell("1平常")
-        seat(); toss(); icon(); tell("2划掉（该在首页）")
-        seat(); cut(6); icon(); tell("3划掉以后平常关")
-        seat(); cut(20); icon(); tell("4在后台多待一会儿")
-        seat(); XCUIDevice.shared.press(.home); sleep(15); toss(); icon(); tell("5睡着了才划掉（该在首页）")
-        seat(); cut(6); icon(); tell("6又平常关")
-        app.terminate(); start(["-quitAway"]); away(); icon(); tell("7自己退")
+        // 回到离开时那页以后，返回是对话列表
+        tabItem(app, "对话").tap()
+        XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8), "返回不是对话列表")
     }
 
     /// 只看滚动：发两句话，刚发的那句要顶到最上面；往上翻了点「回到最新」要回到底。

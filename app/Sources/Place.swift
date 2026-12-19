@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// 离开时在哪一页：放后台久了，系统会把 App 关掉腾内存，再点开等于重新启动——照这个回到原来那页，不从首页开始。
-/// 自己在后台划掉的不算：从首页开始。怎么分得清——每个窗口在系统那里存着一张小纸条（SceneStorage），
-/// 系统为了腾内存关掉 App 时会留着，用户划掉时系统会一起清掉；纸条跟这里记的对得上才回去。
+/// 自己在后台划掉的不算：从首页开始。怎么分得清，看两样：
+/// 一、每个窗口在系统那里存着一张小纸条（SceneStorage），用户划掉时系统会清掉，纸条在就一定是系统关的；
+/// 二、纸条没了也可能是系统没留，再看离开时排的那个任务（Tether）还在不在。
 /// 一天以内算数，隔得更久从首页开始。单独一个文件，不进备份（里面可能有正看着的网址）
 nonisolated struct Place: Codable, Equatable, Sendable {
     var at = Date.now
@@ -102,7 +103,7 @@ struct Comeback: ViewModifier {
     func body(content: Content) -> some View {
         if settled {
             content.onChange(of: phase) {
-                if phase == .background { left = true; home.keepPlace(nav, seat: seat, knot: Tether.shared.tie()); Comeback.quit() }
+                if phase == .background { left = true; home.keepPlace(nav, seat: seat, knot: Tether.shared.tie()) }
                 if phase == .active, left { left = false; Tether.shared.loose() }      // 回来了：那个任务用不着了
             }
                 .overlay(alignment: .topLeading) {
@@ -113,12 +114,6 @@ struct Comeback: ViewModifier {
         }
     }
 
-    /// 自动测试用：学系统腾内存那样，在后台把自己直接关掉（测试框架自带的关法，系统不一定当成「腾内存」）
-    static func quit() {
-        guard CommandLine.arguments.contains("-quitAway") else { return }
-        Task.detached { try? await Task.sleep(for: .seconds(2)); kill(getpid(), SIGKILL) }
-    }
-
     /// 自动测试用：这次是照什么决定回不回去的，没回去时好知道差在哪
     static var said = ""
 
@@ -126,16 +121,15 @@ struct Comeback: ViewModifier {
         guard !asked else { return }
         asked = true
         let was = seat
-        if CommandLine.arguments.contains("-keepPlace") { UserDefaults.standard.set(true, forKey: "back.test") }
         if seat.isEmpty { seat = UUID().uuidString }      // 头一回，或者上回是被划掉的
         guard let p = Place.kept else { return done() }
-        let sure = !was.isEmpty && p.seat == was      // 纸条还在：一定是系统关的
-        let test = UserDefaults.standard.bool(forKey: "back.test")
+        let args = CommandLine.arguments, test = args.contains("-keepPlace"), tossed = args.contains("-tossed")      // 自动测试用：记下照什么决定的；装作是划掉的（模拟器划掉时不撤排着的任务，真机才撤）
+        let sure = !tossed && !was.isEmpty && p.seat == was      // 纸条还在：一定是系统关的
         if sure, !test { back(p); return done() }
-        Task {      // 纸条没了不一定是划掉的（划掉过一次以后，系统就不再替我们留纸条了，12-19 在模拟器上量的）：再看那个任务还在不在
+        Task {      // 纸条没了不一定是划掉的（划掉过以后，系统有时就不再替我们留纸条，12-19 在模拟器上量的）：再看那个任务还在不在
             let (held, why) = await Tether.shared.held(p.knot)
             if test { Comeback.said = "纸条：" + (sure ? "在" : "没有") + "；任务：" + why }
-            if sure || held { back(p) }
+            if sure || held && !tossed { back(p) }
             done()
         }
     }
