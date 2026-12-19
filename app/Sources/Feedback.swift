@@ -166,7 +166,7 @@ private struct FaultPage: View {
 
     var body: some View {
         ScrollView {
-            Text(text).font(.footnote.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding()
+            LongText(text: text).padding()
         }
         .navigationTitle(fault.crash ? "意外退出" : "长时间无响应").navigationBarTitleDisplayMode(.inline)
         .task { text = String(((try? String(contentsOf: fault.file, encoding: .utf8)) ?? "").prefix(40_000)) }      // 太长的一次排不动，看前面这些；分享出去的是整份

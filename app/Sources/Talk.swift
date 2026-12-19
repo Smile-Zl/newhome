@@ -1787,7 +1787,7 @@ struct Steps: View {
 }
 
 /// 一步工具调用的详情：输入、输出两块，各自能复制
-private struct ActBlocks: View {
+struct ActBlocks: View {
     let act: Act
     @State private var copied: String?
 
@@ -1825,12 +1825,45 @@ private struct ActBlocks: View {
                 .buttonStyle(.plain).foregroundStyle(.secondary)
                 .accessibilityLabel(String(localized: "复制\(name)"))
             }
-            Text(String(text.prefix(20000))).font(.ui(.footnote).monospaced())
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
+            LongText(text: String(text.prefix(20000))).padding(14)
                 .background(.fill.tertiary, in: .rect(cornerRadius: 16, style: .continuous))
         }
+    }
+}
+
+/// 一大篇字：切成小段，看得见的才排。整篇当一段排的话，一万多字要排好几秒，点开半天弹不出来（12-19）
+struct LongText: View {
+    private let parts: [String]
+    init(text: String) { parts = LongText.cut(text) }
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(parts.indices, id: \.self) { i in
+                Text(parts[i].isEmpty ? " " : parts[i]).font(.ui(.footnote).monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// 几行并一段，满三百来字就另起；一行特别长的在标点、空格后面断开。段跟段之间就是原来的换行
+    nonisolated static func cut(_ text: String, size: Int = 320) -> [String] {
+        var out: [String] = [], now = ""
+        var fresh = true      // now 里还没放东西
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            var rest = line
+            while rest.count > size * 2 {
+                if !fresh { out.append(now); now = ""; fresh = true }
+                let head = rest.prefix(size), stop = head.lastIndex { "。！？；，、,.;>}) ".contains($0) }
+                let end = stop.map { rest.index(after: $0) }.flatMap { rest.distance(from: rest.startIndex, to: $0) > size / 2 ? $0 : nil } ?? head.endIndex
+                out.append(String(rest[..<end])); rest = rest[end...]
+            }
+            now = fresh ? String(rest) : now + "\n" + rest
+            fresh = false
+            if now.count >= size { out.append(now); now = ""; fresh = true }
+        }
+        if !fresh { out.append(now) }
+        return out
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Newhome
 
@@ -1407,6 +1408,31 @@ struct UsageTests {
     @Test func 工具名不露内部的() {
         #expect(Act.called(["open_page", "draw"]) == Act.done("open_page") + String(localized: "、") + Act.done("draw"))
         #expect(!Act.called(["open_page"]).contains("open_page") && Act.called(["open_page", "open_page"]) == Act.done("open_page"))
+    }
+
+    @Test func 长文切段一个字不丢() {
+        let text = "标题\n\n" + String(repeating: "第一句话，接着说。\n", count: 200) + String(repeating: "没有换行的一大段，", count: 300) + "\n结尾"
+        let parts = LongText.cut(text)
+        #expect(parts.joined().replacing("\n", with: "") == text.replacing("\n", with: ""))
+        #expect(parts.allSatisfy { $0.count <= 700 } && parts.count > 5)
+        #expect(LongText.cut("短的\n两行") == ["短的\n两行"] && LongText.cut("") == [""])
+    }
+
+    /// 点开一步：读回来的一万多字，不能排半天才弹出来
+    @MainActor @Test func 长文点开不卡() {
+        let line = "均分法：把花圃分成四块，每块放一种颜色，中间留一格，隔三天看一次。https://example.com/a?b=1 "
+        let long = String(repeating: String(repeating: line, count: 3) + "\n", count: 90)      // 一万多字
+        func lay(_ v: some View) -> Duration {
+            let w = UIWindow(frame: .init(x: 0, y: 0, width: 402, height: 874)), h = UIHostingController(rootView: ScrollView { v.padding(20) })
+            w.rootViewController = h; w.isHidden = false
+            let took = ContinuousClock().measure { h.view.setNeedsLayout(); h.view.layoutIfNeeded() }
+            w.isHidden = true
+            return took
+        }
+        _ = lay(Text("热身").textSelection(.enabled))
+        let old = lay(Text(long).font(.footnote.monospaced()).textSelection(.enabled)), new = lay(VStack(alignment: .leading, spacing: 22) { Text("读取网页"); ActBlocks(act: Act(id: "a", name: "read_page", input: "{}", result: long)) })
+        print("长文点开：整篇一起排 \(old)，切段 \(new)，\(long.count) 字")
+        #expect(new < .milliseconds(500) || new * 3 < old, "整篇 \(old)，切段 \(new)")
     }
 
     @Test func 说明书按需查() {
