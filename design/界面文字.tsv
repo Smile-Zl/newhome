@@ -925,3 +925,23 @@ Sources	厚度		Thickness
 Sources	薄		Thin
 Sources	厚		Thick
 Sources	渐变颜色		Gradient Color
+Sources	识别方式		Recognition Method
+Sources	仅在本机识别		On This Device Only
+Sources	当前对话的 AI 支持图片时，原图直接发送给它。不支持时，按此处的方式识别后再交给它：选择其他 AI 时会先询问你；仅在本机识别时，图片不会发送给其他服务，可识别文字、二维码、人脸数量、动物和常见物体。		If the AI in the current conversation supports images, the original is sent to it directly. Otherwise, the image is recognized using the method chosen here and the result is passed to the AI. You’ll be asked before an image is sent to another AI. With On This Device Only, images aren’t sent to other services; text, QR codes, the number of faces, animals, and common objects can be recognized.
+Sources	火山方舟		Volcengine Ark
+Sources	我的电脑		My Computer
+Sources	图片服务		Image Services
+Sources	如 192.168.1.5:7860		e.g. 192.168.1.5:7860
+Sources	用户名:密码（可选）		Username:Password (Optional)
+Sources	适用于 Stable Diffusion WebUI、Forge 等。启动时需加上 --api --listen，手机与电脑需连接同一 Wi-Fi。		Works with Stable Diffusion WebUI, Forge, and similar tools. Start it with --api --listen, and connect your phone and computer to the same Wi-Fi network.
+Sources	需先在火山方舟控制台的「开通管理」中开通 Seedream。密钥仅保存在本机钥匙串中。		Seedream must first be activated under 开通管理 in the Volcengine Ark console. Your key is stored only in the keychain on this device.
+Sources	密钥仅保存在本机钥匙串中。		Your key is stored only in the keychain on this device.
+Sources	地址格式不正确		Invalid address format
+Sources	密钥有效，但尚未开通 Seedream。请在火山方舟控制台开通后使用。		The key is valid, but Seedream isn’t activated yet. Activate it in the Volcengine Ark console to use it.
+Sources	用户名或密码不正确		Incorrect username or password
+Sources	API 密钥无效		Invalid API key
+Sources	无法连接。请确认电脑端已加上 --api --listen 启动，且与手机在同一 Wi-Fi 下。		Couldn’t connect. Make sure the tool on your computer was started with --api --listen and is on the same Wi-Fi network as your phone.
+Sources	无法连接，请检查网络		Couldn’t connect. Check your network.
+Sources	服务返回错误（%@），请稍后重试		The service returned an error (%@). Try again later.
+Sources	当前没有可用的服务。可在「图片服务」中直接连接，或连接支持图片生成的 AI。		No service is available. Connect one directly in Image Services, or connect an AI that supports image generation.
+Sources	按张计费，费用由所选服务收取。使用自己的电脑时不产生费用。		Billed per image by the selected service. There’s no charge when you use your own computer.

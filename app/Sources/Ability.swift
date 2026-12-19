@@ -49,14 +49,14 @@ struct AbilityPage: View {
                 Text(hearNote)
             }
             Section {
-                Picker("备用服务", selection: $eyes) {
+                Picker("识别方式", selection: $eyes) {
                     Text("自动").tag("")
                     ForEach(home.minds.filter { $0.blind != true }) { Text($0.name).tag($0.id) }
                     if !eyes.isEmpty, eyes != "none", !home.minds.contains(where: { $0.id == eyes && $0.blind != true }) { Text("不可用的服务").tag(eyes) }
-                    Text("不使用备用服务").tag("none")
+                    Text("仅在本机识别").tag("none")
                 }
             } header: { Text("图片识别") } footer: {
-                Text("当前对话的 AI 支持图片时，原图直接发送给它。不支持时，会先询问你，再把原图发送给这里选择的备用服务识别，识别结果随消息发送给当前 AI。不使用备用服务、或所选服务不可用时，只在本机识别图片中的文字和画面内容，识别结果随消息发送给当前 AI。")
+                Text("当前对话的 AI 支持图片时，原图直接发送给它。不支持时，按此处的方式识别后再交给它：选择其他 AI 时会先询问你；仅在本机识别时，图片不会发送给其他服务，可识别文字、二维码、人脸数量、动物和常见物体。")
             }
             DrawSection()
             SpotSection()

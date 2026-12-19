@@ -3,7 +3,7 @@ import SwiftUI
 /// 让 AI 画图：对方接着的哪一家会画就用哪一家，密钥、中转跟着那家走。画好的摆在聊天里，也进作品的媒体。
 /// 各家的写法是 12-17 照它们文档对的：多半是 OpenAI 那套 images/generations，Gemini 和 MiniMax 各走各的
 nonisolated struct Brush: Sendable {
-    enum Kind: String, Sendable { case openai, qwen, silicon, glm, gemini, minimax, plain }      // plain：中转、自己电脑上的，按 OpenAI 那套试
+    enum Kind: String, Sendable { case openai, qwen, silicon, glm, gemini, minimax, plain, ark, fal, sd }      // plain：中转、自己电脑上的，按 OpenAI 那套试
     let client: Client
     let kind: Kind
 
@@ -17,6 +17,9 @@ nonisolated struct Brush: Sendable {
         guard style == .openai, let h = URL(string: base)?.host()?.lowercased() else { return nil }
         func at(_ s: String) -> Bool { h == s || h.hasSuffix("." + s) }
         if at("deepseek.com") || at("moonshot.cn") || at("moonshot.ai") || at("anthropic.com") { return nil }
+        if at("volces.com") { return .ark }
+        if at("fal.run") { return .fal }
+        if URL(string: base)?.path().contains("/sdapi/") == true { return .sd }      // 自己电脑上的 Stable Diffusion
         if at("openai.com") { return .openai }
         if at("aliyuncs.com") { return .qwen }
         if at("siliconflow.cn") || at("siliconflow.com") { return .silicon }
@@ -30,6 +33,7 @@ nonisolated struct Brush: Sendable {
 
     /// 名单里能画图的。MiniMax 新出的几个走另一套接口，先只认 image-01
     static func drawing(_ models: [String], _ kind: Kind = .plain) -> [String] {
+        if kind == .fal || kind == .sd { return models }      // 名单是我们自己写的，都能画
         let yes = ["gpt-image", "chatgpt-image", "dall-e", "imagen", "nano-banana", "-image", "image-0", "flux", "seedream", "kolors", "cogview", "z-image", "stable-diffusion", "sdxl", "wanx", "t2i", "hidream", "ideogram", "recraft", "grok-imagine"]
         let no = ["embed", "video", "vision", "understanding", "i2v", "t2v", "layered", "upscal"]
         return models.filter { m in
@@ -51,6 +55,9 @@ nonisolated struct Brush: Sendable {
         case .glm: ["glm-image", "cogview-4", "cogview-3-flash"]
         case .gemini: ["gemini-nano-banana-3", "gemini-3.1-flash-image", "gemini-nano-banana", "gemini-2.5-flash-image"]
         case .minimax: ["image-01"]
+        case .ark: ["doubao-seedream-5-5", "doubao-seedream-5", "doubao-seedream"]
+        case .fal: photo ? ["fal-ai/nano-banana-2/edit"] : ["blackforestlabs/flux-3.1", "fal-ai/flux-2"]
+        case .sd: ["Stable Diffusion"]
         case .plain: ["gpt-image", "gemini-nano-banana", "nano-banana", "seedream", "qwen-image"]
         }
         func bare(_ m: String) -> String { (m.hasPrefix("models/") ? String(m.dropFirst(7)) : m).lowercased() }
@@ -66,7 +73,8 @@ nonisolated struct Brush: Sendable {
     /// 能不能照着一张图改
     func canEdit(_ model: String) -> Bool {
         switch kind {
-        case .openai, .gemini, .qwen: true
+        case .openai, .gemini, .qwen, .ark, .sd: true
+        case .fal: Brush.edits(model)
         case .silicon: Brush.edits(model) || model.contains("Kolors")
         case .plain: !model.lowercased().contains("dall-e-3")
         case .glm, .minimax: false
@@ -82,7 +90,11 @@ nonisolated struct Brush: Sendable {
 
     static func size(_ kind: Kind, _ model: String, _ shape: String) -> String {
         let m = model.lowercased()
-        let all: [String: String] = if kind == .glm, m.contains("glm-image") {
+        let all: [String: String] = if kind == .ark {      // 都在 260 万像素以内：再大贵一档
+            ["square": "1536x1536", "portrait": "1344x1792", "landscape": "1792x1344", "tall": "1152x2048", "wide": "2048x1152"]
+        } else if kind == .sd {
+            ["square": "1024x1024", "portrait": "896x1152", "landscape": "1152x896", "tall": "768x1344", "wide": "1344x768"]
+        } else if kind == .glm, m.contains("glm-image") {
             ["square": "1280x1280", "portrait": "1088x1472", "landscape": "1472x1088", "tall": "960x1728", "wide": "1728x960"]
         } else if kind == .glm {
             ["square": "1024x1024", "portrait": "864x1152", "landscape": "1152x864", "tall": "768x1344", "wide": "1344x768"]
@@ -107,16 +119,37 @@ nonisolated struct Brush: Sendable {
             var body: [String: Any] = ["model": model.hasPrefix("models/") ? String(model.dropFirst(7)) : model, "input": input, "store": false]      // 不让它替我们留着
             body["response_format"] = lean ? ["type": "image"] : ["type": "image", "aspect_ratio": ratio(shape)]
             return ("interactions", body)
+        case .fal:
+            var body: [String: Any] = ["prompt": prompt]
+            if let photo { body["image_urls"] = [embed(photo)] }
+            guard !lean else { return (model, body) }
+            body["output_format"] = "jpeg"
+            if model.hasPrefix("fal-ai/flux") {      // 这两个认宽高，别的认比例
+                let wh = size(.sd, model, shape).split(separator: "x").compactMap { Int($0) }
+                body["image_size"] = ["width": wh[0], "height": wh[1]]
+            } else if photo == nil { body["aspect_ratio"] = ratio(shape) }      // 照着改的：默认跟原图一样
+            return (model, body)
+        case .sd:
+            let wh = size(kind, model, shape).split(separator: "x").compactMap { Int($0) }
+            var body: [String: Any] = ["prompt": prompt, "steps": 24]
+            if let photo {
+                body["init_images"] = [photo.base64EncodedString()]
+                body["denoising_strength"] = 0.55
+            }
+            if !lean { (body["width"], body["height"]) = (wh[0], wh[1]) }
+            return (photo == nil ? "txt2img" : "img2img", body)
         case .minimax:
             return ("image_generation", ["model": model, "prompt": String(prompt.prefix(1500)), "aspect_ratio": ratio(shape), "response_format": "base64", "n": 1])
         default:
             var body: [String: Any] = ["model": model, "prompt": prompt]
-            if let photo, kind == .qwen || kind == .silicon { body["image"] = embed(photo) }
+            if let photo, kind == .qwen || kind == .silicon || kind == .ark { body["image"] = embed(photo) }
+            if kind == .ark { body["watermark"] = false; body["response_format"] = "b64_json" }
             guard !lean else { return ("images/generations", body) }
             switch kind {
             case .silicon: if photo == nil || model.contains("Kolors") { body["image_size"] = size(kind, model, shape) }
             case .qwen: body["response_format"] = "b64_json"; if photo == nil { body["size"] = size(kind, model, shape) }
             case .glm: body["size"] = size(kind, model, shape)
+            case .ark: if photo == nil { body["size"] = size(kind, model, shape) }
             default: body["n"] = 1; body["size"] = size(kind, model, shape)
             }
             return ("images/generations", body)
@@ -126,7 +159,13 @@ nonisolated struct Brush: Sendable {
     /// 图在回的东西里哪儿：各家放的地方不一样，有的给原图、有的给一个会过期的链接
     enum Got: Equatable { case data(Data), link(URL) }
     static func find(_ any: Any?) -> Got? {
-        if let all = any as? [Any] { for x in all { if let g = find(x) { return g } }; return nil }
+        if let all = any as? [Any] {
+            for x in all {
+                if let s = x as? String, s.count > 400, let d = Data(base64Encoded: s.hasPrefix("data:") ? String(s.drop { $0 != "," }.dropFirst()) : s, options: .ignoreUnknownCharacters), d.count > 200 { return .data(d) }      // 电脑上的 Stable Diffusion：图直接是一串字
+                if let g = find(x) { return g }
+            }
+            return nil
+        }
         guard let d = any as? [String: Any], d["type"] as? String != "thought" else { return nil }
         func raw(_ s: Any?) -> Got? { (s as? String).flatMap { Data(base64Encoded: $0.hasPrefix("data:") ? String($0.drop { $0 != "," }.dropFirst()) : $0, options: .ignoreUnknownCharacters) }.flatMap { $0.count > 100 ? Got.data($0) : nil } }
         func link(_ s: Any?) -> Got? {
@@ -157,6 +196,8 @@ nonisolated struct Brush: Sendable {
             let (data, response) = try await session.data(for: sent, delegate: Seek.Stay())      // 不跟着跳转：密钥和照片不能被带去别处
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0, text = status == 200 ? "" : String(decoding: data.prefix(4000), as: UTF8.self)
             if status != 200 {
+                if text.contains("ModelNotOpen") { throw Trouble.other("这个型号还没开通：请对方到火山方舟控制台的「开通管理」里开通 \(model)") }
+                if text.contains("AccountOverdue") || text.contains("ServiceOverdue") { throw Trouble.money }
                 if Brush.refused(text) { throw Trouble.other("这个画面它不肯画（被那一家的内容规定拦下了）") }
                 if !lean, [400, 422].contains(status), Brush.picky(text) { lean = true; continue }
                 throw Trouble(status: status, body: text)
@@ -202,6 +243,8 @@ nonisolated struct Brush: Sendable {
             r.setValue(c.key, forHTTPHeaderField: "x-goog-api-key")
             r.setValue("2026-05-20", forHTTPHeaderField: "Api-Revision")
         }
+        if kind == .fal { r.setValue("Key " + c.key, forHTTPHeaderField: "Authorization") }
+        if kind == .sd { r.setValue(Studio.basic(c.key), forHTTPHeaderField: "Authorization") }      // 没设密码就不带
         r.httpBody = Data(JSON.write(body).utf8)
         return (session, r)
     }
@@ -221,16 +264,17 @@ extension Home {
     var painters: [Mind] {
         let pick = Ability.draw
         guard pick != "none" else { return [] }
-        let all = minds.filter { Brush.kind($0.base, $0.style) != nil }
+        let studios = Studio.all, all = minds.filter { Brush.kind($0.base, $0.style) != nil } + studios
         if !pick.isEmpty { return all.filter { $0.id == pick } }
         let now = (speaker ?? mind)?.id
-        let mine = all.filter { $0.id == now }, sure = all.filter { $0.id != now && Brush.kind($0.base, $0.style) != .plain }, maybe = all.filter { $0.id != now && Brush.kind($0.base, $0.style) == .plain }
-        return mine + sure + maybe
+        let mine = all.filter { $0.id == now }, direct = Set(studios.map(\.id)), sure = all.filter { $0.id != now && !direct.contains($0.id) && Brush.kind($0.base, $0.style) != .plain }, maybe = all.filter { $0.id != now && Brush.kind($0.base, $0.style) == .plain }
+        return mine + studios + sure + maybe      // 正在聊的自己会画就它画；专门接来画图的排在别家 AI 前面
     }
 
     /// 那一家名单里能画图的（问一次，记在这次打开里）
     func drawing(_ m: Mind) async -> [String]? {
         let k = Home.eye(m)
+        if let s = Studio.of(m) { return s.models }
         if let had = drawModels[k] { return had }
         guard let all = try? await m.client.models() else { return nil }
         let got = Brush.drawing(all, Brush.kind(m.base, m.style) ?? .plain)
@@ -261,7 +305,7 @@ extension Home {
     /// 问过一次就记住。认的是「哪一家 + 哪个地址」，跟借眼睛一样；拿照片去改的另外问
     private func mayDraw(_ m: Mind, photo: Bool) async -> Bool {
         let key = photo ? "painters.photo" : "painters", ok = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
-        if ok.contains(Home.eye(m)) { return true }
+        if ok.contains(Home.eye(m)) || Studio.of(m) == .mine { return true }      // 自己电脑上画的：不花钱，也不出家门
         let what = photo ? String(localized: "将此图片发送给「\(m.name)」进行修改。修改按张计费，费用由该服务收取。允许后将不再询问。") : String(localized: "使用「\(m.name)」生成图片。生成按张计费，费用由该服务收取。允许后将不再询问。")
         guard await sure(what) else { return false }
         UserDefaults.standard.set(Array(ok.union([Home.eye(m)])), forKey: key)
@@ -288,7 +332,7 @@ extension Home {
         guard let e = await easel(photo: photo != nil) else {
             if Task.isCancelled { return "停下了" }
             return painters.isEmpty
-                ? "没画：对方接着的几家都不会画图。照实告诉对方：到 设置 → AI 连接 再接一家会画的就行，GPT、Gemini、Qwen、GLM、SiliconFlow、MiniMax 都可以"
+                ? "没画：对方接着的几家都不会画图。照实告诉对方：到 设置 → 服务配置 → 图片服务 里直接接一个画图的（火山方舟、fal、自己的电脑），或者到 设置 → AI 连接 接一家会画的（GPT、Gemini、Qwen、GLM、SiliconFlow、MiniMax）"
                 : photo == nil ? "没画：接着的几家里没找到能画图的型号" : "没画：接着的几家只会从头画，不会照着图改。可以问对方要不要把画面说清楚，从头画一张（不写 from）"
         }
         guard await mayDraw(e.mind, photo: photo != nil) else { return "对方没同意，没画" }
@@ -362,7 +406,7 @@ struct DrawSection: View {
     @State private var models: [String] = []
 
     var body: some View {
-        let able = home.minds.filter { Brush.kind($0.base, $0.style) != nil }
+        let able = home.minds.filter { Brush.kind($0.base, $0.style) != nil } + Studio.all
         Section {
             Picker("服务", selection: $draw) {
                 Text("自动").tag("")
@@ -378,12 +422,13 @@ struct DrawSection: View {
                 }
                 .id(m.id)
             }
+            NavigationLink { StudiosPage() } label: { Text("图片服务") }.accessibilityIdentifier("图片服务")
         } header: { Text("图片生成") } footer: {
-            Text(able.isEmpty ? "已连接的服务不支持图片生成。可连接 GPT、Gemini、Qwen、GLM、SiliconFlow 或 MiniMax。" : "按张计费，费用由所选服务收取。")
+            Text(able.isEmpty ? "当前没有可用的服务。可在「图片服务」中直接连接，或连接支持图片生成的 AI。" : "按张计费，费用由所选服务收取。使用自己的电脑时不产生费用。")
         }
         .onChange(of: draw) { model = ""; models = [] }
         .task(id: draw) {
-            guard let m = home.minds.first(where: { $0.id == draw }) else { return }
+            guard let m = (home.minds + Studio.all).first(where: { $0.id == draw }) else { return }
             let got = await home.drawing(m) ?? []
             if !Task.isCancelled, draw == m.id { models = got }
         }

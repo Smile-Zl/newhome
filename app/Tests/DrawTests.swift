@@ -66,4 +66,29 @@ import Testing
         #expect(find(#"{"output":{"choices":[{"message":{"content":[{"image":"http://b.com/x.png"}]}}]}}"#) == .link(URL(string: "https://b.com/x.png")!))
         #expect(find(#"{"error":{"message":"no"}}"#) == nil && Brush.refused("Your request was rejected by our safety system") && !Brush.refused("Unknown parameter: 'size'") && Brush.picky("Unknown parameter: 'size'") && !Brush.picky("Insufficient balance"))
     }
+
+    @Test func 直接接来画图的几家() throws {
+        #expect(Brush.kind("https://ark.cn-beijing.volces.com/api/v3", .openai) == .ark && Brush.kind("https://fal.run", .openai) == .fal)
+        #expect(Brush.kind("http://192.168.1.5:7860/sdapi/v1", .openai) == .sd && Brush.kind("https://api.deepseek.com/v1", .openai) == nil)
+        let photo = Data([1, 2, 3])
+        let ark = Brush.ask(.ark, "doubao-seedream-5-5-261028", "猫", "tall", photo: nil)
+        #expect(ark.path == "images/generations" && ark.body["size"] as? String == "1152x2048" && ark.body["watermark"] as? Bool == false)
+        #expect((Brush.ask(.ark, "m", "猫", "square", photo: photo).body["image"] as? String)?.hasPrefix("data:image/jpeg;base64,") == true)
+        let fal = Brush.ask(.fal, "blackforestlabs/flux-3.1/text-to-image", "猫", "tall", photo: nil)
+        #expect(fal.path == "blackforestlabs/flux-3.1/text-to-image" && fal.body["aspect_ratio"] as? String == "9:16" && fal.body["model"] == nil)
+        #expect((Brush.ask(.fal, "fal-ai/flux-2", "猫", "wide", photo: nil).body["image_size"] as? [String: Int]) == ["width": 1344, "height": 768])
+        #expect(Brush.pick(.fal, Studio.fal.models, photo: true) == "fal-ai/nano-banana-2/edit" && Brush.pick(.fal, Studio.fal.models, photo: false) == "blackforestlabs/flux-3.1/text-to-image")
+        let sd = Brush.ask(.sd, "Stable Diffusion", "cat", "square", photo: photo)
+        #expect(sd.path == "img2img" && (sd.body["init_images"] as? [String])?.count == 1 && Brush.ask(.sd, "x", "cat", "square", photo: nil).path == "txt2img")
+        let raw = Data(repeating: 7, count: 900)
+        #expect(Brush.find(["images": [raw.base64EncodedString()]] as [String: Any]) == .data(raw))      // 电脑上的：图直接是一串字
+        #expect(Brush.find(["images": [["url": "https://v3.fal.media/a.jpg"]]] as [String: Any]) == .link(URL(string: "https://v3.fal.media/a.jpg")!))
+    }
+
+    @Test func 试密钥不花钱也分得清() {
+        #expect(Studio.read(.ark, 401, "") == .key && Studio.read(.ark, 400, "") == .ok && Studio.read(.ark, 404, #"{"error":{"code":"ModelNotOpen"}}"#) == .closed)
+        #expect(Studio.read(.fal, 422, "") == .ok && Studio.read(.fal, 401, "") == .key && Studio.read(.mine, 200, "[]") == .ok && Studio.read(.mine, 500, "") == .odd("500"))
+        #expect(Studio.tidy("192.168.1.5:7860/") == "http://192.168.1.5:7860/sdapi/v1" && Studio.tidy("http://example.com:7860") == nil && Studio.tidy("") == nil)
+        #expect(Studio.basic("me:pw") == "Basic bWU6cHc=" && Studio.basic("") == nil)
+    }
 }

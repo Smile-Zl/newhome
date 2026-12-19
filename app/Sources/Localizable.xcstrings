@@ -809,6 +809,16 @@
         }
       }
     },
+    "API 密钥无效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid API key"
+          }
+        }
+      }
+    },
     "API 密钥无效或已过期": {
       "localizations": {
         "en": {
@@ -1671,6 +1681,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "On Device Only"
+          }
+        }
+      }
+    },
+    "仅在本机识别": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On This Device Only"
           }
         }
       }
@@ -4561,6 +4581,16 @@
         }
       }
     },
+    "图片服务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image Services"
+          }
+        }
+      }
+    },
     "图片生成": {
       "localizations": {
         "en": {
@@ -4787,6 +4817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Invalid address. It must start with https:// (local network addresses can use http://)."
+          }
+        }
+      }
+    },
+    "地址格式不正确": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid address format"
           }
         }
       }
@@ -5301,6 +5341,16 @@
         }
       }
     },
+    "如 192.168.1.5:7860": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. 192.168.1.5:7860"
+          }
+        }
+      }
+    },
     "如何获取 API 密钥": {
       "localizations": {
         "en": {
@@ -5603,12 +5653,32 @@
         }
       }
     },
+    "密钥仅保存在本机钥匙串中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your key is stored only in the keychain on this device."
+          }
+        }
+      }
+    },
     "密钥仅保存在本机钥匙串中，只发送给所选的搜索服务。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The key is stored only in this device’s keychain and is sent only to the selected search service."
+          }
+        }
+      }
+    },
+    "密钥有效，但尚未开通 Seedream。请在火山方舟控制台开通后使用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key is valid, but Seedream isn’t activated yet. Activate it in the Volcengine Ark console to use it."
           }
         }
       }
@@ -7181,6 +7251,16 @@
         }
       }
     },
+    "当前对话的 AI 支持图片时，原图直接发送给它。不支持时，按此处的方式识别后再交给它：选择其他 AI 时会先询问你；仅在本机识别时，图片不会发送给其他服务，可识别文字、二维码、人脸数量、动物和常见物体。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the AI in the current conversation supports images, the original is sent to it directly. Otherwise, the image is recognized using the method chosen here and the result is passed to the AI. You’ll be asked before an image is sent to another AI. With On This Device Only, images aren’t sent to other services; text, QR codes, the number of faces, animals, and common objects can be recognized."
+          }
+        }
+      }
+    },
     "当前对话的 AI 自带联网搜索时会优先使用；外部搜索服务供其他 AI 使用。": {
       "localizations": {
         "en": {
@@ -7217,6 +7297,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Current Model"
+          }
+        }
+      }
+    },
+    "当前没有可用的服务。可在「图片服务」中直接连接，或连接支持图片生成的 AI。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No service is available. Connect one directly in Image Services, or connect an AI that supports image generation."
           }
         }
       }
@@ -7631,6 +7721,16 @@
         }
       }
     },
+    "我的电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Computer"
+          }
+        }
+      }
+    },
     "手动": {
       "localizations": {
         "en": {
@@ -7967,6 +8067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Billed per image by the selected service."
+          }
+        }
+      }
+    },
+    "按张计费，费用由所选服务收取。使用自己的电脑时不产生费用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Billed per image by the selected service. There’s no charge when you use your own computer."
           }
         }
       }
@@ -8903,6 +9013,16 @@
         }
       }
     },
+    "无法连接。请确认电脑端已加上 --api --listen 启动，且与手机在同一 Wi-Fi 下。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t connect. Make sure the tool on your computer was started with --api --listen and is on the same Wi-Fi network as your phone."
+          }
+        }
+      }
+    },
     "无法连接到搜索服务": {
       "localizations": {
         "en": {
@@ -8959,6 +9079,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unable to connect to the computer. Make sure the computer is on and Yowo Host is running. If you’re not on the same network, set up a Yowo server on the computer, or connect both devices to Tailscale."
+          }
+        }
+      }
+    },
+    "无法连接，请检查网络": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t connect. Check your network."
           }
         }
       }
@@ -9699,6 +9829,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The service is busy. Try again later."
+          }
+        }
+      }
+    },
+    "服务返回错误（%@），请稍后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service returned an error (%@). Try again later."
           }
         }
       }
@@ -12363,6 +12503,16 @@
         }
       }
     },
+    "火山方舟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volcengine Ark"
+          }
+        }
+      }
+    },
     "灯光": {
       "localizations": {
         "en": {
@@ -12539,6 +12689,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Used for voice message transcription and voice calls. When supported, speech is recognized on device and audio isn’t sent to Apple for recognition. Otherwise, audio is sent to Apple servers for recognition."
+          }
+        }
+      }
+    },
+    "用户名:密码（可选）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username:Password (Optional)"
+          }
+        }
+      }
+    },
+    "用户名或密码不正确": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incorrect username or password"
           }
         }
       }
@@ -14113,6 +14283,16 @@
         }
       }
     },
+    "识别方式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognition Method"
+          }
+        }
+      }
+    },
     "诊断信息": {
       "localizations": {
         "en": {
@@ -15317,6 +15497,16 @@
         }
       }
     },
+    "适用于 Stable Diffusion WebUI、Forge 等。启动时需加上 --api --listen，手机与电脑需连接同一 Wi-Fi。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works with Stable Diffusion WebUI, Forge, and similar tools. Start it with --api --listen, and connect your phone and computer to the same Wi-Fi network."
+          }
+        }
+      }
+    },
     "选填": {
       "localizations": {
         "en": {
@@ -15933,6 +16123,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fog"
+          }
+        }
+      }
+    },
+    "需先在火山方舟控制台的「开通管理」中开通 Seedream。密钥仅保存在本机钥匙串中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seedream must first be activated under 开通管理 in the Volcengine Ark console. Your key is stored only in the keychain on this device."
           }
         }
       }

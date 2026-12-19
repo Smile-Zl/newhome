@@ -108,11 +108,17 @@ extension Home {
         read.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
         read.usesLanguageCorrection = true
         let look = VNClassifyImageRequest()
-        try? VNImageRequestHandler(cgImage: cg).perform([read, look])
+        let codes = VNDetectBarcodesRequest(), faces = VNDetectFaceRectanglesRequest(), pets = VNRecognizeAnimalsRequest()
+        try? VNImageRequestHandler(cgImage: cg).perform([read, look, codes, faces, pets])
         let things = (look.results ?? []).filter { $0.confidence > 0.3 }.prefix(8).map(\.identifier)
         let words = (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n").prefix(3000)
         var out: [String] = []
         if !things.isEmpty { out.append("画面里大概有：" + things.joined(separator: ", ")) }
+        if let n = faces.results?.count, n > 0 { out.append("看得到 \(n) 张人脸") }
+        let animals = (pets.results ?? []).compactMap { $0.labels.first?.identifier }
+        if !animals.isEmpty { out.append("动物：" + animals.joined(separator: ", ")) }
+        let links = (codes.results ?? []).compactMap(\.payloadStringValue).prefix(5)
+        if !links.isEmpty { out.append("二维码、条形码里写着：" + links.joined(separator: "；")) }
         if !words.isEmpty { out.append("图里的字：" + words) }
         return out.joined(separator: "\n")
     }
