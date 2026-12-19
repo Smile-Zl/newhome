@@ -148,12 +148,13 @@ struct Comeback: ViewModifier {
             defer { UserDefaults.standard.removeObject(forKey: "closedByHand") }
             return UserDefaults.standard.bool(forKey: "closedByHand")
         }
-        let hand = byHand()
-        guard let p = Place.kept else { return done(false, hand ? "W1" : "N") }
+        let early = byHand()
+        guard let p = Place.kept else { return done(false, early ? "W1" : "N") }
         let tossed = CommandLine.arguments.contains("-tossed")      // 自动测试用：装作是睡着以后划掉的（模拟器划掉时不撤排着的任务，真机才撤）
         let paper = !was.isEmpty && p.seat == was
         Task {
-            let (held, why) = await Tether.shared.held(p.knot), hand = byHand() || hand      // 系统说「这个窗口被划掉了」可能这会儿才到
+            let (held, why) = await Tether.shared.held(p.knot)
+            let hand = byHand() || early      // 系统说「这个窗口被划掉了」可能这会儿才到
             let go = held && !tossed && !hand
             if go { back(p) }
             done(go, "P\(paper ? 1 : 0) T\(held ? 1 : 0) \(why)" + (hand ? " W1" : ""))
@@ -218,7 +219,7 @@ nonisolated final class Tether: NSObject, URLSessionDownloadDelegate, @unchecked
     func sweep() {
         line.getAllTasks { all in
             let keep = self.lock.withLock { self.now }
-            for t in all where t.taskDescription != keep || keep == nil { t.cancel() }
+            for t in all where t.taskDescription != nil && t.taskDescription != keep { t.cancel() }      // 还没写上编号的是正在排的那个
         }
     }
 
