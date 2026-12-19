@@ -815,7 +815,8 @@ final class WalkTests: XCTestCase {
             let why = app.staticTexts["回来.说明"].firstMatch
             _ = why.waitForExistence(timeout: 20)
             sleep(3)
-            shot("回-" + name + (typed.exists ? "-在聊天-" : "-在首页-") + (why.exists ? why.label : "没有说明"))
+            shot("回-" + name)
+            XCTFail("记一笔 " + name + (typed.exists ? "：在聊天，" : "：在首页，") + (why.exists ? why.label : "没有说明"))      // 试的时候用：字长，写进失败里才看得全
         }
         func chat() {
             tabItem(app, "对话").tap()
