@@ -6,8 +6,8 @@ import (
 )
 
 // Mac、Linux 登录时自启的那份文件写什么（单独放着，在哪个系统上都能测）
-func autostartText(goos, exe, path string) string {
-	if goos == "darwin" {
+func autostartText(kind, exe, path string) string {
+	if kind == "darwin" {
 		esc := func(s string) string {
 			var b strings.Builder
 			xml.EscapeText(&b, []byte(s))
@@ -22,6 +22,9 @@ func autostartText(goos, exe, path string) string {
 <key>RunAtLoad</key><true/>
 </dict></plist>
 `
+	}
+	if kind == "desktop" { // freedesktop 的桌面自启：PATH 由程序自己补
+		return "[Desktop Entry]\nType=Application\nName=Yowo\nNoDisplay=true\nTerminal=false\nExec=\"" + strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, `%`, `%%`).Replace(exe) + "\" start\n"
 	}
 	q := func(s string) string { // systemd 里 % 和引号有特别的意思
 		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`).Replace(s) + `"`

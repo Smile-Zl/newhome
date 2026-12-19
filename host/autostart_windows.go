@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os/exec"
 	"syscall"
+	"unicode/utf16"
 )
 
 const runKey, runName = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "YowoHost"
@@ -25,14 +26,15 @@ func setAutostart(on bool) error {
 		}
 		return nil
 	}
-	exe, err := homePath()
+	exe, err := placed()
 	if err != nil {
 		return err
 	}
-	if err := place(exe, func() error { return nil }); err != nil {
-		return err
+	line := `"` + exe + `" start`
+	if len(utf16.Encode([]rune(line))) > 260 { // 系统规定的上限，再长登录时不会启动
+		return errors.New("安装位置的路径太长，无法在登录时自动启动")
 	}
-	if reg("add", runKey, "/v", runName, "/t", "REG_SZ", "/d", `"`+exe+`" start`, "/f") != nil {
+	if reg("add", runKey, "/v", runName, "/t", "REG_SZ", "/d", line, "/f") != nil {
 		return errors.New("没能打开开机自启")
 	}
 	return nil

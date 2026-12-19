@@ -439,6 +439,7 @@ struct CoreTests {
         #expect(Call.next("OK. It is 3.5 degrees", from: 0, first: false, done: false)! == ("OK.", 3))      // 英文句号后面有空格才断
         #expect(Call.next("It is 3.5 degrees", from: 0, first: false, done: false) == nil)
         #expect(Call.next("Meet Dr. Smith at 9 a.m. in the U. S. hall", from: 0, first: false, done: false) == nil)      // 缩写不断
+        #expect(Call.next("I'll call at 9 a.m. Please wait", from: 0, first: false, done: false)! == ("I'll call at 9 a.m.", 19))      // 收在缩写上的，后面大写开头就断
         #expect(Call.next("“Go.” Then run", from: 0, first: false, done: false)! == ("“Go.”", 5))
         #expect(Usage.count(380) == "380" && Usage.count(12_345) == "12.3k" && Usage.count(128_000) == "128k" && Usage.count(1_000_000) == "1M")
         #expect(Call.plain("**重点**：看 https://a.com 这个") == "重点：看 " + String(localized: "（链接）") + " 这个")

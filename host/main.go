@@ -6,6 +6,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -36,6 +39,7 @@ func main() {
 		return
 	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	widenPath()
 	dir := fs.String("data", defaultDir(), "数据放哪")
 	port := fs.Int("port", defaultPort, "监听的端口")
 	addr := fs.String("listen", "", "只在这个地址上听（比如 100.x.x.x:8787）；不写就是所有网卡")
@@ -96,10 +100,17 @@ func main() {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		lock, err := takeLock(*dir)
+		for i := 0; i < 12 && errors.Is(err, errLocked); i++ { // 换新版本时，旧的可能正在退
+			time.Sleep(250 * time.Millisecond)
+			lock, err = takeLock(*dir)
+		}
 		if err != nil {
 			fail(err)
 		}
 		defer lock()
+		if st, err = Open(*dir); err != nil { // 拿到锁再重新读：刚才读的那份，可能在等锁的时候旧了
+			fail(err)
+		}
 		h := NewHost(st)
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
@@ -109,7 +120,10 @@ func main() {
 			fail(err)
 		}
 	case "open", "start": // open 打开设置页；start 只在后台开起来（登录时自启用这个）
-		if err := st.Do(func(*State) error { return nil }); err != nil { // 第一次用：先把钥匙存下
+		if *addr != "" {
+			fail(errors.New("open 和 start 要在本机能连上它，不支持 -listen；只想在一个地址上听，用 run -listen"))
+		}
+		if st, err = openReady(*dir); err != nil {
 			fail(err)
 		}
 		if cmd == "start" {
@@ -183,17 +197,40 @@ func main() {
 
 var errNotRunning = errors.New("后台没开")
 
+// 认得口令的证明：口令本身不出去
+func proof(token, n string) string {
+	m := hmac.New(sha256.New, []byte(token))
+	m.Write([]byte("hello " + n))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
 func askRunning(port int, token, op string, body map[string]string) (string, error) {
+	cl := &http.Client{Timeout: 60 * time.Second, CheckRedirect: noRedirect}
+	away := func(err error) error {
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" { // 连不上才是没开；开着但慢的别当成没开（不然管理命令会自己再写一遍数据）
+			return errNotRunning
+		}
+		return errors.New("后台没回话，过一会儿再试")
+	}
+	// 先让它证明自己认得这个口令，再把口令给它：端口也可能被别的程序占着
+	n := randomID(16)
+	hello, err := cl.Get(fmt.Sprintf("http://127.0.0.1:%d/hello?n=%s", port, n))
+	if err != nil {
+		return "", away(err)
+	}
+	var who struct{ Proof string }
+	json.NewDecoder(io.LimitReader(hello.Body, 4<<10)).Decode(&who)
+	hello.Body.Close()
+	if !hmac.Equal([]byte(who.Proof), []byte(proof(token, n))) {
+		return "", fmt.Errorf("端口 %d 上是别的程序，或者是另一份数据的后台", port)
+	}
 	b, _ := json.Marshal(body)
 	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/admin/%s", port, op), bytes.NewReader(b))
 	req.Header.Set("X-Admin", token)
-	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	resp, err := cl.Do(req)
 	if err != nil {
-		var op *net.OpError
-		if errors.As(err, &op) && op.Op == "dial" { // 连不上才是没开；开着但慢的别当成没开（不然管理命令会自己再写一遍数据）
-			return "", errNotRunning
-		}
-		return "", errors.New("后台没回话，过一会儿再试")
+		return "", away(err)
 	}
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -203,20 +240,31 @@ func askRunning(port int, token, op string, body map[string]string) (string, err
 	return strings.TrimSpace(string(out)), nil
 }
 
+var errLocked = errors.New("这个数据目录已经有一个后台在运行")
+
 // 同一个数据目录只准开一个后台
-func takeLock(dir string) (func(), error) {
-	path := filepath.Join(dir, "running.lock")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		if b, e := os.ReadFile(path); e == nil && !alive(strings.TrimSpace(string(b))) { // 上次没正常退出留下的
-			os.Remove(path)
-			return takeLock(dir)
+func takeLock(dir string) (func(), error) { return lockFile(filepath.Join(dir, "running.lock")) }
+
+// 读出这份数据；头一回用，先把钥匙和口令存下。存的时候拿着锁：后台开着就只读，不拿旧的盖掉它刚写的
+func openReady(dir string) (*Store, error) {
+	for i := 0; ; i++ {
+		if _, err := os.Stat(filepath.Join(dir, "state.json")); err == nil {
+			return Open(dir)
 		}
-		return nil, errors.New("这个数据目录已经有一个后台在运行")
+		unlock, err := takeLock(dir)
+		if err == nil {
+			defer unlock()
+			st, err := Open(dir)
+			if err != nil {
+				return nil, err
+			}
+			return st, st.Do(func(*State) error { return nil })
+		}
+		if i == 50 {
+			return nil, err
+		}
+		time.Sleep(100 * time.Millisecond) // 另一个也在头一回开：等它写好
 	}
-	fmt.Fprint(f, os.Getpid())
-	f.Close()
-	return func() { os.Remove(path) }, nil
 }
 
 func usage() {
@@ -239,6 +287,25 @@ func usage() {
   newhome-host calendar add 订阅链接   让 AI 能看日历（只读，.ics 或 webcal://）
   newhome-host calendar off   去掉所有日历
 选项：-data 数据目录  -port 端口`)
+}
+
+// 从访达双击、登录时自启的，系统给的 PATH 很短：把常见的安装位置补上，才找得到 claude、codex、npx
+func widenPath() {
+	home, err := os.UserHomeDir()
+	if runtime.GOOS == "windows" || err != nil {
+		return
+	}
+	path := os.Getenv("PATH")
+	have := map[string]bool{}
+	for _, d := range filepath.SplitList(path) {
+		have[d] = true
+	}
+	for _, d := range []string{"/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin", home + "/.claude/local", home + "/.npm-global/bin", home + "/.bun/bin", home + "/.volta/bin", "/home/linuxbrew/.linuxbrew/bin"} {
+		if i, err := os.Stat(d); err == nil && i.IsDir() && !have[d] {
+			path += string(os.PathListSeparator) + d
+		}
+	}
+	os.Setenv("PATH", path)
 }
 
 func defaultDir() string {

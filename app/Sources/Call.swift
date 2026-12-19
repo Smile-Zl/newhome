@@ -332,7 +332,8 @@ import SwiftUI
     }
 
     private nonisolated static let closers: Set<Character> = ["\"", "”", "'", "’", ")"]
-    private nonisolated static let shorts: Set<String> = ["mr", "mrs", "ms", "dr", "prof", "st", "vs", "etc", "no", "jr", "sr", "e.g", "i.e", "a.m", "p.m", "approx", "dept", "inc", "ltd"]
+    private nonisolated static let titles: Set<String> = ["mr", "mrs", "ms", "dr", "prof", "st", "vs", "no", "e.g", "i.e", "approx", "dept"]      // 后面一定还有话
+    private nonisolated static let shorts: Set<String> = ["etc", "jr", "sr", "a.m", "p.m", "inc", "ltd"]      // 可能正好收尾：后面大写开头才算完
 
     /// 英文句号是不是一句完了：后面（隔着收尾的引号也算）要跟空格，前面不能是 Dr. 这种缩写或单个字母（U. S.）
     private nonisolated static func closes(_ all: [Character], _ k: Int) -> Bool {
@@ -340,7 +341,8 @@ import SwiftUI
         while n < all.count, closers.contains(all[n]) { n += 1 }
         guard n < all.count, all[n].isWhitespace else { return false }
         let word = String(all[..<k].reversed().prefix { $0.isLetter || $0 == "." }.reversed()).lowercased()
-        return !shorts.contains(word) && !(word.count == 1 && word != "i")
+        if titles.contains(word) || word.count == 1 && word != "i" { return false }
+        return !shorts.contains(word) || all[n...].first { !$0.isWhitespace && !closers.contains($0) && $0 != "“" }?.isUppercase == true
     }
 
     /// 下一段念什么：到句号、问号、叹号、分号、省略号、换行为止；第一段十几个字就从逗号先念出去（快点出声）；写完了剩下的全念

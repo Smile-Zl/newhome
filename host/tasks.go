@@ -374,7 +374,7 @@ func (h *Host) slots() int {
 func (h *Host) take() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.active >= maxRuns {
+	if h.active >= maxRuns || h.leaving {
 		return false
 	}
 	h.active++

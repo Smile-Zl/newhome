@@ -31,6 +31,8 @@ type Host struct {
 	inboxed map[string]bool      // 运行编号 → 这次读过邮箱或日历：之后往外连的每一步都先问
 	wg      sync.WaitGroup
 	wake    chan struct{}
+	tickets map[string]time.Time // 打开设置页的一次性码 → 到什么时候
+	leaving bool                 // 准备退出：不再领新活
 	quit    context.CancelFunc // 让整个后台停下（设置页的「退出」、换新版本时用）
 }
 
@@ -44,10 +46,20 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 	mux.HandleFunc("POST /call", h.call)
 	mux.HandleFunc("POST /admin/{op}", h.admin)
 	mux.HandleFunc("GET /setup", h.setup)
+	mux.HandleFunc("POST /setup/enter", h.enter)
 	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) {      // 手机找后台用：只说是谁，别的不说
-		json.NewEncoder(w).Encode(map[string]string{"app": "newhome-host", "id": h.st.s.HostID, "pub": h.st.PublicKey()})
+		out := map[string]string{"app": "newhome-host", "id": h.st.s.HostID, "pub": h.st.PublicKey()}
+		if n := r.URL.Query().Get("n"); n != "" && len(n) <= 64 && localRequest(r) { // 这台电脑上的命令来确认：是不是认得同一个口令
+			out["proof"] = proof(h.st.adminToken(), n)
+		}
+		json.NewEncoder(w).Encode(out)
 	})
+	ln, err := net.Listen("tcp", addr) // 先占住端口：占不到就直接退，别去动数据、领活
+	if err != nil {
+		return err
+	}
 	if err := h.st.Recover(); err != nil {
+		ln.Close()
 		return err
 	}
 	if _, p, err := net.SplitHostPort(addr); err == nil {
@@ -59,13 +71,13 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 	go h.relayLoop(ctx, mux)
 	go func() {
 		<-ctx.Done()
+		<-done // 手上的活收好、存好了才停下不应声：设置页靠连不上来认它真的退了
+		h.browser.Close()
 		sc, c := context.WithTimeout(context.Background(), 10*time.Second)
 		defer c()
 		srv.Shutdown(sc)
 	}()
-	err := srv.ListenAndServe()
-	<-done // 等手上的活收好、存好再退
-	return err
+	return srv.Serve(ln)
 }
 
 // 本机管理：pair、revoke、provider、status 跟开着的后台说话（只认这台电脑自己、带口令的）
@@ -93,6 +105,9 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		return "已撤销", h.st.Revoke(body["id"])
 	case "provider":
 		p := Provider{ID: body["name"], Style: body["style"], Base: body["base"], Model: body["model"], Key: body["key"]}
+		if err := h.nameFree(p, body["new"] == "1"); err != nil {
+			return "", err
+		}
 		if p.Style == "claude-code" { // 太旧、没装的当场说，别等到干活时才失败
 			if err := claudeNewEnough(context.Background()); err != nil {
 				return "", err
@@ -161,7 +176,7 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 	case "gate_drop": // 那边不等了（Claude 放弃了这一步、会话断了）：手机上那一份作废
 		h.dropApproval(body["id"])
 		return "ok", nil
-	case "page", "qr", "provider_off", "autostart", "quit":
+	case "page", "qr", "provider_off", "autostart", "quit", "ticket":
 		return h.adminSetup(op, body)
 	case "browser":
 		return h.adminBrowse(body)

@@ -13,11 +13,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
 // 电脑上的设置页：双击程序就在浏览器里打开，扫码连手机、选用哪个 AI 干活、要不要开机自启。
-// 页面本身不含任何秘密；管理口令放在网址 # 后面（不会发给服务器，也不进日志），每个请求用 X-Admin 带上。
+// 页面本身不含任何秘密：网址 # 后面是一次性码，页面拿它换管理口令，之后每个请求用 X-Admin 带上。
 
 //go:embed setup.html
 var setupPage []byte
@@ -138,12 +139,14 @@ func (h *Host) adminSetup(op string, body map[string]string) (string, error) {
 			return "", errors.New("后台使用了自定义的数据目录或端口，请自行设置登录时启动")
 		}
 		return "ok", setAutostart(on)
+	case "ticket": // 打开设置页的一次性码
+		return h.ticket(), nil
 	case "quit": // idle：手上有活就不停（换新版本时用）
-		if body["idle"] != "" && h.working() {
-			return "", errors.New("有任务正在运行")
-		}
 		if h.quit == nil {
 			return "", errors.New("停不了")
+		}
+		if !h.leave(body["idle"] != "") {
+			return "", errWorking
 		}
 		time.AfterFunc(300*time.Millisecond, h.quit) // 先把这句回完
 		return "ok", nil
@@ -151,16 +154,73 @@ func (h *Host) adminSetup(op string, body map[string]string) (string, error) {
 	return "", errors.New("没有这个操作")
 }
 
-func (h *Host) working() bool {
-	busy := false
+var errWorking = errors.New("有任务正在运行")
+
+// 从现在起不再领新活。idle：手上有活（包括在等批准的、正在看网页的）就不答应。看和定在同一把锁里，中间插不进新活
+func (h *Host) leave(idle bool) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if idle && (h.active > 0 || len(h.running) > 0) {
+		return false
+	}
+	h.leaving = true
+	return true
+}
+
+// 设置页的名字当编号用：新加的不能顶掉已有的，也不能冒用 Claude Code、Codex 的
+func (h *Host) nameFree(p Provider, fresh bool) error {
+	api := p.Style == "openai" || p.Style == "anthropic"
+	if api && (strings.EqualFold(p.ID, "claude-code") || strings.EqualFold(p.ID, "codex")) {
+		return errors.New("这个名称已被占用，请换一个")
+	}
+	taken := false
 	h.st.Read(func(s *State) {
-		for _, r := range s.Runs {
-			if r.State == "running" || r.State == "waiting" && r.Wait != "quota" {
-				busy = true
-			}
+		for _, x := range s.Providers {
+			taken = taken || x.ID == p.ID
 		}
 	})
-	return busy
+	if api && fresh && taken {
+		return errors.New("这个名称已被占用，请换一个")
+	}
+	return nil
+}
+
+const ticketTTL = 2 * time.Minute
+
+func (h *Host) ticket() string {
+	code := randomID(24)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.tickets == nil {
+		h.tickets = map[string]time.Time{}
+	}
+	for k, t := range h.tickets {
+		if time.Now().After(t) {
+			delete(h.tickets, k)
+		}
+	}
+	h.tickets[code] = time.Now().Add(ticketTTL)
+	return code
+}
+
+// 页面拿一次性码换管理口令：用过就作废
+func (h *Host) enter(w http.ResponseWriter, r *http.Request) {
+	if !localRequest(r) {
+		http.Error(w, "只能在这台电脑上打开", 403)
+		return
+	}
+	var body struct{ Code string }
+	json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&body)
+	h.mu.Lock()
+	until, ok := h.tickets[body.Code]
+	delete(h.tickets, body.Code)
+	h.mu.Unlock()
+	if !ok || time.Now().After(until) {
+		http.Error(w, "这个页面已失效", 403)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	io.WriteString(w, h.st.adminToken())
 }
 
 // 程序放在固定的地方：从下载文件夹双击的，拷一份过去，删了下载的那份也不影响
@@ -176,52 +236,65 @@ func homePath() (string, error) {
 	return filepath.Join(defaultDir(), "bin", name), nil
 }
 
-// 拷到固定的地方，回那里的路径。已经在那里、或者那里的一模一样，就不动
-func place(to string, stop func() error) error {
+// 把自己拷成 to 旁边的一份临时文件
+func copySelf(to string) (string, error) {
 	me, err := os.Executable()
 	if err != nil {
-		return err
-	}
-	if a, e := os.Stat(me); e == nil {
-		if b, e := os.Stat(to); e == nil && os.SameFile(a, b) {
-			return nil
-		}
-	}
-	if same(me, to) {
-		return nil
-	}
-	if err := stop(); err != nil { // 旧的开着就换不掉
-		return err
+		return "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return err
+		return "", err
 	}
 	in, err := os.Open(me)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer in.Close()
-	tmp := to + ".new"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	out, err := os.CreateTemp(filepath.Dir(to), "new-*"+filepath.Ext(to))
 	if err != nil {
-		return err
+		return "", err
 	}
 	_, err = io.Copy(out, in)
+	if err == nil {
+		err = out.Chmod(0o755)
+	}
 	if e := out.Close(); err == nil {
 		err = e
 	}
 	if err != nil {
-		os.Remove(tmp)
-		return err
+		os.Remove(out.Name())
+		return "", err
 	}
-	for i := 0; ; i++ { // Windows 上刚停的程序过一会儿才松手
-		if err = os.Rename(tmp, to); err == nil || i == 20 {
-			break
+	return out.Name(), nil
+}
+
+// 固定的地方还没有的话，放一份过去（打开自启时用；换新版本走 openSetup）
+func placed() (string, error) {
+	to, err := homePath()
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(to); err == nil {
+		return to, nil
+	}
+	tmp, err := copySelf(to)
+	if err != nil {
+		return "", err
+	}
+	if err := rename(tmp, to); err != nil {
+		os.Remove(tmp)
+		return "", err
+	}
+	return to, nil
+}
+
+func rename(from, to string) error { // Windows 上刚停的程序、杀毒软件过一会儿才松手
+	var err error
+	for i := 0; i < 20; i++ {
+		if err = os.Rename(from, to); err == nil {
+			return nil
 		}
 		time.Sleep(250 * time.Millisecond)
-	}
-	if err != nil {
-		os.Remove(tmp)
 	}
 	return err
 }
@@ -252,7 +325,7 @@ func startBackground(exe, dir string, port int, token string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	ended := make(chan error, 1)
+	ended := make(chan error, 1) // 起不来（端口被占、数据锁着）它会马上退
 	go func() { ended <- cmd.Wait() }()
 	for i := 0; i < 60; i++ {
 		select {
@@ -264,6 +337,11 @@ func startBackground(exe, dir string, port int, token string) error {
 			return nil
 		}
 	}
+	cmd.Process.Kill() // 卡着不应声的别留着：它占着程序文件和数据锁，旧版本换不回来
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+	}
 	return fmt.Errorf("启动超时，详情在 %s", logPath)
 }
 
@@ -273,35 +351,98 @@ func openSetup(dir string, port int, token string) error {
 	if err != nil {
 		return err
 	}
-	err = place(exe, func() error {
-		if _, err := askRunning(port, token, "quit", map[string]string{"idle": "1"}); err != nil {
-			if errors.Is(err, errNotRunning) {
-				return nil
-			}
-			return err
-		}
-		for i := 0; i < 60; i++ {
-			if _, err := askRunning(port, token, "status", nil); errors.Is(err, errNotRunning) {
-				return nil
-			}
-			time.Sleep(250 * time.Millisecond)
-		}
-		return errors.New("旧版本没停下来")
-	})
-	if err != nil {
-		if _, e := askRunning(port, token, "status", nil); e != nil { // 旧的还在干活：先用着旧的，打开它的页
-			return err
-		}
-		fmt.Println("暂时没有更新到新版本：", err)
-	}
-	if err := startBackground(exe, dir, port, token); err != nil {
+	if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
 		return err
 	}
-	u := fmt.Sprintf("http://127.0.0.1:%d/setup#%s", port, token)
+	if err := install(exe, dir, port, token); err != nil {
+		return err
+	}
+	code, err := askRunning(port, token, "ticket", nil)
+	if err != nil {
+		return err
+	}
+	u := fmt.Sprintf("http://127.0.0.1:%d/setup#%s", port, code) // 只给一次性码：网址会留在别的进程看得到的地方
 	if err := openURL(u); err != nil {
-		fmt.Println("请在这台电脑的浏览器中打开：", u)
+		fmt.Println("请在这台电脑的浏览器中打开（2 分钟内有效）：", u)
 	}
 	return nil
+}
+
+// 把这一份放到固定的地方并开起来。连着双击几次的排队来；新的开不起来就换回旧的
+func install(exe, dir string, port int, token string) error {
+	var unlock func()
+	var err error
+	for i := 0; i < 240; i++ {
+		if unlock, err = lockFile(filepath.Join(filepath.Dir(exe), "install.lock")); !errors.Is(err, errLocked) {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	me, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if same(me, exe) {
+		return startBackground(exe, dir, port, token)
+	}
+	next, err := copySelf(exe) // 先拷好，再停旧的
+	if err != nil {
+		return err
+	}
+	defer os.Remove(next) // 换上以后就不在了；没换上才真的删
+	if err := stopIdle(port, token); err != nil {
+		if !strings.Contains(err.Error(), errWorking.Error()) {
+			return err
+		}
+		fmt.Println("有任务正在运行，暂时没有更新。任务结束后再次打开即可更新。")
+		return nil
+	}
+	old := exe + ".old"
+	os.Remove(old)
+	had := os.Rename(exe, old) == nil
+	if err = rename(next, exe); err == nil {
+		err = startBackground(exe, dir, port, token)
+	}
+	if err != nil && had { // 新的没开起来：换回旧的
+		os.Remove(exe)
+		if rename(old, exe) == nil {
+			if e := startBackground(exe, dir, port, token); e == nil {
+				fmt.Println("未能更新，仍在使用原来的版本：", err)
+				return nil
+			}
+		}
+		return err
+	}
+	os.Remove(old)
+	return err
+}
+
+// 让开着的后台停下（没开就不用）；手上有活就不停
+func stopIdle(port int, token string) error {
+	for i := 0; ; i++ {
+		_, err := askRunning(port, token, "quit", map[string]string{"idle": "1"})
+		if errors.Is(err, errNotRunning) {
+			return nil
+		}
+		if err == nil {
+			break
+		}
+		if i == 3 { // 碰巧在看有没有到点的活，会有一瞬间算作在忙：多问几次
+			return err
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	for i := 0; i < 120; i++ {
+		if _, err := askRunning(port, token, "status", nil); errors.Is(err, errNotRunning) {
+			return nil
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return errors.New("旧版本没有停下来")
 }
 
 func openURL(u string) error {

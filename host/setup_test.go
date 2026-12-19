@@ -5,9 +5,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -76,12 +81,96 @@ func TestSetupAdmin(t *testing.T) {
 	if code, _ := ask("autostart", tok, `{"on":"on"}`); code != 400 {
 		t.Fatal("自定义数据目录不该能开自启")
 	}
+	if code, _ := ask("provider", tok, `{"style":"openai","name":"Codex","base":"https://api.example.com/v1","model":"m","key":"k"}`); code != 400 {
+		t.Fatal("API 服务不能叫 codex：会顶掉本机的 Codex")
+	}
+	add := `{"new":"1","style":"openai","name":"甲","base":"https://api.example.com/v1","model":"m","key":"k"}`
+	if code, s := ask("provider", tok, add); code != 200 {
+		t.Fatal(s)
+	}
+	if code, _ := ask("provider", tok, add); code != 400 {
+		t.Fatal("同名的不能悄悄顶掉")
+	}
 	stopped := make(chan struct{})
 	h.quit = func() { close(stopped) }
+	h.mu.Lock()
+	h.active++
+	h.mu.Unlock()
+	if code, _ := ask("quit", tok, `{"idle":"1"}`); code != 400 || h.leaving {
+		t.Fatal("手上有活，不该答应换版本")
+	}
+	h.release()
 	if _, s := ask("quit", tok, "{}"); s != "ok" {
 		t.Fatal(s)
 	}
 	<-stopped
+	if h.take() {
+		t.Fatal("准备退出了，不该再领新活")
+	}
+}
+
+func TestSetupTicket(t *testing.T) {
+	h, _ := setup(t)
+	enter := func(remote, code string) (int, string) {
+		r := httptest.NewRequest("POST", "/setup/enter", strings.NewReader(`{"code":"`+code+`"}`))
+		r.RemoteAddr, r.Host = remote, "127.0.0.1:8787"
+		w := httptest.NewRecorder()
+		h.enter(w, r)
+		return w.Code, w.Body.String()
+	}
+	code := h.ticket()
+	if c, _ := enter("192.168.1.9:5", code); c != 403 {
+		t.Fatal("别的设备不能换")
+	}
+	if c, _ := enter("127.0.0.1:5", "x"); c != 403 {
+		t.Fatal("乱写的码不能换")
+	}
+	if c, s := enter("127.0.0.1:5", code); c != 200 || s != h.st.adminToken() {
+		t.Fatal(c, s)
+	}
+	if c, _ := enter("127.0.0.1:5", code); c != 403 {
+		t.Fatal("用过的码还能用")
+	}
+}
+
+// 端口被别的程序占着：不把口令给它
+func TestAskRunningChecksPeer(t *testing.T) {
+	leaked := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = leaked || r.Header.Get("X-Admin") != ""
+		io.WriteString(w, `{"app":"newhome-host","proof":"00"}`)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	if _, err := askRunning(port, "secret", "status", nil); err == nil || errors.Is(err, errNotRunning) || leaked {
+		t.Fatal(err, leaked)
+	}
+}
+
+func TestLock(t *testing.T) {
+	dir := t.TempDir()
+	unlock, err := takeLock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := takeLock(dir); !errors.Is(err, errLocked) {
+		t.Fatal("同一份数据不能开两个：", err)
+	}
+	unlock()
+	unlock, err = takeLock(dir)
+	if err != nil {
+		t.Fatal("放开以后该拿得到：", err)
+	}
+	unlock()
+	a, err := openReady(dir) // 头一回：存下口令，再开还是同一个
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := openReady(dir)
+	if err != nil || a.adminToken() != b.adminToken() {
+		t.Fatal(err)
+	}
 }
 
 // 这几张用 OpenCV 的解码器核对过能解出原文；指纹变了就要重新核对
@@ -109,5 +198,39 @@ func TestAutostartText(t *testing.T) {
 	linux := autostartText("linux", "/home/a b/100%/host", "/usr/bin")
 	if !strings.Contains(linux, `ExecStart="/home/a b/100%%/host" run`) || !strings.Contains(linux, `Environment="PATH=/usr/bin"`) {
 		t.Error(linux)
+	}
+	if d := autostartText("desktop", "/home/a b/100%/host", ""); !strings.Contains(d, `Exec="/home/a b/100%%/host" start`) {
+		t.Error(d)
+	}
+}
+
+// 测试程序自己当「新版本」被拉起来时：什么都不做，直接退（不然会把整套测试又跑一遍）
+func TestMain(m *testing.M) {
+	if os.Getenv("HOST_TEST_BROKEN") != "" {
+		os.Exit(3)
+	}
+	os.Exit(m.Run())
+}
+
+// 新版本开不起来：旧的那份要原样换回去
+func TestInstallRollsBack(t *testing.T) {
+	t.Setenv("HOST_TEST_BROKEN", "1")
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "app", "host.exe")
+	os.MkdirAll(filepath.Dir(exe), 0o755)
+	os.WriteFile(exe, []byte("旧的"), 0o755)
+	srv := httptest.NewServer(nil)
+	u, _ := url.Parse(srv.URL)
+	srv.Close() // 一个没人用的端口
+	port, _ := strconv.Atoi(u.Port())
+	if err := install(exe, dir, port, "x"); err == nil {
+		t.Fatal("开不起来该报错")
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "旧的" {
+		t.Fatal("没换回旧的")
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), "new-*"))
+	if len(left) > 0 {
+		t.Fatal("临时文件没清：", left)
 	}
 }

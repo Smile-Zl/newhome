@@ -87,15 +87,20 @@ const EN=!/^zh/i.test(navigator.language), D=EN?{
 '扫描二维码，然后轻点「连接」':'Scan the code, then tap Connect','拷贝邀请':'Copy Invitation','刷新':'Refresh','连接其他手机':'Connect Another iPhone',
 '执行任务的 AI':'AI for Tasks','接口类型':'API Type','OpenAI 兼容':'OpenAI Compatible','名称':'Name','API 地址':'API URL','模型':'Model','API 密钥':'API Key','取消':'Cancel','保存':'Save',
 '通用':'General','登录电脑时自动启动':'Start at Login','版本':'Version','退出后台':'Quit','移除':'Remove','确认移除':'Confirm','添加 API 服务':'Add API Service','未安装':'Not Installed',
-'已拷贝':'Copied','二维码已过期':'Code expired','后台已退出，可以关闭此页面':'The service has quit. You can close this page.','确认退出':'Confirm Quit',
+'已拷贝':'Copied','二维码已过期':'Code expired','后台已退出，可以关闭此页面':'The service has quit. You can close this page.','确认退出':'Confirm Quit','正在退出…':'Quitting…',
 '后台未运行，请重新打开 Yowo 后台':'The service isn’t running. Open it again.','请重新打开 Yowo 后台进入此页面':'Open Yowo Host again to access this page.','已保存':'Saved','手机已连接':'iPhone connected',
 }:{};
 const t=s=>Object.hasOwn(D,s)?D[s]:s, $=s=>document.querySelector(s);
 if(EN){document.documentElement.lang='en';document.title=t(document.title);const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(Object.hasOwn(D,k))n.nodeValue=n.nodeValue.replace(k,D[k])}}
 
-// 口令在网址 # 后面：拿到就从地址栏抹掉，刷新时从这个标签页自己记着的读
-let key=location.hash.slice(1);
-if(key){sessionStorage.setItem('k',key);history.replaceState(null,'',location.pathname)}else key=sessionStorage.getItem('k')||'';
+// 网址 # 后面是一次性码：从地址栏抹掉，换成口令，记在这个标签页里（刷新还能用）
+const once=location.hash.slice(1); let key=sessionStorage.getItem('k')||'';
+if(once)history.replaceState(null,'',location.pathname);
+async function enter(){
+  if(!once)return;
+  const r=await fetch('/setup/enter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:once})});
+  if(r.ok){key=await r.text();sessionStorage.setItem('k',key)}else if(!key)throw new Error(t('请重新打开 Yowo 后台进入此页面'));
+}
 async function call(op,body){
   let r;
   try{r=await fetch('/admin/'+op,{method:'POST',headers:{'X-Admin':key,'Content-Type':'application/json'},body:JSON.stringify(body||{})})}
@@ -143,12 +148,12 @@ $('#add').onclick=$('#again').onclick=run(ask);
 $('#copy').onclick=run(async()=>{await navigator.clipboard.writeText(code);say(t('已拷贝'))});
 $('#auto').onchange=run(async()=>{await call('autostart',{on:$('#auto').checked?'on':'off'});await load()});
 $('#cancel').onclick=()=>{$('#api').reset();form=false;draw()};
-$('#api').onsubmit=e=>{e.preventDefault();run(async()=>{await call('provider',{style:$('#style').value,name:$('#name').value.trim(),base:$('#base').value.trim(),model:$('#model').value.trim(),key:$('#key').value.trim()});$('#api').reset();form=false;await load();say(t('已保存'))})()};
-$('#quit').replaceWith(Object.assign(twice('退出后台','确认退出',run(async()=>{await call('quit');stopped=true;document.querySelectorAll('button,input').forEach(b=>b.disabled=true);$('#said').textContent=t('后台已退出，可以关闭此页面');$('#said').classList.add('on')})),{id:'quit'}));
+$('#api').onsubmit=e=>{e.preventDefault();run(async()=>{await call('provider',{new:'1',style:$('#style').value,name:$('#name').value.trim(),base:$('#base').value.trim(),model:$('#model').value.trim(),key:$('#key').value.trim()});$('#api').reset();form=false;await load();say(t('已保存'))})()};
+$('#quit').replaceWith(Object.assign(twice('退出后台','确认退出',run(async()=>{await call('quit');stopped=true;asking=false;document.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);const tell=s=>{clearTimeout(hush);$('#said').textContent=t(s);$('#said').classList.add('on')};tell('正在退出…');for(;;){await new Promise(r=>setTimeout(r,500));try{await fetch('/hello')}catch(e){break}}tell('后台已退出，可以关闭此页面')})),{id:'quit'}));
 setInterval(clock,1000);
 setInterval(async()=>{if(!asking||stopped||document.hidden)return;const had=info.phones.length;   // 扫好了就收起二维码
   try{const now=JSON.parse(await call('page'));if(now.phones.length>had){info=now;asking=false;draw();say(t('手机已连接'))}}catch(e){}},2500);
-run(async()=>{await load();if(!info.phones.length)await ask()})();
+run(async()=>{await enter();await load();if(!info.phones.length)await ask()})();
 </script>
 </body>
 </html>

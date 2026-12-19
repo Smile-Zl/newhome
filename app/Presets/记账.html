@@ -83,7 +83,7 @@ function draw(){
   $('#mon').textContent=EN?view.toLocaleDateString(LOC,{year:'numeric',month:'long'}):view.getFullYear()+' 年 '+(view.getMonth()+1)+' 月';
   const out=mine.filter(x=>x.k==='out').reduce((a,x)=>a+x.f,0), inc=mine.filter(x=>x.k==='in').reduce((a,x)=>a+x.f,0);
   $('#out').textContent=money(out); $('#inc').textContent=inc?t('收入')+' '+money(inc):'';
-  const by={}; mine.filter(x=>x.k==='out').forEach(x=>by[x.c]=(by[x.c]||0)+x.f);
+  const by=Object.create(null); mine.filter(x=>x.k==='out').forEach(x=>by[x.c]=(by[x.c]||0)+x.f);
   const top=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   $('#bars').innerHTML=top.map(([c,v])=>`<div class="bar"><span>${t(c)}</span><i><u style="width:${out?v/out*100:0}%"></u></i><em>${money(v)}</em></div>`).join('');
   if(!mine.length){$('#list').innerHTML='<div class="empty">'+(EN?'No entries this month':'本月暂无记录')+'</div>';}

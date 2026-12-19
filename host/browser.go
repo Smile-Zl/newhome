@@ -288,16 +288,30 @@ func (b *Browser) done(run string) {
 	}
 	if empty {
 		b.mu.Lock()
-		if b.cmd != nil && len(b.tabs) == 0 {
-			if b.ws != nil {
-				b.ws.close()
-			}
-			b.cmd.Process.Kill()
-			b.cmd.Wait()
-			b.cmd, b.ws = nil, nil
+		if len(b.tabs) == 0 {
+			b.kill()
 		}
 		b.mu.Unlock()
 	}
+}
+
+// 后台退出时：自己开的浏览器一起关掉
+func (b *Browser) Close() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.kill()
+}
+
+func (b *Browser) kill() { // 拿着 b.mu 调
+	if b.cmd == nil {
+		return
+	}
+	if b.ws != nil {
+		b.ws.close()
+	}
+	b.cmd.Process.Kill()
+	b.cmd.Wait()
+	b.cmd, b.ws = nil, nil
 }
 
 func (t *tab) cmd(ctx context.Context, method string, p map[string]any) (map[string]any, error) {
