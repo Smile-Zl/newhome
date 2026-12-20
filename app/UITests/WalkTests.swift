@@ -462,6 +462,12 @@ final class WalkTests: XCTestCase {
                     XCTAssert(note.exists, "按住左上角拖了一下，便签没了")
                     XCTAssertFalse(app.buttons["移除"].exists, "按住左上角拖，弹出来问要不要移除")
                     if note.exists { XCTAssertNotEqual(note.frame.minY, was.minY, accuracy: 5, "按住左上角拖不动") }
+                    XCTAssertFalse(app.sliders["板子.角度"].exists, "按住左上角拖，编辑页弹出来了")
+                    // 中间按住挪一点点：也只是挪
+                    let mid = note.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                    mid.press(forDuration: 0.7, thenDragTo: mid.withOffset(CGVector(dx: 12, dy: 18)))
+                    sleep(1)
+                    XCTAssertFalse(app.sliders["板子.角度"].exists, "挪了一点点，编辑页弹出来了")
                     // 轻点减号：先问一声；不移除，便签还在
                     app.buttons["从首页移除便签"].firstMatch.tap()
                     XCTAssert(app.buttons["移除"].waitForExistence(timeout: 5), "点减号没问就动手，或者点了没反应")

@@ -164,6 +164,7 @@ struct BoardView<Line: View>: View {
     @State private var stretch: (id: String, base: CGSize, was: Slab, from: CGPoint)?      // 正拖着角改大小的那块：开始时多大、原来什么样、手从哪儿按下的
     @State private var voided: CGPoint?      // 这一下拖角不算了（其实是在拧）：记着它从哪儿按下的，手抬起来才清
     @State private var opened: Slab?        // 轻点了哪块：改它
+    @State private var dropped = Date.distantPast      // 上一回拖完松手是什么时候
     @State private var tossing: Slab?       // 要移除的、里面有自己写的放的东西：先问一声
     @State private var thenOpen: Slab?      // 刚加的便签、倒数日：加完接着改
     @AppStorage("home.board.free") private var free = false      // 手账排法
@@ -297,7 +298,7 @@ struct BoardView<Line: View>: View {
             .overlay {
                 if arranging {
                     Color.clear.contentShape(.rect)
-                        .onTapGesture { if twist == nil, twisted.map({ $0.id != s.id || Date.now.timeIntervalSince($0.at) > 0.35 }) ?? true { opened = s } }
+                        .onTapGesture { if tapped, twist == nil, twisted.map({ $0.id != s.id || Date.now.timeIntervalSince($0.at) > 0.35 }) ?? true { opened = s } }
                         .gesture(move(s))
                         .accessibilityElement().accessibilityLabel(label(s)).accessibilityAddTraits(.isButton).accessibilityHint("轻点进行编辑，按住拖动可调整位置")
                         .accessibilityIdentifier("板子." + s.kind.rawValue)
@@ -309,7 +310,7 @@ struct BoardView<Line: View>: View {
                     Image(systemName: "minus").font(.ui(.caption).weight(.bold)).foregroundStyle(.white)
                         .frame(width: 24, height: 24).background(Color(.systemGray), in: .circle)
                         .frame(width: 44, height: 44).contentShape(.rect)
-                        .onTapGesture { toss(s) }
+                        .onTapGesture { if tapped { toss(s) } }
                         .gesture(move(s, hold: 0.35))      // 比卡片上长一点：点得慢也算点
                     .offset(x: Slabs.plated(s) || s.kind == .sticker ? -out : -28, y: Slabs.plated(s) || s.kind == .sticker ? -out : -28)      // 没框的字顶着角：减号往外挪，别压着字
                     .accessibilityElement().accessibilityLabel(String(localized: "从首页移除\(label(s))")).accessibilityAddTraits(.isButton)
@@ -335,6 +336,9 @@ struct BoardView<Line: View>: View {
             .simultaneousGesture(rotate(s), isEnabled: arranging)      // 挂在整块上，连右下角的把手也算：一指压在把手上时也数得到两指，知道是在拧，不是在拖大小
             .modifier(SlabMenu(on: !arranging, arrange: { arranging = true }, remove: { toss(s) }))
     }
+
+    /// 真的是点了一下。拖了一小段松手时系统也会算成点（四十来点以内都算），那一下不理（测试里抓到的：挪是挪了，还弹出来问要不要移除）
+    private var tapped: Bool { lifted == nil && Date.now.timeIntervalSince(dropped) > 0.35 }
 
     /// 移除一块。便签、照片、倒数日里是自己写的、放的东西，移走就没了：先问
     private func toss(_ s: Slab) { if Slabs.holds(s) { tossing = s } else { drop(s) } }
@@ -373,6 +377,7 @@ struct BoardView<Line: View>: View {
             }
             .onEnded { v in
                 defer {
+                    dropped = .now
                     withAnimation(Motion.pick(Motion.layout)) { lifted = nil }
                     target = nil
                 }
