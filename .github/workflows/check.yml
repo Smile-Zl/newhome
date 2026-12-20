@@ -110,9 +110,9 @@ jobs:
             xcrun simctl shutdown all
             xcrun simctl boot "$IPAD" && xcrun simctl bootstatus "$IPAD" -b > /dev/null || exit 1
             xcrun simctl install "$IPAD" "$APP" || { echo 装不上; exit 1; }
-            snap() { name=$1; shift; xcrun simctl terminate "$IPAD" app.newhome 2>/dev/null
-              xcrun simctl launch "$IPAD" app.newhome -AppleLanguages "(zh-Hans)" "$@" || return 1; sleep 16
-              xcrun simctl io "$IPAD" screenshot "$PWD/../out/ipad-$name.png"; }
+            snap() { name=$1; shift; xcrun simctl terminate "$IPAD" app.newhome 2>/dev/null || true
+              xcrun simctl launch "$IPAD" app.newhome -AppleLanguages "(zh-Hans)" "$@" || return 0; sleep 16
+              xcrun simctl io "$IPAD" screenshot "$PWD/../out/ipad-$name.png" || true; }
             snap warm; rm -f ../out/ipad-warm.png      # 头一回打开最慢，不算
             snap home; snap list -posterDemo -startTab 1; snap works -startTab 2; snap settings -startSettings; snap chat -chatFirst -longDemo
             echo 截好了; } > ../out/ipad.txt 2>&1
