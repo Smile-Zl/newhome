@@ -1010,6 +1010,11 @@ struct CoreTests {
         #expect(r.bubble_style == nil && !r.bubbleNeonOwn && r.neon_colors == l.neon_colors && r.surface == "neon")
     }
 
+    @Test func 移除前要不要问() {
+        #expect(Slabs.holds(Slab(kind: .note, text: "买牛奶")) && Slabs.holds(Slab(kind: .photo)) && Slabs.holds(Slab(kind: .countdown, text: "生日")))
+        #expect(!Slabs.holds(Slab(kind: .note, text: " \n")) && !Slabs.holds(Slab(kind: .timeline)) && !Slabs.holds(Slab(kind: .sticker, text: "🌙")))
+    }
+
     @Test func 手账里后加的块不乱跳() {
         let a = Slab(kind: .timeline, w: 4, h: 2, x: 0, y: 0), b = Slab(kind: .countdown, w: 2, h: 2, x: 1.5, y: 2.2), new = Slab(kind: .note, w: 2, h: 2, text: "买牛奶")
         let set = Slabs.pinned([a, b, new]), mine = set[2]

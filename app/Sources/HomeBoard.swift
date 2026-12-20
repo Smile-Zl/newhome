@@ -74,7 +74,7 @@ nonisolated enum Slabs {
 
     static func name(_ s: Slab) -> String { sizes(s.kind).first { $0.w == s.w && $0.h == s.h }?.name ?? "" }
 
-    /// 手账排法：还没有自己位置的（刚加进来的）当场定下来。不定的话它的位置是按第几个算的，别的块一挪，它就跟着跳，能跳到别的卡片底下去
+    /// 手账排法：还没有自己位置的（自动补上的日程、早先存的）当场定下来。不定的话它的位置是按第几个算的，别的块一挪，它就跟着跳，能跳到别的卡片底下去
     static func pinned(_ all: [Slab]) -> [Slab] {
         var out = all
         let spots = place(all.map { ($0.w, $0.h) })
@@ -90,6 +90,11 @@ nonisolated enum Slabs {
             if clash(x, y) { (out[i].x, out[i].y) = (0, set.map { ($0.y ?? 0) + Double($0.h) }.max() ?? 0) } else { (out[i].x, out[i].y) = (x, y) }      // 那儿有东西了：放到最下面，不叠上去
         }
         return out
+    }
+
+    /// 里面有自己写的、放的东西：移走就没了，要先问
+    static func holds(_ s: Slab) -> Bool {
+        s.kind == .photo || [.note, .countdown].contains(s.kind) && !(s.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// 这块垫不垫背景
@@ -300,14 +305,16 @@ struct BoardView<Line: View>: View {
             }
             .overlay(alignment: .topLeading) {
                 if arranging {
-                    Button { toss(s) } label: {
-                        Image(systemName: "minus").font(.ui(.caption).weight(.bold)).foregroundStyle(.white)
-                            .frame(width: 24, height: 24).background(Color(.systemGray), in: .circle)
-                            .frame(width: 44, height: 44).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
+                    // 不用 Button：它按得到的范围伸进卡片左上角里，按住那个角拖一小段再松手，系统也算点了，整块当场就没了（12-20 她的便签就是在编辑里移着移着没的）
+                    Image(systemName: "minus").font(.ui(.caption).weight(.bold)).foregroundStyle(.white)
+                        .frame(width: 24, height: 24).background(Color(.systemGray), in: .circle)
+                        .frame(width: 44, height: 44).contentShape(.rect)
+                        .onTapGesture { toss(s) }
+                        .gesture(move(s, still: { toss(s) }))
                     .offset(x: Slabs.plated(s) || s.kind == .sticker ? -out : -28, y: Slabs.plated(s) || s.kind == .sticker ? -out : -28)      // 没框的字顶着角：减号往外挪，别压着字
-                    .accessibilityLabel(String(localized: "从首页移除\(label(s))")).accessibilityIdentifier("板子.移除")
+                    .accessibilityElement().accessibilityLabel(String(localized: "从首页移除\(label(s))")).accessibilityAddTraits(.isButton)
+                    .accessibilityAction { toss(s) }
+                    .accessibilityIdentifier("板子.移除")
                     .transition(.scale.combined(with: .opacity))
                 }
             }
@@ -330,10 +337,7 @@ struct BoardView<Line: View>: View {
     }
 
     /// 移除一块。便签、照片、倒数日里是自己写的、放的东西，移走就没了：先问
-    /// （12-20：在主页直接按着便签拖，长按的菜单正好弹在手指底下，一松手就点中了「从首页移除」，便签一声不响没了）
-    private func toss(_ s: Slab) {
-        if s.kind == .photo || [.note, .countdown].contains(s.kind) && !(s.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { tossing = s } else { drop(s) }
-    }
+    private func toss(_ s: Slab) { if Slabs.holds(s) { tossing = s } else { drop(s) } }
     private func drop(_ s: Slab) { withAnimation(Motion.pick(Motion.layout)) { slabs.removeAll { $0.id == s.id } } }
 
     private func label(_ s: Slab) -> String {
@@ -350,7 +354,8 @@ struct BoardView<Line: View>: View {
 
     /// 按住一下再拖：跟着手指走，压在哪块上就描一圈，松手跟它换位置（拖的时候不动别的块，不会来回跳）。
     /// 直接划是滚动，轻点是改内容
-    private func move(_ s: Slab) -> some Gesture {
+    /// still：按住了又没挪就松手时做什么（减号：照样算点了它）
+    private func move(_ s: Slab, still: (() -> Void)? = nil) -> some Gesture {
         LongPressGesture(minimumDuration: 0.2)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("board")))
             .updating($holding) { v, state, _ in if case .second(true, _) = v { state = true } }
@@ -373,6 +378,7 @@ struct BoardView<Line: View>: View {
                     target = nil
                 }
                 guard case .second(true, let d?) = v else { return }
+                if let still, hypot(d.translation.width, d.translation.height) < 8 { still(); return }
                 let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
                 if free, let i = slabs.firstIndex(where: { $0.id == s.id }) {      // 手账：放在松手的地方，压在最上面
                     var t = slabs[i]
@@ -761,6 +767,7 @@ private struct SlabEdit: View {
     @State private var photo: PhotosPickerItem?
     @State private var loading = false      // 换的照片还在读：先别保存
     @State private var picture: UIImage?      // 照片那块：取景用
+    @State private var tossing: Slab?
 
     init(slab: Slab, cell: CGFloat = 72, words: Bool = false, done: @escaping (Slab?) -> Void) {
         self.slab = slab
@@ -794,7 +801,8 @@ private struct SlabEdit: View {
                         }
                     }
                     Section {
-                        Button("从首页移除", role: .destructive) { done(nil); dismiss() }
+                        Button("从首页移除", role: .destructive) { if Slabs.holds(slab) || Slabs.holds(draft) { tossing = slab } else { done(nil); dismiss() } }
+                            .askDelete($tossing, title: { _ in String(localized: "从首页移除此内容？") }, message: { _ in String(localized: "其中的内容也会一起删除，删除后无法恢复。") }, button: String(localized: "移除")) { _ in done(nil); dismiss() }
                     }
                 }
             }

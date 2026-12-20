@@ -1985,6 +1985,16 @@
         }
       }
     },
+    "从首页移除此内容？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this from Home?"
+          }
+        }
+      }
+    },
     "代理地址格式不正确，未能打开。请返回修改后重试。": {
       "localizations": {
         "en": {

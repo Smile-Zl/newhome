@@ -455,6 +455,13 @@ final class WalkTests: XCTestCase {
                     let from = note.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                     from.press(forDuration: 0.5, thenDragTo: from.withOffset(CGVector(dx: 50, dy: 110)))
                     sleep(1)
+                    // 按住左上角（减号伸进来的那一截）拖：是挪，不是移除
+                    let edge = note.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 6)), was = note.frame
+                    edge.press(forDuration: 0.4, thenDragTo: edge.withOffset(CGVector(dx: -20, dy: -30)))
+                    sleep(1)
+                    XCTAssert(note.exists, "按住左上角拖了一下，便签没了")
+                    XCTAssertFalse(app.buttons["移除"].exists, "按住左上角拖，弹出来问要不要移除")
+                    if note.exists { XCTAssertNotEqual(note.frame.minY, was.minY, accuracy: 5, "按住左上角拖不动") }
                 }
                 let count = app.descendants(matching: .any).matching(identifier: "板子.countdown").firstMatch
                 if count.exists { count.rotate(0.3, withVelocity: 1); sleep(1) }

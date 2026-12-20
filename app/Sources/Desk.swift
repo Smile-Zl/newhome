@@ -94,10 +94,11 @@ struct Desk: View {
             }
         }
         .onChange(of: slabs) { old, s in
-            guard !arranging else { return }
+            // 编辑中也随手存：早先要点「完成」才存，编辑到一半切走、被系统关掉，刚加的便签就没了。只是进来看看、什么都没动的不存
+            if arranging { if !untouched(s) { bare = s.isEmpty; Slabs.save(s) }; return }
             if resetting { resetting = false } else if !s.isEmpty { bare = false } else if !old.isEmpty { bare = true }      // 平常长按把最后一块移走了，也算全移走
             Slabs.save(s)
-        }      // 编辑中的先不存：点「完成」才算数（只是进来看看，下次打开还是原来的样子）
+        }
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
         .sheet(isPresented: $dating) { DateLook().modifier(Follow()) }
@@ -194,11 +195,16 @@ struct Desk: View {
         withAnimation(Motion.pick(Motion.layout)) { arranging = true }
     }
 
+    /// 只有进来时自动补上的那块日程，一点没动
+    private func untouched(_ all: [Slab]) -> Bool {
+        guard let seed, all.count == 1, var only = all.first else { return false }
+        if only.x == 0, only.y == 0 { only.x = nil; only.y = nil }      // 切过一下手账又切回来：位置没动也算没动
+        return only == seed
+    }
+
     private func finish() {
         withAnimation(Motion.pick(Motion.layout)) { arranging = false }
-        var only = slabs.count == 1 ? slabs[0] : nil
-        if only?.x == 0, only?.y == 0 { only?.x = nil; only?.y = nil }      // 切过一下手账又切回来：位置没动也算没动
-        if let only, only == seed { resetting = true; bare = false; slabs = [] }      // 进来时自动补上的那块一点没动：回到原来的样子（自己加的日程留着）
+        if untouched(slabs) { resetting = true; bare = false; slabs = [] }      // 进来时自动补上的那块一点没动：回到原来的样子（自己加的日程留着）
         else { bare = slabs.isEmpty }      // 一块不剩：首页只留日期
         Slabs.save(slabs)
     }
