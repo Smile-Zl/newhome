@@ -106,8 +106,20 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     var surface_alpha: Int? // 表面的浓淡：实色是不透明度，磨砂和玻璃是染色强度，霓虹是灯的亮度；0 到 100（平常 100）
     var neon_style: String? // 霓虹的灯：fade 渐变（平常）、one 单色、cycle 卡片轮流换色、kind 按种类分色
     var neon_colors: [String]?  // 霓虹灯的颜色，一到三个（不写是青、粉、紫）
+    var bubble_neon_style: String?      // 气泡自己的霓虹灯：跟卡片的各管各的（都没写：早先存的，照卡片那套）
+    var bubble_neon_colors: [String]?
+    var bubble_neon_flow: Bool?
+    var bubble_neon_alpha: Int?
     var neon_flow: Bool?    // 霓虹灯流动：渐变沿着边转，单色的一明一暗（平常不动）
     var home_ground: String?    // 首页的底：theme 跟聊天页一样（平常）、flow 跟着主色慢慢流动的颜色
+
+    var bubbleNeonOwn: Bool { bubble_neon_style != nil || bubble_neon_colors != nil || bubble_neon_flow != nil || bubble_neon_alpha != nil }
+    /// 早先气泡和卡片共用一套灯。要改样子之前先分开：气泡照现在看到的留一份，往后改卡片的灯就带不动它了
+    mutating func splitNeon() {
+        guard bubble_style == "neon", !bubbleNeonOwn else { return }
+        (bubble_neon_style, bubble_neon_colors, bubble_neon_flow, bubble_neon_alpha) = (neon_style ?? "fade", neon_colors, neon_flow, surface_alpha)
+        if surface != "neon" { (neon_style, neon_colors, neon_flow) = (nil, nil, nil); if surface == nil { surface_alpha = nil } }      // 那套灯本来就只给气泡用
+    }
 
     /// 背景颜色回到默认：跟着这套背景配的气泡、强调色、字色一起回去。
     /// （只收背景的话，气泡还是那套颜色，落在默认的底上不搭，看着像「没还原干净」）
@@ -200,6 +212,10 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         neon_style = (d["neon_style"] as? String).flatMap { ["fade", "one", "cycle", "kind"].contains($0) ? $0 : nil }
         if let list = d["neon_colors"] as? [String] { let ok = list.filter { RGB($0) != nil }; neon_colors = ok.isEmpty ? nil : Array(ok.prefix(3)) }
         neon_flow = d["neon_flow"] as? Bool
+        bubble_neon_alpha = number("bubble_neon_alpha", 10...100)
+        bubble_neon_style = (d["bubble_neon_style"] as? String).flatMap { ["fade", "one"].contains($0) ? $0 : nil }
+        if let list = d["bubble_neon_colors"] as? [String] { let ok = list.filter { RGB($0) != nil }; bubble_neon_colors = ok.isEmpty ? nil : Array(ok.prefix(3)) }
+        bubble_neon_flow = d["bubble_neon_flow"] as? Bool
         home_ground = (d["home_ground"] as? String).flatMap { ["flow", "theme"].contains($0) ? $0 : nil }
         align = (d["align"] as? String).flatMap { ["sides", "left"].contains($0) ? $0 : nil }
         bar = (d["bar"] as? String).flatMap { ["float", "flat"].contains($0) ? $0 : nil }
@@ -245,6 +261,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     /// 只改写了的。换了底色就是换一整套颜色，旧颜色不留。
     func over(_ old: Look) -> Look {
         var l = old
+        l.splitNeon()
         if background != nil { (l.text, l.my_bubble, l.ai_bubble, l.accent, l.scene) = (nil, nil, nil, nil, nil) }
         l.name = name ?? old.name
         l.background = background ?? l.background
@@ -270,6 +287,10 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.neon_style = neon_style ?? l.neon_style
         l.neon_colors = neon_colors ?? l.neon_colors
         l.neon_flow = neon_flow ?? l.neon_flow
+        l.bubble_neon_alpha = bubble_neon_alpha ?? l.bubble_neon_alpha
+        l.bubble_neon_style = bubble_neon_style ?? l.bubble_neon_style
+        l.bubble_neon_colors = bubble_neon_colors ?? l.bubble_neon_colors
+        l.bubble_neon_flow = bubble_neon_flow ?? l.bubble_neon_flow
         l.bubble_kind = bubble_kind ?? l.bubble_kind
         l.bubble_tip = bubble_tip ?? l.bubble_tip
         l.surface_kind = surface_kind ?? l.surface_kind
@@ -329,7 +350,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         if l.names == false { l.names = nil }
         if l.time == "gap" { l.time = nil }
         if l.surface == "native" { l.surface = nil }
-        if l.surface_alpha == 100 || l.surface == nil && l.bubble_style != "neon" { l.surface_alpha = nil }      // 只有气泡是霓虹的：灯的亮度也存在这儿
+        if l.surface_alpha == 100 || l.surface == nil { l.surface_alpha = nil }
         if l.neon_style == "fade" { l.neon_style = nil }
         if l.neon_flow == false { l.neon_flow = nil }
         if l.bubble_kind == "standard" { l.bubble_kind = nil }
@@ -383,6 +404,14 @@ nonisolated struct Paint: Equatable, Sendable {
     var neonStyle: String          // 霓虹的灯：fade 渐变、one 单色、cycle 轮流、kind 按种类
     var neonColors: [RGB]          // 霓虹灯的颜色（至少一个）
     var neonFlow: Bool
+    var bubbleNeon: NeonSet        // 气泡自己的那套灯
+    struct NeonSet: Equatable, Sendable { var style: String; var colors: [RGB]; var flow: Bool; var alpha: Double }
+    /// 画气泡的灯时用：灯换成气泡那套，别的不动
+    var bubbleLit: Paint {
+        var p = self
+        (p.neonStyle, p.neonColors, p.neonFlow, p.surfaceAlpha) = (bubbleNeon.style, bubbleNeon.colors, bubbleNeon.flow, bubbleNeon.alpha)
+        return p
+    }
     var bubbleKind: String         // 玻璃 clear；磨砂 thin、thick；平常 standard
     var bubbleTip: RGB             // 渐变的另一头
     var surfaceKind: String
@@ -470,6 +499,10 @@ nonisolated struct Paint: Equatable, Sendable {
         let lights = (l.neon_colors ?? []).compactMap { RGB($0) }
         neonColors = lights.isEmpty ? Neon.defaults.compactMap { RGB($0) } : lights
         neonFlow = l.neon_flow ?? false
+        if l.bubbleNeonOwn {
+            let own = (l.bubble_neon_colors ?? []).compactMap { RGB($0) }
+            bubbleNeon = NeonSet(style: l.bubble_neon_style ?? "fade", colors: own.isEmpty ? Neon.defaults.compactMap { RGB($0) } : own, flow: l.bubble_neon_flow ?? false, alpha: Double(l.bubble_neon_alpha ?? 100) / 100)
+        } else { bubbleNeon = NeonSet(style: neonStyle, colors: neonColors, flow: neonFlow, alpha: surfaceAlpha) }      // 早先存的
         surfaceKind = l.surface_kind ?? "standard"
         homeFlow = l.home_ground == "flow"
         if surface == "neon" {      // 霓虹：气泡也是半透明的底加一圈灯，字照着底色配，不照原来挑的气泡色

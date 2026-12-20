@@ -1955,6 +1955,16 @@
         }
       }
     },
+    "从首页移除%@？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@ from Home?"
+          }
+        }
+      }
+    },
     "代理地址格式不正确，未能打开。请返回修改后重试。": {
       "localizations": {
         "en": {
@@ -3109,6 +3119,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "其中的内容也会一起删除，删除后无法恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its content will also be deleted. This can’t be undone."
           }
         }
       }

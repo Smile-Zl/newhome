@@ -488,7 +488,9 @@ struct Tweak: View {
             if l.background != nil { l.plainGround() }      // 有背景颜色才连着配色一起回；只改过按钮颜色的，不算背景改过
             (l.photo, l.photo_blur, l.photo_dim, l.angle, l.mesh, l.scene) = (nil, nil, nil, nil, nil, nil)
             if page == "home" { l.home_ground = nil }
-        case .mine: (l.my_bubble, l.my_pattern, l.bubble_style, l.bubble_kind, l.bubble_tip, l.corner, l.pad, l.bubble_alpha) = (nil, nil, nil, nil, nil, nil, nil, nil)
+        case .mine:
+            (l.bubble_neon_style, l.bubble_neon_colors, l.bubble_neon_flow, l.bubble_neon_alpha) = (nil, nil, nil, nil)
+            (l.my_bubble, l.my_pattern, l.bubble_style, l.bubble_kind, l.bubble_tip, l.corner, l.pad, l.bubble_alpha) = (nil, nil, nil, nil, nil, nil, nil, nil)
         case .theirs: (l.ai_bubble, l.ai_pattern) = (nil, nil)
         case .words: (l.text, l.font, l.text_size, l.line, l.act) = (nil, nil, nil, nil, nil)
         case .thinking: (l.think, l.shimmer) = (nil, nil)
@@ -579,23 +581,26 @@ struct Tweak: View {
     }
 
     /// 霓虹的灯：怎么排、什么颜色、动不动、多亮。面板和气泡共用一套灯
-    @ViewBuilder private func neonFields(_ look: Look, _ p: Paint) -> some View {
-        Picker("灯光", selection: Binding { p.neonStyle } set: { v in home.tweak { $0.neon_style = v == "fade" ? nil : v } }) {
-            ForEach(Neon.styles, id: \.key) { Text($0.name).tag($0.key) }
+    @ViewBuilder private func neonFields(_ look: Look, _ p: Paint, bubble: Bool = false) -> some View {
+        let now = bubble ? p.bubbleNeon : .init(style: p.neonStyle, colors: p.neonColors, flow: p.neonFlow, alpha: p.surfaceAlpha)
+        Picker("灯光", selection: Binding { now.style } set: { v in home.tweak { if bubble { $0.bubble_neon_style = v } else { $0.neon_style = v == "fade" ? nil : v } } }) {
+            ForEach(Neon.styles.filter { !bubble || ["fade", "one"].contains($0.key) || $0.key == now.style }, id: \.key) { Text($0.name).tag($0.key) }      // 轮流换色、按种类分色是给一张张卡片的
         }
         .pickerStyle(.menu)
-        let lights = (look.neon_colors ?? Neon.defaults).compactMap { RGB($0) }
-        ForEach(0..<(p.neonStyle == "one" ? 1 : 3), id: \.self) { i in
-            ColorPicker(p.neonStyle == "one" ? "颜色" : "颜色 \(i + 1)", selection: shade(i < lights.count ? lights[i] : RGB(Neon.defaults[i])!) { l, hex in
-                var all = l.neon_colors ?? Neon.defaults
+        ForEach(0..<(now.style == "one" ? 1 : 3), id: \.self) { i in
+            ColorPicker(now.style == "one" ? "颜色" : "颜色 \(i + 1)", selection: shade(i < now.colors.count ? now.colors[i] : RGB(Neon.defaults[i])!) { l, hex in
+                var all = (bubble ? l.bubble_neon_colors : l.neon_colors) ?? Neon.defaults
                 while all.count < 3 { all.append(Neon.defaults[all.count]) }
                 all[i] = hex
-                l.neon_colors = all
+                if bubble { l.bubble_neon_colors = all } else { l.neon_colors = all }
             }, supportsOpacity: false)
         }
-        Toggle("流动", isOn: Binding { p.neonFlow } set: { v in home.tweak { $0.neon_flow = v ? true : nil } })
+        Toggle("流动", isOn: Binding { now.flow } set: { v in home.tweak { if bubble { $0.bubble_neon_flow = v } else { $0.neon_flow = v ? true : nil } } })
         LabeledContent("亮度") {
-            Slider(value: Binding { p.surfaceAlpha * 100 } set: { v in home.tweak(animated: false) { $0.surface_alpha = Int(v.rounded()) >= 100 ? nil : Int(v.rounded()) } }, in: 10...100)
+            Slider(value: Binding { now.alpha * 100 } set: { v in
+                let n = Int(v.rounded())
+                home.tweak(animated: false) { if bubble { $0.bubble_neon_alpha = n } else { $0.surface_alpha = n >= 100 ? nil : n } }
+            }, in: 10...100)
         }
     }
 
@@ -651,7 +656,7 @@ struct Tweak: View {
         case "gradient": ColorPicker("渐变颜色", selection: shade(p.bubbleTip) { $0.bubble_tip = $1 }, supportsOpacity: false)
         default: EmptyView()
         }
-        if p.bubbleStyle == "neon", p.surface != "neon" { neonFields(look, p) }      // 面板也是霓虹的：灯在面板那一栏调
+        if p.bubbleStyle == "neon" { neonFields(look, p, bubble: true) }      // 气泡自己的灯，跟卡片的各管各的
         LabeledContent("留白") {
             Slider(value: Binding<Double> { p.pad } set: { v in home.tweak(animated: false) { $0.pad = Int(v.rounded()) == 16 ? nil : Int(v.rounded()) } }, in: 8...22, step: 1) { Text("留白") }
         }

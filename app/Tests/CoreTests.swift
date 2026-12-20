@@ -988,6 +988,28 @@ struct CoreTests {
         #expect(h.top == 0 && h.bottom == 1)
     }
 
+    @Test func 气泡和卡片的霓虹各管各的() {
+        // 早先存的：两边共用一套。一改就分开，气泡照原来看到的留着
+        var l = Look(["surface": "neon", "bubble_style": "neon", "neon_colors": ["#FF0000", "#00FF00", "#0000FF"], "neon_flow": true])
+        let before = Paint(l, dark: true)
+        #expect(before.bubbleNeon.colors == before.neonColors && before.bubbleNeon.flow)
+        l = Look(["neon_colors": ["#FFFFFF"], "neon_flow": false]).over(l)
+        let p = Paint(l, dark: true)
+        #expect(p.neonColors.count == 1 && !p.neonFlow)
+        #expect(p.bubbleNeon == before.bubbleNeon && p.bubbleLit.neonColors == before.neonColors)      // 卡片换了灯，气泡没动
+        // 只改气泡的，卡片不动
+        let q = Paint(Look(["bubble_neon_style": "one", "bubble_neon_alpha": 40]).over(l), dark: true)
+        #expect(q.bubbleNeon.style == "one" && q.bubbleNeon.alpha == 0.4 && q.neonStyle == p.neonStyle && q.surfaceAlpha == p.surfaceAlpha)
+        // 只有气泡是霓虹的旧主题：灯归气泡，后来卡片也选霓虹，从默认开始
+        var only = Look(["bubble_style": "neon", "neon_colors": ["#FF0000"]])
+        only.splitNeon()
+        #expect(only.bubble_neon_colors == ["#FF0000"] && only.neon_colors == nil)
+        // 气泡回到默认，卡片的灯还在
+        var r = l
+        Tweak.restore(.mine, &r)
+        #expect(r.bubble_style == nil && !r.bubbleNeonOwn && r.neon_colors == l.neon_colors && r.surface == "neon")
+    }
+
     @Test func 思考的小动画() {
         #expect(ThinkMark.styles.count == 9 && Set(ThinkMark.styles.map(\.key)).count == 9)
         for s in ThinkMark.styles { #expect(Look(["think": s.key]).think == s.key && Paint(Look(["think": s.key]), dark: false).think == s.key) }

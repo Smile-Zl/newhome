@@ -141,6 +141,7 @@ struct BoardView<Line: View>: View {
     @State private var stretch: (id: String, base: CGSize, was: Slab, from: CGPoint)?      // 正拖着角改大小的那块：开始时多大、原来什么样、手从哪儿按下的
     @State private var voided: CGPoint?      // 这一下拖角不算了（其实是在拧）：记着它从哪儿按下的，手抬起来才清
     @State private var opened: Slab?        // 轻点了哪块：改它
+    @State private var tossing: Slab?       // 要移除的、里面有自己写的放的东西：先问一声
     @State private var thenOpen: Slab?      // 刚加的便签、倒数日：加完接着改
     @AppStorage("home.board.free") private var free = false      // 手账排法
     @GestureState private var twist: (id: String, angle: Double)? = nil      // 两指正拧着的那块，拧了多少度
@@ -209,6 +210,7 @@ struct BoardView<Line: View>: View {
                 }
             }
         }
+        .askDelete($tossing, title: { String(localized: "从首页移除\(label($0))？") }, message: { _ in String(localized: "其中的内容也会一起删除，删除后无法恢复。") }, button: String(localized: "移除")) { drop($0) }
         .sheet(item: $opened) { s in
             SlabEdit(slab: s, cell: cell, words: !arranging) { new in
                 if var new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
@@ -279,7 +281,7 @@ struct BoardView<Line: View>: View {
             }
             .overlay(alignment: .topLeading) {
                 if arranging {
-                    Button { withAnimation(Motion.pick(Motion.layout)) { slabs.removeAll { $0.id == s.id } } } label: {
+                    Button { toss(s) } label: {
                         Image(systemName: "minus").font(.ui(.caption).weight(.bold)).foregroundStyle(.white)
                             .frame(width: 24, height: 24).background(Color(.systemGray), in: .circle)
                             .frame(width: 44, height: 44).contentShape(.rect)
@@ -305,8 +307,15 @@ struct BoardView<Line: View>: View {
                 }
             }
             .simultaneousGesture(rotate(s), isEnabled: arranging)      // 挂在整块上，连右下角的把手也算：一指压在把手上时也数得到两指，知道是在拧，不是在拖大小
-            .modifier(SlabMenu(on: !arranging, arrange: { arranging = true }, remove: { slabs.removeAll { $0.id == s.id } }))
+            .modifier(SlabMenu(on: !arranging, arrange: { arranging = true }, remove: { toss(s) }))
     }
+
+    /// 移除一块。便签、照片、倒数日里是自己写的、放的东西，移走就没了：先问
+    /// （12-20：在主页直接按着便签拖，长按的菜单正好弹在手指底下，一松手就点中了「从首页移除」，便签一声不响没了）
+    private func toss(_ s: Slab) {
+        if s.kind == .photo || [.note, .countdown].contains(s.kind) && !(s.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { tossing = s } else { drop(s) }
+    }
+    private func drop(_ s: Slab) { withAnimation(Motion.pick(Motion.layout)) { slabs.removeAll { $0.id == s.id } } }
 
     private func label(_ s: Slab) -> String {
         switch s.kind {
@@ -350,7 +359,8 @@ struct BoardView<Line: View>: View {
                     var t = slabs[i]
                     let left = d.location.x - grab.width * 1.03 - len(t.w) / 2, top = d.location.y - grab.height * 1.03 - len(t.h) / 2
                     t.x = min(max(Double(left / (cell + gap)), 0), Double(4 - t.w))
-                    t.y = max(Double(top / (cell + gap)), 0)
+                    let low = slabs.filter { $0.id != s.id }.map { ($0.y ?? 0) + Double($0.h) }.max() ?? 0
+                    t.y = min(max(Double(top / (cell + gap)), 0), max(low + 2, 8))      // 别甩到老远的底下去，看着像没了
                     withAnimation(Motion.pick(Motion.layout)) { slabs.remove(at: i); slabs.append(t) }
                     return
                 }
@@ -462,6 +472,7 @@ private struct SlabMenu: ViewModifier {
         if on {
             content.contextMenu {
                 Button("编辑首页", systemImage: "square.grid.2x2", action: arrange)
+                Divider()
                 Button("从首页移除", systemImage: "minus.circle", role: .destructive, action: remove)
             }
         } else {
@@ -493,7 +504,8 @@ private struct Covered: ViewModifier {
         func path(in r: CGRect) -> Path {
             let all = Path(r)
             guard let holes else { return all }
-            return all.subtracting(holes.applying(CGAffineTransform(translationX: Rest.room, y: Rest.room)))
+            let cut = holes.applying(CGAffineTransform(translationX: Rest.room, y: Rest.room)), left = all.subtracting(cut)
+            return left.isEmpty && !cut.boundingRect.contains(r) ? all : left      // 算不出来时系统会回一个空的：整块就不见了。宁可不挖
         }
     }
 }

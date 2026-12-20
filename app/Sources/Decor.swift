@@ -87,8 +87,8 @@ struct BubbleFill: View {
         return [c, c]
     }
 
-    /// 外面亮不亮灯、鼓不鼓起来：气泡自己选了就照自己的，没选就跟着面板的材质
-    private var lamp: String { ["neon", "raised"].contains(style) ? style : paint.surface }
+    /// 外面亮不亮灯、鼓不鼓起来：只看气泡自己选的，不跟着卡片的材质（12-20 她说的：跟着走的话，气泡里挑的就没意义了）
+    private var lamp: String { ["neon", "raised"].contains(style) ? style : "native" }
     private var kind: String { paint.bubbleKind }
     private var round: Double { style == "note" ? min(corner, 5) : corner }
     /// 尾巴朝哪边：你的朝右；排成左对齐、或者是 AI 的，朝左
@@ -97,7 +97,7 @@ struct BubbleFill: View {
     @ViewBuilder private var base: some View {
         let shape = RoundedRectangle(cornerRadius: round)
         switch lamp {
-        case "neon": plain(shape).overlay { NeonFill(shape: shape, dense: false, ring: true).environment(\.neonSlot, who).environment(\.neonKind, who) }
+        case "neon": plain(shape).overlay { NeonFill(shape: shape, dense: false, ring: true).environment(\.neonSlot, who).environment(\.neonKind, who).environment(\.paint, paint.bubbleLit) }      // 灯也是气泡自己的一套
         case "raised":
             plain(shape)
                 .overlay { shape.stroke(LinearGradient(colors: [.white.opacity(paint.dark ? 0.25 : 0.95), .clear, .black.opacity(paint.dark ? 0.5 : 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2) }
