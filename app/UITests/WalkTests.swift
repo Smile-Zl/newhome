@@ -467,7 +467,7 @@ final class WalkTests: XCTestCase {
                     XCTAssert(app.buttons["移除"].waitForExistence(timeout: 5), "点减号没问就动手，或者点了没反应")
                     sleep(1)
                     shot("板-移除前问")
-                    if app.buttons["取消"].firstMatch.isHittable { app.buttons["取消"].firstMatch.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() }
+                    if app.buttons["取消"].firstMatch.exists { app.buttons["取消"].firstMatch.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() }
                     _ = app.buttons["移除"].waitForNonExistence(timeout: 5)
                     XCTAssert(note.exists, "没点移除，便签也没了")
                 }
