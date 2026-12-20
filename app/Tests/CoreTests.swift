@@ -1004,6 +1004,11 @@ struct CoreTests {
         var only = Look(["bubble_style": "neon", "neon_colors": ["#FF0000"]])
         only.splitNeon()
         #expect(only.bubble_neon_colors == ["#FF0000"] && only.neon_colors == nil)
+        // 卡片选霓虹，气泡的底色、字色一点不动
+        let calm = Paint(Look(["my_bubble": "#3366CC", "ai_bubble": "#EEEEEE"]), dark: false), lit = Paint(Look(["my_bubble": "#3366CC", "ai_bubble": "#EEEEEE", "surface": "neon"]), dark: false)
+        #expect(lit.mine == calm.mine && lit.mineInk == calm.mineInk && lit.theirs == calm.theirs && lit.theirInk == calm.theirInk)
+        // AI 换材质：浓淡从头来
+        #expect(Look(["surface": "liquid"]).over(Look(["surface": "neon", "surface_alpha": 30])).surface_alpha == nil)
         // 气泡回到默认，卡片的灯还在
         var r = l
         Tweak.restore(.mine, &r)
@@ -1011,7 +1016,7 @@ struct CoreTests {
     }
 
     @Test func 移除前要不要问() {
-        #expect(Slabs.holds(Slab(kind: .note, text: "买牛奶")) && Slabs.holds(Slab(kind: .photo)) && Slabs.holds(Slab(kind: .countdown, text: "生日")))
+        #expect(Slabs.holds(Slab(kind: .note, text: "买牛奶")) && Slabs.holds(Slab(kind: .photo)) && Slabs.holds(Slab(kind: .countdown)))
         #expect(!Slabs.holds(Slab(kind: .note, text: " \n")) && !Slabs.holds(Slab(kind: .timeline)) && !Slabs.holds(Slab(kind: .sticker, text: "🌙")))
     }
 

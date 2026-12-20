@@ -457,11 +457,19 @@ final class WalkTests: XCTestCase {
                     sleep(1)
                     // 按住左上角（减号伸进来的那一截）拖：是挪，不是移除
                     let edge = note.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 6)), was = note.frame
-                    edge.press(forDuration: 0.4, thenDragTo: edge.withOffset(CGVector(dx: -20, dy: -30)))
+                    edge.press(forDuration: 0.7, thenDragTo: edge.withOffset(CGVector(dx: -20, dy: -30)))
                     sleep(1)
                     XCTAssert(note.exists, "按住左上角拖了一下，便签没了")
                     XCTAssertFalse(app.buttons["移除"].exists, "按住左上角拖，弹出来问要不要移除")
                     if note.exists { XCTAssertNotEqual(note.frame.minY, was.minY, accuracy: 5, "按住左上角拖不动") }
+                    // 轻点减号：先问一声；不移除，便签还在
+                    app.buttons["从首页移除便签"].firstMatch.tap()
+                    XCTAssert(app.buttons["移除"].waitForExistence(timeout: 5), "点减号没问就动手，或者点了没反应")
+                    sleep(1)
+                    shot("板-移除前问")
+                    if app.buttons["取消"].firstMatch.isHittable { app.buttons["取消"].firstMatch.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() }
+                    _ = app.buttons["移除"].waitForNonExistence(timeout: 5)
+                    XCTAssert(note.exists, "没点移除，便签也没了")
                 }
                 let count = app.descendants(matching: .any).matching(identifier: "板子.countdown").firstMatch
                 if count.exists { count.rotate(0.3, withVelocity: 1); sleep(1) }

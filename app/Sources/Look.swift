@@ -282,6 +282,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
         l.avatar = avatar ?? l.avatar
         l.names = names ?? l.names
         l.time = time ?? l.time
+        if let surface, surface != l.surface { l.surface_alpha = nil }      // 换了材质：浓淡从头来，别把霓虹的亮度当成玻璃的染色
         l.surface = surface ?? l.surface
         l.surface_alpha = surface_alpha ?? l.surface_alpha
         l.neon_style = neon_style ?? l.neon_style
@@ -505,14 +506,6 @@ nonisolated struct Paint: Equatable, Sendable {
         } else { bubbleNeon = NeonSet(style: neonStyle, colors: neonColors, flow: neonFlow, alpha: surfaceAlpha) }      // 早先存的
         surfaceKind = l.surface_kind ?? "standard"
         homeFlow = l.home_ground == "flow"
-        if surface == "neon" {      // 霓虹：气泡也是半透明的底加一圈灯，字照着底色配，不照原来挑的气泡色
-            let s0 = soft, veil = dark ? RGB.black : RGB.white, a = dark ? 0.45 : 0.72      // 跟画出来的一样：底上叠 45% 黑（深色）或 72% 白（浅色）
-            let under = all.map { $0.mix(veil, a) }
-            mine = s0
-            mineInk = ink.clear(on: under)
-            mineFlat = ink
-            if theirs != nil { theirs = s0; theirInk = ink.clear(on: under) }
-        }
     }
 
     /// 渐变从哪到哪（180 度是从上到下，90 度是从左到右）

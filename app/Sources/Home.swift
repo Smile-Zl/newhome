@@ -1411,7 +1411,7 @@ import UserNotifications
 
     // MARK: 样子
 
-    var look: Look { looks.last ?? Look() }
+    var look: Look { var l = looks.last ?? Look(); l.splitNeon(); return l }      // 早先气泡和卡片共用一套灯：读的时候就分好
 
     /// keep：换一整套主题、恢复默认外观时，触感、通话、作品页、各页装饰这些不算外观的照旧
     func wear(_ new: Look, by act: String = "", from spot: CGPoint? = nil, keep: Bool = false) {
@@ -1589,10 +1589,8 @@ import UserNotifications
     /// 整次调只占一条：第一下在末尾加一条，之后都改这一条。拖着的时候不动画、不存，定下来再存
     func tweak(animated: Bool = true, _ change: (inout Look) -> Void) {
         var l = look
-        l.splitNeon()
-        let was = l
         change(&l)
-        guard l != was else { return }
+        guard l != look else { return }
         if !tweaking { startTweak(on: nil) }      // 外观页里直接改：头一下自己开始，离开那一页时定下来（没变化的不开）
         if animated || Date.now.timeIntervalSince(stepAt) > 0.8 { tweakSteps.append(look) }      // 拖着的那一阵并成一步
         stepAt = animated ? .distantPast : .now

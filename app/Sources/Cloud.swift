@@ -67,7 +67,7 @@ nonisolated enum Cloud {
             let e = (try? u.resourceValues(forKeys: [.ubiquitousItemUploadingErrorKey]))?.ubiquitousItemUploadingError
             return e?.domain == NSCocoaErrorDomain && e?.code == NSUbiquitousFileNotUploadedDueToQuotaError
         }
-        return full ? .full : uploaded(dir) ? .up : .waiting
+        return full ? .full : uploaded(dir) && FileManager.default.isUbiquitousItem(at: dir.appending(path: "manifest.json")) ? .up : .waiting
     }
     static func latest() -> URL? { folder().flatMap { list($0).first { owner($0) == device.id } } }
 
@@ -166,20 +166,23 @@ extension Home {
         guard let root = await Task.detached(operation: { Cloud.folder() }).value else { return String(localized: "iCloud 未开启，或此设备未登录 iCloud") }
         let r = await makeBackup()
         guard let made = r.made else { return r.trouble ?? String(localized: "备份失败") }
-        defer { try? FileManager.default.removeItem(at: made.deletingLastPathComponent()) }
+        let junk = made.deletingLastPathComponent()
+        defer { Task.detached { try? FileManager.default.removeItem(at: junk) } }
         guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
         let gone = lease.gone
         do {
             let to = try await Task.detached { try Cloud.store(made, into: root, gone: { gone.value }) }.value
+            var s = Cloud.State.waiting
             for _ in 0..<8 where UIApplication.shared.applicationState == .active {      // 正看着的：等一小会儿，看传不传得上去
-                let s = await Task.detached { Cloud.state(to) }.value
+                s = await Task.detached { Cloud.state(to) }.value
                 if s == .full { return String(localized: "iCloud 储存空间不足，备份未能上传。可清理 iCloud 空间，或使用「导出备份」保存到本机。") }
                 if s == .up { break }
                 try? await Task.sleep(for: .seconds(1))
             }
             guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
             cloudAt = .now
-            return r.gaps > 0 ? Backup.lack(r.gaps) : nil
+            if r.gaps > 0 { return Backup.lack(r.gaps) }
+            return s == .up ? nil : String(localized: "备份已创建，正在上传到 iCloud。")
         } catch { return String(localized: "未能保存到 iCloud：\(error.localizedDescription)") }
     }
 

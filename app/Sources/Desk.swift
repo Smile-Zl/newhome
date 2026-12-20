@@ -94,8 +94,8 @@ struct Desk: View {
             }
         }
         .onChange(of: slabs) { old, s in
-            // 编辑中也随手存：早先要点「完成」才存，编辑到一半切走、被系统关掉，刚加的便签就没了。只是进来看看、什么都没动的不存
-            if arranging { if !untouched(s) { bare = s.isEmpty; Slabs.save(s) }; return }
+            // 编辑中也随手存：早先要点「完成」才存，编辑到一半切走、被系统关掉，刚加的便签就没了。只是进来看看、只剩自动补上的那块日程时存成空的（跟点「完成」一样）
+            if arranging { let idle = untouched(s); bare = s.isEmpty; Slabs.save(idle ? [] : s); return }
             if resetting { resetting = false } else if !s.isEmpty { bare = false } else if !old.isEmpty { bare = true }      // 平常长按把最后一块移走了，也算全移走
             Slabs.save(s)
         }

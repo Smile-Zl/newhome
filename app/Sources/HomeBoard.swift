@@ -94,7 +94,7 @@ nonisolated enum Slabs {
 
     /// 里面有自己写的、放的东西：移走就没了，要先问
     static func holds(_ s: Slab) -> Bool {
-        s.kind == .photo || [.note, .countdown].contains(s.kind) && !(s.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        s.kind == .photo || s.kind == .countdown || s.kind == .note && !(s.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// 这块垫不垫背景
@@ -223,7 +223,7 @@ struct BoardView<Line: View>: View {
             guard let k = slabs.firstIndex(where: { $0.id == was.id }), (slabs[k].w, slabs[k].h) != (was.was.w, was.was.h) || slabs[k].x != was.was.x else { return }
             withAnimation(Motion.pick(Motion.layout)) { (slabs[k].w, slabs[k].h, slabs[k].x) = (was.was.w, was.was.h, was.was.x) }
         }
-        .onChange(of: slabs.map(\.id), initial: true) { if free { let now = Slabs.pinned(slabs); if now != slabs { slabs = now } } }
+        .onChange(of: arranging ? slabs.map(\.id) : [], initial: true) { if free, arranging { let now = Slabs.pinned(slabs); if now != slabs { slabs = now } } }
         .onChange(of: free) { _, on in
             let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
             withAnimation(Motion.pick(Motion.layout)) {
@@ -310,7 +310,7 @@ struct BoardView<Line: View>: View {
                         .frame(width: 24, height: 24).background(Color(.systemGray), in: .circle)
                         .frame(width: 44, height: 44).contentShape(.rect)
                         .onTapGesture { toss(s) }
-                        .gesture(move(s, still: { toss(s) }))
+                        .gesture(move(s, hold: 0.35))      // 比卡片上长一点：点得慢也算点
                     .offset(x: Slabs.plated(s) || s.kind == .sticker ? -out : -28, y: Slabs.plated(s) || s.kind == .sticker ? -out : -28)      // 没框的字顶着角：减号往外挪，别压着字
                     .accessibilityElement().accessibilityLabel(String(localized: "从首页移除\(label(s))")).accessibilityAddTraits(.isButton)
                     .accessibilityAction { toss(s) }
@@ -354,9 +354,8 @@ struct BoardView<Line: View>: View {
 
     /// 按住一下再拖：跟着手指走，压在哪块上就描一圈，松手跟它换位置（拖的时候不动别的块，不会来回跳）。
     /// 直接划是滚动，轻点是改内容
-    /// still：按住了又没挪就松手时做什么（减号：照样算点了它）
-    private func move(_ s: Slab, still: (() -> Void)? = nil) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.2)
+    private func move(_ s: Slab, hold: Double = 0.2) -> some Gesture {
+        LongPressGesture(minimumDuration: hold)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("board")))
             .updating($holding) { v, state, _ in if case .second(true, _) = v { state = true } }
             .onChanged { v in
@@ -378,7 +377,6 @@ struct BoardView<Line: View>: View {
                     target = nil
                 }
                 guard case .second(true, let d?) = v else { return }
-                if let still, hypot(d.translation.width, d.translation.height) < 8 { still(); return }
                 let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
                 if free, let i = slabs.firstIndex(where: { $0.id == s.id }) {      // 手账：放在松手的地方，压在最上面
                     var t = slabs[i]

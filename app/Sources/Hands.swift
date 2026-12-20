@@ -324,7 +324,7 @@ nonisolated struct Tool {
             "bar": ["type": "string", "enum": ["float", "flat"], "description": "布局：输入框 float 浮在下面（平常）；flat 贴底一整条"],
             "pad": n("气泡留白，8 到 22，平常 16"),
             "bubble_alpha": n("气泡不透明度，30 到 100，平常 100"),
-            "bubble_style": ["type": "string", "enum": BubbleFill.styles.map(\.key), "description": "气泡材质：solid 实色（平常）、gradient 渐变、material 磨砂、glass 液态玻璃、outline 描边、shadow 投影（浮起来）、raised 浮雕、neon 霓虹（灯用 neon_style、neon_colors 调）、tail 带尾巴、note 便签（折一角、歪一点）。字的颜色会自动配到看得清"],
+            "bubble_style": ["type": "string", "enum": BubbleFill.styles.map(\.key), "description": "气泡材质：solid 实色（平常）、gradient 渐变、material 磨砂、glass 液态玻璃、outline 描边、shadow 投影（浮起来）、raised 浮雕、neon 霓虹（灯用 bubble_neon_style、bubble_neon_colors 调）、tail 带尾巴、note 便签（折一角、歪一点）。字的颜色会自动配到看得清"],
             "bubble_kind": ["type": "string", "enum": ["standard", "clear", "tinted", "thin", "thick"], "description": "气泡材质里再细分：液态玻璃 standard 标准、clear 透明、tinted 着色；磨砂 thin 薄、standard 标准、thick 厚"],
             "bubble_tip": s("气泡用渐变时另一头的颜色，#RRGGBB"),
             "surface_kind": ["type": "string", "enum": ["standard", "clear", "tinted"], "description": "面板用玻璃时：standard 标准、clear 透明、tinted 着色"],

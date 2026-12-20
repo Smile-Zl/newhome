@@ -367,7 +367,13 @@ struct BackupSection: View {
         } header: { Group {
             Text("iCloud") }.head() } footer: { Group {
             Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + (state == .full ? String(localized: "iCloud 储存空间不足，最近的备份尚未上传。") : state == .waiting ? String(localized: "最近的备份正在上传。") : "") + String(localized: "每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。")) }.foot() }
-        .task(id: home.cloudBusy) { state = home.cloudAt == nil ? nil : await Task.detached { Cloud.latest().map(Cloud.state) }.value }
+        .task(id: home.cloudBusy) {      // 开着这一页时一直看着：传好了、满了，字跟着变
+            while !Task.isCancelled {
+                state = await Task.detached { Cloud.latest().map(Cloud.state) }.value
+                guard state == .waiting else { return }
+                try? await Task.sleep(for: .seconds(10))
+            }
+        }
         .alert("iCloud 备份", isPresented: Binding { cloudSaid != nil } set: { if !$0 { cloudSaid = nil } }) { Button("确定") {} } message: { Text(cloudSaid ?? "") }
         Section {
             Button("导出备份", systemImage: "square.and.arrow.up") {

@@ -5151,6 +5151,16 @@
         }
       }
     },
+    "备份已创建，正在上传到 iCloud。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backup was created and is uploading to iCloud."
+          }
+        }
+      }
+    },
     "备份已完成。有 %lld 段对话的部分内容在此设备上已损坏，未包含在备份中。": {
       "localizations": {
         "en": {
