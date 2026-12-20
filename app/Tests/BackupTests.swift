@@ -185,17 +185,19 @@ struct BackupTests {
         try fm.createDirectory(at: made, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: made.appending(path: "manifest.json"))
         func day(_ n: Int) -> Date { Date(timeIntervalSince1970: 1_797_000_000 + Double(n) * 86400) }
-        for d in 1...2 { _ = try Cloud.store(made, into: root, now: day(d), device: ("iPhone", "aaaa")) }
-        for d in 3...9 { _ = try Cloud.store(made, into: root, now: day(d), device: ("iPad", "bbbb")) }
+        for d in 1...2 { _ = try Cloud.store(made, into: root, now: day(d), device: ("iPhone", "aaaaaaaa")) }
+        for d in 3...9 { _ = try Cloud.store(made, into: root, now: day(d), device: ("iPad", "bbbbbbbb")) }
         let left = Cloud.list(root)
-        #expect(left.filter { Cloud.owner($0) == "aaaa" }.count == 2 && left.filter { Cloud.owner($0) == "bbbb" }.count == 3)      // iPad 备份得再多，手机的两份还在
+        #expect(left.filter { Cloud.owner($0) == "aaaaaaaa" }.count == 2 && left.filter { Cloud.owner($0) == "bbbbbbbb" }.count == 3)      // iPad 备份得再多，手机的两份还在
         #expect(Cloud.kind(left[0]) == "iPad" && Cloud.when(left[0]).map { abs($0.timeIntervalSince(day(9))) < 1 } == true)
+        let torn = URL(filePath: "/x/备份 2026-12-09T153000Z iPhone aaaaaaaa1234 缺"), good = URL(filePath: "/x/备份 2026-12-08T153000Z iPhone aaaaaaaa5678")
+        #expect(Cloud.offer([torn, good]) == [torn, good] && Cloud.offer([good, torn]) == [good] && Cloud.offer([torn]) == [torn] && Cloud.offer([]).isEmpty)
         let old = URL(filePath: "/x/备份 2026-12-07T153000Z ab12")      // 早先的名字
         #expect(Cloud.owner(old) == nil && Cloud.kind(old) == nil && Cloud.whole(old))
-        #expect(Cloud.device.id == Cloud.device.id && Cloud.device.id.count == 4)
+        #expect(Cloud.device.id == Cloud.device.id && Cloud.device.id.count == 8)
     }
 
-    @Test func 存到一半删到一半下次打开收拾好() throws {
+    @Test func 存到一半删到一半下次打开收拾好() async throws {
         let home = tmp(), shelf = Shelf(home), old = Entry(id: UUID(), title: "早先的", date: .now), new = UUID()
         try shelf.save(Page(id: old.id, lines: [.init(id: UUID(), mine: true, text: "早先的")]), [old])
         // 新对话：内容写好了，目录还没写就被关掉
@@ -210,6 +212,12 @@ struct BackupTests {
         try fm.moveItem(at: home.appending(path: new.uuidString + ".json"), to: home.appending(path: new.uuidString + ".gone"))
         #expect(shelf.mend(shelf.entries()) == [old] && shelf.entries() == [old])
         #expect(!fm.fileExists(atPath: home.appending(path: new.uuidString + ".gone").path(percentEncoded: false)))
+        // 目录坏了：照着聊天文件拼回来，坏的那张留着；坏着的时候备份不算成
+        try Data("乱的".utf8).write(to: home.appending(path: "index.json"))
+        await #expect(throws: Backup.Trouble.broken("chats/index.json")) { try await Backup.pack(chats: home, vault: nil, settings: settings(), to: tmp()) }
+        let again = shelf.mend(shelf.entries())
+        #expect(again.map(\.id) == [old.id] && again[0].title == "早先的" && shelf.entries() == again)
+        #expect(try fm.contentsOfDirectory(atPath: home.path(percentEncoded: false)).contains { $0.hasPrefix("index.json.bad-") })
         // 平常的删
         try shelf.drop(old.id, [])
         #expect(shelf.entries().isEmpty && shelf.page(old.id) == nil && shelf.mend([]).isEmpty)

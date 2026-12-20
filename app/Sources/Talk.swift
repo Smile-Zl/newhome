@@ -921,12 +921,14 @@ private struct Composer: View {
         guard UIImagePickerController.isSourceTypeAvailable(.camera) else { home.cameraWaiting = false; return }
         Task {
             try? await Task.sleep(for: .milliseconds(600))      // 等这一页进来站稳，再往上盖相机
-            guard here, home.cameraWaiting, !tape.on else { return }
+            guard present, home.cameraWaiting else { return }
             home.cameraWaiting = false
+            guard !tape.on else { return }      // 正录着音：这次不开，也别留到下次
             Talk.hideKeyboard()
             shooting = true
         }
     }
+    @State private var present = false      // 输入框这一整块在不在（正在回复时麦克风那颗会换成停止，不能拿它算）
     @State private var here = false
     @State private var tape = Recorder()     // 语音条
     @State private var micFailed = false
@@ -956,10 +958,9 @@ private struct Composer: View {
         .disabled(!canRecord)
         .accessibilityLabel("录制语音消息")
         .onChange(of: home.dictateNow) { listenFromWidget() }      // 点了小组件的「语音提问」
-        .onChange(of: home.cameraNow) { shootFromControl() }
         .onChange(of: home.prefillTurn) { takePrefill() }
         .onAppear { takePrefill() }
-        .onAppear { here = true; listenFromWidget(); shootFromControl() }      // 从主屏幕、冷启动进来：聊天页这时才出来
+        .onAppear { here = true; listenFromWidget() }      // 从主屏幕、冷启动进来：聊天页这时才出来
         .onDisappear { here = false }
     }
 
@@ -1139,6 +1140,9 @@ private struct Composer: View {
         } message: { Text("请确认已在「设置」中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
         .alert("语音消息未发送", isPresented: $voiceFailed) { Button("确定", role: .cancel) {} } message: { Text("请先连接 AI 服务，或检查设备存储空间后重新录制。") }
         .onDisappear { _ = tape.stop(keep: false); Player.shared.stop() }
+        .onChange(of: home.cameraNow) { shootFromControl() }
+        .onAppear { present = true; shootFromControl() }
+        .onDisappear { present = false }
         .animation(Motion.pick(Motion.control), value: tape.on)
         .onChange(of: text) { old, now in
             if restoring { restoring = false; return }

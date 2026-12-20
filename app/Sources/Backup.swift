@@ -83,7 +83,7 @@ nonisolated enum Backup {
         let all = files(chats)
         let talks = Set(all.compactMap { f in f.hasSuffix(".json") ? UUID(uuidString: String(f.dropLast(5))) : nil })      // 一段段聊天：连着它早的那几截一起抄
         for t in talks { try await copyTalk(t.uuidString, from: chats, to: into) }
-        for f in all where f != "index.json" && !f.hasPrefix("vault/") && !skip.contains(f) && !f.hasSuffix(".new") && !f.hasSuffix(".gone") && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
+        for f in all where !f.hasPrefix("index.json") && !f.hasPrefix("vault/") && !skip.contains(f) && !f.hasSuffix(".new") && !f.hasSuffix(".gone") && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
             let to = into.appending(path: f)
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: chats.appending(path: f), to: to)
@@ -98,6 +98,7 @@ nonisolated enum Backup {
             try await vault.backup(to: to)
         }
         try settings.write(to: out.appending(path: "settings.plist"))
+        guard (try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: into.appending(path: "index.json")))) != nil else { throw Trouble.broken("chats/index.json") }      // 目录坏着：这份换不回来，不能算备好了
         let gaps = holes(into)
         var sums: [String: String] = [:]
         for f in files(out) { sums[f] = try sha(out.appending(path: f)) }

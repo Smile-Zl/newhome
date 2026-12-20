@@ -182,7 +182,7 @@ nonisolated struct Shelf: Sendable {
     func save(_ page: Page, _ entries: [Entry], fresh: [Page.Slice] = []) throws {
         let dir = folder(page.id), mark = home.appending(path: page.id.uuidString + ".new")
         let new = !FileManager.default.fileExists(atPath: file(page.id).path(percentEncoded: false))
-        if new { try? Data().write(to: mark) }      // 头一回存这段：目录还没写就被关掉的话，下次打开照这个补进目录（mend）
+        if new { try? ((try? JSONEncoder().encode(entries.first { $0.id == page.id })) ?? Data()).write(to: mark, options: .atomic) }      // 头一回存这段：目录还没写就被关掉的话，下次打开照这个补进目录（mend）
         if !fresh.isEmpty { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
         for s in fresh { try JSONEncoder().encode(s.lines).write(to: dir.appending(path: s.name + ".json"), options: .atomic) }
         let have = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [])
@@ -223,26 +223,36 @@ nonisolated struct Shelf: Sendable {
         try? fm.removeItem(at: gone)
     }
 
-    /// 打开时收拾上回没做完的：存到一半的新对话补进目录，删到一半的删干净
+    /// 打开时收拾上回没做完的：存到一半的新对话补进目录，删到一半的删干净；目录坏了、没了，照着聊天文件重新拼一张。
+    /// 记号（.new、.gone）等新目录写稳了才清：没写成就留着，下回再来
     func mend(_ entries: [Entry]) -> [Entry] {
         let fm = FileManager.default, names = (try? fm.contentsOfDirectory(atPath: home.path(percentEncoded: false))) ?? []
-        var out = entries, changed = false
-        for n in names where n.hasSuffix(".gone") {
-            guard let id = UUID(uuidString: String(n.dropLast(5))) else { continue }
-            if out.contains(where: { $0.id == id }) { out.removeAll { $0.id == id }; changed = true }
-            try? fm.removeItem(at: folder(id))
-            try? fm.removeItem(at: home.appending(path: n))
+        func ids(_ tail: String) -> [UUID] { names.filter { $0.hasSuffix(tail) }.compactMap { UUID(uuidString: String($0.dropLast(tail.count))) } }
+        let gone = ids(".gone"), new = ids(".new")
+        var out = entries.filter { !gone.contains($0.id) }
+        let read = (try? Data(contentsOf: index)).map { (try? JSONDecoder().decode([Entry].self, from: $0)) != nil }
+        let lost = !fm.fileExists(atPath: index.path(percentEncoded: false))
+        if read == nil, !lost { return entries }      // 目录在、只是这会儿读不了（锁着屏）：什么都不动
+        if read == false || lost, !ids(".json").isEmpty {      // 目录读不懂、或者不见了，聊天还在
+            if read == false { try? fm.moveItem(at: index, to: index.appendingPathExtension("bad-\(Int(Date.now.timeIntervalSince1970))")) }
+            out = ids(".json").compactMap { page($0).flatMap(entry) }.sorted { $0.date > $1.date }
         }
-        for n in names where n.hasSuffix(".new") {
-            guard let id = UUID(uuidString: String(n.dropLast(4))) else { continue }
-            if !out.contains(where: { $0.id == id }), let p = page(id), let first = p.lines.first(where: \.mine) {
-                let title = p.name ?? String(first.text.prefix(40)).replacing("\n", with: " ")
-                out.insert(Entry(id: id, title: title, date: p.lines.compactMap(\.at).max() ?? .now, who: p.owner, group: p.members, last: p.lines.last { !$0.text.isEmpty }.map { String($0.text.prefix(80)).replacing("\n", with: " ") }), at: 0)
-                changed = true
-            }
-            try? fm.removeItem(at: home.appending(path: n))
+        for id in new where !out.contains(where: { $0.id == id }) {
+            let kept = (try? Data(contentsOf: home.appending(path: id.uuidString + ".new"))).flatMap { try? JSONDecoder().decode(Entry.self, from: $0) }
+            if let e = tail(id) == nil ? nil : kept ?? page(id).flatMap(entry) { out.insert(e, at: 0) }
         }
-        if changed { keep(out) }
+        if out != entries || read == false {
+            guard (try? JSONEncoder().encode(out).write(to: index, options: .atomic)) != nil else { return out }
+        }
+        for id in gone { try? fm.removeItem(at: folder(id)); try? fm.removeItem(at: home.appending(path: id.uuidString + ".gone")) }
+        for id in new { try? fm.removeItem(at: home.appending(path: id.uuidString + ".new")) }
         return out
+    }
+
+    /// 从聊天本身看出它在目录里该怎么写。一句对方的话都没有的不算
+    private func entry(_ p: Page) -> Entry? {
+        func line(_ s: String, _ n: Int) -> String { String(s.prefix(n)).replacing("\n", with: " ") }
+        guard let first = p.lines.first(where: \.mine) else { return nil }
+        return Entry(id: p.id, title: p.name ?? line(first.text, 40), date: p.lines.compactMap(\.at).max() ?? .now, who: p.owner, group: p.members, last: p.lines.last { !$0.text.isEmpty }.map { line($0.text, 80) })
     }
 }

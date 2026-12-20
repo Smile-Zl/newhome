@@ -65,7 +65,7 @@ struct AskPictureIntent: AppIntent {
             try f.data.write(to: dir.appending(path: n), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             names.append(n)
         }
-        try Inbox.post(Parcel(id: id, text: words, files: names, ai: ai), in: box)
+        try Inbox.post(Parcel(id: id, text: words.trimmingCharacters(in: .whitespacesAndNewlines), files: names, ai: ai), in: box)
     }
 }
 

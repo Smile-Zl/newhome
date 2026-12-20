@@ -430,7 +430,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     /// 同一个网页重开两回都不行：多半是它的进程卡死了，再开还是那个。叫外面整个换一个新的（换过两个还不行就算了）
     var fresh: (() -> Void)?
-    var seen: (() -> Void)?      // 画出来了，说一声
+    var seen: ((Bool) -> Void)?      // 画出来了说 true；跑着跑着崩了、重新载入说 false
 
     private func retry(_ w: WKWebView) {
         guard !trial, !closed else { return }
@@ -438,7 +438,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         committed = false
         if tries >= 2, let again = fresh { fresh = nil; again(); return }
         guard tries <= 4 else {
-            seen?()
+            seen?(true)
             w.alpha = 1
             w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>" + String(localized: "未能打开。请关闭后重新打开。") + "</p>", baseURL: url)
             return
@@ -465,7 +465,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     private func opened(_ w: WKWebView) {
         ready = true
-        seen?()
+        seen?(true)
         if !trial { stash.resync(thing.root, self) }
         UIView.animate(withDuration: thing.scene ? 0.6 : 0.2) { w.alpha = 1 }
         Task {
@@ -480,8 +480,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         oops.append("跑着跑着崩了，可能太费内存")
         ready = false
         committed = false
-        if died < 3 { w.load(URLRequest(url: url)); if !trial { watch() } }
-        else if !trial { seen?(); w.alpha = 1; w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>" + String(localized: "此应用占用内存过多，无法运行。请关闭后重新打开。") + "</p>", baseURL: url) }
+        if died < 3 { seen?(false); w.load(URLRequest(url: url)); if !trial { watch() } }
+        else if !trial { seen?(true); w.alpha = 1; w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>" + String(localized: "此应用占用内存过多，无法运行。请关闭后重新打开。") + "</p>", baseURL: url) }
     }
 
     /// 页面收起来了：不再收它报来的，也不再告诉它
@@ -518,7 +518,7 @@ struct Web: View {
 
     var body: some View {
         Group {
-            if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home, fresh: round < 2 ? { seen = false; round += 1 } : nil, seen: { seen = true }).id(round) }
+            if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home, fresh: round < 2 ? { seen = false; round += 1 } : nil, seen: { seen = $0 }).id(round) }
             else if thing.scene { Color.clear }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }      // 搬数据的这一会儿：看得出在打开
         }
@@ -544,7 +544,7 @@ struct Web: View {
         let stash: Stash
         let home: Home
         let fresh: (() -> Void)?
-        let seen: () -> Void
+        let seen: (Bool) -> Void
 
         final class Last { var paint: Paint?; var plug: Plug? }
         func makeCoordinator() -> Last { Last() }
@@ -627,9 +627,10 @@ struct Face: View {
     /// 缩小了看一遍：四角差不多一个颜色，就当那是底；从上往下、从下往上找第一行跟底不一样的
     nonisolated static func look(_ image: UIImage) -> Found {
         let w = 60, h = 130, all = Found(top: 0, bottom: 1, r: 0.5, g: 0.5, b: 0.5)
-        var px = [UInt8](repeating: 0, count: w * h * 4)
-        guard let cg = image.cgImage, let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return all }
+        guard let cg = image.cgImage, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return all }
         c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let raw = c.data else { return all }
+        let px = Array(UnsafeRawBufferPointer(start: raw, count: w * h * 4))
         func at(_ x: Int, _ y: Int) -> [Int] { (0..<3).map { Int(px[(y * w + x) * 4 + $0]) } }
         func far(_ a: [Int], _ b: [Int]) -> Int { zip(a, b).map { abs($0 - $1) }.reduce(0, +) }
         let base = at(1, 1), corners = [at(w - 2, 1), at(1, h - 2), at(w - 2, h - 2)]

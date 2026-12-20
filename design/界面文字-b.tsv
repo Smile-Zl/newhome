@@ -530,3 +530,5 @@ Share	拍照提问		Ask with Camera
 Share	打开 Yowo 并拍照，照片会放入输入框。		Open Yowo and take a photo. The photo is added to the message field.
 Sources	询问图片		Ask About Image
 Sources	打开 Yowo，将图片放入新对话的输入框。可与「截屏」组合，通过操作按钮或轻点背面使用。		Opens Yowo and adds images to the message field of a new conversation. Combine it with Take Screenshot and run it from the Action button or Back Tap.
+Sources	恢复 %@ 的完整备份		Restore Complete Backup from %@
+Sources	此备份中有部分对话内容缺失。		Some conversation content is missing from this backup. 

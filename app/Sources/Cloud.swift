@@ -40,7 +40,7 @@ nonisolated enum Cloud {
         if let failed { throw failed }
         guard fm.fileExists(atPath: to.appending(path: "manifest.json").path(percentEncoded: false)) else { throw CocoaError(.fileWriteUnknown) }
         guard !gone() else { return to }
-        let all = list(root).filter { owner($0).map { $0 == device.id } ?? true }      // 别的设备的不动；早先没写是哪台的，当自己的
+        let all = list(root).filter { owner($0) == device.id }      // 只动自己的：别的设备的、早先没写是哪台的，都不删
         let safe = all.first { $0 != to && whole($0) && uploaded($0) }      // 新的这份还没传上去、或者缺了东西：留着上一份传好的、完整的
         for old in all.dropFirst(keep) where old != safe && old != to {
             NSFileCoordinator().coordinate(writingItemAt: old, options: .forDeleting, error: nil) { u in try? fm.removeItem(at: u) }
@@ -58,16 +58,20 @@ nonisolated enum Cloud {
         }
     }
 
-    /// 这台设备：iPhone 还是 iPad，加四位编号（头一次用时定下，不跟着备份走）
+    /// 这台设备：iPhone 还是 iPad，加八位编号（头一次用时定下，不跟着备份走）
     static var device: (kind: String, id: String) {
-        let d = UserDefaults.standard, id = d.string(forKey: "cloud.device") ?? String(UUID().uuidString.prefix(4)).lowercased()
+        let d = UserDefaults.standard, id = d.string(forKey: "cloud.device") ?? String(UUID().uuidString.prefix(8)).lowercased()
         d.set(id, forKey: "cloud.device")
         return (Report.device.hasPrefix("iPad") ? "iPad" : "iPhone", id)
     }
 
     /// 名字里写的，不用打开里面的文件看（那些可能不在手机上，一读就得现下载）：是哪台的、什么设备、有没有缺了一截的对话
-    static func owner(_ u: URL) -> String? { let p = u.lastPathComponent.split(separator: " "); return p.count >= 4 ? String(p[3].prefix(4)) : nil }
+    static func owner(_ u: URL) -> String? { let p = u.lastPathComponent.split(separator: " "); return p.count >= 4 ? String(p[3].dropLast(4)) : nil }
     static func kind(_ u: URL) -> String? { let p = u.lastPathComponent.split(separator: " "); return p.count >= 4 ? String(p[2]) : nil }
+    static func offer(_ all: [URL]) -> [URL] {
+        guard let first = all.first else { return [] }
+        return whole(first) ? [first] : [first] + all.filter(whole).prefix(1)
+    }
     static func whole(_ u: URL) -> Bool { !u.lastPathComponent.hasSuffix(" 缺") }
 
     /// 名字里的时间：UTC，2026-12-07T153000Z
@@ -161,9 +165,10 @@ extension Home {
     }
 
     /// 打开时：这台手机还没聊过、iCloud 里有备份，回最新那份（问她要不要换上）
-    func cloudFound() async -> URL? {
-        guard entries.isEmpty, !Backup.pending(root: .applicationSupportDirectory) else { return nil }
-        return await Task.detached { Cloud.folder().flatMap { Cloud.list($0).first } }.value
+    /// 最新那份要是缺了一截对话，连着最近一份完整的一起给（两份，让人自己挑）
+    func cloudFound() async -> [URL] {
+        guard entries.isEmpty, !Backup.pending(root: .applicationSupportDirectory) else { return [] }
+        return await Task.detached { Cloud.folder().map { Cloud.offer(Cloud.list($0)) } ?? [] }.value
     }
 
     /// 从 iCloud 那份换回来：先下载，再照手动换回的路走（下次打开换上）

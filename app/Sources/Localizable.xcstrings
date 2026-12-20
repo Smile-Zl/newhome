@@ -7621,6 +7621,16 @@
         }
       }
     },
+    "恢复 %@ 的完整备份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Complete Backup from %@"
+          }
+        }
+      }
+    },
     "恢复之前的外观": {
       "localizations": {
         "en": {
@@ -11819,6 +11829,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No subject was found here. You can use Brush to paint it manually."
+          }
+        }
+      }
+    },
+    "此备份中有部分对话内容缺失。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some conversation content is missing from this backup. "
           }
         }
       }
