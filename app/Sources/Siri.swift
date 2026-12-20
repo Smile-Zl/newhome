@@ -1,5 +1,6 @@
 import AppIntents
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Siri 和快捷指令：「问新家」——在现在这段对话里问正在用的 AI，把它的回答念出来、交给快捷指令接着用。
 /// 记忆、工具、对话记录都照常；要她确认的操作不在后台做，请她打开 App 看
@@ -30,6 +31,41 @@ struct NewChatIntent: AppIntent {
         Home.shared?.fresh()      // 空的群聊也换成新的单聊
         Home.shared?.goChat += 1
         return .result()
+    }
+}
+
+/// 拿图来问：快捷指令里先「截屏」再接这一步，设到操作按钮或「轻点背面」，按一下就能问眼前的屏幕。
+/// 图放进新对话的输入框，看一眼、写上要问的再自己发——截到什么不一定想发出去
+struct AskPictureIntent: AppIntent {
+    static let title: LocalizedStringResource = "询问图片"
+    static let description = IntentDescription("打开 Yowo，将图片放入新对话的输入框。可与「截屏」组合，通过操作按钮或轻点背面使用。")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "图片", supportedContentTypes: [.image], inputConnectionBehavior: .connectToPreviousIntentResult)
+    var pictures: [IntentFile]
+
+    @Parameter(title: "问题")
+    var question: String?
+
+    @MainActor func perform() async throws -> some IntentResult {
+        guard let home = Home.shared else { return .result() }
+        try AskPictureIntent.post(pictures.prefix(9).map { ($0.filename, $0.data) }, question ?? "", ai: home.mind?.id)
+        await home.takeShared()      // 跟从别的 App 分享进来走同一条路
+        return .result()
+    }
+
+    /// 写成一份分享来的东西。没写「说明」：只放进输入框，不替人发
+    nonisolated static func post(_ all: [(name: String, data: Data)], _ words: String, ai: String?, in box: URL = Inbox.home) throws {
+        guard !all.isEmpty else { return }
+        let id = Inbox.number(), dir = Inbox.files(id, in: box)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var names: [String] = []
+        for f in all {
+            let ext = (f.name as NSString).pathExtension.lowercased(), n = Inbox.name(String(localized: "图片"), ext.isEmpty ? "png" : ext, taken: names)
+            try f.data.write(to: dir.appending(path: n), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            names.append(n)
+        }
+        try Inbox.post(Parcel(id: id, text: words, files: names, ai: ai), in: box)
     }
 }
 

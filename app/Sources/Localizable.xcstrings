@@ -7991,6 +7991,26 @@
         }
       }
     },
+    "打开 Yowo 并拍照，照片会放入输入框。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Yowo and take a photo. The photo is added to the message field."
+          }
+        }
+      }
+    },
+    "打开 Yowo，将图片放入新对话的输入框。可与「截屏」组合，通过操作按钮或轻点背面使用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Yowo and adds images to the message field of a new conversation. Combine it with Take Screenshot and run it from the Action button or Back Tap."
+          }
+        }
+      }
+    },
     "打开 Yowo，开始一段新的对话。": {
       "localizations": {
         "en": {
@@ -8167,6 +8187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Take Photo"
+          }
+        }
+      }
+    },
+    "拍照提问": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask with Camera"
           }
         }
       }
@@ -14629,6 +14659,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ask AI"
+          }
+        }
+      }
+    },
+    "询问图片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask About Image"
           }
         }
       }

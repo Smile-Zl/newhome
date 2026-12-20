@@ -463,12 +463,32 @@
         }
       }
     },
+    "打开 Yowo 并拍照，照片会放入输入框。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Yowo and take a photo. The photo is added to the message field."
+          }
+        }
+      }
+    },
     "打开 Yowo，开始一段新的对话。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Opens Yowo and starts a new conversation."
+          }
+        }
+      }
+    },
+    "拍照提问": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask with Camera"
           }
         }
       }

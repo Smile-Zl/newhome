@@ -522,3 +522,11 @@ Sources	恢复到上次页面		Returned to the last page
 Sources	从首页开始		Started from Home
 Sources	备份已完成。有 %lld 段对话的部分内容在此设备上已损坏，未包含在备份中。		Backup complete. Some content in %lld conversations is damaged on this device and isn’t included in the backup.
 Sources	来自 %@。		From %@. 
+Sources	拍照提问		Ask with Camera
+Sources	打开 Yowo 并拍照，照片会放入输入框。		Open Yowo and take a photo. The photo is added to the message field.
+Widgets	拍照提问		Ask with Camera
+Widgets	打开 Yowo 并拍照，照片会放入输入框。		Open Yowo and take a photo. The photo is added to the message field.
+Share	拍照提问		Ask with Camera
+Share	打开 Yowo 并拍照，照片会放入输入框。		Open Yowo and take a photo. The photo is added to the message field.
+Sources	询问图片		Ask About Image
+Sources	打开 Yowo，将图片放入新对话的输入框。可与「截屏」组合，通过操作按钮或轻点背面使用。		Opens Yowo and adds images to the message field of a new conversation. Combine it with Take Screenshot and run it from the Action button or Back Tap.

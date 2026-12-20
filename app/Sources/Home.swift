@@ -236,6 +236,8 @@ import UserNotifications
     @ObservationIgnored var sleepy = false       // 通话开着睡眠定时器：她准备睡了
     @ObservationIgnored var callOpener: (chat: UUID, ai: String, text: String)?  // 约好的回聊接通时，替 AI 起头的那句（只给那段对话用）
     var dictateNow = 0                           // 点了小组件「语音提问」：聊天页开始听写
+    var cameraNow = 0                            // 点了控制中心「拍照提问」：聊天页打开相机
+    @ObservationIgnored var cameraWaiting = false
     @ObservationIgnored var dictateWaiting = false  // 还没被聊天页接走的那次（冷启动时聊天页还没出来）
     @ObservationIgnored var savedName: String?
     var crowding = false                         // 开着「群成员」

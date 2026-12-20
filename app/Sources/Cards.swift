@@ -82,6 +82,10 @@ extension Home {
             goChat += 1
             dictateWaiting = true
             dictateNow += 1      // 聊天页接到就开始听
+        case "camera":
+            goChat += 1
+            cameraWaiting = true
+            cameraNow += 1      // 聊天页接到就打开相机
         case "app":
             if let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) { playing = t }
         default: break

@@ -9,6 +9,7 @@ import WidgetKit
         ReplyLiveWidget()
         ChatControl()
         AskControl()
+        CameraControl()
     }
 }
 

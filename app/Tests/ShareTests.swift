@@ -78,4 +78,17 @@ import UIKit
         await h.takeShared(from: b)
         #expect(h.drop?.text == "帮我看看\n\n一段话" && h.bubbles.isEmpty)
     }
+
+    @Test func 快捷指令拿来的图放进输入框不替人发() async throws {
+        let b = URL.temporaryDirectory.appending(path: UUID().uuidString), h = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { c in UIColor.red.setFill(); c.fill(CGRect(x: 0, y: 0, width: 40, height: 40)) }.pngData()!
+        try AskPictureIntent.post([("截屏.png", png), ("没写后缀", png)], "这是什么", ai: nil, in: b)
+        #expect(Inbox.waiting(in: b).first.map { $0.files.count == 2 && $0.note.isEmpty && $0.files.allSatisfy { $0.hasSuffix(".png") } } == true)
+        await h.takeShared(from: b)
+        #expect(h.drop?.text == "这是什么" && h.drop?.pictures.count == 2 && h.bubbles.isEmpty && Inbox.waiting(in: b).isEmpty)
+        try AskPictureIntent.post([], "没有图", ai: nil, in: b)
+        #expect(Inbox.waiting(in: b).isEmpty)
+        h.open(URL(string: "newhome://camera")!)      // 控制中心的拍照提问
+        #expect(h.cameraWaiting && h.cameraNow == 1)
+    }
 }

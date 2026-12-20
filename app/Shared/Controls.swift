@@ -2,13 +2,13 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// 控制中心、锁屏底部、操作按钮上的两个入口：「新建对话」「语音提问」。
+/// 控制中心、锁屏底部、操作按钮上的三个入口：「新建对话」「语音提问」「拍照提问」。
 /// 用系统的「打开 App」动作（OpenIntent）：系统先把 App 叫到前台，动作在 App 里跑——记下要去哪，App 照着走（跟点桌面小组件是同一条路）
 enum ControlTarget: String, AppEnum {
-    case chat, ask
+    case chat, ask, camera
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "入口")
-    static let caseDisplayRepresentations: [ControlTarget: DisplayRepresentation] = [.chat: "新建对话", .ask: "语音提问"]
+    static let caseDisplayRepresentations: [ControlTarget: DisplayRepresentation] = [.chat: "新建对话", .ask: "语音提问", .camera: "拍照提问"]
 }
 
 enum ControlInbox {
@@ -54,5 +54,15 @@ struct AskControl: ControlWidget {
         }
         .displayName("语音提问")
         .description("打开 Yowo 并开始录音，录音结束后发送给 AI。")
+    }
+}
+
+struct CameraControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "app.newhome.control.camera") {
+            ControlWidgetButton(action: ControlOpenIntent(.camera)) { Label("拍照提问", systemImage: "camera") }
+        }
+        .displayName("拍照提问")
+        .description("打开 Yowo 并拍照，照片会放入输入框。")
     }
 }

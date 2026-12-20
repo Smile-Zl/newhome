@@ -191,6 +191,26 @@
         }
       }
     },
+    "打开 Yowo 并拍照，照片会放入输入框。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Yowo and take a photo. The photo is added to the message field."
+          }
+        }
+      }
+    },
+    "拍照提问": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask with Camera"
+          }
+        }
+      }
+    },
     "文字": {
       "localizations": {
         "en": {

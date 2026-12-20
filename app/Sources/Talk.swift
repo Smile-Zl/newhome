@@ -915,6 +915,18 @@ private struct Composer: View {
             recordVoice()
         }
     }
+    /// 点了控制中心的「拍照提问」：进来直接打开相机，拍好放进输入框
+    private func shootFromControl() {
+        guard home.cameraWaiting else { return }
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else { home.cameraWaiting = false; return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))      // 等这一页进来站稳，再往上盖相机
+            guard here, home.cameraWaiting, !tape.on else { return }
+            home.cameraWaiting = false
+            Talk.hideKeyboard()
+            shooting = true
+        }
+    }
     @State private var here = false
     @State private var tape = Recorder()     // 语音条
     @State private var micFailed = false
@@ -944,9 +956,10 @@ private struct Composer: View {
         .disabled(!canRecord)
         .accessibilityLabel("录制语音消息")
         .onChange(of: home.dictateNow) { listenFromWidget() }      // 点了小组件的「语音提问」
+        .onChange(of: home.cameraNow) { shootFromControl() }
         .onChange(of: home.prefillTurn) { takePrefill() }
         .onAppear { takePrefill() }
-        .onAppear { here = true; listenFromWidget() }      // 从主屏幕、冷启动进来：聊天页这时才出来
+        .onAppear { here = true; listenFromWidget(); shootFromControl() }      // 从主屏幕、冷启动进来：聊天页这时才出来
         .onDisappear { here = false }
     }
 
