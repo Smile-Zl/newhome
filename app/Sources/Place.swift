@@ -3,7 +3,7 @@ import SwiftUI
 /// 离开时在哪一页：放后台久了，系统会把 App 关掉腾内存，再点开等于重新启动——照这个回到原来那页，不从首页开始。
 /// 自己在后台划掉的不算：从首页开始。怎么分得清，有一样说是划掉的就算划掉的：
 /// 一、App 还醒着的时候被划掉（从那一页直接上滑、划走），系统会先知会一声（willTerminate）；系统自己腾内存不知会。听到就把记着的位置扔掉；
-/// 二、睡着以后才被划掉的：系统可能在下次打开时补说一声（didDiscardSceneSessions），没说就看离开时排的那个任务（Tether）还在不在。
+/// 二、睡着以后才被划掉的，没有人知会：看离开时排的那个任务（Tether）还在不在。
 /// 窗口在系统那里存的小纸条（SceneStorage）只记下来对照，不拿它做主：划掉过以后它有时就不再留了（12-19 在模拟器上量的）。
 /// 一天以内算数，隔得更久从首页开始。单独一个文件，不进备份（里面可能有正看着的网址）
 nonisolated struct Place: Codable, Equatable, Sendable {
@@ -40,7 +40,7 @@ nonisolated struct Place: Codable, Equatable, Sendable {
     func save(_ f: URL = file) { try? JSONEncoder().encode(self).write(to: f, options: .atomic) }
 }
 
-/// 每次打开时怎么定的：诊断信息里看得到，留最近十次。code：W1 被划掉时系统知会过；D1 这次打开系统补说的；N 没有记着位置；P 纸条在不在；T 任务在不在，后面是为什么、用了多久
+/// 每次打开时怎么定的：诊断信息里看得到，留最近十次。code：W1 被划掉时系统知会过；D1 这次打开系统说过有窗口被划掉（来得晚，只记着看）；N 没有记着位置；P 纸条在不在；T 任务在不在，后面是为什么、用了多久
 nonisolated struct Opening: Codable, Equatable, Identifiable, Sendable {
     var id: Date { at }
     var at = Date.now
@@ -156,7 +156,7 @@ struct Comeback: ViewModifier {
         let paper = !was.isEmpty && p.seat == was
         Task {
             let (held, why) = await Tether.shared.held(p.knot)
-            let go = held && !tossed && !told && !Comeback.discarded      // 系统说「这个窗口被划掉了」可能这会儿才到
+            let go = held && !tossed && !told      // 不听 didDiscardSceneSessions（D1）：它来得晚，12-20 量的——划掉以后要再开一回它才说，会把上上回的划掉算到这回头上
             if go { back(p) }
             done(go, "P\(paper ? 1 : 0) T\(held ? 1 : 0) \(why)" + (told ? " W1" : "") + (Comeback.discarded ? " D1" : ""))
         }
