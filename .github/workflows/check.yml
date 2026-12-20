@@ -41,6 +41,7 @@ jobs:
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看画 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZDraw -only-testing:NewhomeTests"      # 说明里写了看画：只跑画图那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看分享 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZShare -only-testing:NewhomeTests"      # 说明里写了看分享：只跑从浏览器分享进来那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看回来 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZBack"      # 说明里写了看回来：只跑关掉再打开那一段
+          WALK=$(git log -1 --format=%s | sed 's/：.*//' | grep -c 看聊天); [ "$WALK" = 1 ] && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testWalk"      # 说明里写了看聊天：只跑头一段（接 AI、聊天），发出去的请求也照查
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看网页 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZWeb -only-testing:NewhomeTests"      # 说明里写了看网页：只跑内置浏览器那一段
           [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
           mkdir -p out
@@ -74,7 +75,7 @@ jobs:
           code=$?
           kill "$watch" 2>/dev/null
           echo "测完假 AI 还在不在：$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer good' http://127.0.0.1:8099/v1/models)" >> ../out/fake.txt
-          [ "$QUICK" = 1 ] || python3 ../tools/asked_check.py ../out/asked.jsonl > ../out/asked.txt 2>&1 || { [ "$code" = 0 ] && code=1; }      # 快测没走模拟对话，不查请求
+          [ "$QUICK" = 1 ] && [ "$WALK" != 1 ] || python3 ../tools/asked_check.py ../out/asked.jsonl > ../out/asked.txt 2>&1 || { [ "$code" = 0 ] && code=1; }      # 快测没走模拟对话，不查请求
           [ -n "$film" ] && kill -INT $film && for i in $(seq 20); do kill -0 $film 2>/dev/null || break; sleep 1; done; avconvert -s out.mov -p Preset960x540 -o ../out/walk.mov > /dev/null 2>&1
           xcrun xcresulttool export attachments --path r.xcresult --output-path ../out/shots
           xcrun simctl ui "$UDID" appearance dark
