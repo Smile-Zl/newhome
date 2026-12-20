@@ -2145,6 +2145,16 @@
         }
       }
     },
+    "低电量模式下，灯光不会流动。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lights don’t move in Low Power Mode."
+          }
+        }
+      }
+    },
     "作品": {
       "localizations": {
         "en": {
@@ -13609,6 +13619,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This reminder can no longer be found in the system. You can ask the AI to set it again."
+          }
+        }
+      }
+    },
+    "系统已开启“减弱动态效果”，灯光不会流动。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce Motion is on in Settings, so the lights won’t move."
           }
         }
       }

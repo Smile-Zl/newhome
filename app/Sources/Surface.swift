@@ -96,6 +96,11 @@ struct NeonFill<S: Shape>: View {
 }
 
 nonisolated enum Neon {
+    /// 开了「流动」却不会动：是系统那边停的，告诉一声是哪一个
+    @MainActor static var halted: String? {
+        if UIAccessibility.isReduceMotionEnabled { return String(localized: "系统已开启“减弱动态效果”，灯光不会流动。") }
+        return ProcessInfo.processInfo.isLowPowerModeEnabled ? String(localized: "低电量模式下，灯光不会流动。") : nil
+    }
     static let room: CGFloat = 30      // 光晕散到哪儿才看不出来（模糊 12）：放在列表一行里的卡片，上下要留这么多，不然光被这一行的边齐齐切断（12-20 她在 iPad 上看见的）
     static let defaults = ["#22D3EE", "#F472B6", "#A78BFA"]      // 青、粉、紫
     static let styles: [(key: String, name: String)] = [("fade", String(localized: "渐变")), ("one", String(localized: "单色")), ("cycle", String(localized: "轮流")), ("kind", String(localized: "按种类"))]

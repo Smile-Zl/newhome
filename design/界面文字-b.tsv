@@ -538,3 +538,5 @@ Sources	iCloud 储存空间不足，备份未能上传。可清理 iCloud 空间
 Sources	iCloud 储存空间不足，最近的备份尚未上传。		Not enough iCloud storage. The latest backup hasn’t been uploaded. 
 Sources	最近的备份正在上传。		The latest backup is uploading. 
 Sources	从首页移除此内容？		Remove this from Home?
+Sources	系统已开启“减弱动态效果”，灯光不会流动。		Reduce Motion is on in Settings, so the lights won’t move.
+Sources	低电量模式下，灯光不会流动。		The lights don’t move in Low Power Mode.

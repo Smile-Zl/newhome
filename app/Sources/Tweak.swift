@@ -596,6 +596,7 @@ struct Tweak: View {
             }, supportsOpacity: false)
         }
         Toggle("流动", isOn: Binding { now.flow } set: { v in home.tweak { if bubble { $0.bubble_neon_flow = v } else { $0.neon_flow = v ? true : nil } } })
+        if now.flow, let why = Neon.halted { Text(why).foot() }
         LabeledContent("亮度") {
             Slider(value: Binding { now.alpha * 100 } set: { v in
                 let n = Int(v.rounded())
