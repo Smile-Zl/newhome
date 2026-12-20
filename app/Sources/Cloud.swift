@@ -58,6 +58,19 @@ nonisolated enum Cloud {
         }
     }
 
+    enum State: Sendable { case up, waiting, full }      // 传上去了、还在传、iCloud 满了传不上去
+    /// 放进 iCloud 文件夹不等于传上去了：满了的话系统就一直搁着，不能跟人说备好了
+    static func state(_ dir: URL) -> State {
+        let full = Backup.files(dir).contains { f in
+            var u = dir.appending(path: f)
+            u.removeAllCachedResourceValues()
+            let e = (try? u.resourceValues(forKeys: [.ubiquitousItemUploadingErrorKey]))?.ubiquitousItemUploadingError
+            return e?.domain == NSCocoaErrorDomain && e?.code == NSUbiquitousFileNotUploadedDueToQuotaError
+        }
+        return full ? .full : uploaded(dir) ? .up : .waiting
+    }
+    static func latest() -> URL? { folder().flatMap { list($0).first { owner($0) == device.id } } }
+
     /// 这台设备：iPhone 还是 iPad，加八位编号（头一次用时定下，不跟着备份走）
     static var device: (kind: String, id: String) {
         let d = UserDefaults.standard, id = d.string(forKey: "cloud.device") ?? String(UUID().uuidString.prefix(8)).lowercased()
@@ -157,7 +170,13 @@ extension Home {
         guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
         let gone = lease.gone
         do {
-            _ = try await Task.detached { try Cloud.store(made, into: root, gone: { gone.value }) }.value
+            let to = try await Task.detached { try Cloud.store(made, into: root, gone: { gone.value }) }.value
+            for _ in 0..<8 where UIApplication.shared.applicationState == .active {      // 正看着的：等一小会儿，看传不传得上去
+                let s = await Task.detached { Cloud.state(to) }.value
+                if s == .full { return String(localized: "iCloud 储存空间不足，备份未能上传。可清理 iCloud 空间，或使用「导出备份」保存到本机。") }
+                if s == .up { break }
+                try? await Task.sleep(for: .seconds(1))
+            }
             guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
             cloudAt = .now
             return r.gaps > 0 ? Backup.lack(r.gaps) : nil

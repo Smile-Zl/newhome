@@ -1049,6 +1049,26 @@
         }
       }
     },
+    "iCloud 储存空间不足，备份未能上传。可清理 iCloud 空间，或使用「导出备份」保存到本机。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough iCloud storage to upload the backup. Free up iCloud storage, or use Export Backup to save it on this device."
+          }
+        }
+      }
+    },
+    "iCloud 储存空间不足，最近的备份尚未上传。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough iCloud storage. The latest backup hasn’t been uploaded. "
+          }
+        }
+      }
+    },
     "iCloud 备份": {
       "localizations": {
         "en": {
@@ -9959,6 +9979,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Latest Reply"
+          }
+        }
+      }
+    },
+    "最近的备份正在上传。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The latest backup is uploading. "
           }
         }
       }
