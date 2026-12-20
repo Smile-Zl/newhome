@@ -243,7 +243,7 @@ struct Works: View {
                 }
             }
             .frame(height: 200)
-            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 10, leading: 20, bottom: 14, trailing: 20))      // 上下留够：浮雕的影子不被这一行的边切断
+            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: paint.surface == "neon" ? Neon.room : 10, leading: 20, bottom: paint.surface == "neon" ? Neon.room : 14, trailing: 20))      // 上下留够：浮雕的影子、霓虹的光不被这一行的边切断
         } header: { Text("资料库").head() }
     }
 
