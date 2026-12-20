@@ -1010,6 +1010,15 @@ struct CoreTests {
         #expect(r.bubble_style == nil && !r.bubbleNeonOwn && r.neon_colors == l.neon_colors && r.surface == "neon")
     }
 
+    @Test func 手账里后加的块不乱跳() {
+        let a = Slab(kind: .timeline, w: 4, h: 2, x: 0, y: 0), b = Slab(kind: .countdown, w: 2, h: 2, x: 1.5, y: 2.2), new = Slab(kind: .note, w: 2, h: 2, text: "买牛奶")
+        let set = Slabs.pinned([a, b, new]), mine = set[2]
+        #expect(set[0] == a && set[1] == b && mine.x != nil && mine.y != nil)
+        #expect((mine.y ?? 0) >= 4.2 || (mine.x ?? 0) >= 3.5)      // 没叠在倒数日上
+        let moved = Slabs.pinned([set[0], mine, set[1]])      // 挪了别的块、次序变了：它还在原处
+        #expect(moved[1].x == mine.x && moved[1].y == mine.y)
+    }
+
     @Test func 思考的小动画() {
         #expect(ThinkMark.styles.count == 9 && Set(ThinkMark.styles.map(\.key)).count == 9)
         for s in ThinkMark.styles { #expect(Look(["think": s.key]).think == s.key && Paint(Look(["think": s.key]), dark: false).think == s.key) }

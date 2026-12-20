@@ -74,6 +74,24 @@ nonisolated enum Slabs {
 
     static func name(_ s: Slab) -> String { sizes(s.kind).first { $0.w == s.w && $0.h == s.h }?.name ?? "" }
 
+    /// 手账排法：还没有自己位置的（刚加进来的）当场定下来。不定的话它的位置是按第几个算的，别的块一挪，它就跟着跳，能跳到别的卡片底下去
+    static func pinned(_ all: [Slab]) -> [Slab] {
+        var out = all
+        let spots = place(all.map { ($0.w, $0.h) })
+        for i in out.indices where (out[i].x == nil || out[i].y == nil) && spots.indices.contains(i) {
+            let set = out.filter { $0.x != nil && $0.y != nil }
+            func clash(_ x: Double, _ y: Double) -> Bool {
+                set.contains { s in
+                    let sx = s.x ?? 0, sy = s.y ?? 0
+                    return x < sx + Double(s.w) && sx < x + Double(out[i].w) && y < sy + Double(s.h) && sy < y + Double(out[i].h)
+                }
+            }
+            let x = Double(spots[i].col), y = Double(spots[i].row)
+            if clash(x, y) { (out[i].x, out[i].y) = (0, set.map { ($0.y ?? 0) + Double($0.h) }.max() ?? 0) } else { (out[i].x, out[i].y) = (x, y) }      // 那儿有东西了：放到最下面，不叠上去
+        }
+        return out
+    }
+
     /// 这块垫不垫背景
     static func plated(_ s: Slab) -> Bool { papered(s) || s.kind != .sticker && s.plate ?? (s.kind != .timeline) }
     /// 便签写在自己的纸上（不是卡片那种底）
@@ -200,6 +218,7 @@ struct BoardView<Line: View>: View {
             guard let k = slabs.firstIndex(where: { $0.id == was.id }), (slabs[k].w, slabs[k].h) != (was.was.w, was.was.h) || slabs[k].x != was.was.x else { return }
             withAnimation(Motion.pick(Motion.layout)) { (slabs[k].w, slabs[k].h, slabs[k].x) = (was.was.w, was.was.h, was.was.x) }
         }
+        .onChange(of: slabs.map(\.id), initial: true) { if free { let now = Slabs.pinned(slabs); if now != slabs { slabs = now } } }
         .onChange(of: free) { _, on in
             let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
             withAnimation(Motion.pick(Motion.layout)) {
