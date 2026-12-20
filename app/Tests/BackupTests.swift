@@ -138,4 +138,64 @@ struct BackupTests {
         #expect(try text(root.appending(path: "chats/B.json")) == "新手机上的")
         #expect(!Backup.pending(root: root))
     }
+
+    /// 一段长到要分几截的对话
+    private func long(_ chats: URL) throws -> (id: UUID, parts: [String]) {
+        let shelf = Shelf(chats), id = UUID(), lines = (0..<700).map { Page.Line(id: UUID(), mine: $0 % 2 == 0, text: "第 \($0) 句") }
+        let cut = Page.cut(lines, parts: [], skip: 0, from: 0)
+        try shelf.save(Page(id: id, lines: cut.tail, parts: cut.parts), [Entry(id: id, title: "长的", date: .now)], fresh: cut.fresh)
+        return (id, cut.parts.map(\.name))
+    }
+
+    @Test func 缺了一截的对话说得出来也不顶掉完整的() async throws {
+        let chats = tmp().appending(path: "chats"), (id, parts) = try long(chats), whole = tmp().appending(path: "全的"), torn = tmp().appending(path: "缺的")
+        #expect(parts.count > 1)
+        #expect(try await Backup.pack(chats: chats, vault: nil, settings: settings(), to: whole).isEmpty && Cloud.whole(whole))
+        _ = try Backup.stage(whole, root: tmp())
+
+        // 手机上本来就丢了一截：照样备份，但说得出是哪段；换回来也认
+        try fm.removeItem(at: chats.appending(path: id.uuidString).appending(path: parts[0] + ".json"))
+        #expect(try await Backup.pack(chats: chats, vault: nil, settings: settings(), to: torn) == [id.uuidString] && !Cloud.whole(torn))
+        _ = try Backup.stage(torn, root: tmp())
+
+        // 清单说是全的，里头却少一截（清单上也没列它）：不换
+        let m = whole.appending(path: "manifest.json"), gone = "chats/\(id.uuidString)/\(parts[0]).json"
+        var o = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: m)) as? [String: Any]), files = try #require(o["files"] as? [String: String])
+        files[gone] = nil
+        o["files"] = files
+        try JSONSerialization.data(withJSONObject: o).write(to: m)
+        try fm.removeItem(at: whole.appending(path: gone))
+        #expect(throws: Backup.Trouble.missing("chats/" + id.uuidString)) { try Backup.stage(whole, root: tmp()) }
+    }
+
+    @Test func iCloud里后来几份都缺也留着最后一份完整的() async throws {
+        let chats = tmp().appending(path: "chats"), (id, parts) = try long(chats), root = tmp(), whole = tmp().appending(path: "a"), torn = tmp().appending(path: "b")
+        try await Backup.pack(chats: chats, vault: nil, settings: settings(), to: whole)
+        try fm.removeItem(at: chats.appending(path: id.uuidString).appending(path: parts[0] + ".json"))
+        try await Backup.pack(chats: chats, vault: nil, settings: settings(), to: torn)
+        let first = try Cloud.store(whole, into: root, now: Date(timeIntervalSince1970: 1_797_000_000))
+        for d in 1...5 { _ = try Cloud.store(torn, into: root, now: Date(timeIntervalSince1970: 1_797_000_000 + Double(d) * 86400)) }
+        let left = Cloud.list(root)
+        #expect(left.count == 4 && left.contains { $0.lastPathComponent == first.lastPathComponent })
+    }
+
+    @Test func 存到一半删到一半下次打开收拾好() throws {
+        let home = tmp(), shelf = Shelf(home), old = Entry(id: UUID(), title: "早先的", date: .now), new = UUID()
+        try shelf.save(Page(id: old.id, lines: [.init(id: UUID(), mine: true, text: "早先的")]), [old])
+        // 新对话：内容写好了，目录还没写就被关掉
+        try shelf.save(Page(id: new, lines: [.init(id: UUID(), mine: true, text: "新的\n第二行"), .init(id: UUID(), mine: false, text: "好")], owner: "deepseek"), [old, Entry(id: new, title: "新的", date: .now)])
+        shelf.keep([old])
+        #expect(shelf.mend(shelf.entries()) == [old])      // 没有记号的不补：那是自己不想列出来的
+        try Data().write(to: home.appending(path: new.uuidString + ".new"))
+        let back = shelf.mend(shelf.entries())
+        #expect(back.map(\.id) == [new, old.id] && back[0].title == "新的 第二行" && back[0].who == "deepseek" && back[0].last == "好")
+        #expect(shelf.entries() == back && !fm.fileExists(atPath: home.appending(path: new.uuidString + ".new").path(percentEncoded: false)))
+        // 删：改了名、目录还没写就被关掉
+        try fm.moveItem(at: home.appending(path: new.uuidString + ".json"), to: home.appending(path: new.uuidString + ".gone"))
+        #expect(shelf.mend(shelf.entries()) == [old] && shelf.entries() == [old])
+        #expect(!fm.fileExists(atPath: home.appending(path: new.uuidString + ".gone").path(percentEncoded: false)))
+        // 平常的删
+        try shelf.drop(old.id, [])
+        #expect(shelf.entries().isEmpty && shelf.page(old.id) == nil && shelf.mend([]).isEmpty)
+    }
 }

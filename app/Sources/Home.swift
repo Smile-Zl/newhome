@@ -302,7 +302,7 @@ import UserNotifications
         self.shelf = shelf
         stash = Stash(Box(home: shelf.home.appending(path: "things")))
         Hold.prune(shelf.home.appending(path: "trash"))      // 回收站里放了一个月的清掉
-        entries = shelf.entries()
+        entries = shelf.mend(shelf.entries())
         minds = UserDefaults.standard.data(forKey: "minds").flatMap { try? JSONDecoder().decode([Mind].self, from: $0) } ?? []
         using = UserDefaults.standard.string(forKey: "using") ?? ""
         let history = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []

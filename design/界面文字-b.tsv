@@ -520,3 +520,4 @@ Sources	光标		Cursor
 Sources	启动记录		Launch History
 Sources	恢复到上次页面		Returned to the last page
 Sources	从首页开始		Started from Home
+Sources	备份已完成。有 %lld 段对话的部分内容在此设备上已损坏，未包含在备份中。		Backup complete. Some content in %lld conversations is damaged on this device and isn’t included in the backup.

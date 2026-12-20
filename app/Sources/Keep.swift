@@ -180,7 +180,9 @@ nonisolated struct Shelf: Sendable {
 
     /// fresh：这次新分出来的几截。先写它们，再换主文件，最后才扔掉用不着的：半路断了，原来的还是好的
     func save(_ page: Page, _ entries: [Entry], fresh: [Page.Slice] = []) throws {
-        let dir = folder(page.id)
+        let dir = folder(page.id), mark = home.appending(path: page.id.uuidString + ".new")
+        let new = !FileManager.default.fileExists(atPath: file(page.id).path(percentEncoded: false))
+        if new { try? Data().write(to: mark) }      // 头一回存这段：目录还没写就被关掉的话，下次打开照这个补进目录（mend）
         if !fresh.isEmpty { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
         for s in fresh { try JSONEncoder().encode(s.lines).write(to: dir.appending(path: s.name + ".json"), options: .atomic) }
         let have = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [])
@@ -189,6 +191,7 @@ nonisolated struct Shelf: Sendable {
         if !lost.isEmpty, !lost.isSubset(of: (tail(page.id)?.parts ?? []).map { $0.name + ".json" }) { throw CocoaError(.fileNoSuchFile) }
         try JSONEncoder().encode(page).write(to: file(page.id), options: .atomic)
         try JSONEncoder().encode(entries).write(to: index, options: .atomic)
+        if new { try? FileManager.default.removeItem(at: mark) }
         for f in have.subtracting(used) { try? FileManager.default.removeItem(at: dir.appending(path: f)) }
     }
 
@@ -212,8 +215,34 @@ nonisolated struct Shelf: Sendable {
     func keep(_ entries: [Entry]) { try? JSONEncoder().encode(entries).write(to: index, options: .atomic) }
 
     func drop(_ id: UUID, _ entries: [Entry]) throws {
-        try JSONEncoder().encode(entries).write(to: index, options: .atomic)
-        try? FileManager.default.removeItem(at: folder(id))
-        try FileManager.default.removeItem(at: file(id))
+        let fm = FileManager.default, gone = home.appending(path: id.uuidString + ".gone")
+        try? fm.removeItem(at: gone)
+        if fm.fileExists(atPath: file(id).path(percentEncoded: false)) { try fm.moveItem(at: file(id), to: gone) }      // 先改个名：半路被关掉，下次打开知道它是要删的
+        do { try JSONEncoder().encode(entries).write(to: index, options: .atomic) } catch { try? fm.moveItem(at: gone, to: file(id)); throw error }      // 目录没写成：放回去，当没删
+        try? fm.removeItem(at: folder(id))
+        try? fm.removeItem(at: gone)
+    }
+
+    /// 打开时收拾上回没做完的：存到一半的新对话补进目录，删到一半的删干净
+    func mend(_ entries: [Entry]) -> [Entry] {
+        let fm = FileManager.default, names = (try? fm.contentsOfDirectory(atPath: home.path(percentEncoded: false))) ?? []
+        var out = entries, changed = false
+        for n in names where n.hasSuffix(".gone") {
+            guard let id = UUID(uuidString: String(n.dropLast(5))) else { continue }
+            if out.contains(where: { $0.id == id }) { out.removeAll { $0.id == id }; changed = true }
+            try? fm.removeItem(at: folder(id))
+            try? fm.removeItem(at: home.appending(path: n))
+        }
+        for n in names where n.hasSuffix(".new") {
+            guard let id = UUID(uuidString: String(n.dropLast(4))) else { continue }
+            if !out.contains(where: { $0.id == id }), let p = page(id), let first = p.lines.first(where: \.mine) {
+                let title = p.name ?? String(first.text.prefix(40)).replacing("\n", with: " ")
+                out.insert(Entry(id: id, title: title, date: p.lines.compactMap(\.at).max() ?? .now, who: p.owner, group: p.members, last: p.lines.last { !$0.text.isEmpty }.map { String($0.text.prefix(80)).replacing("\n", with: " ") }), at: 0)
+                changed = true
+            }
+            try? fm.removeItem(at: home.appending(path: n))
+        }
+        if changed { keep(out) }
+        return out
     }
 }

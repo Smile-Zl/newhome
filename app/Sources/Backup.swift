@@ -15,6 +15,7 @@ nonisolated enum Backup {
         var schema: Int
         var made: Date
         var files: [String: String]      // 相对路径 → sha256
+        var gaps: [String]? = nil      // 这台手机上本来就缺了一截、读不出来的对话（编号）。早先的备份没有这一项
     }
 
     enum Trouble: Error, Equatable {
@@ -72,7 +73,8 @@ nonisolated enum Backup {
     }
 
     /// 在 out 里搭一个备份：chats/ 原样抄（记忆库用 SQLite 自己的办法抄一份干净的），settings.plist，最后写 manifest.json
-    static func pack(chats: URL, vault: Vault?, settings: Data, to out: URL) async throws {
+    /// 回：哪几段对话在这台手机上就已经缺了一截（别的照样备份，但要说出来，也不能拿它顶掉上一份完整的）
+    @discardableResult static func pack(chats: URL, vault: Vault?, settings: Data, to out: URL) async throws -> [String] {
         let fm = FileManager.default
         if vault == nil, files(chats).contains(where: { $0.hasPrefix("vault/") }) { throw Trouble.noVault }
         let into = out.appending(path: "chats"), index = chats.appending(path: "index.json")
@@ -81,7 +83,7 @@ nonisolated enum Backup {
         let all = files(chats)
         let talks = Set(all.compactMap { f in f.hasSuffix(".json") ? UUID(uuidString: String(f.dropLast(5))) : nil })      // 一段段聊天：连着它早的那几截一起抄
         for t in talks { try await copyTalk(t.uuidString, from: chats, to: into) }
-        for f in all where f != "index.json" && !f.hasPrefix("vault/") && !skip.contains(f) && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
+        for f in all where f != "index.json" && !f.hasPrefix("vault/") && !skip.contains(f) && !f.hasSuffix(".new") && !f.hasSuffix(".gone") && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
             let to = into.appending(path: f)
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: chats.appending(path: f), to: to)
@@ -96,13 +98,27 @@ nonisolated enum Backup {
             try await vault.backup(to: to)
         }
         try settings.write(to: out.appending(path: "settings.plist"))
+        let gaps = holes(into)
         var sums: [String: String] = [:]
         for f in files(out) { sums[f] = try sha(out.appending(path: f)) }
-        let m = Manifest(kind: kind, schema: 1, made: .now, files: sums)
+        let m = Manifest(kind: kind, schema: 1, made: .now, files: sums, gaps: gaps)
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         e.dateEncodingStrategy = .iso8601
         try e.encode(m).write(to: out.appending(path: "manifest.json"))
+        return gaps
+    }
+
+    /// 目录里列着的、文件夹里有的每一段对话：主文件读得懂、点了名的几截都在、句数对得上。回对不上的
+    static func holes(_ chats: URL) -> [String] {
+        let listed = ((try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: chats.appending(path: "index.json")))) ?? []).map(\.id.uuidString)
+        let there = ((try? FileManager.default.contentsOfDirectory(atPath: chats.path(percentEncoded: false))) ?? []).compactMap { f in f.hasSuffix(".json") ? UUID(uuidString: String(f.dropLast(5)))?.uuidString : nil }
+        return Set(listed + there).filter { n in
+            guard let p = try? JSONDecoder().decode(Page.self, from: Data(contentsOf: chats.appending(path: n + ".json"))) else { return true }
+            return !(p.parts ?? []).allSatisfy { part in
+                (try? JSONDecoder().decode([Page.Line].self, from: Data(contentsOf: chats.appending(path: n).appending(path: part.name + ".json"))))?.count == part.count
+            }
+        }.sorted()
     }
 
     /// 一段聊天：主文件和它点了名的几截要是同一版的。抄的时候那边刚好重新分了，就重抄一遍
@@ -118,7 +134,11 @@ nonisolated enum Backup {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             var whole = true
             for p in parts {
-                do { try fm.copyItem(at: chats.appending(path: name).appending(path: p.name + ".json"), to: dir.appending(path: p.name + ".json")) } catch { whole = false }
+                let from = chats.appending(path: name).appending(path: p.name + ".json")
+                do { try fm.copyItem(at: from, to: dir.appending(path: p.name + ".json")) } catch {
+                    if n == 5, exists(from) { throw error }      // 明明在却抄不过来（没地方了、读不了）：这份备份不算成，不能缺着说成了
+                    whole = false
+                }
             }
             if whole || n == 5 { return }      // 试了几遍还缺：本来就坏了一截，别的照样备份
             try await Task.sleep(for: .milliseconds(200))
@@ -161,6 +181,10 @@ nonisolated enum Backup {
             guard let d = try? Db(path: db.path(percentEncoded: false), protect: false) else { throw Trouble.broken("chats/vault/vault.sqlite") }
             defer { d.close() }
             guard (try? d.one("PRAGMA quick_check"))?["quick_check"].s == "ok" else { throw Trouble.broken("chats/vault/vault.sqlite") }
+        }
+        // 备份时说好了缺哪几段，别的都得是全的
+        if let known = (try? Data(contentsOf: dir.appending(path: "manifest.json"))).flatMap({ try? manifest($0) })?.gaps, let bad = holes(dir.appending(path: "chats")).first(where: { !known.contains($0) }) {
+            throw Trouble.missing("chats/" + bad)
         }
     }
 
@@ -258,6 +282,8 @@ nonisolated enum Backup {
         return true
     }
 
+    static func lack(_ n: Int) -> String { String(localized: "备份已完成。有 \(n) 段对话的部分内容在此设备上已损坏，未包含在备份中。") }
+
     /// 设置：只抄要跟着走的那几样
     static func settings(_ d: UserDefaults = .standard) -> Data {
         var out: [String: Any] = [:]
@@ -278,24 +304,24 @@ extension Vault {
 
 extension Home {
     /// 在临时目录搭好备份，回文件夹地址给人挑地方放
-    func makeBackup() async -> (made: URL?, trouble: String?) {
+    func makeBackup() async -> (made: URL?, trouble: String?, gaps: Int) {
         // 早先做的小程序，数据还在浏览器里的先搬出来；搬不成、写不进去的，先不备份，免得备份里缺了还说成了
         let bad = await stash.settle(things)
         if !bad.isEmpty {
             let names = bad.compactMap { r in things.last { $0.root == r }?.name }
             let list = names.formatted(.list(type: .and))
-            return (nil, String(localized: "「\(list)」中存储的数据暂未整理完成，因此暂不备份。请稍后重试"))
+            return (nil, String(localized: "「\(list)」中存储的数据暂未整理完成，因此暂不备份。请稍后重试"), 0)
         }
         flush()
         let stamp = Date.now.formatted(.iso8601.year().month().day()) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "Yowo 备份 " + stamp.replacing(":", with: ""))
         let settings = Backup.settings()
         do {
-            try await Task.detached { [shelf, vault] in try await Backup.pack(chats: shelf.home, vault: vault, settings: settings, to: out) }.value
-            return (out, nil)
+            let gaps = try await Task.detached { [shelf, vault] in try await Backup.pack(chats: shelf.home, vault: vault, settings: settings, to: out) }.value
+            return (out, nil, gaps.count)
         } catch {
             try? FileManager.default.removeItem(at: out.deletingLastPathComponent())
-            return (nil, (error as? Backup.Trouble)?.words ?? String(localized: "备份失败：\(String(describing: error))"))
+            return (nil, (error as? Backup.Trouble)?.words ?? String(localized: "备份失败：\(String(describing: error))"), 0)
         }
     }
 
@@ -318,6 +344,7 @@ extension Home {
 struct BackupSection: View {
     @Environment(Home.self) private var home
     @State private var made: URL?
+    @State private var lacking = 0      // 刚导出的那份里，有几段对话本来就缺了
     @State private var moving = false
     @State private var picking = false
     @State private var busy = false
@@ -344,7 +371,7 @@ struct BackupSection: View {
                 busy = true
                 Task {
                     let r = await home.makeBackup()
-                    if let u = r.made { made = u; moving = true } else { said = r.trouble }
+                    if let u = r.made { made = u; lacking = r.gaps; moving = true } else { said = r.trouble }
                     busy = false
                 }
             }
@@ -360,7 +387,7 @@ struct BackupSection: View {
             Text(pending ? "已选择要恢复的备份，完全退出并重新打开 App 后生效。" : "备份包含对话、记忆、应用及其数据和外观设置，不包含已连接的 AI 服务和密钥。") }.foot() }
         .disabled(busy)
         .fileMover(isPresented: $moving, file: made) { r in
-            if case .failure(let e) = r { said = String(localized: "未能存储：\(e.localizedDescription)") }
+            if case .failure(let e) = r { said = String(localized: "未能存储：\(e.localizedDescription)") } else if lacking > 0 { said = Backup.lack(lacking) }
             tidy()
         } onCancellation: { tidy() }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in

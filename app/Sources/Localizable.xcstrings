@@ -5091,6 +5091,16 @@
         }
       }
     },
+    "备份已完成。有 %lld 段对话的部分内容在此设备上已损坏，未包含在备份中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup complete. Some content in %lld conversations is damaged on this device and isn’t included in the backup."
+          }
+        }
+      }
+    },
     "备份时间：%@。": {
       "localizations": {
         "en": {

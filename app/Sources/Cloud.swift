@@ -39,7 +39,7 @@ nonisolated enum Cloud {
         guard fm.fileExists(atPath: to.appending(path: "manifest.json").path(percentEncoded: false)) else { throw CocoaError(.fileWriteUnknown) }
         guard !gone() else { return to }
         let all = list(root)
-        let safe = all.first { $0 != to && uploaded($0) }      // 新的这份还没传上去之前，留着上一份传好的
+        let safe = all.first { $0 != to && whole($0) && uploaded($0) }      // 新的这份还没传上去、或者缺了东西：留着上一份传好的、完整的
         for old in all.dropFirst(keep) where old != safe && old != to {
             NSFileCoordinator().coordinate(writingItemAt: old, options: .forDeleting, error: nil) { u in try? fm.removeItem(at: u) }
         }
@@ -48,12 +48,16 @@ nonisolated enum Cloud {
 
     /// 每个文件都传到 iCloud 上了没有（不在 iCloud 里的普通文件夹算传好了；读不到状态算没传好）
     static func uploaded(_ dir: URL) -> Bool {
-        let files = Backup.files(dir)
-        guard files.contains("manifest.json") else { return false }
-        return files.allSatisfy { f in
+        guard let m = (try? Data(contentsOf: dir.appending(path: "manifest.json"))).flatMap({ try? Backup.manifest($0) }) else { return false }
+        return (["manifest.json"] + m.files.keys).allSatisfy { f in      // 照清单一个个看，不是看文件夹里剩下哪些
             guard let v = try? dir.appending(path: f).resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemIsUploadedKey]) else { return false }
             return v.isUbiquitousItem != true || v.ubiquitousItemIsUploaded == true
         }
+    }
+
+    /// 这份里有没有缺了一截的对话
+    static func whole(_ dir: URL) -> Bool {
+        (try? Data(contentsOf: dir.appending(path: "manifest.json"))).flatMap { try? Backup.manifest($0) }.map { ($0.gaps ?? []).isEmpty } ?? false
     }
 
     /// 名字里的时间：UTC，2026-12-07T153000Z
@@ -142,7 +146,7 @@ extension Home {
             _ = try await Task.detached { try Cloud.store(made, into: root, gone: { gone.value }) }.value
             guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
             cloudAt = .now
-            return nil
+            return r.gaps > 0 ? Backup.lack(r.gaps) : nil
         } catch { return String(localized: "未能保存到 iCloud：\(error.localizedDescription)") }
     }
 
