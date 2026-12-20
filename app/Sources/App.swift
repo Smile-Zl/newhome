@@ -87,6 +87,10 @@ import UserNotifications
                 var pushed = false
                 home.setLook(l, pushed: &pushed)
             }
+            .task {      // 测试截图用：一打开就在哪个标签、打开设置
+                if let i = CommandLine.arguments.firstIndex(of: "-startTab"), let n = CommandLine.arguments.dropFirst(i + 1).first.flatMap(Int.init), (0...2).contains(n) { nav.tab = n }
+                if CommandLine.arguments.contains("-startSettings") { home.switching = true }
+            }
             .onChange(of: home.goChat) {
                 guard useTabs else { home.playing = nil; if nav.path.last != .chat { nav.path = [.chat] }; return }
                 guard !chatting else { home.playing = nil; home.switching = false; home.recalling = false; return }      // 聊天已经开着：把上面盖着的收起就行
@@ -277,7 +281,7 @@ private struct CloudOffer: ViewModifier {
                 }
                 Button("暂不恢复", role: .cancel) { UserDefaults.standard.set(found?.lastPathComponent, forKey: "cloudOffered"); found = nil }
             } message: {
-                Text((found.flatMap(Cloud.when).map { String(localized: "备份时间：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + String(localized: "恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。"))
+                Text((found.flatMap(Cloud.kind).map { String(localized: "来自 \($0)。") } ?? "") + (found.flatMap(Cloud.when).map { String(localized: "备份时间：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + String(localized: "恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。"))
             }
             .alert("iCloud 备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }

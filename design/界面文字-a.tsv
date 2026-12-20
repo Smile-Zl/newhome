@@ -175,7 +175,7 @@ Sources	校验完成：共 %lld 个文件，备份于 %@。\n完全退出并重�
 Sources	校验失败：%@		Verification failed: %@
 Sources	已备份到 iCloud		Backed up to iCloud
 Sources	上次备份：%@。		Last backup: %@. 
-Sources	每天最多自动备份一次，保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。		Backs up automatically at most once a day and keeps the 3 most recent backups in your own iCloud. When you switch to a new iPhone, Yowo asks whether to restore when you open it. AI keys aren’t included.
+Sources	每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。		Backs up automatically at most once a day and keeps the 3 most recent backups for each device in your own iCloud. When you switch to a new iPhone, Yowo asks whether to restore when you open it. AI keys aren’t included.
 Sources	未能存储：%@		Unable to save: %@
 Sources	之前选择的待恢复备份将被此备份替换。		The backup previously selected for restore will be replaced with this one. 
 Sources	当前的对话、记忆、应用和外观设置将替换为此备份中的内容，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。		Your current conversations, memories, apps, and appearance settings will be replaced with the contents of this backup. This takes effect after you quit and reopen the app. Connected AI services and keys aren’t affected.

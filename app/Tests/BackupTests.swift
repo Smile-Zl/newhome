@@ -150,12 +150,12 @@ struct BackupTests {
     @Test func 缺了一截的对话说得出来也不顶掉完整的() async throws {
         let chats = tmp().appending(path: "chats"), (id, parts) = try long(chats), whole = tmp().appending(path: "全的"), torn = tmp().appending(path: "缺的")
         #expect(parts.count > 1)
-        #expect(try await Backup.pack(chats: chats, vault: nil, settings: settings(), to: whole).isEmpty && Cloud.whole(whole))
+        #expect(try await Backup.pack(chats: chats, vault: nil, settings: settings(), to: whole).isEmpty)
         _ = try Backup.stage(whole, root: tmp())
 
         // 手机上本来就丢了一截：照样备份，但说得出是哪段；换回来也认
         try fm.removeItem(at: chats.appending(path: id.uuidString).appending(path: parts[0] + ".json"))
-        #expect(try await Backup.pack(chats: chats, vault: nil, settings: settings(), to: torn) == [id.uuidString] && !Cloud.whole(torn))
+        #expect(try await Backup.pack(chats: chats, vault: nil, settings: settings(), to: torn) == [id.uuidString])
         _ = try Backup.stage(torn, root: tmp())
 
         // 清单说是全的，里头却少一截（清单上也没列它）：不换
@@ -177,6 +177,22 @@ struct BackupTests {
         for d in 1...5 { _ = try Cloud.store(torn, into: root, now: Date(timeIntervalSince1970: 1_797_000_000 + Double(d) * 86400)) }
         let left = Cloud.list(root)
         #expect(left.count == 4 && left.contains { $0.lastPathComponent == first.lastPathComponent })
+        #expect(Cloud.whole(first) && !Cloud.whole(left[0]))
+    }
+
+    @Test func 两台设备的备份各留各的() throws {
+        let root = tmp(), made = tmp()
+        try fm.createDirectory(at: made, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: made.appending(path: "manifest.json"))
+        func day(_ n: Int) -> Date { Date(timeIntervalSince1970: 1_797_000_000 + Double(n) * 86400) }
+        for d in 1...2 { _ = try Cloud.store(made, into: root, now: day(d), device: ("iPhone", "aaaa")) }
+        for d in 3...9 { _ = try Cloud.store(made, into: root, now: day(d), device: ("iPad", "bbbb")) }
+        let left = Cloud.list(root)
+        #expect(left.filter { Cloud.owner($0) == "aaaa" }.count == 2 && left.filter { Cloud.owner($0) == "bbbb" }.count == 3)      // iPad 备份得再多，手机的两份还在
+        #expect(Cloud.kind(left[0]) == "iPad" && Cloud.when(left[0]).map { abs($0.timeIntervalSince(day(9))) < 1 } == true)
+        let old = URL(filePath: "/x/备份 2026-12-07T153000Z ab12")      // 早先的名字
+        #expect(Cloud.owner(old) == nil && Cloud.kind(old) == nil && Cloud.whole(old))
+        #expect(Cloud.device.id == Cloud.device.id && Cloud.device.id.count == 4)
     }
 
     @Test func 存到一半删到一半下次打开收拾好() throws {

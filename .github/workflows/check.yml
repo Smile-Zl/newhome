@@ -100,7 +100,7 @@ jobs:
       - name: iPad 截图
         if: always()
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: |
           mkdir -p out; cd app
           APP=build/Build/Products/Debug-iphonesimulator/Newhome.app
@@ -110,11 +110,11 @@ jobs:
             xcrun simctl shutdown all
             xcrun simctl boot "$IPAD" && xcrun simctl bootstatus "$IPAD" -b > /dev/null || exit 1
             xcrun simctl install "$IPAD" "$APP" || { echo 装不上; exit 1; }
-            xcrun simctl launch "$IPAD" app.newhome -AppleLanguages "(zh-Hans)" || exit 1; sleep 8
-            xcrun simctl io "$IPAD" screenshot "$PWD/../out/ipad-home.png" || exit 1
-            xcrun simctl terminate "$IPAD" app.newhome
-            xcrun simctl launch "$IPAD" app.newhome -AppleLanguages "(zh-Hans)" -chatFirst || exit 1; sleep 6
-            xcrun simctl io "$IPAD" screenshot "$PWD/../out/ipad-chat.png" || exit 1
+            snap() { name=$1; shift; xcrun simctl terminate "$IPAD" app.newhome 2>/dev/null
+              xcrun simctl launch "$IPAD" app.newhome -AppleLanguages "(zh-Hans)" "$@" || return 1; sleep 16
+              xcrun simctl io "$IPAD" screenshot "$PWD/../out/ipad-$name.png"; }
+            snap warm; rm -f ../out/ipad-warm.png      # 头一回打开最慢，不算
+            snap home; snap list -posterDemo -startTab 1; snap works -startTab 2; snap settings -startSettings; snap chat -chatFirst -longDemo
             echo 截好了; } > ../out/ipad.txt 2>&1
       - name: 卡住了也留个记录
         if: always()

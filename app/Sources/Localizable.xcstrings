@@ -10573,6 +10573,16 @@
         }
       }
     },
+    "来自 %@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@. "
+          }
+        }
+      }
+    },
     "极简": {
       "localizations": {
         "en": {
@@ -12243,12 +12253,12 @@
         }
       }
     },
-    "每天最多自动备份一次，保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。": {
+    "每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Backs up automatically at most once a day and keeps the 3 most recent backups in your own iCloud. When you switch to a new iPhone, Yowo asks whether to restore when you open it. AI keys aren’t included."
+            "value": "Backs up automatically at most once a day and keeps the 3 most recent backups for each device in your own iCloud. When you switch to a new iPhone, Yowo asks whether to restore when you open it. AI keys aren’t included."
           }
         }
       }

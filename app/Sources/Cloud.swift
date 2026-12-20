@@ -15,12 +15,14 @@ nonisolated enum Cloud {
     }
 
     /// 一份搭好的备份放进 root（iCloud 那边），按时间起名；只留最近 keep 份。
-    /// 先拷到临时名字下，拷完整了再改成正式名字（半份不会被当成备份）；最近一份已经传上去的不删
-    static func store(_ made: URL, into root: URL, keep: Int = Cloud.keep, now: Date = .now, gone: @Sendable () -> Bool = { false }) throws -> URL {
+    /// 先拷到临时名字下，拷完整了再改成正式名字（半份不会被当成备份）；最近一份已经传上去的不删。
+    /// 名字里写着是哪台的（12-20：手机和 iPad 都装着，原来合着只留三份，一台的会把另一台的挤掉）：各留各的
+    static func store(_ made: URL, into root: URL, keep: Int = Cloud.keep, now: Date = .now, device: (kind: String, id: String) = Cloud.device, gone: @Sendable () -> Bool = { false }) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let tag = String(UUID().uuidString.prefix(4)).lowercased()      // 两台设备同一秒备份也不撞名
-        let to = root.appending(path: "备份 " + stamp(now) + " " + tag)
+        let full = (try? Data(contentsOf: made.appending(path: "manifest.json"))).flatMap { try? Backup.manifest($0) }.map { ($0.gaps ?? []).isEmpty } ?? true
+        let to = root.appending(path: "备份 " + stamp(now) + " " + device.kind + " " + device.id + tag + (full ? "" : " 缺"))
         let temp = root.appending(path: ".正在备份 " + tag)
         var failed: Error?, said: NSError?
         NSFileCoordinator().coordinate(writingItemAt: temp, options: .forReplacing, writingItemAt: to, options: .forReplacing, error: &said) { t, u in
@@ -38,7 +40,7 @@ nonisolated enum Cloud {
         if let failed { throw failed }
         guard fm.fileExists(atPath: to.appending(path: "manifest.json").path(percentEncoded: false)) else { throw CocoaError(.fileWriteUnknown) }
         guard !gone() else { return to }
-        let all = list(root)
+        let all = list(root).filter { owner($0).map { $0 == device.id } ?? true }      // 别的设备的不动；早先没写是哪台的，当自己的
         let safe = all.first { $0 != to && whole($0) && uploaded($0) }      // 新的这份还没传上去、或者缺了东西：留着上一份传好的、完整的
         for old in all.dropFirst(keep) where old != safe && old != to {
             NSFileCoordinator().coordinate(writingItemAt: old, options: .forDeleting, error: nil) { u in try? fm.removeItem(at: u) }
@@ -48,17 +50,25 @@ nonisolated enum Cloud {
 
     /// 每个文件都传到 iCloud 上了没有（不在 iCloud 里的普通文件夹算传好了；读不到状态算没传好）
     static func uploaded(_ dir: URL) -> Bool {
-        guard let m = (try? Data(contentsOf: dir.appending(path: "manifest.json"))).flatMap({ try? Backup.manifest($0) }) else { return false }
-        return (["manifest.json"] + m.files.keys).allSatisfy { f in      // 照清单一个个看，不是看文件夹里剩下哪些
+        let files = Backup.files(dir)
+        guard files.contains("manifest.json") else { return false }
+        return files.allSatisfy { f in
             guard let v = try? dir.appending(path: f).resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemIsUploadedKey]) else { return false }
             return v.isUbiquitousItem != true || v.ubiquitousItemIsUploaded == true
         }
     }
 
-    /// 这份里有没有缺了一截的对话
-    static func whole(_ dir: URL) -> Bool {
-        (try? Data(contentsOf: dir.appending(path: "manifest.json"))).flatMap { try? Backup.manifest($0) }.map { ($0.gaps ?? []).isEmpty } ?? false
+    /// 这台设备：iPhone 还是 iPad，加四位编号（头一次用时定下，不跟着备份走）
+    static var device: (kind: String, id: String) {
+        let d = UserDefaults.standard, id = d.string(forKey: "cloud.device") ?? String(UUID().uuidString.prefix(4)).lowercased()
+        d.set(id, forKey: "cloud.device")
+        return (Report.device.hasPrefix("iPad") ? "iPad" : "iPhone", id)
     }
+
+    /// 名字里写的，不用打开里面的文件看（那些可能不在手机上，一读就得现下载）：是哪台的、什么设备、有没有缺了一截的对话
+    static func owner(_ u: URL) -> String? { let p = u.lastPathComponent.split(separator: " "); return p.count >= 4 ? String(p[3].prefix(4)) : nil }
+    static func kind(_ u: URL) -> String? { let p = u.lastPathComponent.split(separator: " "); return p.count >= 4 ? String(p[2]) : nil }
+    static func whole(_ u: URL) -> Bool { !u.lastPathComponent.hasSuffix(" 缺") }
 
     /// 名字里的时间：UTC，2026-12-07T153000Z
     nonisolated(unsafe) private static let format: DateFormatter = {
