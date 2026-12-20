@@ -62,6 +62,8 @@ struct Works: View {
     var only: Side? = nil      // 有就是资料库里点进来的那一类
     var tabbed = false         // 标签版：底下的标签已经写着「作品」，顶上不放标题栏
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.horizontalSizeClass) private var wide
+    private var roomy: Bool { wide == .regular }
     @Environment(\.paint) private var paint
     @State private var side = Side.home
     @State private var peek: Thing?
@@ -197,7 +199,7 @@ struct Works: View {
     @ViewBuilder private var overview: some View {
         Section {
             // 四列图标：最近的十一个，最后一格是「新建」；再多的在「全部应用」里
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 18) {
+            LazyVGrid(columns: roomy ? [GridItem(.adaptive(minimum: 88), spacing: 8)] : Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 18) {      // iPad：一行能放几个放几个，从左边排起
                 ForEach(home.apps.prefix(11)) { t in
                     appCell(t, zoom: "row.\(t.root)") {
                         VStack(spacing: 6) {
@@ -224,7 +226,6 @@ struct Works: View {
                 .accessibilityLabel("让 AI 新建应用")
             }
             .padding(.vertical, 6)
-            .frame(maxWidth: 560).frame(maxWidth: .infinity)      // iPad：不摊满一整行
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 6, leading: 16, bottom: 6, trailing: 16))
             if !home.apps.isEmpty {      // 全部应用：能换显示方式（小格子、大卡片、列表）
                 NavigationLink { Works(only: .home).toolbarVisibility(.hidden, for: .tabBar) } label: { HStack { Text("全部应用"); Spacer(); Text("\(home.apps.count)").foregroundStyle(.secondary) } }
@@ -242,7 +243,6 @@ struct Works: View {
                 }
             }
             .frame(height: 200)
-            .frame(maxWidth: 560).frame(maxWidth: .infinity)
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 10, leading: 20, bottom: 14, trailing: 20))      // 上下留够：浮雕的影子不被这一行的边切断
         } header: { Text("资料库").head() }
     }
