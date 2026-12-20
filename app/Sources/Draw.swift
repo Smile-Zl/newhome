@@ -456,9 +456,8 @@ struct DrawSection: View {
                 .id(m.id)
             }
             NavigationLink { StudiosPage() } label: { Text("图片服务") }.accessibilityIdentifier("图片服务")
-        } header: { Text("图片生成") } footer: {
-            Text(able.isEmpty && Playground.ok ? "未连接其他服务时，使用 Apple 图乐园生成图片，不产生费用。" : able.isEmpty ? "当前没有可用的服务。可在「图片服务」中直接连接，或连接支持图片生成的 AI。" : "按张计费，费用由所选服务收取。使用自己的电脑时不产生费用。")
-        }
+        } header: { Text("图片生成").head() } footer: { Group {
+            Text(able.isEmpty && Playground.ok ? "未连接其他服务时，使用 Apple 图乐园生成图片，不产生费用。" : able.isEmpty ? "当前没有可用的服务。可在「图片服务」中直接连接，或连接支持图片生成的 AI。" : "按张计费，费用由所选服务收取。使用自己的电脑时不产生费用。") }.foot() }
         .onChange(of: draw) { model = ""; models = [] }
         .task(id: draw) {
             guard let m = (home.minds + Studio.all).first(where: { $0.id == draw }) else { return }

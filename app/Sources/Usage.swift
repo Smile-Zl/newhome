@@ -175,9 +175,8 @@ struct UsagePage: View {
                 }
                 .frame(height: 220)
                 .padding(.vertical, 8)
-            } footer: {
-                Text("输入为发送给 AI 的内容，缓存为重复发送的部分（费用较低），输出为 AI 回复的内容。")
-            }
+            } footer: { Group {
+                Text("输入为发送给 AI 的内容，缓存为重复发送的部分（费用较低），输出为 AI 回复的内容。") }.foot() }
             Section(String(localized: "按模型（\(span.title)）")) {
                 let rows = byModel
                 if rows.isEmpty { Text("暂无记录").foregroundStyle(.secondary) }

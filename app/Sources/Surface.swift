@@ -139,9 +139,10 @@ extension View {
 /// 设置、外观这一类页面：颜色、材质、壁纸都不跟主题（主题配坏了，也能进来改回去）。
 /// 底是毛玻璃，透出后面的页面；行是系统的样子，半透明一点；开关这些用系统的蓝。字体、字号、深浅色照旧跟着
 struct Frosted: ViewModifier {
+    @Environment(\.shownScheme) private var shown
     func body(content: Content) -> some View {
         content.environment(\.frosted, true).tint(.blue).foregroundStyle(Color.primary)
-            .presentationBackground(.ultraThinMaterial)      // 直接给材质：自己画一块材质垫上去，透出来的颜色会发灰
+            .presentationBackground(shown == .dark ? AnyShapeStyle(.thickMaterial) : AnyShapeStyle(.ultraThinMaterial))      // 深色用厚一档：后面要是有白便签、白照片，薄的会透出一团亮，白字压在上面看不清。 直接给材质：自己画一块材质垫上去，透出来的颜色会发灰
     }
 }
 

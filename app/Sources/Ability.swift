@@ -45,9 +45,8 @@ struct AbilityPage: View {
           Group {
             Section {
                 Picker("识别位置", selection: $hear) { ForEach(Ability.Hear.allCases) { Text($0.name).tag($0.rawValue) } }
-            } header: { Text("语音识别") } footer: {
-                Text(hearNote)
-            }
+            } header: { Text("语音识别").head() } footer: { Group {
+                Text(hearNote) }.foot() }
             Section {
                 Picker("识别方式", selection: $eyes) {
                     Text("自动").tag("")
@@ -55,16 +54,14 @@ struct AbilityPage: View {
                     if !eyes.isEmpty, eyes != "none", !home.minds.contains(where: { $0.id == eyes && $0.blind != true }) { Text("不可用的服务").tag(eyes) }
                     Text("仅在本机识别").tag("none")
                 }
-            } header: { Text("图片识别") } footer: {
-                Text("当前对话的 AI 支持图片时，原图直接发送给它。不支持时，按此处的方式识别后再交给它：选择其他 AI 时会先询问你；仅在本机识别时，图片不会发送给其他服务，可识别文字、二维码、人脸数量、动物和常见物体。")
-            }
+            } header: { Text("图片识别").head() } footer: { Group {
+                Text("当前对话的 AI 支持图片时，原图直接发送给它。不支持时，按此处的方式识别后再交给它：选择其他 AI 时会先询问你；仅在本机识别时，图片不会发送给其他服务，可识别文字、二维码、人脸数量、动物和常见物体。") }.foot() }
             DrawSection()
             SpotSection()
             Section {
                 Toggle("语气识别", isOn: $tone)
-            } footer: {
-                Text("语音通话时，在本机根据语速、停顿和音高与你平时的说话习惯进行比较，并将明显的变化作为参考提供给 AI。录音不会因此上传。")
-            }
+            } footer: { Group {
+                Text("语音通话时，在本机根据语速、停顿和音高与你平时的说话习惯进行比较，并将明显的变化作为参考提供给 AI。录音不会因此上传。") }.foot() }
             Section {
                 NavigationLink { TtsPage() } label: {
                     HStack { Text("语音朗读"); Spacer(); Text((Tts.Kind(rawValue: tts) ?? .system).name).foregroundStyle(.secondary) }
@@ -73,9 +70,8 @@ struct AbilityPage: View {
                 NavigationLink { SeekPage() } label: {
                     HStack { Text("联网搜索"); Spacer(); Text(Seek.Kind(rawValue: seek).map(\.name) ?? String(localized: "未配置")).foregroundStyle(.secondary) }
                 }
-            } footer: {
-                Text("当前对话的 AI 自带联网搜索时会优先使用；外部搜索服务供其他 AI 使用。")
-            }
+            } footer: { Group {
+                Text("当前对话的 AI 自带联网搜索时会优先使用；外部搜索服务供其他 AI 使用。") }.foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }

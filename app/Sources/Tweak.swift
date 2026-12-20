@@ -166,7 +166,7 @@ struct Tweak: View {
         Form {
           Group {
             ForEach(bits) { bit in
-                Section { fields(bit) } header: { if bits.count > 1 { Text(bit.title) } }
+                Section { fields(bit) } header: { Group { if bits.count > 1 { Text(bit.title) } }.head() }
             }
           }
           .themedRow()      // 行底跟着「表面」走

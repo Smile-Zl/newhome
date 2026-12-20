@@ -1525,7 +1525,7 @@ struct ModelChip: View {
                 // 按服务商分；挑哪个都是给眼前这个它换大脑
                 let links = home.minds.reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
                 ForEach(links) { src in
-                    Section(Provider.all.first { $0.id == src.keyID }?.name ?? src.name) {
+                    Section(header: Text(Provider.all.first { $0.id == src.keyID }?.name ?? src.name).head()) {
                         ForEach(src.models.prefix(40), id: \.self) { m in
                             Button {
                                 if src.keyID == now.keyID { home.use(now, m) } else if !home.isGroup { home.rebrain(now, from: src, model: m) } else { home.use(src, m) }
@@ -1537,7 +1537,7 @@ struct ModelChip: View {
                 }
                 if !now.efforts.isEmpty {      // 这一家能调想多深：每个 AI 各记各的
                     let _ = home.effortTurn
-                    Section("思考") {
+                    Section(header: Text("思考").head()) {
                         Picker("思考", selection: Binding<String> { now.effort } set: { v in
                             var c = Companion.of(now.id)
                             c.effort = v
@@ -1726,7 +1726,7 @@ struct Steps: View {
                 else if acts.count == 1, let a = acts.first { showing = a }      // 只有一步：直接看它的详情
                 else { listing = true }      // 好几步：升上来一页，一条条看，点哪条展开哪条
             } label: {
-                HStack(spacing: 5) {
+                HStack(alignment: running ? .center : .firstTextBaseline, spacing: 5) {      // 说明长了会折行：图标、箭头跟着第一行
                     if running { ProgressView().controlSize(.mini) } else { Image(systemName: "wrench.and.screwdriver").font(.ui(.caption2)) }
                     Text(title).font(.ui(.footnote)).contentTransition(.opacity)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))

@@ -614,7 +614,7 @@ private struct BoardAdd: View {
                     row("倒数日", "hourglass") { add(Slab(kind: .countdown, w: 2, h: 2, text: String(localized: "纪念日"), date: Calendar.current.date(byAdding: .day, value: 30, to: .now)), true) }
                 }
                 if !media.isEmpty {
-                    Section("媒体") {      // 资料库里的图：点一张放上首页，跟照片一样能取景、换样式
+                    Section(header: Text("媒体").head()) {      // 资料库里的图：点一张放上首页，跟照片一样能取景、换样式
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                             ForEach(media.prefix(24), id: \.self) { n in
                                 Button {      // 复制一份归首页：原来那条对话删了，首页这张还在
@@ -630,7 +630,7 @@ private struct BoardAdd: View {
                     }
                 }
                 if !home.apps.isEmpty {
-                    Section("小应用") {
+                    Section(header: Text("小应用").head()) {
                         ForEach(home.apps) { t in
                             Button { add(Slab(kind: .app, w: 2, h: 2, app: t.root), false) } label: {
                                 HStack(spacing: 12) {
@@ -645,7 +645,7 @@ private struct BoardAdd: View {
                     }
                 }
                 if !cards.isEmpty {
-                    Section("小组件") {
+                    Section(header: Text("小组件").head()) {
                         ForEach(cards) { c in row(c.name, c.bricks.first?.kind.icon ?? "square.dashed") { add(Slab(kind: .card, w: 4, h: 2, card: c.id), false) } }
                     }
                 }
@@ -812,7 +812,7 @@ private struct SlabEdit: View {
             }
             .onAppear { if words { typing = true } }      // 平常点开就是要写字：键盘直接上来
             if !words {
-                Section("样式") {
+                Section(header: Text("样式").head()) {
                     NoteStyles(slab: $draft)
                     if draft.style != nil {
                         ColorPicker("纸张颜色", selection: Binding { NoteFace.sheet(draft).color } set: { draft.paper = AppGlyph.hex($0) }, supportsOpacity: false)
@@ -827,7 +827,7 @@ private struct SlabEdit: View {
                     .environment(\.locale, .shown)
             }
         case .photo:
-            Section("样式") {
+            Section(header: Text("样式").head()) {
                 if let picture { PhotoStyles(image: picture, slab: $draft) }
                 if draft.style == "polaroid" {
                     TextField("输入文字", text: Binding { draft.text ?? "" } set: { draft.text = $0.isEmpty ? nil : String($0.prefix(20)) })

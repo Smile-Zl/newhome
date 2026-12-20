@@ -201,25 +201,24 @@ struct SeekPage: View {
           Group {
             Section {
                 Picker("搜索服务", selection: $kind) { ForEach(Seek.Kind.allCases) { Text($0.name).tag($0) } }
-            } footer: {
-                Text("Claude、Qwen、GLM、Kimi 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、SiliconFlow、本地模型）通过此处配置的搜索服务联网。")
-            }
+            } footer: { Group {
+                Text("Claude、Qwen、GLM、Kimi 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、SiliconFlow、本地模型）通过此处配置的搜索服务联网。") }.foot() }
             if kind == .searxng {
                 Section {
                     TextField("地址，例如 http://192.168.1.10:8080", text: $address)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } footer: { Text("需要在 SearXNG 的设置中启用 JSON 格式输出。") }
+                } footer: { Text("需要在 SearXNG 的设置中启用 JSON 格式输出。").foot() }
             } else if kind.needsKey {
                 Section {
                     SecureField(Seek.key(kind).isEmpty ? "API 密钥" : "已保存，留空则不更改", text: $key)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     if let k = kind.keys, let u = URL(string: k) { Link("获取 API 密钥", destination: u) }
-                } footer: { Text("密钥仅保存在本机钥匙串中，只发送给所选的搜索服务。") }
+                } footer: { Text("密钥仅保存在本机钥匙串中，只发送给所选的搜索服务。").foot() }
             }
             if kind != .none {
                 Section {
                     Button(busy ? "正在测试…" : "测试并保存") { Task { await check() } }.disabled(busy || (kind == .searxng && address.isEmpty))
-                } footer: { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }
+                } footer: { Group { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }.foot() }
             }
           }
           .themedRow()      // 行底跟着「表面」走

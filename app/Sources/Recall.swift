@@ -1092,7 +1092,7 @@ struct Notes: View {
                 } else {
                     ForEach(shown) { g in
                         let ms = g.memos.filter { m in m.room != nil || ![.ai, .us].contains(m.head.facts.subject) || m.head.facts.mode == .roleplay || m.ai != Recall.ai && !home.minds.contains { $0.id == m.ai } }      // 另一边列不出来的（戏里的、那家已经断开的）也在这边，不然看不见、删不掉      // 关于它的放在另一边
-                        if !ms.isEmpty { Section(g.name) { ForEach(ms) { row($0) } } }
+                        if !ms.isEmpty { Section(header: Text(g.name).head()) { ForEach(ms) { row($0) } } }
                     }
                     CarriedSection(items: carried) { carried = home.hold.all() }
                 }
@@ -1212,13 +1212,11 @@ struct Story: View {
                             Label(q.text, systemImage: "quote.opening").font(.ui(.subheadline)).foregroundStyle(.secondary)
                         }
                     }
-                } header: {
-                    Text(Recall.day(s.version.at) + " · " + Story.words(s.version))
-                } footer: {
+                } header: { Group {
+                    Text(Recall.day(s.version.at) + " · " + Story.words(s.version)) }.head() } footer: { Group {
                     let f = s.version.facts
                     let when = [f.occurred.map { String(localized: "发生日期：\($0)") }, f.validTo.map { String(localized: "有效期至：\($0)") }].compactMap { $0 }
-                    if !when.isEmpty { Text(when.joined(separator: " · ")) }
-                }
+                    if !when.isEmpty { Text(when.joined(separator: " · ")) } }.foot() }
             }
           }
           .themedRow()      // 行底跟着「表面」走
@@ -1268,7 +1266,7 @@ struct MemorySettings: View {
           Group {
             Section {
                 Toggle("跨对话记忆", isOn: Binding { !home.off.contains(.memory) } set: { home.flip(.memory, $0) })
-            } footer: { Text("开启后，AI 在新对话中也能认出你，并记得以往的内容。") }
+            } footer: { Text("开启后，AI 在新对话中也能认出你，并记得以往的内容。").foot() }
             Section {
                 Toggle("自动记录新内容", isOn: Binding { !home.gripsOff.contains(.remember) } set: { home.flip(.remember, $0) })
                 Toggle("自动整理记忆", isOn: $sift).disabled(home.gripsOff.contains(.remember))
@@ -1282,14 +1280,14 @@ struct MemorySettings: View {
                         .onChange(of: budget) { _, v in Home.budget = Int(v); home.memoEdits += 1 }      // 以前按旧预算贴的不再贴
                 }
                 .padding(.vertical, 4)
-            } footer: { Text("AI 会自动保存对话中值得记住的信息。自动整理在一段对话结束后补记遗漏的内容，由该对话的 AI 完成，每天最多 \(Sift.daily) 次，计入用量。每次对话会附带相关记忆：附带越多，回答越贴合你，但消耗的 token 也越多；需要时 AI 也会主动检索。") }
+            } footer: { Text("AI 会自动保存对话中值得记住的信息。自动整理在一段对话结束后补记遗漏的内容，由该对话的 AI 完成，每天最多 \(Sift.daily) 次，计入用量。每次对话会附带相关记忆：附带越多，回答越贴合你，但消耗的 token 也越多；需要时 AI 也会主动检索。").foot() }
             .disabled(home.off.contains(.memory))
             if old.contains(where: home.gripsOff.contains) {
                 Section {
                     ForEach(old, id: \.self) { g in
                         Toggle(g.title, isOn: Binding { !home.gripsOff.contains(g) } set: { home.flip(g, $0) })
                     }
-                } header: { Text("原有设置") } footer: { Text("此前单独关闭的项目，可在此重新开启。") }
+                } header: { Text("原有设置").head() } footer: { Text("此前单独关闭的项目，可在此重新开启。").foot() }
                 .disabled(home.off.contains(.memory))
             }
           }

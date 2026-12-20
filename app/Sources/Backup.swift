@@ -335,11 +335,9 @@ struct BackupSection: View {
                 Task { cloudSaid = await home.cloudBackupNow() ?? String(localized: "已备份到 iCloud") }
             }
             .disabled(home.cloudBusy)
-        } header: {
-            Text("iCloud")
-        } footer: {
-            Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + String(localized: "每天最多自动备份一次，保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。"))
-        }
+        } header: { Group {
+            Text("iCloud") }.head() } footer: { Group {
+            Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + String(localized: "每天最多自动备份一次，保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。")) }.foot() }
         .alert("iCloud 备份", isPresented: Binding { cloudSaid != nil } set: { if !$0 { cloudSaid = nil } }) { Button("确定") {} } message: { Text(cloudSaid ?? "") }
         Section {
             Button("导出备份", systemImage: "square.and.arrow.up") {
@@ -357,11 +355,9 @@ struct BackupSection: View {
                     pending = false
                 }
             }
-        } header: {
-            Text("备份")
-        } footer: {
-            Text(pending ? "已选择要恢复的备份，完全退出并重新打开 App 后生效。" : "备份包含对话、记忆、应用及其数据和外观设置，不包含已连接的 AI 服务和密钥。")
-        }
+        } header: { Group {
+            Text("备份") }.head() } footer: { Group {
+            Text(pending ? "已选择要恢复的备份，完全退出并重新打开 App 后生效。" : "备份包含对话、记忆、应用及其数据和外观设置，不包含已连接的 AI 服务和密钥。") }.foot() }
         .disabled(busy)
         .fileMover(isPresented: $moving, file: made) { r in
             if case .failure(let e) = r { said = String(localized: "未能存储：\(e.localizedDescription)") }

@@ -77,9 +77,8 @@ struct LoreList: View {
                         Button(l.on ? "停用" : "启用") { if let i = home.lore.firstIndex(where: { $0.id == l.id }) { home.lore[i].on.toggle() } }
                     }
                 }
-            } footer: {
-                Text("对话中出现某条的关键词时，AI 会自动参考这条内容；没有出现时不会占用上下文。")
-            }
+            } footer: { Group {
+                Text("对话中出现某条的关键词时，AI 会自动参考这条内容；没有出现时不会占用上下文。") }.foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }
@@ -106,8 +105,8 @@ private struct LoreEdit: View {
             Form {
               Group {
                 Section { TextField("标题", text: $title) }
-                Section { TextField("关键词，用逗号分隔", text: $keys, axis: .vertical) } footer: { Text("对话中出现任意一个关键词时生效。") }
-                Section("内容") { TextEditor(text: $text).frame(minHeight: 180) }
+                Section { TextField("关键词，用逗号分隔", text: $keys, axis: .vertical) } footer: { Text("对话中出现任意一个关键词时生效。").foot() }
+                Section(header: Text("内容").head()) { TextEditor(text: $text).frame(minHeight: 180) }
               }
               .themedRow()      // 行底跟着「表面」走
             }

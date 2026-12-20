@@ -140,7 +140,7 @@ private struct DiagnosticsPage: View {
                 }
                 let opened = Opening.all
                 if !opened.isEmpty {
-                    Section("启动记录") {
+                    Section(header: Text("启动记录").head()) {
                         ForEach(opened) { o in
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(o.back ? "恢复到上次页面" : "从首页开始")
@@ -150,7 +150,7 @@ private struct DiagnosticsPage: View {
                     }
                 }
                 if !faults.isEmpty {
-                    Section("异常记录") {
+                    Section(header: Text("异常记录").head()) {
                         ForEach(faults) { f in
                             NavigationLink { FaultPage(fault: f) } label: {
                                 VStack(alignment: .leading, spacing: 3) {

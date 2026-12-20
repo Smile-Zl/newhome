@@ -430,6 +430,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     /// 同一个网页重开两回都不行：多半是它的进程卡死了，再开还是那个。叫外面整个换一个新的（换过两个还不行就算了）
     var fresh: (() -> Void)?
+    var seen: (() -> Void)?      // 画出来了，说一声
 
     private func retry(_ w: WKWebView) {
         guard !trial, !closed else { return }
@@ -437,6 +438,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         committed = false
         if tries >= 2, let again = fresh { fresh = nil; again(); return }
         guard tries <= 4 else {
+            seen?()
             w.alpha = 1
             w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>" + String(localized: "未能打开。请关闭后重新打开。") + "</p>", baseURL: url)
             return
@@ -463,6 +465,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     private func opened(_ w: WKWebView) {
         ready = true
+        seen?()
         if !trial { stash.resync(thing.root, self) }
         UIView.animate(withDuration: thing.scene ? 0.6 : 0.2) { w.alpha = 1 }
         Task {
@@ -478,7 +481,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         ready = false
         committed = false
         if died < 3 { w.load(URLRequest(url: url)); if !trial { watch() } }
-        else if !trial { w.alpha = 1; w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>" + String(localized: "此应用占用内存过多，无法运行。请关闭后重新打开。") + "</p>", baseURL: url) }
+        else if !trial { seen?(); w.alpha = 1; w.loadHTMLString("<p style='font:17px -apple-system;padding:24px;color:#888'>" + String(localized: "此应用占用内存过多，无法运行。请关闭后重新打开。") + "</p>", baseURL: url) }
     }
 
     /// 页面收起来了：不再收它报来的，也不再告诉它
@@ -511,17 +514,28 @@ struct Web: View {
     let paint: Paint
     @State private var ready = false
     @State private var round = 0      // 换过几个网页（卡死了整个换新的）
+    @State private var seen = false   // 页面画出来了
 
     var body: some View {
         Group {
-            if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home, fresh: round < 2 ? { round += 1 } : nil).id(round) }
+            if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home, fresh: round < 2 ? { seen = false; round += 1 } : nil, seen: { seen = true }).id(round) }
             else if thing.scene { Color.clear }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }      // 搬数据的这一会儿：看得出在打开
         }
+            .overlay { if ready, !seen, !thing.scene { Waiting() } }      // 网页还没画出来：不能一片空白，看着像坏了
             .task(id: thing.root) {
                 await home.stash.prepare(thing.root, first: home.first(thing.root))
                 ready = true
             }
+    }
+
+    /// 等了半秒还没好才转圈：平常一下就开，不闪
+    private struct Waiting: View {
+        @State private var late = false
+        var body: some View {
+            ProgressView().opacity(late ? 1 : 0).allowsHitTesting(false)
+                .task { try? await Task.sleep(for: .milliseconds(500)); withAnimation(Motion.pick(Motion.fade)) { late = true } }
+        }
     }
 
     private struct Frame: UIViewRepresentable {
@@ -530,6 +544,7 @@ struct Web: View {
         let stash: Stash
         let home: Home
         let fresh: (() -> Void)?
+        let seen: () -> Void
 
         final class Last { var paint: Paint?; var plug: Plug? }
         func makeCoordinator() -> Last { Last() }
@@ -539,6 +554,7 @@ struct Web: View {
             let plug = Plug(thing, paint, stash)
             plug.home = home
             plug.fresh = fresh
+            plug.seen = seen
             context.coordinator.plug = plug
             return plug.make()
         }
@@ -585,6 +601,46 @@ struct Filled: View {
     }
 }
 
+/// 应用卡片的封面：从有东西的地方开始摆，不把字切成两半。底是一整片颜色、东西又不多的，整块缩进来摆在中间；东西满满一屏的，从最上面开始
+struct Face: View {
+    let image: UIImage
+    @State private var found: Found?
+
+    nonisolated struct Found: Equatable, Sendable { var top, bottom: Double; var r, g, b: Double }      // 东西从哪儿到哪儿（0 到 1）、底色
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = image.size.width, h = image.size.height
+            guard w > 0, h > 0, let f = found else { return }
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(red: f.r, green: f.g, blue: f.b)))
+            let pad = 14.0, high = (f.bottom - f.top) * h, full = size.width / w
+            let k = high * full + pad * 2 <= size.width * 1.1 ? min(full, (size.height - pad * 2) / max(high, 1)) : full      // 不太高的：整块放得下
+            let y = k * high + pad * 2 <= size.height ? (size.height - k * high) / 2 - f.top * h * k : pad - f.top * h * k
+            ctx.draw(Image(uiImage: image), in: CGRect(x: (size.width - w * k) / 2, y: min(y, f.top * h * k < pad ? 0 : y), width: w * k, height: h * k))
+        }
+        .task(id: ObjectIdentifier(image)) {
+            let i = image
+            found = await Task.detached { Face.look(i) }.value
+        }
+    }
+
+    /// 缩小了看一遍：四角差不多一个颜色，就当那是底；从上往下、从下往上找第一行跟底不一样的
+    nonisolated static func look(_ image: UIImage) -> Found {
+        let w = 60, h = 130, all = Found(top: 0, bottom: 1, r: 0.5, g: 0.5, b: 0.5)
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let cg = image.cgImage, let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return all }
+        c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        func at(_ x: Int, _ y: Int) -> [Int] { (0..<3).map { Int(px[(y * w + x) * 4 + $0]) } }
+        func far(_ a: [Int], _ b: [Int]) -> Int { zip(a, b).map { abs($0 - $1) }.reduce(0, +) }
+        let base = at(1, 1), corners = [at(w - 2, 1), at(1, h - 2), at(w - 2, h - 2)]
+        let tone = Found(top: 0, bottom: 1, r: Double(base[0]) / 255, g: Double(base[1]) / 255, b: Double(base[2]) / 255)
+        guard corners.allSatisfy({ far($0, base) < 30 }) else { return tone }
+        let rows = (0..<h).filter { y in (1..<w - 1).contains { far(at($0, y), base) > 40 } }
+        guard let a = rows.first, let b = rows.last else { return tone }
+        return Found(top: Double(max(a - 1, 0)) / Double(h), bottom: Double(min(b + 2, h)) / Double(h), r: tone.r, g: tone.g, b: tone.b)
+    }
+}
+
 /// 铺在聊天后面的
 struct Backdrop: View {
     @Environment(Home.self) private var home
@@ -615,7 +671,7 @@ struct Cover: View {
             VStack(alignment: .leading, spacing: 8) {
                 LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).frame(height: tall)
                     .overlay {
-                        if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Image(uiImage: i).resizable().scaledToFill() }
+                        if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Face(image: i) }
                     }
                     .clipShape(.rect(cornerRadius: 22))
                     .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color(.separator), lineWidth: 0.5) }

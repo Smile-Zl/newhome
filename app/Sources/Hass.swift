@@ -248,10 +248,9 @@ struct HassPage: View {
                 TextField("服务器地址（如 homeassistant.local:8123）", text: $address)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField(saved.isEmpty || moved ? "长期访问令牌" : "长期访问令牌（留空则不更改）", text: $key)
-            } footer: {
+            } footer: { Group {
                 if let said { Text(said).foregroundStyle(bad ? Color.red : Color.secondary) }
-                else if !saved.isEmpty { Text("已连接：\(saved)") }
-            }
+                else if !saved.isEmpty { Text("已连接：\(saved)") } }.foot() }
             Section {
                 Text("1. 在 Home Assistant 中打开「个人资料」→「安全」→「长期访问令牌」，创建并复制令牌").font(.ui(.subheadline))
                 Text("2. 仅在家中使用时，填写 homeassistant.local:8123 或局域网地址；外出时也要使用，请填写 Nabu Casa 或其他外网地址").font(.ui(.subheadline))

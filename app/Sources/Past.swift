@@ -110,7 +110,7 @@ struct Past: View {
                         .listRowInsets(.init(top: 0, leading: 20, bottom: 0, trailing: 20))
                         .listRowSeparatorTint(ink.opacity(0.12))
                     }
-                } header: { Text("消息").font(.ui(.footnote).weight(.semibold)).foregroundStyle(ink.opacity(0.7)) }
+                } header: { Group { Text("消息").font(.ui(.footnote).weight(.semibold)).foregroundStyle(ink.opacity(0.7)) }.head() }
             }
           }
           .listRowBackground(Color.clear)      // 一行行直接写在底色上，不垫板子

@@ -972,6 +972,22 @@ struct CoreTests {
         #expect(huge.sizeStep == 4)      // 收进范围：跟最大那一档一样
     }
 
+    @Test func 应用封面从有东西的地方开始() {
+        func shot(_ block: CGRect?, _ extra: UIColor? = nil) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: 390, height: 844)).image { c in
+                UIColor.black.setFill(); c.fill(CGRect(x: 0, y: 0, width: 390, height: 844))
+                if let extra { extra.setFill(); c.fill(CGRect(x: 0, y: 700, width: 390, height: 144)) }
+                if let block { UIColor.white.setFill(); c.fill(block) }
+            }
+        }
+        let f = Face.look(shot(CGRect(x: 40, y: 338, width: 200, height: 168)))      // 0.4 到 0.6
+        #expect(abs(f.top - 0.4) < 0.03 && abs(f.bottom - 0.6) < 0.03 && f.r < 0.05)
+        let g = Face.look(shot(nil))
+        #expect(g.top == 0 && g.bottom == 1)      // 什么都没有
+        let h = Face.look(shot(CGRect(x: 40, y: 338, width: 200, height: 168), .blue))      // 四角不是一个颜色：整张都算
+        #expect(h.top == 0 && h.bottom == 1)
+    }
+
     @Test func 思考的小动画() {
         #expect(ThinkMark.styles.count == 9 && Set(ThinkMark.styles.map(\.key)).count == 9)
         for s in ThinkMark.styles { #expect(Look(["think": s.key]).think == s.key && Paint(Look(["think": s.key]), dark: false).think == s.key) }

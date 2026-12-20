@@ -26,9 +26,8 @@ struct MindPage: View {
                     TextEditor(text: $prompt)
                         .frame(minHeight: 180)
                         .accessibilityIdentifier("Prompt")
-                } header: { Text("Prompt") } footer: {
-                    if prompt.count > Companion.promptMost * 9 / 10 { Text("\(prompt.count) / \(Companion.promptMost)") }
-                }
+                } header: { Text("Prompt").head() } footer: { Group {
+                    if prompt.count > Companion.promptMost * 9 / 10 { Text("\(prompt.count) / \(Companion.promptMost)") } }.foot() }
                 Section {
                     LabeledContent("服务商", value: Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID)
                     Picker("模型", selection: Binding { one.model } set: { home.use(one, $0) }) {

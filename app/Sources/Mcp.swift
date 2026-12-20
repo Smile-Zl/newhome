@@ -361,7 +361,7 @@ struct McpPage: View {
             }
             Section {
                 Button("添加 MCP 服务", systemImage: "plus") { adding = true }
-            } footer: { Text("AI 首次使用某个服务时会先征得你的同意。服务返回的内容会发送给当前连接的 AI。密钥仅保存在本机钥匙串中。") }
+            } footer: { Text("AI 首次使用某个服务时会先征得你的同意。服务返回的内容会发送给当前连接的 AI。密钥仅保存在本机钥匙串中。").foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }
@@ -405,7 +405,7 @@ private struct McpAdd: View {
                 TextField("名称，例如 Notion", text: $name)
                 TextField("地址，例如 https://mcp.example.com/mcp", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("密钥（可选）", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
-            } footer: { if let said { Text(said).foregroundStyle(.red) } }
+            } footer: { Group { if let said { Text(said).foregroundStyle(.red) } }.foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }

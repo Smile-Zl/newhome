@@ -23,7 +23,7 @@ struct BackstagePage: View {
                     if let p = status?["providers"] as? [[String: Any]] {
                         LabeledContent("执行服务", value: p.isEmpty ? String(localized: "未设置") : p.compactMap { Backstage.styleName($0["style"] as? String) }.joined(separator: String(localized: "、")))
                     }
-                } footer: { Text(trouble ?? String(localized: "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项可在「作品 → 项目」中查看。")) }
+                } footer: { Text(trouble ?? String(localized: "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项可在「作品 → 项目」中查看。")).foot() }
                 Section {
                     Button("断开此电脑", role: .destructive) { forgetting = true }
                         .confirmationDialog("断开此电脑？", isPresented: $forgetting, titleVisibility: .visible) {
@@ -33,9 +33,8 @@ struct BackstagePage: View {
             } else {
                 Section {
                     Button("连接电脑") { adding = true }
-                } footer: {
-                    Text("在电脑上打开 Yowo 后台，扫描页面中的二维码即可连接。任务在你自己的电脑上运行，内容全程加密。")
-                }
+                } footer: { Group {
+                    Text("在电脑上打开 Yowo 后台，扫描页面中的二维码即可连接。任务在你自己的电脑上运行，内容全程加密。") }.foot() }
             }
           }
           .themedRow()      // 行底跟着「表面」走
@@ -78,10 +77,9 @@ struct BackstagePair: View {
                 }
                 TextField("其他地址（可选，如 Tailscale 地址）", text: $extra)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            } footer: {
+            } footer: { Group {
                 if let trouble { Text(trouble).foregroundStyle(.red) }
-                else { Text("二维码和邀请显示在电脑的 Yowo 后台页面中，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。") }
-            }
+                else { Text("二维码和邀请显示在电脑的 Yowo 后台页面中，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。") } }.foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }
@@ -163,7 +161,7 @@ struct Projects: View {
                 Section { ProgressView().frame(maxWidth: .infinity) }.listRowBackground(Color.clear)
             } else {
                 if !asks.isEmpty {
-                    Section("等待你的批准") { ForEach(asks, id: \.rowID) { a in AskRow(ask: a) { await load() } } }
+                    Section(header: Text("等待你的批准").head()) { ForEach(asks, id: \.rowID) { a in AskRow(ask: a) { await load() } } }
                 }
                 if tasks.isEmpty {
                     Section {
@@ -171,7 +169,7 @@ struct Projects: View {
                     }
                     .listRowBackground(Color.clear)
                 } else {
-                    Section("任务") {
+                    Section(header: Text("任务").head()) {
                         ForEach(tasks, id: \.rowID) { t in
                             let mine = runs.filter { $0["task"] as? String == t.rowID }
                             NavigationLink { TaskDetail(taskID: t.rowID, data: $data) { await load() } } label: {
@@ -330,7 +328,7 @@ private struct TaskDetail: View {
                     ForEach(r["files"] as? [String] ?? [], id: \.self) { f in
                         Button { Task { preview = await fetch(run: r["id"] as? String ?? "", name: f) } } label: { Label(f, systemImage: "doc") }
                     }
-                } header: { Text(TaskDetail.state(r, asks: asks)) }
+                } header: { Text(TaskDetail.state(r, asks: asks)).head() }
             }
             if (task["state"] as? String) == "active" {
                 Section {
@@ -343,7 +341,7 @@ private struct TaskDetail: View {
                                 }
                             }
                         }
-                } footer: { if let stopTrouble { Text(stopTrouble).foregroundStyle(.red) } }
+                } footer: { Group { if let stopTrouble { Text(stopTrouble).foregroundStyle(.red) } }.foot() }
             }
           }
           .themedRow()      // 行底跟着「表面」走
@@ -433,7 +431,7 @@ struct NewBackstageTask: View {
                     } else {
                         TextField("出现这段文字时提醒我", text: $contains)
                     }
-                } footer: { Text("每 15 分钟检查一次，最长持续 30 天。仅读取公开网页。") }
+                } footer: { Text("每 15 分钟检查一次，最长持续 30 天。仅读取公开网页。").foot() }
             } else {
                 Section {
                     TextField("任务说明", text: $prompt, axis: .vertical).lineLimit(3...10)
@@ -451,7 +449,7 @@ struct NewBackstageTask: View {
                         Text("计划").tag("plan")
                         if bypassOK { Text("绕过权限").tag("bypass") }
                     }
-                } footer: { Text(modeNote) }
+                } footer: { Text(modeNote).foot() }
                 .onChange(of: provider) { if codex, mode == "manual" || mode == "edits" { mode = "auto" } }
             }
             if let trouble { Section { Text(trouble).foregroundStyle(.red) } }

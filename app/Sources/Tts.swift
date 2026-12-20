@@ -168,7 +168,7 @@ struct TtsPage: View {
           Group {
             Section {
                 Picker("声音", selection: $kind) { ForEach(Tts.Kind.allCases) { Text($0.name).tag($0) } }
-            } footer: { Text("语音通话和「朗读」均使用此处选择的声音。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，按字数计费；出错时会自动改用 iPhone 自带的声音。") }
+            } footer: { Text("语音通话和「朗读」均使用此处选择的声音。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，按字数计费；出错时会自动改用 iPhone 自带的声音。").foot() }
             if kind == .system {
                 Section {
                     LabeledContent("中文声音", value: quality)
@@ -179,9 +179,8 @@ struct TtsPage: View {
                         sample.usesApplicationAudioSession = false      // 试听自己用一个音频会话，不动 App 的
                         sample.speak(u)
                     }
-                } footer: {
-                    Text(best ? String(localized: "已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。") : String(localized: "可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。"))
-                }
+                } footer: { Group {
+                    Text(best ? String(localized: "已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。") : String(localized: "可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。")) }.foot() }
             }
             if kind != .system {
                 Section {
@@ -191,7 +190,7 @@ struct TtsPage: View {
                 }
                 Section {
                     Button(busy ? "正在试听…" : "试听并保存") { Task { await check() } }.disabled(busy)
-                } footer: { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }
+                } footer: { Group { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }.foot() }
             }
           }
           .themedRow()      // 行底跟着「表面」走

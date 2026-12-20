@@ -181,7 +181,7 @@ struct NotifySection: View {
             } else if replies, status == .denied {
                 Button("在系统设置中开启通知") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
             }
-        } header: { Text("通知") } footer: { Text("通知会以对应 AI 的头像和名称显示。AI 为你设定的提醒不受此开关影响。") }
+        } header: { Text("通知").head() } footer: { Text("通知会以对应 AI 的头像和名称显示。AI 为你设定的提醒不受此开关影响。").foot() }
         .task { await check() }
     }
     private func check() async { status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }

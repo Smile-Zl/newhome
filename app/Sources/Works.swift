@@ -231,7 +231,7 @@ struct Works: View {
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("library.应用")
             }
-        } header: { Text("应用") } footer: { if home.apps.isEmpty { Text("可以让 AI 制作应用，例如「做一个喝水打卡」。制作完成的应用会显示在这里。") } }
+        } header: { Text("应用").head() } footer: { Group { if home.apps.isEmpty { Text("可以让 AI 制作应用，例如「做一个喝水打卡」。制作完成的应用会显示在这里。") } }.foot() }
         Section {
             // 左边一张大卡是媒体（AI 做的图，最近四张的缩略图；还没有也摆着），右边上下两张小卡是文档、项目
             HStack(spacing: 10) {
@@ -244,7 +244,7 @@ struct Works: View {
             .frame(height: 200)
             .frame(maxWidth: 560).frame(maxWidth: .infinity)
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 10, leading: 20, bottom: 14, trailing: 20))      // 上下留够：浮雕的影子不被这一行的边切断
-        } header: { Text("资料库") }
+        } header: { Text("资料库").head() }
     }
 
     /// 资料库里的媒体：一张大卡，上面是最近四张的缩略图
@@ -436,7 +436,7 @@ struct ThingPreview: View {
                 if !older.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
-                            Section("历史版本") {
+                            Section(header: Text("历史版本").head()) {
                                 ForEach(older.prefix(20)) { v in
                                     Button(v.date.formatted(.dateTime.locale(.shown).month().day().hour().minute())) { rolling = v }
                                 }

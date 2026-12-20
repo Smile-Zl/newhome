@@ -309,7 +309,7 @@ struct Grips: View {
           Group {
             Section {
                 Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(Part.make) } set: { home.flip(Part.make, $0) })
-            } footer: { Text("关闭后 AI 仅进行对话：不联网，不创建应用和文件，不访问日历和设备。记忆不受影响。") }
+            } footer: { Text("关闭后 AI 仅进行对话：不联网，不创建应用和文件，不访问日历和设备。记忆不受影响。").foot() }
             Section {
                 Toggle(isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } }) {
                     Text("读取")
@@ -325,18 +325,18 @@ struct Grips: View {
                     }
                     Toggle("调整外观", isOn: Binding { !home.off.contains(.look) } set: { home.flip(.look, $0) })
                 }
-            } footer: { Text("读取指查看应用、资料、日历和设备；写入指创建、修改和控制它们。") }
+            } footer: { Text("读取指查看应用、资料、日历和设备；写入指创建、修改和控制它们。").foot() }
             .disabled(home.off.contains(Part.make))
             Section {
                 Toggle("游戏开发", isOn: $engines)
-            } header: { Text("开发") } footer: { Text("开启后 AI 可以制作 2D、3D 游戏，支持横屏和游戏手柄。不制作游戏时建议关闭，以减少发送给 AI 的内容。") }
+            } header: { Text("开发").head() } footer: { Text("开启后 AI 可以制作 2D、3D 游戏，支持横屏和游戏手柄。不制作游戏时建议关闭，以减少发送给 AI 的内容。").foot() }
             .disabled(home.off.contains(Part.make))
             if !home.grants.filter({ $0.kind != "no" }).isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
                         Text(String(localized: "\(g.name) · 授权给 \(home.aiName(g.ai))")).swipeActions { Button("撤销授权", role: .destructive) { home.revoke(g) } }
                     }
-                } header: { Text("已授权的内容") } footer: { Text("向左轻扫可撤销授权。撤销后，AI 再次读取时会重新请求许可。") }
+                } header: { Text("已授权的内容").head() } footer: { Text("向左轻扫可撤销授权。撤销后，AI 再次读取时会重新请求许可。").foot() }
                 .id(home.consentVersion)
             }
           }
@@ -359,17 +359,17 @@ struct Links: View {
                     LabeledContent { Text(hass.isEmpty ? "未连接" : "已连接") } label: { Label("Home Assistant", systemImage: "house") }
                 }
                 NestRow()
-            } header: { Text("智能家居") }
+            } header: { Text("智能家居").head() }
             Section {
                 NavigationLink { McpPage() } label: {
                     LabeledContent { Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个") } label: { Label("MCP 服务", systemImage: "puzzlepiece.extension") }
                 }
-            } header: { Text("工具服务") } footer: { Text("通过 MCP 接入网络上的工具服务，AI 可以调用它们完成任务。") }
+            } header: { Text("工具服务").head() } footer: { Text("通过 MCP 接入网络上的工具服务，AI 可以调用它们完成任务。").foot() }
             Section {
                 NavigationLink { BackstagePage() } label: {
                     LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("Yowo 后台", systemImage: "desktopcomputer") }
                 }
-            } header: { Text("电脑") } footer: { Text("连接一台持续运行的电脑或服务器，让 AI 在其上为你执行长时间任务。") }
+            } header: { Text("电脑").head() } footer: { Text("连接一台持续运行的电脑或服务器，让 AI 在其上为你执行长时间任务。").foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }
@@ -388,30 +388,30 @@ struct Switches: View {
         NavigationStack {
             List {
               Group {
-                Section { MindRow(open: $open) } header: { Text("AI 连接") }
+                Section { MindRow(open: $open) } header: { Text("AI 连接").head() }
                 Section {
                     NavigationLink { AbilityPage() } label: { Label("服务配置", systemImage: "slider.horizontal.3") }
                     NavigationLink { Links() } label: { Label("外部连接", systemImage: "point.3.connected.trianglepath.dotted") }
-                } header: { Text("AI 与服务") }
+                } header: { Text("AI 与服务").head() }
                 Section {
                     NavigationLink { Grips(part: .make) } label: {
                         LabeledContent {
                             Text(home.off.contains(.make) ? "关闭" : Part.make.grips.contains(where: home.gripsOff.contains) || home.off.contains(.look) ? "部分允许" : "允许")
                         } label: { Label("工具权限", systemImage: "hand.raised") }
                     }
-                } header: { Text("权限与隐私") }
+                } header: { Text("权限与隐私").head() }
                 Section {
                     NavigationLink { ChatSettings() } label: { Label("聊天", systemImage: "bubble.left") }.accessibilityIdentifier("聊天设置")
                     NavigationLink { AppearancePage() } label: { Label("外观", systemImage: "paintbrush") }.accessibilityIdentifier("外观设置")
-                } header: { Text("个性化") }
+                } header: { Text("个性化").head() }
                 Section {
                     NavigationLink { UsagePage() } label: { UsageRow() }
                     NavigationLink { List { BackupSection().themedRow() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
-                } header: { Text("数据") }
+                } header: { Text("数据").head() }
                 Section {
                     NavigationLink { FeedbackPage() } label: { Label("反馈", systemImage: "exclamationmark.bubble") }
                     LabeledContent { Text(Report.version) } label: { Label("版本", systemImage: "info.circle") }
-                } header: { Text("关于") }
+                } header: { Text("关于").head() }
               }
               .themedRow()      // 行底跟着「表面」走
             }
@@ -488,7 +488,7 @@ struct ChatSettings: View {
                 Toggle("显示思考过程", isOn: Binding { !home.off.contains(.thought) } set: { home.flip(.thought, $0) })
                 Toggle("播放动态背景", isOn: Binding { !home.off.contains(.motion) } set: { home.flip(.motion, $0) })
                 Toggle("触感反馈", isOn: Binding { home.look.haptics ?? true } set: { v in home.restyle { $0.haptics = v ? nil : false } })
-            } footer: { Text("回车键发送关闭后，回车键用于换行。动态背景关闭后显示静止的画面。") }
+            } footer: { Text("回车键发送关闭后，回车键用于换行。动态背景关闭后显示静止的画面。").foot() }
             Section {
                 Picker("回复显示", selection: $show) {
                     Text("实时").tag("live")

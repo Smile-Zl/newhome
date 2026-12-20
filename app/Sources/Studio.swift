@@ -143,17 +143,17 @@ private struct StudioPage: View {
                         TextField("服务器地址", text: $address, prompt: Text("如 192.168.1.5:7860"))
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         SecureField("用户名:密码（可选）", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    } footer: { Text("适用于 Stable Diffusion WebUI、Forge 等。启动时需加上 --api --listen，手机与电脑需连接同一 Wi-Fi。") }
+                    } footer: { Text("适用于 Stable Diffusion WebUI、Forge 等。启动时需加上 --api --listen，手机与电脑需连接同一 Wi-Fi。").foot() }
                 } else {
                     Section {
                         SecureField(ready ? "已保存，留空则不更改" : "API 密钥", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
                         if let k = studio.keys, let u = URL(string: k) { Link("获取 API 密钥", destination: u) }
-                    } footer: { Text(studio == .ark ? "可生成图片和视频。需先在火山方舟控制台的「开通管理」中开通 Seedream（图片）和 Seedance（视频）。密钥仅保存在本机钥匙串中。" : "可生成图片和视频。密钥仅保存在本机钥匙串中。") }
+                    } footer: { Text(studio == .ark ? "可生成图片和视频。需先在火山方舟控制台的「开通管理」中开通 Seedream（图片）和 Seedance（视频）。密钥仅保存在本机钥匙串中。" : "可生成图片和视频。密钥仅保存在本机钥匙串中。").foot() }
                 }
                 Section {
                     Button(busy ? "正在测试…" : "测试并保存") { Task { await test() } }.disabled(busy || (studio == .mine ? address : key).trimmingCharacters(in: .whitespaces).isEmpty)
                     if ready { Button("移除", role: .destructive) { trial += 1; studio.forget(); (key, address, said, ready) = ("", "", nil, false); done() } }
-                } footer: { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }
+                } footer: { Group { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }.foot() }
             }
             .themedRow()
         }

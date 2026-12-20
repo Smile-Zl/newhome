@@ -627,7 +627,7 @@ struct BrowserPage: View {
         List {
             let all = WebDesk.visited.prefix(12)
             if !all.isEmpty {
-                Section("最近访问") {
+                Section(header: Text("最近访问").head()) {
                     ForEach(Array(all), id: \.self) { s in
                         Button { if let u = WebDesk.target(s) { desk.go(u) } } label: { Label(s, systemImage: "globe") }.tint(.primary)
                     }
@@ -657,14 +657,14 @@ struct SitesPage: View {
     var body: some View {
         List {
             if !opened.isEmpty {
-                Section("允许 AI 查看") {
+                Section(header: Text("允许 AI 查看").head()) {
                     ForEach(Set(opened.map(SitesPage.site)).sorted(), id: \.self) { s in
                         Text(s).swipeActions { Button("移除", role: .destructive) { WebDesk.opened = WebDesk.opened.filter { SitesPage.site($0) != s }; opened = WebDesk.opened } }
                     }
                 }
             }
             if !sites.isEmpty {
-                Section("网站数据") {
+                Section(header: Text("网站数据").head()) {
                     ForEach(sites, id: \.self) { s in
                         Text(s).swipeActions { Button("删除", role: .destructive) { Task { await drop([s]) } } }
                     }

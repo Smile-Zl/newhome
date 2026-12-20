@@ -283,9 +283,8 @@ struct DecorStudio: View {
             }
             Section {
                 ForEach([("chat", String(localized: "聊天"))] + DecorStudio.names, id: \.0) { key, name in pageRow(key, name) }
-            } header: { Text("前往页面修改") } footer: {
-                Text("将返回该页面，轻点需要修改的位置即可编辑。背景和贴纸仅作用于该页面，长按可恢复为跟随整体外观。")
-            }
+            } header: { Text("前往页面修改").head() } footer: { Group {
+                Text("将返回该页面，轻点需要修改的位置即可编辑。背景和贴纸仅作用于该页面，长按可恢复为跟随整体外观。") }.foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }

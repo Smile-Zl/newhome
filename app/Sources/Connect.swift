@@ -70,16 +70,14 @@ struct Connect: View {
             TextField("服务器地址", text: $entry, prompt: Text("如 192.168.1.5:11434"))
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(go)
                 .accessibilityIdentifier("地址")
-        } header: { Text("服务器地址") } footer: {
+        } header: { Text("服务器地址").head() } footer: { Group {
             if let t = trouble, t != .key { Text(Connect.loopback(entry) ? Connect.loopNote : t == .road ? String(localized: "无法连接。请确认手机与电脑在同一 Wi-Fi 下，且模型服务已开启局域网访问。") : t.words).foregroundStyle(.red) }
-            else if trying { checking }
-        }
+            else if trying { checking } }.foot() }
         Section {
             SecureField("API 密钥", text: $key, prompt: Text("未设置可留空")).onSubmit(go)
-        } header: { Text("API 密钥（可选）") } footer: {
+        } header: { Text("API 密钥（可选）").head() } footer: { Group {
             if trouble == .key { Text(Trouble.key.words).foregroundStyle(.red) }
-            else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接本地模型，重新连接将替换现有配置。") }
-        }
+            else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接本地模型，重新连接将替换现有配置。") } }.foot() }
         stepList(String(localized: "如何设置"), [Step(text: String(localized: "在电脑上启动 Ollama 或 LM Studio，并加载模型")),
                   Step(text: String(localized: "开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」")),
                   Step(text: String(localized: "将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后轻点右上角的「连接」")),
@@ -97,11 +95,10 @@ struct Connect: View {
                     .buttonBorderShape(.capsule)
                 }
             }
-        } header: { Text("API 密钥") } footer: {
+        } header: { Text("API 密钥").head() } footer: { Group {
             if let t = trouble, t == .key || t == .money || t == .busy { Text(t.words).foregroundStyle(.red) }
             else if trying { checking }
-            else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接 \(provider.name)，重新连接将替换现有配置。") }
-        }
+            else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接 \(provider.name)，重新连接将替换现有配置。") } }.foot() }
         Section {
             HStack {
                 TextField(provider.abroad ? "代理或中转地址" : "中转地址", text: $entry, prompt: Text("https://…"))
@@ -110,12 +107,11 @@ struct Connect: View {
                 Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
                     .buttonStyle(.borderless).accessibilityLabel("扫描二维码")
             }
-        } header: { Text(provider.abroad ? "代理或中转地址（可选）" : "中转地址（可选）") } footer: {
+        } header: { Text(provider.abroad ? "代理或中转地址（可选）" : "中转地址（可选）").head() } footer: { Group {
             if let t = trouble, t != .key, t != .money, t != .busy {
                 Text(Connect.loopback(entry) ? Connect.loopNote : t.words + (t == .road && provider.abroad && entry.isEmpty ? String(localized: "。可填写自己服务器的地址后重试") : "")).foregroundStyle(.red)
             } else if let said { Text(said).foregroundStyle(said == String(localized: "已填入扫码结果，请核对后轻点「连接」") ? Color.secondary : Color.red) }
-            else if provider.abroad { Text("如需通过自己的服务器访问，请填写其地址。") }
-        }
+            else if provider.abroad { Text("如需通过自己的服务器访问，请填写其地址。") } }.foot() }
         stepList(String(localized: "如何获取 API 密钥"), steps)
     }
 

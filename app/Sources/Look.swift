@@ -858,6 +858,12 @@ enum FontFace {
     }
 }
 
+extension View {
+    /// 列表里一组的小标题、底下的说明。系统本来会配好，可主题换了字体以后，它俩会跟着变成正文那一号（说明变得跟正文一样大、标题不粗了），自己写明
+    func head() -> some View { font(.ui(.headline)) }
+    func foot() -> some View { font(.ui(.footnote)).foregroundStyle(.secondary) }
+}
+
 extension Font {
     /// 跟着「字体」走的字：选了圆体、宋体、楷体或者导入的字，所有字一起换；没选就是系统的那一号
     nonisolated static func ui(_ s: Font.TextStyle) -> Font {

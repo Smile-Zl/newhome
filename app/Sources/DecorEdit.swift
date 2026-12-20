@@ -294,7 +294,7 @@ private struct DecorEditor: View {
                         Toggle("白边", isOn: Binding { s.border == true } set: { v in change { $0.stickers?[i].border = v ? true : nil } })
                         Toggle("阴影", isOn: Binding { s.shadow == true } set: { v in change { $0.stickers?[i].shadow = v ? true : nil } })
                     }
-                    Section("微调位置") {
+                    Section(header: Text("微调位置").head()) {
                         HStack {
                             Spacer()
                             nudge("arrow.left", String(localized: "左移")) { (max(0, $0 - 0.005), $1) }
@@ -314,7 +314,7 @@ private struct DecorEditor: View {
                             layer(String(localized: "上移一层"), "square.2.layers.3d.top.filled", to: i + 1, disabled: i == list.count - 1)
                             layer(String(localized: "置于顶层"), "square.3.layers.3d.top.filled", to: list.count - 1, disabled: i == list.count - 1)
                         }
-                    } header: { Text("层级") } footer: { Text("背景照片始终在最底层。") }
+                    } header: { Text("层级").head() } footer: { Text("背景照片始终在最底层。").foot() }
                     Section {
                         Button("删除贴纸", systemImage: "trash", role: .destructive) { change { $0.stickers?.remove(at: i) }; picked = nil }
                     }
@@ -407,7 +407,7 @@ private struct DecorEditor: View {
                         LabeledContent("模糊") { Slider(value: Binding { Double(now.blur ?? 0) } set: { v in change { $0.blur = Int(v) == 0 ? nil : Int(v) } }, in: 0...30, step: 1) }
                         LabeledContent("遮罩") { Slider(value: Binding { Double(now.dim ?? veil) } set: { v in change { $0.dim = Int(v) == veil ? nil : Int(v) } }, in: 0...80, step: 1) }
                         Button("移除照片", systemImage: "trash", role: .destructive) { change { $0.photo = nil; $0.blur = nil; $0.dim = nil } }
-                    } footer: { Text("遮罩可使照片上的文字更清晰。") }
+                    } footer: { Text("遮罩可使照片上的文字更清晰。").foot() }
                 }
               }
               .themedRow()      // 行底跟着「表面」走

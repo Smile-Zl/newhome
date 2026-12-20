@@ -303,11 +303,9 @@ struct CarriedSection: View {
                         Button("删除", systemImage: "trash", role: .destructive) { erasing = c }
                     }
                 }
-            } header: {
-                Text("资料")
-            } footer: {
-                Text("导入的文件将原样保存。AI 先看到标题，需要时再打开查看（会先征得你的同意）。也可以让 AI 将其做成应用。")
-            }
+            } header: { Group {
+                Text("资料") }.head() } footer: { Group {
+                Text("导入的文件将原样保存。AI 先看到标题，需要时再打开查看（会先征得你的同意）。也可以让 AI 将其做成应用。") }.foot() }
             .askDelete($erasing, title: { String(localized: "删除「\($0.about)」？") }, message: { c in c.used.isEmpty ? String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看。") : String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看；已导入应用的数据不受影响。") }) { c in
                 try? home.hold.drop(c); changed()
             }

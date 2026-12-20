@@ -140,9 +140,8 @@ struct SpotSection: View {
             if on, Locator.shared.allowed {
                 LabeledContent("精确度", value: precise ? String(localized: "精确位置") : String(localized: "大致位置"))
             }
-        } header: { Text("位置") } footer: {
-            Text("开启后，AI 在你问到附近、当地天气等需要位置的问题时获取一次当前位置，不会持续跟踪，也不会在后台定位。地名（最细到街道）会发送给当前对话的 AI；换算地名时坐标会发送给 Apple，查当地天气时大致位置会发送给天气服务。精确位置可在系统「设置 → Yowo → 位置」中开关。")
-        }
+        } header: { Text("位置").head() } footer: { Group {
+            Text("开启后，AI 在你问到附近、当地天气等需要位置的问题时获取一次当前位置，不会持续跟踪，也不会在后台定位。地名（最细到街道）会发送给当前对话的 AI；换算地名时坐标会发送给 Apple，查当地天气时大致位置会发送给天气服务。精确位置可在系统「设置 → Yowo → 位置」中开关。") }.foot() }
         .onChange(of: phase) { if phase == .active { precise = Locator.shared.precise; if on, !Locator.shared.allowed, Locator.shared.status != .notDetermined { on = false } } }
         .alert("无法获取位置", isPresented: $denied) {
             Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }

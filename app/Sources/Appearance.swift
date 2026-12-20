@@ -362,7 +362,7 @@ struct AppearancePage: View {
         return Section {
             link(String(localized: "精调"), "", id: "精调") { FinePage() }
             Menu {      // 贴纸要摆位置：先选哪一页，到那一页上弄
-                Section("选择页面") {
+                Section(header: Text("选择页面").head()) {
                     ForEach([("chat", String(localized: "聊天"))] + DecorStudio.names, id: \.0) { key, name in
                         Button(name, systemImage: DecorStudio.icons[key] ?? "rectangle") { decorate(key) }
                     }
@@ -378,7 +378,7 @@ struct AppearancePage: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("外观.贴纸")
-        } footer: { if let note { Text(note) } }
+        } footer: { Group { if let note { Text(note) } }.foot() }
     }
 
     /// 去某一页上摆贴纸：外观页先收起来，到那一页再进装饰
@@ -407,7 +407,7 @@ struct AppearancePage: View {
                 .pickerStyle(.segmented)
                 .disabled(look.photo == nil && look.background != nil)      // 自己配了底色：明暗由底色定（放了照片的能选：浅色蒙白、深色蒙黑）
             }
-            Section("主题") { themeRow }
+            Section(header: Text("主题").head()) { themeRow }
             basics
             deeper
             Section {

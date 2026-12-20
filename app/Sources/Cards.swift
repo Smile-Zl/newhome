@@ -147,17 +147,17 @@ struct CardsPage: View {
                             .swipeActions(allowsFullSwipe: false) { Button("删除", role: .destructive) { binning = c } }
                     }
                     .onMove { cards.move(fromOffsets: $0, toOffset: $1); Board.save(cards) }
-                } header: { Text("我的小组件") } footer: { Text("添加到首页：在首页长按，选择「编辑首页」→「添加」。\n添加到主屏幕：长按主屏幕空白处，选择「编辑」→「添加小组件」→「Yowo」，添加后长按小组件选择要显示的内容。") }
+                } header: { Text("我的小组件").head() } footer: { Text("添加到首页：在首页长按，选择「编辑首页」→「添加」。\n添加到主屏幕：长按主屏幕空白处，选择「编辑」→「添加小组件」→「Yowo」，添加后长按小组件选择要显示的内容。").foot() }
             }
             Section {
                 ForEach(Card.presets(home)) { p in
                     Button { var c = p; c.id = UUID().uuidString; editing = c } label: { Row(card: p) }.buttonStyle(.plain)      // 先看、先改，点「添加小组件」才加上
                 }
-            } header: { Text("添加") } footer: { Text("也可以在对话中说「帮我做一个显示天气和日程的小组件」。") }
+            } header: { Text("添加").head() } footer: { Text("也可以在对话中说「帮我做一个显示天气和日程的小组件」。").foot() }
             Section {
                 Toggle("在灵动岛和锁屏显示回复进度", isOn: $live)
                 if live { Toggle("同时显示回复内容", isOn: $preview) }
-            } footer: { Text("AI 回复超过 3 秒时显示，回复完成一分钟后收起。显示内容时，他人也可在锁定屏幕上看到。") }
+            } footer: { Text("AI 回复超过 3 秒时显示，回复完成一分钟后收起。显示内容时，他人也可在锁定屏幕上看到。").foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }
@@ -215,7 +215,7 @@ struct CardEdit: View {
           Group {
             Section { Picker("预览大小", selection: $size) { ForEach(CardSize.allCases) { Text($0.name).tag($0) } } }
             Section { preview.frame(maxWidth: .infinity).listRowBackground(Color.clear) }      // 预览不垫底，单独一组（跟上面放一组，霓虹那圈灯底边会不封口）
-            Section { TextField("名称", text: $card.name) } header: { Text("名称") }
+            Section { TextField("名称", text: $card.name) } header: { Text("名称").head() }
             Section {
                 ForEach($card.bricks) { $b in BrickEdit(brick: $b) }
                     .onDelete { card.bricks.remove(atOffsets: $0) }
@@ -225,7 +225,7 @@ struct CardEdit: View {
                         ForEach(Brick.Kind.allCases) { k in Button(k.name, systemImage: k.icon) { card.bricks.append(Brick(kind: k, date: k == .countdown ? .now : nil)) } }
                     } label: { Label("添加积木", systemImage: "plus") }
                 }
-            } header: { Text("积木") } footer: { Text("小号显示前 2 块，中号前 3 块，大号最多 6 块，锁屏显示第 1 块。拖动可调整顺序。") }
+            } header: { Text("积木").head() } footer: { Text("小号显示前 2 块，中号前 3 块，大号最多 6 块，锁屏显示第 1 块。拖动可调整顺序。").foot() }
             Section {
                 Toggle("跟随 App 外观", isOn: Binding { card.tint == nil && card.ground == nil } set: { on in
                     if on { (card.tint, card.ground) = (nil, nil) } else { (card.tint, card.ground) = (home.paintHex(\.accent), home.paintHex { $0.ground[1] }) }
@@ -234,7 +234,7 @@ struct CardEdit: View {
                     ColorPicker("强调色", selection: color(\.tint), supportsOpacity: false)
                     ColorPicker("底色", selection: color(\.ground), supportsOpacity: false)
                 }
-            } header: { Text("颜色") }
+            } header: { Text("颜色").head() }
           }
           .themedRow()      // 行底跟着「表面」走
         }

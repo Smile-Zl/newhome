@@ -25,7 +25,7 @@ struct Finder: View {
                     if looking { ProgressView().frame(maxWidth: .infinity) }
                     Section {
                         ForEach(hits) { h in row(h, when: .dateTime.month().day().hour().minute(), mark: words) }
-                    } header: { if !looking { Text(hits.isEmpty ? "无结果" : "\(hits.count) 条结果\(hits.count >= 60 ? String(localized: "（仅显示最近 60 条）") : "")") } }
+                    } header: { Group { if !looking { Text(hits.isEmpty ? "无结果" : "\(hits.count) 条结果\(hits.count >= 60 ? String(localized: "（仅显示最近 60 条）") : "")") } }.head() }
                 } else {
                     Section {
                         Picker("范围", selection: $span) { Text("某一天").tag(false); Text("一段时间").tag(true) }
@@ -40,11 +40,11 @@ struct Finder: View {
                     }
                     .environment(\.locale, .shown)
                     Section {
-                    } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，按时间顺序查看当天所有对话中的消息。") }
+                    } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，按时间顺序查看当天所有对话中的消息。").foot() }
                     if !line.isEmpty {
                         Section {
                             ForEach(line) { h in row(h, when: span ? .dateTime.month().day().hour().minute() : .dateTime.hour().minute(), mark: "") }
-                        } header: { Text("\(line.count) 条消息\(line.count >= Home.dayCap ? String(localized: "（仅显示前 \(Home.dayCap) 条）") : "")") }
+                        } header: { Group { Text("\(line.count) 条消息\(line.count >= Home.dayCap ? String(localized: "（仅显示前 \(Home.dayCap) 条）") : "")") }.head() }
                     } else if !days.isEmpty {
                         Text("当天没有消息").foregroundStyle(.secondary)
                     }

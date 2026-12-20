@@ -807,7 +807,7 @@ struct CallView: View {
         .foregroundStyle(paint.callGround == "theme" && paint.decor["call"]?.ground != true ? paint.ink.color : Color.primary)
         .overlay(alignment: .topTrailing) {
             Menu {
-                Section("界面") {
+                Section(header: Text("界面").head()) {
                     Picker("样式", selection: Binding { paint.callStyle } set: { v in home.restyle { $0.call_style = v == "orb" ? nil : v } }) {
                         Text("圆形").tag("orb")
                         Text("动态头像").tag("avatar")
@@ -823,7 +823,7 @@ struct CallView: View {
                 if let m = home.mind, Realtime.fits(m), !home.isGroup {
                     Section {
                         Toggle("实时语音", isOn: Binding { Realtime.on } set: { Realtime.on = $0; realtimeNote = true })
-                    } footer: { Text("通话声音、近期聊天和「\(m.name)」的性格与相处方式将直接发送给它的实时语音模型；通话中不能使用工具、不能翻看以前的记录。延迟更低、可随时插话，费用高于普通通话；「仅在本机」识别时不可用。下次接通时生效。") }
+                    } footer: { Text("通话声音、近期聊天和「\(m.name)」的性格与相处方式将直接发送给它的实时语音模型；通话中不能使用工具、不能翻看以前的记录。延迟更低、可随时插话，费用高于普通通话；「仅在本机」识别时不可用。下次接通时生效。").foot() }
                 }
                 Picker("睡眠定时器", selection: Binding { call.sleepMinutes } set: { call.setSleep($0, home) }) {
                     Text("关闭").tag(0)

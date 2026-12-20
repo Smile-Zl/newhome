@@ -112,9 +112,8 @@ struct ReachSection: View {
                         }
                     }
                 }
-            } header: { Text("主动消息") } footer: {
-                Text("开启后，由 AI 决定何时主动发消息，没有需要说的内容时不会打扰。在后台使用你的 API 密钥运行，计入用量。后台唤醒时间由 iPhone 决定，可能间隔数小时。")
-            }
+            } header: { Text("主动消息").head() } footer: { Group {
+                Text("开启后，由 AI 决定何时主动发消息，没有需要说的内容时不会打扰。在后台使用你的 API 密钥运行，计入用量。后台唤醒时间由 iPhone 决定，可能间隔数小时。") }.foot() }
             .alert("主动消息未开启", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }
         }
     }
@@ -186,7 +185,7 @@ struct AboutIt: View {
             Picker("记忆", selection: Binding { c.memory } set: { c.memory = $0; save(one.id) }) {
                 ForEach(Companion.Memory.allCases, id: \.self) { m in Text(m.title).tag(m) }
             }
-        } footer: { Text(c.memory.note) }
+        } footer: { Text(c.memory.note).foot() }
     }
 
     /// 主动消息：只有开和关，开了什么时候来、多久来一次都是它自己定
@@ -205,7 +204,7 @@ struct AboutIt: View {
                     }
                 }
             })
-        } footer: { Text(c.reach == .off ? "开启后，由 AI 决定何时主动发消息；没有需要说的内容时不会打扰。" : "由 AI 决定何时主动发消息。在后台使用你的 API 密钥，计入用量；系统专注模式开启时同样静音。") }
+        } footer: { Text(c.reach == .off ? "开启后，由 AI 决定何时主动发消息；没有需要说的内容时不会打扰。" : "由 AI 决定何时主动发消息。在后台使用你的 API 密钥，计入用量；系统专注模式开启时同样静音。").foot() }
     }
 
     private func part(_ title: String, _ list: [Memo], _ subject: Memo.Subject, empty: String) -> some View {
@@ -222,7 +221,7 @@ struct AboutIt: View {
                     if m.head.facts.review != .accepted { Button("确认保留") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } }.tint(.green) }
                 }
             }
-        } header: { Text(title) } footer: { if list.isEmpty { Text(empty) } }
+        } header: { Text(title).head() } footer: { Group { if list.isEmpty { Text(empty) } }.foot() }
     }
 }
 

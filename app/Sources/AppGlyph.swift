@@ -103,7 +103,7 @@ struct IconEdit: View {
             Form {
               Group {
                 Section { AppGlyph(thing: sample, side: 88).frame(maxWidth: .infinity).padding(.vertical, 8) }.listRowBackground(Color.clear)
-                Section("图标") {
+                Section(header: Text("图标").head()) {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 14) {
                         ForEach(IconEdit.symbols, id: \.self) { s in
                             Button { mark = s; pic = nil; loading += 1 } label: {
@@ -128,7 +128,7 @@ struct IconEdit: View {
                         loading += 1; pic = nil; color = nil
                         mark = AppGlyph.mark(Thing(id: thing.id, root: thing.root, name: thing.name, scene: thing.scene, date: thing.date))
                     }
-                } footer: { Text("也可以让 AI 为你更换图标。") }
+                } footer: { Text("也可以让 AI 为你更换图标。").foot() }
               }
               .themedRow()      // 行底跟着「表面」走
             }
