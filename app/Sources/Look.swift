@@ -554,7 +554,8 @@ struct Follow: ViewModifier {
 struct OwnFont: ViewModifier {
     let name: String?
     func body(content: Content) -> some View {
-        if let name { content.font(.custom(name, size: 17, relativeTo: .body)) } else { content }
+        // 不能写成「有就这样、没有就那样」两支：它套在整个 App 外面，换一下字体就把整棵界面拆了重搭，开着的设置页会掉回第一页（12-20 在「夜雪」上新建主题时撞上）
+        content.transformEnvironment(\.font) { if let name { $0 = .custom(name, size: 17, relativeTo: .body) } }
     }
 }
 

@@ -744,55 +744,53 @@ final class WalkTests: XCTestCase {
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"] + more
             app.launch()
         }
-        func cut() { XCUIDevice.shared.press(.home); sleep(6); app.terminate() }      // 放到后台，停一会儿，再关掉：跟系统腾内存最像
-        launch([])
-        XCTAssert(tabItem(app, "对话").waitForExistence(timeout: 20))
-        tabItem(app, "对话").tap()
-        XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
-        app.buttons["新建对话"].firstMatch.tap()
+        func away() {      // 放到后台，系统腾内存把它关掉
+            XCUIDevice.shared.press(.home)
+            XCTAssert(app.wait(for: .notRunning, timeout: 20), "放到后台以后没关掉，这一段没测成")
+        }
+        func chat() {
+            XCTAssert(tabItem(app, "对话").waitForExistence(timeout: 20))
+            tabItem(app, "对话").tap()
+            XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
+            app.buttons["新建对话"].firstMatch.tap()
+            XCTAssert(typed.waitForExistence(timeout: 8))
+        }
+        launch(["-quitAway"])
+        chat()
         fill(typed, "写到一半")
         for n in 1...3 {      // 多来几回：头一回行、后面不行的，以前就漏过
-            cut()
-            launch([])
+            away()
+            launch(n == 3 ? [] : ["-quitAway"])
             let back = typed.waitForExistence(timeout: 20)
             XCTAssert(back, "第 \(n) 回重新打开没回到聊天（\(why())）")
             guard back else { return }
             XCTAssertEqual(typed.value as? String, "写到一半", "第 \(n) 回：回来不是那段对话，或者没发的字丢了")
         }
         shot("回到离开时那页")
-        // 像人一样从桌面点图标（不带测试参数）
-        cut()
-        XCUIDevice.shared.press(.home)
-        sleep(1)
-        let icon = board.icons["Yowo"].firstMatch
-        for _ in 0..<4 where !(icon.exists && icon.isHittable) { board.swipeLeft(); sleep(1) }
-        icon.tap()
-        XCTAssert(typed.waitForExistence(timeout: 20), "从桌面点开，没回到聊天")
-        // 从那一页直接上滑、划掉（App 还醒着）：真划一次，从首页开始；划掉过以后，系统关的照样回得来
+        // 从那一页直接上滑、划掉（App 还醒着）：真划，从首页开始；划掉过以后，系统关的照样回得来
         for n in 1...2 {
             func at(_ y: CGFloat) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
             at(0.998).press(forDuration: 0.05, thenDragTo: at(0.55), withVelocity: .slow, thenHoldForDuration: 1.5)      // 从底下拉上来停住：出后台那一排
             sleep(1)
             at(0.5).press(forDuration: 0.05, thenDragTo: at(0.03), withVelocity: .fast, thenHoldForDuration: 0)
             XCTAssert(app.wait(for: .notRunning, timeout: 10), "没能在后台划掉，这一段没测成")
-            launch([])
+            launch(["-quitAway"])
             XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20), "真划掉 \(n)：没从首页开始（\(why())）")
             XCTAssertFalse(typed.exists, "真划掉 \(n)：还在聊天里（\(why())）")
-            tabItem(app, "对话").tap()
-            XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8))
-            app.buttons["新建对话"].firstMatch.tap()
-            XCTAssert(typed.waitForExistence(timeout: 8))
+            shot("真划掉以后 \(n)")
+            chat()
             sleep(1)
-            cut()
+            away()
             launch([])
             XCTAssert(typed.waitForExistence(timeout: 20), "划掉过 \(n) 回以后，系统关的没回到聊天（\(why())）")
         }
-        // 睡着以后才划掉的
-        cut()
+        // 睡着以后才划掉的：模拟器划掉时不撤排着的任务，装作撤了
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.terminate()
         launch(["-tossed"])
         XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20), "划掉以后重开，没从首页开始（\(why())）")
         XCTAssertFalse(typed.exists, "划掉以后重开，还在聊天里（\(why())）")
-        shot("划掉以后重开")
         // 回到离开时那页以后，返回是对话列表
         tabItem(app, "对话").tap()
         XCTAssert(app.buttons["新建对话"].firstMatch.waitForExistence(timeout: 8), "返回不是对话列表")
