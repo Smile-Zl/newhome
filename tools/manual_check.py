@@ -9,6 +9,9 @@ for f in ('app/Sources/Localizable.xcstrings',):      # App 里查英文叫法�
         loc = v.get('localizations', {})
         zh = loc.get('zh-Hans', {}).get('stringUnit', {}).get('value', k)
         keys.add(zh); en.setdefault(zh, loc.get('en', {}).get('stringUnit', {}).get('value') or ('（复数）' if 'en' in loc else None))
+for f in glob.glob('app/Presets/*.html'):      # 自带小应用里的字：写在它自己的中英对照表里（L=EN?{…}）
+    m = re.search(r'L=EN\?(\{.*?\}):\{\}', open(f, encoding='utf-8').read())
+    for k, v in (json.loads(m.group(1)) if m else {}).items(): keys.add(k); en.setdefault(k, v)
 code = '\n'.join(open(f, encoding='utf-8').read() for d in ('Sources', 'Shared', 'Widgets', 'Share', 'Watch') for f in glob.glob(f'app/{d}/*.swift'))
 
 bad = 0

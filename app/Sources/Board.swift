@@ -1,0 +1,287 @@
+import CloudKit
+import Foundation
+
+/// 反馈区：自带小应用「反馈」连的地方。帖子存在开发者的 iCloud 公共库里（CloudKit 公共数据库，容器 iCloud.app.newhome），
+/// 不用服务器，也不占对方自己的 iCloud。用手机上登着的 iCloud 认人（不要密码），别人只看得到昵称。
+/// 库里四种记录：Post 公开的帖子；Note 仅开发者可见；Flag 举报；Ban 禁止发帖（记录名 ban_<用户编号>）。
+/// 谁能读写在 CloudKit 后台的「安全角色」里定（design/上架/反馈区设置.md）：开发者是 Staff 角色，能看全部、回复、删帖、禁止发帖。
+/// 只认原样没改过的「反馈」（genuine）：改过的、AI 做的应用都连不上，免得它们替对方发帖。
+final class Board {
+    static let shared = Board()
+    nonisolated static let app = "反馈"      // 自带小应用的名字（Presets 里的文件名）
+    nonisolated static let limit = 1000      // 一帖最多几个字
+
+    nonisolated struct Refusal: Error { let text: String }
+
+    private lazy var container = CKContainer(identifier: "iCloud.app.newhome")
+    private var db: CKDatabase { container.publicCloudDatabase }
+    private var me: CKRecord.ID?
+    private var staff: Bool?
+    private var pages: [String: CKQueryOperation.Cursor] = [:]      // 「加载更多」接着往下拿的位置
+    private var posted = Date.distantPast
+
+    private static let store = UserDefaults.standard
+    static var nick: String { store.string(forKey: "board.nick") ?? "" }
+    static var agreed: Bool { store.bool(forKey: "board.agreed") }
+    static var blocked: [String] { store.stringArray(forKey: "board.blocked") ?? [] }      // 屏蔽的人：只在这台手机上不看他
+    static var hidden: [String] { store.stringArray(forKey: "board.hidden") ?? [] }        // 举报过的帖子：举报完就不再给他看
+
+    /// 这一页是不是原样的「反馈」
+    nonisolated static func genuine(_ page: URL) -> Bool {
+        guard let u = Bundle.main.url(forResource: app, withExtension: "html", subdirectory: "Presets"),
+              let ship = try? Data(contentsOf: u), let mine = try? Data(contentsOf: page) else { return false }
+        return ship == mine
+    }
+
+    /// 试跑、模拟器里：不连 iCloud，像没登录一样（能看、是空的）
+    static func idle(_ act: String) -> [String: Any] {
+        switch act {
+        case "me": ["state": "signin", "nick": nick, "agreed": agreed, "limit": limit]
+        case "list": ["posts": [Any]()]
+        default: ["error": String(localized: "反馈区暂不可用")]
+        }
+    }
+
+    func handle(_ act: String, _ o: [String: Any]) async -> [String: Any] {
+        #if targetEnvironment(simulator)
+        return Board.idle(act)      // 模拟器里没有 iCloud（测试机也是）：不碰 CloudKit，没这项权限一碰就闪退
+        #else
+        do {
+            switch act {
+            case "me": return try await who()
+            case "list": return try await list(o["tab"] as? String ?? "all", more: o["more"] as? String)
+            case "post": return try await post(o["text"] as? String ?? "", only: o["only"] as? Bool ?? false)
+            case "nick": return try await name(o["nick"] as? String ?? "")
+            case "agree": Board.store.set(true, forKey: "board.agreed"); return [:]
+            case "remove", "done": try await drop(o); return [:]
+            case "flag": return try await flag(o)
+            case "block": return block(o["who"] as? String ?? "")
+            case "reply": return try await answer(o)
+            case "ban": return try await ban(o["who"] as? String ?? "")
+            default: return ["error": String(localized: "操作失败，请稍后重试")]
+            }
+        } catch let e as Refusal { return ["error": e.text] }
+        catch let e as CKError where act == "list" && e.code == .unknownItem { return ["error": String(localized: "反馈区暂不可用")] }      // 库里还没建好这几种记录
+        catch { return ["error": Board.say(error)] }
+        #endif
+    }
+
+    // MARK: 认人
+
+    private func who() async throws -> [String: Any] {
+        var out: [String: Any] = ["nick": Board.nick, "agreed": Board.agreed, "limit": Board.limit]
+        switch try await container.accountStatus() {
+        case .available: break
+        case .noAccount: out["state"] = "signin"; return out
+        default: out["state"] = "off"; return out      // 受限（家长控制、单位管的机）、暂时用不了
+        }
+        let me = try await mine()
+        out["state"] = "ok"
+        out["id"] = me.recordName
+        out["staff"] = await isStaff()
+        out["banned"] = await banned(me)
+        return out
+    }
+
+    private func mine() async throws -> CKRecord.ID {
+        if let me { return me }
+        let id = try await container.userRecordID()
+        me = id
+        return id
+    }
+
+    /// 是不是开发者：只有 Staff 角色读得到举报，别人读会被拒
+    private func isStaff() async -> Bool {
+        if let staff { return staff }
+        do {
+            _ = try await db.records(matching: Board.query("Flag"), resultsLimit: 1)
+            staff = true
+        } catch let e as CKError where e.code == .permissionFailure {
+            staff = false
+        } catch { return false }      // 没网这类：这回先当不是，下回再问
+        return staff ?? false
+    }
+
+    private func banned(_ me: CKRecord.ID) async -> Bool {
+        (try? await db.record(for: CKRecord.ID(recordName: "ban_" + me.recordName))) != nil
+    }
+
+    private func name(_ raw: String) async throws -> [String: Any] {
+        let n = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).filter { !$0.isNewline })
+        guard !n.isEmpty, n.count <= 16 else { throw Refusal(text: String(localized: "昵称需为 1 至 16 个字")) }
+        let mod = await isStaff()
+        guard Board.clean(n), mod || !Board.reserved(n) else { throw Refusal(text: String(localized: "此昵称不可用")) }
+        Board.store.set(n, forKey: "board.nick")
+        return ["nick": n]
+    }
+
+    // MARK: 看帖
+
+    private static func query(_ type: String, _ p: NSPredicate = NSPredicate(value: true)) -> CKQuery {
+        let q = CKQuery(recordType: type, predicate: p)
+        q.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        return q
+    }
+
+    /// all 公开的帖子；mine 自己发的（公开的和仅开发者可见的）；notes 全部仅开发者可见的、flags 举报（这两样只有开发者能看）
+    private func list(_ tab: String, more: String?) async throws -> [String: Any] {
+        var records: [CKRecord] = []
+        var next: CKQueryOperation.Cursor?
+        if let more {
+            guard let c = pages.removeValue(forKey: more) else { return ["posts": [Any]()] }
+            let got = try await db.records(continuingMatchFrom: c, resultsLimit: 30)
+            records = got.matchResults.compactMap { try? $0.1.get() }
+            next = got.queryCursor
+        } else if tab == "mine" {
+            let me = try await mine()
+            let by = NSPredicate(format: "creatorUserRecordID == %@", CKRecord.Reference(recordID: me, action: .none))
+            for type in ["Post", "Note"] {
+                records += try await db.records(matching: Board.query(type, by), resultsLimit: 50).matchResults.compactMap { try? $0.1.get() }
+            }
+            records.sort { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
+        } else {
+            if tab == "notes" || tab == "flags" { guard await isStaff() else { throw Refusal(text: String(localized: "没有权限执行此操作")) } }
+            let got = try await db.records(matching: Board.query(tab == "notes" ? "Note" : tab == "flags" ? "Flag" : "Post"), resultsLimit: 30)
+            records = got.matchResults.compactMap { try? $0.1.get() }
+            next = got.queryCursor
+        }
+        if tab == "all" {
+            let gone = Set(Board.blocked), seen = Set(Board.hidden)
+            records.removeAll { gone.contains($0.creatorUserRecordID?.recordName ?? "") || seen.contains($0.recordID.recordName) }
+        }
+        var out: [String: Any] = ["posts": records.map(card)]
+        if let next {
+            if pages.count > 20 { pages.removeAll() }
+            let k = UUID().uuidString
+            pages[k] = next
+            out["more"] = k
+        }
+        return out
+    }
+
+    /// 一条记录交给网页的样子
+    private func card(_ r: CKRecord) -> [String: Any] {
+        let by = r.creatorUserRecordID?.recordName ?? ""
+        let mine = by == CKCurrentUserDefaultName || (!by.isEmpty && by == me?.recordName)      // 自己发的，库里回来写的是 __defaultOwner__
+        var o: [String: Any] = ["id": r.recordID.recordName, "kind": r.recordType, "mine": mine,
+                                "who": mine ? (me?.recordName ?? "") : by,
+                                "nick": r["nick"] as? String ?? "", "text": r["text"] as? String ?? "",
+                                "at": (r.creationDate ?? .now).timeIntervalSince1970 * 1000]
+        if let s = r["reply"] as? String, !s.isEmpty {
+            o["reply"] = s
+            o["replied"] = ((r["replied"] as? Date) ?? r.modificationDate ?? .now).timeIntervalSince1970 * 1000
+        }
+        if r.recordType == "Flag" {      // 举报：被举报的那一帖、那个人、为什么
+            o["post"] = r["post"] as? String ?? ""
+            o["about"] = r["about"] as? String ?? "Post"
+            o["whom"] = r["whom"] as? String ?? ""
+            o["why"] = r["why"] as? String ?? ""
+        }
+        return o
+    }
+
+    // MARK: 发帖、删帖、举报、屏蔽
+
+    private func post(_ raw: String, only: Bool) async throws -> [String: Any] {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw Refusal(text: String(localized: "请输入内容")) }
+        guard text.count <= Board.limit else { throw Refusal(text: String(localized: "内容过长，请删减后再发布")) }
+        guard Board.agreed, !Board.nick.isEmpty else { throw Refusal(text: String(localized: "请先设置昵称")) }
+        guard Board.clean(text) else { throw Refusal(text: String(localized: "内容包含不当用语，请修改后再发布")) }
+        guard Date.now.timeIntervalSince(posted) > 30 else { throw Refusal(text: String(localized: "发布太频繁，请稍后再试")) }
+        let me = try await mine()
+        guard await !banned(me) else { throw Refusal(text: String(localized: "你已被禁止在反馈区发帖")) }
+        let r = CKRecord(recordType: only ? "Note" : "Post")
+        r["text"] = text
+        r["nick"] = Board.nick
+        let saved = try await db.save(r)
+        posted = .now
+        return card(saved)
+    }
+
+    /// 删帖（自己的；开发者能删别人的）、处理完的举报。已经没了的就当删好了
+    private func drop(_ o: [String: Any]) async throws {
+        do { _ = try await db.deleteRecord(withID: try Board.id(o)) }
+        catch let e as CKError where e.code == .unknownItem {}
+    }
+
+    private func flag(_ o: [String: Any]) async throws -> [String: Any] {
+        let id = try Board.id(o)
+        _ = try await mine()      // 举报也要登录 iCloud
+        let r = CKRecord(recordType: "Flag")
+        r["post"] = id.recordName
+        r["about"] = (o["kind"] as? String) == "Note" ? "Note" : "Post"
+        r["text"] = String((o["text"] as? String ?? "").prefix(Board.limit))
+        r["nick"] = String((o["nick"] as? String ?? "").prefix(16))
+        r["whom"] = String((o["who"] as? String ?? "").prefix(255))
+        r["why"] = String((o["why"] as? String ?? "").prefix(40))
+        _ = try await db.save(r)
+        Board.store.set(Array((Board.hidden + [id.recordName]).suffix(500)), forKey: "board.hidden")
+        return [:]
+    }
+
+    private func block(_ who: String) -> [String: Any] {
+        guard !who.isEmpty, who.count <= 255, who != me?.recordName else { return ["error": String(localized: "操作失败，请稍后重试")] }
+        if !Board.blocked.contains(who) { Board.store.set(Array((Board.blocked + [who]).suffix(500)), forKey: "board.blocked") }
+        return [:]
+    }
+
+    // MARK: 开发者
+
+    /// 回复一帖（写在那一帖上）；写空的就是撤回回复
+    private func answer(_ o: [String: Any]) async throws -> [String: Any] {
+        let r = try await db.record(for: try Board.id(o))
+        let text = (o["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count <= Board.limit else { throw Refusal(text: String(localized: "内容过长，请删减后再发布")) }
+        r["reply"] = text.isEmpty ? nil : text
+        r["replied"] = text.isEmpty ? nil : Date.now
+        return card(try await keep(r, .changedKeys))
+    }
+
+    private func ban(_ who: String) async throws -> [String: Any] {
+        guard !who.isEmpty, who.count <= 255 else { throw Refusal(text: String(localized: "操作失败，请稍后重试")) }
+        let r = CKRecord(recordType: "Ban", recordID: CKRecord.ID(recordName: "ban_" + who))
+        r["who"] = who
+        _ = try await keep(r, .allKeys)
+        return [:]
+    }
+
+    private func keep(_ r: CKRecord, _ policy: CKModifyRecordsOperation.RecordSavePolicy) async throws -> CKRecord {
+        let got = try await db.modifyRecords(saving: [r], deleting: [], savePolicy: policy)
+        guard let one = got.saveResults[r.recordID] else { throw Refusal(text: String(localized: "操作失败，请稍后重试")) }
+        return try one.get()
+    }
+
+    // MARK: 小帮手
+
+    private static func id(_ o: [String: Any]) throws -> CKRecord.ID {
+        guard let s = o["id"] as? String, !s.isEmpty, s.count <= 255 else { throw Refusal(text: String(localized: "操作失败，请稍后重试")) }
+        return CKRecord.ID(recordName: s)
+    }
+
+    /// 发帖前挡一下明显不当的字（苹果要求有过滤）；漏掉的靠举报和开发者删
+    nonisolated static let foul = ["傻逼", "煞笔", "沙比", "操你", "草泥马", "你妈的", "去死", "约炮", "裸聊", "色情", "赌博", "博彩", "代开发票", "fuck", "shit", "bitch", "porn", "nigger"]
+    nonisolated static func clean(_ s: String) -> Bool {
+        let l = s.lowercased().filter { !$0.isWhitespace }
+        return !foul.contains { l.contains($0) }
+    }
+
+    /// 冒充开发者、官方的昵称不给用（开发者自己可以）
+    nonisolated static func reserved(_ s: String) -> Bool {
+        let l = s.lowercased().filter { !$0.isWhitespace }
+        return ["开发者", "官方", "管理员", "客服", "yowo", "developer", "admin", "official"].contains { l.contains($0) }
+    }
+
+    static func say(_ e: Error) -> String {
+        guard let e = e as? CKError else { return String(localized: "操作失败，请稍后重试") }
+        switch e.code {
+        case .notAuthenticated: return String(localized: "请先在“设置”中登录 iCloud")
+        case .networkUnavailable, .networkFailure: return String(localized: "网络不可用，请稍后重试")
+        case .unknownItem: return String(localized: "内容已被删除")
+        case .permissionFailure: return String(localized: "没有权限执行此操作")
+        case .requestRateLimited, .serviceUnavailable, .zoneBusy: return String(localized: "服务器繁忙，请稍后重试")
+        case .badContainer, .missingEntitlement, .badDatabase: return String(localized: "反馈区暂不可用")
+        default: return String(localized: "操作失败，请稍后重试")
+        }
+    }
+}

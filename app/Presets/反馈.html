@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+:root{--sep:color-mix(in srgb,var(--ink) 13%,transparent);--sec:color-mix(in srgb,var(--ink) 55%,transparent);--fill:color-mix(in srgb,var(--ink) 7%,transparent)}
+body{margin:0;padding:12px 16px 40px;font:17px/1.4 var(--font);letter-spacing:-.2px;color:var(--ink)}
+button{font-family:var(--font);color:var(--ink);-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+button:disabled{opacity:.35}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.seg{flex:1;display:flex;background:var(--fill);border-radius:9px;padding:2px}
+.seg button{flex:1;height:30px;border:0;border-radius:7px;background:none;font:500 13px var(--font);white-space:nowrap}
+.seg button.on{background:var(--soft);box-shadow:0 2px 6px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+.new{flex:none;height:34px;padding:0 16px;border:0;border-radius:17px;background:var(--accent);color:var(--on-accent);font:600 15px var(--font)}
+.new:active,.acts button:active{opacity:.75}
+.me{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--sec);margin:-4px 4px 10px}
+.me span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.link{border:0;background:none;color:var(--accent);font-size:15px;padding:6px 0 6px 12px}
+.card{background:var(--soft);border-radius:12px;padding:12px 14px 14px;margin-bottom:10px}
+.top{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sec);min-height:28px}
+.top b{font-size:15px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.more{margin-left:auto;border:0;background:none;color:var(--sec);width:44px;height:32px;margin-right:-10px;font-size:13px;letter-spacing:1px;padding:0}
+.text{margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.tag{display:inline-block;margin-top:8px;font-size:12px;color:var(--sec);background:var(--fill);border-radius:6px;padding:2px 7px}
+.reply{margin-top:10px;background:var(--fill);border-radius:10px;padding:9px 12px}
+.reply small{display:block;font-size:12px;color:var(--sec)}
+.reply small b{color:var(--accent);font-weight:600}
+.acts{display:flex;gap:8px;margin-top:12px}
+.acts button{flex:1;height:34px;border:0;border-radius:8px;background:var(--fill);font:500 14px var(--font)}
+.red{color:#ff3b30!important}
+.empty{text-align:center;color:var(--sec);padding:48px 12px;font-size:15px}
+.load{display:block;margin:4px auto 0;border:0;background:none;color:var(--accent);font-size:15px;padding:12px 20px}
+.pane{position:fixed;inset:0;z-index:10;display:none;flex-direction:column;background:var(--ground);transform:translateY(100%);transition:transform .28s ease}
+.pane.show{display:flex}
+.pane.on{transform:none}
+.bar{display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 6px}
+.bar b{font-size:17px;font-weight:600}
+.bar button{border:0;background:none;color:var(--accent);font-size:17px;padding:8px 10px;min-width:72px;text-align:left}
+.bar button:last-child{text-align:right;font-weight:600}
+textarea,.field{font:17px/1.4 var(--font);color:var(--ink);background:var(--soft);border:0;border-radius:12px;outline:none;-webkit-user-select:text}
+textarea{margin:0 16px;height:190px;padding:12px 14px;resize:none}
+.field{margin:0 16px;height:48px;padding:0 16px;width:calc(100% - 32px)}
+textarea::placeholder,.field::placeholder{color:var(--sec)}
+.count{text-align:right;font-size:12px;color:var(--sec);margin:6px 20px 0;min-height:16px}
+.row{display:flex;align-items:center;justify-content:space-between;margin:6px 16px 0;background:var(--soft);border-radius:12px;padding:0 12px 0 16px;min-height:50px}
+.sw{position:relative;width:51px;height:31px;flex:none}
+.sw input{position:absolute;inset:0;margin:0;opacity:0;z-index:1}
+.sw i{position:absolute;inset:0;border-radius:16px;background:color-mix(in srgb,var(--ink) 16%,transparent);transition:background .2s;pointer-events:none}
+.sw i::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
+.sw input:checked+i{background:#34c759}
+.sw input:checked+i::after{transform:translateX(20px)}
+.rules{font-size:13px;line-height:1.5;color:var(--sec);margin:12px 20px 0}
+.veil{position:fixed;inset:0;z-index:20;display:none;background:rgba(0,0,0,0);transition:background .22s}
+.veil.show{display:block}
+.veil.on{background:rgba(0,0,0,.35)}
+.menu{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateY(130%);transition:transform .25s ease}
+.veil.on .menu{transform:none}
+.mg,.mc{background:var(--soft);border-radius:14px;overflow:hidden}
+.mt{font-size:13px;color:var(--sec);text-align:center;padding:13px 16px;line-height:1.4}
+.mg button,.mc{display:block;width:100%;min-height:56px;border:0;color:var(--accent);font-size:19px}
+.mg button{background:none}
+.mt+button,.mg button+button{border-top:.5px solid var(--sep)}
+.mc{margin-top:8px;font-weight:600}
+.toast{position:fixed;left:50%;bottom:calc(36px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;max-width:84%;padding:10px 16px;border-radius:12px;background:rgba(0,0,0,.8);color:#fff;font-size:15px;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="head"><div class="seg" id="seg"></div><button class="new" id="new">发帖</button></div>
+<div class="me" id="me"></div>
+<div id="list"></div>
+<button class="load" id="load" hidden>加载更多</button>
+
+<div class="pane" id="write">
+  <div class="bar"><button id="wx">取消</button><b id="wt">发帖</b><button id="wgo" disabled>发布</button></div>
+  <textarea id="wtext" maxlength="1000" placeholder="描述遇到的问题或建议"></textarea>
+  <div class="count" id="wn"></div>
+  <label class="row" id="wonly"><span>仅开发者可见</span><span class="sw"><input type="checkbox" id="only"><i></i></span></label>
+</div>
+
+<div class="pane" id="name">
+  <div class="bar"><button id="nx">取消</button><b>设置昵称</b><button id="ngo" disabled>完成</button></div>
+  <input class="field" id="ntext" maxlength="16" placeholder="昵称" autocomplete="off">
+  <p class="rules" id="rules">发帖即表示你同意：不发布违法、色情、暴力、骚扰、广告或侵犯他人权益的内容。违规内容会被删除，违规用户将被禁止发帖。你可以举报不当内容，或屏蔽其他用户。</p>
+</div>
+
+<div class="veil" id="veil"><div class="menu"><div class="mg" id="mg"></div><button class="mc" id="mc">取消</button></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+// 反馈区：帖子存在开发者的 iCloud 公共库里，经 newhome.board 读写（只有原样没改过的这个应用连得上）
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"发帖": "New Post", "全部": "All", "我的": "Mine", "仅开发者": "Private", "加载更多": "Load More", "取消": "Cancel", "发布": "Post", "描述遇到的问题或建议": "Describe the problem or suggestion", "仅开发者可见": "Only Visible to Developer", "设置昵称": "Set Nickname", "完成": "Done", "昵称": "Nickname", "发帖即表示你同意：不发布违法、色情、暴力、骚扰、广告或侵犯他人权益的内容。违规内容会被删除，违规用户将被禁止发帖。你可以举报不当内容，或屏蔽其他用户。": "By posting, you agree not to share content that is illegal, sexual, violent, harassing, promotional, or that infringes on the rights of others. Content that breaks these rules will be removed, and users who break them will be banned from posting. You can report inappropriate content or block other users.", "同意并继续": "Agree and Continue", "修改": "Edit", "匿名": "Anonymous", "更多": "More", "开发者回复": "Developer Response", "回复": "Reply", "修改回复": "Edit Reply", "回复内容": "Write a reply", "举报": "Report", "屏蔽此用户": "Block User", "删除": "Delete", "禁止此用户发帖": "Ban User from Posting", "举报原因": "Why are you reporting this post?", "垃圾广告": "Spam", "色情低俗": "Sexual Content", "辱骂攻击": "Harassment", "违法违规": "Illegal Content", "其他": "Other", "已举报，我们会尽快处理": "Reported. We'll review it soon.", "屏蔽后，你将不再看到此用户的帖子。": "You won't see posts from this user anymore.", "屏蔽": "Block", "已屏蔽": "User Blocked", "删除此帖子？": "Delete this post?", "删除被举报的内容？": "Delete the reported post?", "禁止此用户在反馈区发帖？": "Ban this user from posting?", "禁止发帖": "Ban", "已禁止发帖": "User Banned", "删除内容": "Delete Post", "忽略": "Dismiss", "已发送，可在「我的」中查看": "Sent. You can find it in Mine.", "还没有帖子": "No Posts Yet", "你还没有发过帖子": "You haven't posted yet.", "没有仅开发者可见的帖子": "No Private Posts", "没有待处理的举报": "No Reports", "登录 iCloud 后，可查看你发过的帖子。": "Sign in to iCloud to see your posts.", "请先在“设置”中登录 iCloud": "Sign in to iCloud in Settings first.", "iCloud 暂时不可用，请稍后重试。": "iCloud isn't available right now. Try again later.", "你已被禁止在反馈区发帖": "You've been banned from posting.", "反馈区暂不可用": "Feedback isn't available right now."}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const call=(act,o)=>window.newhome&&newhome.board?newhome.board(act,o):Promise.reject(new Error(t('反馈区暂不可用')));
+const buzz=k=>{try{newhome.haptic(k)}catch(e){}};
+const TABS=[['all','全部','All'],['mine','我的','Mine'],['notes','仅开发者','Private'],['flags','举报','Reports']];
+const EMPTY={all:'还没有帖子',mine:'你还没有发过帖子',notes:'没有仅开发者可见的帖子',flags:'没有待处理的举报'};
+const WHY=[['spam','垃圾广告'],['sex','色情低俗'],['abuse','辱骂攻击'],['illegal','违法违规'],['other','其他']];
+let me={state:'signin'},tab='all',posts=[],more=null,gen=0,mode='post',target=null,named=null;
+
+function when(ms){if(!ms)return'';const d=new Date(ms),n=new Date();if(d.toDateString()===n.toDateString())return d.toLocaleTimeString(LOC,{hour:'2-digit',minute:'2-digit'});return d.toLocaleDateString(LOC,d.getFullYear()===n.getFullYear()?{month:'short',day:'numeric'}:{year:'numeric',month:'short',day:'numeric'})}
+function toast(s){const e=$('#toast');e.textContent=s;e.classList.add('on');clearTimeout(toast.k);toast.k=setTimeout(()=>e.classList.remove('on'),2600)}
+function open(el){el.classList.add('show');void el.offsetWidth;el.classList.add('on')}
+function shut(el){el.classList.remove('on');setTimeout(()=>{if(!el.classList.contains('on'))el.classList.remove('show')},300)}
+
+// 底下弹出来的一列选项：选了哪个就给哪个的 k，取消给 null
+function menu(title,items){return new Promise(res=>{
+  const v=$('#veil'),g=$('#mg');
+  g.innerHTML=(title?`<div class="mt">${esc(title)}</div>`:'')+items.map(x=>`<button data-k="${x.k}" class="${x.red?'red':''}">${esc(x.label)}</button>`).join('');
+  const done=k=>{shut(v);res(k)};
+  for(const b of g.querySelectorAll('button'))b.onclick=e=>{e.stopPropagation();done(b.dataset.k)};
+  $('#mc').onclick=e=>{e.stopPropagation();done(null)};
+  v.onclick=e=>{if(e.target===v)done(null)};
+  open(v);
+})}
+
+function tabs(){
+  const list=TABS.filter(x=>me.staff||x[0]==='all'||x[0]==='mine');
+  if(!list.some(x=>x[0]===tab))tab='all';
+  $('#seg').innerHTML=list.map(([k,zh,en])=>`<button class="${k===tab?'on':''}" data-k="${k}">${EN?en:zh}</button>`).join('');
+  for(const b of $('#seg').children)b.onclick=()=>{tab=b.dataset.k;tabs();load()};
+}
+
+async function load(next){
+  const g=++gen;
+  if(!next)more=null;
+  if(tab==='mine'&&me.state!=='ok'){posts=[];draw(t(me.state==='signin'?'登录 iCloud 后，可查看你发过的帖子。':'iCloud 暂时不可用，请稍后重试。'));return}
+  try{
+    const r=await call('list',{tab,more:next||null});
+    if(g!==gen)return;
+    posts=next?posts.concat(r.posts||[]):(r.posts||[]);more=r.more||null;draw();
+  }catch(e){if(g!==gen)return;if(next){toast(e.message);draw()}else{posts=[];more=null;draw(e.message)}}
+}
+
+const card=(p,i)=>`<div class="card"><div class="top"><b>${esc(p.nick||t('匿名'))}</b><span>${when(p.at)}</span><button class="more" data-i="${i}" aria-label="${esc(t('更多'))}"><svg width="17" height="4" viewBox="0 0 17 4" fill="currentColor"><circle cx="2" cy="2" r="1.8"/><circle cx="8.5" cy="2" r="1.8"/><circle cx="15" cy="2" r="1.8"/></svg></button></div><div class="text">${esc(p.text)}</div>${p.kind==='Note'?`<span class="tag">${esc(t('仅开发者可见'))}</span>`:''}${p.reply?`<div class="reply"><small><b>${esc(t('开发者回复'))}</b> · ${when(p.replied)}</small><div class="text">${esc(p.reply)}</div></div>`:''}</div>`;
+const flagged=(f,i)=>{const w=WHY.find(x=>x[0]===f.why);return `<div class="card"><div class="top"><b>${esc(f.nick||t('匿名'))}</b><span>${esc(t(w?w[1]:'其他'))} · ${when(f.at)}</span></div><div class="text">${esc(f.text)}</div><div class="acts"><button class="red" data-f="${i}" data-a="del">${esc(t('删除内容'))}</button><button class="red" data-f="${i}" data-a="ban">${esc(t('禁止发帖'))}</button><button data-f="${i}" data-a="ok">${esc(t('忽略'))}</button></div></div>`};
+
+function draw(note){
+  $('#me').innerHTML=tab==='mine'&&me.state==='ok'&&me.nick?`<span>${esc(t('昵称'))}${EN?': ':'：'}${esc(me.nick)}</span><button class="link" id="rename">${esc(t('修改'))}</button>`:'';
+  if($('#rename'))$('#rename').onclick=()=>naming();
+  $('#load').hidden=!more||!posts.length;$('#load').disabled=false;
+  if(!posts.length){$('#list').innerHTML=`<div class="empty">${esc(note||t(EMPTY[tab]))}</div>`;return}
+  $('#list').innerHTML=posts.map((p,i)=>tab==='flags'?flagged(p,i):card(p,i)).join('');
+  for(const b of document.querySelectorAll('.more'))b.onclick=()=>act(posts[+b.dataset.i]);
+  for(const b of document.querySelectorAll('[data-a]'))b.onclick=()=>handle(posts[+b.dataset.f],b.dataset.a);
+}
+
+// 一帖右上角的「更多」：别人的能举报、屏蔽；自己的能删；开发者还能回复、删任何一帖、禁止发帖
+async function act(p){
+  if(!p)return;
+  const items=[];
+  if(me.staff)items.push({k:'reply',label:t(p.reply?'修改回复':'回复')});
+  if(!p.mine){items.push({k:'flag',label:t('举报')});items.push({k:'block',label:t('屏蔽此用户'),red:1})}
+  if(p.mine||me.staff)items.push({k:'del',label:t('删除'),red:1});
+  if(me.staff&&!p.mine&&p.who)items.push({k:'ban',label:t('禁止此用户发帖'),red:1});
+  const k=await menu(null,items);
+  try{
+    if(k==='reply')return replying(p);
+    if(k==='flag'){
+      const why=await menu(t('举报原因'),WHY.map(([k,s])=>({k,label:t(s)})));if(!why)return;
+      await call('flag',{id:p.id,kind:p.kind,text:p.text,nick:p.nick,who:p.who,why});
+      posts=posts.filter(x=>x!==p);draw();toast(t('已举报，我们会尽快处理'));return}
+    if(k==='block'){
+      if(await menu(t('屏蔽后，你将不再看到此用户的帖子。'),[{k:'y',label:t('屏蔽'),red:1}])!=='y')return;
+      await call('block',{who:p.who});posts=posts.filter(x=>x.who!==p.who);draw();toast(t('已屏蔽'));return}
+    if(k==='del'){
+      if(await menu(t('删除此帖子？'),[{k:'y',label:t('删除'),red:1}])!=='y')return;
+      await call('remove',{id:p.id});posts=posts.filter(x=>x!==p);buzz('success');draw();return}
+    if(k==='ban'){
+      if(await menu(t('禁止此用户在反馈区发帖？'),[{k:'y',label:t('禁止发帖'),red:1}])!=='y')return;
+      await call('ban',{who:p.who});toast(t('已禁止发帖'))}
+  }catch(e){toast(e.message)}
+}
+
+// 开发者看举报：删掉被举报的那一帖、禁止那个人发帖、或者忽略
+async function handle(f,a){
+  if(!f)return;
+  try{
+    if(a==='ban'){
+      if(await menu(t('禁止此用户在反馈区发帖？'),[{k:'y',label:t('禁止发帖'),red:1}])!=='y')return;
+      await call('ban',{who:f.whom});toast(t('已禁止发帖'));return}
+    if(a==='del'){
+      if(await menu(t('删除被举报的内容？'),[{k:'y',label:t('删除'),red:1}])!=='y')return;
+      await call('remove',{id:f.post})}
+    await call('done',{id:f.id});
+    posts=posts.filter(x=>x!==f);buzz('success');draw();
+  }catch(e){toast(e.message)}
+}
+
+function naming(){return new Promise(res=>{
+  named=res;
+  const first=!me.agreed;
+  $('#rules').hidden=!first;$('#ngo').textContent=t(first?'同意并继续':'完成');
+  $('#ntext').value=me.nick||'';$('#ngo').disabled=!$('#ntext').value.trim();
+  open($('#name'));$('#ntext').focus();
+})}
+function named_(ok){$('#ntext').blur();shut($('#name'));if(named)named(ok);named=null}
+$('#ntext').oninput=()=>{$('#ngo').disabled=!$('#ntext').value.trim()};
+$('#nx').onclick=()=>named_(false);
+$('#ngo').onclick=async()=>{
+  const n=$('#ntext').value.trim();if(!n)return;
+  $('#ngo').disabled=true;
+  try{const r=await call('nick',{nick:n});if(!me.agreed){await call('agree');me.agreed=true}me.nick=r.nick;named_(true);draw()}
+  catch(e){toast(e.message)}finally{$('#ngo').disabled=!$('#ntext').value.trim()}
+};
+
+async function compose(){
+  if(me.state!=='ok'){toast(t(me.state==='signin'?'请先在“设置”中登录 iCloud':'iCloud 暂时不可用，请稍后重试。'));return}
+  if(me.banned){toast(t('你已被禁止在反馈区发帖'));return}
+  if((!me.agreed||!me.nick)&&!await naming())return;
+  mode='post';target=null;
+  $('#wt').textContent=t('发帖');$('#wtext').placeholder=t('描述遇到的问题或建议');$('#wonly').hidden=false;
+  $('#wtext').value=localStorage.getItem('draft')||'';typed();open($('#write'));$('#wtext').focus();
+}
+function replying(p){
+  mode='reply';target=p;
+  $('#wt').textContent=t('回复');$('#wtext').placeholder=t('回复内容');$('#wonly').hidden=true;
+  $('#wtext').value=p.reply||'';typed();open($('#write'));$('#wtext').focus();
+}
+function typed(){
+  const n=$('#wtext').value.trim().length;
+  $('#wgo').disabled=mode==='post'&&!n;
+  $('#wn').textContent=n>800?n+'/1000':'';
+  if(mode==='post')localStorage.setItem('draft',$('#wtext').value);
+}
+$('#wtext').oninput=typed;
+$('#wx').onclick=()=>{$('#wtext').blur();shut($('#write'))};
+$('#wgo').onclick=async()=>{
+  const text=$('#wtext').value.trim();if(mode==='post'&&!text)return;
+  $('#wgo').disabled=true;
+  try{
+    if(mode==='post'){
+      const p=await call('post',{text,only:$('#only').checked});
+      $('#wtext').value='';$('#only').checked=false;localStorage.removeItem('draft');
+      buzz('success');$('#wtext').blur();shut($('#write'));
+      if(tab==='mine'||(tab==='all'&&p.kind==='Post')){posts.unshift(p);draw()}
+      if(p.kind==='Note'&&tab!=='mine')toast(t('已发送，可在「我的」中查看'));
+    }else{
+      const r=await call('reply',{id:target.id,text});
+      if(r.reply){target.reply=r.reply;target.replied=r.replied}else delete target.reply;
+      buzz('success');$('#wtext').blur();shut($('#write'));draw();
+    }
+  }catch(e){toast(e.message)}finally{typed()}
+};
+
+$('#new').onclick=compose;
+$('#load').onclick=()=>{if(more){$('#load').disabled=true;load(more)}};
+async function hello(){try{me=await call('me')}catch(e){me={state:'off'}}tabs();load()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)hello()});
+hello();
+</script>
+</body>
+</html>

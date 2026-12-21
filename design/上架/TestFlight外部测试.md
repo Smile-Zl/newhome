@@ -26,7 +26,7 @@ Yowo is a productivity app for the AI services you already use. Connect DeepSeek
 - 长按首页日期 →「编辑首页」，添加便签、照片，拖动、移除。
 - 「设置」→「外观」换主题、气泡和卡片材质。
 - iPad：横放时「对话」页左边是列表、右边是聊天。
-- 遇到问题：截屏后在 TestFlight 里提交反馈，或在「设置」→「关于」→「反馈」中发送。
+- 遇到问题：截屏后在 TestFlight 里提交反馈，或在「设置」→「关于」→「反馈」中发帖。
 
 **What to Test（English）**
 

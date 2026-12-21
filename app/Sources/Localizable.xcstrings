@@ -2225,6 +2225,16 @@
         }
       }
     },
+    "你已被禁止在反馈区发帖": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’ve been banned from posting."
+          }
+        }
+      }
+    },
     "你此前已删除，未导入": {
       "localizations": {
         "en": {
@@ -3233,6 +3243,16 @@
         }
       }
     },
+    "内容包含不当用语，请修改后再发布": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This post contains inappropriate language. Edit it and try again."
+          }
+        }
+      }
+    },
     "内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在「设置 → 工具权限」中撤销。": {
       "localizations": {
         "en": {
@@ -3243,12 +3263,32 @@
         }
       }
     },
+    "内容已被删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This post was deleted."
+          }
+        }
+      }
+    },
     "内容未通过该服务的审核": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The content didn’t pass the service’s review"
+          }
+        }
+      }
+    },
+    "内容过长，请删减后再发布": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This post is too long. Shorten it and try again."
           }
         }
       }
@@ -3965,6 +4005,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Feedback"
+          }
+        }
+      }
+    },
+    "反馈区暂不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback isn’t available right now."
+          }
+        }
+      }
+    },
+    "发布太频繁，请稍后再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’re posting too often. Try again later."
+          }
+        }
+      }
+    },
+    "发帖反馈问题和建议，查看开发者的回复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post problems and suggestions, and read replies from the developer."
           }
         }
       }
@@ -8261,6 +8331,16 @@
         }
       }
     },
+    "报告问题": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report a Problem"
+          }
+        }
+      }
+    },
     "拍照": {
       "localizations": {
         "en": {
@@ -8759,6 +8839,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Play Video: %@"
+          }
+        }
+      }
+    },
+    "操作失败，请稍后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong. Try again later."
           }
         }
       }
@@ -9573,6 +9663,16 @@
         }
       }
     },
+    "昵称需为 1 至 16 个字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicknames must be 1 to 16 characters."
+          }
+        }
+      }
+    },
     "显示": {
       "localizations": {
         "en": {
@@ -10119,6 +10219,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Server Address (e.g., homeassistant.local:8123)"
+          }
+        }
+      }
+    },
+    "服务器繁忙，请稍后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server is busy. Try again later."
           }
         }
       }
@@ -11973,6 +12083,16 @@
         }
       }
     },
+    "此应用已被修改，无法连接反馈区。请删除此应用，再从「设置」中的「反馈」打开。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app was modified and can’t connect to Feedback. Delete it, then open Feedback from Settings again."
+          }
+        }
+      }
+    },
     "此应用的所有版本、文件及应用中存储的数据都将被删除。删除后无法恢复。": {
       "localizations": {
         "en": {
@@ -12069,6 +12189,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This document will be deleted from this device. This action can’t be undone."
+          }
+        }
+      }
+    },
+    "此昵称不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This nickname isn’t available."
           }
         }
       }
@@ -12449,6 +12579,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bubbles"
+          }
+        }
+      }
+    },
+    "没有权限执行此操作": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You don’t have permission to do this."
           }
         }
       }
@@ -13973,6 +14113,16 @@
         }
       }
     },
+    "网络不可用，请稍后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The network isn’t available. Try again later."
+          }
+        }
+      }
+    },
     "网页": {
       "localizations": {
         "en": {
@@ -14973,12 +15123,32 @@
         }
       }
     },
+    "请先在“设置”中登录 iCloud": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to iCloud in Settings first."
+          }
+        }
+      }
+    },
     "请先打开 Yowo": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Open Yowo First"
+          }
+        }
+      }
+    },
+    "请先设置昵称": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a nickname first."
           }
         }
       }
@@ -15099,6 +15269,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start speaking. What you say is sent automatically when you pause."
+          }
+        }
+      }
+    },
+    "请输入内容": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter some text."
           }
         }
       }

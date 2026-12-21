@@ -373,7 +373,7 @@ nonisolated struct Tool {
                 "kind": ["type": "string", "enum": ["background", "page"]],
                 "icon": s("应用图标：一个贴切的 SF Symbols 线条图标名（不带 .fill），比如 drop、hourglass、gamecontroller、book.closed。只换图标就只写 name 和 icon、color"),
                 "color": s("图标颜色 #RRGGBB，不写就跟主题色"),
-                "preset": ["type": "boolean", "description": "装现成的：记账、倒数日、番茄钟、习惯打卡 这四样已经做好了，对方要的就是它就只写 name（照着写）和 preset true，比从头写快"],
+                "preset": ["type": "boolean", "description": "装现成的：记账、倒数日、番茄钟、习惯打卡、反馈（发帖给开发者提问题、建议，能选仅开发者可见）这五样已经做好了，对方要的就是它就只写 name（照着写）和 preset true，比从头写快"],
                 "html": s("完整的 HTML，样式和代码都写在里面"),
                 "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么"), "file": s("改拆开的哪个文件，不写是主页面")]], "description": "只改几处的时候用，就不用再写 html"],
                 "files": ["type": "array", "items": ["type": "object", "properties": ["path": s("比如 game.js、levels/1.json"), "content": s("文件全文")]], "description": "大一点的游戏、应用可以拆成几个文件，页面里用 <script src=\"/f/game.js\"></script>、fetch('/f/levels/1.json') 拿。不写的沿用上一版"],

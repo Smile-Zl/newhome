@@ -113,7 +113,7 @@ struct FeedbackPage: View {
             .themedRow()
         }
         .modifier(Floor())
-        .navigationTitle("反馈").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("报告问题").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("分享") { out = Report.file(words, faults: attach ? faults : nil).map { Works.Shared(url: $0) } }

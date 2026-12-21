@@ -947,3 +947,21 @@ Sources	当前没有可用的服务。可在「图片服务」中直接连接，
 Sources	按张计费，费用由所选服务收取。使用自己的电脑时不产生费用。		Billed per image by the selected service. There’s no charge when you use your own computer.
 Sources	Apple 图乐园		Apple Image Playground
 Sources	未连接其他服务时，使用 Apple 图乐园生成图片，不产生费用。		When no other service is connected, images are created with Apple Image Playground at no charge.
+Sources	反馈区暂不可用		Feedback isn’t available right now.
+Sources	操作失败，请稍后重试		Something went wrong. Try again later.
+Sources	昵称需为 1 至 16 个字		Nicknames must be 1 to 16 characters.
+Sources	此昵称不可用		This nickname isn’t available.
+Sources	没有权限执行此操作		You don’t have permission to do this.
+Sources	请输入内容		Enter some text.
+Sources	内容过长，请删减后再发布		This post is too long. Shorten it and try again.
+Sources	请先设置昵称		Set a nickname first.
+Sources	内容包含不当用语，请修改后再发布		This post contains inappropriate language. Edit it and try again.
+Sources	发布太频繁，请稍后再试		You’re posting too often. Try again later.
+Sources	你已被禁止在反馈区发帖		You’ve been banned from posting.
+Sources	请先在“设置”中登录 iCloud		Sign in to iCloud in Settings first.
+Sources	网络不可用，请稍后重试		The network isn’t available. Try again later.
+Sources	内容已被删除		This post was deleted.
+Sources	服务器繁忙，请稍后重试		The server is busy. Try again later.
+Sources	此应用已被修改，无法连接反馈区。请删除此应用，再从「设置」中的「反馈」打开。		This app was modified and can’t connect to Feedback. Delete it, then open Feedback from Settings again.
+Sources	发帖反馈问题和建议，查看开发者的回复		Post problems and suggestions, and read replies from the developer.
+Sources	报告问题		Report a Problem

@@ -316,11 +316,12 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const pend=new Map(),doc=Math.random().toString(36).slice(2,12);let nid=0;const post=o=>{try{webkit.messageHandlers.home.postMessage(o);return true}catch(e){return false}};
       Object.defineProperty(window,'__home',{value:(d,id,r)=>{if(d!==doc)return;const p=pend.get(id);if(!p)return;pend.delete(id);r&&r.error?p.reject(new Error(r.error)):p.resolve(r)}});
       const turn=o=>new Promise((res,rej)=>{o=o||{};const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'turn',id,doc,state:typeof o.state==='string'?o.state:JSON.stringify(o.state??''),actions:JSON.stringify(o.actions||[]),note:String(o.note||'')})){pend.delete(id);rej(new Error('这里用不了'))}});
+      const board=(act,o)=>new Promise((res,rej)=>{const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'board',id,doc,act:String(act||''),args:JSON.stringify(o||{})})){pend.delete(id);rej(new Error('这里用不了'))}});
       const widget=(t,v)=>{post({op:'note',title:String(t??''),value:String(v??'')})};
       const remind=(at,text,key)=>{post({op:'remind',at:Number(at),text:String(text??''),key:String(key??'main')})};
       const unremind=key=>{post({op:'unremind',key:String(key??'main')})};
       const screen=o=>{o=typeof o==='string'?{orient:o}:(o||{});post({op:'screen',orient:String(o.orient||''),full:'full' in o?!!o.full:null})};
-      Object.defineProperty(window,'newhome',{value:Object.freeze({lang:'__LANG__',haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,ai:Object.freeze({turn})})});
+      Object.defineProperty(window,'newhome',{value:Object.freeze({lang:'__LANG__',haptic:k=>{post({op:'haptic',kind:String(k||'light')})},screen,widget,remind,unremind,board,ai:Object.freeze({turn})})});
       const calm=()=>{try{const h=document.documentElement;if(!h)return;h.style.touchAction='pan-x pan-y';const m=document.querySelector('meta[name=viewport]');if(m&&!/user-scalable=no/.test(m.content))m.content=m.content.replace(/,?\s*(user-scalable|maximum-scale)\s*=\s*[^,]*/g,'')+',maximum-scale=1,user-scalable=no'}catch(e){}};
       calm();addEventListener('DOMContentLoaded',calm);
       const rgba=c=>{c=c||'';if(!/^(rgba?|color)\(/.test(c))return null;let k=1;if(/^color\(/.test(c)){c=c.replace(/^color\(\s*[\w-]+/,'');k=255}const m=c.match(/[\d.]+/g);if(!m||m.length<3)return null;return[+m[0]*k,+m[1]*k,+m[2]*k,m.length>3?+m[3]:1]};
@@ -381,12 +382,17 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard !trial, !thing.scene, let home, home.playing?.root == thing.root else { return }
             if let m = Spin.mask(d["orient"] as? String ?? "") { Spin.set(m) }
             if let full = d["full"] as? Bool { home.playFull = full }
+        case "board":      // 自带的「反馈」连反馈区（见 Board）：只认原样没改过的那个
+            guard let id = d["id"] as? Int, let doc = d["doc"] as? String, doc.count <= 20, doc.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
+            let reply = answer(doc, id)
+            let act = d["act"] as? String ?? "", args = d["args"] as? String ?? "{}"
+            guard args.utf8.count <= 20_000, let o = (try? JSONSerialization.jsonObject(with: Data(args.utf8))) as? [String: Any] else { return reply(["error": String(localized: "操作失败，请稍后重试")]) }
+            if trial { return reply(Board.idle(act)) }      // 试跑不连网
+            guard !thing.scene, Board.genuine(box.page(thing.id)) else { return reply(["error": String(localized: "此应用已被修改，无法连接反馈区。请删除此应用，再从「设置」中的「反馈」打开。")]) }
+            Task { reply(await Board.shared.handle(act, o)) }
         case "turn":
             guard let id = d["id"] as? Int, let doc = d["doc"] as? String, doc.count <= 20, doc.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
-            let reply: ([String: Any]) -> Void = { [weak self] r in      // 回给发问的那一页（重开过的页面编号对不上就不认）
-                guard let self, !closed, let data = try? JSONSerialization.data(withJSONObject: r, options: [.fragmentsAllowed]) else { return }
-                view?.evaluateJavaScript("__home('\(doc)',\(id),JSON.parse(\(Plug.literal(String(decoding: data, as: UTF8.self)))))")
-            }
+            let reply = answer(doc, id)
             let state = d["state"] as? String ?? "", actions = d["actions"] as? String ?? "[]", note = d["note"] as? String ?? ""
             guard state.utf8.count <= 20_000, actions.utf8.count <= 50_000, note.utf8.count <= 4_000 else { return reply(["error": "局面或动作太长了"]) }
             // 试跑不真去问（不花钱）：回第一个动作
@@ -406,6 +412,14 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
                 if !Task.isCancelled { reply(r) }
             }
         default: break
+        }
+    }
+
+    /// 回给发问的那一页（重开过的页面编号对不上就不认）
+    private func answer(_ doc: String, _ id: Int) -> ([String: Any]) -> Void {
+        { [weak self] r in
+            guard let self, !closed, let data = try? JSONSerialization.data(withJSONObject: r, options: [.fragmentsAllowed]) else { return }
+            view?.evaluateJavaScript("__home('\(doc)',\(id),JSON.parse(\(Plug.literal(String(decoding: data, as: UTF8.self)))))")
         }
     }
 

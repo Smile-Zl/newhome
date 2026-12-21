@@ -421,6 +421,7 @@ struct Switches: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     @State private var open: String?      // 点了哪个 AI
+    @State private var opening = false    // 「反馈」第一次打开：正在装
 
     var body: some View {
         NavigationStack {
@@ -447,7 +448,14 @@ struct Switches: View {
                     NavigationLink { List { BackupSection().themedRow() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 } header: { Text("数据").head() }
                 Section {
-                    NavigationLink { FeedbackPage() } label: { Label("反馈", systemImage: "exclamationmark.bubble") }
+                    Button(action: board) {
+                        LabeledContent {
+                            if opening { ProgressView() }
+                        } label: { Label { Text("反馈").foregroundStyle(Color.primary) } icon: { Image(systemName: "bubble.left.and.text.bubble.right") } }
+                    }
+                    .disabled(opening)
+                    .accessibilityIdentifier("设置.反馈")
+                    NavigationLink { FeedbackPage() } label: { Label("报告问题", systemImage: "exclamationmark.bubble") }
                     LabeledContent { Text(Report.version) } label: { Label("版本", systemImage: "info.circle") }
                 } header: { Text("关于").head() }
               }
@@ -461,6 +469,26 @@ struct Switches: View {
             .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
         }
         .presentationDetents([.large])
+    }
+
+    /// 反馈：打开自带的小应用「反馈」（没装过先装上）。设置收下去再打开，不然盖不上去
+    private func board() {
+        if let t = home.made(Board.app) { return show(t) }
+        guard let p = Preset.all.first(where: { $0.name == Board.app }) else { return }
+        opening = true
+        Task {
+            _ = await home.install(p)
+            opening = false
+            if let t = home.made(Board.app) { show(t) }
+        }
+    }
+
+    private func show(_ t: Thing) {
+        home.switching = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            home.playing = t
+        }
     }
 }
 

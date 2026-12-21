@@ -1141,13 +1141,27 @@ struct CoreTests {
     }
 
     @MainActor @Test func 推荐的小程序都能装() async throws {
-        #expect(Preset.all.map(\.name) == ["记账", "倒数日", "番茄钟", "习惯打卡"])
+        #expect(Preset.all.map(\.name) == ["记账", "倒数日", "番茄钟", "习惯打卡", "反馈"])
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         for p in Preset.all {
             let r = await home.install(p)
             #expect(r.hasPrefix("做好了"), "\(p.name)：\(r)")
         }
-        #expect(home.apps.count == 4)
+        #expect(home.apps.count == 5)
+        let board = try #require(home.made(Board.app))
+        #expect(Board.genuine(home.box.page(board.id)))      // 装好的就是原样的：连得上反馈区
+        try Data("<b>改过的</b>".utf8).write(to: home.box.page(board.id))
+        #expect(!Board.genuine(home.box.page(board.id)))
+    }
+
+    @Test func 反馈区挡掉不当的字和冒充的昵称() {
+        #expect(Board.clean("新版本闪退了，麻烦看看"))
+        #expect(!Board.clean("你个 傻 逼") && !Board.clean("FUCK this"))
+        #expect(Board.reserved("Yowo 官方") && Board.reserved("开发者小米") && Board.reserved("Admin"))
+        #expect(!Board.reserved("小米"))
+        #expect(Board.idle("me")["state"] as? String == "signin")      // 试跑、模拟器里像没登录：能看，是空的
+        #expect((Board.idle("list")["posts"] as? [Any])?.isEmpty == true)
+        #expect(Board.idle("post")["error"] != nil)
     }
 
     @MainActor @Test func 对话能改名而且不算聊过() async throws {

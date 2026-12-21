@@ -57,10 +57,10 @@ targets:
       path: Sources/Newhome.entitlements
       properties:
         com.apple.security.application-groups: [group.app.newhome]
-        # iCloud 自动备份（iCloud Drive 文档，容器 iCloud.app.newhome）
+        # iCloud 自动备份（iCloud Drive 文档）和反馈区（CloudKit 公共数据库），同一个容器 iCloud.app.newhome
         com.apple.developer.icloud-container-identifiers: [iCloud.app.newhome]
         com.apple.developer.ubiquity-container-identifiers: [iCloud.app.newhome]
-        com.apple.developer.icloud-services: [CloudDocuments]
+        com.apple.developer.icloud-services: [CloudDocuments, CloudKit]
         # 手机上跑小帮手模型、大一点的游戏：多要点内存
         com.apple.developer.kernel.increased-memory-limit: true
         com.apple.developer.kernel.extended-virtual-addressing: true
