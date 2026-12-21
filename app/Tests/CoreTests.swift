@@ -1116,6 +1116,33 @@ struct CoreTests {
         #expect(Plug.engines["../secrets"] == nil)
     }
 
+    @MainActor @Test func 群里私下说的只有那一家看得到() async throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
+        let a = UUID()
+        var open = Page.Line(id: UUID(), mine: true, text: "你们觉得首页用什么颜色", at: .now)
+        open.ears = ["deepseek", "kimi"]
+        var d = Page.Line(id: UUID(), mine: false, text: "浅灰")
+        d.who = "deepseek"
+        var hush = Page.Line(id: UUID(), mine: true, text: "其实我更想听你的", at: .now)
+        hush.ears = ["kimi"]
+        var k = Page.Line(id: UUID(), mine: false, text: "那就米白")
+        (k.who, k.ears) = ("kimi", ["kimi"])
+        try shelf.save(Page(id: a, lines: [open, d, hush, k], members: ["deepseek", "kimi"]), [Entry(id: a, title: "颜色", date: .now)])
+        let home = Home(shelf: shelf)
+        home.seat([Mind(id: "deepseek", name: "DeepSeek", base: "x", style: .openai, models: ["m"], model: "m"),
+                   Mind(id: "kimi", name: "Kimi", base: "x", style: .openai, models: ["m"], model: "m")], using: "deepseek")
+        home.open(a)
+        #expect(home.bubbles.map(\.aside) == [nil, nil, "kimi", "kimi"])
+        let ds = try await home.turnsForModel(me: "deepseek x m", speaker: "deepseek")
+        #expect(ds.count == 2 && !ds.contains { $0.text.contains("米白") || $0.text.contains("更想听") })      // DeepSeek 连有过这一来一回都不知道
+        let km = try await home.turnsForModel(me: "kimi x m", speaker: "kimi")
+        #expect(km.count == 4 && km[2].text.contains("私下只发给了你") && km[2].text.contains("其实我更想听你的") && !km[3].mine)
+        // 选了私下发给谁：换一段对话就不算了
+        home.whisper = "kimi"
+        home.fresh()
+        #expect(home.whisper == nil)
+    }
+
     @MainActor @Test func 群里让它们自己聊和群名() {
         let ms = [Mind(id: "a", name: "小树", base: "x", style: .openai, models: ["m"], model: "m"), Mind(id: "b", name: "阿灯", base: "x", style: .openai, models: ["m"], model: "m")]
         #expect(Crowd.talking("你们俩商量一下周末去哪") && !Crowd.talking("小树你觉得呢"))

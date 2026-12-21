@@ -1715,6 +1715,16 @@
         }
       }
     },
+    "仅 %@ 可见": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only %@ can see this"
+          }
+        }
+      }
+    },
     "仅在本机": {
       "localizations": {
         "en": {
@@ -4025,6 +4035,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "An error occurred. Try again later."
+          }
+        }
+      }
+    },
+    "发给所有人": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to Everyone"
           }
         }
       }
@@ -13359,6 +13379,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Frosted"
+          }
+        }
+      }
+    },
+    "私下发给": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send Privately To"
+          }
+        }
+      }
+    },
+    "私下回复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private reply"
           }
         }
       }

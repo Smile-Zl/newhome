@@ -60,7 +60,7 @@ actor SaidIndex {
                 guard let lines = u.name.isEmpty ? shelf.tail(one.id)?.lines : shelf.part(one.id, u.name) else { continue }
                 try db.tx {
                     try wipe(id, u.name)
-                    for (k, l) in lines.enumerated() where !l.text.isEmpty && l.cue != true {
+                    for (k, l) in lines.enumerated() where !l.text.isEmpty && l.cue != true && l.ears?.count != 1 {      // 群里私下说的不编进来：翻原话的不分是谁在翻
                         try db.run("INSERT INTO said(chat, unit, seq, line, mine, who, at, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                                    .text(id), .text(u.name), Val(k), .text(l.id.uuidString), Val(l.mine), Val(l.mine ? nil : l.who ?? one.owner), .real(l.at?.timeIntervalSince1970 ?? 0), .text(l.text))
                         let t = Cut.plain(String(l.text.prefix(4000)))

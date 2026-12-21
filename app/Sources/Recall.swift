@@ -529,9 +529,10 @@ extension Home {
         var left = 20, recentPictures = Set<UUID>()
         for b in shown.reversed() where b.mine && !b.pictures.isEmpty && left > 0 { recentPictures.insert(b.id); left -= b.pictures.count }
         for (i, b) in shown.enumerated() {
+            if let a = b.aside, let speaker, a != speaker { continue }      // 群里私下跟别家说的、别家私下回的：这一家看不到
             // 语音条：告诉它是语音、多长；字是手机转的，可能有错
             let heardNote = b.voice.isEmpty ? "" : "〔对方发了一条 \(max(1, Int(b.seconds.rounded()))) 秒的语音，" + (b.text.isEmpty ? "手机没听清说了什么〕" : "下面是手机转的字，可能有听错的〕\n")
-            let text = (b.tone.isEmpty || !Tone.on ? "" : "〔手机从语音里听出：\(b.tone)。只作参考，不要直接说出来，也不要下情绪结论〕") + (b.cue ? "〔这句不是对方说的，是 Yowo 替你起的头〕" : "") + (b.edited ? "〔这句对方改过〕" : "") + heardNote + (b.mine ? Vault.cover(b.text, masks[b.id.uuidString] ?? []) : Home.unmark(Vault.cover(b.text, masks[b.id.uuidString] ?? [])))
+            let text = (b.tone.isEmpty || !Tone.on ? "" : "〔手机从语音里听出：\(b.tone)。只作参考，不要直接说出来，也不要下情绪结论〕") + (b.cue ? "〔这句不是对方说的，是 Yowo 替你起的头〕" : "") + (b.mine && b.aside != nil ? "〔这句对方私下只发给了你，群里别家看不到；你回的这一段也只有对方看得到，别家问起不要转述〕" : "") + (b.edited ? "〔这句对方改过〕" : "") + heardNote + (b.mine ? Vault.cover(b.text, masks[b.id.uuidString] ?? []) : Home.unmark(Vault.cover(b.text, masks[b.id.uuidString] ?? [])))
             // 群里别家说的：只给它看说了什么（不带它们动的手、原样），前面写上是谁
             if let speaker, !b.mine, Crowd.author(b, members: members) != speaker {
                 let who = Crowd.name(Crowd.author(b, members: members), minds: minds)

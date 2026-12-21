@@ -541,3 +541,7 @@ Sources	从首页移除此内容？		Remove this from Home?
 Sources	系统已开启“减弱动态效果”，灯光不会流动。		Reduce Motion is on in Settings, so the lights won’t move.
 Sources	低电量模式下，灯光不会流动。		The lights don’t move in Low Power Mode.
 Sources	备份已创建，正在上传到 iCloud。		The backup was created and is uploading to iCloud.
+Sources	私下发给		Send Privately To
+Sources	仅 %@ 可见		Only %@ can see this
+Sources	发给所有人		Send to Everyone
+Sources	私下回复		Private reply
