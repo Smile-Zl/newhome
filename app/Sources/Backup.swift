@@ -291,6 +291,7 @@ nonisolated enum Backup {
     static func settings(_ d: UserDefaults = .standard) -> Data {
         var out: [String: Any] = [:]
         for k in keys { if let v = d.object(forKey: k) { out[k] = v } }
+        if out["home.board"] == nil { out["home.board"] = Data() }      // 没摆过也写上：恢复时认得出这是带着首页的备份（空的读出来就是没摆）
         return (try? PropertyListSerialization.data(fromPropertyList: out, format: .binary, options: 0)) ?? Data()
     }
 

@@ -119,7 +119,7 @@ nonisolated enum Slabs {
         var taken = Set<Int>()
         var out: [(col: Int, row: Int)] = []
         for (w0, h0) in spans {
-            let w = min(max(w0, 1), 4), h = min(max(h0, 1), 8)
+            let w = min(max(w0, 1), 4), h = min(max(h0, 1), 8), before = out.count
             var r = 0
             search: while r < 400 {
                 for c in 0...(4 - w) {
@@ -132,7 +132,7 @@ nonisolated enum Slabs {
                 }
                 r += 1
             }
-            if out.count < spans.count { out.append((0, r)) }      // 四百行都满了：放在最底下，位置跟块一一对上
+            if out.count == before { out.append((0, r)) }      // 四百行都满了：放在最底下，位置跟块一一对上
         }
         return out
     }
