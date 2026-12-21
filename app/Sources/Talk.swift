@@ -715,7 +715,6 @@ private struct Row: View {
                 }
                 if !gifts.isEmpty { FaceChips(bubble: bubble, marks: gifts).padding(.top, bubble.voice.isEmpty && bubble.text.isEmpty ? 0 : -14).padding(.horizontal, 10) }
                 if bubble.called { Label("语音通话", systemImage: "phone").font(.ui(.caption2)).foregroundStyle(.secondary) }
-                if home.isGroup, let w = bubble.aside { Label(String(localized: "仅 \(Crowd.name(w, minds: home.minds)) 可见"), systemImage: "lock").font(.ui(.caption2)).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
             .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
@@ -776,7 +775,6 @@ private struct Row: View {
         return HStack(spacing: 6) {
             if paint.avatar, let speaker { Avatar(mind: speaker, side: 22).accessibilityHidden(true) }
             if home.isGroup || paint.names { Text(who).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }
-            if home.isGroup, bubble.aside != nil { Image(systemName: "lock").font(.ui(.caption2)).foregroundStyle(.secondary).accessibilityLabel("私下回复") }      // 私下回的：只有对方看得到
         }
     }
 
@@ -1004,13 +1002,6 @@ private struct Composer: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
             Button("文件", systemImage: "folder") { filing = true }
             Button("表情", systemImage: "face.smiling") { memeOpen = true }
-            if home.isGroup {
-                Menu("私下发给", systemImage: "lock") {
-                    ForEach(home.members.compactMap { id in home.minds.first { $0.id == id } }) { m in
-                        Button(m.name) { home.whisper = m.id }
-                    }
-                }
-            }
         } label: {
             Group { if let p = paint.icons["plus"] { ButtonPic(name: p, side: 30) } else { Image(systemName: "plus").font(.ui(.body).weight(.medium)).foregroundStyle(.secondary) } }
                 .frame(width: 44, height: 50).contentShape(.rect)
@@ -1101,15 +1092,6 @@ private struct Composer: View {
                     }
                     .padding(.horizontal, 16).padding(.top, 10)
                 }
-            }
-            if home.isGroup, let w = home.whisper, home.members.contains(w) {      // 私下发给谁：一直挂着，点叉回到发给所有人
-                HStack(spacing: 8) {
-                    Label(String(localized: "仅 \(Crowd.name(w, minds: home.minds)) 可见"), systemImage: "lock.fill").font(.ui(.footnote)).foregroundStyle(.secondary)
-                    Spacer()
-                    Button { home.whisper = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("发给所有人")
-                }
-                .padding(.horizontal, 20).padding(.top, 10)
-                .accessibilityIdentifier("私下发给")
             }
             if let q = home.quoting {
                 HStack(spacing: 8) {

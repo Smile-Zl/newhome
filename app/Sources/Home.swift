@@ -22,8 +22,6 @@ import UserNotifications
     @ObservationIgnored var memoAt = 0         // 贴的时候忘掉过几次
     @ObservationIgnored var searched = false   // 它这句自己联网搜过
     @ObservationIgnored var ears: [String] = []      // 群聊：说这句时在场的有谁（之后拉进来、请出去都不变）
-    /// 群里私下说的（只有一家听见）：是跟哪一家。对方那句、它回的那句都是
-    var aside: String? { ears.count == 1 ? ears.first : nil }
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     var files: [String] = []                   // 带的文件（「资料」里的文件名）
     var meme = ""                              // 发的是一张表情（表情包库里的编号）
@@ -218,7 +216,6 @@ import UserNotifications
     @ObservationIgnored var jotStuck = false                  // 手记的文件读不懂又挪不开
     @ObservationIgnored var heldRings: [String: Ringer.Kept] = [:]
     var quoting: (text: String, mine: Bool, of: UUID)?     // 输入框上面正挂着要引用的那句
-    var whisper: String?      // 群里：接下来的话私下只发给这一家（换一段对话就不算了）
     var films: [Reel] = Reel.kept { didSet { Reel.kept = films } }      // 正在做的、没做成的视频
     @ObservationIgnored var filmSeen: [String: Date] = [:]      // 每段上回什么时候看的
     @ObservationIgnored var filmTries: [String: Int] = [:]
@@ -526,7 +523,7 @@ import UserNotifications
         return was
     }
 
-    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; whisper = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。没画着的：只画它前后那一截；还没拿出来的先拿出来
     func jump(chat: UUID, line: UUID) {
@@ -571,7 +568,6 @@ import UserNotifications
         helperReset()
         if let q = quoting { typedQuotes[id] = q } else { typedQuotes[id] = nil }      // 这段挂着的引用留着，回来还在
         quoting = typedQuotes.removeValue(forKey: one)
-        whisper = nil
         tidying?.cancel(); tidying = nil; tidyStuck = false
         let left0 = id      // 离开的那段：理一理
         Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }
@@ -733,22 +729,18 @@ import UserNotifications
         b.pictures = pictures.compactMap { keepPicture($0) }
         b.files = files
         b.meme = meme
-        let aside = isGroup ? whisper.flatMap { w in members.contains(w) ? w : nil } : nil      // 私下只跟这一家说
-        if isGroup { b.ears = aside.map { [$0] } ?? members }
+        if isGroup { b.ears = members }
         // 自己发给它的文件：就是让它看的，不用再问一遍同不同意
-        // 群里：谁接话还没定，在场的几家都给（私下说的只给那一家）；单聊：给现在这一家
-        let readers = isGroup ? (aside.map { [$0] } ?? members).compactMap { id in minds.first { $0.id == id } }.map { $0.id + "|" + Home.mark($0.base) } : [whoAsks]
+        // 群里：谁接话还没定，在场的几家都给；单聊：给现在这一家
+        let readers = isGroup ? members.compactMap { id in minds.first { $0.id == id } }.map { $0.id + "|" + Home.mark($0.base) } : [whoAsks]
         for c in files.compactMap(hold.find) { for r in readers { grant("carried", c.id, name: c.about, to: r) } }
         // 它正在动手干活、还没开口：这句插进去，它下一步就看得到，不用从头来
         // 只往后面接，不插到它已经说过、动过的手前面（Claude 的思考是跟着前面原样走的）
         if writing, !streaming {
             bubbles.append(rise(b, \.up))
             interjected = true
-            if let aside {      // 私下跟另一家说的：正说着的这家看不到，说完让那一家先接
-                if aside != speaking { queue.removeAll { $0.who == aside }; queue.insert((who: aside, gate: false), at: 0) }
-            }
             // 群里插话点了别家的名：这家说完换点到的那家接，不按原来排的
-            else if isGroup, members.contains(where: { m in text.localizedCaseInsensitiveContains(Crowd.name(m, minds: minds)) && m != speaking }) {
+            if isGroup, members.contains(where: { m in text.localizedCaseInsensitiveContains(Crowd.name(m, minds: minds)) && m != speaking }) {
                 queue = Crowd.plan(said: text, members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine && !$0.nod }.map(\.who)).filter { $0.who != speaking }
             }
             save()
@@ -779,7 +771,7 @@ import UserNotifications
         b.when = Home.stamp(.now)
         if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
         b.felt = untold()
-        if isGroup { b.ears = whisper.flatMap { w in members.contains(w) ? [w] : nil } ?? members }
+        if isGroup { b.ears = members }
         if !(writing && !streaming) { stop() }
         bubbles.append(rise(b, \.up))
         save()
@@ -887,7 +879,6 @@ import UserNotifications
     func respond() {
         if orphan, !isGroup { flash(String(localized: "这段对话的 AI 已断开，请新建对话")); return }
         guard isGroup else { queue = []; answer(); return }
-        if let w = bubbles.last(where: \.mine)?.aside, members.contains(w) { queue = []; answer(as: w); return }      // 私下说的：只那一家回
         let plan = Crowd.plan(said: bubbles.last(where: \.mine)?.text ?? "", members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine && !$0.nod }.map(\.who))
         guard let first = plan.first else { answer(); return }
         queue = Array(plan.dropFirst())
@@ -907,7 +898,6 @@ import UserNotifications
         b.at = .now      // 总时间线里也排得上
         b.who = mind.id
         b.gate = gate
-        if group, let w = bubbles.last(where: \.mine)?.aside, w == mind.id { b.ears = [w] }      // 回私下说的那句：也只有对方看得到
         bubbles.append(rise(b, \.up))
         writing = true
         head = b
@@ -915,9 +905,8 @@ import UserNotifications
         turn = (id, Home.turnLines(bubbles, head: b))
         save()
         let off = toolsOff, first = b
-        let audible = bubbles.filter { $0.mine && ($0.aside == nil || $0.aside == mind.id) }      // 私下跟别家说的：这一家连拿来翻记忆都不用
-        hinted = Home.hints(audible.last?.text ?? "")      // 她这句看得出要用的，这一回先带上说明
-        let recent = Array(audible.suffix(2))      // 翻记忆、对知识库关键词用她最近两句
+        hinted = Home.hints(bubbles.last(where: \.mine)?.text ?? "")      // 她这句看得出要用的，这一回先带上说明
+        let recent = Array(bubbles.filter(\.mine).suffix(2))      // 翻记忆、对知识库关键词用她最近两句
         let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
         work = Task {
             var trouble: Trouble?, moved = false, made = [b]      // made：这一回这一家写的几个泡泡
