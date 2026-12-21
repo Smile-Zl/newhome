@@ -242,8 +242,8 @@ struct PosterGround: View {
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .top)
             .clipped()
-            .task(id: want) {
-                guard key != want, g.size.width > 1 else { return }
+            .task(id: hidden ? "" : want) {      // 收着的时候不做（iPad 分栏一直收着）；露出来再做
+                guard !hidden, key != want, g.size.width > 1 else { return }
                 try? await Task.sleep(for: .milliseconds(made == nil ? 40 : 180))      // 刚打开尺寸会变几下，拖滑块、转屏也会连着变：停稳了再做，不堆着
                 guard !Task.isCancelled, let d = home.picture(name) else { return }
                 let box = CGSize(width: g.size.width, height: h), s = scale, b = Double(min(max(look?.blur ?? 0, 0), 30))

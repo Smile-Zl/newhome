@@ -70,8 +70,8 @@ struct Past: View {
     /// 只看一个 AI 的时候，每行前面不再重复它的头像
     private var faces: Bool { if !find.isEmpty { true } else if case .ai = scope { false } else { true } }
 
-    /// 上面摆不摆照片
-    private var photo: Bool { folder == nil && !searching && Poster.name(paint, in: home) != nil }
+    /// 上面摆不摆照片。iPad 左右分开时不摆：右边聊天已经有一张背景，这边再来一张像两张图拼起来，只留照片的底色
+    private var photo: Bool { folder == nil && !searching && !beside && Poster.name(paint, in: home) != nil }
 
     /// 标题上面空多少：照片化得差不多的地方
     private var lead: CGFloat { photo ? max(Poster.height(room.size) * Poster.title - room.top, 8) : 4 }
@@ -162,10 +162,12 @@ struct Past: View {
                     Menu {
                         Button("记忆", systemImage: "bookmark") { home.recalling = true }
                         Button("设置", systemImage: "gearshape") { home.switching = true }
-                        Section {      // 这一页单独用一张；没挑过就跟首页
-                            Button("更换照片", systemImage: "photo") { choosing = true }
-                            if home.look.decor?["past"]?.ground == true {
-                                Button("跟随首页", systemImage: "arrow.counterclockwise") { ground(nil) }
+                        if !beside {      // 这一页单独用一张；没挑过就跟首页。分栏时这边不摆照片，换了也看不见
+                            Section {
+                                Button("更换照片", systemImage: "photo") { choosing = true }
+                                if home.look.decor?["past"]?.ground == true {
+                                    Button("跟随首页", systemImage: "arrow.counterclockwise") { ground(nil) }
+                                }
                             }
                         }
                     } label: { Label("更多", systemImage: "ellipsis") }
