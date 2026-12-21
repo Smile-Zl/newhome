@@ -392,8 +392,10 @@ import UserNotifications
             now.append(Entry(id: one, title: title, date: at, who: who, last: last))
         }
         entries = now
+        staged = true
     }
     @ObservationIgnored private var seated = false
+    @ObservationIgnored private var staged = false      // 列表是测试摆的：拖着排了也不写进目录（不然下一项测试打开就是这些假的）
 
     /// 测试用：一段聊了一千两百句的对话，早的压过提要。写进手机、打开它，目录里不记（下次打开就没有了）
     func seatLong() {
@@ -1361,14 +1363,14 @@ import UserNotifications
         guard all != entries else { return }
         entries = all
         UserDefaults.standard.set(true, forKey: Home.orderKey)
-        disk.async { [shelf, entries] in shelf.keep(entries) }
+        if !staged { disk.async { [shelf, entries] in shelf.keep(entries) } }
     }
 
     /// 不要自己排的了：回到最近聊的在上面
     func sortByTime() {
         UserDefaults.standard.set(false, forKey: Home.orderKey)
         entries = Home.recent(entries)
-        disk.async { [shelf, entries] in shelf.keep(entries) }
+        if !staged { disk.async { [shelf, entries] in shelf.keep(entries) } }
     }
 
     nonisolated static func recent(_ all: [Entry]) -> [Entry] {
