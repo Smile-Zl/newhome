@@ -431,6 +431,7 @@ struct Switches: View {
     @Environment(\.dismiss) private var dismiss
     @State private var open: String?      // 点了哪个 AI
     @State private var opening = false    // 「反馈」第一次打开：正在装
+    @State private var clash = false      // 作品里已经有一个叫「反馈」的、不是原样的那个
 
     var body: some View {
         NavigationStack {
@@ -478,11 +479,16 @@ struct Switches: View {
             .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
         }
         .presentationDetents([.large])
+        .alert("已有同名作品「反馈」", isPresented: $clash) { Button("好", role: .cancel) {} } message: { Text("请先在「作品」中重命名或删除它，再打开反馈区。") }
     }
 
     /// 反馈：打开自带的小应用「反馈」（没装过先装上）。设置收下去再打开，不然盖不上去
     private func board() {
-        if let t = home.made(Forum.app) { return show(t) }
+        if let t = home.made(Forum.app) {
+            if Forum.genuine(home.box.page(t.id)) { return show(t) }
+            clash = true      // 自己做的、改过的同名作品：打开它也连不上反馈区，先说清楚
+            return
+        }
         guard let p = Preset.all.first(where: { $0.name == Forum.app }) else { return }
         opening = true
         Task {

@@ -7087,6 +7087,16 @@
         }
       }
     },
+    "已有同名作品「反馈」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You Already Have “Feedback”"
+          }
+        }
+      }
+    },
     "已查到结果，轻点查看": {
       "localizations": {
         "en": {
@@ -15239,6 +15249,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign in to iCloud in Settings first."
+          }
+        }
+      }
+    },
+    "请先在「作品」中重命名或删除它，再打开反馈区。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename or delete it in Works first, then open Feedback again."
           }
         }
       }
