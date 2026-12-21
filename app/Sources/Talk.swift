@@ -896,7 +896,7 @@ private struct Composer: View {
     @State private var reading = false          // 正在读刚挑的文件（长的 PDF、录音要一会儿）
     @State private var memeOpen = false         // 表情面板开着
     @State private var importing: Task<Void, Never>?
-    @State private var pulling = 0      // 还有几批图在从相册（iCloud）导进来
+    @State private var pulling: [UUID] = []      // 哪几段对话还有图在从相册（iCloud）导进来（一批记一次）
     @State private var choosingPhotos = false
     @State private var shooting = false
     @State private var filing = false
@@ -942,9 +942,11 @@ private struct Composer: View {
         guard canRecord else { return }
         tapeStarting = true
         Talk.hideKeyboard()
+        let chat = home.id
         Task {
             let ok = await tape.start(into: Recorder.drafts)
             tapeStarting = false
+            if ok, home.id != chat { _ = tape.stop(keep: false); return }      // 等麦克风权限的时候换了对话：不在别的对话里录
             if ok { UIAccessibility.post(notification: .screenChanged, argument: nil) } else { micFailed = true }      // 读屏跳到录音条
         }
     }
@@ -1015,7 +1017,7 @@ private struct Composer: View {
     private func send() {
         guard !words.isEmpty || !picked.isEmpty || !docs.isEmpty else { return }
         guard !reading else { home.flash(String(localized: "文件仍在读取中")); return }      // 等读完一起发，不把字和文件拆成两条
-        guard pulling == 0 else { home.flash(String(localized: "图片仍在导入")); return }      // 等图导完一起发：以前是把没导完的扔了，挑的图就没了
+        guard !pulling.contains(home.id) else { home.flash(String(localized: "图片仍在导入")); return }      // 等图导完一起发：以前是把没导完的扔了，挑的图就没了
         said()
         if home.say(words, pictures: picked, files: docs) { text = ""; picked = []; docs = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil; home.typedFiles[home.id] = nil }
     }
@@ -1193,9 +1195,9 @@ private struct Composer: View {
             guard !now.isEmpty else { return }
             items = []
             let chat = home.id
-            pulling += 1
+            pulling.append(chat)
             importing = Task {
-                defer { pulling -= 1 }
+                defer { if let k = pulling.firstIndex(of: chat) { pulling.remove(at: k) } }
                 var got: [Data] = []
                 for i in now {
                     guard let d = try? await i.loadTransferable(type: Data.self) else { continue }

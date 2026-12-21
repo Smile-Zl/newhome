@@ -726,7 +726,7 @@ import UserNotifications
             return false
         }
         let kept = pictures.compactMap { keepPicture($0) }
-        guard kept.count == pictures.count else {      // 有图没存上（多半是手机满了）：这句不发，字和图都留在输入框里
+        guard kept.count == pictures.count || quick else {      // 有图没存上（多半是手机满了）：这句不发，字和图都留在输入框里。通话里那一帧画面存不上就不带画面，话照说
             kept.forEach { dropPicture($0) }
             flash(String(localized: "图片未能保存，请检查存储空间"))
             return false
