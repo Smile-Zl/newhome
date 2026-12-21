@@ -19,7 +19,8 @@ final class Forum {
     private var me: CKRecord.ID?
     private var staff: Bool?
     private var pages: [String: CKQueryOperation.Cursor] = [:]      // 「加载更多」接着往下拿的位置
-    private var posted = Date.distantPast
+    private var posted = Date.distantPast      // 上一帖发出去的时候
+    private var posting = false                 // 正在发：连点、两个页面同时发，后来的都挡住
     private var era = 0      // 第几回换 iCloud 账号：换之前发出去的请求回来了，不往缓存里写
 
     private init() {
@@ -154,7 +155,6 @@ final class Forum {
         if let more {
             guard let c = pages[more] else { return ["posts": [Any]()] }
             let got = try await db.records(continuingMatchFrom: c, resultsLimit: 30)
-            pages[more] = nil      // 拿到了才扔：没网失败了，再点「加载更多」还能接着拿
             records = got.matchResults.compactMap { try? $0.1.get() }
             next = got.queryCursor
         } else if tab == "mine" {
@@ -178,9 +178,16 @@ final class Forum {
         if tab == "flags" {
             let ids = Set(records.compactMap { $0["post"] as? String }.filter { !$0.isEmpty && $0.count <= 255 }).map { CKRecord.ID(recordName: $0) }
             if !ids.isEmpty {
-                for (k, v) in try await db.records(for: ids) { if let p = try? v.get() { real[k.recordName] = p } }
+                for (k, v) in try await db.records(for: ids) {
+                    switch v {
+                    case .success(let p): if p.recordType == "Post" { real[k.recordName] = p }      // 不是一帖的当没有
+                    case .failure(let e as CKError) where e.code == .unknownItem: break
+                    case .failure(let e): throw e      // 一时读不到（没网）：整页报错重试，不说成帖子没了
+                    }
+                }
             }
         }
+        if let more { pages[more] = nil }      // 都拿到了才扔：中途没网失败了，再点「加载更多」还能接着拿
         var out: [String: Any] = ["posts": records.map { card($0, real: real) }]
         if let next {
             if pages.count > 20 { pages.removeAll() }
@@ -214,7 +221,7 @@ final class Forum {
                 o["whom"] = p.creatorUserRecordID?.recordName ?? ""
             } else {
                 o["gone"] = true
-                o["whom"] = ""
+                (o["text"], o["nick"], o["whom"]) = ("", "", "")      // 举报里记的字不给看：可能是乱写的
             }
         }
         return o
@@ -228,27 +235,29 @@ final class Forum {
         guard text.count <= Forum.limit else { throw Refusal(text: String(localized: "内容过长，请删减后再发布")) }
         guard Forum.agreed, !Forum.nick.isEmpty else { throw Refusal(text: String(localized: "请先设置昵称")) }
         guard Forum.clean(text) else { throw Refusal(text: String(localized: "内容包含不当用语，请修改后再发布")) }
-        guard Date.now.timeIntervalSince(posted) > 30 else { throw Refusal(text: String(localized: "发布太频繁，请稍后再试")) }
-        let was = posted
-        posted = .now      // 先占上：连点两下，第二下在这儿就被挡住，不会发出两帖
-        do {
-            let me = try await mine()
-            let barred = try await banned(me, strict: true)
-            guard !barred else { throw Refusal(text: String(localized: "你已被禁止在反馈区发帖")) }
-            let r = CKRecord(recordType: only ? "Note" : "Post")
-            r["text"] = text
-            r["nick"] = Forum.nick
-            return card(try await db.save(r))
-        } catch {
-            posted = was      // 没发出去：不算一次
-            throw error
-        }
+        guard !posting, Date.now.timeIntervalSince(posted) > 30 else { throw Refusal(text: String(localized: "发布太频繁，请稍后再试")) }
+        posting = true
+        defer { posting = false }
+        let me = try await mine()
+        let barred = try await banned(me, strict: true)
+        guard !barred else { throw Refusal(text: String(localized: "你已被禁止在反馈区发帖")) }
+        let r = CKRecord(recordType: only ? "Note" : "Post")
+        r["text"] = text
+        r["nick"] = Forum.nick
+        let saved = try await db.save(r)
+        posted = .now
+        return card(saved)
     }
 
     /// 删帖（自己的；开发者能删别人的）、处理完的举报。已经没了的就当删好了
     private func drop(_ o: [String: Any]) async throws {
-        do { _ = try await db.deleteRecord(withID: try Forum.id(o)) }
-        catch let e as CKError where e.code == .unknownItem {}
+        let id = try Forum.id(o)
+        do {
+            if let type = o["type"] as? String {      // 照举报删的：先看一眼确实是一帖，举报里记的目标不全信
+                guard try await db.record(for: id).recordType == type else { throw Refusal(text: String(localized: "操作失败，请稍后重试")) }
+            }
+            _ = try await db.deleteRecord(withID: id)
+        } catch let e as CKError where e.code == .unknownItem {}
     }
 
     private func flag(_ o: [String: Any]) async throws -> [String: Any] {
@@ -290,7 +299,11 @@ final class Forum {
     private func ban(_ o: [String: Any]) async throws -> [String: Any] {
         var who = o["who"] as? String ?? ""
         if let post = o["post"] as? String, !post.isEmpty, post.count <= 255 {
-            do { who = try await db.record(for: CKRecord.ID(recordName: post)).creatorUserRecordID?.recordName ?? "" }
+            do {
+                let p = try await db.record(for: CKRecord.ID(recordName: post))
+                guard p.recordType == "Post" else { throw Refusal(text: String(localized: "操作失败，请稍后重试")) }
+                who = p.creatorUserRecordID?.recordName ?? ""
+            }
             catch let e as CKError where e.code == .unknownItem { throw Refusal(text: String(localized: "帖子已删除，无法确认发帖人")) }
         }
         guard !who.isEmpty, who.count <= 255, who != CKCurrentUserDefaultName, who != me?.recordName else { throw Refusal(text: String(localized: "操作失败，请稍后重试")) }
