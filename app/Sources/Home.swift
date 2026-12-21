@@ -348,8 +348,11 @@ import UserNotifications
 
     /// 存一个还没人说话的群聊（列表里马上有它）
     func keepGroup(_ g: UUID, _ ms: [String], name: String? = nil) {
+        let was = entries.first { $0.id == g }
         entries.removeAll { $0.id == g }
-        entries.insert(Entry(id: g, title: name ?? Crowd.title(ms, minds: minds), date: .now, group: ms), at: Home.top(entries))
+        var e = Entry(id: g, title: name ?? Crowd.title(ms, minds: minds), date: .now, group: ms)
+        e.pinned = was?.pinned      // 改名、改成员：置顶的还置顶
+        entries.insert(e, at: e.pinned == true ? 0 : Home.top(entries))
         let page = Page(id: g, lines: [], members: ms, name: name)
         disk.sync { [shelf, entries] in try? shelf.save(page, entries) }
     }

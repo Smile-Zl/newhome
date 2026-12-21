@@ -114,7 +114,7 @@ extension Home {
     func findLines(_ words: String) async -> [Finder.Hit] {
         let k = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !k.isEmpty else { return [] }
-        let shelf = shelf, list = entries
+        let shelf = shelf, list = Home.recent(entries)      // 按最近聊的先搜：列表可能自己排过、置顶过
         return await Task.detached { () -> [Finder.Hit] in
             var out: [Finder.Hit] = []
             for e in list {
