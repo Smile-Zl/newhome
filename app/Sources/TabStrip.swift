@@ -5,6 +5,7 @@ import SwiftUI
 /// 停在原来那个标签上页面还在，滑到别的标签换成空底加一个淡淡的大图标（滑的时候不去开页面，所以不卡），松手才真的换过去
 struct TabStrip: View {
     @Environment(\.paint) private var paint
+    @Environment(\.groundBehind) private var groundBehind
     @Environment(Home.self) private var home
     @Binding var tab: Int
     @Binding var hover: Int?      // 按着的时候停在哪个标签上（没按是 nil）
@@ -93,7 +94,15 @@ struct TabStrip: View {
         .frame(maxWidth: 480)
         .padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 2)
         .frame(maxWidth: .infinity)
-        .background { fade }
+        .background { if groundBehind { glassFade } else { fade } }
+    }
+
+    /// iPad 分栏：底下这一排在玻璃上，垫一层同样的磨砂、从上往下渐渐变实，不另起一截颜色
+    private var glassFade: some View {
+        Rectangle().fill(.ultraThinMaterial)
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.4)], startPoint: .top, endPoint: .bottom))
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
     }
 
     /// 底下那一截：跟页面的底同一个颜色，从上往下慢慢变实（内容滚到下面不压着图标，也看不出有一块板子）

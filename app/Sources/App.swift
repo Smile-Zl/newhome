@@ -207,6 +207,7 @@ private struct TabsRoot: View {
                 if nav.beside {      // 左边列表、右边聊天：点哪段，右边就换成哪段。整屏铺聊天的底，列表浮在一块磨砂玻璃上
                     HStack(spacing: 0) {
                         TabRoom(i: 1) { Past(tabbed: true, beside: true) { nav.chatting = true } }
+                            .environment(\.groundBehind, true)      // 底下那一排也在玻璃上
                             .frame(width: 372)
                             .clipShape(.rect(cornerRadius: 30, style: .continuous))
                             .background {
