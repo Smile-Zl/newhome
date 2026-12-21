@@ -228,7 +228,7 @@ struct Works: View {
             .padding(.vertical, 6)
             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 6, leading: 16, bottom: 6, trailing: 16))
             if !home.apps.isEmpty {      // 全部应用：能换显示方式（小格子、大卡片、列表）
-                NavigationLink { Works(only: .home).toolbarVisibility(.hidden, for: .tabBar) } label: { HStack { Text("全部应用"); Spacer(); Text("\(home.apps.count)").foregroundStyle(.secondary) } }
+                NavigationLink(value: Route.apps) { HStack { Text("全部应用"); Spacer(); Text("\(home.apps.count)").foregroundStyle(.secondary) } }
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("library.应用")
             }

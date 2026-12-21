@@ -57,6 +57,7 @@ extension Route {
         case .chat: "chat"
         case .past: "past"
         case .works: "works"
+        case .apps: "apps"
         case .folder(.ai(let id)): "ai:" + id
         case .folder(.groups): "groups"
         case .folder(.loose): "loose"
@@ -68,6 +69,7 @@ extension Route {
         case "chat": self = .chat
         case "past": self = .past
         case "works": self = .works
+        case "apps": self = .apps
         case "groups": self = .folder(.groups)
         case "loose": self = .folder(.loose)
         case let s where s.hasPrefix("ai:"): self = .folder(.ai(String(s.dropFirst(3))))

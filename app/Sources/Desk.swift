@@ -100,7 +100,7 @@ struct Desk: View {
             Slabs.save(s)
         }
         .toolbarBackground(.hidden, for: .navigationBar)
-        .sheet(isPresented: $works) { NavigationStack { Works() }.modifier(Follow()) }
+        .sheet(isPresented: $works) { NavigationStack { Works().navigationDestination(for: Route.self) { r in if r == .apps { Works(only: .home) } } }.modifier(Follow()) }
         .sheet(isPresented: $dating) { DateLook().modifier(Follow()) }
         .task { if Slabs.demo, let n = home.demoPicture() { slabs = Slabs.sample(n) } }      // 测试截图用
         .task { if CommandLine.arguments.contains("-cutDemo"), let i = SlabPics.image(home.demoPicture(), home) { cutDemo = CutImage(image: i) } }      // 测试用：直接打开抠图，试双指放大

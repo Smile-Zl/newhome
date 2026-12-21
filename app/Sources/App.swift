@@ -135,7 +135,7 @@ import UserNotifications
     }
 }
 
-nonisolated enum Route: Hashable { case chat, past, works, folder(Past.Folder) }
+nonisolated enum Route: Hashable { case chat, past, works, apps, folder(Past.Folder) }      // apps：作品里的「全部应用」
 
 /// 现在在哪一页。单独放一个对象，谁要看谁自己看：存在 App 那一层的状态变了，标签页里头不一定马上跟着动
 /// （点了一段对话，要等别处也动一下才推过去）
@@ -176,6 +176,7 @@ private struct DeskRoot: View {
                     case .past: Past { nav.path = [.past, .chat] }
                     case .folder(let f): Past(folder: f) { nav.path.append(.chat) }      // 从文件夹点进去的：返回还回到这个文件夹
                     case .works: Works()
+                    case .apps: Works(only: .home)
                     }
                 }
         }
@@ -253,6 +254,7 @@ private struct TabRoom<Root: View>: View {
                     case .chat: Talk().toolbarVisibility(.hidden, for: .tabBar)
                     case .folder(let f): Past(tabbed: true, beside: nav.beside, folder: f) { nav.chatting = true }.toolbarVisibility(.hidden, for: .tabBar)
                     case .past, .works: EmptyView()      // 标签版里这两页是标签，不推
+                    case .apps: Works(only: .home).toolbarVisibility(.hidden, for: .tabBar)
                     }
                 }
                 .toolbarVisibility(.hidden, for: .tabBar)

@@ -1521,7 +1521,7 @@ struct UsageTests {
     }
 
     @MainActor @Test func 回到离开时那一页() throws {
-        for r: Route in [.chat, .past, .works, .folder(.ai("a:b")), .folder(.groups), .folder(.loose)] { #expect(Route(code: r.code) == r) }
+        for r: Route in [.chat, .past, .works, .apps, .folder(.ai("a:b")), .folder(.groups), .folder(.loose)] { #expect(Route(code: r.code) == r) }
         let f = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let p = Place(at: .now, seat: "甲", path: ["past", "chat"], tab: 1, stacks: [[], ["ai:deepseek", "chat"], []], chat: UUID(), desk: "写到一半", pick: "groups")
         p.save(f)
