@@ -4819,6 +4819,16 @@
         }
       }
     },
+    "图片仍在导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos are still importing"
+          }
+        }
+      }
+    },
     "图片和文件各最多 9 个，%lld 个未添加": {
       "localizations": {
         "en": {
@@ -4847,6 +4857,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image Services"
+          }
+        }
+      }
+    },
+    "图片未能保存，请检查存储空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the photo. Check your storage."
           }
         }
       }

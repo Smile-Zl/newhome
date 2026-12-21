@@ -725,13 +725,19 @@ import UserNotifications
             choosing = true
             return false
         }
+        let kept = pictures.compactMap { keepPicture($0) }
+        guard kept.count == pictures.count else {      // 有图没存上（多半是手机满了）：这句不发，字和图都留在输入框里
+            kept.forEach { dropPicture($0) }
+            flash(String(localized: "图片未能保存，请检查存储空间"))
+            return false
+        }
         let b = Bubble(mine: true, text: text)
         b.at = .now
         b.when = Home.stamp(.now)
         b.cue = cue      // 新家替 AI 起的头：一创建就标上，取证、保存都认得
         if !cue, let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
         if !cue { b.felt = untold() }      // 这之前给它的话贴了什么表情
-        b.pictures = pictures.compactMap { keepPicture($0) }
+        b.pictures = kept
         b.files = files
         b.meme = meme
         if isGroup { b.ears = members }
@@ -1895,8 +1901,9 @@ extension Home {
     /// 改一句。她的话改完可以从这里重新说；AI 的话改了会记上「对方改过」
     func edit(_ b: Bubble, to text: String, again: Bool) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, let i = bubbles.firstIndex(where: { $0 === b }) else { return }
-        stop()
+        guard !t.isEmpty, bubbles.contains(where: { $0 === b }) else { return }
+        stop()      // 停下时可能收掉前面还没出字的那句回复：位置要停完再找，不然写错地方、越界闪退
+        guard let i = bubbles.firstIndex(where: { $0 === b }) else { return }
         touched(b)
         untold([b.id])
         // 换一个新编号：以前按原文位置记的「忘掉了哪几个字」不会落到改过的字上

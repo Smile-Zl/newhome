@@ -896,6 +896,7 @@ private struct Composer: View {
     @State private var reading = false          // 正在读刚挑的文件（长的 PDF、录音要一会儿）
     @State private var memeOpen = false         // 表情面板开着
     @State private var importing: Task<Void, Never>?
+    @State private var pulling = 0      // 还有几批图在从相册（iCloud）导进来
     @State private var choosingPhotos = false
     @State private var shooting = false
     @State private var filing = false
@@ -1014,8 +1015,8 @@ private struct Composer: View {
     private func send() {
         guard !words.isEmpty || !picked.isEmpty || !docs.isEmpty else { return }
         guard !reading else { home.flash(String(localized: "文件仍在读取中")); return }      // 等读完一起发，不把字和文件拆成两条
+        guard pulling == 0 else { home.flash(String(localized: "图片仍在导入")); return }      // 等图导完一起发：以前是把没导完的扔了，挑的图就没了
         said()
-        importing?.cancel()      // 还在导的图不混进下一句
         if home.say(words, pictures: picked, files: docs) { text = ""; picked = []; docs = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil; home.typedFiles[home.id] = nil }
     }
 
@@ -1043,7 +1044,10 @@ private struct Composer: View {
             .onAppear { loadDraft(home.id); takeDrop() }
             .onDisappear { keepDraft(home.id) }
             .onChange(of: home.dropTurn) { takeDrop() }
-            .onChange(of: home.id) { old, new in keepDraft(old); loadDraft(new); takeDrop() }      // 换对话：这段没发的字、图留着，回来还在
+            .onChange(of: home.id) { old, new in
+                if tape.on { _ = tape.stop(keep: false) }      // 正录着语音换了对话（iPad 左边点了别的）：这条不带过去，免得发进别的对话
+                keepDraft(old); loadDraft(new); takeDrop()      // 换对话：这段没发的字、图留着，回来还在
+            }
     }
 
     /// 这段对话里打了一半的字、挑好的图：存着
@@ -1189,7 +1193,9 @@ private struct Composer: View {
             guard !now.isEmpty else { return }
             items = []
             let chat = home.id
+            pulling += 1
             importing = Task {
+                defer { pulling -= 1 }
                 var got: [Data] = []
                 for i in now {
                     guard let d = try? await i.loadTransferable(type: Data.self) else { continue }
