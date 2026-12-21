@@ -4259,6 +4259,16 @@
         }
       }
     },
+    "取消置顶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
+          }
+        }
+      }
+    },
     "取消跟进": {
       "localizations": {
         "en": {
@@ -7107,6 +7117,16 @@
         }
       }
     },
+    "已置顶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        }
+      }
+    },
     "已自动调整对比度": {
       "localizations": {
         "en": {
@@ -8427,16 +8447,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Billed per image by the selected service. There’s no charge when you use your own computer."
-          }
-        }
-      }
-    },
-    "按时间排序": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sort by Date"
           }
         }
       }
@@ -14169,6 +14179,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bring to Front"
+          }
+        }
+      }
+    },
+    "置顶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
           }
         }
       }

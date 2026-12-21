@@ -675,7 +675,7 @@ final class WalkTests: XCTestCase {
             sleep(3)
             shot("列表-全部\(dark ? "-深色" : "")")
             if dark { continue }
-            // 长按一段拖到别处：顺序跟着变；「更多」里能回到按时间排
+            // 长按一段拖到别处：顺序跟着变；往右滑置顶：跑到最上面，取消了回到照时间该在的地方
             let first = app.staticTexts["周末去哪玩"], third = app.staticTexts["帮我看看这份简历"]
             if first.exists, third.exists {
                 let to = third.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 30))
@@ -683,11 +683,19 @@ final class WalkTests: XCTestCase {
                 sleep(2)
                 shot("列表-拖过顺序")
                 XCTAssert(first.frame.minY > third.frame.minY, "长按拖了，顺序没变")
-                app.buttons["更多"].firstMatch.tap()
-                let byTime = app.buttons["按时间排序"]
-                XCTAssert(byTime.waitForExistence(timeout: 4), "拖过顺序，「更多」里没有按时间排序")
-                if byTime.exists { byTime.tap(); sleep(2) }
-                XCTAssert(first.frame.minY < third.frame.minY, "按时间排序以后，最近聊的没回到上面")
+                let dinner = app.staticTexts["晚饭吃什么"], tomato = app.staticTexts["番茄钟为什么不能自己设时间"]
+                dinner.swipeRight()
+                let pin = app.buttons["置顶"]
+                XCTAssert(pin.waitForExistence(timeout: 4), "往右滑没有「置顶」")
+                if pin.exists { pin.tap(); sleep(2) }
+                shot("列表-置顶")
+                XCTAssert(dinner.frame.minY < tomato.frame.minY, "置顶了，没跑到最上面")
+                XCTAssert(app.images["已置顶"].exists, "置顶的那段没有图钉")
+                dinner.swipeRight()
+                let unpin = app.buttons["取消置顶"]
+                XCTAssert(unpin.waitForExistence(timeout: 4), "置顶的往右滑没有「取消置顶」")
+                if unpin.exists { unpin.tap(); sleep(2) }
+                XCTAssert(dinner.frame.minY > tomato.frame.minY, "取消置顶以后还在最上面")
             } else { XCTFail("演示对话没列出来，拖不了") }
             app.buttons["folder.DeepSeek"].tap()
             sleep(1)

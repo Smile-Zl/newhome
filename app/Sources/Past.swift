@@ -24,7 +24,6 @@ struct Past: View {
     var beside = false      // iPad 左右分栏：聊天就在右边，点了的那段标出来；连 AI 的那页由聊天那边弹
     var folder: Folder? = nil      // 点进某个 AI（或群聊）那一栏：只列它的
     @State private var pick: Folder?      // 圆头像点了谁：只看它的（不点是全部）
-    @AppStorage(Home.orderKey) private var ordered = false      // 自己拖过顺序
     let enter: () -> Void
 
     private nonisolated struct Room: Equatable, Sendable {
@@ -163,9 +162,6 @@ struct Past: View {
                     Menu {
                         Button("记忆", systemImage: "bookmark") { home.recalling = true }
                         Button("设置", systemImage: "gearshape") { home.switching = true }
-                        if ordered {      // 拖过顺序：回到按时间排
-                            Button("按时间排序", systemImage: "clock") { home.sortByTime() }
-                        }
                         if !beside {      // 这一页单独用一张；没挑过就跟首页。分栏时这边不摆照片，换了也看不见
                             Section {
                                 Button("更换照片", systemImage: "photo") { choosing = true }
@@ -320,6 +316,7 @@ struct Past: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(e.title).font(.ui(.body).weight(.medium)).lineLimit(1)
                         Spacer(minLength: 8)
+                        if e.pinned == true { Image(systemName: "pin.fill").font(.ui(.caption2)).foregroundStyle(ink.opacity(0.45)).accessibilityLabel("已置顶") }
                         TimelineView(.everyMinute) { c in Text(Past.day(e.date, now: c.date)) }.font(.ui(.footnote)).foregroundStyle(ink.opacity(0.7))
                     }
                     if let last = e.last.map(Past.plain), !last.isEmpty {
@@ -337,6 +334,13 @@ struct Past: View {
         .listRowInsets(.init(top: 0, leading: 20, bottom: 0, trailing: 20))
         .listRowSeparatorTint(ink.opacity(0.12))
         .listRowSeparator(.hidden, edges: last ? .all : .top)
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if e.pinned == true {      // 分开写：写成一句三元，字就不走翻译了
+                Button("取消置顶", systemImage: "pin.slash") { withAnimation(Motion.pick(Motion.layout)) { home.pin(e.id, false) } }
+            } else {
+                Button("置顶", systemImage: "pin") { withAnimation(Motion.pick(Motion.layout)) { home.pin(e.id, true) } }
+            }
+        }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
             Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
