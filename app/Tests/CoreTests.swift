@@ -1508,6 +1508,18 @@ struct UsageTests {
         #expect(right.maxX > 122 && right.maxX < 128 && right.minX > -0.5 && left.minX < -2 && left.minX > -8 && left.maxX < 120.5)
     }
 
+    @MainActor @Test func iPad左右分栏() {
+        let n = Nav()
+        (n.tab, n.stacks[0]) = (0, [.chat])
+        #expect(n.chatting)
+        n.chatting = false; n.beside = true; n.chatting = true      // 横过来：聊天换到「对话」页右边
+        #expect(n.tab == 1 && n.stacks.allSatisfy { !$0.contains(.chat) } && n.chatting)
+        n.tab = 0
+        #expect(!n.chatting)
+        n.restore(Place(at: .now, seat: "甲", path: [], tab: 0, stacks: [["chat"], [], []], chat: UUID(), desk: "", pick: ""), chat: true)      // 上回竖着聊到一半
+        #expect(n.tab == 1 && n.stacks.allSatisfy { !$0.contains(.chat) })
+    }
+
     @MainActor @Test func 回到离开时那一页() throws {
         for r: Route in [.chat, .past, .works, .folder(.ai("a:b")), .folder(.groups), .folder(.loose)] { #expect(Route(code: r.code) == r) }
         let f = URL.temporaryDirectory.appending(path: UUID().uuidString)

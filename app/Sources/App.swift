@@ -222,10 +222,10 @@ private struct TabsRoot: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
         .onChange(of: TabsRoot.split(wide, size), initial: true) { _, on in
             guard on != nav.beside else { return }
-            let had = nav.chatting
+            let had = nav.chatting      // 正聊着的：分开、合上以后都还在聊天
             if on { nav.chatting = false }      // 推着的聊天收回来，换到右边去
             nav.beside = on
-            if on, had { nav.tab = 1 }
+            if had { nav.chatting = true }
         }
         .overlay { if let h = nav.scrub, strip { TabGhost(tab: nav.tab, hover: h, pull: nav.pull).passThrough().transition(.opacity) } }
         .onChange(of: strip) { _, on in if !on { nav.scrub = nil; nav.pull = 0 } }
