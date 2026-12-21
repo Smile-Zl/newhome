@@ -90,7 +90,7 @@ struct Past: View {
                 .padding(.top, lead).padding(.bottom, 6)
                 .listRowInsets(.init()).listRowSeparator(.hidden)
             }
-            if !shown.isEmpty { Section { ForEach(shown) { row($0, ink, last: $0.id == shown.last?.id) }.onMove(perform: find.isEmpty ? move : nil) } }      // 长按拖着换顺序（搜索时不能拖）
+            if !shown.isEmpty { Section { ForEach(shown) { row($0, ink, last: $0.id == shown.last?.id) }.onMove(perform: mover) } }      // 长按拖着换顺序（搜索时不能拖）
             // 一个搜索框：对话名字和聊过的原话一起找
             if !find.isEmpty, !lines.isEmpty {
                 Section {
@@ -294,6 +294,12 @@ struct Past: View {
             return l.trimmingCharacters(in: .whitespaces)
         }
         .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// 能不能拖：搜索的时候不能（单独写出类型：直接写在列表里那一串太长，编译器认不清）
+    private var mover: ((IndexSet, Int) -> Void)? {
+        guard find.isEmpty else { return nil }
+        return { from, to in move(from, to) }
     }
 
     /// 拖完放下：眼前这一列可能只是某个 AI 的，放到哪一段前面，全部里也放到它前面
