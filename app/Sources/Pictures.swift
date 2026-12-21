@@ -25,6 +25,12 @@ extension Home {
         return pictureDir.appending(path: name)
     }
 
+    /// 首页照片、贴纸那一张不用了：删掉（加的时候都是另存的一份，别处没在用）
+    func dropPicture(_ name: String) {
+        guard !Slabs.demo, let u = pictureURL(name) else { return }
+        try? FileManager.default.removeItem(at: u)
+    }
+
     func picture(_ name: String) -> Data? { passing[name] ?? pictureURL(name).flatMap { try? Data(contentsOf: $0) } }
 
     /// 改外观时样例里那张图：头一回画一张存下，以后都用它（被清掉了就再画）

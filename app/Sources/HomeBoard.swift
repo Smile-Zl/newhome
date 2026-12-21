@@ -241,8 +241,9 @@ struct BoardView<Line: View>: View {
                 if var new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
                     if let x = new.x, x > Double(4 - new.w) { new.x = Double(4 - new.w) }      // 手账：在编辑页改宽了别探出右边
                     slabs[k] = new
+                    if new.photo != s.photo { letGo(s.photo) }      // 换了照片：原来那张
                 }
-                else if new == nil { slabs.removeAll { $0.id == s.id } }
+                else if new == nil { slabs.removeAll { $0.id == s.id }; letGo(s.photo) }
             }
             .modifier(Follow())
         }
@@ -342,7 +343,12 @@ struct BoardView<Line: View>: View {
 
     /// 移除一块。便签、照片、倒数日里是自己写的、放的东西，移走就没了：先问
     private func toss(_ s: Slab) { if Slabs.holds(s) { tossing = s } else { drop(s) } }
-    private func drop(_ s: Slab) { withAnimation(Motion.pick(Motion.layout)) { slabs.removeAll { $0.id == s.id } } }
+    private func drop(_ s: Slab) {
+        withAnimation(Motion.pick(Motion.layout)) { slabs.removeAll { $0.id == s.id } }
+        letGo(s.photo)
+    }
+    /// 这张图首页上没有别的块在用了：文件也删掉（以前一直留在手机里占地方）
+    private func letGo(_ name: String?) { if let name, !slabs.contains(where: { $0.photo == name }) { home.dropPicture(name) } }
 
     private func label(_ s: Slab) -> String {
         switch s.kind {
@@ -811,7 +817,7 @@ private struct SlabEdit: View {
             }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { if let p = draft.photo, p != slab.photo { home.dropPicture(p) }; dismiss() } }      // 换了照片又不要了：新挑的那张
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { done(draft); dismiss() }.disabled(loading).accessibilityIdentifier("板子.保存")
                 }
@@ -824,6 +830,7 @@ private struct SlabEdit: View {
                 guard !Task.isCancelled else { return }
                 photo = nil
                 guard let d, let name = home.keepPicture(d) else { home.flash(String(localized: "未能更换照片")); return }
+                if let old = draft.photo, old != slab.photo { home.dropPicture(old) }      // 这一页里先换过一张的：那张也用不上了
                 draft.photo = name
                 draft.fx = nil; draft.fy = nil; draft.zoom = nil      // 换了照片：取景从中间重来
             }

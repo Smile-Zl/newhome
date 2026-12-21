@@ -208,7 +208,8 @@ struct PhotoAim: View {
     let image: UIImage
     @Binding var slab: Slab
     let cell: CGFloat      // 首页上一格多宽
-    @GestureState private var from: CGPoint? = nil      // 这一下拖之前在哪（手势被打断会自己清掉）
+    @GestureState private var dragging = false      // 正拖着（手势被打断会自己回到 false）
+    @State private var prev: CGSize = .zero      // 这一下上回挪到哪：每次只挪多出来的那点，拖过头了往回一拖就动（以前要先拖回过头的那截）
     @GestureState private var fromZoom: CGFloat? = nil
 
     private var focus: CGPoint {
@@ -231,12 +232,16 @@ struct PhotoAim: View {
             .frame(width: full.width * k, height: full.height * k)
             .contentShape(.rect)
             .highPriorityGesture(DragGesture(minimumDistance: 0)
-                .updating($from) { _, start, _ in if start == nil { start = Aimed.reach(image.size, in: area, focus: focus, zoom: zoom) } }
+                .updating($dragging) { _, on, _ in on = true }
                 .onChanged { v in
-                    let f0 = from ?? Aimed.reach(image.size, in: area, focus: focus, zoom: zoom)      // 换过样式的：从现在看到的地方开始算
+                    let dx = v.translation.width - prev.width, dy = v.translation.height - prev.height
+                    prev = v.translation
+                    let f0 = Aimed.reach(image.size, in: area, focus: focus, zoom: zoom)      // 换过样式的：从现在看到的地方开始算
                     let r = Aimed.place(image.size, in: area, focus: f0, zoom: zoom)
-                    focus = Aimed.reach(image.size, in: area, focus: CGPoint(x: f0.x - v.translation.width / k / max(r.width, 1), y: f0.y - v.translation.height / k / max(r.height, 1)), zoom: zoom)
-                })
+                    focus = Aimed.reach(image.size, in: area, focus: CGPoint(x: f0.x - dx / k / max(r.width, 1), y: f0.y - dy / k / max(r.height, 1)), zoom: zoom)
+                }
+                .onEnded { _ in prev = .zero })
+            .onChange(of: dragging) { _, on in if !on { prev = .zero } }      // 被打断、没走到 onEnded 的也清掉
             .simultaneousGesture(MagnifyGesture()
                 .updating($fromZoom) { _, start, _ in if start == nil { start = zoom } }
                 .onChanged { v in
