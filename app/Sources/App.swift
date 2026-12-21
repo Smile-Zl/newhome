@@ -118,7 +118,7 @@ import UserNotifications
                     default: break
                     }
                     try? await Task.sleep(for: .milliseconds(450))
-                    if useTabs, let want = ["home": 0, "past": 1, "works": 2][page], nav.tab != want || chatting { return }      // 等的这一会儿自己切去了别处：不追着进装饰
+                    if useTabs, let want = ["home": 0, "past": 1, "works": 2][page], nav.tab != want || chatting && !nav.beside { return }      // 等的这一会儿自己切去了别处：不追着进装饰
                     if tweak { home.startTweak(on: page) } else { home.startDecor(page) }
                 } }
             }
@@ -147,12 +147,15 @@ nonisolated enum Route: Hashable { case chat, past, works, folder(Past.Folder) }
     var scrub: Int?                                 // 手按在底下那一排上，停在哪个标签
     var pull: CGFloat = 0                           // 手在底下那一排上滑出去多远
 
-    /// 标签版：当前标签里推着聊天
+    /// 标签版、屏幕够宽（iPad 横着、大的 iPad）：「对话」那一页左边列表、右边聊天，聊天不往里推
+    var beside = false
+
+    /// 标签版：当前标签里推着聊天（左右分栏时：正看着「对话」那一页，聊天就在右边）
     var chatting: Bool {
-        get { stacks.indices.contains(tab) && stacks[tab].last == .chat }
+        get { beside ? tab == 1 : stacks.indices.contains(tab) && stacks[tab].last == .chat }
         set {
             if newValue {
-                if stacks.indices.contains(tab), stacks[tab].last != .chat { stacks[tab].append(.chat) }
+                if beside { tab = 1 } else if stacks.indices.contains(tab), stacks[tab].last != .chat { stacks[tab].append(.chat) }
             } else {
                 for i in stacks.indices where stacks[i].contains(.chat) { stacks[i].removeAll { $0 == .chat } }
             }
@@ -184,6 +187,13 @@ private struct DeskRoot: View {
 private struct TabsRoot: View {
     @Environment(Nav.self) private var nav
     @Environment(Home.self) private var home
+    @Environment(\.horizontalSizeClass) private var size
+    @State private var wide: CGFloat = 0
+
+    /// 分不分左右：宽度是常规的、又有 900 点宽（竖着的 11 寸 iPad 只有 834，左右各一半都太挤，照手机的样子来）
+    static func split(_ w: CGFloat, _ s: UserInterfaceSizeClass?) -> Bool {
+        s == .regular && (w >= 900 || CommandLine.arguments.contains("-beside"))
+    }
 
     var body: some View {
         @Bindable var nav = nav
@@ -193,13 +203,30 @@ private struct TabsRoot: View {
                 TabRoom(i: 0) { Desk(chat: { nav.chatting = true }, past: { nav.tab = 1 }, tabbed: true, addApp: { nav.tab = 2 }) }
             }
             Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
-                TabRoom(i: 1) { Past(tabbed: true) { nav.chatting = true } }
+                if nav.beside {      // 左边列表、右边聊天：点哪段，右边就换成哪段
+                    HStack(spacing: 0) {
+                        TabRoom(i: 1) { Past(tabbed: true, beside: true) { nav.chatting = true } }
+                            .frame(width: 360)
+                        Divider().ignoresSafeArea()
+                        NavigationStack { Talk() }
+                    }
+                } else {
+                    TabRoom(i: 1) { Past(tabbed: true) { nav.chatting = true } }
+                }
             }
             Tab("作品", systemImage: "square.grid.2x2", value: 2) {
                 TabRoom(i: 2) { Works(tabbed: true) }
             }
         }
         .environment(\.tabPull, strip ? nav.pull : 0)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
+        .onChange(of: TabsRoot.split(wide, size), initial: true) { _, on in
+            guard on != nav.beside else { return }
+            let had = nav.chatting
+            if on { nav.chatting = false }      // 推着的聊天收回来，换到右边去
+            nav.beside = on
+            if on, had { nav.tab = 1 }
+        }
         .overlay { if let h = nav.scrub, strip { TabGhost(tab: nav.tab, hover: h, pull: nav.pull).passThrough().transition(.opacity) } }
         .onChange(of: strip) { _, on in if !on { nav.scrub = nil; nav.pull = 0 } }
         .task {      // 测试截图用：停在「按着从首页往右滑了一大半、到了对话上」的样子（手势进行中截不到图）
@@ -224,7 +251,7 @@ private struct TabRoom<Root: View>: View {
                 .navigationDestination(for: Route.self) { r in
                     switch r {
                     case .chat: Talk().toolbarVisibility(.hidden, for: .tabBar)
-                    case .folder(let f): Past(tabbed: true, folder: f) { nav.chatting = true }.toolbarVisibility(.hidden, for: .tabBar)
+                    case .folder(let f): Past(tabbed: true, beside: nav.beside, folder: f) { nav.chatting = true }.toolbarVisibility(.hidden, for: .tabBar)
                     case .past, .works: EmptyView()      // 标签版里这两页是标签，不推
                     }
                 }
@@ -242,7 +269,7 @@ private struct StripBar: View {
     @Environment(\.paint) private var paint
     var tint = false      // 对话那一页：跟着照片的颜色
 
-    static func on(_ nav: Nav, _ home: Home) -> Bool { !nav.chatting && home.decorating == nil && !(home.tweaking && home.tweakOn != nil) }
+    static func on(_ nav: Nav, _ home: Home) -> Bool { !(nav.chatting && !nav.beside) && home.decorating == nil && !(home.tweaking && home.tweakOn != nil) }
 
     var body: some View {
         @Bindable var nav = nav

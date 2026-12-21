@@ -82,6 +82,7 @@ extension Nav {
         func pages(_ a: [String]) -> [Route] { a.compactMap(Route.init(code:)).filter { chat || $0 != .chat } }
         path = pages(p.path)
         if p.stacks.count == stacks.count, stacks.indices.contains(p.tab) { (tab, stacks) = (p.tab, p.stacks.map(pages)) }
+        if beside, stacks.contains(where: { $0.contains(.chat) }) { chatting = false; tab = 1 }      // 分着左右的：聊天在右边，不推进列表那一栏
     }
 }
 

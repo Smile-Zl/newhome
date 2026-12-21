@@ -21,6 +21,7 @@ struct Past: View {
     @State private var tucked = false        // 大字标题滚到顶栏底下了：它淡掉，顶栏中间写小的
     @State private var room = Room.now         // 整屏多大、顶栏多高：算照片占多少
     var tabbed = false
+    var beside = false      // iPad 左右分栏：聊天就在右边，点了的那段标出来；连 AI 的那页由聊天那边弹
     var folder: Folder? = nil      // 点进某个 AI（或群聊）那一栏：只列它的
     @State private var pick: Folder?      // 圆头像点了谁：只看它的（不点是全部）
     let enter: () -> Void
@@ -187,7 +188,7 @@ struct Past: View {
             if adding, let new = now.first(where: { !old.contains($0) }) { pick = .ai(new) }
         }
         .sheet(isPresented: Binding { adding && home.choosing && !home.switching } set: { if !$0 { adding = false; home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
-        .sheet(item: Binding { here && !home.switching ? home.connecting : nil } set: { if $0 == nil { home.connecting = nil } }) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()).modifier(Frosted()) }      // 小帮手替人选了哪一家
+        .sheet(item: Binding { here && !beside && !home.switching ? home.connecting : nil } set: { if $0 == nil { home.connecting = nil } }) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()).modifier(Frosted()) }      // 小帮手替人选了哪一家
         .modifier(PickGround(on: $choosing) { ground($0) })
         .onAppear { here = true }
         .onAppear { if folder == nil, pick == nil, case .folder(let f)? = Route(code: home.pastPick) { pick = f } }      // 选着哪一类：被系统关掉再开还在
@@ -307,8 +308,10 @@ struct Past: View {
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             }
             .padding(.vertical, 14).contentShape(.rect)
+            .background { if beside, e.id == home.id { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.opacity(0.08)).padding(.horizontal, -12) } }      // 右边开着的就是这段
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(beside && e.id == home.id ? .isSelected : [])
         .modifier(Tappable(bit: .surface, page: "past", corner: 10))
         .listRowInsets(.init(top: 0, leading: 20, bottom: 0, trailing: 20))
         .listRowSeparatorTint(ink.opacity(0.12))

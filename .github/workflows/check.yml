@@ -115,7 +115,7 @@ jobs:
               xcrun simctl launch "$IPAD" app.newhome -AppleLanguages "(zh-Hans)" "$@" || return 0; sleep 16
               xcrun simctl io "$IPAD" screenshot "$PWD/../out/ipad-$name.png" || true; }
             snap warm; rm -f ../out/ipad-warm.png      # 头一回打开最慢，不算
-            snap home; snap list -posterDemo -startTab 1; snap works -startTab 2; snap works-neon -startTab 2 -neonDemo; snap settings -startSettings; snap chat -chatFirst -longDemo
+            snap home; snap list -posterDemo -startTab 1; snap works -startTab 2; snap works-neon -startTab 2 -neonDemo; snap split -startTab 1 -posterDemo -beside; snap settings -startSettings; snap chat -chatFirst -longDemo
             echo 截好了; } > ../out/ipad.txt 2>&1
       - name: 卡住了也留个记录
         if: always()
