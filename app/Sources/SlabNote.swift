@@ -169,6 +169,7 @@ private nonisolated struct Torn: Shape {
 /// 活页纸：上边一排圆孔，孔是镂空的
 private nonisolated struct Punched: Shape {
     func path(in r: CGRect) -> Path {
+        guard r.width > 2, r.height > 2 else { return Path(r) }      // 还没排好、零大小：别拿零去除
         let m = min(r.width, r.height), small = m < 60, hole = small ? m * 0.07 : 10, n = max(Int(r.width / (small ? m * 0.19 : 28)), 3)
         var p = Path(roundedRect: r, cornerRadius: small ? 5 : 10, style: .continuous)
         for i in 0..<n {

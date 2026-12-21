@@ -7,7 +7,9 @@ import CryptoKit
 nonisolated enum Backup {
     static let kind = "newhome-backup"
     /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去
-    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "returnSends", "myName", "forgets", "memoEdits"]
+    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "returnSends", "myName", "forgets", "memoEdits"] + Backup.home
+    /// 首页的板子和日期（12-22 起跟着走）：换机、恢复备份以后便签和摆法还在。以前的备份里没有它们：恢复时不清掉现在的
+    static let home = ["home.board", "home.bare", "home.board.free", "home.date.format", "home.date.size", "home.date.font"]
     static let skip: Set<String> = ["memory.moved.json"]      // 搬进记忆库以后留着的旧文件：忘掉的东西可能还在里面
 
     struct Manifest: Codable, Sendable {
@@ -269,7 +271,7 @@ nonisolated enum Backup {
         // 样子和开关：先写，最后才删等着换的那份，被打断了下次还会再写一遍
         if let p = try? Data(contentsOf: ready.appending(path: "settings.plist")),
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
-            for k in keys { defaults.removeObject(forKey: k) }
+            for k in keys where s[k] != nil || !home.contains(k) || s.keys.contains(where: home.contains) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
             // 换回备份：聊天里贴过的记忆可能是那时的、可能已经过期，都不再贴
             defaults.set(Int.random(in: 1_000_000...9_000_000), forKey: "memoEdits")

@@ -95,7 +95,7 @@ nonisolated enum Slabs {
 
     /// 里面有自己写的、放的东西：移走就没了，要先问
     static func holds(_ s: Slab) -> Bool {
-        s.kind == .photo || s.kind == .countdown || s.kind == .note && !(s.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        s.kind == .photo || s.kind == .countdown || s.kind == .sticker && s.photo != nil || s.kind == .note && !(s.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty      // 抠图贴纸：那张抠出来的图删了就没了
     }
 
     /// 这块垫不垫背景
@@ -132,6 +132,7 @@ nonisolated enum Slabs {
                 }
                 r += 1
             }
+            if out.count < spans.count { out.append((0, r)) }      // 四百行都满了：放在最底下，位置跟块一一对上
         }
         return out
     }
@@ -229,8 +230,10 @@ struct BoardView<Line: View>: View {
         .onChange(of: free) { _, on in
             let spots = Slabs.place(slabs.map { ($0.w, $0.h) })
             withAnimation(Motion.pick(Motion.layout)) {
-                if on {      // 换成手账：每块先待在网格里原来的地方，不跳
-                    for i in slabs.indices where spots.indices.contains(i) { slabs[i].x = Double(spots[i].col); slabs[i].y = Double(spots[i].row) }
+                if on {      // 换成手账：以前在手账里摆过的回到原来的地方；没摆过的待在网格里原来的地方，不跳
+                    if slabs.allSatisfy({ $0.x == nil || $0.y == nil }) {
+                        for i in slabs.indices where spots.indices.contains(i) { slabs[i].x = Double(spots[i].col); slabs[i].y = Double(spots[i].row) }
+                    } else { slabs = Slabs.pinned(slabs) }
                 } else {      // 换回网格：照手账里从上到下、从左到右的顺序排进格子
                     slabs.sort { ($0.y ?? 0, $0.x ?? 0) < ($1.y ?? 0, $1.x ?? 0) }
                 }
@@ -838,7 +841,7 @@ private struct SlabEdit: View {
             .task(id: draft.photo) { picture = draft.photo.flatMap { home.picture($0) }.flatMap(UIImage.init(data:)) }
         }
         .presentationDetents(draft.kind == .photo ? [.large] : [.medium, .large])
-        .interactiveDismissDisabled(draft.kind == .photo)      // 在取景框里往下拖是挪照片，不是关掉这页
+        .interactiveDismissDisabled(draft.kind == .photo || draft != slab)      // 在取景框里往下拖是挪照片，不是关掉这页；改过了往下拉不关，点「完成」或「取消」，不悄悄丢掉
     }
 
     /// 上边贴不贴胶带、什么颜色（照片和便签都有）
