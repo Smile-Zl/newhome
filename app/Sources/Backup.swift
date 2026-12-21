@@ -9,6 +9,7 @@ nonisolated enum Backup {
     /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去
     static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "returnSends", "myName", "forgets", "memoEdits"] + Backup.home
     /// 首页的板子和日期（12-22 起跟着走）：换机、恢复备份以后便签和摆法还在。以前的备份里没有它们：恢复时不清掉现在的
+    static let cards = "widget.cards"      // 设置那份里带的桌面小组件（不是 UserDefaults 的键）
     static let home = ["home.board", "home.bare", "home.board.free", "home.date.format", "home.date.size", "home.date.font"]
     static let skip: Set<String> = ["memory.moved.json"]      // 搬进记忆库以后留着的旧文件：忘掉的东西可能还在里面
 
@@ -273,6 +274,7 @@ nonisolated enum Backup {
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
             for k in keys where s[k] != nil || !home.contains(k) || s.keys.contains(where: home.contains) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
+            if defaults == .standard, let c = s[Backup.cards] as? Data, let cards = try? JSONDecoder().decode([Card].self, from: c) { Board.save(cards) }      // 带着小组件的备份：换上它的小组件
             // 换回备份：聊天里贴过的记忆可能是那时的、可能已经过期，都不再贴
             defaults.set(Int.random(in: 1_000_000...9_000_000), forKey: "memoEdits")
             defaults.removeObject(forKey: "memoDay")
@@ -292,6 +294,7 @@ nonisolated enum Backup {
         var out: [String: Any] = [:]
         for k in keys { if let v = d.object(forKey: k) { out[k] = v } }
         if out["home.board"] == nil { out["home.board"] = Data() }      // 没摆过也写上：恢复时认得出这是带着首页的备份（空的读出来就是没摆）
+        if d == .standard, let c = try? JSONEncoder().encode(Board.cards) { out[Backup.cards] = c }      // 桌面小组件存在 App Group 里，不在 UserDefaults：单独带上（首页上的小组件块认它们）
         return (try? PropertyListSerialization.data(fromPropertyList: out, format: .binary, options: 0)) ?? Data()
     }
 
