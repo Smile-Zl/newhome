@@ -8431,6 +8431,16 @@
         }
       }
     },
+    "按时间排序": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort by Date"
+          }
+        }
+      }
+    },
     "按模型（%@）": {
       "localizations": {
         "en": {

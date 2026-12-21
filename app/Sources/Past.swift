@@ -24,6 +24,7 @@ struct Past: View {
     var beside = false      // iPad 左右分栏：聊天就在右边，点了的那段标出来；连 AI 的那页由聊天那边弹
     var folder: Folder? = nil      // 点进某个 AI（或群聊）那一栏：只列它的
     @State private var pick: Folder?      // 圆头像点了谁：只看它的（不点是全部）
+    @AppStorage(Home.orderKey) private var ordered = false      // 自己拖过顺序
     let enter: () -> Void
 
     private nonisolated struct Room: Equatable, Sendable {
@@ -89,7 +90,7 @@ struct Past: View {
                 .padding(.top, lead).padding(.bottom, 6)
                 .listRowInsets(.init()).listRowSeparator(.hidden)
             }
-            if !shown.isEmpty { Section { ForEach(shown) { row($0, ink, last: $0.id == shown.last?.id) } } }
+            if !shown.isEmpty { Section { ForEach(shown) { row($0, ink, last: $0.id == shown.last?.id) }.onMove(perform: find.isEmpty ? move : nil) } }      // 长按拖着换顺序（搜索时不能拖）
             // 一个搜索框：对话名字和聊过的原话一起找
             if !find.isEmpty, !lines.isEmpty {
                 Section {
@@ -144,11 +145,11 @@ struct Past: View {
             let s = g.safeAreaInsets
             return Room(size: CGSize(width: g.size.width + s.leading + s.trailing, height: g.size.height + s.top + s.bottom), top: s.top)
         } action: { room = $0 }
-        .modifier(PosterFloor(scroll: scroll, hidden: !photo))
+        .modifier(PosterFloor(scroll: scroll, hidden: !photo, bare: beside))
     }
 
     var body: some View {
-        list(Poster.paint(paint, in: home).ink.color)
+        list(beside ? .primary : Poster.paint(paint, in: home).ink.color)      // 分栏时字写在玻璃上，跟着系统深浅
         .modifier(TweakHost(page: folder == nil ? "past" : nil))
         .modifier(DecorIf(page: folder == nil ? "past" : nil))
         .navigationTitle(folder == nil ? String(localized: "对话") : name).navigationBarTitleDisplayMode(.inline)
@@ -162,6 +163,9 @@ struct Past: View {
                     Menu {
                         Button("记忆", systemImage: "bookmark") { home.recalling = true }
                         Button("设置", systemImage: "gearshape") { home.switching = true }
+                        if ordered {      // 拖过顺序：回到按时间排
+                            Button("按时间排序", systemImage: "clock") { home.sortByTime() }
+                        }
                         if !beside {      // 这一页单独用一张；没挑过就跟首页。分栏时这边不摆照片，换了也看不见
                             Section {
                                 Button("更换照片", systemImage: "photo") { choosing = true }
@@ -292,6 +296,15 @@ struct Past: View {
         .filter { !$0.isEmpty }.joined(separator: " ")
     }
 
+    /// 拖完放下：眼前这一列可能只是某个 AI 的，放到哪一段前面，全部里也放到它前面
+    private func move(_ from: IndexSet, _ to: Int) {
+        let ids = shown.map(\.id), moving = from.map { ids[$0] }
+        var after = ids
+        after.move(fromOffsets: from, toOffset: to)
+        guard after != ids, let end = after.lastIndex(where: { moving.contains($0) }) else { return }      // 原地放下：不算排过
+        home.move(moving, before: after[(end + 1)...].first, among: after)
+    }
+
     /// 一段对话：名字和时间一行，下面一行最后说的话；看全部的时候左边带头像
     private func row(_ e: Entry, _ ink: Color, last: Bool) -> some View {
         Button { home.open(e.id); enter() } label: {
@@ -318,10 +331,6 @@ struct Past: View {
         .listRowInsets(.init(top: 0, leading: 20, bottom: 0, trailing: 20))
         .listRowSeparatorTint(ink.opacity(0.12))
         .listRowSeparator(.hidden, edges: last ? .all : .top)
-        .contextMenu {
-            Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
-            Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
-        }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
             Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }

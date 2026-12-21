@@ -330,7 +330,7 @@ import UserNotifications
         }
         gripsOff = grips
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
-        if let last = entries.first { open(last.id) }
+        if let last = Home.recent(entries).first { open(last.id) }      // 打开最近聊的那段（自己排过顺序的，最上面不一定是它）
         adoptOld()
         registerFonts()      // 导入过的字体先登记，开屏就用得上
         freshenPresets()
@@ -578,7 +578,7 @@ import UserNotifications
         hopping = nil
         if let i = entries.firstIndex(where: { $0.id == one }), let last = lines.compactMap(\.at).max(), abs(entries[i].date.timeIntervalSince(last)) > 1 {
             entries[i].date = last      // 以前存的是存盘时间：照最后一句话的时间改回来
-            entries = Home.recent(entries)
+            if !Home.ordered { entries = Home.recent(entries) }
             disk.async { [shelf, entries] in shelf.keep(entries) }
         }
         (recap, prompt, promptModel) = (page.recap, page.prompt, page.promptModel)
@@ -1343,6 +1343,34 @@ import UserNotifications
     nonisolated static func spoke(_ ats: [Date?], was: Date?) -> Date { ats.compactMap { $0 }.max() ?? was ?? .now }
 
     /// 对话列表：最近聊过的在前（时间一样的不换位置）
+    /// 自己拖过对话的顺序：以后照排好的放，有新消息也不往上跳，新开的放最上面
+    nonisolated static let orderKey = "past.ordered"
+    static var ordered: Bool { UserDefaults.standard.bool(forKey: orderKey) }
+
+    /// 拖着换顺序：moving 放到 anchor 前面；anchor 没有就放到眼前这一列（among）剩下的最后一段后面
+    func move(_ moving: [UUID], before anchor: UUID?, among: [UUID]) {
+        let set = Set(moving)
+        var all = entries
+        let picked = all.filter { set.contains($0.id) }
+        all.removeAll { set.contains($0.id) }
+        let at: Int
+        if let anchor, let i = all.firstIndex(where: { $0.id == anchor }) { at = i }
+        else if let tail = among.last(where: { !set.contains($0) }), let i = all.firstIndex(where: { $0.id == tail }) { at = i + 1 }
+        else { return }
+        all.insert(contentsOf: picked, at: at)
+        guard all != entries else { return }
+        entries = all
+        UserDefaults.standard.set(true, forKey: Home.orderKey)
+        disk.async { [shelf, entries] in shelf.keep(entries) }
+    }
+
+    /// 不要自己排的了：回到最近聊的在上面
+    func sortByTime() {
+        UserDefaults.standard.set(false, forKey: Home.orderKey)
+        entries = Home.recent(entries)
+        disk.async { [shelf, entries] in shelf.keep(entries) }
+    }
+
     nonisolated static func recent(_ all: [Entry]) -> [Entry] {
         all.enumerated().sorted { $0.element.date != $1.element.date ? $0.element.date > $1.element.date : $0.offset < $1.offset }.map(\.element)
     }
@@ -1379,7 +1407,7 @@ import UserNotifications
         // 列表上的时间是最后一句话的时间，不是这次存盘的时间：点进去看一眼、后台记了条记忆、改了标题，都不算「刚聊过」
         let entry = Entry(id: id, title: title, date: Home.spoke(bubbles.filter { !$0.empty }.map(\.at), was: at.map { entries[$0].date }), who: group ? nil : mind?.id, group: group ? members : nil, last: Home.preview(bubbles))
         if let at { entries[at] = entry } else { entries.insert(entry, at: 0) }
-        entries = Home.recent(entries)
+        if !Home.ordered { entries = Home.recent(entries) }      // 自己拖过顺序的：照排好的放，新开的在最上面
         // 从第几句起跟上次存的不一样：前面没动过的几截不重写
         let same = zip(saved, lines).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(saved.count, lines.count)
         let cut = Page.cut(lines, parts: parts, skip: skip, from: same), old = parts, far = skip

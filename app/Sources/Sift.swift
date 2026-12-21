@@ -134,7 +134,8 @@ extension Home {
 
     /// 打开 App：上回没来得及理的（直接划掉了、没网），补一补。只看最近聊过的几段
     func siftMissed() {
-        let some = entries.prefix(4).filter { $0.date.timeIntervalSince1970 > max(Sift.marks[$0.id.uuidString] ?? 0, Sift.began) }.map(\.id)
+        let some = Home.recent(entries).prefix(4).filter {      // 自己排过顺序的，最上面的不一定是最近聊的
+            $0.date.timeIntervalSince1970 > max(Sift.marks[$0.id.uuidString] ?? 0, Sift.began) }.map(\.id)
         guard !some.isEmpty else { return }
         Task {
             for c in some { sift(c, away: true); await sifting?.value }

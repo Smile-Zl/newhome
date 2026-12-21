@@ -675,6 +675,20 @@ final class WalkTests: XCTestCase {
             sleep(3)
             shot("列表-全部\(dark ? "-深色" : "")")
             if dark { continue }
+            // 长按一段拖到别处：顺序跟着变；「更多」里能回到按时间排
+            let first = app.staticTexts["周末去哪玩"], third = app.staticTexts["帮我看看这份简历"]
+            if first.exists, third.exists {
+                let to = third.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 30))
+                first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+                sleep(2)
+                shot("列表-拖过顺序")
+                XCTAssert(first.frame.minY > third.frame.minY, "长按拖了，顺序没变")
+                app.buttons["更多"].firstMatch.tap()
+                let byTime = app.buttons["按时间排序"]
+                XCTAssert(byTime.waitForExistence(timeout: 4), "拖过顺序，「更多」里没有按时间排序")
+                if byTime.exists { byTime.tap(); sleep(2) }
+                XCTAssert(first.frame.minY < third.frame.minY, "按时间排序以后，最近聊的没回到上面")
+            } else { XCTFail("演示对话没列出来，拖不了") }
             app.buttons["folder.DeepSeek"].tap()
             sleep(1)
             XCTAssert(app.staticTexts["番茄钟为什么不能自己设时间"].exists)

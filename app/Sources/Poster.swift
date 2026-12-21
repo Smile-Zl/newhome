@@ -290,8 +290,12 @@ struct PosterFloor: ViewModifier {
     @Environment(\.paint) private var paint
     let scroll: PosterScroll
     var hidden = false
+    var bare = false      // iPad 分栏：列表浮在玻璃上，自己不画底
     func body(content: Content) -> some View {
-        if let n = Poster.name(paint, in: home) {
+        if bare {
+            content.scrollContentBackground(.hidden).containerBackground(.clear, for: .navigation).environment(\.ownGround, true)
+                .background { if let s = paint.decor["past"]?.stickers, !s.isEmpty, home.decorating != "past" { Stickers(stickers: s) } }
+        } else if let n = Poster.name(paint, in: home) {
             let d = paint.decor["past"]
             content.scrollContentBackground(.hidden).environment(\.ownGround, true)
                 .background {

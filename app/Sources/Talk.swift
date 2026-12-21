@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct Talk: View {
     @Environment(\.paint) private var paint
+    @Environment(\.groundBehind) private var groundBehind
     static func hideKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 
     @Environment(Home.self) private var home
@@ -55,8 +56,7 @@ struct Talk: View {
         .onDisappear { home.looking = false; Seen.chat = nil }
         .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; tail.pulled = false; land(); if home.looking { Seen.chat = home.id.uuidString } }
         .background {
-            Ground()
-            Backdrop()
+            if !groundBehind { Ground(); Backdrop() }
             if !paint.stickers.isEmpty, home.decorating != "chat" { Stickers(stickers: paint.stickers) }      // 正在摆贴纸时由装饰那层画
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)

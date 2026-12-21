@@ -204,13 +204,21 @@ private struct TabsRoot: View {
                 TabRoom(i: 0) { Desk(chat: { nav.chatting = true }, past: { nav.tab = 1 }, tabbed: true, addApp: { nav.tab = 2 }) }
             }
             Tab("对话", systemImage: "bubble.left.and.bubble.right", value: 1) {
-                if nav.beside {      // 左边列表、右边聊天：点哪段，右边就换成哪段
+                if nav.beside {      // 左边列表、右边聊天：点哪段，右边就换成哪段。整屏铺聊天的底，列表浮在一块磨砂玻璃上
                     HStack(spacing: 0) {
                         TabRoom(i: 1) { Past(tabbed: true, beside: true) { nav.chatting = true } }
-                            .frame(width: 360)
-                        Divider().ignoresSafeArea()
-                        NavigationStack { Talk() }
+                            .frame(width: 372)
+                            .clipShape(.rect(cornerRadius: 30, style: .continuous))
+                            .background {
+                                RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.thinMaterial)
+                                    .overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 1) }
+                                    .shadow(color: .black.opacity(0.12), radius: 22, y: 8)
+                            }
+                            .padding(12)
+                        NavigationStack { Talk().containerBackground(.clear, for: .navigation) }
+                            .environment(\.groundBehind, true)
                     }
+                    .background { Ground(); Backdrop() }
                 } else {
                     TabRoom(i: 1) { Past(tabbed: true) { nav.chatting = true } }
                 }
