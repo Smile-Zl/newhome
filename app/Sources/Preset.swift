@@ -50,7 +50,7 @@ struct Preset: Identifiable, Sendable {
         Preset(name: "番茄钟", icon: "timer", about: String(localized: "专注 25 分钟，休息 5 分钟")),
         Preset(name: "习惯打卡", icon: "checkmark.circle", about: String(localized: "每天打卡，查看连续天数"),
                data: "记在 habits 这个键里，是个数组，一个习惯一条：{\"id\": \"now\", \"n\": \"背单词\", \"days\": [\"2026-12-17\"]}。days 是打过卡的日子，今天打卡就把今天加进去（先 read_data 看现在的，再用 set 写回整个数组）"),
-        Preset(name: Board.app, icon: "bubble.left.and.text.bubble.right", about: String(localized: "发帖反馈问题和建议，查看开发者的回复")),      // 反馈区（见 Board）：设置里的「反馈」也打开它
+        Preset(name: Forum.app, icon: "bubble.left.and.text.bubble.right", about: String(localized: "发帖反馈问题和建议，查看开发者的回复")),      // 反馈区（见 Forum）：设置里的「反馈」也打开它
     ].filter { Bundle.main.url(forResource: $0.name, withExtension: "html", subdirectory: "Presets") != nil }
 }
 

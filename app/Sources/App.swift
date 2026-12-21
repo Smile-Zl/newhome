@@ -473,13 +473,13 @@ struct Switches: View {
 
     /// 反馈：打开自带的小应用「反馈」（没装过先装上）。设置收下去再打开，不然盖不上去
     private func board() {
-        if let t = home.made(Board.app) { return show(t) }
-        guard let p = Preset.all.first(where: { $0.name == Board.app }) else { return }
+        if let t = home.made(Forum.app) { return show(t) }
+        guard let p = Preset.all.first(where: { $0.name == Forum.app }) else { return }
         opening = true
         Task {
             _ = await home.install(p)
             opening = false
-            if let t = home.made(Board.app) { show(t) }
+            if let t = home.made(Forum.app) { show(t) }
         }
     }
 

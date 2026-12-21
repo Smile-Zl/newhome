@@ -1148,20 +1148,21 @@ struct CoreTests {
             #expect(r.hasPrefix("做好了"), "\(p.name)：\(r)")
         }
         #expect(home.apps.count == 5)
-        let board = try #require(home.made(Board.app))
-        #expect(Board.genuine(home.box.page(board.id)))      // 装好的就是原样的：连得上反馈区
+        let board = try #require(home.made(Forum.app))
+        #expect(Forum.genuine(home.box.page(board.id)))      // 装好的就是原样的：连得上反馈区
         try Data("<b>改过的</b>".utf8).write(to: home.box.page(board.id))
-        #expect(!Board.genuine(home.box.page(board.id)))
+        #expect(!Forum.genuine(home.box.page(board.id)))
     }
 
-    @Test func 反馈区挡掉不当的字和冒充的昵称() {
-        #expect(Board.clean("新版本闪退了，麻烦看看"))
-        #expect(!Board.clean("你个 傻 逼") && !Board.clean("FUCK this"))
-        #expect(Board.reserved("Yowo 官方") && Board.reserved("开发者小米") && Board.reserved("Admin"))
-        #expect(!Board.reserved("小米"))
-        #expect(Board.idle("me")["state"] as? String == "signin")      // 试跑、模拟器里像没登录：能看，是空的
-        #expect((Board.idle("list")["posts"] as? [Any])?.isEmpty == true)
-        #expect(Board.idle("post")["error"] != nil)
+    @MainActor @Test func 反馈区挡掉不当的字和冒充的昵称() {
+        #expect(Forum.clean("新版本闪退了，麻烦看看"))
+        #expect(!Forum.clean("你个 傻 逼") && !Forum.clean("FUCK this"))
+        #expect(Forum.reserved("Yowo 官方") && Forum.reserved("开发者小米") && Forum.reserved("Admin"))
+        #expect(!Forum.reserved("小米"))
+        #expect(Forum.idle("me")["state"] as? String == "signin")      // 试跑、模拟器里像没登录：能看，是空的
+        #expect(Forum.idle("me")["nick"] == nil)      // 也不给真昵称
+        #expect((Forum.idle("list")["posts"] as? [Any])?.isEmpty == true)
+        #expect(Forum.idle("post")["error"] != nil)
     }
 
     @MainActor @Test func 对话能改名而且不算聊过() async throws {

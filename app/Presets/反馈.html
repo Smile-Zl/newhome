@@ -140,7 +140,7 @@ const flagged=(f,i)=>{const w=WHY.find(x=>x[0]===f.why);return `<div class="card
 function draw(note){
   $('#me').innerHTML=tab==='mine'&&me.state==='ok'&&me.nick?`<span>${esc(t('昵称'))}${EN?': ':'：'}${esc(me.nick)}</span><button class="link" id="rename">${esc(t('修改'))}</button>`:'';
   if($('#rename'))$('#rename').onclick=()=>naming();
-  $('#load').hidden=!more||!posts.length;$('#load').disabled=false;
+  $('#load').hidden=!more;$('#load').disabled=false;
   if(!posts.length){$('#list').innerHTML=`<div class="empty">${esc(note||t(EMPTY[tab]))}</div>`;return}
   $('#list').innerHTML=posts.map((p,i)=>tab==='flags'?flagged(p,i):card(p,i)).join('');
   for(const b of document.querySelectorAll('.more'))b.onclick=()=>act(posts[+b.dataset.i]);
@@ -212,7 +212,7 @@ async function compose(){
   if((!me.agreed||!me.nick)&&!await naming())return;
   mode='post';target=null;
   $('#wt').textContent=t('发帖');$('#wtext').placeholder=t('描述遇到的问题或建议');$('#wonly').hidden=false;
-  $('#wtext').value=localStorage.getItem('draft')||'';typed();open($('#write'));$('#wtext').focus();
+  $('#wtext').value=localStorage.getItem('draft')||'';$('#only').checked=localStorage.getItem('draftOnly')==='1';typed();open($('#write'));$('#wtext').focus();
 }
 function replying(p){
   mode='reply';target=p;
@@ -223,8 +223,9 @@ function typed(){
   const n=$('#wtext').value.trim().length;
   $('#wgo').disabled=mode==='post'&&!n;
   $('#wn').textContent=n>800?n+'/1000':'';
-  if(mode==='post')localStorage.setItem('draft',$('#wtext').value);
+  if(mode==='post'){localStorage.setItem('draft',$('#wtext').value);localStorage.setItem('draftOnly',$('#only').checked?'1':'0')}
 }
+$('#only').onchange=typed;
 $('#wtext').oninput=typed;
 $('#wx').onclick=()=>{$('#wtext').blur();shut($('#write'))};
 $('#wgo').onclick=async()=>{
@@ -233,7 +234,7 @@ $('#wgo').onclick=async()=>{
   try{
     if(mode==='post'){
       const p=await call('post',{text,only:$('#only').checked});
-      $('#wtext').value='';$('#only').checked=false;localStorage.removeItem('draft');
+      $('#wtext').value='';$('#only').checked=false;localStorage.removeItem('draft');localStorage.removeItem('draftOnly');
       buzz('success');$('#wtext').blur();shut($('#write'));
       if(tab==='mine'||(tab==='all'&&p.kind==='Post')){posts.unshift(p);draw()}
       if(p.kind==='Note'&&tab!=='mine')toast(t('已发送，可在「我的」中查看'));

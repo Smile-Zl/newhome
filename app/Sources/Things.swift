@@ -382,14 +382,14 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard !trial, !thing.scene, let home, home.playing?.root == thing.root else { return }
             if let m = Spin.mask(d["orient"] as? String ?? "") { Spin.set(m) }
             if let full = d["full"] as? Bool { home.playFull = full }
-        case "board":      // 自带的「反馈」连反馈区（见 Board）：只认原样没改过的那个
+        case "board":      // 自带的「反馈」连反馈区（见 Forum）：只认原样没改过的那个
             guard let id = d["id"] as? Int, let doc = d["doc"] as? String, doc.count <= 20, doc.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
             let reply = answer(doc, id)
             let act = d["act"] as? String ?? "", args = d["args"] as? String ?? "{}"
             guard args.utf8.count <= 20_000, let o = (try? JSONSerialization.jsonObject(with: Data(args.utf8))) as? [String: Any] else { return reply(["error": String(localized: "操作失败，请稍后重试")]) }
-            if trial { return reply(Board.idle(act)) }      // 试跑不连网
-            guard !thing.scene, Board.genuine(box.page(thing.id)) else { return reply(["error": String(localized: "此应用已被修改，无法连接反馈区。请删除此应用，再从「设置」中的「反馈」打开。")]) }
-            Task { reply(await Board.shared.handle(act, o)) }
+            if trial { return reply(Forum.idle(act)) }      // 试跑不连网
+            guard !thing.scene, Forum.genuine(box.page(thing.id)) else { return reply(["error": String(localized: "此应用已被修改，无法连接反馈区。请删除此应用，再从「设置」中的「反馈」打开。")]) }
+            Task { reply(await Forum.shared.handle(act, o)) }
         case "turn":
             guard let id = d["id"] as? Int, let doc = d["doc"] as? String, doc.count <= 20, doc.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
             let reply = answer(doc, id)
