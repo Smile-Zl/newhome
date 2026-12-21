@@ -98,7 +98,7 @@ struct Past: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(Finder.mark(h.text, find)).font(.ui(.subheadline)).lineLimit(3)
                                 HStack {
-                                    Text(h.title).lineLimit(1)
+                                    Text(home.entries.first { $0.id == h.chat }?.title ?? h.title).lineLimit(1)      // 搜完又改了名：照现在的名字写
                                     Spacer()
                                     if let at = h.at { Text(at.formatted(.dateTime.month().day().hour().minute().locale(.shown))) }
                                 }

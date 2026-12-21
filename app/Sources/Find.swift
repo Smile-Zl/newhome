@@ -83,7 +83,7 @@ struct Finder: View {
                     Spacer()
                 }
                 Text(Finder.mark(h.text, mark)).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
-                Text(h.title).font(.ui(.caption)).foregroundStyle(.tertiary).lineLimit(1)
+                Text(home.entries.first { $0.id == h.chat }?.title ?? h.title).font(.ui(.caption)).foregroundStyle(.tertiary).lineLimit(1)
             }
             .contentShape(.rect)
         }
