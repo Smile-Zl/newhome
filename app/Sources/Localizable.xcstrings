@@ -7351,6 +7351,16 @@
         }
       }
     },
+    "帖子已删除，无法确认发帖人": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This post was deleted, so its author can’t be confirmed."
+          }
+        }
+      }
+    },
     "帮我做一个应用：": {
       "localizations": {
         "en": {

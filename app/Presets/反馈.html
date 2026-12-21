@@ -90,7 +90,7 @@ textarea::placeholder,.field::placeholder{color:var(--sec)}
 <div class="toast" id="toast" role="status"></div>
 <script>
 // 反馈区：帖子存在开发者的 iCloud 公共库里，经 newhome.board 读写（只有原样没改过的这个应用连得上）
-const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"发帖": "New Post", "全部": "All", "我的": "Mine", "仅开发者": "Private", "加载更多": "Load More", "取消": "Cancel", "发布": "Post", "描述遇到的问题或建议": "Describe the problem or suggestion", "仅开发者可见": "Only Visible to Developer", "设置昵称": "Set Nickname", "完成": "Done", "昵称": "Nickname", "发帖即表示你同意：不发布违法、色情、暴力、骚扰、广告或侵犯他人权益的内容。违规内容会被删除，违规用户将被禁止发帖。你可以举报不当内容，或屏蔽其他用户。": "By posting, you agree not to share content that is illegal, sexual, violent, harassing, promotional, or that infringes on the rights of others. Content that breaks these rules will be removed, and users who break them will be banned from posting. You can report inappropriate content or block other users.", "同意并继续": "Agree and Continue", "修改": "Edit", "匿名": "Anonymous", "更多": "More", "开发者回复": "Developer Response", "回复": "Reply", "修改回复": "Edit Reply", "回复内容": "Write a reply", "举报": "Report", "屏蔽此用户": "Block User", "删除": "Delete", "禁止此用户发帖": "Ban User from Posting", "举报原因": "Why are you reporting this post?", "垃圾广告": "Spam", "色情低俗": "Sexual Content", "辱骂攻击": "Harassment", "违法违规": "Illegal Content", "其他": "Other", "已举报，我们会尽快处理": "Reported. We'll review it soon.", "屏蔽后，你将不再看到此用户的帖子。": "You won't see posts from this user anymore.", "屏蔽": "Block", "已屏蔽": "User Blocked", "删除此帖子？": "Delete this post?", "删除被举报的内容？": "Delete the reported post?", "禁止此用户在反馈区发帖？": "Ban this user from posting?", "禁止发帖": "Ban", "已禁止发帖": "User Banned", "删除内容": "Delete Post", "忽略": "Dismiss", "已发送，可在「我的」中查看": "Sent. You can find it in Mine.", "还没有帖子": "No Posts Yet", "你还没有发过帖子": "You haven't posted yet.", "没有仅开发者可见的帖子": "No Private Posts", "没有待处理的举报": "No Reports", "登录 iCloud 后，可查看你发过的帖子。": "Sign in to iCloud to see your posts.", "请先在“设置”中登录 iCloud": "Sign in to iCloud in Settings first.", "iCloud 暂时不可用，请稍后重试。": "iCloud isn't available right now. Try again later.", "你已被禁止在反馈区发帖": "You've been banned from posting.", "反馈区暂不可用": "Feedback isn't available right now."}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"原帖已删除": "Post deleted", "发帖": "New Post", "全部": "All", "我的": "Mine", "仅开发者": "Private", "加载更多": "Load More", "取消": "Cancel", "发布": "Post", "描述遇到的问题或建议": "Describe the problem or suggestion", "仅开发者可见": "Only Visible to Developer", "设置昵称": "Set Nickname", "完成": "Done", "昵称": "Nickname", "发帖即表示你同意：不发布违法、色情、暴力、骚扰、广告或侵犯他人权益的内容。违规内容会被删除，违规用户将被禁止发帖。你可以举报不当内容，或屏蔽其他用户。": "By posting, you agree not to share content that is illegal, sexual, violent, harassing, promotional, or that infringes on the rights of others. Content that breaks these rules will be removed, and users who break them will be banned from posting. You can report inappropriate content or block other users.", "同意并继续": "Agree and Continue", "修改": "Edit", "匿名": "Anonymous", "更多": "More", "开发者回复": "Developer Response", "回复": "Reply", "修改回复": "Edit Reply", "回复内容": "Write a reply", "举报": "Report", "屏蔽此用户": "Block User", "删除": "Delete", "禁止此用户发帖": "Ban User from Posting", "举报原因": "Why are you reporting this post?", "垃圾广告": "Spam", "色情低俗": "Sexual Content", "辱骂攻击": "Harassment", "违法违规": "Illegal Content", "其他": "Other", "已举报，我们会尽快处理": "Reported. We'll review it soon.", "屏蔽后，你将不再看到此用户的帖子。": "You won't see posts from this user anymore.", "屏蔽": "Block", "已屏蔽": "User Blocked", "删除此帖子？": "Delete this post?", "删除被举报的内容？": "Delete the reported post?", "禁止此用户在反馈区发帖？": "Ban this user from posting?", "禁止发帖": "Ban", "已禁止发帖": "User Banned", "删除内容": "Delete Post", "忽略": "Dismiss", "已发送，可在「我的」中查看": "Sent. You can find it in Mine.", "还没有帖子": "No Posts Yet", "你还没有发过帖子": "You haven't posted yet.", "没有仅开发者可见的帖子": "No Private Posts", "没有待处理的举报": "No Reports", "登录 iCloud 后，可查看你发过的帖子。": "Sign in to iCloud to see your posts.", "请先在“设置”中登录 iCloud": "Sign in to iCloud in Settings first.", "iCloud 暂时不可用，请稍后重试。": "iCloud isn't available right now. Try again later.", "你已被禁止在反馈区发帖": "You've been banned from posting.", "反馈区暂不可用": "Feedback isn't available right now."}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
 if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const call=(act,o)=>window.newhome&&newhome.board?newhome.board(act,o):Promise.reject(new Error(t('反馈区暂不可用')));
@@ -98,7 +98,15 @@ const buzz=k=>{try{newhome.haptic(k)}catch(e){}};
 const TABS=[['all','全部','All'],['mine','我的','Mine'],['notes','仅开发者','Private'],['flags','举报','Reports']];
 const EMPTY={all:'还没有帖子',mine:'你还没有发过帖子',notes:'没有仅开发者可见的帖子',flags:'没有待处理的举报'};
 const WHY=[['spam','垃圾广告'],['sex','色情低俗'],['abuse','辱骂攻击'],['illegal','违法违规'],['other','其他']];
-let me={state:'signin'},tab='all',posts=[],more=null,gen=0,mode='post',target=null,named=null;
+let me={state:'signin'},tab='all',posts=[],more=null,gen=0,mode='post',target=null,named=null,busy=false,form=0;
+// 这次打开以来自己发的、删的、屏蔽的：列表晚一步回来（或者 iCloud 还没查到新帖）也照这些摆，不被旧结果盖掉
+const added=[],removed=new Set(),hid=new Set();
+function fix(list){
+  const seen=new Set(),out=[];
+  const mine=tab==='mine'?added:tab==='all'?added.filter(p=>p.kind==='Post'):[];
+  for(const p of mine.concat(list))if(p&&!seen.has(p.id)&&!removed.has(p.id)&&!hid.has(p.who)){seen.add(p.id);out.push(p)}
+  return out;
+}
 
 function when(ms){if(!ms)return'';const d=new Date(ms),n=new Date();if(d.toDateString()===n.toDateString())return d.toLocaleTimeString(LOC,{hour:'2-digit',minute:'2-digit'});return d.toLocaleDateString(LOC,d.getFullYear()===n.getFullYear()?{month:'short',day:'numeric'}:{year:'numeric',month:'short',day:'numeric'})}
 function toast(s){const e=$('#toast');e.textContent=s;e.classList.add('on');clearTimeout(toast.k);toast.k=setTimeout(()=>e.classList.remove('on'),2600)}
@@ -130,12 +138,12 @@ async function load(next){
   try{
     const r=await call('list',{tab,more:next||null});
     if(g!==gen)return;
-    posts=next?posts.concat(r.posts||[]):(r.posts||[]);more=r.more||null;draw();
+    posts=fix(next?posts.concat(r.posts||[]):(r.posts||[]));more=r.more||null;draw();      // 接着翻的可能跟前一页重了几条：按 id 去掉
   }catch(e){if(g!==gen)return;if(next){toast(e.message);draw()}else{posts=[];more=null;draw(e.message)}}
 }
 
 const card=(p,i)=>`<div class="card"><div class="top"><b>${esc(p.nick||t('匿名'))}</b><span>${when(p.at)}</span><button class="more" data-i="${i}" aria-label="${esc(t('更多'))}"><svg width="17" height="4" viewBox="0 0 17 4" fill="currentColor"><circle cx="2" cy="2" r="1.8"/><circle cx="8.5" cy="2" r="1.8"/><circle cx="15" cy="2" r="1.8"/></svg></button></div><div class="text">${esc(p.text)}</div>${p.kind==='Note'?`<span class="tag">${esc(t('仅开发者可见'))}</span>`:''}${p.reply?`<div class="reply"><small><b>${esc(t('开发者回复'))}</b> · ${when(p.replied)}</small><div class="text">${esc(p.reply)}</div></div>`:''}</div>`;
-const flagged=(f,i)=>{const w=WHY.find(x=>x[0]===f.why);return `<div class="card"><div class="top"><b>${esc(f.nick||t('匿名'))}</b><span>${esc(t(w?w[1]:'其他'))} · ${when(f.at)}</span></div><div class="text">${esc(f.text)}</div><div class="acts"><button class="red" data-f="${i}" data-a="del">${esc(t('删除内容'))}</button><button class="red" data-f="${i}" data-a="ban">${esc(t('禁止发帖'))}</button><button data-f="${i}" data-a="ok">${esc(t('忽略'))}</button></div></div>`};
+const flagged=(f,i)=>{const w=WHY.find(x=>x[0]===f.why);return `<div class="card"><div class="top"><b>${esc(f.nick||t('匿名'))}</b><span>${esc(t(w?w[1]:'其他'))} · ${when(f.at)}</span></div><div class="text">${esc(f.text)}</div>${f.gone?`<span class="tag">${esc(t('原帖已删除'))}</span>`:''}<div class="acts">${f.gone?'':`<button class="red" data-f="${i}" data-a="del">${esc(t('删除内容'))}</button><button class="red" data-f="${i}" data-a="ban">${esc(t('禁止发帖'))}</button>`}<button data-f="${i}" data-a="ok">${esc(t('忽略'))}</button></div></div>`};
 
 function draw(note){
   $('#me').innerHTML=tab==='mine'&&me.state==='ok'&&me.nick?`<span>${esc(t('昵称'))}${EN?': ':'：'}${esc(me.nick)}</span><button class="link" id="rename">${esc(t('修改'))}</button>`:'';
@@ -161,13 +169,13 @@ async function act(p){
     if(k==='flag'){
       const why=await menu(t('举报原因'),WHY.map(([k,s])=>({k,label:t(s)})));if(!why)return;
       await call('flag',{id:p.id,kind:p.kind,text:p.text,nick:p.nick,who:p.who,why});
-      posts=posts.filter(x=>x!==p);draw();toast(t('已举报，我们会尽快处理'));return}
+      removed.add(p.id);posts=fix(posts);draw();toast(t('已举报，我们会尽快处理'));return}
     if(k==='block'){
       if(await menu(t('屏蔽后，你将不再看到此用户的帖子。'),[{k:'y',label:t('屏蔽'),red:1}])!=='y')return;
-      await call('block',{who:p.who});posts=posts.filter(x=>x.who!==p.who);draw();toast(t('已屏蔽'));return}
+      await call('block',{who:p.who});hid.add(p.who);posts=fix(posts);draw();toast(t('已屏蔽'));return}
     if(k==='del'){
       if(await menu(t('删除此帖子？'),[{k:'y',label:t('删除'),red:1}])!=='y')return;
-      await call('remove',{id:p.id});posts=posts.filter(x=>x!==p);buzz('success');draw();return}
+      await call('remove',{id:p.id});removed.add(p.id);posts=fix(posts);buzz('success');draw();return}
     if(k==='ban'){
       if(await menu(t('禁止此用户在反馈区发帖？'),[{k:'y',label:t('禁止发帖'),red:1}])!=='y')return;
       await call('ban',{who:p.who});toast(t('已禁止发帖'))}
@@ -180,12 +188,12 @@ async function handle(f,a){
   try{
     if(a==='ban'){
       if(await menu(t('禁止此用户在反馈区发帖？'),[{k:'y',label:t('禁止发帖'),red:1}])!=='y')return;
-      await call('ban',{who:f.whom});toast(t('已禁止发帖'));return}
+      await call('ban',{post:f.post});toast(t('已禁止发帖'));return}      // 照那一帖现在的发帖人封
     if(a==='del'){
       if(await menu(t('删除被举报的内容？'),[{k:'y',label:t('删除'),red:1}])!=='y')return;
-      await call('remove',{id:f.post})}
+      await call('remove',{id:f.post});removed.add(f.post)}
     await call('done',{id:f.id});
-    posts=posts.filter(x=>x!==f);buzz('success');draw();
+    removed.add(f.id);posts=fix(posts);buzz('success');draw();
   }catch(e){toast(e.message)}
 }
 
@@ -207,21 +215,22 @@ $('#ngo').onclick=async()=>{
 };
 
 async function compose(){
+  if(me.state!=='ok')await hello();      // 头一回没连上（没网）：点发帖时再认一次
   if(me.state!=='ok'){toast(t(me.state==='signin'?'请先在“设置”中登录 iCloud':'iCloud 暂时不可用，请稍后重试。'));return}
   if(me.banned){toast(t('你已被禁止在反馈区发帖'));return}
   if((!me.agreed||!me.nick)&&!await naming())return;
-  mode='post';target=null;
+  mode='post';target=null;form++;
   $('#wt').textContent=t('发帖');$('#wtext').placeholder=t('描述遇到的问题或建议');$('#wonly').hidden=false;
   $('#wtext').value=localStorage.getItem('draft')||'';$('#only').checked=localStorage.getItem('draftOnly')==='1';typed();open($('#write'));$('#wtext').focus();
 }
 function replying(p){
-  mode='reply';target=p;
+  mode='reply';target=p;form++;
   $('#wt').textContent=t('回复');$('#wtext').placeholder=t('回复内容');$('#wonly').hidden=true;
   $('#wtext').value=p.reply||'';typed();open($('#write'));$('#wtext').focus();
 }
 function typed(){
   const n=$('#wtext').value.trim().length;
-  $('#wgo').disabled=mode==='post'&&!n;
+  $('#wgo').disabled=busy||mode==='post'&&!n;      // 正在发：一直按不下去，不会发出两帖
   $('#wn').textContent=n>800?n+'/1000':'';
   if(mode==='post'){localStorage.setItem('draft',$('#wtext').value);localStorage.setItem('draftOnly',$('#only').checked?'1':'0')}
 }
@@ -229,21 +238,22 @@ $('#only').onchange=typed;
 $('#wtext').oninput=typed;
 $('#wx').onclick=()=>{$('#wtext').blur();shut($('#write'))};
 $('#wgo').onclick=async()=>{
-  const text=$('#wtext').value.trim();if(mode==='post'&&!text)return;
-  $('#wgo').disabled=true;
+  const text=$('#wtext').value.trim();if(busy||mode==='post'&&!text)return;
+  const f=form,m=mode,p0=target;      // 发出去以后又关掉、打开了别的：回来的结果不去动新打开的那页
+  busy=true;$('#wgo').disabled=true;
   try{
-    if(mode==='post'){
+    if(m==='post'){
       const p=await call('post',{text,only:$('#only').checked});
-      $('#wtext').value='';$('#only').checked=false;localStorage.removeItem('draft');localStorage.removeItem('draftOnly');
-      buzz('success');$('#wtext').blur();shut($('#write'));
-      if(tab==='mine'||(tab==='all'&&p.kind==='Post')){posts.unshift(p);draw()}
+      if((localStorage.getItem('draft')||'').trim()===text){localStorage.removeItem('draft');localStorage.removeItem('draftOnly')}
+      added.unshift(p);posts=fix(posts);buzz('success');draw();
+      if(f===form){$('#wtext').value='';$('#only').checked=false;$('#wtext').blur();shut($('#write'))}
       if(p.kind==='Note'&&tab!=='mine')toast(t('已发送，可在「我的」中查看'));
     }else{
-      const r=await call('reply',{id:target.id,text});
-      if(r.reply){target.reply=r.reply;target.replied=r.replied}else delete target.reply;
-      buzz('success');$('#wtext').blur();shut($('#write'));draw();
+      const r=await call('reply',{id:p0.id,text});
+      if(r.reply){p0.reply=r.reply;p0.replied=r.replied}else delete p0.reply;
+      buzz('success');if(f===form){$('#wtext').blur();shut($('#write'))}draw();
     }
-  }catch(e){toast(e.message)}finally{typed()}
+  }catch(e){toast(e.message)}finally{busy=false;typed()}
 };
 
 $('#new').onclick=compose;
