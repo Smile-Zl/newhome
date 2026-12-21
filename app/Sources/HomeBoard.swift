@@ -25,6 +25,7 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     var fx: Double? = nil        // 照片取景：哪一点放在中间（0 到 1）
     var fy: Double? = nil
     var zoom: Double? = nil      // 照片放大多少（1 到 4）
+    var ai: Bool? = nil          // AI 放上来的（home_board）：它自己拿掉、改字不用先问
 }
 
 nonisolated enum Slabs {

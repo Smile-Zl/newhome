@@ -99,6 +99,7 @@ struct Desk: View {
             if resetting { resetting = false } else if !s.isEmpty { bare = false } else if !old.isEmpty { bare = true }      // 平常长按把最后一块移走了，也算全移走
             Slabs.save(s)
         }
+        .onChange(of: home.boardRev) { slabs = Slabs.load() }      // AI 刚摆过
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $works) { NavigationStack { Works().navigationDestination(for: Route.self) { r in if r == .apps { Works(only: .home) } } }.modifier(Follow()) }
         .sheet(isPresented: $dating) { DateLook().modifier(Follow()) }

@@ -856,7 +856,43 @@ struct CoreTests {
         #expect(Paint(Look(["surface": "neon"]), dark: true).neonColors.count == 3)      // 没写颜色：青、粉、紫
     }
 
-    @Test func 首页格子() {
+    /// 跟「首页格子」都写同一份板子：并着跑会互相盖，由它接着调
+    @MainActor private func AI布置首页() async {
+        let d = UserDefaults.standard, keep = (d.data(forKey: Slabs.key), d.object(forKey: "home.bare"), d.object(forKey: "home.board.free"))
+        defer { d.set(keep.0, forKey: Slabs.key); d.set(keep.1, forKey: "home.bare"); d.set(keep.2, forKey: "home.board.free") }
+        Slabs.save([]); d.set(false, forKey: "home.bare"); d.set(false, forKey: "home.board.free")
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        #expect(await home.boardAct(["act": "list"]).contains("还没摆过"))
+        // 头一块：今天的日程先留在最上面，不然原来的日程就没了
+        let rev = home.boardRev
+        #expect(await home.boardAct(["act": "add", "kind": "note", "text": "买牛奶"]).hasPrefix("加好了"))
+        #expect(Slabs.load().map(\.kind) == [.timeline, .note] && home.boardRev == rev + 1)
+        #expect(await home.boardAct(["act": "add", "kind": "sticker", "text": "🌙", "size": "小"]).hasPrefix("加好了"))
+        #expect(Slabs.load().last.map { $0.w == 1 && $0.h == 1 && $0.text == "🌙" } == true)
+        // 写错的：不动板子，回一句怎么写
+        #expect(await home.boardAct(["act": "add", "kind": "sticker", "text": "月亮"]).contains("emoji"))
+        #expect(await home.boardAct(["act": "add", "kind": "countdown", "text": "纪念日"]).contains("date"))
+        #expect(await home.boardAct(["act": "add", "kind": "app", "app": "没有这个"]).contains("没有叫"))
+        #expect(await home.boardAct(["act": "add", "kind": "timeline"]).contains("已经在"))
+        #expect(Slabs.load().count == 3)
+        // 改：id 写前几个字、带不带 # 都认
+        let note = Slabs.load()[1]
+        #expect(await home.boardAct(["act": "change", "id": "#" + note.id.prefix(8), "style": "sticky", "paper": "#f9c6d3", "size": "中"]).hasPrefix("改好了"))
+        let changed = Slabs.load()[1]
+        #expect(changed.style == "sticky" && changed.paper == "#F9C6D3" && changed.w == 4 && changed.h == 2 && changed.text == "买牛奶")
+        #expect(await home.boardAct(["act": "change", "id": String(note.id.prefix(8)), "size": "巨大"]).contains("size"))
+        #expect(await home.boardAct(["act": "change", "id": String(note.id.prefix(8)), "style": "polaroid"]).contains("style"))
+        #expect(await home.boardAct(["act": "list"]).contains("便签（中，便利贴）：买牛奶"))
+        // 倒数日、拿掉；拿光了首页只留日期
+        #expect(await home.boardAct(["act": "add", "kind": "countdown", "text": "放假", "date": "2027-01-27"]).contains("到 2027-01-27"))
+        for s in Slabs.load() { _ = await home.boardAct(["act": "remove", "id": s.id]) }
+        #expect(Slabs.load().isEmpty && d.bool(forKey: "home.bare"))
+        #expect(await home.boardAct(["act": "list"]).contains("什么都没摆"))
+        #expect(Home.boardSize("4x2", .note).map { $0 == (4, 2) } == true && Home.boardSize("3x3", .note) == nil && Home.boardSize("2xfoo x2", .note) == nil && Home.boardSize("大", .sticker).map { $0 == (3, 3) } == true)
+        #expect(Home.boardEmoji("1️⃣") && Home.boardEmoji("🇨🇳") && Home.boardEmoji("👍🏽") && !Home.boardEmoji("a") && !Home.boardEmoji("月"))
+    }
+
+    @MainActor @Test func 首页格子() async {
         // 一块块按顺序往四列里填：哪里先放得下就放哪
         let p = Slabs.place([(4, 2), (2, 2), (2, 1), (2, 1), (2, 2)])
         #expect(p.map { $0.col } == [0, 0, 2, 2, 0] && p.map { $0.row } == [0, 2, 2, 3, 4])
@@ -871,6 +907,7 @@ struct CoreTests {
         Slabs.save(s)
         #expect(Slabs.load() == s)
         Slabs.save([])
+        await AI布置首页()
         #expect(Slabs.countdown(Calendar.current.date(byAdding: .day, value: 3, to: .now)).number == "3")
         #expect(Slabs.countdown(.now).number == String(localized: "今天"))
     }

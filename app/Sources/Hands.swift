@@ -108,6 +108,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "device": ["torch_on": String(localized: "打开手电筒"), "torch_off": String(localized: "关闭手电筒"), "brightness": String(localized: "调节屏幕亮度"), "battery": String(localized: "查看电量")][v("action")] ?? String(localized: "操作设备")
         case "remind_at": String(localized: "设置提醒：\(v("at")) \(v("text"))")
         case "make_widget": String(localized: "制作小组件：\(v("name"))")
+        case "home_board": ["add": String(localized: "在首页添加：\(Home.boardKind(v("kind")).map(Home.boardName) ?? v("kind"))"), "change": String(localized: "修改首页上的一块"), "remove": String(localized: "从首页移除一块")][v("act")] ?? String(localized: "查看首页")
         case "$web_search": String(localized: "联网搜索")
         case "calendar_read": String(localized: "查看日历")
         case "calendar_add": String(localized: "添加日程：\(v("title"))")
@@ -125,7 +126,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
 
     /// 正在做什么：灵动岛、气泡里那一行。表里是中文原文，显示时按界面语言翻
     static func doing(_ name: String) -> String {
-        let zh = ["make": "正在写代码", "make_file": "正在生成文件", "look_at_screen": "正在查看屏幕", "read_made": "正在查看代码", "look_around": "正在查看", "read_guide": "正在查看说明书", "read_data": "正在读取数据", "change_data": "正在修改数据", "read_carried": "正在查看", "look_at_file": "正在查看文件", "send_sticker": "正在选择表情", "change_look": "正在更换外观", "remember": "正在保存记忆", "note": "正在写手记", "recall": "正在检索记忆", "change_memory": "正在修改记忆", "ask_ai": "正在询问其他 AI", "web_search": "正在搜索", "load_tools": "正在加载工具", "$web_search": "正在搜索", "weather": "正在查询天气", "location": "正在获取位置", "remind_at": "正在设置提醒", "alarm": "正在设置闹钟", "contact": "正在查找联系人", "open_app": "正在打开", "maps": "正在查看地图", "photos": "正在浏览照片", "draw": "正在生成图片", "film": "正在提交视频", "device": "正在操作设备", "music": "正在控制音乐", "follow_up": "正在添加跟进事项", "call_back": "正在预约通话", "hand_off": "正在交给电脑处理", "apple_home": "正在查看家居设备", "health_read": "正在读取健康数据", "apple_home_control": "正在控制家居设备", "make_widget": "正在制作小组件", "read_page": "正在读取网页", "open_page": "正在打开网页", "home_devices": "正在查看家居设备", "calendar_read": "正在查看日历", "calendar_add": "正在添加日程", "reminders_read": "正在查看提醒事项", "reminder_add": "正在添加提醒事项", "home_control": "正在控制家居设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "正在使用外部工具" : "")
+        let zh = ["make": "正在写代码", "make_file": "正在生成文件", "look_at_screen": "正在查看屏幕", "read_made": "正在查看代码", "look_around": "正在查看", "read_guide": "正在查看说明书", "read_data": "正在读取数据", "change_data": "正在修改数据", "read_carried": "正在查看", "look_at_file": "正在查看文件", "send_sticker": "正在选择表情", "change_look": "正在更换外观", "remember": "正在保存记忆", "note": "正在写手记", "recall": "正在检索记忆", "change_memory": "正在修改记忆", "ask_ai": "正在询问其他 AI", "web_search": "正在搜索", "load_tools": "正在加载工具", "$web_search": "正在搜索", "weather": "正在查询天气", "location": "正在获取位置", "remind_at": "正在设置提醒", "alarm": "正在设置闹钟", "contact": "正在查找联系人", "open_app": "正在打开", "maps": "正在查看地图", "photos": "正在浏览照片", "draw": "正在生成图片", "film": "正在提交视频", "device": "正在操作设备", "music": "正在控制音乐", "follow_up": "正在添加跟进事项", "call_back": "正在预约通话", "hand_off": "正在交给电脑处理", "apple_home": "正在查看家居设备", "health_read": "正在读取健康数据", "apple_home_control": "正在控制家居设备", "make_widget": "正在制作小组件", "home_board": "正在布置首页", "read_page": "正在读取网页", "open_page": "正在打开网页", "home_devices": "正在查看家居设备", "calendar_read": "正在查看日历", "calendar_add": "正在添加日程", "reminders_read": "正在查看提醒事项", "reminder_add": "正在添加提醒事项", "home_control": "正在控制家居设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "正在使用外部工具" : "")
         return zh.isEmpty ? "" : String(localized: String.LocalizationValue(zh))
     }
 
@@ -610,6 +611,20 @@ nonisolated struct Tool {
                 "tint": s("强调色 #RRGGBB，不写跟着 App"),
                 "ground": s("底色 #RRGGBB，不写跟着 App"),
             ]),
+            Tool(part: .look, name: "home_board", about: "布置对方的首页（一块块摆在四列格子上）。先 list 看现在摆了什么，再 add 加、change 改、remove 拿掉。kind：note 便签（text 写内容）、countdown 倒数日（text 写名字，date 写 2026-12-25）、sticker 贴纸（text 写一个 emoji）、photo 照片（photo 写 drawn 是你刚画的、last 是对方最近发的；text 是拍立得下边写的一句）、app 小应用入口（app 写应用名）、widget 小组件（widget 写名字，先用 make_widget 拼好）、timeline 今天的日程。对方自己写的便签、放的照片和倒数日，拿掉或改字之前先问对方。", fields: [
+                "act": ["type": "string", "enum": ["list", "add", "change", "remove"]],
+                "id": s("change、remove 时写：list 里 # 后面那几个字"),
+                "kind": s("add 时写：note、countdown、sticker、photo、app、widget、timeline"),
+                "text": s("便签内容、倒数日名字、贴纸的 emoji、拍立得写的一句"),
+                "date": s("倒数到哪天，2026-12-25"),
+                "photo": ["type": "string", "enum": ["drawn", "last"]],
+                "app": s("小应用的名字"),
+                "widget": s("小组件的名字"),
+                "size": s("窄条、小、长条、中、大（贴纸：小、中、大、特大）"),
+                "style": s("便签：card、sticky 便利贴、lined 横线、grid 方格、torn 撕边、loose 活页；照片：fill、border 白边、polaroid 拍立得、film 胶片、stamp 邮票"),
+                "paper": s("便签、相纸的颜色 #RRGGBB"),
+                "tape": s("贴一条胶带的颜色 #RRGGBB"),
+            ]),
             Tool(part: .look, name: "undo_look", about: "把样子改回上一次的。", fields: ["original": ["type": "boolean", "description": "true 是改回最开始的样子"]]),
             Tool(name: "set_avatar", about: "换你的头像（只在灵动岛、锁屏、通知、桌面小组件上显示，聊天里不放）。", fields: ["avatar": s("last 是对方在聊天里最近发的那张图（会自动抠出主体）；drawn 是刚画的那张；一个 emoji；#RRGGBB 是纯色；none 回到默认")]),
             Tool(name: "change_me", about: "按对方的意思改你自己的设置：reach 主动消息开不开（开了你自己决定什么时候去找对方）；memory 你的记忆跟别的 AI 分不分（own 互不知道、split 关于对方的事共用、shared 全部共用）。对方说「你可以主动找我」「别主动发消息了」「让你们互相知道我的事」时用。", fields: [
@@ -682,7 +697,7 @@ extension Home {
         for k in ["text", "subject", "url", "input", "copy", "prompt"] {
             if let v = d[k] as? String, !v.isEmpty, !one.brief.contains(v) { more += "\n" + String(v.prefix(500)) }
         }
-        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now")) || one.name.hasPrefix(Mcp.prefix), !(await sure(String(localized: "读取网页后，AI 请求执行：\(one.brief)") + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
+        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now") && !(one.name == "home_board" && (d["act"] as? String ?? "list") == "list")) || one.name.hasPrefix(Mcp.prefix), !(await sure(String(localized: "读取网页后，AI 请求执行：\(one.brief)") + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
         switch one.name {
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }
@@ -909,6 +924,8 @@ extension Home {
             return await appleHomeControl(d)
         case "make_widget":
             return makeCard(d)
+        case "home_board":
+            return await boardAct(d)
         case "$web_search":      // Kimi 自带的搜索：它在自己那边搜，这边把它给的参数原样交回去
             readAt = heard
             return one.input

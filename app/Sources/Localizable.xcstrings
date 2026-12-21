@@ -1985,6 +1985,16 @@
         }
       }
     },
+    "从首页移除一块": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove a Home item"
+          }
+        }
+      }
+    },
     "从首页移除此内容？": {
       "localizations": {
         "en": {
@@ -2633,6 +2643,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit Memory"
+          }
+        }
+      }
+    },
+    "修改首页上的一块": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit a Home item"
           }
         }
       }
@@ -5047,6 +5067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The AI can view websites you sign in to here."
+          }
+        }
+      }
+    },
+    "在首页添加：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Home: %@"
           }
         }
       }
@@ -11073,6 +11103,16 @@
         }
       }
     },
+    "查看首页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Home"
+          }
+        }
+      }
+    },
     "查询天气：%@": {
       "localizations": {
         "en": {
@@ -11419,6 +11459,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Another migration package is being imported. Wait for it to finish."
+          }
+        }
+      }
+    },
+    "正在布置首页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arranging Home"
           }
         }
       }

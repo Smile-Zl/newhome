@@ -279,6 +279,7 @@ import UserNotifications
     @ObservationIgnored var drop: Drop?      // 分享进来、等着放进输入框的
     var dropTurn = 0
     var browsing = false      // 内置浏览器开着
+    var boardRev = 0      // AI 摆过首页（home_board）：首页重新读一遍板子
     @ObservationIgnored var deskText = ""      // 首页输入框里没发的字、对话列表选着哪一类：记着，系统关掉再开还在（Place）
     @ObservationIgnored var pastPick = ""
     @ObservationIgnored var passing: [String: Data] = [:]      // 只过一下手的画面：看网页时拍的，给完 AI 就算，不存盘
