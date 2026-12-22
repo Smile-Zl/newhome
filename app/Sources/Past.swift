@@ -336,15 +336,23 @@ struct Past: View {
         .listRowSeparatorTint(ink.opacity(0.12))
         .listRowSeparator(.hidden, edges: last ? .all : .top)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
-            Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
+            Button(role: .destructive) { dropping = e } label: { Past.glyph("trash", .systemRed, String(localized: "删除")) }.tint(ink.opacity(0.08))
+            Button { newName = e.title; renaming = e } label: { Past.glyph("pencil", UIColor(ink), String(localized: "重命名")) }.tint(ink.opacity(0.08))
             // 三样都在这一边，不用猜往哪边滑
-            if e.pinned == true {      // 分开写：写成一句三元，字就不走翻译了
-                Button("取消置顶", systemImage: "pin.slash") { withAnimation(Motion.pick(Motion.layout)) { home.pin(e.id, false) } }
-            } else {
-                Button("置顶", systemImage: "pin") { withAnimation(Motion.pick(Motion.layout)) { home.pin(e.id, true) } }
+            Button { withAnimation(Motion.pick(Motion.layout)) { home.pin(e.id, e.pinned != true) } } label: {
+                if e.pinned == true { Past.glyph("pin.slash", UIColor(ink), String(localized: "取消置顶")) } else { Past.glyph("pin", UIColor(ink), String(localized: "置顶")) }
             }
+            .tint(ink.opacity(0.08))
         }
+    }
+
+    /// 左滑出来的图标：细线条、自己的颜色，底是淡淡一层，不写字（名字留给旁白）。
+    /// 系统会把图标一律填实、染白，配深色底很重；换成定好颜色的图，它就照原样画
+    private static func glyph(_ name: String, _ color: UIColor, _ words: String) -> some View {
+        let set = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+        let image = UIImage(systemName: name, withConfiguration: set)?.withTintColor(color, renderingMode: .alwaysOriginal) ?? UIImage()
+        image.accessibilityLabel = words
+        return Image(uiImage: image).accessibilityLabel(Text(verbatim: words))
     }
 
     /// 什么时候聊的：刚刚、今天写几点、昨天、这一周写星期几，再往前写日期
