@@ -121,7 +121,9 @@ nonisolated struct Reader {
             if let r = tail.range(of: "</think(ing)?>", options: .regularExpression) {
                 let idea = String(tail[..<r.lowerBound]), rest = String(tail[r.upperBound...])
                 (musing, fresh, tail) = (false, true, "")
-                return (idea.isEmpty ? [] : [.thought(idea)]) + part(rest)
+                var got: [News] = idea.isEmpty ? [] : [.thought(idea)]
+                got += part(rest)
+                return got
             }
             let out = String(tail.dropLast(11))      // 收尾的标签可能断在两截里：最后几个字先扣着
             tail = String(tail.suffix(11))
