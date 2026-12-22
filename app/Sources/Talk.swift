@@ -411,6 +411,12 @@ struct Talk: View {
         DispatchQueue.main.async { withAnimation(.smooth(duration: 0.35)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) } }
     }
 
+    /// 一轮只用了工具、没说话也没想，工具又并到后面那行去了：这一段什么都不画，间隔也不留（不然「思考过程」下面平白空一截）
+    private func hollow(_ b: Bubble, folded: Set<ObjectIdentifier>) -> Bool {
+        !b.mine && folded.contains(ObjectIdentifier(b)) && b.shown.isEmpty && b.trouble == nil && b.log.isEmpty && !b.cue && !b.acts.isEmpty && !home.isGroup
+            && (b.thought.isEmpty || home.off.contains(.thought)) && !b.acts.contains { home.shows($0, in: b) } && home.current !== b && home.head !== b
+    }
+
     private func rows(_ some: ArraySlice<Bubble>, _ p: Prep) -> some View {
         let newest = p.last, joined = p.joined, carry = p.carry, folded = p.folded, whole = p.whole, stamps = p.stamps
         let left = paint.left
@@ -423,7 +429,7 @@ struct Talk: View {
                         .modifier(Pickable(bubble: b))
                     if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading) }      // 这一段最下面的时间
                 }
-                .padding(.top, joined.contains(ObjectIdentifier(b)) ? 10 - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
+                .padding(.top, joined.contains(ObjectIdentifier(b)) ? (hollow(b, folded: folded) ? 0 : 10) - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
                 .onGeometryChange(for: CGFloat?.self) { [on = pinned == b.id] g in on ? g.frame(in: .named("talk")).minY : nil } action: { y in
                     guard let y else { return }
                     tail.top = y
