@@ -197,8 +197,9 @@ extension Home {
         if Hass.risky(domain, targets, body, states: states) {
             let what = "\(domain).\(service)" + (targets.isEmpty ? "（没写具体设备）" : "：" + targets.joined(separator: "、"))
             let extra = ["area_id", "device_id", "floor_id", "label_id"].compactMap { k in body[k].map { "\(k)=\(JSON.text($0))" } }
-            let list = targets.joined(separator: String(localized: "、"))      // 确认框里给人看的；what 是回给 AI 的
-            let shown = (targets.isEmpty ? String(localized: "\(domain).\(service)（未指定设备）") : String(localized: "\(domain).\(service)：\(list)")) + extra.map { String(localized: "，") + $0 }.joined()
+            let named = targets.map { id in (states.first { $0["entity_id"] as? String == id }?["attributes"] as? [String: Any])?["friendly_name"] as? String ?? id }      // 写设备的名字，不写一串编号
+            let list = named.joined(separator: String(localized: "、"))      // 确认框里给人看的；what 是回给 AI 的
+            let shown = (targets.isEmpty ? String(localized: "\(Home.deed("\(domain).\(service)"))（未指定设备）") : String(localized: "\(Home.deed("\(domain).\(service)"))：\(list)")) + extra.map { String(localized: "，") + $0 }.joined()
             guard await sure(shown + "\n" + String(localized: "门锁、安防、车库门、脚本等操作每次都需要你确认。")) else { return "对方没让动「\(what)」" }
         }
         guard Hass.still(link) else { return Hass.Trouble.moved.words }      // 等她点的时候断开或换了：不发给新的那个
@@ -212,6 +213,19 @@ extension Home {
         } catch Hass.Trouble.late {
             return Hass.Trouble.late.words
         } catch { return "没动成：" + ((error as? Hass.Trouble)?.words ?? "\(error)") }
+    }
+
+    /// 确认框里写的动作：认得的说人话，不认得的照原样
+    nonisolated static func deed(_ s: String) -> String {
+        switch s.split(separator: ".").last.map(String.init) ?? s {
+        case "on", "turn_on": String(localized: "开启")
+        case "off", "turn_off": String(localized: "关闭")
+        case "lock": String(localized: "上锁")
+        case "unlock": String(localized: "解锁")
+        case "open", "open_cover": String(localized: "打开")
+        case "close", "close_cover": String(localized: "关上")
+        default: s
+        }
     }
 
     /// 问对方一句「可以吗」，点了可以才算。停了、正问着别的，都算不行

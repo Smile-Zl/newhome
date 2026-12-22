@@ -419,3 +419,10 @@ Sources	录音已达 1 分钟上限		Recording reached the 1-minute limit
 Sources	图片，第 %lld 张		Image %lld
 Sources	AI 请求修改首页上你的%@		The AI is asking to change your %@ on Home
 Sources	AI 请求从首页移除你的%@		The AI is asking to remove your %@ from Home
+Sources	删除此表情？		Delete This Sticker?
+Sources	已发送的消息中仍会显示此表情。		Messages you’ve already sent will still show it.
+Sources	%@（未指定设备）		%@ (no device specified)
+Sources	开启		Turn On
+Sources	上锁		Lock
+Sources	解锁		Unlock
+Sources	关上		Close

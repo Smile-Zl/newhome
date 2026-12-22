@@ -101,7 +101,7 @@ extension Home {
             }
             guard let c = a.services.lazy.flatMap(\.characteristics).first(where: { $0.characteristicType == type }) else { done.append("「\(a.name)」不能\(action)"); continue }
             if Nest.risky(a) || ["unlock", "open"].contains(action) {
-                guard await sure(String(localized: "AI 请求对「\(a.name)」执行以下操作：\(action)\n门锁、车库门、安防等设备的操作每次都需要你确认。")) else { done.append("对方没让动「\(a.name)」"); continue }
+                guard await sure(String(localized: "AI 请求对「\(a.name)」执行以下操作：\(Home.deed(action))\n门锁、车库门、安防等设备的操作每次都需要你确认。")) else { done.append("对方没让动「\(a.name)」"); continue }
             }
             do { try await c.writeValue(v); done.append("「\(a.name)」\(action) 好了") }
             catch { done.append("「\(a.name)」没动成：\(error.localizedDescription)") }

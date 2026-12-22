@@ -223,26 +223,6 @@
         }
       }
     },
-    "%@.%@（未指定设备）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@.%2$@ (no device specified)"
-          }
-        }
-      }
-    },
-    "%@.%@：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@.%2$@: %3$@"
-          }
-        }
-      }
-    },
     "%@一共": {
       "localizations": {
         "en": {
@@ -299,6 +279,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ (unreadable)"
+          }
+        }
+      }
+    },
+    "%@（未指定设备）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (no device specified)"
           }
         }
       }
@@ -1435,6 +1425,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bring Forward"
+          }
+        }
+      }
+    },
+    "上锁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock"
           }
         }
       }
@@ -3215,6 +3215,16 @@
         }
       }
     },
+    "关上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
     "关于": {
       "localizations": {
         "en": {
@@ -3787,6 +3797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Service"
+          }
+        }
+      }
+    },
+    "删除此表情？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete This Sticker?"
           }
         }
       }
@@ -7069,6 +7089,16 @@
         }
       }
     },
+    "已发送的消息中仍会显示此表情。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages you’ve already sent will still show it."
+          }
+        }
+      }
+    },
     "已取消": {
       "localizations": {
         "en": {
@@ -7661,6 +7691,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Development"
+          }
+        }
+      }
+    },
+    "开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn On"
           }
         }
       }
@@ -15043,6 +15083,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Angle"
+          }
+        }
+      }
+    },
+    "解锁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock"
           }
         }
       }

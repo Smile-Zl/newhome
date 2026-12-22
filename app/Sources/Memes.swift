@@ -87,7 +87,7 @@ nonisolated struct MemeBox: Sendable {
 
     /// 想表达的意思和一张表情的描述对得上多少：整句在里面最高，再数连着的两个字有几处对上。0 是对不上
     static func score(_ intent: String, _ words: String) -> Int {
-        let a = Array(intent.filter { !$0.isWhitespace && !$0.isPunctuation })
+        let words = words.lowercased().filter { !$0.isWhitespace && !$0.isPunctuation }, a = Array(intent.lowercased().filter { !$0.isWhitespace && !$0.isPunctuation })      // 英文的大小写、空格不算
         guard !a.isEmpty, !words.isEmpty else { return 0 }
         var s = words.contains(String(a)) ? 6 : 0
         if a.count >= 2 { for i in 0..<(a.count - 1) where words.contains(String(a[i...(i + 1)])) { s += 2 } }
@@ -180,7 +180,8 @@ extension Home {
         let all = memes.all()
         guard !all.isEmpty else { return "对方还没有存表情包" }
         guard let m = MemeBox.pick(intent, from: all) else {
-            return "没有对得上「\(intent)」的表情。换个意思再挑，或者不发"
+            let some = all.map(\.words).filter { !$0.isEmpty }.shuffled().prefix(30).map { String($0.prefix(20)) }
+            return "没有对得上「\(intent)」的表情。" + (some.isEmpty ? "存的表情都还没有描述，先别发" : "照这些描述里的词再挑，都不合适就不发：" + some.joined(separator: "、"))
         }
         memes.bump(m.id)
         memeFor[one.id] = m.id
@@ -248,6 +249,7 @@ struct MemePanel: View {
     @State private var words = ""
     @State private var waiting: [PhotosPickerItem] = []
     @State private var asking = false
+    @State private var binning: Meme?      // 要删的那张：先问
 
     /// 把挑好的几张收进来：一张一张读、一张一张收
     private func take() {
@@ -281,7 +283,7 @@ struct MemePanel: View {
                             .buttonStyle(.plain)
                             .contextMenu {
                                 Button("描述", systemImage: "pencil") { words = m.words; naming = m }
-                                Button("删除", systemImage: "trash", role: .destructive) { home.memes.remove(m.id); home.memeTurn += 1 }
+                                Button("删除", systemImage: "trash", role: .destructive) { binning = m }
                             }
                     }
                 }
@@ -293,6 +295,7 @@ struct MemePanel: View {
                     Menu { Toggle("由 AI 添加描述", isOn: $reads) } label: { Label("更多", systemImage: "ellipsis") }
                 }
             }
+            .askDelete($binning, title: { _ in String(localized: "删除此表情？") }, message: { _ in String(localized: "已发送的消息中仍会显示此表情。") }) { home.memes.remove($0.id); home.memeTurn += 1 }
             .alert("描述", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }) {
                 TextField("表达的含义", text: $words)
                 Button("保存") { if let m = naming { home.memes.setWords(m.id, words); home.memeTurn += 1 } }

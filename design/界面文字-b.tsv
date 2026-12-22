@@ -145,8 +145,6 @@ Sources	无法连接。请确认与 Home Assistant 处于同一网络，或使�
 Sources	Home Assistant 返回错误（%lld）		Home Assistant returned an error (%lld).
 Sources	、		, 
 Sources	，		, 
-Sources	%@.%@（未指定设备）		%1$@.%2$@ (no device specified)
-Sources	%@.%@：%@		%1$@.%2$@: %3$@
 Sources	门锁、安防、车库门、脚本等操作每次都需要你确认。		Locks, security systems, garage doors, scripts, and similar actions always require your confirmation.
 Sources	已连接：%@		Connected: %@
 Sources	令牌保存失败，请重试		Unable to save the token. Try again.

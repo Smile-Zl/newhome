@@ -94,6 +94,8 @@ struct CoreTests {
     @Test func 默认挑对模型() throws {
         let claude = try #require(Provider.all.first { $0.id == "claude" })
         #expect(claude.pick(["claude-haiku-5-5", "claude-opus-5-5"]) == "claude-opus-5-5")
+        let gpt = Provider.all.first { $0.id == "openai" }!, max = Provider.all.first { $0.id == "minimax" }!
+        #expect(gpt.pick(["gpt-9-nano", "gpt-9", "gpt-8"]) == "gpt-9" && gpt.pick(["o9", "gpt-9-mini"]) == "gpt-9-mini" && max.pick(["MiniMax-M9", "MiniMax-M8"]) == "MiniMax-M9")
         #expect(Provider.talking(["gpt-x", "gpt-x-audio-preview", "text-embedding-3"]) == ["gpt-x"])
         #expect(Provider.named(in: "我想用 Claude")?.id == "claude")
         #expect(Provider.named(in: "今天吃什么") == nil)
@@ -772,6 +774,7 @@ struct CoreTests {
         #expect(["a", "c"].contains(MemeBox.pick("委屈", from: all)?.id ?? ""))      // 一样对得上：随手拿一张，不避开发过的
         #expect(MemeBox.pick("得意", from: all)?.id == "b")
         #expect(MemeBox.pick("生气", from: all) == nil)              // 对不上：不随便甩一张
+        #expect(MemeBox.score("Big hug", "a big hug for you") == 6 + 2 * 5)      // 大小写、空格不算
         #expect(MemeBox.pick("不要委屈", from: all) == nil)          // 只沾了两个字、意思可能是反的：不发
         #expect(MemeBox.pick("", from: all) == nil && MemeBox.score("笑", "得意地笑") == 6)
         #expect(MemeBox.ok(String(repeating: "a1", count: 32)) && !MemeBox.ok("../x") && !MemeBox.ok("a1"))

@@ -48,7 +48,7 @@ extension Home {
         let before = Phone.line(e), repeats = e.hasRecurrenceRules
         let span: EKSpan = all && repeats ? .futureEvents : .thisEvent
         if delete {
-            guard await sure(String(localized: "AI 请求删除日程：\n\(before)") + (!repeats ? "" : span == .futureEvents ? String(localized: "\n这是重复日程，此次及以后的都将删除。") : String(localized: "\n这是重复日程，仅删除此次。"))) else { return "对方没让删，日程还在" }
+            guard await sure(String(localized: "AI 请求删除日程：\n\(Phone.shown(e))") + (!repeats ? "" : span == .futureEvents ? String(localized: "\n这是重复日程，此次及以后的都将删除。") : String(localized: "\n这是重复日程，仅删除此次。"))) else { return "对方没让删，日程还在" }
             guard e.refresh(), Phone.line(e) == before else { return "对方确认的这会儿，这个日程被改了或者删了，没动。再看一眼现在的日程" }
             do { try Phone.store.remove(e, span: span) } catch { return "没删掉：\(error.localizedDescription)" }
             return "删掉了：" + before + (!repeats ? "" : span == .futureEvents ? "（重复日程，这次和以后的都删了）" : "（重复日程，只删了这一次）")
@@ -107,7 +107,7 @@ extension Home {
         guard let r = Phone.store.calendarItem(withIdentifier: hit.id) as? EKReminder else { return "刚找到的那条又不见了，再试一次" }
         guard r.calendar?.allowsContentModifications == true else { return show(hit) + " 在只读的列表里，改不了" }
         if delete {
-            guard await sure(String(localized: "AI 请求删除待办：\n\(show(hit))")) else { return "对方没让删，待办还在" }
+            guard await sure(String(localized: "AI 请求删除待办：\n\(Phone.shown(hit))")) else { return "对方没让删，待办还在" }
             guard r.refresh(), (r.title ?? "（没标题）") == hit.title, !r.isCompleted else { return "对方确认的这会儿，这条待办被改了、做完了或者删了，没动" }
             do { try Phone.store.remove(r, commit: true) } catch { return "没删掉：\(error.localizedDescription)" }
             return "删掉了：" + show(hit)
@@ -139,6 +139,17 @@ extension Home {
 }
 
 extension Phone {
+    /// 确认框里给用户看的那一条，日期跟着界面语言（line 那种是给 AI 看的）
+    static func shown(_ e: EKEvent) -> String {
+        let a = e.startDate ?? .now, b = max(e.endDate ?? a, a), once = Calendar.current.isDate(a, inSameDayAs: b) && e.isAllDay || a == b
+        let when = once ? a.formatted(Date.FormatStyle(date: .abbreviated, time: e.isAllDay ? .omitted : .shortened, locale: .shown))
+            : (a..<b).formatted(Date.IntervalFormatStyle(date: .abbreviated, time: e.isAllDay ? .omitted : .shortened, locale: .shown))
+        return [e.title ?? "", when].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+    static func shown(_ h: Hit) -> String {
+        [h.title == "（没标题）" ? "" : h.title, h.due.map { $0.formatted(Date.FormatStyle(date: .abbreviated, time: h.allDay ? .omitted : .shortened, locale: .shown)) } ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
     /// 找到的一条待办：编号拿回主线程再取原件
     nonisolated struct Hit: Sendable { var id: String; var title: String; var due: Date?; var allDay = false }
 }

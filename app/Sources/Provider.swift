@@ -58,7 +58,12 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
     }
 
     func pick(_ models: [String]) -> String? {
-        for l in likes { if let m = models.first(where: { $0 == l }) ?? models.first(where: { $0.hasPrefix(l) }) { return m } }
+        // 名单是新的在前：同一系列里先不挑小号的、专门写代码搜网页的（最新出的常常是 mini）
+        let side = ["mini", "nano", "lite", "codex", "search", "instruct", "oss"]
+        for l in likes {
+            let all = models.filter { $0.hasPrefix(l) }
+            if let m = models.first(where: { $0 == l }) ?? all.first(where: { m in !side.contains { m.dropFirst(l.count).lowercased().contains($0) } }) ?? all.first { return m }
+        }
         return models.first
     }
 }
