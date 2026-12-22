@@ -1180,7 +1180,7 @@ private struct Composer: View {
         .fullScreenCover(isPresented: $shooting) { Camera { d in picked = Array((picked + [d]).prefix(9)) }.ignoresSafeArea() }
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, !urls.isEmpty else { return }
-            let chat = home.id
+            let chat = home.id, new = home.newHere
             Task {
                 reading = true
                 let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
@@ -1192,14 +1192,14 @@ private struct Composer: View {
                 } else {      // 导完已经换了对话：放回原来那段
                     home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got.pictures).prefix(9))
                     home.typedFiles[chat] = Array(((home.typedFiles[chat] ?? []) + got.took).prefix(9))
-                    home.noteUnsent(chat)
+                    home.noteUnsent(chat, new: new)
                 }
             }
         }
         .onChange(of: items) { _, now in
             guard !now.isEmpty else { return }
             items = []
-            let chat = home.id
+            let chat = home.id, new = home.newHere
             pulling.append(chat)
             importing = Task {
                 defer { if let k = pulling.firstIndex(of: chat) { pulling.remove(at: k) } }
@@ -1210,7 +1210,7 @@ private struct Composer: View {
                     if Task.isCancelled { return }
                 }
                 if home.id == chat { picked = Array((picked + got).prefix(9)) }
-                else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat) }      // 导完已经换了对话：放回原来那段
+                else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat, new: new) }      // 导完已经换了对话：放回原来那段
             }
         }
         .frame(minHeight: 50)

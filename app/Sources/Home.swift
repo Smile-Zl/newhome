@@ -278,6 +278,7 @@ import UserNotifications
     @ObservationIgnored var reaching: Set<String> = []                 // 正在醒着的（主动消息）
     @ObservationIgnored var ticketFor: [String: (id: String, at: Date, rule: Rule?)] = [:]      // 这一步排上的通知：给聊天里的回执用
     @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
+    @ObservationIgnored private var olderAfter: UUID?          // 它原来排在哪一句后面
     @ObservationIgnored private var olderLine: Page.Line?      // 换下来的那句原来的样子（编号、时间、正看着第几版）：放回去、存盘都照它
     @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
     @ObservationIgnored var prefill = ""              // 要放进输入框、让她自己决定发不发的话
@@ -541,6 +542,16 @@ import UserNotifications
     }
 
     func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; leaveBlank(); orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+
+    /// 点「新建对话」：上回新建了、写了一半还没发的，接着写那份；没有就是新的一段
+    func begin() {
+        if newHere, blankDraft == nil || unsent(id) { orphan = false; return }      // 眼前就是一段还没说话的新对话：留在这儿，挑好的图、打了一半的字都在
+        fresh()
+        guard let had = blankDraft, !entries.contains(where: { $0.id == had }), unsent(had) else { blankDraft = nil; return }
+        id = had
+        blankDraft = nil
+        quoting = typedQuotes.removeValue(forKey: had)
+    }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。没画着的：只画它前后那一截；还没拿出来的先拿出来
     func jump(chat: UUID, line: UUID) {
@@ -861,6 +872,7 @@ import UserNotifications
             if said > 1 { was0?.text = older.last ?? ""; was0?.versions = older.count > 1 ? older : nil; was0?.pick = older.count > 1 ? older.count - 1 : nil }      // 分了几段说的：并成几版
             olderWho = was
             olderLine = was0
+            olderAfter = bubbles.last?.id
         }
         reopen()
         // 群里：重说的是谁就还是谁；卡住的接着让那一家来
@@ -1109,7 +1121,7 @@ import UserNotifications
             }
             speaking = nil
             if trouble != nil || b.trouble != nil { queue = [] }      // 这一家出错了：后面的先不接，免得把它做到一半的事再做一遍
-            if !older.isEmpty, case let last = b, bubbles.contains(where: { $0 === b }), !last.text.isEmpty, last.trouble == nil {
+            if !older.isEmpty, trouble == nil, b.trouble == nil, let last = made.last(where: { x in !x.text.isEmpty && bubbles.contains { $0 === x } }) {      // 说完话又动了手、最后没再补字的：有字的那句算新的一版
                 last.versions = older + [last.text]
                 last.pick = last.versions.count - 1
                 older = []
@@ -1426,11 +1438,10 @@ import UserNotifications
 
     /// 存盘用的这几句。正在重新说：新的还没写完，盘上先留着原来那句（跟 restoreOlder 摆得一样）。这会儿 App 被系统关掉，回来原来的还在
     private func linesToKeep() -> [Page.Line] {
-        var lines = bubbles.map(line)
-        guard writing, !older.isEmpty, let c = current, let i = bubbles.lastIndex(where: { $0 === c }) else { return lines }
-        let back = line(olderBubble())
-        if c.acts.isEmpty { lines[i] = back } else { lines.insert(back, at: i + 1) }
-        return lines
+        guard writing, !older.isEmpty else { return bubbles.map(line) }
+        var all = bubbles
+        putOlder(&all)
+        return all.map(line)
     }
 
     func save() {
@@ -1906,14 +1917,15 @@ extension Home {
     /// 「重新说」没成（报错、停了、换了聊天）：原来那句放回去，旧版本不丢
     func restoreOlder() {
         guard !older.isEmpty else { return }
-        let back = olderBubble()
+        putOlder(&bubbles)
         older = []
-        if let c = current, let i = bubbles.lastIndex(where: { $0 === c }) {      // 放回正在写的那句的位置：中途又插了话，也不会跑到插话后面
-            if c.acts.isEmpty { bubbles[i] = back } else { bubbles.insert(back, at: i + 1) }
-            return
-        }
-        if let last = bubbles.last, !last.mine, last.acts.isEmpty { bubbles.removeLast() }      // 新的那句没成（空的、报错、停在一半）：拿掉
-        bubbles.append(back)
+    }
+
+    /// 把原来那句摆回去：新的那句没成（空的、报错、停在一半）就拿掉；中途又插了话，原来那句放在插话前面
+    private func putOlder(_ all: inout [Bubble]) {
+        let from = olderAfter.map { a in all.firstIndex { $0.id == a }.map { $0 + 1 } ?? all.count } ?? 0
+        if let i = all.lastIndex(where: { $0 === current }) ?? all.indices.last, i >= from, !all[i].mine, all[i].acts.isEmpty { all.remove(at: i) }
+        all.insert(olderBubble(), at: all[from...].firstIndex(where: \.mine) ?? all.count)
     }
 
     /// 前情提要盖过的那段里有句话变了：提要作废，下次重压

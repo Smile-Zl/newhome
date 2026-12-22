@@ -245,6 +245,7 @@ import WebKit
             self.held[root] = s
             self.used[root] = u
             self.dirty.remove(root)
+            self.warned.remove(root)
             self.moved.insert(root)
             return true
         }

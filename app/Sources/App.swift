@@ -432,6 +432,7 @@ struct Switches: View {
     @State private var open: String?      // 点了哪个 AI
     @State private var opening = false    // 「反馈」第一次打开：正在装
     @State private var clash = false      // 作品里已经有一个叫「反馈」的、不是原样的那个
+    @State private var left = false       // 设置这一页已经收掉了
 
     var body: some View {
         NavigationStack {
@@ -479,6 +480,7 @@ struct Switches: View {
             .sheet(isPresented: Binding { home.choosing && home.switching } set: { if !$0 { home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
         }
         .presentationDetents([.large])
+        .onDisappear { left = true }
         .alert("已有同名作品「反馈」", isPresented: $clash) { Button("好", role: .cancel) {} } message: { Text("请先在「作品」中重命名或删除它，再打开反馈区。") }
     }
 
@@ -499,7 +501,7 @@ struct Switches: View {
     }
 
     private func show(_ t: Thing) {
-        guard home.switching else { return }      // 装的这一会儿自己退出设置了：不再突然弹出来
+        guard home.switching, !left else { return }      // 装的这一会儿自己退出设置了：不再突然弹出来
         home.playNext = t
         home.switching = false
     }

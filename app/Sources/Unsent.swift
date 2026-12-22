@@ -54,8 +54,9 @@ extension Home {
     }
 
     /// 那段的草稿刚存过（可能人已经走开了）
-    func noteUnsent(_ chat: UUID) {
-        if chat != id, chat == leftBlank, unsent(chat) { blankDraft = chat }
+    /// new：开始导图、导文件那会儿它是段还没说话的新对话（导完可能已经换过好几段了）
+    func noteUnsent(_ chat: UUID, new: Bool = false) {
+        if chat != id, chat == leftBlank || new && !entries.contains(where: { $0.id == chat }), unsent(chat) { blankDraft = chat }
         keepUnsent()
     }
 
@@ -87,15 +88,5 @@ extension Home {
             if !one.files.isEmpty { typedFiles[c] = Array(one.files.prefix(9)) }
             if let q = one.quote { typedQuotes[c] = (q.text, q.mine, q.of) }
         }
-    }
-
-    /// 点「新建对话」：上回新建了、写了一半还没发的，接着写那份；没有就是新的一段
-    func begin() {
-        if newHere, blankDraft == nil || unsent(id) { orphan = false; return }      // 眼前就是一段还没说话的新对话：留在这儿，挑好的图、打了一半的字都在
-        fresh()
-        guard let had = blankDraft, !entries.contains(where: { $0.id == had }), unsent(had) else { blankDraft = nil; return }
-        id = had
-        blankDraft = nil
-        quoting = typedQuotes.removeValue(forKey: had)
     }
 }
