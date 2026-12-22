@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 手机能力：日历和提醒事项。第一次用到才向系统要权限；给了 AI 才看得到、加得进去
 enum Phone {
-    static let store = EKEventStore()
+    nonisolated(unsafe) static let store = EKEventStore()      // 系统说明它能在哪条线程上用
 
     /// 要权限：已经给过就直接过；拒绝过的告诉它去设置里开
     static func allow(_ kind: EKEntityType, adding: Bool = false) async -> String? {

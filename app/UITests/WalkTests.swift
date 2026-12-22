@@ -1064,6 +1064,10 @@ final class WalkTests: XCTestCase {
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '该吃药啦' AND label CONTAINS '每天 22:00'")).firstMatch
         XCTAssert(row.exists, "列表里没有每天那条")
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '每周六 18:00'")).firstMatch.exists, "列表里没有每周那件")
+        row.tap()      // 点一条：就地改时间，不用翻回原来的对话
+        XCTAssert(app.navigationBars["更改时间"].waitForExistence(timeout: 6), "点了提醒，没出来改时间")
+        shot("重4b-列表里改时间")
+        if app.navigationBars["更改时间"].exists { app.navigationBars["更改时间"].buttons["取消"].tap(); sleep(1) }
         row.swipeLeft()
         app.buttons["取消"].firstMatch.tap()
         sleep(1)
