@@ -712,6 +712,24 @@ struct CoreTests {
         #expect(Portable.full("../c.js", from: "/f/sub/b.js") == "/f/c.js" && Portable.full("f/x.js", from: "/") == "/f/x.js")
     }
 
+    @Test func 换了时区倒数日还是那天() {
+        #expect(DayKey.key(DayKey.date("2027-01-10")!) == "2027-01-10" && DayKey.date(nil) == nil && DayKey.date("明年") == nil)
+        // 在别处存的：绝对时间是那边的零点，读出来按写着的那天摆回这里的零点
+        var b = Brick(kind: .countdown, date: DayKey.date("2027-01-10")!.addingTimeInterval(-9 * 3600))
+        b.day = "2027-01-10"
+        #expect(Card(name: "x", bricks: [b]).here.bricks[0].date == DayKey.date("2027-01-10"))
+        #expect(Card(name: "x", bricks: [Brick(kind: .countdown, date: DayKey.date("2027-03-01")!)]).kept.bricks[0].day == "2027-03-01")
+    }
+
+    @Test func 英文界面和国外的习惯() {
+        #expect(Sky.local(20, unit: .fahrenheit) == 68 && Sky.local(-3, unit: .celsius) == -3)
+        #expect(Wire.tongue("你好 hello") == "zh" && Wire.tongue("こんにちは世界") == "ja" && Wire.tongue("안녕") == "ko")
+        #expect(Wire.tongue("Bonjour, comment allez-vous aujourd’hui ? Je suis très content de vous voir.") == "fr")
+        #expect(Look.plain("Default") && Look.plain("默认") && !Look.plain("夜里"))
+        #expect(Preset.other("Budget") == "记账" && Preset.other("记账") == "Budget" && Preset.other("别的") == nil)
+        for p in Preset.all { #expect(p.names.count == 2, "\(p.name)") }      // 新加的现成应用要写上英文名
+    }
+
     @Test func 两家叫一样的名字点到都算() {
         let ms = ["a", "b", "c"].map { Mind(id: $0, name: $0 == "c" ? "Kimi" : "GPT", base: "https://x.test/v1", style: .openai, models: ["m"], model: "m") }
         #expect(Set(Crowd.plan(said: "@GPT 你说", members: ["a", "b", "c"], minds: ms, using: "c", recent: []).map(\.who)) == ["a", "b"])

@@ -5,6 +5,11 @@ import WeatherKit
 /// 天气工具：AI 查天气。先用苹果天气（WeatherKit，界面上要标出处），不通再用 Open-Meteo（Sky 在 Shared 里，小组件也用）
 extension Home {
     func weather(_ d: [String: Any]) async -> String {
+        let text = await weatherText(d)
+        return text.hasPrefix("〔天气") && Sky.local(100) != 100 ? text + "\n（对方那边用华氏度，说的时候换算成 °F）" : text
+    }
+
+    private func weatherText(_ d: [String: Any]) async -> String {
         let name = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let days = min(max((d["days"] as? Int) ?? 3, 1), 7)
         if name.isEmpty {      // 没写地点：对方开了位置就查现在所在的地方

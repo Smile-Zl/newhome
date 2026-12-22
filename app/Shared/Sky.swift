@@ -103,6 +103,11 @@ extension Sky {
                      hi: n((day?["temperature_2m_max"] as? [Any])?.first) ?? t, lo: n((day?["temperature_2m_min"] as? [Any])?.first) ?? t)
     }
 
+    /// 界面上写的度数：存的、查的都是摄氏，照手机设的单位换（美国是华氏）
+    static func local(_ c: Int, unit: UnitTemperature = UnitTemperature(forLocale: .current, usage: .weather)) -> Int {
+        Int(Measurement(value: Double(c), unit: UnitTemperature.celsius).converted(to: unit).value.rounded())
+    }
+
     /// SF Symbol
     static func icon(_ code: Int) -> String {
         switch code {

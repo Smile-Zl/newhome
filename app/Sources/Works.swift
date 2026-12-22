@@ -187,7 +187,7 @@ struct Works: View {
     }
 
     /// 还没装的现成应用：每天换一个放在最上面
-    private var notInstalled: [Preset] { Preset.all.filter { p in !home.apps.contains { $0.name == p.name } } }
+    private var notInstalled: [Preset] { Preset.all.filter { p in !home.apps.contains { p.names.contains($0.name) } } }
     private var featured: Preset? {
         let all = notInstalled
         guard !all.isEmpty else { return nil }
@@ -724,7 +724,7 @@ extension Home {
     func takeLook(_ i: Incoming) {
         endTweak()      // 手上正调着的先存下：不然它会被存在发来的这套名下
         var l = i.look
-        if let n = l.name, n == "默认" || themes.contains(where: { $0.name == n && $0 != l }) { l.name = freshThemeName(n) }      // 一模一样的那套已经有了：就用它
+        if let n = l.name, Look.plain(n) || themes.contains(where: { $0.name == n && $0 != l }) { l.name = freshThemeName(n) }      // 一模一样的那套已经有了：就用它
         wear(l)
     }
 

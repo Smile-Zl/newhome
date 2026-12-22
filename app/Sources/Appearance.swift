@@ -20,7 +20,7 @@ extension Home {
     /// 给一个主题改名。空的、重名的不收
     func renameTheme(_ old: String, to name: String) {
         let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
-        guard !n.isEmpty, n != "默认", n != old, !themes.contains(where: { $0.name == n }), let i = themes.firstIndex(where: { $0.name == old }) else { return }
+        guard !n.isEmpty, !Look.plain(n), n != old, !themes.contains(where: { $0.name == n }), let i = themes.firstIndex(where: { $0.name == old }) else { return }
         themes[i].name = n
         saveThemes()
         if look.name == old { tweak { $0.name = n }; endTweak() }      // 正用着它：现在这套样子跟着改名

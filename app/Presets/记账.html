@@ -102,14 +102,19 @@ function draw(){
     $('#list').innerHTML=Object.entries(days).map(([d,xs])=>`<div class="cap">${EN?new Date(d+'T00:00:00').toLocaleDateString(LOC,{month:'long',day:'numeric'}):+d.slice(5,7)+' 月 '+(+d.slice(8))+' 日'}</div><div class="group">`+xs.map(x=>`<div class="row"><div class="c">${t(x.c).slice(0,1)}</div><div class="t" role="button" data-e="${x.t}"><div>${x.n?x.n.replace(/</g,'&lt;'):t(x.c)}</div><small>${t(x.c)}</small></div><div class="m ${x.k}">${x.k==='in'?'+':'-'}${money(x.f)}</div><button class="x ${sure===x.t?'sure':''}" data-t="${x.t}" aria-label="${t('删除')}">${sure===x.t?t('删除'):'×'}</button></div>`).join('')+'</div>').join('');
     document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const t=+b.dataset.t;if(sure===t){items=items.filter(x=>x.t!==t);if(edit===t)form();save();sure=null;newhome.haptic('warning')}else{sure=t;setTimeout(()=>{if(sure===t){sure=null;draw()}},3000)}draw()});
     document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const x=items.find(x=>x.t===+b.dataset.e);if(!x)return;newhome.haptic('select');form(x);$('#f').scrollIntoView({block:'center',behavior:'smooth'})})}
-  if(m===key(new Date()))try{newhome.widget(EN?'Spent This Month':'本月支出','¥'+money(out))}catch(e){}
+  if(m===key(new Date()))try{newhome.widget(EN?'Spent This Month':'本月支出',(EN?'':'¥')+money(out))}catch(e){}
 }
 function setKind(k){kind=k;document.querySelectorAll('.kind button').forEach(x=>x.classList.toggle('on',x.dataset.k===k))}
 document.querySelectorAll('.kind button').forEach(b=>b.onclick=()=>{setKind(b.dataset.k);newhome.haptic('select');cats()});
 $('#cancel').onclick=()=>{form();newhome.haptic('light')};
 $('#prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);draw()};
 $('#next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);draw()};
-$('#f').onsubmit=e=>{e.preventDefault();const v=$('#amt').value.trim().replace(/^(\d*)[,，](\d{1,2})$/,'$1.$2');let a=/^(\d{1,9}(\.\d{0,2})?|\.\d{1,2})$/.test(v)?Math.round(parseFloat(v)*100):0;if(base&&v===money(base.f))a=base.f;if(!(a>=1)){$('#amt').focus();newhome.haptic('error');return}
+// 各地的写法都认：1234,56、1,234.56、1.234,56、1 234,56。一个点后面跟三位（1.234）说不准是多少，不收
+function plain(s){s=s.replace(/[\s\u00a0\u202f'’]/g,'').replace(/，/g,',');
+  if(/^[1-9]\d{0,2}(,\d{3})+(\.\d{0,2})?$/.test(s))return s.replace(/,/g,'');
+  if(/^[1-9]\d{0,2}((\.\d{3})+,\d{0,2}|(\.\d{3}){2,})$/.test(s))return s.replace(/\./g,'').replace(',','.');
+  return s.replace(/^(\d*),(\d{0,2})$/,'$1.$2')}
+$('#f').onsubmit=e=>{e.preventDefault();const v=plain($('#amt').value);let a=/^(\d{1,9}(\.\d{0,2})?|\.\d{1,2})$/.test(v)?Math.round(parseFloat(v)*100):0;if(base&&v===money(base.f))a=base.f;if(!(a>=1)){$('#amt').focus();newhome.haptic('error');return}
   const d=$('#day').value||ymd(new Date()),old=items.find(x=>x.t===edit),one={d,k:kind,c:cat,f:a,n:$('#note').value.trim()};
   if(old){for(const k in one)if(one[k]!==(base[k]??''))old[k]=one[k]}      // 只写改过的几样：这会儿 AI 改了别的，不盖回去
   else items.push({t:Date.now()+Math.random(),...one});

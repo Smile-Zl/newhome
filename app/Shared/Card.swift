@@ -48,6 +48,7 @@ nonisolated struct Brick: Codable, Identifiable, Equatable, Sendable {
     var kind: Kind
     var text: String? = nil      // 文字的内容、倒数日的名字、天气的地点
     var date: Date? = nil        // 倒数到哪天
+    var day: String? = nil       // 同一天写成 2027-01-10：换了时区还是这天（存的时候写，读的时候照它把 date 摆回当地零点）
     var ai: String? = nil        // 哪个 AI（最近回复、对话入口），不写是正在用的
     var app: Int? = nil          // 哪个小程序（入口、数据）
 }
@@ -75,6 +76,27 @@ nonisolated struct Glance: Codable, Equatable, Sendable {
     func mind(_ id: String?) -> Mind? { minds.first { $0.id == (id ?? using) } ?? minds.first }
 }
 
+/// 日子写成 2027-01-10 存着，不跟着时区跑
+nonisolated enum DayKey {
+    private static var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c }
+    static func key(_ d: Date) -> String {
+        let c = cal.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+    /// 那天当地的零点
+    static func date(_ k: String?) -> Date? {
+        guard let p = k?.split(separator: "-").compactMap({ Int($0) }), p.count == 3 else { return nil }
+        return cal.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
+    }
+}
+
+extension Card {
+    /// 读出来：倒数到的那天摆回当地
+    nonisolated var here: Card { var c = self; for i in c.bricks.indices { if let d = DayKey.date(c.bricks[i].day) { c.bricks[i].date = d } }; return c }
+    /// 要存了：记下是哪天
+    nonisolated var kept: Card { var c = self; for i in c.bricks.indices { c.bricks[i].day = c.bricks[i].date.map(DayKey.key) }; return c }
+}
+
 /// 卡和近况存在哪：App Group 里；没开通 App Group（开发时）就放 App 自己的文件夹，小组件那边看不到
 nonisolated enum Board {
     static let group = "group.app.newhome"
@@ -93,11 +115,11 @@ nonisolated enum Board {
         try? JSONEncoder().encode(value).write(to: folder.appending(path: name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    static var cards: [Card] { read("cards.json", as: [Card].self) ?? [] }
+    static var cards: [Card] { (read("cards.json", as: [Card].self) ?? []).map(\.here) }
     static var glance: Glance { read("glance.json", as: Glance.self) ?? Glance() }
 
     static func save(_ cards: [Card]) {
-        write(cards, "cards.json")
+        write(cards.map(\.kept), "cards.json")
         WidgetCenter.shared.reloadAllTimelines()
     }
 

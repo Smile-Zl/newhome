@@ -798,7 +798,8 @@ final class Spin: NSObject, UIApplicationDelegate {
 }
 
 extension Home {
-    func made(_ name: String) -> Thing? { things.last { $0.name == name } }
+    /// 叫这个名字的。现成应用中英文两个名字是同一个：说「记账」也找得到装成 Budget 的
+    func made(_ name: String) -> Thing? { things.last { $0.name == name } ?? Preset.other(name).flatMap { o in things.last { $0.name == o }.flatMap { stock($0) ? $0 : nil } } }
     /// 这个小程序头一版是什么时候做的
     func first(_ root: Int) -> Date { things.filter { $0.root == root }.map(\.date).min() ?? .now }
     func thing(_ scene: String?) -> Thing? { scene.flatMap { s in things.first { "#\($0.id)" == s } } }
@@ -822,7 +823,7 @@ extension Home {
     func make(_ d: [String: Any]) async -> String {
         let name = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if name.isEmpty { return "没写名字" }
-        let old = made(name)
+        let old = things.last { $0.name == name }      // 只认一模一样的名字：自己做一个 Budget，不能盖掉现成的「记账」
         // 退回以前的版本：整套换回去，不用凭记忆重写
         if let raw = d["back"] {
             guard let n = (raw as? Int) ?? (raw as? String).flatMap({ Int($0) }), n > 0 else { return "back 要写正整数：1 是上一版" }

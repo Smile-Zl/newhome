@@ -11,6 +11,7 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     var h = 2                    // 占几格高（1、2 或 4）
     var text: String? = nil      // 便签的字、倒数日的名字、拍立得下边写的一句、贴纸的 emoji
     var date: Date? = nil        // 倒数到哪天
+    var day: String? = nil       // 同一天写成 2027-01-10：换了时区还是这天
     var photo: String? = nil     // pictures/ 里的文件名
     var app: Int? = nil          // 哪个小应用（root）
     var card: String? = nil      // 哪个小组件
@@ -37,13 +38,21 @@ nonisolated enum Slabs {
     static func sizes(_ k: Slab.Kind) -> [(w: Int, h: Int, name: String)] { k == .sticker ? [(1, 1, String(localized: "小")), (2, 2, String(localized: "中")), (3, 3, String(localized: "大")), (4, 4, String(localized: "特大"))] : sizes }
 
     static func load() -> [Slab] {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Slab].self, from: $0) } ?? []
+        (UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Slab].self, from: $0) } ?? []).map {
+            var s = $0
+            if let d = DayKey.date(s.day) { s.date = d }
+            return s
+        }
     }
     /// 换回手账：照原来的叠法排，在网格里新加的放最上面
     static func stacked(_ s: [Slab]) -> [Slab] {
         s.enumerated().sorted { ($0.element.z ?? .max, $0.offset) < ($1.element.z ?? .max, $1.offset) }.map { var t = $0.element; t.z = nil; return t }
     }
-    static func save(_ s: [Slab]) { if !demo { UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: key) } }
+    static func save(_ s: [Slab]) {
+        guard !demo else { return }
+        let s = s.map { var t = $0; t.day = t.date.map(DayKey.key); return t }
+        UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: key)
+    }
 
     /// 测试截图用：摆好一板手账样子的（拍立得、白边、便签），只在这一次打开里，不存
     static let demo = CommandLine.arguments.contains("-boardDemo") || CommandLine.arguments.contains("-noteDemo")

@@ -11,6 +11,13 @@ struct Preset: Identifiable, Sendable {
     var id: String { name }
     /// 界面上显示的名字（name 是内置文件名、装好后的应用名，也给 AI 用，不改）
     var title: String { String(localized: String.LocalizationValue(name)) }
+    /// 英文界面里装的，应用就叫英文名（列表、通知、跟 AI 说话都用这个名字）。跟 design/界面文字 里的译名一样
+    static let english = ["记账": "Budget", "倒数日": "Countdown", "番茄钟": "Pomodoro Timer", "习惯打卡": "Habit Tracker", "反馈": "Feedback"]
+    /// 装好以后可能叫的名字：装的时候是哪种语言就是哪个
+    var names: [String] { [name] + (Preset.english[name].map { [$0] } ?? []) }
+    var called: String { Plug.lang == "en" ? Preset.english[name] ?? name : name }
+    /// 现成应用的另一个名字（「记账」和 Budget 是同一个）
+    static func other(_ n: String) -> String? { english[n] ?? english.first { $0.value == n }?.key }
     /// 存在哪个键里
     var key: String? { data.split(separator: " ").dropFirst().first.map(String.init) }
 
@@ -61,9 +68,17 @@ struct Preset: Identifiable, Sendable {
 extension Home {
     /// 这个应用是不是装的现成的（名字一样、存数据的写法也还是那样）。对方自己做的同名应用不算
     func preset(_ t: Thing) -> Preset? {
-        guard let p = Preset.all.first(where: { $0.name == t.name && !$0.data.isEmpty }), let key = p.key,
+        guard let p = Preset.all.first(where: { $0.names.contains(t.name) && !$0.data.isEmpty }), let key = p.key,
               let html = try? String(contentsOf: box.page(t.id), encoding: .utf8), html.contains("setItem('\(key)'") else { return nil }
         return p
+    }
+
+    /// 是装的现成的：存数据的写法还是那样，或者整个没改过
+    func stock(_ t: Thing) -> Bool {
+        if preset(t) != nil { return true }
+        guard let p = Preset.all.first(where: { $0.names.contains(t.name) }), let had = try? Data(contentsOf: box.page(t.id)) else { return false }
+        let now = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets").flatMap { try? Data(contentsOf: $0) }
+        return had == now || Preset.past[p.name]?.contains(Preset.fingerprint(had)) == true
     }
 
     /// 以前装的现成应用，还是原样没改过的：换成现在这版。改过的不动
@@ -77,7 +92,7 @@ extension Home {
 
     /// 工具 make 写 preset：对方要的正好有现成的，直接装，不用从头写
     func takePreset(_ name: String) async -> String {
-        guard let p = Preset.all.first(where: { $0.name == name }) else { return "没有叫「\(name)」的现成应用。有：" + Preset.all.map(\.name).joined(separator: "、") + "。name 照着写" }
+        guard let p = Preset.all.first(where: { $0.names.contains(name) }) else { return "没有叫「\(name)」的现成应用。有：" + Preset.all.map(\.name).joined(separator: "、") + "。name 照着写" }
         let how = p.data.isEmpty ? "" : "。数据" + p.data + (p.whole ? "" : "。加一条用 change_data 的 append")
         if let had = made(name) { return preset(had) != nil ? "已经有「\(name)」了，直接用" + how : "已经有一个叫「\(name)」的，是对方自己的，不是现成的那个。要记就先 read_data 看它怎么存的，照着加" }
         let r = await install(p)
@@ -88,8 +103,8 @@ extension Home {
     func install(_ p: Preset) async -> String {
         guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"),
               let html = try? String(contentsOf: u, encoding: .utf8) else { return "找不到这个应用" }
-        guard made(p.name) == nil, draftFiles[p.name] == nil else { return "已有同名作品「\(p.name)」，请先在作品中重命名或删除" }      // 不覆盖她自己的
-        return await make(["name": p.name, "kind": "page", "html": html])
+        guard made(p.name) == nil, draftFiles[p.called] == nil else { return "已有同名作品「\(p.name)」，请先在作品中重命名或删除" }      // 不覆盖她自己的
+        return await make(["name": p.called, "kind": "page", "html": html])
     }
 }
 
@@ -122,7 +137,7 @@ struct FeaturedCard: View {
                 Task {
                     let r = await home.install(preset)
                     busy = false
-                    said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? String(localized: "已有同名作品「\(preset.name)」，请先在作品中重命名或删除") : String(localized: "获取失败，请稍后重试"))
+                    said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? String(localized: "已有同名作品「\(preset.title)」，请先在作品中重命名或删除") : String(localized: "获取失败，请稍后重试"))
                 }
             } label: {
                 Group { if busy { ProgressView() } else { Text("获取") } }
@@ -158,7 +173,7 @@ struct PresetRow: View {
                     Task {
                         let r = await home.install(preset)
                         busy = false
-                        said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? String(localized: "已有同名作品「\(preset.name)」，请先在作品中重命名或删除") : String(localized: "获取失败，请稍后重试"))
+                        said = r.hasPrefix("做好了") ? nil : (r.hasPrefix("已有同名") ? String(localized: "已有同名作品「\(preset.title)」，请先在作品中重命名或删除") : String(localized: "获取失败，请稍后重试"))
                     }
                 }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)

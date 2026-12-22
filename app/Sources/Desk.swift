@@ -161,7 +161,7 @@ struct Desk: View {
                 .lineLimit(1).minimumScaleFactor(0.5)      // 特大一行放不下：缩一点，不折行
                 .modifier(NeonSign())      // 霓虹材质：日期像一块灯牌
             if let s = sky {
-                Text("\(s.place) \(s.temp)° \(Sky.words(s.code))　最高 \(s.hi)° 最低 \(s.lo)°").font(.ui(.subheadline)).foregroundStyle(.secondary)
+                Text("\(s.place) \(Sky.local(s.temp))° \(Sky.words(s.code))　最高 \(Sky.local(s.hi))° 最低 \(Sky.local(s.lo))°").font(.ui(.subheadline)).foregroundStyle(.secondary)
             }
         }
         .contentShape(.rect)

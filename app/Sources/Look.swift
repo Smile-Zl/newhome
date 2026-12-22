@@ -78,6 +78,8 @@ nonisolated struct RGB: Equatable, Sendable {
 
 /// app 的样子。没写的就照系统来。
 nonisolated struct Look: Codable, Equatable, Sendable {
+    /// 自带那套的名字，自己的主题不能也叫这个（中英文都算）
+    static func plain(_ n: String) -> Bool { ["默认", "default"].contains(n.lowercased()) }
     var name: String?
     var background: [String]?
     var text: String?

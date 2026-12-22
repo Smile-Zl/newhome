@@ -285,8 +285,8 @@ Sources	增强		Enhanced
 Sources	请填写 API 密钥		Enter an API key.
 Sources	你好呀，以后我就用这个声音跟你说话啦。		Hi! This is the voice I’ll use to talk with you from now on.
 Sources	已启用。		Turned on.
-Sources	已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。		The highest-quality Chinese voice on this device is in use. When VoiceOver is on, Read Aloud uses the VoiceOver settings first.
-Sources	可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。		You can download more natural Chinese voices for free. Go to Settings → Accessibility → Read & Speak → Voices → Chinese, then choose and download a voice marked Enhanced or Premium. Yowo uses it automatically after it downloads. When VoiceOver is on, Read Aloud uses the VoiceOver settings first.
+Sources	已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。		The highest-quality voice on this device is in use. When VoiceOver is on, Read Aloud uses the VoiceOver settings first.
+Sources	可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。		You can download more natural voices for free. Go to Settings → Accessibility → Read & Speak → Voices → English, then choose and download a voice marked Enhanced or Premium. Yowo uses it automatically after it downloads. When VoiceOver is on, Read Aloud uses the VoiceOver settings first.
 # Provider.swift（接入步骤、本地模型、思考强度）
 Sources	确保账户中有余额		Make sure your account has a balance
 Sources	提供免费模型		Free models are available

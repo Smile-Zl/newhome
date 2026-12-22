@@ -164,9 +164,11 @@ struct TtsPage: View {
     @State private var player: AVAudioPlayer?
     @State private var sample = AVSpeechSynthesizer()
 
-    /// 本机中文声音的档次
+    /// 试听念的一句：界面是哪种语言就念哪种，档次也看那种的
+    private var hello: String { String(localized: "你好呀，以后我就用这个声音跟你说话啦。") }
+    /// 本机声音的档次
     @State private var voices = 0      // 系统声音变了（下载了新的）：重新看档次
-    private var level: AVSpeechSynthesisVoiceQuality { _ = voices; return Wire.voice(for: "中文")?.quality ?? .default }
+    private var level: AVSpeechSynthesisVoiceQuality { _ = voices; return Wire.voice(for: hello)?.quality ?? .default }
     private var best: Bool { level == .premium }
     private var quality: String {
         switch level {
@@ -186,8 +188,8 @@ struct TtsPage: View {
                 Section {
                     LabeledContent("中文声音", value: quality)
                     Button("试听") {
-                        let u = AVSpeechUtterance(string: "你好呀，以后我就用这个声音跟你说话啦。")
-                        u.voice = Wire.voice(for: "中文")
+                        let u = AVSpeechUtterance(string: hello)
+                        u.voice = Wire.voice(for: hello)
                         sample.stopSpeaking(at: .immediate)
                         sample.usesApplicationAudioSession = false      // 试听自己用一个音频会话，不动 App 的
                         sample.speak(u)

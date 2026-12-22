@@ -417,3 +417,5 @@ Sources	前移		Move Earlier
 Sources	后移		Move Later
 Sources	录音已达 1 分钟上限		Recording reached the 1-minute limit
 Sources	图片，第 %lld 张		Image %lld
+Sources	AI 请求修改首页上你的%@		The AI is asking to change your %@ on Home
+Sources	AI 请求从首页移除你的%@		The AI is asking to remove your %@ from Home

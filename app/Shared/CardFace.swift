@@ -128,8 +128,8 @@ struct CardFace: View {
                 HStack(spacing: 8) {
                     Image(systemName: Sky.icon(w.code)).symbolRenderingMode(.multicolor).font(.title2)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("\(w.temp)°").font(.title2.weight(.semibold)).foregroundStyle(ink)
-                        Text("\(w.place) \(Sky.words(w.code)) \(w.lo)~\(w.hi)°").font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
+                        Text("\(Sky.local(w.temp))°").font(.title2.weight(.semibold)).foregroundStyle(ink)
+                        Text("\(w.place) \(Sky.words(w.code)) \(Sky.local(w.lo))~\(Sky.local(w.hi))°").font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
                         if size == .large { Text("天气数据：Open-Meteo（CC BY 4.0）").font(.system(size: 9)).foregroundStyle(ink.opacity(0.4)) }
                     }
                 }
@@ -225,7 +225,7 @@ struct CardFace: View {
                 VStack(spacing: 0) {
                     let w = outside.weather[(b.text ?? "").trimmingCharacters(in: .whitespaces)]
                     Image(systemName: Sky.icon(w?.code ?? 3))
-                    Text(w.map { "\($0.temp)°" } ?? "--").font(.caption.weight(.semibold))
+                    Text(w.map { "\(Sky.local($0.temp))°" } ?? "--").font(.caption.weight(.semibold))
                 }
             case (.circle, _):
                 Image(systemName: b.kind == .chat ? "bubble.left.fill" : b.kind.icon).font(.title2)
