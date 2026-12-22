@@ -15,13 +15,13 @@ struct Preset: Identifiable, Sendable {
 
     /// 以前发出去过的每一版的指纹：装着的跟其中一版一模一样，就是没改过，能换成新的。
     /// 改了 Presets 里哪个文件，把改之前那版的指纹加进来（python tools/preset_past.py 会列出来）
-    static let past: Set<String> = [
-        "4345b74f1d196f91", "f9a9388130025e82", "722613e2cbe20a39", "b69338dac9cfe8f4", "f39ce97c65b26aa6",      // 记账
-        "3d4e4396e5b1e5fd", "728df474fdc51d50",      // 倒数日
-        "1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe",      // 番茄钟
-        "934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c",      // 习惯打卡
-        "139953795ee60aef", "cddb6263de0d469d", "211e813de2349072", "4a1ca7a221edffea", "83d8da3408c70381",      // 12-19 只在测试里用过的几版
-        "7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799",      // 反馈
+    /// 按应用分开：把倒数日的代码拿去做成自己的「记账」，不会被换成现成的账本
+    static let past: [String: Set<String>] = [
+        "记账": ["4345b74f1d196f91", "f9a9388130025e82", "722613e2cbe20a39", "b69338dac9cfe8f4", "f39ce97c65b26aa6", "139953795ee60aef", "83d8da3408c70381"],
+        "倒数日": ["3d4e4396e5b1e5fd", "728df474fdc51d50", "cddb6263de0d469d", "0efcb65d095cbe25"],
+        "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072"],
+        "习惯打卡": ["934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c", "4a1ca7a221edffea"],
+        "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799"],
     ]
     static func fingerprint(_ d: Data) -> String { SHA256.hash(data: d).prefix(8).map { String(format: "%02x", $0) }.joined() }
 
@@ -67,7 +67,7 @@ extension Home {
     func freshenPresets() {
         for p in Preset.all {
             guard let t = made(p.name), let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"), let new = try? Data(contentsOf: u),
-                  let had = try? Data(contentsOf: box.page(t.id)), Preset.past.contains(Preset.fingerprint(had)) else { continue }
+                  let had = try? Data(contentsOf: box.page(t.id)), Preset.past[p.name]?.contains(Preset.fingerprint(had)) == true else { continue }
             try? new.write(to: box.page(t.id), options: .atomic)
         }
     }

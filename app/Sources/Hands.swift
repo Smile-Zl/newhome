@@ -827,7 +827,7 @@ extension Home {
         case "read_data":
             guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
             guard granted("data", "\(t.root)") else { return asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }
-            await stash.prepare(t.root, first: first(t.root))
+            guard await stash.prepare(t.root, first: first(t.root)) || !stash.state(t.root).isEmpty else { return Stash.notMoved }
             guard granted("data", "\(t.root)") else { return asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }      // 等的时候可能撤了
             let s = stash.state(t.root)
             if s.isEmpty { return "「\(t.name)」还什么都没存" + (preset(t).map { "。数据" + $0.data } ?? "") }
@@ -836,7 +836,7 @@ extension Home {
             return out.utf8.count > 30000 ? Hold.cut(out, 30000) + "…（太长，后面截了，一共 \(s.count) 项）" : out
         case "change_data":
             guard let t = made(one.thing) else { return "没有叫这个的。" + madeBrief }
-            await stash.prepare(t.root, first: first(t.root))
+            guard await stash.prepare(t.root, first: first(t.root)) || !stash.state(t.root).isEmpty else { return Stash.notMoved }
             if Task.isCancelled { return "停下了，没改" }
             var set = (d["set"] as? [String: Any] ?? [:]).mapValues { ($0 as? String) ?? JSON.text($0) }
             for (k, v) in d["append"] as? [String: Any] ?? [:] {

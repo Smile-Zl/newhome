@@ -978,3 +978,9 @@ Sources	图片仍在导入		Photos are still importing
 Sources	图片未能保存，请检查存储空间		Couldn’t save the photo. Check your storage.
 Sources	已有同名作品「反馈」		You Already Have “Feedback”
 Sources	请先在「作品」中重命名或删除它，再打开反馈区。		Rename or delete it in Works first, then open Feedback again.
+Sources	未能读取数据		Couldn’t Read Data
+Sources	为避免覆盖以前的记录，暂未打开此应用。		This app wasn’t opened, to avoid overwriting your earlier records.
+Sources	未能保存数据		Couldn’t Save Data
+Sources	「%@」的更改未能写入本机，请检查存储空间。有可用空间后会自动保存，在此之前退出 App 会丢失这些更改。		Changes in “%@” couldn’t be saved to this device. Check your storage. They’ll be saved automatically once there’s space; quitting the app before then will lose them.
+Sources	未能保存「%@」的数据，请检查存储空间		Couldn’t save data for “%@”. Check your storage.
+Sources	此应用的数据暂时无法读取，请稍后重试		This app’s data can’t be read right now. Try again later.

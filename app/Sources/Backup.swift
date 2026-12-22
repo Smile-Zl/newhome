@@ -86,7 +86,7 @@ nonisolated enum Backup {
         let all = files(chats)
         let talks = Set(all.compactMap { f in f.hasSuffix(".json") ? UUID(uuidString: String(f.dropLast(5))) : nil })      // 一段段聊天：连着它早的那几截一起抄
         for t in talks { try await copyTalk(t.uuidString, from: chats, to: into) }
-        for f in all where !f.hasPrefix("index.json") && !f.hasPrefix("vault/") && !skip.contains(f) && !f.hasSuffix(".new") && !f.hasSuffix(".gone") && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
+        for f in all where !f.hasPrefix("index.json") && !f.hasPrefix("vault/") && !f.hasPrefix("unsent/") && !skip.contains(f) && !f.hasSuffix(".new") && !f.hasSuffix(".gone") && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
             let to = into.appending(path: f)
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: chats.appending(path: f), to: to)

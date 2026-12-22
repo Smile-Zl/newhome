@@ -1195,6 +1195,16 @@
         }
       }
     },
+    "「%@」的更改未能写入本机，请检查存储空间。有可用空间后会自动保存，在此之前退出 App 会丢失这些更改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes in “%@” couldn’t be saved to this device. Check your storage. They’ll be saved automatically once there’s space; quitting the app before then will lose them."
+          }
+        }
+      }
+    },
     "「%@」页预览": {
       "localizations": {
         "en": {
@@ -1571,6 +1581,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moderate Snow"
+          }
+        }
+      }
+    },
+    "为避免覆盖以前的记录，暂未打开此应用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app wasn’t opened, to avoid overwriting your earlier records."
           }
         }
       }
@@ -10513,12 +10533,32 @@
         }
       }
     },
+    "未能保存「%@」的数据，请检查存储空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save data for “%@”. Check your storage."
+          }
+        }
+      }
+    },
     "未能保存到 iCloud：%@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Unable to save to iCloud: %@"
+          }
+        }
+      }
+    },
+    "未能保存数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Save Data"
           }
         }
       }
@@ -10719,6 +10759,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unable to set the reminder. Try again later"
+          }
+        }
+      }
+    },
+    "未能读取数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Read Data"
           }
         }
       }
@@ -12209,6 +12259,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All versions and files of this app, along with the data stored in it, will be deleted. This action can’t be undone."
+          }
+        }
+      }
+    },
+    "此应用的数据暂时无法读取，请稍后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app’s data can’t be read right now. Try again later."
           }
         }
       }

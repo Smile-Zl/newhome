@@ -74,6 +74,7 @@ function draw(){
 $('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim(),d=$('#date').value;if(!n||!d){newhome.haptic('error');(n?$('#date'):$('#name')).focus();return}
   days.push({i:Date.now()+Math.random(),n,d,y:$('#yearly').checked});save();$('#name').value='';$('#date').value='';$('#yearly').checked=false;newhome.haptic('success');draw()};
 
+addEventListener('storage',e=>{if(e.key&&e.key!=='days')return;days=JSON.parse(localStorage.getItem('days')||'[]');sure=null;draw()});      // AI 加了一条、别处改了：跟着换，不拿旧的盖回去
 draw();
 </script>
 </body>

@@ -173,16 +173,16 @@ struct Past: View {
                     } label: { Label("更多", systemImage: "ellipsis") }
                 }
                 if case .ai(let id) = scope, let m = home.minds.first(where: { $0.id == id }) {      // 正看着某个 AI 的对话：直接跟它新建
-                    Button("新建对话", systemImage: "square.and.pencil") { home.use(m, m.model); home.fresh(); enter() }
+                    Button("新建对话", systemImage: "square.and.pencil") { home.use(m, m.model); home.begin(); enter() }
                 } else if scope == .groups {
                     Button("新建群聊", systemImage: "square.and.pencil") { grouping = true }
                 } else if home.minds.count > 1 {
                     Menu {
-                        ForEach(home.minds) { m in Button("新建与 \(m.name) 的对话") { home.use(m, m.model); home.fresh(); enter() } }
+                        ForEach(home.minds) { m in Button("新建与 \(m.name) 的对话") { home.use(m, m.model); home.begin(); enter() } }
                         Button("新建群聊", systemImage: "person.2") { grouping = true }
                     } label: { Label("新建对话", systemImage: "square.and.pencil") }
                 } else {
-                    Button("新建对话", systemImage: "square.and.pencil") { home.fresh(); enter() }
+                    Button("新建对话", systemImage: "square.and.pencil") { home.begin(); enter() }
                 }
             }
         }

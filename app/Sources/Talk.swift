@@ -881,6 +881,7 @@ private struct Mull: View {
 private struct Composer: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
+    @Environment(\.scenePhase) private var phase
     @State private var text = ""
     @State private var restoring = false      // 正在放回草稿：这次变化不是她打的
     @State private var sent = 0
@@ -1019,7 +1020,7 @@ private struct Composer: View {
         guard !reading else { home.flash(String(localized: "文件仍在读取中")); return }      // 等读完一起发，不把字和文件拆成两条
         guard !pulling.contains(home.id) else { home.flash(String(localized: "图片仍在导入")); return }      // 等图导完一起发：以前是把没导完的扔了，挑的图就没了
         said()
-        if home.say(words, pictures: picked, files: docs) { text = ""; picked = []; docs = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil; home.typedFiles[home.id] = nil }
+        if home.say(words, pictures: picked, files: docs) { text = ""; picked = []; docs = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil; home.typedFiles[home.id] = nil; home.keepUnsent() }
     }
 
     /// 群聊里打了「@」：后面跟着的字（还没选好是谁）
@@ -1045,6 +1046,7 @@ private struct Composer: View {
         main
             .onAppear { loadDraft(home.id); takeDrop() }
             .onDisappear { keepDraft(home.id) }
+            .onChange(of: phase) { if phase == .background { keepDraft(home.id); home.keepUnsent(wait: true) } }      // 挑好的图只在这一页手里：退到后台先交出去存好
             .onChange(of: home.dropTurn) { takeDrop() }
             .onChange(of: home.id) { old, new in
                 if tape.on { _ = tape.stop(keep: false) }      // 正录着语音换了对话（iPad 左边点了别的）：这条不带过去，免得发进别的对话
@@ -1054,10 +1056,13 @@ private struct Composer: View {
 
     /// 这段对话里打了一半的字、挑好的图：存着
     private func keepDraft(_ chat: UUID) {
-        guard chat == home.id || home.entries.contains(where: { $0.id == chat }) else { return }      // 刚删掉的那段：不写回去
+        let left = chat != home.id && chat == home.leftBlank      // 新建了还没说话就走开的：列表里没有它，也要留着
+        guard chat == home.id || left || home.entries.contains(where: { $0.id == chat }) else { return }      // 刚删掉的那段：不写回去
         home.typedPictures[chat] = picked.isEmpty ? nil : picked
         home.typedFiles[chat] = docs.isEmpty ? nil : docs
         Home.setDraft(chat, text)
+        if left, home.unsent(chat) { home.blankDraft = chat }
+        home.keepUnsent()
     }
 
     /// 分享进来的：接在打了一半的后面

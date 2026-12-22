@@ -5,6 +5,7 @@ import WebKit
 /// 页面里的 localStorage 换成一层壳，只报「改了哪一项」；这边按到的先后改，再告诉同一个小程序开着的别的页面（背景和全屏可能同时开着）。
 /// 落到 things/data/<root>.json，跟着备份走。以前存在浏览器里的，头一回打开前先搬一次，搬成了才记下。
 @MainActor final class Stash {
+    nonisolated static let notMoved = "这个应用以前存的数据这会儿读不出来，没看也没改（空着改，以前的记录会被盖掉）。过一会儿再试，或者请对方打开这个应用点「重试」"
     nonisolated static let limit = 5_000_000      // 跟浏览器差不多：所有键和值加起来的字数（按 UTF-16 数，跟页面里一样）
 
     let box: Box
@@ -14,6 +15,9 @@ import WebKit
     private var dropped: Set<Int> = []
     private var pages: [Int: [Weak]] = [:]
     private var writing: Task<Void, Never>?
+    private var warned: Set<Int> = []
+    /// 有个小程序的数据写不进手机（多半是满了）：头一回写不成时说一声，腾出空间写成了再算下一回
+    var stuck: ((Int) -> Void)?
     private var moving: [Int: Task<Bool, Never>] = [:]
     private let defaults: UserDefaults
     /// 读以前存在浏览器里的那份；测试时换成假的
@@ -183,13 +187,16 @@ import WebKit
     /// 改完那一刻的样子，跟改之前那份放一起
     static func after(_ trash: URL) -> URL { trash.deletingPathExtension().appendingPathExtension("after.json") }
 
-    /// 攒一下再写，写的时候拿当时的整份
-    private func later() {
+    /// 攒一下再写，写的时候拿当时的整份。没写成的说一声，隔一会儿自己再试
+    private func later(_ wait: Duration = .milliseconds(300)) {
         guard writing == nil else { return }
         writing = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(300))
-            self?.writing = nil
-            self?.flush()
+            try? await Task.sleep(for: wait)
+            guard let self else { return }
+            writing = nil
+            let bad = flush()
+            for root in bad where warned.insert(root).inserted { stuck?(root) }
+            if !bad.isEmpty { later(.seconds(10)) }
         }
     }
 
@@ -202,7 +209,7 @@ import WebKit
                 (try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil
                     && (try? d.write(to: to, options: .atomic)) != nil
             }
-            if ok { dirty.remove(root) }
+            if ok { dirty.remove(root); warned.remove(root) }
         }
         return dirty.sorted()
     }
@@ -210,7 +217,7 @@ import WebKit
     /// 小程序删掉了：数据跟着删，还开着的页面再报来的也不收
     func drop(_ root: Int) {
         dropped.insert(root)
-        held[root] = nil; used[root] = nil; dirty.remove(root); pages[root] = nil
+        held[root] = nil; used[root] = nil; dirty.remove(root); warned.remove(root); pages[root] = nil
         let dir = box.data(root).deletingLastPathComponent(), name = "\(root).json"
         Box.disk.async {
             for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [] where f == name || f.hasPrefix(name + ".bad") {

@@ -160,6 +160,7 @@ import UserNotifications
     @ObservationIgnored var pageWanted = ""
     private(set) var things: [Thing]
     var playing: Thing?            // 正开着哪个小程序
+    var unsavedApp: String?        // 开着的这个小程序，数据写不进手机：在它那一页上说
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
     @ObservationIgnored var typedPictures: [UUID: [Data]] = [:]   // 每段对话里挑好还没发的图
@@ -168,6 +169,8 @@ import UserNotifications
     var effortTurn = 0                                             // 思考强度改过了（胶囊的菜单跟着重画）
     @ObservationIgnored var memeFor: [String: String] = [:]       // AI 这一步发的是哪张表情
     @ObservationIgnored var typedQuotes: [UUID: (text: String, mine: Bool, of: UUID)] = [:]      // 每段对话里挂着的引用
+    @ObservationIgnored var leftBlank: UUID?      // 刚离开的那段是新建了还没说话的：它的草稿也要留
+    @ObservationIgnored var blankDraft: UUID?     // 新建了、写了一半没发就走开的那段：再点新建时接着写（见 Unsent）
     @ObservationIgnored var draftFiles: [String: [String: String]] = [:]      // 跑起来有错的那一版拆开的文件
 
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -273,6 +276,7 @@ import UserNotifications
     @ObservationIgnored var reaching: Set<String> = []                 // 正在醒着的（主动消息）
     @ObservationIgnored var ticketFor: [String: (id: String, at: Date, rule: Rule?)] = [:]      // 这一步排上的通知：给聊天里的回执用
     @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
+    @ObservationIgnored var olderID = UUID()          // 换下来的那句的编号（存盘、放回去都用它）
     @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
     @ObservationIgnored var prefill = ""              // 要放进输入框、让她自己决定发不发的话
     var prefillTurn = 0
@@ -331,6 +335,11 @@ import UserNotifications
         }
         gripsOff = grips
         things = (try? JSONDecoder().decode([Thing].self, from: Data(contentsOf: Box(home: shelf.home.appending(path: "things")).list))) ?? []
+        stash.stuck = { [weak self] root in
+            guard let self, let t = things.last(where: { $0.root == root }) else { return }
+            if playing?.root == root { unsavedApp = t.name } else { flash(String(localized: "未能保存「\(t.name)」的数据，请检查存储空间")) }
+        }
+        loadUnsent()
         if let last = Home.recent(entries).first { open(last.id) }      // 打开最近聊的那段（自己排过顺序的，最上面不一定是它）
         adoptOld()
         registerFonts()      // 导入过的字体先登记，开屏就用得上
@@ -399,7 +408,7 @@ import UserNotifications
         staged = true
     }
     @ObservationIgnored private var seated = false
-    @ObservationIgnored private var staged = false      // 列表是测试摆的：拖着排了也不写进目录（不然下一项测试打开就是这些假的）
+    @ObservationIgnored private(set) var staged = false      // 列表是测试摆的：拖着排了也不写进目录（不然下一项测试打开就是这些假的）
 
     /// 测试用：一段聊了一千两百句的对话，早的压过提要。写进手机、打开它，目录里不记（下次打开就没有了）
     func seatLong() {
@@ -529,7 +538,7 @@ import UserNotifications
         return was
     }
 
-    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; leftBlank = newHere ? id : nil; orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 跳到某段聊天的某一句（关掉上面盖着的记忆页）。没画着的：只画它前后那一截；还没拿出来的先拿出来
     func jump(chat: UUID, line: UUID) {
@@ -549,7 +558,8 @@ import UserNotifications
     /// 回到离开时开着的那段对话。还一句没说的：另起一段，编号用原来的，没发的字跟着回来
     func sit(_ one: UUID, blank: Bool) -> Bool {
         if blank {
-            if id != one { fresh(); id = one }
+            if id != one { fresh(); id = one; quoting = typedQuotes.removeValue(forKey: one) }
+            if blankDraft == one { blankDraft = nil }
             return true
         }
         guard entries.contains(where: { $0.id == one }) else { return false }
@@ -568,6 +578,7 @@ import UserNotifications
             lines = more + lines
             left.removeLast()
         }
+        leftBlank = newHere ? id : nil
         finishRemove()
         endTweak()
         stop()
@@ -845,6 +856,7 @@ import UserNotifications
             }
             older = Array(old.suffix(8))
             olderWho = was
+            olderID = UUID()
         }
         reopen()
         // 群里：重说的是谁就还是谁；卡住的接着让那一家来
@@ -1080,7 +1092,7 @@ import UserNotifications
                 for x in made { x.gate = false }
                 bubbles.removeAll { x in made.contains { $0 === x } && x.empty }
                 if made.contains(where: { m in !m.text.isEmpty && bubbles.contains { $0 === m } }) { queue.removeAll { $0.gate } }      // 有人补过了：后面排着补话的就不用了
-            } else if trouble == nil, b.empty, moved { bubbles.removeLast() } else { b.trouble = trouble ?? (b.empty ? .other(String(localized: "AI 未回复")) : nil) }
+            } else if trouble == nil, b.empty, moved { bubbles.removeAll { $0 === b } } else { b.trouble = trouble ?? (b.empty ? .other(String(localized: "AI 未回复")) : nil) }
             b.doing = ""
             writing = false
             head = nil
@@ -1393,7 +1405,7 @@ import UserNotifications
     }
 
     /// 存好再往下
-    func flush() { save(); if pushed { keepLooks() }; disk.sync {}; stash.flush() }
+    func flush() { save(); if pushed { keepLooks() }; keepUnsent(wait: true); disk.sync {}; stash.flush() }
 
     /// 一句话存成什么样
     func line(_ b: Bubble) -> Page.Line {
@@ -1411,7 +1423,13 @@ import UserNotifications
     func save() {
         let first = bubbles.first(where: \.mine)
         guard first != nil || skip > 0 else { return }
-        let lines = bubbles.map(line)
+        var lines = bubbles.map(line)
+        if writing, !older.isEmpty {      // 正在重新说：新的还没写完，盘上先留着原来那句（跟 restoreOlder 摆得一样）。这会儿 App 被系统关掉，回来原来的还在
+            if let last = lines.last, !last.mine, last.acts == nil { lines.removeLast() }
+            var back = line(olderBubble())
+            back.trouble = nil
+            lines.append(back)
+        }
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup
         let at = entries.firstIndex { $0.id == id }
@@ -1868,13 +1886,19 @@ import UserNotifications
 
 // MARK: 长按一句话能做的
 extension Home {
-    /// 「重新说」没成（报错、停了、换了聊天）：原来那句放回去，旧版本不丢
-    func restoreOlder() {
-        guard !older.isEmpty else { return }
-        let back = Bubble(mine: false, text: older[older.count - 1])
+    /// 「重新说」换下来的那句，原样
+    private func olderBubble() -> Bubble {
+        let back = Bubble(id: olderID, mine: false, text: older[older.count - 1])
         back.who = olderWho      // 群里放回去的还是原来那家说的
         (back.marks, back.gave) = olderFace
         if older.count > 1 { (back.versions, back.pick) = (older, older.count - 1) }
+        return back
+    }
+
+    /// 「重新说」没成（报错、停了、换了聊天）：原来那句放回去，旧版本不丢
+    func restoreOlder() {
+        guard !older.isEmpty else { return }
+        let back = olderBubble()
         older = []
         if let last = bubbles.last, !last.mine, last.acts.isEmpty { bubbles.removeLast() }      // 新的那句没成（空的、报错、停在一半）：拿掉
         bubbles.append(back)

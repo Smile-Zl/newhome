@@ -65,7 +65,7 @@ extension Home {
     func takeControl() {
         guard let to = ControlInbox.pending.last else { return }      // 连点了几下：照最后那一下
         ControlInbox.pending = []
-        if to == "chat" { fresh() }      // 新建：空的群聊也换成新的单聊
+        if to == "chat" { begin() }      // 新建：空的群聊也换成新的单聊
         if let url = URL(string: "newhome://" + to) { open(url) }
     }
 

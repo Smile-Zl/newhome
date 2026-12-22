@@ -389,7 +389,15 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard args.utf8.count <= 20_000, let o = (try? JSONSerialization.jsonObject(with: Data(args.utf8))) as? [String: Any] else { return reply(["error": String(localized: "操作失败，请稍后重试")]) }
             if trial { return reply(Forum.idle(act)) }      // 试跑不连网
             guard !thing.scene, Forum.genuine(box.page(thing.id)) else { return reply(["error": String(localized: "此应用已被修改，无法连接反馈区。请删除此应用，再从「设置」中的「反馈」打开。")]) }
-            Task { reply(await Forum.shared.handle(act, o)) }
+            Task {
+                let r = await Forum.shared.handle(act, o)
+                // 帖子发出去了，页面却已经关了：它收不到结果，草稿替它清掉，免得再发一遍
+                if act == "post", r["error"] == nil, closed, let text = o["text"] as? String,
+                   stash.state(thing.root)["draft"]?.trimmingCharacters(in: .whitespacesAndNewlines) == text.trimmingCharacters(in: .whitespacesAndNewlines) {
+                    stash.apply(thing.root, [["op": "remove", "k": "draft"], ["op": "remove", "k": "draftOnly"]], from: nil)
+                }
+                reply(r)
+            }
         case "turn":
             guard let id = d["id"] as? Int, let doc = d["doc"] as? String, doc.count <= 20, doc.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
             let reply = answer(doc, id)
@@ -471,7 +479,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         guard !closed else { return }
         // 加载完了却什么都没画出来（网页进程半死）：不算打开，重开一次
         Task { [weak self] in
-            let drawn = (try? await w.evaluateJavaScript("!!document.body && (document.body.innerText.trim().length > 0 || [...document.body.querySelectorAll('*')].some(e => { const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; if (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; if (/^(canvas|svg|img|video|button|input)$/i.test(e.tagName)) return true; const s = getComputedStyle(e); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || s.borderStyle !== 'none' }))")) as? Bool ?? false
+            let drawn = (try? await w.evaluateJavaScript("!!document.body && (document.body.innerText.trim().length > 0 || [...document.body.querySelectorAll('*')].some(e => { const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; if (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; if (/^(canvas|svg|img|video|button|input)$/i.test(e.tagName)) return true; const s = getComputedStyle(e); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || s.borderStyle !== 'none' }) || [document.documentElement, document.body].some(e => ['::before', '::after'].some(p => { const s = getComputedStyle(e, p); return !['none', 'normal'].includes(s.content) && s.display !== 'none' && (s.content !== '\"\"' || s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none') })))")) as? Bool ?? false
             guard let self, !closed else { return }
             if drawn || trial { opened(w) } else { retry(w) }
         }
@@ -529,16 +537,29 @@ struct Web: View {
     @State private var ready = false
     @State private var round = 0      // 换过几个网页（卡死了整个换新的）
     @State private var seen = false   // 页面画出来了
+    @State private var stuck = false  // 以前的数据没读出来
+    @State private var round2 = 0     // 点过几次重试
 
     var body: some View {
         Group {
-            if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home, fresh: round < 2 ? { seen = false; round += 1 } : nil, seen: { seen = $0 }).id(round) }
+            if stuck {
+                ContentUnavailableView {
+                    Label("未能读取数据", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text("为避免覆盖以前的记录，暂未打开此应用。")
+                } actions: {
+                    Button("重试") { stuck = false; round2 += 1 }.buttonStyle(.borderedProminent)
+                }
+            } else if ready { Frame(thing: thing, paint: paint, stash: home.stash, home: home, fresh: round < 2 ? { seen = false; round += 1 } : nil, seen: { seen = $0 }).id(round) }
             else if thing.scene { Color.clear }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }      // 搬数据的这一会儿：看得出在打开
         }
             .overlay { if ready, !seen, !thing.scene { Waiting() } }      // 网页还没画出来：不能一片空白，看着像坏了
-            .task(id: thing.root) {
-                await home.stash.prepare(thing.root, first: home.first(thing.root))
+            .task(id: [thing.root, round2]) {
+                let ok = await home.stash.prepare(thing.root, first: home.first(thing.root))
+                guard !Task.isCancelled else { return }
+                // 早先存在浏览器里的没搬成、这边又还是空的：先不开。空着打开、记上一笔，以前那整份就再也搬不进来了
+                if !ok, !thing.scene, home.stash.state(thing.root).isEmpty { stuck = true; return }
                 ready = true
             }
     }
@@ -716,6 +737,9 @@ struct Play: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { home.playing = nil } } }
                 .toolbar(home.playFull ? .hidden : .visible, for: .navigationBar)
                 .overlay(alignment: .topTrailing) { if home.playFull { closer } }
+        }
+        .alert("未能保存数据", isPresented: Binding { home.unsavedApp != nil } set: { if !$0 { home.unsavedApp = nil } }) { Button("好") {} } message: {
+            Text("「\(home.unsavedApp ?? "")」的更改未能写入本机，请检查存储空间。有可用空间后会自动保存，在此之前退出 App 会丢失这些更改。")
         }
         .statusBarHidden(home.playFull)
         .persistentSystemOverlays(home.playFull ? .hidden : .automatic)

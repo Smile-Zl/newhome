@@ -1497,13 +1497,54 @@ struct UsageTests {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         for p in Preset.all {      // 现在这版不该在「以前的版本」里：在的话每次打开都白写一遍
             let now = try Data(contentsOf: #require(Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets")))
-            #expect(!Preset.past.contains(Preset.fingerprint(now)), "\(p.name)")
+            #expect(Preset.past[p.name]?.contains(Preset.fingerprint(now)) != true, "\(p.name)")
+            #expect(Preset.past[p.name] != nil, "\(p.name)")
         }
         #expect(await home.takePreset("番茄钟").hasPrefix("做好了"))
         let page = home.box.page(try #require(home.made("番茄钟")).id)
         try Data("<b>我改过的</b>".utf8).write(to: page)
         home.freshenPresets()
         #expect(try String(contentsOf: page, encoding: .utf8) == "<b>我改过的</b>")      // 改过的不动
+    }
+
+    @MainActor @Test func 没发的图和引用重开还在() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), line = UUID(), pic = Data([0xFF, 0xD8, 1, 2, 3])
+        let a = Home(shelf: shelf)
+        let chat = a.id
+        a.typedPictures[chat] = [pic]
+        a.typedFiles[chat] = ["合同.pdf"]
+        a.quoting = ("那句话", false, line)
+        a.keepUnsent(wait: true)
+        let b = Home(shelf: shelf)
+        #expect(b.blankDraft == chat && b.id != chat)
+        b.begin()      // 点新建：接着写上回没发的
+        #expect(b.id == chat && b.blankDraft == nil)
+        #expect(b.typedPictures[chat] == [pic] && b.typedFiles[chat] == ["合同.pdf"])
+        #expect(b.quoting?.text == "那句话" && b.quoting?.of == line)
+        b.begin()      // 已经在一段空的新对话里：留在原地，不丢
+        #expect(b.id == chat)
+        b.typedPictures[chat] = nil; b.typedFiles[chat] = nil; b.quoting = nil
+        b.keepUnsent(wait: true)
+        let dir = shelf.home.appending(path: "unsent")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false)) == ["list.json"])      // 发掉了：图也清掉
+        let c = Home(shelf: shelf)
+        c.begin()
+        #expect(c.id != chat)
+    }
+
+    @MainActor @Test func 小程序数据写不进手机会说() async throws {
+        let bad = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data("占着".utf8).write(to: bad)      // 该是文件夹的地方是个文件：怎么都写不进
+        let stash = Stash(Box(home: bad))
+        var told: [Int] = []
+        stash.stuck = { told.append($0) }
+        stash.apply(7, [["op": "set", "k": "a", "v": "1"]], from: nil)
+        try await Task.sleep(for: .milliseconds(900))
+        stash.apply(7, [["op": "set", "k": "a", "v": "2"]], from: nil)
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(told == [7])      // 只说一回
+        try FileManager.default.removeItem(at: bad)
+        #expect(stash.flush().isEmpty && Stash(Box(home: bad)).state(7) == ["a": "2"])      // 腾出地方：最新的那份写进去
     }
 
     @Test func 异常记录只留十份() throws {
