@@ -12,7 +12,13 @@ struct RoundDrag: UIViewRepresentable {
         required init?(coder: NSCoder) { fatalError() }
         override func didMoveToWindow() { super.didMoveToWindow(); hook() }
 
+        /// 当场套一次，这一轮更新完再看一次：SwiftUI 可能在后面又把代理设回它自己的
         func hook() {
+            wrap()
+            DispatchQueue.main.async { [weak self] in self?.wrap() }
+        }
+
+        private func wrap() {
             guard window != nil else { return }
             var v = superview
             while let x = v, !(x is UICollectionView) { v = x.superview }
