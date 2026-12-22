@@ -88,6 +88,10 @@ nonisolated enum Cloud {
         out += out.filter { !whole($0) }.compactMap { u in all.first { owner($0) == owner(u) && whole($0) } }
         return Array(out.prefix(6))
     }
+    /// 列出来写的那一行：哪台设备、什么时候的，缺了对话的也标上
+    static func label(_ u: URL) -> String {
+        [kind(u), when(u)?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)), whole(u) ? nil : String(localized: "部分对话缺失")].compactMap { $0 }.joined(separator: " · ")
+    }
     static func whole(_ u: URL) -> Bool { !u.lastPathComponent.hasSuffix(" 缺") }
 
     /// 名字里的时间：UTC，2026-12-07T153000Z
@@ -195,6 +199,9 @@ extension Home {
         guard entries.isEmpty, !Backup.pending(root: .applicationSupportDirectory) else { return [] }
         return await Task.detached { Cloud.folder().map { Cloud.offer(Cloud.list($0)) } ?? [] }.value
     }
+
+    /// 设置里手动恢复：iCloud 里有的都列出来，最近的在前
+    func cloudAll() async -> [URL] { await Task.detached { Array((Cloud.folder().map(Cloud.list) ?? []).prefix(12)) }.value }
 
     /// 从 iCloud 那份换回来：先下载，再照手动换回的路走（下次打开换上）
     func cloudRestore(_ dir: URL) async -> String {

@@ -1133,6 +1133,16 @@
         }
       }
     },
+    "iCloud 中没有可恢复的备份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No backups found in iCloud"
+          }
+        }
+      }
+    },
     "iCloud 储存空间不足，备份未能上传。可清理 iCloud 空间，或使用「导出备份」保存到本机。": {
       "localizations": {
         "en": {
@@ -2065,6 +2075,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "From"
+          }
+        }
+      }
+    },
+    "从 iCloud 恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore from iCloud"
           }
         }
       }
@@ -16797,6 +16817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose Area"
+          }
+        }
+      }
+    },
+    "选择备份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Backup"
           }
         }
       }

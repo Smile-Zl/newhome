@@ -435,3 +435,7 @@ Sources	聊天记录		Chat History
 Sources	识别语言		Recognition Language
 Sources	此模型不可用，请更换其他模型		This model isn’t available. Please choose another model.
 Sources	打开链接？		Open Link?
+Sources	从 iCloud 恢复		Restore from iCloud
+Sources	iCloud 中没有可恢复的备份		No backups found in iCloud
+Sources	选择备份		Choose a Backup
+Watch	今天		Today

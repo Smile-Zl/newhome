@@ -86,18 +86,21 @@ struct BackstagePair: View {
         .modifier(Floor())
         .navigationTitle("连接电脑").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("取消") { work?.cancel(); dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 if busy { ProgressView() } else { Button("连接") { go() }.disabled(Backstage.invite(text) == nil) }
             }
         }
         .sheet(isPresented: $scanning) { Scan { text = $0 } }
+        .onDisappear { if !scanning { work?.cancel() } }      // 收起来了就不算：晚回来的不存
     }
+
+    @State private var work: Task<Void, Never>?
 
     private func go() {
         busy = true
         trouble = nil
-        Task {
+        work = Task {
             do { _ = try await Backstage.pair(text, extra: extra, name: UIDevice.current.name); dismiss() }
             catch { trouble = Backstage.words(error) }
             busy = false

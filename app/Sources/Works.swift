@@ -794,7 +794,7 @@ extension Home {
             }
             l.decor = out.isEmpty ? nil : out
         }
-        if let f = l.font, f.hasPrefix("custom:"), l.custom == nil { l.font = nil }      // 对方的字体这边没有：用平常的
+        // 对方自己导入的字体这边没有：名字留着，先用平常的画；以后装上了就用得上
         l.scene = nil      // 会动的背景是这台手机上的小程序，文件里写的编号对不上
         l.name = Home.short(l.name) ?? String(localized: "导入的主题")
         return Incoming(look: l, author: Home.short(p.author), files: fresh)

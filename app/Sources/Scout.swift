@@ -96,7 +96,7 @@ extension Home {
             guard !scouting.contains(w.ticket) else { continue }
             // 每条查之前重新看一眼：可能刚被改了时间、取消了、到点了
             guard let now = Scout.watch(w.ticket), now.found == nil, now.tries < Scout.maxTries,
-                  now.at > Date.now.timeIntervalSince1970 + 30, now.at - Date.now.timeIntervalSince1970 < Scout.ahead else { continue }
+                  now.at > Date.now.timeIntervalSince1970 + 30, now.at - Date.now.timeIntervalSince1970 < Scout.ahead, canLook(now) else { continue }
             scouting.insert(w.ticket)
             defer { scouting.remove(w.ticket) }
             Scout.list = Scout.list.map { var x = $0; if x.ticket == now.ticket { x.tries += 1 }; return x }      // 先记上查过（查失败也算一回）
@@ -118,6 +118,12 @@ extension Home {
         }
     }
 
+    /// 查得到新东西才去：手机上配了搜索，或者那一家自己能联网
+    private func canLook(_ w: Watch) -> Bool {
+        guard let m = minds.first(where: { $0.id == w.ai }) else { return false }
+        return Seek.ready || Client.native(style: m.style, base: m.base, model: m.model) != nil && !Client.noSearch(m.base + "|" + m.model)
+    }
+
     /// 替它去查一次：手机上配了搜索就先搜好塞进去，模型自己能联网的也让它搜。两样都没有就不查（查不到新东西，白花钱）
     private func look(_ w: Watch) async -> String? {
         let work = Task { @MainActor in await lookNow(w) }
@@ -134,6 +140,7 @@ extension Home {
             hits = found.prefix(5).map { "- " + $0.title + "：" + String($0.text.prefix(300)) + "（" + $0.url + "）" }.joined(separator: "\n")
         }
         if Task.isCancelled { return nil }
+        if hits.isEmpty, Client.native(style: m.style, base: m.base, model: m.model) == nil { return nil }      // 什么都没搜到、它自己也不能联网：问了也是白问
         let client = m.client
         let system = "你是「\(m.name)」。你之前答应对方：到时间帮对方跟进一件事。现在快到时间了，对方还没打开 App。"
             + "根据下面的资料（你能联网就自己再查），写一条直接发给对方的消息：先说结论，一到三句，像发消息那样，跟「要跟进的事」那句用同一种语言；查不到确切结果就直说，并说接下来可以怎么办。不寒暄，不要列表。"

@@ -168,7 +168,7 @@ struct ShareForm: View {
                     ContentUnavailableView {
                         Label("已保存到 Yowo", systemImage: "checkmark.circle")
                     } description: {
-                        Text(said.isEmpty ? "打开 Yowo 后，内容会出现在输入框中。" : "打开 Yowo 后自动发送。")
+                        Text(!sends ? "打开 Yowo 后，内容会出现在输入框中。" : "打开 Yowo 后自动发送。")
                     } actions: {
                         Button("打开 Yowo", action: visit).buttonStyle(.borderedProminent).accessibilityIdentifier("分享.打开")
                     }
@@ -180,13 +180,14 @@ struct ShareForm: View {
                 if load.kept { ToolbarItem(placement: .confirmationAction) { Button("完成", action: done) } }
                 else {
                     ToolbarItem(placement: .cancellationAction) { Button("取消", action: cancel) }
-                    ToolbarItem(placement: .confirmationAction) { Button(said.isEmpty ? "添加" : "发送", action: send).disabled(!load.ready || load.empty && said.isEmpty).accessibilityIdentifier("分享.发送") }
+                    ToolbarItem(placement: .confirmationAction) { Button(sends ? "发送" : "添加", action: send).disabled(!load.ready || load.empty && said.isEmpty).accessibilityIdentifier("分享.发送") }
                 }
             }
             .alert("添加失败", isPresented: $failed) { Button("确定", role: .cancel) {} }
         }
     }
 
+    private var sends: Bool { !said.isEmpty && !to.isEmpty }      // 写了话、也有人收：才是发送（没接 AI 的只放进输入框）
     private var said: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func send() {

@@ -100,6 +100,7 @@ nonisolated enum Backstage {
             return back
         }
         let l = Link(id: inv.id, pub: inv.pub, addrs: at == "relay" ? addrs : [at] + addrs.filter { $0 != at }, phone: phone, name: String(localized: "电脑 \(String(inv.id.prefix(4)))"), relay: inv.relay)
+        try Task.checkCancellation()      // 等的时候点了取消：不存
         link = l
         return l
     }

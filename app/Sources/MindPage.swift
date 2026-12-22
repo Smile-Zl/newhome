@@ -50,6 +50,7 @@ struct MindPage: View {
             .task(id: id) {
                 let c = Companion.of(id)
                 (prompt, reach, loaded) = (c.prompt, c.reach != .off, true)
+                if reach, await !Notify.allowed() { reach = false }      // 通知权限关了：其实不会来，别显示成开着（设定留着，权限开回来就接着）
             }
             .onChange(of: prompt) { _, now in
                 guard loaded else { return }

@@ -7,7 +7,7 @@ import CryptoKit
 nonisolated enum Backup {
     static let kind = "newhome-backup"
     /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去
-    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "returnSends", "myName", "forgets", "memoEdits", "media.hidden"] + Backup.home
+    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "returnSends", "myName", "forgets", "memoEdits", "media.hidden", "themes"] + Backup.home
     /// 首页的板子和日期（12-22 起跟着走）：换机、恢复备份以后便签和摆法还在。以前的备份里没有它们：恢复时不清掉现在的
     static let cards = "widget.cards"      // 设置那份里带的桌面小组件（不是 UserDefaults 的键）
     static let home = ["home.board", "home.bare", "home.board.free", "home.date.format", "home.date.size", "home.date.font"]
@@ -272,7 +272,7 @@ nonisolated enum Backup {
         // 样子和开关：先写，最后才删等着换的那份，被打断了下次还会再写一遍
         if let p = try? Data(contentsOf: ready.appending(path: "settings.plist")),
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
-            for k in keys where s[k] != nil || !home.contains(k) || s.keys.contains(where: home.contains) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的
+            for k in keys where s[k] != nil || !home.contains(k) && k != "themes" || home.contains(k) && s.keys.contains(where: home.contains) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的，「我的主题」也一样（12-23 起带）
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
             if defaults == .standard, let c = s[Backup.cards] as? Data, let cards = try? JSONDecoder().decode([Card].self, from: c) { Board.save(cards) }      // 带着小组件的备份：换上它的小组件
             defaults.set(s[Requeue.key] as? Data ?? Data(), forKey: Requeue.key)      // 打开以后重新排上（见 Requeue）；早先的备份没带，也要把换掉的聊天定的撤掉
@@ -364,6 +364,9 @@ struct BackupSection: View {
     @State private var cloudSaid: String?
     @State private var state: Cloud.State?      // 最近那份传上去了没有
     @State private var chosen: URL?      // 选好的备份：先确认再换
+    @State private var inCloud: [URL] = []      // iCloud 里有哪几份
+    @State private var choosing = false
+    @State private var looking = false
 
     var body: some View {
         Section {
@@ -372,6 +375,18 @@ struct BackupSection: View {
                 Task { cloudSaid = await home.cloudBackupNow() ?? String(localized: "已备份到 iCloud") }
             }
             .disabled(home.cloudBusy)
+            Button("从 iCloud 恢复", systemImage: "icloud.and.arrow.down") {
+                looking = true
+                Task {
+                    inCloud = await home.cloudAll()
+                    looking = false
+                    if inCloud.isEmpty { cloudSaid = String(localized: "iCloud 中没有可恢复的备份") } else { choosing = true }
+                }
+            }
+            .disabled(home.cloudBusy || looking || busy)
+            .confirmationDialog("选择备份", isPresented: $choosing, titleVisibility: .visible) {
+                ForEach(inCloud, id: \.self) { u in Button(Cloud.label(u)) { chosen = u } }
+            }
         } header: { Group {
             Text("iCloud") }.head() } footer: { Group {
             Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + (state == .full ? String(localized: "iCloud 储存空间不足，最近的备份尚未上传。") : state == .waiting ? String(localized: "最近的备份正在上传。") : "") + String(localized: "每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。")) }.foot() }
@@ -417,7 +432,10 @@ struct BackupSection: View {
                 chosen = nil
                 busy = true
                 Task {
-                    said = await home.stageRestore(dir)
+                    if inCloud.contains(dir) {
+                        if pending { Backup.cancel(root: .applicationSupportDirectory) }      // 上面说过了：之前选的那份换掉
+                        said = await home.cloudRestore(dir)
+                    } else { said = await home.stageRestore(dir) }
                     pending = Backup.pending(root: .applicationSupportDirectory)
                     busy = false
                 }

@@ -108,6 +108,14 @@ struct BackupTests {
         #expect(try text(root.appending(path: "chats/B.json")) == "新手机上的")
     }
 
+    /// 「我的主题」跟着走；以前的备份里没有它，恢复时留着现在的
+    @Test func 我的主题跟着备份() throws {
+        let d = UserDefaults(suiteName: UUID().uuidString)!
+        d.set(Data("主题".utf8), forKey: "themes")
+        let made = try #require(try PropertyListSerialization.propertyList(from: Backup.settings(d), format: nil) as? [String: Any])
+        #expect(made["themes"] as? Data == Data("主题".utf8))
+    }
+
     @Test func 坏了少了不对的不换() async throws {
         let out = try await backup()
         let page = try #require(Backup.files(out).first { $0.hasPrefix("chats/") && $0.hasSuffix(".json") && !$0.hasSuffix("index.json") })

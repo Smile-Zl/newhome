@@ -173,6 +173,7 @@ nonisolated struct Day: Sendable, Equatable {
     var rows: [Row] = []
     var events = true      // 手机上给没给日历的权限
     var todos = true       // 给没给提醒事项的权限
+    var still: [String]? = nil      // 表上勾掉的那几条，手机上还在、还是做完的有哪些（早先的手机版本不说）
 
     static func read(_ m: [String: Any]) -> Day? {
         guard let items = m["items"] as? [[String: Any]] else { return nil }
@@ -180,13 +181,13 @@ nonisolated struct Day: Sendable, Equatable {
             guard let id = i["id"] as? String, let title = i["title"] as? String else { return nil }
             return Row(id: id, kind: i["kind"] as? String ?? "event", time: i["time"] as? String ?? "", title: title, done: i["done"] as? Bool ?? false, late: i["late"] as? Bool ?? false)
         }
-        return Day(title: m["title"] as? String ?? "", rows: rows, events: m["events"] as? Bool ?? true, todos: m["todos"] as? Bool ?? true)
+        return Day(title: m["title"] as? String ?? "", rows: rows, events: m["events"] as? Bool ?? true, todos: m["todos"] as? Bool ?? true, still: m["still"] as? [String])
     }
 
     /// 新读来的一份，接上刚在表上勾掉的（手机那边没做完的列表里已经没有它们了）。换了一天、或者提醒事项的权限收回了，就不留
     func merged(into old: Day) -> Day {
         guard old.title == title, todos else { return self }
-        let kept = old.rows.filter { o in o.kind == "todo" && o.done && !rows.contains { $0.id == o.id } }
+        let kept = old.rows.filter { o in o.kind == "todo" && o.done && !rows.contains { $0.id == o.id } && still?.contains(o.id) != false }
         return Day(title: title, rows: rows + kept, events: events, todos: todos)
     }
 
@@ -216,7 +217,7 @@ struct TodayPage: View {
                     Text(failed ? "未能读取。请将 iPhone 放在附近，然后轻点右上角的刷新。" : "正在读取").font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle(day.title.isEmpty ? "今天" : day.title)
+            .navigationTitle(day.title.isEmpty ? String(localized: "今天") : day.title)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("刷新", systemImage: "arrow.clockwise") { Task { await load() } } } }
         }
         .task { await load() }
@@ -247,7 +248,7 @@ struct TodayPage: View {
     private func load() async {
         round += 1
         let mine = round
-        let d = await link.send(["today": true], Day.read)
+        let d = await link.send(["today": true, "kept": day.rows.filter { $0.kind == "todo" && $0.done }.map(\.id)], Day.read)
         guard mine == round else { return }
         guard let d else { failed = !loaded; return }      // 已经有一份了就留着旧的
         (day, loaded, failed) = (d.merged(into: day), true, false)

@@ -110,10 +110,11 @@ final class Wrist: NSObject, WCSessionDelegate {
         } else if let id = m["result"] as? String {
             Task { @MainActor in reply(Wrist.shared.result(id)) }
         } else if m["today"] != nil {
+            let kept = m["kept"] as? [String] ?? []
             Task { @MainActor in
                 let items = await Today.all()
                 let title = Date.now.formatted(.dateTime.locale(.shown).month().day().weekday(.wide))
-                reply(["title": title, "items": items.prefix(30).map { Wrist.pack($0, stamp: Today.stamp($0)) }, "events": Today.canSeeEvents, "todos": Today.canSeeTodos])
+                reply(["title": title, "items": items.prefix(30).map { Wrist.pack($0, stamp: Today.stamp($0)) }, "events": Today.canSeeEvents, "todos": Today.canSeeTodos, "still": kept.filter { Today.isDone($0) }])
             }
         } else if let id = m["done"] as? String {
             let on = m["on"] as? Bool ?? true

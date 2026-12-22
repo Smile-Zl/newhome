@@ -66,6 +66,10 @@ extension Home {
     func reach() async {
         let on = minds.filter { Companion.of($0.id).reach != .off }
         defer { Scout.plan() }
+        if on.contains(where: { Reach.due($0.id) }), await !Notify.allowed() {      // 通知权限后来被关了：来了也看不见，先不醒、不花钱，过半天再看一眼
+            for m in on where Reach.due(m.id) { Reach.set(m.id, .now.addingTimeInterval(12 * 3600)) }
+            return
+        }
         for m in on where Reach.due(m.id) && !reaching.contains(m.id) {
             if Task.isCancelled { return }
             reaching.insert(m.id)      // 前台、后台同时进来只醒一回
