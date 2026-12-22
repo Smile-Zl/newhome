@@ -1022,6 +1022,7 @@ import UserNotifications
                 let owner = memoryOwner
                 let had = group && bubbles.last(where: \.mine).map { !$0.memo.isEmpty && $0.memoAt == edits && $0.memoBy == owner } == true
                 // 她让忘掉、盖住的字不拿来翻、不拿来对关键词
+                await maskMoving?.value
                 let hid = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
                 var query = recent.reversed().map { Vault.cover($0.text, hid[$0.id.uuidString] ?? []) }.joined(separator: "\n")      // 刚说的放前面：太长了要截，截的是前一句
                 if let t = recent.last?.text, Recall.dangling(t), let its = bubbles.last(where: { !$0.mine && !$0.text.isEmpty }) { query += "\n" + String(its.text.prefix(120)) }      // 「那她呢」：它上一句说到谁，也算进来
@@ -2102,7 +2103,7 @@ extension Home {
         view = (was: (before.0 + more, before.1.map { $0 + more }), now: (top, foot))
         save()      // 删空了不存（盘上还是原来那段），撤销时间过了再整段删
         // 里面排着的提醒先撤（被划掉 App 也不会再响），撤销时原样排回去
-        let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap(\.ticket)
+        let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap { $0.ticket ?? $0.spot }
         if !tickets.isEmpty {
             let watches = Scout.list.filter { tickets.contains($0.ticket) }
             Scout.remove(tickets)
@@ -2139,7 +2140,7 @@ extension Home {
         Task { for (t, k) in rings where k.rule != nil || k.at > Date.now.timeIntervalSince1970 {
             do { try await Ringer.set(t, k, tint: tint) } catch { flash(String(localized: "闹钟「\(k.text)」未能恢复，请重新设定")) }
         } }
-        Task { for q in back where (q.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map({ $0 > .now }) ?? false { try? await UNUserNotificationCenter.current().add(q) } }
+        Task { for q in back where q.trigger is UNLocationNotificationTrigger || (q.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map({ $0 > .now }) ?? false { try? await UNUserNotificationCenter.current().add(q) } }
         save()
     }
 

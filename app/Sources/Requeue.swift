@@ -42,10 +42,10 @@ nonisolated struct Requeue: Codable, Sendable {
         return out
     }
 
-    /// 换回来以后还要排哪几条：聊天还在、还没过点、现在没排着的
-    static func due(_ all: [Note], chats: Set<String>, have: Set<String>, now: Date = .now) -> [Note] {
+    /// 换回来以后还要排哪几条：聊天还在、还没过点。现在排着同一条的也照备份重排：备份以后可能改过时间
+    static func due(_ all: [Note], chats: Set<String>, now: Date = .now) -> [Note] {
         all.filter { n in
-            !have.contains(n.id) && (n.info["chat"].map(chats.contains) ?? true) && (n.rule != nil || n.spot != nil || (n.at ?? 0) > now.timeIntervalSince1970 + 5)
+            (n.info["chat"].map(chats.contains) ?? true) && (n.rule != nil || n.spot != nil || (n.at ?? 0) > now.timeIntervalSince1970 + 5)
         }
     }
 }
@@ -71,20 +71,31 @@ extension Home {
         Ringer.cancel(Ringer.live.filter { !chats.contains($0.value.chat) }.map(\.key))
         for w in Scout.list where !chats.contains(w.chat) { Scout.remove([w.ticket]) }
         guard let q = try? JSONDecoder().decode(Requeue.self, from: data) else { return }      // 早先的备份没带
-        let have = Set(now.map { Rule.base($0.identifier) })
-        let notes = Requeue.due(q.notes, chats: chats, have: have).filter { $0.spot == nil || Locator.on }
-        var missed = 0
+        // 备份以后才定的：定它的那几句已经换掉了，不再响（主动消息、「晚点再提醒」的不动）
+        let kept = Set(q.notes.map(\.id))
+        c.removePendingNotificationRequests(withIdentifiers: now.filter { !$0.identifier.hasPrefix("later.reach.") && $0.content.userInfo["from"] == nil && !kept.contains(Rule.base($0.identifier)) }.map(\.identifier))
+        Ringer.cancel(Ringer.live.keys.filter { q.rings[$0] == nil })
+        for w in Scout.list where !kept.contains(w.ticket) { Scout.remove([w.ticket]) }
+        var notes = Requeue.due(q.notes, chats: chats), missed = 0
+        if notes.contains(where: { $0.spot != nil }) {      // 到地方的要用位置：没开、没允许就排不上
+            var ok = false
+            if Locator.on { ok = await Locator.shared.ask() }
+            if !ok { missed += notes.count(where: { $0.spot != nil }); notes.removeAll { $0.spot != nil } }
+        }
+        func here(_ chat: String?) -> Bool { chat.map { c in entries.contains { $0.id.uuidString == c } } ?? true }      // 等点允许的时候可能删了那段
         if !notes.isEmpty {
             if await Notify.ask() {
-                for n in notes { if !(await put(n)) { missed += 1 } }
-                for w in q.watches where notes.contains(where: { $0.id == w.ticket }) { Scout.add(w) }
+                for n in notes where here(n.info["chat"]) {
+                    guard await put(n) else { missed += 1; continue }
+                    if let w = q.watches.first(where: { $0.ticket == n.id }) { Scout.add(w) }
+                }
             } else { missed += notes.count }
         }
         let live = Ringer.live
-        let rings = q.rings.filter { t, k in live[t] == nil && chats.contains(k.chat) && (k.rule != nil || k.at > Date.now.timeIntervalSince1970 + 5) }
+        let rings = q.rings.filter { t, k in !(live[t]?.at == k.at && live[t]?.rule == k.rule) && chats.contains(k.chat) && (k.rule != nil || k.at > Date.now.timeIntervalSince1970 + 5) }
         if !rings.isEmpty {
             if await Ringer.ask() {
-                for (t, k) in rings { do { try await Ringer.set(t, k, tint: ringTint) } catch { missed += 1 } }
+                for (t, k) in rings where here(k.chat) { do { try await Ringer.set(t, k, tint: ringTint) } catch { missed += 1 } }
             } else { missed += rings.count }
         }
         if missed > 0 { flash(String(localized: "\(missed) 条提醒未能恢复，请重新设定")) }

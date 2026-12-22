@@ -474,6 +474,13 @@ actor Vault {
             if c.lowerBound < min(c.upperBound, p) { out.append(c.lowerBound..<min(c.upperBound, p)) }
             let from = max(c.lowerBound, tail), to = min(c.upperBound, a.count)
             if from < to { out.append((from + shift)..<(to + shift)) }
+            // 两头都改了、中间这几个字没动：照原字找回来
+            let mid = max(c.lowerBound, p)..<max(max(c.lowerBound, p), min(c.upperBound, tail))
+            guard mid.count >= 4 else { continue }
+            var at = p
+            while at + mid.count <= b.count - s {
+                if b[at..<(at + mid.count)].elementsEqual(a[mid]) { out.append(at..<(at + mid.count)); at += mid.count } else { at += 1 }
+            }
         }
         return out
     }

@@ -1075,13 +1075,14 @@ struct CoreTests {
         #expect(left("嗯，我家住在梧桐路八号，别告诉别人") == "嗯，我家住在…，别告诉别人")
         #expect(!left("我家住在梧桐路九号，别告诉别人").contains("梧桐路"))
         #expect(left("今天天气不错") == "今天天气不错")
+        #expect(left("他家在梧桐路八号，可以说") == "他家在…，可以说")
     }
 
     @Test func 换回备份提醒重新排上() {
         func n(_ id: String, chat: String, at: Double?, rule: Rule? = nil) -> Requeue.Note { .init(id: id, title: "", body: "喝水", info: ["chat": chat], urgent: false, kind: "remind", at: at, rule: rule) }
         let now = Date(timeIntervalSince1970: 1_000_000), soon = 1_003_600.0
         let all = [n("later.a", chat: "x", at: soon), n("later.b", chat: "x", at: 999_000), n("later.c", chat: "没了", at: soon), n("later.d", chat: "x", at: soon), n("later.e", chat: "x", at: nil, rule: Rule(.daily, now))]
-        #expect(Requeue.due(all, chats: ["x"], have: ["later.d"], now: now).map(\.id) == ["later.a", "later.e"])
+        #expect(Requeue.due(all, chats: ["x"], now: now).map(\.id) == ["later.a", "later.d", "later.e"])
     }
 
     @Test func 实时语音记用量() {
