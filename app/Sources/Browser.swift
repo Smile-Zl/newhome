@@ -18,6 +18,7 @@ import WebKit
     @ObservationIgnored var stay: String?      // AI 点的这一下：只许待在这个网站，要去别处先拦下
     @ObservationIgnored private(set) var stopped: URL?
     @ObservationIgnored var chat: UUID?      // 在哪段对话里开的：别的对话里的 AI 看不到这一页
+    @ObservationIgnored private let asker = Popup()
     @ObservationIgnored private var popup: WKWebView?      // 登录弹出来的小窗口，盖在网页上
     @ObservationIgnored private(set) var wanted: URL?      // 最近要去的那个网址：没打开时「重试」用
     @ObservationIgnored private(set) lazy var view: WKWebView = make()
@@ -178,6 +179,20 @@ import WebKit
     }
 
     func webViewDidClose(_ w: WKWebView) { if w === popup { closePopup(); sync() } }
+
+    // 网页弹的「确定吗」：人开着浏览器才弹（收着的时候 AI 在看，没人点）
+    private var shown: Bool { Home.shared?.browsing == true }
+    func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        if shown { _ = await asker.ask(.tell, w.url.map(WebDesk.site) ?? "", message) }
+    }
+    func webView(_ w: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        guard shown else { return false }
+        return await asker.ask(.sure, w.url.map(WebDesk.site) ?? "", message) != nil
+    }
+    func webView(_ w: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        guard shown else { return nil }
+        return await asker.ask(.type, w.url.map(WebDesk.site) ?? "", prompt, preset: defaultText ?? "")
+    }
 }
 
 // MARK: 给 AI 看

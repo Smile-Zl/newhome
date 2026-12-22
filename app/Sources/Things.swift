@@ -53,7 +53,7 @@ nonisolated struct Box: Sendable {
 
 /// 插座：AI 写的网页插在这上面跑。没有网，碰不到聊天和密钥，各存各的。
 final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMessageHandler {
-    private let thing: Thing
+    let thing: Thing
     private let paint: Paint
     private let box: Box
     private let stash: Stash
@@ -71,7 +71,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private var died = 0
     private var tries = 0
     private var committed = false      // 这一回已经开始画了（慢，但在动）
-    private var closed = false
+    private(set) var closed = false
+    var trying: Bool { trial }
+    let popup = Popup()      // 网页自己弹的「确定吗」
+    var savedAt = Date.distantPast      // 上一次存文件：一秒最多一份
     private var url: URL { URL(string: "plug://r\(thing.root)/\(thing.id)")! }
 
     init(_ thing: Thing, _ paint: Paint, _ stash: Stash) {
@@ -86,7 +89,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         c.setURLSchemeHandler(self, forURLScheme: "plug")
         c.userContentController.add(self, name: "oops")
         if !thing.scene { c.userContentController.add(self, name: "home") }      // 小程序能用的原生本事：问 AI、震动
-        c.userContentController.addUserScript(WKUserScript(source: Plug.script.replacing("__LANG__", with: Plug.lang), injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        c.userContentController.addUserScript(WKUserScript(source: Plug.script.replacing("__LANG__", with: Plug.lang) + Plug.reach, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // 存的数据交给这边管（见 Stash）；试跑只给一份看得见、存不下的
         self.trial = trial
         if !trial {
@@ -100,6 +103,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         }
         let w = WKWebView(frame: .zero, configuration: c)
         w.navigationDelegate = self
+        w.uiDelegate = self
         w.isOpaque = false
         w.backgroundColor = .clear
         w.scrollView.backgroundColor = .clear
@@ -378,6 +382,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         case "unremind":
             guard !trial, let key = d["key"] as? String else { return }
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Notify.appID(thing.root, key)])
+        case "copy":
+            guard !trial, !thing.scene, let t = d["text"] as? String, t.utf8.count <= 2_000_000 else { return }
+            UIPasteboard.general.string = t
+        case "save": save(d)
         case "screen":      // 只有正在全屏玩的那个能转屏、藏标题栏；预览、试跑、背景都不行
             guard !trial, !thing.scene, let home, home.playing?.root == thing.root else { return }
             if let m = Spin.mask(d["orient"] as? String ?? "") { Spin.set(m) }
@@ -509,6 +517,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     /// 页面收起来了：不再收它报来的，也不再告诉它
     func close() {
         closed = true
+        popup.drop()
+        view?.uiDelegate = nil
         view?.navigationDelegate = nil      // 关了：之后的加载回调都不再理
         stash.leave(thing.root, self)
         // 关掉了：在问的不再等；正在问她要不要一起玩的那句也收回

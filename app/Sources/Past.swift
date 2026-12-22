@@ -9,6 +9,7 @@ struct Past: View {
     @State private var searching = false      // 点了放大镜：标题换成搜索框，照片先收起来
     @FocusState private var typing: Bool
     @State private var lines: [Finder.Hit] = []      // 搜到的原话（各段对话里的）
+    @State private var searched = ""         // 这些原话是搜哪个词搜出来的
     @State private var grouping = false
     @State private var made: UUID?           // 刚建好的群
     @State private var adding = false        // 点了虚线的加号：接一家新的
@@ -65,7 +66,8 @@ struct Past: View {
     }
 
     private var pool: [Entry] { (find.isEmpty ? scope : folder).map { f in home.entries.filter { inFolder($0, f) } } ?? home.entries }      // 搜索时不管点了谁，都在全部里找
-    private var shown: [Entry] { find.isEmpty ? pool : pool.filter { $0.title.localizedCaseInsensitiveContains(find) } }
+    private var shown: [Entry] { word.isEmpty ? pool : pool.filter { $0.title.localizedCaseInsensitiveContains(word) } }
+    private var word: String { find.trimmingCharacters(in: .whitespacesAndNewlines) }      // 前后多打的空格不算
 
     /// 只看一个 AI 的时候，每行前面不再重复它的头像
     private var faces: Bool { if !find.isEmpty { true } else if case .ai = scope { false } else { true } }
@@ -91,7 +93,7 @@ struct Past: View {
             }
             if !shown.isEmpty { Section { ForEach(shown) { row($0, ink, last: $0.id == shown.last?.id) }.onMove(perform: mover) } }      // 长按拖着换顺序（搜索时不能拖）
             // 一个搜索框：对话名字和聊过的原话一起找
-            if !find.isEmpty, !lines.isEmpty {
+            if !word.isEmpty, !lines.isEmpty {
                 Section {
                     ForEach(lines.prefix(40)) { h in
                         Button { home.jump(chat: h.chat, line: h.line) } label: {
@@ -127,18 +129,17 @@ struct Past: View {
             if under != tucked { withAnimation(Motion.pick(Motion.fade)) { tucked = under } }
         }
         .task(id: "\(find)|\(home.entries.count)") {
-            lines = []
-            let w = find.trimmingCharacters(in: .whitespaces)
-            guard !w.isEmpty else { return }
+            let w = word
+            guard !w.isEmpty else { (lines, searched) = ([], ""); return }
             try? await Task.sleep(for: .milliseconds(250))      // 停一下再搜，打字时不一直扫
             if Task.isCancelled { return }
             let got = await home.findLines(w)
-            if !Task.isCancelled { lines = got }
+            if !Task.isCancelled { (lines, searched) = (got, w) }
         }
         .modifier(TabSlide())      // 按着底下那一排滑：列表跟着淡出去（底不动）
         .overlay {
             if pool.isEmpty { ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right", description: Text("轻点右上角的「新建对话」开始。")).padding(.top, photo ? lead + 130 : 90) }
-            else if !find.isEmpty, shown.isEmpty, lines.isEmpty { ContentUnavailableView.search(text: find) }
+            else if !word.isEmpty, shown.isEmpty, lines.isEmpty, searched == word { ContentUnavailableView.search(text: word) }      // 搜完了才说没有
         }
         .onGeometryChange(for: Room.self) { g in
             let s = g.safeAreaInsets
