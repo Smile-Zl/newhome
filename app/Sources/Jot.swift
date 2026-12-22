@@ -106,6 +106,9 @@ private struct JotEdit: View {
         (_title, _text) = (State(initialValue: jot.title), State(initialValue: jot.text))
     }
 
+    @State private var leaving = false
+    private var dirty: Bool { title != jot.title || text != jot.text }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -118,7 +121,7 @@ private struct JotEdit: View {
             .modifier(Floor())
             .navigationTitle("编辑手记").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         var all = home.jots
@@ -129,6 +132,7 @@ private struct JotEdit: View {
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .modifier(KeepEdits(dirty: dirty, leaving: $leaving))
             .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试。") }
         }
     }

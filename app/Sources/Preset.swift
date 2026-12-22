@@ -20,7 +20,7 @@ struct Preset: Identifiable, Sendable {
     static let past: [String: Set<String>] = [
         "记账": ["4345b74f1d196f91", "f9a9388130025e82", "722613e2cbe20a39", "b69338dac9cfe8f4", "f39ce97c65b26aa6", "139953795ee60aef", "83d8da3408c70381", "4ffff3a15f7602fd"],
         "倒数日": ["3d4e4396e5b1e5fd", "728df474fdc51d50", "cddb6263de0d469d", "0efcb65d095cbe25", "8b47cdae0e71890e"],
-        "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072", "f234e7fbd2da73a3"],
+        "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072", "f234e7fbd2da73a3", "77703f811ceebdfc"],
         "习惯打卡": ["934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c", "4a1ca7a221edffea", "dade4f450f9d3160"],
         "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799", "845fa634ddc3260e"],
     ]

@@ -88,7 +88,11 @@ struct Receipt: View {
             due = live == nil ? (now?.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() : nil
             lost = now == nil && (act.rule != nil || (act.at ?? 0) > Date.now.timeIntervalSince1970)
         }
-        .sheet(item: $moving) { s in MoveSheet(act: act, bubble: bubble, slot: s) { (live, due) = ($0, nil) }.modifier(Follow()) }
+        .sheet(item: $moving) { s in MoveSheet(slot: s, limit: Home.ticketLimit(act.name)) { at, rule in
+            let bad = await home.moveTicket(act, in: bubble, to: at, rule: rule)
+            if bad == nil { (live, due) = (rule, nil) }
+            return bad
+        }.modifier(Follow()) }
     }
 
     /// 今天 15:00 / 明天 08:00 / 12月20日 周日 09:30
@@ -104,21 +108,19 @@ struct Receipt: View {
 }
 
 /// 要改的那个时间：一次性的是哪天几点，重复的是哪条规则
-private struct Slot: Identifiable { let id = UUID(); var at: Date; var rule: Rule? }
+struct Slot: Identifiable { let id = UUID(); var at: Date; var rule: Rule? }
 
 /// 更改时间：一次性的选日期和钟点，重复的选星期几（几号）和钟点
-private struct MoveSheet: View {
-    @Environment(Home.self) private var home
+struct MoveSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let act: Act
-    let bubble: Bubble
-    let saved: (Rule?) -> Void
+    let limit: Date      // 最远能改到哪天
+    let save: (Date, Rule?) async -> String?      // 没改成回为什么
     @State private var slot: Slot
     @State private var note: String?
     @State private var busy = false
 
-    init(act: Act, bubble: Bubble, slot: Slot, saved: @escaping (Rule?) -> Void) {
-        (self.act, self.bubble, self.saved) = (act, bubble, saved)
+    init(slot: Slot, limit: Date, save: @escaping (Date, Rule?) async -> String?) {
+        (self.limit, self.save) = (limit, save)
         _slot = State(initialValue: slot)
     }
 
@@ -131,7 +133,7 @@ private struct MoveSheet: View {
                         if r.kind == .monthly { Picker("重复", selection: Binding { slot.rule?.day ?? 1 } set: { slot.rule?.day = $0 }) { ForEach(1...31, id: \.self) { Text("每月 \($0) 日").tag($0) } } }
                         DatePicker("时间", selection: clock, displayedComponents: .hourAndMinute)
                     } else {
-                        DatePicker("时间", selection: $slot.at, in: Date.now.addingTimeInterval(60)...Home.ticketLimit(act.name), displayedComponents: [.date, .hourAndMinute])
+                        DatePicker("时间", selection: $slot.at, in: Date.now.addingTimeInterval(60)...limit, displayedComponents: [.date, .hourAndMinute])
                             .datePickerStyle(.graphical)
                     }
                     if let note { Text(note).foregroundStyle(.red) }
@@ -149,9 +151,9 @@ private struct MoveSheet: View {
                         busy = true
                         let s = slot
                         Task {
-                            note = await home.moveTicket(act, in: bubble, to: s.rule?.next() ?? s.at, rule: s.rule)
+                            note = await save(s.rule?.next() ?? s.at, s.rule)
                             busy = false
-                            if note == nil { saved(s.rule); dismiss() }
+                            if note == nil { dismiss() }
                         }
                     }
                     .disabled(busy)

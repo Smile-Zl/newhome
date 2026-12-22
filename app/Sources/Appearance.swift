@@ -230,6 +230,7 @@ struct AppearancePage: View {
     @State private var taking = false
     @State private var note: String?
     @State private var renaming: String?      // 要改名的那个主题
+    @State private var dropping: String?      // 要删的那个：先问一声
     @State private var newName = ""
     @State private var undo: (now: Look, words: String, id: UUID)?      // 刚换的主题：几秒内能撤销。now 是换上以后的样子，之后又改过别的就不给撤了
 
@@ -298,7 +299,7 @@ struct AppearancePage: View {
                     Menu {
                         Button("重命名", systemImage: "pencil") { newName = l.name ?? ""; renaming = l.name }
                         Button("分享", systemImage: "square.and.arrow.up") { packName = l.name ?? ""; packing = l }
-                        Button("删除", systemImage: "trash", role: .destructive) { if let n = l.name { home.dropTheme(n) } }
+                        Button("删除", systemImage: "trash", role: .destructive) { dropping = l.name }
                     } label: {
                         chipFace(l, dark: paint.dark, on: look.name == l.name)
                     } primaryAction: { apply(l) }
@@ -446,6 +447,7 @@ struct AppearancePage: View {
         .confirmationDialog("恢复默认外观？", isPresented: $resetting, titleVisibility: .visible) {
             Button("全部恢复默认", role: .destructive) { apply(home.look.reset(), keep: false) }
         } message: { Text("颜色、字体、气泡及每个页面的背景和贴纸都将恢复为默认。恢复后几秒内可以撤销。") }
+        .askDelete($dropping, title: { String(localized: "删除「\($0)」？") }, message: { $0 == home.look.name ? String(localized: "正在使用此主题，删除后将恢复为默认主题。删除后无法恢复。") : String(localized: "删除后无法恢复。") }) { home.dropTheme($0) }
         .alert("重命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
             TextField("名称", text: $newName)
             Button("取消", role: .cancel) { renaming = nil }

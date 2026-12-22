@@ -411,6 +411,26 @@
         }
       }
     },
+    "已删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted"
+          }
+        }
+      }
+    },
+    "已删除。长按可重新选择": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted. Touch and hold to choose another."
+          }
+        }
+      }
+    },
     "已过 %lld 天": {
       "localizations": {
         "en": {

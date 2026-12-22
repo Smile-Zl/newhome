@@ -1965,6 +1965,26 @@
         }
       }
     },
+    "从资料库移除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Library"
+          }
+        }
+      }
+    },
+    "从资料库移除此图片？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this image from the Library?"
+          }
+        }
+      }
+    },
     "从首页开始": {
       "localizations": {
         "en": {
@@ -3603,6 +3623,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete “%@”?"
+          }
+        }
+      }
+    },
+    "删除后无法恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This action can’t be undone."
           }
         }
       }
@@ -6089,6 +6119,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "When an entry’s keywords appear in a conversation, the AI automatically references that entry. Otherwise it doesn’t use any context."
+          }
+        }
+      }
+    },
+    "对话中的原图会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original stays in the conversation."
           }
         }
       }
@@ -10663,6 +10703,16 @@
         }
       }
     },
+    "未能打开文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Open File"
+          }
+        }
+      }
+    },
     "未能打开照片": {
       "localizations": {
         "en": {
@@ -11409,6 +11459,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Using an external tool"
+          }
+        }
+      }
+    },
+    "正在使用此主题，删除后将恢复为默认主题。删除后无法恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’re using this theme. Deleting it switches back to the default theme. This action can’t be undone."
           }
         }
       }
@@ -12213,12 +12273,12 @@
         }
       }
     },
-    "此小组件将从首页和 iOS 主屏幕上移除，删除后无法恢复。": {
+    "此小组件将从首页移除，删除后无法恢复。已添加到 iOS 主屏幕的会显示“已删除”，长按即可移除。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This widget will be removed from Home and your Home Screen. This action can’t be undone."
+            "value": "This widget will be removed from Home. This action can’t be undone. Any copy on your Home Screen will show “Deleted”; touch and hold it to remove it."
           }
         }
       }
@@ -13433,6 +13493,16 @@
         }
       }
     },
+    "由 AI 添加描述": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let AI Add Descriptions"
+          }
+        }
+      }
+    },
     "由你编辑": {
       "localizations": {
         "en": {
@@ -14229,6 +14299,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit Message"
+          }
+        }
+      }
+    },
+    "编辑记忆": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Memory"
           }
         }
       }

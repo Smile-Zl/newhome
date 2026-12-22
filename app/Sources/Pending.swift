@@ -85,30 +85,41 @@ extension Home {
         guard let w = Phone.when(d["to"] as? String ?? ""), !w.allDay else { return "to 写成 2026-12-08 15:00 这样，要具体到几点几分" }
         guard one.rule != nil || w.date > .now.addingTimeInterval(30) else { return "这个时间已经过了" }
         guard w.date <= .now.addingTimeInterval((one.kind == "call" ? 30 : 366) * 86_400) else { return one.kind == "call" ? "预约通话只能排 30 天以内" : "只能排一年以内" }
-        if one.kind == "alarm" {
-            let rule = one.rule.map { Rule($0.kind, w.date) }
-            if let bad = await Ringer.move(one.id, to: w.date, rule: rule, tint: ringTint) { return bad }
-            markTicket(one.id) { a in (a.at, a.rule) = ((rule?.next() ?? w.date).timeIntervalSince1970, rule) }
-            return "改好了：" + (rule?.said(from: w.date) ?? Phone.stamp(w.date)) + " 的闹钟「\(one.text)」（原来是 " + (one.rule?.label ?? Phone.stamp(one.at)) + "）"
+        let rule = one.rule.map { Rule($0.kind, w.date) }
+        if let bad = await moveQueued(one, to: rule?.next() ?? w.date, rule: rule) { return "没改成：" + bad }
+        return "改好了：" + (rule?.said(from: w.date) ?? Phone.stamp(w.date)) + (one.kind == "alarm" ? " 的闹钟「\(one.text)」" : "  " + one.text) + "（原来是 " + (one.rule?.label ?? Phone.stamp(one.at)) + "）"
+    }
+
+    /// 排着的一件换个时间：「已设定的提醒」里点开改、AI 替对方改都走这儿。没改成回为什么
+    func moveQueued(_ one: Queued, to date: Date, rule: Rule?) async -> String? {
+        guard rule != nil || date > .now.addingTimeInterval(30), date <= Home.ticketLimit(one.kind == "call" ? "call_back" : "") else { return one.kind == "call" ? String(localized: "请选择 30 天以内的未来时间") : String(localized: "请选择一年以内的未来时间") }
+        func mark() {
+            markTicket(one.id) { a in
+                (a.at, a.rule) = (date.timeIntervalSince1970, rule)
+                a.result = Home.restate(a.result, "（对方改到了 \(rule?.label ?? date.formatted(date: .abbreviated, time: .shortened))，以这个为准）")
+            }
         }
-        guard let old = await Notify.waiting(one.id) else { return "这条刚到点或者已经没了，改不了" }
+        if Ringer.mine(one.id) {
+            if let bad = await Ringer.move(one.id, to: date, rule: rule, tint: ringTint) { return bad }
+            mark()
+            return nil
+        }
+        guard let old = await Notify.waiting(one.id) else { return String(localized: "已到时间或已失效，无法更改") }
         var content: UNNotificationContent = old.content
         if old.content.userInfo["found"] != nil, let n = old.content.mutableCopy() as? UNMutableNotificationContent {      // 后台查好的结果是按旧时间查的：换回普通提醒，到新时间再查
             n.body = Scout.plain(one.text)
             n.userInfo["found"] = nil
             content = n
         }
-        let rule = one.rule.map { Rule($0.kind, w.date) }
         let before = Scout.watch(one.id)
-        Scout.move(one.id, to: w.date)      // 先改这边记的时间：后台正好在查的话，不会拿旧时间把通知排回去
-        do { try await Notify.place(content, id: one.id, at: w.date, rule: rule) }
+        Scout.move(one.id, to: date)      // 先改这边记的时间：后台正好在查的话，不会拿旧时间把通知排回去
+        do { try await Notify.place(content, id: one.id, at: date, rule: rule) }
         catch {
             if let before { Scout.add(before) }
-            return "没改成：\(error.localizedDescription)"
+            return String(localized: "未能更改：\(error.localizedDescription)")
         }
-        markTicket(one.id) { a in (a.at, a.rule) = ((rule?.next() ?? w.date).timeIntervalSince1970, rule) }
-        if let rule { return "改好了：" + rule.said(from: w.date) + "  " + one.text + "（原来是 " + (one.rule?.label ?? "") + "）" }
-        return "改好了：" + Phone.stamp(w.date) + "  " + one.text + "（原来是 " + Phone.stamp(one.at) + "）"
+        mark()
+        return nil
     }
 
     /// 眼前这段对话里那张回执跟着变（别的对话里的回执，打开时自己会去对通知还在不在）

@@ -238,6 +238,7 @@ private struct Moving: UIViewRepresentable {
 
 /// 输入框加号里的「表情」：你存的表情包。第一格是加号（从相册导，动图也行），点一张就发；长按改描述、删除
 struct MemePanel: View {
+    @AppStorage("meme.ai") private var reads = false
     @Environment(Home.self) private var home
     let send: (String) -> Void
     @State private var all: [Meme] = []
@@ -287,6 +288,11 @@ struct MemePanel: View {
                 .padding(16)
             }
             .navigationTitle("表情").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {      // 头一回导入时问过的那件事，随时能改主意
+                    Menu { Toggle("由 AI 添加描述", isOn: $reads) } label: { Label("更多", systemImage: "ellipsis") }
+                }
+            }
             .alert("描述", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }) {
                 TextField("表达的含义", text: $words)
                 Button("保存") { if let m = naming { home.memes.setWords(m.id, words); home.memeTurn += 1 } }

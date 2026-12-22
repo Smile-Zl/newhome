@@ -95,10 +95,19 @@ private struct LoreEdit: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     let lore: Lore
-    @State private var title = ""
-    @State private var keys = ""
-    @State private var text = ""
+    @State private var title: String
+    @State private var keys: String
+    @State private var text: String
     @State private var failed = false
+
+    @State private var leaving = false
+
+    init(lore: Lore) {
+        self.lore = lore
+        (_title, _keys, _text) = (State(initialValue: lore.title), State(initialValue: lore.keys.joined(separator: "，")), State(initialValue: lore.text))
+    }
+
+    private var dirty: Bool { title != lore.title || keys != lore.keys.joined(separator: "，") || text != lore.text }
 
     var body: some View {
         NavigationStack {
@@ -113,7 +122,7 @@ private struct LoreEdit: View {
             .modifier(Floor())
             .navigationTitle(home.lore.contains { $0.id == lore.id } ? "编辑条目" : "添加条目").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         var l = lore
@@ -125,8 +134,8 @@ private struct LoreEdit: View {
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || Lore.keys(keys).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .modifier(KeepEdits(dirty: dirty, leaving: $leaving))
             .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试，内容已保留。") }
-            .onAppear { (title, keys, text) = (lore.title, lore.keys.joined(separator: "，"), lore.text) }
         }
     }
 }

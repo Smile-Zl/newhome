@@ -984,3 +984,13 @@ Sources	未能保存数据		Couldn’t Save Data
 Sources	「%@」的更改未能写入本机，请检查存储空间。有可用空间后会自动保存，在此之前退出 App 会丢失这些更改。		Changes in “%@” couldn’t be saved to this device. Check your storage. They’ll be saved automatically once there’s space; quitting the app before then will lose them.
 Sources	未能保存「%@」的数据，请检查存储空间		Couldn’t save data for “%@”. Check your storage.
 Sources	此应用的数据暂时无法读取，请稍后重试		This app’s data can’t be read right now. Try again later.
+Sources	编辑记忆		Edit Memory
+Sources	未能打开文件		Couldn’t Open File
+Sources	从资料库移除		Remove from Library
+Sources	从资料库移除此图片？		Remove this image from the Library?
+Sources	对话中的原图会保留。		The original stays in the conversation.
+Sources	由 AI 添加描述		Let AI Add Descriptions
+Sources	正在使用此主题，删除后将恢复为默认主题。删除后无法恢复。		You’re using this theme. Deleting it switches back to the default theme. This action can’t be undone.
+Sources	删除后无法恢复。		This action can’t be undone.
+Widgets	已删除		Deleted
+Widgets	已删除。长按可重新选择		Deleted. Touch and hold to choose another.

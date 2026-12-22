@@ -413,6 +413,8 @@ struct PictureViewer: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     let name: String
+    var remove: (() -> Void)? = nil      // 从资料库点开的：能从资料库移除
+    @State private var asking = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -422,6 +424,13 @@ struct PictureViewer: View {
                 Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("关闭")
                 Spacer()
                 if let u = home.pictureURL(name) { ShareLink(item: u) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") }
+                if let remove {
+                    Button { asking = true } label: { Image(systemName: "trash") }.accessibilityLabel("从资料库移除")
+                        .alert("从资料库移除此图片？", isPresented: $asking) {
+                            Button("移除", role: .destructive) { remove(); dismiss() }
+                            Button("取消", role: .cancel) {}
+                        } message: { Text("对话中的原图会保留。") }
+                }
             }
             .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large).foregroundStyle(.white)
             .padding()

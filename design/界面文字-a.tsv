@@ -187,7 +187,7 @@ Sources	小程序入口		Mini App Shortcut
 Sources	倒数日		Countdown
 Sources	纪念日		Anniversary
 Sources	锁屏 · 语音提问		Lock Screen · Ask by Voice
-Sources	此小组件将从首页和 iOS 主屏幕上移除，删除后无法恢复。		This widget will be removed from Home and your Home Screen. This action can’t be undone.
+Sources	此小组件将从首页移除，删除后无法恢复。已添加到 iOS 主屏幕的会显示“已删除”，长按即可移除。		This widget will be removed from Home. This action can’t be undone. Any copy on your Home Screen will show “Deleted”; touch and hold it to remove it.
 Sources	删除小组件		Delete Widget
 Sources	日历		Calendars
 Sources	提醒事项		Reminders

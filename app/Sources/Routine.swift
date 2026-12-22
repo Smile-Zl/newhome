@@ -142,22 +142,26 @@ extension Notify {
     }
 }
 
-/// 已设定的提醒：AI 帮着排的闹钟、提醒、跟进、预约通话都在这儿，左滑取消
+/// 已设定的提醒：AI 帮着排的闹钟、提醒、跟进、预约通话都在这儿。点一条改时间，左滑取消
 struct QueuedPage: View {
     @Environment(Home.self) private var home
     @State private var all: [Queued]?
+    private struct Moving: Identifiable { let one: Queued; var id: String { one.id } }
+    @State private var moving: Moving?      // 正在改时间的那条
 
     var body: some View {
         List {
             Group {
                 ForEach(all ?? [], id: \.id) { q in
-                    Label {
+                    Button { if q.place == nil { moving = Moving(one: q) } } label: { Label {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(q.text).lineLimit(2)
                             Text(when(q)).font(.ui(.footnote)).foregroundStyle(.secondary)
                         }
-                    } icon: { Image(systemName: icon(q)) }
-                    .accessibilityElement(children: .combine)
+                    } icon: { Image(systemName: icon(q)).foregroundStyle(.tint) }
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(q.place == nil ? String(localized: "更改时间") : "")
                     .swipeActions { Button("取消", role: .destructive) { cancel(q) } }
                 }
             }
@@ -167,6 +171,14 @@ struct QueuedPage: View {
         .overlay { if all?.isEmpty == true { ContentUnavailableView("暂无提醒", systemImage: "bell") } }
         .navigationTitle("已设定的提醒").navigationBarTitleDisplayMode(.inline)
         .task { all = await Home.queued() }
+        .sheet(item: $moving) { m in
+            MoveSheet(slot: Slot(at: max(m.one.at, .now.addingTimeInterval(120)), rule: m.one.rule), limit: Home.ticketLimit(m.one.kind == "call" ? "call_back" : "")) { at, rule in
+                let bad = await home.moveQueued(m.one, to: at, rule: rule)
+                all = await Home.queued()
+                return bad
+            }
+            .modifier(Follow())
+        }
     }
 
     private func when(_ q: Queued) -> String {

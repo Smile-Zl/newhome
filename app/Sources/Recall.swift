@@ -1194,6 +1194,9 @@ struct Story: View {
     @Environment(Home.self) private var home
     let memo: Memo
     @State private var story: [(version: Memo.Version, quotes: [Home.Cited])] = []
+    @State private var editing = false
+    @State private var edited = false      // 改过了：编辑页收好以后回到列表，那边已经是新的
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         List {
@@ -1223,6 +1226,8 @@ struct Story: View {
         }
         .modifier(Floor())
         .navigationTitle("记忆来源").navigationBarTitleDisplayMode(.inline)
+        .toolbar { if memo.status == .active { ToolbarItem(placement: .primaryAction) { Button("修改") { editing = true } } } }
+        .sheet(isPresented: $editing, onDismiss: { if edited { dismiss() } }) { MemoEdit(memo: memo) { edited = true }.modifier(Follow()) }
         .task(id: home.memoryVersion) { story = await home.story(memo) }
     }
 
@@ -1237,6 +1242,54 @@ struct Story: View {
         case .edit: String(localized: "由你编辑")
         }
         return how + (v.by == "user" ? "" : v.by == "ai" ? String(localized: "（AI）") : v.by == "sift" ? String(localized: "（自动整理）") : "")
+    }
+}
+
+/// 记错了：原地改这一条的内容。改完就算自己确认过的，以前的说法留在「记忆来源」里
+private struct MemoEdit: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
+    let memo: Memo
+    let done: () -> Void
+    @State private var text: String
+    @State private var leaving = false
+    @State private var busy = false
+    @State private var missed: String?
+    private var dirty: Bool { text != memo.text }
+
+    init(memo: Memo, done: @escaping () -> Void) {
+        (self.memo, self.done) = (memo, done)
+        _text = State(initialValue: memo.text)
+    }
+
+    var body: some View {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        NavigationStack {
+            Form { Section { TextEditor(text: $text).frame(minHeight: 140) }.themedRow() }
+                .disabled(busy)
+                .modifier(Floor())
+                .navigationTitle("编辑记忆").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } }.disabled(busy) }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            busy = true
+                            Task {
+                                missed = await home.touch(memo) {
+                                    $0.text = t
+                                    if $0.review != .accepted { $0.review = .accepted; $0.proactive = true }
+                                }
+                                busy = false
+                                if missed == nil { done(); dismiss() }
+                            }
+                        }
+                        .disabled(busy || t.isEmpty || !dirty)
+                    }
+                }
+                .modifier(KeepEdits(dirty: dirty || busy, leaving: $leaving))
+                .alert("操作未完成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("确定") {} } message: { Text(missed ?? "") }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

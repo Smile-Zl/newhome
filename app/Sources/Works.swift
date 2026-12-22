@@ -86,7 +86,7 @@ struct Works: View {
             .sheet(item: $peek, onDismiss: { home.playWaiting() }) { ThingPreview(thing: $0).modifier(Follow()) }
             .quickLookPreview($file, in: home.files())
             .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
-            .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in PictureViewer(name: p.name).zoomTarget("pic." + p.name) }
+            .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in PictureViewer(name: p.name) { home.hideMedia(p.name) }.zoomTarget("pic." + p.name) }
     }
 
     /// 列表本身和它的标题、工具栏、删除确认（拆开写：一串太长编译器算不过来）
@@ -796,8 +796,10 @@ private struct Pic: Identifiable { var id: String { name }; let name: String }
 
 extension Home {
     /// 作品里的媒体：AI 做出来的图，新的在前。对方自己发给 AI 的照片不是作品，不放这儿（截屏、主题用的图也不算）
+    /// 从资料库拿掉过的（media.hidden）不列
     func media() -> [String] {
-        var out: [String] = [], seen = Set<String>()
+        _ = filesVersion      // 拿掉一张，开着的页面跟着变
+        var out: [String] = [], seen = Set(UserDefaults.standard.stringArray(forKey: "media.hidden") ?? [])
         for e in entries {
             func drawn(_ acts: [Act]) -> [String] { acts.filter { $0.name == "draw" }.compactMap(\.shot) }
             let lines = e.id == id && skip == 0 ? bubbles.filter { !$0.mine }.map { $0.pictures + drawn($0.acts) } : (shelf.page(e.id)?.lines.filter { !$0.mine }.map { ($0.pictures ?? []) + drawn($0.acts ?? []) } ?? [])
@@ -808,29 +810,45 @@ extension Home {
     }
 }
 
+extension Home {
+    /// 不想在资料库里看见的图：只是不列，对话里的原图还在
+    func hideMedia(_ name: String) {
+        var all = UserDefaults.standard.stringArray(forKey: "media.hidden") ?? []
+        guard !all.contains(name) else { return }
+        all.append(name)
+        UserDefaults.standard.set(all, forKey: "media.hidden")
+        filesVersion += 1
+    }
+}
+
 /// 改文档：直接编辑文字，保存
 private struct DocEditor: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     let url: URL
     @State private var text = ""
+    @State private var was = ""      // 打开时的样子
     @State private var failed = false
+
+    @State private var leaving = false
+    private var dirty: Bool { text != was }
 
     var body: some View {
         NavigationStack {
             TextEditor(text: $text).font(.ui(.body).monospaced()).padding(.horizontal, 12)
                 .navigationTitle(url.lastPathComponent).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("保存") {
                             if (try? Data(text.utf8).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; dismiss() } else { failed = true }
                         }
                     }
                 }
+                .modifier(KeepEdits(dirty: dirty, leaving: $leaving))
                 .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} }
         }
-        .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
+        .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""; was = text }
     }
 }
 
@@ -840,15 +858,19 @@ struct CodeEditor: View {
     @Environment(\.dismiss) private var dismiss
     let thing: Thing
     @State private var code = ""
+    @State private var was = ""      // 打开时的样子
     @State private var trouble: String?
     @State private var saving = false
+
+    @State private var leaving = false
+    private var dirty: Bool { code != was || saving }
 
     var body: some View {
         NavigationStack {
             TextEditor(text: $code).font(.ui(.footnote).monospaced()).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 8)
                 .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                     ToolbarItem(placement: .confirmationAction) {
                         if saving { ProgressView() } else {
                             Button("保存") {
@@ -862,10 +884,11 @@ struct CodeEditor: View {
                         }
                     }
                 }
+                .modifier(KeepEdits(dirty: dirty, leaving: $leaving))
                 .safeAreaInset(edge: .bottom) {
                     if let trouble { Text(trouble).font(.ui(.footnote)).foregroundStyle(.red).padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
                 }
         }
-        .onAppear { code = (try? String(contentsOf: home.box.page(thing.id), encoding: .utf8)) ?? "" }
+        .onAppear { code = (try? String(contentsOf: home.box.page(thing.id), encoding: .utf8)) ?? ""; was = code }
     }
 }

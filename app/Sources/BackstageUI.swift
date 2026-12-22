@@ -307,6 +307,8 @@ private struct TaskDetail: View {
     @State private var stopping = false
     @State private var stopTrouble: String?
     @State private var preview: URL?
+    @State private var loading: String?      // 正在取哪个文件
+    @State private var fileTrouble: String?
 
     var body: some View {
         List {
@@ -326,7 +328,15 @@ private struct TaskDetail: View {
                     if let s = r["summary"] as? String, !s.isEmpty { Text(s).textSelection(.enabled) }
                     if let e = r["error"] as? String, !e.isEmpty { Text(e).foregroundStyle(.red) }
                     ForEach(r["files"] as? [String] ?? [], id: \.self) { f in
-                        Button { Task { preview = await fetch(run: r["id"] as? String ?? "", name: f) } } label: { Label(f, systemImage: "doc") }
+                        let key = r.rowID + "/" + f
+                        Button {
+                            loading = key
+                            Task {
+                                do { preview = try await fetch(run: r["id"] as? String ?? "", name: f) } catch { fileTrouble = Backstage.words(error) }
+                                loading = nil
+                            }
+                        } label: { HStack { Label(f, systemImage: "doc"); Spacer(); if loading == key { ProgressView() } } }
+                        .disabled(loading != nil)
                     }
                 } header: { Text(TaskDetail.state(r, asks: asks)).head() }
             }
@@ -350,6 +360,7 @@ private struct TaskDetail: View {
         .navigationTitle(task["title"] as? String ?? "").navigationBarTitleDisplayMode(.inline)
         .refreshable { await done() }
         .quickLookPreview($preview)
+        .alert("未能打开文件", isPresented: Binding { fileTrouble != nil } set: { if !$0 { fileTrouble = nil } }) { Button("好") {} } message: { Text(fileTrouble ?? "") }
     }
 
     /// 一次运行的状态：等着的要分清是等她批准，还是今天额度用完等明天
@@ -377,13 +388,13 @@ private struct TaskDetail: View {
     }
 
     /// 把文件取回手机，放在临时目录给预览和分享
-    private func fetch(run: String, name: String) async -> URL? {
-        guard let r = try? await Backstage.call("file", ["run": run, "name": name]) as? [String: Any],
-              let s = r["data"] as? String, let d = Data(base64Encoded: s) else { return nil }
+    private func fetch(run: String, name: String) async throws -> URL {
+        guard let r = try await Backstage.call("file", ["run": run, "name": name]) as? [String: Any],
+              let s = r["data"] as? String, let d = Data(base64Encoded: s) else { throw URLError(.cannotDecodeContentData) }
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return nil }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let u = folder.appending(path: (name as NSString).lastPathComponent)
-        guard (try? d.write(to: u, options: .atomic)) != nil else { return nil }
+        try d.write(to: u, options: .atomic)
         return u
     }
 }

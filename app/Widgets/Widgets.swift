@@ -35,7 +35,8 @@ struct CardEntity: AppEntity {
 
 struct CardQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [CardEntity] {
-        Board.cards.filter { identifiers.contains($0.id) }.map { CardEntity(id: $0.id, name: $0.name) }
+        let all = Board.cards      // 在 App 里删掉的也照样交回去：交不出来的话系统当没选过，会换成列表第一张
+        return identifiers.map { id in CardEntity(id: id, name: all.first { $0.id == id }?.name ?? String(localized: "已删除")) }
     }
     func suggestedEntities() async throws -> [CardEntity] { Board.cards.map { CardEntity(id: $0.id, name: $0.name) } }
     func defaultResult() async -> CardEntity? { Board.cards.first.map { CardEntity(id: $0.id, name: $0.name) } }
@@ -50,6 +51,7 @@ struct PickCard: WidgetConfigurationIntent {
 struct Entry: TimelineEntry {
     let date: Date
     let card: Card?
+    var gone = false      // 选过的那张在 App 里删了
     let glance: Glance
     let outside: Outside
 }
@@ -71,10 +73,10 @@ struct Feed: AppIntentTimelineProvider {
 
     private func entry(_ c: PickCard) async -> Entry {
         let cards = Board.cards
-        let card = c.card.flatMap { p in cards.first { $0.id == p.id } } ?? cards.first
+        let card = c.card.map { p in cards.first { $0.id == p.id } } ?? cards.first      // 选过又删了的：空着，不换成别的
         var outside = Outside()
         if let card { outside = await Outside.fetch(for: card) }
-        return Entry(date: .now, card: card, glance: Board.glance, outside: outside)
+        return Entry(date: .now, card: card, gone: c.card != nil && card == nil, glance: Board.glance, outside: outside)
     }
 }
 
@@ -91,7 +93,7 @@ struct Face: View {
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "square.dashed").font(.title2)
-                    Text("在 Yowo 的「设置 → 外观 → 桌面小组件」中创建").font(.caption).multilineTextAlignment(.center)
+                    Text(entry.gone ? "已删除。长按可重新选择" : "在 Yowo 的「设置 → 外观 → 桌面小组件」中创建").font(.caption).multilineTextAlignment(.center)
                 }
                 .foregroundStyle(.secondary)
             }
