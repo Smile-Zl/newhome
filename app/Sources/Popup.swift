@@ -113,8 +113,11 @@ extension Plug: WKUIDelegate {
         return mark + d
     }
 
+    /// 编号（crypto.randomUUID）浏览器只给安全网页用，这里补上：AI 写的应用爱拿它给每一条编号，没有的话点「添加」就没反应
+    nonisolated static let ids = #"if(window.crypto&&!crypto.randomUUID)try{Object.defineProperty(crypto,'randomUUID',{configurable:true,value:()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;return[...b].map((x,i)=>([4,6,8,10].includes(i)?'-':'')+x.toString(16).padStart(2,'0')).join('')}})}catch(e){};"#
+
     /// 复制、存文件：浏览器里能用的那两样，在这里的网页里没处去，交给手机来做
-    nonisolated static let reach = #"""
+    nonisolated static let reach = "\n;" + ids + #"""
     ;(()=>{
       const post=o=>{try{webkit.messageHandlers.home.postMessage(o);return true}catch(e){return false}};
       const copy=t=>post({op:'copy',text:String(t??'')})?Promise.resolve():Promise.reject(new Error('这里用不了'));

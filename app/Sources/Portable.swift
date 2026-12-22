@@ -38,7 +38,7 @@ nonisolated enum Portable {
             + "<style>:root{\(light)}@media(prefers-color-scheme:dark){:root{\(dark)}}html,body{margin:0;height:100%}body{font-family:var(--font);color:var(--ink);background:var(--ground);-webkit-tap-highlight-color:transparent}</style>"
             + "<script>(()=>{const files=JSON.parse(\(Plug.literal(json)));const no=()=>Promise.reject(new Error('unavailable')),skip=()=>{};"
             + "const get=window.fetch;window.fetch=(u,o)=>{let p='';try{p=new URL(typeof u==='string'?u:(u.url||String(u)),'http://x/').pathname}catch(e){}if(p.startsWith('/f/')){const k=decodeURIComponent(p.slice(3));if(k in files)return Promise.resolve(new Response(files[k]))}return get(u,o)};"
-            + "window.newhome=Object.freeze({lang:(navigator.language||'').startsWith('zh')?'zh':'en',haptic:skip,screen:skip,widget:skip,remind:skip,unremind:skip,board:no,ai:Object.freeze({turn:no})})})()</script>\n"
+            + "window.newhome=Object.freeze({lang:(navigator.language||'').startsWith('zh')?'zh':'en',haptic:skip,screen:skip,widget:skip,remind:skip,unremind:skip,board:no,ai:Object.freeze({turn:no})})})();" + Plug.ids + "</script>\n"
             + body
     }
 

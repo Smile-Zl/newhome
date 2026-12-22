@@ -835,7 +835,9 @@ extension Home {
             guard let t = made(one.thing), let html = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return "没有叫这个的。" + madeBrief }
             let files = box.read(t.id)
             if let f = d["file"] as? String, !f.isEmpty { return files[f] ?? "没有「\(f)」这个文件。有：" + files.keys.sorted().joined(separator: "、") }
-            return html + (files.isEmpty ? "" : "\n\n〔还有拆开的文件，要看哪个写 file：" + files.keys.sorted().map { "\($0)（\(files[$0]!.count) 字）" }.joined(separator: "、") + "〕")
+            let more = files.isEmpty ? "" : "\n\n〔还有拆开的文件，要看哪个写 file：" + files.keys.sorted().map { "\($0)（\(files[$0]!.count) 字）" }.joined(separator: "、") + "〕"
+            let bad = stumbles[t.id] ?? []
+            return html + more + (bad.isEmpty ? "" : "\n\n〔这一版在用的时候报过的错〕\n" + bad.joined(separator: "\n"))
         case "look_around":
             return await around()
         case "read_guide":

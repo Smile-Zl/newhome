@@ -48,11 +48,13 @@ import WebKit
         <a id=x download="图.txt" href="data:text/plain,%E4%BD%A0">存</a><script>
         const a=document.createElement('a');a.download='账.json';a.href=URL.createObjectURL(new Blob(['[1]']));a.click();URL.revokeObjectURL(a.href);
         document.getElementById('x').click();
+        webkit.messageHandlers.home.postMessage({ id: crypto.randomUUID() });
         </script>
         """, baseURL: nil)
-        for _ in 0..<300 where ear.got.count < 2 { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<300 where ear.got.count < 3 { try? await Task.sleep(for: .milliseconds(100)) }
         let files = Dictionary(ear.got.compactMap { d in (d["name"] as? String).map { ($0, d["data"] as? String ?? "") } }) { a, _ in a }
         #expect(files == ["账.json": Data("[1]".utf8).base64EncodedString(), "图.txt": Data("你".utf8).base64EncodedString()])
+        #expect(ear.got.contains { ($0["id"] as? String).flatMap(UUID.init(uuidString:)) != nil })
         c.userContentController.removeAllScriptMessageHandlers()
     }
 }

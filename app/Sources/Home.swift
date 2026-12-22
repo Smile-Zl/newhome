@@ -253,6 +253,7 @@ import UserNotifications
     var dictateNow = 0                           // 点了小组件「语音提问」：聊天页开始听写
     var cameraNow = 0                            // 点了控制中心「拍照提问」：聊天页打开相机
     @ObservationIgnored var cameraWaiting = false
+    @ObservationIgnored var stumbles: [Int: [String]] = [:]      // 小应用在用的时候报过什么错：哪一版 → 错（AI 看代码时一起给它）
     @ObservationIgnored private var owed: [UUID: UUID] = [:]      // 哪段对话里、哪一句还没答就走开了
     @ObservationIgnored var dictateWaiting = false  // 还没被聊天页接走的那次（冷启动时聊天页还没出来）
     @ObservationIgnored var savedName: String?

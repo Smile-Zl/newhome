@@ -359,7 +359,14 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             hear(d)
             return
         }
-        if let s = message.body as? String, oops.count < 8, !oops.contains(s) { oops.append(s) }
+        if let s = message.body as? String { stumble(s) }
+    }
+
+    /// 报了错：试跑时回给 AI 让它改；人在用的时候也记着，说「点了没反应」时 AI 看得到为什么
+    private func stumble(_ s: String) {
+        guard oops.count < 8, !oops.contains(s) else { return }
+        oops.append(s)
+        if !trial { home?.stumbles[thing.id] = oops }
     }
 
     /// 小程序要的原生本事
@@ -509,7 +516,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
         guard !closed else { return }      // 已经关了：不再重开（不然关掉以后还在后台加载）
         died += 1
-        oops.append("跑着跑着崩了，可能太费内存")
+        stumble("跑着跑着崩了，可能太费内存")
         ready = false
         committed = false
         if died < 3 { seen?(false); w.load(URLRequest(url: url)); if !trial { watch() } }
