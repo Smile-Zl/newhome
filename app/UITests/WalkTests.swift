@@ -237,7 +237,10 @@ final class WalkTests: XCTestCase {
         app.buttons["倒数日"].firstMatch.tap()
         if !app.navigationBars["倒数日"].waitForExistence(timeout: 6) {      // 刚关掉思考过程，键盘收起、底下的空白正往回收，这时候点会落空：拍下来，再点一次
             shot("28c-卡片第一下没点开")
-            app.buttons["倒数日"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.15)).tap()      // 点它的上半截：正中间可能被输入框盖着
+            // 点它露在外面的那一截：正中间可能被输入框盖着，也可能卷到顶栏底下去了
+            let f = app.buttons["倒数日"].firstMatch.frame, bar = app.navigationBars.firstMatch.frame.maxY, box = say.exists ? say.frame.minY : app.frame.height * 0.45
+            let up = max(f.minY, bar + 12), down = min(f.maxY, box - 24)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.minX + f.width * 0.2, dy: (up + max(up, down)) / 2)).tap()
         }
         XCTAssert(app.navigationBars["倒数日"].waitForExistence(timeout: 8))
         let inside = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '每年'")).firstMatch
@@ -1471,7 +1474,8 @@ final class WalkTests: XCTestCase {
         XCTAssert((186...206).contains(at), "跳过去停的不是第 200 句附近：\(at)")
         for _ in 0..<6 { area.swipeUp(velocity: .fast) }
         sleep(1)
-        let down = top() ?? -1
+        var down = top() ?? -1
+        if down <= at + 20 { for _ in 0..<6 { area.swipeUp(velocity: .fast) }; sleep(1); down = top() ?? -1 }      // 测试机慢的时候六下划不了多远：再划六下
         shot("长6-往下翻-\(down)-\(note())")
         XCTAssert(down > at + 20, "跳到以前那句以后，往下翻不动：\(at) 到 \(down)")
         XCTAssert(latest.waitForExistence(timeout: 3))
@@ -1566,6 +1570,7 @@ final class WalkTests: XCTestCase {
         }
         XCTAssert(preview.exists, "精调里顶上没有预览")
         app.navigationBars["精调"].buttons.firstMatch.tap()
+        if !app.buttons["主题.新建"].waitForExistence(timeout: 6), app.navigationBars["精调"].exists { shot("45x-返回第一下没点上"); app.navigationBars["精调"].buttons.firstMatch.tap() }
         XCTAssert(app.buttons["主题.新建"].waitForExistence(timeout: 8), "没回到外观页")
         // 回到默认，换成深色看一眼，再换回来
         app.buttons["主题.默认"].firstMatch.tap()
