@@ -12717,6 +12717,16 @@
         }
       }
     },
+    "此模型不可用，请更换其他模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This model isn’t available. Please choose another model."
+          }
+        }
+      }
+    },
     "此消息及其后的 AI 回复将一并删除，其中的提醒和预约也会取消。删除后几秒内可以撤销。": {
       "localizations": {
         "en": {

@@ -74,6 +74,12 @@ struct CoreTests {
         #expect(Trouble(status: 403, body: #"{"error":{"message":"Request not allowed"}}"#) == .road)
         #expect(Trouble(status: 403, body: #"{"error":{"code":"unsupported_country_region_territory"}}"#) == .road)
         #expect(Trouble(status: 429, body: "insufficient_quota") == .money)
+        #expect(Trouble(status: 400, body: #"{"error":{"message":"Your credit balance is too low to access the API"}}"#) == .money)
+        #expect(Trouble(status: 403, body: #"{"error":{"message":"Please verify your account first"}}"#) == .other("Please verify your account first"))      // 没实名、没开通：照它说的写，不说密钥错
+        for (n, b) in [(404, #"{"error":{"message":"The model `x` does not exist"}}"#), (404, #"{"type":"error","error":{"type":"not_found_error","message":"model: claude-x"}}"#), (400, #"{"error":{"message":"Model Not Exist"}}"#), (503, #"{"error":{"message":"当前分组 default 下对于模型 x 无可用渠道"}}"#)] {
+            #expect(Trouble(status: n, body: b) == .other(Trouble.noModel))
+        }
+        #expect(Trouble(status: 404, body: "<html>Not Found</html>") == .address && Trouble(stream: ["type": "overloaded_error", "message": "Overloaded"]) == .busy)
         #expect(Trouble(URLError(.timedOut)) == .road)
         #expect(Trouble(URLError(.notConnectedToInternet)) == .offline)
     }
@@ -89,6 +95,28 @@ struct CoreTests {
         #expect(Client.road("http://a:b@host.com:8080") != nil)
         #expect(Client.road("ss://abc@host:1") == nil)
         #expect(Client.road("host") == nil)
+    }
+
+    @Test func 夹在正文里的思考挑出来() throws {
+        func run(_ parts: [String]) throws -> (text: String, thought: String, said: Said) {
+            var r = Reader(.openai), text = "", thought = ""
+            func put(_ n: News?) { if case .text(let s) = n { text += s } else if case .thought(let s) = n { thought += s } }
+            for p in parts {
+                put(try r.take("data: " + JSON.write(["choices": [["delta": ["content": p]]]])))
+                while let m = r.more() { put(m) }
+            }
+            put(try r.take("data: [DONE]"))
+            r.flush()
+            while let m = r.more() { put(m) }
+            return (text, thought, try r.end())
+        }
+        let a = try run(["\n<thi", "nk>先想", "一想</th", "ink>\n\n", "你好", "呀"])      // 标签断在哪儿都认得出
+        #expect(a.text == "你好呀" && a.thought == "先想一想" && a.said.text == "你好呀" && a.said.raw.contains("<think>"))
+        let b = try run(["<think>想</think>好的"])
+        #expect(b.text == "好的" && b.thought == "想")
+        let c = try run(["<", "b>不是思考</b> <think>中间的不管</think>"])
+        #expect(c.text == "<b>不是思考</b> <think>中间的不管</think>" && c.thought.isEmpty && c.said.text == c.text)
+        #expect(try run(["<th"]).text == "<th" && Reader.bare("<think>想\n想</think>\n\n好") == "好" && Reader.bare("好 <think>") == "好 <think>")
     }
 
     @Test func 默认挑对模型() throws {

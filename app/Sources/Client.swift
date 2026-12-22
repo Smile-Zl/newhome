@@ -33,16 +33,41 @@ nonisolated enum Trouble: Error, Equatable {
     init(status: Int, body: String) {
         let low = body.lowercased()
         func has(_ any: String...) -> Bool { any.contains { low.contains($0) } }
+        let bare = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let all = JSON.read(body) ?? (bare.hasPrefix("[") ? JSON.read(String(bare.dropFirst().dropLast())) : nil), why = (all?["error"] as? [String: Any])?["message"] as? String ?? all?["message"] as? String ?? all?["error"] as? String      // 那边写的原因
         if has("location is not supported", "unsupported_country", "request not allowed") { self = .road; return }
+        if Trouble.broke(low) { self = .money; return }
+        // 模型下架了、这个账号没开、中转没有接它：换个模型就行，别写成地址不对、服务繁忙
+        if Trouble.gone(why ?? "") || has("无可用渠道", "no available channel") { self = .other(Trouble.noModel); return }
         switch status {
-        case 401, 403: self = .key
+        case 401: self = .key
+        case 403: self = why == nil || has("api key", "api_key", "apikey", "authenticat", "unauthorized", "invalid token", "密钥", "令牌") ? .key : .other(why ?? "")      // 没开通、没实名也是 403：照它说的写
         case 400 where has("valid api key", "api key not valid"): self = .key
         case 402: self = .money
         case 429: self = has("quota", "balance", "余额") ? .money : .busy
         case 404: self = .address
         case 500...: self = .busy
-        default: self = .other(((JSON.read(body)?["error"] as? [String: Any])?["message"] as? String) ?? String(localized: "发生错误（\(status)）"))
+        default: self = .other(why ?? String(localized: "发生错误（\(status)）"))
         }
+    }
+
+    static var noModel: String { String(localized: "此模型不可用，请更换其他模型") }
+    /// 没钱了的各种说法（有的家用 400、403 说）
+    private static func broke(_ low: String) -> Bool { ["credit balance", "insufficient balance", "insufficient_balance", "insufficient account balance", "insufficient_quota", "余额不足", "欠费", "arrearage"].contains { low.contains($0) } }
+    /// 说的是没有这个模型
+    static func gone(_ why: String) -> Bool {
+        let w = why.lowercased()
+        if w.hasPrefix("model:") { return true }      // Claude 的写法：model: claude-xxx
+        return (w.contains("model") || w.contains("模型")) && ["not exist", "not found", "does not exist", "no such model", "decommissioned", "deprecated", "不存在", "已下线"].contains { w.contains($0) }
+    }
+
+    /// 回到一半，流里来的报错
+    init(stream e: [String: Any]) {
+        let why = e["message"] as? String ?? "", low = (why + " " + (e["type"] as? String ?? "") + " " + (e["code"] as? String ?? "")).lowercased()
+        if Trouble.broke(low) { self = .money }
+        else if ["overloaded_error", "rate_limit"].contains(where: { low.contains($0) }) { self = .busy }
+        else if Trouble.gone(why) { self = .other(Trouble.noModel) }
+        else { self = .other(why.isEmpty ? String(localized: "发生错误") : why) }
     }
 
     init(_ e: any Error) {
@@ -69,6 +94,61 @@ nonisolated struct Reader {
     private var searched = false  // 那边自己联网搜过（千问在用量里说）
     mutating func surelySearched() { searched = true }
 
+    // 有的模型把想的夹在正文开头：<think>……</think>（MiniMax、本地跑的 R1、不少中转）。挑出来算思考，不混在话里
+    private var head: String? = ""      // 开头还没看清是不是这种；看清了是 nil
+    private var musing = false, fresh = false, tail = "", whole = "", tagged = false
+    private var spare: [News] = []      // 一小截里又有思考又有话：先交一样，剩下的在这儿
+
+    /// 正文来了一小截：分成想的和说的
+    private mutating func sift(_ s: String) -> [News] {
+        whole += s
+        return part(s)
+    }
+    private mutating func part(_ s: String) -> [News] {
+        let tags = ["<think>", "<thinking>"]
+        if let h = head {
+            let all = h + s, t = String(all.drop { $0.isWhitespace })
+            if let tag = tags.first(where: { t.hasPrefix($0) }) {
+                (head, musing, tagged) = (nil, true, true)
+                return part(String(t.dropFirst(tag.count)))
+            }
+            if t.isEmpty || tags.contains(where: { $0.hasPrefix(t) }) { head = all; return [] }
+            head = nil
+            return [.text(all)]
+        }
+        if musing {
+            tail += s
+            if let r = tail.range(of: "</think(ing)?>", options: .regularExpression) {
+                let idea = String(tail[..<r.lowerBound]), rest = String(tail[r.upperBound...])
+                (musing, fresh, tail) = (false, true, "")
+                return (idea.isEmpty ? [] : [.thought(idea)]) + part(rest)
+            }
+            let out = String(tail.dropLast(11))      // 收尾的标签可能断在两截里：最后几个字先扣着
+            tail = String(tail.suffix(11))
+            return out.isEmpty ? [] : [.thought(out)]
+        }
+        guard fresh else { return s.isEmpty ? [] : [.text(s)] }
+        let t = String(s.drop { $0.isWhitespace })      // 想完以后空的那几行不要
+        guard !t.isEmpty else { return [] }
+        fresh = false
+        return [.text(t)]
+    }
+    /// 还没交出去的
+    mutating func more() -> News? {
+        guard !spare.isEmpty else { return nil }
+        let n = spare.removeFirst()
+        if case .text(let s) = n { text += s }
+        return n
+    }
+    /// 流完了：扣着没交的都交出来
+    mutating func flush() {
+        if musing, !tail.isEmpty { spare.append(.thought(tail)) }
+        if let h = head, h.contains(where: { !$0.isWhitespace }) { spare.append(.text(h)) }
+        (head, tail) = (nil, "")
+    }
+    /// 去掉开头想的那一段（以前回合的不再发回去）
+    static func bare(_ s: String) -> String { s.replacingOccurrences(of: "^\\s*<think(ing)?>[\\s\\S]*?(</think(ing)?>|$)\\s*", with: "", options: .regularExpression) }
+
     /// 那边说过「说完了」没有
     var ended: Bool { why != nil }
 
@@ -79,7 +159,7 @@ nonisolated struct Reader {
         guard line.hasPrefix("data:") else { return nil }
         if line.trimmingCharacters(in: .whitespaces).hasSuffix("[DONE]") { why = why ?? "done" }
         guard let d = JSON.read(String(line.dropFirst(5))) else { return nil }
-        if let e = d["error"] as? [String: Any] { throw Trouble.other(e["message"] as? String ?? String(localized: "发生错误")) }
+        if let e = d["error"] as? [String: Any] { throw Trouble(stream: e) }
         let news = style == .claude ? try claude(d) : openai(d)
         if case .text(let s) = news { text += s }
         return news
@@ -137,7 +217,11 @@ nonisolated struct Reader {
             calls[i]["function"] = f
             doing = .doing(f["name"] as? String ?? "", (f["arguments"] as? String ?? "").utf8.count)
         }
-        if let s = delta["content"] as? String, !s.isEmpty { return .text(s) }
+        if let s = delta["content"] as? String, !s.isEmpty {
+            let got = sift(s)
+            spare += got.dropFirst()
+            if let one = got.first { return one }
+        }
         let aloud = idea.isEmpty ? delta["reasoning"] as? String ?? "" : idea
         return doing ?? (aloud.isEmpty ? nil : .thought(aloud))
     }
@@ -171,7 +255,7 @@ nonisolated struct Reader {
             all[i]["function"] = f
             acts.append(Act(id: all[i]["id"] as? String ?? "", name: f["name"] as? String ?? "", input: got))
         }
-        var m: [String: Any] = ["role": "assistant", "content": text]
+        var m: [String: Any] = ["role": "assistant", "content": tagged ? whole : text]      // 夹着想的那种：连着动手时要原样还回去
         if !thought.isEmpty { m["reasoning_content"] = thought }
         if !all.isEmpty { m["tool_calls"] = all }
         return Said(text: text, acts: acts, raw: JSON.write(m), usage: usage, searched: searched)
@@ -251,7 +335,10 @@ nonisolated struct Client: Sendable {
                 guard let n = try reader.take(line) else { continue }
                 if case .text(let s) = n, !s.isEmpty { began = true }
                 out.yield(n)
+                while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
             }
+            reader.flush()
+            while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
         } catch Trouble.other(let why) where !effort.isEmpty && !began && Client.effortless(why) {
             // 有的中转先回 200、在流里才说不认：一样去掉再发（排在「不会用工具」前面）
             Client.refuse(Client.effortSpot(base, model, effort))
@@ -370,7 +457,10 @@ nonisolated struct Client: Sendable {
             var raw = hands && (style == .openai || i > last) ? JSON.read(t.raw) : nil
             // 它想过的那一大段（DeepSeek 这类会把整份代码在思考里打一遍草稿）：只在这一回合里连着动手时要原样还回去，
             // 对方说了下一句以后就不再带。不然以后每一句都把那一大段重发一遍，白花钱
-            if i < last { raw?["reasoning_content"] = nil; raw?["reasoning"] = nil }
+            if i < last {
+                raw?["reasoning_content"] = nil; raw?["reasoning"] = nil
+                if let c = raw?["content"] as? String, c.contains("<think") { raw?["content"] = Reader.bare(c) }
+            }
             if i < near, acts != t.acts, var calls = raw?["tool_calls"] as? [[String: Any]], calls.count == acts.count {
                 for j in calls.indices where acts[j].input != t.acts[j].input {
                     var f = calls[j]["function"] as? [String: Any] ?? [:]
