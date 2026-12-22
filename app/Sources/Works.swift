@@ -312,12 +312,12 @@ struct Works: View {
         if !all.isEmpty {
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 4)], spacing: 4) {
-                    ForEach(all, id: \.self) { n in
+                    ForEach(Array(all.enumerated()), id: \.element) { i, n in
                         if let d = home.picture(n), let img = UIImage(data: d) {
                             Image(uiImage: img).resizable().scaledToFill().frame(minWidth: 0, maxWidth: .infinity).frame(height: 110).clipped()
                                 .contentShape(.rect).onTapGesture { showing = n }
                                 .zoomSource("pic." + n)
-                                .accessibilityLabel("图片").accessibilityAddTraits(.isButton)
+                                .accessibilityLabel(String(localized: "图片，第 \(i + 1) 张")).accessibilityAddTraits(.isButton)
                         }
                     }
                 }
@@ -390,50 +390,63 @@ struct ThingPreview: View {
     @State private var rollNote: String?
     @State private var rollingBusy = false
 
-    private var page: URL? {
-        guard let html = try? String(contentsOf: home.box.page(thing.id), encoding: .utf8) else { return nil }
-        let out = URL.temporaryDirectory.appending(path: thing.name.filter { !"/\\:".contains($0) } + ".html")
-        return (try? html.write(to: out, atomically: true, encoding: .utf8)) == nil ? nil : out
+    @State private var page: URL?      // 能分享出去的网页
+
+    /// 这一页开着的时候改了代码：看的、打开的、分享的都是新的那一版
+    private var now: Thing { home.things.last { $0.root == thing.root } ?? thing }
+
+    /// 拆开的文件、游戏引擎并进一个网页
+    private func pack() async {
+        page = nil
+        guard !now.scene else { return }
+        let t = now, box = home.box, light = Plug.tint(Paint(Look(), dark: false)), dark = Plug.tint(Paint(Look(), dark: true))
+        page = await Task.detached { () -> URL? in
+            guard let html = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return nil }
+            let dir = URL.temporaryDirectory.appending(path: "share-\(t.id)"), out = dir.appending(path: t.name.filter { !"/\\:".contains($0) } + ".html")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let whole = Portable.page(html, name: t.name, files: box.read(t.id), light: light, dark: dark)
+            return (try? whole.write(to: out, atomically: true, encoding: .utf8)) == nil ? nil : out
+        }.value
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                Still(thing: thing).aspectRatio(0.62, contentMode: .fit).clipShape(.rect(cornerRadius: 26))
+                Still(thing: now).aspectRatio(0.62, contentMode: .fit).clipShape(.rect(cornerRadius: 26))
                     .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Color(.separator), lineWidth: 0.5) }
                     .frame(maxHeight: .infinity)
-                Text(String(localized: "创建于 \(thing.date.formatted(.dateTime.locale(.shown).month().day().hour().minute()))")).font(.ui(.footnote)).foregroundStyle(.secondary)
-                if !thing.scene {
+                Text(String(localized: "创建于 \(now.date.formatted(.dateTime.locale(.shown).month().day().hour().minute()))")).font(.ui(.footnote)).foregroundStyle(.secondary)
+                if !now.scene {
                     Button { iconing = true } label: {
                         HStack(spacing: 10) {
-                            AppGlyph(thing: home.apps.first { $0.root == thing.root } ?? thing, side: 36)
+                            AppGlyph(thing: now, side: 36)
                             Text("更换图标")
                         }
                     }
                     .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 }
-                if thing.scene {
-                    let on = home.thing(home.look.scene)?.root == thing.root
+                if now.scene {
+                    let on = home.thing(home.look.scene)?.root == now.root
                     Button(on ? "停用动态壁纸" : "设为动态壁纸") {
                         var l = home.look
-                        l.scene = on ? nil : "#\(thing.id)"
+                        l.scene = on ? nil : "#\(now.id)"
                         home.wear(l)
                         dismiss()
                     }
                     .buttonStyle(.glassProminent).controlSize(.large)
                 } else {
-                    Button("打开") { home.playNext = thing; dismiss() }      // 这一页收好了再打开：一边收一边开，全屏那页会盖不上去
+                    Button("打开") { home.playNext = now; dismiss() }      // 这一页收好了再打开：一边收一边开，全屏那页会盖不上去
                         .buttonStyle(.glassProminent).controlSize(.large)
                 }
             }
             .padding(24)
-            .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(now.name).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
-                if !thing.scene, let p = page { ToolbarItem(placement: .primaryAction) { ShareLink(item: p) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") } }
+                if !now.scene, let p = page { ToolbarItem(placement: .primaryAction) { ShareLink(item: p) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") } }
                 ToolbarItem(placement: .primaryAction) { Button("代码", systemImage: "chevron.left.forwardslash.chevron.right") { coding = true } }
                 // 每改一次都留着一版：改坏了退回去
-                let older = home.things.filter { $0.root == thing.root && $0.id != thing.id }.sorted { $0.date > $1.date }
+                let older = home.things.filter { $0.root == now.root && $0.id != now.id }.sorted { $0.date > $1.date }
                 if !older.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
@@ -448,14 +461,15 @@ struct ThingPreview: View {
                 }
             }
         }
-        .sheet(isPresented: $coding) { CodeEditor(thing: thing).modifier(Follow()) }
+        .task(id: now.id) { await pack() }
+        .sheet(isPresented: $coding) { CodeEditor(thing: now).modifier(Follow()) }
         .alert("恢复此版本？", isPresented: Binding { rolling != nil } set: { if !$0 { rolling = nil } }, presenting: rolling) { v in
             Button("恢复此版本") {
                 rolling = nil
                 guard !rollingBusy else { return }
                 rollingBusy = true
                 Task {
-                    let r = await home.restore(v, as: thing)
+                    let r = await home.restore(v, as: now)
                     rollingBusy = false
                     if r.hasPrefix("做好了") { dismiss() } else { rollNote = r }
                 }
@@ -463,7 +477,7 @@ struct ThingPreview: View {
             Button("取消", role: .cancel) { rolling = nil }
         } message: { v in Text(String(localized: "当前的代码和配套文件将替换为 \(v.date.formatted(.dateTime.locale(.shown).month().day().hour().minute())) 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。")) }
         .alert("未恢复", isPresented: Binding { rollNote != nil } set: { if !$0 { rollNote = nil } }) { Button("好", role: .cancel) {} } message: { Text(rollNote ?? "") }
-        .sheet(isPresented: $iconing) { IconEdit(thing: home.apps.first { $0.root == thing.root } ?? thing).modifier(Follow()) }
+        .sheet(isPresented: $iconing) { IconEdit(thing: now).modifier(Follow()) }
         .presentationDetents([.large])
     }
 }

@@ -742,7 +742,7 @@ struct CallView: View {
                     ForEach(0..<7, id: \.self) { i in
                         let wave = [0.5, 0.75, 0.9, 1, 0.9, 0.75, 0.5][i]
                         Capsule().fill(paint.accent.color)
-                            .frame(width: 6, height: 12 + CGFloat(call.level) * 60 * wave)
+                            .frame(width: 6, height: 12 + (still ? 0.3 : CGFloat(call.level)) * 60 * wave)
                     }
                 }
                 .frame(height: 80)

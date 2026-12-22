@@ -893,6 +893,12 @@ extension Home {
         } catch { return "手机没地方存了" }
         let (oops, shot) = await Plug.trial(t, Paint(look, dark: UITraitCollection.current.userInterfaceStyle == .dark), stash,
                                             data: false, carry: false)      // 试跑一律用空的：报错原样回给 AI，不能夹带真数据
+        if Task.isCancelled {      // 试跑的时候对方点了停：这次改的不留，免得混进下一次；头一回做的留着草稿，说接着做还接得上
+            if old == nil { drafts[name] = html; draftFiles[name] = files }
+            try? FileManager.default.removeItem(at: box.page(id))
+            try? FileManager.default.removeItem(at: box.files(id))
+            return "对方叫停了，这次没存"
+        }
         if !oops.isEmpty {
             drafts[name] = html
             draftFiles[name] = files

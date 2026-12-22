@@ -699,6 +699,24 @@ struct CoreTests {
         #expect(Recall.day(Phone.workday(Phone.when("2026-12-26 09:00")!.date)) == "2026-12-28")      // 周六挪到周一
     }
 
+    @Test func 分享的应用带齐文件和引擎() {
+        let html = "<script src=\"/f/game.js\"></script><script type=module>import * as T from '/lib/three.module.js'</script><img src=/f/a.svg><a href=\"https://x.test/f/game.js\">外面的不动</a>"
+        let files = ["game.js": "import {b} from './sub/b.js'", "sub/b.js": "import c from '../c.js';import d from 'far'", "c.js": "export default 1", "a.svg": "<svg/>", "levels/1.json": "{\"n\":\"</script>\"}"]
+        let page = Portable.page(html, name: "A<B", files: files, light: "--ink:#111", dark: "--ink:#eee") { $0 == "three.module.js" ? "import './three.core.js'" : $0 == "three.core.js" ? "core" : nil }
+        func code(_ s: String) -> String { s.components(separatedBy: "base64,").dropFirst().first.flatMap { Data(base64Encoded: String($0.prefix { $0.isLetter || $0.isNumber || "+/=".contains($0) })) }.map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        #expect(!page.contains("\"/f/game.js\"") && !page.contains("'/lib/three.module.js'") && !page.contains("src=/f/a.svg") && page.contains("https://x.test/f/game.js"))
+        let game = code(page.components(separatedBy: "<script src=").last ?? ""), b = code(game), c = code(b)
+        #expect(game.contains("import {b} from 'data:text/javascript") && b.contains("from 'far'") && c == "export default 1")      // 一层套一层都换好了
+        #expect(code(code(page.components(separatedBy: "import * as T").last ?? "")) == "core")
+        #expect(page.contains("levels") && page.components(separatedBy: "</script>").count == 4 && page.contains("<title>A&lt;B</title>"))
+        #expect(Portable.full("../c.js", from: "/f/sub/b.js") == "/f/c.js" && Portable.full("f/x.js", from: "/") == "/f/x.js")
+    }
+
+    @Test func 两家叫一样的名字点到都算() {
+        let ms = ["a", "b", "c"].map { Mind(id: $0, name: $0 == "c" ? "Kimi" : "GPT", base: "https://x.test/v1", style: .openai, models: ["m"], model: "m") }
+        #expect(Set(Crowd.plan(said: "@GPT 你说", members: ["a", "b", "c"], minds: ms, using: "c", recent: []).map(\.who)) == ["a", "b"])
+    }
+
     @Test func 早睡的一晚不拆成两天() {
         let t = Date(timeIntervalSince1970: 1_766_000_000), h = 3600.0
         // 十点半睡，十一点半醒了十分钟，再睡到七点；手机也记了一份叠着的；下午又睡了一觉

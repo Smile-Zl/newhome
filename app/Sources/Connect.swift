@@ -190,7 +190,11 @@ struct Connect: View {
                 linked = true
                 if let done { done() } else { dismiss() }
             } catch is CancellationError { trouble = nil }      // 没同意把内容发过去：留在这页
-            catch { trouble = Trouble(error) }
+            catch {
+                let t = Trouble(error)
+                trouble = t
+                UIAccessibility.post(notification: .announcement, argument: t.words)      // 原因写在格子下面，旁白自己不会念
+            }
         }
     }
 }

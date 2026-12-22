@@ -315,6 +315,17 @@ struct BoardView<Line: View>: View {
                         .gesture(move(s))
                         .accessibilityElement().accessibilityLabel(label(s)).accessibilityAddTraits(.isButton).accessibilityHint("轻点进行编辑，按住拖动可调整位置")
                         .accessibilityIdentifier("板子." + s.kind.rawValue)
+                        .accessibilityActions {      // 旁白拖不了：给几个动作
+                            if free {
+                                Button("上移") { nudge(s, 0, -0.5) }
+                                Button("下移") { nudge(s, 0, 0.5) }
+                                Button("左移") { nudge(s, -0.5, 0) }
+                                Button("右移") { nudge(s, 0.5, 0) }
+                            } else {
+                                Button("前移") { shift(s, -1) }
+                                Button("后移") { shift(s, 1) }
+                            }
+                        }
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -413,6 +424,20 @@ struct BoardView<Line: View>: View {
                 guard let i = slabs.firstIndex(where: { $0.id == s.id }), let j = slabs.indices.first(where: { $0 != i && rect($0, spots).contains(d.location) }) else { return }
                 withAnimation(Motion.pick(Motion.layout)) { slabs.move(fromOffsets: [i], toOffset: j > i ? j + 1 : j) }
             }
+    }
+
+    /// 不用拖也能挪：网格里跟前一块、后一块换
+    private func shift(_ s: Slab, _ by: Int) {
+        guard let i = slabs.firstIndex(where: { $0.id == s.id }), slabs.indices.contains(i + by) else { return }
+        withAnimation(Motion.pick(Motion.layout)) { slabs.swapAt(i, i + by) }
+    }
+    /// 手账里一次挪半格
+    private func nudge(_ s: Slab, _ x: Double, _ y: Double) {
+        guard let i = slabs.firstIndex(where: { $0.id == s.id }) else { return }
+        withAnimation(Motion.pick(Motion.layout)) {
+            slabs[i].x = min(max((slabs[i].x ?? 0) + x, 0), Double(4 - slabs[i].w))
+            slabs[i].y = max((slabs[i].y ?? 0) + y, 0)
+        }
     }
 
     /// 拖右下角：拉大、推小，按格子就近换成一种大小

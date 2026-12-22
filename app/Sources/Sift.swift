@@ -147,13 +147,8 @@ extension Home {
         let after = max(Sift.marks[chat.uuidString] ?? 0, Sift.began)
         // 单聊交给跟对方聊的那家；群聊在场的都看见了，让最后说话的那家理，只理一次。认不出归谁的不理：给谁都可能是给了不该看的人
         guard let e = entries.first(where: { $0.id == chat }) else { return }
-        let crowd = e.group ?? []
-        var lastSaid: String?
-        if chat == id { lastSaid = bubbles.last(where: { !$0.mine && crowd.contains($0.who) })?.who }
-        guard let who = crowd.isEmpty ? e.who : lastSaid ?? crowd.first(where: { c in minds.contains { $0.id == c } }), let mind = minds.first(where: { $0.id == who }) else { return }
+        var crowd = e.group ?? []
         let was = forgets
-        /// 等的时候忘掉了什么、删了这段、关掉了、断开了这家：这一次就不要了
-        func still() -> Bool { !Task.isCancelled && forgets == was && siftOK && entries.contains { $0.id == chat } && minds.contains { $0.id == who } }
         // 这段里还没理过的
         let raw: [Page.Line]
         if chat == id { raw = bubbles.filter { $0 !== current }.map(line) } else { let shelf = shelf; raw = await Task.detached { shelf.tail(chat)?.lines ?? [] }.value }
@@ -164,11 +159,25 @@ extension Home {
             last = at
             if let at { all.append(Sift.Line(id: l.id, mine: l.mine, text: l.text, at: at, who: l.who, ears: l.ears)) }
         }
+        // 群聊转回单聊以前说的，还照群里的算（跟谁的约定归谁）。只理到转回来为止，后面的下一次再理
+        var split = false
+        if crowd.isEmpty, let i = all.firstIndex(where: { $0.mine && !$0.text.isEmpty && $0.at.timeIntervalSince1970 > after }), let ears = all[i].ears, ears.count > 1 {
+            crowd = ears
+            if let j = all[i...].firstIndex(where: { $0.mine && ($0.ears?.count ?? 0) < 2 }) { all = Array(all[..<j]); split = true }
+        }
+        let talked = all.last { !$0.mine && crowd.contains($0.who) }?.who
+        guard let who = crowd.isEmpty ? e.who : ([talked].compactMap { $0 } + crowd).first(where: { c in minds.contains { $0.id == c } }), let mind = minds.first(where: { $0.id == who }) else { return }
+        /// 等的时候忘掉了什么、删了这段、关掉了、断开了这家：这一次就不要了
+        func still() -> Bool { !Task.isCancelled && forgets == was && siftOK && entries.contains { $0.id == chat } && minds.contains { $0.id == who } }
         let masks = try await vault.chatMasks(all.map(\.id.uuidString))
         for i in all.indices { all[i].text = Vault.cover(all[i].text, masks[all[i].id.uuidString] ?? []) }
         let part = Sift.batch(all, after: after), hers = part.filter(\.mine)
         let more = part.count < all.filter { $0.at.timeIntervalSince1970 > after && !$0.text.isEmpty }.count      // 一次装不下：已经够多了，不用等凑数
-        guard let end = part.last, hers.count >= (away ? Sift.few : Sift.many) || more, hers.reduce(0, { $0 + $1.text.count }) >= 40, still() else { return }
+        guard let end = part.last, still() else { return }
+        guard hers.count >= (away ? Sift.few : Sift.many) || more || split, hers.reduce(0, { $0 + $1.text.count }) >= 40 else {
+            if split, !more { Sift.marks[chat.uuidString] = end.at.timeIntervalSince1970 }      // 群里剩的那几句太短：跳过去，不卡住后面的
+            return
+        }
 
         // 已经记着、跟这些有关的摆给它看：别再记一遍，变了的换掉
         let me = mind.id

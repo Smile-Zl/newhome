@@ -3891,6 +3891,16 @@
         }
       }
     },
+    "前移": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Earlier"
+          }
+        }
+      }
+    },
     "前进": {
       "localizations": {
         "en": {
@@ -4673,6 +4683,16 @@
         }
       }
     },
+    "后移": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Later"
+          }
+        }
+      }
+    },
     "后退": {
       "localizations": {
         "en": {
@@ -5021,6 +5041,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image Recognition"
+          }
+        }
+      }
+    },
+    "图片，第 %lld 张": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image %lld"
           }
         }
       }
@@ -7871,6 +7901,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Record Voice Message"
+          }
+        }
+      }
+    },
+    "录音已达 1 分钟上限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording reached the 1-minute limit"
           }
         }
       }

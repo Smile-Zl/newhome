@@ -906,13 +906,14 @@ import UserNotifications
 
     func again() {
         let was = bubbles.last.map { $0.mine ? "" : $0.who } ?? ""      // 群里重说、接着说的是哪一家
+        let guest = !isGroup && !was.isEmpty && was != mind?.id && crowded      // 群聊转回单聊了，最后一句是已经不在的那家说的：它的话留着，现在这家接着说
         if isGroup, !was.isEmpty, !members.contains(was) { return }      // 那一家已经请出群了：不删它的话，也不重说
         stop()
         if bubbles.last?.trouble != nil { bubbles.removeLast() }      // 卡住了，从卡住的地方接着来
-        else {
+        else if !guest {
             // 动过的手不重来；说过的话留着当旧版本，新的说完可以左右切
             var old: [String] = [], was0: Page.Line?, said = 0
-            while let last = bubbles.last, !last.mine, last.acts.isEmpty, !isGroup || last.who == was {      // 群里只重说最后那一家，前面别家的不动
+            while let last = bubbles.last, !last.mine, last.acts.isEmpty, last.who == was {      // 只重说最后那一家，前面别家的不动（群聊转回单聊以后也一样）
                 if old.isEmpty { olderFace = (last.marks, last.gave) }
                 if !last.text.isEmpty { said += 1; if was0 == nil { was0 = line(last) } }
                 if !last.text.isEmpty { old.insert(contentsOf: last.versions.isEmpty ? [last.text] : last.versions, at: 0) }
@@ -975,6 +976,9 @@ import UserNotifications
         queue = Array(plan.dropFirst())
         answer(as: first.who, gate: first.gate)
     }
+
+    /// 最后一句对方的话是在群里说的
+    private var crowded: Bool { (bubbles.last(where: \.mine)?.ears.count ?? 0) > 1 }
 
     var isGroup: Bool { members.filter { id in minds.contains { $0.id == id } }.count > 1 }
 

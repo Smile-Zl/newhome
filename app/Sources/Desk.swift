@@ -7,6 +7,7 @@ import PhotosUI
 struct Desk: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.scenePhase) private var phase
     let chat: () -> Void
     let past: () -> Void
@@ -274,7 +275,7 @@ struct Desk: View {
             Text(i.title).font(.ui(.body)).strikethrough(i.done).lineLimit(2)
             Spacer(minLength: 0)
         }
-        .opacity(gone ? 0.45 : 1)
+        .opacity(!gone ? 1 : contrast == .increased ? 0.8 : 0.45)
         .accessibilityElement(children: .combine)      // 待办：整行就是那个勾选按钮
         .accessibilityLabel(i.kind == .event ? String(localized: "日程，\(Today.stamp(i))，\(i.title)") : i.kind == .todo ? String(localized: "待办，\(Today.stamp(i))，\(i.title)") : String(localized: "提醒，\(Today.stamp(i))，\(i.title)"))
         .accessibilityValue(i.kind == .todo ? (i.done ? "已完成" : "未完成") : "")

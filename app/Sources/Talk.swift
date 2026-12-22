@@ -743,7 +743,7 @@ private struct Row: View {
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
             .modifier(askRemove)
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || !bubble.acts.isEmpty {
-            let who = home.isGroup ? Crowd.name(Crowd.author(bubble, members: home.members), minds: home.minds) : (home.mind?.name ?? "AI")
+            let who = home.isGroup ? Crowd.name(Crowd.author(bubble, members: home.members), minds: home.minds) : (home.said(bubble)?.name ?? "AI")
             VStack(alignment: .leading, spacing: 10) {
                 if home.isGroup || (head && (paint.names || paint.avatar)) { header(who).modifier(Tappable(bit: .header, corner: 8)) }      // 群里：是哪一家说的；单聊里要显示头像、名字时，每个回复开头标一次
                 if thinks { Mull(bubble: bubble, live: home.head === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .thinking, corner: 8)) }
@@ -797,7 +797,7 @@ private struct Row: View {
 
     /// 回复开头：头像、名字
     private func header(_ who: String) -> some View {
-        let speaker: Mind? = home.isGroup ? home.minds.first { $0.id == Crowd.author(bubble, members: home.members) } : home.mind
+        let speaker: Mind? = home.isGroup ? home.minds.first { $0.id == Crowd.author(bubble, members: home.members) } : home.said(bubble)
         return HStack(spacing: 6) {
             if paint.avatar, let speaker { Avatar(mind: speaker, side: 22).accessibilityHidden(true) }
             if home.isGroup || paint.names { Text(who).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }
@@ -1026,7 +1026,9 @@ private struct Composer: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("正在录音")
+            .accessibilityLabel(tape.done ? "录音已达 1 分钟上限" : "正在录音")
+            .accessibilityValue(Composer.clock(tape.seconds))
+            .onChange(of: tape.done) { if tape.done { UIAccessibility.post(notification: .announcement, argument: String(localized: "录音已达 1 分钟上限")) } }
             dot("发送语音消息", "arrow.up", paint.accent) {
                 if let v = tape.stop(keep: true) {
                     if home.sayVoice(v.file, seconds: v.seconds) { said(); sent += 1 } else { voiceFailed = true }

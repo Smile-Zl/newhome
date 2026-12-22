@@ -15,12 +15,12 @@ nonisolated enum Crowd {
             guard !n.isEmpty, let r = t.range(of: n) else { return nil }
             return (t.distance(from: t.startIndex, to: r.lowerBound), id)
         }.sorted { $0.0 < $1.0 }.map(\.1)
-        // 用 @ 点了名的：只有被点到的说，别家不插话（「@Kimi Pro」不算点到「Kimi」）
+        // 用 @ 点了名的：只有被点到的说，别家不插话（「@Kimi Pro」不算点到「Kimi」；两家叫一样的名字，就都算点到）
         var taken: [Range<String.Index>] = [], hits: [(String.Index, String)] = []
         for id in here.sorted(by: { name($0).count > name($1).count }) where !name(id).isEmpty {
             var from = t.startIndex
             while let r = t.range(of: "@" + name(id), range: from..<t.endIndex) {
-                if !taken.contains(where: { $0.overlaps(r) }) { taken.append(r); hits.append((r.lowerBound, id)); break }
+                if !taken.contains(where: { $0.overlaps(r) && $0 != r }) { taken.append(r); hits.append((r.lowerBound, id)); break }
                 from = r.upperBound
             }
         }
@@ -106,6 +106,9 @@ nonisolated enum Crowd {
 }
 
 extension Home {
+    /// 单聊里这句是哪家说的：中途换过 AI、从群聊转回来的，照当时说话的那家
+    func said(_ b: Bubble) -> Mind? { minds.first { $0.id == b.who } ?? mind }
+
     /// 这一家在不在这段里（不是群时，就是正在聊的那家）
     func inChat(_ id: String) -> Bool { members.isEmpty ? id == mind?.id : members.contains(id) }
 
@@ -165,6 +168,7 @@ extension Home {
         let title = groupName ?? Crowd.title(before, minds: minds)
         if final.count > 1 { for id in final where !before.contains(id) { Crowd.tell(id, "被对方拉进了群聊「\(title)」") } }
         if before.count > 1 { for id in before where !final.contains(id) { Crowd.tell(id, "被对方请出了群聊「\(title)」") } }
+        if writing, before.count > 1, let s = speaking, !final.contains(s) { stop() }      // 正说着的那家被请出去了：到此为止，不再说、不再动手
         members = final.count > 1 ? final : []
         crowdChanged(from: before)
         if final.count == 1, let only = minds.first(where: { $0.id == final[0] }) { use(only, only.model) }      // 只剩它了：就跟它聊
@@ -190,6 +194,7 @@ extension Home {
         let before = m
         let title = groupName ?? Crowd.title(m, minds: minds)
         if m.contains(id) {
+            if writing, members.count > 1, speaking == id { stop() }
             m.removeAll { $0 == id }
             if members.count > 1 { Crowd.tell(id, "被对方请出了群聊「\(title)」") }
         } else {

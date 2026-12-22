@@ -413,3 +413,7 @@ Sources	调整大小，当前为%@		Resize, Current Size: %@
 Sources	每%@		Every %@
 Sources	theme.defaultName	我的主题	My Theme
 Sources	\n这是重复日程，此次及以后的都将删除。		\nThis is a repeating event. This and all future occurrences will be deleted.
+Sources	前移		Move Earlier
+Sources	后移		Move Later
+Sources	录音已达 1 分钟上限		Recording reached the 1-minute limit
+Sources	图片，第 %lld 张		Image %lld

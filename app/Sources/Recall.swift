@@ -529,12 +529,14 @@ extension Home {
         let memos = !off.contains(.memory)      // 关了记忆：以前贴的也不再贴（滑块拉到 0 时贴的只有它自己的样子）
         var left = 20, recentPictures = Set<UUID>()
         for b in shown.reversed() where b.mine && !b.pictures.isEmpty && left > 0 { recentPictures.insert(b.id); left -= b.pictures.count }
+        var crowd = false      // 这几句是还在群里时说的（后来转回了单聊）
         for (i, b) in shown.enumerated() {
+            if b.mine { crowd = b.ears.count > 1 }
             // 语音条：告诉它是语音、多长；字是手机转的，可能有错
             let heardNote = b.voice.isEmpty ? "" : "〔对方发了一条 \(max(1, Int(b.seconds.rounded()))) 秒的语音，" + (b.text.isEmpty ? "手机没听清说了什么〕" : "下面是手机转的字，可能有听错的〕\n")
             let text = (b.tone.isEmpty || !Tone.on ? "" : "〔手机从语音里听出：\(b.tone)。只作参考，不要直接说出来，也不要下情绪结论〕") + (b.cue ? "〔这句不是对方说的，是 Yowo 替你起的头〕" : "") + (b.edited ? "〔这句对方改过〕" : "") + heardNote + (b.mine ? Vault.cover(b.text, masks[b.id.uuidString] ?? []) : Home.unmark(Vault.cover(b.text, masks[b.id.uuidString] ?? [])))
             // 群里别家说的：只给它看说了什么（不带它们动的手、原样），前面写上是谁
-            if let speaker, !b.mine, Crowd.author(b, members: members) != speaker {
+            if let speaker = speaker ?? (crowd ? mind?.id : nil), !b.mine, Crowd.author(b, members: members) != speaker, !b.who.isEmpty || self.isGroup {
                 let who = Crowd.name(Crowd.author(b, members: members), minds: minds)
                 // 它动过的手只写做了什么（结果不给：可能是只让它看的东西），免得后面这家再做一遍
                 let did = b.acts.filter { !Recall.tools.contains($0.name) }.map { "〔\(who) 用了：\(Home.outside($0.name) || $0.name == "open_page" ? "看网页" : $0.brief)〕" }.joined(separator: "\n")      // 网页上点了什么字、开了哪个网址，别家不用知道

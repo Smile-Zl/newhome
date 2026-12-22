@@ -4,13 +4,14 @@ import SwiftUI
 struct NoteFace: View {
     nonisolated static let styles: [(key: String, name: String)] = [("card", "卡片"), ("sticky", "便利贴"), ("lined", "横线"), ("grid", "方格"), ("torn", "撕边"), ("loose", "活页")]
     let slab: Slab
+    @Environment(\.dynamicTypeSize) private var size
     @State private var one: CGFloat = 0      // 一行字多高、两行字多高：横线照着真排出来的行距画，字才落在线上
     @State private var two: CGFloat = 0
     static let gap: CGFloat = 5
 
     var body: some View {
         if slab.style == nil {
-            words.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
+            words.padding(.horizontal, 16).padding(.vertical, tight ? 8 : 16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
                 .modifier(Plate(on: Slabs.plated(slab)))
                 .overlay { GeometryReader { g in TapeStrip(color: slab.tape, size: g.size) }.allowsHitTesting(false) }
         } else {
@@ -46,8 +47,12 @@ struct NoteFace: View {
         Text(s).font(.ui(.body)).lineSpacing(NoteFace.gap).typesettingLanguage(Locale.Language(identifier: "zh-Hans"))      // 按中文排：一行里只有数字、英文时行距也不变
     }
 
-    @ViewBuilder private var words: some View {
-        if let t = slab.text, !t.isEmpty { line(t) } else { line(String(localized: "便签")).opacity(0.35) }
+    /// 一格高的，字号又开到了辅助功能那几档：一行都放不下，留白收一收、字缩到放得下
+    private var tight: Bool { slab.h == 1 && size.isAccessibilitySize }
+
+    private var words: some View {
+        Group { if let t = slab.text, !t.isEmpty { line(t) } else { line(String(localized: "便签")).opacity(0.35) } }
+            .minimumScaleFactor(tight ? 0.4 : 1)
     }
 
     /// 看不见的一行、两行字：量出行高和行距
