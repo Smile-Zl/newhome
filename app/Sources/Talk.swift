@@ -456,7 +456,7 @@ private struct SeenLines: ViewModifier {
     static let on = UIDevice.current.userInterfaceIdiom == .pad
     func body(content: Content) -> some View {
         if SeenLines.on {
-            content.onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.2) { home.seen = $0 }
+            content.onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.001) { home.seen = $0 }
                 .onChange(of: follow, initial: true) { _, now in home.atEnd = now }
         } else { content }
     }
@@ -938,7 +938,7 @@ private struct Composer: View {
     @State private var shooting = false
     @State private var filing = false
     @AppStorage("returnSends") private var returnSends = true      // 回车直接发送；关了回车是换行
-    @State private var softAt: Date?      // 刚在实体键盘上按了 Shift+回车
+    @State private var keyed: (at: Date, shift: Bool)?      // 刚在实体键盘上按了回车，按没按着 Shift
     let said: () -> Void
     @FocusState private var focused: Bool
     @State private var keyboard = false      // 有的系统版本焦点不更新，键盘起来也算在打字
@@ -1164,7 +1164,7 @@ private struct Composer: View {
                 TextField("输入消息", text: $text, prompt: Text("输入消息").foregroundStyle(Color(.secondaryLabel)), axis: .vertical)
                     .lineLimit(1...7).focused($focused)
                     .onKeyPress(keys: [.return], phases: .down) { p in      // 只记下按着 Shift 没有，键还是交给系统：拼音打到一半按回车，输入法要用
-                        softAt = p.modifiers.contains(.shift) ? .now : nil
+                        keyed = (.now, p.modifiers.contains(.shift))
                         return .ignored
                     }
                     .accessibilityIdentifier("聊天.输入框")      // 自动测试按这个找：框里留着草稿时，那行灰字就没了
@@ -1200,10 +1200,10 @@ private struct Composer: View {
             Home.setDraft(home.id, now)      // 边打边存：退出 App 也不丢
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
             // 回车就是发送：刚按的那下回车不留在字里
-            // 光标在中间按的也算；按着 Shift 的是换行
-            let soft = softAt.map { Date.now.timeIntervalSince($0) < 0.5 } ?? false
-            softAt = nil
-            if returnSends, !soft, Home.hitReturn(old, now) { text = old; send() }
+            // 实体键盘：光标在中间按的也算，按着 Shift 的是换行。屏幕键盘没有 Shift+回车，光标在中间按的照旧是换行
+            let key = keyed.flatMap { Date.now.timeIntervalSince($0.at) < 0.5 ? $0 : nil }
+            keyed = nil
+            if returnSends, key?.shift != true, Home.hitReturn(old, now), key != nil || now.hasSuffix("\n") && now.dropLast() == old { text = old; send() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }

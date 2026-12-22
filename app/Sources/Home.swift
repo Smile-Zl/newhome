@@ -595,7 +595,7 @@ import UserNotifications
     func carryPlace() {
         refocus = inputOn ? .now : nil
         let mine = seen.filter { s in bubbles.contains { $0.id == s } }
-        guard !atEnd, !mine.isEmpty else { return }
+        guard !atEnd, !mine.isEmpty, hopping == nil else { return }      // 正要跳去别处：听那个的
         let line = mine[mine.count / 2], chat = id
         hopping = line
         Task { try? await Task.sleep(for: .milliseconds(450)); if id == chat, hopping == line { jumpTo = line } }
