@@ -1583,6 +1583,11 @@ struct UsageTests {
         #expect(hits.count == 60 && hits.first?.line == near.id)
     }
 
+    @Test func 认得出按了回车() {
+        #expect(Home.hitReturn("你好", "你好\n") && Home.hitReturn("你好", "你\n好") && Home.hitReturn("a\nb", "a\n\nb") && Home.hitReturn("", "\n"))
+        #expect(!Home.hitReturn("你好", "你好啊") && !Home.hitReturn("你好", "你好") && !Home.hitReturn("ab", "a\nc") && !Home.hitReturn("ab", "ab\n\n"))
+    }
+
     @Test func 别的对话里的回执也能改() throws {
         let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), chat = UUID()
         var a = Act(id: "1", name: "remind", input: #"{"text":"交房租"}"#, result: "定好了")

@@ -77,6 +77,7 @@ struct AttachmentCard: View {
 struct PendingFiles: View {
     @Binding var names: [String]
     var reading = false
+    @ScaledMetric private var room: CGFloat = 160      // 字号开大，名字那一格跟着宽
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -84,17 +85,17 @@ struct PendingFiles: View {
                 ForEach(names, id: \.self) { n in
                     HStack(spacing: 6) {
                         Image(systemName: AttachmentCard.icon(n)).foregroundStyle(.secondary)
-                        Text(n).font(.ui(.footnote)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160)
+                        Text(n).font(.ui(.footnote)).lineLimit(1).truncationMode(.middle).frame(maxWidth: room)
                         Button { names.removeAll { $0 == n } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
                             .buttonStyle(.plain)
                             .accessibilityLabel(String(localized: "移除 \(n)"))
                     }
-                    .padding(.horizontal, 10).frame(height: 34)
+                    .padding(.horizontal, 10).frame(minHeight: 34)
                     .background(.fill.tertiary, in: .capsule)
                 }
                 if reading {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("正在读取").font(.ui(.footnote)).foregroundStyle(.secondary) }
-                        .padding(.horizontal, 10).frame(height: 34)
+                        .padding(.horizontal, 10).frame(minHeight: 34)
                         .background(.fill.tertiary, in: .capsule)
                 }
             }

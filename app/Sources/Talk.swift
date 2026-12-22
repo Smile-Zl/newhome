@@ -80,6 +80,7 @@ struct Talk: View {
                 }
         }
         .coordinateSpace(.named("talk.view"))
+        .modifier(SeenLines(follow: follow))
         .onScrollPhaseChange { _, new, now in
             tail.busy = new == .tracking || new == .interacting || new == .decelerating
             if tail.busy || new == .idle { tail.leaping = false }
@@ -448,6 +449,19 @@ struct Talk: View {
     }
 }
 
+/// 屏幕上看得见的是哪几句：转屏把聊天页换掉以后，还停在那儿。只有 iPad 会换，iPhone 上不白算
+private struct SeenLines: ViewModifier {
+    @Environment(Home.self) private var home
+    let follow: Bool      // 正停在最底下
+    static let on = UIDevice.current.userInterfaceIdiom == .pad
+    func body(content: Content) -> some View {
+        if SeenLines.on {
+            content.onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.2) { home.seen = $0 }
+                .onChange(of: follow, initial: true) { _, now in home.atEnd = now }
+        } else { content }
+    }
+}
+
 /// 聊天上下两头。系统的做法是在顶栏、输入框后面糊一条毛玻璃，底是照片时就露出一条硬边。
 /// 这里让字自己淡掉，照片原样。气泡选了磨砂、玻璃的不能套遮罩（套了就不透了），用系统那种渐渐糊掉的
 private struct Edges: ViewModifier {
@@ -675,7 +689,6 @@ private struct Row: View {
     var head = true              // 是这个回复的头一段（头像、名字只在这里标一次）
     var gifts: [FaceMark] = []   // AI 给这句（对方说的）贴的表情
     @AppStorage("showUsage") private var showUsage = false
-    @State private var editing = false
     private struct Facing: Identifiable { let id = UUID(); var part: Int; var stuck: [FaceMark] }
     @State private var facing: Facing?      // 正在给第几条挑表情
     @State private var asking = 0      // 要删的不止这一条（连着后面的回复）：先说清删几条
@@ -728,7 +741,6 @@ private struct Row: View {
                 if bubble.called { Label("语音通话", systemImage: "phone").font(.ui(.caption2)).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
-            .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
             .modifier(askRemove)
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || !bubble.acts.isEmpty {
             let who = home.isGroup ? Crowd.name(Crowd.author(bubble, members: home.members), minds: home.minds) : (home.mind?.name ?? "AI")
@@ -779,7 +791,6 @@ private struct Row: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .sheet(isPresented: $editing) { EditSheet(bubble: bubble).modifier(Follow()) }
             .sheet(item: $facing) { FaceSheet(bubble: bubble, part: $0.part, stuck: $0.stuck).modifier(Follow()) }
         }
     }
@@ -821,7 +832,7 @@ private struct Row: View {
         Group {
             Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash(String(localized: "已复制")) }
             Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine, bubble.id) }
-            Button("编辑", systemImage: "pencil") { editing = true }
+            Button("编辑", systemImage: "pencil") { home.lineEdit = bubble }
             Button("删除", systemImage: "trash", role: .destructive) {
                 let n = home.removalCount([bubble])
                 if n > 1 { asking = n } else { withAnimation { home.remove(bubble) } }
@@ -837,14 +848,24 @@ private struct RemoveAsk: ViewModifier {
     @Environment(Home.self) private var home
     @Binding var count: Int
     let bubble: Bubble
+    @Environment(\.horizontalSizeClass) private var width
+
     func body(content: Content) -> some View {
-        content.confirmationDialog("删除 \(count) 条消息？", isPresented: Binding { count > 0 } set: { if !$0 { count = 0 } }, titleVisibility: .visible) {
-            Button("删除 \(count) 条消息", role: .destructive) {
-                let n = home.removalCount([bubble])
-                if n == count { withAnimation { home.remove(bubble) } } else { Task { try? await Task.sleep(for: .milliseconds(400)); count = n } }      // 这期间又多了回复：按新的条数再问一次
-            }
-        } message: { Text("此消息及其后的 AI 回复将一并删除，其中的提醒和预约也会取消。删除后几秒内可以撤销。") }
+        let on = Binding { count > 0 } set: { if !$0 { count = 0 } }
+        if width == .regular {      // iPad：操作菜单会指着整行的中间弹，跟那条消息对不上；改成屏幕中间的提示框
+            content.alert("删除 \(count) 条消息？", isPresented: on) { go; Button("取消", role: .cancel) {} } message: { note }
+        } else {
+            content.confirmationDialog("删除 \(count) 条消息？", isPresented: on, titleVisibility: .visible) { go } message: { note }
+        }
     }
+
+    private var go: some View {
+        Button("删除 \(count) 条消息", role: .destructive) {
+            let n = home.removalCount([bubble])
+            if n == count { withAnimation { home.remove(bubble) } } else { Task { try? await Task.sleep(for: .milliseconds(400)); count = n } }      // 这期间又多了回复：按新的条数再问一次
+        }
+    }
+    private var note: Text { Text("此消息及其后的 AI 回复将一并删除，其中的提醒和预约也会取消。删除后几秒内可以撤销。") }
 }
 
 /// 它想了什么、做了什么：平时一行灰字，点开看全部
@@ -917,6 +938,7 @@ private struct Composer: View {
     @State private var shooting = false
     @State private var filing = false
     @AppStorage("returnSends") private var returnSends = true      // 回车直接发送；关了回车是换行
+    @State private var softAt: Date?      // 刚在实体键盘上按了 Shift+回车
     let said: () -> Void
     @FocusState private var focused: Bool
     @State private var keyboard = false      // 有的系统版本焦点不更新，键盘起来也算在打字
@@ -1141,6 +1163,10 @@ private struct Composer: View {
                 if !open { plus.padding(.leading, 6) }
                 TextField("输入消息", text: $text, prompt: Text("输入消息").foregroundStyle(Color(.secondaryLabel)), axis: .vertical)
                     .lineLimit(1...7).focused($focused)
+                    .onKeyPress(keys: [.return], phases: .down) { p in      // 只记下按着 Shift 没有，键还是交给系统：拼音打到一半按回车，输入法要用
+                        softAt = p.modifiers.contains(.shift) ? .now : nil
+                        return .ignored
+                    }
                     .accessibilityIdentifier("聊天.输入框")      // 自动测试按这个找：框里留着草稿时，那行灰字就没了
                     .padding(.vertical, 14).padding(.leading, open ? 18 : 0).padding(.trailing, 8)
                 if !open, home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.stop() } }
@@ -1174,7 +1200,10 @@ private struct Composer: View {
             Home.setDraft(home.id, now)      // 边打边存：退出 App 也不丢
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等
             // 回车就是发送：刚按的那下回车不留在字里
-            if returnSends, now.count == old.count + 1, now.hasSuffix("\n") { text = String(now.dropLast()); send() }
+            // 光标在中间按的也算；按着 Shift 的是换行
+            let soft = softAt.map { Date.now.timeIntervalSince($0) < 0.5 } ?? false
+            softAt = nil
+            if returnSends, !soft, Home.hitReturn(old, now) { text = old; send() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
@@ -1184,7 +1213,14 @@ private struct Composer: View {
                 if keyboard { UIApplication.shared.sendAction(#selector(UIResponder.reloadInputViews), to: nil, from: nil, for: nil) }
             }
         }
+        .onAppear {
+            guard let t = home.refocus else { return }      // 刚才打着字转了屏、拉了窗口：光标放回来
+            home.refocus = nil
+            guard Date.now.timeIntervalSince(t) < 3 else { return }
+            Task { try? await Task.sleep(for: .milliseconds(350)); focused = true }
+        }
         .onChange(of: focused) { _, now in
+            home.inputOn = now
             if !now { typing = false; return }
             Task {
                 try? await Task.sleep(for: .milliseconds(220))
@@ -1363,8 +1399,18 @@ struct Shimmer: ViewModifier {
     }
 }
 
+/// 改一条消息的那一页：挂在最外层
+struct LineEditing: ViewModifier {
+    @Environment(Home.self) private var home
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: Binding { home.lineEdit } set: { home.lineEdit = $0 }) { EditSheet(bubble: $0).modifier(Follow()) }
+            .onChange(of: home.id) { home.lineEdit = nil }      // 换了对话：那条已经不在眼前
+    }
+}
+
 /// 改一句：她的话改完可以从这里重新说；AI 的话改了，它会知道是她改的
-private struct EditSheet: View {
+struct EditSheet: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     let bubble: Bubble
@@ -1626,7 +1672,9 @@ private struct Pickable: ViewModifier {
                     Color.clear.contentShape(.rect).onTapGesture {
                         home.togglePick(bubble)
                     }
-                    .accessibilityElement().accessibilityLabel(picked ? "已选择" : "选择消息").accessibilityAddTraits(.isButton)
+                    .accessibilityElement()
+                    .accessibilityLabel(bubble.shown.isEmpty ? String(localized: "选择消息") : (bubble.mine ? String(localized: "你") : "AI") + "：" + String(bubble.shown.prefix(60)))      // 读出是哪一条，不然一排都叫「选择消息」
+                    .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
                 }
             }
             .animation(Motion.pick(Motion.fade), value: on)

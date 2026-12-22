@@ -2255,6 +2255,16 @@
         }
       }
     },
+    "你": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
+          }
+        }
+      }
+    },
     "你发送的": {
       "localizations": {
         "en": {
@@ -7407,16 +7417,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connected: %@"
-          }
-        }
-      }
-    },
-    "已选择": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selected"
           }
         }
       }

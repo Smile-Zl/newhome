@@ -85,6 +85,12 @@ import UserNotifications
     private(set) var top = 0         // 画面上从第几句画起（再前面的翻上去再画）
     @ObservationIgnored private var view: (was: (Int, Int?), now: (Int, Int?))?      // 删之前、删之后画到哪（撤销时还原）
     @ObservationIgnored var hopping: UUID?      // 正要跳到哪一句（还没滚过去）
+    var lineEdit: Bubble?                       // 正在改哪一条消息：编辑页挂在最外层，转屏、拉窗口把聊天页换掉时它还在
+    // iPad 转屏、拉窗口跨过分栏那条线，聊天页会重建一个。这几样让新的那个接得上
+    @ObservationIgnored var inputOn = false     // 输入框里正打着字
+    @ObservationIgnored var refocus: Date?      // 刚重建：把光标放回输入框
+    @ObservationIgnored var atEnd = true        // 聊天正停在最底下
+    @ObservationIgnored var seen: [UUID] = []   // 屏幕上看得见的是哪几句
     private(set) var foot: Int?      // 画到第几句为止（不含）。nil 是一直到最后；跳到以前某一句时，后面隔太远的先不画
     private(set) var skip = 0      // 再早的还有几截没拿出来（bubbles 是从第 skip 截起的）
     @ObservationIgnored private(set) var parts: [Page.Part] = []      // 早的那几截
@@ -569,6 +575,29 @@ import UserNotifications
         }
         hopping = line
         goChat += 1
+        Task { try? await Task.sleep(for: .milliseconds(450)); if id == chat, hopping == line { jumpTo = line } }
+    }
+
+    /// 这一下是不是只多了一个回车（在哪儿按的都算）
+    nonisolated static func hitReturn(_ old: String, _ now: String) -> Bool {
+        guard now.count == old.count + 1 else { return false }
+        var a = old.makeIterator(), b = now.makeIterator(), found = false
+        var x = a.next()
+        while let c = b.next() {
+            if !found, x != c { guard c == "\n" else { return false }; found = true; continue }
+            guard x == c else { return false }
+            x = a.next()
+        }
+        return found
+    }
+
+    /// 聊天页马上要重建：记下正打着字、正翻到哪，新的那个照着接上
+    func carryPlace() {
+        refocus = inputOn ? .now : nil
+        let mine = seen.filter { s in bubbles.contains { $0.id == s } }
+        guard !atEnd, !mine.isEmpty else { return }
+        let line = mine[mine.count / 2], chat = id
+        hopping = line
         Task { try? await Task.sleep(for: .milliseconds(450)); if id == chat, hopping == line { jumpTo = line } }
     }
 

@@ -346,7 +346,6 @@ Sources	已连接		Connected
 Sources	已连接 %@，重新连接将替换现有配置。		Connected to %@. Reconnecting will replace the current configuration.
 Sources	已连接的服务不支持图片生成。可连接 GPT、Gemini、Qwen、GLM、SiliconFlow 或 MiniMax。		Your connected services don’t support image generation. You can connect GPT, Gemini, Qwen, GLM, SiliconFlow, or MiniMax.
 Sources	已连接过本地模型，重新连接将替换原有配置。	已连接本地模型，重新连接将替换现有配置。	A local model is already connected. Reconnecting will replace the current configuration.
-Sources	已选择		Selected
 Sources	已选择 %lld 条		%lld Selected
 Sources	已选择要恢复的备份，完全退出并重新打开 App 后生效。		Backup selected for restore. It will take effect after you quit and reopen the app.
 Sources	应用		Apps
@@ -1000,3 +999,4 @@ Sources	更新密钥		Update Key
 Sources	提醒未设置：Yowo 没有通知权限		Reminder not set: Yowo isn’t allowed to send notifications
 Sources	请选择要恢复的备份。恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。		Choose a backup to restore. Your chats, memories, works and settings will be replaced with the contents of that backup.
 Sources	部分对话缺失		Some conversations missing
+Sources	你		You

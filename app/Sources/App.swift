@@ -61,6 +61,7 @@ import UserNotifications
             .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() }; home.playWaiting() }) { Switches().modifier(Follow()).modifier(Frosted()) }
             .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
             .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
+            .modifier(LineEditing())
             .modifier(Skin())
             .modifier(ZoomSpace())
             .modifier(CloudOffer())
@@ -233,6 +234,7 @@ private struct TabsRoot: View {
         .onChange(of: TabsRoot.split(wide, size), initial: true) { _, on in
             guard on != nav.beside else { return }
             let had = nav.chatting      // 正聊着的：分开、合上以后都还在聊天
+            if had { home.carryPlace() }
             if on { nav.chatting = false }      // 推着的聊天收回来，换到右边去
             nav.beside = on
             if had { nav.chatting = true }
