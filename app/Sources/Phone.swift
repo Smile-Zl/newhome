@@ -145,6 +145,7 @@ extension Home {
         if let no = again.trouble { return no + "，没加" }
         let asked = s.date
         if d["repeat"] as? String == "weekdays" { s.date = Phone.workday(s.date) }
+        if let end = again.rule?.recurrenceEnd?.endDate, s.date > end { return "头一次就已经过了 until 那天，一次都轮不上，没加" }
         var until: Date?
         if let endRaw = d["end"] as? String, !endRaw.isEmpty {
             guard let end = Phone.when(endRaw), end.date > asked || end.date == asked && s.allDay else { return "end 认不出，或者比开始还早，没加" }
@@ -200,6 +201,7 @@ extension Home {
         if again.rule != nil {
             guard let w = due else { return "要重复就得写 due：头一次是什么时候" }
             if d["repeat"] as? String == "weekdays" { due = (Phone.workday(w.date), w.allDay) }
+            if let end = again.rule?.recurrenceEnd?.endDate, let first = due?.date, first > end { return "头一次就已经过了 until 那天，一次都轮不上，没加" }
         }
         if let no = await Phone.allow(.reminder) { return no }
         guard let into = Phone.store.defaultCalendarForNewReminders() else { return "手机上没有能加提醒的列表" }

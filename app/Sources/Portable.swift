@@ -24,12 +24,12 @@ nonisolated enum Portable {
         }
         /// 样式里的 url(…)、@import "…"
         func styled(_ text: String, _ path: String, _ trail: [String]) -> String {
-            let one = change(text, #"(\burl\(\s*)(["']?)([^"')\s:]+)\2(\s*\))"#) { m in packed(full(m[3], from: path), trail).map { m[1] + "\"" + $0 + "\"" + m[4] } }
-            return change(one, #"(@import\s+)(["'])([^"'\n:]+)\2"#) { m in packed(full(m[3], from: path), trail).map { m[1] + "\"" + $0 + "\"" } }
+            let one = change(text, #"(\burl\(\s*)(["']?)([^"')\s:]+)\2(\s*\))"#) { m in packed(full(m[3], from: path), trail).map { m[1] + m[2] + $0 + m[2] + m[4] } }      // 引号照原来的：这一段可能写在 style="…"、JS 的字符串里
+            return change(one, #"(@import\s+)(["'])([^"'\n:]+)\2"#) { m in packed(full(m[3], from: path), trail).map { m[1] + m[2] + $0 + m[2] } }
         }
         var body = styled(linked(html, "/", []), "/", [])
         body = change(body, #"(\b(?:src|href)\s*=\s*)(["']?)((?:\./|/)?(?:f|lib)/[^"'\s>]+)\2"#) { m in
-            packed(full(m[3], from: "/"), []).map { m[1] + "\"" + $0 + "\"" }
+            packed(full(m[3], from: "/"), []).map { m[1] + m[2] + $0 + m[2] }
         }
         let loose = files.filter { !["js", "mjs", "css"].contains($0.key.split(separator: ".").last.map { $0.lowercased() } ?? "") }      // 页面里 fetch('/f/levels/1.json') 要拿的
         let json = (try? JSONEncoder().encode(loose)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"

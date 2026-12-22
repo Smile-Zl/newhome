@@ -132,10 +132,10 @@ extension Home {
         guard let upTo = now.last?.id ?? edge else { return nil }
         let old = Home.masked(base), ids = old + part.map(\.id.uuidString).filter { !old.contains($0) }
         let masks = try await vault?.chatMasks(ids) ?? [:]      // 忘掉的话不进提要
-        var crowd = false      // 这几句是还在群里时说的（后来转回了单聊）：别家说的也写名字，不当成自己说的
+        var crowd = false      // 这几句是还在群里时说的（后来转回了单聊）：一律写名字，以后换谁来看都分得清
         let lines = part.map { b -> String in
             if b.mine { crowd = b.ears.count > 1 }
-            let other = isGroup || crowd && !b.who.isEmpty && b.who != mind.id
+            let other = isGroup || crowd && !b.who.isEmpty
             // 记忆那几只手的参数里有记下、忘掉的原话，不带
             // 群里：写名字（提要是几家共用的，写「你」分不清是谁说的）
             return (b.mine ? "对方：" : other ? Crowd.name(Crowd.author(b, members: members), minds: minds) + "：" : "你：") + Vault.cover(b.text, masks[b.id.uuidString] ?? [])

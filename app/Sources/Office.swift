@@ -197,9 +197,10 @@ nonisolated extension FileText {
             default: return nil
             }
         }
-        if code.range(of: "\\[(h+|m+|s+)\\]", options: [.regularExpression, .caseInsensitive]) != nil { return .long }
-        // 引号里的字、转义的字、方括号里的颜色和地区都不算；分号后面是负数的写法
-        let c = code.replacingOccurrences(of: "\"[^\"]*\"|\\\\.|\\[[^\\]]*\\]|_.|\\*.", with: "", options: .regularExpression).prefix { $0 != ";" }.lowercased()
+        // 引号里的字、转义的字不算；分号后面是负数的写法
+        let bare = code.replacingOccurrences(of: "\"[^\"]*\"|\\\\.|_.|\\*.", with: "", options: .regularExpression).prefix { $0 != ";" }.lowercased()
+        if bare.range(of: "\\[(h+|m+|s+)\\]", options: .regularExpression) != nil { return .long }
+        let c = bare.replacingOccurrences(of: "\\[[^\\]]*\\]", with: "", options: .regularExpression)      // 方括号里的颜色、地区也不算
         if c.contains("general") { return nil }
         if c.contains("y") || c.contains("d") { return .day }
         if c.contains("h") || c.contains("s") { return .time }
@@ -220,8 +221,8 @@ nonisolated extension FileText {
             let hm = "\(s / 3600):" + String(format: "%02d", s / 60 % 60)
             return s % 60 == 0 ? hm : hm + String(format: ":%02d", s % 60)
         }
-        if form == .long || (v < 1 && !late) { return clock(secs) }
         if form == .time { return clock(secs % 86400) }      // 只写钟点：前面的日子不算
+        if form == .long || (v < 1 && !late) { return clock(secs) }
         var days = secs / 86400
         if late { days += 1462 } else if days < 60 { days += 1 }      // 它当 1900 年有 2 月 29 日，那之前差一天
         let c = utc.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(days - 25569) * 86400))

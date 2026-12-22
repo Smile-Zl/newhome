@@ -564,7 +564,7 @@ extension Home {
             }
             for j in acts.indices where acts[j].name == "contact" && !readOK("contact") {      // 通讯录收回了：它手上查来的号码也不再带，连原样一起丢
                 var d = JSON.read(acts[j].input) ?? [:]
-                if let w = d["who"] as? String, Person.number(w) != nil || w.contains("@") { d["who"] = "（不再带）"; acts[j].input = JSON.write(d); acts[j].result = "（办过了，号码不再带）"; hidLife = true }
+                if let w = d["who"] as? String, Person.number(w) != nil || w.contains("@") { d["who"] = "（不再带）"; acts[j].input = JSON.write(d); if !Home.barred(acts[j]) { acts[j].result = "（办过了，号码不再带）" }; hidLife = true }
             }
             // 读到以后，同一回合后面几步想的时候可能复述过：那几步的原样也不带
             if hidLife || lifeSeen { raw = ""; cut = true }

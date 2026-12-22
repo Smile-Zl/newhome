@@ -84,9 +84,11 @@ extension Home {
     /// 以前装的现成应用，还是原样没改过的：换成现在这版。改过的不动
     func freshenPresets() {
         for p in Preset.all {
-            guard let t = made(p.name), let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"), let new = try? Data(contentsOf: u),
-                  let had = try? Data(contentsOf: box.page(t.id)), Preset.past[p.name]?.contains(Preset.fingerprint(had)) == true else { continue }
-            try? new.write(to: box.page(t.id), options: .atomic)
+            guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"), let new = try? Data(contentsOf: u) else { continue }
+            for t in apps where p.names.contains(t.name) {
+                guard let had = try? Data(contentsOf: box.page(t.id)), Preset.past[p.name]?.contains(Preset.fingerprint(had)) == true else { continue }
+                try? new.write(to: box.page(t.id), options: .atomic)
+            }
         }
     }
 

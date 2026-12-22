@@ -159,12 +159,12 @@ extension Home {
             last = at
             if let at { all.append(Sift.Line(id: l.id, mine: l.mine, text: l.text, at: at, who: l.who, ears: l.ears)) }
         }
-        // 群聊转回单聊以前说的，还照群里的算（跟谁的约定归谁）。只理到转回来为止，后面的下一次再理
+        // 在场的是谁，照说那句话的时候算（群聊转回单聊、群里换过人）：人一变就切开，前面的先理，后面的下一次再理
         var split = false
-        if crowd.isEmpty, let i = all.firstIndex(where: { $0.mine && !$0.text.isEmpty && $0.at.timeIntervalSince1970 > after }) {
-            func room(_ l: Sift.Line) -> [String] { (l.ears?.count ?? 0) > 1 ? l.ears ?? [] : [] }
+        if let i = all.firstIndex(where: { $0.mine && !$0.text.isEmpty && $0.at.timeIntervalSince1970 > after }) {
+            func room(_ l: Sift.Line) -> [String] { if let there = l.ears, there.count > 1 { return there } else { return e.group ?? [] } }
             crowd = room(all[i])
-            if let j = all[i...].firstIndex(where: { $0.mine && Set(room($0)) != Set(crowd) }) { all = Array(all[..<j]); split = true }      // 在场的人变了：切在这儿
+            if let j = all[i...].firstIndex(where: { $0.mine && Set(room($0)) != Set(crowd) }) { all = Array(all[..<j]); split = true }
         }
         let talked = all.last { l in !l.mine && l.who.map { crowd.contains($0) } == true }?.who
         guard let who = crowd.isEmpty ? e.who : ([talked].compactMap { $0 } + crowd).first(where: { c in minds.contains { $0.id == c } }), let mind = minds.first(where: { $0.id == who }) else { return }
