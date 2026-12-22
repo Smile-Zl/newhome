@@ -57,6 +57,7 @@ struct Connect: View {
         .safeAreaInset(edge: .bottom) { HelperBar() }
         .onAppear {
             if entry.isEmpty { entry = Keychain.read(provider.id + ".proxy") }
+            if home.minds.isEmpty { guide = true }      // 头一回接：步骤直接摊开，不用自己找
         }
         .onChange(of: home.roads) { entry = Keychain.read(provider.id + ".proxy") }      // 小帮手替人填了：这页跟着换
         .onChange(of: entry, initial: true) { said = nil; trouble = nil; home.pageEntry = entry }
@@ -172,7 +173,7 @@ struct Connect: View {
     /// 这一家怎么接，一步一步
     private var steps: [Step] {
         [Step(text: String(localized: "在官网登录"), label: String(localized: "打开官网"), act: { site = true }),
-         Step(text: String(localized: "创建并复制 API 密钥")),
+         Step(text: String(localized: "在打开的页面中创建 API 密钥，并复制")),
          Step(text: provider.pay),
          Step(text: String(localized: "返回此处轻点「粘贴」，再轻点右上角的「连接」"))]
     }

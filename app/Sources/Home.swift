@@ -1595,7 +1595,7 @@ import UserNotifications
     }
 
     func pick(_ l: Look, _ act: Act, in b: Bubble, from spot: CGPoint) {
-        wear(l, from: spot, keep: true)
+        wear(l, by: b.key(act), from: spot, keep: true)      // 记着是这一步换的：底下出「撤销」
         if let i = b.acts.firstIndex(of: act) { b.acts[i].result = "对方点了「\(l.name ?? "其中一个")」，已经换上" }
         save()
     }

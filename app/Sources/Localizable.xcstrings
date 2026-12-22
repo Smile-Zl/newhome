@@ -809,6 +809,16 @@
         }
       }
     },
+    "API 密钥不正确或已失效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The API key is incorrect or no longer valid."
+          }
+        }
+      }
+    },
     "API 密钥无效": {
       "localizations": {
         "en": {
@@ -3543,16 +3553,6 @@
         }
       }
     },
-    "创建并复制 API 密钥": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create and copy an API key"
-          }
-        }
-      }
-    },
     "创建群聊": {
       "localizations": {
         "en": {
@@ -5081,6 +5081,16 @@
         }
       }
     },
+    "在打开的页面中创建 API 密钥，并复制": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create an API key on that page, then copy it"
+          }
+        }
+      }
+    },
     "在提醒时间之前，系统允许时会提前在后台完成查询，计入用量。": {
       "localizations": {
         "en": {
@@ -6009,16 +6019,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Incorrect Password"
-          }
-        }
-      }
-    },
-    "密钥不正确": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The API key is incorrect."
           }
         }
       }
@@ -8813,6 +8813,16 @@
         }
       }
     },
+    "提醒未设置：Yowo 没有通知权限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder not set: Yowo isn’t allowed to send notifications"
+          }
+        }
+      }
+    },
     "提醒，%@，%@": {
       "localizations": {
         "en": {
@@ -10233,6 +10243,16 @@
         }
       }
     },
+    "更新密钥": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Key"
+          }
+        }
+      }
+    },
     "最多 %lld 字": {
       "localizations": {
         "en": {
@@ -10909,6 +10929,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No voice service is connected."
+          }
+        }
+      }
+    },
+    "未连接网络，请检查网络后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Check your network and try again."
           }
         }
       }
@@ -12589,16 +12619,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This request came from “%@”, but the conversation has switched to another AI. To continue, ask it to read again"
-          }
-        }
-      }
-    },
-    "此账户余额不足": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This account has insufficient balance."
           }
         }
       }
@@ -15053,16 +15073,6 @@
         }
       }
     },
-    "设备未连接网络": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your device isn’t connected to the internet."
-          }
-        }
-      }
-    },
     "设置": {
       "localizations": {
         "en": {
@@ -15443,6 +15453,26 @@
         }
       }
     },
+    "请在「设置」中允许 Yowo 使用语音识别和麦克风。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Yowo to use Speech Recognition and the Microphone in Settings."
+          }
+        }
+      }
+    },
+    "请在「设置」中允许 Yowo 使用麦克风。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Yowo to use the Microphone in Settings."
+          }
+        }
+      }
+    },
     "请在系统「设置 → Yowo → 位置」中允许使用位置。": {
       "localizations": {
         "en": {
@@ -15819,6 +15849,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adjust Screen Brightness"
+          }
+        }
+      }
+    },
+    "账户余额不足，请在服务商官网充值后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account balance is too low. Top up on the provider’s website and try again."
           }
         }
       }
@@ -17063,26 +17103,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "JSON output must be enabled in SearXNG settings."
-          }
-        }
-      }
-    },
-    "需要在「设置 → Yowo」中开启麦克风": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn on Microphone in Settings → Yowo"
-          }
-        }
-      }
-    },
-    "需要在「设置 → Yowo」中开启麦克风和语音识别": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn on Microphone and Speech Recognition in Settings → Yowo"
           }
         }
       }

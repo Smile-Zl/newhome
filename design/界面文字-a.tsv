@@ -7,7 +7,7 @@ Sources	（仅显示前 %lld 条）		 (showing the first %lld)
 Sources	（无标题）		(Untitled)
 Sources	逾期		Overdue
 Sources	全天		All Day
-Sources	需要在「设置 → Yowo」中开启麦克风和语音识别		Turn on Microphone and Speech Recognition in Settings → Yowo
+Sources	请在「设置」中允许 Yowo 使用语音识别和麦克风。		Allow Yowo to use Speech Recognition and the Microphone in Settings.
 Sources	当前无法使用语音识别		Speech recognition is currently unavailable
 Sources	麦克风暂时无法使用		The microphone is temporarily unavailable
 Sources	单色		Single Color
@@ -63,7 +63,6 @@ Sources	未能保存到 iCloud：%@		Unable to save to iCloud: %@
 Sources	备份尚未从 iCloud 下载完成，请稍后重试		The backup hasn’t finished downloading from iCloud. Try again later
 Sources	已有一份待恢复的备份。如需改用 iCloud 中的备份，请先在设置中取消恢复		A backup is already waiting to be restored. To use the iCloud backup instead, cancel the restore in Settings first
 Sources	实时语音需要该服务商的 API 密钥		Live Voice requires an API key from this provider
-Sources	需要在「设置 → Yowo」中开启麦克风		Turn on Microphone in Settings → Yowo
 Sources	实时语音未能接通，请稍后重试或关闭「实时语音」		Live Voice couldn’t connect. Try again later or turn off Live Voice
 Sources	实时语音连接已断开		Live Voice disconnected
 Sources	实时语音未能接通，请检查密钥或关闭「实时语音」		Live Voice couldn’t connect. Check your key or turn off Live Voice
@@ -216,7 +215,7 @@ Sources	无法连接：这是手机本机的地址。请填写运行服务的电
 Sources	已填入扫码结果，请核对后轻点「连接」		The scanned details have been filled in. Check them, then tap Connect
 Sources	在官网登录		Sign in on the official website
 Sources	打开官网		Open Website
-Sources	创建并复制 API 密钥		Create and copy an API key
+Sources	在打开的页面中创建 API 密钥，并复制		Create an API key on that page, then copy it
 Sources	返回此处轻点「粘贴」，再轻点右上角的「连接」		Return here and tap Paste, then tap Connect in the upper-right corner
 Sources	代理地址格式不正确，未能打开。请返回修改后重试。		The proxy address is invalid, so the page wasn’t opened. Go back, correct it, and try again.
 Sources	无法连接到服务器，或当前线路无法访问该服务器。请返回检查第二栏是否填写正确。		Unable to reach the server, or it can’t be reached through this route. Go back and check that the second field is correct.
@@ -352,7 +351,7 @@ Sources	%@ %lld 次		%1$@ (%2$lld times)
 Sources	使用了 %lld 个工具		one:Used %lld tool|other:Used %lld tools
 Sources	另外 %lld 项		%lld more
 Sources	工具调用		Tool Call
-Sources	设备未连接网络		Your device isn’t connected to the internet.
+Sources	未连接网络，请检查网络后重试		No internet connection. Check your network and try again.
 Sources	无法打开此网页		Can’t Open This Page
 Sources	无法在此打开该文件，请使用 Safari 浏览器		This file can’t be opened here. Use Safari instead.
 Sources	让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问		Let “%1$@” view webpages on “%2$@” using your signed-in session? The AI only sees the content on the page and doesn’t get your password or sign-in details. After you allow this, you won’t be asked again for this website.

@@ -128,7 +128,7 @@ import SwiftUI
         wanted = true
         let ok = await Listener.allowed()
         guard wanted, round == mine else { return }      // 等权限的时候停了、离开了、又点了一次
-        guard ok else { wanted = false; trouble = String(localized: "需要在「设置 → Yowo」中开启麦克风和语音识别"); return }
+        guard ok else { wanted = false; trouble = Listener.lacks; return }
         // 先用苹果新的识别（全在手机上、更快）；用不了再用原来的
         let l = await Analyze.locale()
         guard wanted, round == mine else { return }
@@ -217,6 +217,11 @@ import SwiftUI
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playback, mode: .default)
         try? s.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// 少的是哪一样权限：直接说缺什么，在哪儿开
+    static var lacks: String {
+        SFSpeechRecognizer.authorizationStatus() != .authorized ? String(localized: "请在「设置」中允许 Yowo 使用语音识别和麦克风。") : String(localized: "请在「设置」中允许 Yowo 使用麦克风。")
     }
 
     /// 两样权限都要；问过拒绝的直接说不行

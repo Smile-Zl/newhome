@@ -995,3 +995,6 @@ Sources	删除后无法恢复。		This action can’t be undone.
 Widgets	已删除		Deleted
 Widgets	已删除。长按可重新选择		Deleted. Touch and hold to choose another.
 Sources	未能保存到本机，请检查存储空间后重试。		Couldn’t save to this device. Check your storage and try again.
+Sources	请在「设置」中允许 Yowo 使用麦克风。		Allow Yowo to use the Microphone in Settings.
+Sources	更新密钥		Update Key
+Sources	提醒未设置：Yowo 没有通知权限		Reminder not set: Yowo isn’t allowed to send notifications

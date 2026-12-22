@@ -436,7 +436,7 @@ struct Desk: View {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         if !home.bubbles.isEmpty { home.fresh() }      // 从首页说的：开一段新的
-        if home.say(t) { text = "" }
+        if home.say(t) { text = "" } else if home.mind == nil { carryText() }      // 还没接 AI：这句带进聊天的输入框，接好了直接发
         typing = false
         chat()
     }

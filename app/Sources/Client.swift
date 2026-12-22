@@ -20,11 +20,11 @@ nonisolated enum Trouble: Error, Equatable {
 
     var words: String {
         switch self {
-        case .key: String(localized: "密钥不正确")
-        case .money: String(localized: "此账户余额不足")
+        case .key: String(localized: "API 密钥不正确或已失效")
+        case .money: String(localized: "账户余额不足，请在服务商官网充值后重试")
         case .busy: String(localized: "服务繁忙，请稍后重试")
         case .road: String(localized: "当前网络无法连接此服务")
-        case .offline: String(localized: "设备未连接网络")
+        case .offline: String(localized: "未连接网络，请检查网络后重试")
         case .address: String(localized: "地址无效")
         case .other(let s): s
         }

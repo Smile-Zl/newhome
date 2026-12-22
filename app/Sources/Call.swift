@@ -14,6 +14,7 @@ import SwiftUI
     private(set) var said = ""            // AI 这一回说到现在的
     private(set) var level: Float = 0     // 现在的音量（0 到 1），画动画用
     var trouble: String?
+    var denied = false      // 打不了是因为没给权限：弹窗里给去开的按钮
     @ObservationIgnored let wire = Wire()
     @ObservationIgnored private var recognizer: SFSpeechRecognizer?
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
@@ -139,7 +140,7 @@ import SwiftUI
         let openAI = home.callOpener?.ai
         var opener = home.callOpener.flatMap { $0.chat == openFor ? $0.text : nil }      // 约好的回聊：接通后先让 AI 开口；一开始就取走，失败了也不留给下次
         home.callOpener = nil
-        guard await Listener.allowed() else { trouble = String(localized: "需要在「设置 → Yowo」中开启麦克风和语音识别"); phase = .ended; return }
+        guard await Listener.allowed() else { denied = true; trouble = Listener.lacks; phase = .ended; return }
         guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { trouble = String(localized: "当前无法使用语音识别"); phase = .ended; return }
         guard Ability.onDevice(rec) != nil else { trouble = Ability.noDevice; phase = .ended; return }
         guard !Task.isCancelled, phase != .ended, home.id == openFor else { phase = .ended; return }      // 等权限的时候挂了、换了对话：不开麦克风
@@ -854,7 +855,8 @@ struct CallView: View {
         .onChange(of: phase) { _, p in if p != .active { call.closeEye() } }      // 锁屏、切走：相机关掉（正在开的也作废）
         .onDisappear { call.hangUp(); home.sleepy = false }
         .alert("无法通话", isPresented: Binding { call.trouble != nil } set: { if !$0 { call.trouble = nil; dismiss() } }) {
-            Button("确定", role: .cancel) {}
+            if call.denied { Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } }
+            Button(call.denied ? "取消" : "确定", role: .cancel) {}
         } message: { Text(call.trouble ?? "") }
     }
 

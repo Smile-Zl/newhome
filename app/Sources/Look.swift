@@ -754,14 +754,23 @@ struct Trace: View {
         if let m = act.meme {
             MemeView(id: m)
         } else if looks.count > 1, !act.refused {
-            LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
-                ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
-                    let next = home.fixed(l).over(home.look)
-                    Spot { home.pick(next, act, in: bubble, from: $0) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
+            VStack(alignment: .leading, spacing: 14) {
+                LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
+                    ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
+                        let next = home.fixed(l).over(home.look)
+                        Spot { home.pick(next, act, in: bubble, from: $0) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
+                    }
                 }
+                .disabled(home.tweaking)
+                .sensoryFeedback(.selection, trigger: home.look) { _, new in new.haptics != false }
+                if home.worn == bubble.key(act) { changed }
             }
-            .disabled(home.tweaking)
-            .sensoryFeedback(.selection, trigger: home.look) { _, new in new.haptics != false }
+        } else if Home.mute(act) {
+            HStack(spacing: 14) {
+                Text("提醒未设置：Yowo 没有通知权限").foregroundStyle(.secondary)
+                Button("前往设置") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
+            }
+            .font(.ui(.subheadline))
         } else if act.ticket != nil {
             Receipt(bubble: bubble, act: act)
         } else if act.result.hasPrefix("对方还没同意"), let w = Home.asked(act.result) {
@@ -788,14 +797,17 @@ struct Trace: View {
             Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.ui(.subheadline))
         } else if act.name == "remember", act.result.hasPrefix("记下了") {
             SavedChip(act: act, bubble: bubble)
-        } else if home.worn == bubble.key(act) {
-            HStack(spacing: 16) {      // 次要的：小字、灰的，不抢正文
-                Button("撤销", systemImage: "arrow.uturn.backward") { home.back() }
-                Button("手动调整", systemImage: "slider.horizontal.3") { home.styling = true }
-            }
-            .font(.ui(.footnote)).foregroundStyle(.secondary).buttonStyle(.plain)
-            .disabled(home.tweaking)
+        } else if home.worn == bubble.key(act) { changed }
+    }
+
+    /// 刚换了样子：能撤、能自己调。次要的：小字、灰的，不抢正文
+    private var changed: some View {
+        HStack(spacing: 16) {
+            Button("撤销", systemImage: "arrow.uturn.backward") { home.back() }
+            Button("手动调整", systemImage: "slider.horizontal.3") { home.styling = true }
         }
+        .font(.ui(.footnote)).foregroundStyle(.secondary).buttonStyle(.plain)
+        .disabled(home.tweaking)
     }
 }
 

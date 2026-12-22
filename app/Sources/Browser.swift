@@ -145,7 +145,7 @@ import WebKit
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
         let e = e as NSError
         guard e.code != NSURLErrorCancelled, !(e.domain == "WebKitErrorDomain" && e.code == 102) else { return }      // 换了一页、被上面拦下的，不算打不开
-        trouble = e.code == NSURLErrorNotConnectedToInternet ? String(localized: "设备未连接网络") : String(localized: "无法打开此网页")
+        trouble = e.code == NSURLErrorNotConnectedToInternet ? String(localized: "未连接网络，请检查网络后重试") : String(localized: "无法打开此网页")
         sync()
     }
 
