@@ -124,7 +124,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let ai = response.notification.request.content.userInfo["ai"] as? String
         let at = response.notification.date
         let app = response.notification.request.content.userInfo["app"] as? Int
-        let every = response.notification.request.content.userInfo["label"] as? String ?? Rule(response.notification.request)?.label      // 重复的：每周五 18:00
+        let every = response.notification.request.content.userInfo["label"] as? String ?? Rule(response.notification.request)?.shown      // 重复的：每周五 18:00
         // 通知上直接点的动作：不打开 App
         switch response.actionIdentifier {
         case "done": Scout.remove([ticket]); done(); return      // 跟进的：首页「正在跟进」里也不留了

@@ -1294,7 +1294,7 @@ struct CoreTests {
         ])
         #expect(got.map(\.kind) == ["call", "follow", "remind", "near"])      // 按时间先后
         #expect(got.map(\.text) == ["预约的语音通话时间已到，轻点以接通。", "机票降价没有", "取快递", "买牛奶"])
-        #expect(got[3].line == "- 〔到地方提醒〕「盒马」附近  买牛奶（编号 ar.fff）")      // 跟进写的是盯的那件事，不是通知上的客套话
+        #expect(got[3].line == "- 〔到地方提醒〕到「盒马」附近时  买牛奶（编号 ar.fff）")      // 跟进写的是盯的那件事，不是通知上的客套话
         #expect(got[2].line.hasPrefix("- 〔提醒〕") && got[2].line.contains("取快递") && got[2].line.hasSuffix("（编号 er.aaa）"))      // 编号是通知标识的后六位
     }
 

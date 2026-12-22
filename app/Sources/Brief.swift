@@ -28,7 +28,8 @@ enum Brief {
         do { try await c.add(UNNotificationRequest(identifier: id, content: n, trigger: t)); return true } catch { return false }
     }
 
-    static let ask = "〔今天的简报〕帮我看看今天：天气（我在哪你记得就直接查，不知道就问我）、今天的日程和待办、有什么要提前准备或者注意的。简短一点，像早上随口跟我说那样，最后一句问问我今天有没有要你帮忙盯着的事。"
+    /// 点开以后替用户说的那句：跟着界面语言（AI 照它用的语言答）
+    static let ask = String(localized: "〔今天的简报〕帮我看看今天：天气（我在哪你记得就直接查，不知道就问我）、今天的日程和待办、有什么要提前准备或者注意的。简短一点，像早上随口跟我说那样，最后一句问问我今天有没有要你帮忙盯着的事。")
 }
 
 extension Home {
@@ -110,7 +111,7 @@ extension Home {
 
     /// 她点开了跟进的通知：回到那段对话，替她问一句
     func followed(_ about: String, chat: UUID?, every: String? = nil, ai: String? = nil) {
-        let ask = every.map { "〔跟进〕" + $0 + " 要办的：" + about + "。到时间了，现在帮我办。" } ?? "〔跟进〕你之前说到时间帮我盯着：" + about + "。现在帮我看看怎么样了。"
+        let ask = every.map { String(localized: "〔跟进〕\($0) 要办的：\(about)。到时间了，现在帮我办。") } ?? String(localized: "〔跟进〕你之前说到时间帮我盯着：\(about)。现在帮我看看怎么样了。")
         playing = nil
         goChat += 1
         guard let chat, entries.contains(where: { $0.id == chat }) else {
@@ -122,6 +123,6 @@ extension Home {
         open(chat)
         guard id == chat, mind != nil else { return }
         let who = isGroup ? ai.flatMap { a in minds.first { $0.id == a }?.name } : nil      // 群里：当初谁答应的，点名让谁来办
-        _ = say((who.map { $0 + "，" } ?? "") + ask, quick: true)
+        _ = say((who.map { $0 + String(localized: "，") } ?? "") + ask, quick: true)
     }
 }
