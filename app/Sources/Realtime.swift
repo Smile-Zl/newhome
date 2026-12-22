@@ -149,7 +149,7 @@ nonisolated enum Realtime {
         case "response.done": return [.turnDone]
         case "error":
             let msg = (e["error"] as? [String: Any])?["message"] as? String ?? ""
-            return msg.localizedCaseInsensitiveContains("cancel") ? [.other] : [.failed(msg)]      // 打断时取消回复的那种不算
+            return msg.localizedCaseInsensitiveContains("cancel") || msg.localizedCaseInsensitiveContains("already shorter") ? [.other] : [.failed(msg)]      // 打断时取消回复的那种不算
         default: return [.other]
         }
     }
@@ -382,6 +382,7 @@ extension Call {
         var said = "", saidFor: String?       // 它这一回说到的字、是第几回回复
         var cut = Set<String>()               // 被她打断的那几回回复：迟到的声音和字都不要
         var playing: (item: String, rid: String)?
+        var got = 0.0                         // 正放着的这条，收到了多少毫秒的声音
         var started = false
         var muted = false                     // 按了「打断」：这一回剩下的声音和字都不要，到它这回完、或者她开口为止
         func addMine(_ text: String) -> Bubble {
@@ -393,7 +394,7 @@ extension Call {
         }
         /// 它停下：不放了，说到哪留到哪
         func stopIts() {
-            let ms = link.hush()
+            let ms = min(link.hush(), Int(got))      // 播放器的钟把等它开口的那段也算进去了：不能超过这条声音本身的长度，不然那边报错、通话就断了
             if let p = playing {
                 cut.insert(p.rid)
                 if k == .openai { Task { try? await link.send(["type": "conversation.item.truncate", "item_id": p.item, "content_index": 0, "audio_end_ms": ms]) } }
@@ -464,7 +465,11 @@ extension Call {
                 case .audio(let d, let rid, let item):
                     if muted || rid.map(cut.contains) == true { break }
                     if k == .gemini, let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines); hers = nil; home.save() }      // 它开口了：她那句算说完
-                    if let rid, let item { playing = (item, rid) }
+                    if let rid, let item {
+                        if playing?.item != item { got = 0 }
+                        playing = (item, rid)
+                    }
+                    got += Double(d.count) * 3 / 4 / 48      // base64 → 16 位单声道，一秒 24000 个
                     link.play(d)
                     setPhase(.speaking)
                 case .itsPiece(let t, let rid):

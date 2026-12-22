@@ -930,6 +930,7 @@ import UserNotifications
 
     /// 谁来回：群里按点名、轮流排好，一家一家说；不是群就现在接着的那一家
     func respond() {
+        settleRoom()      // 开着这段的时候在别处换过 AI：发之前再对一遍，不发给群外的
         if orphan, !isGroup { flash(String(localized: "这段对话的 AI 已断开，请新建对话")); return }
         guard isGroup else { queue = []; answer(); return }
         let plan = Crowd.plan(said: bubbles.last(where: \.mine)?.text ?? "", members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine && !$0.nod }.map(\.who))
@@ -1462,6 +1463,7 @@ import UserNotifications
     func save() {
         let first = bubbles.first(where: \.mine)
         guard first != nil || skip > 0 else { return }
+        if UserDefaults.standard.string(forKey: "removed.whole") == id.uuidString { UserDefaults.standard.removeObject(forKey: "removed.whole") }      // 删空以后又说了新的：这段还要，下次打开不能删
         let lines = linesToKeep()
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
         let group = isGroup

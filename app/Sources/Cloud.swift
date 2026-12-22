@@ -84,11 +84,9 @@ nonisolated enum Cloud {
     static func offer(_ all: [URL]) -> [URL] {
         // 每台设备各给最近的一份：手机和 iPad 都备份过，不能只给最后备份的那台。最近那份缺了东西的，再给它最近一份完整的
         var out: [URL] = [], seen = Set<String>()
-        for u in all where seen.insert(owner(u) ?? "").inserted {
-            out.append(u)
-            if !whole(u), let good = all.first(where: { owner($0) == owner(u) && whole($0) }) { out.append(good) }
-        }
-        return Array(out.prefix(4))
+        for u in all where seen.insert(owner(u) ?? "").inserted { out.append(u) }
+        out += out.filter { !whole($0) }.compactMap { u in all.first { owner($0) == owner(u) && whole($0) } }
+        return Array(out.prefix(6))
     }
     static func whole(_ u: URL) -> Bool { !u.lastPathComponent.hasSuffix(" 缺") }
 
