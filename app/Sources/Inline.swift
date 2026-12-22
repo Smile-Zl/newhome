@@ -8,17 +8,20 @@ nonisolated enum Inline {
     static func text(_ s: String) -> AttributedString {
         guard s.contains(where: { "*~$\\".contains($0) }) else { return plain(s) }
         let c = Array(s)
-        var out = AttributedString(), buf = "", i = 0
+        var out = AttributedString(), buf = "", i = 0, drop = -1, shut = -1      // 要去掉的、系统认得的那一对，收尾在哪
         while i < c.count {
             let x = c[i], n = run(c, i)
+            if i == drop { i += n; continue }
             if let m = math(c, i) { out += plain(buf) + Formula.text(m.text); (buf, i) = ("", m.end); continue }
             if x == "\\", i + 1 < c.count { buf += String(c[i...(i + 1)]); i += 2; continue }
             if x == "`" { let end = code(c, i, n); buf += String(c[i..<end]); i = end; continue }      // 代码里的不算
             if x == "~" { buf += n == 1 && !link(c, i) ? "\\~" : String(repeating: "~", count: n); i += n; continue }
             guard x == "*" else { buf.append(x); i += 1; continue }
             if times(c, i, n) { buf += link(c, i) ? "*" : "\\*"; i += 1; continue }
+            if i <= shut { buf += String(repeating: "*", count: n); i += n; continue }      // 在系统认得的那一对里头（连同收尾）：原样
             guard n <= 3, !gap(c, i + n), let end = close(c, i + n, n) else { buf += String(repeating: "*", count: n); i += n; continue }
-            if seen(c[i + n], gap(c, i - 1) ? nil : c[i - 1]), seen(c[end - 1], gap(c, end + n) ? nil : c[end + n]) { buf += String(c[i..<(i + n)]); i += n; continue }      // 系统认得的留给它
+            if seen(c[i + n], gap(c, i - 1) ? nil : c[i - 1]), seen(c[end - 1], gap(c, end + n) ? nil : c[end + n]) { buf += String(c[i..<(i + n)]); (shut, i) = (end, i + n); continue }      // 系统认得的留给它
+            if let k = buf.lastIndex(of: "["), !buf[k...].contains("]"), String(c[end...].prefix(300)).contains("](") { drop = end; i += n; continue }      // 在 [链接]() 的字里：拆开链接就断了，只去掉星号
             out += plain(buf) + strong(text(String(c[(i + n)..<end])), n)
             (buf, i) = ("", end + n)
         }
