@@ -160,6 +160,8 @@ import UserNotifications
     @ObservationIgnored var pageWanted = ""
     private(set) var things: [Thing]
     var playing: Thing?            // 正开着哪个小程序
+    @ObservationIgnored var playNext: Thing?      // 等眼前这张弹页收好了再打开的小程序
+    func playWaiting() { if let t = playNext { playNext = nil; playing = t } }
     var unsavedApp: String?        // 开着的这个小程序，数据写不进手机：在它那一页上说
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的

@@ -58,7 +58,7 @@ import UserNotifications
                 if useTabs { TabsRoot() } else { DeskRoot() }
             }
             .modifier(Comeback())
-            .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() } }) { Switches().modifier(Follow()).modifier(Frosted()) }
+            .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() }; home.playWaiting() }) { Switches().modifier(Follow()).modifier(Frosted()) }
             .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
             .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
             .modifier(Skin())
@@ -499,11 +499,9 @@ struct Switches: View {
     }
 
     private func show(_ t: Thing) {
+        guard home.switching else { return }      // 装的这一会儿自己退出设置了：不再突然弹出来
+        home.playNext = t
         home.switching = false
-        Task {
-            try? await Task.sleep(for: .milliseconds(600))
-            home.playing = t
-        }
     }
 }
 

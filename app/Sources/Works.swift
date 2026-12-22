@@ -83,7 +83,7 @@ struct Works: View {
     var body: some View {
         let _ = home.filesVersion
         page
-            .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
+            .sheet(item: $peek, onDismiss: { home.playWaiting() }) { ThingPreview(thing: $0).modifier(Follow()) }
             .quickLookPreview($file, in: home.files())
             .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
             .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in PictureViewer(name: p.name).zoomTarget("pic." + p.name) }
@@ -422,7 +422,8 @@ struct ThingPreview: View {
                     }
                     .buttonStyle(.glassProminent).controlSize(.large)
                 } else {
-                    Button("打开") { dismiss(); home.playing = thing }.buttonStyle(.glassProminent).controlSize(.large)
+                    Button("打开") { home.playNext = thing; dismiss() }      // 这一页收好了再打开：一边收一边开，全屏那页会盖不上去
+                        .buttonStyle(.glassProminent).controlSize(.large)
                 }
             }
             .padding(24)
