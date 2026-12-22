@@ -305,9 +305,12 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("34-模型胶囊")
         // 往上翻几下，右下角出「回到最新」；点了要真的回到底（到底了按钮自己收起）
-        let chatArea = app.scrollViews.firstMatch
-        chatArea.swipeDown()
-        chatArea.swipeDown()
+        // 在顶栏和输入框之间划：聊天那块一直铺到键盘底下，照它的正中间划会划在键盘上，变成滑行打字
+        for _ in 0..<2 {
+            let top = app.navigationBars.firstMatch.frame.maxY + 20, low = say.frame.minY - 30, zero = app.coordinate(withNormalizedOffset: .zero)
+            zero.withOffset(CGVector(dx: 300, dy: top)).press(forDuration: 0.05, thenDragTo: zero.withOffset(CGVector(dx: 300, dy: max(low, top + 150))), withVelocity: .fast, thenHoldForDuration: 0)
+            sleep(1)
+        }
         let latest = app.buttons["回到最新"]
         var jumped = true
         if latest.waitForExistence(timeout: 3) {
@@ -319,6 +322,9 @@ final class WalkTests: XCTestCase {
         }
         // 回到会话列表：作品、记忆在最上面，设置在右上角
         app.navigationBars.buttons.firstMatch.tap()
+        // 聊天页自己也有「更多」，要认列表的顶栏才算真回来了
+        if !app.navigationBars["对话"].waitForExistence(timeout: 6) { shot("35x-返回第一下没点上"); app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssert(app.navigationBars["对话"].waitForExistence(timeout: 8), "从聊天返回不了对话列表")
         XCTAssert(app.buttons["更多"].waitForExistence(timeout: 8))      // 设置、记忆收进「更多」了
         sleep(1)
         shot("35-会话列表")
