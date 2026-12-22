@@ -326,6 +326,7 @@ struct Past: View {
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             }
             .padding(.vertical, 14).contentShape(.rect)
+            .background { RoundDrag().accessibilityHidden(true) }
             .background { if beside, e.id == home.id { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.opacity(0.08)).padding(.horizontal, -12) } }      // 右边开着的就是这段
         }
         .buttonStyle(.plain)
@@ -334,16 +335,15 @@ struct Past: View {
         .listRowInsets(.init(top: 0, leading: 20, bottom: 0, trailing: 20))
         .listRowSeparatorTint(ink.opacity(0.12))
         .listRowSeparator(.hidden, edges: last ? .all : .top)
-        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
+            Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
+            // 三样都在这一边，不用猜往哪边滑
             if e.pinned == true {      // 分开写：写成一句三元，字就不走翻译了
                 Button("取消置顶", systemImage: "pin.slash") { withAnimation(Motion.pick(Motion.layout)) { home.pin(e.id, false) } }
             } else {
                 Button("置顶", systemImage: "pin") { withAnimation(Motion.pick(Motion.layout)) { home.pin(e.id, true) } }
             }
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("删除", systemImage: "trash", role: .destructive) { dropping = e }
-            Button("重命名", systemImage: "pencil") { newName = e.title; renaming = e }
         }
     }
 

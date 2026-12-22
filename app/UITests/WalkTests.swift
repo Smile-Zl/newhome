@@ -684,25 +684,26 @@ final class WalkTests: XCTestCase {
             sleep(3)
             shot("列表-全部\(dark ? "-深色" : "")")
             if dark { continue }
-            // 长按一段拖到别处：顺序跟着变；往右滑置顶：跑到最上面，取消了回到照时间该在的地方
+            // 长按一段拖到别处：顺序跟着变；左滑置顶：跑到最上面，取消了回到照时间该在的地方
             let first = app.staticTexts["周末去哪玩"], third = app.staticTexts["帮我看看这份简历"]
             if first.exists, third.exists {
                 let to = third.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 30))
-                first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+                first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.5)
                 sleep(2)
                 shot("列表-拖过顺序")
                 XCTAssert(first.frame.minY > third.frame.minY, "长按拖了，顺序没变")
                 let dinner = app.staticTexts["晚饭吃什么"], tomato = app.staticTexts["番茄钟为什么不能自己设时间"]
-                dinner.swipeRight()
+                dinner.swipeLeft()
                 let pin = app.buttons["置顶"]
-                XCTAssert(pin.waitForExistence(timeout: 4), "往右滑没有「置顶」")
+                XCTAssert(pin.waitForExistence(timeout: 4), "左滑没有「置顶」")
+                shot("列表-左滑三个")
                 if pin.exists { pin.tap(); sleep(2) }
                 shot("列表-置顶")
                 XCTAssert(dinner.frame.minY < tomato.frame.minY, "置顶了，没跑到最上面")
                 XCTAssert(app.images["已置顶"].exists, "置顶的那段没有图钉")
-                dinner.swipeRight()
+                dinner.swipeLeft()
                 let unpin = app.buttons["取消置顶"]
-                XCTAssert(unpin.waitForExistence(timeout: 4), "置顶的往右滑没有「取消置顶」")
+                XCTAssert(unpin.waitForExistence(timeout: 4), "置顶的左滑没有「取消置顶」")
                 if unpin.exists { unpin.tap(); sleep(2) }
                 XCTAssert(dinner.frame.minY > tomato.frame.minY, "取消置顶以后还在最上面")
             } else { XCTFail("演示对话没列出来，拖不了") }
