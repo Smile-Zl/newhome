@@ -283,7 +283,12 @@ struct Talk: View {
         let mine = tail.move(), far = home.foot != nil || home.shown.count > Home.page * 2      // 看着以前那一截的：先换回最后那截，一步到，不一路滚过去
         if smooth { home.tuck() }
         func go() { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) }
-        if smooth, !far { withAnimation(Motion.pick(Motion.settle)) { go() } } else { go() }
+        // 刚发的那句底下还垫着空白：它按键盘收着时的高度垫的，键盘开着时比屏幕还高，滚到它的底就只剩一片空。
+        // 要看的是最新的话，不是空白：先收掉，等排好了（下一拍）再滚
+        let padded = smooth && tail.space > 1
+        if padded { tail.anchor = nil; tail.owed = false }
+        func start() { if smooth, !far { withAnimation(Motion.pick(Motion.settle)) { go() } } else { go() } }
+        if padded { DispatchQueue.main.async { if tail.turn == mine { start() } } } else { start() }
         Task { @MainActor in
             for wait in smooth && !far ? [500, 250] : [30, 120, 300] {
                 try? await Task.sleep(for: .milliseconds(wait))

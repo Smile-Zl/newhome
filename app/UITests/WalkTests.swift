@@ -317,7 +317,14 @@ final class WalkTests: XCTestCase {
             shot("34b-往上翻了")
             latest.tap()
             sleep(2)
-            jumped = !latest.exists
+            if latest.exists {      // 记下里头的数字：是没点上，还是点上了没滚
+                shot("34x-第一下没动-" + app.descendants(matching: .any).matching(identifier: "tail.debug").firstMatch.label)
+                latest.tap()
+                sleep(2)
+            }
+            // 按钮收起来不算数：最新那句得真露在顶栏和输入框之间（以前滚进底下垫的空白里，一片空也算过了）
+            let newest = app.staticTexts["关掉了，想看再跟我说。"].firstMatch
+            jumped = !latest.exists && newest.exists && newest.frame.minY > app.navigationBars.firstMatch.frame.maxY - 10 && newest.frame.maxY < say.frame.minY
             shot("34c-点了回到最新")
         }
         // 回到会话列表：作品、记忆在最上面，设置在右上角
@@ -359,7 +366,7 @@ final class WalkTests: XCTestCase {
         app.navigationBars["设置"].buttons.firstMatch.tap()
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 8))
         XCTAssert(lifted, "刚发的那句没顶到最上面")
-        XCTAssert(jumped, "「回到最新」点了没回到底")
+        XCTAssert(jumped, "「回到最新」点了，最新那句没露出来")
         XCTAssert(stayed, "在应用里往下一滑，应用就退出了")      // 放到最后才算：别挡着后面的步骤
     }
 
