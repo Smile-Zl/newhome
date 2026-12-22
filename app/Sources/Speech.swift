@@ -89,21 +89,24 @@ import SwiftUI
     func toggle(_ name: String, at url: URL) {
         if playing == name { stop(); return }
         guard !Recorder.busy else { return }
-        stop()
+        stop(release: false)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
-        guard let p = try? AVAudioPlayer(contentsOf: url), p.play() else { return }
+        guard let p = try? AVAudioPlayer(contentsOf: url), p.play() else { Listener.release(); return }
         (self.p, playing) = (p, name)
         watch = Task { [weak self] in
             while let self, let p = self.p, p.isPlaying, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
-            if !Task.isCancelled { self?.playing = nil; Listener.release() }      // 放完了：把音频让出来
+            if !Task.isCancelled { self?.playing = nil; if Home.shared?.calling != true { Listener.release() } }      // 放完了：把音频让出来
         }
     }
 
-    func stop() {
+    /// 放到一半停下也要把音频让出来，别的 App 的歌才会接着放
+    func stop(release: Bool = true) {
         watch?.cancel()
+        let was = p != nil
         p?.stop()
         (p, playing) = (nil, nil)
+        if was, release, !Recorder.busy, !Listener.busy, Home.shared?.calling != true { Listener.release() }
     }
 }
 

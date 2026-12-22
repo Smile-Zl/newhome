@@ -396,6 +396,9 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
         return ms
     }
 
+    /// 收到了、还没放完的有几秒
+    var left: Double { mouth.left(player.nowSample) }
+
     /// 它现在嘴张多大（0 到 1）
     var mouthLevel: Float { mouth.level(at: player.nowSample, lag: outputLag()) }
 
@@ -422,6 +425,9 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     }
 }
 
+/// 那边说完了、手机还在放的那一小段
+private final class Tail { var on = false, done = false }      // done：剩下的也放完了
+
 extension Call {
     /// 实时语音这一通：一直收服务器的消息，到挂断
     func runRealtime(_ home: Home, _ m: Mind) async {
@@ -447,6 +453,7 @@ extension Call {
             tally = nil
         }
         var started = false
+        let tail = Tail()                     // 那边已经说完、手机还在放剩下的
         var muted = false                     // 按了「打断」：这一回剩下的声音和字都不要，到它这回完、或者她开口为止
         func addMine(_ text: String) -> Bubble {
             let b = Bubble(mine: true, text: text)
@@ -467,6 +474,8 @@ extension Call {
         }
         /// 它停下：不放了，说到哪留到哪
         func stopIts() {
+            if tail.done { playing = nil }      // 整句都放完了：没什么可截的
+            (tail.on, tail.done) = (false, false)
             let ms = min(link.hush(), Int(got))      // 播放器的钟把等它开口的那段也算进去了：不能超过这条声音本身的长度，不然那边报错、通话就断了
             if let p = playing {
                 cut.insert(p.rid)
@@ -478,8 +487,10 @@ extension Call {
             setSaid("")
         }
         cutLive = {
-            muted = true
-            if k != .gemini { Task { try? await link.send(["type": "response.cancel"]) } }
+            if !tail.on {      // 那边已经说完的：没什么可取消，下一回的声音也不能跟着不要
+                muted = true
+                if k != .gemini { Task { try? await link.send(["type": "response.cancel"]) } }
+            }
             stopIts()
         }
         defer { cutLive = nil }
@@ -533,6 +544,7 @@ extension Call {
                     markTalked()
                 case .audio(let d, let rid, let item):
                     if muted || rid.map(cut.contains) == true { break }
+                    (tail.on, tail.done) = (false, false)
                     if k == .gemini, let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines); hers = nil; home.save() }      // 它开口了：她那句算说完
                     if let rid, let item {
                         if playing?.item != item { got = 0 }
@@ -559,9 +571,19 @@ extension Call {
                     markTalked()
                 case .turnDone:
                     pay()
-                    playing = nil
                     muted = false
-                    if phase != .ended { setPhase(.listening) }
+                    guard phase == .speaking, link.left > 0.2 else {
+                        playing = nil
+                        if phase != .ended { setPhase(.listening) }
+                        break
+                    }
+                    tail.on = true      // 手机里还排着几秒没放完：放完再算轮到对方，这会儿「打断」还按得了
+                    Task {
+                        while tail.on, link.left > 0.05, phase == .speaking { try? await Task.sleep(for: .milliseconds(80)) }
+                        guard tail.on else { return }
+                        (tail.on, tail.done) = (false, true)
+                        if phase == .speaking { setPhase(.listening) }
+                    }
                 case .failed(let msg):
                     trouble = String(localized: "实时语音出错：\(String(msg.prefix(80)))")
                     setPhase(.ended)

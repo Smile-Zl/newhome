@@ -16,8 +16,9 @@ struct AskIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         guard let home = Home.shared else { return .result(value: "", dialog: "请先打开 Yowo") }
         let answer = await home.askAside(question)
-        let spoken = answer.count > 600 ? String(answer.prefix(600)) + "…" : answer
-        return .result(value: answer, dialog: IntentDialog(stringLiteral: spoken))
+        let words = Call.plain(home.look.act == "hide" ? Call.mute(answer) : answer)      // 念的那份：星号、网址、代码不念；交给快捷指令的还是原样
+        let spoken = words.count > 600 ? String(words.prefix(600)) + "…" : words
+        return .result(value: answer, dialog: IntentDialog(stringLiteral: spoken.isEmpty ? answer : spoken))
     }
 }
 

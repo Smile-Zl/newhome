@@ -19,6 +19,9 @@ nonisolated final class Mouth: @unchecked Sendable {
     /// 停播、打断、重接、挂断：播放器的时间线从头算，旧的都不要
     func reset() { lock.withLock { windows = []; cursor = 0; shown = 0 } }
 
+    /// 排着的还要放几秒
+    func left(_ now: Int64?) -> Double { lock.withLock { max(0, Double(cursor - (now ?? cursor)) / rate) } }
+
     /// 一块声音每 20 毫秒多大声（在锁外面算，别耽误麦克风那边）
     func envelope(_ b: AVAudioPCMBuffer) -> [Float] {
         guard let ch = b.floatChannelData?[0] else { return [] }

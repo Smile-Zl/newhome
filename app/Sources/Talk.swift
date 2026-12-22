@@ -947,8 +947,10 @@ private struct Composer: View {
     private func listenFromWidget() {
         guard home.dictateWaiting else { return }
         guard canRecord else { if here { home.dictateWaiting = false }; return }      // 正忙着：这次不录，也别留到下次
+        let chat = home.id
         Task {
             try? await Task.sleep(for: .milliseconds(600))
+            if home.id != chat { home.dictateWaiting = false }      // 等的这一下换了对话：不在别的对话里开麦
             guard here, home.dictateWaiting, canRecord else { return }      // 这期间离开了聊天页、或者已经在录：不开
             home.dictateWaiting = false
             recordVoice()
@@ -984,6 +986,7 @@ private struct Composer: View {
     /// 录语音消息（整条输入框换成录音条）
     private func recordVoice() {
         guard canRecord else { return }
+        guard home.mind != nil else { home.choosing = true; return }      // 还没接 AI：先带去接，别等录完了才说发不出去
         tapeStarting = true
         Talk.hideKeyboard()
         let chat = home.id

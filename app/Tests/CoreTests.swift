@@ -518,7 +518,8 @@ struct CoreTests {
         // 说完没有：完整的快点发，话没说完多等，在想的再多等
         #expect(Call.wait(after: "明天会下雨吗") == 0.5 && Call.wait(after: "帮我订个闹钟。") == 0.5)
         #expect(Call.wait(after: "我今天不想去上课因为") == 1.1 && Call.wait(after: "我觉得还行，但是，") == 1.1)
-        #expect(Call.wait(after: "嗯……让我想想") == 2.2)
+        #expect(Call.wait(after: "嗯……让我想想") == 2.2 && Call.wait(after: "让我想想。") == 2.2 && Call.wait(after: "嗯……") == 2.2 && Call.wait(after: "嗯。") == 0.5)
+        #expect(Call.mute("（低头笑）\n好呀（真的）\n(捏捏你的脸)") == "好呀（真的）")
         #expect(Call.wait(after: "我今天去了西湖") == 0.7)
         // 她说「说慢点」「别接话」：当场改，记住
         let keep = (Voice.pace, Voice.nod, Voice.patience)

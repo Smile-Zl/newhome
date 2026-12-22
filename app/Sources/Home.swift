@@ -253,6 +253,7 @@ import UserNotifications
     var dictateNow = 0                           // 点了小组件「语音提问」：聊天页开始听写
     var cameraNow = 0                            // 点了控制中心「拍照提问」：聊天页打开相机
     @ObservationIgnored var cameraWaiting = false
+    @ObservationIgnored private var owed: [UUID: UUID] = [:]      // 哪段对话里、哪一句还没答就走开了
     @ObservationIgnored var dictateWaiting = false  // 还没被聊天页接走的那次（冷启动时聊天页还没出来）
     @ObservationIgnored var savedName: String?
     var crowding = false                         // 开着「群成员」
@@ -558,7 +559,7 @@ import UserNotifications
         return was
     }
 
-    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; leaveBlank(); orphan = false; finishRemove(); endTweak(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; leaveBlank(); orphan = false; finishRemove(); endTweak(); owe(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 点「新建对话」：上回新建了、写了一半还没发的，接着写那份；没有就是新的一段
     func begin() {
@@ -634,6 +635,7 @@ import UserNotifications
         leaveBlank()
         finishRemove()
         endTweak()
+        owe()
         stop()
         helperReset()
         if let q = quoting { typedQuotes[id] = q } else { typedQuotes[id] = nil }      // 这段挂着的引用留着，回来还在
@@ -665,6 +667,7 @@ import UserNotifications
         settleRoom()
         (top, foot) = (max(0, lines.count - Home.page), nil)
         bubbles = lines.map(Bubble.init)
+        payOwed()
         takeCallLogs()
         takeReach()      // 它主动发来、还没放进来的
     }
@@ -871,8 +874,9 @@ import UserNotifications
             let t = await Listener.transcribe(url)
             b.text = t
             b.hearing = false
-            guard id == chat, let now = bubbles.first(where: { $0.id == b.id }) else {      // 转字的时候她去了别的聊天：转出来的字写回那一段
+            guard id == chat, let now = bubbles.first(where: { $0.id == b.id }) else {      // 转字的时候她去了别的聊天：转出来的字写回那一段，等回来再答
                 let line = b.id
+                owed[chat] = line
                 disk.sync { [shelf] in shelf.edit(chat, line: line) { $0.text = t } }
                 return
             }
@@ -888,6 +892,13 @@ import UserNotifications
     func voiceURL(_ name: String) -> URL? {
         guard name.hasSuffix(".m4a"), Hold.ok(String(name.dropLast(4))) else { return nil }      // 只认自己起的名字
         return voiceDir.appending(path: name)
+    }
+
+    private func owe() { if waiting != nil, let last = bubbles.last, last.mine { owed[id] = last.id } }      // 刚发出去、AI 还没开口
+    /// 说完还没轮到 AI 开口就去了别的对话：记着哪一句，回来接着答（不记的话，那句就一直没人回）
+    private func payOwed() {
+        guard let line = owed.removeValue(forKey: id), !orphan, bubbles.last(where: { !$0.empty })?.id == line else { return }
+        later()
     }
 
     /// 发完一句先别急：她又在打字就等她，停下一两秒没动静再开口（最多等一分钟）
@@ -2229,6 +2240,9 @@ extension Home {
         Listener.release()
     }
 
+    /// 念哪些字：星号、网址、代码不念；动作设成隐藏的也不念
+    private func aloud(_ b: Bubble) -> String { Call.plain(look.act == "hide" ? Call.mute(b.shown) : b.shown) }
+
     /// 念出来（手机自己的声音，不花钱）。正在念就停
     func read(_ b: Bubble, local: Bool = false) {
         let was = reading
@@ -2241,7 +2255,7 @@ extension Home {
         if Tts.ready, !local {      // 接了声音服务：用它念，出错退回自带的
             reading = b.id
             readTurn += 1
-            let parts = Tts.pieces(Call.plain(b.shown)), turn = readTurn
+            let parts = Tts.pieces(aloud(b)), turn = readTurn
             Task {
                 var coming: Task<Data?, Never>?      // 念着这一截，先去取下一截：中间不停顿
                 for (i, part) in parts.enumerated() {
@@ -2266,7 +2280,7 @@ extension Home {
             }
             return
         }
-        let words = Call.plain(b.shown)      // 星号、网址、代码不念
+        let words = aloud(b)
         guard !words.isEmpty else { hushed(); return }
         if reader == nil { reader = VoiceDone { [weak self] u in
             guard let self, self.uttering == u else { return }      // 换了一句念：前面那句晚到的「停了」不算

@@ -10,7 +10,8 @@ import SwiftUI
 /// 话都照常留在这段对话里
 @MainActor @Observable final class Call {
     enum Phase { case starting, listening, thinking, speaking, ended }
-    private(set) var phase = Phase.starting
+    private(set) var phase = Phase.starting { didSet { if phase == .ended, over == nil { over = .now } } }
+    @ObservationIgnored private var over: Date?      // 断开的那一刻：弹着「连接已断开」没点的那段不算通话
     private(set) var heard = ""           // 你这一句，认到现在的
     private(set) var said = ""            // AI 这一回说到现在的
     private(set) var level: Float = 0     // 现在的音量（0 到 1），画动画用
@@ -86,7 +87,7 @@ import SwiftUI
     /// 挂了以后那条小气泡写什么
     var summary: String {
         guard let since else { return quit ? "已取消" : "未接通" }
-        let secs = Int(Date.now.timeIntervalSince(since).rounded())
+        let secs = Int((over ?? .now).timeIntervalSince(since).rounded())
         if !talked, secs < 5 { return "已取消" }
         return String(format: "通话时长 %02d:%02d", secs / 60, secs % 60)
     }
@@ -131,6 +132,7 @@ import SwiftUI
     /// 一直打到挂断
     func run(_ home: Home) async {
         home.quiet()      // 正在朗读的停掉，迟到的也不会再放
+        Player.shared.stop(release: false)      // 正在放的语音消息也停
         let openFor = home.id
         chat = openFor
         // 打开了实时语音、接的是 OpenAI、不是群聊、不是约好的回聊：走实时语音
@@ -244,7 +246,7 @@ import SwiftUI
                 let busy = home.writing || home.holding
                 if let n = Call.next(reply, from: spoken, first: spoken == 0, done: !busy) {
                     spoken = n.1
-                    let t = Call.plain(n.0)
+                    let t = Call.plain(Call.mute(n.0))
                     if !t.isEmpty { phase = .speaking; wire.say(t); talked = true }
                 }
                 if !busy, spoken >= reply.count, !wire.playing { break }
@@ -329,9 +331,9 @@ import SwiftUI
     /// 她说完停多久才发（秒）：完整句子快一点，话没说完、在想的多等等
     nonisolated static func wait(after text: String) -> Double {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let tail = String(t.suffix(8))
-        if ["让我想想", "我想想", "等一下", "等等", "我组织一下", "怎么说呢", "嗯……", "呃", " um", " uh", " hmm"].contains(where: { tail.hasSuffix($0) }) { return 2.2 }
-        if ["因为", "然后", "但是", "所以", "而且", "就是", "还有", "我想说", "如果", "可是", "不过", "比如", " because", " and", " but", " so", " then", " if", " like", " or"].contains(where: { tail.hasSuffix($0) || tail.hasSuffix($0 + "，") || tail.hasSuffix($0 + ",") }) { return 1.1 }
+        let tail = String(t.reversed().drop { "。.，,、…".contains($0) }.prefix(8).reversed())      // 认字的会自己补句号：「让我想想。」也还是在想
+        if t.hasSuffix("嗯……") || ["让我想想", "我想想", "等一下", "等等", "我组织一下", "怎么说呢", "呃", " um", " uh", " hmm"].contains(where: { tail.hasSuffix($0) }) { return 2.2 }
+        if ["因为", "然后", "但是", "所以", "而且", "就是", "还有", "我想说", "如果", "可是", "不过", "比如", " because", " and", " but", " so", " then", " if", " like", " or"].contains(where: { tail.hasSuffix($0) }) { return 1.1 }
         if let last = t.last, "。？！?!.".contains(last) || ["吗", "呢", "吧", "啊", "呀", "了", "哦", "嘛"].contains(String(last)) { return 0.5 }
         return t.count <= 2 ? 0.65 : 0.7
     }
@@ -380,6 +382,9 @@ import SwiftUI
         }
         return done ? (String(rest), all.count) : nil
     }
+
+    /// 单独一行的动作、神态（（低头笑））不念
+    nonisolated static func mute(_ s: String) -> String { s.split(separator: "\n", omittingEmptySubsequences: false).filter { !Piece.isAct($0) }.joined(separator: "\n") }
 
     /// 念之前去掉 markdown 的符号、网址、代码
     nonisolated static func plain(_ s: String) -> String {
