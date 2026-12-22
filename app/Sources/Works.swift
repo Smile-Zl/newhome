@@ -831,7 +831,12 @@ private struct DocEditor: View {
     @State private var failed = false
 
     @State private var leaving = false
+    @State private var clash = false
     private var dirty: Bool { text != was }
+
+    private func save() {
+        if (try? Data(text.utf8).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; dismiss() } else { failed = true }
+    }
 
     var body: some View {
         NavigationStack {
@@ -840,12 +845,10 @@ private struct DocEditor: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("保存") {
-                            if (try? Data(text.utf8).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; dismiss() } else { failed = true }
-                        }
+                        Button("保存") { if let now = try? String(contentsOf: url, encoding: .utf8), now != was { clash = true } else { save() } }
                     }
                 }
-                .modifier(KeepEdits(dirty: dirty, leaving: $leaving))
+                .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, save: save))
                 .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} }
         }
         .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""; was = text }

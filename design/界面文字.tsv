@@ -1000,3 +1000,6 @@ Sources	提醒未设置：Yowo 没有通知权限		Reminder not set: Yowo isn’
 Sources	请选择要恢复的备份。恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。		Choose a backup to restore. Your chats, memories, works and settings will be replaced with the contents of that backup.
 Sources	部分对话缺失		Some conversations missing
 Sources	你		You
+Sources	内容已有更新		Content Changed
+Sources	覆盖		Overwrite
+Sources	编辑期间内容已被更改，保存将覆盖这些更改。		This content was changed while you were editing. Saving will overwrite those changes.

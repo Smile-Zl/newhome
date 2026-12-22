@@ -1057,6 +1057,15 @@ struct CoreTests {
         #expect(!Slabs.holds(Slab(kind: .note, text: " \n")) && !Slabs.holds(Slab(kind: .timeline)) && !Slabs.holds(Slab(kind: .sticker, text: "🌙")))
     }
 
+    @Test func 换回手账还照原来的叠法() {
+        var a = Slab(kind: .note), b = Slab(kind: .note)
+        let new = Slab(kind: .note)
+        (a.z, b.z) = (1, 0)
+        let back = Slabs.stacked([a, new, b])
+        #expect(back.map(\.id) == [b.id, a.id, new.id])
+        #expect(back.allSatisfy { $0.z == nil })
+    }
+
     @Test func 手账里后加的块不乱跳() {
         let a = Slab(kind: .timeline, w: 4, h: 2, x: 0, y: 0), b = Slab(kind: .countdown, w: 2, h: 2, x: 1.5, y: 2.2), new = Slab(kind: .note, w: 2, h: 2, text: "买牛奶")
         let set = Slabs.pinned([a, b, new]), mine = set[2]

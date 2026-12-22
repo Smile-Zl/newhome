@@ -3343,6 +3343,16 @@
         }
       }
     },
+    "内容已有更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content Changed"
+          }
+        }
+      }
+    },
     "内容已被删除": {
       "localizations": {
         "en": {
@@ -14303,6 +14313,16 @@
         }
       }
     },
+    "编辑期间内容已被更改，保存将覆盖这些更改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This content was changed while you were editing. Saving will overwrite those changes."
+          }
+        }
+      }
+    },
     "编辑条目": {
       "localizations": {
         "en": {
@@ -14819,6 +14839,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "What should I note down?"
+          }
+        }
+      }
+    },
+    "覆盖": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overwrite"
           }
         }
       }

@@ -199,6 +199,7 @@ struct Desk: View {
     /// 只有进来时自动补上的那块日程，一点没动
     private func untouched(_ all: [Slab]) -> Bool {
         guard let seed, all.count == 1, var only = all.first else { return false }
+        only.z = nil
         if only.x == 0, only.y == 0 { only.x = nil; only.y = nil }      // 切过一下手账又切回来：位置没动也算没动
         return only == seed
     }

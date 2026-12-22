@@ -107,6 +107,16 @@ private struct LoreEdit: View {
         (_title, _keys, _text) = (State(initialValue: lore.title), State(initialValue: lore.keys.joined(separator: "，")), State(initialValue: lore.text))
     }
 
+    @State private var clash = false
+
+    private func save() {
+        var all = home.lore
+        var l = all.first { $0.id == lore.id } ?? lore
+        (l.title, l.keys, l.text) = (title.trimmingCharacters(in: .whitespaces), Lore.keys(keys), text)
+        if let i = all.firstIndex(where: { $0.id == l.id }) { all[i] = l } else { all.append(l) }
+        if home.keepLore(all) { dismiss() } else { failed = true }
+    }
+
     private var dirty: Bool { title != lore.title || keys != lore.keys.joined(separator: "，") || text != lore.text }
 
     var body: some View {
@@ -125,16 +135,12 @@ private struct LoreEdit: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        var l = lore
-                        (l.title, l.keys, l.text) = (title.trimmingCharacters(in: .whitespaces), Lore.keys(keys), text)
-                        var all = home.lore
-                        if let i = all.firstIndex(where: { $0.id == l.id }) { all[i] = l } else { all.append(l) }
-                        if home.keepLore(all) { dismiss() } else { failed = true }
+                        if let now = home.lore.first(where: { $0.id == lore.id }), (now.title, now.text) != (lore.title, lore.text) || now.keys != lore.keys { clash = true } else { save() }
                     }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || Lore.keys(keys).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .modifier(KeepEdits(dirty: dirty, leaving: $leaving))
+            .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, save: save))
             .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试，内容已保留。") }
         }
     }

@@ -17,6 +17,7 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     var turn: Double? = nil      // 歪多少度（往左是负的）
     var x: Double? = nil         // 手账排法：左上角在第几格（可以是小数，能叠着放）
     var y: Double? = nil
+    var z: Int? = nil            // 换成网格时记下的手账里第几层（网格按位置排，次序会变）；换回手账照它叠
     var plate: Bool? = nil       // 垫不垫背景（不写：今天的日程不垫，跟原来的首页一样；别的垫）
     var style: String? = nil     // 照片的样式：不写是铺满，border 白边，polaroid 拍立得，film 胶片，stamp 邮票。贴纸：edge 描白边
                                  // 便签：不写是卡片，sticky 便利贴，lined 横线，grid 方格，torn 撕边，loose 活页
@@ -37,6 +38,10 @@ nonisolated enum Slabs {
 
     static func load() -> [Slab] {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Slab].self, from: $0) } ?? []
+    }
+    /// 换回手账：照原来的叠法排，在网格里新加的放最上面
+    static func stacked(_ s: [Slab]) -> [Slab] {
+        s.enumerated().sorted { ($0.element.z ?? .max, $0.offset) < ($1.element.z ?? .max, $1.offset) }.map { var t = $0.element; t.z = nil; return t }
     }
     static func save(_ s: [Slab]) { if !demo { UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: key) } }
 
@@ -234,7 +239,9 @@ struct BoardView<Line: View>: View {
                     if slabs.allSatisfy({ $0.x == nil || $0.y == nil }) {
                         for i in slabs.indices where spots.indices.contains(i) { slabs[i].x = Double(spots[i].col); slabs[i].y = Double(spots[i].row) }
                     } else { slabs = Slabs.pinned(slabs) }
+                    slabs = Slabs.stacked(slabs)
                 } else {      // 换回网格：照手账里从上到下、从左到右的顺序排进格子
+                    for i in slabs.indices { slabs[i].z = i }
                     slabs.sort { ($0.y ?? 0, $0.x ?? 0) < ($1.y ?? 0, $1.x ?? 0) }
                 }
             }

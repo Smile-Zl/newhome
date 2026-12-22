@@ -107,6 +107,16 @@ private struct JotEdit: View {
     }
 
     @State private var leaving = false
+    @State private var clash = false
+
+    private func save() {
+        var all = home.jots
+        if !all.contains(where: { $0.id == jot.id }) { all.append(jot) }      // 正改着，它自己撕掉了：改好的这页照样留下
+        guard let i = all.firstIndex(where: { $0.id == jot.id }) else { return }
+        (all[i].at, all[i].title, all[i].text, all[i].edited) = (.now, String(title.trimmingCharacters(in: .whitespaces).prefix(20)), String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Jot.long)), true)
+        if home.keepJots(all) { dismiss() } else { failed = true }
+    }
+
     private var dirty: Bool { title != jot.title || text != jot.text }
 
     var body: some View {
@@ -124,15 +134,12 @@ private struct JotEdit: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        var all = home.jots
-                        guard let i = all.firstIndex(where: { $0.id == jot.id }) else { dismiss(); return }      // 正改着，它自己撕掉了
-                        (all[i].at, all[i].title, all[i].text, all[i].edited) = (.now, String(title.trimmingCharacters(in: .whitespaces).prefix(20)), String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Jot.long)), true)
-                        if home.keepJots(all) { dismiss() } else { failed = true }
+                        if let now = home.jots.first(where: { $0.id == jot.id }), (now.title, now.text) != (jot.title, jot.text) { clash = true } else { save() }
                     }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .modifier(KeepEdits(dirty: dirty, leaving: $leaving))
+            .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, save: save))
             .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试。") }
         }
     }

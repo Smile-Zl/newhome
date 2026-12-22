@@ -161,7 +161,13 @@ final class Forum {
             let me = try await mine()
             let by = NSPredicate(format: "creatorUserRecordID == %@", CKRecord.Reference(recordID: me, action: .none))
             for type in ["Post", "Note"] {
-                records += try await db.records(matching: Forum.query(type, by), resultsLimit: 50).matchResults.compactMap { try? $0.1.get() }
+                var got = try await db.records(matching: Forum.query(type, by), resultsLimit: 100)
+                records += got.matchResults.compactMap { try? $0.1.get() }
+                for _ in 0..<9 {      // 两种帖子要合在一起按时间排，不好一页页翻：一口气拿完（一千条封顶）
+                    guard let c = got.queryCursor else { break }
+                    got = try await db.records(continuingMatchFrom: c, resultsLimit: 100)
+                    records += got.matchResults.compactMap { try? $0.1.get() }
+                }
             }
             records.sort { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
         } else {
