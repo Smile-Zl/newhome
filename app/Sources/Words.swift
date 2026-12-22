@@ -3,7 +3,7 @@ import SwiftUI
 /// AI 的话拆成一段一段的：正在写的只有最后一段，前面的不用重排，长了也不卡
 /// 认得的写法：段落、# 标题（分大小）、- 和 1. 列表（能缩进）、- [ ] 勾选清单、> 引用、``` 代码块、| 表格 |、--- 分隔线；行里的 **粗** *斜* `代码` [链接]() ~~删~~
 nonisolated enum Piece: Equatable {
-    case text(String), title(Int, String), item(String, String, Int), code(String, String), quote(String), table([[String]]), rule, act(String)
+    case text(String), title(Int, String), item(String, String, Int), code(String, String), quote(String), table([[String]]), rule, act(String), math(String)
 
     /// 这一行是不是动作、神态：（揉了揉眼睛）、(低头笑)。括号里至少两个汉字，(｀・ω・´) 这种颜文字不算
     static func isAct(_ t: Substring) -> Bool {
@@ -14,6 +14,8 @@ nonisolated enum Piece: Equatable {
         return inner.filter { $0.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) } }.count >= 2
     }
 
+    private static func formula(_ s: String) -> Piece { .math(s.trimmingCharacters(in: .whitespacesAndNewlines)) }
+
     /// 用 Tab 缩进的：一个算四格
     private static func tabs(_ s: Substring) -> Substring {
         let n = s.prefix { $0 == "\t" }.count
@@ -21,7 +23,7 @@ nonisolated enum Piece: Equatable {
     }
 
     static func split(_ s: String) -> [Piece] {
-        var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", fence = 3, pad = 0, said: [Substring] = [], rows: [[String]] = []
+        var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", fence = 3, pad = 0, math: (close: String, got: [Substring])?, said: [Substring] = [], rows: [[String]] = []
         var raw: [Substring] = [], ruled = false      // 表格的原样几行；有没有 | --- | 那行（没有就不是表格）
         func flush() {
             if !para.isEmpty { out.append(.text(para.joined(separator: "\n"))) }
@@ -36,6 +38,18 @@ nonisolated enum Piece: Equatable {
             let t = line.drop { $0 == " " }
             let indent = min((line.count - t.count) / 2, 3)
             let ticks = t.prefix { $0 == "`" }.count
+            if let (close, got) = math {      // 公式好几行：到收尾为止都是它的
+                let end = t.trimmingCharacters(in: .whitespaces)
+                if end.hasSuffix(close) { out.append(.formula((got + [Substring(end.dropLast(2))]).joined(separator: "\n"))); math = nil } else { math = (close, got + [line]) }
+                continue
+            }
+            let mark: String? = t.hasPrefix("$$") ? "$$" : t.hasPrefix("\\[") ? "\\]" : nil
+            if code == nil, let close = mark {
+                let rest = t.dropFirst(2).trimmingCharacters(in: .whitespaces)
+                if let r = rest.range(of: close) {
+                    if rest[r.upperBound...].allSatisfy({ "。.，, ".contains($0) }), Formula.looks(String(rest[..<r.lowerBound]), dollar: false) { flush(); out.append(.formula(String(rest[..<r.lowerBound]))); continue }
+                } else if rest.isEmpty || Formula.looks(rest, dollar: false) && rest.contains(where: { "\\^_=".contains($0) }) { flush(); math = (close, rest.isEmpty ? [] : [Substring(rest)]); continue }
+            }
             if let c = code {
                 // 收尾要跟开头一样多（或更多）的反引号、后面不跟别的：四个包着三个的示例不会提前断
                 if ticks >= fence, t.trimmingCharacters(in: .whitespaces).allSatisfy({ $0 == "`" }) { out.append(.code(lang, c.joined(separator: "\n"))); code = nil }
@@ -73,6 +87,10 @@ nonisolated enum Piece: Equatable {
             }
         }
         if let c = code { out.append(.code(lang, c.joined(separator: "\n"))) }
+        if let (close, got) = math, !got.isEmpty {      // 没等到收尾：还在写，或者那两个 $ 根本不是公式
+            let s = got.joined(separator: "\n")
+            if Formula.looks(s, dollar: false) { out.append(.formula(s)) } else { out.append(.text(close == "$$" ? "$$" : "[")); out += split(s) }
+        }
         flush()
         return out
     }
@@ -114,6 +132,9 @@ private struct PieceView: View {
                 line(s).font(.ui(.subheadline)).foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
+        case .math(let s):      // 单独占一行的公式：太长就横着滑
+            ScrollView(.horizontal) { Text(Formula.text(s)).lineSpacing(6).fixedSize().padding(.vertical, 4) }
+                .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         case .rule:
             Divider().padding(.vertical, 4)
         case .table(let rows):

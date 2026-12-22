@@ -1117,7 +1117,12 @@ private struct Composer: View {
         guard let d = home.drop, d.chat == home.id else { return }
         home.drop = nil
         if !d.text.isEmpty { text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? d.text : text + "\n" + d.text }
-        let pictures = picked + d.pictures, files = docs + d.files.filter { !docs.contains($0) }, over = max(pictures.count - 9, 0) + max(files.count - 9, 0)
+        attach(d.pictures, d.files)
+    }
+
+    /// 图、文件接在已经挑好的后面。各最多九个，多的说一声
+    private func attach(_ more: [Data], _ took: [String] = []) {
+        let pictures = picked + more, files = docs + took.filter { !docs.contains($0) }, over = max(pictures.count - 9, 0) + max(files.count - 9, 0)
         picked = Array(pictures.prefix(9))
         docs = Array(files.prefix(9))
         if over > 0 { home.flash(String(localized: "图片和文件各最多 9 个，\(over) 个未添加")) }
@@ -1239,8 +1244,8 @@ private struct Composer: View {
                 if focused, !keyboard { typing = true }
             }
         }
-        .photosPicker(isPresented: $choosingPhotos, selection: $items, maxSelectionCount: 9, matching: .images)
-        .fullScreenCover(isPresented: $shooting) { Camera { d in picked = Array((picked + [d]).prefix(9)) }.ignoresSafeArea() }
+        .photosPicker(isPresented: $choosingPhotos, selection: $items, maxSelectionCount: max(1, 9 - picked.count), matching: .images)
+        .fullScreenCover(isPresented: $shooting) { Camera { d in attach([d]) }.ignoresSafeArea() }
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, !urls.isEmpty else { return }
             let chat = home.id, new = home.newHere
@@ -1250,8 +1255,7 @@ private struct Composer: View {
                 reading = false
                 if !got.missed.isEmpty { let list = got.missed.joined(separator: String(localized: "、")); home.flash(String(localized: "未添加：\(list)")) }
                 if home.id == chat {
-                    picked = Array((picked + got.pictures).prefix(9))
-                    docs = Array((docs + got.took.filter { !docs.contains($0) }).prefix(9))
+                    attach(got.pictures, got.took)
                 } else {      // 导完已经换了对话：放回原来那段
                     home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got.pictures).prefix(9))
                     home.typedFiles[chat] = Array(((home.typedFiles[chat] ?? []) + got.took).prefix(9))
@@ -1273,7 +1277,7 @@ private struct Composer: View {
                     if Task.isCancelled { return }
                 }
                 if got.count < now.count { home.flash(String(localized: "\(now.count - got.count) 张图片未能添加")) }      // 多半是还在 iCloud 上、没网下不来
-                if home.id == chat { picked = Array((picked + got).prefix(9)) }
+                if home.id == chat { attach(got) }
                 else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat, new: new) }      // 导完已经换了对话：放回原来那段
             }
         }
@@ -1761,6 +1765,9 @@ extension Home {
     /// 导出时写的名字：群里各是各的
     func author(_ b: Bubble) -> String { isGroup ? Crowd.name(Crowd.author(b, members: members), minds: minds) : said(b)?.name ?? "AI" }
 
+    /// 这一条引用的那句（前面「谁说的：」去掉，几行并成一行）
+    func quoted(_ b: Bubble) -> String? { b.quote.map { $0.drop { $0 != "：" }.dropFirst().split(whereSeparator: \.isNewline).joined(separator: " ") } }
+
     /// 这一条里的图：发的、AI 画的、从相册拿出来的
     func shots(_ b: Bubble) -> [String] { b.pictures + b.acts.filter { ["draw", "photos"].contains($0.name) }.compactMap(\.shot) }
     /// 这一条里的文件：发的，和 AI 写的文档
@@ -1770,7 +1777,7 @@ extension Home {
 
     /// 一条消息写成字：图、文件、语音、表情放不进文字里，写一声有
     func inWords(_ b: Bubble) -> String {
-        var out: [String] = []
+        var out: [String] = quoted(b).map { ["> " + $0] } ?? []
         if !b.voice.isEmpty { out.append(String(localized: "[语音]")) }
         if !b.shown.isEmpty { out.append(b.shown) }
         out += shots(b).map { _ in String(localized: "[图片]") }
@@ -1791,6 +1798,10 @@ private struct ExportCard: View {
             ForEach(bubbles) { b in
                 if b.mine {
                     VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
+                        if let q = home.quoted(b) {
+                            Text(q).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(2).padding(.horizontal, 10).padding(.vertical, 6)
+                                .overlay(alignment: .leading) { Capsule().fill(.tint.opacity(0.5)).frame(width: 2) }
+                        }
                         extras(b)
                         if !b.text.isEmpty {
                             Text(b.text).lineSpacing(4).foregroundStyle(paint.mineFlat.color)

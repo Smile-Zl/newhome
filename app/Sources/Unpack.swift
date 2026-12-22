@@ -32,7 +32,7 @@ extension Home {
     private func aim(_ p: Parcel) -> Bool {
         if let a = p.ai {
             guard let m = minds.first(where: { $0.id == a }) else { return false }
-            if !blank || isGroup { fresh() }
+            if !blank || isGroup || m.id != mind?.id { fresh() }      // 换一家也另起一段：眼前这段打了一半的是给原来那家的
             if m.id != mind?.id { use(m, m.model) }
             return true
         }

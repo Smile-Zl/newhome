@@ -389,6 +389,7 @@ import SwiftUI
     /// 念之前去掉 markdown 的符号、网址、代码
     nonisolated static func plain(_ s: String) -> String {
         var t = s.replacing(/```[\s\S]*?(```|$)/, with: String(localized: "（代码略）"))
+        if t.contains("$") || t.contains("\\") { t = Inline.spoken(t) }      // 公式：念排好的那样，不念 \frac
         t = t.replacing(/\[([^\]\n]+)\]\([^)\n]+\)/) { $0.1 }      // [字](网址)：只念字
         t = t.replacing(/https?:\/\/\S+/, with: String(localized: "（链接）"))
         t = t.replacing(/[*#>`|~_\[\]]/, with: "")

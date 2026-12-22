@@ -57,10 +57,11 @@ nonisolated struct Hold: Sendable {
         var name = String(url.lastPathComponent.prefix(120))
         let sum = Move.sha(d)
         let before = all(), gone = Set(goneNames)      // 删掉的名字也不再给别的文件用：旧消息点开会串到新文件上
-        if let had = before.first(where: { $0.name == name && $0.size == d.count && file($0).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }) { return had }
+        let dot = name.lastIndex(of: "."), stem = dot.map { String(name[..<$0]) } ?? name, ext = dot.map { String(name[$0...]) } ?? ""
+        let near = before.filter { $0.size == d.count && ($0.name == name || $0.name.hasPrefix(stem + " ") && $0.name.hasSuffix(ext)) }      // 上回因为重名排过号的也算
+        if let had = near.first(where: { file($0).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }) { return had }
         // 同名但不是同一份：名字后面排个号。消息里记的是名字，重名了旧消息会指到新文件上
         if gone.contains(name) || before.contains(where: { $0.name == name }) {
-            let dot = name.lastIndex(of: "."), stem = dot.map { String(name[..<$0]) } ?? name, ext = dot.map { String(name[$0...]) } ?? ""
             var k = 2
             while gone.contains("\(stem) \(k)\(ext)") || before.contains(where: { $0.name == "\(stem) \(k)\(ext)" }) { k += 1 }
             name = "\(stem) \(k)\(ext)"

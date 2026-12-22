@@ -130,7 +130,10 @@ private struct JotEdit: View {
             Form {
                 Group {
                     Section { TextField("标题", text: $title) }
-                    Section(header: Text("内容").head()) { TextEditor(text: $text).frame(minHeight: 180) }
+                    Section {
+                        TextEditor(text: $text).frame(minHeight: 180)
+                            .onChange(of: text) { _, now in if now.count > Jot.long { text = String(now.prefix(Jot.long)) } }      // 太长当场截住：框里看到的就是存下的
+                    } header: { Text("内容").head() } footer: { Group { if text.count > Jot.long * 9 / 10 { Text("\(text.count) / \(Jot.long)") } }.foot() }
                 }
                 .themedRow()
             }

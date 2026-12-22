@@ -283,7 +283,7 @@ struct Past: View {
 
     /// 列表里那行预览：Markdown 的记号（**、#、`、> 这些）不显示，几行并成一行
     nonisolated static func plain(_ s: String) -> String {
-        let t = s.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "").replacingOccurrences(of: "`", with: "")
+        let t = (s.contains("$") || s.contains("\\") ? Inline.spoken(s) : s).replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "").replacingOccurrences(of: "`", with: "")
         return t.split(whereSeparator: \.isNewline).map { line -> String in
             var l = line.drop { $0 == " " }
             while let c = l.first, c == "#" || c == ">" { l = l.dropFirst() }

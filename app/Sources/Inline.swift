@@ -6,11 +6,12 @@ import Foundation
 /// 「100*3，200*2」里的乘号被当成斜体吃掉；「周一~周五，9点~18点」里的波浪号可能被当成删除线
 nonisolated enum Inline {
     static func text(_ s: String) -> AttributedString {
-        guard s.contains(where: { $0 == "*" || $0 == "~" }) else { return plain(s) }
+        guard s.contains(where: { "*~$\\".contains($0) }) else { return plain(s) }
         let c = Array(s)
         var out = AttributedString(), buf = "", i = 0
         while i < c.count {
             let x = c[i], n = run(c, i)
+            if let m = math(c, i) { out += plain(buf) + Formula.text(m.text); (buf, i) = ("", m.end); continue }
             if x == "\\", i + 1 < c.count { buf += String(c[i...(i + 1)]); i += 2; continue }
             if x == "`" { let end = code(c, i, n); buf += String(c[i..<end]); i = end; continue }      // 代码里的不算
             if x == "~" { buf += n == 1 && !link(c, i) ? "\\~" : String(repeating: "~", count: n); i += n; continue }
@@ -22,6 +23,32 @@ nonisolated enum Inline {
             (buf, i) = ("", end + n)
         }
         return out + plain(buf)
+    }
+
+    /// 公式换成排好的字，别的不动
+    static func spoken(_ s: String) -> String {
+        let c = Array(s)
+        var out = "", i = 0
+        while i < c.count { if let m = math(c, i) { out += Formula.flat(m.text); i = m.end } else { out.append(c[i]); i += 1 } }
+        return out
+    }
+
+    /// 从 i 开始是不是一段公式：\( \)、\[ \]、$$ $$、$ $
+    static func math(_ c: [Character], _ i: Int) -> (text: String, end: Int)? {
+        let n = c.count
+        guard i + 2 < n else { return nil }
+        let close: [Character]
+        if c[i] == "\\", c[i + 1] == "(" { close = ["\\", ")"] }
+        else if c[i] == "\\", c[i + 1] == "[" { close = ["\\", "]"] }
+        else if c[i] == "$", i == 0 || c[i - 1] != "\\" { close = c[i + 1] == "$" ? ["$", "$"] : ["$"] }
+        else { return nil }
+        let from = i + close.count
+        var j = from
+        while j < n, !c[j...].starts(with: close) { j += c[j] == "\\" ? 2 : 1 }
+        guard j > from, j < n else { return nil }
+        let end = j + close.count, one = close == ["$"], t = String(c[from..<j])
+        guard Formula.looks(t, dollar: one), !one || end >= n || !(c[end].isASCII && (c[end].isLetter || c[end].isNumber)) else { return nil }
+        return (t, end)
     }
 
     /// 从 i 起连着几个一样的

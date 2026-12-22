@@ -133,6 +133,27 @@ struct CoreTests {
         #expect(Provider.named(in: "今天吃什么") == nil)
     }
 
+    @Test func 公式排成看得懂的字() {
+        func f(_ s: String) -> String { Formula.flat(s) }
+        #expect(f("E = mc^2") == "E = mc²" && f("x_{1}+x_2=-\\frac{b}{a}") == "x₁ + x₂ = −b/a")
+        #expect(f("x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}") == "x = (−b ± √(b² − 4ac))/(2a)")
+        #expect(f("\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}") == "∑_(i=1)ⁿi = (n(n + 1))/2" && f("\\begin{aligned} a&=\\frac{1}{n}\\sum x \\\\ &=d \\end{aligned}") == "a = 1/n ∑x\n= d")
+        #expect(f("\\int_0^\\infty e^{-x} \\, dx \\leq 1") == "∫₀^∞e^(−x) dx ≤ 1")
+        #expect(f("\\sin 2\\theta = 2\\sin\\theta\\cos\\theta, 90^\\circ") == "sin 2θ = 2 sin θ cos θ, 90°")
+        #expect(f("\\left( \\vec{a} \\cdot \\text{速度 v} \\right)") == "(a\u{20D7}·速度 v)")
+        #expect(f("f(x)=\\begin{cases} 1 & x>0 \\\\ 0 & x\\le 0 \\end{cases}") == "f(x) = { 1  x > 0\n   0  x ≤ 0")
+        #expect(f("\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}") == "( a  b )\n( c  d )")
+        #expect(f("a^{") == "a" && f("\\frac") == "/" && f("\\unknownthing") == "unknownthing")      // 写到一半、不认得的不崩
+        // 夹在话里的；价钱、变量名不算
+        func t(_ s: String) -> String { String(Inline.text(s).characters) }
+        #expect(t("所以 \\(x^2\\) 和 $\\alpha+1$ 都**对：**了") == "所以 x2 和 α + 1 都对：了")
+        #expect(t("一个 $5，两个 $10") == "一个 $5，两个 $10" && t("$5-$10") == "$5-$10" && t("$HOME/$USER") == "$HOME/$USER" && t("用`$a$`") == "用$a$")
+        #expect(Piece.split("看：\n$$\nx=1\n$$\n完") == [.text("看："), .math("x=1"), .text("完")])
+        #expect(Piece.split("\\[ a^2 \\]") == [.math("a^2")] && Piece.split("$$a\n+b") == [.math("a\n+b")])
+        #expect(Piece.split("$$$ 省钱\n- 甲") == [.text("$$$ 省钱"), .item("•", "甲", 0)])
+        #expect(Call.plain("结果是 $\\frac{1}{2}$。") == "结果是 1/2。")
+    }
+
     /// 粗体、斜体在哪几个字上（系统不认的那几对也要认）
     @Test func 星号挨着标点也算() {
         func bold(_ s: String) -> (String, [String]) {

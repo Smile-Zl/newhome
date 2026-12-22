@@ -140,14 +140,14 @@ nonisolated extension FileText {
 
     private static func sheet(_ d: Data, words: [String], forms: [Moment?], late: Bool) -> String? {
         var rows: [String] = [], more = 0, cells: [String] = []
-        var at = 0, kind = "", style = -1, raw = "", taking = false, ruby = 0
+        var at = 0, spot = "", kind = "", style = -1, raw = "", taking = false, ruby = 0
         Sax.read(d, open: { n, a in
             switch n {
             case "row": cells = []
             case "c":
                 // 空着的格子文件里不写：按每格的位置（A1、C1…）放回原来那一列
                 let letters = a["r"].map { String($0.prefix { $0.isASCII && $0.isLetter }.prefix(3)).uppercased() } ?? ""
-                at = letters.isEmpty ? cells.count : column(letters)
+                (at, spot) = (letters.isEmpty ? cells.count : column(letters), letters)
                 (kind, style, raw) = (a["t"] ?? "", a["s"].flatMap { Int($0) } ?? -1, "")
             case "v", "t": taking = true
             case "rPh": ruby += 1
@@ -168,7 +168,8 @@ nonisolated extension FileText {
                 default: break
                 }
                 while cells.count < min(at, 200) { cells.append("") }
-                cells.append(v.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " "))      // 格子里换的行，不能把这一排拆成两行
+                let far = cells.count < at ? spot + "=" : ""      // 太宽、空格子补不过来了：写明是哪一列
+                cells.append(far + v.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " "))      // 格子里换的行，不能把这一排拆成两行
             case "row":
                 while cells.last == "" { cells.removeLast() }
                 guard !cells.isEmpty else { return }
