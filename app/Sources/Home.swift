@@ -774,7 +774,10 @@ import UserNotifications
         if one == id { fresh() }
         entries.removeAll { $0.id == one }
         disk.sync { try? shelf.drop(one, entries) }
-        publishGlance(force: true)      // 桌面小组件上它的那句也撤
+        var g = Board.glance      // 桌面小组件上它的那句也撤（早先存的没记是哪段的，一起撤，点进对话会再有）
+        g.replies.removeAll { $0.chat == nil || $0.chat == one.uuidString }
+        Board.publish(g)
+        publishGlance(force: true)
         memoEdits += 1      // 别的段里贴过的「另一段刚聊的」可能出自这段：都不再贴
         epoch += 1
     }

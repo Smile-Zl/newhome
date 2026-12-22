@@ -278,7 +278,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
             },
             c.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in self?.fail() },
             // 插拔耳机：系统会把引擎停掉，重新开起来接着说
-            c.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in self?.revive() },
+            c.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in DispatchQueue.main.async { self?.revive() } }      // 不能在通知里直接重开，引擎自己的线程还等着,
         ]
         lock.withLock { watchers = seen }
     }
@@ -375,7 +375,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
         }()
         player.stop()
         mouth.reset()
-        player.play()
+        if engine.isRunning { player.play() }      // 引擎停着（来电、插拔耳机）时开播放器会闪退；重新开起来的那边会放
         return ms
     }
 

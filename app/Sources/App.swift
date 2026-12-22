@@ -309,7 +309,7 @@ private struct CloudOffer: ViewModifier {
                     let all = await home.cloudFound()
                     if let f = all.first {
                         // 只在新装、还什么都没有的时候问；用着的时候不弹（设置 → 备份 里看得到、能恢复）
-                        if home.entries.isEmpty, home.minds.isEmpty, home.things.isEmpty, home.hold.all().isEmpty, UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f; first = f; others = Array(all.dropFirst()) }
+                        if bare, UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f; first = f; others = Array(all.dropFirst()) }
                         return
                     }
                     guard home.entries.isEmpty else { return }
@@ -318,7 +318,7 @@ private struct CloudOffer: ViewModifier {
                 }
             }
             .alert("发现 iCloud 中的备份", isPresented: Binding { found != nil && !busy && said == nil } set: { if !$0 { found = nil } }) {
-                if others.isEmpty { Button("恢复备份") { take(found) } }
+                if others.isEmpty { Button("恢复备份") { take(found ?? first) } }
                 else { ForEach([found].compactMap { $0 } + others, id: \.self) { u in Button(name(u)) { take(u) } } }
                 Button("暂不恢复", role: .cancel) { UserDefaults.standard.set(found?.lastPathComponent, forKey: "cloudOffered"); found = nil }
             } message: {
@@ -326,6 +326,9 @@ private struct CloudOffer: ViewModifier {
             }
             .alert("iCloud 备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }
+
+    /// 新装的、还什么都没有
+    private var bare: Bool { home.entries.isEmpty && home.minds.isEmpty && home.things.isEmpty && home.hold.all().isEmpty }
 
     /// 有几份可挑：写是哪台设备、什么时候的，缺了对话的也标上
     private func name(_ u: URL) -> String {
@@ -337,7 +340,7 @@ private struct CloudOffer: ViewModifier {
         busy = true
         Task {
             said = await home.cloudRestore(f)
-            found = Backup.pending(root: .applicationSupportDirectory) ? nil : first      // 没成（弱网没下完）：点了确定，再问一次
+            found = Backup.pending(root: .applicationSupportDirectory) || !bare ? nil : first      // 没成（弱网没下完）：点了确定，再问一次
             busy = false
         }
     }

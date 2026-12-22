@@ -36,7 +36,7 @@ extension Home {
             guard !who.isEmpty else { continue }
             latest[who] = Glance.Reply(ai: who, name: Crowd.name(who, minds: minds), text: String(b.shown.prefix(300)), at: b.at ?? .now, chat: id.uuidString)
         }
-        var all = g.replies.filter { r in latest[r.ai] == nil && minds.contains { $0.id == r.ai } && (r.chat == nil || r.chat != id.uuidString && entries.contains { $0.id.uuidString == r.chat }) }      // 删了的对话、删了的那句：不留在桌面上
+        var all = g.replies.filter { r in latest[r.ai] == nil && minds.contains { $0.id == r.ai } && (r.chat == nil || (r.chat != id.uuidString || skip > 0) && entries.contains { $0.id.uuidString == r.chat }) }      // 删了的对话、删了的那句：不留在桌面上
         all += latest.values
         g.replies = all.sorted { $0.at > $1.at }
         let ledger = Ledger.load(shelf.home), day = Ledger.day()

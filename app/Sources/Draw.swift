@@ -193,10 +193,11 @@ nonisolated struct Brush: Sendable {
     struct Left: Error { let url: URL; let gone: Bool }
 
     /// 照链接把图拿回来：链接过一阵就失效，马上拿；网断了多试几回。不带密钥
-    static func fetch(_ u: URL) async throws -> Data {
+    static func fetch(_ u: URL, by session: URLSession = .shared) async throws -> Data {
         for wait in [0.0, 2, 5, 10] {
-            try await Task.sleep(for: .seconds(wait))
-            guard let (img, r) = try? await URLSession.shared.data(for: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)) else { try Task.checkCancellation(); continue }
+            if Task.isCancelled { break }      // 点了停：链接留着，下回接着下
+            try? await Task.sleep(for: .seconds(wait))
+            guard let (img, r) = try? await session.data(for: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)) else { continue }
             let status = (r as? HTTPURLResponse)?.statusCode ?? 0
             if status == 200 {
                 guard img.count < 60_000_000 else { throw Trouble.other("画好了，可是图太大，没存") }
@@ -231,7 +232,7 @@ nonisolated struct Brush: Sendable {
             switch Brush.find(all) {
             case .data(let d): return d
             case .link(let u):
-                return try await Brush.fetch(u)
+                return try await Brush.fetch(u, by: session)
             case nil: throw Trouble.other("它回了话，可是里面没有图")
             }
         }
@@ -376,7 +377,7 @@ extension Home {
         let same = chat.uuidString + "|" + (d["from"] as? String ?? "") + "|" + prompt
         if let u = drawLeft[same] {
             do {
-                let data = try await Brush.fetch(u)
+                let data = try await Brush.fetch(u, by: (try? e.brush.client.open("images", wait: 60))?.0 ?? .shared)      // 填了代理的照样走代理
                 drawLeft[same] = nil
                 return await hang(data, one, in: b, by: "\(e.mind.name) 上回画好的那张，没有重新收费")
             } catch {
@@ -390,8 +391,8 @@ extension Home {
         let shape = (d["shape"] as? String).flatMap { Brush.shapes.contains($0) ? $0 : nil } ?? "square"
         let data: Data
         do { data = try await e.brush.paint(prompt, model: e.model, shape: shape, photo: photo) } catch {
+            if let left = error as? Brush.Left, !left.gone { drawLeft[same] = left.url; return Task.isCancelled ? "停下了" : Home.undelivered }
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return "停下了" }
-            if let left = error as? Brush.Left, !left.gone { drawLeft[same] = left.url; return Home.undelivered }
             return "没画成（\(e.mind.name) 的 \(e.model)）：" + e.brush.hush(Trouble(error).words) + "。照实告诉对方，别自己一直重试"
         }
         return await hang(data, one, in: b, by: "\(e.mind.name) 的 \(e.model)")

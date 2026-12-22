@@ -77,7 +77,7 @@ nonisolated struct Reader {
     /// 喂一行，有新的就吐出来
     mutating func take(_ line: String) throws -> News? {
         guard line.hasPrefix("data:") else { return nil }
-        if line.hasSuffix("[DONE]") { why = why ?? "done" }
+        if line.trimmingCharacters(in: .whitespaces).hasSuffix("[DONE]") { why = why ?? "done" }
         guard let d = JSON.read(String(line.dropFirst(5))) else { return nil }
         if let e = d["error"] as? [String: Any] { throw Trouble.other(e["message"] as? String ?? String(localized: "发生错误")) }
         let news = style == .claude ? try claude(d) : openai(d)
