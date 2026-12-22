@@ -439,6 +439,14 @@ struct CoreTests {
         #expect(Call.next("好的。我们去西湖吧", from: 3, first: false, done: true)! == ("我们去西湖吧", 9))
         let long = "今天杭州下着小雨，气温八到十四度，出门"
         #expect(Call.next(long, from: 0, first: true, done: false)! == ("今天杭州下着小雨，气温八到十四度，", 17))
+        // 代码整块拿，不一行一行念；没写完就等
+        let code = "```swift\nlet a = 1\n```\n好了。"
+        #expect(Call.next(code, from: 0, first: true, done: false)! == ("```swift\nlet a = 1\n```", 22) && Call.next("```swift\nlet a", from: 0, first: true, done: false) == nil)
+        #expect(Call.plain("```swift\nlet a = 1\n```") == String(localized: "（代码略）") && Call.plain("看[这里](https://a.b/c)😊 **好** ❤️") == "看这里 好")
+        // 说的语言照手机的来，不照界面的
+        let can = ["zh-CN", "zh-TW", "zh-HK", "en-US", "en-GB", "ja-JP", "fr-CA", "fr-FR"]
+        #expect(Ability.match("zh-Hans-AU", in: can) == "zh-CN" && Ability.match("zh-Hant-HK", in: can) == "zh-HK" && Ability.match("zh-Hant-AU", in: can) == "zh-TW")
+        #expect(Ability.match("en-GB", in: can) == "en-GB" && Ability.match("en-CN", in: can) == "en-US" && Ability.match("fr-BE", in: can) == "fr-FR" && Ability.match("sw-KE", in: can) == nil)
         #expect(Call.next("真的吗？！好", from: 0, first: false, done: false)! == ("真的吗？！", 5))
         #expect(Call.next("OK. It is 3.5 degrees", from: 0, first: false, done: false)! == ("OK.", 3))      // 英文句号后面有空格才断
         #expect(Call.next("It is 3.5 degrees", from: 0, first: false, done: false) == nil)

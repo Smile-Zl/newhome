@@ -15437,6 +15437,16 @@
         }
       }
     },
+    "识别语言": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognition Language"
+          }
+        }
+      }
+    },
     "诊断信息": {
       "localizations": {
         "en": {

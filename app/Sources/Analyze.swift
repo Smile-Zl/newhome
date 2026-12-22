@@ -7,9 +7,7 @@ nonisolated enum Analyze {
     /// 现在能不能用新的：设置里没选「Apple 服务器」、这种语言支持、模型已经装好
     static func locale() async -> Locale? {
         guard Ability.hear != .cloud, SpeechTranscriber.isAvailable else { return nil }
-        var found = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current)
-        if found == nil { found = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "zh-CN")) }
-        guard let l = found else { return nil }
+        guard let l = await SpeechTranscriber.supportedLocale(equivalentTo: Ability.tongue) else { return nil }
         let installed = await SpeechTranscriber.installedLocales
         guard installed.contains(where: { $0.identifier(.bcp47) == l.identifier(.bcp47) }) else {
             install(l)      // 没装：后台装上，这次先用原来的

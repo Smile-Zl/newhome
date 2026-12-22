@@ -17,6 +17,28 @@ enum Ability {
     }
     nonisolated static var hear: Hear { Hear(rawValue: UserDefaults.standard.string(forKey: "ability.hear") ?? "") ?? .auto }
 
+    /// 说的是哪种语言：自己选过的；没选就照手机的语言（不是界面的：界面是英文的人，嘴上说的可能是日语）
+    nonisolated static var tongue: Locale {
+        let all = SFSpeechRecognizer.supportedLocales().map { $0.identifier(.bcp47) }
+        if let mine = UserDefaults.standard.string(forKey: "ability.hear.lang"), all.contains(mine) { return Locale(identifier: mine) }
+        return Locale(identifier: Locale.preferredLanguages.lazy.compactMap { match($0, in: all) }.first ?? "zh-CN")
+    }
+    /// 手机的语言对上能认的哪一种：先找同一个地区的，没有就用最常见的那种。中文分普通话、台湾、香港
+    nonisolated static func match(_ want: String, in all: [String]) -> String? {
+        let l = Locale(identifier: want), code = l.language.languageCode?.identifier, region = l.region?.identifier ?? ""
+        let same = all.filter { Locale(identifier: $0).language.languageCode?.identifier == code }.sorted()
+        func at(_ r: String) -> String? { same.first { Locale(identifier: $0).region?.identifier == r } }
+        if code == "zh" {
+            let old = l.language.script?.identifier == "Hant" || ["TW", "HK", "MO"].contains(region)
+            return (old ? at(["HK", "MO"].contains(region) ? "HK" : "TW") : at("CN")) ?? same.first
+        }
+        return at(region) ?? ["en": "US", "es": "ES", "pt": "BR", "fr": "FR", "de": "DE", "it": "IT", "ar": "SA", "nl": "NL"][code ?? ""].flatMap(at) ?? same.first
+    }
+    /// 能选的语言，按界面上的叫法排
+    static var tongues: [(id: String, name: String)] {
+        SFSpeechRecognizer.supportedLocales().map { $0.identifier(.bcp47) }.map { (id: $0, name: Locale.shown.localizedString(forIdentifier: $0) ?? $0) }.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+    }
+
     /// 这次认字要不要只在本机：自动＝本机能认就本机。nil＝选了「仅在本机」但这台手机认不了，不能开始
     nonisolated static func onDevice(_ rec: SFSpeechRecognizer) -> Bool? {
         switch hear {
@@ -35,6 +57,8 @@ enum Ability {
 struct AbilityPage: View {
     @Environment(Home.self) private var home
     @AppStorage("ability.hear") private var hear = Ability.Hear.auto.rawValue
+    @AppStorage("ability.hear.lang") private var lang = ""
+    private let tongues = Ability.tongues
     @AppStorage("ability.eyes") private var eyes = ""
     @AppStorage("ability.tone") private var tone = true
     @AppStorage("search.kind") private var seek = "none"
@@ -45,6 +69,11 @@ struct AbilityPage: View {
           Group {
             Section {
                 Picker("识别位置", selection: $hear) { ForEach(Ability.Hear.allCases) { Text($0.name).tag($0.rawValue) } }
+                Picker("识别语言", selection: $lang) {
+                    Text("跟随系统").tag("")
+                    ForEach(tongues, id: \.id) { Text($0.name).tag($0.id) }
+                }
+                .pickerStyle(.navigationLink)
             } header: { Text("语音识别").head() } footer: { Group {
                 Text(hearNote) }.foot() }
             Section {
@@ -80,7 +109,7 @@ struct AbilityPage: View {
     }
 
     private var hearNote: String {
-        let local = (SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")))?.supportsOnDeviceRecognition == true
+        let local = SFSpeechRecognizer(locale: Ability.tongue)?.supportsOnDeviceRecognition == true
         switch Ability.Hear(rawValue: hear) ?? .auto {
         case .auto: return String(localized: "用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。")
         case .device: return local ? String(localized: "语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。") : String(localized: "此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。")

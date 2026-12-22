@@ -143,7 +143,7 @@ import SwiftUI
         var opener = home.callOpener.flatMap { $0.chat == openFor ? $0.text : nil }      // 约好的回聊：接通后先让 AI 开口；一开始就取走，失败了也不留给下次
         home.callOpener = nil
         guard await Listener.allowed() else { denied = true; trouble = Listener.lacks; phase = .ended; return }
-        guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { trouble = String(localized: "当前无法使用语音识别"); phase = .ended; return }
+        guard let rec = SFSpeechRecognizer(locale: Ability.tongue), rec.isAvailable else { trouble = String(localized: "当前无法使用语音识别"); phase = .ended; return }
         guard Ability.onDevice(rec) != nil else { trouble = Ability.noDevice; phase = .ended; return }
         guard !Task.isCancelled, phase != .ended, home.id == openFor else { phase = .ended; return }      // 等权限的时候挂了、换了对话：不开麦克风
         recognizer = rec
@@ -250,6 +250,13 @@ import SwiftUI
                 if !busy, spoken >= reply.count, !wire.playing { break }
                 try? await Task.sleep(for: .milliseconds(20))      // 打断要快
             }
+            // 没接上、出错了：说一声，不让人对着一片安静等
+            if phase != .ended, !cut, !closing, spoken == 0, let bad = home.bubbles.last(where: { !$0.mine })?.trouble, home.bubbles.last(where: \.mine) === mine {
+                phase = .speaking
+                said = bad.words
+                wire.say(bad.words)
+                while wire.playing, phase != .ended, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(80)) }
+            }
             wire.speaking = false
             night.active = .now
             home.markCall(from: mine); home.save()
@@ -354,6 +361,13 @@ import SwiftUI
         let all = Array(text)
         guard from < all.count else { return nil }
         let rest = all[from...]
+        // 代码一整块一起拿：一行一行拿的话，认不出是代码，会全念出来。还没写完就等它写完
+        if let s = rest.firstIndex(where: { !$0.isWhitespace }), all[s...].starts(with: "```") {
+            var k = s + 3
+            while k + 2 < all.count, !(all[k] == "`" && all[k + 1] == "`" && all[k + 2] == "`") { k += 1 }
+            if k + 2 < all.count { return (String(all[from..<(k + 3)]), k + 3) }
+            return done ? (String(rest), all.count) : nil
+        }
         let ends: Set<Character> = ["。", "！", "？", "；", "…", "!", "?", ";", "\n", Home.split]
         func stop(_ k: Int) -> Bool { ends.contains(all[k]) || all[k] == "." && Call.closes(all, k) }
         if let i = rest.indices.first(where: stop) {
@@ -369,9 +383,11 @@ import SwiftUI
 
     /// 念之前去掉 markdown 的符号、网址、代码
     nonisolated static func plain(_ s: String) -> String {
-        var t = s.replacing(/```[\s\S]*?```/, with: String(localized: "（代码略）"))
+        var t = s.replacing(/```[\s\S]*?(```|$)/, with: String(localized: "（代码略）"))
+        t = t.replacing(/\[([^\]\n]+)\]\([^)\n]+\)/) { $0.1 }      // [字](网址)：只念字
         t = t.replacing(/https?:\/\/\S+/, with: String(localized: "（链接）"))
         t = t.replacing(/[*#>`|~_\[\]]/, with: "")
+        t = String(String.UnicodeScalarView(t.unicodeScalars.filter { !$0.properties.isEmojiPresentation && !(0x2600...0x27BF).contains($0.value) && $0.value != 0xFE0F && $0.value != 0x200D }))      // 表情不念（会念成「笑脸」）
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

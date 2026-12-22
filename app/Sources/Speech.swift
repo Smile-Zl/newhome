@@ -25,6 +25,7 @@ import SwiftUI
 
     func start(into dir: URL) async -> Bool {
         Player.shared.stop()
+        Home.shared?.quiet()      // 正在朗读的也停：不然录进去的是它的声音
         guard !on, !wanted else { return false }
         wanted = true
         round += 1
@@ -122,6 +123,7 @@ import SwiftUI
     func start() async {
         guard !on, !wanted else { return }
         Player.shared.stop()      // 在放的语音条先停：话筒和喇叭抢同一个音频
+        Home.shared?.quiet()      // 正在朗读的也停
         trouble = nil
         round += 1
         let mine = round
@@ -136,7 +138,7 @@ import SwiftUI
             if await startLive(l, mine) { return }
             guard wanted, round == mine else { return }
         }
-        guard let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { wanted = false; trouble = String(localized: "当前无法使用语音识别"); return }
+        guard let rec = SFSpeechRecognizer(locale: Ability.tongue), rec.isAvailable else { wanted = false; trouble = String(localized: "当前无法使用语音识别"); return }
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
         guard let local = Ability.onDevice(rec) else { wanted = false; trouble = Ability.noDevice; return }
@@ -260,7 +262,7 @@ import SwiftUI
         guard await Listener.allowed() else { return "" }
         if let l = await Analyze.locale(), let t = await Analyze.file(url, l) { return t }      // 新识别：全在手机上，长语音也稳
         guard
-              let rec = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else { return "" }
+              let rec = SFSpeechRecognizer(locale: Ability.tongue), rec.isAvailable else { return "" }
         let req = SFSpeechURLRecognitionRequest(url: url)
         req.shouldReportPartialResults = false
         guard let local = Ability.onDevice(rec) else { return "" }      // 选了仅在本机、这台认不了：不转写，录音照样留着

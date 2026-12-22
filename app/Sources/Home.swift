@@ -308,6 +308,7 @@ import UserNotifications
     private(set) var holding = false                  // 正在等她说完（这时也能点停下）
     private(set) var reading: UUID?                   // 正在念哪一句
     @ObservationIgnored private var reader: VoiceDone?
+    @ObservationIgnored private var uttering: ObjectIdentifier?      // 现在念的是哪一句
     @ObservationIgnored var cloudVoice: AVAudioPlayer?     // 用声音服务念的那一句
     @ObservationIgnored var readTurn = 0                   // 第几次点朗读：旧的那次回来不算
     @ObservationIgnored private var streaming = false      // 它正在往外吐字（这时插话就停下重来）
@@ -2185,6 +2186,12 @@ extension Home {
         reading = nil
     }
 
+    /// 念完了、停了：把声音让出来，原来放着的歌接着放
+    private func hushed() {
+        guard reading == nil, !calling, !Recorder.busy, Player.shared.playing == nil else { return }
+        Listener.release()
+    }
+
     /// 念出来（手机自己的声音，不花钱）。正在念就停
     func read(_ b: Bubble, local: Bool = false) {
         let was = reading
@@ -2192,7 +2199,7 @@ extension Home {
         cloudVoice?.stop(); cloudVoice = nil
         readTurn += 1
         reading = nil
-        guard was != b.id else { return }      // 点的是正在念的那句：就是停
+        guard was != b.id else { hushed(); return }      // 点的是正在念的那句：就是停
         if Tts.ready, !local {      // 接了声音服务：用它念，出错退回自带的
             reading = b.id
             readTurn += 1
@@ -2217,14 +2224,23 @@ extension Home {
                     guard readTurn == turn else { coming?.cancel(); return }
                 }
                 reading = nil
+                hushed()
             }
             return
         }
-        if reader == nil { reader = VoiceDone { [weak self] in self?.reading = nil } }
+        let words = Call.plain(b.shown)      // 星号、网址、代码不念
+        guard !words.isEmpty else { hushed(); return }
+        if reader == nil { reader = VoiceDone { [weak self] u in
+            guard let self, self.uttering == u else { return }      // 换了一句念：前面那句晚到的「停了」不算
+            self.reading = nil
+            self.hushed()
+        } }
         voice.delegate = reader
-        let u = AVSpeechUtterance(string: b.text)
+        try? AVAudioSession.sharedInstance().setCategory(.playback)      // 手机静音也听得见
+        let u = AVSpeechUtterance(string: words)
+        uttering = ObjectIdentifier(u)
         u.prefersAssistiveTechnologySettings = true      // 开着读屏的，用读屏的声音和语速
-        u.voice = Wire.voice(for: b.text)      // 装了高质量的就用高质量的，跟通话一样
+        u.voice = Wire.voice(for: words)      // 装了高质量的就用高质量的，跟通话一样
         u.prefersAssistiveTechnologySettings = true      // 开着旁白：听旁白的设置
         reading = b.id
         voice.speak(u)
@@ -2233,10 +2249,10 @@ extension Home {
 
 /// 念完了告诉一声，按钮变回「念出来」
 final class VoiceDone: NSObject, AVSpeechSynthesizerDelegate {
-    let done: @MainActor () -> Void
-    init(_ done: @escaping @MainActor () -> Void) { self.done = done }
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { Task { @MainActor in self.done() } }
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { Task { @MainActor in self.done() } }
+    let done: @MainActor (ObjectIdentifier) -> Void
+    init(_ done: @escaping @MainActor (ObjectIdentifier) -> Void) { self.done = done }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { let k = ObjectIdentifier(u); Task { @MainActor in self.done(k) } }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { let k = ObjectIdentifier(u); Task { @MainActor in self.done(k) } }
 }
 
 extension Home {
