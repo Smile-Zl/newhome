@@ -867,10 +867,10 @@ struct CodeEditor: View {
 
     var body: some View {
         NavigationStack {
-            TextEditor(text: $code).font(.ui(.footnote).monospaced()).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 8)
+            TextEditor(text: $code).font(.ui(.footnote).monospaced()).disabled(saving).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 8)
                 .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } }.disabled(saving) }
                     ToolbarItem(placement: .confirmationAction) {
                         if saving { ProgressView() } else {
                             Button("保存") {

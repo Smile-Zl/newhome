@@ -154,7 +154,7 @@ extension Home {
         let box = memes
         guard let frame = await Task.detached(operation: { box.frame(m.id) }).value else { return }
         var words = ""
-        if let mind, mind.blind != true {
+        if let mind, mind.blind != true, MemeBox.readsWithAI {      // 取图这一会儿把开关关了：不发
             let ask = "这是对方存的一张表情包。用一句话（20 字以内）写它表达的情绪或意思，像「委屈巴巴」「得意地笑」「抱抱」这样的词放前面；图上有字就照抄在后面。只写这一句。"
             do {
                 for try await news in mind.client.reply([Turn(mine: true, text: ask, pictures: [frame])], model: mind.model, system: "你在给表情包写描述，只写描述本身。", hands: false) {

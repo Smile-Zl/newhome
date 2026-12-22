@@ -1520,6 +1520,12 @@ import UserNotifications
         }
     }
 
+    /// 没开着的那段对话里的回执：直接改存着的那份
+    func markStored(_ chat: UUID, _ ticket: String, _ change: @escaping @Sendable (inout Act) -> Void) {
+        guard chat != id else { return }
+        disk.sync { [shelf] in shelf.mark(chat, ticket: ticket, change) }
+    }
+
     /// 某个 AI 的记忆分法改了：已经贴过的记忆都不再用，下次按新的重新翻
     func memorySharingChanged() { memoEdits += 1; bump() }
 

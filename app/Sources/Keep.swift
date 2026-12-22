@@ -212,6 +212,16 @@ nonisolated struct Shelf: Sendable {
         }
     }
 
+    /// 这段聊天里那张回执（按提醒的编号找）改一改
+    func mark(_ id: UUID, ticket: String, _ change: (inout Act) -> Void) {
+        guard let p = tail(id) else { return }
+        func has(_ l: Page.Line) -> Bool { (l.acts ?? []).contains { $0.ticket == ticket } }
+        var hit = p.lines.last(where: has)?.id
+        if hit == nil { for one in (p.parts ?? []).reversed() { hit = part(id, one.name)?.last(where: has)?.id; if hit != nil { break } } }
+        guard let hit else { return }
+        edit(id, line: hit) { l in if let i = l.acts?.firstIndex(where: { $0.ticket == ticket }) { change(&l.acts![i]) } }
+    }
+
     /// 只存目录（聊天本身没动）
     func keep(_ entries: [Entry]) { try? JSONEncoder().encode(entries).write(to: index, options: .atomic) }
 

@@ -1556,6 +1556,17 @@ struct UsageTests {
         #expect(html.contains("setItem('lens'"))      // AI 认不认得出它是现成的，靠这个
     }
 
+    @Test func 别的对话里的回执也能改() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), chat = UUID()
+        var a = Act(id: "1", name: "remind", input: #"{"text":"交房租"}"#, result: "定好了")
+        (a.ticket, a.at) = ("later.x", 100)
+        try shelf.save(Page(id: chat, lines: [Page.Line(id: UUID(), mine: true, text: "提醒我"), Page.Line(id: UUID(), mine: false, text: "好", acts: [a])]), [])
+        shelf.mark(chat, ticket: "later.x") { $0.at = 200 }
+        #expect(shelf.page(chat)?.lines.last?.acts?.first?.at == 200)
+        shelf.mark(chat, ticket: "没有的") { $0.at = 300 }
+        #expect(shelf.page(chat)?.lines.last?.acts?.first?.at == 200)
+    }
+
     @Test func 异常记录只留十份() throws {
         let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let crash = Data(#"{"crashDiagnostics":[{"diagnosticMetaData":{"terminationReason":"Namespace SIGNAL, Code 6","signal":6},"callStackTree":{}}]}"#.utf8)

@@ -93,15 +93,18 @@ extension Home {
     /// 排着的一件换个时间：「已设定的提醒」里点开改、AI 替对方改都走这儿。没改成回为什么
     func moveQueued(_ one: Queued, to date: Date, rule: Rule?) async -> String? {
         guard rule != nil || date > .now.addingTimeInterval(30), date <= Home.ticketLimit(one.kind == "call" ? "call_back" : "") else { return one.kind == "call" ? String(localized: "请选择 30 天以内的未来时间") : String(localized: "请选择一年以内的未来时间") }
-        func mark() {
-            markTicket(one.id) { a in
+        let said = "（对方改到了 \(rule?.label ?? date.formatted(date: .abbreviated, time: .shortened))，以这个为准）"
+        func mark(_ chat: String?) {
+            let change: @Sendable (inout Act) -> Void = { a in
                 (a.at, a.rule) = (date.timeIntervalSince1970, rule)
-                a.result = Home.restate(a.result, "（对方改到了 \(rule?.label ?? date.formatted(date: .abbreviated, time: .shortened))，以这个为准）")
+                a.result = Home.restate(a.result, said)
             }
+            markTicket(one.id, change)
+            if let c = chat.flatMap(UUID.init(uuidString:)) { markStored(c, one.id, change) }      // 在别的对话里定的：那边的回执也跟着变
         }
         if Ringer.mine(one.id) {
             if let bad = await Ringer.move(one.id, to: date, rule: rule, tint: ringTint) { return bad }
-            mark()
+            mark(Ringer.kept[one.id]?.chat)
             return nil
         }
         guard let old = await Notify.waiting(one.id) else { return String(localized: "已到时间或已失效，无法更改") }
@@ -118,7 +121,7 @@ extension Home {
             if let before { Scout.add(before) }
             return String(localized: "未能更改：\(error.localizedDescription)")
         }
-        mark()
+        mark(old.content.userInfo["chat"] as? String)
         return nil
     }
 

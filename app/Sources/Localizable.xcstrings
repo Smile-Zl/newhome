@@ -10593,6 +10593,16 @@
         }
       }
     },
+    "未能保存到本机，请检查存储空间后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save to this device. Check your storage and try again."
+          }
+        }
+      }
+    },
     "未能保存数据": {
       "localizations": {
         "en": {

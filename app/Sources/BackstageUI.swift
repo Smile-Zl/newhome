@@ -332,7 +332,7 @@ private struct TaskDetail: View {
                         Button {
                             loading = key
                             Task {
-                                do { preview = try await fetch(run: r["id"] as? String ?? "", name: f) } catch { fileTrouble = Backstage.words(error) }
+                                do { preview = try await fetch(run: r["id"] as? String ?? "", name: f) } catch { fileTrouble = error is Backstage.Trouble ? Backstage.words(error) : String(localized: "未能保存到本机，请检查存储空间后重试。") }
                                 loading = nil
                             }
                         } label: { HStack { Label(f, systemImage: "doc"); Spacer(); if loading == key { ProgressView() } } }
@@ -390,7 +390,7 @@ private struct TaskDetail: View {
     /// 把文件取回手机，放在临时目录给预览和分享
     private func fetch(run: String, name: String) async throws -> URL {
         guard let r = try await Backstage.call("file", ["run": run, "name": name]) as? [String: Any],
-              let s = r["data"] as? String, let d = Data(base64Encoded: s) else { throw URLError(.cannotDecodeContentData) }
+              let s = r["data"] as? String, let d = Data(base64Encoded: s) else { throw Backstage.Trouble.shape }
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let u = folder.appending(path: (name as NSString).lastPathComponent)
