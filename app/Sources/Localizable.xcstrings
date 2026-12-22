@@ -1505,12 +1505,12 @@
         }
       }
     },
-    "专注 25 分钟，休息 5 分钟": {
+    "专注和休息计时，时长可调整": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Focus for 25 minutes, then take a 5-minute break."
+            "value": "Times your focus sessions and breaks, with adjustable lengths"
           }
         }
       }

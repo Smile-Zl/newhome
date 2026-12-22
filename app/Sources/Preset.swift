@@ -7,6 +7,7 @@ struct Preset: Identifiable, Sendable {
     let icon: String
     let about: String
     var data = ""      // 数据怎么存的：告诉 AI，它才能替对方往里记
+    var whole = false  // 那个键里存的是一整个对象（设置），不是一条条记录
     var id: String { name }
     /// 界面上显示的名字（name 是内置文件名、装好后的应用名，也给 AI 用，不改）
     var title: String { String(localized: String.LocalizationValue(name)) }
@@ -19,7 +20,7 @@ struct Preset: Identifiable, Sendable {
     static let past: [String: Set<String>] = [
         "记账": ["4345b74f1d196f91", "f9a9388130025e82", "722613e2cbe20a39", "b69338dac9cfe8f4", "f39ce97c65b26aa6", "139953795ee60aef", "83d8da3408c70381"],
         "倒数日": ["3d4e4396e5b1e5fd", "728df474fdc51d50", "cddb6263de0d469d", "0efcb65d095cbe25"],
-        "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072"],
+        "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072", "f234e7fbd2da73a3"],
         "习惯打卡": ["934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c", "4a1ca7a221edffea"],
         "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799", "845fa634ddc3260e"],
     ]
@@ -40,6 +41,7 @@ struct Preset: Identifiable, Sendable {
         switch name {
         case "记账": return o["t"] is NSNumber && day(o["d"]) && ["out", "in"].contains(o["k"] as? String ?? "") && o["c"] is String && o["f"] is NSNumber && (o["n"] == nil || o["n"] is String)
         case "习惯打卡": return o["id"] is NSNumber && o["n"] is String && (o["days"] as? [Any])?.allSatisfy { day($0) } == true
+        case "番茄钟": return ["f", "s", "l"].allSatisfy { k in (o[k] as? NSNumber).map { $0.doubleValue == $0.doubleValue.rounded() && (1...180).contains($0.doubleValue) } == true }
         default: return true
         }
     }
@@ -48,7 +50,8 @@ struct Preset: Identifiable, Sendable {
         Preset(name: "记账", icon: "yensign.circle", about: String(localized: "记录支出和收入，按月查看开销"),
                data: "记在 items 这个键里，是个数组，一笔一条：{\"t\": \"now\", \"d\": \"2026-12-17\", \"k\": \"out\", \"c\": \"餐饮\", \"f\": 3800, \"n\": \"午饭\"}。d 是哪天；k 是 out 支出或 in 收入；c 支出只有 餐饮、交通、购物、娱乐、生活、其他，收入只有 工资、红包、其他；f 是金额，单位是分（38 元写 3800）；n 是备注"),
         Preset(name: "倒数日", icon: "hourglass", about: String(localized: "查看距离考试、生日、纪念日还有几天")),
-        Preset(name: "番茄钟", icon: "timer", about: String(localized: "专注 25 分钟，休息 5 分钟")),
+        Preset(name: "番茄钟", icon: "timer", about: String(localized: "专注和休息计时，时长可调整"),
+               data: "记在 lens 这个键里，是一个对象，不是数组：{\"f\": 25, \"s\": 5, \"l\": 15}。f 是专注、s 是短休息、l 是长休息各几分钟，1 到 180 的整数。改时长用 change_data 的 set 写回整个对象，别的键（pomo，正在走的计时）不要动", whole: true),
         Preset(name: "习惯打卡", icon: "checkmark.circle", about: String(localized: "每天打卡，查看连续天数"),
                data: "记在 habits 这个键里，是个数组，一个习惯一条：{\"id\": \"now\", \"n\": \"背单词\", \"days\": [\"2026-12-17\"]}。days 是打过卡的日子，今天打卡就把今天加进去（先 read_data 看现在的，再用 set 写回整个数组）"),
         Preset(name: Forum.app, icon: "bubble.left.and.text.bubble.right", about: String(localized: "发帖反馈问题和建议，查看开发者的回复")),      // 反馈区（见 Forum）：设置里的「反馈」也打开它
@@ -75,7 +78,7 @@ extension Home {
     /// 工具 make 写 preset：对方要的正好有现成的，直接装，不用从头写
     func takePreset(_ name: String) async -> String {
         guard let p = Preset.all.first(where: { $0.name == name }) else { return "没有叫「\(name)」的现成应用。有：" + Preset.all.map(\.name).joined(separator: "、") + "。name 照着写" }
-        let how = p.data.isEmpty ? "" : "。数据" + p.data + "。加一条用 change_data 的 append"
+        let how = p.data.isEmpty ? "" : "。数据" + p.data + (p.whole ? "" : "。加一条用 change_data 的 append")
         if let had = made(name) { return preset(had) != nil ? "已经有「\(name)」了，直接用" + how : "已经有一个叫「\(name)」的，是对方自己的，不是现成的那个。要记就先 read_data 看它怎么存的，照着加" }
         let r = await install(p)
         return r + (r.hasPrefix("做好了") ? how : "")

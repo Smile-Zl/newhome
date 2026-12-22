@@ -34,11 +34,15 @@ body{display:flex;flex-direction:column;align-items:center}
 .today .group{padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
 .today b{font-size:22px;font-variant-numeric:tabular-nums}
 .dots{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:180px}
+.lens{width:100%;max-width:340px}
+.f{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 16px;position:relative}
+.f:not(:last-child)::after{content:"";position:absolute;left:16px;right:0;bottom:0;border-bottom:.5px solid var(--sep)}
+.f select{-webkit-appearance:none;appearance:none;border:0;outline:none;background:none;color:var(--accent);font:17px var(--font);text-align:right;text-align-last:right;height:44px;padding:0 0 0 40px}
 .dots i{width:10px;height:10px;border-radius:50%;background:var(--accent)}
 </style>
 </head>
 <body>
-<div class="seg modes"><button data-m="25" class="on">专注</button><button data-m="5">短休息</button><button data-m="15">长休息</button></div>
+<div class="seg modes"><button data-m="f" class="on">专注</button><button data-m="s">短休息</button><button data-m="l">长休息</button></div>
 <div class="ring">
   <svg width="260" height="260" viewBox="0 0 260 260">
     <circle cx="130" cy="130" r="118" fill="none" stroke="currentColor" stroke-opacity=".1" stroke-width="12"/>
@@ -49,41 +53,62 @@ body{display:flex;flex-direction:column;align-items:center}
 </div>
 <div class="ctl"><button class="reset" id="reset">重置</button><button class="go" id="go">开始</button></div>
 <div class="today"><div class="cap" style="margin-left:16px">今天</div><div class="group"><div><b id="count">0</b> 个专注</div><div class="dots" id="dots"></div></div></div>
+<div class="lens"><div class="cap">时长</div><div class="group">
+  <label class="f"><span>专注</span><select data-l="f" aria-label="专注"></select></label>
+  <label class="f"><span>短休息</span><select data-l="s" aria-label="短休息"></select></label>
+  <label class="f"><span>长休息</span><select data-l="l" aria-label="长休息"></select></label>
+</div></div>
 <script>
 // 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
-const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"专注": "Focus", "短休息": "Short Break", "长休息": "Long Break", "重置": "Reset", "开始": "Start", "暂停": "Pause", "继续": "Resume", "今天": "Today", "个专注": "focus sessions", "休息": "Break"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"专注": "Focus", "短休息": "Short Break", "长休息": "Long Break", "重置": "Reset", "开始": "Start", "暂停": "Pause", "继续": "Resume", "今天": "Today", "个专注": "focus sessions", "休息": "Break", "时长": "Duration"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
 if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
 const C=741.4, $=s=>document.querySelector(s);
 const dayKey=()=>new Date().toDateString();
+// 时长单独存一份（lens，分钟）：f 专注、s 短休息、l 长休息
+const DEF={f:25,s:5,l:15};
+let len;
+function lens(){let o={};try{o=JSON.parse(localStorage.getItem('lens')||'{}')||{}}catch(e){}len={};for(const k in DEF){const n=Math.round(+o[k]);len[k]=n>=1&&n<=180?n:DEF[k]}}
+lens();
+// st：m 现在是哪一种，total 这一轮一共几秒，end 走到几点（没在走是 0），left 停着时还剩几秒
 let st=JSON.parse(localStorage.getItem('pomo')||'{}');
-if(!st.mins)st={day:dayKey(),done:0,mins:25,end:0,left:25*60};
+if(!st.m){const k={25:'f',5:'s',15:'l'}[st.mins];st=k?{day:st.day,done:st.done||0,m:k,total:st.mins*60,end:st.end||0,left:st.left}:{day:dayKey(),done:0,m:'f',total:len.f*60,end:0,left:len.f*60}}      // 以前的写法只记了分钟数
+function pick(m){st.m=m;st.total=st.left=len[m]*60;st.end=0}
+if(!st.end&&st.left===st.total)pick(st.m);      // 关着的时候 AI 改过时长：还没开始的这一轮按新的来
 function save(){localStorage.setItem('pomo',JSON.stringify(st))}
 function remain(){return st.end?Math.max(0,Math.round((st.end-Date.now())/1000)):st.left}
 function tick(){
   if(st.end&&remain()===0){
     const day=new Date(st.end).toDateString(); st.end=0;st.left=0;
-    if(st.mins===25&&day===st.day){st.done++;try{newhome.widget(EN?'Focus Today':'今天的专注',st.done+(EN?' sessions':' 个番茄'))}catch(e){}}
+    if(st.m==='f'&&day===st.day){st.done++;try{newhome.widget(EN?'Focus Today':'今天的专注',st.done+(EN?' sessions':' 个番茄'))}catch(e){}}
     newhome.haptic('success');setTimeout(()=>newhome.haptic('success'),300);
-    const next=st.mins===25?(st.done%4===0?15:5):25; st.mins=next; st.left=next*60; save();
+    pick(st.m==='f'?(st.done&&st.done%4===0?'l':'s'):'f'); save();
   }
   if(st.day!==dayKey()){st.day=dayKey();st.done=0;save()}
-  const r=remain(), total=st.mins*60;
+  const r=remain(), total=st.total;
+  $('#time').style.fontSize=r>=6000?'50px':'';
   $('#time').textContent=String(Math.floor(r/60)).padStart(2,'0')+':'+String(r%60).padStart(2,'0');
   $('#arc').style.strokeDashoffset=C*(1-r/total);
-  $('#what').textContent=t(st.mins===25?'专注':'休息');
+  $('#what').textContent=t(st.m==='f'?'专注':'休息');
   $('#go').textContent=t(st.end?'暂停':(r<total?'继续':'开始'));
   $('#go').classList.toggle('pause',!!st.end);
   $('#count').textContent=st.done;
   $('#dots').innerHTML='<i></i>'.repeat(Math.min(st.done,24));
-  document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',+b.dataset.m===st.mins));
+  document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===st.m));
   if(st.end)requestAnimationFrame(()=>setTimeout(tick,250));
 }
 // 锁屏了也要响：开始时定一条系统提醒，暂停、重来、换模式就取消
-function bell(){try{if(st.end)newhome.remind(st.end,EN?(st.mins===25?'Focus session complete. Time for a break.':'Break is over. Start your next focus session.'):(st.mins===25?'专注时间结束，休息一下吧':'休息结束，开始下一个专注'),'timer');else newhome.unremind('timer')}catch(e){}}
+function bell(){try{if(st.end)newhome.remind(st.end,EN?(st.m==='f'?'Focus session complete. Time for a break.':'Break is over. Start your next focus session.'):(st.m==='f'?'专注时间结束，休息一下吧':'休息结束，开始下一个专注'),'timer');else newhome.unremind('timer')}catch(e){}}
 $('#go').onclick=()=>{if(st.end){st.left=remain();st.end=0}else{st.end=Date.now()+remain()*1000}newhome.haptic('medium');save();bell();tick()};
-$('#reset').onclick=()=>{st.end=0;st.left=st.mins*60;newhome.haptic('light');save();bell();tick()};
-document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{st.mins=+b.dataset.m;st.end=0;st.left=st.mins*60;newhome.haptic('select');save();bell();tick()});
+$('#reset').onclick=()=>{pick(st.m);newhome.haptic('light');save();bell();tick()};
+document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{pick(b.dataset.m);newhome.haptic('select');save();bell();tick()});
+// 改时长：正停在这一种上就马上按新的来；正在走的这一轮走完，下一轮再用新的
+function fresh(k){if(k===st.m&&!st.end)pick(k)}
+const steps=[...Array(60).keys()].map(i=>i+1);for(let n=65;n<=180;n+=5)steps.push(n);
+function menus(){document.querySelectorAll('.f select').forEach(s=>{const v=len[s.dataset.l],all=steps.includes(v)?steps:[...steps,v].sort((a,b)=>a-b);s.innerHTML=all.map(n=>`<option value="${n}"${n===v?' selected':''}>${n}${EN?' min':' 分钟'}</option>`).join('')})}
+document.querySelectorAll('.f select').forEach(s=>s.onchange=()=>{const k=s.dataset.l;len[k]=+s.value;localStorage.setItem('lens',JSON.stringify(len));newhome.haptic('select');fresh(k);save();tick()});
+addEventListener('storage',e=>{if(e.key&&e.key!=='lens')return;const was=len;lens();menus();for(const k in len)if(len[k]!==was[k])fresh(k);save();tick()});      // AI 替对方改了时长
 document.addEventListener('visibilitychange',tick);
+menus();
 tick();
 </script>
 </body>

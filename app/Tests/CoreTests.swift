@@ -1547,6 +1547,15 @@ struct UsageTests {
         #expect(stash.flush().isEmpty && Stash(Box(home: bad)).state(7) == ["a": "2"])      // 腾出地方：最新的那份写进去
     }
 
+    @MainActor @Test func 番茄钟时长能让AI改() async throws {
+        let p = try #require(Preset.all.first { $0.name == "番茄钟" })
+        #expect(p.key == "lens" && p.whole)
+        #expect(p.fits(["f": 50, "s": 10, "l": 20]))
+        #expect(!p.fits(["f": 0, "s": 10, "l": 20]) && !p.fits(["f": 50]) && !p.fits(["f": 2.5, "s": 5, "l": 15]) && !p.fits([1, 2]))
+        let html = try String(contentsOf: #require(Bundle.main.url(forResource: "番茄钟", withExtension: "html", subdirectory: "Presets")), encoding: .utf8)
+        #expect(html.contains("setItem('lens'"))      // AI 认不认得出它是现成的，靠这个
+    }
+
     @Test func 异常记录只留十份() throws {
         let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let crash = Data(#"{"crashDiagnostics":[{"diagnosticMetaData":{"terminationReason":"Namespace SIGNAL, Code 6","signal":6},"callStackTree":{}}]}"#.utf8)
