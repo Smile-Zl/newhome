@@ -2,7 +2,7 @@ import EventKit
 import Foundation
 
 /// 改已有的日程和待办：改期、改名、勾完成、删掉。
-/// 都是按标题里的字去找；找到不止一个就不动，把候选列给 AI，让它问清楚。删之前让对方确认。重复日程只动这一次
+/// 都是按标题里的字去找；找到不止一个就不动，把候选列给 AI，让它问清楚。删之前让对方确认。重复日程平常只动这一次，写了 all 才连以后的一起动
 extension Home {
     /// 改或删一个日程
     func calendarChange(_ d: [String: Any]) async -> String {
@@ -38,17 +38,20 @@ extension Home {
         let found = Phone.store.events(matching: Phone.store.predicateForEvents(withStart: from, end: to, calendars: nil))
             .filter { ($0.title ?? "").localizedCaseInsensitiveContains(find) }
             .sorted { $0.startDate < $1.startDate }
+        let all = d["all"] as? Bool == true
         guard let e = found.first else { return "没找到标题里有「\(find)」的日程（" + (days == 1 ? Recall.day(from) + " 这天" : "今天起 92 天里") + "）" }
-        if found.count > 1 {
-            return "找到 \(found.count) 个，不知道是哪个，没动。加上 on 写清是哪天，或者把 find 写得更准：\n" + found.prefix(12).map(Phone.line).joined(separator: "\n")
+        let one = Set(found.compactMap(\.eventIdentifier)).count == 1      // 都是同一个重复日程的一次次
+        if found.count > 1, !(all && one) {
+            return "找到 \(found.count) 个，不知道是哪个，没动。加上 on 写清是哪天，或者把 find 写得更准" + (one ? "（是同一个重复日程；对方要的是以后每次都改或都删，就加 all）" : "") + "：\n" + found.prefix(12).map(Phone.line).joined(separator: "\n")
         }
         guard e.calendar?.allowsContentModifications == true else { return "「\(e.title ?? "")」在只读的日历里（订阅的或别人共享的），改不了" }
         let before = Phone.line(e), repeats = e.hasRecurrenceRules
+        let span: EKSpan = all && repeats ? .futureEvents : .thisEvent
         if delete {
-            guard await sure(String(localized: "AI 请求删除日程：\n\(before)") + (repeats ? String(localized: "\n这是重复日程，仅删除此次。") : "")) else { return "对方没让删，日程还在" }
+            guard await sure(String(localized: "AI 请求删除日程：\n\(before)") + (!repeats ? "" : span == .futureEvents ? String(localized: "\n这是重复日程，此次及以后的都将删除。") : String(localized: "\n这是重复日程，仅删除此次。"))) else { return "对方没让删，日程还在" }
             guard e.refresh(), Phone.line(e) == before else { return "对方确认的这会儿，这个日程被改了或者删了，没动。再看一眼现在的日程" }
-            do { try Phone.store.remove(e, span: .thisEvent) } catch { return "没删掉：\(error.localizedDescription)" }
-            return "删掉了：" + before + (repeats ? "（重复日程，只删了这一次）" : "")
+            do { try Phone.store.remove(e, span: span) } catch { return "没删掉：\(error.localizedDescription)" }
+            return "删掉了：" + before + (!repeats ? "" : span == .futureEvents ? "（重复日程，这次和以后的都删了）" : "（重复日程，只删了这一次）")
         }
         if let s = newStart {
             let wasAllDay = e.isAllDay, length = e.endDate.timeIntervalSince(e.startDate)
@@ -66,8 +69,8 @@ extension Home {
         if let title, !title.isEmpty { e.title = title }
         if let location { e.location = location.isEmpty ? nil : location }
         if let notes { e.notes = notes.isEmpty ? nil : notes }
-        do { try Phone.store.save(e, span: .thisEvent) } catch { e.reset(); return "没改成：\(error.localizedDescription)" }
-        return "改好了：" + Phone.line(e) + "\n原来是：" + before + (repeats ? "\n（重复日程，只改了这一次）" : "")
+        do { try Phone.store.save(e, span: span) } catch { e.reset(); return "没改成：\(error.localizedDescription)" }
+        return "改好了：" + Phone.line(e) + "\n原来是：" + before + (!repeats ? "" : span == .futureEvents ? "\n（重复日程，这次和以后的都改了）" : "\n（重复日程，只改了这一次）")
     }
 
     /// 改一条没做完的待办：勾完成、改期、改名、删掉
@@ -93,12 +96,12 @@ extension Home {
         let hits: [Phone.Hit] = await withCheckedContinuation { c in
             let got: @Sendable ([EKReminder]?) -> Void = { rs in
                 c.resume(returning: (rs ?? []).filter { ($0.title ?? "").localizedCaseInsensitiveContains(find) }.map { r in
-                    Phone.Hit(id: r.calendarItemIdentifier, title: r.title ?? "（没标题）", due: r.dueDateComponents.flatMap { Calendar.current.date(from: $0) })
+                    Phone.Hit(id: r.calendarItemIdentifier, title: r.title ?? "（没标题）", due: r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }, allDay: r.dueDateComponents?.hour == nil)
                 })
             }
             Phone.store.fetchReminders(matching: pred, completion: got)
         }
-        func show(_ h: Phone.Hit) -> String { "「\(h.title)」" + (h.due.map { "（" + Phone.stamp($0) + "）" } ?? "") }
+        func show(_ h: Phone.Hit) -> String { "「\(h.title)」" + (h.due.map { "（" + Phone.stamp($0, allDay: h.allDay) + "）" } ?? "") }
         guard let hit = hits.first else { return "没做完的待办里没找到有「\(find)」的" }
         if hits.count > 1 { return "找到 \(hits.count) 条，不知道是哪条，没动。把 find 写得更准：\n" + hits.prefix(12).map { "- " + show($0) }.joined(separator: "\n") }
         guard let r = Phone.store.calendarItem(withIdentifier: hit.id) as? EKReminder else { return "刚找到的那条又不见了，再试一次" }
@@ -137,5 +140,5 @@ extension Home {
 
 extension Phone {
     /// 找到的一条待办：编号拿回主线程再取原件
-    nonisolated struct Hit: Sendable { var id: String; var title: String; var due: Date? }
+    nonisolated struct Hit: Sendable { var id: String; var title: String; var due: Date?; var allDay = false }
 }

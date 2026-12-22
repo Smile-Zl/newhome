@@ -1,4 +1,5 @@
 import Foundation
+import EventKit
 import SwiftUI
 import Testing
 @testable import Newhome
@@ -684,6 +685,30 @@ struct CoreTests {
                            ("OEBPS/text/1.xhtml", "<html><head><title>书名</title></head><body><p>后面</p></body></html>"),
                            ("OEBPS/text/二.xhtml", "<html><body><h1>第一章</h1><p>开头&#8230;</p></body></html>")])
         #expect(FileText.text(book, name: "书.epub") == "第一章\n开头…\n\n后面")
+    }
+
+    @MainActor @Test func 日程跨天写清楚_重复的认得出() {
+        let a = Phone.when("2026-12-24")!.date, b = Phone.when("2026-12-28 23:59")!.date
+        #expect(Phone.stretch(a, b, allDay: true) == "2026-12-24 到 2026-12-28（全天）" && Phone.stretch(a, a, allDay: true) == "2026-12-24（全天）")
+        let late = Phone.stretch(Phone.when("2026-12-24 22:00")!.date, Phone.when("2026-12-25 02:00")!.date, allDay: false)
+        #expect(late.contains("24") && late.contains("25"))
+        #expect(Phone.again([:]).rule == nil && Phone.again(["repeat": "每天"]).trouble != nil && Phone.again(["repeat": "daily", "until": "哪天"]).trouble != nil)
+        let two = Phone.again(["repeat": "weekly", "every": 2, "until": "2027-01-31"]).rule
+        #expect(two?.frequency == .weekly && two?.interval == 2 && two?.recurrenceEnd?.endDate != nil)
+        #expect(Phone.again(["repeat": "weekdays"]).rule?.daysOfTheWeek?.count == 5)
+        #expect(Recall.day(Phone.workday(Phone.when("2026-12-26 09:00")!.date)) == "2026-12-28")      // 周六挪到周一
+    }
+
+    @Test func 早睡的一晚不拆成两天() {
+        let t = Date(timeIntervalSince1970: 1_766_000_000), h = 3600.0
+        // 十点半睡，十一点半醒了十分钟，再睡到七点；手机也记了一份叠着的；下午又睡了一觉
+        let got = Health.sleeps([(t, t + h), (t + h + 600, t + 8 * h), (t + 2 * h, t + 7 * h), (t + 15 * h, t + 16 * h)])
+        #expect(got.count == 2 && got[0].from == t && got[0].to == t + 8 * h && got[0].slept == 8 * h - 600 && got[1].slept == h)
+    }
+
+    @Test func 歌手和歌名一起说也找得到() {
+        #expect(Home.sings(["周杰伦", "晴天", "叶惠美"], "周杰伦 晴天") && Home.sings(["Beyoncé", "Halo", nil], "beyonce") && Home.sings(["AC-DC", "T.N.T."], "AC-DC"))
+        #expect(!Home.sings(["周杰伦", "晴天", "叶惠美"], "周杰伦 稻香") && Home.wanted("  ").isEmpty)
     }
 
     @Test func 西欧老编码和特别长的一行() {

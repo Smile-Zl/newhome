@@ -11,6 +11,16 @@
         }
       }
     },
+    "\n这是重复日程，此次及以后的都将删除。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\nThis is a repeating event. This and all future occurrences will be deleted."
+          }
+        }
+      }
+    },
     " · %lld 项未完成": {
       "localizations": {
         "en": {

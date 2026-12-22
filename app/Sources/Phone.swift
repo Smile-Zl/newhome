@@ -46,8 +46,43 @@ enum Phone {
         return nil
     }
 
-    /// 一条提醒，从系统那边抄出来的样子
-    nonisolated struct Due: Sendable { var title: String; var due: Date?; var list: String }
+    /// 一条提醒，从系统那边抄出来的样子。allDay：只定了日子、没定几点
+    nonisolated struct Due: Sendable { var title: String; var due: Date?; var allDay = false; var list: String; var again = false }
+
+    /// 从几时到几时。全天的可能跨好几天，有钟点的可能过了零点
+    nonisolated static func stretch(_ a: Date, _ b: Date, allDay: Bool) -> String {
+        let same = b <= a || Calendar.current.isDate(a, inSameDayAs: b)
+        if allDay { return Recall.day(a) + (same ? "" : " 到 " + Recall.day(b)) + "（全天）" }
+        return stamp(a) + " 到 " + (same ? b.formatted(.dateTime.hour().minute()) : stamp(b))
+    }
+
+    /// 重复：每天、周一到周五、每周、每月、每年；every 是隔几个（每两周写 2），until 是到哪天为止。没写就是只有一次
+    static func again(_ d: [String: Any]) -> (rule: EKRecurrenceRule?, trouble: String?) {
+        guard let kind = d["repeat"] as? String, !kind.isEmpty, kind != "none" else { return (nil, nil) }
+        let every = min(max((d["every"] as? Int) ?? 1, 1), 99)
+        var end: EKRecurrenceEnd?
+        if let raw = d["until"] as? String, !raw.isEmpty {
+            guard let w = when(raw), let last = Calendar.current.date(byAdding: DateComponents(day: 1, second: -1), to: Calendar.current.startOfDay(for: w.date)) else { return (nil, "until 认不出是哪天，写成 2027-01-31") }
+            end = EKRecurrenceEnd(end: last)
+        }
+        switch kind {
+        case "daily": return (EKRecurrenceRule(recurrenceWith: .daily, interval: every, end: end), nil)
+        case "weekdays":
+            let days = [EKWeekday.monday, .tuesday, .wednesday, .thursday, .friday].map { EKRecurrenceDayOfWeek($0) }
+            return (EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, daysOfTheWeek: days, daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: end), nil)
+        case "weekly": return (EKRecurrenceRule(recurrenceWith: .weekly, interval: every, end: end), nil)
+        case "monthly": return (EKRecurrenceRule(recurrenceWith: .monthly, interval: every, end: end), nil)
+        case "yearly": return (EKRecurrenceRule(recurrenceWith: .yearly, interval: every, end: end), nil)
+        default: return (nil, "repeat 只能是 daily、weekdays、weekly、monthly、yearly")
+        }
+    }
+
+    /// 工作日重复、头一次却写在周末：挪到下个周一，不然周末那天也会多出一个
+    nonisolated static func workday(_ d: Date) -> Date {
+        var d = d
+        while Calendar.current.isDateInWeekend(d), let next = Calendar.current.date(byAdding: .day, value: 1, to: d) { d = next }
+        return d
+    }
 
     nonisolated static func stamp(_ d: Date, allDay: Bool = false) -> String {
         allDay ? Recall.day(d) + "（全天）" : d.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.abbreviated).hour().minute())
@@ -55,7 +90,7 @@ enum Phone {
 
     /// 一个日程一行
     static func line(_ e: EKEvent) -> String {
-        var s = stamp(e.startDate, allDay: e.isAllDay) + (e.isAllDay ? "" : " 到 " + e.endDate.formatted(.dateTime.hour().minute())) + "  " + (e.title ?? "（没标题）")
+        var s = stretch(e.startDate, e.endDate, allDay: e.isAllDay) + (e.hasRecurrenceRules ? "（重复）" : "") + "  " + (e.title ?? "（没标题）")
         if let l = e.location, !l.isEmpty { s += " · " + l }
         if let c = e.calendar?.title { s += " ·〔\(c)〕" }
         return s
@@ -105,11 +140,15 @@ extension Home {
     func calendarAdd(_ d: [String: Any]) async -> String {
         let title = (d["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return "没写标题" }
-        guard let s = (d["start"] as? String).flatMap({ Phone.when($0) }) else { return "start 认不出是什么时候，写成 2026-12-08 15:00（只有日子就是全天）" }
+        guard var s = (d["start"] as? String).flatMap({ Phone.when($0) }) else { return "start 认不出是什么时候，写成 2026-12-08 15:00（只有日子就是全天）" }
+        let again = Phone.again(d)
+        if let no = again.trouble { return no + "，没加" }
+        let asked = s.date
+        if d["repeat"] as? String == "weekdays" { s.date = Phone.workday(s.date) }
         var until: Date?
         if let endRaw = d["end"] as? String, !endRaw.isEmpty {
-            guard let end = Phone.when(endRaw), end.date > s.date else { return "end 认不出，或者比开始还早，没加" }
-            until = end.date
+            guard let end = Phone.when(endRaw), end.date > asked || end.date == asked && s.allDay else { return "end 认不出，或者比开始还早，没加" }
+            until = end.date.addingTimeInterval(s.date.timeIntervalSince(asked))
         }
         if let no = await Phone.allow(.event, adding: true) { return no }
         guard let into = Phone.store.defaultCalendarForNewEvents else { return "手机上没有能加日程的日历" }
@@ -123,7 +162,8 @@ extension Home {
         if let l = d["location"] as? String, !l.isEmpty { e.location = l }
         if let n = d["notes"] as? String, !n.isEmpty { e.notes = n }
         if let a = d["alarm"] as? Int, a >= 0 { e.addAlarm(EKAlarm(relativeOffset: -Double(a) * 60)) }
-        do { try Phone.store.save(e, span: .thisEvent) } catch { return "没加上：\(error.localizedDescription)" }
+        if let rule = again.rule { e.addRecurrenceRule(rule) }
+        do { try Phone.store.save(e, span: again.rule == nil ? .thisEvent : .futureEvents) } catch { return "没加上：\(error.localizedDescription)" }
         return "加好了：" + Phone.line(e)
     }
 
@@ -136,14 +176,14 @@ extension Home {
                         : Phone.store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
         let all: [Phone.Due] = await withCheckedContinuation { c in
             let got: @Sendable ([EKReminder]?) -> Void = { rs in
-                c.resume(returning: (rs ?? []).map { r in Phone.Due(title: r.title ?? "（没标题）", due: r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }, list: r.calendar?.title ?? "") })
+                c.resume(returning: (rs ?? []).map { r in Phone.Due(title: r.title ?? "（没标题）", due: r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }, allDay: r.dueDateComponents?.hour == nil, list: r.calendar?.title ?? "", again: r.hasRecurrenceRules) })
             }
             Phone.store.fetchReminders(matching: pred, completion: got)
         }
         let found = all.filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }
             .sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
         if found.isEmpty { return done ? "最近 30 天没做完过提醒" : "没有没做完的提醒" + (words.isEmpty ? "" : "跟「\(words)」有关") }
-        return found.prefix(100).map { r in "- " + r.title + (r.due.map { "（" + Phone.stamp($0) + "）" } ?? "") + (r.list.isEmpty ? "" : " ·〔\(r.list)〕") }.joined(separator: "\n")
+        return found.prefix(100).map { r in "- " + r.title + (r.due.map { "（" + Phone.stamp($0, allDay: r.allDay) + (r.again ? "，重复" : "") + "）" } ?? "") + (r.list.isEmpty ? "" : " ·〔\(r.list)〕") }.joined(separator: "\n")
     }
 
     /// 加一条提醒
@@ -154,6 +194,12 @@ extension Home {
         if let raw = d["due"] as? String, !raw.isEmpty {
             guard let w = Phone.when(raw) else { return "due 认不出是什么时候，写成 2026-12-08 15:00" }
             due = w
+        }
+        let again = Phone.again(d)
+        if let no = again.trouble { return no + "，没加" }
+        if again.rule != nil {
+            guard let w = due else { return "要重复就得写 due：头一次是什么时候" }
+            if d["repeat"] as? String == "weekdays" { due = (Phone.workday(w.date), w.allDay) }
         }
         if let no = await Phone.allow(.reminder) { return no }
         guard let into = Phone.store.defaultCalendarForNewReminders() else { return "手机上没有能加提醒的列表" }
@@ -170,8 +216,9 @@ extension Home {
             r.startDateComponents = parts
             r.dueDateComponents = parts
             if !due.allDay { r.addAlarm(EKAlarm(absoluteDate: due.date)) }      // 到点响
+            if let rule = again.rule { r.addRecurrenceRule(rule) }
         }
         do { try Phone.store.save(r, commit: true) } catch { return "没加上：\(error.localizedDescription)" }
-        return "加好了：" + title + (due.map { "（" + Phone.stamp($0.date, allDay: $0.allDay) + "）" } ?? "")
+        return "加好了：" + title + (due.map { "（" + Phone.stamp($0.date, allDay: $0.allDay) + (again.rule == nil ? "" : "，重复") + "）" } ?? "")
     }
 }

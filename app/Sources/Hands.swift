@@ -542,8 +542,11 @@ nonisolated struct Tool {
                 "location": s("地点"),
                 "notes": s("备注"),
                 "alarm": n("提前几分钟提醒，不写不提醒"),
+                "repeat": ["type": "string", "enum": ["daily", "weekdays", "weekly", "monthly", "yearly"], "description": "要重复的才写：daily 每天、weekdays 周一到周五、weekly 每周、monthly 每月、yearly 每年（生日、纪念日）。start 写头一次"],
+                "every": n("隔几个重复一次，每两周就是 weekly 加 2。平常不写"),
+                "until": s("重复到哪天为止，2027-01-31。没说就不写"),
             ]),
-            Tool(part: .make, name: "calendar_change", about: "改或删对方手机日历里已有的一个日程：改时间、标题、地点，或者删掉。用 find 写标题里的字来找，可能重名的加 on 写清哪天；找到不止一个不会动，会把候选列给你，你问清楚再来。重复日程只动这一次。删之前对方会看到确认。", fields: [
+            Tool(part: .make, name: "calendar_change", about: "改或删对方手机日历里已有的一个日程：改时间、标题、地点，或者删掉。用 find 写标题里的字来找，可能重名的加 on 写清哪天；找到不止一个不会动，会把候选列给你，你问清楚再来。重复日程平常只动这一次，对方要连以后的一起改、一起删才写 all。删之前对方会看到确认。", fields: [
                 "find": s("要改的那个日程标题里的字"),
                 "on": s("它在哪天，2026-12-08；不写就在今天起 92 天里找"),
                 "start": s("新的开始，2026-12-08 15:00；原来多长还是多长"),
@@ -553,6 +556,7 @@ nonisolated struct Tool {
                 "location": s("新地点，写空字符串是去掉"),
                 "notes": s("新备注，写空字符串是去掉"),
                 "delete": ["type": "boolean", "description": "true 是删掉这个日程"],
+                "all": ["type": "boolean", "description": "重复日程：true 是这次和以后的都动"],
             ]),
             Tool(part: .make, name: "reminders_read", about: "看对方手机「提醒事项」里没做完的事（done 写 true 看最近 30 天做完的）。", fields: [
                 "words": s("按内容找"),
@@ -562,6 +566,9 @@ nonisolated struct Tool {
                 "title": s("要提醒什么"),
                 "due": s("什么时候，2026-12-08 15:00；只写日子就是那天"),
                 "notes": s("备注"),
+                "repeat": ["type": "string", "enum": ["daily", "weekdays", "weekly", "monthly", "yearly"], "description": "要重复的才写：daily 每天、weekdays 周一到周五、weekly 每周、monthly 每月、yearly 每年（生日、纪念日）。due 写头一次"],
+                "every": n("隔几个重复一次，每两周就是 weekly 加 2。平常不写"),
+                "until": s("重复到哪天为止，2027-01-31。没说就不写"),
             ]),
             Tool(part: .make, name: "reminder_change", about: "动对方手机「提醒事项」里一条没做完的待办：标成做完、改时间、改名，或者删掉。用 find 写那条里的字来找；找到不止一条不会动，会把候选列给你。对方说「那个做完了」「把买菜改到明天」时用。删之前对方会看到确认。", fields: [
                 "find": s("那条待办里的字"),

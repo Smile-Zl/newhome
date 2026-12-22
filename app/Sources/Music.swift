@@ -43,11 +43,19 @@ extension Home {
         }
     }
 
-    /// 按歌手、歌名、专辑找；不写就是全部
+    /// 按歌手、歌名、专辑找；写了几个词（「周杰伦 晴天」）就要都对得上；不写就是全部
     static func find(_ words: String) -> [MPMediaItem] {
         let all = MPMediaQuery.songs().items ?? []
-        guard !words.isEmpty else { return all }
-        let w = words.lowercased()
-        return all.filter { i in [i.artist, i.title, i.albumTitle, i.albumArtist, i.genre].contains { ($0 ?? "").lowercased().contains(w) } }
+        return Home.wanted(words).isEmpty ? all : all.filter { i in Home.sings([i.artist, i.title, i.albumTitle, i.albumArtist, i.genre], words) }
     }
+
+    nonisolated static func wanted(_ words: String) -> [String] {
+        Home.plainly(words).split { $0.isWhitespace || "，,、《》-·".contains($0) }.map(String.init)
+    }
+    nonisolated static func sings(_ about: [String?], _ words: String) -> Bool {
+        let all = Home.plainly(about.compactMap { $0 }.joined(separator: "\n"))
+        return all.contains(Home.plainly(words)) || Home.wanted(words).allSatisfy { all.contains($0) }
+    }
+    /// 大小写、重音、全角半角都不计较
+    nonisolated private static func plainly(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil) }
 }

@@ -51,6 +51,44 @@ import Foundation
         return ((try? await d.result(for: store)) ?? []).compactMap { $0 as? T }
     }
 
+    /// 一觉一觉地分。手表和手机可能各记一份：重叠的先合起来；中间醒了不到三小时算同一觉（不按零点切，不然早睡的人一晚会拆成两天）
+    nonisolated static func sleeps(_ parts: [(from: Date, to: Date)]) -> [(from: Date, to: Date, slept: TimeInterval)] {
+        var out: [(from: Date, to: Date, slept: TimeInterval)] = []
+        for p in parts.sorted(by: { $0.from < $1.from }) {
+            guard let l = out.last, p.from.timeIntervalSince(l.to) < 3 * 3600 else { out.append((p.from, p.to, p.to.timeIntervalSince(p.from))); continue }
+            let more = p.to.timeIntervalSince(max(l.to, p.from))
+            if more > 0 { out[out.count - 1] = (l.from, p.to, l.slept + more) }
+        }
+        return out
+    }
+
+    /// 练的是什么
+    nonisolated static func sport(_ t: HKWorkoutActivityType) -> String {
+        switch t {
+        case .running: "跑步"
+        case .walking: "步行"
+        case .cycling: "骑行"
+        case .swimming: "游泳"
+        case .hiking: "徒步"
+        case .yoga: "瑜伽"
+        case .pilates: "普拉提"
+        case .traditionalStrengthTraining, .functionalStrengthTraining: "力量训练"
+        case .coreTraining: "核心训练"
+        case .highIntensityIntervalTraining: "高强度间歇训练"
+        case .elliptical: "椭圆机"
+        case .rowing: "划船"
+        case .stairClimbing, .stairs, .stepTraining: "爬楼梯"
+        case .jumpRope: "跳绳"
+        case .cardioDance, .socialDance: "跳舞"
+        case .badminton: "羽毛球"
+        case .tableTennis: "乒乓球"
+        case .tennis: "网球"
+        case .basketball: "篮球"
+        case .soccer: "足球"
+        default: "体能训练"
+        }
+    }
+
     static func day(_ d: Date) -> String { d.formatted(.dateTime.month().day()) }
 
     static func read(_ k: Kind, days: Int) async -> String {
@@ -78,24 +116,13 @@ import Foundation
             let s = await samples(HKCategoryType(.sleepAnalysis), as: HKCategorySample.self, days: days, limit: 2000)
             let asleep = s.filter { [HKCategoryValueSleepAnalysis.asleepCore, .asleepDeep, .asleepREM, .asleepUnspecified].map(\.rawValue).contains($0.value) }
             guard !asleep.isEmpty else { return "" }
-            // 手表和手机可能各记一份：重叠的时间段先合起来，再按醒来那天算每晚睡了多久、几点睡几点醒
-            var spans: [(Date, Date)] = []
-            for x in asleep.sorted(by: { $0.startDate < $1.startDate }) {
-                if let l = spans.last, x.startDate <= l.1 { spans[spans.count - 1].1 = max(l.1, x.endDate) } else { spans.append((x.startDate, x.endDate)) }
-            }
-            var nights: [String: (Double, Date, Date)] = [:]
-            for (a, b) in spans {
-                let k = day(b)
-                let o = nights[k] ?? (0, a, b)
-                nights[k] = (o.0 + b.timeIntervalSince(a), min(o.1, a), max(o.2, b))
-            }
-            return nights.sorted { $0.value.2 > $1.value.2 }.map { k, v in
-                "\(k)：睡了 \(Int(v.0 / 3600)) 小时 \(Int(v.0.truncatingRemainder(dividingBy: 3600) / 60)) 分（\(v.1.formatted(date: .omitted, time: .shortened)) 到 \(v.2.formatted(date: .omitted, time: .shortened))）"
+            return Health.sleeps(asleep.map { ($0.startDate, $0.endDate) }).reversed().map { n in
+                "\(day(n.to))：睡了 \(Int(n.slept / 3600)) 小时 \(Int(n.slept.truncatingRemainder(dividingBy: 3600) / 60)) 分（\(n.from.formatted(date: .omitted, time: .shortened)) 到 \(n.to.formatted(date: .omitted, time: .shortened))）"
             }.joined(separator: "\n")
         case .workouts:
             let s = await samples(HKWorkoutType.workoutType(), as: HKWorkout.self, days: days, limit: 30)
             return s.map { w in
-                "\(day(w.startDate))：\(Int(w.duration / 60)) 分钟" + (w.totalDistance.map { String(format: "，%.1f 公里", $0.doubleValue(for: .meterUnit(with: .kilo))) } ?? "")
+                "\(day(w.startDate)) \(w.startDate.formatted(date: .omitted, time: .shortened))：\(Health.sport(w.workoutActivityType)) \(Int(w.duration / 60)) 分钟" + (w.totalDistance.map { String(format: "，%.1f 公里", $0.doubleValue(for: .meterUnit(with: .kilo))) } ?? "")
             }.joined(separator: "\n")
         }
     }
