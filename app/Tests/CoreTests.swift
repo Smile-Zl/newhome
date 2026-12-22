@@ -1556,6 +1556,33 @@ struct UsageTests {
         #expect(html.contains("setItem('lens'"))      // AI 认不认得出它是现成的，靠这个
     }
 
+    @MainActor @Test func 群里只剩一家不落到群外的AI() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), room = UUID(), line = UUID()
+        try shelf.save(Page(id: room, lines: [Page.Line(id: line, mine: true, text: "群里说的", at: .now)], members: ["a", "b"]), [Entry(id: room, title: "群", date: .now, group: ["a", "b"])])
+        let d = UserDefaults.standard, was = (d.data(forKey: "minds"), d.string(forKey: "using"))
+        defer { d.set(was.0, forKey: "minds"); d.set(was.1, forKey: "using") }
+        func mind(_ id: String) -> Mind { Mind(id: id, name: id, base: "https://x.test/v1", style: .openai, models: ["m"], model: "m") }
+        d.set(try JSONEncoder().encode([mind("c"), mind("b")]), forKey: "minds")      // a 断开了，c 不在群里、正用着
+        d.set("c", forKey: "using")
+        let home = Home(shelf: shelf)
+        #expect(home.id == room && home.mind?.id == "b" && !home.orphan)
+        d.set(try JSONEncoder().encode([mind("c")]), forKey: "minds")
+        d.set("c", forKey: "using")
+        let alone = Home(shelf: shelf)
+        #expect(alone.id == room && alone.orphan)      // 一家都不剩：不能再发
+    }
+
+    @MainActor @Test func 搜索按最近的话不按对话() async throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), a = UUID(), b = UUID(), t0 = Date.now.addingTimeInterval(-100_000)
+        let many = (0..<80).map { Page.Line(id: UUID(), mine: true, text: "晚饭 \($0)", at: t0.addingTimeInterval(Double($0))) } + [Page.Line(id: UUID(), mine: true, text: "别的", at: .now)]
+        let near = Page.Line(id: UUID(), mine: true, text: "晚饭吃面", at: .now.addingTimeInterval(-50))
+        let list = [Entry(id: a, title: "长", date: .now), Entry(id: b, title: "近", date: .now.addingTimeInterval(-50))]
+        try shelf.save(Page(id: a, lines: many), list)
+        try shelf.save(Page(id: b, lines: [near]), list)
+        let hits = await Home(shelf: shelf).findLines("晚饭")
+        #expect(hits.count == 60 && hits.first?.line == near.id)
+    }
+
     @Test func 别的对话里的回执也能改() throws {
         let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), chat = UUID()
         var a = Act(id: "1", name: "remind", input: #"{"text":"交房租"}"#, result: "定好了")

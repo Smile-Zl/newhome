@@ -192,6 +192,8 @@ struct BackupTests {
         #expect(Cloud.kind(left[0]) == "iPad" && Cloud.when(left[0]).map { abs($0.timeIntervalSince(day(9))) < 1 } == true)
         let torn = URL(filePath: "/x/备份 2026-12-09T153000Z iPhone aaaaaaaa1234 缺"), good = URL(filePath: "/x/备份 2026-12-08T153000Z iPhone aaaaaaaa5678")
         #expect(Cloud.offer([torn, good]) == [torn, good] && Cloud.offer([good, torn]) == [good] && Cloud.offer([torn]) == [torn] && Cloud.offer([]).isEmpty)
+        let pad = URL(filePath: "/x/备份 2026-12-10T153000Z iPad bbbbbbbb1234")
+        #expect(Cloud.offer([pad, good]) == [pad, good] && Cloud.offer([pad, torn, good]) == [pad, torn, good])      // iPad 后备份的：手机那份也要给
         let old = URL(filePath: "/x/备份 2026-12-07T153000Z ab12")      // 早先的名字
         #expect(Cloud.owner(old) == nil && Cloud.kind(old) == nil && Cloud.whole(old))
         #expect(Cloud.device.id == Cloud.device.id && Cloud.device.id.count == 8)

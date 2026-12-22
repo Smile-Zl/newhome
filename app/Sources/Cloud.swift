@@ -82,8 +82,13 @@ nonisolated enum Cloud {
     static func owner(_ u: URL) -> String? { let p = u.lastPathComponent.split(separator: " "); return p.count >= 4 ? String(p[3].dropLast(4)) : nil }
     static func kind(_ u: URL) -> String? { let p = u.lastPathComponent.split(separator: " "); return p.count >= 4 ? String(p[2]) : nil }
     static func offer(_ all: [URL]) -> [URL] {
-        guard let first = all.first else { return [] }
-        return whole(first) ? [first] : [first] + all.filter(whole).prefix(1)
+        // 每台设备各给最近的一份：手机和 iPad 都备份过，不能只给最后备份的那台。最近那份缺了东西的，再给它最近一份完整的
+        var out: [URL] = [], seen = Set<String>()
+        for u in all where seen.insert(owner(u) ?? "").inserted {
+            out.append(u)
+            if !whole(u), let good = all.first(where: { owner($0) == owner(u) && whole($0) }) { out.append(good) }
+        }
+        return Array(out.prefix(4))
     }
     static func whole(_ u: URL) -> Bool { !u.lastPathComponent.hasSuffix(" 缺") }
 
@@ -187,7 +192,7 @@ extension Home {
     }
 
     /// 打开时：这台手机还没聊过、iCloud 里有备份，回最新那份（问她要不要换上）
-    /// 最新那份要是缺了一截对话，连着最近一份完整的一起给（两份，让人自己挑）
+    /// 几台设备备份过就各给一份；哪份缺了一截对话，连着它最近一份完整的一起给，让人自己挑
     func cloudFound() async -> [URL] {
         guard entries.isEmpty, !Backup.pending(root: .applicationSupportDirectory) else { return [] }
         return await Task.detached { Cloud.folder().map { Cloud.offer(Cloud.list($0)) } ?? [] }.value

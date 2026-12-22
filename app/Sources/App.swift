@@ -293,7 +293,7 @@ private struct StripBar: View {
 private struct CloudOffer: ViewModifier {
     @Environment(Home.self) private var home
     @State private var found: URL?
-    @State private var spare: URL?      // 最新那份缺了东西：最近一份完整的
+    @State private var others: [URL] = []      // 别的设备备份的、或者最新那份缺了东西时最近一份完整的
     @State private var said: String?
     @State private var busy = false
 
@@ -305,7 +305,7 @@ private struct CloudOffer: ViewModifier {
                     let all = await home.cloudFound()
                     if let f = all.first {
                         // 只在新装、还什么都没有的时候问；用着的时候不弹（设置 → 备份 里看得到、能恢复）
-                        if home.entries.isEmpty, home.minds.isEmpty, home.things.isEmpty, home.hold.all().isEmpty, UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f; spare = all.dropFirst().first }
+                        if home.entries.isEmpty, home.minds.isEmpty, home.things.isEmpty, home.hold.all().isEmpty, UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f; others = Array(all.dropFirst()) }
                         return
                     }
                     guard home.entries.isEmpty else { return }
@@ -314,13 +314,18 @@ private struct CloudOffer: ViewModifier {
                 }
             }
             .alert("发现 iCloud 中的备份", isPresented: Binding { found != nil && !busy } set: { if !$0 { found = nil } }) {
-                Button("恢复备份") { take(found) }
-                if let spare, let at = Cloud.when(spare) { Button("恢复 \(at.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown))) 的完整备份") { take(spare) } }
+                if others.isEmpty { Button("恢复备份") { take(found) } }
+                else { ForEach([found].compactMap { $0 } + others, id: \.self) { u in Button(name(u)) { take(u) } } }
                 Button("暂不恢复", role: .cancel) { UserDefaults.standard.set(found?.lastPathComponent, forKey: "cloudOffered"); found = nil }
             } message: {
-                Text((found.flatMap(Cloud.kind).map { String(localized: "来自 \($0)。") } ?? "") + (found.map(Cloud.whole) == false ? String(localized: "此备份中有部分对话内容缺失。") : "") + (found.flatMap(Cloud.when).map { String(localized: "备份时间：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + String(localized: "恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。"))
+                Text(!others.isEmpty ? String(localized: "请选择要恢复的备份。恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。") : (found.flatMap(Cloud.kind).map { String(localized: "来自 \($0)。") } ?? "") + (found.map(Cloud.whole) == false ? String(localized: "此备份中有部分对话内容缺失。") : "") + (found.flatMap(Cloud.when).map { String(localized: "备份时间：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + String(localized: "恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。"))
             }
             .alert("iCloud 备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
+    }
+
+    /// 有几份可挑：写是哪台设备、什么时候的，缺了对话的也标上
+    private func name(_ u: URL) -> String {
+        [Cloud.kind(u), Cloud.when(u)?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)), Cloud.whole(u) ? nil : String(localized: "部分对话缺失")].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func take(_ f: URL?) {

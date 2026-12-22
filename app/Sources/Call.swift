@@ -112,6 +112,7 @@ import SwiftUI
     }
 
     /// 实时语音那一通（Realtime.swift 里跑）用的
+    @ObservationIgnored var cutLive: (() -> Void)?      // 实时语音正说着，按了「打断」
     @ObservationIgnored var realtime: RealtimeLink? {
         didSet { realtime?.ears(hearing); realtime?.deaf = asleep }      // 陪睡先开、实时语音后接上的：这时候补上
     }
@@ -301,6 +302,7 @@ import SwiftUI
 
     /// 打断：不念了、这一回也停下，马上接着听
     func interrupt(_ home: Home) {
+        if let cutLive { cutLive(); return }      // 实时语音：声音在另一条线上
         cut = true
         wire.hush()
         if home.writing || home.holding { home.stop() }

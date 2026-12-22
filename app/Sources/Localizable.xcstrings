@@ -7911,16 +7911,6 @@
         }
       }
     },
-    "恢复 %@ 的完整备份": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restore Complete Backup from %@"
-          }
-        }
-      }
-    },
     "恢复之前的外观": {
       "localizations": {
         "en": {
@@ -15623,6 +15613,16 @@
         }
       }
     },
+    "请选择要恢复的备份。恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a backup to restore. Your chats, memories, works and settings will be replaced with the contents of that backup."
+          }
+        }
+      }
+    },
     "读取": {
       "localizations": {
         "en": {
@@ -16693,6 +16693,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partially Allowed"
+          }
+        }
+      }
+    },
+    "部分对话缺失": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some conversations missing"
           }
         }
       }

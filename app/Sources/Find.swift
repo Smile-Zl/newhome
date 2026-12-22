@@ -77,7 +77,7 @@ struct Finder: View {
         Button { go(h) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
-                    let who = h.mine ? myName.trimmingCharacters(in: .whitespaces) : (home.mind?.name ?? "AI")
+                    let who = h.mine ? myName.trimmingCharacters(in: .whitespaces) : (h.who.flatMap { w in home.minds.first { $0.id == w }?.name } ?? "AI")      // 写说这句的那一家，不是现在用着的
                     if !who.isEmpty { Text(who).font(.ui(.subheadline).weight(.semibold)) }
                     if let at = h.at { Text(at.formatted(when.locale(.shown))).font(.ui(.caption)).foregroundStyle(.secondary) }
                     Spacer()
@@ -117,12 +117,20 @@ extension Home {
         let shelf = shelf, list = Home.recent(entries)      // 按最近聊的先搜：列表可能自己排过、置顶过
         return await Task.detached { () -> [Finder.Hit] in
             var out: [Finder.Hit] = []
+            func newest(_ all: [Finder.Hit]) -> [Finder.Hit] {
+                Array(all.enumerated().sorted { a, b in
+                    let x = a.element.at ?? .distantPast, y = b.element.at ?? .distantPast
+                    return x != y ? x > y : a.offset < b.offset
+                }.map(\.element).prefix(60))
+            }
             for e in list {
+                // 够六十句了，而且剩下的对话最后一句都比这六十句早：不用再读
+                if out.count >= 60, let last = out.last?.at, e.date <= last { break }
                 guard let p = shelf.page(e.id) else { continue }
-                for l in p.lines.reversed() where l.text.localizedCaseInsensitiveContains(k) {
-                    out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: Finder.around(l.text, k), mine: l.mine, at: l.at))
-                    if out.count >= 60 { return out }
+                out += p.lines.reversed().lazy.filter { $0.text.localizedCaseInsensitiveContains(k) }.prefix(60).map { l in
+                    Finder.Hit(chat: e.id, line: l.id, title: e.title, text: Finder.around(l.text, k), mine: l.mine, at: l.at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil))
                 }
+                out = newest(out)      // 一段里命中再多，也不把别的对话里更近的挤掉
             }
             return out
         }.value

@@ -998,3 +998,5 @@ Sources	未能保存到本机，请检查存储空间后重试。		Couldn’t sa
 Sources	请在「设置」中允许 Yowo 使用麦克风。		Allow Yowo to use the Microphone in Settings.
 Sources	更新密钥		Update Key
 Sources	提醒未设置：Yowo 没有通知权限		Reminder not set: Yowo isn’t allowed to send notifications
+Sources	请选择要恢复的备份。恢复后，聊天、记忆、作品和设置将替换为此备份中的内容。		Choose a backup to restore. Your chats, memories, works and settings will be replaced with the contents of that backup.
+Sources	部分对话缺失		Some conversations missing

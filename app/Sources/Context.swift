@@ -143,9 +143,14 @@ extension Home {
         let room = max(8000, mind.window / 3)
         var chunks: [[String]] = [[]], used = 0
         for l in lines {
-            if used + l.count > room, !chunks[chunks.count - 1].isEmpty { chunks.append([]); used = 0 }
-            chunks[chunks.count - 1].append(String(l.prefix(room)))
-            used += min(l.count, room)
+            var rest = Substring(l)      // 一句就比一段还长的（贴进来的长文）：拆开，几段都压，不丢后半截
+            repeat {
+                let one = rest.prefix(room)
+                rest = rest.dropFirst(one.count)
+                if used + one.count > room, !chunks[chunks.count - 1].isEmpty { chunks.append([]); used = 0 }
+                chunks[chunks.count - 1].append(String(one))
+                used += one.count
+            } while !rest.isEmpty
         }
         var text = base?.text ?? ""
         for c in chunks {

@@ -342,6 +342,10 @@ import UserNotifications
             guard let self, let t = things.last(where: { $0.root == root }) else { return }
             if playing?.root == root { unsavedApp = t.name } else { flash(String(localized: "未能保存「\(t.name)」的数据，请检查存储空间")) }
         }
+        if let s = UserDefaults.standard.string(forKey: "removed.whole") {      // 上回删空了、还没来得及真删就被划掉
+            UserDefaults.standard.removeObject(forKey: "removed.whole")
+            if let gone = UUID(uuidString: s), entries.contains(where: { $0.id == gone }) { drop(gone) }
+        }
         loadUnsent()
         if let last = Home.recent(entries).first { open(last.id) }      // 打开最近聊的那段（自己排过顺序的，最上面不一定是它）
         adoptOld()
@@ -622,10 +626,20 @@ import UserNotifications
             using = o
             keep()
         }
+        settleRoom()
         (top, foot) = (max(0, lines.count - Home.page), nil)
         bubbles = lines.map(Bubble.init)
         takeCallLogs()
         takeReach()      // 它主动发来、还没放进来的
+    }
+
+    /// 群里断开了几家、只剩一家还连着：就跟剩下的那家聊；一家都不剩：不能再发。
+    /// 不管的话会落到刚才在别处用的那个 AI 头上——它不在这个群里，却收到整段群聊
+    private func settleRoom() {
+        guard members.count > 1, !isGroup else { return }
+        guard let left = members.first(where: { m in minds.contains { $0.id == m } }) else { orphan = true; return }
+        orphan = false
+        if using != left { using = left; keep() }
     }
 
     /// 记一条通话记录。是眼前这段就直接摆上；不是（通话中换了对话、没点开的回聊）先存着，打开那段时再摆
@@ -1114,13 +1128,14 @@ import UserNotifications
             head = nil
             work = nil
             // 她不在 App 里：像聊天软件一样发条通知
-            if UIApplication.shared.applicationState != .active, b.trouble == nil, !b.shown.isEmpty || b.gave != nil, let m = speaker ?? self.mind {
-                // 最后只贴了个表情：前面说过话就写那句，没说过就写贴了什么
-                let news = made.last { !$0.shown.isEmpty }?.shown ?? String(localized: "回应了 \(b.gave?.face ?? "")")
-                Notify.reply(b.shown.isEmpty ? news : b.shown, from: m, chat: id, tint: paintHex(\.accent))
+            // 这一回最后说出来的那句（说完又动手、没再补话的，也算说过了）；一句没说只贴了表情，就写贴了什么
+            let news = made.last { !$0.shown.isEmpty }?.shown ?? made.last { $0.gave != nil }?.gave.map { String(localized: "回应了 \($0.face)") }
+            if UIApplication.shared.applicationState != .active, b.trouble == nil, let news, let m = speaker ?? self.mind {
+                Notify.reply(news, from: m, chat: id, tint: paintHex(\.accent))
             }
             speaking = nil
-            if trouble != nil || b.trouble != nil { queue = [] }      // 这一家出错了：后面的先不接，免得把它做到一半的事再做一遍
+            // 这一家出错了：动过手的，后面的先不接（免得把它做到一半的事再做一遍）；手机没网，谁都接不了。别的（密钥坏了、余额没了）下一家照常说
+            if let bad = trouble ?? b.trouble, bad == .offline || made.contains(where: { !$0.acts.isEmpty }) { queue = [] }
             if !older.isEmpty, trouble == nil, b.trouble == nil, let last = made.last(where: { x in !x.text.isEmpty && bubbles.contains { $0 === x } }) {      // 说完话又动了手、最后没再补字的：有字的那句算新的一版
                 last.versions = older + [last.text]
                 last.pick = last.versions.count - 1
@@ -1883,7 +1898,8 @@ import UserNotifications
         grants.removeAll { $0.ai == mind.id || $0.ai.hasPrefix(mind.id + "|") }      // 给它的授权收回（以后同名重接要重新问）
         Companion.forget(mind.id)
         Reach.forget(mind.id)
-        if !isGroup, !bubbles.isEmpty, (entries.first { $0.id == id }?.who ?? mind.id) == mind.id { orphan = true }
+        if members.count > 1 { settleRoom() }
+        else if !bubbles.isEmpty, (entries.first { $0.id == id }?.who ?? mind.id) == mind.id { orphan = true }
         keep()
     }
 
@@ -2032,6 +2048,7 @@ extension Home {
         for s in merged.reversed() { cutOut(s) }
         let token = UUID()
         removed = (id, groups, token)
+        defer { UserDefaults.standard.set(blank ? id.uuidString : nil, forKey: "removed.whole") }      // 整段删空了：盘上还是原来那段，这几秒里 App 被划掉，下次打开接着删
         while bubbles.count < 30, earlier() != nil {}      // 眼前删得没剩几句，前面还有：接上
         if shown.count < Home.page / 2 { _ = rise() }
         let more = bubbles.count + groups.reduce(0) { $0 + $1.lines.count } - had      // 中间又从手机里拿出来几句：边界跟着挪
@@ -2062,6 +2079,7 @@ extension Home {
     func undoRemove() {
         guard let r = removed, r.chat == id else { return }
         removed = nil
+        UserDefaults.standard.removeObject(forKey: "removed.whole")
         for g in r.groups.sorted(by: { $0.at < $1.at }) { putBack(g.lines, at: min(g.at, bubbles.count)) }
         if let v = view, (top, foot) == window(v.now, r.groups) { (top, foot) = v.was }      // 没翻动过：画到哪也还原（删的正好在边上时，光按位置推不回来）
         view = nil
@@ -2082,6 +2100,7 @@ extension Home {
     func finishRemove() {
         guard let r = removed else { return }
         removed = nil
+        UserDefaults.standard.removeObject(forKey: "removed.whole")
         held = []
         heldWatches = []
         heldRings = [:]

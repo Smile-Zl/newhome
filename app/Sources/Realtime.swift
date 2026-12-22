@@ -383,6 +383,7 @@ extension Call {
         var cut = Set<String>()               // 被她打断的那几回回复：迟到的声音和字都不要
         var playing: (item: String, rid: String)?
         var started = false
+        var muted = false                     // 按了「打断」：这一回剩下的声音和字都不要，到它这回完、或者她开口为止
         func addMine(_ text: String) -> Bubble {
             let b = Bubble(mine: true, text: text)
             b.called = true
@@ -390,6 +391,30 @@ extension Call {
             home.place(b)
             return b
         }
+        /// 它停下：不放了，说到哪留到哪
+        func stopIts() {
+            let ms = link.hush()
+            if let p = playing {
+                cut.insert(p.rid)
+                if k == .openai { Task { try? await link.send(["type": "conversation.item.truncate", "item_id": p.item, "content_index": 0, "audio_end_ms": ms]) } }
+            }
+            if !said.isEmpty {      // 它被打断前说到的：留下，标上被打断
+                if let rid = saidFor { cut.insert(rid) }
+                let b = Bubble(mine: false, text: said.trimmingCharacters(in: .whitespacesAndNewlines) + "……")
+                b.called = true; b.who = m.id; b.at = .now; b.when = Home.stamp(.now)
+                home.place(b)
+            }
+            playing = nil
+            said = ""; saidFor = nil
+            setPhase(.listening)
+            setSaid("")
+        }
+        cutLive = {
+            muted = true
+            if k != .gemini { Task { try? await link.send(["type": "response.cancel"]) } }
+            stopIts()
+        }
+        defer { cutLive = nil }
         defer {      // 不管怎么结束：认不出字的占位填上、存好
             link.close()
             realtime = nil
@@ -421,22 +446,9 @@ extension Call {
                     began()
                     setPhase(.listening)
                 case .herStarted:      // 她开口了：它停下来听；这一回没说完的不再放
-                    let ms = link.hush()
-                    if let p = playing {
-                        cut.insert(p.rid)
-                        if k == .openai { Task { try? await link.send(["type": "conversation.item.truncate", "item_id": p.item, "content_index": 0, "audio_end_ms": ms]) } }
-                    }
-                    if !said.isEmpty, let rid = saidFor {      // 它被打断前说到的：留下，标上被打断
-                        cut.insert(rid)
-                        let b = Bubble(mine: false, text: said.trimmingCharacters(in: .whitespacesAndNewlines) + "……")
-                        b.called = true; b.who = m.id; b.at = .now; b.when = Home.stamp(.now)
-                        home.place(b)
-                    }
-                    playing = nil
-                    said = ""; saidFor = nil
+                    muted = false
+                    stopIts()
                     if k == .gemini, let b = hers, !b.text.isEmpty { hers = nil }
-                    setPhase(.listening)
-                    setSaid("")
                 case .herCommitted(let id):      // 她说完一句：先在对话里占个位置，认出字再填
                     mine[id] = addMine("")
                     setPhase(.thinking)
@@ -450,18 +462,18 @@ extension Call {
                     if let b = hers { b.text += t } else { hers = addMine(t) }
                     markTalked()
                 case .audio(let d, let rid, let item):
-                    if let rid, cut.contains(rid) { break }
+                    if muted || rid.map(cut.contains) == true { break }
                     if k == .gemini, let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines); hers = nil; home.save() }      // 它开口了：她那句算说完
                     if let rid, let item { playing = (item, rid) }
                     link.play(d)
                     setPhase(.speaking)
                 case .itsPiece(let t, let rid):
-                    if let rid, cut.contains(rid) { break }
+                    if muted || rid.map(cut.contains) == true { break }
                     if let rid { saidFor = rid }
                     said += t
                     setSaid(said)
                 case .itsDone(let whole, let rid):
-                    if let rid, cut.contains(rid) { break }      // 被打断的那回：前面已经按说到的存了
+                    if muted || rid.map(cut.contains) == true { break }      // 被打断的那回：前面已经按说到的存了
                     let t = (whole ?? said).trimmingCharacters(in: .whitespacesAndNewlines)
                     said = ""; saidFor = nil
                     guard !t.isEmpty else { break }
@@ -473,6 +485,7 @@ extension Call {
                     markTalked()
                 case .turnDone:
                     playing = nil
+                    muted = false
                     if phase != .ended { setPhase(.listening) }
                 case .failed(let msg):
                     trouble = String(localized: "实时语音出错：\(String(msg.prefix(80)))")
