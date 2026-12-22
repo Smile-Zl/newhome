@@ -1,0 +1,85 @@
+import Foundation
+
+/// 一行字里的 **粗** *斜* `代码` [链接]() ~~删~~，交给系统认。
+/// 系统照英文的规矩来，中文里有三样会认错，自己来：
+/// 星号挨着标点、另一边又是字，它不当记号（「**注意：**请先」「他说**“好”**的」会把星号原样露出来）；
+/// 「100*3，200*2」里的乘号被当成斜体吃掉；「周一~周五，9点~18点」里的波浪号可能被当成删除线
+nonisolated enum Inline {
+    static func text(_ s: String) -> AttributedString {
+        guard s.contains(where: { $0 == "*" || $0 == "~" }) else { return plain(s) }
+        let c = Array(s)
+        var out = AttributedString(), buf = "", i = 0
+        while i < c.count {
+            let x = c[i], n = run(c, i)
+            if x == "\\", i + 1 < c.count { buf += String(c[i...(i + 1)]); i += 2; continue }
+            if x == "`" { let end = code(c, i, n); buf += String(c[i..<end]); i = end; continue }      // 代码里的不算
+            if x == "~" { buf += n == 1 && !link(c, i) ? "\\~" : String(repeating: "~", count: n); i += n; continue }
+            guard x == "*" else { buf.append(x); i += 1; continue }
+            if times(c, i, n) { buf += link(c, i) ? "*" : "\\*"; i += 1; continue }
+            guard n <= 3, !gap(c, i + n), let end = close(c, i + n, n) else { buf += String(repeating: "*", count: n); i += n; continue }
+            if seen(c[i + n], gap(c, i - 1) ? nil : c[i - 1]), seen(c[end - 1], gap(c, end + n) ? nil : c[end + n]) { buf += String(c[i..<(i + n)]); i += n; continue }      // 系统认得的留给它
+            out += plain(buf) + strong(text(String(c[(i + n)..<end])), n)
+            (buf, i) = ("", end + n)
+        }
+        return out + plain(buf)
+    }
+
+    /// 从 i 起连着几个一样的
+    private static func run(_ c: [Character], _ i: Int) -> Int { c[i...].prefix { $0 == c[i] }.count }
+
+    /// 从 i 开始的 `代码` 到哪为止（收尾要一样多的反引号；没收尾的只算这几个记号）
+    private static func code(_ c: [Character], _ i: Int, _ n: Int) -> Int {
+        var j = i + n
+        while j < c.count {
+            let m = run(c, j)
+            if c[j] == "`", m == n { return j + n }
+            j += m
+        }
+        return i + n
+    }
+
+    /// 跟它一对的那几个星号在哪：一样多、前面不是空格，跳过代码和转义
+    private static func close(_ c: [Character], _ start: Int, _ n: Int) -> Int? {
+        var i = start
+        while i < c.count {
+            let k = run(c, i)
+            if c[i] == "\\" { i += 2; continue }
+            if c[i] == "`" { i = code(c, i, k); continue }
+            if c[i] == "*", k == n, i > start, !c[i - 1].isWhitespace, !times(c, i, k) { return i }
+            i += k
+        }
+        return nil
+    }
+
+    /// 乘号：单独一个，两边都是数字、字母
+    private static func times(_ c: [Character], _ i: Int, _ n: Int) -> Bool {
+        func part(_ x: Character, _ also: Character) -> Bool { x.isASCII && (x.isLetter || x.isNumber) || x == also }
+        return n == 1 && i > 0 && i + 1 < c.count && part(c[i - 1], ")") && part(c[i + 1], "(")
+    }
+
+    /// 在一个网址里头：动了就点不开了
+    private static func link(_ c: [Character], _ i: Int) -> Bool {
+        var j = i
+        while j > 0, c[j - 1].isASCII, !c[j - 1].isWhitespace { j -= 1 }
+        return String(c[j..<i]).contains("://")
+    }
+
+    private static func gap(_ c: [Character], _ i: Int) -> Bool { i < 0 || i >= c.count || c[i].isWhitespace }
+    private static func mark(_ x: Character) -> Bool { x.isPunctuation || x.isSymbol }
+    /// 系统认不认：里面挨着星号的是标点时，外面得是空的或者也是标点
+    private static func seen(_ inner: Character, _ outer: Character?) -> Bool { !mark(inner) || outer.map(mark) ?? true }
+
+    private static func strong(_ s: AttributedString, _ n: Int) -> AttributedString {
+        var s = s
+        let add: InlinePresentationIntent = n == 1 ? .emphasized : n == 2 ? .stronglyEmphasized : [.emphasized, .stronglyEmphasized]
+        let parts = s.runs.map { ($0.range, $0.inlinePresentationIntent) }
+        for (range, had) in parts { s[range].inlinePresentationIntent = (had ?? []).union(add) }
+        return s
+    }
+
+    private static func plain(_ s: String) -> AttributedString {
+        guard !s.isEmpty else { return AttributedString() }
+        let t = s.contains("<") && !s.contains("`") ? s.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive]) : s      // 表格里换行只能这么写
+        return (try? AttributedString(markdown: t, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t)
+    }
+}

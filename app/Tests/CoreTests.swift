@@ -133,6 +133,32 @@ struct CoreTests {
         #expect(Provider.named(in: "今天吃什么") == nil)
     }
 
+    /// 粗体、斜体在哪几个字上（系统不认的那几对也要认）
+    @Test func 星号挨着标点也算() {
+        func bold(_ s: String) -> (String, [String]) {
+            let a = Inline.text(s)
+            return (String(a.characters), a.runs.filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }.map { String(a[$0.range].characters) })
+        }
+        #expect(bold("**注意：**请先**保存**。") == ("注意：请先保存。", ["注意：", "保存"]))
+        #expect(bold("他说**“好”**的") == ("他说“好”的", ["“好”"]))
+        #expect(bold("平常的**重点**在这") == ("平常的重点在这", ["重点"]))
+        #expect(bold("跑`**a：**b`看") == ("跑**a：**b看", []))
+        #expect(bold("3 * 4 * 5 和 **没写完：") == ("3 * 4 * 5 和 **没写完：", []))
+        #expect(bold("100*3=300，200*2=400") == ("100*3=300，200*2=400", []))
+        #expect(bold("**合计：**100*3，(1+2)*4") == ("合计：100*3，(1+2)*4", ["合计："]))
+        for s in ["周一~周五，9点~18点", "嗯~知道啦~", "看 https://a.com/~me/x~y"] {
+            let a = Inline.text(s)
+            #expect(String(a.characters) == s && !a.runs.contains { $0.inlinePresentationIntent?.contains(.strikethrough) == true })
+        }
+        #expect(Inline.text("~~不要了~~").runs.contains { $0.inlinePresentationIntent?.contains(.strikethrough) == true })
+        #expect(bold("**`run()`**之后") == ("run()之后", ["run()"]))
+        let i = Inline.text("*低头。*然后**“很*轻。*地”**说")
+        #expect(String(i.characters) == "低头。然后“很轻。地”说")
+        #expect(i.runs.contains { $0.inlinePresentationIntent == [.emphasized, .stronglyEmphasized] })
+        #expect(String(Inline.text("甲<br>乙<BR/>丙").characters) == "甲\n乙\n丙")
+        #expect(String(Inline.text("用`<br>`换行").characters) == "用<br>换行")
+    }
+
     @Test func 话拆成段() {
         #expect(Piece.split("一\n二\n\n三") == [.text("一\n二"), .text("三")])
         #expect(Piece.split("## 标题\n- 甲\n2. 乙") == [.title(2, "标题"), .item("•", "甲", 0), .item("2.", "乙", 0)])
@@ -144,6 +170,8 @@ struct CoreTests {
         #expect(Piece.split("| 名字 | 价钱 |\n| --- | ---: |\n| 拿铁 | 18 |\n说完") == [.table([["名字", "价钱"], ["拿铁", "18"]]), .text("说完")])
         #expect(Piece.split("上\n---\n下") == [.text("上"), .rule, .text("下")])
         #expect(Piece.split("- [ ] 买菜\n- [x] 洗衣服\n  - 白的") == [.item("☐", "买菜", 0), .item("☑", "洗衣服", 0), .item("◦", "白的", 1)])
+        #expect(Piece.split("- 甲\n\t- 乙\n  ```\n  a\n    b\n  ```") == [.item("•", "甲", 0), .item("◦", "乙", 2), .code("", "a\n  b")])
+        #expect(Piece.split("| 甲 | 乙 |\n|---|---|\n| a\\|b | c |") == [.table([["甲", "乙"], ["a|b", "c"]])])
         #expect(Piece.split("# 大\n### 小") == [.title(1, "大"), .title(3, "小")])
         #expect(Piece.split("| 今天先到这里") == [.text("| 今天先到这里")])      // 不是表格
         #expect(Piece.split("````md\n```swift\na\n```\n````\n完") == [.code("md", "```swift\na\n```"), .text("完")])      // 四个包着三个
@@ -791,6 +819,12 @@ struct CoreTests {
         #expect(home.makeFile(["name": "账单.csv", "back": true]).hasPrefix("存好了") && now() == "日期,金额\n1,38")
         #expect(home.makeFile(["name": "账单.csv", "content": "新的"]).contains("账单 (2).csv") && home.files().count == 2)      // 没说要换：另存一份
         #expect(home.makeFile(["name": "账单.csv", "content": "全换", "replace": true]).hasPrefix("存好了「账单.csv」") && home.files().count == 2)
+        // 从电脑上来的换行也对得上；长名字存得下、下回还改得到；自己带了记号的不再加一个
+        #expect(home.makeFile(["name": "账单.csv", "content": "甲\n乙", "replace": true]).hasPrefix("存好了") && home.makeFile(["name": "账单.csv", "edits": [["old": "甲\r\n乙", "new": "丙"]]]).hasPrefix("存好了") && now() == "丙")
+        let long = String(repeating: "长", count: 100) + ".md", cut = String(repeating: "长", count: 77) + ".md"
+        #expect(Home.trim(long) == cut && home.makeFile(["name": long, "content": "1"]).contains(cut) && home.makeFile(["name": long, "content": "2"]).contains(" (2).md"))
+        #expect(home.makeFile(["name": String(repeating: "长", count: 77) + " (2).md", "edits": [["old": "2", "new": "3"]]]).hasPrefix("存好了") && home.files().count == 4)
+        #expect(Home.pack("\u{FEFF}a", "csv") == Home.pack("a", "csv"))
         #expect(Home.pack("a\nb\r\nc", "ics") == Data("a\r\nb\r\nc".utf8) && Home.pack("a", "md") == Data("a".utf8))
         // 导出成文字：图和文件写一声有
         let b = Bubble(mine: true, text: "看这个")
@@ -1514,6 +1548,48 @@ struct CoreTests {
         #expect(try got(#"{"index":0,"content_block":{"type":"thinking","thinking":""}}"#) == "nil")
         #expect(try got(#"{"index":0,"delta":{"type":"thinking_delta","thinking":"想想"}}"#).contains("thought(\"想想\")"))
         #expect(try got(#"{"index":1,"content_block":{"type":"tool_use","id":"t","name":"make","input":{}}}"#).contains("doing(\"make\", 0)"))
+    }
+
+    @Test func 一小截里几样都不丢() throws {
+        var r = Reader(.openai)
+        let d: [String: Any] = ["reasoning_content": "想", "content": "说", "tool_calls": [["index": 0, "id": "a", "function": ["name": "make", "arguments": ""]]]]
+        var all = [try r.take("data: " + JSON.write(["choices": [["delta": d]]]))]
+        while let m = r.more() { all.append(m) }
+        #expect(all.map { String(describing: $0!) } == ["thought(\"想\")", "text(\"说\")", "doing(\"make\", 0)"])
+        // Claude 一开头报的用量：先记着，只报一次
+        var c = Reader(.claude)
+        _ = try c.take(#"data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1}}}"#)
+        #expect(c.bill()?.input == 12 && c.bill() == nil && r.bill() == nil)
+    }
+
+    /// 设置里给别家换模型，眼前跟谁聊不变；换大脑以后原来那家还能换回来
+    @MainActor @Test func 换模型不换人() {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let a = Mind(id: "deepseek", name: "DeepSeek", base: "x", style: .openai, models: ["m", "n"], model: "m")
+        let k = Mind(id: "kimi", name: "Kimi", base: "y", style: .openai, models: ["k1", "k2"], model: "k1")
+        home.seat([a, k], using: "deepseek")
+        home.setModel(k, "k2")
+        #expect(home.mind?.id == "deepseek" && home.minds[1].model == "k2")
+        home.rebrain(home.minds[0], from: home.minds[1], model: "k1")
+        #expect(home.minds[0].keyID == "kimi" && home.minds[0].model == "k1" && home.minds[0].stored.map(\.keyID) == ["deepseek"] && home.minds[1].spares == nil)
+        home.rebrain(home.minds[0], from: home.minds[0].stored[0], model: "n")
+        #expect(home.minds[0].keyID == "deepseek" && home.minds[0].base == "x" && home.minds[0].model == "n" && home.minds[0].spares == nil)
+    }
+
+    /// Claude 搜到一半停了一下、还没说字：这一回合里原样带回去，下一回合不带
+    @MainActor @Test func 搜到一半的接得上() async throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), a = UUID(), raw = #"{"role":"assistant","content":[{"type":"server_tool_use","id":"s","name":"web_search","input":{}}]}"#
+        var half = Page.Line(id: UUID(), mine: false, text: "")
+        (half.raw, half.by) = (raw, "me")
+        let her = Page.Line(id: UUID(), mine: true, text: "查一下", at: .now)
+        try shelf.save(Page(id: a, lines: [her, half]), [Entry(id: a, title: "查", date: .now)])
+        let home = Home(shelf: shelf)
+        home.open(a)
+        #expect(home.live().count == 1)
+        let turns = try await home.turnsForModel(me: "me", claude: true)
+        #expect(turns.count == 2 && turns.last?.raw == raw)
+        home.bubbles.append(Bubble(mine: true, text: "算了"))
+        #expect(try await home.turnsForModel(me: "me", claude: true).map(\.mine) == [true, true])
     }
 
     @Test func 关掉的不给它用() {

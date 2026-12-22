@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Network
 
 nonisolated struct Turn: Equatable, Sendable {
@@ -13,7 +14,7 @@ nonisolated struct Turn: Equatable, Sendable {
 }
 
 nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var searched = false; var paused = false }      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的
-nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), end(Said) }      // doing：在动哪只手，写了多少字
+nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), used(Usage), end(Said) }      // doing：在动哪只手，写了多少字
 
 nonisolated enum Trouble: Error, Equatable {
     case key, money, busy, road, offline, address, other(String)
@@ -135,6 +136,13 @@ nonisolated struct Reader {
         fresh = false
         return [.text(t)]
     }
+    /// Claude 一开头就报读进去多少：先记下，断在半路也算得清（只报一次）
+    private var told = false
+    mutating func bill() -> Usage? {
+        guard style == .claude, !told, !usage.isEmpty else { return nil }
+        told = true
+        return usage
+    }
     /// 还没交出去的
     mutating func more() -> News? {
         guard !spare.isEmpty else { return nil }
@@ -219,13 +227,12 @@ nonisolated struct Reader {
             calls[i]["function"] = f
             doing = .doing(f["name"] as? String ?? "", (f["arguments"] as? String ?? "").utf8.count)
         }
-        if let s = delta["content"] as? String, !s.isEmpty {
-            let got = sift(s)
-            spare += got.dropFirst()
-            if let one = got.first { return one }
-        }
         let aloud = idea.isEmpty ? delta["reasoning"] as? String ?? "" : idea
-        return doing ?? (aloud.isEmpty ? nil : .thought(aloud))
+        var all: [News] = aloud.isEmpty ? [] : [.thought(aloud)]      // 一小截里又有想的、又有说的、又在动手：一样都不丢
+        if let s = delta["content"] as? String, !s.isEmpty { all += sift(s) }
+        if let doing { all.append(doing) }
+        spare += all.dropFirst()
+        return all.first
     }
 
     func end() throws -> Said {
@@ -289,12 +296,32 @@ nonisolated struct Client: Sendable {
         AsyncThrowingStream { out in
             let work = Task {
                 do {
-                    try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, blind: blind, search: hands && !off.contains(.make) && !blocked.contains("web_search"), out)
+                    try await talk(blind ? await Client.letters(turns) : turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, blind: blind, search: hands && !off.contains(.make) && !blocked.contains("web_search"), out)
                     out.finish()
                 } catch { out.finish(throwing: error) }
             }
             out.onTermination = { _ in work.cancel() }
         }
+    }
+
+    private static let read = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
+    /// 看不了图的：截的屏、翻到的那一页，换成手机认出的字（结果里原来写着「图就在这次结果里」，不说清楚它会当自己看过）
+    private static func letters(_ turns: [Turn]) async -> [Turn] {
+        var out = turns
+        for i in out.indices where !out[i].shots.isEmpty {
+            for j in out[i].acts.indices {
+                guard let d = out[i].shots[out[i].acts[j].id], !out[i].acts[j].result.contains("手机替你") else { continue }
+                let key = out[i].acts[j].id + "|\(d.count)"      // 这一回合后面几步还会带着它：认过的不再认
+                let words: String
+                if let had = read.withLock({ $0[key] }) { words = had } else {
+                    words = await Task.detached { Home.letters(d) }.value
+                    read.withLock { if $0.count > 20 { $0 = [:] }; $0[key] = words }
+                }
+                out[i].acts[j].result += "\n（你看不了图，这张没给你，别说看过。手机替你认出画面里的字：" + (words.isEmpty ? "没有认出字" : words) + "）"
+            }
+            out[i].shots = [:]
+        }
+        return out
     }
 
     private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], later: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, search searching: Bool = false, tries: Int = 0, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
@@ -316,7 +343,7 @@ nonisolated struct Client: Sendable {
             // 这个账号、这个模型不让联网搜：关掉搜索再发一次
             if search, [400, 403, 404, 422].contains(status), ["web_search", "enable_search", "search"].contains(where: { text.localizedCaseInsensitiveContains($0) }) { Client.refuse(spot); return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: false, out) }
             // 看不了图：图换成手机认出的字再发一次
-            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: true, search: search, out) }
+            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(text) { return try await talk(await Client.letters(turns), model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: true, search: search, out) }
             // 这个模型不认思考强度：去掉再发一次（要排在下面那条前面，不然会被当成「不会用工具」把工具关掉）
             if !effort.isEmpty, [400, 422].contains(status), Client.effortless(text) {
                 Client.refuse(Client.effortSpot(base, model, effort))      // 记住：后面几步、下回都不带了，菜单里那一栏也收起
@@ -336,17 +363,20 @@ nonisolated struct Client: Sendable {
         var reader = Reader(style)
         // 千问开着搜索就当它搜过（它不一定说）：之后动东西先问
         if search, Client.native(style: style, base: base, model: model) == .qwen { reader.surelySearched() }
-        var began = false
+        var began = false, stirred = false      // 说出字了没有；有没有任何动静（想了一段、在那边搜过，重来就会重复）
         do {
             for try await line in bytes.lines {
-                guard let n = try reader.take(line) else { continue }
+                let first = try reader.take(line)
+                if let u = reader.bill() { out.yield(.used(u)) }
+                guard let n = first else { continue }
+                stirred = true
                 if case .text(let s) = n, !s.isEmpty { began = true }
                 out.yield(n)
                 while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
             }
             reader.flush()
             while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
-        } catch Trouble.busy where !began && tries < 2 {      // 先回了 200，流里才说忙不过来
+        } catch Trouble.busy where !stirred && tries < 2 {      // 先回了 200，流里才说忙不过来
             try await Task.sleep(for: .seconds(Client.pause(tries, nil)))
             return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, tries: tries + 1, out)
         } catch Trouble.other(let why) where !effort.isEmpty && !began && Client.effortless(why) {

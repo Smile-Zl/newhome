@@ -14,8 +14,14 @@ nonisolated enum Piece: Equatable {
         return inner.filter { $0.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) } }.count >= 2
     }
 
+    /// 用 Tab 缩进的：一个算四格
+    private static func tabs(_ s: Substring) -> Substring {
+        let n = s.prefix { $0 == "\t" }.count
+        return Substring(String(repeating: " ", count: n * 4) + s.dropFirst(n))
+    }
+
     static func split(_ s: String) -> [Piece] {
-        var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", fence = 3, said: [Substring] = [], rows: [[String]] = []
+        var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", fence = 3, pad = 0, said: [Substring] = [], rows: [[String]] = []
         var raw: [Substring] = [], ruled = false      // 表格的原样几行；有没有 | --- | 那行（没有就不是表格）
         func flush() {
             if !para.isEmpty { out.append(.text(para.joined(separator: "\n"))) }
@@ -25,19 +31,21 @@ nonisolated enum Piece: Equatable {
             if !raw.isEmpty { out.append(ruled ? .table(rows) : .text(raw.joined(separator: "\n"))) }
             (rows, raw, ruled) = ([], [], false)
         }
-        for line in s.split(separator: "\n", omittingEmptySubsequences: false) {
+        for whole in s.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = code == nil && whole.first == "\t" ? tabs(whole) : whole
             let t = line.drop { $0 == " " }
             let indent = min((line.count - t.count) / 2, 3)
             let ticks = t.prefix { $0 == "`" }.count
             if let c = code {
                 // 收尾要跟开头一样多（或更多）的反引号、后面不跟别的：四个包着三个的示例不会提前断
                 if ticks >= fence, t.trimmingCharacters(in: .whitespaces).allSatisfy({ $0 == "`" }) { out.append(.code(lang, c.joined(separator: "\n"))); code = nil }
-                else { code?.append(line) }
+                else { code?.append(line.dropFirst(min(pad, line.count - t.count))) }      // 列表里的代码块整块缩着：缩的那几格不算代码
             } else if ticks >= 3 {
-                flush(); code = []; fence = ticks; lang = String(t.dropFirst(ticks)).trimmingCharacters(in: .whitespaces)
+                flush(); code = []; fence = ticks; pad = line.count - t.count; lang = String(t.dropFirst(ticks)).trimmingCharacters(in: .whitespaces)
             } else if t.hasPrefix("|"), t.trimmingCharacters(in: .whitespaces).hasSuffix("|"), t.filter({ $0 == "|" }).count >= 2 {      // 表格：两头都是 |，第二行是 | --- | 才算
                 if !para.isEmpty || !said.isEmpty { let keep = (rows, raw, ruled); (rows, raw, ruled) = ([], [], false); flush(); (rows, raw, ruled) = keep }
-                let cells = t.trimmingCharacters(in: .whitespaces).dropFirst().split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+                let row = t.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\\|", with: "\u{1}")      // 格子里写 \| 是真的竖线
+                let cells = row.dropFirst().split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\u{1}", with: "|") }
                 let body = cells.last?.isEmpty == true ? Array(cells.dropLast()) : cells
                 let rule = body.allSatisfy { $0.contains("-") && $0.allSatisfy { "-: ".contains($0) } }
                 if rule, raw.count == 1 { ruled = true } else if !rule { rows.append(body) }
@@ -140,7 +148,7 @@ private struct PieceView: View {
     }
 
     private func line(_ s: String) -> some View {
-        Text((try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s))
+        Text(Inline.text(s))
             .lineSpacing(paint.line + 1)
             .fixedSize(horizontal: false, vertical: true)
     }

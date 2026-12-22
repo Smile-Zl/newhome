@@ -64,7 +64,7 @@ final class Popup {
 }
 
 extension Plug: WKUIDelegate {
-    private var mute: Bool { trying || thing.scene || closed }      // 试跑、动态背景：没人在看，不弹
+    var mute: Bool { trying || thing.scene || closed }      // 试跑、动态背景：没人在看，不弹
 
     func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
         if !mute { _ = await popup.ask(.tell, thing.name, message) }
@@ -76,6 +76,15 @@ extension Plug: WKUIDelegate {
     func webView(_ w: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
         if mute { return nil }
         return await popup.ask(.type, thing.name, prompt, preset: defaultText ?? "")
+    }
+
+    /// 点了通往外面的链接：摆出网址问一声，交给系统去开（网页自己也能「点」，所以每次都问）
+    func leave(_ u: URL) {
+        guard !mute, ["http", "https", "mailto", "tel", "sms"].contains(u.scheme?.lowercased() ?? "") else { return }
+        Task {
+            guard await popup.ask(.sure, String(localized: "打开链接？"), String(u.absoluteString.prefix(300))) != nil else { return }
+            await UIApplication.shared.open(u)
+        }
     }
 
     /// 应用里点「导出」存出来的文件：升起系统的分享，存到「文件」、发给别人都行

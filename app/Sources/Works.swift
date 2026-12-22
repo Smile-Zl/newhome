@@ -15,12 +15,12 @@ extension Home {
         return all.filter { !$0.lastPathComponent.hasPrefix(".") }.sorted { when($0) > when($1) }
     }
 
-    static let fileKinds: Set<String> = ["md", "txt", "csv", "tsv", "json", "html", "htm", "svg", "xml", "ics", "vcf", "yaml", "yml", "py", "js", "ts", "swift", "css", "sql", "sh", "tex", "srt"]
+    nonisolated static let fileKinds: Set<String> = ["md", "txt", "csv", "tsv", "json", "html", "htm", "svg", "xml", "ics", "vcf", "yaml", "yml", "py", "js", "ts", "swift", "css", "sql", "sh", "tex", "srt"]
 
     /// 存成什么样的字节。表格和 txt 开头带个记号：不然电脑上的 Excel 会把中文当成别的编码，全是乱码；日历、名片的规矩是回车加换行
     nonisolated static func pack(_ text: String, _ ext: String) -> Data {
         switch ext.lowercased() {
-        case "csv", "tsv", "txt": Data("\u{FEFF}".utf8) + Data(text.utf8)
+        case "csv", "tsv", "txt": Data("\u{FEFF}".utf8) + Data((text.unicodeScalars.first?.value == 0xFEFF ? String(String.UnicodeScalarView(text.unicodeScalars.dropFirst())) : text).utf8)      // 自己已经带着的不再加一个
         case "ics", "vcf": Data(text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n").utf8)
         default: Data(text.utf8)
         }
@@ -34,12 +34,33 @@ extension Home {
     /// AI 改之前的那一份，留着能换回来（点开头的文件夹，列表里看不见）
     func past(_ u: URL) -> URL { fileDir.appending(path: ".past").appending(path: u.lastPathComponent) }
 
+    /// 换成新的，原来那份留作上一份。先把要留的写好再换，最后才顶掉更早的上一份：哪一步没地方存了，两份都还是原样
+    private func trade(_ u: URL, to new: Data, keeping now: Data) -> Bool {
+        let fm = FileManager.default, slot = past(u), next = slot.deletingLastPathComponent().appending(path: "." + UUID().uuidString)
+        do {
+            try fm.createDirectory(at: slot.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try now.write(to: next, options: .atomic)
+            try new.write(to: u, options: .atomic)
+        } catch { try? fm.removeItem(at: next); return false }
+        try? fm.removeItem(at: slot)
+        try? fm.moveItem(at: next, to: slot)
+        return true
+    }
+
+    /// 文件名最多八十个字，太长截前面那截，后缀留着
+    nonisolated static func trim(_ name: String) -> String {
+        guard name.count > 80 else { return name }
+        let ext = (name as NSString).pathExtension
+        return String((name as NSString).deletingPathExtension.prefix(max(1, 79 - ext.count))) + (ext.isEmpty ? "" : "." + ext)
+    }
+
     /// AI 写一份文件，或者改它写过的。名字只留安全的字；没说要改的，同名的不盖掉，后面加 (2)
     func makeFile(_ d: [String: Any]) -> String {
         let raw = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var content = d["content"] as? String ?? ""
         guard !raw.isEmpty else { return "没写文件名（要带后缀，比如 计划.md）" }
-        let clean = String(raw.filter { !"/\\:*?\"<>|「」".contains($0) && !$0.isNewline }.prefix(80))
+        let whole = String(raw.filter { !"/\\:*?\"<>|「」".contains($0) && !$0.isNewline })
+        let clean = fileURL(whole) != nil ? whole : Home.trim(whole)      // 已经有的照原名找；新写的名字别太长（后缀留着）
         let ext = (clean as NSString).pathExtension.lowercased()
         guard Home.fileKinds.contains(ext) else { return "这种后缀现在做不了，能做：" + Home.fileKinds.sorted().joined(separator: "、") }
         let stem = (clean as NSString).deletingPathExtension
@@ -47,8 +68,7 @@ extension Home {
         let fm = FileManager.default, had = fileURL(clean), edits = d["edits"] as? [[String: Any]] ?? []
         if d["back"] as? Bool == true {      // 换回上一份：两份对调，还能再换回来
             guard let had, let old = try? Data(contentsOf: past(had)), let now = try? Data(contentsOf: had) else { return "「\(clean)」没有上一份可以换回" }
-            guard (try? old.write(to: had, options: .atomic)) != nil else { return "手机没地方存了" }
-            try? now.write(to: past(had), options: .atomic)
+            guard trade(had, to: old, keeping: now) else { return "手机没地方存了，没换" }
             filesVersion += 1
             return "存好了「\(clean)」，换回了上一份"
         }
@@ -56,7 +76,7 @@ extension Home {
             guard let had, let now = try? Data(contentsOf: had) else { return "没有叫「\(clean)」的文档。" + fileBrief }
             var text = Home.unpack(now)
             for e in edits {
-                guard let a = e["old"] as? String, !a.isEmpty, let b = e["new"] as? String else { return "每处都要写 old 和 new，都没改" }
+                guard let a = (e["old"] as? String)?.replacingOccurrences(of: "\r\n", with: "\n"), !a.isEmpty, let b = e["new"] as? String else { return "每处都要写 old 和 new，都没改" }
                 let n = text.components(separatedBy: a).count - 1
                 guard n == 1 else { return "这段在文档里有 \(n) 处，要正好一处，都没改（对方可能自己改过，先用 read_made 看现在的内容）：\(a.prefix(80))" }
                 text = text.replacingOccurrences(of: a, with: b)
@@ -68,11 +88,14 @@ extension Home {
         let over = !edits.isEmpty || d["replace"] as? Bool == true && had != nil
         var name = clean, n = 2
         if !over { while fm.fileExists(atPath: fileDir.appending(path: name).path(percentEncoded: false)) { name = "\(stem) (\(n)).\(ext)"; n += 1 } }
-        do {
-            try fm.createDirectory(at: fileDir.appending(path: ".past"), withIntermediateDirectories: true)
-            if over, let had, let now = try? Data(contentsOf: had) { try now.write(to: past(had), options: .atomic) }
-            try Home.pack(content, ext).write(to: fileDir.appending(path: name), options: .atomic)
-        } catch { return "手机没地方存了" }
+        if over {
+            guard let had, let now = try? Data(contentsOf: had), trade(had, to: Home.pack(content, ext), keeping: now) else { return "手机没地方存了，没改" }
+        } else {
+            do {
+                try fm.createDirectory(at: fileDir, withIntermediateDirectories: true)
+                try Home.pack(content, ext).write(to: fileDir.appending(path: name), options: .atomic)
+            } catch { return "手机没地方存了" }
+        }
         filesVersion += 1
         return "存好了「\(name)」，" + (over ? "原来那份换掉了，对方要换回去就写 back" : "对方在「作品」→「文档」里能预览、编辑、分享")
     }

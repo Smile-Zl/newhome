@@ -30,7 +30,7 @@ struct MindPage: View {
                     if prompt.count > Companion.promptMost * 9 / 10 { Text("\(prompt.count) / \(Companion.promptMost)") } }.foot() }
                 Section {
                     LabeledContent("服务商", value: Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID)
-                    Picker("模型", selection: Binding { one.model } set: { home.use(one, $0) }) {
+                    Picker("模型", selection: Binding { one.model } set: { home.setModel(one, $0) }) {
                         ForEach(one.models.prefix(60), id: \.self) { Text($0).tag($0) }
                     }
                     .pickerStyle(.navigationLink)

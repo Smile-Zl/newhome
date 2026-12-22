@@ -19,9 +19,9 @@ extension Home {
         return ["prompt is too long", "context length", "context_length", "maximum context", "context window", "too many tokens", "input is too long", "reduce the length", "超出最大", "上下文长度", "超过最大", "上下文过长"].contains { w.contains($0) }
     }
 
-    /// 还要原样发的那些：提要盖过的不算
-    func live() -> [Bubble] {
-        let shown = bubbles.filter { !$0.empty }
+    /// 还要原样发的那些：提要盖过的不算。halfway：搜到一半、还没字的那段也要（真发给它的时候）
+    func live(halfway: Bool = false) -> [Bubble] {
+        let shown = bubbles.filter { !$0.empty || halfway && $0.halfway }
         guard let r = recap else { return shown }
         if let at = shown.firstIndex(where: { $0.id == r.upTo }) { return Array(shown[(at + 1)...]) }
         if edge != r.upTo {      // 也不是正好压到没拿出来的那截：那句没了，提要作废

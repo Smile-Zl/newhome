@@ -82,6 +82,12 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     var avatar: String? = nil              // 头像：pic:文件名（照片抠的）、一个 emoji、或者 #RRGGBB 纯色（灵动岛、锁屏、通知、小组件上用）
     var link: String? = nil                // 现在用哪家服务商的连接（密钥存在那里）。没写就是自己那家（最早接上时的）
 
+    var spares: [Spare]? = nil             // 换大脑以前用的那家的连接，没有别的 AI 在用它时留在这儿，好换回去
+
+    struct Spare: Codable, Equatable, Sendable { var key: String; var base: String; var style: Provider.Style; var models: [String]; var windows: [String: Int]?; var model: String }
+    /// 留着的那几家，写成能挑模型的样子
+    var stored: [Mind] { (spares ?? []).map { s in Mind(id: s.key, name: Provider.all.first { $0.id == s.key }?.name ?? URL(string: s.base)?.host() ?? s.key, base: s.base, style: s.style, models: s.models, model: s.model, windows: s.windows) } }
+
     /// 用的是哪家的连接：密钥、中转地址按这个存
     var keyID: String { link ?? id }
     /// 跟这家说话用的

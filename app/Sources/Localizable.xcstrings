@@ -8585,6 +8585,16 @@
         }
       }
     },
+    "打开链接？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Link?"
+          }
+        }
+      }
+    },
     "打开：%@": {
       "localizations": {
         "en": {

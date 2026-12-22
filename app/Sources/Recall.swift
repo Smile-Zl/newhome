@@ -515,7 +515,7 @@ extension Home {
     /// bare：这一回合的思考原样都不带（前面发过的东西变了，Claude 的思考签名对不上了）
     /// speaker：群里现在说话的那一家。别家说的话当成旁人的一句给它看
     func turnsForModel(me: String, bare: Bool = false, claude: Bool = false, speaker: String? = nil) async throws -> [Turn] {
-        let shown = live()      // 前情提要盖过的不再发
+        let shown = live(halfway: true)      // 前情提要盖过的不再发
         let last = shown.lastIndex(where: \.mine) ?? -1
         var asked = shown.map(\.id.uuidString)
         for b in shown { if let q = b.quoteOf { asked.append(q.uuidString) } }
@@ -573,7 +573,7 @@ extension Home {
             // 找帮手没问成的那段：换了别家来接这段聊天，也不带过去（原来那家自己写的，给它看没关系）
             if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.hasPrefix(Home.answered) { acts[j] = acts[j].slim } }
             if i > last, cut { broke = true }
-            if !b.mine, text.isEmpty, acts.isEmpty, b.gave == nil { continue }
+            if !b.mine, text.isEmpty, acts.isEmpty, b.gave == nil, i <= last || raw.isEmpty { continue }      // 搜到一半的那段（只有原样）只在这一回合里带
             // 她那句发出去时贴的记忆原样再贴（之后改过、忘掉过记忆就不贴了，里面可能是旧的）
             // 她说的每句前面写上什么时候说的（存着不变，缓存接得上）
             // 时间跟手机现在的时区走（换了时区，以前那几句也按新时区写；那一次缓存接不上，不要紧）

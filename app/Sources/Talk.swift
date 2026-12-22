@@ -1621,10 +1621,10 @@ struct ModelChip: View {
     @Environment(Home.self) private var home
 
     var body: some View {
-        if let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || !now.models.contains(now.model) || !now.efforts.isEmpty {
+        if let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || now.spares != nil || !now.models.contains(now.model) || !now.efforts.isEmpty {
             Menu {
                 // 按服务商分；挑哪个都是给眼前这个它换大脑
-                let links = home.minds.reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
+                let links = (home.minds + (home.isGroup ? [] : home.minds.flatMap(\.stored))).reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
                 ForEach(links) { src in
                     Section(header: Text(Provider.all.first { $0.id == src.keyID }?.name ?? src.name).head()) {
                         ForEach(src.models.prefix(40), id: \.self) { m in
@@ -1760,6 +1760,8 @@ extension Home {
 
     /// 这一条里的图：发的、AI 画的、从相册拿出来的
     func shots(_ b: Bubble) -> [String] { b.pictures + b.acts.filter { ["draw", "photos"].contains($0.name) }.compactMap(\.shot) }
+    /// 这一条里的文件：发的，和 AI 写的文档
+    func papers(_ b: Bubble) -> [String] { b.files + b.acts.filter { $0.name == "make_file" }.compactMap { Home.madeFile($0.result) } }
     /// 这一条里的表情
     func stickers(_ b: Bubble) -> [String] { (b.meme.isEmpty ? [] : [b.meme]) + b.acts.compactMap(\.meme) }
 
@@ -1769,7 +1771,7 @@ extension Home {
         if !b.voice.isEmpty { out.append(String(localized: "[语音]")) }
         if !b.shown.isEmpty { out.append(b.shown) }
         out += shots(b).map { _ in String(localized: "[图片]") }
-        out += b.files.map { String(localized: "[文件]") + " " + $0 }
+        out += papers(b).map { String(localized: "[文件]") + " " + $0 }
         out += stickers(b).map { _ in String(localized: "[表情]") }
         return out.joined(separator: "\n")
     }
@@ -1817,14 +1819,14 @@ private struct ExportCard: View {
     /// 图、表情、文件、语音。一次画完，不能等：图当场读
     @ViewBuilder private func extras(_ b: Bubble) -> some View {
         ForEach(home.shots(b), id: \.self) { n in
-            if let d = home.picture(n), let i = UIImage(data: d) {
+            if let d = home.picture(n), let i = Home.slim(d, side: 900).flatMap(UIImage.init(data:)) {      // 先缩小：选了几十张图时，一张张原样摊开会把内存吃光
                 Image(uiImage: i).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 300).clipShape(.rect(cornerRadius: 14))
-            }
+            } else { Label(String(localized: "[图片]"), systemImage: "photo").font(.ui(.subheadline)).foregroundStyle(.secondary) }
         }
         ForEach(home.stickers(b), id: \.self) { n in
             if let i = home.memes.picture(n, still: true) { Image(uiImage: i).resizable().scaledToFit().frame(maxWidth: 120, maxHeight: 120) }
         }
-        ForEach(b.files, id: \.self) { Label($0, systemImage: AttachmentCard.icon($0)).font(.ui(.subheadline)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 10).background(.fill.tertiary, in: .rect(cornerRadius: 14)) }
+        ForEach(home.papers(b), id: \.self) { Label($0, systemImage: AttachmentCard.icon($0)).font(.ui(.subheadline)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 10).background(.fill.tertiary, in: .rect(cornerRadius: 14)) }
         if !b.voice.isEmpty { Label(String(localized: "语音"), systemImage: "waveform").font(.ui(.subheadline)).foregroundStyle(.secondary) }
     }
 }

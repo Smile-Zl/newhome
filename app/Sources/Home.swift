@@ -72,6 +72,8 @@ import UserNotifications
         (voice, seconds) = (l.voice ?? "", l.seconds ?? 0)
     }
     var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && meme.isEmpty && voice.isEmpty && gave == nil }
+    /// Claude 在官方那边搜到一半停了一下，还一个字没说：没什么可看的，可下一次要原样带回去，它才接得上
+    var halfway: Bool { !mine && empty && !raw.isEmpty }
     /// 只贴了个表情、没说话的那一回：不占一行
     var nod: Bool { gave != nil && text.isEmpty && acts.isEmpty && trouble == nil && thought.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
@@ -1236,6 +1238,9 @@ import UserNotifications
         defer { pot.done = true }
         var said = Said(), opening = Reaction.Opening(gate: b.gate)
         b.gave = nil
+        let payer = minds.first { $0.id == b.who } ?? mind
+        var used = Usage(), closed = false
+        defer { if !closed, let payer { spend(used, on: b, model: payer.model, base: payer.base) } }      // 断在半路、点了停下：已经读进去的那些照样算钱，记上
         func write(_ s: String, final: Bool = false) {      // 开头贴的表情挑出来贴上，剩下的才是写出来的字
             let got = opening.feed(s, final: final)
             if let f = got.face, let target, Reaction.on, !calling { withAnimation(Motion.pick(Motion.layout)) { b.gave = FaceNote(to: target, face: f) } }
@@ -1243,21 +1248,31 @@ import UserNotifications
         }
         var failed = true
         defer { if failed { pen.cancel() } }      // 中途断了：笔停下，别把剩的字接着往气泡里写（后面可能清掉重来）
-        try await withTaskCancellationHandler {
+        do { try await withTaskCancellationHandler {
             for try await n in stream {
                 switch n {
+                case .used(let u): used = u
                 case .text(let s): write(s)
                 case .thought(let s): first.thought += s
                 case .doing(let name, let n):
                     let now = Act.doing(name) + (n > 600 ? String(localized: "，\(n / 300 * 300) 字") : "")
                     if b.doing != now { b.doing = now }
-                case .end(let all): said = all
+                case .end(let all): said = all; closed = true
                 }
             }
             write("", final: true)
             pot.done = true
             await pen.value
-        } onCancel: { pen.cancel() }
+        } onCancel: { pen.cancel() } } catch {
+            pen.cancel()
+            if !Task.isCancelled {      // 网断了：已经收到、还没来得及写出来的，写上再报错（自己点的停就停在那儿）
+                write("", final: true)
+                b.text.append(contentsOf: pot.left)
+                pot.left = []
+                if Home.splitMode != "one", b.text.contains("<split>") { b.text = Home.marks(b.text, final: true) }
+            }
+            throw error
+        }
         failed = false
         if Home.splitMode != "one", b.text.contains("<split>") { b.text = Home.marks(b.text, final: true) }      // 最后那个没跟换行的也换掉
         return said
@@ -1874,9 +1889,19 @@ import UserNotifications
             }
             minds.append(fresh)
         }
+        for j in minds.indices { minds[j].spares?.removeAll { $0.key == p.id } }      // 这家又正经接上了：留着的旧连接不要了
         if bubbles.isEmpty || mind == nil { using = fresh.id }      // 眼前开着别的对话：不换说话的人
+        reunite()
         keep()
         if helperTask == nil { helperUnload() }      // 自己接上的：小帮手用不着了，放掉内存（它替人接的，等它说完再放）
+    }
+
+    /// 断开的又接回来了：眼前开着的那段接着能聊
+    private func reunite() {
+        guard orphan else { return }
+        if members.count > 1 { if isGroup { orphan = false } else { settleRoom() }; return }
+        guard let who = entries.first(where: { $0.id == id })?.who, minds.contains(where: { $0.id == who }) else { return }
+        (orphan, using) = (false, who)
     }
 
     /// 各家新出的模型：隔一阵去问一次名单（名单是那一家自己给的，不用更新 app）。选着的那个不动
@@ -1890,7 +1915,7 @@ import UserNotifications
                 guard let got = try? await client.catalog() else { return }
                 let list = Provider.talking(got.map(\.id))
                 let windows = Dictionary(got.compactMap { m in m.window.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
-                guard !list.isEmpty, let i = minds.firstIndex(where: { $0.id == one.id && $0.base == one.base }) else { return }
+                guard !list.isEmpty, let i = minds.firstIndex(where: { $0.id == one.id && $0.base == one.base }), minds[i].client.key == client.key else { return }      // 问的时候换了密钥：这份是旧账号的，不算
                 guard minds[i].models != list || (minds[i].windows ?? [:]) != windows else { return }
                 minds[i].models = list
                 if !windows.isEmpty { minds[i].windows = windows }
@@ -1929,18 +1954,25 @@ import UserNotifications
     }
 
     func use(_ mind: Mind, _ model: String) {
-        guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
-        if using != mind.id || minds[i].model != model { stop() }
-        if minds[i].model != model { minds[i].blind = nil }      // 换了模型，看不看得了图重新试
-        minds[i].model = model
+        guard minds.contains(where: { $0.id == mind.id }) else { return }
+        if using != mind.id { stop() }
+        setModel(mind, model)
         using = mind.id
+        keep()
+    }
+
+    /// 只换这个 AI 的模型（设置里换的）：眼前跟谁聊不变。不然开着的那段跟别家的对话会发给它、记成它的
+    func setModel(_ mind: Mind, _ model: String) {
+        guard let i = minds.firstIndex(where: { $0.id == mind.id }), minds[i].model != model else { return }
+        if mind.id == self.mind?.id || mind.id == speaking { stop() }
+        (minds[i].model, minds[i].blind) = (model, nil)      // 换了模型，看不看得了图重新试
         keep()
     }
 
     func cut(_ mind: Mind) {
         if mind.id == self.mind?.id || mind.id == speaking { stop() }      // 正在说话的那家被断开：这一回停下
         minds.removeAll { $0.id == mind.id }
-        for k in Set([mind.keyID, mind.id]) where !minds.contains(where: { $0.keyID == k }) {      // 没人再用这家的连接了才清密钥
+        for k in Set([mind.keyID, mind.id] + (mind.spares ?? []).map(\.key)) where !minds.contains(where: { m in m.keyID == k || m.spares?.contains { $0.key == k } == true }) {      // 没人再用这家的连接了才清密钥
             Keychain.write(k, "")
             Keychain.write(k + ".proxy", "")
         }
@@ -1957,6 +1989,11 @@ import UserNotifications
     func rebrain(_ mind: Mind, from source: Mind, model: String? = nil) {
         guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
         if mind.id == self.mind?.id || mind.id == speaking { stop() }
+        // 原来那家没有别的 AI 在用：连接留着，菜单里还能换回去（不留的话要重新填一次密钥）
+        let old = minds[i], key = old.keyID
+        var spares = (old.spares ?? []).filter { $0.key != source.keyID }
+        if key != source.keyID, !minds.contains(where: { $0.id != old.id && $0.keyID == key }) { spares.append(.init(key: key, base: old.base, style: old.style, models: old.models, windows: old.windows, model: old.model)) }
+        minds[i].spares = spares.isEmpty ? nil : spares
         minds[i].base = source.base
         minds[i].style = source.style
         minds[i].models = source.models
@@ -2188,7 +2225,7 @@ extension Home {
 
     /// 念完了、停了：把声音让出来，原来放着的歌接着放
     private func hushed() {
-        guard reading == nil, !calling, !Recorder.busy, Player.shared.playing == nil else { return }
+        guard reading == nil, !calling, !Recorder.busy, !Listener.busy, Player.shared.playing == nil else { return }
         Listener.release()
     }
 
@@ -2200,6 +2237,7 @@ extension Home {
         readTurn += 1
         reading = nil
         guard was != b.id else { hushed(); return }      // 点的是正在念的那句：就是停
+        guard !calling, !Recorder.busy, !Listener.busy else { return }      // 正在录音、听写、通话：不去抢声音
         if Tts.ready, !local {      // 接了声音服务：用它念，出错退回自带的
             reading = b.id
             readTurn += 1
@@ -2212,14 +2250,14 @@ extension Home {
                     guard readTurn == turn else { return }
                     guard let pcm, let p = try? AVAudioPlayer(data: Tts.wav(pcm)) else {
                         reading = nil
-                        if i == 0 { read(b, local: true) } else { flash(Tts.words(.net)) }
+                        if i == 0 { read(b, local: true) } else { flash(Tts.words(.net)); hushed() }
                         return
                     }
                     let next = i + 1 < parts.count ? parts[i + 1] : nil
                     coming = next.map { t in Task { try? await Tts.pcm(t) } }
                     try? AVAudioSession.sharedInstance().setCategory(.playback)
                     cloudVoice = p
-                    guard p.play() else { reading = nil; coming?.cancel(); return }
+                    guard p.play() else { reading = nil; coming?.cancel(); hushed(); return }
                     try? await Task.sleep(for: .seconds(p.duration + 0.2))
                     guard readTurn == turn else { coming?.cancel(); return }
                 }

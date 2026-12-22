@@ -441,7 +441,9 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     func webView(_ w: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         let to = action.request.url?.absoluteString.split(separator: "#").first.map(String.init)
-        return to == url.absoluteString ? .allow : .cancel
+        if to == url.absoluteString { return .allow }
+        if let u = action.request.url, action.navigationType == .linkActivated || action.targetFrame == nil { leave(u) }
+        return .cancel
     }
 
     /// 系统给网页开的进程有时候起不来，一直空着：这一回等不到、或者明说失败了，就重开；开了几回都不行，说一声

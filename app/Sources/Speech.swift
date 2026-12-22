@@ -33,7 +33,7 @@ import SwiftUI
         let ok = await AVAudioApplication.requestRecordPermission()
         guard wanted, round == mine else { return false }      // 等权限的时候取消了（或者又点了一次）
         wanted = false
-        guard ok else { return false }
+        guard ok else { Listener.release(); return false }
         let s = AVAudioSession.sharedInstance()
         do {
             try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
@@ -109,7 +109,8 @@ import SwiftUI
 
 /// 说话转字：输入框里的麦克风。手机能在本机认的就只在本机认，不上传
 @Observable final class Listener {
-    private(set) var on = false
+    static private(set) var busy = false      // 正在听写：朗读别来抢
+    private(set) var on = false { didSet { Listener.busy = on } }
     private(set) var heard = ""          // 这一次说到现在认出来的
     var trouble: String?
     @ObservationIgnored private var engine: AVAudioEngine?
