@@ -8,11 +8,12 @@ nonisolated struct Queued: Sendable, Equatable {
     var text: String
     var at: Date            // 到地方的那种没有钟点：记成很久以后，排在最后
     var place: String? = nil
+    var leaving = false        // 离开那里时才响（不是到了响）
     var rule: Rule? = nil      // 重复的：at 是下一次
 
     var name: String { ["alarm": "闹钟", "remind": "提醒", "follow": "跟进", "call": "预约通话", "near": "到地方提醒"][kind] ?? "提醒" }
     var code: String { String(id.suffix(6)) }      // 给 AI 认的短编号：几条字一样（比如两通预约通话）时靠它分
-    var line: String { "- 〔\(name)〕" + (place.map { "「\($0)」附近" } ?? rule?.label ?? Phone.stamp(at)) + "  " + text + "（编号 \(code)）" }
+    var line: String { "- 〔\(name)〕" + (place.map { leaving ? "离开「\($0)」时" : "到「\($0)」附近时" } ?? rule?.label ?? Phone.stamp(at)) + "  " + text + "（编号 \(code)）" }
 
     /// 重复的那几条（工作日有五条）并成一件，时间是最近那一次
     static func fold(_ all: [Queued], rules: [String: Rule]) -> [Queued] {
@@ -49,7 +50,9 @@ extension Home {
              r.trigger is UNLocationNotificationTrigger ? (r.content.userInfo["place"] as? String ?? "某个地方") : nil)
         })
         let rings = Ringer.live.map { t, k in Queued(id: t, kind: "alarm", text: k.text, at: k.rule?.next() ?? Date(timeIntervalSince1970: k.at), rule: k.rule) }
-        return (Queued.fold(all, rules: rules) + rings).sorted { $0.at != $1.at ? $0.at < $1.at : $0.id < $1.id }
+        let out = Set(reqs.filter { ($0.trigger as? UNLocationNotificationTrigger)?.region.notifyOnExit == true }.map(\.identifier))
+        let mine = Queued.fold(all, rules: rules).map { q in var q = q; q.leaving = out.contains(q.id); return q }
+        return (mine + rings).sorted { $0.at != $1.at ? $0.at < $1.at : $0.id < $1.id }
     }
 
     /// 取消一件：通知撤掉，替它查的也停，聊天里的回执跟着变

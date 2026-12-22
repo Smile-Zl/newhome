@@ -329,6 +329,7 @@ Sources	周五		Friday
 Sources	周六		Saturday
 Sources	已设定的提醒过多，系统最多保留 64 条，请先取消部分提醒		There are too many scheduled reminders. The system keeps up to 64, so cancel some first.
 Sources	到达「%@」附近时		When you arrive near “%@”
+Sources	离开「%@」附近时		When you leave “%@”
 Sources	未能取消，请重试		Unable to cancel. Try again.
 # Reach.swift（主动消息）
 Sources	主动发消息的原因：%@		Reason for this message: %@

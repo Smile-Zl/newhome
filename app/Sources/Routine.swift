@@ -182,7 +182,7 @@ struct QueuedPage: View {
     }
 
     private func when(_ q: Queued) -> String {
-        if let p = q.place { return String(localized: "到达「\(p)」附近时") }
+        if let p = q.place { return q.leaving ? String(localized: "离开「\(p)」附近时") : String(localized: "到达「\(p)」附近时") }
         return q.rule?.shown ?? Receipt.label(q.at)
     }
 
