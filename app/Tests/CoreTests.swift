@@ -97,6 +97,10 @@ struct CoreTests {
         #expect(Client.road("host") == nil)
     }
 
+    @Test func 忙不过来等多久再试() {
+        #expect(Client.pause(0, nil) == 1.5 && Client.pause(1, nil) == 4 && Client.pause(0, "3") == 3 && Client.pause(0, "600") == 8 && Client.pause(0, "Wed, 21 Oct") == 1.5)
+    }
+
     @Test func 夹在正文里的思考挑出来() throws {
         func run(_ parts: [String]) throws -> (text: String, thought: String, said: Said) {
             var r = Reader(.openai), text = "", thought = ""

@@ -295,7 +295,7 @@ nonisolated struct Client: Sendable {
         }
     }
 
-    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], later: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, search searching: Bool = false, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
+    private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], later: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, search searching: Bool = false, tries: Int = 0, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
         var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 300)
         defer { session.finishTasksAndInvalidate() }
         request.httpMethod = "POST"
@@ -324,7 +324,12 @@ nonisolated struct Client: Sendable {
             }
             if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: false, count: count, blind: blind, search: false, out) }
             if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: false, blind: blind, search: search, out) }      // 有的服务商不认「顺便报用量」
-            throw Trouble(status: status, body: text)
+            let bad = Trouble(status: status, body: text)
+            if bad == .busy, tries < 2 {      // 那边一时忙不过来：自己等一下再试两次，不用人来点
+                try await Task.sleep(for: .seconds(Client.pause(tries, (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after"))))
+                return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, tries: tries + 1, out)
+            }
+            throw bad
         }
         var reader = Reader(style)
         // 千问开着搜索就当它搜过（它不一定说）：之后动东西先问
@@ -339,6 +344,9 @@ nonisolated struct Client: Sendable {
             }
             reader.flush()
             while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
+        } catch Trouble.busy where !began && tries < 2 {      // 先回了 200，流里才说忙不过来
+            try await Task.sleep(for: .seconds(Client.pause(tries, nil)))
+            return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, tries: tries + 1, out)
         } catch Trouble.other(let why) where !effort.isEmpty && !began && Client.effortless(why) {
             // 有的中转先回 200、在流里才说不认：一样去掉再发（排在「不会用工具」前面）
             Client.refuse(Client.effortSpot(base, model, effort))
@@ -354,6 +362,9 @@ nonisolated struct Client: Sendable {
         said.blind = blind
         out.yield(.end(said))
     }
+
+    /// 再试以前等几秒：那边说了等多久就照它的（最多八秒）
+    static func pause(_ tries: Int, _ said: String?) -> Double { min(max(said.flatMap(Double.init) ?? (tries == 0 ? 1.5 : 4), 0.5), 8) }
 
     static func ends(_ spot: String) -> Bool { (UserDefaults.standard.stringArray(forKey: "stream.ends") ?? []).contains(spot) }
     static func noteEnds(_ spot: String) {
