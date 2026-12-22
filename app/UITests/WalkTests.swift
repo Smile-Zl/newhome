@@ -237,7 +237,10 @@ final class WalkTests: XCTestCase {
         app.buttons["倒数日"].firstMatch.tap()
         if !app.navigationBars["倒数日"].waitForExistence(timeout: 6) {      // 刚关掉思考过程，键盘收起、底下的空白正往回收，这时候点会落空：拍下来，再点一次
             shot("28c-卡片第一下没点开")
-            app.buttons["倒数日"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.15)).tap()      // 点它的上半截：正中间可能被输入框盖着
+            // 点它露在外面的那一截：正中间可能被输入框盖着，也可能卷到顶栏底下去了
+            let f = app.buttons["倒数日"].firstMatch.frame, bar = app.navigationBars.firstMatch.frame.maxY, box = say.exists ? say.frame.minY : app.frame.height * 0.45
+            let up = max(f.minY, bar + 12), down = min(f.maxY, box - 24)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.minX + f.width * 0.2, dy: (up + max(up, down)) / 2)).tap()
         }
         XCTAssert(app.navigationBars["倒数日"].waitForExistence(timeout: 8))
         let inside = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '每年'")).firstMatch
@@ -302,9 +305,12 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("34-模型胶囊")
         // 往上翻几下，右下角出「回到最新」；点了要真的回到底（到底了按钮自己收起）
-        let chatArea = app.scrollViews.firstMatch
-        chatArea.swipeDown()
-        chatArea.swipeDown()
+        // 在顶栏和输入框之间划：聊天那块一直铺到键盘底下，照它的正中间划会划在键盘上，变成滑行打字
+        for _ in 0..<2 {
+            let top = app.navigationBars.firstMatch.frame.maxY + 20, low = say.frame.minY - 30, zero = app.coordinate(withNormalizedOffset: .zero)
+            zero.withOffset(CGVector(dx: 300, dy: top)).press(forDuration: 0.05, thenDragTo: zero.withOffset(CGVector(dx: 300, dy: max(low, top + 150))), withVelocity: .fast, thenHoldForDuration: 0)
+            sleep(1)
+        }
         let latest = app.buttons["回到最新"]
         var jumped = true
         if latest.waitForExistence(timeout: 3) {
@@ -316,6 +322,9 @@ final class WalkTests: XCTestCase {
         }
         // 回到会话列表：作品、记忆在最上面，设置在右上角
         app.navigationBars.buttons.firstMatch.tap()
+        // 聊天页自己也有「更多」，要认列表的顶栏才算真回来了
+        if !app.navigationBars["对话"].waitForExistence(timeout: 6) { shot("35x-返回第一下没点上"); app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssert(app.navigationBars["对话"].waitForExistence(timeout: 8), "从聊天返回不了对话列表")
         XCTAssert(app.buttons["更多"].waitForExistence(timeout: 8))      // 设置、记忆收进「更多」了
         sleep(1)
         shot("35-会话列表")
@@ -1471,7 +1480,8 @@ final class WalkTests: XCTestCase {
         XCTAssert((186...206).contains(at), "跳过去停的不是第 200 句附近：\(at)")
         for _ in 0..<6 { area.swipeUp(velocity: .fast) }
         sleep(1)
-        let down = top() ?? -1
+        var down = top() ?? -1
+        if down <= at + 20 { for _ in 0..<6 { area.swipeUp(velocity: .fast) }; sleep(1); down = top() ?? -1 }      // 测试机慢的时候六下划不了多远：再划六下
         shot("长6-往下翻-\(down)-\(note())")
         XCTAssert(down > at + 20, "跳到以前那句以后，往下翻不动：\(at) 到 \(down)")
         XCTAssert(latest.waitForExistence(timeout: 3))
@@ -1566,6 +1576,7 @@ final class WalkTests: XCTestCase {
         }
         XCTAssert(preview.exists, "精调里顶上没有预览")
         app.navigationBars["精调"].buttons.firstMatch.tap()
+        if !app.buttons["主题.新建"].waitForExistence(timeout: 6), app.navigationBars["精调"].exists { shot("45x-返回第一下没点上"); app.navigationBars["精调"].buttons.firstMatch.tap() }
         XCTAssert(app.buttons["主题.新建"].waitForExistence(timeout: 8), "没回到外观页")
         // 回到默认，换成深色看一眼，再换回来
         app.buttons["主题.默认"].firstMatch.tap()
