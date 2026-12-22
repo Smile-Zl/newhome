@@ -17,7 +17,11 @@ while [ "$(git log -1 --format=%s origin/ci)" != "$want" ]; do
     git fetch -q origin +ping:refs/remotes/origin/ping 2>/dev/null
     git push -qf origin "$(git commit-tree "origin/ping^{tree}" -p origin/ping -m 看看):refs/heads/ping" 2>/dev/null
     sleep 40; git fetch -q origin +pong:refs/remotes/origin/pong 2>/dev/null
-    echo "$(date +%T) $(git show origin/pong:now.txt 2>/dev/null | head -3 | cut -c1-70 | tr '\n' ' ')"
+    now=$(git show origin/pong:now.txt 2>/dev/null)
+    echo "$(date +%T) $(echo "$now" | head -3 | cut -c1-70 | tr '\n' ' ')"
+    # 跑完了结果却没来、机器人也不再重发：别一直空等（12-22 机器断线后这里干等了八个钟头）
+    case "$now" in *"$want completed"*发起了*) dead=0 ;; *"$want completed"*) dead=$((dead + 1)) ;; *) dead=0 ;; esac
+    if [ "${dead:-0}" -ge 3 ]; then echo "测试机器断了几回，结果一直没来：去 GitHub 的 Actions 看看 $(date +%T)"; exit 1; fi
     next=$((SECONDS + 300))
   fi
   sleep 15
