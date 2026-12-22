@@ -31,7 +31,7 @@ nonisolated struct Unsent: Codable, Equatable, Sendable {
             var names: [String] = []
             for d in all {
                 let name = SHA256.hash(data: d).prefix(16).map { String(format: "%02x", $0) }.joined() + ".jpg", to = dir.appending(path: name)
-                if fm.fileExists(atPath: to.path(percentEncoded: false)) || (try? d.write(to: to, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { names.append(name) }
+                if fm.fileExists(atPath: to.path(percentEncoded: false)) || (try? d.write(to: to, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { names.append(name) } else { return }      // 有一张没写成（多半是满了）：清单不换，上回存好的还在
             }
             if !names.isEmpty { list.chats[chat, default: One()].pictures = names }
         }
@@ -47,6 +47,18 @@ extension Home {
     /// 眼前是新建了、还一句没说的那种（列表里还没有它）
     var newHere: Bool { blank && !isGroup && !entries.contains { $0.id == id } }
 
+    /// 要离开眼前这段了（id 还没换）：是还没说话的新对话，记着它
+    func leaveBlank() {
+        leftBlank = newHere ? id : nil
+        if newHere, unsent(id) || quoting != nil { blankDraft = id }
+    }
+
+    /// 那段的草稿刚存过（可能人已经走开了）
+    func noteUnsent(_ chat: UUID) {
+        if chat != id, chat == leftBlank, unsent(chat) { blankDraft = chat }
+        keepUnsent()
+    }
+
     /// 这段里有没有没发的东西
     func unsent(_ chat: UUID) -> Bool {
         !Home.draft(chat).isEmpty || !(typedPictures[chat] ?? []).isEmpty || !(typedFiles[chat] ?? []).isEmpty || typedQuotes[chat] != nil
@@ -55,7 +67,7 @@ extension Home {
     /// 存一份（在后台写）。wait：要退到后台了，写完再走
     func keepUnsent(wait: Bool = false) {
         guard !Slabs.demo, !staged else { return }
-        var list = Unsent(blank: newHere ? id : blankDraft)
+        var list = Unsent(blank: newHere && (unsent(id) || quoting != nil) ? id : blankDraft)
         for (c, f) in typedFiles where !f.isEmpty { list.chats[c.uuidString, default: .init()].files = f }
         for (c, q) in typedQuotes { list.chats[c.uuidString, default: .init()].quote = .init(text: q.text, mine: q.mine, of: q.of) }
         if let q = quoting { list.chats[id.uuidString, default: .init()].quote = .init(text: q.text, mine: q.mine, of: q.of) }

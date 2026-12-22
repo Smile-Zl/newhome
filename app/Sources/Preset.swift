@@ -21,7 +21,7 @@ struct Preset: Identifiable, Sendable {
         "倒数日": ["3d4e4396e5b1e5fd", "728df474fdc51d50", "cddb6263de0d469d", "0efcb65d095cbe25"],
         "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072"],
         "习惯打卡": ["934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c", "4a1ca7a221edffea"],
-        "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799"],
+        "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799", "845fa634ddc3260e"],
     ]
     static func fingerprint(_ d: Data) -> String { SHA256.hash(data: d).prefix(8).map { String(format: "%02x", $0) }.joined() }
 

@@ -241,10 +241,10 @@ import WebKit
                 guard next <= Stash.limit else { return false }      // 装不下：一项都不搬，留着下回
                 s[k] = v; u = next
             }
+            guard self.write(root, s) else { return false }      // 先落盘再算数：写不成就当没搬过，这边还是原来的样子
             self.held[root] = s
             self.used[root] = u
-            self.dirty.insert(root)
-            guard !self.flush().contains(root) else { return false }
+            self.dirty.remove(root)
             self.moved.insert(root)
             return true
         }

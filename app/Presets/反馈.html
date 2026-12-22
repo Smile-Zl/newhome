@@ -261,6 +261,7 @@ $('#new').onclick=compose;
 $('#load').onclick=()=>{if(more&&!paging){$('#load').disabled=true;load(more)}};
 async function hello(){const was=me.id;try{me=await call('me')}catch(e){me={state:'off'}}if(me.id!==was&&was){added.length=0;removed.clear()}tabs();load()}      // 换了 iCloud 账号：上一个人刚发的、删的不带过来
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)hello()});
+addEventListener('storage',e=>{if(e.key==='draft'&&e.newValue===null&&mode==='post'&&!busy&&$('#wtext').value.trim()===(e.oldValue||'').trim()){$('#wtext').value='';$('#only').checked=false;typed()}});      // 上回关掉时那帖其实发成了：还开着的同一份草稿也清掉
 hello();
 </script>
 </body>

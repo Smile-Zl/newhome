@@ -1061,8 +1061,7 @@ private struct Composer: View {
         home.typedPictures[chat] = picked.isEmpty ? nil : picked
         home.typedFiles[chat] = docs.isEmpty ? nil : docs
         Home.setDraft(chat, text)
-        if left, home.unsent(chat) { home.blankDraft = chat }
-        home.keepUnsent()
+        home.noteUnsent(chat)
     }
 
     /// 分享进来的：接在打了一半的后面
@@ -1193,6 +1192,7 @@ private struct Composer: View {
                 } else {      // 导完已经换了对话：放回原来那段
                     home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got.pictures).prefix(9))
                     home.typedFiles[chat] = Array(((home.typedFiles[chat] ?? []) + got.took).prefix(9))
+                    home.noteUnsent(chat)
                 }
             }
         }
@@ -1210,7 +1210,7 @@ private struct Composer: View {
                     if Task.isCancelled { return }
                 }
                 if home.id == chat { picked = Array((picked + got).prefix(9)) }
-                else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)) }      // 导完已经换了对话：放回原来那段
+                else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat) }      // 导完已经换了对话：放回原来那段
             }
         }
         .frame(minHeight: 50)
