@@ -272,6 +272,11 @@ final class WalkTests: XCTestCase {
         sleep(1)
         ask("数字再大一点嘛", "30-改大")
         app.buttons["倒数日"].firstMatch.tap()
+        if !app.navigationBars["倒数日"].waitForExistence(timeout: 6) {      // 点的是上面那张旧卡片，要先滚回去；还在滚的时候点下去只是停住滚动：像人一样再点一次
+            shot("31a-第一下没点开")
+            app.buttons["倒数日"].firstMatch.tap()
+            XCTAssert(app.navigationBars["倒数日"].waitForExistence(timeout: 8), "改完点不开")
+        }
         if !inside.waitForExistence(timeout: 12) { shot("31-没画出来"); XCTAssert(inside.waitForExistence(timeout: 48), "改完再点开是空的（等了 60 秒）") }
         sleep(1)
         shot("31-改大以后")

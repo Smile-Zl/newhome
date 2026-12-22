@@ -354,7 +354,7 @@ Sources	工具调用		Tool Call
 Sources	未连接网络，请检查网络后重试		No internet connection. Check your network and try again.
 Sources	无法打开此网页		Can’t Open This Page
 Sources	无法在此打开该文件，请使用 Safari 浏览器		This file can’t be opened here. Use Safari instead.
-Sources	让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问		Let “%1$@” view webpages on “%2$@” using your signed-in session? The AI only sees the content on the page and doesn’t get your password or sign-in details. After you allow this, you won’t be asked again for this website.
+Sources	让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问。		Let “%1$@” view webpages on “%2$@” using your signed-in session? The AI only sees the content on the page and doesn’t get your password or sign-in details. After you allow this, you won’t be asked again for this website.
 Sources	AI 请求使用你的登录状态打开：%@		The AI is requesting to open this using your signed-in session: %@
 Sources	AI 刚查看过需要登录的内容，现在请求打开：%@		The AI just viewed content that requires signing in and is now requesting to open: %@
 Sources	读取网页后，AI 请求打开另一个网站：%@		After reading a webpage, the AI wants to open another website: %@

@@ -52,6 +52,22 @@ struct CoreTests {
         #expect(!plain.contains("tool"))
     }
 
+    @Test func 做没做成认得清() {
+        let said = { (name: String, r: String) in Act(id: "", name: name, input: "{}", result: r).refused }
+        // 读回来的是原文：里面写什么都不算没做成
+        #expect(!said("read_made", "文档「计划.md」第 1–2 行，一共 2 行：\n今天下雨，没做。"))
+        #expect(!said("recall", "#3 今天下雨，没做。"))
+        #expect(!said("read_data", "应用「记账」里还什么都没存"))
+        // 找过了，没有：做完了；要动它却没找到：没做成
+        #expect(!said("web_search", "没搜到「猫」相关的结果，可以换个说法再搜") && !said("reminders_read", "没有没做完的提醒"))
+        #expect(said("calendar_change", "没找到标题里有「体检」的日程（今天起 92 天里）"))
+        // 对方不让、停下了、说完原因没动
+        #expect(said("open_page", "对方没让打开") && said("draw", "停下了") && said("draw", "对方把图片生成关了，没画。要画就请对方到 设置 里打开") && said("make_file", "手机没地方存了，没改"))
+        #expect(said("make_file", "这段在文档里有 2 处，要正好一处，都没改（对方可能自己改过）：x") && said("remind_near", "对方把「位置」关了，没有定"))
+        // 做成了，话里碰巧有「没」
+        #expect(!said("make", "做好了，跑起来没报错，聊天里已经摆出来了") && !said("home_control", "发过去了，但没等到回音，不知道动没动。先用 home_devices 看一眼") && !said("change_look", "没有变化，现在是这样"))
+    }
+
     @Test func 样子怎么配都看得清() {
         for l in [Look(["background": "#FFF8E7", "text": "#FFFFFF", "my_bubble": "#FFD9E0"]), Look(["background": ["#101020", "#402050"], "text": "#000", "ai_bubble": "#FFFFFF"]), Look(["background": ["#000000", "#FFFFFF"]]), Look(["background": ["#00EC00", "#FF0000", "#FF0000"]]), Look()] {
             for dark in [true, false] {

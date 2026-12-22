@@ -114,7 +114,7 @@ extension Home {
         let all = files().filter { Home.fileKinds.contains($0.pathExtension.lowercased()) }
         let near = all.filter { $0.deletingPathExtension().lastPathComponent == name }
         guard let u = fileURL(name) ?? (near.count == 1 ? near[0] : nil), Home.fileKinds.contains(u.pathExtension.lowercased()), let d = try? Data(contentsOf: u) else { return nil }
-        return "「\(u.lastPathComponent)」" + Hold.slice(Home.unpack(d), from: from, count: count)
+        return "文档「\(u.lastPathComponent)」" + Hold.slice(Home.unpack(d), from: from, count: count)
     }
 
     /// 只认作品文件夹里直接放着的普通文件（聊天记录里的名字不可信）

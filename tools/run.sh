@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.." || exit 1
 export GIT_TERMINAL_PROMPT=0
 if [ -n "$(git status --porcelain)" ]; then git add -A && git commit -qm "$1
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"; fi
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"; fi
 until git push -q 2>/dev/null; do sleep 8; done
 want=$(git rev-parse HEAD); next=0; seen=$(git rev-parse origin/ci)
 echo "推上了 ${want:0:7} $(date +%T)"

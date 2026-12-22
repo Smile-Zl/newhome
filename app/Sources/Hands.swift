@@ -25,8 +25,17 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         return given.map { Look($0) }.filter { var l = $0; l.name = nil; return l != Look() }
     }
 
-    /// 没做成，别摆出来
-    var refused: Bool { ["「", "没"].contains { result.hasPrefix($0) } }
+    /// 去找、去读的：回来的是原文，里面写什么都不能当成它没做成
+    static let reading: Set<String> = ["recall", "read_made", "read_page", "read_carried", "read_data", "read_guide", "look_around", "calendar_read", "reminders_read", "web_search", "ask_ai",
+                                       "home_devices", "apple_home", "contact", "maps", "pending", "weather", "health_read", "home_board"]
+    /// 没做成，别摆出来（那一步画叉，合成一句时算进「未完成」）。看回话的头一句：「没…」「对方没让…」，或者说完原因跟一句「，没改」
+    var refused: Bool {
+        let line = String(result.prefix(200).prefix { !$0.isNewline })
+        if line.hasPrefix("没有变化") { return false }
+        if Act.reading.contains(name), ["没搜到", "没找到", "没有没做完"].contains(where: line.hasPrefix) { return false }      // 找过了，没有：这一步是做完的
+        if ["没", "「", "还没", "对方没", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了"].contains(where: line.hasPrefix) { return true }
+        return !Act.reading.contains(name) && line.firstMatch(of: /[，。；）](?:都|什么都|一项都|先)?没有?(?:动|改|记|画|做|点|看|搜|加|定|交|写|换|存|发|打开|拿掉)(?:成|上)?(?:[，。；（]|$)/) != nil
+    }
 
     /// 做的东西叫什么
     var thing: String { (JSON.read(input)?["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -850,7 +859,7 @@ extension Home {
             guard await stash.prepare(t.root, first: first(t.root)) || !stash.state(t.root).isEmpty else { return Stash.notMoved }
             guard granted("data", "\(t.root)") else { return asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }      // 等的时候可能撤了
             let s = stash.state(t.root)
-            if s.isEmpty { return "「\(t.name)」还什么都没存" + (preset(t).map { "。数据" + $0.data } ?? "") }
+            if s.isEmpty { return "应用「\(t.name)」里还什么都没存" + (preset(t).map { "。数据" + $0.data } ?? "") }
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "data", id: "\(t.root)", ai: whoAsks, name: t.name))
             let out = JSON.write(s)
             return out.utf8.count > 30000 ? Hold.cut(out, 30000) + "…（太长，后面截了，一共 \(s.count) 项）" : out

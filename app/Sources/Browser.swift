@@ -405,7 +405,7 @@ extension Home {
         let key = whoAsks + "|" + site
         if WebDesk.opened.contains(key) { return true }
         let who = (speaker ?? mind)?.name ?? "AI"
-        guard await sure(String(localized: "让「\(who)」使用你在「\(site)」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问")) else { return false }
+        guard await sure(String(localized: "让「\(who)」使用你在「\(site)」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问。")) else { return false }
         WebDesk.opened.insert(key)
         return true
     }
