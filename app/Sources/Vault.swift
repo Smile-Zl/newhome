@@ -493,6 +493,13 @@ actor Vault {
         }
     }
 
+    /// 一段原样并进另一句里：盖住的跟着挪过去。by：它前面多出多少字节
+    func shiftMasks(from: String, to: String, by: Int) throws {
+        for r in try masks(source: "chat", message: from) {
+            try db.run("INSERT OR IGNORE INTO masks(source, message, start, end) VALUES('chat', ?, ?, ?)", .text(to), .int(Int64(r.lowerBound + by)), .int(Int64(r.upperBound + by)))
+        }
+    }
+
     /// 这个 app 里的聊天，哪几句有盖住的地方
     func chatMasks(_ ids: [String]) throws -> [String: [Range<Int>]] {
         guard !ids.isEmpty else { return [:] }

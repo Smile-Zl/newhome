@@ -64,6 +64,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private var asked: [Date] = []              // 最近问过几次：一分钟最多 20 次
     private var buzzed = Date.distantPast
     private var noted = Date.distantPast
+    private var turned = false      // 这一页要过转屏
     private var note = (title: "", value: ""), noting: Task<Void, Never>?      // 等着放上小组件的那一条
     private(set) weak var view: WKWebView?
     private(set) var oops: [String] = []
@@ -77,6 +78,12 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     let popup = Popup()      // 网页自己弹的「确定吗」
     var saved: [URL] = []      // 刚导出来、还没给人的文件
     private var url: URL { URL(string: "plug://r\(thing.root)/\(thing.id)")! }
+
+    /// 等着的那一条放上小组件
+    private func jot() {
+        (noting, noted) = (nil, .now)
+        home?.note(thing.root, title: note.title, value: note.value)
+    }
 
     /// 是不是这个应用自己那一页：后面跟着 #、?tab=… 的也是（有的应用靠它切页）
     private func mine(_ u: URL?) -> Bool { u.map { String($0.absoluteString.prefix { $0 != "#" && $0 != "?" }) } == url.absoluteString }
@@ -384,8 +391,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard noting == nil else { return }
             noting = Task {      // 来得密的攒一下，最后那一条一定送到（以前直接丢掉，会停在上一个数上）
                 try? await Task.sleep(for: .seconds(max(0, 1 - Date.now.timeIntervalSince(noted))))
-                (noting, noted) = (nil, .now)
-                home?.note(thing.root, title: note.title, value: note.value)
+                if !Task.isCancelled { jot() }
             }
         case "remind":      // 到点发一条通知（锁屏也响）：同一个 key 再定就换掉；一个小程序最多 8 条，一天以内
             guard !trial, !thing.scene, let at = d["at"] as? Double, let key = d["key"] as? String, key.count <= 40 else { return }
@@ -403,7 +409,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         case "print": printOut()
         case "screen":      // 只有正在全屏玩的那个能转屏、藏标题栏；预览、试跑、背景都不行
             guard !trial, !thing.scene, let home, home.playing?.root == thing.root else { return }
-            if let m = Spin.mask(d["orient"] as? String ?? "") { Spin.set(m) }
+            if let m = Spin.mask(d["orient"] as? String ?? "") { Spin.set(m); turned = true }
             if let full = d["full"] as? Bool { home.playFull = full }
         case "board":      // 自带的「反馈」连反馈区（见 Forum）：只认原样没改过的那个
             guard let id = d["id"] as? Int, let doc = d["doc"] as? String, doc.count <= 20, doc.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
@@ -499,7 +505,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
         committed = true
-        if !trial, let home, home.playFull, home.playing?.root == thing.root { home.playFull = false }      // 换了一页：全屏是上一页要的
+        if !trial, let home, home.playing?.root == thing.root {      // 换了一页：全屏、横屏是上一页要的
+            if home.playFull { home.playFull = false }
+            if turned { turned = false; Spin.set(.portrait) }
+        }
     }
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
@@ -536,6 +545,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     /// 页面收起来了：不再收它报来的，也不再告诉它
     func close() {
         closed = true
+        if let w = noting { w.cancel(); jot() }      // 还等着的那一条马上放，不晚于重开的那一页
         popup.drop()
         view?.uiDelegate = nil
         view?.navigationDelegate = nil      // 关了：之后的加载回调都不再理

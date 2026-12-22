@@ -324,6 +324,7 @@ extension Home {
         flush()
         let stamp = Date.now.formatted(.iso8601.year().month().day()) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "Yowo 备份 " + stamp.replacing(":", with: ""))
+        saveThemes()      // 一套都没有也写上空的：恢复时认得出「就是没有」，跟以前没带的分开
         let settings = Backup.settings(queue: await Home.packQueue())
         do {
             let gaps = try await Task.detached { [shelf, vault] in try await Backup.pack(chats: shelf.home, vault: vault, settings: settings, to: out) }.value
@@ -432,10 +433,7 @@ struct BackupSection: View {
                 chosen = nil
                 busy = true
                 Task {
-                    if inCloud.contains(dir) {
-                        if pending { Backup.cancel(root: .applicationSupportDirectory) }      // 上面说过了：之前选的那份换掉
-                        said = await home.cloudRestore(dir)
-                    } else { said = await home.stageRestore(dir) }
+                    if inCloud.contains(dir) { said = await home.cloudRestore(dir, over: true) } else { said = await home.stageRestore(dir) }
                     pending = Backup.pending(root: .applicationSupportDirectory)
                     busy = false
                 }

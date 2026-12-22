@@ -204,10 +204,11 @@ extension Home {
     func cloudAll() async -> [URL] { await Task.detached { Array((Cloud.folder().map(Cloud.list) ?? []).prefix(12)) }.value }
 
     /// 从 iCloud 那份换回来：先下载，再照手动换回的路走（下次打开换上）
-    func cloudRestore(_ dir: URL) async -> String {
+    /// over：对方点过头，换掉之前选好的那份（下好、核对过了才换，没成就还是原来那份）
+    func cloudRestore(_ dir: URL, over: Bool = false) async -> String {
         guard await Cloud.download(dir) else { return String(localized: "备份尚未从 iCloud 下载完成，请稍后重试") }
         // 下载的时候在设置里手动选了别的备份：以那份为准，不覆盖
-        guard !Backup.pending(root: .applicationSupportDirectory) else { return String(localized: "已有一份待恢复的备份。如需改用 iCloud 中的备份，请先在设置中取消恢复") }
+        guard over || !Backup.pending(root: .applicationSupportDirectory) else { return String(localized: "已有一份待恢复的备份。如需改用 iCloud 中的备份，请先在设置中取消恢复") }
         return await stageRestore(dir)
     }
 }

@@ -1552,7 +1552,7 @@ import UserNotifications
         if UserDefaults.standard.string(forKey: "removed.whole") == id.uuidString { UserDefaults.standard.removeObject(forKey: "removed.whole") }      // 删空以后又说了新的：这段还要，下次打开不能删
         let lines = linesToKeep()
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
-        let group = isGroup || orphan && members.count > 1      // 群里的都断开了：还是个群，成员照样记着
+        let group = members.count > 1      // 群里断开了几家、只剩一家：还是个群，成员照样记着，接回来还能一起聊
         let at = entries.firstIndex { $0.id == id }
         let title: String
         if let g = groupName { title = g } else if group { title = Crowd.title(members, minds: minds) } else if skip == 0 { title = Home.title(first) }
@@ -2080,8 +2080,10 @@ extension Home {
             let whole = (mates.map(\.text) + [b.text]).joined(separator: "\n\n")
             b.versions[b.pick] = whole
             if let vault {      // 那几段里忘掉的字：并过来也照样盖着
-                let from = (mates + [b]).map { (id: $0.id.uuidString, text: $0.text) }, to = b.id.uuidString, before = maskMoving
-                maskMoving = Task { await before?.value; for f in from { try? await vault.carryMasks(from: f.id, to: to, was: f.text, now: whole) } }
+                var from: [(id: String, at: Int)] = [], at = 0
+                for x in mates + [b] { from.append((x.id.uuidString, at)); at += x.text.utf8.count + 2 }      // 2：中间空的那一行
+                let to = b.id.uuidString, before = maskMoving, moves = from
+                maskMoving = Task { await before?.value; for f in moves.reversed() { try? await vault.shiftMasks(from: f.id, to: to, by: f.at) } }      // 它自己那段先挪，不把刚搬来的又挪一遍
             }
             for x in mates { (x.text, x.raw) = ("", "") }
             b.kin = []

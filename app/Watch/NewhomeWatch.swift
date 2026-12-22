@@ -185,9 +185,10 @@ nonisolated struct Day: Sendable, Equatable {
     }
 
     /// 新读来的一份，接上刚在表上勾掉的（手机那边没做完的列表里已经没有它们了）。换了一天、或者提醒事项的权限收回了，就不留
-    func merged(into old: Day) -> Day {
+    /// asked：问的时候表上勾着哪几条。问完才勾的，手机没答到，照样留着
+    func merged(into old: Day, asked: [String]) -> Day {
         guard old.title == title, todos else { return self }
-        let kept = old.rows.filter { o in o.kind == "todo" && o.done && !rows.contains { $0.id == o.id } && still?.contains(o.id) != false }
+        let kept = old.rows.filter { o in o.kind == "todo" && o.done && !rows.contains { $0.id == o.id } && (still?.contains(o.id) != false || !asked.contains(o.id)) }
         return Day(title: title, rows: rows + kept, events: events, todos: todos)
     }
 
@@ -248,10 +249,11 @@ struct TodayPage: View {
     private func load() async {
         round += 1
         let mine = round
-        let d = await link.send(["today": true, "kept": day.rows.filter { $0.kind == "todo" && $0.done }.map(\.id)], Day.read)
+        let asked = day.rows.filter { $0.kind == "todo" && $0.done }.map(\.id)
+        let d = await link.send(["today": true, "kept": asked], Day.read)
         guard mine == round else { return }
         guard let d else { failed = !loaded; return }      // 已经有一份了就留着旧的
-        (day, loaded, failed) = (d.merged(into: day), true, false)
+        (day, loaded, failed) = (d.merged(into: day, asked: asked), true, false)
     }
 
     private func toggle(_ r: Row) {
