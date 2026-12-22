@@ -596,6 +596,9 @@ struct CoreTests {
         #expect(Board.link(Brick(kind: .app, app: 5))?.absoluteString == "newhome://app/5")
         #expect(Board.link(Brick(kind: .chat, ai: "kimi"))?.absoluteString == "newhome://chat?ai=kimi")
         #expect(Board.link(Brick(kind: .text, text: "hi")) == nil)
+        var g = Glance()
+        g.replies = [Glance.Reply(ai: "kimi", name: "Kimi", text: "好", at: .now, chat: "A1")]
+        #expect(Board.link(Brick(kind: .reply), g)?.absoluteString == "newhome://chat/A1" && Board.link(Brick(kind: .reply))?.absoluteString == "newhome://chat")      // 显示哪段的话就开哪段
         #expect(CardFace.count(999) == "999" && CardFace.count(48_200) == "48.2k" && CardFace.count(1_300_000) == "1.3M")
         let c = Card(name: "简报", bricks: [Brick(kind: .weather, text: "杭州"), Brick(kind: .countdown, text: "生日", date: .now)], tint: "#7f77dd")
         #expect(try JSONDecoder().decode(Card.self, from: JSONEncoder().encode(c)) == c)
@@ -1587,6 +1590,36 @@ struct CoreTests {
         var c = Reader(.claude)
         _ = try c.take(#"data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1}}}"#)
         #expect(c.bill()?.input == 12 && c.bill() == nil && r.bill() == nil)
+    }
+
+    /// 新的那版分了几段说：换回旧版，前面那几段一起收起；再换回来，话都还在
+    @MainActor @Test func 换回旧版不混进新话() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), a = UUID()
+        let her = Page.Line(id: UUID(), mine: true, text: "写一段", at: .now)
+        var one = Page.Line(id: UUID(), mine: false, text: "我查查")
+        one.acts = [Act(id: "1", name: "weather", input: "{}", result: "晴")]
+        var two = Page.Line(id: UUID(), mine: false, text: "新的")
+        (two.versions, two.pick, two.kin) = (["旧的", "新的"], 1, [one.id])
+        try shelf.save(Page(id: a, lines: [her, one, two]), [Entry(id: a, title: "写", date: .now)])
+        let home = Home(shelf: shelf)
+        home.open(a)
+        home.pick(home.bubbles[2], 0)
+        #expect(home.bubbles.map(\.text) == ["写一段", "", "旧的"] && home.bubbles[1].acts.count == 1)
+        home.pick(home.bubbles[2], 1)
+        #expect(home.bubbles.map(\.text) == ["写一段", "", "我查查\n\n新的"])
+    }
+
+    /// 断开的那家的对话：再存一次也还记在它名下
+    @MainActor @Test func 断开以后不换主人() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), a = UUID()
+        try shelf.save(Page(id: a, lines: [Page.Line(id: UUID(), mine: true, text: "在吗", at: .now), Page.Line(id: UUID(), mine: false, text: "在")], owner: "kimi"), [Entry(id: a, title: "在吗", date: .now, who: "kimi")])
+        let home = Home(shelf: shelf)
+        home.seat([Mind(id: "deepseek", name: "DeepSeek", base: "x", style: .openai, models: ["m"], model: "m")], using: "deepseek")
+        home.open(a)
+        #expect(home.orphan && !home.sayVoice(URL(filePath: "/tmp/x.m4a"), seconds: 2) && !home.say("你好"))
+        home.remove(home.bubbles[1])
+        home.flush()
+        #expect(home.entries.first?.who == "kimi" && shelf.page(a)?.owner == "kimi")
     }
 
     /// 设置里给别家换模型，眼前跟谁聊不变；换大脑以后原来那家还能换回来

@@ -135,8 +135,9 @@ nonisolated enum Board {
     }
 
     /// 点小组件打开 App 的地址
-    static func link(_ b: Brick) -> URL? {
+    static func link(_ b: Brick, _ g: Glance = Glance()) -> URL? {
         switch b.kind {
+        case .reply where g.reply(b.ai)?.chat != nil: URL(string: "newhome://chat/" + (g.reply(b.ai)?.chat ?? ""))      // 显示的是哪段里的话，就开哪段
         case .chat, .reply: URL(string: "newhome://chat" + (b.ai.map { "?ai=" + ($0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") } ?? ""))
         case .ask: URL(string: "newhome://ask")
         case .app, .note: b.app.map { URL(string: "newhome://app/\($0)")! }

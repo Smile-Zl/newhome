@@ -128,7 +128,7 @@ struct Past: View {
             let under = y > (tucked ? edge - 12 : edge)      // 进出差一截：停在边上不来回闪
             if under != tucked { withAnimation(Motion.pick(Motion.fade)) { tucked = under } }
         }
-        .task(id: "\(find)|\(home.entries.count)") {
+        .task(id: "\(find)|\(home.entries.count)|\(home.lineTurn)") {
             let w = word
             guard !w.isEmpty else { (lines, searched) = ([], ""); return }
             try? await Task.sleep(for: .milliseconds(250))      // 停一下再搜，打字时不一直扫

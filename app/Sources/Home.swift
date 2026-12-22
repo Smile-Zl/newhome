@@ -36,6 +36,7 @@ import UserNotifications
     var edited = false                          // 她改过这句（AI 的话被她改了，AI 会知道）
     var versions: [String] = []                 // 「重新说」以后，以前那几版也留着（连同现在这版）
     var pick = 0                                // 现在用的是第几版
+    @ObservationIgnored var kin: [UUID] = []    // 最新那版分了几段说：前面那几段是哪几句
     @ObservationIgnored var who = ""            // 群聊里是哪一家说的
     var called = false                          // 在语音通话里说的
     var cue = false                             // 不是她说的：新家替 AI 起的头（约好的回聊接通时），显示成一行说明
@@ -65,6 +66,7 @@ import UserNotifications
         when = l.when ?? (l.at.map(Home.stamp) ?? "")
         (quote, quoteOf, ears) = (l.quote, l.quoteOf, l.ears ?? [])
         (edited, versions, pick) = (l.edited ?? false, l.versions ?? [], l.pick ?? 0)
+        kin = l.kin ?? []
         who = l.who ?? ""
         called = l.call ?? false
         cue = l.cue ?? false
@@ -213,6 +215,7 @@ import UserNotifications
     var showingRecap = false
     @ObservationIgnored var zoomFrom: String?      // 刚点开的应用是从哪个图标、卡片点的（放大转场用）
     var goChat = 0                               // 从设置里点「自己调样子」：回到聊天页
+    var lineTurn = 0                             // 改过、删过几回消息：列表上搜出来的跟着重搜
     var picking: Set<UUID>?                      // 正在挑几句分享（挑中的）
     var jumpTo: UUID?                            // 搜到、按日子点到的那句：聊天页滚过去
     var finding = false                          // 开着「找聊过的」
@@ -560,7 +563,7 @@ import UserNotifications
         return was
     }
 
-    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; leaveBlank(); orphan = false; finishRemove(); endTweak(); owe(); stop(); helperReset(); if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; leaveBlank(); orphan = false; finishRemove(); endTweak(); owe(); stop(); helperReset(); picking = nil; if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 点「新建对话」：上回新建了、写了一半还没发的，接着写那份；没有就是新的一段
     func begin() {
@@ -639,6 +642,7 @@ import UserNotifications
         owe()
         stop()
         helperReset()
+        picking = nil      // 正在多选的：换了对话就不选了
         if let q = quoting { typedQuotes[id] = q } else { typedQuotes[id] = nil }      // 这段挂着的引用留着，回来还在
         quoting = typedQuotes.removeValue(forKey: one)
         tidying?.cancel(); tidying = nil; tidyStuck = false
@@ -791,10 +795,17 @@ import UserNotifications
         epoch += 1
     }
 
+    /// 跟它聊的那家断开了：说一声，不让别家接着这段说
+    var cutOff: Bool {
+        guard orphan, !bubbles.isEmpty else { return false }
+        flash(String(localized: "这段对话的 AI 已断开，请新建对话"))
+        return true
+    }
+
     /// 没接 AI 就先带去接，话留在输入框里
     /// quick：通话里说完就发，不等「她还在打字」那一下
     func say(_ text: String, pictures: [Data] = [], files: [String] = [], meme: String = "", quick: Bool = false, cue: Bool = false) -> Bool {
-        if orphan, !bubbles.isEmpty { flash(String(localized: "这段对话的 AI 已断开，请新建对话")); return false }
+        if cutOff { return false }
         guard mind != nil else {
             if !pictures.isEmpty || !files.isEmpty || !meme.isEmpty { choosing = true; return false }      // 带着图、文件：没接 AI 发不出去，东西留在输入框里，先带去接
             // 有小帮手就它来带；没有，说了想接哪一家就直接带去接
@@ -851,7 +862,7 @@ import UserNotifications
     /// 发一条语音条：先摆上去，手机转好字再让它回（转不出字也照发，它知道是条语音）
     @discardableResult func sayVoice(_ draft: URL, seconds: Double) -> Bool {
         let fm = FileManager.default
-        guard mind != nil, let url = voiceURL(draft.lastPathComponent) else { return false }
+        guard mind != nil, !cutOff, let url = voiceURL(draft.lastPathComponent) else { return false }
         do {      // 发出去才搬进聊天文件夹（备份只带发出去的）
             try fm.createDirectory(at: voiceDir, withIntermediateDirectories: true)
             try fm.moveItem(at: draft, to: url)
@@ -962,6 +973,7 @@ import UserNotifications
         restoreOlder()
         current = nil
         guard writing else { return }
+        Live.drop()      // 锁屏、灵动岛上的也收掉：停下的不算「回复了」
         work?.cancel()
         work = nil
         writing = false
@@ -1199,6 +1211,7 @@ import UserNotifications
             if !older.isEmpty, trouble == nil, b.trouble == nil, let last = made.last(where: { x in !x.text.isEmpty && bubbles.contains { $0 === x } }) {      // 说完话又动了手、最后没再补字的：有字的那句算新的一版
                 last.versions = older + [last.text]
                 last.pick = last.versions.count - 1
+                last.kin = made.filter { $0 !== last && !$0.text.isEmpty }.map(\.id)
                 older = []
             } else {
                 let face = bubbles.last.flatMap { $0.nod ? $0.gave : nil }
@@ -1517,6 +1530,7 @@ import UserNotifications
         if !b.marks.isEmpty { l.marks = b.marks }
         l.gave = b.gave
         l.quoteOf = b.quoteOf
+        if b.versions.count > 1, !b.kin.isEmpty { l.kin = b.kin }
         if !b.memo.isEmpty, !b.memoBy.isEmpty { l.memoBy = b.memoBy }
         if b.searched { l.searched = true }
         if !b.ears.isEmpty { l.ears = b.ears }
@@ -1547,8 +1561,8 @@ import UserNotifications
             title = (was == nil || savedName != nil || savedMembers != members ? opening() : nil) ?? was ?? ""
         }
         // 列表上的时间是最后一句话的时间，不是这次存盘的时间：点进去看一眼、后台记了条记忆、改了标题，都不算「刚聊过」
-        let was = at.map { entries[$0] }
-        var entry = Entry(id: id, title: title, date: Home.spoke(bubbles.filter { !$0.empty }.map(\.at), was: was?.date), who: group ? nil : mind?.id, group: group ? members : nil, last: Home.preview(bubbles))
+        let was = at.map { entries[$0] }, whose = orphan ? was?.who : mind?.id      // 跟它聊的那家断开了：还记在它名下，不换成现在这家（不然再打开，整段就交给别家了）
+        var entry = Entry(id: id, title: title, date: Home.spoke(bubbles.filter { !$0.empty }.map(\.at), was: was?.date), who: group ? nil : whose, group: group ? members : nil, last: Home.preview(bubbles))
         entry.pinned = was?.pinned
         if let at { entries[at] = entry } else { entries.insert(entry, at: 0) }
         if entry.pinned != true, was.map({ entry.date > $0.date }) ?? true {      // 新开的、有新消息的：跳到置顶的下面、其余的最上面。置顶的不挪
@@ -1565,7 +1579,7 @@ import UserNotifications
         savedRecap = (recap, prompt)
         savedMembers = members
         savedName = groupName
-        let page = Page(id: id, lines: cut.tail, recap: recap, prompt: prompt, promptModel: promptModel, members: group ? members : nil, owner: group ? nil : mind?.id, name: groupName, parts: cut.parts.isEmpty ? nil : cut.parts)
+        let page = Page(id: id, lines: cut.tail, recap: recap, prompt: prompt, promptModel: promptModel, members: group ? members : nil, owner: group ? nil : whose, name: groupName, parts: cut.parts.isEmpty ? nil : cut.parts)
         disk.async { [shelf, entries] in
             do { try shelf.save(page, entries, fresh: cut.fresh) } catch {
                 // 没存上（多半是上一次有一截没写成）：眼前这些从头重写一遍。这时候可能已经切到别的对话了，不能等下回
@@ -1625,7 +1639,7 @@ import UserNotifications
     nonisolated static func draft(_ chat: UUID) -> String { (UserDefaults.standard.dictionary(forKey: "drafts.text") as? [String: String])?[chat.uuidString] ?? "" }
     nonisolated static func setDraft(_ chat: UUID, _ text: String) {
         var all = UserDefaults.standard.dictionary(forKey: "drafts.text") as? [String: String] ?? [:]
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : String(text.prefix(12_000))
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : String(text.prefix(100_000))
         guard all[chat.uuidString] != t else { return }
         all[chat.uuidString] = t
         UserDefaults.standard.set(all, forKey: "drafts.text")
@@ -2060,6 +2074,13 @@ extension Home {
     func pick(_ b: Bubble, _ i: Int) {
         guard b.versions.indices.contains(i) else { return }
         untold([b.id])
+        // 新的那版分了几段说（中间动过手）：前面那几段也是这一版的，并进来一起换，不然旧话前面还挂着新话
+        let mates = bubbles.filter { b.kin.contains($0.id) && !$0.text.isEmpty }
+        if i != b.pick, !mates.isEmpty {
+            b.versions[b.pick] = (mates.map(\.text) + [b.text]).joined(separator: "\n\n")
+            for x in mates { (x.text, x.raw) = ("", "") }
+            b.kin = []
+        }
         b.pick = i
         b.text = b.versions[i]
         b.raw = ""      // 原样是那一版的，换了就不带
@@ -2092,6 +2113,7 @@ extension Home {
         }
         n.edited = !b.mine || b.edited
         bubbles[i] = n
+        lineTurn += 1
         if again, n.mine {
             Home.unschedule(bubbles[(i + 1)...])
             if let r = removed, r.chat == id {      // 刚删的那几句在这后面：后面都没了，不再放得回来（at 记的是删以前的位置，先把这句也换算回去）
@@ -2146,6 +2168,7 @@ extension Home {
         var merged: [Range<Int>] = []
         for s in spans { if let l = merged.last, s.lowerBound <= l.upperBound { merged[merged.count - 1] = l.lowerBound..<max(l.upperBound, s.upperBound) } else { merged.append(s) } }
         for s in merged { touched(bubbles[s.lowerBound]) }
+        lineTurn += 1
         let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }, before = (top, foot)
         let had = bubbles.count
         for s in merged.reversed() { cutOut(s) }

@@ -36,6 +36,9 @@ extension Home {
             guard !who.isEmpty else { continue }
             latest[who] = Glance.Reply(ai: who, name: Crowd.name(who, minds: minds), text: String(b.shown.prefix(300)), at: b.at ?? .now, chat: id.uuidString)
         }
+        for r in g.replies where r.chat != nil && r.chat != id.uuidString && entries.contains(where: { $0.id.uuidString == r.chat }) {      // 只是打开了一段旧的：桌面上那句更新，不换回旧的
+            if let mine = latest[r.ai], mine.at < r.at { latest[r.ai] = nil }
+        }
         var all = g.replies.filter { r in latest[r.ai] == nil && minds.contains { $0.id == r.ai } && (r.chat == nil || (r.chat != id.uuidString || skip > 0) && entries.contains { $0.id.uuidString == r.chat }) }      // 删了的对话、删了的那句：不留在桌面上
         all += latest.values
         g.replies = all.sorted { $0.at > $1.at }

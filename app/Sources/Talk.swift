@@ -734,7 +734,7 @@ private struct Row: View {
                         .padding(.horizontal, paint.pad).padding(.vertical, (paint.pad * 0.62).rounded())
                         .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha) }
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: paint.corner))
-                        .contextMenu { if !home.editingChat { copy } }
+                        .contextMenu { if !home.editingChat { copy() } }
                         .modifier(Tappable(bit: .mine, corner: paint.corner + 5))
                 }
                 if !gifts.isEmpty { FaceChips(bubble: bubble, marks: gifts).padding(.top, bubble.voice.isEmpty && bubble.text.isEmpty ? 0 : -14).padding(.horizontal, 10) }
@@ -759,7 +759,7 @@ private struct Row: View {
                             .contextMenu {
                                 if !home.editingChat {
                                     if Reaction.on, bubble.trouble == nil, home.current !== bubble { FaceMenu(home: home, bubble: bubble, part: part.n, stuck: stuck) { facing = Facing(part: part.n, stuck: stuck) } }
-                                    copy
+                                    copy(parts.count > 1 ? part.text : nil)
                                 }
                             }
                             .modifier(Tappable(bit: .theirs, corner: paint.theirs == nil ? 10 : paint.corner + 5))
@@ -828,10 +828,11 @@ private struct Row: View {
     }
 
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关
-    private var copy: some View {
+    /// piece：分成几个气泡的，长按的是哪一段（引用只引那一段）
+    private func copy(_ piece: String? = nil) -> some View {
         Group {
             Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash(String(localized: "已复制")) }
-            Button("引用", systemImage: "quote.opening") { home.quoting = (bubble.text, bubble.mine, bubble.id) }
+            Button("引用", systemImage: "quote.opening") { home.quoting = (piece ?? bubble.text, bubble.mine, bubble.id) }
             Button("编辑", systemImage: "pencil") { home.lineEdit = bubble }
             Button("删除", systemImage: "trash", role: .destructive) {
                 let n = home.removalCount([bubble])
@@ -986,6 +987,7 @@ private struct Composer: View {
     /// 录语音消息（整条输入框换成录音条）
     private func recordVoice() {
         guard canRecord else { return }
+        if home.cutOff { return }
         guard home.mind != nil else { home.choosing = true; return }      // 还没接 AI：先带去接，别等录完了才说发不出去
         tapeStarting = true
         Talk.hideKeyboard()

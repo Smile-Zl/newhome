@@ -103,7 +103,7 @@ struct CardFace: View {
     }
 
     @ViewBuilder private func piece(_ b: Brick) -> some View {
-        if let u = Board.link(b), size != .small { Link(destination: u) { brick(b) } } else { brick(b) }
+        if let u = Board.link(b, glance), size != .small { Link(destination: u) { brick(b) } } else { brick(b) }
     }
 
     @ViewBuilder private func brick(_ b: Brick) -> some View {
@@ -182,7 +182,7 @@ struct CardFace: View {
             Text(title(b)).font(.caption).foregroundStyle(ink).lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: size == .small ? .infinity : nil)
-        if let u = Board.link(b), size != .small { Link(destination: u) { inner } } else { inner }
+        if let u = Board.link(b, glance), size != .small { Link(destination: u) { inner } } else { inner }
     }
 
     private func title(_ b: Brick) -> String {

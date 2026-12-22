@@ -58,6 +58,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var edited: Bool?         // AI 这句被她改过
         var versions: [String]?   // 重新说留下的几版
         var pick: Int?
+        var kin: [UUID]?          // 最新那版分了几段说：前面那几段是哪几句（换回旧版时跟着收起）
         var who: String?          // 群聊里是哪一家说的（接着的那一家的编号）
         var voice: String?        // 语音条（voices/ 里的文件名）
         var seconds: Double?      // 语音条多长

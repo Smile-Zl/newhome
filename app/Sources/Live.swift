@@ -34,12 +34,21 @@ import SwiftUI
     }
 
     static func end(_ home: Home) {
+        if home.bubbles.last(where: { !$0.mine })?.trouble != nil { drop(); return }
         guard let a = now else { return }
         nonisolated(unsafe) let act = a
         let s = state(home, done: true)
         now = nil
         last = nil
         Task { await act.end(ActivityContent(state: s, staleDate: nil), dismissalPolicy: .after(.now.addingTimeInterval(60))) }
+    }
+
+    /// 自己点了停、出错了：马上收起来，不写「回复了」
+    static func drop() {
+        guard let a = now else { return }
+        nonisolated(unsafe) let act = a
+        (now, last) = (nil, nil)
+        Task { await act.end(nil, dismissalPolicy: .immediate) }
     }
 
     /// 关掉 App 时还挂着的（上回没收起来的）都收掉
