@@ -32,7 +32,8 @@ input::placeholder{color:var(--sec)}
 .x{border:0;background:none;color:var(--sec);font-size:20px;width:32px;height:32px}
 .x.sure{color:#fff;background:#ff3b30;border-radius:8px;font-size:13px;width:auto;padding:0 10px}
 .week{display:flex;gap:6px;margin-top:8px;padding-left:52px}
-.week span{flex:1;text-align:center;font-size:11px;color:var(--sec)}
+.week button{flex:1;border:0;background:none;padding:0 0 4px;text-align:center;font:11px var(--font);color:var(--sec)}
+[hidden]{display:none!important}
 .week i{display:block;margin:4px auto 0;width:20px;height:20px;border-radius:6px;background:var(--fill)}
 .week i.on{background:var(--accent)}
 form{display:flex;align-items:center;min-height:44px;padding:0 8px 0 16px}
@@ -42,18 +43,23 @@ form{display:flex;align-items:center;min-height:44px;padding:0 8px 0 16px}
 <body>
 <div class="head"><b id="title">今天</b><small id="sum"></small></div>
 <div class="group" id="list"></div>
-<div class="cap">新习惯</div>
-<form id="f" class="group"><input id="name" placeholder="例如 喝八杯水、背单词" maxlength="20"><button class="add">添加</button></form>
+<div class="cap" id="cap">新习惯</div>
+<form id="f" class="group"><input id="name" placeholder="例如 喝八杯水、背单词" maxlength="20"><button class="add" type="button" id="cancel" hidden>取消</button><button class="add" id="go">添加</button></form>
 <script>
 // 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
-const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"今天": "Today", "新习惯": "New Habit", "例如 喝八杯水、背单词": "e.g. Read 10 pages", "添加": "Add"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"今天": "Today", "新习惯": "New Habit", "例如 喝八杯水、背单词": "e.g. Read 10 pages", "添加": "Add", "重命名": "Rename", "保存": "Save", "取消": "Cancel"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
 if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
-let hs=JSON.parse(localStorage.getItem('habits')||'[]'), sure=null;
+// 编号重了、没编号的（AI 写的有时会这样）：补一个，不然点这条会改到另一条
+function uniq(a,k){const seen=new Set();a.forEach(x=>{if(!Number.isFinite(x[k])||seen.has(x[k]))x[k]=Date.now()+Math.random();seen.add(x[k])});return a}
+let hs=uniq(JSON.parse(localStorage.getItem('habits')||'[]'),'id'), sure=null, edit=null;      // edit：正在给哪个改名
 const $=s=>document.querySelector(s);
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return d};
 function save(){localStorage.setItem('habits',JSON.stringify(hs))}
 function streak(h){let n=0;for(let i=h.days.includes(ymd(ago(0)))?0:1;;i++){if(h.days.includes(ymd(ago(i))))n++;else break}return n}
+// 打上、取消某一天的卡。补以前的也行；最多留四百天，按日子留最近的
+function flip(h,d){const on=!h.days.includes(d);h.days=on?[...h.days,d].sort().slice(-400):h.days.filter(x=>x!==d);newhome.haptic(on?'success':'light');save();draw()}
+function form(h){edit=h?h.id:null;$('#name').value=h?h.n:'';$('#cap').textContent=t(h?'重命名':'新习惯');$('#go').textContent=t(h?'保存':'添加');$('#cancel').hidden=!h}
 function draw(){
   const t=ymd(new Date()), done=hs.filter(h=>h.days.includes(t)).length;
   $('#title').textContent=new Date().toLocaleDateString(LOC,{month:EN?'short':'long',day:'numeric',weekday:'short'});
@@ -62,14 +68,18 @@ function draw(){
   if(!hs.length){$('#list').innerHTML='<div class="empty">'+(EN?'Add a habit you want to keep':'添加一个想坚持的习惯')+'</div>';return}
   const names=EN?['S','M','T','W','T','F','S']:['日','一','二','三','四','五','六'];
   $('#list').innerHTML=hs.map((h,i)=>{const on=h.days.includes(t),s=streak(h);
-    const week=[6,5,4,3,2,1,0].map(n=>{const d=ago(n);return `<span>${n===0&&!EN?'今':names[d.getDay()]}<i class="${h.days.includes(ymd(d))?'on':''}"></i></span>`}).join('');
-    return `<div class="h"><div class="top"><button class="check ${on?'on':''}" data-i="${i}" aria-label="${EN?(on?'Mark as Not Done':'Mark as Done'):(on?'取消打卡':'打卡')}">${on?'✓':''}</button><div class="t"><div>${h.n.replace(/</g,'&lt;')}</div><small>${EN?(s?s+'-day streak':'Not started'):(s?'连续 '+s+' 天':'尚未开始')}</small></div><button class="x ${sure===h.id?'sure':''}" data-id="${h.id}" aria-label="${EN?'Delete':'删除'}">${sure===h.id?(EN?'Delete':'删除'):'×'}</button></div><div class="week">${week}</div></div>`}).join('');
-  document.querySelectorAll('.check').forEach(b=>b.onclick=()=>{const h=hs[+b.dataset.i];if(h.days.includes(t)){h.days=h.days.filter(d=>d!==t);newhome.haptic('light')}else{h.days.push(t);h.days=h.days.slice(-400);newhome.haptic('success')}save();draw()});
-  document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const id=+b.dataset.id;if(sure===id){hs=hs.filter(h=>h.id!==id);save();sure=null;newhome.haptic('warning')}else{sure=id;setTimeout(()=>{if(sure===id){sure=null;draw()}},3000)}draw()});
+    const week=[6,5,4,3,2,1,0].map(n=>{const d=ago(n);const y=ymd(d),did=h.days.includes(y);return `<button data-w="${i}" data-d="${y}" aria-pressed="${did}" aria-label="${d.toLocaleDateString(LOC,{month:'long',day:'numeric'})}">${n===0&&!EN?'今':names[d.getDay()]}<i class="${did?'on':''}"></i></button>`}).join('');
+    return `<div class="h"><div class="top"><button class="check ${on?'on':''}" data-i="${i}" aria-label="${EN?(on?'Mark as Not Done':'Mark as Done'):(on?'取消打卡':'打卡')}">${on?'✓':''}</button><div class="t" role="button" data-e="${h.id}"><div>${h.n.replace(/</g,'&lt;')}</div><small>${EN?(s?s+'-day streak':'Not started'):(s?'连续 '+s+' 天':'尚未开始')}</small></div><button class="x ${sure===h.id?'sure':''}" data-id="${h.id}" aria-label="${EN?'Delete':'删除'}">${sure===h.id?(EN?'Delete':'删除'):'×'}</button></div><div class="week">${week}</div></div>`}).join('');
+  document.querySelectorAll('.check').forEach(b=>b.onclick=()=>flip(hs[+b.dataset.i],ymd(new Date())));
+  document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>flip(hs[+b.dataset.w],b.dataset.d));
+  document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const h=hs.find(h=>h.id===+b.dataset.e);if(!h)return;newhome.haptic('select');form(h);$('#f').scrollIntoView({block:'center',behavior:'smooth'})});
+  document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const id=+b.dataset.id;if(sure===id){hs=hs.filter(h=>h.id!==id);if(edit===id)form();save();sure=null;newhome.haptic('warning')}else{sure=id;setTimeout(()=>{if(sure===id){sure=null;draw()}},3000)}draw()});
 }
-$('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim();if(!n){$('#name').focus();return}hs.push({id:Date.now()+Math.random(),n,days:[]});save();$('#name').value='';newhome.haptic('success');draw()};
+$('#cancel').onclick=()=>{form();newhome.haptic('light')};
+$('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim();if(!n){$('#name').focus();return}const old=hs.find(h=>h.id===edit);if(old)old.n=n;else hs.push({id:Date.now()+Math.random(),n,days:[]});save();form();newhome.haptic('success');draw()};
 // AI 在聊天里替你记了一笔：开着的这页跟着变，不然下次存会把它盖掉
-addEventListener('storage',e=>{if(e.key&&e.key!=='habits')return;hs=JSON.parse(localStorage.getItem('habits')||'[]');sure=null;draw()});
+addEventListener('storage',e=>{if(e.key&&e.key!=='habits')return;hs=uniq(JSON.parse(localStorage.getItem('habits')||'[]'),'id');sure=null;if(edit!==null&&!hs.some(h=>h.id===edit))form();draw()});
+let drawn=ymd(new Date());const newDay=()=>{const n=ymd(new Date());if(n!==drawn){drawn=n;draw()}};document.addEventListener('visibilitychange',newDay);setInterval(newDay,20000);      // 过了零点：换到今天
 draw();
 </script>
 </body>

@@ -70,20 +70,23 @@ let len;
 function lens(){let o={};try{o=JSON.parse(localStorage.getItem('lens')||'{}')||{}}catch(e){}len={};for(const k in DEF){const n=Math.round(+o[k]);len[k]=n>=1&&n<=180?n:DEF[k]}}
 lens();
 // st：m 现在是哪一种，total 这一轮一共几秒，end 走到几点（没在走是 0），left 停着时还剩几秒
-let st=JSON.parse(localStorage.getItem('pomo')||'{}');
+let st;
+function load(){st=JSON.parse(localStorage.getItem('pomo')||'{}');
 if(!st.m){const k={25:'f',5:'s',15:'l'}[st.mins];st=k?{day:st.day,done:st.done||0,m:k,total:st.mins*60,end:st.end||0,left:st.left}:{day:dayKey(),done:0,m:'f',total:len.f*60,end:0,left:len.f*60}}      // 以前的写法只记了分钟数
+}
+load();
 function pick(m){st.m=m;st.total=st.left=len[m]*60;st.end=0}
 if(!st.end&&st.left===st.total)pick(st.m);      // 关着的时候 AI 改过时长：还没开始的这一轮按新的来
 function save(){localStorage.setItem('pomo',JSON.stringify(st))}
 function remain(){return st.end?Math.max(0,Math.round((st.end-Date.now())/1000)):st.left}
 function tick(){
+  if(st.day!==dayKey()){st.day=dayKey();st.done=0;save()}      // 先换到今天，再算这一轮：跨过零点才走完的记在今天
   if(st.end&&remain()===0){
     const day=new Date(st.end).toDateString(); st.end=0;st.left=0;
     if(st.m==='f'&&day===st.day){st.done++;try{newhome.widget(EN?'Focus Today':'今天的专注',st.done+(EN?' sessions':' 个番茄'))}catch(e){}}
     newhome.haptic('success');setTimeout(()=>newhome.haptic('success'),300);
     pick(st.m==='f'?(st.done&&st.done%4===0?'l':'s'):'f'); save();
   }
-  if(st.day!==dayKey()){st.day=dayKey();st.done=0;save()}
   const r=remain(), total=st.total;
   $('#time').style.fontSize=r>=6000?'50px':'';
   $('#time').textContent=String(Math.floor(r/60)).padStart(2,'0')+':'+String(r%60).padStart(2,'0');
@@ -106,7 +109,7 @@ function fresh(k){if(k===st.m&&!st.end)pick(k)}
 const steps=[...Array(60).keys()].map(i=>i+1);for(let n=65;n<=180;n+=5)steps.push(n);
 function menus(){document.querySelectorAll('.f select').forEach(s=>{const v=len[s.dataset.l],all=steps.includes(v)?steps:[...steps,v].sort((a,b)=>a-b);s.innerHTML=all.map(n=>`<option value="${n}"${n===v?' selected':''}>${n}${EN?' min':' 分钟'}</option>`).join('')})}
 document.querySelectorAll('.f select').forEach(s=>s.onchange=()=>{const k=s.dataset.l;len[k]=+s.value;localStorage.setItem('lens',JSON.stringify(len));newhome.haptic('select');fresh(k);save();tick()});
-addEventListener('storage',e=>{if(e.key&&e.key!=='lens')return;const was=len;lens();menus();for(const k in len)if(len[k]!==was[k])fresh(k);save();tick()});      // AI 替对方改了时长
+addEventListener('storage',e=>{const was=len;if(!e.key||e.key==='pomo')load();if(!e.key||e.key==='lens'){lens();menus();for(const k in len)if(len[k]!==was[k])fresh(k)}tick()});      // AI 替对方改了时长
 document.addEventListener('visibilitychange',tick);
 menus();
 tick();

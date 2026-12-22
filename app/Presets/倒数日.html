@@ -37,30 +37,35 @@ input::placeholder{color:var(--sec)}
 .f{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 16px;position:relative}
 .f:not(:last-child)::after{content:"";position:absolute;left:16px;right:0;bottom:0;border-bottom:.5px solid var(--sep)}
 .f input[type=date]{width:auto;text-align:right;color:var(--accent)}
+.plain{display:block;width:100%;height:44px;border:0;background:none;color:var(--accent);font:17px var(--font)}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div class="hero" id="hero"></div>
 <div id="wrap"><div class="cap">全部日子</div><div class="group" id="list"></div></div>
-<div class="cap">添加</div>
+<div class="cap" id="cap">添加</div>
 <form id="f" class="group">
   <div class="f"><input id="name" placeholder="名称，例如 考试、生日" maxlength="20"></div>
   <div class="f"><span>日期</span><input id="date" type="date" aria-label="日期"></div>
   <div class="f"><span>每年重复</span><input type="checkbox" class="switch" id="yearly" aria-label="每年重复"></div>
 </form>
 <div class="foot">生日、纪念日打开「每年重复」，会自动算到下一次。</div>
-<div style="margin-top:14px"><button class="btn add" form="f">添加</button></div>
+<div style="margin-top:14px"><button class="btn add" id="go" form="f">添加</button><button class="plain" id="cancel" type="button" hidden>取消</button></div>
 <script>
 // 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
-const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"全部日子": "All Dates", "添加": "Add", "名称，例如 考试、生日": "Name, e.g. Exam or Birthday", "日期": "Date", "每年重复": "Repeat Yearly", "生日、纪念日打开「每年重复」，会自动算到下一次。": "Turn on Repeat Yearly for birthdays and anniversaries to count down to the next one.", "删除": "Delete"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"全部日子": "All Dates", "添加": "Add", "名称，例如 考试、生日": "Name, e.g. Exam or Birthday", "日期": "Date", "每年重复": "Repeat Yearly", "生日、纪念日打开「每年重复」，会自动算到下一次。": "Turn on Repeat Yearly for birthdays and anniversaries to count down to the next one.", "删除": "Delete", "编辑": "Edit", "保存": "Save", "取消": "Cancel"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
 if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
-let days=JSON.parse(localStorage.getItem('days')||'[]'), sure=null;
+// 编号重了、没编号的（AI 写的有时会这样）：补一个，不然点这条会改到另一条
+function uniq(a,k){const seen=new Set();a.forEach(x=>{if(!Number.isFinite(x[k])||seen.has(x[k]))x[k]=Date.now()+Math.random();seen.add(x[k])});return a}
+let days=uniq(JSON.parse(localStorage.getItem('days')||'[]'),'i'), sure=null, edit=null, base=null;      // edit：正在改哪一个；base：点开时它的样子
 const $=s=>document.querySelector(s);
 const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
 function next(x){let d=new Date(x.d+'T00:00:00');if(x.y){const t=today();d.setFullYear(t.getFullYear());if(d<t)d.setFullYear(t.getFullYear()+1)}return d}
 function left(x){return Math.round((next(x)-today())/86400000)}
 function words(n){return EN?(n===0?'Today':n>0?'Days Left':'Days Ago'):(n===0?'就是今天':n>0?'还有':'已经')}
 function save(){localStorage.setItem('days',JSON.stringify(days))}
+function form(x){edit=x?x.i:null;base=x?{...x,y:!!x.y}:null;$('#name').value=x?x.n:'';$('#date').value=x?x.d:'';$('#yearly').checked=!!(x&&x.y);$('#go').textContent=t(x?'保存':'添加');$('#cap').textContent=t(x?'编辑':'添加');$('#cancel').hidden=!x}
 function draw(){
   const list=days.slice().sort((a,b)=>{const p=left(a),q=left(b);return (p<0)-(q<0)||Math.abs(p)-Math.abs(q)});
   const top=list.find(x=>left(x)>=0)||list[0];
@@ -68,13 +73,18 @@ function draw(){
     try{newhome.widget(top.n,EN?(n===0?'Today':n>0?n+' days left':(-n)+' days ago'):(n===0?'就是今天':n>0?'还有 '+n+' 天':'已经 '+(-n)+' 天'))}catch(e){}}
   else $('#hero').innerHTML=EN?'<small>Add a Date</small><b>·</b><span>Exams, birthdays, anniversaries, holidays…</span>':'<small>添加一个日子</small><b>·</b><span>考试、生日、纪念日、假期……</span>';
   $('#wrap').style.display=list.length?'':'none';
-  $('#list').innerHTML=list.map(x=>{const n=left(x);return `<div class="it ${x===top?'top':''}"><div class="t"><div>${x.n.replace(/</g,'&lt;')}</div><small>${next(x).toLocaleDateString(LOC,{year:'numeric',month:'long',day:'numeric'})}${x.y?(EN?' · Yearly':' · 每年'):''}</small></div><div class="n"><small>${words(n)}</small><b>${Math.abs(n)}</b>${EN?'':' 天'}</div><button class="x ${sure===x.i?'sure':''}" data-i="${x.i}" aria-label="${t('删除')}">${sure===x.i?t('删除'):'×'}</button></div>`}).join('');
-  document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(sure===i){days=days.filter(x=>x.i!==i);save();sure=null;newhome.haptic('warning')}else{sure=i;setTimeout(()=>{if(sure===i){sure=null;draw()}},3000)}draw()});
+  $('#list').innerHTML=list.map(x=>{const n=left(x);return `<div class="it ${x===top?'top':''}"><div class="t" role="button" data-e="${x.i}"><div>${x.n.replace(/</g,'&lt;')}</div><small>${next(x).toLocaleDateString(LOC,{year:'numeric',month:'long',day:'numeric'})}${x.y?(EN?' · Yearly':' · 每年'):''}</small></div><div class="n"><small>${words(n)}</small><b>${Math.abs(n)}</b>${EN?'':' 天'}</div><button class="x ${sure===x.i?'sure':''}" data-i="${x.i}" aria-label="${t('删除')}">${sure===x.i?t('删除'):'×'}</button></div>`}).join('');
+  document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(sure===i){days=days.filter(x=>x.i!==i);if(edit===i)form();save();sure=null;newhome.haptic('warning')}else{sure=i;setTimeout(()=>{if(sure===i){sure=null;draw()}},3000)}draw()});
+  document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const x=days.find(x=>x.i===+b.dataset.e);if(!x)return;newhome.haptic('select');form(x);$('#f').scrollIntoView({block:'center',behavior:'smooth'})});
 }
+$('#cancel').onclick=()=>{form();newhome.haptic('light')};
 $('#f').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim(),d=$('#date').value;if(!n||!d){newhome.haptic('error');(n?$('#date'):$('#name')).focus();return}
-  days.push({i:Date.now()+Math.random(),n,d,y:$('#yearly').checked});save();$('#name').value='';$('#date').value='';$('#yearly').checked=false;newhome.haptic('success');draw()};
+  const old=days.find(x=>x.i===edit),one={n,d,y:$('#yearly').checked};
+  if(old){for(const k in one)if(one[k]!==base[k])old[k]=one[k]}      // 只写改过的几样：这会儿 AI 改了别的，不盖回去
+  else days.push({i:Date.now()+Math.random(),...one});save();form();newhome.haptic('success');draw()};
 
-addEventListener('storage',e=>{if(e.key&&e.key!=='days')return;days=JSON.parse(localStorage.getItem('days')||'[]');sure=null;draw()});      // AI 加了一条、别处改了：跟着换，不拿旧的盖回去
+addEventListener('storage',e=>{if(e.key&&e.key!=='days')return;days=uniq(JSON.parse(localStorage.getItem('days')||'[]'),'i');sure=null;if(edit!==null&&!days.some(x=>x.i===edit))form();draw()});      // AI 加了一条、别处改了：跟着换，不拿旧的盖回去
+let drawn=+today();const newDay=()=>{if(+today()!==drawn){drawn=+today();draw()}};document.addEventListener('visibilitychange',newDay);setInterval(newDay,20000);      // 过了零点：天数跟着变
 draw();
 </script>
 </body>

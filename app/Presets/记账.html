@@ -35,6 +35,10 @@ input.amt{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;paddi
 .cats{display:flex;flex-wrap:wrap;gap:8px}
 .cats button{border:0;border-radius:8px;padding:7px 12px;font:15px var(--font);color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
 .cats button.on{background:var(--accent);color:#fff}
+.day{display:flex;align-items:center;justify-content:space-between;border-top:.5px solid var(--sep);padding-top:12px}
+.day input{width:auto;text-align:right;color:var(--accent)}
+.plain{display:block;width:100%;height:44px;border:0;background:none;color:var(--accent);font:17px var(--font)}
+[hidden]{display:none!important}
 .note{border-top:.5px solid var(--sep);padding-top:12px}
 .row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;position:relative}
 .row:not(:last-child)::after{content:"";position:absolute;left:62px;right:0;bottom:0;border-bottom:.5px solid var(--sep)}
@@ -55,28 +59,35 @@ input.amt{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;paddi
   <div id="inc"></div>
   <div class="bars" id="bars"></div>
 </div>
-<div class="cap">记一笔</div>
+<div class="cap" id="cap">记一笔</div>
 <form id="f" class="group">
   <div class="seg kind"><button type="button" data-k="out" class="on">支出</button><button type="button" data-k="in">收入</button></div>
   <input class="amt" id="amt" inputmode="decimal" placeholder="¥0.00" aria-label="金额">
   <div class="cats" id="cats"></div>
+  <label class="day"><span>日期</span><input id="day" type="date" aria-label="日期"></label>
   <input id="note" class="note" placeholder="备注" maxlength="40">
 </form>
-<div style="margin-top:12px"><button class="btn add" form="f">记一笔</button></div>
+<div style="margin-top:12px"><button class="btn add" id="go" form="f">记一笔</button><button class="plain" id="cancel" type="button" hidden>取消</button></div>
 <div id="list"></div>
 <script>
 // 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
-const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"上个月": "Previous Month", "下个月": "Next Month", "支出": "Expenses", "收入": "Income", "记一笔": "Add Entry", "金额": "Amount", "备注": "Note", "餐饮": "Food", "交通": "Transport", "购物": "Shopping", "娱乐": "Entertainment", "生活": "Living", "其他": "Other", "工资": "Salary", "红包": "Gifts", "删除": "Delete"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"上个月": "Previous Month", "下个月": "Next Month", "支出": "Expenses", "收入": "Income", "记一笔": "Add Entry", "金额": "Amount", "备注": "Note", "餐饮": "Food", "交通": "Transport", "购物": "Shopping", "娱乐": "Entertainment", "生活": "Living", "其他": "Other", "工资": "Salary", "红包": "Gifts", "删除": "Delete", "编辑": "Edit", "日期": "Date", "保存": "Save", "取消": "Cancel"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
 if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
 const OUT=['餐饮','交通','购物','娱乐','生活','其他'], IN=['工资','红包','其他'];
-let items=JSON.parse(localStorage.getItem('items')||'[]'), kind='out', cat='餐饮', view=new Date(), sure=null;
+// 编号重了、没编号的（AI 写的有时会这样）：补一个，不然点这条会改到另一条
+function uniq(a,k){const seen=new Set();a.forEach(x=>{if(!Number.isFinite(x[k])||seen.has(x[k]))x[k]=Date.now()+Math.random();seen.add(x[k])});return a}
+let items=uniq(JSON.parse(localStorage.getItem('items')||'[]'),'t'), kind='out', cat='餐饮', view=new Date(), sure=null, edit=null, base=null;      // edit：正在改哪一笔；base：点开时它的样子
 // 金额按「分」存成整数，加起来不会有小数误差；以前按元存的换算一次
 items.forEach(x=>{if(x.f==null){x.f=Math.round((+x.a||0)*100);delete x.a}});
 const $=s=>document.querySelector(s), money=f=>(f/100).toFixed(2);
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+const ymd=d=>key(d)+'-'+String(d.getDate()).padStart(2,'0');
 function save(){localStorage.setItem('items',JSON.stringify(items))}
-function cats(){const list=kind==='out'?OUT:IN;if(!list.includes(cat))cat=list[0];
-  $('#cats').innerHTML=list.map(c=>`<button type="button" class="${c===cat?'on':''}" data-c="${c}">${t(c)}</button>`).join('');
+// 表单换成「记一笔」或「改这一笔」
+function form(x){edit=x?x.t:null;base=x?{...x}:null;setKind(x?x.k:kind);if(x)cat=x.c;$('#amt').value=x?money(x.f):'';$('#note').value=x&&x.n||'';$('#day').value=x?x.d:ymd(new Date());$('#go').textContent=t(x?'保存':'记一笔');$('#cap').textContent=t(x?'编辑':'记一笔');$('#cancel').hidden=!x;cats()}
+function cats(){let list=kind==='out'?OUT:IN;if(!list.includes(cat)){if(base&&base.k===kind&&base.c===cat)list=[...list,cat];else cat=list[0]}      // 以前自己写的分类：改别的时候留着
+  
+  $('#cats').innerHTML=list.map(c=>`<button type="button" class="${c===cat?'on':''}" data-c="${c.replace(/"/g,'&quot;')}">${t(c)}</button>`).join('');
   [...$('#cats').children].forEach(b=>b.onclick=()=>{cat=b.dataset.c;newhome.haptic('select');cats()})}
 function draw(){
   const m=key(view), mine=items.filter(x=>x.d.startsWith(m));
@@ -87,20 +98,29 @@ function draw(){
   const top=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   $('#bars').innerHTML=top.map(([c,v])=>`<div class="bar"><span>${t(c)}</span><i><u style="width:${out?v/out*100:0}%"></u></i><em>${money(v)}</em></div>`).join('');
   if(!mine.length){$('#list').innerHTML='<div class="empty">'+(EN?'No entries this month':'本月暂无记录')+'</div>';}
-  else{const days={};mine.slice().sort((a,b)=>b.t-a.t).forEach(x=>(days[x.d]=days[x.d]||[]).push(x));
-    $('#list').innerHTML=Object.entries(days).map(([d,xs])=>`<div class="cap">${EN?new Date(d+'T00:00:00').toLocaleDateString(LOC,{month:'long',day:'numeric'}):+d.slice(5,7)+' 月 '+(+d.slice(8))+' 日'}</div><div class="group">`+xs.map(x=>`<div class="row"><div class="c">${t(x.c).slice(0,1)}</div><div class="t"><div>${x.n?x.n.replace(/</g,'&lt;'):t(x.c)}</div><small>${t(x.c)}</small></div><div class="m ${x.k}">${x.k==='in'?'+':'-'}${money(x.f)}</div><button class="x ${sure===x.t?'sure':''}" data-t="${x.t}" aria-label="${t('删除')}">${sure===x.t?t('删除'):'×'}</button></div>`).join('')+'</div>').join('');
-    document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const t=+b.dataset.t;if(sure===t){items=items.filter(x=>x.t!==t);save();sure=null;newhome.haptic('warning')}else{sure=t;setTimeout(()=>{if(sure===t){sure=null;draw()}},3000)}draw()})}
+  else{const days={};mine.slice().sort((a,b)=>b.d.localeCompare(a.d)||b.t-a.t).forEach(x=>(days[x.d]=days[x.d]||[]).push(x));
+    $('#list').innerHTML=Object.entries(days).map(([d,xs])=>`<div class="cap">${EN?new Date(d+'T00:00:00').toLocaleDateString(LOC,{month:'long',day:'numeric'}):+d.slice(5,7)+' 月 '+(+d.slice(8))+' 日'}</div><div class="group">`+xs.map(x=>`<div class="row"><div class="c">${t(x.c).slice(0,1)}</div><div class="t" role="button" data-e="${x.t}"><div>${x.n?x.n.replace(/</g,'&lt;'):t(x.c)}</div><small>${t(x.c)}</small></div><div class="m ${x.k}">${x.k==='in'?'+':'-'}${money(x.f)}</div><button class="x ${sure===x.t?'sure':''}" data-t="${x.t}" aria-label="${t('删除')}">${sure===x.t?t('删除'):'×'}</button></div>`).join('')+'</div>').join('');
+    document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const t=+b.dataset.t;if(sure===t){items=items.filter(x=>x.t!==t);if(edit===t)form();save();sure=null;newhome.haptic('warning')}else{sure=t;setTimeout(()=>{if(sure===t){sure=null;draw()}},3000)}draw()});
+    document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const x=items.find(x=>x.t===+b.dataset.e);if(!x)return;newhome.haptic('select');form(x);$('#f').scrollIntoView({block:'center',behavior:'smooth'})})}
   if(m===key(new Date()))try{newhome.widget(EN?'Spent This Month':'本月支出','¥'+money(out))}catch(e){}
 }
-document.querySelectorAll('.kind button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;document.querySelectorAll('.kind button').forEach(x=>x.classList.toggle('on',x===b));newhome.haptic('select');cats()});
+function setKind(k){kind=k;document.querySelectorAll('.kind button').forEach(x=>x.classList.toggle('on',x.dataset.k===k))}
+document.querySelectorAll('.kind button').forEach(b=>b.onclick=()=>{setKind(b.dataset.k);newhome.haptic('select');cats()});
+$('#cancel').onclick=()=>{form();newhome.haptic('light')};
 $('#prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);draw()};
 $('#next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);draw()};
-$('#f').onsubmit=e=>{e.preventDefault();const v=$('#amt').value.trim().replace(/^(\d*)[,，](\d{1,2})$/,'$1.$2'),a=/^(\d{1,9}(\.\d{0,2})?|\.\d{1,2})$/.test(v)?Math.round(parseFloat(v)*100):0;if(!(a>=1)){$('#amt').focus();newhome.haptic('error');return}
-  const now=new Date();items.push({t:Date.now()+Math.random(),d:now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'),k:kind,c:cat,f:a,n:$('#note').value.trim()});
-  save();$('#amt').value='';$('#note').value='';view=new Date();newhome.haptic('success');draw()};
+$('#f').onsubmit=e=>{e.preventDefault();const v=$('#amt').value.trim().replace(/^(\d*)[,，](\d{1,2})$/,'$1.$2');let a=/^(\d{1,9}(\.\d{0,2})?|\.\d{1,2})$/.test(v)?Math.round(parseFloat(v)*100):0;if(base&&v===money(base.f))a=base.f;if(!(a>=1)){$('#amt').focus();newhome.haptic('error');return}
+  const d=$('#day').value||ymd(new Date()),old=items.find(x=>x.t===edit),one={d,k:kind,c:cat,f:a,n:$('#note').value.trim()};
+  if(old){for(const k in one)if(one[k]!==(base[k]??''))old[k]=one[k]}      // 只写改过的几样：这会儿 AI 改了别的，不盖回去
+  else items.push({t:Date.now()+Math.random(),...one});
+  save();form();view=new Date(d+'T00:00:00');newhome.haptic('success');draw()};
 // AI 在聊天里替你记了一笔：开着的这页跟着变，不然下次存会把它盖掉
-addEventListener('storage',e=>{if(e.key&&e.key!=='items')return;items=JSON.parse(localStorage.getItem('items')||'[]');items.forEach(x=>{if(x.f==null){x.f=Math.round((+x.a||0)*100);delete x.a}});sure=null;draw()});
-cats();draw();
+addEventListener('storage',e=>{if(e.key&&e.key!=='items')return;items=uniq(JSON.parse(localStorage.getItem('items')||'[]'),'t');items.forEach(x=>{if(x.f==null){x.f=Math.round((+x.a||0)*100);delete x.a}});sure=null;if(edit!==null&&!items.some(x=>x.t===edit))form();draw()});
+// 隔夜再回来：日期跟到今天（正在改哪一笔、已经填了一半的不动）
+let opened=ymd(new Date());
+const newDay=()=>{const n=ymd(new Date());if(n===opened)return;if(edit===null&&$('#day').value===opened)$('#day').value=n;if(key(view)===opened.slice(0,7))view=new Date();opened=n;draw()};
+document.addEventListener('visibilitychange',newDay);setInterval(newDay,20000);
+form();draw();
 </script>
 </body>
 </html>
