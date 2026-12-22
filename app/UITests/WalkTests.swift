@@ -1259,8 +1259,9 @@ final class WalkTests: XCTestCase {
         if paste.exists { paste.tap() }
         let box = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'example.com/note/1'")).firstMatch
         XCTAssert(box.waitForExistence(timeout: 8), "点了粘贴，没进输入框")
-        XCTAssertFalse(app.staticTexts["剪贴板中有链接"].exists, "贴完了那条还在")
-        sleep(1)
+        XCTAssert(app.staticTexts["剪贴板中有链接"].waitForNonExistence(timeout: 3), "贴完了那条还在")
+        sleep(3)      // 晚一步又冒出来的也要抓到
+        XCTAssertFalse(app.staticTexts["剪贴板中有链接"].exists, "贴完了那条又冒出来")
         shot("享91-贴好了")
     }
 

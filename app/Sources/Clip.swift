@@ -10,7 +10,11 @@ enum Clip {
         set { UserDefaults.standard.set(newValue, forKey: "clip.seen") }
     }
     static var fresh: Bool { UIPasteboard.general.changeCount != seen && (UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs) }
+    /// 这回打开 App 已经点过粘贴或忽略：离开之前不再冒。系统有时晚一步才把同一份记成新的一次复制，光比次数会又冒出来
+    static var shut = false
     static func done() { seen = UIPasteboard.general.changeCount }
+    /// 离开 App：晚到的那次也算看过；去别处再复制的照常冒
+    static func leave() { if shut { done(); shut = false } }
 
     /// 里面有没有链接（夹在一段话里的也算，小红书、抖音复制出来的就是那样）
     static func linked() async -> Bool {
@@ -57,12 +61,12 @@ struct ClipChip: View {
 
     private func look() async {
         let n = UIPasteboard.general.changeCount
-        guard Clip.fresh else { showing = false; return }
+        guard !Clip.shut, Clip.fresh else { showing = false; return }
         let yes = await Clip.linked()
-        guard n == UIPasteboard.general.changeCount, Clip.fresh else { return }      // 问的这一会儿又换了一份（下回再看），或者已经点了粘贴、忽略（别又放出来）
+        guard n == UIPasteboard.general.changeCount, !Clip.shut, Clip.fresh else { return }      // 问的这一会儿又换了一份（下回再看），或者已经点了粘贴、忽略（别又放出来）
         showing = yes
         if !yes { Clip.done() }
     }
 
-    private func close() { showing = false; Clip.done() }
+    private func close() { showing = false; Clip.shut = true; Clip.done() }
 }
