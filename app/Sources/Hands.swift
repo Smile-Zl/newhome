@@ -44,7 +44,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         if Home.outside(name) { a.result = "看过了，要再看就再读一次" }      // 网上的话只带到下一句：再往后不提防了，原文也就不带
         if ["read_carried", "read_data", "look_around"].contains(name), a.result.count > 300 { a.result = "看过了，要再看就再读一次" }      // 读过的原文不跟着每次都发
         if name == "make_file", var d = JSON.read(input), (d["content"] as? String ?? "").count > 1000 {
-            d["content"] = "（存在作品页「带出去的」里）"
+            d["content"] = "（在文档里存着，要看用 read_made）"
             a.input = JSON.write(d)
         }
         if name == "make", var d = JSON.read(input), (d["html"] as? String ?? "").count > 1000 {
@@ -71,7 +71,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "read_data": String(localized: "查看「\(thing)」中存储的数据")
         case "change_data": String(localized: "修改「\(thing)」中存储的数据")
         case "read_carried": String(localized: "查看导入资料「\(v("name"))」")
-        case "read_made": String(localized: "查看代码：\(thing)")
+        case "read_made": Home.fileKinds.contains((thing as NSString).pathExtension.lowercased()) ? String(localized: "查看文档：\(thing)") : String(localized: "查看代码：\(thing)")
         case "change_look": looks.count > 1 ? String(localized: "提供 \(looks.count) 种外观供选择") : String(localized: "更换外观")
         case "undo_look": String(localized: "恢复之前的外观")
         case "remember": String(localized: "保存记忆：\(v("text"))")
@@ -383,13 +383,16 @@ nonisolated struct Tool {
                 "back": ["type": "integer", "description": "退回以前的版本：1 是上一版，2 是再往前一版。对方说改回去、还原、还是原来的好，就用这个，只写 name 和 back，不要凭记忆重写"],
                 "carry": s("把哪份带过来的数据倒进这个应用（写文件名）。先 read_carried 看清格式。应用里 window.carried.text 是原文（只读），自己解析后存进 localStorage，再存个记号，别每次打开都重复倒"),
             ]),
-            Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码。拆开的文件写 file 看。", fields: ["name": s("名字"), "file": s("拆开的文件路径，不写看主页面")]),
+            Tool(part: .make, name: "read_made", about: "看做过的东西现在的代码，或者 make_file 写过的文档现在的内容（对方可能自己改过）。拆开的文件写 file 看。", fields: ["name": s("名字；文档带后缀"), "file": s("拆开的文件路径，不写看主页面"), "from": n("文档从第几行看，默认 1"), "lines": n("文档看几行，最多 400")]),
             Tool(name: "look_at_screen", about: "截一张现在屏幕上的样子自己看（只截这个 app）。换了样子、排版，做好应用打开后，看一眼对不对、好不好看，不对就接着改。", fields: [:]),
             Tool(name: "read_guide", about: "查这个 App 的说明书。对方问某个东西在哪、怎么用、能不能做时，先查再答，照查到的路径和「」里的叫法说，不要凭印象猜；说明书里没有的就直说不清楚。说明书是中文的，words 用中文写，目录里有对得上的就照抄那一条的标题。目录：" + Manual.index, fields: ["words": s("目录里那一条的标题；没有对得上的，写几个词，比如 历史版本、思考强度")]),
             Tool(name: "look_around", about: "看看这个 app 现在整个是什么样：样子、开关、做过的东西和每个存了多少数据、带过来还没地方放的数据、记忆和聊天有多少。拿不准现在什么情况就先看一眼。", fields: [:]),
-            Tool(part: .make, name: "make_file", about: "写一份能带出去用的文件：文档、清单、表格、网页、日历、代码……存进作品页「带出去的」，对方能预览、分享到别的 app。要在这个 app 里点开就能用的，用 make。", fields: [
+            Tool(part: .make, name: "make_file", about: "写一份能带出去用的文件：文档、清单、表格、网页、日历、代码……存进「作品」→「文档」，对方能预览、编辑、分享到别的 app。对方要改已经写过的那份，用同样的名字写 edits（只改几处）或 replace，别另写一份。要在这个 app 里点开就能用的，用 make。", fields: [
                 "name": s("文件名，带后缀，比如 旅行计划.md、账单.csv、邀请函.html、会议.ics"),
                 "content": s("文件的全部内容（文字）"),
+                "edits": ["type": "array", "items": ["type": "object", "properties": ["old": s("原来的一段，要正好只有一处"), "new": s("换成什么")]], "description": "改已有的那份、只动几处时用，就不用写 content。拿不准现在是什么内容，先 read_made"],
+                "replace": ["type": "boolean", "description": "true 是整份重写、换掉同名的那份"],
+                "back": ["type": "boolean", "description": "true 是换回改之前的那份，只写 name"],
             ]),
             Tool(part: .make, name: "read_data", about: "看一个应用存的数据（它 localStorage 里的全部）。", fields: ["name": s("应用的名字")]),
             Tool(part: .make, name: "change_data", about: "直接改一个应用存的数据，比如对方说某笔记错了。改之前原来的会留一份，开着的页面当场跟着变。先 read_data 看清楚它怎么存的再改，值要照它原来的格式写（多半是 JSON 字符串）。", fields: [
@@ -825,6 +828,10 @@ extension Home {
         case "make_file":
             return makeFile(d)
         case "read_made":
+            if made(one.thing) == nil {      // 不是应用：看是不是写过的文档
+                if let text = readFile(one.thing, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 400) { return text }
+                if !files().isEmpty { return "没有叫这个的。" + madeBrief + "。" + fileBrief }
+            }
             guard let t = made(one.thing), let html = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return "没有叫这个的。" + madeBrief }
             let files = box.read(t.id)
             if let f = d["file"] as? String, !f.isEmpty { return files[f] ?? "没有「\(f)」这个文件。有：" + files.keys.sorted().joined(separator: "、") }

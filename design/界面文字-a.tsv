@@ -429,3 +429,6 @@ Sources	关上		Close
 Sources	〔今天的简报〕帮我看看今天：天气（我在哪你记得就直接查，不知道就问我）、今天的日程和待办、有什么要提前准备或者注意的。简短一点，像早上随口跟我说那样，最后一句问问我今天有没有要你帮忙盯着的事。		[Today’s Briefing] Take a look at my day: the weather (check it directly if you remember where I am, or ask me), today’s events and to-dos, and anything I should prepare for or watch out for. Keep it short, like you’re telling me over breakfast, and end by asking if there’s anything you should keep an eye on for me today.
 Sources	〔跟进〕%@ 要办的：%@。到时间了，现在帮我办。		[Follow-Up] %1$@: %2$@. It’s time, so please do it now.
 Sources	〔跟进〕你之前说到时间帮我盯着：%@。现在帮我看看怎么样了。		[Follow-Up] You said you’d keep an eye on this for me: %@. Please check how it’s going now.
+Sources	查看文档：%@		Viewing document: %@
+Sources	内容过长，请减少所选消息		Too much content. Select fewer messages.
+Sources	聊天记录		Chat History

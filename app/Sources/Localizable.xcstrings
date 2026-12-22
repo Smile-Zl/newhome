@@ -3497,6 +3497,16 @@
         }
       }
     },
+    "内容过长，请减少所选消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too much content. Select fewer messages."
+          }
+        }
+      }
+    },
     "内容过长，请删减后再发布": {
       "localizations": {
         "en": {
@@ -11427,6 +11437,16 @@
         }
       }
     },
+    "查看文档：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewing document: %@"
+          }
+        }
+      }
+    },
     "查看日历": {
       "localizations": {
         "en": {
@@ -14733,6 +14753,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn’t save the chat. Check your storage."
+          }
+        }
+      }
+    },
+    "聊天记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat History"
           }
         }
       }

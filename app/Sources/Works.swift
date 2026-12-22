@@ -17,26 +17,78 @@ extension Home {
 
     static let fileKinds: Set<String> = ["md", "txt", "csv", "tsv", "json", "html", "htm", "svg", "xml", "ics", "vcf", "yaml", "yml", "py", "js", "ts", "swift", "css", "sql", "sh", "tex", "srt"]
 
-    /// AI 写一份文件。名字只留安全的字；同名的不盖掉，后面加 (2)
+    /// 存成什么样的字节。表格和 txt 开头带个记号：不然电脑上的 Excel 会把中文当成别的编码，全是乱码；日历、名片的规矩是回车加换行
+    nonisolated static func pack(_ text: String, _ ext: String) -> Data {
+        switch ext.lowercased() {
+        case "csv", "tsv", "txt": Data("\u{FEFF}".utf8) + Data(text.utf8)
+        case "ics", "vcf": Data(text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n").utf8)
+        default: Data(text.utf8)
+        }
+    }
+    /// 读出来给人改、给 AI 看：记号拿掉，换行统一
+    nonisolated static func unpack(_ d: Data) -> String {
+        let s = String(decoding: d, as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n")
+        return s.unicodeScalars.first?.value == 0xFEFF ? String(String.UnicodeScalarView(s.unicodeScalars.dropFirst())) : s
+    }
+
+    /// AI 改之前的那一份，留着能换回来（点开头的文件夹，列表里看不见）
+    func past(_ u: URL) -> URL { fileDir.appending(path: ".past").appending(path: u.lastPathComponent) }
+
+    /// AI 写一份文件，或者改它写过的。名字只留安全的字；没说要改的，同名的不盖掉，后面加 (2)
     func makeFile(_ d: [String: Any]) -> String {
         let raw = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let content = d["content"] as? String ?? ""
+        var content = d["content"] as? String ?? ""
         guard !raw.isEmpty else { return "没写文件名（要带后缀，比如 计划.md）" }
-        guard !content.isEmpty else { return "没写内容" }
-        guard content.utf8.count <= 2_000_000 else { return "太长了（超过 2MB），分成几份写" }
         let clean = String(raw.filter { !"/\\:*?\"<>|「」".contains($0) && !$0.isNewline }.prefix(80))
         let ext = (clean as NSString).pathExtension.lowercased()
         guard Home.fileKinds.contains(ext) else { return "这种后缀现在做不了，能做：" + Home.fileKinds.sorted().joined(separator: "、") }
         let stem = (clean as NSString).deletingPathExtension
         guard !stem.isEmpty, !stem.hasPrefix(".") else { return "文件名不对" }
+        let fm = FileManager.default, had = fileURL(clean), edits = d["edits"] as? [[String: Any]] ?? []
+        if d["back"] as? Bool == true {      // 换回上一份：两份对调，还能再换回来
+            guard let had, let old = try? Data(contentsOf: past(had)), let now = try? Data(contentsOf: had) else { return "「\(clean)」没有上一份可以换回" }
+            guard (try? old.write(to: had, options: .atomic)) != nil else { return "手机没地方存了" }
+            try? now.write(to: past(had), options: .atomic)
+            filesVersion += 1
+            return "存好了「\(clean)」，换回了上一份"
+        }
+        if !edits.isEmpty {
+            guard let had, let now = try? Data(contentsOf: had) else { return "没有叫「\(clean)」的文档。" + fileBrief }
+            var text = Home.unpack(now)
+            for e in edits {
+                guard let a = e["old"] as? String, !a.isEmpty, let b = e["new"] as? String else { return "每处都要写 old 和 new，都没改" }
+                let n = text.components(separatedBy: a).count - 1
+                guard n == 1 else { return "这段在文档里有 \(n) 处，要正好一处，都没改（对方可能自己改过，先用 read_made 看现在的内容）：\(a.prefix(80))" }
+                text = text.replacingOccurrences(of: a, with: b)
+            }
+            content = text
+        }
+        guard !content.isEmpty else { return "没写内容" }
+        guard content.utf8.count <= 2_000_000 else { return "太长了（超过 2MB），分成几份写" }
+        let over = !edits.isEmpty || d["replace"] as? Bool == true && had != nil
         var name = clean, n = 2
-        while FileManager.default.fileExists(atPath: fileDir.appending(path: name).path(percentEncoded: false)) { name = "\(stem) (\(n)).\(ext)"; n += 1 }
+        if !over { while fm.fileExists(atPath: fileDir.appending(path: name).path(percentEncoded: false)) { name = "\(stem) (\(n)).\(ext)"; n += 1 } }
         do {
-            try FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
-            try Data(content.utf8).write(to: fileDir.appending(path: name), options: .atomic)
+            try fm.createDirectory(at: fileDir.appending(path: ".past"), withIntermediateDirectories: true)
+            if over, let had, let now = try? Data(contentsOf: had) { try now.write(to: past(had), options: .atomic) }
+            try Home.pack(content, ext).write(to: fileDir.appending(path: name), options: .atomic)
         } catch { return "手机没地方存了" }
         filesVersion += 1
-        return "存好了「\(name)」，放在作品页「带出去的」里，对方能预览、分享出去"
+        return "存好了「\(name)」，" + (over ? "原来那份换掉了，对方要换回去就写 back" : "对方在「作品」→「文档」里能预览、编辑、分享")
+    }
+
+    /// 有哪些文档，给 AI 看
+    var fileBrief: String {
+        let all = files().prefix(20).map(\.lastPathComponent)
+        return all.isEmpty ? "现在没有文档" : "现有的文档：" + all.joined(separator: "、")
+    }
+
+    /// 看一份文档现在的内容。没写后缀、只有一份对得上的也认
+    func readFile(_ name: String, from: Int, count: Int) -> String? {
+        let all = files().filter { Home.fileKinds.contains($0.pathExtension.lowercased()) }
+        let near = all.filter { $0.deletingPathExtension().lastPathComponent == name }
+        guard let u = fileURL(name) ?? (near.count == 1 ? near[0] : nil), Home.fileKinds.contains(u.pathExtension.lowercased()), let d = try? Data(contentsOf: u) else { return nil }
+        return "「\(u.lastPathComponent)」" + Hold.slice(Home.unpack(d), from: from, count: count)
     }
 
     /// 只认作品文件夹里直接放着的普通文件（聊天记录里的名字不可信）
@@ -94,7 +146,7 @@ struct Works: View {
         lists
             .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in DeleteNote.app }) { home.bin($0) }
             .askDelete($tossing, title: { String(localized: "删除「\($0.deletingPathExtension().lastPathComponent)」？") }, message: { _ in DeleteNote.file }) { u in
-                try? FileManager.default.removeItem(at: u); home.filesVersion += 1
+                try? FileManager.default.removeItem(at: u); try? FileManager.default.removeItem(at: home.past(u)); home.filesVersion += 1
             }
             .navigationTitle(only?.title ?? String(localized: "作品")).navigationBarTitleDisplayMode(.inline)
             .toolbar(tabbed && only == nil && !home.editing("works") ? .hidden : .automatic, for: .navigationBar)      // 点着改这一页时顶栏要在：「完成」在上面
@@ -850,7 +902,7 @@ private struct DocEditor: View {
     private var dirty: Bool { text != was }
 
     private func save() {
-        if (try? Data(text.utf8).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; dismiss() } else { failed = true }
+        if (try? Home.pack(text, url.pathExtension).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; dismiss() } else { failed = true }
     }
 
     var body: some View {
@@ -860,13 +912,13 @@ private struct DocEditor: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("保存") { if let now = try? String(contentsOf: url, encoding: .utf8), now != was { clash = true } else { save() } }
+                        Button("保存") { if let now = try? Data(contentsOf: url), Home.unpack(now) != was { clash = true } else { save() } }
                     }
                 }
                 .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, save: save))
                 .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} }
         }
-        .onAppear { text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""; was = text }
+        .onAppear { text = (try? Data(contentsOf: url)).map(Home.unpack) ?? ""; was = text }
     }
 }
 

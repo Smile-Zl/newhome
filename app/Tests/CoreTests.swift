@@ -737,6 +737,27 @@ struct CoreTests {
         for p in Preset.all { #expect(p.names.count == 2, "\(p.name)") }      // 新加的现成应用要写上英文名
     }
 
+    @MainActor @Test func 写过的文档能改能换回() throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        #expect(home.makeFile(["name": "账单.csv", "content": "日期,金额\n1,38"]).hasPrefix("存好了「账单.csv」"))
+        let u = try #require(home.fileURL("账单.csv"))
+        func now() -> String { (try? Data(contentsOf: u)).map(Home.unpack) ?? "" }
+        let raw = try Data(contentsOf: u)
+        #expect(raw.starts(with: [0xEF, 0xBB, 0xBF]))      // Excel 靠这三个字节认出是 UTF-8，不然中文全是乱码
+        #expect(home.readFile("账单", from: 1, count: 10)?.contains("日期,金额\n1,38") == true)
+        #expect(home.makeFile(["name": "账单.csv", "edits": [["old": "38", "new": "40"]]]).hasPrefix("存好了「账单.csv」"))
+        #expect(now() == "日期,金额\n1,40" && home.files().count == 1)
+        #expect(home.makeFile(["name": "账单.csv", "edits": [["old": "没有的", "new": "x"]]]).contains("0 处"))
+        #expect(home.makeFile(["name": "账单.csv", "back": true]).hasPrefix("存好了") && now() == "日期,金额\n1,38")
+        #expect(home.makeFile(["name": "账单.csv", "content": "新的"]).contains("账单 (2).csv") && home.files().count == 2)      // 没说要换：另存一份
+        #expect(home.makeFile(["name": "账单.csv", "content": "全换", "replace": true]).hasPrefix("存好了「账单.csv」") && home.files().count == 2)
+        #expect(Home.pack("a\nb\r\nc", "ics") == Data("a\r\nb\r\nc".utf8) && Home.pack("a", "md") == Data("a".utf8))
+        // 导出成文字：图和文件写一声有
+        let b = Bubble(mine: true, text: "看这个")
+        (b.pictures, b.files) = (["x.jpg"], ["合同.pdf"])
+        #expect(home.inWords(b) == "看这个\n" + String(localized: "[图片]") + "\n" + String(localized: "[文件]") + " 合同.pdf")
+    }
+
     @Test func 没给权限不说成看过了() {
         func act(_ result: String) -> Act { var a = Act(id: "1", name: "photos", input: "{}"); a.result = result; return a }
         #expect(Home.barred(act("对方没让 Yowo 看相册。要用就请对方到设置里打开")) && !Home.barred(act("2026-12-23 一共 3 张，翻了 3 张，对得上的：")))

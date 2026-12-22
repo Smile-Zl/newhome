@@ -1731,25 +1731,47 @@ private struct PickBar: View {
 
     /// 按现在的样子拼成一张长图
     private func picture() -> URL? {
-        let card = ExportCard(bubbles: chosen, name: home.mind?.name ?? "AI").environment(\.paint, paint).environment(home).fontDesign(home.look.design).modifier(OwnFont(name: home.look.custom))
+        let card = ExportCard(bubbles: chosen, home: home).environment(\.paint, paint).environment(home).fontDesign(home.look.design).modifier(OwnFont(name: home.look.custom))
         let r = ImageRenderer(content: card)
-        r.scale = 3
         r.proposedSize = ProposedViewSize(width: 390, height: nil)
-        guard let png = r.uiImage?.pngData() else { return nil }
-        let u = URL.temporaryDirectory.appending(path: "聊天.png")
+        var tall: CGFloat = 0
+        r.render { size, _ in tall = size.height }      // 先量多高
+        r.scale = min(3, max(1, 16_000 / max(tall, 1)))      // 一张图最多一万六千点高，再高系统画不出来：选得多就画小一点
+        guard let png = r.uiImage?.pngData() else { home.flash(String(localized: "内容过长，请减少所选消息")); return nil }
+        let u = URL.temporaryDirectory.appending(path: String(localized: "聊天记录") + ".png")
         return (try? png.write(to: u, options: .atomic)) == nil ? nil : u
     }
 
     private func words() -> URL? {
         // 像微信的聊天记录：名字 + 时间，下一行是话。她那边写她设的称呼，没设就只写时间
-        let who = home.mind?.name ?? "AI"
         let t = chosen.map { b in
             let when = b.at.map { $0.formatted(.dateTime.locale(.shown).month().day().hour().minute()) } ?? ""
-            let name = b.mine ? myName.trimmingCharacters(in: .whitespaces) : who
-            return [name, when].filter { !$0.isEmpty }.joined(separator: "  ") + "\n" + b.text
+            let name = b.mine ? myName.trimmingCharacters(in: .whitespaces) : home.author(b)
+            return [name, when].filter { !$0.isEmpty }.joined(separator: "  ") + "\n" + home.inWords(b)
         }.joined(separator: "\n\n")
-        let u = URL.temporaryDirectory.appending(path: "聊天.txt")
-        return (try? Data(t.utf8).write(to: u, options: .atomic)) == nil ? nil : u
+        let u = URL.temporaryDirectory.appending(path: String(localized: "聊天记录") + ".txt")
+        return (try? Home.pack(t, "txt").write(to: u, options: .atomic)) == nil ? nil : u
+    }
+}
+
+extension Home {
+    /// 导出时写的名字：群里各是各的
+    func author(_ b: Bubble) -> String { isGroup ? Crowd.name(Crowd.author(b, members: members), minds: minds) : said(b)?.name ?? "AI" }
+
+    /// 这一条里的图：发的、AI 画的、从相册拿出来的
+    func shots(_ b: Bubble) -> [String] { b.pictures + b.acts.filter { ["draw", "photos"].contains($0.name) }.compactMap(\.shot) }
+    /// 这一条里的表情
+    func stickers(_ b: Bubble) -> [String] { (b.meme.isEmpty ? [] : [b.meme]) + b.acts.compactMap(\.meme) }
+
+    /// 一条消息写成字：图、文件、语音、表情放不进文字里，写一声有
+    func inWords(_ b: Bubble) -> String {
+        var out: [String] = []
+        if !b.voice.isEmpty { out.append(String(localized: "[语音]")) }
+        if !b.shown.isEmpty { out.append(b.shown) }
+        out += shots(b).map { _ in String(localized: "[图片]") }
+        out += b.files.map { String(localized: "[文件]") + " " + $0 }
+        out += stickers(b).map { _ in String(localized: "[表情]") }
+        return out.joined(separator: "\n")
     }
 }
 
@@ -1757,21 +1779,32 @@ private struct PickBar: View {
 private struct ExportCard: View {
     @Environment(\.paint) private var paint
     let bubbles: [Bubble]
-    let name: String
+    let home: Home
 
     var body: some View {
         VStack(alignment: .leading, spacing: min(paint.gap, 22)) {
             ForEach(bubbles) { b in
                 if b.mine {
-                    Text(b.text).lineSpacing(4).foregroundStyle(paint.mineFlat.color)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background { BubbleFill(color: paint.mine.color, ink: paint.mineFlat.color, pattern: paint.minePattern, corner: paint.corner) }
-                        .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
+                    VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
+                        extras(b)
+                        if !b.text.isEmpty {
+                            Text(b.text).lineSpacing(4).foregroundStyle(paint.mineFlat.color)
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                                .background { BubbleFill(color: paint.mine.color, ink: paint.mineFlat.color, pattern: paint.minePattern, corner: paint.corner) }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
                 } else {
-                    Words(text: b.text).foregroundStyle(paint.theirInk.color)
-                        .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
-                        .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, who: 1) } }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if home.isGroup { Text(home.author(b)).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }      // 群里：是哪一家说的
+                        if !b.shown.isEmpty {
+                            Words(text: b.shown).foregroundStyle(paint.theirInk.color)
+                                .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)
+                                .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, who: 1) } }
+                        }
+                        extras(b)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -1779,6 +1812,20 @@ private struct ExportCard: View {
         .frame(width: 390)
         .background(LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom))
         .foregroundStyle(paint.ink.color)
+    }
+
+    /// 图、表情、文件、语音。一次画完，不能等：图当场读
+    @ViewBuilder private func extras(_ b: Bubble) -> some View {
+        ForEach(home.shots(b), id: \.self) { n in
+            if let d = home.picture(n), let i = UIImage(data: d) {
+                Image(uiImage: i).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 300).clipShape(.rect(cornerRadius: 14))
+            }
+        }
+        ForEach(home.stickers(b), id: \.self) { n in
+            if let i = home.memes.picture(n, still: true) { Image(uiImage: i).resizable().scaledToFit().frame(maxWidth: 120, maxHeight: 120) }
+        }
+        ForEach(b.files, id: \.self) { Label($0, systemImage: AttachmentCard.icon($0)).font(.ui(.subheadline)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 10).background(.fill.tertiary, in: .rect(cornerRadius: 14)) }
+        if !b.voice.isEmpty { Label(String(localized: "语音"), systemImage: "waveform").font(.ui(.subheadline)).foregroundStyle(.secondary) }
     }
 }
 
