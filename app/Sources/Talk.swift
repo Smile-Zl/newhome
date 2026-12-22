@@ -456,7 +456,7 @@ private struct SeenLines: ViewModifier {
     static let on = UIDevice.current.userInterfaceIdiom == .pad
     func body(content: Content) -> some View {
         if SeenLines.on {
-            content.onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.001) { home.seen = $0 }
+            content.onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.001) { home.inView = $0 }
                 .onChange(of: follow, initial: true) { _, now in home.atEnd = now }
         } else { content }
     }

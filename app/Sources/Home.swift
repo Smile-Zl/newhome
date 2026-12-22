@@ -90,7 +90,7 @@ import UserNotifications
     @ObservationIgnored var inputOn = false     // 输入框里正打着字
     @ObservationIgnored var refocus: Date?      // 刚重建：把光标放回输入框
     @ObservationIgnored var atEnd = true        // 聊天正停在最底下
-    @ObservationIgnored var seen: [UUID] = []   // 屏幕上看得见的是哪几句
+    @ObservationIgnored var inView: [UUID] = []   // 屏幕上看得见的是哪几句
     private(set) var foot: Int?      // 画到第几句为止（不含）。nil 是一直到最后；跳到以前某一句时，后面隔太远的先不画
     private(set) var skip = 0      // 再早的还有几截没拿出来（bubbles 是从第 skip 截起的）
     @ObservationIgnored private(set) var parts: [Page.Part] = []      // 早的那几截
@@ -596,7 +596,7 @@ import UserNotifications
     /// 聊天页马上要重建：记下正打着字、正翻到哪，新的那个照着接上
     func carryPlace() {
         refocus = inputOn ? .now : nil
-        let mine = seen.filter { s in bubbles.contains { $0.id == s } }
+        let mine = inView.filter { s in bubbles.contains { $0.id == s } }
         guard !atEnd, !mine.isEmpty, hopping == nil else { return }      // 正要跳去别处：听那个的
         let line = mine[mine.count / 2], chat = id
         hopping = line
