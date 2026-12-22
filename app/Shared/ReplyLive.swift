@@ -12,4 +12,6 @@ nonisolated struct ReplyLive: ActivityAttributes {
     var name: String             // 哪个 AI
     var mark: String?            // 头像 emoji，没有用名字头一个字
     var tint: String             // #RRGGBB
+    var chat: String? = nil      // 哪段对话：点了回到那段
+    var link: URL? { URL(string: "newhome://chat" + (chat.map { "/" + $0 } ?? "")) }
 }

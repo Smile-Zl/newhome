@@ -34,9 +34,9 @@ extension Home {
         for b in bubbles where !b.mine && !b.shown.isEmpty && b.by != "guide" {
             let who = b.who.isEmpty ? (mind?.id ?? "") : b.who
             guard !who.isEmpty else { continue }
-            latest[who] = Glance.Reply(ai: who, name: Crowd.name(who, minds: minds), text: String(b.shown.prefix(300)), at: b.at ?? .now)
+            latest[who] = Glance.Reply(ai: who, name: Crowd.name(who, minds: minds), text: String(b.shown.prefix(300)), at: b.at ?? .now, chat: id.uuidString)
         }
-        var all = g.replies.filter { r in latest[r.ai] == nil && minds.contains { $0.id == r.ai } }
+        var all = g.replies.filter { r in latest[r.ai] == nil && minds.contains { $0.id == r.ai } && (r.chat == nil || r.chat != id.uuidString && entries.contains { $0.id.uuidString == r.chat }) }      // 删了的对话、删了的那句：不留在桌面上
         all += latest.values
         g.replies = all.sorted { $0.at > $1.at }
         let ledger = Ledger.load(shelf.home), day = Ledger.day()
@@ -75,6 +75,8 @@ extension Home {
         switch url.host() {
         case "chat":
             let ai = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ai" }?.value
+            // 灵动岛、锁屏上点的：回到正在回复的那段
+            if let c = url.lastPathComponent.isEmpty ? nil : UUID(uuidString: url.lastPathComponent), c != id, entries.contains(where: { $0.id == c }) { open(c) }
             if let ai, let m = minds.first(where: { $0.id == ai }), m.id != mind?.id || isGroup { fresh(); use(m, m.model) }
             goChat += 1      // 开着的作品由 App 收起，收好了再开聊天
         case "share": Task { await takeShared() }      // 从别的 App 分享进来

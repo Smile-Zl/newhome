@@ -101,7 +101,7 @@ extension Home {
             if sureAsk != nil || lookAsk != nil || helpAsk != nil { stop(); return String(localized: "这一步需要你在 Yowo 中确认，已暂停。请打开 Yowo 重新发送") }
             if writing || holding { started = true; quiet = 0; continue }
             let after = bubbles.firstIndex { $0 === mine }.map { bubbles[($0 + 1)...] } ?? []
-            let said = after.filter { !$0.mine }.map(\.text).filter { !$0.isEmpty }
+            let said = after.prefix { !$0.mine }.map(\.text).filter { !$0.isEmpty }
             if !said.isEmpty { return said.joined(separator: "\n\n") }
             quiet += 1
             if started, quiet > 3 { return String(localized: "AI 未能回复，请打开 Yowo 查看") }      // 回完了却没有字：多半出错了

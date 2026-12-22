@@ -297,6 +297,7 @@ private struct CloudOffer: ViewModifier {
     @Environment(Home.self) private var home
     @State private var found: URL?
     @State private var others: [URL] = []      // 别的设备备份的、或者最新那份缺了东西时最近一份完整的
+    @State private var first: URL?      // 查到的最新那份：没下载成，说完了再摆出来重选
     @State private var said: String?
     @State private var busy = false
 
@@ -308,7 +309,7 @@ private struct CloudOffer: ViewModifier {
                     let all = await home.cloudFound()
                     if let f = all.first {
                         // 只在新装、还什么都没有的时候问；用着的时候不弹（设置 → 备份 里看得到、能恢复）
-                        if home.entries.isEmpty, home.minds.isEmpty, home.things.isEmpty, home.hold.all().isEmpty, UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f; others = Array(all.dropFirst()) }
+                        if home.entries.isEmpty, home.minds.isEmpty, home.things.isEmpty, home.hold.all().isEmpty, UserDefaults.standard.string(forKey: "cloudOffered") != f.lastPathComponent { found = f; first = f; others = Array(all.dropFirst()) }
                         return
                     }
                     guard home.entries.isEmpty else { return }
@@ -316,7 +317,7 @@ private struct CloudOffer: ViewModifier {
                     if Task.isCancelled { return }
                 }
             }
-            .alert("发现 iCloud 中的备份", isPresented: Binding { found != nil && !busy } set: { if !$0 { found = nil } }) {
+            .alert("发现 iCloud 中的备份", isPresented: Binding { found != nil && !busy && said == nil } set: { if !$0 { found = nil } }) {
                 if others.isEmpty { Button("恢复备份") { take(found) } }
                 else { ForEach([found].compactMap { $0 } + others, id: \.self) { u in Button(name(u)) { take(u) } } }
                 Button("暂不恢复", role: .cancel) { UserDefaults.standard.set(found?.lastPathComponent, forKey: "cloudOffered"); found = nil }
@@ -334,7 +335,11 @@ private struct CloudOffer: ViewModifier {
     private func take(_ f: URL?) {
         guard let f else { return }
         busy = true
-        Task { said = await home.cloudRestore(f); busy = false; found = nil }
+        Task {
+            said = await home.cloudRestore(f)
+            found = Backup.pending(root: .applicationSupportDirectory) ? nil : first      // 没成（弱网没下完）：点了确定，再问一次
+            busy = false
+        }
     }
 }
 

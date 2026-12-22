@@ -954,6 +954,12 @@ private struct Composer: View {
             recordVoice()
         }
     }
+    /// 正在回复时麦克风那颗不在：点了「语音提问」这次就不录了，也别等回完突然自己录起来
+    private func skipListen() {
+        guard home.dictateWaiting, home.writing || home.holding else { return }
+        home.dictateWaiting = false
+        home.flash(String(localized: "AI 正在回复，请稍后再试"))
+    }
     /// 点了控制中心的「拍照提问」：进来直接打开相机，拍好放进输入框
     private func shootFromControl() {
         guard home.cameraWaiting else { return }
@@ -1192,7 +1198,8 @@ private struct Composer: View {
         .alert("语音消息未发送", isPresented: $voiceFailed) { Button("确定", role: .cancel) {} } message: { Text("请先连接 AI 服务，或检查设备存储空间后重新录制。") }
         .onDisappear { _ = tape.stop(keep: false); Player.shared.stop() }
         .onChange(of: home.cameraNow) { shootFromControl() }
-        .onAppear { present = true; shootFromControl() }
+        .onChange(of: home.dictateNow) { skipListen() }
+        .onAppear { present = true; shootFromControl(); skipListen() }
         .onDisappear { present = false }
         .animation(Motion.pick(Motion.control), value: tape.on)
         .onChange(of: text) { old, now in
@@ -1260,6 +1267,7 @@ private struct Composer: View {
                     if let small = await Task.detached(operation: { Home.slim(d) }).value { got.append(small) }      // 先缩小再留着
                     if Task.isCancelled { return }
                 }
+                if got.count < now.count { home.flash(String(localized: "\(now.count - got.count) 张图片未能添加")) }      // 多半是还在 iCloud 上、没网下不来
                 if home.id == chat { picked = Array((picked + got).prefix(9)) }
                 else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat, new: new) }      // 导完已经换了对话：放回原来那段
             }

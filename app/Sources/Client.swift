@@ -69,6 +69,9 @@ nonisolated struct Reader {
     private var searched = false  // 那边自己联网搜过（千问在用量里说）
     mutating func surelySearched() { searched = true }
 
+    /// 那边说过「说完了」没有
+    var ended: Bool { why != nil }
+
     init(_ style: Provider.Style) { self.style = style }
 
     /// 喂一行，有新的就吐出来
@@ -259,8 +262,16 @@ nonisolated struct Client: Sendable {
             return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: false, count: count, blind: blind, out)
         }
         var said = try reader.end()
+        // 断在半截（中转把断掉的流当说完了收尾）：只有这家以前好好说过「说完了」的才这么算，有的中转从来不说
+        if reader.ended { Client.noteEnds(spot) } else if began, Client.ends(spot) { throw Trouble.other(String(localized: "回复中断")) }
         said.blind = blind
         out.yield(.end(said))
+    }
+
+    static func ends(_ spot: String) -> Bool { (UserDefaults.standard.stringArray(forKey: "stream.ends") ?? []).contains(spot) }
+    static func noteEnds(_ spot: String) {
+        let all = UserDefaults.standard.stringArray(forKey: "stream.ends") ?? []
+        if !all.contains(spot) { UserDefaults.standard.set(Array((all + [spot]).suffix(100)), forKey: "stream.ends") }
     }
 
     nonisolated(unsafe) private static var refused: Set<String> = []

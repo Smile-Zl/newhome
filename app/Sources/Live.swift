@@ -6,6 +6,9 @@ import SwiftUI
 @MainActor enum Live {
     static var now: Activity<ReplyLive>?
     static var last: ReplyLive.ContentState?
+    static var renewed = Date.distantPast
+    /// 过了这时候还没续上，就是 App 被系统停了：锁屏上不再假装还在回复
+    private static var stale: Date { renewed = .now; return .now.addingTimeInterval(45) }
 
     static var on: Bool { UserDefaults.standard.object(forKey: "live") as? Bool ?? true }
     /// 锁屏上显示回复的内容（默认不显示，只显示进度：旁人也看得见锁屏）
@@ -14,9 +17,9 @@ import SwiftUI
     static func start(_ home: Home) {
         guard on, now == nil, UIApplication.shared.applicationState == .active, ActivityAuthorizationInfo().areActivitiesEnabled, let m = home.speaker ?? home.mind else { return }
         let mark = m.avatar.flatMap { $0.hasPrefix("pic:") || $0.hasPrefix("#") ? nil : $0 }
-        let a = ReplyLive(name: m.name, mark: mark, tint: home.paintHex(\.accent))
+        let a = ReplyLive(name: m.name, mark: mark, tint: home.paintHex(\.accent), chat: home.id.uuidString)
         let s = state(home, done: false)
-        now = try? Activity.request(attributes: a, content: ActivityContent(state: s, staleDate: nil), pushType: nil)
+        now = try? Activity.request(attributes: a, content: ActivityContent(state: s, staleDate: stale), pushType: nil)
         last = s
     }
 
@@ -24,9 +27,10 @@ import SwiftUI
         guard let a = now else { return }
         nonisolated(unsafe) let act = a      // 系统的 Activity 没标 Sendable；只在这一个任务里用
         let s = state(home, done: false)
-        guard s != last else { return }
+        guard s != last || Date.now.timeIntervalSince(renewed) > 15 else { return }
         last = s
-        Task { await act.update(ActivityContent(state: s, staleDate: nil)) }
+        let until = stale
+        Task { await act.update(ActivityContent(state: s, staleDate: until)) }
     }
 
     static func end(_ home: Home) {

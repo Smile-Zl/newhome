@@ -8,9 +8,9 @@ extension Home {
         guard !unpacking, !Inbox.waiting(in: box).isEmpty else { return }
         unpacking = true
         defer { unpacking = false }
-        for _ in 0..<600 where writing || holding || calling { try? await Task.sleep(for: .seconds(1)) }      // 正在回话、正在通话：等它完，不打断
-        guard !writing, !holding, !calling else { return }      // 还没完：下次回到前台再取
         for p in Inbox.waiting(in: box) {
+            for _ in 0..<600 where writing || holding || calling { try? await Task.sleep(for: .seconds(1)) }      // 正在回话（上一份分享刚发出去的也算）、正在通话：等它完，不打断
+            guard !writing, !holding, !calling else { return }      // 还没完：下次回到前台再取
             var done = UserDefaults.standard.stringArray(forKey: "shared.done") ?? []
             if done.contains(p.id) { Inbox.clear(p.id, in: box); continue }      // 取过、可是没清掉的：不发第二遍
             let urls = p.files.filter { $0 == URL(filePath: $0).lastPathComponent }.map { Inbox.files(p.id, in: box).appending(path: $0) }      // 只认这个文件夹里的

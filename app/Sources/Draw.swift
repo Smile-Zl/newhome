@@ -189,6 +189,24 @@ nonisolated struct Brush: Sendable {
     /// 是嫌多写了什么（尺寸、格式），还没开始画：去掉再问一次不会多花钱
     static func picky(_ body: String) -> Bool { ["size", "response_format", "aspect", "param", "unsupported", "not support", "不支持", "参数"].contains { body.localizedCaseInsensitiveContains($0) } }
 
+    /// 画好了（钱已经花了），图没下载下来。gone：链接已经失效，再下也没用
+    struct Left: Error { let url: URL; let gone: Bool }
+
+    /// 照链接把图拿回来：链接过一阵就失效，马上拿；网断了多试几回。不带密钥
+    static func fetch(_ u: URL) async throws -> Data {
+        for wait in [0.0, 2, 5, 10] {
+            try await Task.sleep(for: .seconds(wait))
+            guard let (img, r) = try? await URLSession.shared.data(for: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)) else { try Task.checkCancellation(); continue }
+            let status = (r as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 200 {
+                guard img.count < 60_000_000 else { throw Trouble.other("画好了，可是图太大，没存") }
+                return img
+            }
+            if [401, 403, 404, 410].contains(status) { throw Left(url: u, gone: true) }
+        }
+        throw Left(url: u, gone: false)
+    }
+
     /// 画一张。photo：照着改的那张（JPEG）
     func paint(_ prompt: String, model: String, shape: String, photo: Data?) async throws -> Data {
         var lean = false
@@ -213,9 +231,7 @@ nonisolated struct Brush: Sendable {
             switch Brush.find(all) {
             case .data(let d): return d
             case .link(let u):
-                let (img, r) = try await session.data(for: URLRequest(url: u, timeoutInterval: 60))      // 链接过一阵就失效，马上拿回来。不带密钥
-                guard (r as? HTTPURLResponse)?.statusCode == 200, img.count < 60_000_000 else { throw Trouble.other("画好了，可是图没下载下来") }
-                return img
+                return try await Brush.fetch(u)
             case nil: throw Trouble.other("它回了话，可是里面没有图")
             }
         }
@@ -356,15 +372,32 @@ extension Home {
         guard !Task.isCancelled, id == chat else { return "停下了" }
         // 等的时候关了开关、断开了那一家、换了地址：不发
         guard !off.contains(.make), !gripsOff.contains(.draw), painters.contains(where: { $0.id == e.mind.id && Home.eye($0) == Home.eye(e.mind) }) else { return "刚才关掉了，没画" }
+        // 上回画好了、没下载下来的：接着下那一张，不重新画、不再花钱
+        let same = chat.uuidString + "|" + (d["from"] as? String ?? "") + "|" + prompt
+        if let u = drawLeft[same] {
+            do {
+                let data = try await Brush.fetch(u)
+                drawLeft[same] = nil
+                return await hang(data, one, in: b, by: "\(e.mind.name) 上回画好的那张，没有重新收费")
+            } catch {
+                if Task.isCancelled { return "停下了" }
+                if (error as? Brush.Left)?.gone == false { return Home.undelivered }
+                drawLeft[same] = nil
+                return "上回画好的那张链接已经失效，拿不回来了。告诉对方：要的话得重新画一张，会再收一次费；对方答应了再画"
+            }
+        }
         drawTries[asked, default: 0] += 1
         let shape = (d["shape"] as? String).flatMap { Brush.shapes.contains($0) ? $0 : nil } ?? "square"
         let data: Data
         do { data = try await e.brush.paint(prompt, model: e.model, shape: shape, photo: photo) } catch {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return "停下了" }
+            if let left = error as? Brush.Left, !left.gone { drawLeft[same] = left.url; return Home.undelivered }
             return "没画成（\(e.mind.name) 的 \(e.model)）：" + e.brush.hush(Trouble(error).words) + "。照实告诉对方，别自己一直重试"
         }
         return await hang(data, one, in: b, by: "\(e.mind.name) 的 \(e.model)")
     }
+
+    static let undelivered = "画好了，费用已经产生，可是网断了，图没下载下来。照实告诉对方；等对方说网络好了，用一模一样的 prompt（和 from）再调一次 draw，会接着下载这一张，不会重新收费"
 
     /// 用苹果的图乐园画
     private func play(_ prompt: String, _ photo: Data?, _ one: Act, in b: Bubble) async -> String {

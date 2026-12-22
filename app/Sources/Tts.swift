@@ -61,6 +61,19 @@ nonisolated enum Tts {
         }
     }
 
+    /// 长的切成几截念（声音服务一次收不了太长的）：尽量在一句话的末尾断开
+    static func pieces(_ text: String, most: Int = 3000) -> [String] {
+        var out: [String] = [], rest = Substring(text)
+        while rest.count > most {
+            let head = rest.prefix(most)
+            let at = head.lastIndex { "。！？!?\n".contains($0) }.map { head.index(after: $0) } ?? head.endIndex
+            out.append(String(rest[..<at]))
+            rest = rest[at...]
+        }
+        out.append(String(rest))
+        return out.filter { !$0.allSatisfy(\.isWhitespace) }
+    }
+
     /// 念一段：回 24kHz、16 位、单声道的 PCM
     static func pcm(_ text: String, kind: Kind = kind, key: String? = nil, voice: String? = nil, pace: Double = Voice.pace) async throws -> Data {
         let k = key ?? Tts.key(kind), v = voice ?? Tts.voice(kind)

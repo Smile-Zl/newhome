@@ -120,6 +120,8 @@ import UserNotifications
     @ObservationIgnored var saidIndex: SaidIndex?      // 以前原话的目录，用 echoes() 拿
     @ObservationIgnored var freshening = false
     @ObservationIgnored var drawModels: [String: [String]] = [:]      // 各家能画图的型号，问过一次的
+    @ObservationIgnored var unsavedAt = Date.distantPast      // 上回说「聊天未能保存」的时候：别每存一次说一遍
+    @ObservationIgnored var drawLeft: [String: URL] = [:]      // 画好了（钱花了）没下载下来的：哪段对话|画什么 → 图在哪
     @ObservationIgnored var drawTries: [UUID: Int] = [:]      // 对方这句话已经让画了几张（发出去就算，不管成没成）
     var vaultTrouble: String?          // 记忆库出的事
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
@@ -772,6 +774,7 @@ import UserNotifications
         if one == id { fresh() }
         entries.removeAll { $0.id == one }
         disk.sync { try? shelf.drop(one, entries) }
+        publishGlance(force: true)      // 桌面小组件上它的那句也撤
         memoEdits += 1      // 别的段里贴过的「另一段刚聊的」可能出自这段：都不再贴
         epoch += 1
     }
@@ -1529,8 +1532,11 @@ import UserNotifications
                 let all = Page.cut(lines, parts: old, skip: far, from: 0)
                 var whole = page
                 (whole.lines, whole.parts) = (all.tail, all.parts.isEmpty ? nil : all.parts)
-                try? shelf.save(whole, entries, fresh: all.fresh)
-                Task { @MainActor in if self.id == page.id { self.saved = [] } }      // 下回也从头存
+                let lost = (try? shelf.save(whole, entries, fresh: all.fresh)) == nil
+                Task { @MainActor in
+                    if self.id == page.id { self.saved = [] }      // 下回也从头存
+                    if lost, Date.now.timeIntervalSince(self.unsavedAt) > 30 { self.unsavedAt = .now; self.flash(String(localized: "聊天未能保存，请检查存储空间")) }
+                }
             }
         }
         if !writing { publishGlance() }      // 回完了：小组件上的最近回复跟着换
@@ -2174,15 +2180,27 @@ extension Home {
         if Tts.ready, !local {      // 接了声音服务：用它念，出错退回自带的
             reading = b.id
             readTurn += 1
-            let text = Call.plain(b.shown), turn = readTurn
+            let parts = Tts.pieces(Call.plain(b.shown)), turn = readTurn
             Task {
-                if let pcm = try? await Tts.pcm(String(text.prefix(3000))), readTurn == turn, let p = try? AVAudioPlayer(data: Tts.wav(pcm)) {
+                var coming: Task<Data?, Never>?      // 念着这一截，先去取下一截：中间不停顿
+                for (i, part) in parts.enumerated() {
+                    let pcm: Data?
+                    if let coming { pcm = await coming.value } else { pcm = try? await Tts.pcm(part) }
+                    guard readTurn == turn else { return }
+                    guard let pcm, let p = try? AVAudioPlayer(data: Tts.wav(pcm)) else {
+                        reading = nil
+                        if i == 0 { read(b, local: true) } else { flash(Tts.words(.net)) }
+                        return
+                    }
+                    let next = i + 1 < parts.count ? parts[i + 1] : nil
+                    coming = next.map { t in Task { try? await Tts.pcm(t) } }
                     try? AVAudioSession.sharedInstance().setCategory(.playback)
                     cloudVoice = p
-                    guard p.play() else { reading = nil; return }
+                    guard p.play() else { reading = nil; coming?.cancel(); return }
                     try? await Task.sleep(for: .seconds(p.duration + 0.2))
-                    if readTurn == turn { reading = nil }
-                } else if readTurn == turn { reading = nil; read(b, local: true) }
+                    guard readTurn == turn else { coming?.cancel(); return }
+                }
+                reading = nil
             }
             return
         }

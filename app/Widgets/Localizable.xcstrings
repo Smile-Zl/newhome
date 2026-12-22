@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ 回复已暂停": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Paused"
+          }
+        }
+      }
+    },
     "%@ 天气暂不可用": {
       "localizations": {
         "en": {
@@ -197,6 +207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Replying"
+          }
+        }
+      }
+    },
+    "回复已暂停": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply paused"
           }
         }
       }
@@ -427,6 +447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted. Touch and hold to choose another."
+          }
+        }
+      }
+    },
+    "已暂停": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused"
           }
         }
       }

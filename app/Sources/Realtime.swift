@@ -196,6 +196,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     private var _deaf = false         // 陪睡时听出睡着了：麦克风的声音不再送给 AI（鼾声、梦话不该引它说话）
     private var _ears: SleepEars?     // 陪睡：麦克风的声音也送去认（打鼾、咳嗽、说话）
     private var earsHeard: (@Sendable (String, Double) -> Void)?
+    private var watchers: [NSObjectProtocol] = []
     private var micFormat: AVAudioFormat?      // 麦克风送来的声音是什么格式（开了麦才知道）
 
     var deaf: Bool { get { lock.withLock { _deaf } } set { lock.withLock { _deaf = newValue } } }
@@ -268,6 +269,44 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
             }
         }
         lock.withLock { sending = true; outbox = box; sender = task }
+        let c = NotificationCenter.default
+        let seen = [
+            // 来电话、Siri 把声音占走了：这一通结束，不然画面还写着在听、其实听不见
+            c.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] n in
+                guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+                self?.fail()
+            },
+            c.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in self?.fail() },
+            // 插拔耳机：系统会把引擎停掉，重新开起来接着说
+            c.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in self?.revive() },
+        ]
+        lock.withLock { watchers = seen }
+    }
+
+    /// 接不下去了：断开，等消息的那边收到就收场
+    private func fail() {
+        let ws: URLSessionWebSocketTask? = lock.withLock { closed ? nil : socket }
+        guard let ws else { return }
+        lock.withLock { _failed = true }
+        ws.cancel(with: .normalClosure, reason: nil)
+    }
+
+    private func revive() {
+        guard lock.withLock({ !closed && !_failed }), !engine.isRunning else { return }
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { fail(); return }
+        let (had, hear) = lock.withLock { (micFormat, earsHeard) }
+        lock.withLock { micFormat = format }
+        if had != format, hear != nil { ears(hear) }      // 陪睡的耳朵照新的格式重建
+        engine.connect(player, to: engine.mainMixerNode, format: out)
+        RealtimeLink.tap(input, format, self)
+        engine.prepare()
+        do { try engine.start() } catch { fail(); return }
+        mouth.reset()
+        player.stop()
+        player.play()
     }
 
     /// 装麦克风的回调（音频线程，不能绑主线程）
@@ -354,6 +393,8 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
             return socket
         }
         guard let ws else { return }
+        let old = lock.withLock { () -> [NSObjectProtocol] in let o = watchers; watchers = []; return o }
+        old.forEach { NotificationCenter.default.removeObserver($0) }
         ws.cancel(with: .normalClosure, reason: nil)
         player.stop()
         engine.inputNode.removeTap(onBus: 0)
@@ -392,6 +433,16 @@ extension Call {
             home.place(b)
             return b
         }
+        /// 它没说完的（被打断、断线、挂断）：说到的留下，标上没说完
+        func keepHalf() {
+            if let rid = saidFor { cut.insert(rid) }
+            let t = said.trimmingCharacters(in: .whitespacesAndNewlines)
+            said = ""; saidFor = nil
+            guard !t.isEmpty else { return }
+            let b = Bubble(mine: false, text: t + "……")
+            b.called = true; b.who = m.id; b.at = .now; b.when = Home.stamp(.now)
+            home.place(b)
+        }
         /// 它停下：不放了，说到哪留到哪
         func stopIts() {
             let ms = min(link.hush(), Int(got))      // 播放器的钟把等它开口的那段也算进去了：不能超过这条声音本身的长度，不然那边报错、通话就断了
@@ -399,14 +450,8 @@ extension Call {
                 cut.insert(p.rid)
                 if k == .openai { Task { try? await link.send(["type": "conversation.item.truncate", "item_id": p.item, "content_index": 0, "audio_end_ms": ms]) } }
             }
-            if !said.isEmpty {      // 它被打断前说到的：留下，标上被打断
-                if let rid = saidFor { cut.insert(rid) }
-                let b = Bubble(mine: false, text: said.trimmingCharacters(in: .whitespacesAndNewlines) + "……")
-                b.called = true; b.who = m.id; b.at = .now; b.when = Home.stamp(.now)
-                home.place(b)
-            }
+            keepHalf()
             playing = nil
-            said = ""; saidFor = nil
             setPhase(.listening)
             setSaid("")
         }
@@ -421,7 +466,7 @@ extension Call {
             realtime = nil
             for b in mine.values where b.text.isEmpty { b.text = "（语音）" }
             if let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines) }
-            if home.id == bound { home.save() }
+            if home.id == bound { keepHalf(); home.save() }
         }
         do { try await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: opening)) }
         catch { trouble = String(localized: "实时语音未能接通，请稍后重试或关闭「实时语音」"); setPhase(.ended); return }

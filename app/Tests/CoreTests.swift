@@ -1066,6 +1066,23 @@ struct CoreTests {
         #expect(back.allSatisfy { $0.z == nil })
     }
 
+    @Test func 长的分几截念完() {
+        #expect(Tts.pieces("好。") == ["好。"])
+        #expect(Tts.pieces("  \n").isEmpty)
+        #expect(Tts.pieces("一二三。四五六！七八", most: 5) == ["一二三。", "四五六！", "七八"])
+        #expect(Tts.pieces("一二三四五六七", most: 3) == ["一二三", "四五六", "七"])
+        let long = String(repeating: "今天说一段很长的话。", count: 900)
+        #expect(Tts.pieces(long).joined() == long && Tts.pieces(long).allSatisfy { $0.count <= 3000 })
+    }
+
+    @Test func 断在半截认得出() throws {
+        var r = Reader(.openai)
+        _ = try r.take(#"data: {"choices":[{"delta":{"content":"说到一"}}]}"#)
+        #expect(!r.ended)
+        _ = try r.take("data: [DONE]")
+        #expect(r.ended)
+    }
+
     @Test func 手账里后加的块不乱跳() {
         let a = Slab(kind: .timeline, w: 4, h: 2, x: 0, y: 0), b = Slab(kind: .countdown, w: 2, h: 2, x: 1.5, y: 2.2), new = Slab(kind: .note, w: 2, h: 2, text: "买牛奶")
         let set = Slabs.pinned([a, b, new]), mine = set[2]

@@ -83,6 +83,7 @@ import UserNotifications
         n.title = name
         n.body = text
         n.sound = .default
+        n.userInfo = ["app": root]      // 点开回到这个小应用
         n.interruptionLevel = .timeSensitive      // 计时器到点：专注模式下也该响
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at)
         try? await c.add(UNNotificationRequest(identifier: appID(root, key), content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
@@ -115,6 +116,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let call = response.notification.request.content.userInfo["call"] as? String
         let ai = response.notification.request.content.userInfo["ai"] as? String
         let at = response.notification.date
+        let app = response.notification.request.content.userInfo["app"] as? Int
         let every = response.notification.request.content.userInfo["label"] as? String ?? Rule(response.notification.request)?.label      // 重复的：每周五 18:00
         // 通知上直接点的动作：不打开 App
         switch response.actionIdentifier {
@@ -125,6 +127,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         }
         Task { @MainActor in
             if let call { Home.shared?.calledBack(call, chat: chat, ai: ai, at: at); return }      // 点了约好的回聊：直接接通
+            if let app, let u = URL(string: "newhome://app/\(app)") { Home.shared?.open(u); return }      // 小应用定的（番茄钟到点）：回到那个小应用
             if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
             if Scout.found(ticket) != nil { Home.shared?.foundFollow(ticket, chat: chat); return }      // 后台已经查好了：直接给结果
             if let follow { Home.shared?.followed(follow, chat: chat, every: every, ai: ai); return }      // 点了「帮我盯着」的

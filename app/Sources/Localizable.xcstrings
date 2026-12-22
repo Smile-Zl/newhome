@@ -355,6 +355,16 @@
         }
       }
     },
+    "%lld 张图片未能添加": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add %lld photos."
+          }
+        }
+      }
+    },
     "%lld 张未添加（已存在、文件过大或无法读取）": {
       "localizations": {
         "en": {
@@ -685,6 +695,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The AI couldn’t start responding. Open Yowo to check."
+          }
+        }
+      }
+    },
+    "AI 正在回复，请稍后再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI is replying. Try again shortly."
           }
         }
       }
@@ -14519,6 +14539,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chat"
+          }
+        }
+      }
+    },
+    "聊天未能保存，请检查存储空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the chat. Check your storage."
           }
         }
       }

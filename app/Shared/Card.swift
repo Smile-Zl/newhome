@@ -55,7 +55,7 @@ nonisolated struct Brick: Codable, Identifiable, Equatable, Sendable {
 /// App 那边的近况：小组件画的时候用
 nonisolated struct Glance: Codable, Equatable, Sendable {
     nonisolated struct Mind: Codable, Equatable, Sendable { var id: String; var name: String; var mark: String? }
-    nonisolated struct Reply: Codable, Equatable, Sendable { var ai: String; var name: String; var text: String; var at: Date }
+    nonisolated struct Reply: Codable, Equatable, Sendable { var ai: String; var name: String; var text: String; var at: Date; var chat: String? = nil }      // chat：哪段对话里说的，那段删了它也撤
     nonisolated struct App: Codable, Equatable, Sendable { var root: Int; var name: String }
     nonisolated struct Note: Codable, Equatable, Sendable { var title: String; var value: String; var at: Date }
     nonisolated struct Chat: Codable, Equatable, Sendable { var id: String; var name: String }      // 正开着的那段：分享页写明会发给谁
