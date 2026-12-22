@@ -16,6 +16,16 @@ final class WalkTests: XCTestCase {
         if ok.waitForExistence(timeout: 4) { ok.tap() }
     }
 
+    /// 打开 App。全套连着跑时，模拟器偶尔把启动参数丢了：开起来是英文、落在首页（12-23）。关掉重开
+    @MainActor private func start(_ app: XCUIApplication) {
+        app.launch()
+        for _ in 0..<2 where app.launchArguments.contains("(zh-Hans)") && app.buttons["Settings"].waitForExistence(timeout: 1.5) {
+            app.terminate()
+            sleep(2)
+            app.launch()
+        }
+    }
+
     @MainActor private func fill(_ box: XCUIElement, _ text: String) {
         if !box.waitForExistence(timeout: 6) {      // 全套连着跑时偶尔开起来落在首页：从首页进聊天
             let open = XCUIApplication().buttons["打开对话"].firstMatch
@@ -48,7 +58,7 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
-        app.launch()
+        start(app)
         XCTAssert(app.buttons["连接"].waitForExistence(timeout: 20))
         shot("1-打开")
 
@@ -118,7 +128,7 @@ final class WalkTests: XCTestCase {
 
         // 重开还在；滑回去是以前的
         app.terminate()
-        app.launch()
+        start(app)
         XCTAssert(app.staticTexts["再讲一遍"].waitForExistence(timeout: 15))
         sleep(1)
         shot("9-重开")
@@ -374,7 +384,7 @@ final class WalkTests: XCTestCase {
     @MainActor func testDesk() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk"]
-        app.launch()
+        start(app)
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
         sleep(2)
         shot("家-打开")
@@ -529,7 +539,7 @@ final class WalkTests: XCTestCase {
         // 霓虹材质：日期像灯牌（这一次打开里换，不存）
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-neonDemo"]
-        app.launch()
+        start(app)
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         sleep(2)
         shot("家-霓虹灯牌")
@@ -537,14 +547,14 @@ final class WalkTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-neonDemo", "-boardDemo",
                                "-home.board.free", "YES", "-home.date.size", "large", "-appearance.mode", "dark"]
-        app.launch()
+        start(app)
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         sleep(2)
         shot("家-深色霓虹手账")
         for dark in [false, true] {      // 六种便签各一张
             app.terminate()
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-noteDemo", "-home.board.free", "YES", "-appearance.mode", dark ? "dark" : "light"]
-            app.launch()
+            start(app)
             XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
             sleep(2)
             shot("板-六种便签\(dark ? "-深色" : "")")
@@ -552,7 +562,7 @@ final class WalkTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-neonDemo", "-boardDemo",
                                "-home.board.free", "YES", "-home.date.size", "large", "-appearance.mode", "dark"]
-        app.launch()
+        start(app)
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         sleep(1)
         // 点开照片：取景框里拖一下，再换一种样式
@@ -584,7 +594,7 @@ final class WalkTests: XCTestCase {
         // 抠图：双指能放大，放大以后一指照样涂，点一下还原
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-cutDemo"]
-        app.launch()
+        start(app)
         XCTAssert(app.navigationBars["抠图"].waitForExistence(timeout: 20), "抠图那页没开")
         app.buttons["涂抹"].firstMatch.tap()
         sleep(2)
@@ -631,7 +641,7 @@ final class WalkTests: XCTestCase {
     @MainActor func testTabs() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs"]
-        app.launch()
+        start(app)
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))      // 第一屏只有问候和输入框，应用在下面
         sleep(2)
         shot("标签-首页")
@@ -676,7 +686,7 @@ final class WalkTests: XCTestCase {
         // 按着滑到一半的样子：手势进行中截不到，换个启动参数停在那儿
         app.terminate()
         app.launchArguments.append("-scrubDemo")
-        app.launch()
+        start(app)
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         sleep(3)
         shot("标签-按着往右滑")
@@ -684,7 +694,7 @@ final class WalkTests: XCTestCase {
         for dark in [false, true] {
             app.terminate()
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-posterDemo", "-appearance.mode", dark ? "dark" : "light"]
-            app.launch()
+            start(app)
             XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
             tabItem(app, "对话").tap()
             XCTAssert(app.buttons["AI.添加"].waitForExistence(timeout: 8), "圆头像那排没有加号")
@@ -802,7 +812,7 @@ final class WalkTests: XCTestCase {
         func why() -> String { let w = app.staticTexts["回来.说明"].firstMatch; return w.exists ? w.label : "没有说明" }
         func launch(_ more: [String]) {
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-keepPlace"] + more
-            app.launch()
+            start(app)
         }
         func away() {      // 放到后台，系统腾内存把它关掉
             XCUIDevice.shared.press(.home)
@@ -862,7 +872,7 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
-        app.launch()
+        start(app)
         let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         func note() -> String {
             let e = app.descendants(matching: .any).matching(identifier: "tail.debug").firstMatch
@@ -950,7 +960,7 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
-        app.launch()
+        start(app)
         let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
@@ -1005,7 +1015,7 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
-        app.launch()
+        start(app)
         let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
@@ -1092,7 +1102,7 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
-        app.launch()
+        start(app)
         let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
@@ -1185,7 +1195,7 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
-        app.launch()
+        start(app)
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
             XCTAssert(app.staticTexts["DeepSeek"].waitForExistence(timeout: 8))
@@ -1270,7 +1280,7 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
-        app.launch()
+        start(app)
         let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
@@ -1333,7 +1343,7 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst"]
-        app.launch()
+        start(app)
         let say = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '聊天.输入框'")).firstMatch
         if app.buttons["连接"].waitForExistence(timeout: 8) {
             app.buttons["连接"].firstMatch.tap()
@@ -1367,7 +1377,11 @@ final class WalkTests: XCTestCase {
                 let hit = NSPredicate(format: names.map { _ in "label BEGINSWITH %@" }.joined(separator: " OR "), argumentArray: names)
                 let until = Date.now.addingTimeInterval(40)      // 慢的时候十来秒才弹出来
                 while Date.now < until {
-                    if let b = [board, app].map({ $0.buttons.matching(hit).firstMatch }).first(where: { $0.exists && $0.isHittable }) { b.tap(); break }
+                    if let b = [board, app].map({ $0.buttons.matching(hit).firstMatch }).first(where: { $0.exists && $0.isHittable }) {
+                        b.tap()
+                        sleep(1)
+                        if !b.exists { break }      // 弹窗刚升起来时点的那一下不算数：还在就再点
+                    }
                     usleep(400_000)
                 }
             }
@@ -1409,7 +1423,7 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst", "-longDemo"]
-        app.launch()
+        start(app)
         func line(_ i: Int) -> XCUIElement { app.staticTexts["第 \(i) 句"].firstMatch }      // 双数是自己说的，短的那种
         func note() -> String {
             let e = app.descendants(matching: .any).matching(identifier: "tail.debug").firstMatch
@@ -1510,11 +1524,11 @@ final class WalkTests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-desk", "-themeDemo"]
-        app.launch()
+        start(app)
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         if tabItem(app, "首页").exists {      // 说了不要标签栏却有：偶尔系统抢先把 App 开起来了，启动参数全没带上。关掉重开
             app.terminate()
-            app.launch()
+            start(app)
             XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         }
         app.buttons["设置"].firstMatch.tap()
@@ -1572,7 +1586,7 @@ final class WalkTests: XCTestCase {
                 for m in ["玻璃", "纸张", "浮雕", "霓虹", "默认"] {
                     let tile = app.buttons[m].firstMatch
                     XCTAssert(tile.waitForExistence(timeout: 6), "没有材质「" + m + "」")
-                    if !tile.isHittable { app.swipeUp(); sleep(1) }
+                    for _ in 0..<4 where !(tile.exists && tile.isHittable) { m == "默认" ? app.swipeDown() : app.swipeUp(); sleep(1) }      // 看完霓虹在下面：「默认」要往回翻，一下不一定翻到顶
                     tile.tap()
                     sleep(1)
                     shot("44-材质-" + m)
@@ -1680,7 +1694,7 @@ final class WalkTests: XCTestCase {
         }
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs"]
-        app.launch()
+        start(app)
         if app.buttons["设置"].waitForExistence(timeout: 20) {
             tabItem(app, "对话").tap()
             sleep(5)      // 照片头一回要现做（测试机慢）
@@ -1702,7 +1716,7 @@ final class WalkTests: XCTestCase {
         // 气泡每种材质，放在有深有浅的照片上各拍一张：磨砂要看得出后面的颜色，不能跟实色一个样
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-tabs", "-posterDemo"]
-        app.launch()
+        start(app)
         XCTAssert(app.buttons["设置"].waitForExistence(timeout: 20))
         sleep(2)
         app.buttons["设置"].firstMatch.tap()

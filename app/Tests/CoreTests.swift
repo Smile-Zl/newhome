@@ -737,6 +737,11 @@ struct CoreTests {
         for p in Preset.all { #expect(p.names.count == 2, "\(p.name)") }      // 新加的现成应用要写上英文名
     }
 
+    @Test func 没给权限不说成看过了() {
+        func act(_ result: String) -> Act { var a = Act(id: "1", name: "photos", input: "{}"); a.result = result; return a }
+        #expect(Home.barred(act("对方没让 Yowo 看相册。要用就请对方到设置里打开")) && !Home.barred(act("2026-12-23 一共 3 张，翻了 3 张，对得上的：")))
+    }
+
     @Test func 两家叫一样的名字点到都算() {
         let ms = ["a", "b", "c"].map { Mind(id: $0, name: $0 == "c" ? "Kimi" : "GPT", base: "https://x.test/v1", style: .openai, models: ["m"], model: "m") }
         #expect(Set(Crowd.plan(said: "@GPT 你说", members: ["a", "b", "c"], minds: ms, using: "c", recent: []).map(\.who)) == ["a", "b"])

@@ -559,7 +559,7 @@ extension Home {
             // 日历、提醒、家里的设备：以前回合读到的不再带；这一回合里读的，开关关了、系统权限撤了、断开了也不带
             var hidLife = false
             if b.mine { lifeSeen = false }
-            for j in acts.indices where (Home.lifeReads.contains(acts[j].name) && !Home.sent(acts[j]) || acts[j].name.hasPrefix(Mcp.prefix)) && (i < last || !readOK(acts[j].name, key: b.key(acts[j]))) {
+            for j in acts.indices where (Home.lifeReads.contains(acts[j].name) && !Home.sent(acts[j]) || acts[j].name.hasPrefix(Mcp.prefix)) && (i < last || !readOK(acts[j].name, key: b.key(acts[j])) && !Home.barred(acts[j])) {
                 acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hidLife = true
             }
             for j in acts.indices where acts[j].name == "contact" && !readOK("contact") {      // 通讯录收回了：它手上查来的号码也不再带，连原样一起丢
