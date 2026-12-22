@@ -251,6 +251,7 @@ struct BoardView<Line: View>: View {
             SlabEdit(slab: s, cell: cell, words: !arranging) { new in
                 if var new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
                     if let x = new.x, x > Double(4 - new.w) { new.x = Double(4 - new.w) }      // 手账：在编辑页改宽了别探出右边
+                    if new.text == s.text { new.text = slabs[k].text }      // 没动字：编辑期间 AI 改过的字留着
                     slabs[k] = new
                     if new.photo != s.photo { letGo(s.photo) }      // 换了照片：原来那张
                 }

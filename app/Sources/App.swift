@@ -127,7 +127,7 @@ import UserNotifications
             .onReceive(NotificationCenter.default.publisher(for: ControlInbox.note)) { _ in home.takeControl() }      // 点控制中心的按钮
             .task { home.takeControl() }      // App 是被控制中心叫起来的：一醒就照着走
             .onChange(of: phase) {
-                if phase != .active { Clip.leave() }
+                if phase == .background { Clip.leave() }      // 只拉一下控制中心不算离开
                 if phase == .background { home.flush(); home.siftAway(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
                 if phase == .active { home.watchFilms(); Task { await home.takeShared() }; home.wakeVault(); home.freshenModels(); home.siftMissed(); _ = Ringer.live; Task(priority: .utility) { try? await Task.sleep(for: .seconds(6)); await home.freshenEchoes() }; Task { await home.missedCalls() } }
                 home.keepScouting(phase == .active)      // 开着的时候每分钟看一眼快到点的跟进

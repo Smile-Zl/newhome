@@ -109,10 +109,16 @@ private struct JotEdit: View {
     @State private var leaving = false
     @State private var clash = false
 
+    /// 正在改的这一页；它撕掉又用同一个标题重写了，就认新的那页，不留两页同名的
+    private func same(_ j: Jot) -> Bool {
+        if home.jots.contains(where: { $0.id == jot.id }) { return j.id == jot.id }
+        return j.id == jot.id || (j.ai == jot.ai && j.title.localizedCaseInsensitiveCompare(jot.title) == .orderedSame)
+    }
+
     private func save() {
         var all = home.jots
-        if !all.contains(where: { $0.id == jot.id }) { all.append(jot) }      // 正改着，它自己撕掉了：改好的这页照样留下
-        guard let i = all.firstIndex(where: { $0.id == jot.id }) else { return }
+        if !all.contains(where: same) { all.append(jot) }      // 正改着，它自己撕掉了：改好的这页照样留下
+        guard let i = all.firstIndex(where: same) else { return }
         (all[i].at, all[i].title, all[i].text, all[i].edited) = (.now, String(title.trimmingCharacters(in: .whitespaces).prefix(20)), String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Jot.long)), true)
         if home.keepJots(all) { dismiss() } else { failed = true }
     }
@@ -134,7 +140,7 @@ private struct JotEdit: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        if let now = home.jots.first(where: { $0.id == jot.id }), (now.title, now.text) != (jot.title, jot.text) { clash = true } else { save() }
+                        if let now = home.jots.first(where: same), (now.title, now.text) != (jot.title, jot.text) { clash = true } else { save() }
                     }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
