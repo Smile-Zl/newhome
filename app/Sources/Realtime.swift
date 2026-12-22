@@ -426,7 +426,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
 }
 
 /// 那边说完了、手机还在放的那一小段
-private final class Tail { var on = false, done = false }      // done：剩下的也放完了
+private final class Afterglow { var on = false, done = false }      // done：剩下的也放完了
 
 extension Call {
     /// 实时语音这一通：一直收服务器的消息，到挂断
@@ -453,7 +453,7 @@ extension Call {
             tally = nil
         }
         var started = false
-        let tail = Tail()                     // 那边已经说完、手机还在放剩下的
+        let tail = Afterglow()                     // 那边已经说完、手机还在放剩下的
         var muted = false                     // 按了「打断」：这一回剩下的声音和字都不要，到它这回完、或者她开口为止
         func addMine(_ text: String) -> Bubble {
             let b = Bubble(mine: true, text: text)
