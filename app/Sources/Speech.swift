@@ -92,11 +92,11 @@ import SwiftUI
         stop(release: false)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
-        guard let p = try? AVAudioPlayer(contentsOf: url), p.play() else { Listener.release(); return }
+        guard let p = try? AVAudioPlayer(contentsOf: url), p.play() else { Listener.rest(); return }
         (self.p, playing) = (p, name)
         watch = Task { [weak self] in
             while let self, let p = self.p, p.isPlaying, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
-            if !Task.isCancelled { self?.playing = nil; if Home.shared?.calling != true { Listener.release() } }      // 放完了：把音频让出来
+            if !Task.isCancelled { self?.playing = nil; Listener.rest() }      // 放完了：把音频让出来
         }
     }
 
@@ -106,7 +106,7 @@ import SwiftUI
         let was = p != nil
         p?.stop()
         (p, playing) = (nil, nil)
-        if was, release, !Recorder.busy, !Listener.busy, Home.shared?.calling != true { Listener.release() }
+        if was, release { Listener.rest() }
     }
 }
 
@@ -216,6 +216,12 @@ import SwiftUI
         if let live { Task { await live.finish() } }
         (engine, request, live) = (nil, nil, nil)
         Listener.release()
+    }
+
+    /// 没有别的还在用声音（录音、听写、通话、朗读、语音条）才让出来
+    static func rest() {
+        guard !Recorder.busy, !Listener.busy, Player.shared.playing == nil, Home.shared.map({ !$0.calling && $0.reading == nil }) ?? true else { return }
+        release()
     }
 
     /// 还给别人用：换回放声音的样子再让出来（「念出来」用的也是它）

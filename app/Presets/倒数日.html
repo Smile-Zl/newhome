@@ -61,7 +61,7 @@ function uniq(a,k){const seen=new Set();a.forEach(x=>{if(!Number.isFinite(x[k])|
 let days=uniq(JSON.parse(localStorage.getItem('days')||'[]'),'i'), sure=null, edit=null, base=null;      // edit：正在改哪一个；base：点开时它的样子
 const $=s=>document.querySelector(s);
 const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
-function next(x){let d=new Date(x.d+'T00:00:00');if(x.y){const t=today();d.setFullYear(t.getFullYear());if(d<t)d.setFullYear(t.getFullYear()+1)}return d}
+function next(x){const d=new Date(x.d+'T00:00:00');if(!x.y)return d;const t=today(),at=y=>new Date(y,d.getMonth(),d.getDate()),a=at(t.getFullYear());return a<t?at(t.getFullYear()+1):a}
 function left(x){return Math.round((next(x)-today())/86400000)}
 function words(n){return EN?(n===0?'Today':n>0?'Days Left':'Days Ago'):(n===0?'就是今天':n>0?'还有':'已经')}
 function save(){localStorage.setItem('days',JSON.stringify(days))}
@@ -71,7 +71,7 @@ function draw(){
   const top=list.find(x=>left(x)>=0)||list[0];
   if(top){const n=left(top);$('#hero').innerHTML=`<small>${top.n.replace(/</g,'&lt;')}</small><b>${n===0?(EN?'Today':'今天'):Math.abs(n)}</b><span>${n===0?(EN?'Today':'就是今天'):(EN?(n>0?'days left · ':'days ago · '):(n>0?'天后 · ':'天前 · '))+next(top).toLocaleDateString(LOC,{month:'long',day:'numeric',weekday:'short'})}</span>`;
     try{newhome.widget(top.n,EN?(n===0?'Today':n>0?n+' days left':(-n)+' days ago'):(n===0?'就是今天':n>0?'还有 '+n+' 天':'已经 '+(-n)+' 天'))}catch(e){}}
-  else $('#hero').innerHTML=EN?'<small>Add a Date</small><b>·</b><span>Exams, birthdays, anniversaries, holidays…</span>':'<small>添加一个日子</small><b>·</b><span>考试、生日、纪念日、假期……</span>';
+  else{try{newhome.widget('','')}catch(e){}$('#hero').innerHTML=EN?'<small>Add a Date</small><b>·</b><span>Exams, birthdays, anniversaries, holidays…</span>':'<small>添加一个日子</small><b>·</b><span>考试、生日、纪念日、假期……</span>'}
   $('#wrap').style.display=list.length?'':'none';
   $('#list').innerHTML=list.map(x=>{const n=left(x);return `<div class="it ${x===top?'top':''}"><div class="t" role="button" data-e="${x.i}"><div>${x.n.replace(/</g,'&lt;')}</div><small>${next(x).toLocaleDateString(LOC,{year:'numeric',month:'long',day:'numeric'})}${x.y?(EN?' · Yearly':' · 每年'):''}</small></div><div class="n"><small>${words(n)}</small><b>${Math.abs(n)}</b>${EN?'':' 天'}</div><button class="x ${sure===x.i?'sure':''}" data-i="${x.i}" aria-label="${t('删除')}">${sure===x.i?t('删除'):'×'}</button></div>`}).join('');
   document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(sure===i){days=days.filter(x=>x.i!==i);if(edit===i)form();save();sure=null;newhome.haptic('warning')}else{sure=i;setTimeout(()=>{if(sure===i){sure=null;draw()}},3000)}draw()});

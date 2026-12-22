@@ -59,6 +59,7 @@ extension Home {
             Home.setDraft(had.chat, [Home.draft(had.chat), had.text].filter { !$0.isEmpty }.joined(separator: "\n"))      // 上一份是给另一段的：存到那段的草稿里
             typedPictures[had.chat] = Array(((typedPictures[had.chat] ?? []) + had.pictures).prefix(9))
             typedFiles[had.chat] = Array(((typedFiles[had.chat] ?? []) + had.files).prefix(9))
+            noteUnsent(had.chat, new: true)      // 还没说话的那段列表里没有：记着，下次打开找得回来
         }
         drop = d
         dropTurn += 1

@@ -578,8 +578,10 @@ extension Call {
                         break
                     }
                     tail.on = true      // 手机里还排着几秒没放完：放完再算轮到对方，这会儿「打断」还按得了
+                    let until = Date.now.addingTimeInterval(link.left + 2)      // 声音没走起来也不会一直等
                     Task {
-                        while tail.on, link.left > 0.05, phase == .speaking { try? await Task.sleep(for: .milliseconds(80)) }
+                        while tail.on, link.left > 0.05, phase == .speaking, Date.now < until { try? await Task.sleep(for: .milliseconds(80)) }
+                        try? await Task.sleep(for: .seconds(min(outputLag(), 0.5)))      // 蓝牙耳机里还晚一点才听完
                         guard tail.on else { return }
                         (tail.on, tail.done) = (false, true)
                         if phase == .speaking { setPhase(.listening) }

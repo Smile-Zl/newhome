@@ -12,7 +12,7 @@ nonisolated enum Inline {
         while i < c.count {
             let x = c[i], n = run(c, i)
             if i == drop { i += n; continue }
-            if let m = math(c, i) { out += plain(buf) + Formula.text(m.text); (buf, i) = ("", m.end); continue }
+            if !link(c, i), let m = math(c, i), !linked(buf, c, m.end) { out += plain(buf) + Formula.text(m.text); (buf, i) = ("", m.end); continue }
             if x == "\\", i + 1 < c.count { buf += String(c[i...(i + 1)]); i += 2; continue }
             if x == "`" { let end = code(c, i, n); buf += String(c[i..<end]); i = end; continue }      // 代码里的不算
             if x == "~" { buf += n == 1 && !link(c, i) ? "\\~" : String(repeating: "~", count: n); i += n; continue }
@@ -21,7 +21,7 @@ nonisolated enum Inline {
             if i <= shut { buf += String(repeating: "*", count: n); i += n; continue }      // 在系统认得的那一对里头（连同收尾）：原样
             guard n <= 3, !gap(c, i + n), let end = close(c, i + n, n) else { buf += String(repeating: "*", count: n); i += n; continue }
             if seen(c[i + n], gap(c, i - 1) ? nil : c[i - 1]), seen(c[end - 1], gap(c, end + n) ? nil : c[end + n]) { buf += String(c[i..<(i + n)]); (shut, i) = (end, i + n); continue }      // 系统认得的留给它
-            if let k = buf.lastIndex(of: "["), !buf[k...].contains("]"), String(c[end...].prefix(300)).contains("](") { drop = end; i += n; continue }      // 在 [链接]() 的字里：拆开链接就断了，只去掉星号
+            if linked(buf, c, end) { drop = end; i += n; continue }      // 在 [链接]() 的字里：拆开链接就断了，只去掉星号
             out += plain(buf) + strong(text(String(c[(i + n)..<end])), n)
             (buf, i) = ("", end + n)
         }
@@ -32,7 +32,7 @@ nonisolated enum Inline {
     static func spoken(_ s: String) -> String {
         let c = Array(s)
         var out = "", i = 0
-        while i < c.count { if let m = math(c, i) { out += Formula.flat(m.text); i = m.end } else { out.append(c[i]); i += 1 } }
+        while i < c.count { if !link(c, i), let m = math(c, i) { out += Formula.flat(m.text); i = m.end } else { out.append(c[i]); i += 1 } }
         return out
     }
 
@@ -47,8 +47,9 @@ nonisolated enum Inline {
         else { return nil }
         let from = i + close.count
         var j = from
-        while j < n, !c[j...].starts(with: close) { j += c[j] == "\\" ? 2 : 1 }
-        guard j > from, j < n else { return nil }
+        let most = from + (close.count == 1 ? 400 : 3000)      // 没收尾的别每次都找到底
+        while j < n, j < most, !c[j...].starts(with: close) { j += c[j] == "\\" ? 2 : 1 }
+        guard j > from, j < n, j < most else { return nil }
         let end = j + close.count, one = close == ["$"], t = String(c[from..<j])
         guard Formula.looks(t, dollar: one), !one || end >= n || !(c[end].isASCII && (c[end].isLetter || c[end].isNumber)) else { return nil }
         return (t, end)
@@ -85,6 +86,12 @@ nonisolated enum Inline {
     private static func times(_ c: [Character], _ i: Int, _ n: Int) -> Bool {
         func part(_ x: Character, _ also: Character) -> Bool { x.isASCII && (x.isLetter || x.isNumber) || x == also }
         return n == 1 && i > 0 && i + 1 < c.count && part(c[i - 1], ")") && part(c[i + 1], "(")
+    }
+
+    /// 在 [链接](网址) 的字里：中间拆开，链接就断了
+    private static func linked(_ buf: String, _ c: [Character], _ end: Int) -> Bool {
+        guard let k = buf.lastIndex(of: "["), !buf[k...].contains("]") else { return false }
+        return String(c[end...].prefix(300)).contains("](")
     }
 
     /// 在一个网址里头：动了就点不开了

@@ -42,16 +42,19 @@ extension Home {
             try now.write(to: next, options: .atomic)
             try new.write(to: u, options: .atomic)
         } catch { try? fm.removeItem(at: next); return false }
-        try? fm.removeItem(at: slot)
-        try? fm.moveItem(at: next, to: slot)
-        return true
+        if Darwin.rename(next.path(percentEncoded: false), slot.path(percentEncoded: false)) == 0 { return true }      // 一下子顶掉，中间不会两份都没有
+        try? now.write(to: u, options: .atomic)
+        try? fm.removeItem(at: next)
+        return false
     }
 
-    /// 文件名最多八十个字，太长截前面那截，后缀留着
+    /// 文件名最多八十个字（手机存得下的长度也有限，一个表情抵好几个字），太长截前面那截，后缀留着
     nonisolated static func trim(_ name: String) -> String {
-        guard name.count > 80 else { return name }
+        guard name.count > 80 || name.utf8.count > 240 else { return name }
         let ext = (name as NSString).pathExtension
-        return String((name as NSString).deletingPathExtension.prefix(max(1, 79 - ext.count))) + (ext.isEmpty ? "" : "." + ext)
+        var stem = String((name as NSString).deletingPathExtension.prefix(max(1, 79 - ext.count)))
+        while stem.count > 1, stem.utf8.count + ext.utf8.count + 1 > 240 { stem.removeLast() }
+        return ext.isEmpty ? stem : stem + "." + ext
     }
 
     /// AI 写一份文件，或者改它写过的。名字只留安全的字；没说要改的，同名的不盖掉，后面加 (2)
@@ -661,9 +664,10 @@ enum Share {
         top.present(a, animated: true)
     }
 
-    static func present(_ url: URL) {
+    static func present(_ url: URL) { present([url]) }
+    static func present(_ urls: [URL]) {
         guard let top = top() else { return }
-        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let vc = UIActivityViewController(activityItems: urls, applicationActivities: nil)
         if let pop = vc.popoverPresentationController {
             pop.sourceView = top.view
             pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)

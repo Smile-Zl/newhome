@@ -46,15 +46,18 @@ import WebKit
         let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 100, height: 100), configuration: c)
         w.loadHTMLString("""
         <a id=x download="图.txt" href="data:text/plain,%E4%BD%A0">存</a><script>
+        const n=document.createElement('a');n.download='别.txt';n.href='data:,x';n.addEventListener('click',e=>e.preventDefault());n.click();
         const a=document.createElement('a');a.download='账.json';a.href=URL.createObjectURL(new Blob(['[1]']));a.click();URL.revokeObjectURL(a.href);
         document.getElementById('x').click();
-        webkit.messageHandlers.home.postMessage({ id: crypto.randomUUID() });
+        document.body.requestFullscreen();window.print();navigator.clipboard.writeText('复制我');
+        webkit.messageHandlers.home.postMessage({ id: crypto.randomUUID(), full: document.fullscreenElement === document.body });
         </script>
         """, baseURL: nil)
-        for _ in 0..<300 where ear.got.count < 3 { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<300 where ear.got.count < 6 { try? await Task.sleep(for: .milliseconds(100)) }
         let files = Dictionary(ear.got.compactMap { d in (d["name"] as? String).map { ($0, d["data"] as? String ?? "") } }) { a, _ in a }
         #expect(files == ["账.json": Data("[1]".utf8).base64EncodedString(), "图.txt": Data("你".utf8).base64EncodedString()])
         #expect(ear.got.contains { ($0["id"] as? String).flatMap(UUID.init(uuidString:)) != nil })
+        #expect(ear.got.contains { $0["full"] as? Bool == true && $0["id"] != nil } && ear.got.contains { $0["op"] as? String == "print" })
         c.userContentController.removeAllScriptMessageHandlers()
     }
 }

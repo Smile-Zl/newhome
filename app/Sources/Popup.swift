@@ -16,7 +16,7 @@ final class Popup {
     func ask(_ kind: Kind, _ title: String, _ words: String, preset: String = "") async -> String? {
         quick = Date.now.timeIntervalSince(last) < 1 ? quick + 1 : 0
         defer { last = .now }
-        guard quick < 6, box == nil, !gone, let top = await Popup.top(), box == nil, !gone else { return nil }      // 弹个没完的（写成了死循环）：不弹了，不然人关都关不掉
+        guard quick < 6, box == nil, !gone, let top = await top(), box == nil, !gone else { return nil }      // 弹个没完的（写成了死循环）：不弹了，不然人关都关不掉
         return await withCheckedContinuation { (c: CheckedContinuation<String?, Never>) in
             answer = { c.resume(returning: $0) }
             let a = UIAlertController(title: title, message: String(words.prefix(1000)), preferredStyle: .alert)
@@ -55,10 +55,11 @@ final class Popup {
         }
     }
 
-    /// 上面那一页还在进场、菜单还没收完：等一下
-    private static func top() async -> UIViewController? {
-        for _ in 0..<15 {
-            if let t = Share.ready() { return t }
+    /// 上面那一页还在进场、菜单还没收完：等一下。正弹着别的（AI 在问「可以吗」）：等它点完
+    private func top() async -> UIViewController? {
+        var n = 0
+        while n < 15, !gone {
+            if let t = Share.ready() { if !(t is UIAlertController) { return t } } else { n += 1 }
             try? await Task.sleep(for: .milliseconds(100))
         }
         return nil
@@ -91,14 +92,31 @@ extension Plug: WKUIDelegate {
 
     /// 应用里点「导出」存出来的文件：升起系统的分享，存到「文件」、发给别人都行
     func save(_ d: [String: Any]) {
-        guard !mute, Date.now.timeIntervalSince(savedAt) > 1, let s = d["data"] as? String, s.utf8.count <= 60_000_000, let data = Data(base64Encoded: s) else { return }
-        savedAt = .now
+        guard !mute, saved.count < 20, let s = d["data"] as? String, s.utf8.count <= 60_000_000, let data = Data(base64Encoded: s) else { return }
         let u = URL.temporaryDirectory.appending(path: "export").appending(path: Plug.file(d["name"] as? String ?? "", thing.name))
         do {
             try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Plug.bytes(data, u.pathExtension).write(to: u, options: .atomic)
         } catch { home?.flash(String(localized: "保存失败")); return }
-        Share.present(u)
+        saved.removeAll { $0 == u }
+        saved.append(u)
+        guard saved.count == 1 else { return }
+        Task {      // 一下子导出好几个的：攒齐了一起给
+            try? await Task.sleep(for: .milliseconds(600))
+            let all = saved
+            saved = []
+            if !mute { Share.present(all) }
+        }
+    }
+
+    /// 应用里点「打印」：系统的打印面板
+    func printOut() {
+        guard !mute, let view else { return }
+        let p = UIPrintInteractionController.shared, info = UIPrintInfo.printInfo()
+        info.jobName = thing.name
+        p.printInfo = info
+        p.printFormatter = view.viewPrintFormatter()
+        if UIDevice.current.userInterfaceIdiom == .pad { p.present(from: CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1), in: view, animated: true) } else { p.present(animated: true) }
     }
 
     /// 存出来叫什么：不能当文件名的字去掉，没写就用应用的名字
@@ -118,7 +136,7 @@ extension Plug: WKUIDelegate {
     /// 编号（crypto.randomUUID）浏览器只给安全网页用，这里补上：AI 写的应用爱拿它给每一条编号，没有的话点「添加」就没反应
     nonisolated static let ids = #"if(window.crypto&&!crypto.randomUUID)try{Object.defineProperty(crypto,'randomUUID',{configurable:true,value:()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;return[...b].map((x,i)=>([4,6,8,10].includes(i)?'-':'')+x.toString(16).padStart(2,'0')).join('')}})}catch(e){};"#
 
-    /// 复制、存文件：浏览器里能用的那两样，在这里的网页里没处去，交给手机来做
+    /// 复制、存文件、打印、全屏：浏览器里能用的这几样，在这里的网页里没处去，交给手机来做
     nonisolated static let reach = "\n;" + ids + #"""
     ;(()=>{
       const post=o=>{try{webkit.messageHandlers.home.postMessage(o);return true}catch(e){return false}};
@@ -133,8 +151,14 @@ extension Plug: WKUIDelegate {
         const r=new FileReader();r.onload=()=>post({op:'save',name:a.download,data:String(r.result).split(',')[1]||''});r.readAsDataURL(b);return true};
       addEventListener('click',e=>{if(e.defaultPrevented)return;const a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a&&grab(a))e.preventDefault()});
       const A=HTMLAnchorElement.prototype,go=HTMLElement.prototype.click,say=EventTarget.prototype.dispatchEvent;
-      A.click=function(){if(this.isConnected||!grab(this))go.call(this)};
-      A.dispatchEvent=function(e){return e&&e.type==='click'&&!this.isConnected&&grab(this)?true:say.call(this,e)};
+      const out=(a,f)=>{if(a.isConnected)return f();const h=e=>{if(!e.defaultPrevented&&grab(a))e.preventDefault()};a.addEventListener('click',h);try{return f()}finally{a.removeEventListener('click',h)}};
+      A.click=function(){out(this,()=>go.call(this))};
+      window.print=()=>{post({op:'print'})};
+      if(!document.fullscreenEnabled){let big=null;const E=Element.prototype,turn=el=>{big=el;post({op:'screen',orient:'',full:!!el});document.dispatchEvent(new Event('fullscreenchange'));return Promise.resolve()};
+        for(const k of ['requestFullscreen','webkitRequestFullscreen','webkitRequestFullScreen'])E[k]=function(){return turn(this)};
+        for(const k of ['exitFullscreen','webkitExitFullscreen','webkitCancelFullScreen'])document[k]=()=>turn(null);
+        for(const[k,v]of[['fullscreenElement',()=>big],['webkitFullscreenElement',()=>big],['fullscreenEnabled',()=>true],['webkitFullscreenEnabled',()=>true]])try{Object.defineProperty(document,k,{configurable:true,get:v})}catch(e){}}
+      A.dispatchEvent=function(e){return e&&e.type==='click'?out(this,()=>say.call(this,e)):say.call(this,e)};
     })()
     """#
 }

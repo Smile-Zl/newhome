@@ -116,20 +116,19 @@ nonisolated struct MemeBox: Sendable {
         return flat.jpegData(compressionQuality: 0.85)
     }
 
-    /// 画出来用的图：动图拆成一帧帧（最多 80 帧、缩到长边 320），不动的就是它自己
+    /// 画出来用的图：动图拆成一帧帧（最多 60 帧，再长的隔几帧取一帧、整段都放得到、缩到长边 320），不动的就是它自己
     func picture(_ id: String, still: Bool = false) -> UIImage? {
         guard let f = file(id), let d = try? Data(contentsOf: f) else { return nil }
         guard !still, MemeBox.isGif(d), let src = CGImageSourceCreateWithData(d as CFData, nil) else { return UIImage(data: d) }
-        let n = min(CGImageSourceGetCount(src), 60)
+        let n = CGImageSourceGetCount(src), step = (n + 59) / 60
         guard n > 1 else { return UIImage(data: d) }
         var frames: [UIImage] = [], long = 0.0
         let small: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320, kCGImageSourceCreateThumbnailWithTransform: true]
         for i in 0..<n {
-            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, i, small as CFDictionary) else { continue }
-            frames.append(UIImage(cgImage: cg))
             let info = (CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             let t = (info?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (info?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
             long += t < 0.02 ? 0.1 : t
+            if i % step == 0, let cg = CGImageSourceCreateThumbnailAtIndex(src, i, small as CFDictionary) { frames.append(UIImage(cgImage: cg)) }
         }
         return frames.isEmpty ? UIImage(data: d) : UIImage.animatedImage(with: frames, duration: long)
     }

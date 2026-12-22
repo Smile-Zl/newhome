@@ -64,7 +64,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private var asked: [Date] = []              // 最近问过几次：一分钟最多 20 次
     private var buzzed = Date.distantPast
     private var noted = Date.distantPast
-    private weak var view: WKWebView?
+    private(set) weak var view: WKWebView?
     private(set) var oops: [String] = []
     private(set) var ready = false
     private var trial = false
@@ -74,8 +74,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private(set) var closed = false
     var trying: Bool { trial }
     let popup = Popup()      // 网页自己弹的「确定吗」
-    var savedAt = Date.distantPast      // 上一次存文件：一秒最多一份
+    var saved: [URL] = []      // 刚导出来、还没给人的文件
     private var url: URL { URL(string: "plug://r\(thing.root)/\(thing.id)")! }
+
+    /// 是不是这个应用自己那一页：后面跟着 #、?tab=… 的也是（有的应用靠它切页）
+    private func mine(_ u: URL?) -> Bool { u.map { String($0.absoluteString.prefix { $0 != "#" && $0 != "?" }) } == url.absoluteString }
 
     init(_ thing: Thing, _ paint: Paint, _ stash: Stash) {
         self.thing = thing
@@ -202,8 +205,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             task.didReceive(js)
             return task.didFinish()
         }
-        guard task.request.url == url, let html = try? String(contentsOf: box.page(thing.id), encoding: .utf8),
-              let answer = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": Plug.law]) else {
+        guard let at = task.request.url, mine(at), let html = try? String(contentsOf: box.page(thing.id), encoding: .utf8),
+              let answer = HTTPURLResponse(url: at, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": Plug.law]) else {
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
         // 每次载入都拿这一刻的数据（重开、重载都不会退回旧的）
@@ -263,7 +266,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         getOwnPropertyDescriptor:(t,k)=>typeof k==='string'&&k in data?{value:data[k],enumerable:true,configurable:true,writable:true}:undefined
         });
         Object.defineProperty(window,'localStorage',{get:()=>store,configurable:false});
-        const tell=(key,oldValue,newValue)=>{try{dispatchEvent(new StorageEvent('storage',{key,oldValue,newValue,url:location.href}))}catch(e){}};
+        const tell=(key,oldValue,newValue)=>{try{const e=new StorageEvent('storage',{key,oldValue,newValue,url:location.href});Object.defineProperty(e,'storageArea',{value:store});dispatchEvent(e)}catch(e){}};
         Object.defineProperty(window,'__stash',{value:text=>{for(const o of JSON.parse(text)){
         if(o.op==='set'){const was=o.k in data?data[o.k]:null;if(was===o.v)continue;used+=o.k.length+o.v.length-(was===null?0:o.k.length+was.length);data[o.k]=o.v;tell(o.k,was,o.v)}
         else if(o.op==='remove'&&o.k in data){const was=data[o.k];used-=o.k.length+was.length;delete data[o.k];tell(o.k,was,null)}
@@ -311,7 +314,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       const oops=m=>webkit.messageHandlers.oops.postMessage(String(m).slice(0,300));
       addEventListener('error',e=>oops((e.message||'有东西没加载出来')+(e.lineno?'（第 '+e.lineno+' 行）':'')),true);
       addEventListener('unhandledrejection',e=>oops(e.reason&&e.reason.message||e.reason));
-      addEventListener('securitypolicyviolation',e=>oops('这里没有网，拿不到 '+e.blockedURI));
+      addEventListener('securitypolicyviolation',e=>oops(e.effectiveDirective==='form-action'?'表单的默认提交在这里没用：监听 submit，preventDefault 以后自己处理':'这里没有网，拿不到 '+e.blockedURI));
       const say=console.error; console.error=(...a)=>{oops(a.join(' '));say(...a)};
       for(const k of ['RTCPeerConnection','webkitRTCPeerConnection'])try{Object.defineProperty(window,k,{value:undefined})}catch{}
       const raf=requestAnimationFrame.bind(window); let still=false,wait=[];
@@ -348,14 +351,12 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "store" {
             // 只认这个页面、主框架、这个小程序自己的地址发来的
-            let from = message.frameInfo.request.url?.absoluteString.split(separator: "#").first.map(String.init)
-            guard let view, message.webView === view, message.frameInfo.isMainFrame, from == url.absoluteString else { return }
+            guard let view, message.webView === view, message.frameInfo.isMainFrame, mine(message.frameInfo.request.url) else { return }
             stash.apply(thing.root, message.body, from: self)
             return
         }
         if message.name == "home" {
-            let from = message.frameInfo.request.url?.absoluteString.split(separator: "#").first.map(String.init)
-            guard let view, message.webView === view, message.frameInfo.isMainFrame, from == url.absoluteString, let d = message.body as? [String: Any] else { return }
+            guard let view, message.webView === view, message.frameInfo.isMainFrame, mine(message.frameInfo.request.url), let d = message.body as? [String: Any] else { return }
             hear(d)
             return
         }
@@ -393,6 +394,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard !trial, !thing.scene, let t = d["text"] as? String, t.utf8.count <= 2_000_000 else { return }
             UIPasteboard.general.string = t
         case "save": save(d)
+        case "print": printOut()
         case "screen":      // 只有正在全屏玩的那个能转屏、藏标题栏；预览、试跑、背景都不行
             guard !trial, !thing.scene, let home, home.playing?.root == thing.root else { return }
             if let m = Spin.mask(d["orient"] as? String ?? "") { Spin.set(m) }
@@ -447,8 +449,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     }
 
     func webView(_ w: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        let to = action.request.url?.absoluteString.split(separator: "#").first.map(String.init)
-        if to == url.absoluteString { return .allow }
+        if mine(action.request.url) { return .allow }
         if let u = action.request.url, action.navigationType == .linkActivated || action.targetFrame == nil { leave(u) }
         return .cancel
     }

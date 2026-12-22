@@ -780,7 +780,7 @@ struct Trace: View {
         } else if act.name == "make_file", let name = Home.madeFile(act.result) {
             FileCard(name: name)
         } else if act.name == "make" {
-            if let t = home.made(act.thing) { Cover(thing: t) }
+            if let t = home.made(act.thing), home.first(t.root) < (bubble.at ?? .now).addingTimeInterval(1800) { Cover(thing: t) }      // 说这句以后才做的同名应用，不是这一个（原来那个删掉了）
         } else if act.name == "change_data", act.result.hasPrefix("改好了") {
             if act.result.contains("对方撤销了") { Label("已撤销，数据已恢复到修改前", systemImage: "arrow.uturn.backward").font(.ui(.subheadline)).foregroundStyle(.secondary) }
             else {

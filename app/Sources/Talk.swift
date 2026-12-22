@@ -1632,7 +1632,7 @@ struct ModelChip: View {
             Menu {
                 // 按服务商分；挑哪个都是给眼前这个它换大脑
                 let links = (home.minds + (home.isGroup ? [] : home.minds.flatMap(\.stored))).reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
-                ForEach(links) { src in
+                ForEach(links, id: \.keyID) { src in
                     Section(header: Text(Provider.all.first { $0.id == src.keyID }?.name ?? src.name).head()) {
                         ForEach(src.models.prefix(40), id: \.self) { m in
                             Button {

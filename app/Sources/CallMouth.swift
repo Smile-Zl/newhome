@@ -20,7 +20,7 @@ nonisolated final class Mouth: @unchecked Sendable {
     func reset() { lock.withLock { windows = []; cursor = 0; shown = 0 } }
 
     /// 排着的还要放几秒
-    func left(_ now: Int64?) -> Double { lock.withLock { max(0, Double(cursor - (now ?? cursor)) / rate) } }
+    func left(_ now: Int64?) -> Double { lock.withLock { max(0, Double(cursor - (now ?? 0)) / rate) } }
 
     /// 一块声音每 20 毫秒多大声（在锁外面算，别耽误麦克风那边）
     func envelope(_ b: AVAudioPCMBuffer) -> [Float] {

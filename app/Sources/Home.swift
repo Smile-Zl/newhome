@@ -123,7 +123,7 @@ import UserNotifications
     @ObservationIgnored var freshening = false
     @ObservationIgnored var drawModels: [String: [String]] = [:]      // 各家能画图的型号，问过一次的
     @ObservationIgnored var unsavedAt = Date.distantPast      // 上回说「聊天未能保存」的时候：别每存一次说一遍
-    @ObservationIgnored var drawLeft: [String: URL] = [:]      // 画好了（钱花了）没下载下来的：哪段对话|画什么 → 图在哪
+    @ObservationIgnored var drawLeft: [String: URL] = Home.leftKept { didSet { Home.leftKept = drawLeft } }      // 画好了（钱花了）没下载下来的：哪段对话|画什么 → 图在哪
     @ObservationIgnored var drawTries: [UUID: Int] = [:]      // 对方这句话已经让画了几张（发出去就算，不管成没成）
     var vaultTrouble: String?          // 记忆库出的事
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
@@ -2237,8 +2237,7 @@ extension Home {
 
     /// 念完了、停了：把声音让出来，原来放着的歌接着放
     private func hushed() {
-        guard reading == nil, !calling, !Recorder.busy, !Listener.busy, Player.shared.playing == nil else { return }
-        Listener.release()
+        Listener.rest()
     }
 
     /// 念哪些字：星号、网址、代码不念；动作设成隐藏的也不念
@@ -2253,6 +2252,7 @@ extension Home {
         reading = nil
         guard was != b.id else { hushed(); return }      // 点的是正在念的那句：就是停
         guard !calling, !Recorder.busy, !Listener.busy else { return }      // 正在录音、听写、通话：不去抢声音
+        Player.shared.stop(release: false)      // 正放着语音消息的停下
         if Tts.ready, !local {      // 接了声音服务：用它念，出错退回自带的
             reading = b.id
             readTurn += 1

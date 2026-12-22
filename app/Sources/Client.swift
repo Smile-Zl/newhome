@@ -311,7 +311,7 @@ nonisolated struct Client: Sendable {
         for i in out.indices where !out[i].shots.isEmpty {
             for j in out[i].acts.indices {
                 guard let d = out[i].shots[out[i].acts[j].id], !out[i].acts[j].result.contains("手机替你") else { continue }
-                let key = out[i].acts[j].id + "|\(d.count)"      // 这一回合后面几步还会带着它：认过的不再认
+                let key = Move.sha(d)      // 这一回合后面几步还会带着它：认过的不再认
                 let words: String
                 if let had = read.withLock({ $0[key] }) { words = had } else {
                     words = await Task.detached { Home.letters(d) }.value

@@ -56,7 +56,9 @@ extension Home {
     /// 小程序往小组件上放的一条：newhome.widget('标题', '值')
     func note(_ root: Int, title: String, value: String) {
         var g = Board.glance
-        g.notes[String(root)] = Glance.Note(title: String(title.prefix(30)), value: String(value.prefix(60)), at: .now)
+        if title.isEmpty, value.isEmpty {      // 应用里没东西了：摘掉，不留着旧的那一条
+            guard g.notes.removeValue(forKey: String(root)) != nil else { return }
+        } else { g.notes[String(root)] = Glance.Note(title: String(title.prefix(30)), value: String(value.prefix(60)), at: .now) }
         Board.publish(g)
     }
 
