@@ -766,7 +766,7 @@ private struct Row: View {
                         Text(t.words).foregroundStyle(.secondary)
                         if last {
                             // 密钥不对，再试多少次都一样：直接去换（存过再打开的只剩那句话，照字认）
-                            if t == .key || t.words == Trouble.key.words, let m = home.speaker ?? home.mind, let p = Provider.all.first(where: { $0.id == m.keyID }) { Button("更新密钥") { home.connecting = p } }
+                            if t == .key || [Trouble.key.words, "密钥不正确"].contains(t.words), let m = home.minds.first(where: { $0.id == bubble.who }) ?? home.mind, let p = Provider.all.first(where: { $0.id == m.keyID }) { Button("更新密钥") { home.connecting = p } }
                             Button("再试一次") { home.again() }
                         }
                     }

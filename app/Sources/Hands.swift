@@ -672,7 +672,7 @@ extension Home {
     }
 
     /// 提醒没定上，因为没给通知权限：聊天里直接说，给个去开的按钮，不靠 AI 转述
-    nonisolated static func mute(_ a: Act) -> Bool { ["remind_at", "follow_up", "call_back", "remind_near"].contains(a.name) && a.ticket == nil && a.result.contains("对方没允许 Yowo 发通知") }
+    nonisolated static func mute(_ a: Act) -> Bool { ["remind_at", "follow_up", "call_back", "remind_near"].contains(a.name) && a.ticket == nil && a.result.hasPrefix("对方没允许 Yowo 发通知") }
 
     /// 动过手以后，聊天里要不要留个痕迹
     func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || Home.mute(a) || (a.name == "photos" || a.name == "draw") && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.name == "film" && Reel.named(a.result) != nil || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id

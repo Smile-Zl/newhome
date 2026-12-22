@@ -428,7 +428,8 @@ struct Desk: View {
     private func carryText() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        Home.setDraft(home.id, t)
+        let had = Home.draft(home.id)      // 那边已经有写了一半的：接在后面，不盖掉
+        Home.setDraft(home.id, had.isEmpty || had == t ? t : had + "\n" + t)
         text = ""
     }
 

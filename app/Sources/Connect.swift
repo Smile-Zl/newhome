@@ -57,6 +57,7 @@ struct Connect: View {
         .safeAreaInset(edge: .bottom) { HelperBar() }
         .onAppear {
             if entry.isEmpty { entry = Keychain.read(provider.id + ".proxy") }
+            if entry.isEmpty, let m = home.minds.first(where: { $0.keyID == provider.id }), m.base != provider.base { entry = m.base }      // 走中转、自己电脑上的：换密钥时地址照旧
             if home.minds.isEmpty { guide = true }      // 头一回接：步骤直接摊开，不用自己找
         }
         .onChange(of: home.roads) { entry = Keychain.read(provider.id + ".proxy") }      // 小帮手替人填了：这页跟着换
