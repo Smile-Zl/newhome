@@ -10,12 +10,13 @@ final class Popup {
     private var answer: ((String?) -> Void)?
     private var quick = 0      // 一个接一个弹了几个
     private var last = Date.distantPast
+    private var gone = false      // 页面关了：之后的都不弹
 
     /// 点了确定回填的字（没有框的回空字），没点、问不出来回 nil
     func ask(_ kind: Kind, _ title: String, _ words: String, preset: String = "") async -> String? {
         quick = Date.now.timeIntervalSince(last) < 1 ? quick + 1 : 0
         defer { last = .now }
-        guard quick < 6, box == nil, let top = await Popup.top(), box == nil else { return nil }      // 弹个没完的（写成了死循环）：不弹了，不然人关都关不掉
+        guard quick < 6, box == nil, !gone, let top = await Popup.top(), box == nil, !gone else { return nil }      // 弹个没完的（写成了死循环）：不弹了，不然人关都关不掉
         return await withCheckedContinuation { (c: CheckedContinuation<String?, Never>) in
             answer = { c.resume(returning: $0) }
             let a = UIAlertController(title: title, message: String(words.prefix(1000)), preferredStyle: .alert)
@@ -31,6 +32,7 @@ final class Popup {
     /// 页面关了：弹着的也收掉，当没同意
     func drop() {
         let a = box
+        gone = true
         end(nil)
         a?.dismiss(animated: false)
     }
@@ -44,10 +46,10 @@ final class Popup {
     /// 没弹出来、或者底下那一页被收走带着它一起没了：没人能点了，当没同意（一直不回，网页就一直卡着）
     private func watch(_ a: UIAlertController) {
         Task { [weak self] in
-            var gone = 0
-            while let self, box === a, gone < 2 {
+            var lost = 0
+            while let self, box === a, lost < 2 {
                 try? await Task.sleep(for: .milliseconds(400))
-                gone = a.presentingViewController == nil ? gone + 1 : 0
+                lost = a.presentingViewController == nil ? lost + 1 : 0
             }
             if let self, box === a { end(nil) }
         }
