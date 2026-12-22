@@ -931,6 +931,7 @@ extension Home {
             try? FileManager.default.removeItem(at: box.files(one.id))
         }
         stash.drop(t.root)
+        Task { await Notify.drop(app: t.root) }      // 番茄钟还在倒数就删了：到点不再响
     }
 }
 

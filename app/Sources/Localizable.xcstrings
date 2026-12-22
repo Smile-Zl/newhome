@@ -358,9 +358,21 @@
     "%lld 张图片未能添加": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t add %lld photos."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn’t add %lld photo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn’t add %lld photos."
+                }
+              }
+            }
           }
         }
       }
@@ -380,6 +392,28 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld images weren’t added (they already exist, are too large, or can’t be read)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 条提醒未能恢复，请重新设定": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn’t restore %lld reminder. Set it again."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn’t restore %lld reminders. Set them again."
                 }
               }
             }

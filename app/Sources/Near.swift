@@ -38,7 +38,7 @@ extension Home {
     }
 
     /// 工具 remind_near
-    func remindNear(_ d: [String: Any]) async -> String {
+    func remindNear(_ d: [String: Any], for act: String) async -> String {
         let text = (d["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return "没写提醒什么" }
         let place = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -81,6 +81,7 @@ extension Home {
             c.removePendingNotificationRequests(withIdentifiers: [ticket])
             return "停下了"
         }
+        spotFor[act] = ticket
         let edge = leaving ? "对方走出那里 \(Int(radius)) 米以外时" : "对方走进那里 \(Int(radius)) 米以内时"
         return "定好了：\(edge)提醒「\(text)」。找到的地方是" + Home.say(spot) + (others.isEmpty ? "" : "（附近还有" + others.joined(separator: "、") + "）") + "。把这个地方告诉对方；不是对方说的那个，就用 pending 取消了、问清楚再定。到没到由手机系统判断，不一定一到就响"
     }

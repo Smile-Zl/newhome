@@ -520,6 +520,7 @@ extension Home {
         var asked = shown.map(\.id.uuidString)
         for b in shown { if let q = b.quoteOf { asked.append(q.uuidString) } }
         for b in shown { for f in b.felt { asked.append(f.to.uuidString) } }      // 贴过表情的那句可能已经压进提要了，也查一下
+        await maskMoving?.value
         let masks = try await vault?.chatMasks(asked) ?? [:]      // 查不到盖住了哪些，就先不发
         // 以前的引用没记是哪句：盖过字的库里就不带，免得忘掉的话从引用里回来
         let loose = shown.contains { $0.quote != nil && $0.quoteOf == nil } ? !((try await vault?.chatMasks() ?? [:]).isEmpty) : false

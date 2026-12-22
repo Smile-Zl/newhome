@@ -56,13 +56,13 @@ nonisolated struct Hold: Sendable {
         let d = try Hold.load(url)
         var name = String(url.lastPathComponent.prefix(120))
         let sum = Move.sha(d)
-        let before = all()
+        let before = all(), gone = Set(goneNames)      // 删掉的名字也不再给别的文件用：旧消息点开会串到新文件上
         if let had = before.first(where: { $0.name == name && $0.size == d.count && file($0).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }) { return had }
         // 同名但不是同一份：名字后面排个号。消息里记的是名字，重名了旧消息会指到新文件上
-        if before.contains(where: { $0.name == name }) {
+        if gone.contains(name) || before.contains(where: { $0.name == name }) {
             let dot = name.lastIndex(of: "."), stem = dot.map { String(name[..<$0]) } ?? name, ext = dot.map { String(name[$0...]) } ?? ""
             var k = 2
-            while before.contains(where: { $0.name == "\(stem) \(k)\(ext)" }) { k += 1 }
+            while gone.contains("\(stem) \(k)\(ext)") || before.contains(where: { $0.name == "\(stem) \(k)\(ext)" }) { k += 1 }
             name = "\(stem) \(k)\(ext)"
         }
         // 不是纯文字的（PDF、Word、表格、图片…），还有网页、RTF：把里面的字取出来另存一份，AI 读的是这一份
@@ -148,7 +148,12 @@ nonisolated struct Hold: Sendable {
         var l = all()
         l.removeAll { $0.id == c.id }
         try keep(l)
+        if !goneNames.contains(c.name) { try? JSONEncoder().encode(Array((goneNames + [c.name]).suffix(500))).write(to: goneList, options: .atomic) }
     }
+
+    private var goneList: URL { home.appending(path: "gone.json") }
+    /// 删掉过的文件叫什么
+    private var goneNames: [String] { (try? JSONDecoder().decode([String].self, from: Data(contentsOf: goneList))) ?? [] }
 
     /// 按字节截，不把一个字截成两半
     static func cut(_ s: String, _ bytes: Int) -> String {

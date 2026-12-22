@@ -1,0 +1,108 @@
+import CoreLocation
+import UserNotifications
+
+/// 备份里带上排着的提醒、跟进、预约通话、到地方提醒和闹钟；换回备份以后照原来的编号重新排上。
+/// 不带的话，换了手机聊天里还写着「定好了」，到点却不响
+nonisolated struct Requeue: Codable, Sendable {
+    nonisolated struct Note: Codable, Equatable, Sendable {
+        var id: String
+        var title: String
+        var body: String
+        var info: [String: String]
+        var urgent: Bool
+        var kind: String           // 长按有哪几个动作
+        var at: Double? = nil      // 一次性的几点
+        var rule: Rule? = nil      // 重复的
+        var spot: Spot? = nil      // 到地方的
+    }
+    nonisolated struct Spot: Codable, Equatable, Sendable { var lat: Double; var lon: Double; var radius: Double; var leaving: Bool }
+
+    var notes: [Note]
+    var rings: [String: Ringer.Kept]
+    var watches: [Watch]
+
+    static let key = "restore.queue"
+
+    /// 从排着的通知里记下来。工作日那种一条拆成五条的，并回一条；主动消息、小应用的不带
+    static func notes(_ all: [UNNotificationRequest]) -> [Note] {
+        var out: [Note] = []
+        for r in all where r.identifier.hasPrefix("later.") && !r.identifier.hasPrefix("later.reach.") {
+            let id = Rule.base(r.identifier)
+            guard !out.contains(where: { $0.id == id }) else { continue }
+            var info: [String: String] = [:]
+            for (k, v) in r.content.userInfo { if let k = k as? String, let v = v as? String { info[k] = v } }
+            var n = Note(id: id, title: r.content.title, body: r.content.body, info: info, urgent: r.content.interruptionLevel == .timeSensitive, kind: r.content.categoryIdentifier)
+            if let t = r.trigger as? UNLocationNotificationTrigger, let c = t.region as? CLCircularRegion {
+                n.spot = Spot(lat: c.center.latitude, lon: c.center.longitude, radius: c.radius, leaving: c.notifyOnExit)
+            } else if let rule = Rule(r) { n.rule = rule }
+            else if let at = (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() { n.at = at.timeIntervalSince1970 }
+            else { continue }
+            out.append(n)
+        }
+        return out
+    }
+
+    /// 换回来以后还要排哪几条：聊天还在、还没过点、现在没排着的
+    static func due(_ all: [Note], chats: Set<String>, have: Set<String>, now: Date = .now) -> [Note] {
+        all.filter { n in
+            !have.contains(n.id) && (n.info["chat"].map(chats.contains) ?? true) && (n.rule != nil || n.spot != nil || (n.at ?? 0) > now.timeIntervalSince1970 + 5)
+        }
+    }
+}
+
+extension Home {
+    static var requeuing = false
+
+    /// 现在排着的，打进备份
+    static func packQueue() async -> Data? {
+        let reqs = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        return try? JSONEncoder().encode(Requeue(notes: Requeue.notes(reqs), rings: Ringer.live, watches: Scout.list))
+    }
+
+    /// 换回备份以后头一次打开：换掉的那些聊天定的撤掉，备份里的重新排上
+    func requeue() async {
+        guard !Home.requeuing, let data = UserDefaults.standard.data(forKey: Requeue.key) else { return }
+        Home.requeuing = true
+        defer { Home.requeuing = false; UserDefaults.standard.removeObject(forKey: Requeue.key) }
+        let chats = Set(entries.map(\.id.uuidString)), c = UNUserNotificationCenter.current()
+        let now = await c.pendingNotificationRequests().filter { $0.identifier.hasPrefix("later.") }
+        let orphan = now.filter { ($0.content.userInfo["chat"] as? String).map { !chats.contains($0) } ?? false }.map(\.identifier)
+        c.removePendingNotificationRequests(withIdentifiers: orphan)
+        Ringer.cancel(Ringer.live.filter { !chats.contains($0.value.chat) }.map(\.key))
+        for w in Scout.list where !chats.contains(w.chat) { Scout.remove([w.ticket]) }
+        guard let q = try? JSONDecoder().decode(Requeue.self, from: data) else { return }      // 早先的备份没带
+        let have = Set(now.map { Rule.base($0.identifier) })
+        let notes = Requeue.due(q.notes, chats: chats, have: have).filter { $0.spot == nil || Locator.on }
+        var missed = 0
+        if !notes.isEmpty {
+            if await Notify.ask() {
+                for n in notes { if !(await put(n)) { missed += 1 } }
+                for w in q.watches where notes.contains(where: { $0.id == w.ticket }) { Scout.add(w) }
+            } else { missed += notes.count }
+        }
+        let live = Ringer.live
+        let rings = q.rings.filter { t, k in live[t] == nil && chats.contains(k.chat) && (k.rule != nil || k.at > Date.now.timeIntervalSince1970 + 5) }
+        if !rings.isEmpty {
+            if await Ringer.ask() {
+                for (t, k) in rings { do { try await Ringer.set(t, k, tint: ringTint) } catch { missed += 1 } }
+            } else { missed += rings.count }
+        }
+        if missed > 0 { flash(String(localized: "\(missed) 条提醒未能恢复，请重新设定")) }
+    }
+
+    private func put(_ n: Requeue.Note) async -> Bool {
+        let c = UNMutableNotificationContent()
+        c.title = n.title
+        c.body = n.body
+        c.sound = .default
+        c.categoryIdentifier = n.kind
+        c.userInfo = n.info
+        c.interruptionLevel = n.urgent ? .timeSensitive : .active
+        if let s = n.spot {
+            let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon), radius: s.radius, identifier: n.id)
+            (region.notifyOnEntry, region.notifyOnExit) = (!s.leaving, s.leaving)
+            return (try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: n.id, content: c, trigger: UNLocationNotificationTrigger(region: region, repeats: false)))) != nil
+        }
+        return (try? await Notify.place(c, id: n.id, at: n.at.map { Date(timeIntervalSince1970: $0) } ?? n.rule?.next() ?? .now, rule: n.rule)) != nil
+    }
+}

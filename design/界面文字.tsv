@@ -1005,7 +1005,8 @@ Sources	覆盖		Overwrite
 Sources	编辑期间内容已被更改，保存将覆盖这些更改。		This content was changed while you were editing. Saving will overwrite those changes.
 Sources	聊天未能保存，请检查存储空间		Couldn’t save the chat. Check your storage.
 Sources	AI 正在回复，请稍后再试		The AI is replying. Try again shortly.
-Sources	%lld 张图片未能添加		Couldn’t add %lld photos.
+Sources	%lld 张图片未能添加		one:Couldn’t add %lld photo.|other:Couldn’t add %lld photos.
 Widgets	回复已暂停		Reply paused
 Widgets	已暂停		Paused
 Widgets	%@ 回复已暂停		%@ Paused
+Sources	%lld 条提醒未能恢复，请重新设定		one:Couldn’t restore %lld reminder. Set it again.|other:Couldn’t restore %lld reminders. Set them again.

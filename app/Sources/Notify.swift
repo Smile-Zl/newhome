@@ -71,6 +71,13 @@ import UserNotifications
         c.removeDeliveredNotifications(withIdentifiers: shown)
     }
 
+    /// 一个小程序删了：它定的还没到点的、已经弹出来的都撤
+    nonisolated static func drop(app root: Int) async {
+        let c = UNUserNotificationCenter.current(), head = "app.\(root)."
+        c.removePendingNotificationRequests(withIdentifiers: await c.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(head) })
+        c.removeDeliveredNotifications(withIdentifiers: await c.deliveredNotifications().map(\.request.identifier).filter { $0.hasPrefix(head) })
+    }
+
     /// 小程序定的到点提醒（番茄钟、倒计时）：标题是小程序的名字
     nonisolated static func appID(_ root: Int, _ key: String) -> String { "app.\(root).\(key)" }
     nonisolated static func app(root: Int, name: String, key: String, text: String, at: Date) async {

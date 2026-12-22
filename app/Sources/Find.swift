@@ -60,7 +60,10 @@ struct Finder: View {
                 try? await Task.sleep(for: .milliseconds(250))      // 停一下再搜，打字时不一直扫
                 if Task.isCancelled { return }
                 looking = true
-                hits = await home.findLines(words)
+                hits = []      // 上一个词搜到的不留着：点了会跳错地方
+                let got = await home.findLines(words)
+                if Task.isCancelled { return }      // 又换了词：慢回来的这次不算
+                hits = got
                 looking = false
             }
             .task { days = await home.chatDays() }

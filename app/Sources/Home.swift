@@ -280,6 +280,8 @@ import UserNotifications
     @ObservationIgnored var queue: [(who: String, gate: Bool)] = []      // 群里这一回接下来谁说
     var sureAsk: String?                         // 正在问能不能动家里要紧的设备（门锁、安防、车库门）
     @ObservationIgnored var sureAnswer: CheckedContinuation<Bool, Never>?
+    @ObservationIgnored var spotFor: [String: String] = [:]      // 这一步排上的到地方提醒
+    @ObservationIgnored var maskMoving: Task<Void, Never>?      // 正在把盖住的字搬到改过的那句上
     @ObservationIgnored var shotFor: [String: String] = [:]
     @ObservationIgnored var scouting: Set<String> = []                 // 正在替它查的跟进（前后台不重复查）
     @ObservationIgnored var scoutLoop: Task<Void, Never>?
@@ -753,7 +755,7 @@ import UserNotifications
     static func unschedule(_ bs: ArraySlice<Bubble>) { unschedule(bs.flatMap(\.acts)[...]) }
 
     static func unschedule(_ acts: ArraySlice<Act>) {
-        let left = acts.filter { $0.gone != true }.compactMap(\.ticket)
+        let left = acts.filter { $0.gone != true }.compactMap { $0.ticket ?? $0.spot }
         if !left.isEmpty { Notify.revoke(left); Scout.remove(left) }
     }
 
@@ -1119,6 +1121,7 @@ import UserNotifications
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at, acts[i].rule) = (t.id, t.at.timeIntervalSince1970, t.rule) }
+                        if let t = spotFor.removeValue(forKey: acts[i].id) { acts[i].spot = t }
                         if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }
                         if i < b.acts.count { withAnimation(Motion.pick(Motion.fade)) { b.acts[i] = acts[i] } }      // 这一步做完了（等的时候点了停下，这几步可能已经被拿掉）
                         if let s = shotFor.removeValue(forKey: acts[i].id) { acts[i].shot = s }
@@ -2023,6 +2026,10 @@ extension Home {
         (n.quoteOf, n.memoBy, n.searched, n.ears) = (b.quoteOf, b.memoBy, b.searched, b.ears)
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
         (n.marks, n.gave, n.felt) = (b.marks, b.gave, b.felt)
+        if let vault {      // 忘掉的字还留在这句里的，照样盖着：搬到新编号上，发给 AI 之前等它搬完
+            let was = b.text, from = b.id.uuidString, to = n.id.uuidString, before = maskMoving
+            maskMoving = Task { await before?.value; try? await vault.carryMasks(from: from, to: to, was: was, now: t) }
+        }
         for x in bubbles {      // 编号换了：指着它的跟着换
             if x.gave?.to == b.id { x.gave?.to = n.id }
             for k in x.felt.indices where x.felt[k].to == b.id { x.felt[k].to = n.id }

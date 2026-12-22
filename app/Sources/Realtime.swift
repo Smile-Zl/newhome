@@ -120,6 +120,23 @@ nonisolated enum Realtime {
         case other
     }
 
+    /// 这一回合用了多少（记进「用量」）。OpenAI、千问在 response.done 里；Gemini 单独带一份
+    static func usage(_ k: Kind, _ e: [String: Any]) -> Usage? {
+        var u = Usage()
+        if k == .gemini {
+            guard let d = e["usageMetadata"] as? [String: Any] else { return nil }
+            u.cacheRead = d["cachedContentTokenCount"] as? Int ?? 0
+            u.input = max(0, (d["promptTokenCount"] as? Int ?? 0) - u.cacheRead)
+            u.output = (d["responseTokenCount"] as? Int ?? 0) + (d["thoughtsTokenCount"] as? Int ?? 0)
+        } else {
+            guard e["type"] as? String == "response.done", let d = (e["response"] as? [String: Any])?["usage"] as? [String: Any] else { return nil }
+            u.cacheRead = (d["input_token_details"] as? [String: Any])?["cached_tokens"] as? Int ?? 0
+            u.input = max(0, (d["input_tokens"] as? Int ?? 0) - u.cacheRead)
+            u.output = d["output_tokens"] as? Int ?? 0
+        }
+        return u.isEmpty ? nil : u
+    }
+
     static func parse(_ k: Kind, _ e: [String: Any]) -> [Event] {
         if k == .gemini {
             if e["setupComplete"] != nil { return [.ready] }
@@ -424,6 +441,11 @@ extension Call {
         var cut = Set<String>()               // 被她打断的那几回回复：迟到的声音和字都不要
         var playing: (item: String, rid: String)?
         var got = 0.0                         // 正放着的这条，收到了多少毫秒的声音
+        var tally: Usage?                     // 这一回合用了多少：一回合里报好几次的只认最后一次
+        func pay() {
+            if let u = tally { home.spend(u, on: nil, model: Realtime.model(m), base: m.base) }
+            tally = nil
+        }
         var started = false
         var muted = false                     // 按了「打断」：这一回剩下的声音和字都不要，到它这回完、或者她开口为止
         func addMine(_ text: String) -> Bubble {
@@ -464,6 +486,7 @@ extension Call {
         defer {      // 不管怎么结束：认不出字的占位填上、存好
             link.close()
             realtime = nil
+            pay()
             for b in mine.values where b.text.isEmpty { b.text = "（语音）" }
             if let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines) }
             if home.id == bound { keepHalf(); home.save() }
@@ -483,6 +506,7 @@ extension Call {
             }
             if gone() { break }      // 等消息的时候挂了、换了对话
             if link.failed { trouble = String(localized: "实时语音连接已断开"); setPhase(.ended); return }
+            if let u = Realtime.usage(k, raw) { tally = u }
             for e in Realtime.parse(k, raw) {
                 switch e {
                 case .ready:
@@ -534,6 +558,7 @@ extension Call {
                     home.place(b)
                     markTalked()
                 case .turnDone:
+                    pay()
                     playing = nil
                     muted = false
                     if phase != .ended { setPhase(.listening) }

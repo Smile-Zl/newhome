@@ -11,6 +11,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var at: Double? = nil        // 它几点到
     var rule: Rule? = nil        // 重复的：几点、周几、几号
     var gone: Bool? = nil        // 她在聊天里取消了
+    var spot: String? = nil      // 到地方提醒排上的那条通知：没有时间可改，不摆回执，删掉这句时照着撤
     var meme: String? = nil      // send_sticker 发出去的那张表情
 
     var looks: [Look] {
@@ -943,7 +944,7 @@ extension Home {
         case "reminder_add":
             return await reminderAdd(d)
         case "remind_near":
-            return await remindNear(d)
+            return await remindNear(d, for: one.id)
         case "pending":
             return await pending(d)
         case "calendar_change":

@@ -1066,6 +1066,31 @@ struct CoreTests {
         #expect(back.allSatisfy { $0.z == nil })
     }
 
+    @Test func 改过的句子忘掉的字照样盖着() {
+        let was = "我家住在梧桐路八号，别告诉别人"
+        func cut(_ s: String, in t: String) -> Range<Int> { let r = t.range(of: s)!; return t.utf8.distance(from: t.startIndex, to: r.lowerBound)..<t.utf8.distance(from: t.startIndex, to: r.upperBound) }
+        let c = cut("梧桐路八号", in: was)
+        func left(_ now: String) -> String { Vault.cover(now, Vault.carry([c], was: was, now: now)) }
+        #expect(left(was + "！") == "我家住在…，别告诉别人！")
+        #expect(left("嗯，我家住在梧桐路八号，别告诉别人") == "嗯，我家住在…，别告诉别人")
+        #expect(!left("我家住在梧桐路九号，别告诉别人").contains("梧桐路"))
+        #expect(left("今天天气不错") == "今天天气不错")
+    }
+
+    @Test func 换回备份提醒重新排上() {
+        func n(_ id: String, chat: String, at: Double?, rule: Rule? = nil) -> Requeue.Note { .init(id: id, title: "", body: "喝水", info: ["chat": chat], urgent: false, kind: "remind", at: at, rule: rule) }
+        let now = Date(timeIntervalSince1970: 1_000_000), soon = 1_003_600.0
+        let all = [n("later.a", chat: "x", at: soon), n("later.b", chat: "x", at: 999_000), n("later.c", chat: "没了", at: soon), n("later.d", chat: "x", at: soon), n("later.e", chat: "x", at: nil, rule: Rule(.daily, now))]
+        #expect(Requeue.due(all, chats: ["x"], have: ["later.d"], now: now).map(\.id) == ["later.a", "later.e"])
+    }
+
+    @Test func 实时语音记用量() {
+        let a = Realtime.usage(.openai, ["type": "response.done", "response": ["usage": ["input_tokens": 100, "output_tokens": 20, "input_token_details": ["cached_tokens": 60]]]])
+        #expect(a == Usage(input: 40, output: 20, cacheRead: 60))
+        #expect(Realtime.usage(.gemini, ["usageMetadata": ["promptTokenCount": 9, "responseTokenCount": 5]]) == Usage(input: 9, output: 5))
+        #expect(Realtime.usage(.qwen, ["type": "response.audio.delta"]) == nil)
+    }
+
     @Test func 长的分几截念完() {
         #expect(Tts.pieces("好。") == ["好。"])
         #expect(Tts.pieces("  \n").isEmpty)

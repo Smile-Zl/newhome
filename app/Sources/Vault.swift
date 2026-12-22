@@ -459,6 +459,33 @@ actor Vault {
         return String(decoding: out, as: UTF8.self)
     }
 
+    /// 一句话改过以后，原来盖住的那几处落在哪：没动到的部分跟着挪，改过的字不盖（按字节算，跟 masks 一样）
+    nonisolated static func carry(_ cuts: [Range<Int>], was: String, now: String) -> [Range<Int>] {
+        let a = Array(was.utf8), b = Array(now.utf8), most = min(a.count, b.count)
+        var p = 0
+        while p < most, a[p] == b[p] { p += 1 }
+        while p > 0, p < b.count, b[p] & 0xC0 == 0x80 { p -= 1 }      // 不把一个字切成两半
+        var s = 0
+        while s < most - p, a[a.count - 1 - s] == b[b.count - 1 - s] { s += 1 }
+        while s > 0, b[b.count - s] & 0xC0 == 0x80 { s -= 1 }
+        let tail = a.count - s, shift = b.count - a.count
+        var out: [Range<Int>] = []
+        for c in cuts {
+            if c.lowerBound < min(c.upperBound, p) { out.append(c.lowerBound..<min(c.upperBound, p)) }
+            let from = max(c.lowerBound, tail), to = min(c.upperBound, a.count)
+            if from < to { out.append((from + shift)..<(to + shift)) }
+        }
+        return out
+    }
+
+    /// 改了一句、换了编号：盖住的字跟过去
+    func carryMasks(from: String, to: String, was: String, now: String) throws {
+        let cuts = try masks(source: "chat", message: from)
+        for r in Vault.carry(cuts, was: was, now: now) {
+            try db.run("INSERT OR IGNORE INTO masks(source, message, start, end) VALUES('chat', ?, ?, ?)", .text(to), .int(Int64(r.lowerBound)), .int(Int64(r.upperBound)))
+        }
+    }
+
     /// 这个 app 里的聊天，哪几句有盖住的地方
     func chatMasks(_ ids: [String]) throws -> [String: [Range<Int>]] {
         guard !ids.isEmpty else { return [:] }

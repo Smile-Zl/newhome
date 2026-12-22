@@ -86,7 +86,7 @@ nonisolated enum Backup {
         let all = files(chats)
         let talks = Set(all.compactMap { f in f.hasSuffix(".json") ? UUID(uuidString: String(f.dropLast(5))) : nil })      // 一段段聊天：连着它早的那几截一起抄
         for t in talks { try await copyTalk(t.uuidString, from: chats, to: into) }
-        for f in all where !f.hasPrefix("index.json") && !f.hasPrefix("vault/") && !f.hasPrefix("unsent/") && !skip.contains(f) && !f.hasSuffix(".new") && !f.hasSuffix(".gone") && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
+        for f in all where !f.hasPrefix("index.json") && !f.hasPrefix("vault/") && !f.hasPrefix("unsent/") && !f.hasPrefix("trash/") && !skip.contains(f) && !f.hasSuffix(".new") && !f.hasSuffix(".gone") && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
             let to = into.appending(path: f)
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: chats.appending(path: f), to: to)
@@ -275,6 +275,7 @@ nonisolated enum Backup {
             for k in keys where s[k] != nil || !home.contains(k) || s.keys.contains(where: home.contains) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
             if defaults == .standard, let c = s[Backup.cards] as? Data, let cards = try? JSONDecoder().decode([Card].self, from: c) { Board.save(cards) }      // 带着小组件的备份：换上它的小组件
+            defaults.set(s[Requeue.key] as? Data ?? Data(), forKey: Requeue.key)      // 打开以后重新排上（见 Requeue）；早先的备份没带，也要把换掉的聊天定的撤掉
             // 换回备份：聊天里贴过的记忆可能是那时的、可能已经过期，都不再贴
             defaults.set(Int.random(in: 1_000_000...9_000_000), forKey: "memoEdits")
             defaults.removeObject(forKey: "memoDay")
@@ -290,8 +291,9 @@ nonisolated enum Backup {
     static func lack(_ n: Int) -> String { String(localized: "备份已完成。有 \(n) 段对话的部分内容在此设备上已损坏，未包含在备份中。") }
 
     /// 设置：只抄要跟着走的那几样
-    static func settings(_ d: UserDefaults = .standard) -> Data {
+    static func settings(_ d: UserDefaults = .standard, queue: Data? = nil) -> Data {
         var out: [String: Any] = [:]
+        if let queue { out[Requeue.key] = queue }      // 排着的提醒、闹钟
         for k in keys { if let v = d.object(forKey: k) { out[k] = v } }
         if out["home.board"] == nil { out["home.board"] = Data() }      // 没摆过也写上：恢复时认得出这是带着首页的备份（空的读出来就是没摆）
         if d == .standard, let c = try? JSONEncoder().encode(Board.cards) { out[Backup.cards] = c }      // 桌面小组件存在 App Group 里，不在 UserDefaults：单独带上（首页上的小组件块认它们）
@@ -322,7 +324,7 @@ extension Home {
         flush()
         let stamp = Date.now.formatted(.iso8601.year().month().day()) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "Yowo 备份 " + stamp.replacing(":", with: ""))
-        let settings = Backup.settings()
+        let settings = Backup.settings(queue: await Home.packQueue())
         do {
             let gaps = try await Task.detached { [shelf, vault] in try await Backup.pack(chats: shelf.home, vault: vault, settings: settings, to: out) }.value
             return (out, nil, gaps.count)
