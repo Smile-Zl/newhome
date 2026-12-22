@@ -640,10 +640,10 @@ struct CoreTests {
     }
 
     @Test func 办公文档取得出字() {
-        let word = zipped([("word/document.xml", "<w:document><w:body><w:p><w:r><w:t>周一开会</w:t></w:r></w:p><w:p><w:r><w:t>带 A &amp; B 两份</w:t></w:r></w:p></w:body></w:document>")])
+        let word = zipped([("word/document.xml", "<w:document xmlns:w=\"w\"><w:body><w:p><w:r><w:t>周一开会</w:t></w:r></w:p><w:p><w:r><w:t>带 A &amp; B 两份</w:t></w:r></w:p></w:body></w:document>")])
         #expect(Zip.list(word)["word/document.xml"]?.size == Zip.list(word)["word/document.xml"]?.packed)
         #expect(FileText.text(word, name: "会议.docx") == "周一开会\n带 A & B 两份")
-        let slides = zipped([("ppt/slides/slide2.xml", "<p:sld><a:p><a:r><a:t>第二</a:t></a:r></a:p></p:sld>"), ("ppt/slides/slide1.xml", "<p:sld><a:p><a:r><a:t>第一</a:t></a:r></a:p></p:sld>")])
+        let slides = zipped([("ppt/slides/slide2.xml", "<p:sld xmlns:p=\"p\" xmlns:a=\"a\"><a:p><a:r><a:t>第二</a:t></a:r></a:p></p:sld>"), ("ppt/slides/slide1.xml", "<p:sld xmlns:p=\"p\" xmlns:a=\"a\"><a:p><a:r><a:t>第一</a:t></a:r></a:p></p:sld>")])
         #expect(FileText.text(slides, name: "汇报.pptx") == "第 1 页\n第一\n\n第 2 页\n第二")
         let sheet = zipped([("xl/sharedStrings.xml", "<sst><si><t>品名</t></si><si><t>牛奶</t></si></sst>"),
                             ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>12.5</v></c></row><row r=\"2\"><c r=\"A2\" t=\"s\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row></sheetData></worksheet>")])
@@ -653,6 +653,44 @@ struct CoreTests {
         #expect(FileText.text(Data([0xFF, 0xFE, 0x00, 0x01]), name: "图.bin") == nil)      // 几个字节的二进制：不猜成字
         #expect(FileText.text(Data([0xFF, 0xFE, 0x60, 0x4F, 0x7D, 0x59]), name: "老文件.txt") == "你好")      // 文字后缀：别的编码也认
         #expect(Zip.list(Data("不是压缩包".utf8)).isEmpty && FileText.text(Data("不是压缩包".utf8), name: "坏的.docx") == nil)
+    }
+
+    @Test func Word里删掉的字和目录代码不读() {
+        let x = "<w:document xmlns:w=\"w\" xmlns:mc=\"mc\"><w:body><w:p><w:pPr><w:tabs><w:tab w:val=\"left\"/></w:tabs></w:pPr><w:r><w:instrText>TOC \\o 1-3</w:instrText></w:r><w:r><w:t>目录</w:t><w:tab/><w:t>1</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>租金</w:t></w:r><w:del><w:r><w:delText>五千</w:delText></w:r></w:del><w:ins><w:r><w:t>六千</w:t></w:r></w:ins></w:p>"
+            + "<w:p><mc:AlternateContent><mc:Choice><w:t>框里</w:t></mc:Choice><mc:Fallback><w:t>框里</w:t></mc:Fallback></mc:AlternateContent></w:p>"
+            + "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>乙</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>"
+        #expect(FileText.text(zipped([("word/document.xml", x)]), name: "合同.docx") == "目录\t1\n租金六千\n框里\n甲\t乙")
+    }
+
+    @Test func Excel的日期不是一串数字() {
+        #expect(FileText.when(46014, .day) == "2025-12-23" && FileText.when(46014.5, .day) == "2025-12-23 12:00" && FileText.when(1, .day) == "1900-01-01")
+        #expect(FileText.when(0.375, .time) == "9:00" && FileText.when(1.0625, .time) == "25:30" && FileText.when(44552, .day, late: true) == "2025-12-23")
+        #expect(FileText.moment(id: 14, code: nil) == .day && FileText.moment(id: 20, code: nil) == .time && FileText.moment(id: 2, code: nil) == nil)
+        #expect(FileText.moment(id: 176, code: "yyyy\"年\"m\"月\"d\"日\";@") == .day && FileText.moment(id: 177, code: "[h]:mm") == .time)
+        #expect(FileText.moment(id: 178, code: "[Red]#,##0.00\" days\"") == nil && FileText.moment(id: 179, code: "General") == nil)
+        // 工作表照用户排的先后，带名字；格子里换的行不拆开那一排
+        let book = zipped([("xl/workbook.xml", "<workbook xmlns:r=\"r\"><sheets><sheet name=\"十二月\" sheetId=\"2\" r:id=\"rId2\"/><sheet name=\"十一月\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"),
+                           ("xl/_rels/workbook.xml.rels", "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Target=\"/xl/worksheets/sheet2.xml\"/></Relationships>"),
+                           ("xl/styles.xml", "<styleSheet><cellStyleXfs><xf numFmtId=\"9\"/></cellStyleXfs><cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/></cellXfs></styleSheet>"),
+                           ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row><c r=\"A1\"><v>1</v></c></row></sheetData></worksheet>"),
+                           ("xl/worksheets/sheet2.xml", "<worksheet><sheetData><row><c r=\"A1\" s=\"1\"><v>46014</v></c><c r=\"B1\" t=\"inlineStr\"><is><t>房租\n水电</t></is></c><c r=\"C1\" s=\"0\"/></row></sheetData></worksheet>")])
+        #expect(FileText.text(book, name: "账.xlsx") == "工作表 1「十二月」\n2025-12-23\t房租 水电\n\n工作表 2「十一月」\n1")
+    }
+
+    @Test func 电子书照章节读() {
+        let book = zipped([("META-INF/container.xml", "<container><rootfiles><rootfile full-path=\"OEBPS/content.opf\"/></rootfiles></container>"),
+                           ("OEBPS/content.opf", "<package><manifest><item id=\"a\" href=\"text/1.xhtml\"/><item id=\"b\" href=\"text/%E4%BA%8C.xhtml\"/></manifest><spine><itemref idref=\"b\"/><itemref idref=\"a\"/></spine></package>"),
+                           ("OEBPS/text/1.xhtml", "<html><head><title>书名</title></head><body><p>后面</p></body></html>"),
+                           ("OEBPS/text/二.xhtml", "<html><body><h1>第一章</h1><p>开头&#8230;</p></body></html>")])
+        #expect(FileText.text(book, name: "书.epub") == "第一章\n开头…\n\n后面")
+    }
+
+    @Test func 西欧老编码和特别长的一行() {
+        #expect(FileText.text(Data([0x63, 0x61, 0x66, 0xE9, 0x20, 0x4D, 0xFC, 0x6C, 0x6C, 0x65, 0x72]), name: "a.csv") == "café Müller")
+        #expect(FileText.text(Data([0xC4, 0xE3, 0xBA, 0xC3]), name: "a.txt") == "你好")
+        let long = String(repeating: "字", count: 5000) + "尾"
+        #expect(Hold.slice(long, from: 3, count: 1) == "第 3–3 行，一共 3 行：\n" + String(repeating: "字", count: 1000) + "尾")
     }
 
     @Test func 淡入只出写完整的段落() {

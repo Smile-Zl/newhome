@@ -6,19 +6,20 @@ import UIKit
 import Vision
 
 /// 把一份文件变成 AI 读得了的字，都在手机上做，不管接的是哪一家都能读：
-/// 文字文件原样（UTF-8 以外的编码也认）；PDF 取文字层，扫描件一页页认字；Word、Excel、PowerPoint 拆开取里面的字；
+/// 文字文件原样（UTF-8 以外的编码也认）；PDF 取文字层，扫描件一页页认字；Word、Excel、PowerPoint、ePub 拆开取里面的字（Office.swift）；
 /// RTF、网页去掉格式；图片认字。实在读不出来是 nil
 nonisolated enum FileText {
-    static let most = 2_000_000      // 取出来的字最多留这么多字节
+    static let most = 20_000_000     // 取出来的字最多留这么多字节
     static let wordy: Set<String> = ["txt", "text", "csv", "tsv", "md", "log", "json", "xml", "yaml", "yml", "ini", "srt", "lrc", "tex"]
 
     static func text(_ data: Data, name: String) -> String? {
         let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
         let got: String? = switch ext {
         case "pdf": pdf(data)
-        case "docx": docx(data)
-        case "pptx": pptx(data)
-        case "xlsx": xlsx(data)
+        case "docx", "docm", "dotx": docx(data)
+        case "pptx", "pptm", "ppsx": pptx(data)
+        case "xlsx", "xlsm": xlsx(data)
+        case "epub": epub(data)
         case "rtf": (try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))?.string
         case "html", "htm": plain(data).map(web)
         case "png", "jpg", "jpeg", "heic", "heif", "gif", "webp", "bmp", "tiff": Home.letters(data)
@@ -26,16 +27,28 @@ nonisolated enum FileText {
         default: String(data: data, encoding: .utf8) ?? (wordy.contains(ext) ? plain(data) : nil)
         }
         guard let t = got?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
-        return Hold.cut(t, most)
+        return t.utf8.count > most ? Hold.cut(t, most) + "\n（文件太长，后面的没有取出来）" : t
     }
 
-    /// 文字文件：UTF-8、带标记的 UTF-16、国标码都认。里面有一堆怪字符的不算文字
+    /// 文字文件：UTF-8、带标记的 UTF-16、国标码、西欧的老编码都认。里面有一堆怪字符的不算文字
     static func plain(_ d: Data) -> String? {
         if let s = String(data: d, encoding: .utf8) { return s }
         if d.starts(with: [0xFF, 0xFE]) || d.starts(with: [0xFE, 0xFF]), let s = String(data: d, encoding: .utf16) { return s }
         let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-        guard !d.prefix(4096).contains(0), let s = String(data: d, encoding: gb) else { return nil }
-        return s
+        guard !d.prefix(4096).contains(0) else { return nil }
+        if !western(d), let s = String(data: d, encoding: gb) { return s }
+        return String(data: d, encoding: .windowsCP1252) ?? String(data: d, encoding: .isoLatin1)
+    }
+
+    /// 是不是西欧文字的老编码（café、Müller）：带重音的字母都是单个夹在英文字母里，汉字是两个字节连着
+    static func western(_ d: Data) -> Bool {
+        let b = [UInt8](d.prefix(200_000))
+        var alone = 0, high = 0
+        for i in b.indices where b[i] >= 0x80 {
+            high += 1
+            if (i == 0 || b[i - 1] < 0x80), i + 1 == b.count || b[i + 1] < 0x80 { alone += 1 }
+        }
+        return alone * 2 > high
     }
 
     // MARK: PDF
@@ -127,56 +140,6 @@ nonisolated enum FileText {
         return (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
-    // MARK: Word、PowerPoint、Excel（都是压缩包里装着 XML）
-
-    static func docx(_ d: Data) -> String? {
-        let list = Zip.list(d)
-        guard let e = list["word/document.xml"], let x = Zip.read(d, e) else { return nil }
-        return strip(String(decoding: x, as: UTF8.self), lines: ["</w:p>", "<w:br/>", "</w:tr>"], tabs: ["<w:tab/>", "</w:tc>"])
-    }
-
-    static func pptx(_ d: Data) -> String? {
-        let list = Zip.list(d)
-        let slides = list.keys.filter { $0.hasPrefix("ppt/slides/slide") && $0.hasSuffix(".xml") }.sorted { number($0) < number($1) }
-        let out = slides.enumerated().compactMap { i, n -> String? in
-            guard let e = list[n], let x = Zip.read(d, e) else { return nil }
-            let t = strip(String(decoding: x, as: UTF8.self), lines: ["</a:p>", "<a:br/>"], tabs: []).trimmingCharacters(in: .whitespacesAndNewlines)
-            return t.isEmpty ? nil : "第 \(i + 1) 页\n" + t
-        }
-        return out.isEmpty ? nil : out.joined(separator: "\n\n")
-    }
-
-    static func xlsx(_ d: Data) -> String? {
-        let list = Zip.list(d)
-        // 文字单元格存的是编号，真的字在共用的那张表里
-        let shared: [String] = list["xl/sharedStrings.xml"].flatMap { Zip.read(d, $0) }.map { x in
-            all("<si>(.*?)</si>", String(decoding: x, as: UTF8.self)).map { m in all("<t[^>]*>([^<]*)</t>", m[1]).map { unescape($0[1]) }.joined() }
-        } ?? []
-        let sheets = list.keys.filter { $0.hasPrefix("xl/worksheets/sheet") && $0.hasSuffix(".xml") }.sorted { number($0) < number($1) }
-        let out = sheets.enumerated().compactMap { i, n -> String? in
-            guard let e = list[n], let x = Zip.read(d, e) else { return nil }
-            let rows = all("<row[^>]*>(.*?)</row>", String(decoding: x, as: UTF8.self)).prefix(5000).map { r in
-                // 空着的格子文件里不写：按每格的位置（A1、C1…）放回原来那一列
-                var cells: [String] = []
-                for c in all("<c([^>]*?)(?:/>|>(.*?)</c>)", r[1]) {
-                    let raw = all("<v>([^<]*)</v>", c[2]).first?[1] ?? all("<t[^>]*>([^<]*)</t>", c[2]).map { $0[1] }.joined()
-                    let v: String = if c[1].contains("t=\"s\""), let k = Int(raw), shared.indices.contains(k) { shared[k] } else { unescape(raw) }
-                    let at = all("r=\"([A-Z]+)[0-9]+\"", c[1]).first.map { column($0[1]) } ?? cells.count
-                    while cells.count < min(at, 200) { cells.append("") }
-                    cells.append(v)
-                }
-                return cells.joined(separator: "\t")
-            }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-            return rows.isEmpty ? nil : (sheets.count > 1 ? "工作表 \(i + 1)\n" : "") + rows.joined(separator: "\n")
-        }
-        return out.isEmpty ? nil : out.joined(separator: "\n\n")
-    }
-
-    /// 列的字母换成第几列（A → 0，C → 2，AA → 26）
-    static func column(_ letters: String) -> Int {
-        letters.unicodeScalars.reduce(0) { $0 * 26 + Int($1.value) - 64 } - 1
-    }
-
     /// 这些格式就算读得成 UTF-8，也要去掉格式再给 AI（不然读到的是一堆标签、控制码）
     static func marked(_ name: String) -> Bool {
         ["html", "htm", "rtf"].contains(name.split(separator: ".").last.map { $0.lowercased() } ?? "")
@@ -188,40 +151,13 @@ nonisolated enum FileText {
         return !doc.isLocked || doc.unlock(withPassword: password)
     }
 
-    /// 文件名里的数字（slide12.xml → 12），排顺序用
-    static func number(_ name: String) -> Int { Int(name.split(separator: "/").last?.filter(\.isNumber) ?? "") ?? 0 }
-
-    /// 去掉标签，只留字。lines：这些记号换成换行；tabs：换成制表符
-    static func strip(_ xml: String, lines: [String], tabs: [String]) -> String {
-        var s = xml
-        for l in lines { s = s.replacingOccurrences(of: l, with: "\n") }
-        for t in tabs { s = s.replacingOccurrences(of: t, with: "\t") }
-        s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        return unescape(s)
-    }
-
     /// 网页：脚本、样式整段去掉，段落换行，再去标签
     static func web(_ html: String) -> String {
-        var s = html.replacingOccurrences(of: "<(script|style)[^>]*>[\\s\\S]*?</(script|style)>", with: "", options: [.regularExpression, .caseInsensitive])
+        var s = html.replacingOccurrences(of: "<!--[\\s\\S]*?-->|<(script|style)\\b[^>]*>[\\s\\S]*?</(script|style)>", with: "", options: [.regularExpression, .caseInsensitive])
         s = s.replacingOccurrences(of: "<(br|/p|/div|/li|/tr|/h[1-6])[^>]*>", with: "\n", options: [.regularExpression, .caseInsensitive])
         s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        s = unescape(s.replacingOccurrences(of: "&nbsp;", with: " "))
+        s = Net.unescape(s)
         return s.replacingOccurrences(of: "\n[ \t]*\n[\\s]*", with: "\n\n", options: .regularExpression)
-    }
-
-    static func unescape(_ s: String) -> String {
-        guard s.contains("&") else { return s }
-        return s.replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&apos;", with: "'").replacingOccurrences(of: "&amp;", with: "&")
-    }
-
-    /// 所有匹配：每个是 [整段, 第一个括号, 第二个括号…]，没匹配上的括号是空字
-    static func all(_ pattern: String, _ s: String) -> [[String]] {
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return [] }
-        let ns = s as NSString
-        return re.matches(in: s, range: NSRange(location: 0, length: ns.length)).map { m in
-            (0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? "" : ns.substring(with: m.range(at: $0)) }
-        }
     }
 }
 

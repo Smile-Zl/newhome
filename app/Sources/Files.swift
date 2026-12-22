@@ -68,6 +68,7 @@ struct AttachmentCard: View {
         case "mp3", "m4a", "wav", "aac", "flac": "waveform"
         case "mp4", "mov", "m4v": "film"
         case "xlsx", "xls", "numbers": "tablecells"
+        case "epub": "book.closed"
         default: "doc"
         }
     }

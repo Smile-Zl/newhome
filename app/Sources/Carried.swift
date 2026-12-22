@@ -163,9 +163,14 @@ nonisolated struct Hold: Sendable {
         return String(decoding: b, as: UTF8.self)
     }
 
-    /// 一行行切出来，给 AI 看一段（最多 400 行、30KB）
+    /// 一行行切出来，给 AI 看一段（最多 400 行、30KB）。特别长的一行拆成几行算，不然后半截永远看不到
     static func slice(_ text: String, from: Int, count: Int) -> String {
-        let rows = rows(text)
+        let rows = rows(text).flatMap { row -> [Substring] in
+            guard row.utf8.count > 9000 else { return [row] }
+            var rest = row, out: [Substring] = []
+            while !rest.isEmpty { out.append(rest.prefix(2000)); rest = rest.dropFirst(2000) }
+            return out
+        }
         let a = from <= 1 ? 0 : min(from - 1, rows.count), n = min(max(1, count), 400)      // 先比再减，乱填的数不溢出
         guard a < rows.count else { return "（一共 \(rows.count) 行，已经到底了）" }
         let b = a + min(n, rows.count - a)
