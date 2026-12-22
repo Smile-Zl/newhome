@@ -128,6 +128,7 @@ import SwiftUI
         guard !on, !wanted else { return }
         Player.shared.stop()      // 在放的语音条先停：话筒和喇叭抢同一个音频
         Home.shared?.quiet()      // 正在朗读的也停
+        defer { if !on { Listener.rest() } }      // 没开起来：声音让出去，原来放着的歌接着放
         trouble = nil
         round += 1
         let mine = round

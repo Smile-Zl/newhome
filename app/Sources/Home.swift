@@ -1552,7 +1552,7 @@ import UserNotifications
         if UserDefaults.standard.string(forKey: "removed.whole") == id.uuidString { UserDefaults.standard.removeObject(forKey: "removed.whole") }      // 删空以后又说了新的：这段还要，下次打开不能删
         let lines = linesToKeep()
         guard saved != lines || savedRecap.0 != recap || savedRecap.1 != prompt || savedMembers != members || savedName != groupName else { return }      // 没变就不动，免得光看一眼也跑到最前面
-        let group = isGroup
+        let group = isGroup || orphan && members.count > 1      // 群里的都断开了：还是个群，成员照样记着
         let at = entries.firstIndex { $0.id == id }
         let title: String
         if let g = groupName { title = g } else if group { title = Crowd.title(members, minds: minds) } else if skip == 0 { title = Home.title(first) }
@@ -2077,13 +2077,19 @@ extension Home {
         // 新的那版分了几段说（中间动过手）：前面那几段也是这一版的，并进来一起换，不然旧话前面还挂着新话
         let mates = bubbles.filter { b.kin.contains($0.id) && !$0.text.isEmpty }
         if i != b.pick, !mates.isEmpty {
-            b.versions[b.pick] = (mates.map(\.text) + [b.text]).joined(separator: "\n\n")
+            let whole = (mates.map(\.text) + [b.text]).joined(separator: "\n\n")
+            b.versions[b.pick] = whole
+            if let vault {      // 那几段里忘掉的字：并过来也照样盖着
+                let from = (mates + [b]).map { (id: $0.id.uuidString, text: $0.text) }, to = b.id.uuidString, before = maskMoving
+                maskMoving = Task { await before?.value; for f in from { try? await vault.carryMasks(from: f.id, to: to, was: f.text, now: whole) } }
+            }
             for x in mates { (x.text, x.raw) = ("", "") }
             b.kin = []
         }
         b.pick = i
         b.text = b.versions[i]
         b.raw = ""      // 原样是那一版的，换了就不带
+        lineTurn += 1
         touched(b)
         save()
     }
@@ -2204,6 +2210,7 @@ extension Home {
     /// 撤销刚才的删除：放回原位
     func undoRemove() {
         guard let r = removed, r.chat == id else { return }
+        lineTurn += 1
         removed = nil
         UserDefaults.standard.removeObject(forKey: "removed.whole")
         for g in r.groups.sorted(by: { $0.at < $1.at }) { putBack(g.lines, at: min(g.at, bubbles.count)) }

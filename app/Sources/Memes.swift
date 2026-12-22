@@ -128,7 +128,7 @@ nonisolated struct MemeBox: Sendable {
             let info = (CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             let t = (info?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (info?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
             long += t < 0.02 ? 0.1 : t
-            if i % step == 0, let cg = CGImageSourceCreateThumbnailAtIndex(src, i, small as CFDictionary) { frames.append(UIImage(cgImage: cg)) }
+            if i % step == 0 || i == n - 1, let cg = CGImageSourceCreateThumbnailAtIndex(src, i, small as CFDictionary) { frames.append(UIImage(cgImage: cg)) }
         }
         return frames.isEmpty ? UIImage(data: d) : UIImage.animatedImage(with: frames, duration: long)
     }

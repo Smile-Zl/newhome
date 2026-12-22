@@ -64,6 +64,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private var asked: [Date] = []              // 最近问过几次：一分钟最多 20 次
     private var buzzed = Date.distantPast
     private var noted = Date.distantPast
+    private var note = (title: "", value: ""), noting: Task<Void, Never>?      // 等着放上小组件的那一条
     private(set) weak var view: WKWebView?
     private(set) var oops: [String] = []
     private(set) var ready = false
@@ -378,9 +379,14 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             buzzed = .now
             if !trial, home?.look.haptics != false { Home.buzz(d["kind"] as? String ?? "light") }
         case "note":      // 往桌面小组件上放一条（一秒最多一次）
-            guard !trial, !thing.scene, Date.now.timeIntervalSince(noted) > 1, let home else { return }
-            noted = .now
-            home.note(thing.root, title: d["title"] as? String ?? "", value: d["value"] as? String ?? "")
+            guard !trial, !thing.scene else { return }
+            note = (d["title"] as? String ?? "", d["value"] as? String ?? "")
+            guard noting == nil else { return }
+            noting = Task {      // 来得密的攒一下，最后那一条一定送到（以前直接丢掉，会停在上一个数上）
+                try? await Task.sleep(for: .seconds(max(0, 1 - Date.now.timeIntervalSince(noted))))
+                (noting, noted) = (nil, .now)
+                home?.note(thing.root, title: note.title, value: note.value)
+            }
         case "remind":      // 到点发一条通知（锁屏也响）：同一个 key 再定就换掉；一个小程序最多 8 条，一天以内
             guard !trial, !thing.scene, let at = d["at"] as? Double, let key = d["key"] as? String, key.count <= 40 else { return }
             let when = Date(timeIntervalSince1970: at / 1000), text = String((d["text"] as? String ?? "").prefix(120))
@@ -491,7 +497,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { if !ready, (e as NSError).code != NSURLErrorCancelled { retry(w) } }
     func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { if !ready, (e as NSError).code != NSURLErrorCancelled { retry(w) } }
 
-    func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) { committed = true }
+    func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
+        committed = true
+        if !trial, let home, home.playFull, home.playing?.root == thing.root { home.playFull = false }      // 换了一页：全屏是上一页要的
+    }
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
         guard !closed else { return }

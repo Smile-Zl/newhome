@@ -1615,6 +1615,7 @@ struct CoreTests {
         try shelf.save(Page(id: a, lines: [Page.Line(id: UUID(), mine: true, text: "在吗", at: .now), Page.Line(id: UUID(), mine: false, text: "在")], owner: "kimi"), [Entry(id: a, title: "在吗", date: .now, who: "kimi")])
         let home = Home(shelf: shelf)
         home.seat([Mind(id: "deepseek", name: "DeepSeek", base: "x", style: .openai, models: ["m"], model: "m")], using: "deepseek")
+        home.fresh()      // 打开时可能已经停在那段上：先离开，再进去才会重新认主人
         home.open(a)
         #expect(home.orphan && !home.sayVoice(URL(filePath: "/tmp/x.m4a"), seconds: 2) && !home.say("你好"))
         home.remove(home.bubbles[1])

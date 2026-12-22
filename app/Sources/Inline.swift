@@ -12,7 +12,7 @@ nonisolated enum Inline {
         while i < c.count {
             let x = c[i], n = run(c, i)
             if i == drop { i += n; continue }
-            if !link(c, i), let m = math(c, i), !linked(buf, c, m.end) { out += plain(buf) + Formula.text(m.text); (buf, i) = ("", m.end); continue }
+            if x == "$" || x == "\\", !link(c, i), let m = math(c, i), !linked(buf, c, m.end) { out += plain(buf) + Formula.text(m.text); (buf, i) = ("", m.end); continue }
             if x == "\\", i + 1 < c.count { buf += String(c[i...(i + 1)]); i += 2; continue }
             if x == "`" { let end = code(c, i, n); buf += String(c[i..<end]); i = end; continue }      // 代码里的不算
             if x == "~" { buf += n == 1 && !link(c, i) ? "\\~" : String(repeating: "~", count: n); i += n; continue }
@@ -32,7 +32,7 @@ nonisolated enum Inline {
     static func spoken(_ s: String) -> String {
         let c = Array(s)
         var out = "", i = 0
-        while i < c.count { if !link(c, i), let m = math(c, i) { out += Formula.flat(m.text); i = m.end } else { out.append(c[i]); i += 1 } }
+        while i < c.count { if c[i] == "$" || c[i] == "\\", !link(c, i), let m = math(c, i) { out += Formula.flat(m.text); i = m.end } else { out.append(c[i]); i += 1 } }
         return out
     }
 

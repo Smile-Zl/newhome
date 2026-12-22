@@ -398,10 +398,10 @@ extension Home {
         return await hang(data, one, in: b, by: "\(e.mind.name) 的 \(e.model)")
     }
 
-    /// 付过钱还没下载下来的，App 关了也记着（链接过几天自己会失效，只留二十条）
+    /// 付过钱还没下载下来的，App 关了也记着（下好了、链接失效了就拿掉）
     static var leftKept: [String: URL] {
         get { UserDefaults.standard.data(forKey: "draw.left").flatMap { try? JSONDecoder().decode([String: URL].self, from: $0) } ?? [:] }
-        set { UserDefaults.standard.set(newValue.isEmpty ? nil : try? JSONEncoder().encode(Dictionary(uniqueKeysWithValues: newValue.suffix(20).map { ($0.key, $0.value) })), forKey: "draw.left") }
+        set { UserDefaults.standard.set(newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue), forKey: "draw.left") }
     }
     static let undelivered = "画好了，费用已经产生，可是网断了，图没下载下来。照实告诉对方；等对方说网络好了，用一模一样的 prompt（和 from）再调一次 draw，会接着下载这一张，不会重新收费"
 

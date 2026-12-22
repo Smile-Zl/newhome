@@ -93,12 +93,11 @@ extension Plug: WKUIDelegate {
     /// 应用里点「导出」存出来的文件：升起系统的分享，存到「文件」、发给别人都行
     func save(_ d: [String: Any]) {
         guard !mute, saved.count < 20, let s = d["data"] as? String, s.utf8.count <= 60_000_000, let data = Data(base64Encoded: s) else { return }
-        let u = URL.temporaryDirectory.appending(path: "export").appending(path: Plug.file(d["name"] as? String ?? "", thing.name))
+        let u = URL.temporaryDirectory.appending(path: "export").appending(path: UUID().uuidString).appending(path: Plug.file(d["name"] as? String ?? "", thing.name))
         do {
             try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Plug.bytes(data, u.pathExtension).write(to: u, options: .atomic)
         } catch { home?.flash(String(localized: "保存失败")); return }
-        saved.removeAll { $0 == u }
         saved.append(u)
         guard saved.count == 1 else { return }
         Task {      // 一下子导出好几个的：攒齐了一起给
