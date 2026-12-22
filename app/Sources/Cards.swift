@@ -106,7 +106,7 @@ extension Home {
             if let s = r["date"] as? String {
                 let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.calendar = Calendar(identifier: .gregorian)
                 guard let day = f.date(from: s) else { return "日期写成 2026-12-25 这样" }
-                b.date = day
+                b.aim(day)
             }
             if let a = r["ai"] as? String, !a.isEmpty {
                 guard let m = minds.first(where: { $0.id == a || $0.name == a }) else { return "没有叫「\(a)」的 AI。现在接着的：" + minds.map(\.name).joined(separator: "、") }
@@ -293,7 +293,7 @@ private struct BrickEdit: View {
             case .weather: TextField("地点，例如 杭州", text: text)
             case .countdown:
                 TextField("名称，例如 生日", text: text)
-                DatePicker("日期", selection: Binding { brick.date ?? .now } set: { brick.date = $0 }, displayedComponents: .date)
+                DatePicker("日期", selection: Binding { brick.when ?? .now } set: { brick.aim($0) }, displayedComponents: .date)
             case .reply, .chat:
                 Picker("AI", selection: $brick.ai) {
                     Text("正在使用的").tag(String?.none)

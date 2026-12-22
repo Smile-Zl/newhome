@@ -185,18 +185,19 @@ nonisolated extension FileText {
         letters.unicodeScalars.reduce(0) { $0 * 26 + Int($1.value) - 64 } - 1
     }
 
-    nonisolated enum Moment: Equatable, Sendable { case day, time }
+    nonisolated enum Moment: Equatable, Sendable { case day, time, long }      // 日期、钟点、累计的时长
 
     /// 这种写法是日期还是时间，都不是就是 nil。id 是系统自带的编号，自己定的写法在 code 里
     static func moment(id: Int, code: String?) -> Moment? {
         guard let code else {
             switch id {
             case 14...17, 22, 27...31, 36, 50...54, 57, 58: return .day
-            case 18...21, 32...35, 45...47, 55, 56: return .time
+            case 46: return .long
+            case 18...21, 32...35, 45, 47, 55, 56: return .time
             default: return nil
             }
         }
-        if code.range(of: "\\[(h+|m+|s+)\\]", options: [.regularExpression, .caseInsensitive]) != nil { return .time }      // 累计的时长
+        if code.range(of: "\\[(h+|m+|s+)\\]", options: [.regularExpression, .caseInsensitive]) != nil { return .long }
         // 引号里的字、转义的字、方括号里的颜色和地区都不算；分号后面是负数的写法
         let c = code.replacingOccurrences(of: "\"[^\"]*\"|\\\\.|\\[[^\\]]*\\]|_.|\\*.", with: "", options: .regularExpression).prefix { $0 != ";" }.lowercased()
         if c.contains("general") { return nil }
@@ -219,7 +220,8 @@ nonisolated extension FileText {
             let hm = "\(s / 3600):" + String(format: "%02d", s / 60 % 60)
             return s % 60 == 0 ? hm : hm + String(format: ":%02d", s % 60)
         }
-        if form == .time || (v < 1 && !late) { return clock(secs) }
+        if form == .long || (v < 1 && !late) { return clock(secs) }
+        if form == .time { return clock(secs % 86400) }      // 只写钟点：前面的日子不算
         var days = secs / 86400
         if late { days += 1462 } else if days < 60 { days += 1 }      // 它当 1900 年有 2 月 29 日，那之前差一天
         let c = utc.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(days - 25569) * 86400))
@@ -247,7 +249,7 @@ nonisolated extension FileText {
             for p in (href.removingPercentEncoding ?? href).split(separator: "/") {
                 if p == ".." { _ = at.popLast() } else if p != "." { at.append(String(p)) }
             }
-            guard let s = part(d, list, at.joined(separator: "/")).flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
+            guard let s = part(d, list, at.joined(separator: "/")).flatMap({ String(data: $0, encoding: .utf8) ?? ($0.starts(with: [0xFF, 0xFE]) || $0.starts(with: [0xFE, 0xFF]) ? String(data: $0, encoding: .utf16) : nil) }) else { return nil }
             let t = web(s.replacingOccurrences(of: "<head\\b[\\s\\S]*?</head>", with: "", options: [.regularExpression, .caseInsensitive])).trimmingCharacters(in: .whitespacesAndNewlines)
             return t.isEmpty ? nil : t
         }

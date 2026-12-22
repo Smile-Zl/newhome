@@ -703,18 +703,20 @@ nonisolated final class Wire: @unchecked Sendable {
             ?? AVSpeechSynthesisVoice(language: lang == "en" ? "en-US" : lang) ?? all.first ?? AVSpeechSynthesisVoice(language: "en-US")
     }
 
-    /// 这段字用哪种语言念。有假名是日文、有谚文是韩文、有汉字是中文；别的字母文字让系统认，太短、认不准就照手机的语言
+    /// 这段字用哪种语言念。有假名是日文、有谚文是韩文、有汉字是中文；别的字母文字让系统认
     static func tongue(_ text: String) -> String {
         let u = text.unicodeScalars
         if u.contains(where: { (0x3040...0x30FF).contains($0.value) }) { return "ja" }
         if u.contains(where: { (0xAC00...0xD7AF).contains($0.value) }) { return "ko" }
         if u.contains(where: { (0x3400...0x9FFF).contains($0.value) }) { return "zh" }
-        // 太短、认不准：手机上设的头一种字母文字，没有就英文
-        let usual = Locale.preferredLanguages.compactMap { Locale(identifier: $0).language.languageCode?.identifier }.first { !["zh", "ja", "ko", "yue"].contains($0) } ?? "en"
-        guard text.filter(\.isLetter).count >= 16 else { return usual }
         let r = NLLanguageRecognizer()
+        // 几个字的短句认不准：只在英文和手机上设的那几种里挑
+        if text.filter(\.isLetter).count < 16 {
+            let mine = Locale.preferredLanguages.compactMap { Locale(identifier: $0).language.languageCode?.identifier }.filter { !["zh", "ja", "ko", "yue"].contains($0) }
+            r.languageConstraints = [.english] + mine.map { NLLanguage(rawValue: $0) }
+        }
         r.processString(text)
-        guard let (l, sure) = r.languageHypotheses(withMaximum: 1).first, sure > 0.8 else { return usual }
+        guard let l = r.dominantLanguage else { return "en" }
         return String(l.rawValue.prefix { $0 != "-" })
     }
 }

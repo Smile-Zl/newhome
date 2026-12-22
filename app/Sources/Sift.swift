@@ -161,11 +161,12 @@ extension Home {
         }
         // 群聊转回单聊以前说的，还照群里的算（跟谁的约定归谁）。只理到转回来为止，后面的下一次再理
         var split = false
-        if crowd.isEmpty, let i = all.firstIndex(where: { $0.mine && !$0.text.isEmpty && $0.at.timeIntervalSince1970 > after }), let ears = all[i].ears, ears.count > 1 {
-            crowd = ears
-            if let j = all[i...].firstIndex(where: { $0.mine && ($0.ears?.count ?? 0) < 2 }) { all = Array(all[..<j]); split = true }
+        if crowd.isEmpty, let i = all.firstIndex(where: { $0.mine && !$0.text.isEmpty && $0.at.timeIntervalSince1970 > after }) {
+            func room(_ l: Sift.Line) -> [String] { (l.ears?.count ?? 0) > 1 ? l.ears ?? [] : [] }
+            crowd = room(all[i])
+            if let j = all[i...].firstIndex(where: { $0.mine && Set(room($0)) != Set(crowd) }) { all = Array(all[..<j]); split = true }      // 在场的人变了：切在这儿
         }
-        let talked = all.last { !$0.mine && crowd.contains($0.who) }?.who
+        let talked = all.last { l in !l.mine && l.who.map { crowd.contains($0) } == true }?.who
         guard let who = crowd.isEmpty ? e.who : ([talked].compactMap { $0 } + crowd).first(where: { c in minds.contains { $0.id == c } }), let mind = minds.first(where: { $0.id == who }) else { return }
         /// 等的时候忘掉了什么、删了这段、关掉了、断开了这家：这一次就不要了
         func still() -> Bool { !Task.isCancelled && forgets == was && siftOK && entries.contains { $0.id == chat } && minds.contains { $0.id == who } }

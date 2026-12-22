@@ -69,7 +69,7 @@ enum Phone {
         case "daily": return (EKRecurrenceRule(recurrenceWith: .daily, interval: every, end: end), nil)
         case "weekdays":
             let days = [EKWeekday.monday, .tuesday, .wednesday, .thursday, .friday].map { EKRecurrenceDayOfWeek($0) }
-            return (EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, daysOfTheWeek: days, daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: end), nil)
+            return (EKRecurrenceRule(recurrenceWith: .weekly, interval: every, daysOfTheWeek: days, daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: end), nil)
         case "weekly": return (EKRecurrenceRule(recurrenceWith: .weekly, interval: every, end: end), nil)
         case "monthly": return (EKRecurrenceRule(recurrenceWith: .monthly, interval: every, end: end), nil)
         case "yearly": return (EKRecurrenceRule(recurrenceWith: .yearly, interval: every, end: end), nil)
@@ -80,7 +80,7 @@ enum Phone {
     /// 工作日重复、头一次却写在周末：挪到下个周一，不然周末那天也会多出一个
     nonisolated static func workday(_ d: Date) -> Date {
         var d = d
-        while Calendar.current.isDateInWeekend(d), let next = Calendar.current.date(byAdding: .day, value: 1, to: d) { d = next }
+        while [1, 7].contains(Calendar.current.component(.weekday, from: d)), let next = Calendar.current.date(byAdding: .day, value: 1, to: d) { d = next }      // 1 是周日、7 是周六：跟规则里的周一到周五对上
         return d
     }
 

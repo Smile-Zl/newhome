@@ -154,7 +154,7 @@ struct CardFace: View {
                 Text("本月 \(Self.count(glance.month))").font(.caption).foregroundStyle(ink.opacity(0.6))
             }
         case .countdown:
-            if let d = b.date {
+            if let d = b.when {
                 let n = Board.days(to: d)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(b.text ?? String(localized: "倒数日")).font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
@@ -220,7 +220,7 @@ struct CardFace: View {
         if let b = card.bricks.first {
             switch (size, b.kind) {
             case (.circle, .countdown):
-                VStack(spacing: 0) { Text("\(b.date.map { Board.days(to: $0) } ?? 0)").font(.title3.weight(.semibold)); Text("天").font(.caption2) }
+                VStack(spacing: 0) { Text("\(b.when.map { Board.days(to: $0) } ?? 0)").font(.title3.weight(.semibold)); Text("天").font(.caption2) }
             case (.circle, .weather):
                 VStack(spacing: 0) {
                     let w = outside.weather[(b.text ?? "").trimmingCharacters(in: .whitespaces)]

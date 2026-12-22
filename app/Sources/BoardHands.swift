@@ -33,7 +33,7 @@ extension Home {
             guard one != slabs[i] else { return "没写要改什么：text、date、size、style、paper、tape 至少写一样" }
             if let x = one.x { one.x = min(max(x, 0), Double(4 - one.w)) }      // 改宽了：别探出右边
             let was = slabs[i]
-            if Home.boardOwn(was), one.text != was.text || one.date != was.date || one.photo != was.photo,
+            if Home.boardOwn(was), one.text != was.text || one.when != was.when || one.photo != was.photo,
                !(await sure(String(localized: "AI 请求修改首页上你的\(Home.boardName(was.kind))"))) { return "对方没让改" }
             slabs[i] = one
             boardKeep(slabs)
@@ -67,7 +67,7 @@ extension Home {
             if let text, !text.isEmpty { s.text = String(text.prefix(30)) } else if adding { return "倒数日要写 text（名字）" }
             if let raw = d["date"] as? String {
                 guard let day = Home.boardDay(raw) else { return "date 写成 2026-12-25 这样" }
-                s.date = day
+                s.aim(day)
             } else if adding { return "倒数日要写 date，比如 2026-12-25" }
         case .sticker:
             if let text {
@@ -214,7 +214,7 @@ extension Home {
         }
         var line = "\(kind)（\(bits.joined(separator: "，"))）"
         if let t = s.text, !t.isEmpty { line += "：" + String(t.replacingOccurrences(of: "\n", with: " ").prefix(60)) }
-        if s.kind == .countdown, let d = s.date { line += "，到 " + boardDays().string(from: d) }
+        if s.kind == .countdown, let d = s.when { line += "，到 " + boardDays().string(from: d) }
         return line
     }
 }

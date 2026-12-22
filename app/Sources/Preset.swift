@@ -15,7 +15,7 @@ struct Preset: Identifiable, Sendable {
     static let english = ["记账": "Budget", "倒数日": "Countdown", "番茄钟": "Pomodoro Timer", "习惯打卡": "Habit Tracker", "反馈": "Feedback"]
     /// 装好以后可能叫的名字：装的时候是哪种语言就是哪个
     var names: [String] { [name] + (Preset.english[name].map { [$0] } ?? []) }
-    var called: String { Plug.lang == "en" ? Preset.english[name] ?? name : name }
+    @MainActor var called: String { Plug.lang == "en" ? Preset.english[name] ?? name : name }
     /// 现成应用的另一个名字（「记账」和 Budget 是同一个）
     static func other(_ n: String) -> String? { english[n] ?? english.first { $0.value == n }?.key }
     /// 存在哪个键里
@@ -103,7 +103,7 @@ extension Home {
     func install(_ p: Preset) async -> String {
         guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"),
               let html = try? String(contentsOf: u, encoding: .utf8) else { return "找不到这个应用" }
-        guard made(p.name) == nil, draftFiles[p.called] == nil else { return "已有同名作品「\(p.name)」，请先在作品中重命名或删除" }      // 不覆盖她自己的
+        guard made(p.name) == nil, !things.contains(where: { $0.name == p.called }), draftFiles[p.called] == nil else { return "已有同名作品「\(p.name)」，请先在作品中重命名或删除" }      // 不覆盖她自己的
         return await make(["name": p.called, "kind": "page", "html": html])
     }
 }

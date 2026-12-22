@@ -155,7 +155,7 @@ extension Notify {
         let id = again ? (req.identifier.hasPrefix("later.follow.") ? "later.follow." : "later.") + UUID().uuidString : req.identifier, from = req.identifier
         var content: UNNotificationContent = req.content
         if again, let n = req.content.mutableCopy() as? UNMutableNotificationContent {
-            n.userInfo["label"] = Rule(req)?.label      // 点开时还知道这是每周五那件
+            n.userInfo["label"] = Rule(req)?.shown      // 点开时还知道这是每周五那件
             n.userInfo["from"] = Rule.base(req.identifier)      // 原来那件取消了，这条也跟着撤
             n.userInfo["every"] = nil
             content = n

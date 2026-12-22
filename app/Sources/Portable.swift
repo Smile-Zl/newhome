@@ -11,6 +11,7 @@ nonisolated enum Portable {
             guard !trail.contains(path), var text = path.hasPrefix("/f/") ? files[String(path.dropFirst(3))] : path.hasPrefix("/lib/") ? engine(String(path.dropFirst(5))) : nil else { return nil }
             let kind = Box.kinds[path.split(separator: ".").last.map { $0.lowercased() } ?? ""] ?? "text/plain"
             if kind == "text/javascript" { text = linked(text, path, trail + [path]) }
+            if kind == "text/css" { text = styled(text, path, trail + [path]) }
             let d = "data:\(kind);charset=utf-8;base64," + Data(text.utf8).base64EncodedString()
             done[path] = d
             return d
@@ -21,7 +22,12 @@ nonisolated enum Portable {
                 packed(full(m[3], from: path), trail).map { m[1] + m[2] + $0 + m[2] }
             }
         }
-        var body = linked(html, "/", [])
+        /// 样式里的 url(…)、@import "…"
+        func styled(_ text: String, _ path: String, _ trail: [String]) -> String {
+            let one = change(text, #"(\burl\(\s*)(["']?)([^"')\s:]+)\2(\s*\))"#) { m in packed(full(m[3], from: path), trail).map { m[1] + "\"" + $0 + "\"" + m[4] } }
+            return change(one, #"(@import\s+)(["'])([^"'\n:]+)\2"#) { m in packed(full(m[3], from: path), trail).map { m[1] + "\"" + $0 + "\"" } }
+        }
+        var body = styled(linked(html, "/", []), "/", [])
         body = change(body, #"(\b(?:src|href)\s*=\s*)(["']?)((?:\./|/)?(?:f|lib)/[^"'\s>]+)\2"#) { m in
             packed(full(m[3], from: "/"), []).map { m[1] + "\"" + $0 + "\"" }
         }

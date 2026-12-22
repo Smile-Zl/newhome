@@ -668,9 +668,9 @@ struct CoreTests {
 
     @Test func Excel的日期不是一串数字() {
         #expect(FileText.when(46014, .day) == "2025-12-23" && FileText.when(46014.5, .day) == "2025-12-23 12:00" && FileText.when(1, .day) == "1900-01-01")
-        #expect(FileText.when(0.375, .time) == "9:00" && FileText.when(1.0625, .time) == "25:30" && FileText.when(44552, .day, late: true) == "2025-12-23")
+        #expect(FileText.when(0.375, .time) == "9:00" && FileText.when(1.0625, .long) == "25:30" && FileText.when(1.0625, .time) == "1:30" && FileText.when(44552, .day, late: true) == "2025-12-23")
         #expect(FileText.moment(id: 14, code: nil) == .day && FileText.moment(id: 20, code: nil) == .time && FileText.moment(id: 2, code: nil) == nil)
-        #expect(FileText.moment(id: 176, code: "yyyy\"年\"m\"月\"d\"日\";@") == .day && FileText.moment(id: 177, code: "[h]:mm") == .time)
+        #expect(FileText.moment(id: 176, code: "yyyy\"年\"m\"月\"d\"日\";@") == .day && FileText.moment(id: 177, code: "[h]:mm") == .long && FileText.moment(id: 46, code: nil) == .long)
         #expect(FileText.moment(id: 178, code: "[Red]#,##0.00\" days\"") == nil && FileText.moment(id: 179, code: "General") == nil)
         // 工作表照用户排的先后，带名字；格子里换的行不拆开那一排
         let book = zipped([("xl/workbook.xml", "<workbook xmlns:r=\"r\"><sheets><sheet name=\"十二月\" sheetId=\"2\" r:id=\"rId2\"/><sheet name=\"十一月\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"),
@@ -711,22 +711,27 @@ struct CoreTests {
         #expect(game.contains("import {b} from 'data:text/javascript") && b.contains("from 'far'") && c == "export default 1")      // 一层套一层都换好了
         #expect(code(code(page.components(separatedBy: "import * as T").last ?? "")) == "core")
         #expect(page.contains("levels") && page.components(separatedBy: "</script>").count == 4 && page.contains("<title>A&lt;B</title>"))
+        let css = Portable.page("<link rel=stylesheet href=/f/s/a.css>", name: "x", files: ["s/a.css": "@import 'b.css';p{background:url(../p.svg)}i{background:url(https://x.test/a.png)}", "s/b.css": "b{}", "p.svg": "<svg/>"], light: "", dark: "") { _ in nil }
+        let sheet = code(css.components(separatedBy: "stylesheet").last ?? "")
+        #expect(sheet.contains("@import \"data:text/css") && sheet.contains("url(\"data:image/svg+xml") && sheet.contains("url(https://x.test/a.png)"))
         #expect(Portable.full("../c.js", from: "/f/sub/b.js") == "/f/c.js" && Portable.full("f/x.js", from: "/") == "/f/x.js")
     }
 
     @Test func 换了时区倒数日还是那天() {
         #expect(DayKey.key(DayKey.date("2027-01-10")!) == "2027-01-10" && DayKey.date(nil) == nil && DayKey.date("明年") == nil)
-        // 在别处存的：绝对时间是那边的零点，读出来按写着的那天摆回这里的零点
+        // 在别处存的：绝对时间是那边的零点，看的是写着的那天；挪了别的块再存，也不照这里的时区重算
         var b = Brick(kind: .countdown, date: DayKey.date("2027-01-10")!.addingTimeInterval(-9 * 3600))
         b.day = "2027-01-10"
-        #expect(Card(name: "x", bricks: [b]).here.bricks[0].date == DayKey.date("2027-01-10"))
+        #expect(b.when == DayKey.date("2027-01-10") && Card(name: "x", bricks: [b]).kept.bricks[0].day == "2027-01-10")
+        b.aim(DayKey.date("2027-02-01")!)
+        #expect(b.day == "2027-02-01" && b.when == b.date)
         #expect(Card(name: "x", bricks: [Brick(kind: .countdown, date: DayKey.date("2027-03-01")!)]).kept.bricks[0].day == "2027-03-01")
     }
 
     @Test func 英文界面和国外的习惯() {
         #expect(Sky.local(20, unit: .fahrenheit) == 68 && Sky.local(-3, unit: .celsius) == -3)
         #expect(Wire.tongue("你好 hello") == "zh" && Wire.tongue("こんにちは世界") == "ja" && Wire.tongue("안녕") == "ko")
-        #expect(Wire.tongue("Bonjour, comment allez-vous aujourd’hui ? Je suis très content de vous voir.") == "fr")
+        #expect(Wire.tongue("Bonjour, comment allez-vous aujourd’hui ? Je suis très content de vous voir.") == "fr" && Wire.tongue("Hello there") == "en")
         #expect(Look.plain("Default") && Look.plain("默认") && !Look.plain("夜里"))
         #expect(Preset.other("Budget") == "记账" && Preset.other("记账") == "Budget" && Preset.other("别的") == nil)
         for p in Preset.all { #expect(p.names.count == 2, "\(p.name)") }      // 新加的现成应用要写上英文名

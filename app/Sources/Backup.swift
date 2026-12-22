@@ -274,7 +274,7 @@ nonisolated enum Backup {
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
             for k in keys where s[k] != nil || !home.contains(k) || s.keys.contains(where: home.contains) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
-            if defaults == .standard, let c = s[Backup.cards] as? Data, let cards = try? JSONDecoder().decode([Card].self, from: c) { Board.save(cards.map(\.here)) }      // 带着小组件的备份：换上它的小组件
+            if defaults == .standard, let c = s[Backup.cards] as? Data, let cards = try? JSONDecoder().decode([Card].self, from: c) { Board.save(cards) }      // 带着小组件的备份：换上它的小组件
             defaults.set(s[Requeue.key] as? Data ?? Data(), forKey: Requeue.key)      // 打开以后重新排上（见 Requeue）；早先的备份没带，也要把换掉的聊天定的撤掉
             // 换回备份：聊天里贴过的记忆可能是那时的、可能已经过期，都不再贴
             defaults.set(Int.random(in: 1_000_000...9_000_000), forKey: "memoEdits")

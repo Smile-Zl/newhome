@@ -909,7 +909,8 @@ import UserNotifications
         let guest = !isGroup && !was.isEmpty && was != mind?.id && crowded      // 群聊转回单聊了，最后一句是已经不在的那家说的：它的话留着，现在这家接着说
         if isGroup, !was.isEmpty, !members.contains(was) { return }      // 那一家已经请出群了：不删它的话，也不重说
         stop()
-        if bubbles.last?.trouble != nil { bubbles.removeLast() }      // 卡住了，从卡住的地方接着来
+        if guest, let last = bubbles.last, !last.empty { last.trouble = nil }      // 说了一半才出错的：说过的留着
+        else if bubbles.last?.trouble != nil { bubbles.removeLast() }      // 卡住了，从卡住的地方接着来
         else if !guest {
             // 动过的手不重来；说过的话留着当旧版本，新的说完可以左右切
             var old: [String] = [], was0: Page.Line?, said = 0

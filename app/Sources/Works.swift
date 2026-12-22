@@ -400,13 +400,14 @@ struct ThingPreview: View {
         page = nil
         guard !now.scene else { return }
         let t = now, box = home.box, light = Plug.tint(Paint(Look(), dark: false)), dark = Plug.tint(Paint(Look(), dark: true))
-        page = await Task.detached { () -> URL? in
+        let made = await Task.detached { () -> URL? in
             guard let html = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return nil }
             let dir = URL.temporaryDirectory.appending(path: "share-\(t.id)"), out = dir.appending(path: t.name.filter { !"/\\:".contains($0) } + ".html")
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let whole = Portable.page(html, name: t.name, files: box.read(t.id), light: light, dark: dark)
             return (try? whole.write(to: out, atomically: true, encoding: .utf8)) == nil ? nil : out
         }.value
+        if !Task.isCancelled, now.id == t.id { page = made }      // 打包的时候又换了一版：这份不要
     }
 
     var body: some View {

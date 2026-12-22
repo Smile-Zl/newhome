@@ -48,7 +48,7 @@ nonisolated struct Brick: Codable, Identifiable, Equatable, Sendable {
     var kind: Kind
     var text: String? = nil      // 文字的内容、倒数日的名字、天气的地点
     var date: Date? = nil        // 倒数到哪天
-    var day: String? = nil       // 同一天写成 2027-01-10：换了时区还是这天（存的时候写，读的时候照它把 date 摆回当地零点）
+    var day: String? = nil       // 同一天写成 2027-01-10：换了时区还是这天
     var ai: String? = nil        // 哪个 AI（最近回复、对话入口），不写是正在用的
     var app: Int? = nil          // 哪个小程序（入口、数据）
 }
@@ -90,11 +90,15 @@ nonisolated enum DayKey {
     }
 }
 
+extension Brick {
+    /// 倒数到的那天，当地零点
+    nonisolated var when: Date? { DayKey.date(day) ?? date }
+    nonisolated mutating func aim(_ d: Date) { (date, day) = (d, DayKey.key(d)) }
+}
+
 extension Card {
-    /// 读出来：倒数到的那天摆回当地
-    nonisolated var here: Card { var c = self; for i in c.bricks.indices { if let d = DayKey.date(c.bricks[i].day) { c.bricks[i].date = d } }; return c }
-    /// 要存了：记下是哪天
-    nonisolated var kept: Card { var c = self; for i in c.bricks.indices { c.bricks[i].day = c.bricks[i].date.map(DayKey.key) }; return c }
+    /// 要存了：还没写是哪天的（以前存的、刚建的）补上
+    nonisolated var kept: Card { var c = self; for i in c.bricks.indices where c.bricks[i].day == nil { c.bricks[i].day = c.bricks[i].date.map(DayKey.key) }; return c }
 }
 
 /// 卡和近况存在哪：App Group 里；没开通 App Group（开发时）就放 App 自己的文件夹，小组件那边看不到
@@ -115,7 +119,7 @@ nonisolated enum Board {
         try? JSONEncoder().encode(value).write(to: folder.appending(path: name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    static var cards: [Card] { (read("cards.json", as: [Card].self) ?? []).map(\.here) }
+    static var cards: [Card] { read("cards.json", as: [Card].self) ?? [] }
     static var glance: Glance { read("glance.json", as: Glance.self) ?? Glance() }
 
     static func save(_ cards: [Card]) {

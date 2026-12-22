@@ -30,6 +30,12 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     var ai: Bool? = nil          // AI 放上来的（home_board）：它自己拿掉、改字不用先问
 }
 
+extension Slab {
+    /// 倒数到的那天，当地零点
+    nonisolated var when: Date? { DayKey.date(day) ?? date }
+    nonisolated mutating func aim(_ d: Date) { (date, day) = (d, DayKey.key(d)) }
+}
+
 nonisolated enum Slabs {
     static let key = "home.board"
     /// 能有的几种大小：宽 × 高（按格子数）
@@ -38,11 +44,7 @@ nonisolated enum Slabs {
     static func sizes(_ k: Slab.Kind) -> [(w: Int, h: Int, name: String)] { k == .sticker ? [(1, 1, String(localized: "小")), (2, 2, String(localized: "中")), (3, 3, String(localized: "大")), (4, 4, String(localized: "特大"))] : sizes }
 
     static func load() -> [Slab] {
-        (UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Slab].self, from: $0) } ?? []).map {
-            var s = $0
-            if let d = DayKey.date(s.day) { s.date = d }
-            return s
-        }
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Slab].self, from: $0) } ?? []
     }
     /// 换回手账：照原来的叠法排，在网格里新加的放最上面
     static func stacked(_ s: [Slab]) -> [Slab] {
@@ -50,7 +52,7 @@ nonisolated enum Slabs {
     }
     static func save(_ s: [Slab]) {
         guard !demo else { return }
-        let s = s.map { var t = $0; t.day = t.date.map(DayKey.key); return t }
+        let s = s.map { var t = $0; if t.day == nil { t.day = t.date.map(DayKey.key) }; return t }      // 以前存的、刚加的：补上是哪天
         UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: key)
     }
 
@@ -508,7 +510,7 @@ struct BoardView<Line: View>: View {
         case .note:
             NoteFace(slab: s).contentShape(.rect).onTapGesture { opened = s }
         case .countdown:
-            let c = Slabs.countdown(s.date)
+            let c = Slabs.countdown(s.when)
             Group {
                 if s.h <= 1 {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -918,7 +920,7 @@ private struct SlabEdit: View {
         case .countdown:
             Section {
                 TextField("名称", text: Binding { draft.text ?? "" } set: { draft.text = String($0.prefix(20)) })
-                DatePicker("日期", selection: Binding { draft.date ?? .now } set: { draft.date = $0 }, displayedComponents: .date)
+                DatePicker("日期", selection: Binding { draft.when ?? .now } set: { draft.aim($0) }, displayedComponents: .date)
                     .environment(\.locale, .shown)
             }
         case .photo:
