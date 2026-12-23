@@ -497,7 +497,8 @@ extension Home {
         let me = memoryOwner
         let others = entries.filter { $0.id != id && $0.date > from && Companion.sees(me, chat: $0) }
         guard !others.isEmpty else { return "" }
-        var parts: [String] = [], left = room
+        var parts: [String] = [], left = room, used: [UUID] = []
+        defer { if !used.isEmpty { remember(told: used) } }      // 那几句以后被删、被改了，贴过的就不再发
         for e in others where parts.count < 2 {
             let shelf = shelf
             guard let page = await Task.detached(operation: { shelf.tail(e.id) }).value,
@@ -517,7 +518,7 @@ extension Home {
             let head = "〔另一段，" + when + " 起〕"
             for k in stride(from: said.count, through: 1, by: -1) {      // 装不下就从早的那几句丢起
                 let block = ([head] + said.suffix(k)).joined(separator: "\n")
-                if block.count <= left { parts.append(block); left -= block.count + 1; break }
+                if block.count <= left { parts.append(block); left -= block.count + 1; used += lines.suffix(k).map(\.id); break }
             }
         }
         return parts.joined(separator: "\n")
@@ -884,11 +885,13 @@ extension Home {
                     bump()
                     return "改好了：" + lineHere(c)
                 case "revoke":
+                    forgot = await recollect(m)
                     forgets += 1      // 先记上：正在压的、还没发出去的提要里可能有它
                     try await vault.change(m.id, expect: rev, .revoke, quotes: proofs, by: "ai")
                     bump()
                     return "这条不算了"
                 case "forget":
+                    forgot = await recollect(m)
                     forgets += 1
                     try await vault.forget(m.id, expect: rev, purge: false, by: "ai", quotes: proofs)
                     bump()
@@ -1053,8 +1056,9 @@ extension Home {
         guard let vault else { return String(localized: "记忆库未打开") }
         if writing { stop() }
         defer { bump() }
+        let was = await recollect(m)
         forgets += 1      // 先记上：正在压的、还没发出去的提要里可能有它；盖好了再记一次，盖之前刚读走的也作废
-        do { try await vault.forget(m.id, expect: m.rev, purge: true, by: "user"); forgets += 1; return nil }
+        do { try await vault.forget(m.id, expect: m.rev, purge: true, by: "user"); forgets += 1; spare(was); return nil }
         catch { return Home.missed(error) }
     }
 }
@@ -1338,6 +1342,7 @@ struct MemorySettings: View {
             Section {
                 Toggle("自动记录新内容", isOn: Binding { !home.gripsOff.contains(.remember) } set: { home.flip(.remember, $0) })
                 Toggle("自动整理记忆", isOn: $sift).disabled(home.gripsOff.contains(.remember))
+                    .onChange(of: sift) { if sift { Sift.begin(again: true) } }      // 关着的时候聊的不回头翻
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("每条消息附带的记忆")

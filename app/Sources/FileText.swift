@@ -6,7 +6,7 @@ import UIKit
 import Vision
 
 /// 把一份文件变成 AI 读得了的字，都在手机上做，不管接的是哪一家都能读：
-/// 文字文件原样（UTF-8 以外的编码也认）；PDF 取文字层，扫描件一页页认字；Word、Excel、PowerPoint、ePub 拆开取里面的字（Office.swift）；
+/// 文字文件原样（UTF-8 以外的编码也认）；PDF 取文字层，扫描件一页页认字；Word、Excel、PowerPoint、ePub 拆开取里面的字（Office.swift；老格式的在 OldOffice.swift）；
 /// RTF、网页去掉格式；图片认字。实在读不出来是 nil
 nonisolated enum FileText {
     static let most = 20_000_000     // 取出来的字最多留这么多字节
@@ -20,6 +20,7 @@ nonisolated enum FileText {
         case "pptx", "pptm", "ppsx": pptx(data)
         case "xlsx", "xlsm": xlsx(data)
         case "epub": epub(data)
+        case _ where aged.contains(ext): old(data)
         case "rtf": (try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))?.string
         case "html", "htm": plain(data).map(web)
         case "png", "jpg", "jpeg", "heic", "heif", "gif", "webp", "bmp", "tiff": Home.letters(data)
@@ -142,7 +143,8 @@ nonisolated enum FileText {
 
     /// 这些格式就算读得成 UTF-8，也要去掉格式再给 AI（不然读到的是一堆标签、控制码）
     static func marked(_ name: String) -> Bool {
-        ["html", "htm", "rtf"].contains(name.split(separator: ".").last.map { $0.lowercased() } ?? "")
+        let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
+        return ["html", "htm", "rtf"].contains(ext) || aged.contains(ext)      // 网站导出的「.xls」常常其实是网页
     }
 
     /// 加密的 PDF：这个密码打不打得开
@@ -154,6 +156,7 @@ nonisolated enum FileText {
     /// 网页：脚本、样式整段去掉，段落换行，再去标签
     static func web(_ html: String) -> String {
         var s = html.replacingOccurrences(of: "<!--[\\s\\S]*?-->|<(script|style)\\b[^>]*>[\\s\\S]*?</(script|style)>", with: "", options: [.regularExpression, .caseInsensitive])
+        s = Net.rows(s, gap: "\t")
         s = s.replacingOccurrences(of: "<(br|/p|/div|/li|/tr|/h[1-6])[^>]*>", with: "\n", options: [.regularExpression, .caseInsensitive])
         s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
         s = Net.unescape(s)

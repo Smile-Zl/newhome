@@ -38,7 +38,7 @@ extension Home {
     static func libraryOK() async -> Bool {
         switch MPMediaLibrary.authorizationStatus() {
         case .authorized: return true
-        case .notDetermined: return await withCheckedContinuation { c in MPMediaLibrary.requestAuthorization { c.resume(returning: $0 == .authorized) } }
+        case .notDetermined: return await withCheckedContinuation { c in MPMediaLibrary.requestAuthorization { @Sendable s in c.resume(returning: s == .authorized) } }
         default: return false
         }
     }

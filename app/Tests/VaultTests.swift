@@ -13,6 +13,20 @@ struct VaultTests {
         #expect(v.canSearch || Vault.diagnose() == "看看卡在哪")
     }
 
+    @Test func 先改了标点再忘掉照样盖住() async throws {
+        let (v, _) = try open()
+        let was = "我住在梧桐路八号，记一下", now = "我住在梧桐路八号。记一下！", a = "旧编号", b = "新编号", said = "我住在梧桐路八号"
+        let m = try await v.add(.init(text: "住在梧桐路八号", subject: .user, kind: .fact, proof: .selfSaid), ai: "main", project: nil, quotes: [Quote(source: "chat", chat: "c", message: a, start: 0, end: said.utf8.count)], by: "ai")
+        try await v.carryMasks(from: a, to: b, was: was, now: now)
+        #expect(try await v.cites(m.id).map(\.message) == [b])
+        try await v.forget(m.id, expect: m.rev, purge: true, by: "user")
+        #expect(Vault.cover(now, try await v.chatMasks([b])[b] ?? []) == "…。记一下！")
+        // 说的事都换了：不跟过去
+        let n = try await v.add(.init(text: "周三休息", subject: .user, kind: .fact, proof: .selfSaid), ai: "main", project: nil, quotes: [Quote(source: "chat", chat: "c", message: "甲", start: 0, end: "我周三休息".utf8.count)], by: "ai")
+        try await v.carryMasks(from: "甲", to: "乙", was: "我周三休息", now: "我想换个工作")
+        #expect(try await v.cites(n.id).map(\.message) == ["甲"])
+    }
+
     @Test func 改要对版本忘了就找不到() async throws {
         let (v, _) = try open()
         let a = try await v.add(.init(text: "首页用米色", proof: .selfSaid), ai: "main", project: "陶瓷店网站", by: "ai")

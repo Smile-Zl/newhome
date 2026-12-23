@@ -332,7 +332,8 @@ import UserNotifications
     @ObservationIgnored var ticketFor: [String: (id: String, at: Date, rule: Rule?)] = [:]      // 这一步排上的通知：给聊天里的回执用
     @ObservationIgnored var older: [String] = []      // 「重新说」时被换下来的那几版
     @ObservationIgnored private var olderAfter: UUID?          // 它原来排在哪一句后面
-    @ObservationIgnored private var renamed: [UUID: UUID] = [:]      // 改过字的那句：旧编号换成了哪个
+    @ObservationIgnored private(set) var renamed: [UUID: UUID] = [:]      // 改过字的那句：旧编号换成了哪个
+    @ObservationIgnored var forgot: Forgot?      // 它这一步要忘掉的是什么（见 spare）
     @ObservationIgnored private var olderHalf = false          // 换下来的是断在半截的：新的写成了就不留它
     @ObservationIgnored private var olderLine: Page.Line?      // 换下来的那句原来的样子（编号、时间、正看着第几版）：放回去、存盘都照它
     @ObservationIgnored var typing = false            // 输入框里正有字（她还在打）
@@ -1412,6 +1413,8 @@ import UserNotifications
                             acts[i].input = JSON.write(d)
                             scrub = true
                             forgets += 1      // 以前贴过的记忆里可能有这条：都不再贴
+                            spare(forgot)
+                            forgot = nil
                         }
                         if i < b.acts.count { b.acts[i] = acts[i] }      // 清理过参数的也写回去
                         while away(chat, b), !Task.isCancelled { await park(chat, b) }      // 画着图的时候去了别的对话：图先存进那段，后面的等回来再接着
@@ -2601,6 +2604,9 @@ extension Home {
         guard let i = bubbles.firstIndex(where: { $0 === mine }) else { return }
         for b in bubbles[(i + 1)...].prefix(while: { !$0.mine }) where !b.called { b.called = true }
     }
+
+    /// 没开着的那段：前情提要的记号换一下（见 spare）。跟别的存盘排一个队
+    func remark(_ chat: UUID, from: Int, to: Int) { disk.async { [shelf] in shelf.remark(chat, from: from, to: to) } }
 
     /// 停下朗读：正在念的停掉，还在取声音的回来也不放
     func quiet() {

@@ -11,6 +11,18 @@ struct Pressed {
     var members: [String]                     // 那时群里有谁（提要里写着名字）
 }
 
+/// 正要忘掉的一件事：忘之前 forgets 是多少、认它的词、原话在哪几段对话里
+nonisolated struct Forgot: Sendable {
+    var at: Int
+    var words: Set<String>
+    var chats: Set<String>
+    /// 这份提要里说没说到它。有一个词对上就当说到了
+    func told(_ recap: String) -> Bool {
+        let r = Cut.norm(recap)
+        return words.contains { r.contains($0) }
+    }
+}
+
 /// 上下文：发给 AI 的是前情提要加最近的原话。快到上限了，把早的一半压进提要；平常趁刚回完在后台压好，下一句不用等
 extension Home {
     /// 那一家说「装不下了」的各种说法
@@ -48,6 +60,36 @@ extension Home {
         let masks = try await vault?.chatMasks(ids) ?? [:]
         guard recap == r else { return }      // 查的这会儿换了一份
         if Home.print(masks, ids) != r.masks || r.at != forgets { (recap, prompt) = (nil, nil); save() }
+    }
+
+    /// 要忘掉一件事了：先看看它都怎么说过、原话在哪几段里。只在手上用一下，不存
+    /// 说法里挑不出能认的词、有一处原话不知道是哪段的：回 nil，提要照旧全作废
+    func recollect(_ m: Memo) async -> Forgot? {
+        let at = forgets
+        guard let vault, let all = try? await vault.history(m.id), let cites = try? await vault.cites(m.id), !cites.contains(where: { $0.source == "chat" && $0.chat == nil }) else { return nil }
+        let words = Home.telling(all.map { $0.facts.text + " " + ($0.facts.cues ?? "") }.joined(separator: "\n"))
+        return words.isEmpty ? nil : Forgot(at: at, words: words, chats: Set(cites.compactMap(\.chat)))
+    }
+
+    /// 忘完了：原话不在那段里、提要里也没提到它的长对话，提要接着用。
+    /// 不这样的话，忘一件不相干的事，每段长对话的提要都作废；重压只往前读四万字，更早说定的就都没了
+    func spare(_ f: Forgot?) {
+        guard let f, forgets == f.at + 2 else { return }      // 前后各记一次。对不上：中间还忘掉过别的，不敢留
+        let now = forgets
+        if let r = recap, r.at == f.at, !f.chats.contains(id.uuidString), !f.told(r.text) { recap?.at = now; save() }
+        let others = entries.map(\.id).filter { $0 != id && !f.chats.contains($0.uuidString) }, shelf = shelf
+        Task {
+            let safe = await Task.detached { others.filter { c in shelf.tail(c)?.recap.map { $0.at == f.at && !f.told($0.text) } == true } }.value
+            for c in safe where c != id { remark(c, from: f.at, to: now) }
+        }
+    }
+
+    /// 一句话里拿来认这件事的词：两个字以上的，和单个有意思的字（狗、虾）。哪儿都有的（喜欢、觉得）不算
+    nonisolated static func telling(_ s: String) -> Set<String> {
+        let t = Cut.norm(s).replacingOccurrences(of: "对方", with: " ").replacingOccurrences(of: "用户", with: " ")
+        let vague: Set<String> = ["喜欢", "不喜欢", "讨厌", "觉得", "希望", "需要", "想要", "以后", "以前", "已经", "开始", "一直", "经常", "有时", "时候", "自己", "今天", "昨天", "明天", "每天", "不要", "不能", "不会", "一起", "事情", "东西", "比较", "非常", "likes", "like", "user", "wants", "want"]
+        let all = Cut.words(t, Cut.runs(t)).filter { w in !Cut.common.contains(w) && !vague.contains(w) && (w.count > 1 || !Cut.singles(w).isEmpty) }
+        return Set(all + all.filter { $0.count > 2 && Cut.script($0.first!) != .other }.flatMap { Cut.grams(Array($0)) })      // 长的再拆成两个字两个字的：提要里可能只写了半截
     }
 
     /// 压的时候盖着字的是哪几句

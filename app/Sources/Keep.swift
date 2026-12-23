@@ -166,6 +166,24 @@ nonisolated struct Shelf: Sendable {
     /// 早的某一截
     func part(_ id: UUID, _ name: String) -> [Page.Line]? { try? JSONDecoder().decode([Page.Line].self, from: Data(contentsOf: folder(id).appending(path: name + ".json"))) }
 
+    /// 从 after 那时候起的话：手上这些够不着的，往前一截一截补（最多四十截）
+    func since(_ id: UUID, _ after: Double, _ lines: [Page.Line], _ parts: [Page.Part]) -> [Page.Line] {
+        var out = lines
+        for p in parts.suffix(40).reversed() {
+            if let first = out.first(where: { $0.at != nil })?.at, first.timeIntervalSince1970 <= after { break }
+            guard let one = part(id, p.name) else { break }
+            out = one + out
+        }
+        return out
+    }
+
+    /// 前情提要是在第几次忘记以后压的，换个数。照盘上眼前那份来：别处刚换过的不动
+    func remark(_ id: UUID, from: Int, to: Int) {
+        guard var p = tail(id), p.recap?.at == from else { return }
+        p.recap?.at = to
+        try? JSONEncoder().encode(p).write(to: file(id), options: .atomic)
+    }
+
     /// 整段，从头到尾
     func page(_ id: UUID) -> Page? {
         for last in [false, true] {

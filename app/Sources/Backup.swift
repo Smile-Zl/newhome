@@ -8,7 +8,9 @@ nonisolated enum Backup {
     static let kind = "newhome-backup"
     /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去
     static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "files.gone", "returnSends", "myName", "forgets", "memoEdits", "media.hidden", "themes",
-                       "reach.waiting", "call.logs", "unseen"] + Backup.home      // 后三样是替没打开的对话存着的：主动发来的话、通话记录、未读的点
+                       "reach.waiting", "call.logs", "unseen"] + Backup.sift + Backup.home      // 后三样是替没打开的对话存着的：主动发来的话、通话记录、未读的点
+    /// 自动整理记忆：开没开、每段理到哪了（12-24 起跟着走）
+    static let sift = ["sift", "sift.marks", "sift.began"]
     /// 首页的板子和日期（12-22 起跟着走）：换机、恢复备份以后便签和摆法还在。以前的备份里没有它们：恢复时不清掉现在的
     static let cards = "widget.cards"      // 设置那份里带的桌面小组件（不是 UserDefaults 的键）
     static let home = ["home.board", "home.bare", "home.board.free", "home.date.format", "home.date.size", "home.date.font"]
@@ -278,7 +280,8 @@ nonisolated enum Backup {
         if p == nil, exists(sheet) { return true }      // 这会儿读不出来：聊天已经换上了，等着换的那份留着，下次打开接着换外观和开关
         if let p,
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
-            for k in keys where s[k] != nil || !home.contains(k) && k != "themes" || home.contains(k) && s.keys.contains(where: home.contains) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的，「我的主题」也一样（12-23 起带）
+            let board = home.contains { s[$0] != nil }, stay = Set(home + sift + ["themes"])
+            for k in keys where s[k] != nil || !stay.contains(k) || board && home.contains(k) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的，「我的主题」（12-23 起带）、自动整理记忆的开关（12-24 起带）也一样
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
             if defaults == .standard, let c = s[Backup.cards] as? Data, let cards = try? JSONDecoder().decode([Card].self, from: c) { Board.save(cards) }      // 带着小组件的备份：换上它的小组件
             if defaults == .standard {      // 小应用放上去的那几条是换掉以前的数：摘掉，打开以后照换回来的重写（见 freshenPresets）

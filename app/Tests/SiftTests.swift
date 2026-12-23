@@ -73,6 +73,29 @@ import Testing
         #expect(all.filter { $0.head.facts.kind == .boundary }.count == 1 && all.allSatisfy { $0.head.facts.review == .accepted })
     }
 
+    @Test func 改了期的照新的() async throws {
+        let h = home(), v = try #require(h.vault), chat = UUID(), a = UUID(), b = UUID()
+        let lines = [(id: a, mine: true, text: "我要参加资格考试，周三考"), (id: b, mine: true, text: "资格考试挪了，我要参加资格考试的日子是周五")]
+        let old = try await v.add(.init(text: "要参加资格考试", subject: .user, kind: .event, proof: .selfSaid, validTo: "2026-12-23"), ai: "x", project: nil, by: "ai")
+        func put(_ q: String, _ until: String?, _ said: [String: Date] = [:]) async throws -> Home.Kept {
+            try await h.keep(Sift.Pick(text: "要参加资格考试", quote: q, kind: "event", until: until), owner: "x", chat: chat, lines: lines, near: [], vault: v, said: said)
+        }
+        #expect(try await put("我要参加资格考试的日子是周五", "2026-12-25") == .replaced)
+        #expect(try await v.memo(old.id)?.head.facts.validTo == "2026-12-25")
+        #expect(try await put("我要参加资格考试，周三考", nil) == .no)      // 没说日子的：只当又说了一次
+        #expect(try await v.memo(old.id)?.head.facts.validTo == "2026-12-25")
+        // 「周五」从说那句话的时候算：隔了几天才整理，也不会算到下一个周五去
+        let said = try #require(Recall.parse("2026-12-30"))
+        #expect(try await put("我要参加资格考试的日子是周五", "周五", [b.uuidString: said]) == .replaced)
+        #expect(try await v.memo(old.id)?.head.facts.validTo == "2027-01-01")
+    }
+
+    @Test func 电话里说记住的一句也理() {
+        func l(_ t: String, call: Bool = true, mine: Bool = true) -> Sift.Line { .init(id: UUID(), mine: mine, text: t, at: .now, call: call) }
+        #expect(Sift.told(l("记住我对花生过敏")) && Sift.told(l("Remember I moved to Perth")))
+        #expect(!Sift.told(l("记住我对花生过敏", call: false)) && !Sift.told(l("我记住了", mine: false)) && !Sift.told(l("今天好冷")))
+    }
+
     @Test func 手记各看各的() {
         let all = [Jot(ai: "a", title: "答应过的", text: "周末一起看电影"), Jot(ai: "b", title: "在琢磨的", text: "对方最近好像很累")]
         let a = Jot.brief(all.filter { $0.ai == "a" })

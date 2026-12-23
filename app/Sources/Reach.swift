@@ -88,7 +88,8 @@ extension Home {
         // 对方这几分钟正在跟它聊：不插一条进去，过一会儿再看
         if let last = page.lines.last(where: { $0.mine })?.at, Date.now.timeIntervalSince(last) < 5 * 60 { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); return }
         let recent = page.lines.suffix(16).filter { !$0.text.isEmpty && $0.cue != true }
-        let masks = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
+        // 记忆库打不开（半夜锁着屏被叫醒）、查不到盖了哪些字：先不发，免得把忘掉的话又带出去。过一会儿再来
+        guard let masks = (try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil else { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); return }
         var lines = recent.map { ($0.mine ? "对方：" : "你：") + String(Home.plain(Vault.cover($0.text, masks[$0.id.uuidString] ?? [])).prefix(200)) }
         for x in Reach.waiting[e.id.uuidString] ?? [] { if let t = x["text"] { lines.append("你（主动发的，对方还没看到）：" + String(t.prefix(200))) } }      // 发过的它要知道，不然下回醒来又说一遍
         var notes: [String] = [], me: [String] = []

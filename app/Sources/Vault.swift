@@ -491,6 +491,21 @@ actor Vault {
         for r in Vault.carry(cuts, was: was, now: now) {
             try db.run("INSERT OR IGNORE INTO masks(source, message, start, end) VALUES('chat', ?, ?, ?)", .text(to), .int(Int64(r.lowerBound)), .int(Int64(r.upperBound)))
         }
+        try carryQuotes(from: from, to: to, was: was, now: now)
+    }
+
+    /// 记忆指着的原话也跟过去：只改了标点、错字的，以后再忘掉这件事，改过的这句照样盖得住，点来源也找得到。那段话大半都改了的不跟：已经不是那句了
+    private func carryQuotes(from: String, to: String, was: String, now: String) throws {
+        try db.tx {
+            for r in try db.rows("SELECT rowid AS k, item, rev, chat, start, end FROM quotes WHERE source='chat' AND message=?", [.text(from)]) {
+                let one = (r["start"].i ?? 0)..<max(r["start"].i ?? 0, r["end"].i ?? 0), kept = Vault.carry([one], was: was, now: now)
+                guard !one.isEmpty, kept.reduce(0, { $0 + $1.count }) * 3 >= one.count * 2 else { continue }
+                for q in kept {
+                    try db.run("INSERT INTO quotes(item, rev, source, chat, message, start, end) VALUES (?, ?, 'chat', ?, ?, ?, ?)", .text(r["item"].s ?? ""), Val(r["rev"].i), Val(r["chat"].s), .text(to), Val(q.lowerBound), Val(q.upperBound))
+                }
+                try db.run("DELETE FROM quotes WHERE rowid=?", Val(r["k"].i))
+            }
+        }
     }
 
     /// 一段原样并进另一句里：盖住的跟着挪过去。by：它前面多出多少字节
@@ -733,6 +748,13 @@ actor Vault {
 
     func quotes(_ id: String, rev: Int) throws -> [Quote] {
         try db.rows("SELECT * FROM quotes WHERE item=? AND rev=? ORDER BY rowid", [.text(id), Val(rev)]).map {
+            Quote(source: $0["source"].s ?? "", chat: $0["chat"].s, message: $0["message"].s ?? "", start: $0["start"].i ?? 0, end: $0["end"].i ?? 0)
+        }
+    }
+
+    /// 这件事的原话都在哪：每一版的都算
+    func cites(_ id: String) throws -> [Quote] {
+        try db.rows("SELECT * FROM quotes WHERE item=?", [.text(id)]).map {
             Quote(source: $0["source"].s ?? "", chat: $0["chat"].s, message: $0["message"].s ?? "", start: $0["start"].i ?? 0, end: $0["end"].i ?? 0)
         }
     }

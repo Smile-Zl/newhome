@@ -161,6 +161,7 @@ nonisolated enum Net {
             h = h.replacing(try! Regex("(?is)<\(tag)\\b[^>]*>.*?</\(tag)>"), with: " ")
         }
         h = h.replacing(/(?s)<!--.*?-->/, with: " ")
+        h = rows(h, gap: " | ")
         h = h.replacing(/(?i)<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/blockquote|\/pre)\b[^>]*>/, with: "\n")
         h = h.replacing(/(?i)<li\b[^>]*>/, with: "\n- ")
         h = h.replacing(/(?i)<h([1-6])\b[^>]*>/, with: "\n\n")
@@ -175,6 +176,25 @@ nonisolated enum Net {
             out.append(l)
         }
         return (title, out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// 网页里的表格：一排一行，格子之间用 gap 隔开。不管的话空格子没了、一格占一行，哪个数是哪一列就对不上了。
+    /// 拿表格排版的老网页（一格里装着整篇文章）不动。Excel 存成的「XML 电子表格」（Row、Cell）也认
+    static func rows(_ html: String, gap: String) -> String {
+        func re(_ p: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: p, options: [.caseInsensitive, .dotMatchesLineSeparators]) }
+        guard let row = re("<(tr|row)\\b[^>]*>(.*?)</\\1>"), let end = re("</(td|th|cell)>|<cell\\b[^>]*/>"), let tag = re("<[^>]+>"), let space = re("\\s+") else { return html }
+        let all = html as NSString, hits = row.matches(in: html, range: NSRange(location: 0, length: all.length))
+        func swap(_ r: NSRegularExpression, _ s: String, _ to: String) -> String { r.stringByReplacingMatches(in: s, range: NSRange(location: 0, length: (s as NSString).length), withTemplate: to) }
+        var out = "", at = 0
+        for h in hits {
+            let cells = swap(end, all.substring(with: h.range(at: 2)), "\u{1}").components(separatedBy: "\u{1}").dropLast().map { swap(space, swap(tag, $0, " "), " ").trimmingCharacters(in: .whitespaces) }
+            guard cells.count > 1, cells.allSatisfy({ $0.count <= 200 }) else { continue }
+            let between = all.substring(with: NSRange(location: at, length: h.range.location - at))
+            if between.contains(where: { !$0.isWhitespace }) { out += between + "\n" }
+            out += cells.joined(separator: gap) + "\n"
+            at = h.range.location + h.range.length
+        }
+        return at == 0 ? html : out + all.substring(from: at)
     }
 
     static func unescape(_ s: String) -> String {
