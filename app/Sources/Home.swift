@@ -268,18 +268,18 @@ import UserNotifications
     /// 正往外写着就去了别的对话：不掐断，在后面写完，存进那段（见 leave、land）；没写完就回来的，接着看它写（见 rejoin）
     private struct Drift {
         let task: Task<Void, Never>
-        let lines: [Bubble]      // 这一回的几段（动过手的分几段），正写着的在里面
+        let lines: [Bubble]      // 这一回的：对方说的、它写的几段（动过手的分几段），正写着的在里面
         let current: Bubble
         let head: Bubble?
         let who: String?
         let queue: [(who: String, gate: Bool)]      // 群里后面还排着谁
-        let group: Bool
         let turn: (chat: UUID, lines: [(id: UUID, mine: Bool, text: String)])?
         let offered: Set<String>?
-        let before: UUID?      // 正写着的那段前面，最后一句有内容的
         let lease: Lease
+        var parked: CheckedContinuation<Void, Never>?      // 写到要动手那步，等着回来
     }
     @ObservationIgnored private var drifts: [UUID: Drift] = [:]
+    @ObservationIgnored private var hearings: Set<UUID> = []      // 哪几条语音还在转字：走开再回来，那几句是重新读出来的，得另外记着
     @ObservationIgnored private var rest: [UUID: [(who: String, gate: Bool)]] = [:]      // 群里走开时还没轮到的，回来接着说
     /// 有几段在后面写着（测试用）
     var drifting: Int { drifts.count }
@@ -845,7 +845,7 @@ import UserNotifications
             for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
             for n in page.lines.compactMap(\.voice) { if let u = voiceURL(n) { try? FileManager.default.removeItem(at: u) } }      // 语音条也删
         }
-        if let d = drifts.removeValue(forKey: one) { d.task.cancel(); d.lease.end() }      // 还在后面写着的也停
+        scrap(one)      // 还在后面写着的也停
         (rest[one], owed[one]) = (nil, nil)
         if one == id { stop(); fresh() }
         unseen.remove(one.uuidString)
@@ -946,13 +946,15 @@ import UserNotifications
         heard += 1
         if !tainted { readHosts = []; passing = [:]; pageRead = nil }
         let chat = id
+        hearings.insert(b.id)
         Task {
             let t = await Listener.transcribe(url)
             b.text = t
             b.hearing = false
+            hearings.remove(b.id)
             guard id == chat, let now = bubbles.first(where: { $0.id == b.id }) else {      // 转字的时候她去了别的聊天：转出来的字写回那一段，等回来再答
                 let line = b.id
-                owed[chat] = line
+                if owed[chat] == nil { owed[chat] = line }      // 后面又打过字的：记着的是更新的那句
                 disk.sync { [shelf] in shelf.edit(chat, line: line) { $0.text = t } }
                 return
             }
@@ -971,64 +973,90 @@ import UserNotifications
     }
 
     private func owe() { if waiting != nil, let last = bubbles.last, last.mine { owed[id] = last.id } }      // 刚发出去、AI 还没开口
-    /// 离开眼前这段。它正往外写着：让它在后面写完；还在翻记忆、看东西：停下，回来接着；正动着手机、往外发：停下，回来能再试
+    /// 离开眼前这段。它正在想、正往外写：让它在后面写完；还在翻记忆、看东西：停下，回来接着；正动着手机、往外发：停下，回来能再试
     private func leave() {
         owe()
-        if writing, streaming, older.isEmpty, !calling, !interjected, let work, let b = current, !b.gate, let at = bubbles.firstIndex(where: { $0 === b }) {
+        let steady = older.isEmpty && !calling && !Home.asking && head?.gate != true      // 重新说的、群里补话的、打电话的、Siri 等着的：照旧停下
+        if writing, streaming, steady, !interjected, let work, let b = current, let at = bubbles.firstIndex(where: { $0 === b }) {
             save()      // 盘上这一段写着「回复已中断」（见 line）：App 这时候被关掉，回来看得见、能再试
-            let from = head.flatMap { h in bubbles.firstIndex { $0 === h } } ?? at
-            drifts[id] = Drift(task: work, lines: Array(bubbles[min(from, at)...]), current: b, head: head, who: speaking, queue: queue, group: isGroup, turn: turn, offered: offered,
-                               before: bubbles[..<at].last { !$0.empty }?.id, lease: Lease("AI 回复"))
+            var from = head.flatMap { h in bubbles.firstIndex { $0 === h } } ?? at
+            while from > 0, bubbles[from - 1].mine { from -= 1 }      // 对方这一回说的也带着：贴在上面的资料只在内存里
+            drifts[id] = Drift(task: work, lines: Array(bubbles[min(from, at)...]), current: b, head: head, who: speaking, queue: queue, turn: turn, offered: offered, lease: Lease("AI 回复"))
             Live.drop()
             (self.work, writing, streaming, head, current) = (nil, false, false, nil, nil)
-        } else if writing, older.isEmpty, !calling, !isGroup {
-            let hot = current?.acts.contains { $0.result.isEmpty && Home.sideEffects.contains($0.name) } == true, who = speaking ?? using
+        } else if writing, steady {
+            let doing = current?.acts.first { $0.result.isEmpty }?.name, who = speaking ?? using, left = queue
             stop()
-            if hot {
+            if let doing, Home.sideEffects.contains(doing) {
                 let b = Bubble(mine: false)
                 (b.at, b.who, b.trouble) = (.now, who, .other(String(localized: "回复已中断")))
                 bubbles.append(b)
                 save()
-            } else if let last = bubbles.last(where: { !$0.empty }) { owed[id] = last.id }
+            } else if isGroup { rest[id] = [(who: who, gate: false)] + left }
+            else if let last = bubbles.last(where: { !$0.empty }) { owed[id] = last.id }
         }
         stop()
     }
 
     /// 打开一段：还在后面写着的，换上正在写的那几个，接着看；写到一半等着的，接着来
     private func rejoin() {
+        for b in bubbles.suffix(6) where hearings.contains(b.id) { b.hearing = true }      // 走开时语音条还在转字
         if let d = drifts.removeValue(forKey: id) {
             d.lease.end()
             for x in d.lines { if let i = bubbles.firstIndex(where: { $0.id == x.id }) { bubbles[i] = x } else { bubbles.append(x) } }
-            (work, head, current, speaking, queue, turn, offered) = (d.task, d.head, d.current, d.who, d.queue, d.turn, d.offered)
+            (work, head, current, speaking, queue, turn, offered) = (d.task, d.head, d.current, d.who, d.queue.filter { here($0.who) }, d.turn, d.offered)
             (streaming, writing) = (true, true)
-        } else if let all = rest.removeValue(forKey: id), let next = all.first, !orphan {
+            d.parked?.resume()      // 写到要动手那步等着的：接着做
+        } else if let all = rest.removeValue(forKey: id)?.filter({ here($0.who) }), let next = all.first, isGroup {
             queue = Array(all.dropFirst())
             answer(as: next.who, gate: next.gate)
         } else { payOwed() }
     }
 
-    /// 在后面写完了（或者断了）：存进那段，列表上露出来。还要动手的、群里还有下一家的，等回来再接着。眼前这段一点不碰
-    private func land(_ chat: UUID, _ b: Bubble, more: Bool = false, trouble: Trouble? = nil) {
+    /// 这一家还连着、还在这个群里
+    private func here(_ who: String) -> Bool { minds.contains { $0.id == who } && (members.count < 2 || members.contains(who)) }
+
+    /// 在后面写着的不要了（删了那段、断开了那家）
+    private func scrap(_ chat: UUID) {
+        guard let d = drifts.removeValue(forKey: chat) else { return }
+        d.task.cancel()
+        d.parked?.resume()
+        d.lease.end()
+    }
+
+    /// 在后面写完了（或者断了）：存进那段，列表上露出来。眼前这段一点不碰
+    private func land(_ chat: UUID, _ b: Bubble, trouble: Trouble? = nil) {
         guard let d = drifts.removeValue(forKey: chat) else { return }
         defer { d.lease.end() }
         b.doing = ""
-        b.trouble = trouble ?? (!more && b.empty ? .other(String(localized: "AI 未回复")) : nil)
+        b.trouble = trouble ?? (b.empty ? .other(String(localized: "AI 未回复")) : nil)
         let l = line(b)
         disk.async { [shelf] in shelf.edit(chat, line: l.id) { $0 = l } }
-        guard entries.contains(where: { $0.id == chat }) else { return }
-        if more {
-            if d.group { rest[chat] = [(who: b.who, gate: false)] + d.queue } else if let last = b.empty ? d.before : b.id { owed[chat] = last }
-            return
-        }
-        guard b.trouble == nil else { return }
-        if !d.queue.isEmpty { rest[chat] = d.queue }
+        guard b.trouble == nil, entries.contains(where: { $0.id == chat }) else { return }
+        if !d.queue.isEmpty { rest[chat] = d.queue }      // 群里还有下一家的：回来再接着说
+        tell(chat, b)
+        sift(chat, away: true)
+    }
+
+    /// 在后面写到要动手的那一步：先停在这儿，回来了再做（动手机、问对方都得是眼前这段）。那一步的内容留着，不重新问
+    private func park(_ chat: UUID, _ b: Bubble) async {
+        guard let d = drifts[chat], d.parked == nil else { return }
+        var l = line(b)
+        l.trouble = String(localized: "回复已中断")      // 等着的时候 App 被关掉：回来能再试
+        disk.async { [shelf, l] in shelf.edit(chat, line: l.id) { $0 = l } }
+        if entries.contains(where: { $0.id == chat }) { tell(chat, b) }
+        d.lease.end()
+        await withCheckedContinuation { drifts[chat]?.parked = $0 }
+    }
+
+    /// 没开着的那段写好了一句：列表、小组件、未读的点，不在 App 里的发条通知
+    private func tell(_ chat: UUID, _ b: Bubble) {
+        miss(chat)
         let news = !b.shown.isEmpty ? b.shown : b.gave.map { String(localized: "回应了 \($0.face)") } ?? ""
         guard !news.isEmpty else { return }
         surface(chat, news)
         glance(news, who: b.who, chat: chat)
-        miss(chat)
         if UIApplication.shared.applicationState != .active, let m = minds.first(where: { $0.id == b.who }) { Notify.reply(oneLine(news), from: m, chat: chat, tint: paintHex(\.accent)) }
-        sift(chat, away: true)
     }
 
     /// 说完还没轮到 AI 开口就去了别的对话：记着哪一句，回来接着答（不记的话，那句就一直没人回）
@@ -1057,7 +1085,7 @@ import UserNotifications
     func again() {
         let was = bubbles.last.map { $0.mine ? "" : $0.who } ?? ""      // 群里重说、接着说的是哪一家
         let guest = !isGroup && !was.isEmpty && was != mind?.id && crowded      // 群聊转回单聊了，最后一句是已经不在的那家说的：它的话留着，现在这家接着说
-        if isGroup, !was.isEmpty, !members.contains(was) { return }      // 那一家已经请出群了：不删它的话，也不重说
+        if isGroup, !was.isEmpty, !here(was) { return }      // 那一家已经请出群、断开了：不删它的话，也不重说
         stop()
         if guest, let last = bubbles.last, !last.empty { last.trouble = nil }      // 说了一半才出错的：说过的留着
         else if let last = bubbles.last, last.trouble != nil {      // 卡住了，从卡住的地方接着来
@@ -1141,7 +1169,7 @@ import UserNotifications
 
     private func answer(as who: String? = nil, gate: Bool = false) {
         if let who, isGroup, !members.contains(who) { return }      // 排着的时候被请出群了
-        guard let mind = who.flatMap({ w in minds.first { $0.id == w } }) ?? mind else { return }
+        guard let mind = who == nil ? mind : minds.first(where: { $0.id == who }) else { return }      // 点了哪家就是哪家：断开了的不让别家顶替（别家可能不在这个群里）
         speaking = mind.id
         let client = mind.client
         let me = [mind.id, mind.base, mind.model].joined(separator: " ")
@@ -1258,12 +1286,17 @@ import UserNotifications
                         let again = gated(try await turnsForModel(me: me, bare: true, claude: true, speaker: group ? mind.id : nil))
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, to: heardLast, thinking: first)
                     }
-                    if drifts[chat] != nil {      // 写的时候去了别的对话：存进那段就完，别碰眼前这段
-                        spend(said.usage, on: b, model: mind.model, base: mind.base)
-                        if moved, said.acts.isEmpty { (b.raw, b.by) = (said.raw, me) }
-                        land(chat, b, more: !said.acts.isEmpty || said.paused)
-                        return
+                    if said.searched { b.searched = true }
+                    while drifts[chat] != nil, !Task.isCancelled {      // 写的时候去了别的对话：别碰眼前这段
+                        guard !said.acts.isEmpty || said.paused else {      // 说完了：存进那段就完
+                            spend(said.usage, on: b, model: mind.model, base: mind.base)
+                            if moved { (b.raw, b.by) = (said.raw, me) }
+                            land(chat, b)
+                            return
+                        }
+                        await park(chat, b)      // 还要动手：等回来
                     }
+                    if Task.isCancelled { spend(said.usage, on: b, model: mind.model, base: mind.base); return }      // 停了、删了那段：眼前可能已经是别的对话
                     streaming = false
                     if said.blind, !blind, let i = minds.firstIndex(where: { $0.id == mind.id }) { minds[i].blind = true; keep() }      // 记住它看不了图
                     if said.searched { readAt = heard; b.searched = true }      // 它联网搜过：网上的话也可能在使唤它，之后动东西先问
@@ -1348,7 +1381,7 @@ import UserNotifications
             speaking = nil
             // 这一家出错了：动过手的，后面的先不接（免得把它做到一半的事再做一遍）；手机没网，谁都接不了。别的（密钥坏了、余额没了）下一家照常说
             if let bad = trouble ?? b.trouble, bad == .offline || made.contains(where: { !$0.acts.isEmpty }) { queue = [] }
-            if olderHalf, trouble == nil, b.trouble == nil { (older, olderHalf) = ([], false) }
+            if olderHalf, trouble == nil, b.trouble == nil, made.contains(where: { x in !x.text.isEmpty && bubbles.contains { $0 === x } }) { (older, olderHalf) = ([], false) }      // 真写出字来了才扔
             if !older.isEmpty, trouble == nil, b.trouble == nil, let last = made.last(where: { x in !x.text.isEmpty && bubbles.contains { $0 === x } }) {      // 说完话又动了手、最后没再补字的：有字的那句算新的一版
                 last.versions = older + [last.text]
                 last.pick = last.versions.count - 1
@@ -1365,7 +1398,7 @@ import UserNotifications
             // 它最后一步时她又插了话、没来得及看：接着回这几句
             if interjected, !Task.isCancelled { interjected = false; respond(); return }
             // 群里：下一家接着说（排着的时候被请出去的跳过）
-            queue.removeAll { !members.contains($0.who) }
+            queue.removeAll { !here($0.who) }
             if !Task.isCancelled, id == chat, !queue.isEmpty {
                 let next = queue.removeFirst()
                 answer(as: next.who, gate: next.gate)
@@ -2177,6 +2210,7 @@ import UserNotifications
             Keychain.write(k + ".proxy", "")
         }
         queue.removeAll { $0.who == mind.id }      // 群里排着要说话的：不让别家顶替
+        for (c, d) in drifts where d.who == mind.id { scrap(c) }      // 在别的对话里还写着的也停
         grants.removeAll { $0.ai == mind.id || $0.ai.hasPrefix(mind.id + "|") }      // 给它的授权收回（以后同名重接要重新问）
         Companion.forget(mind.id)
         Reach.forget(mind.id)
@@ -2292,6 +2326,7 @@ extension Home {
             maskMoving = Task { await before?.value; try? await vault.carryMasks(from: from, to: to, was: was, now: t) }
         }
         if olderAfter == b.id { olderAfter = n.id }
+        if let k = turn?.lines.firstIndex(where: { $0.id == b.id }) { turn?.lines[k] = (n.id, n.mine, n.text) }
         for x in bubbles {      // 编号换了：指着它的跟着换
             if x.gave?.to == b.id { x.gave?.to = n.id }
             for k in x.felt.indices where x.felt[k].to == b.id { x.felt[k].to = n.id }
@@ -2336,7 +2371,7 @@ extension Home {
     func remove(_ picked: [Bubble]) {
         finishRemove()
         // 删的是这一回里的（或者正等着回的那句）才停；删以前的不打断它。先停：停的时候会收走空着的回复
-        let start = turn.flatMap { t in t.lines.first.flatMap { f in bubbles.firstIndex { $0.id == f.id } } } ?? bubbles.count
+        let start = turn.flatMap { t in t.lines.first.flatMap { f in bubbles.firstIndex { $0.id == f.id } } } ?? head.flatMap { h in bubbles.firstIndex { $0 === h } } ?? bubbles.count
         let lastMine = bubbles.lastIndex(where: \.mine) ?? bubbles.count
         let idx = picked.compactMap { b in bubbles.firstIndex { $0 === b } }
         if (writing && idx.contains { $0 >= start }) || (holding && idx.contains { $0 >= lastMine }) { stop() }

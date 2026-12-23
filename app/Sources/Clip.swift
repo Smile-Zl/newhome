@@ -25,7 +25,7 @@ enum Clip {
 
 struct ClipChip: View {
     let take: @MainActor (String) -> Void
-    let picture: @MainActor (Data) -> Void
+    let picture: @MainActor (@escaping @MainActor () async -> Data?) -> Void      // 点的那一下就叫，图慢慢取：中间换了对话，也还是那一段的
     @Environment(\.scenePhase) private var phase
     @State private var showing = false
     @State private var image = false      // 里面是图
@@ -41,8 +41,7 @@ struct ClipChip: View {
                     PasteButton(supportedContentTypes: image ? [.image] : [.plainText, .url]) { got in
                         guard let p = got.first else { return }
                         if image {
-                            let picture = picture
-                            _ = p.loadDataRepresentation(for: .image) { @Sendable d, _ in Task { @MainActor in if let d { picture(d) } } }
+                            picture { await withCheckedContinuation { c in _ = p.loadDataRepresentation(for: .image) { @Sendable d, _ in c.resume(returning: d) } } }
                             close()
                             return
                         }

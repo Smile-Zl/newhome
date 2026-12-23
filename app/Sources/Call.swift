@@ -396,7 +396,7 @@ import SwiftUI
         for (i, x) in c.enumerated() {
             guard x == "*" || x == "~", i > 0, i + 1 < c.count, c[i - 1] != x, c[i + 1] != x else { out.append(x); continue }
             let a = c[..<i].last { $0 != " " } ?? " ", b = c[(i + 1)...].first { $0 != " " } ?? " "
-            if x == "*", a.isNumber || a == ")", b.isNumber || b == "(" { out += "×" }
+            if x == "*", c[i - 1].isWhitespace == c[i + 1].isWhitespace, a.isNumber || a == ")", b.isNumber || b == "(" { out += "×" }      // 一边空一边不空的是「*3* (含税)」那种记号
             else if x == "~", b.isNumber && (a.isNumber || "点时分日号月年度元岁%℃".contains(a)) || "周星礼".contains(b) && "一二三四五六日天".contains(a) { out += zh ? "到" : "-" }
             else { out.append(x) }
         }

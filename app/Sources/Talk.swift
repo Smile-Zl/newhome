@@ -1132,6 +1132,24 @@ private struct Composer: View {
         if over > 0 { home.flash(String(localized: "图片和文件各最多 9 个，\(over) 个未添加")) }
     }
 
+    /// 一张张取来、缩小，放进输入框
+    private func take(_ loads: [@MainActor () async -> Data?]) {
+        let chat = home.id, new = home.newHere
+        pulling.append(chat)
+        importing = Task {
+            defer { if let k = pulling.firstIndex(of: chat) { pulling.remove(at: k) } }
+            var got: [Data] = []
+            for load in loads {
+                guard let d = await load() else { continue }
+                if let small = await Task.detached(operation: { Home.slim(d) }).value { got.append(small) }      // 先缩小再留着
+                if Task.isCancelled { return }
+            }
+            if got.count < loads.count { home.flash(String(localized: "\(loads.count - got.count) 张图片未能添加")) }      // 多半是还在 iCloud 上、没网下不来
+            if home.id == chat { attach(got) }
+            else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat, new: new) }      // 导完已经换了对话：放回原来那段
+        }
+    }
+
     private func loadDraft(_ chat: UUID) {
         let t = Home.draft(chat)
         if t != text { restoring = true; text = t }
@@ -1173,9 +1191,7 @@ private struct Composer: View {
                 ClipChip { s in
                     text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? s : text + "\n" + s
                     focused = true
-                } picture: { d in
-                    Task { if let small = await Task.detached(operation: { Home.slim(d) }).value { attach([small]) } else { home.flash(String(localized: "\(1) 张图片未能添加")) } }
-                }
+                } picture: { load in take([load]) }
             }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
             if !docs.isEmpty || reading { PendingFiles(names: $docs, reading: reading) }
@@ -1272,20 +1288,7 @@ private struct Composer: View {
         .onChange(of: items) { _, now in
             guard !now.isEmpty else { return }
             items = []
-            let chat = home.id, new = home.newHere
-            pulling.append(chat)
-            importing = Task {
-                defer { if let k = pulling.firstIndex(of: chat) { pulling.remove(at: k) } }
-                var got: [Data] = []
-                for i in now {
-                    guard let d = try? await i.loadTransferable(type: Data.self) else { continue }
-                    if let small = await Task.detached(operation: { Home.slim(d) }).value { got.append(small) }      // 先缩小再留着
-                    if Task.isCancelled { return }
-                }
-                if got.count < now.count { home.flash(String(localized: "\(now.count - got.count) 张图片未能添加")) }      // 多半是还在 iCloud 上、没网下不来
-                if home.id == chat { attach(got) }
-                else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat, new: new) }      // 导完已经换了对话：放回原来那段
-            }
+            take(now.map { i in { try? await i.loadTransferable(type: Data.self) } })
         }
         .frame(minHeight: 50)
         .modifier(BarShape(flat: paint.flat, glass: paint.glass, tint: paint.accent.color, dark: paint.dark))
