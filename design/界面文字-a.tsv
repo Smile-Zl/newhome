@@ -445,3 +445,6 @@ Sources	打鼾 %lld 次		one:Snored %lld time|other:Snored %lld times
 Sources	说了 %lld 次梦话：		one:Talked in your sleep %lld time: |other:Talked in your sleep %lld times: 
 Sources	咳嗽 %lld 次		one:Coughed %lld time|other:Coughed %lld times
 Sources	未保留任何内容		Nothing Was Kept
+Sources	登录已失效，请在「MCP 服务」中轻点「刷新工具列表」重新登录		Your sign-in has expired. In MCP Servers, tap Refresh Tool List to sign in again.
+Sources	暂不支持此服务的登录方式		This server’s sign-in method isn’t supported yet.
+Sources	登录信息未能保存		Couldn’t save the sign-in information.

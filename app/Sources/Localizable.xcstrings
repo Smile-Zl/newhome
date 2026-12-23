@@ -853,12 +853,12 @@
         }
       }
     },
-    "AI 首次使用某个服务时会先征得你的同意。服务返回的内容会发送给当前连接的 AI。密钥仅保存在本机钥匙串中。": {
+    "AI 首次使用某个服务时会先征得你的同意。服务返回的内容会发送给当前连接的 AI。密钥和登录信息仅保存在本机钥匙串中。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The AI asks for your permission the first time it uses a service. Content returned by the service is sent to the connected AI. Keys are stored only in this device’s keychain."
+            "value": "The AI asks for your permission the first time it uses a service. Content returned by the service is sent to the connected AI. Keys and sign-in information are stored only in this device’s keychain."
           }
         }
       }
@@ -10221,6 +10221,16 @@
         }
       }
     },
+    "暂不支持此服务的登录方式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server’s sign-in method isn’t supported yet."
+          }
+        }
+      }
+    },
     "暂无任务": {
       "localizations": {
         "en": {
@@ -13927,6 +13937,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pomodoro Timer"
+          }
+        }
+      }
+    },
+    "登录信息未能保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the sign-in information."
+          }
+        }
+      }
+    },
+    "登录已失效，请在「MCP 服务」中轻点「刷新工具列表」重新登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your sign-in has expired. In MCP Servers, tap Refresh Tool List to sign in again."
           }
         }
       }

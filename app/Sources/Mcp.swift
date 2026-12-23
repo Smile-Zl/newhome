@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// MCP：接别人做好的工具服务（Notion、GitHub、地图……）。填地址（和密钥），工具就给到 AI 用。
-/// 只走网络上的 MCP（Streamable HTTP）；密钥存钥匙串，只发给那个地址。
+/// 只走网络上的 MCP（Streamable HTTP）；密钥存钥匙串，只发给那个地址。要网页登录的见 McpLogin.swift
 /// 第一次用某个服务先问她；用过的结果算网上的话（之后动东西先问）
 nonisolated struct McpServer: Codable, Identifiable, Equatable, Sendable {
     var id = UUID().uuidString
@@ -109,11 +109,12 @@ nonisolated enum Mcp {
 
     static func brief(_ name: String) -> String { find(name).map { String(localized: "使用「\($0.0.name)」的 \($0.1.name)") } ?? String(localized: "使用外部工具") }
 
-    nonisolated enum Trouble: Error, Equatable { case address, key, status(Int), said(String), shape, net }
+    nonisolated enum Trouble: Error, Equatable { case address, key, login, status(Int), said(String), shape, net }
     static func words(_ t: Trouble) -> String {
         switch t {
         case .address: String(localized: "地址无效：需以 https:// 开头（局域网地址可使用 http://）")
         case .key: String(localized: "需要密钥，或密钥不正确")
+        case .login: String(localized: "登录已失效，请在「MCP 服务」中轻点「刷新工具列表」重新登录")
         case .status(let s): String(localized: "服务返回错误（\(s)）")
         case .said(let m): String(localized: "服务返回：\(String(m.prefix(200)))")
         case .shape: String(localized: "无法识别服务返回的内容，该地址可能不是 MCP 服务")
@@ -132,7 +133,7 @@ nonisolated enum Mcp {
 
     /// 一次 JSON-RPC 请求。回 result 和会话编号
     /// 认得的协议版本（握手时对方回的要在这里面）
-    static let versions = ["2025-06-18", "2025-03-26"]      // 2024-11-05 是另一种接法（先开 SSE 再拿发送地址），没做
+    static let versions = ["2025-06-18", "2025-03-26", "2025-11-25"]      // 2024-11-05 是另一种接法（先开 SSE 再拿发送地址），没做
 
     /// 发一条 JSON-RPC 出去（请求、通知、回应都走这里）；回的状态不对就报错
     private static func post(_ url: URL, key: String, session: String?, version: String?, body: [String: Any]) async throws -> (URLSession.AsyncBytes, HTTPURLResponse, URLSession) {
@@ -258,13 +259,22 @@ nonisolated enum Mcp {
         return out
     }
 
-    /// 调一个工具：回给 AI 看的字
+    /// 调一个工具：回给 AI 看的字。登录来的令牌对方不认了，换一张再来一次（没让进门，那边什么都没做）
     static func call(_ s: McpServer, _ t: McpTool, args: [String: Any]) async throws -> String {
         guard let url = tidy(s.url) else { throw Trouble.address }
-        let key = Mcp.key(s.id)
+        let key = try await McpKeys.shared.key(s.id)
+        do { return try await call(s, t, args: args, url: url, key: key) }
+        catch Trouble.key where McpLogin.pass(s.id) != nil {
+            let fresh = try await McpKeys.shared.key(s.id, bad: key)
+            do { return try await call(s, t, args: args, url: url, key: fresh) }
+            catch Trouble.key { throw Trouble.status(403) }      // 新的也不让：登着，只是没有这一项的权限
+        }
+    }
+
+    private static func call(_ s: McpServer, _ t: McpTool, args: [String: Any], url: URL, key: String) async throws -> String {
         if !key.isEmpty, url.scheme?.lowercased() != "https" { throw Trouble.said(String(localized: "使用密钥的服务必须使用 https 地址")) }
         // 五分钟内用过这个服务：接着用上次的会话，不每次重新握手（服务器那边不会攒一堆会话）
-        let k = s.id + "|" + url.absoluteString + "|" + String(key.hashValue)
+        let k = s.id + "|" + url.absoluteString + "|" + String((McpLogin.pass(s.id)?.client ?? key).hashValue)      // 登录的：换了新令牌还是同一个人，会话接着用
         let greet: @Sendable () async throws -> (session: String?, version: String) = { try await hello(url, key: key) }
         let (live, old) = try await McpSessions.shared.get(k, hello: greet)
         if let old, let sid = old.session { Task { await end(url, key: key, session: sid, version: old.version) } }      // 放太久的旧会话：告诉服务器关掉
@@ -325,6 +335,7 @@ extension Home {
 /// 设置 → 外部连接 → MCP
 struct McpPage: View {
     @Environment(Home.self) private var home
+    @Environment(\.webAuthenticationSession) private var web
     @State private var servers = Mcp.servers
     @State private var adding = false
     @State private var busy: String?
@@ -361,7 +372,7 @@ struct McpPage: View {
             }
             Section {
                 Button("添加 MCP 服务", systemImage: "plus") { adding = true }
-            } footer: { Text("AI 首次使用某个服务时会先征得你的同意。服务返回的内容会发送给当前连接的 AI。密钥仅保存在本机钥匙串中。").foot() }
+            } footer: { Text("AI 首次使用某个服务时会先征得你的同意。服务返回的内容会发送给当前连接的 AI。密钥和登录信息仅保存在本机钥匙串中。").foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }
@@ -369,6 +380,7 @@ struct McpPage: View {
         .navigationTitle("MCP 服务").navigationBarTitleDisplayMode(.inline)
         .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in String(localized: "此服务及已保存的密钥将被删除，AI 将无法再使用其工具。") }, button: String(localized: "删除服务")) { s in
             Keychain.write("mcp." + s.id, "")
+            McpLogin.keep(s.id, nil)
             servers.removeAll { $0.id == s.id }
             for g in home.grants where g.kind == "mcp" && g.id == s.id { home.revoke(g) }      // 它的授权也撤掉
         }
@@ -382,20 +394,24 @@ struct McpPage: View {
         defer { busy = nil }
         guard let u = Mcp.tidy(s.url) else { said = Mcp.words(.address); return }
         do {
-            let tools = try await Mcp.list(u, key: Mcp.key(s.id))
-            if let i = servers.firstIndex(where: { $0.id == s.id }) { servers[i].tools = tools }
+            let (tools, pass) = try await McpLogin.open(u, id: s.id, key: Mcp.key(s.id), web)
+            guard let i = servers.firstIndex(where: { $0.id == s.id }) else { return }      // 等的时候删了
+            if let pass, !McpLogin.keep(s.id, pass) { said = String(localized: "登录信息未能保存"); return }
+            servers[i].tools = tools
             said = String(localized: "已更新：\(tools.count) 个工具")
-        } catch let e as Mcp.Trouble { said = Mcp.words(e) } catch { said = Mcp.words(.net) }
+        } catch let e as Mcp.Trouble { said = Mcp.words(e) } catch is CancellationError {} catch { said = Mcp.words(.net) }
     }
 }
 
 private struct McpAdd: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.webAuthenticationSession) private var web
     let done: (McpServer) -> Void
     @State private var name = ""
     @State private var url = ""
     @State private var key = ""
     @State private var busy = false
+    @State private var left = false      // 连着的时候点了取消：连上了也不加
     @State private var said: String?
 
     var body: some View {
@@ -412,26 +428,29 @@ private struct McpAdd: View {
         .modifier(Floor())
         .navigationTitle("添加 MCP 服务").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { left = true; dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 if busy { ProgressView() } else { Button("连接") { Task { await connect() } }.disabled(url.isEmpty) }
             }
         }
+        .interactiveDismissDisabled(busy)
     }
 
     private func connect() async {
-        busy = true
+        (busy, said) = (true, nil)
         defer { busy = false }
         guard let u = Mcp.tidy(url) else { said = Mcp.words(.address); return }
         let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
         if !k.isEmpty, u.scheme?.lowercased() != "https" { said = String(localized: "使用密钥的服务必须使用 https 地址"); return }
         do {
-            let tools = try await Mcp.list(u, key: k)
+            let (tools, pass) = try await McpLogin.open(u, id: nil, key: k, web)
+            guard !left else { return }
             var s = McpServer(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? (u.host() ?? "MCP") : name.trimmingCharacters(in: .whitespaces), url: u.absoluteString, tools: tools)
             if !k.isEmpty { guard Keychain.write("mcp." + s.id, k) else { said = String(localized: "密钥未能保存"); return } }
+            if let pass { guard McpLogin.keep(s.id, pass) else { said = String(localized: "登录信息未能保存"); return } }
             s.on = true
             done(s)
             dismiss()
-        } catch let e as Mcp.Trouble { said = Mcp.words(e) } catch { said = Mcp.words(.net) }
+        } catch let e as Mcp.Trouble { said = Mcp.words(e) } catch is CancellationError {} catch { said = Mcp.words(.net) }
     }
 }

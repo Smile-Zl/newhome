@@ -664,6 +664,25 @@ struct CoreTests {
         Mcp.servers = keep
     }
 
+    @Test func MCP网页登录() throws {
+        let line = #"Bearer realm="OAuth", resource_metadata="https://mcp.a.com/.well-known/oauth-protected-resource/mcp", scope="read write", error=invalid_token"#
+        #expect(McpLogin.param("resource_metadata", in: line) == "https://mcp.a.com/.well-known/oauth-protected-resource/mcp")
+        #expect(McpLogin.param("scope", in: line) == "read write" && McpLogin.param("error", in: line) == "invalid_token" && McpLogin.param("nope", in: line) == nil)
+        let u = try #require(URL(string: "https://mcp.a.com/mcp"))
+        #expect(McpLogin.places(u, "oauth-protected-resource").map(\.absoluteString) == ["https://mcp.a.com/.well-known/oauth-protected-resource/mcp", "https://mcp.a.com/.well-known/oauth-protected-resource"])
+        #expect(McpLogin.covers("https://mcp.a.com/mcp", u) && McpLogin.covers("https://mcp.a.com", u) && !McpLogin.covers("https://mcp.b.com/mcp", u) && !McpLogin.covers("https://mcp.a.com/mc", u))
+        #expect(McpLogin.kin(URL(string: "https://auth.a.com"), u) && !McpLogin.kin(URL(string: "https://auth.b.com"), u) && McpLogin.secure("http://a.com/x") == nil)
+        #expect(McpLogin.stamp("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")      // 规范里给的那组对照
+        let g = McpLogin.Gate(issuer: "https://mcp.a.com", authorize: try #require(URL(string: "https://mcp.a.com/authorize?x=1")), token: u, register: u, resource: "https://mcp.a.com/mcp", scope: "read write")
+        let page = try #require(McpLogin.page(g, client: "c+1", verifier: "v", state: "s")).absoluteString
+        #expect(page.hasPrefix("https://mcp.a.com/authorize?x=1&response_type=code&client_id=c%2B1&") && page.contains("scope=read%20write") && page.contains("resource=https%3A%2F%2Fmcp.a.com%2Fmcp"))
+        let back = { (q: String) in URL(string: McpLogin.back + "?" + q)! }
+        #expect(try McpLogin.code(back("code=abc&state=s&iss=https%3A%2F%2Fmcp.a.com"), state: "s", issuer: g.issuer) == "abc")
+        #expect(throws: Mcp.Trouble.shape) { try McpLogin.code(back("code=abc&state=t"), state: "s", issuer: g.issuer) }      // 不是这一次的
+        #expect(throws: Mcp.Trouble.shape) { try McpLogin.code(back("code=abc&state=s&iss=https%3A%2F%2Fb.com"), state: "s", issuer: g.issuer) }      // 别家回的
+        #expect(throws: CancellationError.self) { try McpLogin.code(back("error=access_denied&state=s"), state: "s", issuer: g.issuer) }
+    }
+
     @Test func 声音服务回来的声音能放() {
         #expect(Tts.hex("00ff7F80") == Data([0x00, 0xff, 0x7f, 0x80]) && Tts.hex("0g") == nil && Tts.hex("abc") == nil)
         let pcm = Data([0x00, 0x00, 0xff, 0x7f, 0x00, 0x80])      // 0、最大、最小
