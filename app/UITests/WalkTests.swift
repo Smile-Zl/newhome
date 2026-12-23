@@ -1568,8 +1568,11 @@ final class WalkTests: XCTestCase {
         for name in ["颜色", "面板", "排布"] {
             let tab = app.segmentedControls.buttons[name].firstMatch
             XCTAssert(tab.waitForExistence(timeout: 6), "精调里没有「" + name + "」")
-            tab.tap()
-            sleep(1)
+            for _ in 0..<3 {      // 测试机慢的时候，一下不一定点中：没选上就再点
+                tab.tap()
+                sleep(1)
+                if tab.isSelected { break }
+            }
             shot("43-精调-" + name)
             if name == "排布" {      // 动作描写换成斜体：中文也要斜过来
                 let act = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '动作描写'")).firstMatch
