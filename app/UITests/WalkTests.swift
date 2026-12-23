@@ -845,10 +845,14 @@ final class WalkTests: XCTestCase {
         // 从那一页直接上滑、划掉（App 还醒着）：真划，从首页开始；划掉过以后，系统关的照样回得来
         for n in 1...2 {
             func at(_ y: CGFloat) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
-            at(0.998).press(forDuration: 0.05, thenDragTo: at(0.55), withVelocity: .slow, thenHoldForDuration: 1.5)      // 从底下拉上来停住：出后台那一排
-            sleep(1)
-            at(0.5).press(forDuration: 0.05, thenDragTo: at(0.03), withVelocity: .fast, thenHoldForDuration: 0)
-            XCTAssert(app.wait(for: .notRunning, timeout: 10), "没能在后台划掉，这一段没测成")
+            var gone = false
+            for _ in 1...3 where !gone {      // 测试机慢的时候那一排还没停稳，划了不算，再来一下
+                if app.state == .runningForeground { at(0.998).press(forDuration: 0.05, thenDragTo: at(0.55), withVelocity: .slow, thenHoldForDuration: 1.5) }      // 从底下拉上来停住：出后台那一排
+                sleep(2)
+                at(0.5).press(forDuration: 0.05, thenDragTo: at(0.03), withVelocity: .fast, thenHoldForDuration: 0)
+                gone = app.wait(for: .notRunning, timeout: 10)
+            }
+            XCTAssert(gone, "没能在后台划掉，这一段没测成")
             launch(["-quitAway"])
             XCTAssert(tabItem(app, "首页").waitForExistence(timeout: 20), "真划掉 \(n)：没从首页开始（\(why())）")
             XCTAssertFalse(typed.exists, "真划掉 \(n)：还在聊天里（\(why())）")
