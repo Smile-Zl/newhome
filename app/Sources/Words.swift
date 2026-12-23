@@ -33,7 +33,7 @@ nonisolated enum Piece: Equatable {
             if !raw.isEmpty { out.append(ruled ? .table(rows) : .text(raw.joined(separator: "\n"))) }
             (rows, raw, ruled) = ([], [], false)
         }
-        for whole in s.split(separator: "\n", omittingEmptySubsequences: false) {
+        for whole in Hold.rows(s) {
             let line = code == nil && whole.first == "\t" ? tabs(whole) : whole
             let t = line.drop { $0 == " " }
             let indent = min((line.count - t.count) / 2, 3)

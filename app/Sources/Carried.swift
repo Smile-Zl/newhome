@@ -50,36 +50,47 @@ nonisolated struct Hold: Sendable {
     /// 切行：\n、\r\n、\r 都算
     static func rows(_ s: String) -> [Substring] { s.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) }
 
+    /// 目录一次只让一处改：两头同时收文件，后写的会把先写的盖掉，还可能起了一样的名字
+    private static let gate = NSLock()
+
     /// 收一个文件进来：原样抄一份。同名同内容的收过就不再收。原件写好了才记进目录，记不进就把原件删掉
     @discardableResult func take(_ url: URL, about: String? = nil, from: String) throws -> Carried {
         let fm = FileManager.default
         let d = try Hold.load(url)
-        var name = String(url.lastPathComponent.prefix(120))
+        let name = String(url.lastPathComponent.prefix(120))
         let sum = Move.sha(d)
-        let before = all(), gone = Set(goneNames)      // 删掉的名字也不再给别的文件用：旧消息点开会串到新文件上
         let dot = name.lastIndex(of: "."), stem = dot.map { String(name[..<$0]) } ?? name, ext = dot.map { String(name[$0...]) } ?? ""
-        let near = before.filter { $0.size == d.count && ($0.name == name || $0.name.hasPrefix(stem + " ") && $0.name.hasSuffix(ext) && $0.name.dropFirst(stem.count + 1).dropLast(ext.count).allSatisfy(\.isNumber)) }      // 上回因为重名排过号的也算
-        if let had = near.first(where: { file($0).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }) { return had }
-        // 同名但不是同一份：名字后面排个号。消息里记的是名字，重名了旧消息会指到新文件上
-        if gone.contains(name) || before.contains(where: { $0.name == name }) {
-            var k = 2
-            while gone.contains("\(stem) \(k)\(ext)") || before.contains(where: { $0.name == "\(stem) \(k)\(ext)" }) { k += 1 }
-            name = "\(stem) \(k)\(ext)"
+        /// 同名同内容的收过没有（上回因为重名排了号的也认）
+        func had(_ all: [Carried]) -> Carried? {
+            let near = all.filter { c in
+                guard c.size == d.count else { return false }
+                if c.name == name { return true }
+                return c.name.hasPrefix(stem + " ") && c.name.hasSuffix(ext) && c.name.dropFirst(stem.count + 1).dropLast(ext.count).allSatisfy(\.isNumber)
+            }
+            return near.first { c in file(c).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }
         }
+        if let one = had(all()) { return one }
         // 不是纯文字的（PDF、Word、表格、图片…），还有网页、RTF：把里面的字取出来另存一份，AI 读的是这一份
         let raw = String(data: d, encoding: .utf8)
         let pulled = raw == nil || FileText.marked(name) ? FileText.text(d, name: name) : nil
         let s = pulled ?? raw
-        var l = all()      // 取字可能要一会儿：这期间别处可能收了别的、删了别的，重新读一遍目录再往里加
-        let c = Carried(id: UUID().uuidString.lowercased(), name: name, about: String((about ?? name).prefix(80)), from: String(from.prefix(60)), size: d.count,
-                        text: s != nil, lines: s.map { $0.split(whereSeparator: \.isNewline).count } ?? 0, at: .now)
-        guard let f = file(c) else { throw Carried.Trouble.unreadable(name) }
-        try fm.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try d.write(to: f, options: .atomic)
-        if let pulled { try? Data(pulled.utf8).write(to: f.deletingLastPathComponent().appending(path: "text"), options: .atomic) }
-        l.append(c)
-        do { try keep(l) } catch { try? fm.removeItem(at: f.deletingLastPathComponent()); throw error }
-        return c
+        let lines = s.map { $0.split(whereSeparator: \.isNewline).count } ?? 0
+        return try Hold.gate.withLock {      // 取字可能要一会儿：这期间别处可能收了别的、删了别的，重新读一遍目录再起名、往里加
+            var l = all()
+            if let one = had(l) { return one }
+            // 同名但不是同一份：名字后面排个号。消息里记的是名字，重名了旧消息会指到新文件上；删掉的名字也不再给别的文件用
+            let taken = Set(goneNames).union(l.map(\.name))
+            var free = name, k = 2
+            while taken.contains(free) { free = "\(stem) \(k)\(ext)"; k += 1 }
+            let c = Carried(id: UUID().uuidString.lowercased(), name: free, about: String((about ?? free).prefix(80)), from: String(from.prefix(60)), size: d.count, text: s != nil, lines: lines, at: .now)
+            guard let f = file(c) else { throw Carried.Trouble.unreadable(free) }
+            try fm.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try d.write(to: f, options: .atomic)
+            if let pulled { try? Data(pulled.utf8).write(to: f.deletingLastPathComponent().appending(path: "text"), options: .atomic) }
+            l.append(c)
+            do { try keep(l) } catch { try? fm.removeItem(at: f.deletingLastPathComponent()); throw error }
+            return c
+        }
     }
 
     /// 一个文件夹里的都收（搬家包自己的那几个除外），子文件夹里的也收
@@ -115,6 +126,7 @@ nonisolated struct Hold: Sendable {
     func keepText(_ c: Carried, _ t: String) {
         guard let f = file(c), !t.isEmpty else { return }
         try? Data(Hold.cut(t, FileText.most).utf8).write(to: f.deletingLastPathComponent().appending(path: "text"), options: .atomic)
+        Hold.gate.lock(); defer { Hold.gate.unlock() }
         var l = all()
         guard let i = l.firstIndex(where: { $0.id == c.id }) else { return }
         (l[i].text, l[i].lines) = (true, t.split(whereSeparator: \.isNewline).count)
@@ -123,8 +135,8 @@ nonisolated struct Hold: Sendable {
 
     /// 按原来的名字抄一份到临时文件夹（存着的那份没有后缀名，系统的预览、取画面、转写都靠后缀认类型）
     func named(_ c: Carried) -> URL? {
-        guard let from = file(c) else { return nil }
         let fm = FileManager.default
+        guard let from = file(c), fm.fileExists(atPath: from.path(percentEncoded: false)) else { return nil }      // 删掉了：以前预览抄的那份也不给
         let dir = fm.temporaryDirectory.appending(path: "preview").appending(path: c.id)
         let to = dir.appending(path: c.name.replacingOccurrences(of: "/", with: "_"))
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -133,6 +145,7 @@ nonisolated struct Hold: Sendable {
     }
 
     func mark(_ c: Carried, used thing: String) {
+        Hold.gate.lock(); defer { Hold.gate.unlock() }
         var l = all()
         guard let i = l.firstIndex(where: { $0.id == c.id }), !l[i].used.contains(thing) else { return }
         l[i].used.append(thing)
@@ -142,7 +155,9 @@ nonisolated struct Hold: Sendable {
     /// 删掉：先把原件挪进 chats/trash（找得回来），挪成了再从目录里去掉
     func drop(_ c: Carried) throws {
         guard Hold.ok(c.id) else { return }
+        Hold.gate.lock(); defer { Hold.gate.unlock() }
         let fm = FileManager.default
+        try? fm.removeItem(at: fm.temporaryDirectory.appending(path: "preview").appending(path: c.id))      // 预览时抄的那份
         let trash = home.deletingLastPathComponent().appending(path: "trash/carried-\(c.id)")
         try fm.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fm.fileExists(atPath: home.appending(path: c.id).path(percentEncoded: false)) { try fm.moveItem(at: home.appending(path: c.id), to: trash) }

@@ -917,7 +917,7 @@ extension Home {
             for c in some {
                 guard let text = hold.read(c) else { continue }
                 var best: [(Double, Int, String)] = []
-                for (n, l) in text.split(separator: "\n", omittingEmptySubsequences: false).prefix(20_000).enumerated() where l.count > 1 {
+                for (n, l) in Hold.rows(text).prefix(20_000).enumerated() where l.count > 1 {
                     let s = Cut.alike(words, String(l.prefix(600)))
                     if s >= 0.5 { best.append((s, n + 1, String(l))) }
                 }

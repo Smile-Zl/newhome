@@ -16,7 +16,7 @@ nonisolated struct Lore: Codable, Identifiable, Equatable, Sendable {
     /// 「咖啡，拿铁, latte」→ 一个个关键词
     static func keys(_ s: String) -> [String] {
         var seen = Set<String>()
-        return s.split(whereSeparator: { "，,、;；\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        return s.split(whereSeparator: { $0.isNewline || "，,、;；".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 
     /// 这几句带上哪几条：按命中的先后，装到字数为止

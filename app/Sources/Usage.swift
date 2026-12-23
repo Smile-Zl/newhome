@@ -116,6 +116,7 @@ extension Home {
 /// 开关页里那一行：这个月用了多少
 struct UsageRow: View {
     @Environment(Home.self) private var home
+    @Environment(\.scenePhase) private var phase
     @State private var month = Usage()
 
     var body: some View {
@@ -124,7 +125,7 @@ struct UsageRow: View {
             Spacer()
             if !month.isEmpty { Text(String(localized: "本月 \(month.words)")).foregroundStyle(.secondary) }
         }
-        .task(id: home.spent) { month = Ledger.load(home.shelf.home).total(String(Ledger.day().prefix(7))).reduce(Usage()) { $0 + $1.usage } }
+        .task(id: "\(home.spent)|\(Ledger.day().prefix(7))|\(phase == .active)") { month = Ledger.load(home.shelf.home).total(String(Ledger.day().prefix(7))).reduce(Usage()) { $0 + $1.usage } }
     }
 }
 

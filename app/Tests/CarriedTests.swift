@@ -7,6 +7,25 @@ import Testing
 @MainActor struct CarriedTests {
     private func tmp() -> URL { URL.temporaryDirectory.appending(path: UUID().uuidString) }
 
+    /// 两头同时收文件：一份不少，名字各是各的
+    @Test func 同时收不丢不重名() async throws {
+        let src = tmp(), hold = Hold(home: tmp().appending(path: "carried"))
+        for i in 0..<8 {
+            let dir = src.appending(path: "\(i)")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("第 \(i) 份".utf8).write(to: dir.appending(path: "账单.txt"))
+        }
+        await withTaskGroup(of: Void.self) { g in
+            for i in 0..<8 { g.addTask { _ = try? hold.take(src.appending(path: "\(i)/账单.txt"), from: "测试") } }
+        }
+        #expect(hold.all().count == 8 && Set(hold.all().map(\.name)).count == 8 && hold.find("账单.txt") != nil && hold.find("账单 8.txt") != nil)
+        let one = try #require(hold.find("账单 2.txt"))
+        #expect(hold.named(one) != nil)
+        try hold.drop(one)
+        #expect(hold.named(one) == nil && hold.all().count == 7)      // 预览抄的那份也没了
+        #expect(try hold.take(src.appending(path: "0/账单.txt"), from: "测试").name != "账单 2.txt")      // 删掉的名字不给别的用
+    }
+
     @Test func 原样收着同样的不收两遍() throws {
         let src = tmp(), hold = Hold(home: tmp().appending(path: "carried"))
         try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)

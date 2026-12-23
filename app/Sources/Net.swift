@@ -153,7 +153,7 @@ nonisolated enum Net {
 
     /// 网页变成字：去掉脚本、样式、导航，段落和列表换行，实体还原
     static func plain(_ html: String) -> (title: String, text: String) {
-        var h = html
+        var h = html.replacingOccurrences(of: "\r\n", with: "\n")      // 两个连着的算一个字，不换的话后面按行认不出来
         let title = h.firstMatch(of: /(?is)<title[^>]*>(.*?)<\/title>/).map { unescape(String($0.1)).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
         // 有 <main> 或 <article> 就只要那一块
         if let m = h.firstMatch(of: /(?is)<(main|article)[^>]*>(.*)<\/\1>/) { h = String(m.2) }

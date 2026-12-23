@@ -115,11 +115,20 @@ private struct JotEdit: View {
         return j.id == jot.id || (j.ai == jot.ai && j.title.localizedCaseInsensitiveCompare(jot.title) == .orderedSame)
     }
 
+    /// 它按标题认页：跟别的一页重名了就在后面排个号
+    private var named: String {
+        let base = String(title.trimmingCharacters(in: .whitespaces).prefix(20)), others = home.jots.filter { $0.ai == jot.ai && !same($0) }
+        var t = base, k = 2
+        while others.contains(where: { $0.title.localizedCaseInsensitiveCompare(t) == .orderedSame }) { t = String(base.prefix(17)) + " \(k)"; k += 1 }
+        return t
+    }
+
     private func save() {
+        let title = named
         var all = home.jots
         if !all.contains(where: same) { all.append(jot) }      // 正改着，它自己撕掉了：改好的这页照样留下
         guard let i = all.firstIndex(where: same) else { return }
-        (all[i].at, all[i].title, all[i].text, all[i].edited) = (.now, String(title.trimmingCharacters(in: .whitespaces).prefix(20)), String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Jot.long)), true)
+        (all[i].at, all[i].title, all[i].text, all[i].edited) = (.now, title, String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Jot.long)), true)
         if home.keepJots(all) { dismiss() } else { failed = true }
     }
 

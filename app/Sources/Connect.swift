@@ -27,6 +27,7 @@ struct Connect: View {
     @State private var trouble: Trouble?
     @State private var said: String?       // 扫码、粘贴时没认出来的话
     @State private var trying = false
+    @State private var work: Task<Void, Never>?
     @State private var linked = false
     @State private var site = false        // 开着官网
     @State private var scanning = false
@@ -54,6 +55,7 @@ struct Connect: View {
             if let u = URL(string: provider.keys) { Site(url: u, proxy: siteProxy, keep: provider.id) }
         }
         .sheet(isPresented: $scanning) { Scan { take($0, keyFirst: false) } }
+        .onDisappear { work?.cancel() }      // 验证到一半退出去：不接了，原来的密钥不动
         .safeAreaInset(edge: .bottom) { HelperBar() }
         .onAppear {
             if entry.isEmpty { entry = Keychain.read(provider.id + ".proxy") }
@@ -182,7 +184,7 @@ struct Connect: View {
     private func go() {
         guard ready else { return }
         trying = true
-        Task {
+        work = Task {
             defer { trying = false }
             do {
                 try await home.connect(provider, key: key, entry: provider.local ? Provider.lan(entry) : entry)

@@ -90,7 +90,7 @@ extension Home {
         guard content.utf8.count <= 2_000_000 else { return "太长了（超过 2MB），分成几份写" }
         let over = !edits.isEmpty || d["replace"] as? Bool == true && had != nil
         var name = clean, n = 2
-        if !over { while fm.fileExists(atPath: fileDir.appending(path: name).path(percentEncoded: false)) { name = "\(stem) (\(n)).\(ext)"; n += 1 } }
+        if !over { let gone = Set(Home.goneFiles); while gone.contains(name) || fm.fileExists(atPath: fileDir.appending(path: name).path(percentEncoded: false)) { name = "\(stem) (\(n)).\(ext)"; n += 1 } }
         if over {
             guard let had, let now = try? Data(contentsOf: had), trade(had, to: Home.pack(content, ext), keeping: now) else { return "手机没地方存了，没改" }
         } else {
@@ -118,6 +118,12 @@ extension Home {
     }
 
     /// 只认作品文件夹里直接放着的普通文件（聊天记录里的名字不可信）
+    /// 删掉的文档叫什么：名字不再给别的用，不然以前那张卡片点开是后来的那份
+    static var goneFiles: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "files.gone") ?? [] }
+        set { UserDefaults.standard.set(Array(newValue.suffix(500)), forKey: "files.gone") }
+    }
+
     func fileURL(_ name: String) -> URL? {
         guard !name.isEmpty, !name.contains("/"), !name.contains("\\"), name != ".", name != "..", !name.hasPrefix(".") else { return nil }
         let u = fileDir.appending(path: name).standardizedFileURL
@@ -172,7 +178,7 @@ struct Works: View {
         lists
             .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in DeleteNote.app }) { home.bin($0) }
             .askDelete($tossing, title: { String(localized: "删除「\($0.deletingPathExtension().lastPathComponent)」？") }, message: { _ in DeleteNote.file }) { u in
-                try? FileManager.default.removeItem(at: u); try? FileManager.default.removeItem(at: home.past(u)); home.filesVersion += 1
+                try? FileManager.default.removeItem(at: u); try? FileManager.default.removeItem(at: home.past(u)); Home.goneFiles.append(u.lastPathComponent); home.filesVersion += 1
             }
             .navigationTitle(only?.title ?? String(localized: "作品")).navigationBarTitleDisplayMode(.inline)
             .toolbar(tabbed && only == nil && !home.editing("works") ? .hidden : .automatic, for: .navigationBar)      // 点着改这一页时顶栏要在：「完成」在上面
@@ -969,7 +975,7 @@ struct CodeEditor: View {
     private func save() {
         saving = true
         Task {
-            let r = await home.make(["name": thing.name, "kind": thing.scene ? "background" : "page", "html": code])
+            let r = await home.rewrite(thing, html: code)
             saving = false
             if r.hasPrefix("做好了") { dismiss() } else { trouble = r }
         }

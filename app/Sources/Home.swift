@@ -1082,6 +1082,7 @@ import UserNotifications
         b.trouble = trouble ?? (b.empty && !did ? .other(String(localized: "AI 未回复")) : nil)
         let l = line(b), kept = disk.sync { [shelf] in shelf.edit(chat, line: l.id) { $0 = l } }
         guard entries.contains(where: { $0.id == chat }) else { return }
+        lineTurn += 1      // 列表上正搜着的重搜一遍
         if !kept {      // 没写进去（多半是手机满了）：全文先留在手上，回来还看得到，也有机会再存
             strays[chat] = b
             flash(String(localized: "聊天未能保存，请检查存储空间"))
@@ -1099,6 +1100,7 @@ import UserNotifications
         l.trouble = String(localized: "回复已中断")      // 等着的时候 App 被关掉：回来能再试
         disk.async { [shelf, l] in shelf.edit(chat, line: l.id) { $0 = l } }
         if entries.contains(where: { $0.id == chat }) { tell(chat, b) }
+        lineTurn += 1
         d.lease.end()
         await withCheckedContinuation { drifts[chat]?.parked = $0 }
     }
@@ -2186,6 +2188,7 @@ import UserNotifications
         let models = Provider.talking(got.map(\.id))
         let windows = Dictionary(got.compactMap { m in m.window.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
         guard let model = p.pick(models) else { throw Trouble.other(String(localized: "此服务没有可用于对话的模型")) }
+        try Task.checkCancellation()      // 验证的时候退出去了：原来的不动
         guard Keychain.write(p.id + ".proxy", proxy), Keychain.write(p.id, key) else { throw Trouble.other(String(localized: "密钥未能保存，请重试")) }
         let name = p.own && !p.local ? (URL(string: base)?.host() ?? p.name) : p.name
         stop()
@@ -2203,6 +2206,8 @@ import UserNotifications
                 var n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased()
                 while minds.contains(where: { $0.id == n }) { n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased() }
                 (fresh.id, fresh.link) = (n, p.id)
+            } else if let was = Home.partings.removeValue(forKey: p.id) {      // 断开过又接回来的：名字、头像、Prompt 还是以前那样
+                if !p.own || was.base == base { (fresh.name, fresh.avatar) = (was.name, was.avatar) } else { Companion.forget(p.id) }      // 自己填地址的，换了一台就不是它了
             }
             minds.append(fresh)
         }
@@ -2286,6 +2291,13 @@ import UserNotifications
         keep()
     }
 
+    /// 断开的那几家叫什么、用什么头像
+    struct Parting: Codable { var name: String; var avatar: String?; var base: String }
+    static var partings: [String: Parting] {
+        get { UserDefaults.standard.data(forKey: "minds.past").flatMap { try? JSONDecoder().decode([String: Parting].self, from: $0) } ?? [:] }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "minds.past") }
+    }
+
     func cut(_ mind: Mind) {
         if mind.id == speaking ?? (isGroup ? nil : self.mind?.id) { stop() }      // 正在说话的那家被断开：这一回停下。群里断开没在说的，不打断别家
         minds.removeAll { $0.id == mind.id }
@@ -2296,7 +2308,10 @@ import UserNotifications
         queue.removeAll { $0.who == mind.id }      // 群里排着要说话的：不让别家顶替
         for (c, d) in drifts where d.who == mind.id { scrap(c) }      // 在别的对话里还写着的也停
         grants.removeAll { $0.ai == mind.id || $0.ai.hasPrefix(mind.id + "|") }      // 给它的授权收回（以后同名重接要重新问）
-        Companion.forget(mind.id)
+        Home.partings[mind.id] = Parting(name: mind.name, avatar: mind.avatar, base: mind.base)
+        var c = Companion.of(mind.id)      // Prompt 和记忆怎么分都留着，接回来接着用；主动消息要重新打开
+        c.reach = .off
+        Companion.save(mind.id, c)
         Reach.forget(mind.id)
         if members.count > 1 { settleRoom() }
         else if !bubbles.isEmpty, (entries.first { $0.id == id }?.who ?? mind.id) == mind.id { orphan = true }

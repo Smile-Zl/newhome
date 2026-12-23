@@ -1002,6 +1002,15 @@ extension Home {
         }
     }
 
+    /// 对方自己改了代码：配套的文件照正用着的这版，不拿 AI 没跑通的草稿
+    func rewrite(_ t: Thing, html: String) async -> String {
+        let draft = drafts[t.name], parts = draftFiles[t.name]
+        draftFiles[t.name] = nil
+        let r = await make(["name": t.name, "kind": t.scene ? "background" : "page", "html": html])
+        if !r.hasPrefix("做好了") { drafts[t.name] = draft; draftFiles[t.name] = parts }      // 没换成：它写到一半的原样留着
+        return r
+    }
+
     /// 换回以前的一版：页面和拆开的文件整套换回去
     @discardableResult func restore(_ v: Thing, as now: Thing) async -> String {
         guard let html = try? String(contentsOf: box.page(v.id), encoding: .utf8) else { return "那一版找不到了" }
