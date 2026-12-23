@@ -64,6 +64,7 @@ extension Home {
             guard g.notes.removeValue(forKey: String(root)) != nil else { return }
         } else { g.notes[String(root)] = Glance.Note(title: String(title.prefix(30)), value: String(value.prefix(60)), at: .now) }
         Board.publish(g)
+        jots += 1
     }
 
     /// 点小组件打开的地址

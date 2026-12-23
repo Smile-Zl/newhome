@@ -639,7 +639,7 @@ private struct SlabApp: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .task { note = Board.glance.notes[String(t.root)] }
+            .task(id: home.jots) { note = Board.glance.notes[String(t.root)] }      // 从这里打开应用、关掉回来，这块没消失过：那一条换了要跟着换
         } else {
             Text("此小应用已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22)
         }
@@ -648,6 +648,7 @@ private struct SlabApp: View {
 
 /// 小组件：跟 iOS 主屏幕上那个画法一样
 private struct SlabCard: View {
+    @Environment(Home.self) private var home
     let id: String?
     let w: Int
     let h: Int
@@ -673,6 +674,7 @@ private struct SlabCard: View {
             glance = Board.glance
             if let card { outside = await Outside.fetch(for: card) }
         }
+        .onChange(of: home.jots) { glance = Board.glance }
     }
 }
 

@@ -145,6 +145,7 @@ extension Home {
         guard await stash.prepare(root, first: first(root)) || !stash.state(root).isEmpty else { undoNote = String(localized: "此应用的数据暂时无法读取，请稍后重试"); return }
         guard stash.state(root) == after else { undoNote = String(localized: "此后数据又被修改过（在应用中使用过或再次修改），撤销会覆盖之后的更改，因此未执行撤销"); return }
         guard stash.restore(root, before) else { undoNote = String(localized: "无法写入本机存储，撤销失败"); return }
+        reshoot(root)
         if let i = b.acts.firstIndex(where: { $0.id == a.id }) { b.acts[i].result += "（对方撤销了，已经换回改之前的）" }
         save()
     }

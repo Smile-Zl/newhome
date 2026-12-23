@@ -1402,6 +1402,7 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '闹钟' AND label CONTAINS '明天' AND label CONTAINS '7:00'")).firstMatch.waitForExistence(timeout: 8), "闹钟的回执没出来")
         shot("跑1-闹钟")
         ask("中午吃饭花了三十八，记一下", "记好了，午饭三十八。")
+        sleep(5)      // 卡片上的图要重拍：该是 38.00，不是空着时的 0.00
         shot("跑2-记账")
         ask("把以前拍的照片找一张出来", "是这张吧。", allow: ["允许完全访问|Allow Full Access"])
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label == '图片'")).firstMatch.waitForExistence(timeout: 8), "照片没放出来")

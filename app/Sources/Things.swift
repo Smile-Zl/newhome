@@ -57,7 +57,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private let paint: Paint
     private let box: Box
     private let stash: Stash
-    var trialData = false      // 试跑时给不给真数据（对方允许 AI 看过才给）
+    var trialData = false      // 试跑时给不给真数据：只有重拍封面给（画面和报错都不回给 AI）
     var trialCarry = false     // 试跑时给不给带过来的原文
     weak var home: Home?       // 游戏问 AI 下一步、震动，走它
     private var asking: Task<Void, Never>?      // 正在问 AI：同时只问一个，关掉就停
@@ -134,10 +134,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     }
 
     /// 先跑一下：报了什么错，长什么样
-    static func trial(_ thing: Thing, _ paint: Paint, _ stash: Stash, data: Bool = false, carry: Bool = false) async -> (oops: [String], shot: UIImage?) {
+    static func trial(_ thing: Thing, _ paint: Paint, _ stash: Stash, data: Bool = false, carry: Bool = false, home: Home? = nil) async -> (oops: [String], shot: UIImage?) {
         let plug = Plug(thing, paint, stash)
         plug.trialData = data
         plug.trialCarry = carry
+        plug.home = home      // 只有拿着真数据的那种给：它放上小组件的那一条要送到
         let w = plug.make(trial: true)
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         w.frame = window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
@@ -386,7 +387,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             buzzed = .now
             if !trial, home?.look.haptics != false { Home.buzz(d["kind"] as? String ?? "light") }
         case "note":      // 往桌面小组件上放一条（一秒最多一次）
-            guard !trial, !thing.scene else { return }
+            guard !trial || trialData, !thing.scene else { return }
             note = (d["title"] as? String ?? "", d["value"] as? String ?? "")
             guard noting == nil else { return }
             noting = Task {      // 来得密的攒一下，最后那一条一定送到（以前直接丢掉，会停在上一个数上）
@@ -746,6 +747,7 @@ struct Cover: View {
             VStack(alignment: .leading, spacing: 8) {
                 LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).frame(height: tall)
                     .overlay {
+                        let _ = home.covers      // 重拍过：跟着换
                         if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Face(image: i) }
                     }
                     .clipShape(.rect(cornerRadius: 22))
@@ -766,6 +768,7 @@ struct Play: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
     let thing: Thing
+    @State private var was: Int?      // 打开时它的数据改过几回
 
     var body: some View {
         NavigationStack {
@@ -784,7 +787,9 @@ struct Play: View {
         .persistentSystemOverlays(home.playFull ? .hidden : .automatic)
         .zoomTarget(home.zoomFrom)      // 从点的那个图标放大出来
         .interactiveDismissDisabled()      // 放大转场自带「往下一拉就收起」：应用里到处要滑，一滑就退出不行，只认关闭按钮
+        .onAppear { if was == nil { was = home.stash.edits[thing.root, default: 0] } }
         .onDisappear { home.zoomFrom = nil }
+        .onDisappear { if let was, home.stash.edits[thing.root, default: 0] != was { home.reshoot(thing.root) } }
         .onDisappear { home.playFull = false; Spin.set(.portrait) }      // 关掉游戏：回竖屏、回到有标题栏
     }
 
@@ -931,7 +936,7 @@ extension Home {
                 try c.write(to: u, atomically: true, encoding: .utf8)
             }
         } catch { return "手机没地方存了" }
-        let (oops, shot) = await Plug.trial(t, Paint(look, dark: UITraitCollection.current.userInterfaceStyle == .dark), stash,
+        let (oops, shot) = await Plug.trial(t, Paint(look, dark: Home.darkNow), stash,
                                             data: false, carry: false)      // 试跑一律用空的：报错原样回给 AI，不能夹带真数据
         if Task.isCancelled {      // 试跑的时候对方点了停：这次改的不留，免得混进下一次；头一回做的留着草稿，说接着做还接得上
             if old == nil { drafts[name] = html; draftFiles[name] = files }
@@ -951,8 +956,31 @@ extension Home {
         guard keepThings({ $0.append(t) }) else { return "手机没地方存了" }
         drafts[name] = nil
         draftFiles[name] = nil
+        if !stash.peek(t.root).isEmpty { reshoot(t.root) }      // 里面已经有东西的：试跑是空着拍的，照真的再拍一张
         if let c = carry.flatMap({ id in hold.all().first { $0.id == id } }) { hold.mark(c, used: name) }
         return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用" + (old == nil ? "" : "。改之前那版留着：对方觉得不如原来，你用 back 退回，或者对方在作品详情的「历史版本」里选")
+    }
+
+    /// 屏幕上这会儿是不是深色（外观里定死了深浅的，不看系统的）
+    static var darkNow: Bool {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return (window?.rootViewController?.traitCollection ?? .current).userInterfaceStyle == .dark
+    }
+
+    /// 里面的数据变了：照现在的样子在底下跑一下，聊天里那张卡片重拍，小组件上那一条也跟着换（AI 替人记了一笔，应用没开着，不跑就不会换）。
+    /// 只给人看，报错和画面都不回给 AI；连着改几次只跑最后一次
+    func reshoot(_ root: Int) {
+        guard let t = things.last(where: { $0.root == root }), !t.scene,
+              (try? String(contentsOf: box.page(t.id), encoding: .utf8))?.contains("/lib/") == false else { return }      // 用引擎的游戏：封面就是开头那一屏，不为它再跑一遍
+        shooting[root]?.cancel()
+        shooting[root] = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            let (oops, shot) = await Plug.trial(t, Paint(look, dark: Home.darkNow), stash, data: true, home: self)
+            guard !Task.isCancelled, oops.isEmpty, let d = shot?.pngData(), things.contains(where: { $0.id == t.id }) else { return }
+            try? d.write(to: box.shot(t.id), options: .atomic)
+            covers += 1
+        }
     }
 
     /// 换回以前的一版：页面和拆开的文件整套换回去
@@ -976,6 +1004,7 @@ extension Home {
             try? FileManager.default.removeItem(at: box.shot(one.id))
             try? FileManager.default.removeItem(at: box.files(one.id))
         }
+        shooting[t.root]?.cancel()
         stash.drop(t.root)
         Task { await Notify.drop(app: t.root) }      // 番茄钟还在倒数就删了：到点不再响
     }

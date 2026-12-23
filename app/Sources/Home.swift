@@ -115,6 +115,9 @@ import UserNotifications
     var helperTrouble: String?     // 小帮手替人接时上一次报的错
     var spent = 0                  // 记了一笔用量，用量页跟着刷新
     var consentVersion = 0         // 允许、撤回过：卡片和工具页跟着变
+    var covers = 0                 // 小应用的封面重拍过几回：卡片跟着换
+    var jots = 0                   // 小应用往小组件上放过几回：首页上那块跟着换
+    @ObservationIgnored var shooting: [Int: Task<Void, Never>] = [:]      // 正在重拍封面的
     var undoNote: String?          // 撤销没成的原因
     var asking = false             // 正问着「允许将内容发送给……」
     var roads = 0                  // 小帮手替人填过代理，接入页要重新读

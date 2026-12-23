@@ -893,7 +893,9 @@ extension Home {
             let remove = d["remove"] as? [String] ?? []
             let clear = d["clear"] as? Bool ?? false
             if set.isEmpty, remove.isEmpty, !clear { return "没写要改什么" }
-            return stash.change(t.root, set: set, remove: remove, clear: clear)
+            let r = stash.change(t.root, set: set, remove: remove, clear: clear)
+            if r.hasPrefix("改好了") { reshoot(t.root) }
+            return r
         case "look_at_file":
             return await lookAtFile(one, d, in: b)
         case "send_sticker":

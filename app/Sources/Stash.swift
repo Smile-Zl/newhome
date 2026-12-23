@@ -14,6 +14,7 @@ import WebKit
     private var dirty: Set<Int> = []
     private var dropped: Set<Int> = []
     private var pages: [Int: [Weak]] = [:]
+    private(set) var edits: [Int: Int] = [:]      // 页面自己改过几回：关掉时对一下，改过才重拍封面
     private var writing: Task<Void, Never>?
     private var warned: Set<Int> = []
     /// 有个小程序的数据写不进手机（多半是满了）：头一回写不成时说一声，腾出空间写成了再算下一回
@@ -112,6 +113,7 @@ import WebKit
               let r = compute(root, ops, strict: false), !r.touched.isEmpty else { return }
         held[root] = r.state
         used[root] = r.used
+        edits[root, default: 0] += 1
         dirty.insert(root)
         later()
         tell(root, r.touched, cleared: r.cleared)
