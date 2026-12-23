@@ -174,7 +174,8 @@ nonisolated enum Realtime {
         case done: return [.itsDone(e["transcript"] as? String, e["response_id"] as? String)]
         case "response.done": return [.turnDone]
         case "error":
-            let msg = (e["error"] as? [String: Any])?["message"] as? String ?? ""
+            let bad = e["error"] as? [String: Any], msg = bad?["message"] as? String ?? ""
+            if bad?["code"] as? String == "session_expired" { return [.failed("session_expired")] }      // 一通打满了那边的上限
             return msg.localizedCaseInsensitiveContains("cancel") || msg.localizedCaseInsensitiveContains("already shorter") ? [.other] : [.failed(msg)]      // 打断时取消回复的那种不算
         default: return [.other]
         }
@@ -220,6 +221,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     private var closed = false
     private var sending = false       // 设置好之前先不送声音
     private var _deaf = false         // 陪睡时听出睡着了：麦克风的声音不再送给 AI（鼾声、梦话不该引它说话）
+    private var pong: (ws: URLSessionWebSocketTask, at: Date)?      // 哪条线、上一次应声是什么时候
     private var hushAt = Date.distantPast      // 睡着以后上一次送静音是什么时候
     private var _ears: SleepEars?     // 陪睡：麦克风的声音也送去认（打鼾、咳嗽、说话）
     private var earsHeard: (@Sendable (String, Double) -> Void)?
@@ -267,7 +269,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     func connect(_ req: URLRequest, setup: [String: Any]) async throws {
         let ws = URLSession.shared.webSocketTask(with: req)
         let (old, over) = lock.withLock { () -> (URLSessionWebSocketTask?, Bool) in
-            guard !closed else { return (nil, true) }      // 接的时候挂了
+            guard !closed, !_failed else { return (nil, true) }      // 接的时候挂了、来电话了
             let o = socket
             socket = ws
             sending = false
@@ -281,7 +283,21 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     }
 
     /// 又接上了：接着送声音
-    func resume() { lock.withLock { if !closed { sending = true } } }
+    func resume() { lock.withLock { if !closed, !_failed { sending = true } } }
+
+    /// 等太久了：掐掉现在这条，收消息的那边会报断
+    func giveUp() { if let ws = lock.withLock({ closed ? nil : socket }) { snap(ws) } }
+
+    /// 隔一会儿问一声还在不在。网很差时线看着没断、其实两头都收不到：以前应过、现在二十五秒没应的，当断了
+    func beat() {
+        let (ws, last) = lock.withLock { (sending && !closed ? socket : nil, pong) }
+        guard let ws else { return }
+        if let last, last.ws === ws, Date.now.timeIntervalSince(last.at) > 25 { snap(ws); return }
+        ws.sendPing { [weak self] err in
+            guard let self, err == nil else { return }
+            self.lock.withLock { self.pong = (ws, .now) }
+        }
+    }
 
     /// 这条线坏了（送不出去）：掐掉，收消息的那边会知道，换一条。已经换过线的不算
     private func snap(_ ws: URLSessionWebSocketTask) {
@@ -335,10 +351,12 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
 
     /// 接不下去了：断开，等消息的那边收到就收场
     private func fail() {
-        let ws: URLSessionWebSocketTask? = lock.withLock { closed ? nil : socket }
-        guard let ws else { return }
-        lock.withLock { _failed = true }
-        ws.cancel(with: .normalClosure, reason: nil)
+        let ws: URLSessionWebSocketTask? = lock.withLock {
+            guard !closed else { return nil }
+            (_failed, sending) = (true, false)
+            return socket
+        }
+        ws?.cancel(with: .normalClosure, reason: nil)
     }
 
     private func revive() {
@@ -465,6 +483,9 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     }
 }
 
+/// 接线的情况：第几次接、接上了没有、什么时候接上的（时限只管自己那一次）
+private final class Dial { var tries = 0, up = false, ready = Date.distantPast }
+
 /// 那边说完了、手机还在放的那一小段
 private final class Afterglow { var on = false, done = false }      // done：剩下的也放完了
 
@@ -483,6 +504,7 @@ extension Call {
         realtime = link
         var mine: [String: Bubble] = [:]      // 她这一句的编号 → 对话里先占好位置的那句
         var hers: Bubble?                     // Gemini：她正在说的这句（一小段一小段接起来）
+        var hersAt: Date?                     // 这句说完、它开口是什么时候
         var said = "", saidFor: String?       // 它这一回说到的字、是第几回回复
         var cut = Set<String>()               // 被她打断的那几回回复：迟到的声音和字都不要
         var playing: (item: String, rid: String)?
@@ -542,24 +564,38 @@ extension Call {
             if let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines) }
             if home.id == bound { keepHalf(); home.save() }
         }
+        let dial = Dial()
+        var drops = 0      // 连着断了几回
+        /// 十五秒还没等到「设置好了」：这一次不等了
+        func deadline() {
+            dial.tries += 1
+            let mark = dial.tries
+            Task { try? await Task.sleep(for: .seconds(15)); if mark == dial.tries, !dial.up { link.giveUp() } }
+        }
+        deadline()
         do { try await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: opening)) }
-        catch { trouble = String(localized: "实时语音未能接通，请稍后重试或关闭「实时语音」"); setPhase(.ended); return }
+        catch {
+            if !gone(), !link.shut { trouble = String(localized: "实时语音未能接通，请稍后重试或关闭「实时语音」") }
+            setPhase(.ended)
+            return
+        }
         let meter = Task { [weak self] in
             while !Task.isCancelled { self?.setLevel(link.level); try? await Task.sleep(for: .milliseconds(66)) }
         }
         defer { meter.cancel() }
-        var ready = Date.distantPast, up = false, drops = 0      // 上一次接上是什么时候、现在接着没有；连着断了几回
+        let pulse = Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(8)); link.beat() } }
+        defer { pulse.cancel() }
         /// 线断了（换了网、那边到点收线）：说到的留下，换一条接回来，前面聊的重新带过去。接不回来回 false
         func again() async -> Bool {
             guard started, !link.failed, !gone() else { return false }
-            if up, Date.now.timeIntervalSince(ready) > 30 { drops = 0 }      // 好好说了一阵才断的：重新数
-            up = false
+            if dial.up, Date.now.timeIntervalSince(dial.ready) > 30 { drops = 0 }      // 好好说了一阵才断的：重新数
+            dial.up = false
             link.hush()
             keepHalf()
             (tail.on, tail.done, muted, playing, got) = (false, false, false, nil, 0)
             for b in mine.values where b.text.isEmpty { b.text = "（语音）" }
             mine = [:]
-            hers = nil
+            (hers, hersAt) = (nil, nil)
             pay()
             setSaid("")
             setPhase(.starting)
@@ -569,6 +605,7 @@ extension Call {
                 guard !gone(), !link.failed, !link.shut else { return false }
                 let brief = await home.callBrief(m)
                 guard !gone(), !link.failed, !link.shut else { return false }
+                deadline()
                 if (try? await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: brief))) != nil { return true }
             }
             return false
@@ -590,20 +627,20 @@ extension Call {
                 case .ready:
                     if started {      // 断了又接上的
                         guard phase == .starting else { break }
-                        (ready, up) = (.now, true)
+                        (dial.ready, dial.up) = (.now, true)
                         link.resume()
                         setPhase(.listening)
                         break
                     }
                     do { try link.start() } catch { trouble = String(localized: "麦克风暂时无法使用"); setPhase(.ended); return }
                     started = true
-                    (ready, up) = (.now, true)
+                    (dial.ready, dial.up) = (.now, true)
                     began()
                     setPhase(.listening)
                 case .herStarted:      // 她开口了：它停下来听；这一回没说完的不再放
                     muted = false
                     stopIts()
-                    if k == .gemini, let b = hers, !b.text.isEmpty { hers = nil }
+                    if k == .gemini, let b = hers, !b.text.isEmpty { (hers, hersAt) = (nil, nil) }
                 case .herCommitted(let id):      // 她说完一句：先在对话里占个位置，认出字再填
                     mine[id] = addMine("")
                     setPhase(.thinking)
@@ -614,12 +651,13 @@ extension Call {
                     markTalked()
                     home.save()
                 case .herPiece(let t):
+                    if hersAt.map({ Date.now.timeIntervalSince($0) > 2 }) == true { (hers, hersAt) = (nil, nil) }      // 它都答了一阵了：这是新的一句
                     if let b = hers { b.text += t } else { hers = addMine(t) }
                     markTalked()
                 case .audio(let d, let rid, let item):
                     if muted || rid.map(cut.contains) == true { break }
                     (tail.on, tail.done) = (false, false)
-                    if k == .gemini, let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines); hers = nil; home.save() }      // 它开口了：她那句算说完
+                    if k == .gemini, hersAt == nil, let b = hers { b.text = b.text.trimmingCharacters(in: .whitespacesAndNewlines); hersAt = .now; home.save() }      // 它开口了：她那句算说完。字常常晚一点才到，两秒里来的还接在那句后面
                     if let rid, let item {
                         if playing?.item != item { got = 0 }
                         playing = (item, rid)
@@ -662,7 +700,7 @@ extension Call {
                     }
                 case .failed(let msg) where started && ["maximum duration", "session_expired", "session expired"].contains(where: { msg.localizedCaseInsensitiveContains($0) }):      // 一通打满了那边的上限：换一条接着说
                     if await again() { break }
-                    trouble = String(localized: "实时语音连接已断开")
+                    if !gone(), !link.shut { trouble = String(localized: "实时语音连接已断开") }
                     setPhase(.ended)
                     return
                 case .failed(let msg):

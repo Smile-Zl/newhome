@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import Speech
 import NaturalLanguage
 import SwiftUI
@@ -654,14 +655,16 @@ nonisolated final class Wire: @unchecked Sendable {
                 if let pcm, let b = Tts.buffer(pcm), let c = self.convert(b) {
                     self.put(c, gen: mine, last: true)
                 } else {
-                    self.system(text, gen: mine, counted: true)      // 取不到：用自带的声音念，占原来那个位
+                    let over = OSAllocatedUnfairLock(initialState: false)
+                    self.system(text, gen: mine, counted: true, over: over)      // 取不到：用自带的声音念，占原来那个位
+                    for _ in 0..<600 where !Task.isCancelled && !over.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(50)) }      // 等它全排进去：不然后面那段会抢在前头念
                 }
             }
         }
     }
 
     /// iPhone 自带的声音：先变成声音块，从同一个引擎放出来（这样回声消除认得它）
-    private func system(_ text: String, gen given: Int? = nil, counted: Bool = false) {
+    private func system(_ text: String, gen given: Int? = nil, counted: Bool = false, over: OSAllocatedUnfairLock<Bool>? = nil) {
         let u = AVSpeechUtterance(string: text)
         u.voice = Wire.voice(for: text)
         u.rate = Float(min(max(Double(AVSpeechUtteranceDefaultSpeechRate) * Voice.pace * (soft ? 0.9 : 1), Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
@@ -673,6 +676,7 @@ nonisolated final class Wire: @unchecked Sendable {
             if pcm.frameLength == 0 {      // 这一段合成完了
                 if first { self.lock.withLock { if self.gen == mine { self.queued = max(0, self.queued - 1) } } }
                 else if let end = AVAudioPCMBuffer(pcmFormat: self.out, frameCapacity: 1) { self.put(end, gen: mine, last: true) }
+                over?.withLock { $0 = true }
                 return
             }
             first = false
