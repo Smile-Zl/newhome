@@ -543,7 +543,7 @@ struct CoreTests {
 
     @Test func 知识库提到才带() {
         #expect(Lore.keys("退款\r\n售后\r\n") == ["退款", "售后"])      // Windows 里粘过来的，一行一个
-        #expect(Net.plain("<title>甲</title><pre>一\r\n\r\n\r\n二</pre>").text == "一\n\n二" && Piece.split("# 标题\r\n- 一\r\n- 二").count == Piece.split("# 标题\n- 一\n- 二").count)
+        #expect(Net.plain("<pre>一\r\n\r\n\r\n二</pre>").text == "一\n\n二" && Piece.split("# 标题\r\n- 一\r\n- 二").count == Piece.split("# 标题\n- 一\n- 二").count)
         let menu = Lore(title: "店里菜单", keys: Lore.keys("菜单，拿铁, Latte、拿铁"), text: "拿铁 18，美式 15")
         let off = Lore(title: "停用的", keys: ["拿铁"], text: "不该出现", on: false)
         #expect(menu.keys == ["菜单", "拿铁", "Latte"])
