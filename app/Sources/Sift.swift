@@ -250,7 +250,7 @@ extension Home {
         func gone() -> Bool { s.all.contains { UUID(uuidString: $0.message).map { erased.contains($0) || renamed[$0] != nil } == true } }      // 查的这一会儿原话被删了、改了：不写
         /// 换成现在的说法，旧的留在来历里。积压着的话理得晚：记着的那版比这句还新，就不拿旧的盖它
         func turned(into now: Memo) async throws -> Kept {
-            guard then >= now.head.at else { return .no }
+            guard then >= now.head.at, !gone() else { return .no }
             f.validFrom = Recall.day(.now)
             f.cues = f.cues ?? now.head.facts.cues
             (f.pinned, f.proactive) = (now.head.facts.pinned, now.head.facts.review == .accepted ? now.head.facts.proactive : true)
@@ -271,7 +271,7 @@ extension Home {
             }
             if f.review == .accepted, same.head.facts.review == .accepted { try? await vault.again(same.id, quotes: s.all) }
             guard f.review == .accepted, same.head.facts.review != .accepted, same.ai == owner || same.ai == Recall.ai || same.heard.contains(owner) else { return .no }
-            try await vault.renew(same.id, expect: same.rev, .correct, f, quotes: s.all, by: "sift", reason: "整理时对上原话了", me: owner, room: room, heard: ears)
+            try await vault.renew(same.id, expect: same.rev, .correct, f, quotes: s.all, by: "sift", reason: "整理时对上原话了", me: owner, room: room, heard: ears, at: then)
             return .added
         }
         let alike = try await vault.similar(f.text, scope: Vault.daily, who: seen).filter { x in

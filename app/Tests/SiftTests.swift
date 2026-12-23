@@ -88,9 +88,9 @@ import Testing
         #expect(try await put("我要参加资格考试，周三考", nil) == .no)      // 没说日子的：只当又说了一次
         #expect(try await v.memo(old.id)?.head.facts.validTo == "2026-12-25")
         // 「周五」从说那句话的时候算：隔了几天才整理，也不会算到下一个周五去
-        let said = try #require(Recall.parse("2026-12-30"))
+        let said = Date.now.addingTimeInterval(9 * 86_400), friday = try #require(Recall.date("周五", from: said))
         #expect(try await put("我要参加资格考试的日子是周五", "周五", [b.uuidString: said]) == .replaced)
-        #expect(try await v.memo(old.id)?.head.facts.validTo == "2027-01-01")
+        #expect(try await v.memo(old.id)?.head.facts.validTo == friday && friday != Recall.date("周五"))
     }
 
     @Test func 电话里说记住的一句也理() {

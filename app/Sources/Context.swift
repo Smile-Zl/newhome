@@ -79,14 +79,18 @@ extension Home {
         if let r = recap, r.at == f.at, !f.chats.contains(here.uuidString) {
             let shown: [String] = bubbles.firstIndex { $0.id == r.upTo }.map { bubbles[...$0].map(\.text) } ?? [], names = parts.prefix(skip).map(\.name)
             let told = await Task.detached { f.told(r.text) || shown.contains { f.told($0) } || names.contains { n in shelf.part(here, n)?.contains { f.told($0.text) } ?? true } }.value
-            if !told, id == here, recap == r, forgets == now { recap?.at = now; save() }
+            if !told, forgets == now { if id != here { remark(here, from: f.at, to: now) } else if recap == r { recap?.at = now; save() } }      // 翻的这会儿切走了：改盘上那份
         }
         let others = entries.map(\.id).filter { $0 != here && !f.chats.contains($0.uuidString) }
         Task {
             let safe = await Task.detached {
                 others.filter { c in
-                    guard shelf.tail(c)?.recap?.at == f.at, let p = shelf.page(c), let r = p.recap, r.at == f.at, !f.told(r.text), let end = p.lines.firstIndex(where: { $0.id == r.upTo }) else { return false }
-                    return !p.lines[...end].contains { f.told($0.text) }
+                    guard let p = shelf.tail(c), let r = p.recap, r.at == f.at, !f.told(r.text) else { return false }
+                    var said: [Page.Line] = []
+                    for one in p.parts ?? [] { guard let l = shelf.part(c, one.name) else { return false }; said += l }      // 有一截读不出来：里面说没说过不知道，不留
+                    said += p.lines
+                    guard let end = said.firstIndex(where: { $0.id == r.upTo }) else { return false }
+                    return !said[...end].contains { f.told($0.text) }
                 }
             }.value
             for c in safe where c != id { remark(c, from: f.at, to: now) }

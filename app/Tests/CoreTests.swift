@@ -1587,6 +1587,7 @@ struct CoreTests {
         // 中间改了两个标点：断开的几小段都盖着
         let a = "我住在北京，朝阳区，望京", b = "我住在北京。朝阳区。望京"
         #expect(Vault.cover(b, Vault.carry([0..<a.utf8.count], was: a, now: b)) == "…。…。…")
+        #expect(Vault.cover("A.1234.Z", Vault.carry([0..<8], was: "A-1234-Z", now: "A.1234.Z")) == "….….…")
     }
 
     @Test func 换回备份提醒重新排上() {

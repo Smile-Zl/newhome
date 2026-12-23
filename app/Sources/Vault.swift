@@ -484,8 +484,16 @@ actor Vault {
                 }
                 return hit
             }
-            // 中间改了不止一处（两个标点）：按标点断开，一小段一小段找
-            if !seek(Array(a[mid])) { for w in String(decoding: a[mid], as: UTF8.self).split(whereSeparator: { !$0.isLetter && !$0.isNumber }) where w.utf8.count >= 6 { _ = seek(Array(w.utf8)) } }
+            if seek(Array(a[mid])) { continue }
+            // 中间改了不止一处（两个标点）：按标点断开，照先后一小段一小段找。都找得到就是只动了标点，再短的也盖
+            let words = String(decoding: a[mid], as: UTF8.self).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { Array($0.utf8) }
+            var spots: [Range<Int>] = [], from2 = p
+            for w in words {
+                guard let k = (from2..<max(from2, b.count - s - w.count + 1)).first(where: { b[$0..<($0 + w.count)].elementsEqual(w) }) else { break }
+                spots.append(k..<(k + w.count))
+                from2 = k + w.count
+            }
+            if spots.count == words.count { out += spots } else { for w in words where w.count >= 6 { _ = seek(w) } }
         }
         return out
     }
