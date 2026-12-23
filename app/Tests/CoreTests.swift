@@ -1246,6 +1246,16 @@ struct CoreTests {
         #expect(throws: Trouble.money) { try read(.openai, [#"{"type":"error","code":"insufficient_quota","message":"You exceeded your current quota"}"#]) }
     }
 
+    @Test func 被退回来工具还在() async throws {      // 假服务器学这几家的脾气（fake.py 的 picky）
+        let turns = [Turn(mine: true, text: "在吗"), Turn(mine: false, text: "在"), Turn(mine: true, text: "几点了")]
+        for kind in ["strict", "newgpt", "inline"] {
+            let c = Client(base: "http://127.0.0.1:8099/\(kind)/v1", style: .openai, key: "good")
+            var text = ""
+            for try await n in c.reply(turns, model: "m", system: "s") { if case .text(let s) = n { text += s } }
+            #expect(text == "工具还在", "\(kind)")
+        }
+    }
+
     @Test func GPT挑中间那档() {
         let p = Provider.all.first { $0.id == "openai" }
         #expect(p?.pick(["gpt-6.3-astra", "gpt-6.2-cyber", "gpt-6.2-sol", "gpt-6-luna", "gpt-5.4-pro"]) == "gpt-6.2-sol")      // Astra、Pro 贵好几倍
