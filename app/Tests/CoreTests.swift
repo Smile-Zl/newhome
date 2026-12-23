@@ -2241,6 +2241,9 @@ struct CoreTests {
         #expect(Realtime.inRate(.openai) == 24_000 && Realtime.inRate(.gemini) == 16_000)
         let o2 = Mind(id: "o", name: "o", base: "https://api.openai.com/v1", style: .openai, models: ["gpt-realtime-translate", "gpt-realtime-whisper", "gpt-realtime-2"], model: "gpt-5")
         #expect(Realtime.model(o2) == "gpt-realtime-2")      // 翻译、转写的不选
+        var g2 = g
+        (g2.models, g2.live) = (["models/gemini-helium"], ["models/gemini-live-duplex-1", "models/gemini-4-live-preview", "models/gemini-4-live-translate", "models/gemini-4-live"])      // 真名单里的写法
+        #expect(Realtime.model(g2) == "gemini-4-live" && ((Realtime.setup(.gemini, model: Realtime.model(g2), instructions: "x")["setup"] as? [String: Any])?["model"] as? String) == "models/gemini-4-live")
         // 实时的型号不摆在聊天的名单里，另外记着
         let raw = ["gpt-realtime-2.1", "gpt-realtime-2.1-mini", "gpt-live-1.2", "gpt-6.2-sol", "gpt-realtime-1.5"]
         var o3 = Mind(id: "o", name: "o", base: "https://api.openai.com/v1", style: .openai, models: Provider.talking(raw), model: "gpt-6.2-sol")

@@ -33,8 +33,9 @@ nonisolated enum Realtime {
         let all = (m.live ?? []) + m.models
         switch kind(m) {
         case .gemini:
-            let live = all.filter { ($0.contains("live") || $0.contains("native-audio")) && !$0.contains("translate") && !$0.contains("transcribe") }
-            return live.first { !$0.contains("preview") } ?? live.first ?? "gemini-4-live"
+            let live = all.filter { ($0.contains("live") || $0.contains("native-audio")) && !["translate", "transcribe", "duplex", "thinking"].contains(where: $0.contains) }      // duplex 走另一套接口
+            let best = live.first { !$0.contains("preview") } ?? live.first ?? "gemini-4-live"
+            return best.hasPrefix("models/") ? String(best.dropFirst(7)) : best      // 它的名单里都带着 models/，发的时候再统一加
         case .qwen:
             // 3.8 只能在自己业务空间的地址（maas）上用，老地址连不上
             let own = URL(string: m.base)?.host()?.lowercased().hasSuffix("maas.aliyuncs.com") == true
@@ -101,6 +102,7 @@ nonisolated enum Realtime {
                 "systemInstruction": ["parts": [["text": instructions]]],
                 "inputAudioTranscription": [String: Any](),
                 "outputAudioTranscription": [String: Any](),
+                "contextWindowCompression": ["slidingWindow": [String: Any]()],      // 不写的话十五分钟就掐断
             ] as [String: Any]]
         }
     }
@@ -218,6 +220,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     private var closed = false
     private var sending = false       // 设置好之前先不送声音
     private var _deaf = false         // 陪睡时听出睡着了：麦克风的声音不再送给 AI（鼾声、梦话不该引它说话）
+    private var hushAt = Date.distantPast      // 睡着以后上一次送静音是什么时候
     private var _ears: SleepEars?     // 陪睡：麦克风的声音也送去认（打鼾、咳嗽、说话）
     private var earsHeard: (@Sendable (String, Double) -> Void)?
     private var watchers: [NSObjectProtocol] = []
@@ -347,7 +350,14 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
         let db = 10 * log10(max(sum / Float(buf.frameLength), 1e-10))
         let conv: AVAudioConverter? = lock.withLock {
             _level = max(0, min(1, (db + 55) / 45))
-            guard sending, !closed, !_deaf else { return nil }
+            guard sending, !closed else { return nil }
+            if _deaf {      // 睡着了不送声音：可是 Gemini 两分钟收不到东西就挂断，隔半分钟送一小截静音
+                if kind == .gemini, Date.now.timeIntervalSince(hushAt) > 30 {
+                    hushAt = .now
+                    outbox?.yield(Data(count: Int(up.sampleRate * 0.1) * 2))
+                }
+                return nil
+            }
             if converter == nil || converter?.inputFormat != buf.format { converter = AVAudioConverter(from: buf.format, to: up) }
             return converter
         }
