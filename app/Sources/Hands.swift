@@ -888,7 +888,9 @@ extension Home {
             } else if let p = preset(t), let key = p.key, let v = set[key] {
                 let all = ((try? JSONSerialization.jsonObject(with: Data(v.utf8))) as? [Any])?.map(p.tidy)
                 if let all, let d = try? JSONSerialization.data(withJSONObject: all, options: [.withoutEscapingSlashes, .sortedKeys]) { set[key] = String(decoding: d, as: UTF8.self) }
-                guard let all, all.allSatisfy(p.fits) else { return "有一条写得不对，存进去应用会打不开，没改。数据" + p.data }
+                let old = (try? JSONSerialization.jsonObject(with: Data((stash.state(t.root)[key] ?? "").utf8))) as? [Any] ?? []
+                let had = NSArray(array: old.map(p.tidy))      // 本来就在里面的不挑：以前存歪的一条，不该挡着新的加不进去
+                guard let all, all.allSatisfy({ p.fits($0) || had.contains($0) }) else { return "有一条写得不对，存进去应用会打不开，没改。数据" + p.data }
             }
             let remove = d["remove"] as? [String] ?? []
             let clear = d["clear"] as? Bool ?? false

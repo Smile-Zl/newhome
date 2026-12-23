@@ -279,7 +279,10 @@ struct CardEdit: View {
             ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) { Button(adding ? "添加小组件" : "保存") { done(card); dismiss() }.disabled(card.name.trimmingCharacters(in: .whitespaces).isEmpty) }
         }
-        .task(id: card) { outside = await Outside.fetch(for: card) }
+        .task(id: card) {
+            let got = await Outside.fetch(for: card)
+            if !Task.isCancelled { outside = got }
+        }
     }
 
     private var preview: some View {

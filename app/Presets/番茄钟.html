@@ -81,7 +81,7 @@ function save(){localStorage.setItem('pomo',JSON.stringify(st))}
 function remain(){return st.end?Math.max(0,Math.round((st.end-Date.now())/1000)):st.left}
 function tick(){
   if(st.day!==dayKey()){st.day=dayKey();st.done=0;save();show()}      // 先换到今天，再算这一轮：跨过零点才走完的记在今天
-  if(st.end&&remain()===0){
+  if(st.end&&Date.now()>=st.end){
     const day=new Date(st.end).toDateString(); st.end=0;st.left=0;
     if(st.m==='f'&&day===st.day)st.done++;
     newhome.haptic('success');setTimeout(()=>newhome.haptic('success'),300);

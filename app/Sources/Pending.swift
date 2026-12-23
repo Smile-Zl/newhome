@@ -180,7 +180,7 @@ extension Notify {
                 if let before { Scout.add(before) }      // 没排上：记的时间改回去
             } else {
                 UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [from])      // 通知中心里那条旧的收掉，到点出新的
-                if !again { Task { @MainActor in Home.shared?.moved(id, chat: chat, to: at, rule: nil); finish() }; return }      // 回执改好了才说处理完：说早了系统马上让 App 睡下
+                if !again { Task { @MainActor in Home.shared?.moved(id, chat: chat, to: at, rule: nil); Home.shared?.flush(); finish() }; return }      // 回执改好了才说处理完：说早了系统马上让 App 睡下
             }
             finish()
         }

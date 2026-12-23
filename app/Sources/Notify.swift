@@ -78,6 +78,8 @@ import UserNotifications
             r.content.userInfo["chat"] as? String == chat.uuidString && (!r.identifier.hasPrefix("later.") || r.identifier.hasPrefix("later.reach."))
         }.map(\.identifier)
         if !ids.isEmpty { c.removeDeliveredNotifications(withIdentifiers: ids) }
+        let soon = await c.pendingNotificationRequests().filter { $0.identifier.hasPrefix("later.reach.") && $0.content.userInfo["chat"] as? String == chat.uuidString }.map(\.identifier)      // 话已经放进对话、通知还差几秒没弹的
+        if !soon.isEmpty { c.removePendingNotificationRequests(withIdentifiers: soon) }
     }
 
     /// 一个小程序删了：它定的还没到点的、已经弹出来的都撤

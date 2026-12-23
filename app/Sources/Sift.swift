@@ -235,7 +235,9 @@ extension Home {
         if crowd.isEmpty == false, one == nil, !group, f.subject == .us { f.subject = .user }      // 「你们之间」的约定没说是跟谁：当成跟大家说的一件事
         var seen = await readable(vault, for: owner)
         seen.room = room
+        func gone() -> Bool { s.all.contains { UUID(uuidString: $0.message).map(erased.contains) == true } }      // 查的这一会儿原话被删了：不写
         if let same = try await vault.same(f.text, scope: Vault.daily, who: seen) {      // 别家各记各的：它看不到的不算记过
+            if gone() { return .no }
             if let room, f.review == .accepted, same.head.facts.review == .accepted, same.ai != Recall.ai, same.room == nil || same.room == room {      // 原来只有一家知道，这回当着大家说了
                 if same.room == nil, same.head.facts.condition != nil { try await vault.add(f, ai: owner, project: nil, quotes: s.all, by: "sift", room: room, heard: ears); return .added }
                 try await vault.hear(same.id, room: room, ears)
@@ -248,6 +250,7 @@ extension Home {
         let alike = try await vault.similar(f.text, scope: Vault.daily, who: seen).filter { x in
             x.memo.head.facts.subject != .ai && ![.roleplay, .hypothetical].contains(x.memo.head.facts.mode)
         }
+        if gone() { return .no }
         if let m = alike.first(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) && $0.memo.head.facts.review == .accepted })?.memo {
             try? await vault.again(m.id, quotes: s.all)      // 又说起了：记得更牢
             return .no

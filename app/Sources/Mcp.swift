@@ -279,15 +279,17 @@ nonisolated enum Mcp {
         let greet: @Sendable () async throws -> (session: String?, version: String) = { try await hello(url, key: key) }
         let (live, old) = try await McpSessions.shared.get(k, hello: greet)
         if let old, let sid = old.session { Task { await end(url, key: key, session: sid, version: old.version) } }      // 放太久的旧会话：告诉服务器关掉
-        guard servers.contains(where: { $0.id == s.id && $0.on }) else { throw Trouble.said("这个服务刚关了或者删了") }      // 等换令牌、握手的时候删的：参数不再发出去
+        func still() throws { guard servers.contains(where: { $0.id == s.id && $0.on }) else { throw Trouble.said("这个服务刚关了或者删了") } }      // 等换令牌、握手的时候删的：参数不再发出去
         var r: [String: Any]? = nil
         do {
+            try still()
             (r, _) = try await rpc(url, key: key, session: live.session, method: "tools/call", params: ["name": t.name, "arguments": args], id: await McpSessions.shared.next(), version: live.version)
             await McpSessions.shared.release(k, gen: live.gen)
         } catch Trouble.status(404) where live.session != nil {      // 会话过期了：重新握手再来一次
             await McpSessions.shared.invalidate(k, gen: live.gen)
             let (again, _) = try await McpSessions.shared.get(k, hello: greet)
             do {
+                try still()
                 (r, _) = try await rpc(url, key: key, session: again.session, method: "tools/call", params: ["name": t.name, "arguments": args], id: await McpSessions.shared.next(), version: again.version)
                 await McpSessions.shared.release(k, gen: again.gen)
             } catch { await McpSessions.shared.release(k, gen: again.gen); throw error }

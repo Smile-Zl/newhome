@@ -954,7 +954,7 @@ extension Home {
             try? FileManager.default.removeItem(at: box.files(id))
             return "对方叫停了，这次没存"
         }
-        if let old, things.last(where: { $0.root == old.root })?.id != old.id {      // 试跑的时候又交了一版（对方在代码页存了、或者反过来）：不拿照旧底稿改的盖过去
+        if things.last(where: { one in old.map { one.root == $0.root } ?? (one.name == name) })?.id != old?.id {      // 试跑的时候又交了一版（对方在代码页存了、从推荐里装了，或者反过来）：不拿照旧底稿改的盖过去
             try? FileManager.default.removeItem(at: box.page(id))
             try? FileManager.default.removeItem(at: box.files(id))
             return "试跑的时候它又有了新的一版，这次没存。看看现在的再改"
@@ -972,7 +972,7 @@ extension Home {
         drafts[name] = nil
         draftFiles[name] = nil
         if !stash.peek(t.root).isEmpty { reshoot(t.root) }      // 里面已经有东西的：试跑是空着拍的，照真的再拍一张
-        if old != nil, !html.contains("widget("), !files.values.contains(where: { $0.contains("widget(") }) { note(t.root, title: "", value: "") }      // 这一版不往小组件上放了：上一版那条摘掉
+        if old != nil, !html.contains("widget"), !files.values.contains(where: { $0.contains("widget") }) { note(t.root, title: "", value: "") }      // 这一版不往小组件上放了：上一版那条摘掉
         if let c = carry.flatMap({ id in hold.all().first { $0.id == id } }) { hold.mark(c, used: name) }
         return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用" + (old == nil ? "" : "。改之前那版留着：对方觉得不如原来，你用 back 退回，或者对方在作品详情的「历史版本」里选")
     }

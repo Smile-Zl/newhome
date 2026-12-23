@@ -27,7 +27,7 @@ struct Preset: Identifiable, Sendable {
     static let past: [String: Set<String>] = [
         "记账": ["4345b74f1d196f91", "f9a9388130025e82", "722613e2cbe20a39", "b69338dac9cfe8f4", "f39ce97c65b26aa6", "139953795ee60aef", "83d8da3408c70381", "4ffff3a15f7602fd", "8a9245dc835c869f", "9270b6df709cebd4", "8cb64eaec3e5f703"],
         "倒数日": ["3d4e4396e5b1e5fd", "728df474fdc51d50", "cddb6263de0d469d", "0efcb65d095cbe25", "8b47cdae0e71890e", "ab2731371ccffad4", "ffc4e5080ce5bfff"],
-        "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072", "f234e7fbd2da73a3", "77703f811ceebdfc", "eef414633fd755e8", "780a43a641983ffe"],
+        "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072", "f234e7fbd2da73a3", "77703f811ceebdfc", "eef414633fd755e8", "780a43a641983ffe", "0b4c6928eb6fd9f8"],
         "习惯打卡": ["934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c", "4a1ca7a221edffea", "dade4f450f9d3160", "7a2856e4f2e034b0", "822a1c51720b8823"],
         "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799", "845fa634ddc3260e"],
     ]
@@ -96,8 +96,10 @@ extension Home {
         guard UserDefaults.standard.bool(forKey: Backup.redo) else { return }      // 刚换回一份备份：摆在桌面和首页上的，照换回来的数据重写
         let shown = Board.cards.flatMap(\.bricks).filter { $0.kind == .note }.compactMap(\.app) + Slabs.load().compactMap(\.app)
         let roots = apps.map(\.root).filter(shown.contains)
-        for (i, r) in roots.enumerated() { reshoot(r, after: .seconds(3 + 3 * i)) }      // 一个个来
-        Task { for r in roots { await shooting[r]?.value }; UserDefaults.standard.removeObject(forKey: Backup.redo) }      // 都写好了才算：半路关掉的，下次打开再来一遍
+        Task {      // 一个跑完再跑下一个；都跑过了才算：半路关掉的，下次打开再来一遍
+            for r in roots { reshoot(r, after: .seconds(2)); await shooting[r]?.value }
+            UserDefaults.standard.removeObject(forKey: Backup.redo)
+        }
     }
 
     /// 工具 make 写 preset：对方要的正好有现成的，直接装，不用从头写
