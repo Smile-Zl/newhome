@@ -1,5 +1,6 @@
 import Foundation
 import EventKit
+import HomeKit
 import SwiftUI
 import Testing
 @testable import Newhome
@@ -1666,6 +1667,21 @@ struct CoreTests {
         let top = RGB(dark.background![0])!
         #expect(top.vivid > 0.25 && max(top.r, top.g, top.b) < 0.2)      // 深色的一套：留着色相、够暗，不是发灰的一片
         #expect(Palette.look(from: RGB("#2B2B2E")!, dark: false).background == Palette.look(from: RGB("#2B2B2E")!, dark: true).background)      // 颜色本身很深：都配深的
+    }
+
+    @Test func 家里的设备各有各的开法() {
+        let power = HMCharacteristicTypePowerState, run = HMCharacteristicTypeActive, warm = HMCharacteristicTypeTargetHeatingCooling, air = HMCharacteristicTypeTargetHeaterCoolerState
+        let hot = HMCharacteristicTypeHeatingThreshold, cold = HMCharacteristicTypeCoolingThreshold, place = HMCharacteristicTypeTargetPosition, door = HMCharacteristicTypeTargetDoorState
+        func w(_ t: String, _ v: Double) -> Nest.Write { .init(type: t, value: v) }
+        #expect(Nest.plan("off", nil, has: [power, HMCharacteristicTypeBrightness]) == .write([w(power, 0)]))
+        #expect(Nest.plan("on", nil, has: [run, air]) == .write([w(run, 1)]))      // 新一点的空调、风扇
+        #expect(Nest.plan("off", nil, has: [warm]) == .write([w(warm, 0)]) && Nest.plan("on", nil, has: [warm], mode: 0) == .write([w(warm, 3)]))      // 温控器
+        #expect(Nest.plan("on", nil, has: [warm], mode: 2) == .write([w(warm, 2)]) && Nest.plan("on", nil, has: [warm], mode: 0, modes: [0, 1]) == .write([w(warm, 1)]))
+        #expect(Nest.plan("cool", nil, has: [run, air]) == .write([w(air, 2), w(run, 1)]) && Nest.plan("heat", nil, has: [warm]) == .write([w(warm, 1)]))
+        #expect(Nest.plan("temperature", 26, has: [run, air, hot, cold], mode: 2) == .write([w(cold, 26)]) && Nest.plan("temperature", 22, has: [air, hot, cold], mode: 0) == .write([w(hot, 22), w(cold, 22)]))
+        #expect(Nest.plan("open", nil, has: [place]) == .write([w(place, 100)]) && Nest.plan("position", 40, has: [place]) == .write([w(place, 40)]) && Nest.plan("open", nil, has: [door]) == .write([w(door, 0)]))      // 窗帘、车库门
+        #expect(Nest.plan("open", nil, has: [power]) == .cant("不能open") && Nest.plan("position", nil, has: [place]) != Nest.plan("open", nil, has: [place]))
+        #expect(Nest.names(["左键", "中键", "客厅开关"], of: "客厅开关") == ["客厅开关 左键", "客厅开关 中键", "客厅开关 第 3 个"] && Nest.names(["开关", "开关"], of: "走廊") == ["走廊 第 1 个", "走廊 第 2 个"])
     }
 
     @Test func 到地方提醒先看远不远() {

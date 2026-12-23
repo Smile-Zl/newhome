@@ -603,8 +603,8 @@ nonisolated struct Tool {
                 "kind": s("看哪一样"),
                 "days": n("看最近几天，默认 7，最多 30"),
             ]),
-            Tool(part: .make, name: "apple_home", about: "看对方苹果「家庭」App 里的设备和现在的状态（灯、插座、空调、门锁……）。words 按名字或房间找，不写列全部。", fields: ["words": s("按名字或房间找")]),
-            Tool(part: .make, name: "apple_home_control", about: "控制对方苹果「家庭」App 里的设备。id 写 apple_home 里 hk: 开头的编号，几个用逗号隔开；action：on 开、off 关、brightness 调亮度（value 0 到 100）、temperature 调温度（value 摄氏度）、lock 锁、unlock 开锁、open 开（车库门等）、close 关。开锁、开门每次都会先问对方。", fields: [
+            Tool(part: .make, name: "apple_home", about: "看对方苹果「家庭」App 里的设备和现在的状态（灯、插座、空调、窗帘、门锁……）。三键开关这种一个设备里有几样的，一样一行，编号各是各的。words 按名字或房间找，不写列全部。", fields: ["words": s("按名字或房间找")]),
+            Tool(part: .make, name: "apple_home_control", about: "控制对方苹果「家庭」App 里的设备。id 写 apple_home 里 hk: 开头的编号，几个用逗号隔开；action：on 开、off 关、brightness 调亮度（value 0 到 100）、temperature 调温度（value 摄氏度）、cool 制冷、heat 制热、auto 自动（空调、温控器，会顺便打开）、open 拉开 close 关上（窗帘、车库门等）、position 开到多大（value 0 关上到 100 全开）、lock 锁、unlock 开锁。门锁、门窗、车库门、安防每次都会先问对方。", fields: [
                 "id": s("设备编号"),
                 "action": s("做什么"),
                 "value": ["type": "number", "description": "亮度或温度"],
