@@ -29,7 +29,7 @@ struct TabStrip: View {
                 .position(x: center, y: 22)
             HStack(spacing: 0) {
                 ForEach(TabStrip.items.indices, id: \.self) { i in
-                    let on = i == now
+                    let on = i == now, dot = i == 1 && tab != 1 && home.unseenChats > 0      // 有没看过的新消息：图标右上角一个点（已经在这一页的，列表上看得到）
                     Group {
                         if let pic = paint.icons[TabStrip.keys[i]] {
                             ButtonPic(name: pic, side: 28).opacity(on ? 1 : 0.55).scaleEffect(on ? 1.08 : 1)      // 换成自己的图：选中的亮一点、大一点
@@ -39,9 +39,11 @@ struct TabStrip: View {
                                 .foregroundStyle(paint.ink.color.opacity(on ? 1 : 0.5))
                         }
                     }
+                        .overlay { if dot { Circle().fill(paint.accent.color).frame(width: 8, height: 8).offset(x: 15, y: -11) } }
                         .frame(maxWidth: .infinity).frame(height: 44)
                         .contentShape(.rect)
                         .accessibilityElement()
+                        .accessibilityValue(dot ? String(localized: "未读") : "")
                         .accessibilityLabel(String(localized: String.LocalizationValue(TabStrip.items[i].name)))
                         .accessibilityAddTraits(i == tab ? [.isButton, .isSelected] : .isButton)
                         .accessibilityAction { tab = i }

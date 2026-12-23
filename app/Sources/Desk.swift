@@ -88,7 +88,7 @@ struct Desk: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("完成") { finish() }.buttonStyle(.glassProminent).accessibilityIdentifier("板子.完成") }
             } else {
                 if !tabbed {
-                    ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() } }
+                    ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() }.badge(home.unseenChats) }
                     ToolbarItem(placement: .topBarTrailing) { Button("作品", systemImage: "square.grid.2x2") { if let addApp { addApp() } else { works = true } } }
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }

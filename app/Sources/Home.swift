@@ -724,6 +724,8 @@ import UserNotifications
         save()
     }
 
+    /// 有几段对话来了新消息还没看（已经不在列表里的不算）
+    var unseenChats: Int { unseen.isEmpty ? 0 : entries.filter { unseen.contains($0.id.uuidString) }.count }
     private var watching: Bool { looking && UIApplication.shared.applicationState == .active }
     /// 这段来了新消息，不在眼前：记下还没看
     func miss(_ chat: UUID) { if chat != id || !watching { unseen.insert(chat.uuidString) } }
