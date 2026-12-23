@@ -43,6 +43,8 @@ import UIKit
         let url = "https://a.com/" + String(repeating: "x1", count: 300), line = String(repeating: "字", count: 200) + " " + url + " " + String(repeating: "尾", count: 700)
         let parts = LongText.cut(line)
         #expect(parts.contains { $0.contains(url) } && parts.joined().filter { $0 != "\n" } == line)
+        let nest = "https://a.com/go?" + String(repeating: "a=1&", count: 60) + "to=https://b.com/" + String(repeating: "y2", count: 100), tight = LongText.cut("看这个" + nest + "，" + String(repeating: "后面一大段", count: 400))
+        #expect(tight.contains { $0.contains(nest) } && tight.allSatisfy { $0.count <= 700 })      // 网址里还套着网址；后面紧跟汉字也认得出到哪儿为止
         #expect(Net.filed("application/pdf", "https://a.com/x") && Net.filed("image/png", "") && Net.filed("application/octet-stream", "https://a.com/x.PDF") && !Net.filed("text/html", "https://a.com/x.pdf") && !Net.filed("image/svg+xml", ""))
     }
 

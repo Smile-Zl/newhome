@@ -958,7 +958,8 @@ import UserNotifications
             hearings.remove(b.id)
             guard id == chat, let now = bubbles.first(where: { $0.id == b.id }) else {      // 转字的时候她去了别的聊天：转出来的字写回那一段，等回来再答
                 let line = b.id
-                let all = disk.sync { [shelf] in shelf.edit(chat, line: line) { $0.text = t }; return shelf.tail(chat)?.lines.map(\.id) ?? [] }
+                let all: [UUID]? = disk.sync { [shelf] in shelf.edit(chat, line: line) { $0.text = t } ? shelf.tail(chat)?.lines.map(\.id) : nil }
+                guard let all else { return }      // 那条、那段已经删了
                 if (all.firstIndex(of: line) ?? 0) >= owed[chat].flatMap(all.firstIndex(of:)) ?? 0 { owed[chat] = line; late.insert(line) }      // 记着排在最后的那句：两条语音谁先转完不一定，后面还可能打过字
                 return
             }
@@ -998,7 +999,9 @@ import UserNotifications
         } else if writing, steady {
             let doing = current?.acts.first { $0.result.isEmpty }?.name, who = speaking ?? using, left = queue, cut = interjected
             let spoke = gate && head.flatMap { h in bubbles.firstIndex { $0 === h } }.map { bubbles[$0...].contains { !$0.mine && !Crowd.strip($0.text).isEmpty } } == true      // SAY 那行不算开口
+            let half = spoke && streaming
             stop()
+            if half, let b = bubbles.last, !b.mine, !b.text.isEmpty { b.trouble = .other(String(localized: "回复已中断")); save() }      // 补话说到一半
             if let doing, Home.sideEffects.contains(doing) {
                 let b = Bubble(mine: false)
                 (b.at, b.who, b.trouble) = (.now, who, .other(String(localized: "回复已中断")))
@@ -1030,8 +1033,9 @@ import UserNotifications
                 if let self, shelf.tail(chat)?.lines.contains(l) == true { strays[chat] = nil }
             }
         }
+        if let line = owed[id], late.contains(line), bubbles.contains(where: { $0.id == line }) { rest[id] = nil }      // 走开以后又转出来一条语音：照那句重新排谁来说
         if let all = rest.removeValue(forKey: id)?.filter({ here($0.who) }), let next = all.first {
-            if let line = owed.removeValue(forKey: id) { late.remove(line) }      // 接着说的这家看得到那句了，不用再单独答
+            if let line = owed.removeValue(forKey: id) { late.remove(line) }
             queue = Array(all.dropFirst())
             answer(as: next.who, gate: next.gate)
         } else { payOwed() }
@@ -1094,7 +1098,7 @@ import UserNotifications
     /// 说完还没轮到 AI 开口就去了别的对话：记着哪一句，回来接着答（不记的话，那句就一直没人回）
     private func payOwed() {
         guard let line = owed.removeValue(forKey: id), !orphan else { return }
-        let tardy = late.remove(line) != nil
+        let tardy = late.remove(line) != nil && bubbles.contains { $0.id == line }      // 删掉的不答
         guard tardy || bubbles.last(where: { !$0.empty })?.id == line else { return }
         due = tardy ? line : nil
         later()
@@ -1157,6 +1161,7 @@ import UserNotifications
         if sureAnswer != nil { answerSure(false) }      // 正问着能不能开门锁：停了就不动
         queue = []      // 群里后面排着的也不说了
         speaking = nil
+        due = nil
         // 补话的停在半路：SAY / PASS 那行去掉，没剩字的收走
         for x in bubbles where x.gate { x.text = Crowd.strip(x.text); x.gate = false }
         waiting?.cancel(); waiting = nil; holding = false
@@ -2249,7 +2254,7 @@ import UserNotifications
     }
 
     func cut(_ mind: Mind) {
-        if mind.id == self.mind?.id || mind.id == speaking { stop() }      // 正在说话的那家被断开：这一回停下
+        if mind.id == speaking ?? (isGroup ? nil : self.mind?.id) { stop() }      // 正在说话的那家被断开：这一回停下。群里断开没在说的，不打断别家
         minds.removeAll { $0.id == mind.id }
         for k in Set([mind.keyID, mind.id] + (mind.spares ?? []).map(\.key)) where !minds.contains(where: { m in m.keyID == k || m.spares?.contains { $0.key == k } == true }) {      // 没人再用这家的连接了才清密钥
             Keychain.write(k, "")
@@ -2438,6 +2443,7 @@ extension Home {
         lineTurn += 1
         let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }, before = (top, foot)
         erased.formUnion(groups.flatMap(\.lines).map(\.id))
+        if let s = strays[id], erased.contains(s.id) { strays[id] = nil }
         let had = bubbles.count
         for s in merged.reversed() { cutOut(s) }
         let token = UUID()

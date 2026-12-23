@@ -69,15 +69,18 @@ import WebKit
         return c.url
     }
 
-    @ObservationIgnored private var claim: UUID?      // 正要去的那一页是哪段对话里打开的：真换过去了才算它的
-    /// in：在哪段对话里打开的。没换过去之前谁也不算：眼前还是上一页，可能是别的对话的
+    @ObservationIgnored private var claim: (chat: UUID, nav: WKNavigation?)?      // 正要去的那一页是哪段对话里打开的：真换过去了才算它的
+    @ObservationIgnored private var owners: [(item: WKBackForwardListItem, chat: UUID)] = []      // 前进后退里的每一页是哪段对话的
+    /// in：在哪段对话里打开的。没换过去之前谁也不算：眼前还是上一页，可能是别的对话的。不写的（重试、换电脑版）还是原来那次的
     func go(_ u: URL, in one: UUID? = nil) {
-        if let one { (claim, chat) = (one, nil) }
+        let who = one ?? claim?.chat
+        if one != nil { chat = nil }
         trouble = ""
         closePopup()
         wanted = u
         view.customUserAgent = WebDesk.agent(u)
-        view.load(URLRequest(url: u))
+        let nav = view.load(URLRequest(url: u))
+        claim = who.map { ($0, nav) }
     }
 
     static let desktop = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
@@ -146,7 +149,16 @@ import WebKit
     }
 
     func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
-        if w === view, let c = claim { (chat, claim) = (c, nil) }
+        if w === view {
+            let now = view.backForwardList.currentItem
+            if let c = claim, c.nav === navigation { (chat, claim) = (c.chat, nil) }
+            else if let now, let had = owners.last(where: { $0.item === now }) { (chat, claim) = (had.chat, nil) }      // 前进、后退、重新载入：回到那一页原来的归属
+            if let now, let chat {      // 点链接过来的：跟着上一页
+                owners.removeAll { $0.item === now }
+                owners.append((item: now, chat: chat))
+                if owners.count > 60 { owners.removeFirst() }
+            }
+        }
         sync()
     }
 
@@ -158,7 +170,15 @@ import WebKit
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
         let e = e as NSError
         guard e.code != NSURLErrorCancelled, !(e.domain == "WebKitErrorDomain" && e.code == 102) else { return }      // 换了一页、被上面拦下的，不算打不开
-        if w === view, let u = e.userInfo[NSURLErrorFailingURLErrorKey] as? URL { wanted = u }      // 「重试」要去的是没打开的这一页，不是上一页
+        guard w === view else {      // 弹出来的小窗没打开：还是空的就收掉它，底下那页不动
+            if w === popup {
+                if w.backForwardList.currentItem == nil { closePopup() }
+                sync()
+                Home.shared?.flash(String(localized: "无法打开此网页"))
+            }
+            return
+        }
+        if let u = e.userInfo[NSURLErrorFailingURLErrorKey] as? URL { wanted = u }      // 「重试」要去的是没打开的这一页，不是上一页
         trouble = e.code == NSURLErrorNotConnectedToInternet ? String(localized: "未连接网络，请检查网络后重试") : String(localized: "无法打开此网页")
         sync()
     }
@@ -466,14 +486,26 @@ extension Home {
             }
             desk.guardSite(WebDesk.site(u))
             let done = await WebReader.tap(t, in: desk.view)
-            let away = desk.stopped
+            var away = desk.stopped, hops = 0
             desk.guardSite(nil)
             guard done else { return "要点的「\(t.label.prefix(20))」变了或者没了，没点。再读一遍这一页看看" }
             guard !Task.isCancelled, id == chat else { return "停下了" }
-            if let away {      // 点完要去别的网站：拦下来了，问过再去
-                guard await sure(String(localized: "点击后，AI 请求打开另一个网站：\(String(away.absoluteString.prefix(300)))")) else { return "点完要去「\(WebDesk.site(away))」，对方没让去" }
-                desk.go(away)
-                for _ in 0..<100 where desk.view.isLoading || desk.view.url?.absoluteString != away.absoluteString { try? await Task.sleep(for: .milliseconds(150)); if Task.isCancelled { return "停下了" } }
+            while let to = away {      // 点完要去别的网站：拦下来了，问过再去。去了又往别处跳（短链接、跳转页），再问
+                hops += 1
+                guard hops < 4 else { return "跳来跳去停不下来，没再跟" }
+                guard await sure(String(localized: "点击后，AI 请求打开另一个网站：\(String(to.absoluteString.prefix(300)))")) else { return "点完要去「\(WebDesk.site(to))」，对方没让去" }
+                guard !Task.isCancelled, id == chat else { return "停下了" }
+                desk.guardSite(WebDesk.site(to))      // 只答应去这个网站
+                desk.go(to)
+                var quiet = 0
+                for _ in 0..<100 where quiet < 4 && desk.stopped == nil && desk.trouble.isEmpty {      // 载完再等一小会儿：有的页面打开以后才跳
+                    try? await Task.sleep(for: .milliseconds(150))
+                    quiet = desk.view.isLoading ? 0 : quiet + 1
+                }
+                away = desk.stopped
+                desk.guardSite(nil)
+                guard !Task.isCancelled, id == chat else { return "停下了" }
+                if away == nil { guard desk.trouble.isEmpty, let there = desk.view.url, WebDesk.site(there) == WebDesk.site(to) else { return "「\(WebDesk.site(to))」没打开" } }
             }
             guard let now = desk.view.url, now.host() != nil else { return "点完这一页没了" }
             if WebDesk.site(now) != WebDesk.site(u) { guard await mayRead(WebDesk.site(now)) else { return "点完去了「\(WebDesk.site(now))」，对方没同意看" } }

@@ -2052,9 +2052,10 @@ struct LongText: View {
                 if !fresh { out.append(now); now = ""; fresh = true }
                 let head = rest.prefix(size), stop = head.lastIndex { "。！？；，、,.;>}) ".contains($0) }
                 var end = stop.map { rest.index(after: $0) }.flatMap { rest.distance(from: rest.startIndex, to: $0) > size / 2 ? $0 : nil } ?? head.endIndex
-                if let r = rest[..<end].range(of: "http", options: .backwards), !rest[r.lowerBound..<end].contains(where: \.isWhitespace) {      // 别把一条网址从中间切开：切在它前面；它就在最前面的，整条放一段
-                    let far = rest.index(rest.startIndex, offsetBy: 2000, limitedBy: rest.endIndex) ?? rest.endIndex
-                    end = r.lowerBound > rest.startIndex ? r.lowerBound : rest[..<far].firstIndex(where: \.isWhitespace) ?? far
+                let word = rest[..<end].lastIndex { $0.isWhitespace || !$0.isASCII }.map { rest.index(after: $0) } ?? rest.startIndex      // 切口落在哪个词里：网址里没有空格和汉字
+                if let r = rest[word..<end].range(of: "http") {      // 别把一条网址从中间切开：切在它前面；它就在最前面的，整条放一段
+                    let far = rest.index(rest.startIndex, offsetBy: 8000, limitedBy: rest.endIndex) ?? rest.endIndex
+                    end = r.lowerBound > rest.startIndex ? r.lowerBound : rest[..<far].firstIndex { $0.isWhitespace || !$0.isASCII } ?? far
                 }
                 out.append(String(rest[..<end])); rest = rest[end...]
             }

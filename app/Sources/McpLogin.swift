@@ -275,15 +275,16 @@ actor McpKeys {
         guard spent || p.token == bad else { return p.token }
         if let t = making[id] {
             let new = try await t.value
-            guard McpLogin.pass(id) != nil else { throw Mcp.Trouble.login }      // 等的时候删了这个服务：不再交出去
-            return new.token
+            guard let now = McpLogin.pass(id) else { throw Mcp.Trouble.login }      // 等的时候删了这个服务：不再交出去
+            return now == kept || now == p || now == new ? new.token : now.token      // 等的时候重新登过：用现在这个
         }
         let t = Task { try await McpLogin.renew(p) }
         making[id] = t
         defer { making[id] = nil }
         let new = try await t.value
-        guard McpLogin.pass(id) != nil else { throw Mcp.Trouble.login }
-        if let now = McpLogin.pass(id), now == kept || now == p, !McpLogin.keep(id, new) { loose[id] = (now, new) }      // 等的时候删了服务、重新登过：不盖回去
+        guard let now = McpLogin.pass(id) else { throw Mcp.Trouble.login }
+        guard now == kept || now == p else { return now.token }
+        if !McpLogin.keep(id, new) { loose[id] = (now, new) }      // 等的时候删了服务、重新登过：不盖回去
         return new.token
     }
 }
