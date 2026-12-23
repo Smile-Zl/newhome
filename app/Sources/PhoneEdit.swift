@@ -55,11 +55,12 @@ extension Home {
         }
         if var s = newStart {
             if s.allDay, !e.isAllDay, d["all_day"] as? Bool != true { s = (Phone.clock(of: e.startDate, on: s.date), false) }      // 「改到周五」没说几点：原来几点还是几点，不变成全天
-            let wasAllDay = e.isAllDay, length = e.endDate.timeIntervalSince(e.startDate)
+            let wasAllDay = e.isAllDay, length = e.endDate.timeIntervalSince(e.startDate), cal = Calendar.current
+            let days = cal.dateComponents([.day], from: cal.startOfDay(for: e.startDate), to: cal.startOfDay(for: max(e.endDate, e.startDate))).day ?? 0      // 按天数，不按秒数：跨过夏令时的那天差一小时
             e.isAllDay = s.allDay
             e.startDate = s.date
             // 原来多长还是多长（跨几天的全天日程照样跨几天）；全天改成有钟点的先算一小时，有钟点的改成全天就是那一天
-            e.endDate = s.allDay ? s.date.addingTimeInterval(wasAllDay ? max(length, 0) : 0) : s.date.addingTimeInterval(wasAllDay || length <= 0 ? 3600 : length)
+            e.endDate = s.allDay ? cal.date(byAdding: .day, value: wasAllDay ? days : 0, to: s.date) ?? s.date : s.date.addingTimeInterval(wasAllDay || length <= 0 ? 3600 : length)
         }
         if let newEnd { e.endDate = newEnd }
         else if let minutes {

@@ -130,9 +130,14 @@ extension Home {
         deliver(r.text, why: r.why, from: m, chat: e.id)
     }
 
-    /// 它自己来的一句放进那段对话：开着就直接放；没开着先存着，打开时放进去，列表上先露出来
+    /// 这段正一问一答（等它开口、正在说、在通话、Siri 等着取答案）：这时候不插话进去，插了会把没答的那句挤掉
+    private var midTalk: Bool { writing || holding || calling || Home.asking }
+    /// 最后那句没答成，底下还摆着「重试」：开着的时候先不盖上去，下次打开这段再放
+    var stuck: Bool { bubbles.last?.trouble != nil }
+
+    /// 它自己来的一句放进那段对话：开着就直接放（正一问一答的，等说完）；没开着先存着，打开时放进去，列表上先露出来
     func bring(_ text: String, why: String = "", who: String, chat: UUID, at: Date = .now) {
-        if chat == id {
+        if chat == id, !midTalk, !stuck {
             let b = Bubble(mine: false, text: text)
             (b.at, b.when, b.who) = (at, Home.stamp(at), who)
             if !why.isEmpty { b.thought = String(localized: "主动发消息的原因：\(why)") }
@@ -141,7 +146,7 @@ extension Home {
             var all = Reach.waiting
             all[chat.uuidString, default: []].append(["text": text, "why": why, "who": who, "at": String(at.timeIntervalSince1970)])
             Reach.waiting = all
-            surface(chat, text, at: at)
+            if chat != id { surface(chat, text, at: at) }
             var g = Board.glance      // 桌面小组件的「最近回复」也换成这句（开着的那段存盘时自己会换）
             if let m = minds.first(where: { $0.id == who }), !g.replies.contains(where: { $0.ai == who && $0.at > at }) {
                 g.replies.removeAll { $0.ai == who }
@@ -161,20 +166,25 @@ extension Home {
         Task { _ = await Notify.later(String(oneLine(text).prefix(200)), at: .now.addingTimeInterval(5), urgent: false, from: m, chat: chat, tint: tint, plain: true, id: "later.reach." + UUID().uuidString) }
     }
 
-    /// 打开一段对话：它主动发来、还没放进来的，放进来
+    /// 它主动发来、还没放进来的，放进来（打开一段对话时、说完一回时、每分钟看一眼时）
     func takeReach() {
-        guard let list = Reach.waiting[id.uuidString], !list.isEmpty else { return }
+        guard !midTalk, let list = Reach.waiting[id.uuidString], !list.isEmpty else { return }
         for x in list {
-            let at = Double(x["at"] ?? "").map(Date.init(timeIntervalSince1970:)) ?? .now
-            let b = Bubble(mine: false, text: x["text"] ?? "")
+            let at = Double(x["at"] ?? "").map(Date.init(timeIntervalSince1970:)) ?? .now, text = x["text"] ?? ""
+            if bubbles.contains(where: { !$0.mine && $0.text == text && abs(($0.at ?? .distantPast).timeIntervalSince(at)) < 1 }) { continue }      // 已经在了（恢复的备份里两边都有）
+            let b = Bubble(mine: false, text: text)
             (b.at, b.when, b.who) = (at, Home.stamp(at), x["who"] ?? "")
             if let w = x["why"], !w.isEmpty { b.thought = String(localized: "主动发消息的原因：\(w)") }
             place(b)
         }
         save()
-        var all = Reach.waiting
-        all[id.uuidString] = nil
-        Reach.waiting = all
+        let chat = id.uuidString
+        afterSave {      // 聊天存好了再清：中间退出的话，下回还能放进来
+            var all = Reach.waiting
+            let left = (all[chat] ?? []).filter { !list.contains($0) }
+            all[chat] = left.isEmpty ? nil : left
+            Reach.waiting = all
+        }
     }
 
     /// 她在这段里，这个时候以后说过话没有（开着的看眼前的，没开的从手机里读）

@@ -34,8 +34,8 @@ nonisolated enum Scout {
     static func watch(_ ticket: String) -> Watch? { list.first { $0.ticket == ticket } }
     static func found(_ ticket: String) -> String? { watch(ticket)?.found }
 
-    /// 过了一天的不再留
-    static func tidy() { list = list.filter { $0.at > Date.now.timeIntervalSince1970 - 86_400 } }
+    /// 过了一天的不再留（查好了还没放进对话的，多留几天）
+    static func tidy() { list = list.filter { $0.at > Date.now.timeIntervalSince1970 - ($0.found == nil ? 1 : 7) * 86_400 } }
 
     /// 还没查到、快到点、还能再试的
     static func due(now: Date = .now) -> [Watch] {
@@ -90,6 +90,7 @@ extension Home {
     /// 把快到点的跟进先查好，换进那条还没发的通知里。前台、后台同时进来只查一回
     func scout() async {
         defer { Scout.plan() }
+        if !stuck { takeReach() }
         landFollows()
         Scout.tidy()
         for w in Scout.due() {
@@ -126,9 +127,9 @@ extension Home {
     /// 查好的跟进到点了：像发消息一样放进那段对话，不等对方点通知（不点的话，过一天就丢了，查的钱也白花）
     func landFollows(_ all: [Watch] = Scout.list) {
         for w in all where w.at <= Date.now.timeIntervalSince1970 {
-            guard let text = w.found, let chat = UUID(uuidString: w.chat), entries.contains(where: { $0.id == chat }), !(chat == id && writing) else { continue }      // 它正在那段里说话：等说完
-            Scout.remove([w.ticket])
+            guard let text = w.found, let chat = UUID(uuidString: w.chat), entries.contains(where: { $0.id == chat }) else { continue }
             bring(text, who: w.ai.isEmpty ? using : w.ai, chat: chat, at: Date(timeIntervalSince1970: w.at))
+            Scout.remove([w.ticket])
         }
     }
 
@@ -187,11 +188,7 @@ extension Home {
         guard let chat, entries.contains(where: { $0.id == chat }) else { prefill = text; prefillTurn += 1; return }
         open(chat)
         guard id == chat else { return }
-        let b = Bubble(mine: false, text: text)
-        b.at = .now
-        b.who = w.ai.isEmpty ? using : w.ai
-        b.when = Home.stamp(.now)
-        place(b)
+        bring(text, who: w.ai.isEmpty ? using : w.ai, chat: chat)
     }
 
     /// App 开着的时候，每分钟看一眼有没有快到点的

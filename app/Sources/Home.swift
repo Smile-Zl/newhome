@@ -724,6 +724,8 @@ import UserNotifications
         bubbles.append(b)
         save()
     }
+    /// 前面排着要存的都写完了，再做这件事
+    func afterSave(_ then: @escaping @MainActor @Sendable () -> Void) { disk.async { Task { @MainActor in then() } } }
 
     /// 拿到聊天外面去的一句（通知、锁屏、桌面小组件）：星号井号去掉、并成一行；设了不显示动作的，动作也不带
     func oneLine(_ s: String) -> String {
@@ -1234,7 +1236,7 @@ import UserNotifications
             if UIApplication.shared.applicationState != .active, b.trouble == nil, let news, let m = speaker ?? self.mind {
                 Notify.reply(oneLine(news), from: m, chat: id, tint: paintHex(\.accent))
             }
-            if !calling, b.trouble == nil, news != nil { miss(id) }
+            if !calling, b.trouble == nil, news != nil || made.contains(where: { x in !x.empty && bubbles.contains { $0 === x } }) { miss(id) }      // 没说话、只办了事的也算来了新的
             speaking = nil
             // 这一家出错了：动过手的，后面的先不接（免得把它做到一半的事再做一遍）；手机没网，谁都接不了。别的（密钥坏了、余额没了）下一家照常说
             if let bad = trouble ?? b.trouble, bad == .offline || made.contains(where: { !$0.acts.isEmpty }) { queue = [] }
@@ -1258,7 +1260,10 @@ import UserNotifications
             if !Task.isCancelled, id == chat, !queue.isEmpty {
                 let next = queue.removeFirst()
                 answer(as: next.who, gate: next.gate)
-            } else if trouble == nil { tidy(client, mind: mind, before: opening, chat: chat); sift(chat, away: false) }
+            } else {
+                if trouble == nil { tidy(client, mind: mind, before: opening, chat: chat); sift(chat, away: false) }
+                if !stuck { takeReach() }      // 刚才在说话、没插进来的
+            }
         }
     }
 
