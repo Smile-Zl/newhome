@@ -4973,6 +4973,28 @@
         }
       }
     },
+    "咳嗽 %lld 次": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Coughed %lld time"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Coughed %lld times"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "回到最新": {
       "localizations": {
         "en": {
@@ -8631,6 +8653,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Interrupt"
+          }
+        }
+      }
+    },
+    "打鼾 %lld 次": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Snored %lld time"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Snored %lld times"
+                }
+              }
+            }
           }
         }
       }
@@ -14357,6 +14401,16 @@
         }
       }
     },
+    "约 %@ 睡着": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fell asleep around %@"
+          }
+        }
+      }
+    },
     "纪念日": {
       "localizations": {
         "en": {
@@ -15723,6 +15777,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Voice Call, %@"
+          }
+        }
+      }
+    },
+    "说了 %lld 次梦话：": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Talked in your sleep %lld time: "
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Talked in your sleep %lld times: "
+                }
+              }
+            }
           }
         }
       }

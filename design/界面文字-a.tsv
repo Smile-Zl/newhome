@@ -440,3 +440,7 @@ Sources	iCloud 中没有可恢复的备份		No backups found in iCloud
 Sources	选择备份		Choose a Backup
 Watch	今天		Today
 Sources	未读		Unread
+Sources	约 %@ 睡着		Fell asleep around %@
+Sources	打鼾 %lld 次		one:Snored %lld time|other:Snored %lld times
+Sources	说了 %lld 次梦话：		one:Talked in your sleep %lld time: |other:Talked in your sleep %lld times: 
+Sources	咳嗽 %lld 次		one:Coughed %lld time|other:Coughed %lld times

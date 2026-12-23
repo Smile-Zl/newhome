@@ -94,12 +94,12 @@ nonisolated struct Night: Sendable {
         guard !empty else { return nil }
         let time = { (d: Date) in d.formatted(date: .omitted, time: .shortened) }
         var lines: [String] = []
-        if let a = asleepAt { lines.append("约 \(time(a)) 睡着") }
-        if !snores.isEmpty { lines.append("打鼾 \(snores.count) 次") }
+        if let a = asleepAt { lines.append(String(localized: "约 \(time(a)) 睡着")) }
+        if !snores.isEmpty { lines.append(String(localized: "打鼾 \(snores.count) 次")) }
         if !talks.isEmpty {
-            lines.append("说了 \(talks.count) 次梦话：" + talks.prefix(5).map { "「\($0.text)」（\(time($0.at))）" }.joined(separator: "、"))
+            lines.append(String(localized: "说了 \(talks.count) 次梦话：") + talks.prefix(5).map { "「\($0.text)」（\(time($0.at))）" }.joined(separator: "、"))
         }
-        if coughs > 0 { lines.append("咳嗽 \(coughs) 次") }
+        if coughs > 0 { lines.append(String(localized: "咳嗽 \(coughs) 次")) }
         return Night.mark + lines.joined(separator: "；")
     }
 
