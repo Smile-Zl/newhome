@@ -53,8 +53,8 @@ struct CoreTests {
     }
 
     @Test func 只说改到哪天几点不变() throws {
-        let old = try #require(Phone.when("2026-12-23 15:20")).date, day = try #require(Phone.when("2026-12-25"))
-        #expect(day.allDay && Phone.clock(of: old, on: day.date) == Phone.when("2026-12-25 15:20")?.date)
+        let old = try #require(Phone.when("2026-12-23 15:20")?.date), day = try #require(Phone.when("2026-12-25")?.date)
+        #expect(Phone.when("2026-12-25")?.allDay == true && Phone.clock(of: old, on: day) == Phone.when("2026-12-25 15:20")?.date)
     }
 
     @Test func 做没做成认得清() {
