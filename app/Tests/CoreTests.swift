@@ -1868,7 +1868,7 @@ struct CoreTests {
         #expect(n.coughs == 1)
         n.talks.append((at: t0, text: "别抢我的蛋糕"))
         let note = n.note() ?? ""
-        #expect(note.hasPrefix(Night.mark) && note.contains("打鼾 2 次") && note.contains("别抢我的蛋糕") && note.contains("咳嗽 1 次"))
+        #expect(note.hasPrefix(Night.mark) && note.contains(String(localized: "打鼾 \(2) 次")) && note.contains("别抢我的蛋糕") && note.contains(String(localized: "咳嗽 \(1) 次")))      // 跟着界面语言走，测试机是英文的
         #expect(Night().note() == nil)
         #expect(Night.wakes("艾尔你还在吗", name: "艾尔") && Night.wakes("我醒了", name: "") && !Night.wakes("别抢我的蛋糕", name: "艾尔"))
     }
