@@ -22,12 +22,24 @@ extension Card {
 extension Home {
     /// 把近况交给小组件：各家最近一句、用量、小程序、外观颜色。没变不写
     func publishGlance(force: Bool = false) {
-        guard force || Date.now.timeIntervalSince(Home.glancedAt) > 5 else { return }
+        guard force || UIApplication.shared.applicationState == .background || Date.now.timeIntervalSince(Home.glancedAt) > 5 else {
+            if glancing == nil {      // 五秒里来了好几回：攒着，最后补交一次，不丢掉末尾那句
+                glancing = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(5))
+                    guard !Task.isCancelled, let self else { return }
+                    glancing = nil
+                    if !writing { publishGlance(force: true) }      // 正回着的，回完自己会交
+                }
+            }
+            return
+        }
+        glancing?.cancel()
+        glancing = nil
         Home.glancedAt = .now
         var g = Board.glance
         g.minds = minds.map { m in Glance.Mind(id: m.id, name: m.name, mark: m.avatar.flatMap { $0.hasPrefix("pic:") || $0.hasPrefix("#") ? nil : $0 }) }
         g.using = mind?.id
-        let here = isGroup ? Crowd.title(members, minds: minds) : mind?.name
+        let here = isGroup ? groupName ?? Crowd.title(members, minds: minds) : mind?.name
         g.chat = here.map { Glance.Chat(id: id.uuidString, name: $0) }
         // 这一段里每家最近说的一句，跟以前记着的合起来
         var latest: [String: Glance.Reply] = [:]
@@ -72,7 +84,6 @@ extension Home {
             g.notes[String(root)] = n
         }
         Board.publish(g)
-        noteBeat += 1
     }
 
     /// 点小组件打开的地址
@@ -201,6 +212,9 @@ struct CardsPage: View {
             .modifier(Follow())
         }
         .onAppear { cards = Board.cards; home.publishGlance(force: true) }
+        .onReceive(NotificationCenter.default.publisher(for: Board.changed)) { _ in cards = Board.cards }      // 开着这页时 AI 拼了一张、改了一张
+        .onChange(of: live) { if !live { Live.clear() } }      // 关了：还留在锁屏上的马上收掉
+        .onChange(of: preview) { if !preview { Live.hush() } }
     }
 
     private struct Row: View {

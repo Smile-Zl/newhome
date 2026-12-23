@@ -170,9 +170,11 @@ struct AboutIt: View {
     }
 
     private func save(_ id: String) {
-        let before = Companion.of(id).memory
-        Companion.save(id, c)
-        if before != c.memory { home.memorySharingChanged() }
+        var now = Companion.of(id)      // 只动这一样：开着这页时 AI 可能刚关了主动消息，不能拿旧的整份盖回去
+        guard now.memory != c.memory else { return }
+        now.memory = c.memory
+        Companion.save(id, now)
+        home.memorySharingChanged()
     }
 
     @ViewBuilder private func head(_ one: Mind) -> some View {
@@ -186,25 +188,6 @@ struct AboutIt: View {
                 ForEach(Companion.Memory.allCases, id: \.self) { m in Text(m.title).tag(m) }
             }
         } footer: { Text(c.memory.note).foot() }
-    }
-
-    /// 主动消息：只有开和关，开了什么时候来、多久来一次都是它自己定
-    @ViewBuilder private func reach(_ one: Mind) -> some View {
-        Section {
-            Toggle("主动消息", isOn: Binding { c.reach != .off } set: { on in
-                c.reach = on ? .auto : .off
-                save(one.id)
-                if on { Reach.set(one.id, .now.addingTimeInterval(Reach.soonest)) } else { Reach.forget(one.id) }      // 刚打开不马上来，过一阵再醒
-                Scout.plan()
-                if on {
-                    Task {      // 没有通知权限：消息来了也看不见，还在后台花钱。关回去，说清楚
-                        if await Notify.ask() { return }
-                        c.reach = .off; save(one.id); Reach.forget(one.id); Scout.plan()
-                        missed = String(localized: "Yowo 尚未获得通知权限，主动消息已关闭。请前往「设置 → Yowo → 通知」允许通知后再开启。")
-                    }
-                }
-            })
-        } footer: { Text(c.reach == .off ? "开启后，由 AI 决定何时主动发消息；没有需要说的内容时不会打扰。" : "由 AI 决定何时主动发消息。在后台使用你的 API 密钥，计入用量；系统专注模式开启时同样静音。").foot() }
     }
 
     private func part(_ title: String, _ list: [Memo], _ subject: Memo.Subject, empty: String) -> some View {

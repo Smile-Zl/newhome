@@ -90,9 +90,13 @@ extension Home {
             for t in apps where p.names.contains(t.name) {
                 guard let had = try? Data(contentsOf: box.page(t.id)), Preset.past[p.name]?.contains(Preset.fingerprint(had)) == true else { continue }
                 try? new.write(to: box.page(t.id), options: .atomic)
-                if Board.glance.notes[String(t.root)] != nil { reshoot(t.root) }      // 桌面上放着它的：照新版重写那一条
+                if Board.glance.notes[String(t.root)] != nil { reshoot(t.root, after: .seconds(3)) }      // 桌面上放着它的：照新版重写那一条
             }
         }
+        guard UserDefaults.standard.bool(forKey: Backup.redo) else { return }      // 刚换回一份备份：摆在桌面和首页上的，照换回来的数据重写
+        UserDefaults.standard.removeObject(forKey: Backup.redo)
+        let shown = Board.cards.flatMap(\.bricks).filter { $0.kind == .note }.compactMap(\.app) + Slabs.load().compactMap(\.app)
+        for t in apps.filter({ shown.contains($0.root) }).prefix(8) { reshoot(t.root, after: .seconds(3)) }
     }
 
     /// 工具 make 写 preset：对方要的正好有现成的，直接装，不用从头写

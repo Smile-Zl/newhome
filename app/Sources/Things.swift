@@ -66,6 +66,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private var noted = Date.distantPast
     private var turned = false      // 这一页要过转屏
     private var note = (title: "", value: "", later: [Glance.Note.Later]()), noting: Task<Void, Never>?      // 等着放上小组件的那一条
+    private var told = false      // 试跑时它放过
     private(set) weak var view: WKWebView?
     private(set) var oops: [String] = []
     private(set) var ready = false
@@ -142,11 +143,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     }
 
     /// 先跑一下：报了什么错，长什么样
-    static func trial(_ thing: Thing, _ paint: Paint, _ stash: Stash, data: Bool = false, carry: Bool = false, home: Home? = nil) async -> (oops: [String], shot: UIImage?) {
+    static func trial(_ thing: Thing, _ paint: Paint, _ stash: Stash, data: Bool = false, carry: Bool = false) async -> (oops: [String], shot: UIImage?, note: (title: String, value: String, later: [Glance.Note.Later])?) {
         let plug = Plug(thing, paint, stash)
         plug.trialData = data
         plug.trialCarry = carry
-        plug.home = home      // 只有拿着真数据的那种给：它放上小组件的那一条要送到
         let w = plug.make(trial: true)
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         w.frame = window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
@@ -157,7 +157,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             if i == 120 || i == 260 { w.stopLoading(); w.load(URLRequest(url: plug.url)) }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard plug.ready else { return (["没跑起来，像是卡死了"], nil) }
+        guard plug.ready else { return (["没跑起来，像是卡死了"], nil, nil) }
         try? await Task.sleep(for: .milliseconds(1200))
         let held = Held()
         w.takeSnapshot(with: nil) { image, _ in
@@ -169,7 +169,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         var oops = plug.oops
         if held.shot == nil, oops.isEmpty { oops.append("跑着跑着卡死了") }
         if oops.isEmpty, let shot = held.shot, blank(shot) { oops.append("画面是空的，整屏一个颜色") }
-        return (oops, thing.scene ? held.shot : held.shot.map { whole($0, Plug.inside(thing, paint)) })
+        return (oops, thing.scene ? held.shot : held.shot.map { whole($0, Plug.inside(thing, paint)) }, plug.told ? plug.note : nil)
     }
 
     /// 小程序的底是透明的，封面得垫上当时的底色
@@ -397,6 +397,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         case "note":      // 往桌面小组件上放一条（一秒最多一次）
             guard !trial || trialData, !thing.scene else { return }
             note = (d["title"] as? String ?? "", d["value"] as? String ?? "", Plug.later(d["later"]))
+            if trial { told = true; return }      // 重拍封面时跑的：先记着，跑完了、数据没再变才放上去
             guard noting == nil else { return }
             noting = Task {      // 来得密的攒一下，最后那一条一定送到（以前直接丢掉，会停在上一个数上）
                 try? await Task.sleep(for: .seconds(max(0, 1 - Date.now.timeIntervalSince(noted))))
@@ -944,7 +945,7 @@ extension Home {
                 try c.write(to: u, atomically: true, encoding: .utf8)
             }
         } catch { return "手机没地方存了" }
-        let (oops, shot) = await Plug.trial(t, Paint(look, dark: Home.darkNow), stash,
+        let (oops, shot, _) = await Plug.trial(t, Paint(look, dark: Home.darkNow), stash,
                                             data: false, carry: false)      // 试跑一律用空的：报错原样回给 AI，不能夹带真数据
         if Task.isCancelled {      // 试跑的时候对方点了停：这次改的不留，免得混进下一次；头一回做的留着草稿，说接着做还接得上
             if old == nil { drafts[name] = html; draftFiles[name] = files }
@@ -977,15 +978,18 @@ extension Home {
 
     /// 里面的数据变了：照现在的样子在底下跑一下，聊天里那张卡片重拍，小组件上那一条也跟着换（AI 替人记了一笔，应用没开着，不跑就不会换）。
     /// 只给人看，报错和画面都不回给 AI；连着改几次只跑最后一次
-    func reshoot(_ root: Int) {
+    func reshoot(_ root: Int, after wait: Duration = .milliseconds(500)) {
         guard let t = things.last(where: { $0.root == root }), !t.scene,
               (try? String(contentsOf: box.page(t.id), encoding: .utf8))?.contains("/lib/") == false else { return }      // 用引擎的游戏：封面就是开头那一屏，不为它再跑一遍
         shooting[root]?.cancel()
         shooting[root] = Task {
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
-            let (oops, shot) = await Plug.trial(t, Paint(look, dark: Home.darkNow), stash, data: true, home: self)
-            guard !Task.isCancelled, oops.isEmpty, let d = shot?.pngData(), things.contains(where: { $0.id == t.id }) else { return }
+            let was = stash.peek(root)
+            let (oops, shot, said) = await Plug.trial(t, Paint(look, dark: Home.darkNow), stash, data: true)
+            guard !Task.isCancelled, things.last(where: { $0.root == root })?.id == t.id, stash.peek(root) == was else { return }      // 跑着的时候又变了：这份作废，改的那头会再叫一次
+            if let said { note(root, title: said.title, value: said.value, later: said.later) }
+            guard oops.isEmpty, let d = shot?.pngData() else { return }
             try? d.write(to: box.shot(t.id), options: .atomic)
             covers += 1
         }

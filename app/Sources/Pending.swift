@@ -101,18 +101,9 @@ extension Home {
     /// 排着的一件换个时间：「已设定的提醒」里点开改、AI 替对方改都走这儿。没改成回为什么
     func moveQueued(_ one: Queued, to date: Date, rule: Rule?) async -> String? {
         guard rule != nil || date > .now.addingTimeInterval(30), date <= Home.ticketLimit(one.kind == "call" ? "call_back" : "") else { return one.kind == "call" ? String(localized: "请选择 30 天以内的未来时间") : String(localized: "请选择一年以内的未来时间") }
-        let said = "（对方改到了 \(rule?.label ?? date.formatted(date: .abbreviated, time: .shortened))，以这个为准）"
-        func mark(_ chat: String?) {
-            let change: @Sendable (inout Act) -> Void = { a in
-                (a.at, a.rule) = (date.timeIntervalSince1970, rule)
-                a.result = Home.restate(a.result, said)
-            }
-            markTicket(one.id, change)
-            if let c = chat.flatMap(UUID.init(uuidString:)) { markStored(c, one.id, change) }      // 在别的对话里定的：那边的回执也跟着变
-        }
         if Ringer.mine(one.id) {
             if let bad = await Ringer.move(one.id, to: date, rule: rule, tint: ringTint) { return bad }
-            mark(Ringer.kept[one.id]?.chat)
+            moved(one.id, chat: Ringer.kept[one.id]?.chat, to: date, rule: rule)
             return nil
         }
         guard let old = await Notify.waiting(one.id) else { return String(localized: "已到时间或已失效，无法更改") }
@@ -129,8 +120,19 @@ extension Home {
             if let before { Scout.add(before) }
             return String(localized: "未能更改：\(error.localizedDescription)")
         }
-        mark(old.content.userInfo["chat"] as? String)
+        moved(one.id, chat: old.content.userInfo["chat"] as? String, to: date, rule: rule)
         return nil
+    }
+
+    /// 换过时间了：回执和 AI 看到的那句都跟着变，在别的对话里定的也是
+    func moved(_ ticket: String, chat: String?, to date: Date, rule: Rule?) {
+        let said = "（对方改到了 \(rule?.label ?? date.formatted(date: .abbreviated, time: .shortened))，以这个为准）"
+        let change: @Sendable (inout Act) -> Void = { a in
+            (a.at, a.rule) = (date.timeIntervalSince1970, rule)
+            a.result = Home.restate(a.result, said)
+        }
+        markTicket(ticket, change)
+        if let c = chat.flatMap(UUID.init(uuidString:)) { markStored(c, ticket, change) }
     }
 
     /// 眼前这段对话里那张回执跟着变（别的对话里的回执，打开时自己会去对通知还在不在）
@@ -170,7 +172,7 @@ extension Notify {
             n.userInfo["found"] = nil
             content = n
         }
-        let before = Scout.watch(id)
+        let before = Scout.watch(id), chat = req.content.userInfo["chat"] as? String
         Scout.move(id, to: at)
         nonisolated(unsafe) let finish = done      // 系统给的回调，只调一次
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) { error in
@@ -178,7 +180,7 @@ extension Notify {
                 if let before { Scout.add(before) }      // 没排上：记的时间改回去
             } else {
                 UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [from])      // 通知中心里那条旧的收掉，到点出新的
-                Task { @MainActor in Home.shared?.markTicket(id) { a in a.at = at.timeIntervalSince1970 } }
+                if !again { Task { @MainActor in Home.shared?.moved(id, chat: chat, to: at, rule: nil) } }
             }
             finish()
         }

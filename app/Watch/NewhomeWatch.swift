@@ -212,6 +212,7 @@ nonisolated struct Day: Sendable, Equatable {
 
 struct TodayPage: View {
     @Environment(Link.self) private var link
+    @Environment(\.scenePhase) private var phase
     @State private var day = Day()
     @State private var loaded = false
     @State private var failed = false
@@ -231,7 +232,13 @@ struct TodayPage: View {
             .navigationTitle(day.title.isEmpty ? String(localized: "今天") : day.title)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("刷新", systemImage: "arrow.clockwise") { Task { await load() } } } }
         }
-        .task { await load() }
+        .task(id: phase) {      // 抬腕看一眼就取一次；一直亮着的，两分钟再取：手机上改过、过了零点都跟着
+            guard phase == .active || !loaded else { return }
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(for: .seconds(120))
+            }
+        }
         .onChange(of: link.reachable) { _, on in if on { Task { await load() } } }
     }
 

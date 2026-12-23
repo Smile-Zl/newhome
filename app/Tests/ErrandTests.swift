@@ -78,9 +78,12 @@ import Foundation
         let t = try #require(home.apps.first)
         let before = try Data(contentsOf: home.box.shot(t.id)), today = DayKey.key(.now)
         #expect(home.stash.change(t.root, set: ["items": #"[{"t":1,"d":"\#(today)","k":"out","c":"餐饮","f":3800,"n":"午饭"}]"#], remove: [], clear: false).hasPrefix("改好了"))
+        var seen = ""
+        let ear = NotificationCenter.default.addObserver(forName: Board.changed, object: nil, queue: nil) { _ in MainActor.assumeIsolated { seen += Board.glance.notes[String(t.root)]?.value ?? "" } }
+        defer { NotificationCenter.default.removeObserver(ear) }
         home.reshoot(t.root)
         await home.shooting[t.root]?.value
-        #expect(home.covers == 1 && home.noteBeat >= 1)
+        #expect(home.covers == 1 && seen.contains("38.00"))
         #expect(try Data(contentsOf: home.box.shot(t.id)) != before)
     }
 

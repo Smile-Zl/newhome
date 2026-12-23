@@ -145,6 +145,7 @@ extension Notify {
 /// 已设定的提醒：AI 帮着排的闹钟、提醒、跟进、预约通话都在这儿。点一条改时间，左滑取消
 struct QueuedPage: View {
     @Environment(Home.self) private var home
+    @Environment(\.scenePhase) private var phase
     @State private var all: [Queued]?
     private struct Moving: Identifiable { let one: Queued; var id: String { one.id } }
     @State private var moving: Moving?      // 正在改时间的那条
@@ -170,7 +171,15 @@ struct QueuedPage: View {
         .modifier(Floor())
         .overlay { if all?.isEmpty == true { ContentUnavailableView("暂无提醒", systemImage: "bell") } }
         .navigationTitle("已设定的提醒").navigationBarTitleDisplayMode(.inline)
-        .task { all = await Home.queued() }
+        .task(id: phase) {      // 开着的时候响过的、在通知上推迟的：跟着换
+            while !Task.isCancelled {
+                let now = await Home.queued()
+                guard !Task.isCancelled else { return }
+                all = now
+                let next = now.filter { $0.place == nil }.map(\.at.timeIntervalSinceNow).filter { $0 > 0 }.min() ?? 60
+                try? await Task.sleep(for: .seconds(min(next + 1, 60)))
+            }
+        }
         .sheet(item: $moving) { m in
             MoveSheet(slot: Slot(at: max(m.one.at, .now.addingTimeInterval(120)), rule: m.one.rule), limit: Home.ticketLimit(m.one.kind == "call" ? "call_back" : "")) { at, rule in
                 let bad = await home.moveQueued(m.one, to: at, rule: rule)

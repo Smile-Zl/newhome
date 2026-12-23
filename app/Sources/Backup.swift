@@ -276,6 +276,12 @@ nonisolated enum Backup {
             for k in keys where s[k] != nil || !home.contains(k) && k != "themes" || home.contains(k) && s.keys.contains(where: home.contains) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的，「我的主题」也一样（12-23 起带）
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
             if defaults == .standard, let c = s[Backup.cards] as? Data, let cards = try? JSONDecoder().decode([Card].self, from: c) { Board.save(cards) }      // 带着小组件的备份：换上它的小组件
+            if defaults == .standard {      // 小应用放上去的那几条是换掉以前的数：摘掉，打开以后照换回来的重写（见 freshenPresets）
+                var g = Board.glance
+                g.notes = [:]
+                Board.publish(g)
+                defaults.set(true, forKey: redo)
+            }
             defaults.set(s[Requeue.key] as? Data ?? Data(), forKey: Requeue.key)      // 打开以后重新排上（见 Requeue）；早先的备份没带，也要把换掉的聊天定的撤掉
             // 换回备份：聊天里贴过的记忆可能是那时的、可能已经过期，都不再贴
             defaults.set(Int.random(in: 1_000_000...9_000_000), forKey: "memoEdits")
@@ -300,6 +306,8 @@ nonisolated enum Backup {
         if d == .standard, let c = try? JSONEncoder().encode(Board.cards) { out[Backup.cards] = c }      // 桌面小组件存在 App Group 里，不在 UserDefaults：单独带上（首页上的小组件块认它们）
         return (try? PropertyListSerialization.data(fromPropertyList: out, format: .binary, options: 0)) ?? Data()
     }
+
+    static let redo = "glance.redo"
 
     /// 打开 app 时调用
     static func applyAtLaunch() { apply(root: .applicationSupportDirectory) }

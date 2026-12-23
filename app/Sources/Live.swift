@@ -60,6 +60,14 @@ import SwiftUI
         now = nil
     }
 
+    /// 关了「同时显示回复内容」：回完还留在锁屏上的那条带着字，收掉。正在回的那条下一次更新就没字了
+    static func hush() {
+        for one in Activity<ReplyLive>.activities where one.id != now?.id {
+            nonisolated(unsafe) let a = one
+            Task { await a.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+
     private static func state(_ home: Home, done: Bool) -> ReplyLive.ContentState {
         let b = home.bubbles.last { !$0.mine }
         let text = !preview ? "" : b.map { home.oneLine($0.shown) } ?? ""

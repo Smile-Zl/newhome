@@ -1325,7 +1325,7 @@ extension Home {
 /// 记忆设置：两个开关一个滑块；以前单独关过细项的，才多一块「原有设置」
 struct MemorySettings: View {
     @Environment(Home.self) private var home
-    @State private var budget = Double(Home.budget)
+    @AppStorage("memoryBudget") private var budget = 3500      // 跟 Home.budget 是同一份：AI 替对方关了，这里也跟着
     @AppStorage("sift") private var sift = true
     private let old: [Grip] = [.recall, .changeMemory]      // 「每句自动带上相关记忆」并进了滑块
 
@@ -1342,10 +1342,10 @@ struct MemorySettings: View {
                     HStack {
                         Text("每条消息附带的记忆")
                         Spacer()
-                        Text(budget == 0 ? "不自动附带" : "最多 \(Int(budget)) 字").foregroundStyle(.secondary).monospacedDigit()
+                        Text(budget == 0 ? "不自动附带" : "最多 \(budget) 字").foregroundStyle(.secondary).monospacedDigit()
                     }
-                    Slider(value: $budget, in: 0...6000, step: 500) { Text("每条消息附带的记忆") }
-                        .onChange(of: budget) { _, v in Home.budget = Int(v); home.memoEdits += 1 }      // 以前按旧预算贴的不再贴
+                    Slider(value: Binding { Double(budget) } set: { budget = Int($0) }, in: 0...6000, step: 500) { Text("每条消息附带的记忆") }
+                        .onChange(of: budget) { home.memoEdits += 1 }      // 以前按旧预算贴的不再贴
                 }
                 .padding(.vertical, 4)
             } footer: { Text("AI 会自动保存对话中值得记住的信息。自动整理在一段对话结束后补记遗漏的内容，由该对话的 AI 完成，每天最多 \(Sift.daily) 次，计入用量。每次对话会附带相关记忆：附带越多，回答越贴合你，但消耗的 token 也越多；需要时 AI 也会主动检索。").foot() }

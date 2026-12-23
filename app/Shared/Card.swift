@@ -121,6 +121,7 @@ extension Card {
 /// 卡和近况存在哪：App Group 里；没开通 App Group（开发时）就放 App 自己的文件夹，小组件那边看不到
 nonisolated enum Board {
     static let group = "group.app.newhome"
+    static let changed = Notification.Name("app.newhome.board")      // 卡或近况换了：App 里摆着它们的地方跟着换
 
     static var folder: URL {
         if let u = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) { return u }
@@ -142,6 +143,7 @@ nonisolated enum Board {
     static func save(_ cards: [Card]) {
         write(cards.map(\.kept), "cards.json")
         WidgetCenter.shared.reloadAllTimelines()
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 
     /// 近况没变就不写、不叫小组件重画（省电）
@@ -149,6 +151,7 @@ nonisolated enum Board {
         guard g != glance else { return }
         write(g, "glance.json")
         WidgetCenter.shared.reloadAllTimelines()
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 
     /// 点小组件打开 App 的地址

@@ -116,8 +116,8 @@ import UserNotifications
     var spent = 0                  // 记了一笔用量，用量页跟着刷新
     var consentVersion = 0         // 允许、撤回过：卡片和工具页跟着变
     var covers = 0                 // 小应用的封面重拍过几回：卡片跟着换
-    var noteBeat = 0               // 小应用往小组件上放过几回：首页上那块跟着换
     @ObservationIgnored var shooting: [Int: Task<Void, Never>] = [:]      // 正在重拍封面的
+    @ObservationIgnored var glancing: Task<Void, Never>?      // 等着补交给小组件的那一回
     var undoNote: String?          // 撤销没成的原因
     var asking = false             // 正问着「允许将内容发送给……」
     var roads = 0                  // 小帮手替人填过代理，接入页要重新读
@@ -220,7 +220,7 @@ import UserNotifications
     var showingRecap = false
     @ObservationIgnored var zoomFrom: String?      // 刚点开的应用是从哪个图标、卡片点的（放大转场用）
     var goChat = 0                               // 从设置里点「自己调样子」：回到聊天页
-    var lineTurn = 0                             // 改过、删过几回消息：列表上搜出来的跟着重搜
+    var lineTurn = 0                             // 来过新消息、改过、删过几回：列表上搜出来的跟着重搜
     var picking: Set<UUID>?                      // 正在挑几句分享（挑中的）
     var jumpTo: UUID?                            // 搜到、按日子点到的那句：聊天页滚过去
     var finding = false                          // 开着「找聊过的」
@@ -1637,7 +1637,7 @@ import UserNotifications
                 }
             }
         }
-        if !writing { publishGlance() }      // 回完了：小组件上的最近回复跟着换
+        if !writing { publishGlance(); lineTurn += 1 }      // 回完了：小组件上的最近回复跟着换；分栏左边正搜着的重搜一遍
     }
 
     /// 没起名字的单聊：拿头一句当标题

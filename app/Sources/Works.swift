@@ -961,7 +961,19 @@ struct CodeEditor: View {
     @State private var saving = false
 
     @State private var leaving = false
+    @State private var clash = false
     private var dirty: Bool { code != was || saving }
+    /// 现在这版的代码：编辑的时候 AI 可能交了新的一版
+    private var latest: String? { try? String(contentsOf: home.box.page(home.things.last { $0.root == thing.root }?.id ?? thing.id), encoding: .utf8) }
+
+    private func save() {
+        saving = true
+        Task {
+            let r = await home.make(["name": thing.name, "kind": thing.scene ? "background" : "page", "html": code])
+            saving = false
+            if r.hasPrefix("做好了") { dismiss() } else { trouble = r }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -971,18 +983,11 @@ struct CodeEditor: View {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } }.disabled(saving) }
                     ToolbarItem(placement: .confirmationAction) {
                         if saving { ProgressView() } else {
-                            Button("保存") {
-                                saving = true
-                                Task {
-                                    let r = await home.make(["name": thing.name, "kind": thing.scene ? "background" : "page", "html": code])
-                                    saving = false
-                                    if r.hasPrefix("做好了") { dismiss() } else { trouble = r }
-                                }
-                            }
+                            Button("保存") { if let latest, latest != was { clash = true } else { save() } }
                         }
                     }
                 }
-                .modifier(KeepEdits(dirty: dirty, leaving: $leaving))
+                .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, save: save))
                 .safeAreaInset(edge: .bottom) {
                     if let trouble { Text(trouble).font(.ui(.footnote)).foregroundStyle(.red).padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
                 }

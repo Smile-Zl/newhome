@@ -1,3 +1,4 @@
+import EventKit
 import SwiftUI
 import PhotosUI
 
@@ -641,7 +642,8 @@ private struct SlabApp: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .task(id: home.noteBeat) { kept = Board.glance.notes[String(t.root)] }      // 从这里打开应用、关掉回来，这块没消失过：那一条换了要跟着换
+            .task { kept = Board.glance.notes[String(t.root)] }
+            .onReceive(NotificationCenter.default.publisher(for: Board.changed)) { _ in kept = Board.glance.notes[String(t.root)] }      // 从这里打开应用、关掉回来，这块没消失过：那一条换了要跟着换
         } else {
             Text("此小应用已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22)
         }
@@ -650,7 +652,6 @@ private struct SlabApp: View {
 
 /// 小组件：跟 iOS 主屏幕上那个画法一样
 private struct SlabCard: View {
-    @Environment(Home.self) private var home
     let id: String?
     let w: Int
     let h: Int
@@ -659,6 +660,7 @@ private struct SlabCard: View {
     @State private var card: Card?
     @State private var glance = Glance()
     @State private var outside = Outside()
+    @State private var round = 0      // 换过积木、日历变过：天气和日程重新取
 
     var body: some View {
         Group {
@@ -672,12 +674,17 @@ private struct SlabCard: View {
             }
         }
         .modifier(Plate(on: plated))
-        .task(id: "\(id ?? "") \(beat / 30)") {
+        .task(id: "\(id ?? "") \(beat / 30) \(round)") {
             card = Board.cards.first { $0.id == id }
             glance = Board.glance
             if let card { outside = await Outside.fetch(for: card) }
         }
-        .onChange(of: [home.noteBeat, beat]) { glance = Board.glance }
+        .onReceive(NotificationCenter.default.publisher(for: Board.changed)) { _ in
+            glance = Board.glance
+            let new = Board.cards.first { $0.id == id }
+            if new != card { card = new; round += 1 }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in round += 1 }
     }
 }
 
