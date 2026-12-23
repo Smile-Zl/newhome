@@ -788,6 +788,15 @@ struct CoreTests {
         #expect(w == Sky.Brief(place: "杭州", temp: 13, code: 61, hi: 14, lo: 8) && Sky.icon(61) == "cloud.rain")
     }
 
+    /// 真去查一遍。测试机没网、被限流的时候查不到不算错，查到了就得是对的
+    @Test func 地名找得准() async {
+        func off(_ p: Sky.Place?, _ lat: Double, _ lon: Double) -> Bool { p.map { abs($0.lat - lat) < 1.5 && abs($0.lon - lon) < 1.5 } ?? true }
+        let tokyo = try? await Sky.find("东京", en: "Tokyo", country: "JP").first, london = try? await Sky.find("伦敦", en: "London", country: "gb").first
+        let here = try? await Sky.find("余杭区", en: "Hangzhou", country: "CN").first, bare = try? await Sky.find("纽约").first
+        #expect(off(tokyo, 35.69, 139.69) && off(london, 51.5, -0.12) && off(here, 30.3, 120.1) && off(bare, 40.7, -74), "东京 \(String(describing: tokyo))，伦敦 \(String(describing: london))，余杭 \(String(describing: here))，纽约 \(String(describing: bare))")
+        print("地名：", tokyo as Any, london as Any, here as Any, bare as Any)
+    }
+
     @Test func 天气读成一段话() {
         let geo: [String: Any] = ["results": [["name": "杭州", "admin1": "浙江", "country": "中国", "latitude": 30.29, "longitude": 120.16] as [String: Any]]]
         let p = Sky.place(geo)
@@ -799,6 +808,10 @@ struct CoreTests {
         let t = Sky.text(p!, d)
         #expect(t.contains("现在：\(String(localized: "小雨"))，12°C（体感 10°C），湿度 80%") && t.contains("2026-12-08：\(String(localized: "阴"))，8~14°C，降水概率 40%"))      // 天气现象跟着系统语言
         #expect(Sky.words(0) == String(localized: "晴") && Sky.words(999) == String(localized: "未知"))
+        // 同名的小村子、机场不当成大城市（「东京」在那个地名库里头一个是镇江的村）
+        let many: [String: Any] = ["results": [["name": "东京", "feature_code": "PPL"], ["name": "东京机场", "feature_code": "AIRP", "population": 9], ["name": "伦敦", "feature_code": "PPL", "population": 422_324], ["name": "大伦敦", "feature_code": "PPLC", "population": 8_961_989], ["name": "县城", "feature_code": "PPLA3"]] as [[String: Any]]]
+        func names(_ famous: Bool) -> [String] { (Sky.pick(many, famous: famous)["results"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String } }
+        #expect(names(true) == ["大伦敦", "伦敦", "县城"] && names(false) == ["东京", "伦敦", "大伦敦", "县城"])
         // 别的时区的地方：日子按那边的算（人在国内问墨尔本，不能错一天）
         let there = Date(timeIntervalSince1970: 1_798_030_800), here = Date(timeIntervalSince1970: 1_798_041_600)      // 墨尔本、北京各自的 2026-12-24 零点
         #expect(Sky.day(there, "Australia/Melbourne") == "2026-12-24" && Sky.day(here, "Australia/Melbourne") == "2026-12-24" && Sky.day(here, "Asia/Shanghai") == "2026-12-24")

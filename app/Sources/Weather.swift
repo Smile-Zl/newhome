@@ -22,8 +22,8 @@ extension Home {
         // 读过网页以后：地名也是往外发的字，先问
         if tainted { let asked = String(name.prefix(40)); guard await sure(String(localized: "读取网页后，AI 请求查询天气：「\(asked)」")) else { return "对方没让查" } }
         do {
-            let all = try await Sky.find(name)
-            guard let p = all.first else { return "没找到「\(name)」这个地方，换个写法试试（比如写城市名）" }
+            let all = try await Sky.find(name, en: (d["en"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), country: (d["country"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+            guard let p = all.first else { return "没找到「\(name)」这个地方，换个写法试试（写城市名，en 写它的英文名或拼音，country 写国家代码）" }
             let others = all.dropFirst().map(\.name).filter { $0 != p.name }
             let note = others.isEmpty ? "" : "\n（同名的还有：\(others.joined(separator: "；"))。不是对方说的那个，就问清楚，地名写全再查）"
             if let apple = await Home.appleWeather(p, days: days) { return apple + note }

@@ -1,6 +1,7 @@
+import CoreLocation
 import Foundation
 
-/// 天气：用 Open-Meteo（免费、不用密钥）。只把地名发过去查经纬度，不用定位、不发她在哪
+/// 天气：用 Open-Meteo（免费、不用密钥）。只把地名发给它和苹果的地图查经纬度，不用定位、不发她在哪
 nonisolated enum Sky {
     nonisolated struct Place: Equatable, Sendable { var name: String; var lat: Double; var lon: Double; var tz: String? = nil }      // tz：那里的时区，手机所在的地方不写
 
@@ -39,11 +40,54 @@ nonisolated enum Sky {
         return d
     }
 
-    /// 同名的地方可能有好几个：都拿回来，第一个最像
-    static func find(_ name: String) async throws -> [Place] {
+    /// 地名跟着界面的语言写
+    private static var tongue: String { Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? "en" : "zh" }
+
+    /// 按名字找地方，第一个最像。
+    /// 苹果的地图认得中文名、区县、国外的城市；Open-Meteo 的地名库只认英文名、拼音和一部分中文名：拿「东京」去查是镇江的一个村，「伦敦」是加拿大的。
+    /// 所以 en（英文名或拼音）、country（两个字母）写了就两边都查，对得上用苹果那个（细到区县），对不上信英文名的
+    static func find(_ name: String, en: String = "", country: String = "") async throws -> [Place] {
+        async let mine = apple(name)
+        var city: Place?
+        if !en.isEmpty { city = try? await search(en, country: country).first }
+        let near = await mine
+        if let city {
+            if let p = near.first, CLLocation(latitude: p.lat, longitude: p.lon).distance(from: CLLocation(latitude: city.lat, longitude: city.lon)) < 200_000 { return [p] }
+            return [city]
+        }
+        if !near.isEmpty { return near }
+        let all = try await search(name, famous: true)
+        guard all.isEmpty, name.count > 2, let tail = name.last, "市区县".contains(tail) else { return all }
+        return try await search(String(name.dropLast()), famous: true)
+    }
+
+    private static func apple(_ name: String) async -> [Place] {
+        let found = (try? await CLGeocoder().geocodeAddressString(name, in: nil, preferredLocale: Locale(identifier: tongue == "en" ? "en_US" : "zh_CN"))) ?? []
+        return found.compactMap { p in
+            guard let at = p.location?.coordinate else { return nil }
+            var seen = Set<String>()
+            let parts = [p.subLocality, p.locality, p.administrativeArea, p.country].compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
+            return Place(name: parts.isEmpty ? p.name ?? name : parts.joined(separator: "，"), lat: at.latitude, lon: at.longitude, tz: p.timeZone?.identifier)
+        }
+    }
+
+    /// famous：只要有点名气的（有人口数的、县城以上的），免得把同名的小村子当成大城市
+    private static func search(_ name: String, country: String = "", famous: Bool = false) async throws -> [Place] {
         var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
-        c.queryItems = [.init(name: "name", value: name), .init(name: "count", value: "5"), .init(name: "language", value: "zh")]
-        return places(try await get(c.url!))
+        c.queryItems = [.init(name: "name", value: name), .init(name: "count", value: "10"), .init(name: "language", value: tongue)]
+        if country.count == 2 { c.queryItems?.append(.init(name: "countryCode", value: country.uppercased())) }
+        return places(pick(try await get(c.url!), famous: famous))
+    }
+
+    /// 机场、公园、山这些不要；famous 见上，人多的排前面
+    static func pick(_ d: [String: Any], famous: Bool) -> [String: Any] {
+        func people(_ r: [String: Any]) -> Int { r["population"] as? Int ?? 0 }
+        var all = (d["results"] as? [[String: Any]] ?? []).filter { r in ["PPL", "ADM", "PCL"].contains { (r["feature_code"] as? String ?? "PPL").hasPrefix($0) } }
+        if famous {
+            all = all.filter { r in people(r) > 0 || ["PPLC", "PPLA", "PPLA2", "PPLA3"].contains(r["feature_code"] as? String ?? "") }
+            all = all.enumerated().sorted { (people($0.element), $1.offset) > (people($1.element), $0.offset) }.map(\.element)
+        }
+        return ["results": all]
     }
 
     static func places(_ d: [String: Any]) -> [Place] {
