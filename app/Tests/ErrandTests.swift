@@ -92,28 +92,30 @@ import Foundation
         _ = Keychain.write("kimi", "good")
         return Mind(id: "kimi", name: "Kimi", base: base, style: .openai, models: ["kimi-latest"], model: "kimi-latest")
     }
-    @MainActor private func wait(_ seconds: Double = 40, _ done: () -> Bool) async throws {
-        let until = Date.now.addingTimeInterval(seconds)
-        while !done(), Date.now < until { try await Task.sleep(for: .milliseconds(20)) }
+    /// 等到了才往下；等不到直接算没过，不让后面的断言瞎猜
+    @MainActor private func wait(_ seconds: Double = 60, _ what: String, _ done: () -> Bool) async throws {
+        let clock = ContinuousClock(), until = clock.now + .seconds(seconds)
+        while !done(), clock.now < until { try await Task.sleep(for: .milliseconds(15)) }
+        try #require(done(), "没等到：\(what)")
     }
 
     /// 它正往外写着就去了别的对话：在后面写完，存进原来那段；没写完就回来的，接着看它写
     @MainActor @Test func 切走了在后面写完() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         home.seat([talker()], using: "kimi")
-        #expect(home.say("说说看", quick: true))
+        #expect(home.say("再讲讲看", quick: true))
         let a = home.id
-        try await wait { home.current?.text.isEmpty == false }
+        try await wait("开始往外写") { home.current?.text.isEmpty == false }
         let b = try #require(home.current)
         home.fresh()
         #expect(home.drifting == 1 && !home.writing && home.bubbles.isEmpty && home.id != a)
         home.open(a)      // 没写完就回来
         #expect(home.drifting == 0 && home.writing && home.bubbles.last === b && home.bubbles.count == 2)
-        home.edit(home.bubbles[0], to: "说说看吧", again: false)      // 改前面一句的错字，它照常往下写
-        #expect(home.writing && home.bubbles[0].text == "说说看吧")
+        home.edit(home.bubbles[0], to: "再讲讲看吧", again: false)      // 改前面一句的错字，它照常往下写
+        #expect(home.writing && home.bubbles[0].text == "再讲讲看吧")
         home.fresh()
-        try await wait { home.drifting == 0 }
-        #expect(home.drifting == 0 && home.bubbles.isEmpty && home.unseen.contains(a.uuidString))      // 眼前这段没动，那段有个没看的点
+        try await wait("在后面写完") { home.drifting == 0 }
+        #expect(home.bubbles.isEmpty && home.unseen.contains(a.uuidString))      // 眼前这段没动，那段有个没看的点
         home.open(a)
         #expect(home.bubbles.count == 2 && home.bubbles.last?.text.contains("写完了") == true && home.bubbles.last?.trouble == nil)
         home.drop(a)
@@ -127,11 +129,13 @@ import Foundation
         (half.who, half.trouble) = ("kimi", .offline)
         home.bubbles = [ask, half]
         home.again()
-        try await wait(100) { !home.writing }
+        #expect(home.writing)
+        try await wait(100, "连不上，这回没成") { !home.writing }
         #expect(home.bubbles.count == 2 && home.bubbles.last?.text == "写了一半" && home.bubbles.last?.trouble != nil)
         home.seat([talker()], using: "kimi")
         home.again()
-        try await wait { !home.writing }
+        #expect(home.writing)
+        try await wait("这回写成了") { !home.writing }
         #expect(home.bubbles.count == 2 && home.bubbles.last?.text.contains("写完了") == true && home.bubbles.last?.trouble == nil && (home.bubbles.last?.versions.count ?? 0) < 2)
         home.drop(home.id)
     }

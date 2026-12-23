@@ -1146,7 +1146,7 @@ private struct Composer: View {
             }
             if got.count < loads.count { home.flash(String(localized: "\(loads.count - got.count) 张图片未能添加")) }      // 多半是还在 iCloud 上、没网下不来
             if home.id == chat { attach(got) }
-            else { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat, new: new) }      // 导完已经换了对话：放回原来那段
+            else if new || home.entries.contains(where: { $0.id == chat }) { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat, new: new) }      // 导完已经换了对话：放回原来那段
         }
     }
 
