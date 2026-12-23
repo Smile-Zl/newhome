@@ -1368,7 +1368,7 @@ import UserNotifications
                     while away(chat, b), !Task.isCancelled {      // 写的时候去了别的对话：别碰眼前这段
                         guard !said.acts.isEmpty || said.paused else {      // 说完了：存进那段就完
                             spend(said.usage, on: b, model: mind.model, base: mind.base)
-                            if moved || !group && client.strict(mind.model) && said.raw.contains("reasoning_content") { (b.raw, b.by) = (said.raw, me) }      // 要把想过的还回去的那几家：光说话的也留着原样
+                            if moved { (b.raw, b.by) = (said.raw, me) }
                             land(chat, b)
                             return
                         }
@@ -1392,7 +1392,7 @@ import UserNotifications
                     }
                     // Claude 在官方那边搜到一半暂停了（pause_turn）：把这一段原样带上再发一次，让它接着说
                     if said.acts.isEmpty && !said.paused {
-                        if moved || !group && client.strict(mind.model) && said.raw.contains("reasoning_content") { (b.raw, b.by) = (said.raw, me) }
+                        if moved { (b.raw, b.by) = (said.raw, me) }
                         break
                     }
                     moved = true

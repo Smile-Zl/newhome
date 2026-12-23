@@ -411,7 +411,7 @@ nonisolated struct Client: Sendable {
         if new, Client.briefless(why), !Client.noSearch(Client.briefSpot(base, model)) { return .brief }
         if new, Client.stale(why), turns.contains(where: { !$0.raw.isEmpty }) { return .stale }
         if hands, !new, style == .openai {
-            // 带着工具时，要把它以前想过的也还回去（DeepSeek、Kimi 的规矩，中转上的也是）
+            // 带着工具时，每一句回复都要有「想过的」那一栏（DeepSeek、Kimi 的规矩，中转上的也是）
             if has("reasoning_content") {
                 if !strict(model) { return .strict }
                 if deep, !calm(model) { return .calm }
@@ -599,7 +599,7 @@ nonisolated struct Client: Sendable {
         let waiting = usable.filter { later.contains($0.name) }
         let tools = usable.filter { !later.contains($0.name) } + (waiting.isEmpty ? [] : [Tool.loader(waiting)])
         if modern(model) { return modernBody(turns, model: model, system: system, tools: tools, hands: hands, blind: blind) }
-        // 带着工具、又开着思考的 DeepSeek、Kimi：以前想过的也要还回去，少一段它就报错
+        // 带着工具、又开着思考的 DeepSeek、Kimi：每一句回复都要有「想过的」那一栏，少一个它就报错
         let rest = hands && calm(model) || deep && effort == "none", back = hands && !rest && strict(model)
         var all: [String: Any] = ["model": model, "stream": true]
         var said: [[String: Any]] = style == .openai ? [["role": "system", "content": system]] : []
@@ -618,9 +618,9 @@ nonisolated struct Client: Sendable {
             // 原样还回去；Claude 想过的东西只在这一轮里有用，以前的不带
             var raw = hands && (style == .openai || i > last) ? JSON.read(t.raw) : nil
             // 它想过的那一大段（DeepSeek 这类会把整份代码在思考里打一遍草稿）：只在这一回合里连着动手时要原样还回去，
-            // 对方说了下一句以后就不再带。不然以后每一句都把那一大段重发一遍，白花钱。非要还的那几家：只还个头尾
+            // 对方说了下一句以后就不再带。不然以后每一句都把那一大段重发一遍，白花钱，里头还可能有后来忘掉的事
             if i < last {
-                raw?["reasoning_content"] = back ? Client.short(raw?["reasoning_content"] as? String) : nil; raw?["reasoning"] = nil
+                raw?["reasoning_content"] = nil; raw?["reasoning"] = nil
                 if let c = raw?["content"] as? String, c.contains("<think") { raw?["content"] = Reader.bare(c) }
             }
             if i < near, acts != t.acts, var calls = raw?["tool_calls"] as? [[String: Any]], calls.count == acts.count {
@@ -653,7 +653,7 @@ nonisolated struct Client: Sendable {
             }
         }
         if back {
-            for i in said.indices where said[i]["role"] as? String == "assistant" && (said[i]["reasoning_content"] as? String ?? "").isEmpty { said[i]["reasoning_content"] = "（略）" }      // 没留下的也得占个位
+            for i in said.indices where said[i]["role"] as? String == "assistant" && (said[i]["reasoning_content"] as? String ?? "").isEmpty { said[i]["reasoning_content"] = " " }      // 不带的也得占个位：它们至少要一个空格
         }
         if style == .openai {
             if rest, deep { all["thinking"] = ["type": "disabled"] }      // DeepSeek 关掉思考是这么写的
@@ -679,7 +679,7 @@ nonisolated struct Client: Sendable {
 
     /// 接的是 DeepSeek 官方
     private var deep: Bool { URL(string: base)?.host()?.lowercased() == "api.deepseek.com" }
-    /// 带着工具时，以前想过的也要还回去：DeepSeek、Kimi 官方写明了的；别处的试出来一次就记住
+    /// 带着工具时，每一句回复都要有「想过的」那一栏：DeepSeek、Kimi 官方写明了的；别处的试出来一次就记住
     func strict(_ model: String) -> Bool {
         guard style == .openai else { return false }
         return deep || ["api.moonshot.cn", "api.moonshot.ai"].contains(URL(string: base)?.host()?.lowercased() ?? "") || Client.noSearch(strictSpot(model))
@@ -688,10 +688,6 @@ nonisolated struct Client: Sendable {
     /// 想和用工具只能选一样的：不让它想，留住工具
     private func calm(_ model: String) -> Bool { Client.noSearch(calmSpot(model)) }
     private func calmSpot(_ model: String) -> String { "calm|" + base + "|" + model }
-    private static func short(_ s: String?) -> String? {
-        guard let s, s.count > 900 else { return s }
-        return String(s.prefix(600)) + "\n……\n" + String(s.suffix(300))
-    }
 
     /// 官方的新模型不肯接一句话时，能让服务器换个模型接着答
     private func backup(_ model: String) -> Bool {

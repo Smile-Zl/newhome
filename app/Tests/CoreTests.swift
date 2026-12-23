@@ -1146,7 +1146,7 @@ struct CoreTests {
         }
         #expect(thoughts([Turn(mine: true, text: "写个应用"), made]) == ["很长的草稿"])      // 这一回合里连着动手：原样还回去
         let later = [Turn(mine: true, text: "写个应用"), made, Turn(mine: false, text: "写好了"), Turn(mine: true, text: "谢谢")]
-        #expect(thoughts(later) == ["很长的草稿", "（略）"])      // DeepSeek 官方：带着工具时少一段它就报错，没留下的也占个位
+        #expect(thoughts(later) == [" ", " "])      // 不再带；可是 DeepSeek 官方带着工具时少一栏就报错，占个空格
         var calm = c
         calm.effort = "none"
         let quiet = calm.body(later, model: "m", system: "s")
@@ -1156,10 +1156,6 @@ struct CoreTests {
         let relay = Client(base: "https://relay-think.example/v1", style: .openai, key: "")
         let sent = (relay.body(later, model: "m", system: "s")["messages"] as? [[String: Any]]) ?? []
         #expect(sent.allSatisfy { $0["reasoning_content"] == nil })      // 别家：对方说了下一句，不再带
-        // 很长的只还个头尾
-        let long = "{\"role\":\"assistant\",\"content\":\"好\",\"reasoning_content\":\"" + String(repeating: "想", count: 5000) + "\"}"
-        let cut = thoughts([Turn(mine: true, text: "a"), Turn(mine: false, text: "好", raw: long), Turn(mine: true, text: "b")])
-        #expect(cut.count == 1 && (cut.first?.count ?? 0) < 1000)
     }
 
     private var gpt: Client { Client(base: "https://api.openai.com/v1", style: .openai, key: "") }

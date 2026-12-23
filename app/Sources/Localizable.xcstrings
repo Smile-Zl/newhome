@@ -15811,12 +15811,12 @@
         }
       }
     },
-    "语音通话和「朗读」均使用此处选择的声音。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，按字数计费；出错时会自动改用 iPhone 自带的声音。": {
+    "语音通话和「朗读」均使用此处选择的声音。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，费用由该服务收取；出错时会自动改用 iPhone 自带的声音。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Voice calls and Read Aloud use the voice selected here. If you choose a voice service, the replies to be read are sent to that service and the voice is AI-generated. This requires your own key and is billed by character count. If an error occurs, the built-in iPhone voice is used instead."
+            "value": "Voice calls and Read Aloud use the voice selected here. If you choose a voice service, the replies to be read are sent to that service and the voice is AI-generated. This requires your own key, and fees are charged by that service. If an error occurs, the built-in iPhone voice is used instead."
           }
         }
       }
