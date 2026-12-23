@@ -321,7 +321,10 @@ struct Past: View {
                         TimelineView(.everyMinute) { c in Text(Past.day(e.date, now: c.date)) }.font(.ui(.footnote)).foregroundStyle(ink.opacity(0.7))
                     }
                     if let last = e.last.map(Past.plain), !last.isEmpty {
-                        Text(last).font(.ui(.subheadline)).foregroundStyle(ink.opacity(0.7)).lineLimit(1)
+                        HStack(spacing: 8) {
+                            Text(last).font(.ui(.subheadline)).foregroundStyle(ink.opacity(0.7)).lineLimit(1)
+                            if home.unseen.contains(e.id.uuidString) { Spacer(minLength: 0); Circle().fill(.tint).frame(width: 9, height: 9).accessibilityLabel("未读") }
+                        }
                     }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }

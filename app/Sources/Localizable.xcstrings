@@ -11137,6 +11137,16 @@
         }
       }
     },
+    "未读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unread"
+          }
+        }
+      }
+    },
     "未连接": {
       "localizations": {
         "en": {

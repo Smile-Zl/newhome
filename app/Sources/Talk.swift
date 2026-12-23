@@ -54,7 +54,7 @@ struct Talk: View {
         .modifier(Edges(fade: !BubbleFill.through(paint.bubbleStyle)))      // 滚到顶栏、输入框边上的字：淡掉，不跟标题糊在一起
         .onAppear { home.looking = true; home.front = "chat"; Seen.chat = home.id.uuidString }
         .onDisappear { home.looking = false; Seen.chat = nil }
-        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; tail.pulled = false; land(); if home.looking { Seen.chat = home.id.uuidString } }
+        .onChange(of: home.id) { tail.anchor = nil; tail.pending = nil; tail.pulled = false; land(); if home.looking { Seen.chat = home.id.uuidString; home.see() } }
         .background {
             if !groundBehind { Ground(); Backdrop() }
             if !paint.stickers.isEmpty, home.decorating != "chat" { Stickers(stickers: paint.stickers) }      // 正在摆贴纸时由装饰那层画

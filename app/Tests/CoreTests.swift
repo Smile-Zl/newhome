@@ -315,6 +315,29 @@ struct CoreTests {
         #expect(await home.elsewhere(room: 400).isEmpty)      // 就在那段里：不重复带
     }
 
+    @MainActor @Test func 没开着的对话来了话列表看得出() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
+        let a = UUID(), b = UUID(), top = UUID(), day = Date.now.addingTimeInterval(-86_400)
+        let all = [Entry(id: top, title: "置顶", date: day, pinned: true), Entry(id: a, title: "甲", date: day), Entry(id: b, title: "乙", date: day, last: "旧的")]
+        for e in all { try shelf.save(Page(id: e.id, lines: [.init(id: UUID(), mine: true, text: e.title, at: day)]), all) }
+        let home = Home(shelf: shelf)
+        home.open(a)
+        home.surface(b, "降温了，记得加衣服")
+        home.miss(b)
+        #expect(home.entries.map(\.id) == [top, b, a] && home.entries[1].last == "降温了，记得加衣服" && home.entries[1].date > day)      // 露出新的那句，排到置顶下面
+        #expect(home.unseen.contains(b.uuidString))
+        home.surface(top, "在吗")
+        #expect(home.entries.map(\.id) == [top, b, a] && home.entries[0].last == "在吗")
+        home.open(b)
+        home.looking = true
+        home.see(back: true)
+        #expect(!home.unseen.contains(b.uuidString))      // 看到了
+        home.looking = false
+        home.miss(b)
+        home.drop(b)
+        #expect(!home.unseen.contains(b.uuidString))      // 删了的不留记号
+    }
+
     @MainActor @Test func 叫别家帮忙() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         let me = Mind(id: "deepseek", name: "DeepSeek", base: "http://127.0.0.1:8099/v1", style: .openai, models: ["deepseek-chat"], model: "deepseek-chat")

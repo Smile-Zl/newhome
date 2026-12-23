@@ -90,7 +90,8 @@ extension Home {
         if let last = page.lines.last(where: { $0.mine })?.at, Date.now.timeIntervalSince(last) < 5 * 60 { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); return }
         let recent = page.lines.suffix(16).filter { !$0.text.isEmpty && $0.cue != true }
         let masks = ((try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil) ?? [:]
-        let lines = recent.map { ($0.mine ? "对方：" : "你：") + String(Home.plain(Vault.cover($0.text, masks[$0.id.uuidString] ?? [])).prefix(200)) }
+        var lines = recent.map { ($0.mine ? "对方：" : "你：") + String(Home.plain(Vault.cover($0.text, masks[$0.id.uuidString] ?? [])).prefix(200)) }
+        for x in Reach.waiting[e.id.uuidString] ?? [] { if let t = x["text"] { lines.append("你（主动发的，对方还没看到）：" + String(t.prefix(200))) } }      // 发过的它要知道，不然下回醒来又说一遍
         var notes: [String] = [], me: [String] = []
         if !off.contains(.memory), let vault, let all = try? await vault.usable(nil, limit: 400) {
             let first = minds.first?.id == m.id
@@ -140,7 +141,9 @@ extension Home {
             var all = Reach.waiting
             all[chat.uuidString, default: []].append(["text": text, "why": why, "who": m.id, "at": String(Date.now.timeIntervalSince1970)])
             Reach.waiting = all
+            surface(chat, text)
         }
+        miss(chat)
         if chat == id, looking, UIApplication.shared.applicationState == .active { return }      // 正看着这段：消息已经在眼前，不再弹通知
         let tint = paintHex(\.accent)
         // 普通通知：跟着系统的专注模式走（不用通信通知，不突破专注）

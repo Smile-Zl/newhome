@@ -267,7 +267,9 @@ import UserNotifications
     @ObservationIgnored var olderFace: (marks: [FaceMark], gave: FaceNote?) = ([], nil)      // 换下来的那版上贴的表情
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
     @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
-    @ObservationIgnored var looking = false      // 聊天页正在屏幕上
+    @ObservationIgnored var looking = false { didSet { see() } }      // 聊天页正在屏幕上
+    /// 来了新消息、还没看的对话：列表上一个点，看到那段就去掉
+    private(set) var unseen: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "unseen") ?? []) { didSet { UserDefaults.standard.set(Array(unseen), forKey: "unseen") } }
     @ObservationIgnored var askedAt = -10        // 问别家 AI 是在她第几句的时候
     @ObservationIgnored var readAt = -10 { didSet { readIn = id } }         // 读网页、联网搜是在她第几句的时候
     @ObservationIgnored private var readIn: UUID?      // 在哪段对话里读的
@@ -722,6 +724,23 @@ import UserNotifications
         save()
     }
 
+    private var watching: Bool { looking && UIApplication.shared.applicationState == .active }
+    /// 这段来了新消息，不在眼前：记下还没看
+    func miss(_ chat: UUID) { if chat != id || !watching { unseen.insert(chat.uuidString) } }
+    /// 眼前这段看到了。back：刚回到 App，系统那边的状态可能还没换过来
+    func see(back: Bool = false) { if looking, back || watching, unseen.contains(id.uuidString) { unseen.remove(id.uuidString) } }
+
+    /// 没开着的那段来了一句：列表上露出这句、改时间、排到上面（跟开着时存盘一样）。那句先替它存着，打开时放进去
+    func surface(_ chat: UUID, _ text: String) {
+        guard let i = entries.firstIndex(where: { $0.id == chat }) else { return }
+        var all = entries
+        var e = all.remove(at: i)
+        (e.date, e.last) = (.now, Home.preview([Bubble(mine: false, text: text)]))
+        all.insert(e, at: e.pinned == true ? i : Home.top(all))
+        entries = all
+        if !staged { disk.async { [shelf, entries] in shelf.keep(entries) } }
+    }
+
     /// 陪睡听到的：留一行在对话里（不当成她说的话），AI 下次聊天时看得到
     func sleepNote(_ text: String, chat: UUID) {
         guard chat == id, !bubbles.isEmpty else { return }
@@ -785,6 +804,7 @@ import UserNotifications
             for n in page.lines.compactMap(\.voice) { if let u = voiceURL(n) { try? FileManager.default.removeItem(at: u) } }      // 语音条也删
         }
         if one == id { fresh() }
+        unseen.remove(one.uuidString)
         entries.removeAll { $0.id == one }
         disk.sync { try? shelf.drop(one, entries) }
         var g = Board.glance      // 桌面小组件上它的那句也撤（早先存的没记是哪段的，一起撤，点进对话会再有）
@@ -1205,6 +1225,7 @@ import UserNotifications
             if UIApplication.shared.applicationState != .active, b.trouble == nil, let news, let m = speaker ?? self.mind {
                 Notify.reply(news, from: m, chat: id, tint: paintHex(\.accent))
             }
+            if !calling, b.trouble == nil, news != nil { miss(id) }
             speaking = nil
             // 这一家出错了：动过手的，后面的先不接（免得把它做到一半的事再做一遍）；手机没网，谁都接不了。别的（密钥坏了、余额没了）下一家照常说
             if let bad = trouble ?? b.trouble, bad == .offline || made.contains(where: { !$0.acts.isEmpty }) { queue = [] }
