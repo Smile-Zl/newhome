@@ -169,11 +169,13 @@ extension Home {
         let all = await Nest.shared.homes().flatMap(\.accessories).flatMap(Nest.pieces)
         var done: [String] = []
         for id in ids.prefix(20) {
-            // 写的是设备的编号、里面又分着几样：每样都动
-            let hit = all.filter { $0.id == id && !$0.parts.isEmpty }
-            let some = hit.contains { p in Nest.handles.contains { p.has($0) != nil } } ? hit : all.filter { $0.host.uniqueIdentifier.uuidString == id }
-            guard !some.isEmpty else { done.append("\(id)：没找到"); continue }
-            for p in some where some.count == 1 || Nest.handles.contains(where: { p.has($0) != nil }) {
+            let mates = all.filter { $0.host.uniqueIdentifier.uuidString == id }
+            if mates.count > 1 {      // 写的是整个设备的编号，里面又分着几样：不替它猜是哪样
+                done.append("「\(mates[0].host.name)」里有好几样，没动。写其中一样的编号：" + mates.filter { $0.id != id }.map { "hk:\($0.id)「\($0.name)」" }.joined(separator: "，"))
+                continue
+            }
+            guard let one = all.first(where: { $0.id == id }) else { done.append("\(id)：没找到"); continue }
+            for p in [one] {
                 if Task.isCancelled || !Nest.on { done.append("停下了，后面的没动"); return done.joined(separator: "\n") }
                 guard p.host.isReachable else { done.append("「\(p.name)」连不上"); continue }
                 let dial = p.has(HMCharacteristicTypeTargetHeatingCooling) ?? p.has(HMCharacteristicTypeTargetHeaterCoolerState)
@@ -186,7 +188,7 @@ extension Home {
                     continue
                 case .write(let w): writes = w
                 }
-                if p.risky || action == "unlock" {
+                if p.risky || writes.contains(where: { [HMCharacteristicTypeTargetDoorState, HMCharacteristicTypeTargetLockMechanismState].contains($0.type) }) {
                     let deed = action == "position" ? (value ?? 0) > 0 ? "open" : "close" : action
                     guard await sure(String(localized: "AI 请求对「\(p.name)」执行以下操作：\(Home.deed(deed))\n门锁、车库门、安防等设备的操作每次都需要你确认。")) else { done.append("对方没让动「\(p.name)」"); continue }
                 }

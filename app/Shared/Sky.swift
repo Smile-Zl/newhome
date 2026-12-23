@@ -3,7 +3,7 @@ import Foundation
 
 /// 天气：用 Open-Meteo（免费、不用密钥）。只把地名发给它和苹果的地图查经纬度，不用定位、不发她在哪
 nonisolated enum Sky {
-    nonisolated struct Place: Equatable, Sendable { var name: String; var lat: Double; var lon: Double; var tz: String? = nil }      // tz：那里的时区，手机所在的地方不写
+    nonisolated struct Place: Equatable, Sendable { var name: String; var lat: Double; var lon: Double; var tz: String? = nil; var land: String? = nil }      // tz：那里的时区，手机所在的地方不写。land：国家代码
 
     /// WMO 天气代码 → 中文
     static func words(_ code: Int) -> String {
@@ -52,7 +52,11 @@ nonisolated enum Sky {
         if !en.isEmpty { city = try? await search(en, country: country).first }
         let near = await mine
         if let city {
-            if let p = near.first, CLLocation(latitude: p.lat, longitude: p.lon).distance(from: CLLocation(latitude: city.lat, longitude: city.lon)) < 200_000 { return [p] }
+            // 挨着、或者国家对得上（「缅因州波特兰」：英文名那边头一个是俄勒冈的）就信苹果的；国家都不对的信英文名的
+            if var p = near.first, CLLocation(latitude: p.lat, longitude: p.lon).distance(from: CLLocation(latitude: city.lat, longitude: city.lon)) < 200_000 || p.land != nil && p.land == country.uppercased() {
+                p.tz = p.tz ?? city.tz
+                return [p]
+            }
             return [city]
         }
         if !near.isEmpty { return near }
@@ -67,7 +71,7 @@ nonisolated enum Sky {
             guard let at = p.location?.coordinate else { return nil }
             var seen = Set<String>()
             let parts = [p.subLocality, p.locality, p.administrativeArea, p.country].compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
-            return Place(name: parts.isEmpty ? p.name ?? name : parts.joined(separator: "，"), lat: at.latitude, lon: at.longitude, tz: p.timeZone?.identifier)
+            return Place(name: parts.isEmpty ? p.name ?? name : parts.joined(separator: "，"), lat: at.latitude, lon: at.longitude, tz: p.timeZone?.identifier, land: p.isoCountryCode)
         }
     }
 
@@ -95,7 +99,7 @@ nonisolated enum Sky {
             guard let lat = r["latitude"] as? Double, let lon = r["longitude"] as? Double else { return nil }
             let parts = [r["name"], r["admin1"], r["country"]].compactMap { $0 as? String }
             var seen = Set<String>()
-            return Place(name: parts.filter { seen.insert($0).inserted }.joined(separator: "，"), lat: lat, lon: lon, tz: r["timezone"] as? String)
+            return Place(name: parts.filter { seen.insert($0).inserted }.joined(separator: "，"), lat: lat, lon: lon, tz: r["timezone"] as? String, land: r["country_code"] as? String)
         }
     }
     static func place(_ d: [String: Any]) -> Place? { places(d).first }

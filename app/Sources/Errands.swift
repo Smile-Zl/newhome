@@ -93,7 +93,7 @@ extension Home {
     func maps(_ d: [String: Any]) async -> String {
         if d["action"] as? String == "go", gripsOff.contains(.openApps) { return "「打开别的 App 和快捷指令」关着，导航打不开。对方想要就先用 set_switch 打开" }
         if tainted, Locator.shared.usable {
-            let asked = String((d["place"] as? String ?? "").prefix(40))
+            let asked = ["place", "near", "from"].compactMap { d[$0] as? String }.filter { !$0.isEmpty }.map { String($0.prefix(40)) }.joined(separator: "、")
             guard await sure(String(localized: "读取网页后，AI 请求根据你当前的位置查找：「\(asked)」")) else { return "对方没让找" }
         }
         let place = (d["place"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -101,10 +101,21 @@ extension Home {
         let around = (d["near"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let go = d["action"] as? String == "go"
         var from: CLLocation?, base = ""
+        var start: NearSpot?
+        let leave = go ? (d["from"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        if !leave.isEmpty {      // 从别处出发：先找起点，去的地方在起点附近找（人在北京问上海站去人民广场，不能找成北京的）
+            var mine: CLLocation?
+            if Locator.shared.usable { mine = await Locator.shared.here() }
+            guard let s = await Home.findPlaces(leave, near: mine).first else { return "没找到起点「\(leave)」，写得具体一点、带上城市再试" }
+            guard !Task.isCancelled else { return "停下了" }
+            start = s
+        }
         if !around.isEmpty {
             var mine: CLLocation?
             if Locator.shared.usable { mine = await Locator.shared.here() }
             guard let s = await Home.findPlaces(around, near: mine).first else { return "没找到「\(around)」这个地方" }
+            (from, base) = (CLLocation(latitude: s.fix.latitude, longitude: s.fix.longitude), "「\(s.name)」")
+        } else if let s = start {
             (from, base) = (CLLocation(latitude: s.fix.latitude, longitude: s.fix.longitude), "「\(s.name)」")
         } else if Locator.shared.usable {
             from = await Locator.shared.here()
@@ -120,13 +131,6 @@ extension Home {
         }
         guard UIApplication.shared.applicationState == .active else { return Home.away }
         let by = d["by"] as? String ?? "drive", app = d["app"] as? String ?? "apple"
-        var start: NearSpot?
-        let leave = (d["from"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if !leave.isEmpty {      // 从别处出发：在目的地附近找这个起点
-            guard let s = await Home.findPlaces(leave, near: CLLocation(latitude: first.fix.latitude, longitude: first.fix.longitude)).first else { return "没找到起点「\(leave)」，写得具体一点再试" }
-            guard !Task.isCancelled else { return "停下了" }
-            start = s
-        }
         let begin = start.map { "从" + $0.name + ($0.address.isEmpty ? "" : "（" + $0.address + "）") + "出发，" } ?? ""
         // 说的那家没装：退回苹果地图
         for a in app == "apple" ? ["apple"] : [app, "apple"] {

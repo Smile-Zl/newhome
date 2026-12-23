@@ -485,15 +485,20 @@ actor Vault {
                 return hit
             }
             if seek(Array(a[mid])) { continue }
-            // 中间改了不止一处（两个标点）：按标点断开，照先后一小段一小段找。都找得到就是只动了标点，再短的也盖
-            let words = String(decoding: a[mid], as: UTF8.self).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { Array($0.utf8) }
-            var spots: [Range<Int>] = [], from2 = p
-            for w in words {
-                guard let k = (from2..<max(from2, b.count - s - w.count + 1)).first(where: { b[$0..<($0 + w.count)].elementsEqual(w) }) else { break }
-                spots.append(k..<(k + w.count))
-                from2 = k + w.count
+            // 中间改了不止一处标点：只比字，标点不管。字的先后一样就是同一段，连里面的标点一起盖
+            func solid(_ c: Character) -> Bool { c.isLetter || c.isNumber }
+            let old = String(decoding: a[mid], as: UTF8.self), goal: [Character] = old.filter(solid).map { $0 }
+            var keys: [Character] = [], spots: [Range<Int>] = [], pos = p
+            for ch in String(decoding: b[p..<(b.count - s)], as: UTF8.self) {
+                let n = String(ch).utf8.count
+                if solid(ch) { keys.append(ch); spots.append(pos..<(pos + n)) }
+                pos += n
             }
-            if spots.count == words.count { out += spots } else { for w in words where w.count >= 6 { _ = seek(w) } }
+            var i = 0, hit = false
+            while !goal.isEmpty, i + goal.count <= keys.count {
+                if keys[i..<(i + goal.count)].elementsEqual(goal) { out.append(spots[i].lowerBound..<spots[i + goal.count - 1].upperBound); i += goal.count; hit = true } else { i += 1 }
+            }
+            if !hit { for w in old.split(whereSeparator: { !solid($0) }) where w.utf8.count >= 6 { _ = seek(Array(w.utf8)) } }      // 字也改了：没改的那几段还盖着
         }
         return out
     }
