@@ -1127,6 +1127,14 @@ struct CoreTests {
         #expect(!m.textOnly && m.efforts.count == 4)      // Flash 能看图，思考照样能调
         m.base = "https://api.moonshot.cn/v1"
         #expect(m.efforts.isEmpty && m.effort.isEmpty)      // 不知道怎么调的那几家：不摆这一栏，也不往请求里塞
+        m.model = "kimi-k3.1-pro"
+        #expect(m.efforts.map(\.value) == ["low", "high", "max"])      // Kimi 新型号：不调就是最高
+        m.base = "https://open.bigmodel.cn/api/paas/v4"; m.model = "glm-5.3-flash"
+        #expect(m.efforts.count == 3)
+        m.model = "glm-4.7"
+        #expect(m.efforts.isEmpty)
+        m.base = "https://generativelanguage.googleapis.com/v1beta/openai"; m.model = "models/gemini-pro-latest"
+        #expect(m.efforts.map(\.value) == ["low", "medium", "high"])
         m.base = "https://x.example/api.deepseek.com/v1"; m.model = "deepseek-v4-pro"
         #expect(!m.textOnly && !m.onDeepSeek)      // 地址里带这串字的中转不算
         // 试过不认的模型：记住，请求里不再带，菜单里也不摆

@@ -109,6 +109,8 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
         let all: [(value: String, title: String)]
         if style == .claude { all = Client.aloud(base, model) ? [("low", String(localized: "低")), ("medium", String(localized: "中")), ("high", String(localized: "高")), ("xhigh", String(localized: "超高")), ("max", String(localized: "最高"))] : [] }      // 跟请求里真带上的对上
         else if onDeepSeek { all = [("none", String(localized: "关闭")), ("low", String(localized: "低")), ("high", String(localized: "高")), ("max", String(localized: "最高"))] }
+        else if three { all = [("low", String(localized: "低")), ("high", String(localized: "高")), ("max", String(localized: "最高"))] }
+        else if URL(string: base)?.host()?.lowercased() == "generativelanguage.googleapis.com" { all = [("low", String(localized: "低")), ("medium", String(localized: "中")), ("high", String(localized: "高"))] }
         else if URL(string: base)?.host()?.lowercased() == "api.openai.com", Client.thinks(model) {
             var some: [(value: String, title: String)] = [("low", String(localized: "低")), ("medium", String(localized: "中")), ("high", String(localized: "高"))]
             if model.lowercased().firstMatch(of: /^gpt-([6-9]|[1-9][0-9])/) != nil { some += [("xhigh", String(localized: "超高")), ("max", String(localized: "最高"))] }      // GPT-6 起多两档
@@ -116,6 +118,13 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
         }
         else { all = [] }
         return all.filter { !Client.refusedEffort(base, model, $0.value) }      // 试过不认的那一档不摆
+    }
+
+    /// 只有低、高、最高三档的：Kimi K3 起（不调就是最高，又慢又贵）、GLM 5.2 起。只认官方那几台
+    private var three: Bool {
+        let h = URL(string: base)?.host()?.lowercased() ?? "", m = model.lowercased()
+        if ["api.moonshot.cn", "api.moonshot.ai"].contains(h) { return m.contains("kimi-k3") }
+        return ["open.bigmodel.cn", "api.z.ai"].contains(h) && m.firstMatch(of: /^glm-(5\.[2-9]|[6-9])/) != nil
     }
 
     /// 对方给它选的那一档（这一家不认的值不带）
