@@ -59,7 +59,8 @@ final class Wrist: NSObject, WCSessionDelegate {
         working.insert(id)
         let bg = UIApplication.shared.beginBackgroundTask(withName: "wrist.ask")      // 后台被叫起来的：多要一点时间把这一问回完
         Task {
-            let a = String((await Home.shared?.askAside(ask) ?? String(localized: "请先在 iPhone 上打开一次 Yowo")).prefix(4000))
+            let raw = await Home.shared?.askAside(ask) ?? String(localized: "请先在 iPhone 上打开一次 Yowo")
+            let a = String(Wrist.flat(Home.shared?.look.act == "hide" ? Call.mute(raw) : raw).prefix(4000))
             working.remove(id)
             answers.append((id, a))
             if answers.count > 5 { answers.removeFirst() }
@@ -79,6 +80,20 @@ final class Wrist: NSObject, WCSessionDelegate {
     func result(_ id: String) -> [String: Any] {
         if let a = answers.first(where: { $0.id == id }) { return ["answer": a.text] }
         return working.contains(id) ? ["wait": true] : [:]
+    }
+
+    /// 手表上只显示平常的字：星号、井号、代码围栏去掉，公式写成读得懂的，一行还是一行
+    nonisolated static func flat(_ s: String) -> String {
+        let all = Home.plain(s)
+        var out: [String] = []
+        for line in (all.contains("$") || all.contains("\\") ? Inline.spoken(all) : all).components(separatedBy: "\n") {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("```") { continue }
+            let words = Past.plain(t)
+            if words.isEmpty, out.last?.isEmpty ?? true { continue }      // 空行最多留一行
+            out.append((t.hasPrefix("- ") || t.hasPrefix("* ") ? "• " : "") + words)
+        }
+        return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// 今天的一件事，变成能传给手表的样子

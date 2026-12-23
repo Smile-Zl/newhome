@@ -52,6 +52,11 @@ struct CoreTests {
         #expect(!plain.contains("tool"))
     }
 
+    @Test func 手表上的回复没有记号() {
+        #expect(Wrist.flat("### 今晚\n\n\n**番茄炒蛋**，两步：\n- 先炒蛋\n* 再放番茄\n```swift\nlet a = 1\n```\n好了") == "今晚\n\n番茄炒蛋，两步：\n• 先炒蛋\n• 再放番茄\nlet a = 1\n好了")
+        #expect(Wrist.flat("就这一句") == "就这一句")
+    }
+
     @Test func 只说改到哪天几点不变() throws {
         let old = try #require(Phone.when("2026-12-23 15:20")?.date), day = try #require(Phone.when("2026-12-25")?.date)
         #expect(Phone.when("2026-12-25")?.allDay == true && Phone.clock(of: old, on: day) == Phone.when("2026-12-25 15:20")?.date)

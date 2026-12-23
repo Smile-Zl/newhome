@@ -152,8 +152,18 @@ struct AskPage: View {
     private func speak() {
         if voice.isSpeaking { voice.stopSpeaking(at: .immediate); return }
         let u = AVSpeechUtterance(string: answer)
-        u.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+        u.voice = AVSpeechSynthesisVoice(language: AskPage.tongue(answer))
         voice.speak(u)
+    }
+
+    /// 照这段字是哪种语言念：有假名是日文、有谚文是韩文、有汉字是中文；别的照手表上设的语言，手表是中文的就用英文
+    nonisolated static func tongue(_ s: String) -> String {
+        let u = s.unicodeScalars
+        if u.contains(where: { (0x3040...0x30FF).contains($0.value) }) { return "ja-JP" }
+        if u.contains(where: { (0xAC00...0xD7AF).contains($0.value) }) { return "ko-KR" }
+        if u.contains(where: { (0x3400...0x9FFF).contains($0.value) }) { return "zh-CN" }
+        let mine = AVSpeechSynthesisVoice.currentLanguageCode()
+        return ["zh", "ja", "ko", "yue"].contains { mine.hasPrefix($0) } ? "en-US" : mine
     }
 }
 
