@@ -33,7 +33,8 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         let line = String(result.prefix(200).prefix { !$0.isNewline })
         if line.hasPrefix("没有变化") { return false }
         if Act.reading.contains(name), ["没搜到", "没找到", "没有没做完"].contains(where: line.hasPrefix) { return false }      // 找过了，没有：这一步是做完的
-        if ["没", "「", "还没", "对方没", "对方不让", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了", "天气没查到", "搜索没成功", "打不开", "网址不对", "这个网址", "这个网页", "这一页没读出来", "这个外部工具已经"].contains(where: line.hasPrefix) { return true }
+        if ["没", "「", "还没", "对方没", "对方不让", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了", "天气没查到", "搜索没成功", "打不开", "网址不对", "这个网址", "这个网页", "这一页没读出来", "这张打不开", "这张没存", "这个外部工具已经"].contains(where: line.hasPrefix) { return true }
+        if name == "contact", line.hasPrefix("给「") { return line.contains("没发") }      // 写好了，对方没点发送
         if name.hasPrefix(Mcp.prefix) { return result.prefix(400).contains("〕\n出错了：") }
         return !Act.reading.contains(name) && line.firstMatch(of: /[，。；）](?:都|什么都|一项都|先)?没有?(?:动|改|记|画|做|点|看|搜|加|定|交|写|换|存|发|打开|拿掉)(?:成|上)?(?:[，。；（]|$)/) != nil
     }
@@ -562,7 +563,8 @@ nonisolated struct Tool {
             Tool(part: .make, name: "calendar_change", about: "改或删对方手机日历里已有的一个日程：改时间、标题、地点，或者删掉。用 find 写标题里的字来找，可能重名的加 on 写清哪天；找到不止一个不会动，会把候选列给你，你问清楚再来。重复日程平常只动这一次，对方要连以后的一起改、一起删才写 all。删之前对方会看到确认。", fields: [
                 "find": s("要改的那个日程标题里的字"),
                 "on": s("它在哪天，2026-12-08；不写就在今天起 92 天里找"),
-                "start": s("新的开始，2026-12-08 15:00；原来多长还是多长"),
+                "start": s("新的开始，2026-12-08 15:00；只写日子就是挪到那天、几点不变；原来多长还是多长"),
+                "all_day": ["type": "boolean", "description": "true 是改成全天的（start 只写日子）"],
                 "end": s("新的结束"),
                 "minutes": n("改成多长"),
                 "title": s("新标题"),
@@ -586,7 +588,7 @@ nonisolated struct Tool {
             Tool(part: .make, name: "reminder_change", about: "动对方手机「提醒事项」里一条没做完的待办：标成做完、改时间、改名，或者删掉。用 find 写那条里的字来找；找到不止一条不会动，会把候选列给你。对方说「那个做完了」「把买菜改到明天」时用。删之前对方会看到确认。", fields: [
                 "find": s("那条待办里的字"),
                 "done": ["type": "boolean", "description": "true 是标成做完了"],
-                "due": s("新的时间，2026-12-08 15:00；只写日子就是那天；不要时间了写 none"),
+                "due": s("新的时间，2026-12-08 15:00；只写日子就是挪到那天、几点不变；不要时间了写 none"),
                 "title": s("新的内容"),
                 "notes": s("新备注，写空字符串是去掉"),
                 "delete": ["type": "boolean", "description": "true 是删掉这条"],

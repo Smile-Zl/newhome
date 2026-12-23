@@ -11,7 +11,7 @@ extension Home {
         // 先把要改成什么都认出来；认不出就不碰日历
         var newStart: (date: Date, allDay: Bool)?
         if let raw = d["start"] as? String, !raw.isEmpty {
-            guard let w = Phone.when(raw) else { return "start 认不出是什么时候，写成 2026-12-08 15:00（只有日子就是全天）" }
+            guard let w = Phone.when(raw) else { return "start 认不出是什么时候，写成 2026-12-08 15:00（只写日子就是挪到那天、几点不变）" }
             newStart = w
         }
         var newEnd: Date?
@@ -53,7 +53,8 @@ extension Home {
             do { try Phone.store.remove(e, span: span) } catch { return "没删掉：\(error.localizedDescription)" }
             return "删掉了：" + before + (!repeats ? "" : span == .futureEvents ? "（重复日程，这次和以后的都删了）" : "（重复日程，只删了这一次）")
         }
-        if let s = newStart {
+        if var s = newStart {
+            if s.allDay, !e.isAllDay, d["all_day"] as? Bool != true { s = (Phone.clock(of: e.startDate, on: s.date), false) }      // 「改到周五」没说几点：原来几点还是几点，不变成全天
             let wasAllDay = e.isAllDay, length = e.endDate.timeIntervalSince(e.startDate)
             e.isAllDay = s.allDay
             e.startDate = s.date
@@ -120,7 +121,8 @@ extension Home {
             r.dueDateComponents = nil
             for a in r.alarms ?? [] where a.absoluteDate != nil { r.removeAlarm(a) }      // 到地方才响的那种留着
             did.append("不设时间了")
-        } else if let w = newDue {
+        } else if var w = newDue {
+            if w.allDay, !hit.allDay, let old = hit.due { w = (Phone.clock(of: old, on: w.date), false) }      // 「改到明天」没说几点：原来几点响还是几点响
             var greg = Calendar(identifier: .gregorian)
             greg.timeZone = .current
             var parts = greg.dateComponents(w.allDay ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: w.date)
@@ -139,6 +141,12 @@ extension Home {
 }
 
 extension Phone {
+    /// 那一天的同一个钟点
+    nonisolated static func clock(of old: Date, on day: Date) -> Date {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: old)
+        return Calendar.current.date(bySettingHour: c.hour ?? 0, minute: c.minute ?? 0, second: 0, of: day) ?? day
+    }
+
     /// 确认框里给用户看的那一条，日期跟着界面语言（line 那种是给 AI 看的）
     static func shown(_ e: EKEvent) -> String {
         let a = e.startDate ?? .now, b = max(e.endDate ?? a, a), once = Calendar.current.isDate(a, inSameDayAs: b) && e.isAllDay || a == b
