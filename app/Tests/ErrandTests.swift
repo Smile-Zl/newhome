@@ -63,6 +63,27 @@ import Foundation
         #expect(habit.fits(["id": 1, "n": "背单词", "days": ["2026-12-17"]]) && !habit.fits(["id": 1, "n": "背单词"]) && !habit.fits(["id": 1, "n": "背单词", "days": ["今天"]]))
     }
 
+    @Test func 倒数日能替人加() throws {
+        let days = try #require(Preset.all.first { $0.name == "倒数日" })
+        #expect(days.key == "days" && days.fits(["i": 1.5, "n": "生日", "d": "2027-03-08", "y": true]) && days.fits(["i": 1, "n": "考试", "d": "2027-03-08"]))
+        #expect(!days.fits(["i": 1, "n": "生日", "d": "3月8日"]) && !days.fits(["n": "生日", "d": "2027-03-08"]))
+        #expect(Home.hints("帮我加个倒数日").contains("change_data"))
+    }
+
+    /// AI 记了一笔，应用没开着：小组件上那一条、聊天里的封面都要跟着变
+    @MainActor @Test func 记了一笔别处跟着变() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let book = try #require(Preset.all.first { $0.name == "记账" })
+        #expect(await home.install(book).hasPrefix("做好了"))
+        let t = try #require(home.apps.first)
+        let before = try Data(contentsOf: home.box.shot(t.id)), today = DayKey.key(.now)
+        #expect(home.stash.change(t.root, set: ["items": #"[{"t":1,"d":"\#(today)","k":"out","c":"餐饮","f":3800,"n":"午饭"}]"#], remove: [], clear: false).hasPrefix("改好了"))
+        home.reshoot(t.root)
+        await home.shooting[t.root]?.value
+        #expect(home.covers == 1 && home.noteBeat >= 1)
+        #expect(try Data(contentsOf: home.box.shot(t.id)) != before)
+    }
+
     @Test func 新本事都接上了() {
         let names = Set(Tool.all.map(\.name)), new = ["alarm", "contact", "maps", "open_app", "photos", "device"]
         #expect(names.isSuperset(of: new))

@@ -1921,7 +1921,7 @@ import UserNotifications
             ("photos", ["照片", "截图", "相册", "拍的", "photo", "screenshot", "album", "camera roll"]),
             ("device", ["手电筒", "亮度", "太亮", "太暗", "电量", "多少电", "flashlight", "brightness", "too bright", "too dark", "battery"]),
             ("open_app", ["快捷指令", "扫一扫", "付款码", "乘车码", "打开微信", "打开支付宝", "微信上", "发微信", "shortcut", "open wechat", "open alipay", "open the app"]),
-            ("change_data", ["记账", "记一笔", "花了", "打卡", "log an expense", "spent", "check in"]),
+            ("change_data", ["记账", "记一笔", "花了", "打卡", "倒数日", "log an expense", "spent", "check in", "countdown"]),
             ("maps", ["导航", "附近", "周边", "离我近", "怎么走", "怎么去", "navigate", "directions", "nearby", "near me", "how do i get"]),
             ("call_back", ["打电话", "打个电话", "语音通话", "给我打", "call me", "voice call", "give me a call"]),
             ("calendar_add", ["日程", "日历", "加个会", "排到", "calendar", "schedule", "add an event", "meeting"]),

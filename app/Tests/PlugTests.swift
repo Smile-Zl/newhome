@@ -111,9 +111,9 @@ import Testing
         let l = Plug.later([["at": ms + 7_200_000, "value": "后天的", "title": "生日"], ["at": ms + 3_600_000, "value": "明天的", "title": ""], ["value": "没写时间"], ["at": Double.nan, "value": "坏"]])
         #expect(l.map(\.value) == ["明天的", "后天的"])      // 先后排好，写坏的不要
         let n = Glance.Note(title: "考试", value: "今天的", at: now, later: l)
-        #expect(n.shown(now) == ("考试", "今天的") && n.shown(now + 3_700) == ("考试", "明天的") && n.shown(now + 9_000) == ("生日", "后天的"))
+        #expect([now, now + 3_700, now + 9_000].map { n.shown($0).title + n.shown($0).value } == ["考试今天的", "考试明天的", "生日后天的"])
         let old = try JSONDecoder().decode(Glance.Note.self, from: Data(#"{"title":"本月支出","value":"¥1","at":0}"#.utf8))      // 以前存的没有以后几条
-        #expect(old.shown() == ("本月支出", "¥1"))
+        #expect(old.shown().title == "本月支出" && old.shown().value == "¥1")
     }
 
     @Test func 页面自己改过才算改过() {
