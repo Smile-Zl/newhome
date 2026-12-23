@@ -89,11 +89,11 @@ extension Home {
             guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"), let new = try? Data(contentsOf: u) else { continue }
             for t in apps where p.names.contains(t.name) {
                 guard let had = try? Data(contentsOf: box.page(t.id)), Preset.past[p.name]?.contains(Preset.fingerprint(had)) == true else { continue }
+                if Board.glance.notes[String(t.root)] != nil { UserDefaults.standard.set(true, forKey: Backup.redo) }      // 桌面上放着它的：照新版重写那一条（先记下再换：换完就被关掉的，下次还知道要重写）
                 try? new.write(to: box.page(t.id), options: .atomic)
-                if Board.glance.notes[String(t.root)] != nil { reshoot(t.root, after: .seconds(3)) }      // 桌面上放着它的：照新版重写那一条
             }
         }
-        guard UserDefaults.standard.bool(forKey: Backup.redo) else { return }      // 刚换回一份备份：摆在桌面和首页上的，照换回来的数据重写
+        guard UserDefaults.standard.bool(forKey: Backup.redo) else { return }      // 刚换回一份备份、现成应用换了新版：摆在桌面和首页上的，照换回来的数据重写
         let shown = Board.cards.flatMap(\.bricks).filter { $0.kind == .note }.compactMap(\.app) + Slabs.load().compactMap(\.app)
         let roots = apps.map(\.root).filter(shown.contains)
         Task {      // 一个跑完再跑下一个；都跑过了才算：半路关掉的，下次打开再来一遍

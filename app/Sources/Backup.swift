@@ -234,8 +234,9 @@ nonisolated enum Backup {
     @discardableResult static func apply(root: URL, defaults: UserDefaults = .standard) -> Bool {
         let fm = FileManager.default
         let ready = root.appending(path: "restore-ready"), chats = root.appending(path: "chats"), before = root.appending(path: "before-restore")
-        let committing = ready.appending(path: "committing"), new = ready.appending(path: "chats")
+        let committing = ready.appending(path: "committing"), new = ready.appending(path: "chats"), sheet = ready.appending(path: "settings.plist")
 
+        for f in (try? fm.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? [] where f.hasPrefix("restore-staging-") { try? fm.removeItem(at: root.appending(path: f)) }      // 上回抄到一半被关掉的，一份跟整个备份一样大
         // 原来的被挪走了、新的却没在：上回换到一半
         if !exists(chats), exists(before), !(exists(committing) && exists(new)) {
             try? fm.moveItem(at: before, to: chats)      // 放回原来的
@@ -248,9 +249,10 @@ nonisolated enum Backup {
         }
         if !exists(committing) {
             // 抄的时候核过一遍了，这里只看东西都在（手机锁着也能看），不再整份算校验和
-            guard let data = try? Data(contentsOf: ready.appending(path: "manifest.json")), let m = try? manifest(data) else {
-                try? fm.removeItem(at: ready); return false
-            }
+            let list = ready.appending(path: "manifest.json")
+            guard exists(list) else { try? fm.removeItem(at: ready); return false }
+            guard let data = try? Data(contentsOf: list), !exists(sheet) || (try? Data(contentsOf: sheet)) != nil else { return false }      // 手机刚重启、还没解过锁，读不了：什么都不动，下次打开再换
+            guard let m = try? manifest(data) else { try? fm.removeItem(at: ready); return false }
             guard m.files.keys.allSatisfy({ exists(ready.appending(path: $0)) }) else { try? fm.removeItem(at: ready); return false }
             do {
                 if exists(before) { try fm.removeItem(at: before) }
@@ -271,14 +273,16 @@ nonisolated enum Backup {
         // 换上的小程序数据就是准的：不再去浏览器里搬（那里可能是这台手机以前别的小程序的）
         defaults.set(Date.distantPast, forKey: "stashSince")
         // 样子和开关：先写，最后才删等着换的那份，被打断了下次还会再写一遍
-        if let p = try? Data(contentsOf: ready.appending(path: "settings.plist")),
+        let p = try? Data(contentsOf: sheet)
+        if p == nil, exists(sheet) { return true }      // 这会儿读不出来：聊天已经换上了，等着换的那份留着，下次打开接着换外观和开关
+        if let p,
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
             for k in keys where s[k] != nil || !home.contains(k) && k != "themes" || home.contains(k) && s.keys.contains(where: home.contains) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的，「我的主题」也一样（12-23 起带）
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
             if defaults == .standard, let c = s[Backup.cards] as? Data, let cards = try? JSONDecoder().decode([Card].self, from: c) { Board.save(cards) }      // 带着小组件的备份：换上它的小组件
             if defaults == .standard {      // 小应用放上去的那几条是换掉以前的数：摘掉，打开以后照换回来的重写（见 freshenPresets）
                 var g = Board.glance
-                g.notes = [:]
+                (g.notes, g.replies) = ([:], [])      // 最近回复也是：可能是换掉以后就没有的那句
                 Board.publish(g)
                 defaults.set(true, forKey: redo)
             }

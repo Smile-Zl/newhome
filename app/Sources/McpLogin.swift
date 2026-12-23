@@ -264,10 +264,13 @@ nonisolated enum McpLogin {
 actor McpKeys {
     static let shared = McpKeys()
     private var making: [String: Task<McpLogin.Pass, any Error>] = [:]
+    private var loose: [String: (old: McpLogin.Pass, new: McpLogin.Pass)] = [:]      // 换到了新的、钥匙串却没写进去：旧的那边已经不认了，先拿在手上，下回再写
 
     /// bad：对方刚说不认的那一把，还是它就换一张
     func key(_ id: String, bad: String? = nil) async throws -> String {
-        guard let p = McpLogin.pass(id) else { return Mcp.key(id) }
+        guard let kept = McpLogin.pass(id) else { loose[id] = nil; return Mcp.key(id) }
+        let p = loose[id].flatMap { $0.old == kept ? $0.new : nil } ?? kept
+        if let l = loose[id], l.old != kept || McpLogin.keep(id, l.new) { loose[id] = nil }
         let spent = p.until.map { $0.timeIntervalSinceNow < (p.refresh == nil ? 0 : 60) } ?? false      // 能续的提前一分钟换；续不了的用到真到期
         guard spent || p.token == bad else { return p.token }
         if let t = making[id] { return try await t.value.token }
@@ -275,7 +278,7 @@ actor McpKeys {
         making[id] = t
         defer { making[id] = nil }
         let new = try await t.value
-        if McpLogin.pass(id) == p { McpLogin.keep(id, new) }      // 等的时候删了服务、重新登过：不盖回去
+        if McpLogin.pass(id) == kept || McpLogin.pass(id) == p, !McpLogin.keep(id, new) { loose[id] = (kept, new) }      // 等的时候删了服务、重新登过：不盖回去
         return new.token
     }
 }

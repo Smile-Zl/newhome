@@ -198,19 +198,19 @@ nonisolated struct Shelf: Sendable {
     }
 
     /// 改某一句：在最后一截就改主文件；早收起来了就把那一截原名重写（句数、编号都没变）
-    func edit(_ id: UUID, line: UUID, _ change: (inout Page.Line) -> Void) {
-        guard var p = tail(id) else { return }
+    /// 回：写进去没有
+    @discardableResult func edit(_ id: UUID, line: UUID, _ change: (inout Page.Line) -> Void) -> Bool {
+        guard var p = tail(id) else { return false }
         if let i = p.lines.firstIndex(where: { $0.id == line }) {
             change(&p.lines[i])
-            try? JSONEncoder().encode(p).write(to: file(id), options: .atomic)
-            return
+            return (try? JSONEncoder().encode(p).write(to: file(id), options: .atomic)) != nil
         }
         for one in (p.parts ?? []).reversed() {
             guard var l = part(id, one.name), let i = l.firstIndex(where: { $0.id == line }) else { continue }
             change(&l[i])
-            try? JSONEncoder().encode(l).write(to: folder(id).appending(path: one.name + ".json"), options: .atomic)
-            return
+            return (try? JSONEncoder().encode(l).write(to: folder(id).appending(path: one.name + ".json"), options: .atomic)) != nil
         }
+        return false
     }
 
     /// 这段聊天里那张回执（按提醒的编号找）改一改

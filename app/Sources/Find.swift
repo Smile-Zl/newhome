@@ -118,7 +118,7 @@ extension Home {
         let k = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !k.isEmpty else { return [] }
         let shelf = shelf, list = Home.recent(entries)      // 按最近聊的先搜：列表可能自己排过、置顶过
-        return await Task.detached { () -> [Finder.Hit] in
+        let work = Task.detached { () -> [Finder.Hit] in
             var out: [Finder.Hit] = []
             func newest(_ all: [Finder.Hit]) -> [Finder.Hit] {
                 Array(all.enumerated().sorted { a, b in
@@ -128,6 +128,7 @@ extension Home {
             }
             for e in list {
                 // 够六十句了，而且剩下的对话最后一句都比这六十句早：不用再读
+                if Task.isCancelled { return [] }      // 又换了搜的字、又来了新消息：这一趟不用了，别接着翻
                 if out.count >= 60, let last = out.last?.at, e.date <= last { break }
                 guard let p = shelf.page(e.id) else { continue }
                 out += p.lines.reversed().lazy.filter { $0.text.localizedCaseInsensitiveContains(k) }.prefix(60).map { l in
@@ -136,7 +137,8 @@ extension Home {
                 out = newest(out)      // 一段里命中再多，也不把别的对话里更近的挤掉
             }
             return out
-        }.value
+        }
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     }
 
     /// 哪些日子有话（有日子的才算）

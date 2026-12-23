@@ -279,6 +279,7 @@ import UserNotifications
         var parked: CheckedContinuation<Void, Never>?      // 写到要动手那步，等着回来
     }
     @ObservationIgnored private var drifts: [UUID: Drift] = [:]
+    @ObservationIgnored private var strays: [UUID: Bubble] = [:]      // 在后面写完、盘上却没存进去的
     @ObservationIgnored private var hearings: Set<UUID> = []      // 哪几条语音还在转字：走开再回来，那几句是重新读出来的，得另外记着
     @ObservationIgnored private var rest: [UUID: [(who: String, gate: Bool)]] = [:]      // 群里走开时还没轮到的，回来接着说
     /// 有几段在后面写着（测试用）
@@ -1011,7 +1012,10 @@ import UserNotifications
             (streaming, writing) = (true, true)
             (readHosts, passing, pageRead) = ([], [:], nil)      // 刚才在别的对话里读过的网页不带过来：要读重新读、重新看让不让
             d.parked?.resume()      // 写到要动手那步等着的：接着做
-        } else if let all = rest.removeValue(forKey: id)?.filter({ here($0.who) }), let next = all.first {
+            return
+        }
+        if let b = strays.removeValue(forKey: id), let i = bubbles.firstIndex(where: { $0.id == b.id }) { bubbles[i] = b; save() }
+        if let all = rest.removeValue(forKey: id)?.filter({ here($0.who) }), let next = all.first {
             queue = Array(all.dropFirst())
             answer(as: next.who, gate: next.gate)
         } else { payOwed() }
@@ -1035,9 +1039,12 @@ import UserNotifications
         b.doing = ""
         let did = d.lines.contains { !$0.mine && !$0.acts.isEmpty }      // 这一回动过手：最后没补字也算答了
         b.trouble = trouble ?? (b.empty && !did ? .other(String(localized: "AI 未回复")) : nil)
-        let l = line(b)
-        disk.async { [shelf] in shelf.edit(chat, line: l.id) { $0 = l } }
+        let l = line(b), kept = disk.sync { [shelf] in shelf.edit(chat, line: l.id) { $0 = l } }
         guard entries.contains(where: { $0.id == chat }) else { return }
+        if !kept {      // 没写进去（多半是手机满了）：全文先留在手上，回来还看得到，也有机会再存
+            strays[chat] = b
+            flash(String(localized: "聊天未能保存，请检查存储空间"))
+        }
         if !d.queue.isEmpty, b.trouble == nil || b.trouble != .offline && !did { rest[chat] = d.queue }      // 群里还有下一家的：回来再接着说（没网、动过手又出错的，后面的先不接）
         guard b.trouble == nil else { return }
         tell(chat, b.empty ? d.lines.last { !$0.mine && !$0.shown.isEmpty } ?? b : b)
