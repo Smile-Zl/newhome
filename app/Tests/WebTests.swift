@@ -48,6 +48,18 @@ import UIKit
         #expect(Net.filed("application/pdf", "https://a.com/x") && Net.filed("image/png", "") && Net.filed("application/octet-stream", "https://a.com/x.PDF") && !Net.filed("text/html", "https://a.com/x.pdf") && !Net.filed("image/svg+xml", ""))
     }
 
+    @Test func 老网页的编码认得() {
+        let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        let page = "<html><head><meta charset=\"gb2312\"></head><p>朱镕基、張國榮、喆</p></html>"      // 这几个字不在 gb2312 那张表里
+        let d = page.data(using: gb)!
+        #expect(Net.decode(d, type: "text/html") == page && Net.decode(d, type: "text/html; charset=GBK") == page)
+        var bad = d
+        bad.insert(0xFF, at: bad.count - 11)      // 混进一个坏字节：别的字照样认得
+        #expect(Net.decode(bad, type: "text/html").contains("張國榮"))
+        let bare = "<html><p>没写编码的老网页，也认得出来</p></html>"
+        #expect(Net.decode(bare.data(using: gb)!, type: "text/html") == bare && Net.decode(Data(bare.utf8), type: "") == bare && Net.decode(Data(bare.utf8).dropLast(9), type: "").hasPrefix("<html><p>没写编码"))
+    }
+
     @Test func 长的一段段给() {
         let long = String(repeating: "字", count: 13_000)
         let a = Net.part("标题", "https://a.com", long, from: 0), b = Net.part("标题", "https://a.com", long, from: 12_000)

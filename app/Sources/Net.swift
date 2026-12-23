@@ -145,9 +145,16 @@ nonisolated enum Net {
         func charset(_ s: String) -> String? { s.firstMatch(of: /(?i)charset=["']?([\w-]+)/).map { String($0.1).lowercased() } }
         let head = String(decoding: d.prefix(4096), as: UTF8.self)
         if let cs = charset(type) ?? charset(head), !["utf-8", "utf8"].contains(cs) {
-            let cf = CFStringConvertIANACharSetNameToEncoding(cs as CFString)
-            if cf != kCFStringEncodingInvalidId, let s = String(data: d, encoding: String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))) { return s }
-        }
+            // 写着 gb2312 的，里面常有那张字表以外的字：都按最全的那种解，跟浏览器一样
+            let cf = cs.hasPrefix("gb") || cs == "x-gbk" ? CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue) : CFStringConvertIANACharSetNameToEncoding(cs as CFString)
+            if cf != kCFStringEncodingInvalidId {
+                let kind = CFStringConvertEncodingToNSStringEncoding(cf)
+                if let s = String(data: d, encoding: String.Encoding(rawValue: kind)) { return s }
+                var s: NSString?      // 有几个坏字，或者正好在一个字中间断了：坏的那几个不要，别整页变成乱码
+                NSString.stringEncoding(for: d, encodingOptions: [.suggestedEncodingsKey: [kind], .useOnlySuggestedEncodingsKey: true, .allowLossyKey: true], convertedString: &s, usedLossyConversion: nil)
+                if let s, s.length > 0 { return s as String }
+            }
+        } else if charset(type) == nil, charset(head) == nil, !d.isEmpty, (0..<4).allSatisfy({ String(data: d.dropLast($0), encoding: .utf8) == nil }), let s = FileText.plain(d) { return s }      // 没写是什么编码、又不是 UTF-8 的老网页
         return String(decoding: d, as: UTF8.self)
     }
 
