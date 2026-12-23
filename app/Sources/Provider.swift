@@ -70,7 +70,16 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
             let all = models.filter { $0.hasPrefix(l) }
             if let m = models.first(where: { $0 == l }) ?? all.first(where: { m in !side.contains { m.dropFirst(l.count).lowercased().contains($0) } }) ?? all.first { return m }
         }
-        return models.first
+        // 走中转的（名字前面常常带着家名：openai/gpt-…）、自己填地址的：最新的那个常常很偏（专查漏洞的、贵好几倍的）。先找这一家平常聊天的，再找别家的
+        let known = ["claude", "gpt", "gemini", "deepseek", "qwen", "kimi", "glm", "grok", "doubao", "minimax", "llama", "mistral"]
+        let odd = ["-mini", "-nano", "-lite", "codex", "search", "instruct", "-oss", "cyber", "astra", "-pro", "luna", "guard", "coder", "rosalind", "math", ":batch"]
+        func plain(_ names: [String]) -> String? {
+            models.first { m in
+                let l = m.lowercased()
+                return names.contains { l.contains($0) } && !odd.contains { l.contains($0) }
+            }
+        }
+        return plain(words) ?? plain(known) ?? models.first
     }
 }
 

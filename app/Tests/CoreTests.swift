@@ -1292,6 +1292,9 @@ struct CoreTests {
     @Test func GPT挑中间那档() {
         let p = Provider.all.first { $0.id == "openai" }
         #expect(p?.pick(["gpt-6.3-astra", "gpt-6.2-cyber", "gpt-6.2-sol", "gpt-6-luna", "gpt-5.4-pro"]) == "gpt-6.2-sol")      // Astra、Pro 贵好几倍
+        let own = Provider(id: "own", name: "own", base: "")
+        #expect(own.pick(["openai/gpt-6.2-cyber", "juice/juice-1", "google/gemini-helium", "openai/gpt-6.2-sol"]) == "google/gemini-helium" && own.pick(["qwen3:8b"]) == "qwen3:8b" && own.pick(["my-model"]) == "my-model")      // 中转：不挑很偏的
+        #expect(p?.pick(["openai/gpt-6.2-cyber", "anthropic/claude-opus-5.6", "openai/gpt-6.2-sol"]) == "openai/gpt-6.2-sol")      // GPT 走中转：还是挑 GPT
         let d = Provider.all.first { $0.id == "deepseek" }
         #expect(d?.pick(["deepseek-v4-pro", "deepseek-flash"]) == "deepseek-flash")
         var m = Mind(id: "openai", name: "G", base: "https://api.openai.com/v1", style: .openai, models: [], model: "gpt-6.2-sol")
