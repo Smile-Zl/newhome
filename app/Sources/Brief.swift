@@ -99,12 +99,13 @@ extension Home {
         }
         if id != chat { open(chat) }
         guard id == chat else { return }      // 没打开成：不在别的对话里接通
+        let wait = covered || playing != nil ? 1200 : 700
         playing = nil
         goChat += 1
         guard !calling, !isGroup, let m = mind, let ai, m.id == ai else { return }      // 正在通话、群聊、或者那段现在接的不是约你的那家：只回到对话，不接通
         callOpener = (chat, m.id, "〔预约回聊〕你之前跟对方约好这个时间打电话，想聊：" + about + "。现在接通了，你先开口，像打电话那样自然地说第一句。")
         Task {
-            try? await Task.sleep(for: .milliseconds(700))      // 等聊天页出来再接通
+            try? await Task.sleep(for: .milliseconds(wait))      // 等盖着的页收好、聊天页出来再接通
             guard id == chat, !calling else { callOpener = nil; return }      // 这期间换了对话：不接
             calling = true
         }

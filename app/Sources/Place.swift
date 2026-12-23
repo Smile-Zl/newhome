@@ -99,7 +99,7 @@ extension Home {
 
     /// 上回开着的小应用、网页也打开。一启动就被通知、小组件带去了别处的，不管
     func reopen(_ p: Place) {
-        guard goChat == 0, pageAsk == 0, playing == nil, !browsing, id == p.chat else { return }
+        guard goChat == 0, pageAsk == 0, playing == nil, !browsing, !covered, id == p.chat else { return }      // 这一会儿自己打开了设置：不再往上盖
         if let a = p.app, let t = things.first(where: { $0.id == a }) { playing = t }
         else if let w = p.web.flatMap({ URL(string: $0) }), p.chat == id { browse(w) }
     }

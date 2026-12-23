@@ -221,6 +221,7 @@ struct Talk: View {
         }
         .fullScreenCover(isPresented: $home.calling) { CallView() }
         .sheet(isPresented: $home.crowding) { CrowdSheet().modifier(Follow()) }
+        .onChange(of: home.goChat) { profile = nil }      // 从通知、小组件带来聊天的：AI 的资料页也收起来（改的字随手就存了）
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
             follow = false      // 跳到以前那句，别又被拽回最下面

@@ -178,8 +178,8 @@ import UserNotifications
     var playing: Thing?            // 正开着哪个小程序
     @ObservationIgnored private var playNext: (thing: Thing, from: String?)?      // 等眼前这一页收好了再打开的小程序
     @ObservationIgnored var playUp = false      // 小程序那一页还在屏幕上：从弹出来到完全收好
-    @ObservationIgnored private var playAt = Date.distantPast
-    @ObservationIgnored private var playHop = 0      // 第几次等：兜底的计时只管自己那次
+    @ObservationIgnored private var playAt: ContinuousClock.Instant?      // 不看墙上的钟：手机时间往回调过也不受影响
+    @ObservationIgnored private var playHop = 0      // 第几次等：计时只管自己那次
     /// 眼前这一页收好了再打开：一边收一边开，系统会不弹。没等到「收好了」的，过一会儿也开
     func playLater(_ t: Thing, from spot: String? = nil) {
         playNext = (t, spot)
@@ -194,15 +194,19 @@ import UserNotifications
     /// 点了一个小应用：打开它。上一个还在往下收，就等它收好；
     /// 能点到图标、说明上面没盖着东西，记录里却还写着开着一个，就是系统上次没把它弹出来：先清掉再开，不然记录没变化，怎么点都没反应
     func play(_ t: Thing, from spot: String? = nil) {
-        if playing != nil, Date.now.timeIntervalSince(playAt) < 1 { return }      // 刚点过、正弹出来：连点两下不算
-        playAt = .now
+        if playing != nil, let a = playAt, ContinuousClock.now - a < .seconds(1) { return }      // 刚点过、正弹出来：连点两下不算
+        playAt = ContinuousClock.now
         if playing == nil, playUp { playLater(t, from: spot); return }
         playNext = nil
         zoomFrom = spot
         guard playing != nil else { playing = t; return }
         playing = nil
-        Task { try? await Task.sleep(for: .milliseconds(200)); if playing == nil { playing = t } }
+        playHop += 1
+        let mine = playHop
+        Task { try? await Task.sleep(for: .milliseconds(200)); if mine == playHop, playing == nil { playing = t } }
     }
+    /// 要去聊天了：开着的收起来，等着要开的也不开了
+    func stopPlaying() { playHop += 1; playNext = nil; playing = nil }
     var unsavedApp: String?        // 开着的这个小程序，数据写不进手机：在它那一页上说
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
@@ -367,6 +371,15 @@ import UserNotifications
     @ObservationIgnored var drop: Drop?      // 分享进来、等着放进输入框的
     var dropTurn = 0
     var browsing = false      // 内置浏览器开着
+    @ObservationIgnored var browserOver = false      // 浏览器是升起来盖住聊天的（iPad 宽屏放在旁边，不算盖）
+    /// 盖在上面的页。从通知、小组件、灵动岛、Siri 带去别处时先收起来，不然看着还是原来那一页，约好的电话、小应用也弹不上去。
+    /// 正填着东西的（接 AI、改消息）不收
+    var covered: Bool { switching || recalling || finding || styling || crowding || showingRecap || bit != nil || browsing && browserOver }
+    func uncover() {
+        switching = false; recalling = false; finding = false; styling = false; crowding = false; showingRecap = false
+        bit = nil
+        if browserOver { browsing = false }
+    }
     var boardRev = 0      // AI 摆过首页（home_board）：首页重新读一遍板子
     @ObservationIgnored var deskText = ""      // 首页输入框里没发的字、对话列表选着哪一类：记着，系统关掉再开还在（Place）
     @ObservationIgnored var pastPick = ""

@@ -684,6 +684,7 @@ struct BrowserPage: View {
             .background(.bar)
         }
         .background(Color(.systemBackground))
+        .onAppear { home.browserOver = covers }
         .sheet(isPresented: $sites) {
             NavigationStack { SitesPage().toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { sites = false } } } }
                 .modifier(Asks())      // 盖在最上面时，「可以吗」在这儿问

@@ -116,8 +116,8 @@ extension Home {
             cameraNow += 1      // 聊天页接到就打开相机
         case "app":
             guard let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) else { break }
-            if switching || recalling { playLater(t); switching = false; recalling = false }      // 设置、记忆开着：先收起来，不然全屏那页盖不上去
-            else if playing != nil, playUp { playing = t } else { play(t) }
+            if covered { playLater(t); uncover() }      // 设置、记忆、浏览器这些开着：先收起来，不然全屏那页盖不上去
+            else if playing != nil, playUp { zoomFrom = nil; playing = t } else { play(t) }
         default: break
         }
     }

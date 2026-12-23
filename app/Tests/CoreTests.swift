@@ -2059,6 +2059,33 @@ struct CoreTests {
         #expect(home.playing == nil)
         for _ in 0..<80 where home.playing == nil { try await Task.sleep(for: .milliseconds(100)) }
         #expect(home.playing?.id == 7)
+        // 等着的时候去聊天了：不再弹出来
+        home.playUp = true
+        home.playing = nil
+        home.play(t)
+        home.stopPlaying()
+        home.playWaiting()
+        #expect(home.playing == nil)
+    }
+
+    /// 从通知、小组件带去聊天：盖在上面的页都收起来；正填着的（接 AI、改消息）留着
+    @MainActor @Test func 盖着的页先收起来() {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        #expect(!home.covered)
+        home.browsing = true      // iPad 宽屏放在旁边的浏览器：没盖住，不收
+        #expect(!home.covered)
+        home.uncover()
+        #expect(home.browsing)
+        home.browserOver = true
+        #expect(home.covered)
+        home.finding = true
+        home.styling = true
+        home.recalling = true
+        home.choosing = true
+        home.uncover()
+        #expect(!home.covered)
+        #expect(!home.browsing && !home.finding && !home.styling && !home.recalling)
+        #expect(home.choosing)
     }
 
     @MainActor @Test func 大游戏能拆成几个文件() async throws {
