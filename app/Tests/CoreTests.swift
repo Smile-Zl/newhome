@@ -2335,7 +2335,7 @@ struct UsageTests {
             return took
         }
         _ = lay(Text("热身").textSelection(.enabled))
-        let old = lay(Text(long).font(.footnote.monospaced()).textSelection(.enabled)), new = lay(VStack(alignment: .leading, spacing: 22) { Text("读取网页"); ActBlocks(act: Act(id: "a", name: "read_page", input: "{}", result: long)) })
+        let old = lay(Text(long).font(.footnote.monospaced()).textSelection(.enabled)), new = lay(VStack(alignment: .leading, spacing: 22) { Text("读取网页"); ActBlocks(act: Act(id: "a", name: "read_page", input: "{}", result: long)) }.environment(Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))))
         print("长文点开：整篇一起排 \(old)，切段 \(new)，\(long.count) 字")
         #expect(new < .milliseconds(500) || new * 3 < old, "整篇 \(old)，切段 \(new)")
     }
