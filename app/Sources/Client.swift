@@ -403,6 +403,7 @@ nonisolated struct Client: Sendable {
         func at(_ all: Int...) -> Bool { status.map { all.contains($0) } ?? true }
         func has(_ all: String...) -> Bool { all.contains { why.localizedCaseInsensitiveContains($0) } }
         let new = modern(model)
+        if hands, at(400, 422), let bad = Client.culprit(why, tools), !Client.noSearch(toolSpot(model, bad)) { return .tool(bad) }      // 只嫌其中一样工具：拿掉那一样（名字里可能带 search，排在最前面）
         if status != nil {
             if search, at(400, 403, 404, 422), has("web_search", "enable_search", "search") { return .search }      // 这个账号、这个模型不让联网搜
             if !blind, at(400, 404, 415, 422), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(why) { return .eyes }      // 看不了图
@@ -419,7 +420,6 @@ nonisolated struct Client: Sendable {
             // GPT 新型号走老接口：想和用工具只能选一样。留住工具
             if !calm(model), has("/v1/responses") || has("reasoning_effort") && has("function tools") { return .calm }
         }
-        if hands, let bad = Client.culprit(why, tools), !Client.noSearch(toolSpot(model, bad)) { return .tool(bad) }      // 只嫌其中一样工具：拿掉那一样
         if !effort.isEmpty, status != 404, Client.effortless(why) { return .effort }      // 不认思考强度（要排在下面那条前面，不然会被当成「不会用工具」）
         if hands, new ? has("tool") && has("not support", "unsupported") : Client.clumsy(why) { return .hands }
         if status != nil, count, at(400, 422), why.contains("stream_options") { return .count }      // 有的服务商不认「顺便报用量」
@@ -597,8 +597,8 @@ nonisolated struct Client: Sendable {
 
     /// 嫌的是哪一样工具（多半是外接的，参数说明写得不合它的规矩）：OpenAI 写名字，Claude 写第几个
     static func culprit(_ why: String, _ tools: [String]) -> String? {
-        if let m = why.firstMatch(of: /function '([^']+)'/), tools.contains(String(m.1)) { return String(m.1) }
-        if let m = why.firstMatch(of: /tools[.\[]([0-9]+)/), let n = Int(m.1), tools.indices.contains(n), !tools[n].isEmpty { return tools[n] }
+        if let m = why.firstMatch(of: /function '([^']+)'/), tools.contains(String(m.1)), m.1 != "web_search" { return String(m.1) }
+        if let m = why.firstMatch(of: /tools[.\[]([0-9]+)/), let n = Int(m.1), tools.indices.contains(n), !["", "web_search", "$web_search"].contains(tools[n]) { return tools[n] }
         return nil
     }
 
