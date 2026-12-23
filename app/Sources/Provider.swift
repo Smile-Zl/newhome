@@ -35,7 +35,7 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
 
     static let all = [
         Provider(id: "deepseek", name: "DeepSeek", base: "https://api.deepseek.com/v1", keys: "https://platform.deepseek.com/api_keys", likes: ["deepseek-chat"], words: ["deepseek", "深度求索"]),
-        Provider(id: "claude", name: "Claude", base: "https://api.anthropic.com/v1", style: .claude, keys: "https://platform.claude.com/settings/keys", abroad: true, likes: ["claude-opus-5-5", "claude-opus", "claude-sonnet"], words: ["claude", "克劳德"], plan: true),
+        Provider(id: "claude", name: "Claude", base: "https://api.anthropic.com/v1", style: .claude, keys: "https://platform.claude.com/settings/keys", abroad: true, likes: ["claude-opus", "claude-sonnet"], words: ["claude", "克劳德"], plan: true),
         Provider(id: "openai", name: "GPT", base: "https://api.openai.com/v1", keys: "https://platform.openai.com/api-keys", abroad: true, likes: ["gpt-"], words: ["gpt", "openai"]),
         Provider(id: "gemini", name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", keys: "https://aistudio.google.com/apikey", abroad: true, likes: ["models/gemini-pro-latest", "models/gemini-flash-latest", "models/gemini"], words: ["gemini", "谷歌"], pay: "有免费额度"),
         Provider(id: "kimi", name: "Kimi", base: "https://api.moonshot.cn/v1", keys: "https://platform.moonshot.cn/console/api-keys", likes: ["kimi-latest", "kimi"], words: ["kimi", "月之暗面"]),
@@ -124,7 +124,7 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
             return m.contains("claude-3") || m.contains("-4") ? 200_000 : 1_000_000
         }
         if m.contains("gemini") || m.hasPrefix("gpt-4.1") { return 1_000_000 }
-        if m.hasPrefix("gpt-5") { return 400_000 }
+        if m.hasPrefix("gpt-5") || m.hasPrefix("gpt-6") { return 400_000 }
         if m.contains("kimi") || m.contains("minimax") { return 256_000 }
         return style == .claude ? 1_000_000 : 128_000
     }

@@ -559,7 +559,7 @@ nonisolated struct Client: Sendable {
 
     /// 官方的新模型不肯接一句话时，能让服务器换个模型接着答
     private func backup(_ model: String) -> Bool {
-        base.hasPrefix("https://api.anthropic.com") && ["claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-fable-5-2"].contains { model.hasPrefix($0) }
+        base.hasPrefix("https://api.anthropic.com") && ["claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-fable-5-1", "claude-fable-5-2"].contains { model.hasPrefix($0) }
     }
 
     /// 官方的新模型能把想的写出来

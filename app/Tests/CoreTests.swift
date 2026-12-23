@@ -171,7 +171,7 @@ struct CoreTests {
 
     @Test func 默认挑对模型() throws {
         let claude = try #require(Provider.all.first { $0.id == "claude" })
-        #expect(claude.pick(["claude-haiku-5-5", "claude-opus-5-5"]) == "claude-opus-5-5")
+        #expect(claude.pick(["claude-haiku-5-5", "claude-opus-5-5"]) == "claude-opus-5-5" && claude.pick(["claude-sonnet-5-6", "claude-opus-5-6", "claude-opus-5-5"]) == "claude-opus-5-6")      // 名单是新的在前：跟着最新的
         let gpt = Provider.all.first { $0.id == "openai" }!, max = Provider.all.first { $0.id == "minimax" }!
         #expect(gpt.pick(["gpt-9-nano", "gpt-9", "gpt-8"]) == "gpt-9" && gpt.pick(["o9", "gpt-9-mini"]) == "gpt-9-mini" && max.pick(["MiniMax-M9", "MiniMax-M8"]) == "MiniMax-M9")
         #expect(Provider.talking(["gpt-x", "gpt-x-audio-preview", "text-embedding-3"]) == ["gpt-x"])
