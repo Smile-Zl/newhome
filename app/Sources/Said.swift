@@ -128,7 +128,8 @@ actor SaidIndex {
             try db.tx { for g in got { try db.run("INSERT OR REPLACE INTO vecs(n, model, vec) VALUES (?, ?, ?)", Val(g.n), .text(g.model), .text(Sense.pack16(g.vec))) } }
             try await Task.sleep(for: .milliseconds(120))
         }
-        if floor > 0, !Task.isCancelled { try db.run("DELETE FROM vecs WHERE n IN (SELECT n FROM said WHERE at < ?)", .real(floor)) }      // 滑到八千句以外的：找的时候也不看，不留着占地方（原话和按字找的都还在）
+        // 只找某几段、某几天时用得上早先算好的，多留一些；四万句以外的不留了（原话和按字找的都还在）
+        if !Task.isCancelled, let old = try db.one("SELECT at FROM said WHERE mine=1 AND length(text) >= 6 ORDER BY at DESC LIMIT 1 OFFSET 40000")?["at"].d { try db.run("DELETE FROM vecs WHERE n IN (SELECT n FROM said WHERE at < ?)", .real(old)) }
     }
 
     /// 意思相近的原话：问「上回聚餐的地点」，找得到「那顿饭在莫干小馆」

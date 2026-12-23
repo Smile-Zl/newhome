@@ -247,11 +247,13 @@ nonisolated enum Backup {
             if exists(ready), !exists(committing) { try? fm.removeItem(at: ready) }      // 没抄完的半份
             return false
         }
+        let p = try? Data(contentsOf: sheet)
+        if p == nil, exists(sheet), exists(chats), exists(new) { return false }      // 手机刚重启、还没解过锁，读不了：聊天还没动，什么都不做，下次打开再换
         if !exists(committing) {
             // 抄的时候核过一遍了，这里只看东西都在（手机锁着也能看），不再整份算校验和
             let list = ready.appending(path: "manifest.json")
             guard exists(list) else { try? fm.removeItem(at: ready); return false }
-            guard let data = try? Data(contentsOf: list), !exists(sheet) || (try? Data(contentsOf: sheet)) != nil else { return false }      // 手机刚重启、还没解过锁，读不了：什么都不动，下次打开再换
+            guard let data = try? Data(contentsOf: list) else { return false }      // 也是读不了，下次再换
             guard let m = try? manifest(data) else { try? fm.removeItem(at: ready); return false }
             guard m.files.keys.allSatisfy({ exists(ready.appending(path: $0)) }) else { try? fm.removeItem(at: ready); return false }
             do {
@@ -273,7 +275,6 @@ nonisolated enum Backup {
         // 换上的小程序数据就是准的：不再去浏览器里搬（那里可能是这台手机以前别的小程序的）
         defaults.set(Date.distantPast, forKey: "stashSince")
         // 样子和开关：先写，最后才删等着换的那份，被打断了下次还会再写一遍
-        let p = try? Data(contentsOf: sheet)
         if p == nil, exists(sheet) { return true }      // 这会儿读不出来：聊天已经换上了，等着换的那份留着，下次打开接着换外观和开关
         if let p,
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
@@ -311,7 +312,7 @@ nonisolated enum Backup {
         return (try? PropertyListSerialization.data(fromPropertyList: out, format: .binary, options: 0)) ?? Data()
     }
 
-    static let redo = "glance.redo"
+    static let redo = "glance.redo", redoRoots = "glance.redo.roots"
 
     /// 打开 app 时调用
     static func applyAtLaunch() { apply(root: .applicationSupportDirectory) }

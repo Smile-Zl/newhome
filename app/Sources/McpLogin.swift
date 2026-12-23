@@ -278,7 +278,7 @@ actor McpKeys {
         making[id] = t
         defer { making[id] = nil }
         let new = try await t.value
-        if McpLogin.pass(id) == kept || McpLogin.pass(id) == p, !McpLogin.keep(id, new) { loose[id] = (kept, new) }      // 等的时候删了服务、重新登过：不盖回去
+        if let now = McpLogin.pass(id), now == kept || now == p, !McpLogin.keep(id, new) { loose[id] = (now, new) }      // 等的时候删了服务、重新登过：不盖回去
         return new.token
     }
 }
