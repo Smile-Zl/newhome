@@ -1,15 +1,15 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 在别的 App 里复制了链接再回来：输入框上面冒一条，点「粘贴」就进来。
-/// 平时只问系统「有没有链接」，不读内容，系统也不弹窗；点了系统的粘贴按钮才拿到字
+/// 在别的 App 里复制了链接、图片再回来：输入框上面冒一条，点「粘贴」就进来。
+/// 平时只问系统「有没有链接、图片」，不读内容，系统也不弹窗；点了系统的粘贴按钮才拿到字
 enum Clip {
     /// 上回看过的是第几次复制：同一份不再冒第二遍，在 Yowo 里自己复制的也不冒
     static var seen: Int {
         get { UserDefaults.standard.integer(forKey: "clip.seen") }
         set { UserDefaults.standard.set(newValue, forKey: "clip.seen") }
     }
-    static var fresh: Bool { UIPasteboard.general.changeCount != seen && (UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs) }
+    static var fresh: Bool { UIPasteboard.general.changeCount != seen && (UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs || UIPasteboard.general.hasImages) }
     /// 这回打开 App 已经点过粘贴或忽略：离开之前不再冒。系统有时晚一步才把同一份记成新的一次复制，光比次数会又冒出来
     static var shut = false
     static func done() { seen = UIPasteboard.general.changeCount }
@@ -25,19 +25,27 @@ enum Clip {
 
 struct ClipChip: View {
     let take: @MainActor (String) -> Void
+    let picture: @MainActor (Data) -> Void
     @Environment(\.scenePhase) private var phase
     @State private var showing = false
+    @State private var image = false      // 里面是图
     @State private var looking: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 0) {
             if showing {
                 HStack(spacing: 10) {
-                    Image(systemName: "link").foregroundStyle(.secondary)
-                    Text("剪贴板中有链接").font(.ui(.footnote)).foregroundStyle(.secondary)
+                    Image(systemName: image ? "photo" : "link").foregroundStyle(.secondary)
+                    Text(image ? "剪贴板中有图片" : "剪贴板中有链接").font(.ui(.footnote)).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    PasteButton(supportedContentTypes: [.plainText, .url]) { got in
+                    PasteButton(supportedContentTypes: image ? [.image] : [.plainText, .url]) { got in
                         guard let p = got.first else { return }
+                        if image {
+                            let picture = picture
+                            _ = p.loadDataRepresentation(for: .image) { @Sendable d, _ in Task { @MainActor in if let d { picture(d) } } }
+                            close()
+                            return
+                        }
                         let kind: any NSItemProviderReading.Type = p.canLoadObject(ofClass: NSString.self) ? NSString.self : NSURL.self, take = take
                         _ = p.loadObject(ofClass: kind) { @Sendable it, _ in
                             let s = (it as? NSString).map { $0 as String } ?? (it as? NSURL)?.absoluteString ?? ""
@@ -62,9 +70,9 @@ struct ClipChip: View {
     private func look() async {
         let n = UIPasteboard.general.changeCount
         guard !Clip.shut, Clip.fresh else { showing = false; return }
-        let yes = await Clip.linked()
+        let pic = UIPasteboard.general.hasImages, yes = pic ? true : await Clip.linked()
         guard n == UIPasteboard.general.changeCount, !Clip.shut, Clip.fresh else { return }      // 问的这一会儿又换了一份（下回再看），或者已经点了粘贴、忽略（别又放出来）
-        showing = yes
+        (image, showing) = (pic, yes)
         if !yes { Clip.done() }
     }
 

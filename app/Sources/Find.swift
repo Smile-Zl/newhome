@@ -15,7 +15,7 @@ struct Finder: View {
     @AppStorage("myName") private var myName = ""
 
     /// 找到的一句：在哪段聊天、哪一句、原话一小段
-    nonisolated struct Hit: Identifiable, Hashable, Sendable { let id = UUID(); let chat: UUID; let line: UUID; let title: String; let text: String; let mine: Bool; let at: Date?; var who: String? = nil }      // who：AI 那句是哪一家说的
+    nonisolated struct Hit: Identifiable, Hashable, Sendable { let id = UUID(); let chat: UUID; let line: UUID; let title: String; let text: String; let mine: Bool; let at: Date?; var who: String? = nil; var spot: Double? = nil }      // who：AI 那句是哪一家说的；spot：搜到的字在那句的几分之几
 
     var body: some View {
         NavigationStack {
@@ -95,7 +95,7 @@ struct Finder: View {
 
     private func go(_ h: Hit) {
         dismiss()
-        home.jump(chat: h.chat, line: h.line)
+        home.jump(chat: h.chat, line: h.line, at: h.spot)
     }
 
     /// 搜到的字加粗。AI 那句的星号、井号不露出来
@@ -131,7 +131,7 @@ extension Home {
                 if out.count >= 60, let last = out.last?.at, e.date <= last { break }
                 guard let p = shelf.page(e.id) else { continue }
                 out += p.lines.reversed().lazy.filter { $0.text.localizedCaseInsensitiveContains(k) }.prefix(60).map { l in
-                    Finder.Hit(chat: e.id, line: l.id, title: e.title, text: Finder.around(l.text, k), mine: l.mine, at: l.at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil))
+                    Finder.Hit(chat: e.id, line: l.id, title: e.title, text: Finder.around(l.text, k), mine: l.mine, at: l.at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil), spot: Finder.spot(l.text, k))
                 }
                 out = newest(out)      // 一段里命中再多，也不把别的对话里更近的挤掉
             }
@@ -176,6 +176,12 @@ extension Home {
 }
 
 extension Finder {
+    /// 搜到的那几个字在这句的几分之几（按长短估）。短的不用
+    nonisolated static func spot(_ text: String, _ k: String) -> Double? {
+        guard text.count > 200, let r = text.range(of: k, options: .caseInsensitive) else { return nil }
+        return Double(text.distance(from: text.startIndex, to: r.lowerBound)) / Double(text.count)
+    }
+
     /// 原话里搜到的那几个字前后各留一点
     nonisolated static func around(_ text: String, _ k: String) -> String {
         guard let r = text.range(of: k, options: .caseInsensitive) else { return String(text.prefix(80)) }

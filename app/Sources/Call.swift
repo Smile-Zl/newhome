@@ -388,12 +388,28 @@ import SwiftUI
     /// 单独一行的动作、神态（（低头笑））不念
     nonisolated static func mute(_ s: String) -> String { s.split(separator: "\n", omittingEmptySubsequences: false).filter { !Piece.isAct($0) }.joined(separator: "\n") }
 
+    /// 两个数中间的 * 是乘，「9点~18点」「周一~周五」的 ~ 是到（「好呀~」的不算）：换成念得出来的，不当成记号去掉（100*3 会念成 1003）
+    nonisolated static func between(_ s: String) -> String {
+        guard s.contains("*") || s.contains("~") else { return s }
+        let c = Array(s), zh = s.contains { $0 >= "\u{4E00}" && $0 <= "\u{9FFF}" }
+        var out = ""
+        for (i, x) in c.enumerated() {
+            guard x == "*" || x == "~", i > 0, i + 1 < c.count, c[i - 1] != x, c[i + 1] != x else { out.append(x); continue }
+            let a = c[..<i].last { $0 != " " } ?? " ", b = c[(i + 1)...].first { $0 != " " } ?? " "
+            if x == "*", a.isNumber || a == ")", b.isNumber || b == "(" { out += "×" }
+            else if x == "~", b.isNumber && (a.isNumber || "点时分日号月年度元岁%℃".contains(a)) || "周星礼".contains(b) && "一二三四五六日天".contains(a) { out += zh ? "到" : "-" }
+            else { out.append(x) }
+        }
+        return out
+    }
+
     /// 念之前去掉 markdown 的符号、网址、代码
     nonisolated static func plain(_ s: String) -> String {
         var t = s.replacing(/```[\s\S]*?(```|$)/, with: String(localized: "（代码略）"))
         if t.contains("$") || t.contains("\\") { t = Inline.spoken(t) }      // 公式：念排好的那样，不念 \frac
         t = t.replacing(/\[([^\]\n]+)\]\([^)\n]+\)/) { $0.1 }      // [字](网址)：只念字
         t = t.replacing(/https?:\/\/\S+/, with: String(localized: "（链接）"))
+        t = between(t)
         t = t.replacing(/[*#>`|~_\[\]]/, with: "")
         t = String(String.UnicodeScalarView(t.unicodeScalars.filter { !$0.properties.isEmojiPresentation && !(0x2600...0x27BF).contains($0.value) && $0.value != 0xFE0F && $0.value != 0x200D }))      // 表情不念（会念成「笑脸」）
         return t.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -229,7 +229,9 @@ struct Talk: View {
             Task { @MainActor in try? await Task.sleep(for: .seconds(1)); if tail.turn == mine { tail.leaping = false } }
             (tail.anchor, tail.pending) = (nil, nil)      // 刚发的那句顶在上面的事不管了，它多半已经不画着
             home.hopping = nil
-            withAnimation(Motion.pick(Motion.layout)) { tail.reader?.scrollTo(to, anchor: .center) }
+            let spot = home.jumpAt.map { UnitPoint(x: 0.5, y: min(max($0, 0), 1)) } ?? .center      // 搜到的字在一条长回复的末尾：把那儿对到屏幕里，不对这一条的正中间
+            withAnimation(Motion.pick(Motion.layout)) { tail.reader?.scrollTo(to, anchor: spot) }
+            home.jumpAt = nil
             home.jumpTo = nil
         }
         .modifier(Asks())      // 几个「可以吗」的弹窗：单独放，链子太长编译器算不过来
@@ -1171,6 +1173,8 @@ private struct Composer: View {
                 ClipChip { s in
                     text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? s : text + "\n" + s
                     focused = true
+                } picture: { d in
+                    Task { if let small = await Task.detached(operation: { Home.slim(d) }).value { attach([small]) } else { home.flash(String(localized: "\(1) 张图片未能添加")) } }
                 }
             }
             if !picked.isEmpty { PendingPictures(picked: $picked) }
@@ -1781,7 +1785,7 @@ extension Home {
     func inWords(_ b: Bubble) -> String {
         var out: [String] = quoted(b).map { ["> " + $0] } ?? []
         if !b.voice.isEmpty { out.append(String(localized: "[语音]")) }
-        if !b.shown.isEmpty { out.append(b.shown) }
+        if !b.shown.isEmpty { out.append(Home.plain(b.shown)) }      // 分条的记号换成空一行
         out += shots(b).map { _ in String(localized: "[图片]") }
         out += papers(b).map { String(localized: "[文件]") + " " + $0 }
         out += stickers(b).map { _ in String(localized: "[表情]") }

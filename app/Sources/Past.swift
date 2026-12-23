@@ -96,7 +96,7 @@ struct Past: View {
             if !word.isEmpty, !lines.isEmpty {
                 Section {
                     ForEach(lines.prefix(40)) { h in
-                        Button { home.jump(chat: h.chat, line: h.line) } label: {
+                        Button { home.jump(chat: h.chat, line: h.line, at: h.spot) } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(Finder.mark(h, find)).font(.ui(.subheadline)).lineLimit(3)
                                 HStack {

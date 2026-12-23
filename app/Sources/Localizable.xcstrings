@@ -4011,6 +4011,16 @@
         }
       }
     },
+    "剪贴板中有图片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image on Clipboard"
+          }
+        }
+      }
+    },
     "剪贴板中有链接": {
       "localizations": {
         "en": {
