@@ -718,7 +718,7 @@ nonisolated struct Client: Sendable {
     /// 想和用工具只能选一样的：不让它想，留住工具
     private func calm(_ model: String) -> Bool { Client.noSearch(calmSpot(model)) }
     /// 它不收哪一样工具：只在这一家这个型号上拿掉
-    private func toolSpot(_ model: String, _ name: String) -> String { "tool|" + base + "|" + model + "|" + name }
+    private func toolSpot(_ model: String, _ name: String) -> String { "tool|\(base)|\(model)|\(name)" }
     private func calmSpot(_ model: String) -> String { "calm|" + base + "|" + model }
 
     /// 官方的新模型不肯接一句话时，能让服务器换个模型接着答

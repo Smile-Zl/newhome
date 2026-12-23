@@ -131,11 +131,15 @@ extension Home {
         }
         guard UIApplication.shared.applicationState == .active else { return Home.away }
         let by = d["by"] as? String ?? "drive", app = d["app"] as? String ?? "apple"
-        let begin = start.map { "从" + $0.name + ($0.address.isEmpty ? "" : "（" + $0.address + "）") + "出发，" } ?? ""
+        var begin = ""
+        if let s = start { begin = "从\(s.name)" + (s.address.isEmpty ? "" : "（\(s.address)）") + "出发，" }
+        let near = spots.dropFirst().prefix(3).map(line).joined(separator: "；")
+        let others = near.isEmpty ? "" : "。名字像的还有：" + near
         // 说的那家没装：退回苹果地图
         for a in app == "apple" ? ["apple"] : [app, "apple"] {
             if let l = Door.route(first, by: by, app: a, from: start), await People.open(l) {
-                return "在" + (["amap": "高德地图", "baidu": "百度地图"][a] ?? "苹果地图") + (a == app ? "" : "（对方没装说的那个）") + "里打开了路线，点开始就走。" + begin + "去的是" + line(first) + (spots.count > 1 ? "。名字像的还有：" + spots.dropFirst().prefix(3).map(line).joined(separator: "；") : "")
+                let map = ["amap": "高德地图", "baidu": "百度地图"][a] ?? "苹果地图", swapped = a == app ? "" : "（对方没装说的那个）"
+                return "在\(map)\(swapped)里打开了路线，点开始就走。\(begin)去的是\(line(first))\(others)"
             }
         }
         return "没打开地图"
