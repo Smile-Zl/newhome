@@ -121,7 +121,7 @@ struct Comeback: ViewModifier {
                 if phase == .background, !Comeback.closing {
                     left = true
                     home.keepPlace(nav, seat: seat, knot: Tether.shared.tie())
-                    if CommandLine.arguments.contains("-quitAway") { Task.detached { try? await Task.sleep(for: .seconds(2)); kill(getpid(), SIGKILL) } }      // 自动测试用：学系统腾内存，后台里直接没掉，谁也不知会
+                    if CommandLine.arguments.contains("-quitAway") { UIApplication.shared.beginBackgroundTask(); Task.detached { try? await Task.sleep(for: .seconds(2)); kill(getpid(), SIGKILL) } }      // 自动测试用（先要一点后台时间，不然两秒没走完就睡着了）：学系统腾内存，后台里直接没掉，谁也不知会
                 }
                 if phase == .active, left { left = false; Tether.shared.loose() }      // 回来了：那个任务用不着了
             }
