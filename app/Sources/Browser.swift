@@ -83,6 +83,19 @@ import WebKit
         claim = who.map { ($0, nav) }
     }
 
+    /// 眼前这一页算这段对话的了（在这段里打开浏览器、点了「询问 AI」）：刷新、后退再回来还算它的
+    func own(_ who: UUID) {
+        chat = who
+        claim = claim.map { (who, $0.nav) }
+        note(who)
+    }
+    private func note(_ who: UUID) {
+        guard let now = view.backForwardList.currentItem else { return }
+        owners.removeAll { $0.item === now }
+        owners.append((item: now, chat: who))
+        if owners.count > 60 { owners.removeFirst() }
+    }
+
     static let desktop = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
     /// 这个网站要不要电脑版。小红书的手机网页只催着下 App，默认用电脑版
     static func wantsDesktop(_ site: String) -> Bool {
@@ -153,11 +166,7 @@ import WebKit
             let now = view.backForwardList.currentItem
             if let c = claim, c.nav === navigation { (chat, claim) = (c.chat, nil) }
             else if let now, let had = owners.last(where: { $0.item === now }) { (chat, claim) = (had.chat, nil) }      // 前进、后退、重新载入：回到那一页原来的归属
-            if let now, let chat {      // 点链接过来的：跟着上一页
-                owners.removeAll { $0.item === now }
-                owners.append((item: now, chat: chat))
-                if owners.count > 60 { owners.removeFirst() }
-            }
+            if let chat { note(chat) }      // 点链接过来的：跟着上一页
         }
         sync()
     }
@@ -428,7 +437,7 @@ final class WebReader: NSObject, WKNavigationDelegate {
 extension Home {
     /// 打开浏览器：iPad 上在聊天右边，iPhone 上从底下升起
     func browse(_ u: URL?) {
-        if let u { WebDesk.shared.go(u, in: id) } else { WebDesk.shared.chat = id }
+        if let u { WebDesk.shared.go(u, in: id) } else { WebDesk.shared.own(id) }
         browsing = true
     }
 
@@ -505,7 +514,7 @@ extension Home {
                 away = desk.stopped
                 desk.guardSite(nil)
                 guard !Task.isCancelled, id == chat else { return "停下了" }
-                if away == nil { guard desk.trouble.isEmpty, let there = desk.view.url, WebDesk.site(there) == WebDesk.site(to) else { return "「\(WebDesk.site(to))」没打开" } }
+                if away == nil { guard desk.trouble.isEmpty, let there = desk.view.backForwardList.currentItem?.url, WebDesk.site(there) == WebDesk.site(to) else { return "「\(WebDesk.site(to))」没打开" } }
             }
             guard let now = desk.view.url, now.host() != nil else { return "点完这一页没了" }
             if WebDesk.site(now) != WebDesk.site(u) { guard await mayRead(WebDesk.site(now)) else { return "点完去了「\(WebDesk.site(now))」，对方没同意看" } }
@@ -679,7 +688,7 @@ struct BrowserPage: View {
 
     /// 把这一页交给聊天：网址放进输入框，想问什么自己写
     private func ask() {
-        desk.chat = home.id
+        desk.own(home.id)
         home.lay(Home.Drop(chat: home.id, text: desk.address + "\n", pictures: [], files: []))
         if covers { home.browsing = false }
     }
