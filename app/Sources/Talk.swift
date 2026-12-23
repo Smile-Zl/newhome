@@ -530,7 +530,7 @@ private struct TailSpace: View {
     var body: some View {
         if Tail.debug {
             Color.clear.frame(height: max(1, tail.space))
-                .accessibilityElement().accessibilityIdentifier("tail.debug").accessibilityLabel(tail.note).accessibilityValue("开着\(home.playing?.id ?? 0) " + tail.trail.joined(separator: " "))
+                .accessibilityElement().accessibilityIdentifier("tail.debug").accessibilityLabel(tail.note).accessibilityValue(([String(home.playing?.id ?? 0)] + tail.trail).joined(separator: " "))      // 打头那个数：记着正开着哪个小应用，0 是没有
         } else {
             Color.clear.frame(height: tail.space)
         }
