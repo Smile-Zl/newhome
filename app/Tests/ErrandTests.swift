@@ -93,7 +93,7 @@ import Foundation
         return Mind(id: "kimi", name: "Kimi", base: base, style: .openai, models: ["kimi-latest"], model: "kimi-latest")
     }
     /// 等到了才往下；等不到直接算没过，不让后面的断言瞎猜
-    @MainActor private func wait(_ seconds: Double = 60, _ what: String, _ done: () -> Bool) async throws {
+    @MainActor private func wait(_ what: String, _ seconds: Double = 60, _ done: () -> Bool) async throws {
         let clock = ContinuousClock(), until = clock.now + .seconds(seconds)
         while !done(), clock.now < until { try await Task.sleep(for: .milliseconds(15)) }
         try #require(done(), "没等到：\(what)")
@@ -130,7 +130,7 @@ import Foundation
         home.bubbles = [ask, half]
         home.again()
         #expect(home.writing)
-        try await wait(100, "连不上，这回没成") { !home.writing }
+        try await wait("连不上，这回没成", 100) { !home.writing }
         #expect(home.bubbles.count == 2 && home.bubbles.last?.text == "写了一半" && home.bubbles.last?.trouble != nil)
         home.seat([talker()], using: "kimi")
         home.again()

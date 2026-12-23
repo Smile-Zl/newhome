@@ -39,6 +39,13 @@ import UIKit
         #expect(a.runs.compactMap(\.link).map(\.absoluteString) == ["https://a.com/x?y=1"] && LongText.linked("没有网址").runs.compactMap(\.link).isEmpty)
     }
 
+    @Test func 长网址不从中间切开() {
+        let url = "https://a.com/" + String(repeating: "x1", count: 300), line = String(repeating: "字", count: 200) + " " + url + " " + String(repeating: "尾", count: 700)
+        let parts = LongText.cut(line)
+        #expect(parts.contains { $0.contains(url) } && parts.joined().filter { $0 != "\n" } == line)
+        #expect(Net.filed("application/pdf", "https://a.com/x") && Net.filed("image/png", "") && Net.filed("application/octet-stream", "https://a.com/x.PDF") && !Net.filed("text/html", "https://a.com/x.pdf") && !Net.filed("image/svg+xml", ""))
+    }
+
     @Test func 长的一段段给() {
         let long = String(repeating: "字", count: 13_000)
         let a = Net.part("标题", "https://a.com", long, from: 0), b = Net.part("标题", "https://a.com", long, from: 12_000)

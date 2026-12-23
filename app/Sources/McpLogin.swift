@@ -273,11 +273,16 @@ actor McpKeys {
         if let l = loose[id], l.old != kept || McpLogin.keep(id, l.new) { loose[id] = nil }
         let spent = p.until.map { $0.timeIntervalSinceNow < (p.refresh == nil ? 0 : 60) } ?? false      // 能续的提前一分钟换；续不了的用到真到期
         guard spent || p.token == bad else { return p.token }
-        if let t = making[id] { return try await t.value.token }
+        if let t = making[id] {
+            let new = try await t.value
+            guard McpLogin.pass(id) != nil else { throw Mcp.Trouble.login }      // 等的时候删了这个服务：不再交出去
+            return new.token
+        }
         let t = Task { try await McpLogin.renew(p) }
         making[id] = t
         defer { making[id] = nil }
         let new = try await t.value
+        guard McpLogin.pass(id) != nil else { throw Mcp.Trouble.login }
         if let now = McpLogin.pass(id), now == kept || now == p, !McpLogin.keep(id, new) { loose[id] = (now, new) }      // 等的时候删了服务、重新登过：不盖回去
         return new.token
     }

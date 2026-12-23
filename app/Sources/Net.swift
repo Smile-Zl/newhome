@@ -89,12 +89,19 @@ nonisolated enum Net {
     }
 
     /// 取回来的东西。whole：收全了没有
-    struct Haul { var data: Data; var type: String; var url: String; var whole: Bool }
+    struct Haul: Sendable { var data: Data; var type: String; var url: String; var whole: Bool }
 
-    /// 取一个网页：回标题和正文。最多收 3MB，解析不在主线程
-    static func read(_ raw: String, stay: Bool = false) async throws -> (title: String, text: String, url: String, whole: Bool) {
-        func textual(_ t: String) -> Bool { t.contains("text/plain") || t.contains("json") || t.contains("markdown") }
-        let got = try await grab(raw, stay: stay) { textual($0) || $0.isEmpty || $0.contains("html") || $0.contains("xml") ? 3_000_000 : nil }
+    private static func textual(_ t: String) -> Bool { t.contains("text/plain") || t.contains("json") || t.contains("markdown") }
+    /// 链接直接就是一份 PDF、一张图
+    static func filed(_ type: String, _ url: String) -> Bool { type.contains("pdf") || type.hasPrefix("image/") && !type.contains("svg") || type.contains("octet-stream") && URL(string: url)?.pathExtension.lowercased() == "pdf" }
+
+    /// 取一个网址：网页最多收 3MB，PDF 和图最多 20MB，别的不收。只取一次：有的下载链接用过就作废
+    static func fetch(_ raw: String, stay: Bool = false) async throws -> Haul {
+        try await grab(raw, stay: stay) { filed($0, raw) ? 20_000_000 : textual($0) || $0.isEmpty || $0.contains("html") || $0.contains("xml") ? 3_000_000 : nil }
+    }
+
+    /// 网页的标题和正文，解析不在主线程
+    static func read(_ got: Haul) async throws -> (title: String, text: String, url: String, whole: Bool) {
         let bare = textual(got.type)
         return try await Task.detached {
             let page = decode(got.data, type: got.type)
@@ -202,10 +209,15 @@ extension Home {
         if WebDesk.shared.chat == id, !WebDesk.shared.address.isEmpty, WebDesk.shared.address == url { return await readOpenPage(one, from: from, in: b) }      // 就是对方开着的那一页：看现在的，不另开
         if from > 0, pageRead?.url == url { return await readInBrowser(url, one, from: from, in: b) }
         guard await mayOpen(url, login: false) else { return "对方没让打开" }
+        let chat = id
         let own = d["login"] as? Bool == true || WebReader.tidy(url).map { WebDesk.opened.contains(whoAsks + "|" + WebDesk.site($0)) } == true || host.map(Net.scripted) == true || WebReader.lab && Provider.inside(url)
         if own { return await readInBrowser(url, one, from: from, in: b) }
         do {
-            let p = try await Net.read(url, stay: wary)
+            let got = try await Net.fetch(url, stay: wary)
+            guard !Task.isCancelled, id == chat else { return "停下了" }      // 等的时候停了、去了别的对话：别把「读过网页」记到那边去
+            if Net.filed(got.type, url) { return await readFileLink(got, url, one, from: from, in: b) }
+            let p = try await Net.read(got)
+            guard !Task.isCancelled, id == chat else { return "停下了" }
             if p.text.count < 120, from == 0 { return await readInBrowser(url, one, from: from, in: b) }      // 只有一句「请登录」「正在加载」的
             readAt = heard      // 从这一句起（和下一句）动东西先问
             if let h = URL(string: p.url)?.host() { readHosts.insert(Net.site(h)) }
@@ -213,33 +225,29 @@ extension Home {
             pageRead = (url, WebReader.Page(title: p.title, url: p.url, text: p.text, cut: !p.whole), false)      // 接着读还是这一份：重新抓一遍，中间插了一段就会漏
             return Net.part(p.title, p.url, p.text, from: from, how: "这次没有用对方的登录", cut: !p.whole) + (p.text.count < 500 ? "\n\n（只读到这些。正文不在里面的话，写 login: true 用浏览器打开再看一次）" : "")
         } catch let t as Net.Trouble {
+            guard !Task.isCancelled, id == chat else { return "停下了" }
             switch t {
             case .empty: return await readInBrowser(url, one, from: from, in: b)
-            case .kind(let k) where k.contains("pdf") || k.hasPrefix("image/") || k.contains("octet-stream") && URL(string: url)?.pathExtension.lowercased() == "pdf": return await readFileLink(url, one, from: from, stay: wary, in: b)
             case .status(let n) where (400..<500).contains(n) && n != 404 && n != 410: return await readInBrowser(url, one, from: from, in: b)
             default: return Net.words(t)
             }
         } catch { return "打不开这个网页" }
     }
 
-    /// 链接直接就是一份 PDF、一张图：取下来，PDF 读字，图给它看
-    private func readFileLink(_ url: String, _ one: Act, from: Int, stay: Bool, in b: Bubble) async -> String {
+    /// 链接直接就是一份 PDF、一张图：PDF 读字，图给它看
+    private func readFileLink(_ got: Net.Haul, _ url: String, _ one: Act, from: Int, in b: Bubble) async -> String {
         let chat = id
-        do {
-            let got = try await Net.grab(url, stay: stay) { _ in 20_000_000 }
-            guard got.whole else { return "这个文件太大（超过 20 MB）或者没下载完，读不了" }
-            guard !Task.isCancelled, id == chat else { return "停下了" }
-            var p = WebReader.Page(title: URL(string: got.url)?.lastPathComponent ?? "", url: got.url)
-            if got.type.hasPrefix("image/") {
-                guard let small = await Task.detached(operation: { Home.slim(got.data) }).value else { return "这张图打不开" }
-                p.shot = small
-            } else {
-                guard let t = await Task.detached(operation: { FileText.pdf(got.data) }).value, !t.isEmpty else { return "这份 PDF 读不出来（可能加了密，或者不是 PDF）" }
-                p.text = t
-            }
-            guard !Task.isCancelled, id == chat else { return "停下了" }
-            pageRead = (url, p, false)
-            return await give(p, one, from: from, in: b, login: false)
-        } catch let t as Net.Trouble { return Net.words(t) } catch { return "打不开这个网址" }
+        guard got.whole else { return "这个文件太大（超过 20 MB）或者没下载完，读不了" }
+        var p = WebReader.Page(title: URL(string: got.url)?.lastPathComponent ?? "", url: got.url)
+        if got.type.hasPrefix("image/") {
+            guard let small = await Task.detached(operation: { Home.slim(got.data) }).value else { return "这张图打不开" }
+            p.shot = small
+        } else {
+            guard let t = await Task.detached(operation: { FileText.pdf(got.data) }).value, !t.isEmpty else { return "这份 PDF 读不出来（可能加了密，或者不是 PDF）" }
+            p.text = t
+        }
+        guard !Task.isCancelled, id == chat else { return "停下了" }
+        pageRead = (url, p, false)
+        return await give(p, one, from: from, in: b, login: false)
     }
 }

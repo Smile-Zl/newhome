@@ -281,6 +281,7 @@ import UserNotifications
     @ObservationIgnored private var drifts: [UUID: Drift] = [:]
     @ObservationIgnored private var strays: [UUID: Bubble] = [:]      // 在后面写完、盘上却没存进去的
     @ObservationIgnored private var late: Set<UUID> = []      // 走开以后才转出来的语音：在后面写的那次回复没听到它
+    @ObservationIgnored private var due: UUID?      // 眼前这段正等着补答的那条
     @ObservationIgnored private var hearings: Set<UUID> = []      // 哪几条语音还在转字：走开再回来，那几句是重新读出来的，得另外记着
     @ObservationIgnored private var rest: [UUID: [(who: String, gate: Bool)]] = [:]      // 群里走开时还没轮到的，回来接着说
     /// 有几段在后面写着（测试用）
@@ -975,7 +976,11 @@ import UserNotifications
         return voiceDir.appending(path: name)
     }
 
-    private func owe() { if waiting != nil, let last = bubbles.last, last.mine { owed[id] = last.id } }      // 刚发出去、AI 还没开口
+    private func owe() {
+        guard waiting != nil, let last = bubbles.last else { return }
+        if last.mine { owed[id] = last.id }      // 刚发出去、AI 还没开口
+        else if let due { owed[id] = due; late.insert(due) }      // 正要补答那条迟到的语音，又走开了
+    }
     /// 离开眼前这段。它正在想、正往外写：让它在后面写完；还在翻记忆、看东西：停下，回来接着；正动着手机、往外发：停下，回来能再试
     private func leave() {
         owe()
@@ -992,7 +997,7 @@ import UserNotifications
             (self.work, writing, streaming, head, current) = (nil, false, false, nil, nil)
         } else if writing, steady {
             let doing = current?.acts.first { $0.result.isEmpty }?.name, who = speaking ?? using, left = queue, cut = interjected
-            let spoke = gate && head.flatMap { h in bubbles.firstIndex { $0 === h } }.map { bubbles[$0...].contains { !$0.mine && !$0.text.isEmpty } } == true
+            let spoke = gate && head.flatMap { h in bubbles.firstIndex { $0 === h } }.map { bubbles[$0...].contains { !$0.mine && !Crowd.strip($0.text).isEmpty } } == true      // SAY 那行不算开口
             stop()
             if let doing, Home.sideEffects.contains(doing) {
                 let b = Bubble(mine: false)
@@ -1020,12 +1025,13 @@ import UserNotifications
         if let b = strays[id] {
             if let i = bubbles.firstIndex(where: { $0.id == b.id }) { bubbles[i] = b } else { bubbles.append(b) }
             save()
-            let chat = id
+            let chat = id, l = line(b)
             afterSave { [weak self] in      // 真存进去了才放手
-                if let self, shelf.tail(chat)?.lines.contains(where: { $0.id == b.id && $0.text == b.text }) == true { strays[chat] = nil }
+                if let self, shelf.tail(chat)?.lines.contains(l) == true { strays[chat] = nil }
             }
         }
         if let all = rest.removeValue(forKey: id)?.filter({ here($0.who) }), let next = all.first {
+            if let line = owed.removeValue(forKey: id) { late.remove(line) }      // 接着说的这家看得到那句了，不用再单独答
             queue = Array(all.dropFirst())
             answer(as: next.who, gate: next.gate)
         } else { payOwed() }
@@ -1087,7 +1093,10 @@ import UserNotifications
 
     /// 说完还没轮到 AI 开口就去了别的对话：记着哪一句，回来接着答（不记的话，那句就一直没人回）
     private func payOwed() {
-        guard let line = owed.removeValue(forKey: id), !orphan, late.remove(line) != nil || bubbles.last(where: { !$0.empty })?.id == line else { return }
+        guard let line = owed.removeValue(forKey: id), !orphan else { return }
+        let tardy = late.remove(line) != nil
+        guard tardy || bubbles.last(where: { !$0.empty })?.id == line else { return }
+        due = tardy ? line : nil
         later()
     }
 
@@ -1179,6 +1188,7 @@ import UserNotifications
 
     /// 谁来回：群里按点名、轮流排好，一家一家说；不是群就现在接着的那一家
     func respond() {
+        due = nil
         settleRoom()      // 开着这段的时候在别处换过 AI：发之前再对一遍，不发给群外的
         if orphan, !isGroup { flash(String(localized: "这段对话的 AI 已断开，请新建对话")); return }
         guard isGroup else { queue = []; answer(); return }

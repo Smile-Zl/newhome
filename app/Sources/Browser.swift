@@ -47,7 +47,7 @@ import WebKit
     }
 
     private func sync() {
-        front = popup?.url ?? view.url
+        front = popup.map(\.url) ?? view.url      // 小窗刚弹出来、还没有网址：空着，不写底下那页的
         covered = popup != nil
         title = view.title ?? ""
         address = view.url.map(\.absoluteString).flatMap { $0 == "about:blank" ? nil : $0 } ?? ""
@@ -69,7 +69,10 @@ import WebKit
         return c.url
     }
 
-    func go(_ u: URL) {
+    @ObservationIgnored private var claim: UUID?      // 正要去的那一页是哪段对话里打开的：真换过去了才算它的
+    /// in：在哪段对话里打开的。没换过去之前谁也不算：眼前还是上一页，可能是别的对话的
+    func go(_ u: URL, in one: UUID? = nil) {
+        if let one { (claim, chat) = (one, nil) }
         trouble = ""
         closePopup()
         wanted = u
@@ -142,7 +145,10 @@ import WebKit
         return .cancel      // 网页想拉起别的 App：不去，人还在看这一页
     }
 
-    func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) { sync() }
+    func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
+        if w === view, let c = claim { (chat, claim) = (c, nil) }
+        sync()
+    }
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
         sync()
@@ -217,7 +223,7 @@ final class WebReader: NSObject, WKNavigationDelegate {
     func webView(_ w: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let u = action.request.url, ["http", "https", "about", "blob", "data"].contains(u.scheme?.lowercased() ?? "") else { return .cancel }
         if Provider.inside(u.absoluteString), !WebReader.lab { return .cancel }      // 不替网页去敲家里局域网的门
-        if !WebReader.lab, action.targetFrame?.isMainFrame == true, let h = u.host(), u.scheme?.hasPrefix("http") == true, await Task.detached(operation: { Net.resolvesInside(h) }).value { return .cancel }      // 名字看着正常、解析到家里的也不去：中途跳过去的一样拦
+        if !WebReader.lab, let h = u.host(), u.scheme?.hasPrefix("http") == true, await Task.detached(operation: { Net.resolvesInside(h) }).value { return .cancel }      // 名字看着正常、解析到家里的也不去：中途跳过去的一样拦
         if let only, action.targetFrame?.isMainFrame != false, u.scheme?.hasPrefix("http") == true, WebDesk.site(u) != only { moved = u; done = true; return .cancel }
         return .allow
     }
@@ -402,8 +408,7 @@ final class WebReader: NSObject, WKNavigationDelegate {
 extension Home {
     /// 打开浏览器：iPad 上在聊天右边，iPhone 上从底下升起
     func browse(_ u: URL?) {
-        if let u { WebDesk.shared.go(u) }
-        WebDesk.shared.chat = id
+        if let u { WebDesk.shared.go(u, in: id) } else { WebDesk.shared.chat = id }
         browsing = true
     }
 
@@ -594,7 +599,7 @@ struct BrowserPage: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .multilineTextAlignment(typing ? .leading : .center)
                     .padding(.horizontal, 12).padding(.vertical, 8).background(.fill.tertiary, in: .capsule)
-                    .onSubmit { if let u = WebDesk.target(typed) { desk.chat = home.id; desk.go(u) } }      // iPad 右边那栏开着换了对话：在哪段里打开的就算哪段的
+                    .onSubmit { if let u = WebDesk.target(typed) { desk.go(u, in: home.id) } }      // iPad 右边那栏开着换了对话：在哪段里打开的就算哪段的
                     .accessibilityIdentifier("网址")
                 Menu {
                     if let u = URL(string: desk.address) {
@@ -634,7 +639,7 @@ struct BrowserPage: View {
         .modifier(Asks(on: covers))
         .onAppear { show() }
         .onChange(of: desk.front) { if !typing { show() } }
-        .onChange(of: typing) { _, now in typed = now ? desk.address : typed; if !now { show() } }
+        .onChange(of: typing) { _, now in typed = now ? desk.front?.absoluteString ?? "" : typed; if !now { show() } }
     }
 
     /// 平时只摆网站的名字，点进去才是整条网址
@@ -653,7 +658,7 @@ struct BrowserPage: View {
             if !all.isEmpty {
                 Section(header: Text("最近访问").head()) {
                     ForEach(Array(all), id: \.self) { s in
-                        Button { if let u = WebDesk.target(s) { desk.chat = home.id; desk.go(u) } } label: { Label(s, systemImage: "globe") }.tint(.primary)
+                        Button { if let u = WebDesk.target(s) { desk.go(u, in: home.id) } } label: { Label(s, systemImage: "globe") }.tint(.primary)
                     }
                 }
             }
