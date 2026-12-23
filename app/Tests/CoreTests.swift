@@ -1258,7 +1258,7 @@ struct CoreTests {
 
     @Test func 被退回来工具还在() async throws {      // 假服务器学这几家的脾气（fake.py 的 picky）
         let turns = [Turn(mine: true, text: "在吗"), Turn(mine: false, text: "在"), Turn(mine: true, text: "几点了")]
-        for kind in ["strict", "newgpt", "inline", "fussy"] {
+        for kind in ["strict", "newgpt", "inline", "fussy", "drop"] {
             let c = Client(base: "http://127.0.0.1:8099/\(kind)/v1", style: .openai, key: "good")
             var text = ""
             for try await n in c.reply(turns, model: "m", system: "s") { if case .text(let s) = n { text += s } }

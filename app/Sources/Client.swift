@@ -476,7 +476,12 @@ nonisolated struct Client: Sendable {
         }
 
         let names = (asked["tools"] as? [[String: Any]] ?? []).map { $0["name"] as? String ?? ($0["function"] as? [String: Any])?["name"] as? String ?? "" }
-        let (bytes, response) = try await session.bytes(for: request, delegate: Near())
+        let bytes: URLSession.AsyncBytes, response: URLResponse
+        do { (bytes, response) = try await session.bytes(for: request, delegate: Near()) }
+        catch let e as URLError where e.code == .networkConnectionLost && tries < 2 {      // 换了网（Wi-Fi 到流量）：什么都还没收到，自己再发一次
+            try await Task.sleep(for: .seconds(Client.pause(tries, nil)))
+            return try await again(tries: tries + 1)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status != 200 {
             var text = ""
@@ -506,6 +511,9 @@ nonisolated struct Client: Sendable {
             reader.flush()
             while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
         } catch Trouble.busy where !stirred && tries < 2 {      // 先回了 200，流里才说忙不过来
+            try await Task.sleep(for: .seconds(Client.pause(tries, nil)))
+            return try await again(tries: tries + 1)
+        } catch let e as URLError where e.code == .networkConnectionLost && !stirred && tries < 2 {      // 接通了，一个字还没来就换了网
             try await Task.sleep(for: .seconds(Client.pause(tries, nil)))
             return try await again(tries: tries + 1)
         } catch Trouble.other(let why) where !stirred {      // 有的中转先回 200、在流里才说不认（已经想出来一段的不重来，会重复）
