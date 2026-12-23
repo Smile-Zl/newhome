@@ -30,7 +30,7 @@ nonisolated enum Realtime {
 
     /// 用哪个模型：它那边列出来的实时模型里挑（没列就用各家默认的）
     static func model(_ m: Mind) -> String {
-        let all = m.models
+        let all = (m.live ?? []) + m.models
         switch kind(m) {
         case .gemini:
             let live = all.filter { ($0.contains("live") || $0.contains("native-audio")) && !$0.contains("translate") && !$0.contains("transcribe") }

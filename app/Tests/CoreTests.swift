@@ -2214,6 +2214,12 @@ struct CoreTests {
         #expect(Realtime.inRate(.openai) == 24_000 && Realtime.inRate(.gemini) == 16_000)
         let o2 = Mind(id: "o", name: "o", base: "https://api.openai.com/v1", style: .openai, models: ["gpt-realtime-translate", "gpt-realtime-whisper", "gpt-realtime-2"], model: "gpt-5")
         #expect(Realtime.model(o2) == "gpt-realtime-2")      // 翻译、转写的不选
+        // 实时的型号不摆在聊天的名单里，另外记着
+        let raw = ["gpt-realtime-2.1", "gpt-realtime-2.1-mini", "gpt-live-1.2", "gpt-6.2-sol", "gpt-realtime-1.5"]
+        var o3 = Mind(id: "o", name: "o", base: "https://api.openai.com/v1", style: .openai, models: Provider.talking(raw), model: "gpt-6.2-sol")
+        #expect(o3.models == ["gpt-6.2-sol"] && Realtime.model(o3) == "gpt-realtime-2.1")
+        o3.live = Provider.speaking(["gpt-realtime-3", "gpt-6.2-sol"])
+        #expect(Realtime.model(o3) == "gpt-realtime-3")
         // 千问 3.8 只能在自己业务空间的地址上用
         let old = Mind(id: "q", name: "q", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", style: .openai, models: ["qwen3.8-omni-flash-realtime", "qwen3.5-omni-flash-realtime"], model: "qwen-max")
         let own = Mind(id: "q", name: "q", base: "https://ws1.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", style: .openai, models: [], model: "qwen-max")

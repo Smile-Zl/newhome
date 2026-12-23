@@ -53,8 +53,13 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
 
     /// 名单里混着画图、听写这些不能聊天的，先挑掉
     static func talking(_ models: [String]) -> [String] {
-        let not = ["embed", "whisper", "tts", "audio", "realtime", "image", "dall-e", "moderation", "transcribe", "rerank", "ocr", "imagen", "veo", "asr", "speech", "video", "sora", "bge-", "cosyvoice", "-instruct-0914", "babbage", "davinci", "aqa"]
+        let not = ["embed", "whisper", "tts", "audio", "realtime", "-live", "image", "dall-e", "moderation", "transcribe", "rerank", "ocr", "imagen", "veo", "asr", "speech", "video", "sora", "bge-", "cosyvoice", "-instruct-0914", "babbage", "davinci", "aqa"]
         return models.filter { m in !not.contains { m.lowercased().contains($0) } }
+    }
+
+    /// 名单里能实时通话的：聊天那份名单里不摆，另外记着，通话时从这里挑
+    static func speaking(_ models: [String]) -> [String] {
+        models.filter { m in ["realtime", "-live", "native-audio"].contains { m.lowercased().contains($0) } }
     }
 
     func pick(_ models: [String]) -> String? {
@@ -78,6 +83,7 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
     var models: [String]
     var model: String
     var windows: [String: Int]? = nil      // 那一家说的每个模型装得下多少 token
+    var live: [String]? = nil              // 那一家能实时通话的模型
     var limit: Int? = nil                  // 对方自己调的上下文（没调就是 usual）
     var blind: Bool? = nil                 // 这个模型试过看不了图：以后直接发认出的字
     var avatar: String? = nil              // 头像：pic:文件名（照片抠的）、一个 emoji、或者 #RRGGBB 纯色（灵动岛、锁屏、通知、小组件上用）

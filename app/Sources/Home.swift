@@ -2194,18 +2194,19 @@ import UserNotifications
             style = .openai
             got = try await Client(base: base, style: style, key: key, proxy: proxy).catalog()
         }
-        let models = Provider.talking(got.map(\.id))
+        let models = Provider.talking(got.map(\.id)), live = Provider.speaking(got.map(\.id))
         let windows = Dictionary(got.compactMap { m in m.window.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
         guard let model = p.pick(models) else { throw Trouble.other(String(localized: "此服务没有可用于对话的模型")) }
         try Task.checkCancellation()      // 验证的时候退出去了：原来的不动
         guard Keychain.write(p.id + ".proxy", proxy), Keychain.write(p.id, key) else { throw Trouble.other(String(localized: "密钥未能保存，请重试")) }
         let name = p.own && !p.local ? (URL(string: base)?.host() ?? p.name) : p.name
         stop()
-        var fresh = Mind(id: p.id, name: name, base: base, style: style, models: models, model: model, windows: windows.isEmpty ? nil : windows)
+        var fresh = Mind(id: p.id, name: name, base: base, style: style, models: models, model: model, windows: windows.isEmpty ? nil : windows, live: live)
         if let i = minds.firstIndex(where: { $0.keyID == p.id }) {      // 已经有它在用这家的连接：只换密钥和模型名单，名字头像聊天都留着
             for j in minds.indices where minds[j].keyID == p.id {
                 minds[j].base = base; minds[j].style = style; minds[j].models = models
                 minds[j].windows = windows.isEmpty ? nil : windows
+                minds[j].live = live
                 minds[j].blind = nil      // 换了连接：看不看得了图重新试
                 if !models.contains(minds[j].model) { minds[j].model = model }
             }
@@ -2248,11 +2249,11 @@ import UserNotifications
             let client = one.client
             Task {
                 guard let got = try? await client.catalog() else { return }
-                let list = Provider.talking(got.map(\.id))
+                let list = Provider.talking(got.map(\.id)), live = Provider.speaking(got.map(\.id))
                 let windows = Dictionary(got.compactMap { m in m.window.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
                 guard !list.isEmpty, let i = minds.firstIndex(where: { $0.id == one.id && $0.base == one.base }), minds[i].client.key == client.key else { return }      // 问的时候换了密钥：这份是旧账号的，不算
-                guard minds[i].models != list || (minds[i].windows ?? [:]) != windows else { return }
-                minds[i].models = list
+                guard minds[i].models != list || (minds[i].windows ?? [:]) != windows || minds[i].live != live else { return }
+                (minds[i].models, minds[i].live) = (list, live)
                 if !windows.isEmpty { minds[i].windows = windows }
                 keep()
             }
@@ -2344,6 +2345,7 @@ import UserNotifications
         minds[i].style = source.style
         minds[i].models = source.models
         minds[i].windows = source.windows
+        minds[i].live = source.live
         minds[i].model = model.flatMap { source.models.contains($0) ? $0 : nil } ?? source.model
         minds[i].link = source.keyID == mind.id ? nil : source.keyID
         minds[i].blind = nil      // 换了模型：看不看得了图重新试
