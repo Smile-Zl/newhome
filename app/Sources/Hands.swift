@@ -285,7 +285,7 @@ nonisolated struct Tool {
             if let all = any as? [Any] { return all.map(fill) }
             guard var d = any as? [String: Any] else { return any }
             for (k, v) in d { d[k] = fill(v) }
-            if d["type"] as? String == "array", d["items"] == nil { d["items"] = ["type": "string"] }
+            if d["type"] as? String == "array", d["items"] == nil { d["items"] = [String: Any]() }
             return d
         }
         var t = fill(raw) as? [String: Any] ?? raw

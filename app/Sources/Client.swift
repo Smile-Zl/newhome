@@ -170,12 +170,12 @@ nonisolated struct Reader {
     /// 那边说过「说完了」没有
     var ended: Bool { why != nil }
 
-    init(_ style: Provider.Style) { self.style = style }
+    init(_ style: Provider.Style, newer: Bool = false) { (self.style, self.newer) = (style, newer) }
 
     /// 喂一行，有新的就吐出来
     mutating func take(_ line: String) throws -> News? {
         guard line.hasPrefix("data:") else { return nil }
-        if line.trimmingCharacters(in: .whitespaces).hasSuffix("[DONE]") { why = why ?? "done" }
+        if line.trimmingCharacters(in: .whitespaces).hasSuffix("[DONE]"), !newer { why = why ?? "done" }      // 新接口另有说完了的那一句
         guard let d = JSON.read(String(line.dropFirst(5))) else { return nil }
         if let e = d["error"] as? [String: Any] { throw Trouble(stream: e) }
         let kind = d["type"] as? String ?? ""
@@ -489,7 +489,7 @@ nonisolated struct Client: Sendable {
             }
             throw bad
         }
-        var reader = Reader(style)
+        var reader = Reader(style, newer: new)
         // 千问开着搜索就当它搜过（它不一定说）：之后动东西先问
         if search, Client.native(style: style, base: base, model: model) == .qwen { reader.surelySearched() }
         var began = false, stirred = false      // 说出字了没有；有没有任何动静（想了一段、在那边搜过，重来就会重复）
@@ -602,6 +602,7 @@ nonisolated struct Client: Sendable {
     static func culprit(_ why: String, _ tools: [String]) -> String? {
         let ours = ["", "web_search", "$web_search", "load_tools"]      // 这几样不归这儿拿
         if let m = why.firstMatch(of: /function '([^']+)'/), tools.contains(String(m.1)), !ours.contains(String(m.1)) { return String(m.1) }
+        if let m = why.firstMatch(of: /function_declarations\[([0-9]+)/), let n = Int(m.1), tools.indices.contains(n) { return ours.contains(tools[n]) ? nil : tools[n] }      // Gemini 的写法：前面还有个 tools[0]，不算
         if let m = why.firstMatch(of: /tools[.\[]([0-9]+)/), let n = Int(m.1), tools.indices.contains(n), !ours.contains(tools[n]) { return tools[n] }
         return nil
     }

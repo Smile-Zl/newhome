@@ -641,20 +641,23 @@ nonisolated final class Wire: @unchecked Sendable {
     func say(_ text: String) {
         player.volume = loudness
         guard Tts.ready else { system(text); return }
-        let (prev, mine, no) = lock.withLock { () -> (Task<Void, Never>?, Int, Int) in queued += 1; jobNo += 1; return (jobs.keys.max().flatMap { jobs[$0] }, gen, jobNo) }
         let pace = Voice.pace * (soft ? 0.9 : 1)      // 睡眠定时器开着：接的声音服务也慢一点
-        let job = Task { [weak self] in
-            defer { if let self { self.lock.withLock { self.jobs[no] = nil } } }
-            let pcm = try? await Tts.pcm(text, pace: pace)
-            await prev?.value
-            guard let self, !Task.isCancelled else { return }
-            if let pcm, let b = Tts.buffer(pcm), let c = self.convert(b) {
-                self.put(c, gen: mine, last: true)
-            } else {
-                self.system(text, gen: mine, counted: true)      // 取不到：用自带的声音念，占原来那个位
+        lock.withLock {      // 占位、起任务、记下来在一把锁里：挂断、打断时一个都漏不掉
+            queued += 1
+            jobNo += 1
+            let prev = jobs.keys.max().flatMap { jobs[$0] }, mine = gen, no = jobNo
+            jobs[no] = Task { [weak self] in
+                defer { if let self { self.lock.withLock { self.jobs[no] = nil } } }
+                let pcm = try? await Tts.pcm(text, pace: pace)
+                await prev?.value
+                guard let self, !Task.isCancelled else { return }
+                if let pcm, let b = Tts.buffer(pcm), let c = self.convert(b) {
+                    self.put(c, gen: mine, last: true)
+                } else {
+                    self.system(text, gen: mine, counted: true)      // 取不到：用自带的声音念，占原来那个位
+                }
             }
         }
-        lock.withLock { if gen == mine { jobs[no] = job } else { job.cancel() } }      // 刚挂断、刚打断：不取了
     }
 
     /// iPhone 自带的声音：先变成声音块，从同一个引擎放出来（这样回声消除认得它）

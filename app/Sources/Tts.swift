@@ -139,7 +139,7 @@ nonisolated enum Tts {
     static func faithful(_ text: String, _ said: String) -> Bool {
         let a = text.lowercased().filter { $0.isLetter && !$0.isNumber }, b = said.lowercased().filter { $0.isLetter && !$0.isNumber }
         let loose = text.filter { $0.isNumber || $0.isSymbol }.count * 4 + 1
-        guard !a.isEmpty else { return b.count <= loose + 6 }
+        guard !a.isEmpty else { return b.count <= loose }
         var left: [Character: Int] = [:], hit = 0
         for c in b { left[c, default: 0] += 1 }
         for c in a where left[c, default: 0] > 0 { left[c, default: 0] -= 1; hit += 1 }
@@ -319,6 +319,9 @@ struct TtsPage: View {
             player = try? AVAudioPlayer(data: Tts.wav(pcm))
             player?.play()
             good = true; said = String(localized: "已启用。")
-        } catch let t as Tts.Trouble { if (kind, key, voice) == asked { good = false; said = Tts.words(t) } } catch { if (kind, key, voice) == asked { good = false; said = Tts.words(.net) } }
+        } catch {
+            guard !Task.isCancelled, (kind, key, voice) == asked else { return }
+            (good, said) = (false, Tts.words(error as? Tts.Trouble ?? .net))
+        }
     }
 }

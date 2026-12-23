@@ -582,7 +582,7 @@ extension Home {
             // 读到以后，同一回合后面几步想的时候可能复述过：那几步的原样也不带
             if hidLife || lifeSeen { raw = ""; cut = true; veiled = veiled || i > last }
             if hidLife { lifeSeen = true }
-            if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true; veiled = veiled || i > last }      // 原样里也有盖住的字
+            if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true; veiled = veiled || i >= last }      // 原样里也有盖住的字
             // 找帮手没问成的那段：换了别家来接这段聊天，也不带过去（原来那家自己写的，给它看没关系）
             if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.hasPrefix(Home.answered) { acts[j] = acts[j].slim } }
             if i > last, cut { broke = true }

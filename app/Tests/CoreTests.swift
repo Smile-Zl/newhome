@@ -1250,6 +1250,7 @@ struct CoreTests {
         #expect(throws: Trouble.other(String(localized: "回复中断"))) { try read(.openai, [
             #"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","call_id":"c","name":"undo_look"}}"#,
             #"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#]) }
+        #expect(throws: Trouble.other(String(localized: "回复中断"))) { _ = try Reader(.openai, newer: true).end() }      // 接通了一个字没来就断了
         #expect(throws: Trouble.other(String(localized: "回复中断"))) { try read(.openai, [#"{"type":"response.output_text.delta","output_index":0,"delta":"说到一"}"#]) }      // 没说「说完了」就断了
         #expect(throws: Trouble.busy) { try read(.openai, [#"{"type":"response.failed","response":{"error":{"code":"server_error","message":"x"}}}"#]) }
         #expect(throws: Trouble.money) { try read(.openai, [#"{"type":"error","code":"insufficient_quota","message":"You exceeded your current quota"}"#]) }
@@ -1273,6 +1274,7 @@ struct CoreTests {
         #expect(p?["ids"]?["items"] != nil && p?["type"]?["type"] as? String == "string" && deep["required"] as? [String] == ["ids"])
         #expect((p?["kind"]?["anyOf"] as? [[String: Any]])?.first?["items"] != nil)      // 里头的几选一留着
         #expect(Client.culprit("Invalid schema for function 'mcp_a': x", ["b", "mcp_a"]) == "mcp_a")
+        #expect(Client.culprit("GenerateContentRequest.tools[0].function_declarations[1].parameters.properties[ids].items: missing field.", ["b", "mcp_a"]) == "mcp_a")
         #expect(Client.culprit("tools.1.custom.input_schema: JSON schema is invalid", ["b", "mcp_a"]) == "mcp_a" && Client.culprit("messages.3: tool_use ids", ["b"]) == nil && Client.culprit("Invalid schema for function 'load_tools': x", ["load_tools"]) == nil)
     }
 

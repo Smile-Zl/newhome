@@ -2339,7 +2339,7 @@ import UserNotifications
         // 原来那家没有别的 AI 在用：连接留着，菜单里还能换回去（不留的话要重新填一次密钥）
         let old = minds[i], key = old.keyID
         var spares = (old.spares ?? []).filter { $0.key != source.keyID }
-        if key != source.keyID, !minds.contains(where: { $0.id != old.id && $0.keyID == key }) { spares.append(.init(key: key, base: old.base, style: old.style, models: old.models, windows: old.windows, model: old.model)) }
+        if key != source.keyID, !minds.contains(where: { $0.id != old.id && $0.keyID == key }) { spares.append(.init(key: key, base: old.base, style: old.style, models: old.models, windows: old.windows, live: old.live, model: old.model)) }
         minds[i].spares = spares.isEmpty ? nil : spares
         minds[i].base = source.base
         minds[i].style = source.style
