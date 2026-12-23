@@ -724,10 +724,12 @@ extension Home {
         // 这一回读过网页：网页里的话可能在使唤它。要动她的东西、往外发，先问一声
         // 要带出去的字写全：只看见「打开网页」不知道它把什么带走了
         var more = ""
-        for k in ["text", "subject", "url", "input", "copy", "prompt"] {
+        for k in ["text", "subject", "url", "input", "copy", "prompt", "ask"] {
             if let v = d[k] as? String, !v.isEmpty, !one.brief.contains(v) { more += "\n" + String(v.prefix(500)) }
         }
-        if tainted, (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now") && !(one.name == "home_board" && (d["act"] as? String ?? "list") == "list")) || one.name.hasPrefix(Mcp.prefix), !(await sure(String(localized: "读取网页后，AI 请求执行：\(one.brief)") + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
+        let edits = one.name == "make_file" && (d["replace"] as? Bool == true || d["back"] != nil || !(d["edits"] as? [Any] ?? []).isEmpty)      // 改掉已经有的文档；新写一份不问
+            || one.name == "set_switch" || one.name == "device" && (["torch_on", "torch_off"].contains(d["action"] as? String ?? "") || d["value"] != nil)
+        if tainted, edits || (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now") && !(one.name == "home_board" && (d["act"] as? String ?? "list") == "list")) || one.name.hasPrefix(Mcp.prefix), !(await sure(String(localized: "读取网页后，AI 请求执行：\(one.brief)") + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
         switch one.name {
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }

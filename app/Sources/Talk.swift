@@ -1963,6 +1963,8 @@ struct Steps: View {
 
 /// 一步工具调用的详情：输入、输出两块，各自能复制
 struct ActBlocks: View {
+    @Environment(Home.self) private var home
+    @Environment(\.dismiss) private var dismiss
     let act: Act
     @State private var copied: String?
 
@@ -1977,8 +1979,14 @@ struct ActBlocks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             block(String(localized: "输入"), ActBlocks.pretty(act.input))
-            if !act.result.isEmpty { block(String(localized: "输出"), ActBlocks.clean(act.result)) }
+            if !act.result.isEmpty { block(String(localized: "输出"), ActBlocks.clean(act.result), links: true) }
         }
+        .environment(\.openURL, OpenURLAction { u in      // 搜出来的网址点得开：先收起这一页，再打开浏览器
+            guard ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return .systemAction }
+            dismiss()
+            Task { try? await Task.sleep(for: .milliseconds(500)); home.browse(u) }
+            return .handled
+        })
     }
 
     /// 网页、搜索、外部工具前面那句〔……不是吩咐……〕是嘱咐 AI 的，还没同意那句后面的〔哪一份〕是给程序认的：都不给人看
@@ -1988,7 +1996,7 @@ struct ActBlocks: View {
         return String(s[s.index(after: end)...])
     }
 
-    private func block(_ name: String, _ text: String) -> some View {
+    private func block(_ name: String, _ text: String, links: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(name).font(.ui(.subheadline)).foregroundStyle(.secondary)
@@ -2001,7 +2009,7 @@ struct ActBlocks: View {
                 .buttonStyle(.plain).foregroundStyle(.secondary)
                 .accessibilityLabel(String(localized: "复制\(name)"))
             }
-            LongText(text: String(text.prefix(20000))).padding(14)
+            LongText(text: String(text.prefix(20000)), links: links).padding(14)
                 .background(.fill.tertiary, in: .rect(cornerRadius: 16, style: .continuous))
         }
     }
@@ -2010,12 +2018,24 @@ struct ActBlocks: View {
 /// 一大篇字：切成小段，看得见的才排。整篇当一段排的话，一万多字要排好几秒，点开半天弹不出来（12-19）
 struct LongText: View {
     private let parts: [String]
-    init(text: String) { parts = LongText.cut(text) }
+    private let links: Bool      // 里面的网址点得开
+    init(text: String, links: Bool = false) { (parts, self.links) = (LongText.cut(text), links) }
+
+    private static let finder = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    static func linked(_ s: String) -> AttributedString {
+        var a = AttributedString(s)
+        guard s.contains("http"), let finder else { return a }
+        for m in finder.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
+            guard let u = m.url, ["http", "https"].contains(u.scheme?.lowercased() ?? ""), let r = Range(m.range, in: a) else { continue }
+            a[r].link = u
+        }
+        return a
+    }
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(parts.indices, id: \.self) { i in
-                Text(parts[i].isEmpty ? " " : parts[i]).font(.ui(.footnote).monospaced())
+                (links ? Text(LongText.linked(parts[i].isEmpty ? " " : parts[i])) : Text(parts[i].isEmpty ? " " : parts[i])).font(.ui(.footnote).monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -28,6 +28,17 @@ import UIKit
         #expect(!t("下一步") && !t("下一步", form: true) && !t("退出", "https://a.com/logout") && !t("清空", "https://a.com/delete?id=1"))
     }
 
+    @Test func 要登录才看得到的认得准() {
+        #expect(Net.gated("请登录后查看完整内容") && Net.gated("Log in to continue") && Net.gated("登录") && Net.gated("扫码登录 打开 App 扫一扫"))
+        #expect(!Net.gated("我的账户\n余额 32.5 元\n最近登录：今天 09:12，杭州\n本月已消费 128 元，积分 340，优惠券 2 张，订单 3 笔，客服电话 95000") && !Net.gated(String(repeating: "正文", count: 300) + "请登录"))
+        #expect(Net.scripted("www.xiaohongshu.com") && Net.scripted("m.weibo.cn") && Net.scripted("x.com") && !Net.scripted("max.com") && !Net.scripted("mp.weixin.qq.com"))
+    }
+
+    @Test func 详情里的网址点得开() {
+        let a = LongText.linked("1. 标题\nhttps://a.com/x?y=1\n摘要")
+        #expect(a.runs.compactMap(\.link).map(\.absoluteString) == ["https://a.com/x?y=1"] && LongText.linked("没有网址").runs.compactMap(\.link).isEmpty)
+    }
+
     @Test func 长的一段段给() {
         let long = String(repeating: "字", count: 13_000)
         let a = Net.part("标题", "https://a.com", long, from: 0), b = Net.part("标题", "https://a.com", long, from: 12_000)
@@ -35,5 +46,6 @@ import UIKit
         let how = Net.part("标题", "https://a.com", "正文", from: 0, how: "这次没有用任何登录")
         #expect(how.split(separator: "\n").first?.contains("没有用任何登录") == true)      // 怎么看到的跟着给 AI，免得它自己编
         #expect(Net.part("", "https://a.com", "短", from: 9) == "已经读完了，一共 1 字")
+        #expect(!Net.part("", "https://a.com", "短", from: 9, cut: true).contains("读完了") && Net.part("", "https://a.com", "短", from: 0, cut: true).contains("后面还有没看到的"))      // 没收全的不说读完了
     }
 }

@@ -600,6 +600,7 @@ struct CoreTests {
         #expect(r?.url?.absoluteString.hasPrefix("http://10.0.0.2:8888/search?") == true && r?.url?.query?.contains("format=json") == true)
         let t = Seek.request("天气", kind: .tavily, key: "k", address: "", count: 3)
         #expect(t?.value(forHTTPHeaderField: "Authorization") == "Bearer k" && t?.httpMethod == "POST")
+        #expect(Seek.parse(Data(#"{"data":{"webPages":{"value":[{"name":"新闻","url":"https://c.cn","summary":"x","datePublished":"2026-12-20"}]}}}"#.utf8), kind: .bocha)?.first?.day == "2026-12-20")      // 日期带着
         #expect(Seek.words([], query: "q").contains("没搜到") && Seek.words([Seek.Hit(title: "T", url: "https://u", text: "x")], query: "q").contains("1. T\nhttps://u\nx"))
     }
 
