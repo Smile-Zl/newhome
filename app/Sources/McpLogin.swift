@@ -51,7 +51,7 @@ nonisolated enum McpLogin {
             var key = typed
             if let id { key = try await McpKeys.shared.key(id) }
             return (try await Mcp.list(server, key: key), nil)
-        } catch let e as Mcp.Trouble where (e == .key || e == .login) && typed.isEmpty {
+        } catch let e as Mcp.Trouble where [.key, .barred, .login].contains(e) && typed.isEmpty {
             let p = try await enter(server, web)
             return (try await Mcp.list(server, key: p.token), p)
         }
@@ -59,10 +59,11 @@ nonisolated enum McpLogin {
 
     @MainActor private static func enter(_ server: URL, _ web: WebAuthenticationSession) async throws -> Pass {
         let g = try await gate(server), door = McpDoor()
+        defer { door.close() }
         guard let port = await door.open() else { throw Mcp.Trouble.net }
         // 登到一半切出去看邮箱里的验证码：系统会把那个口子收走，回来照原样再开
         let watch = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in door.reopen() }
-        defer { NotificationCenter.default.removeObserver(watch); door.close() }
+        defer { NotificationCenter.default.removeObserver(watch) }
         let home = "http://localhost:\(port)/callback"
         let me = try await enroll(g, back: home)
         let verifier = dice(32), state = dice(16)
@@ -95,21 +96,22 @@ nonisolated enum McpLogin {
         guard covers(resource, server) else { throw Mcp.Trouble.shape }      // 说的是别的服务：不当真
         // 它写了几家能登的，挨个看；没写的（老一点的服务）就是它自己
         let doors = ((about?["authorization_servers"] as? [String]) ?? [origin(server)]).prefix(3).compactMap(secure)
+        var odd = false      // 有能登的，可是用的办法我们不会：别的几家都试完了才说
         for (from, u) in doors.flatMap({ d in spots(d).map { (d, $0) } }) {
             guard let d = await read(u), let issuer = d["issuer"] as? String, let a = secure(d["authorization_endpoint"] as? String), let t = secure(d["token_endpoint"] as? String) else { continue }
             // 说明得是它本人的：不然能把别家的登录码骗去。老一点的服务没写登录去哪儿，只要是同一家的网站就行
             guard about == nil ? kin(URL(string: issuer), server) : same(issuer, from.absoluteString) else { continue }
             if let list = d["protected_resources"] as? [String], !list.contains(where: { same($0, resource) }) { continue }      // 登录那边写了它管哪几个服务，这个不在里面：不把登录交给它
             guard let reg = secure(d["registration_endpoint"] as? String) else { continue }      // 要先在它后台登记应用的（GitHub）：只能填密钥
-            guard (d["code_challenge_methods_supported"] as? [String])?.contains("S256") == true else { throw Mcp.Trouble.said(String(localized: "暂不支持此服务的登录方式")) }
+            guard (d["code_challenge_methods_supported"] as? [String])?.contains("S256") == true else { odd = true; continue }
             var scope = param("scope", in: hint) ?? (about?["scopes_supported"] as? [String])?.joined(separator: " ")
             if let s = scope, !s.isEmpty, (d["scopes_supported"] as? [String])?.contains("offline_access") == true, !s.split(separator: " ").contains("offline_access") { scope = s + " offline_access" }      // 能自己续期的那一项
             let ways = d["token_endpoint_auth_methods_supported"] as? [String] ?? ["none"]
-            guard let way = ["none", "client_secret_post", "client_secret_basic"].first(where: ways.contains) else { throw Mcp.Trouble.said(String(localized: "暂不支持此服务的登录方式")) }
+            guard let way = ["none", "client_secret_post", "client_secret_basic"].first(where: ways.contains) else { odd = true; continue }
             return Gate(issuer: issuer, authorize: a, token: t, register: reg, resource: resource, scope: scope, signs: d["authorization_response_iss_parameter_supported"] as? Bool == true,
                         renews: (d["grant_types_supported"] as? [String])?.contains("refresh_token") ?? true, way: way)
         }
-        throw Mcp.Trouble.key
+        throw odd ? Mcp.Trouble.said(String(localized: "暂不支持此服务的登录方式")) : Mcp.Trouble.key
     }
 
     /// 一家登录服务的说明可能放的几个地方
@@ -288,14 +290,25 @@ nonisolated final class McpDoor: @unchecked Sendable {      // 里面的东西�
 
     /// 开起来，回它的端口；开不了是 nil
     func open() async -> UInt16? {
-        await withCheckedContinuation { c in queue.async { self.start { c.resume(returning: $0) } } }
+        await withCheckedContinuation { c in
+            queue.async {
+                self.start { c.resume(returning: $0) }
+                self.queue.asyncAfter(deadline: .now() + 3) { self.told(nil) }      // 三秒还没开起来：算开不了，不一直等
+            }
+        }
     }
 
+    /// 收掉旧的，一收干净马上照原来的端口再开
     func reopen() {
         queue.async {
             guard let old = self.listener else { return }
+            let again: @Sendable () -> Void = { [weak self, weak old] in
+                guard let self, let now = self.listener, now === old else { return }      // 登完关掉了、已经重开过了
+                self.start { _ in }
+            }
+            old.stateUpdateHandler = { if case .cancelled = $0 { again() } }
             old.cancel()
-            self.queue.asyncAfter(deadline: .now() + 0.2) { if self.listener === old { self.start { _ in } } }
+            self.queue.asyncAfter(deadline: .now() + 0.5, execute: again)      // 早就坏掉的那种不一定会再说一声
         }
     }
 

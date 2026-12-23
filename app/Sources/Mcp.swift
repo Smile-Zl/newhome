@@ -109,11 +109,11 @@ nonisolated enum Mcp {
 
     static func brief(_ name: String) -> String { find(name).map { String(localized: "使用「\($0.0.name)」的 \($0.1.name)") } ?? String(localized: "使用外部工具") }
 
-    nonisolated enum Trouble: Error, Equatable { case address, key, login, status(Int), said(String), shape, net }
+    nonisolated enum Trouble: Error, Equatable { case address, key, barred, login, status(Int), said(String), shape, net }
     static func words(_ t: Trouble) -> String {
         switch t {
         case .address: String(localized: "地址无效：需以 https:// 开头（局域网地址可使用 http://）")
-        case .key: String(localized: "需要密钥，或密钥不正确")
+        case .key, .barred: String(localized: "需要密钥，或密钥不正确")
         case .login: String(localized: "登录已失效，请在「MCP 服务」中轻点「刷新工具列表」重新登录")
         case .status(let s): String(localized: "服务返回错误（\(s)）")
         case .said(let m): String(localized: "服务返回：\(String(m.prefix(200)))")
@@ -153,8 +153,7 @@ nonisolated enum Mcp {
         let bytes: URLSession.AsyncBytes, response: URLResponse
         do { (bytes, response) = try await s.bytes(for: r) } catch { s.invalidateAndCancel(); throw Trouble.net }
         guard let http = response as? HTTPURLResponse else { s.invalidateAndCancel(); throw Trouble.net }
-        // 403 又写明「权限不够」的：密钥、登录都没问题，只是不让做这一样
-        if http.statusCode == 401 || http.statusCode == 403 && http.value(forHTTPHeaderField: "WWW-Authenticate")?.contains("insufficient_scope") != true { s.invalidateAndCancel(); throw Trouble.key }
+        if [401, 403].contains(http.statusCode) { s.invalidateAndCancel(); throw http.statusCode == 401 ? Trouble.key : Trouble.barred }
         guard (200..<300).contains(http.statusCode) else { s.invalidateAndCancel(); throw Trouble.status(http.statusCode) }
         return (bytes, http, s)
     }
@@ -264,12 +263,13 @@ nonisolated enum Mcp {
     static func call(_ s: McpServer, _ t: McpTool, args: [String: Any]) async throws -> (text: String, picture: Data?) {
         guard let url = tidy(s.url) else { throw Trouble.address }
         let key = try await McpKeys.shared.key(s.id)
-        do { return try await call(s, t, args: args, url: url, key: key) }
-        catch Trouble.key where McpLogin.pass(s.id) != nil {
-            let fresh = try await McpKeys.shared.key(s.id, bad: key)
-            do { return try await call(s, t, args: args, url: url, key: fresh) }
-            catch Trouble.key { throw Trouble.login }      // 新的也不认：得重新登
+        guard McpLogin.pass(s.id) != nil else { return try await call(s, t, args: args, url: url, key: key) }
+        do {
+            do { return try await call(s, t, args: args, url: url, key: key) }
+            catch Trouble.key { return try await call(s, t, args: args, url: url, key: try await McpKeys.shared.key(s.id, bad: key)) }
         }
+        catch Trouble.key { throw Trouble.login }      // 新的也不认：得重新登
+        catch Trouble.barred { throw Trouble.status(403) }      // 登着，只是不让做这一样
     }
 
     private static func call(_ s: McpServer, _ t: McpTool, args: [String: Any], url: URL, key: String) async throws -> (text: String, picture: Data?) {

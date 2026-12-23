@@ -1108,6 +1108,7 @@ import UserNotifications
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     if Task.isCancelled || id != chat { return }
                     try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
+                    if Task.isCancelled || id != chat { return }
                     let system = brief(mind)
                     loadedTools.formUnion(Home.hints(bubbles.last(where: \.mine)?.text ?? "", long: estimate(mind.model) > 15_000))      // 中途插进来的话也看
                     toolsOf[chat] = loadedTools
