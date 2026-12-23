@@ -262,12 +262,34 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
 
     var level: Float { lock.withLock { _level } }
 
-    /// 先连上、发设置（声音等服务器说设置好了再送）
+    /// 先连上、发设置（声音等服务器说设置好了再送）。断了再接也走这里：麦克风、喇叭一直开着，只换一条线
     func connect(_ req: URLRequest, setup: [String: Any]) async throws {
         let ws = URLSession.shared.webSocketTask(with: req)
-        lock.withLock { socket = ws }
+        let (old, over) = lock.withLock { () -> (URLSessionWebSocketTask?, Bool) in
+            guard !closed else { return (nil, true) }      // 接的时候挂了
+            let o = socket
+            socket = ws
+            sending = false
+            pending = Data()
+            return (o, false)
+        }
+        if over { throw CancellationError() }
+        old?.cancel(with: .goingAway, reason: nil)
         ws.resume()
         try await send(setup)
+    }
+
+    /// 又接上了：接着送声音
+    func resume() { lock.withLock { if !closed { sending = true } } }
+
+    /// 这条线坏了（送不出去）：掐掉，收消息的那边会知道，换一条。已经换过线的不算
+    private func snap(_ ws: URLSessionWebSocketTask) {
+        let now = lock.withLock { () -> Bool in
+            guard !closed, socket === ws else { return false }
+            sending = false
+            return true
+        }
+        if now { ws.cancel(with: .goingAway, reason: nil) }
     }
 
     /// 设置好了：开麦克风、开喇叭
@@ -291,8 +313,8 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
         let task = Task { [weak self] in
             for await chunk in stream {
                 guard let self else { return }
-                do { try await self.send(Realtime.append(k, chunk.base64EncodedString())) }
-                catch { self.lock.withLock { self._failed = true }; return }
+                guard let ws = self.lock.withLock({ self.sending && !self.closed ? self.socket : nil }) else { continue }      // 正在换线：攒着的几小截不送（新线的头一条得是设置）
+                do { try await ws.send(.string(JSON.write(Realtime.append(k, chunk.base64EncodedString())))) } catch { self.snap(ws) }      // 网断了、换了网：换一条线接着送
             }
         }
         lock.withLock { sending = true; outbox = box; sender = task }
@@ -525,9 +547,35 @@ extension Call {
             while !Task.isCancelled { self?.setLevel(link.level); try? await Task.sleep(for: .milliseconds(66)) }
         }
         defer { meter.cancel() }
+        var ready = Date.distantPast, up = false, drops = 0      // 上一次接上是什么时候、现在接着没有；连着断了几回
+        /// 线断了（换了网、那边到点收线）：说到的留下，换一条接回来，前面聊的重新带过去。接不回来回 false
+        func again() async -> Bool {
+            guard started, !link.failed, !gone() else { return false }
+            if up, Date.now.timeIntervalSince(ready) > 30 { drops = 0 }      // 好好说了一阵才断的：重新数
+            up = false
+            link.hush()
+            keepHalf()
+            (tail.on, tail.done, muted, playing, got) = (false, false, false, nil, 0)
+            for b in mine.values where b.text.isEmpty { b.text = "（语音）" }
+            mine = [:]
+            hers = nil
+            pay()
+            setSaid("")
+            setPhase(.starting)
+            while drops < 6 {
+                drops += 1
+                try? await Task.sleep(for: .seconds([0.3, 1, 2, 4, 8, 8][drops - 1]))
+                guard !gone(), !link.failed else { return false }
+                let brief = await home.callBrief(m)
+                guard !gone(), !link.failed else { return false }
+                if (try? await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: brief))) != nil { return true }
+            }
+            return false
+        }
         while !gone() {
             let raw: [String: Any]
             do { raw = try await link.next() } catch {
+                if await again() { continue }
                 if phase != .ended { trouble = started ? String(localized: "实时语音连接已断开") : String(localized: "实时语音未能接通，请检查密钥或关闭「实时语音」") }
                 setPhase(.ended)
                 return
@@ -538,9 +586,16 @@ extension Call {
             for e in Realtime.parse(k, raw) {
                 switch e {
                 case .ready:
-                    guard !started else { break }
+                    if started {      // 断了又接上的
+                        guard phase == .starting else { break }
+                        (ready, up) = (.now, true)
+                        link.resume()
+                        setPhase(.listening)
+                        break
+                    }
                     do { try link.start() } catch { trouble = String(localized: "麦克风暂时无法使用"); setPhase(.ended); return }
                     started = true
+                    (ready, up) = (.now, true)
                     began()
                     setPhase(.listening)
                 case .herStarted:      // 她开口了：它停下来听；这一回没说完的不再放
@@ -603,6 +658,11 @@ extension Call {
                         (tail.on, tail.done) = (false, true)
                         if phase == .speaking { setPhase(.listening) }
                     }
+                case .failed(let msg) where started && ["maximum duration", "session_expired", "session expired"].contains(where: { msg.localizedCaseInsensitiveContains($0) }):      // 一通打满了那边的上限：换一条接着说
+                    if await again() { break }
+                    trouble = String(localized: "实时语音连接已断开")
+                    setPhase(.ended)
+                    return
                 case .failed(let msg):
                     trouble = String(localized: "实时语音出错：\(String(msg.prefix(80)))")
                     setPhase(.ended)
