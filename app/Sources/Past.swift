@@ -81,6 +81,7 @@ struct Past: View {
     /// 列表和它的底（跟标题栏、弹窗分开写：一串太长编译器算不过来）
     private func list(_ ink: Color) -> some View {
         let edge = lead + 20      // 滚过这里，大字标题就钻到顶栏底下了
+        let all = shown, end = all.last?.id      // 算一次：每行都去算的话，几百段对话搜起来就卡
         return List {
           Group {
             Section {
@@ -91,7 +92,7 @@ struct Past: View {
                 .padding(.top, lead).padding(.bottom, 6)
                 .listRowInsets(.init()).listRowSeparator(.hidden)
             }
-            if !shown.isEmpty { Section { ForEach(shown) { row($0, ink, last: $0.id == shown.last?.id) }.onMove(perform: mover) } }      // 长按拖着换顺序（搜索时不能拖）
+            if !all.isEmpty { Section { ForEach(all) { row($0, ink, last: $0.id == end) }.onMove(perform: mover) } }      // 长按拖着换顺序（搜索时不能拖）
             // 一个搜索框：对话名字和聊过的原话一起找
             if !word.isEmpty, !lines.isEmpty {
                 Section {

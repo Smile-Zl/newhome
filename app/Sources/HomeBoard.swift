@@ -761,6 +761,7 @@ private struct BoardAdd: View {
             .navigationTitle("添加到首页").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .onAppear { cards = Board.cards; media = home.media() }
+            .task { await home.findMedia(); media = home.media() }
             .task(id: photo) {      // 跟着这一页：关掉了就不再往首页加
                 guard let item = photo else { return }
                 let d = try? await item.loadTransferable(type: Data.self)

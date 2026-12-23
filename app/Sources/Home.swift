@@ -247,6 +247,8 @@ import UserNotifications
     @ObservationIgnored var filmLoading: Set<String> = []      // 正在下载的
     @ObservationIgnored var filmAsking: Set<String> = []      // 正在问做好了没有的
     @ObservationIgnored var filmSending = 0      // 交出去了、还没等到回信的
+    var mediaBook: [UUID: Shots]?      // 各段对话里 AI 给的图（见 findMedia）。nil：还没翻过
+    @ObservationIgnored var ledgerKept: Ledger?      // 读进来的用量账本（见 ledger）
     var filmLost: Set<String> = []      // 那边不认这张单子的（多半换成了别的账号的密钥）
     @ObservationIgnored var brushing: Set<UUID> = []      // 哪几个泡泡正画着图、交着视频单子
     @ObservationIgnored let smalls: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.totalCostLimit = 80_000_000; return c }()      // 解好的小图（见 small）

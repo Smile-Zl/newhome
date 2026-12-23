@@ -56,6 +56,27 @@ import Testing
         #expect(Home.hints("帮我画一张海报").contains("draw") && Act(id: "3", name: "draw", input: #"{"prompt":"夜里","from":"drawn"}"#).brief == String(localized: "修改图片：\("夜里")"))
     }
 
+    /// 没开着的对话里的图：在后台翻出来，按列表的先后排；没变过的不重读
+    @MainActor @Test func 别的对话里的图也翻得到() async throws {
+        let s = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), one = UUID(), two = UUID()
+        func page(_ id: UUID, _ shot: String) -> Page {
+            var b = Page.Line(id: UUID(), mine: false, text: "画好了"), act = Act(id: "1", name: "draw", input: "{}", result: "画好了")
+            act.shot = shot
+            b.acts = [act]
+            return Page(id: id, lines: [Page.Line(id: UUID(), mine: true, text: "画一张"), b])
+        }
+        let first = Entry(id: one, title: "先", date: .now.addingTimeInterval(-60), who: nil), last = Entry(id: two, title: "后", date: .now, who: nil)
+        let a = "\(UUID().uuidString).jpg", b = "\(UUID().uuidString).jpg"
+        try s.save(page(one, a), [first])
+        try s.save(page(two, b), [last, first])
+        let h = Home(shelf: s)
+        await h.findMedia()
+        #expect(h.media() == [b, a])
+        let book = h.mediaBook
+        await h.findMedia()
+        #expect(h.mediaBook == book && Shots.read(s, one, book?[one] ?? Shots()).all == [a])
+    }
+
     @Test func 找得到回来的图() throws {
         let img = Data((0..<400).map { UInt8($0 % 251) }), b = img.base64EncodedString()
         func find(_ s: String) -> Brush.Got? { (try? JSONSerialization.jsonObject(with: Data(s.utf8))).flatMap { Brush.find($0) } }

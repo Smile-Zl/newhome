@@ -182,6 +182,7 @@ struct Works: View {
             }
             .navigationTitle(only?.title ?? String(localized: "作品")).navigationBarTitleDisplayMode(.inline)
             .toolbar(tabbed && only == nil && !home.editing("works") ? .hidden : .automatic, for: .navigationBar)      // 点着改这一页时顶栏要在：「完成」在上面
+            .task(id: home.filesVersion) { if only == nil || only == .media { await home.findMedia() } }
             .navigationDestination(item: $opened) { Works(only: $0).toolbarVisibility(.hidden, for: .tabBar) }
             .onChange(of: home.pageAsk) { if home.pageWanted == "works" { opened = nil } }      // 要来装饰作品页：资料库子页先收回来
             .toolbar { if only == .home, !home.apps.isEmpty { ToolbarItem(placement: .topBarTrailing) { viewMenu } } }
@@ -432,7 +433,7 @@ struct Works: View {
             ContentUnavailableView("暂无应用", systemImage: "square.grid.2x2", description: Text("可以让 AI 制作应用，例如「做一个记账应用」「做一个喝水打卡」。"))
         } else if side == .out, home.files().isEmpty {
             ContentUnavailableView("暂无文档", systemImage: "doc", description: Text("可以让 AI 将内容写成文档，例如计划、表格、网页，支持预览、编辑和分享。"))
-        } else if side == .media, home.media().isEmpty {
+        } else if side == .media, home.mediaBook != nil, home.media().isEmpty {
             ContentUnavailableView("暂无媒体", systemImage: "photo.on.rectangle", description: Text("AI 生成的图片会显示在这里。"))
         }
     }
@@ -902,12 +903,54 @@ extension Home {
         _ = filesVersion      // 拿掉一张，开着的页面跟着变
         var out: [String] = [], seen = Set(UserDefaults.standard.stringArray(forKey: "media.hidden") ?? [])
         for e in entries {
-            func drawn(_ acts: [Act]) -> [String] { acts.filter { $0.name == "draw" }.compactMap(\.shot) }
-            let lines = e.id == id && skip == 0 ? bubbles.filter { !$0.mine }.map { $0.pictures + drawn($0.acts) } : (shelf.page(e.id)?.lines.filter { !$0.mine }.map { ($0.pictures ?? []) + drawn($0.acts ?? []) } ?? [])
-            for n in lines.joined().reversed() where seen.insert(n).inserted { out.append(n) }
+            let all: [String] = e.id == id && skip == 0 ? bubbles.reversed().flatMap { $0.mine ? [] : Shots.of($0.pictures, $0.acts) } : mediaBook?[e.id]?.all ?? []      // 眼前这段照眼前的
+            for n in all where seen.insert(n).inserted { out.append(n) }
             if out.count > 300 { break }
         }
         return out
+    }
+
+    /// 把各段对话里的图翻一遍，在后台（一段一段整个读，聊得多的要一会儿）。没变过的不重读
+    func findMedia() async {
+        let ids = entries.map(\.id), had = mediaBook ?? [:], shelf = shelf
+        let got = await Task.detached(priority: .userInitiated) { () -> [UUID: Shots] in
+            var out: [UUID: Shots] = [:], n = 0
+            for i in ids {
+                let one = Shots.read(shelf, i, had[i] ?? Shots())
+                out[i] = one
+                n += one.all.count
+                if n > 600 { break }      // 只摆三百张，拿掉过的不算在里面
+            }
+            return out
+        }.value
+        if got != mediaBook { mediaBook = got }
+    }
+}
+
+/// 一段对话里 AI 给的图（新的在前）：按这段存成的几个文件记着，哪个没变过就不重读哪个
+nonisolated struct Shots: Equatable, Sendable {
+    var sig: [String: String] = [:]
+    var got: [String: [String]] = [:]
+    var order: [String] = []      // 从早到晚；最后一截叫空名字
+    var all: [String] { order.reversed().flatMap { got[$0] ?? [] } }
+
+    static func of(_ pictures: [String], _ acts: [Act]) -> [String] { (pictures + acts.filter { $0.name == "draw" }.compactMap(\.shot)).reversed() }
+    private static func names(_ lines: [Page.Line]) -> [String] { lines.reversed().flatMap { $0.mine ? [] : of($0.pictures ?? [], $0.acts ?? []) } }
+
+    static func read(_ shelf: Shelf, _ id: UUID, _ had: Shots) -> Shots {
+        let units = shelf.units(id, had: had.sig)
+        if !units.isEmpty, units.count == had.sig.count, units.allSatisfy({ had.sig[$0.name] == $0.sig }) { return had }
+        guard let main = units.first(where: { $0.name.isEmpty })?.sig, let page = shelf.tail(id) else { return Shots() }
+        var now = Shots()
+        for p in page.parts ?? [] {
+            guard let sig = units.first(where: { $0.name == p.name })?.sig else { continue }
+            now.order.append(p.name)
+            now.sig[p.name] = sig
+            now.got[p.name] = had.sig[p.name] == sig ? had.got[p.name] : shelf.part(id, p.name).map(names) ?? []
+        }
+        now.order.append("")
+        (now.sig[""], now.got[""]) = (main, names(page.lines))
+        return now
     }
 }
 

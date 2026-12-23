@@ -50,6 +50,7 @@ nonisolated struct Ledger: Codable, Sendable {
     struct Row: Codable, Sendable { var day: String; var model: String; var base: String; var usage: Usage }
     var rows: [Row] = []
 
+    static let queue = DispatchQueue(label: "ledger")      // 排着队在后台写
     static func file(_ chats: URL) -> URL { chats.appending(path: "usage.json") }
     static func load(_ chats: URL) -> Ledger { (try? JSONDecoder().decode(Ledger.self, from: Data(contentsOf: file(chats)))) ?? Ledger() }
     func save(_ chats: URL) { try? JSONEncoder().encode(self).write(to: Ledger.file(chats), options: .atomic) }
@@ -89,10 +90,19 @@ extension Home {
             b.model = model
             b.base = base
         }
-        var l = Ledger.load(shelf.home)
+        var l = ledger
         l.add(u, model: model, base: base)
-        l.save(shelf.home)
+        ledgerKept = l
+        Ledger.queue.async { [l, home = shelf.home] in l.save(home) }
         spent += 1
+    }
+
+    /// 用量账本：读一次就留在手上，几千行不每说一句都重读一遍
+    var ledger: Ledger {
+        if let l = ledgerKept { return l }
+        let l = Ledger.load(shelf.home)
+        ledgerKept = l
+        return l
     }
 }
 
@@ -125,7 +135,7 @@ struct UsageRow: View {
             Spacer()
             if !month.isEmpty { Text(String(localized: "本月 \(month.words)")).foregroundStyle(.secondary) }
         }
-        .task(id: "\(home.spent)|\(Ledger.day().prefix(7))|\(phase == .active)") { month = Ledger.load(home.shelf.home).total(String(Ledger.day().prefix(7))).reduce(Usage()) { $0 + $1.usage } }
+        .task(id: "\(home.spent)|\(Ledger.day().prefix(7))|\(phase == .active)") { month = home.ledger.total(String(Ledger.day().prefix(7))).reduce(Usage()) { $0 + $1.usage } }
     }
 }
 
@@ -207,7 +217,7 @@ struct UsagePage: View {
         }
         .modifier(Floor())
         .navigationTitle("用量").navigationBarTitleDisplayMode(.inline)
-        .task(id: home.spent) { ledger = Ledger.load(home.shelf.home) }
+        .task(id: home.spent) { ledger = home.ledger }
     }
 
     /// 这段时间里按模型合计
