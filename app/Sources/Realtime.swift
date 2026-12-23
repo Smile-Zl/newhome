@@ -36,11 +36,13 @@ nonisolated enum Realtime {
             let live = all.filter { ($0.contains("live") || $0.contains("native-audio")) && !$0.contains("translate") && !$0.contains("transcribe") }
             return live.first { !$0.contains("preview") } ?? live.first ?? "gemini-4-live"
         case .qwen:
-            let rt = all.filter { $0.contains("omni") && $0.contains("realtime") }
-            return rt.first ?? "qwen3-omni-flash-realtime"
+            // 3.8 只能在自己业务空间的地址（maas）上用，老地址连不上
+            let own = URL(string: m.base)?.host()?.lowercased().hasSuffix("maas.aliyuncs.com") == true
+            let rt = all.filter { $0.contains("omni") && $0.contains("realtime") && (own || !$0.contains("qwen3.8")) }
+            return rt.first ?? (own ? "qwen3.8-omni-flash-realtime" : "qwen3.5-omni-plus-realtime")
         default:
             let rt = all.filter { $0.contains("realtime") && !["transcribe", "translate", "whisper"].contains(where: $0.contains) }
-            return rt.first { !$0.contains("preview") && !$0.contains("mini") } ?? rt.first { !$0.contains("preview") } ?? rt.first ?? "gpt-realtime"
+            return rt.first { !$0.contains("preview") && !$0.contains("mini") } ?? rt.first { !$0.contains("preview") } ?? rt.first ?? "gpt-realtime-2.1"
         }
     }
 
@@ -80,7 +82,7 @@ nonisolated enum Realtime {
                     "input": [
                         "format": ["type": "audio/pcm", "rate": 24_000],
                         "turn_detection": ["type": "server_vad", "silence_duration_ms": 600],
-                        "transcription": ["model": "gpt-4o-mini-transcribe"],
+                        "transcription": ["model": "gpt-transcribe"],
                     ],
                     "output": ["format": ["type": "audio/pcm", "rate": 24_000], "voice": "marin"],
                 ],

@@ -99,7 +99,7 @@ nonisolated enum Seek {
         switch kind {
         case .none: return nil
         case .tavily: r = post("https://api.tavily.com/search", ["query": q, "max_results": count, "search_depth": "basic"])
-        case .bocha: r = post("https://api.bochaai.com/v1/web-search", ["query": q, "count": count, "summary": true])
+        case .bocha: r = post("https://api.bocha.cn/v1/web-search", ["query": q, "count": count, "summary": true])
         case .brave:
             r = get("https://api.search.brave.com/res/v1/web/search", [.init(name: "q", value: q), .init(name: "count", value: String(count))])
             r?.setValue(key, forHTTPHeaderField: "X-Subscription-Token")

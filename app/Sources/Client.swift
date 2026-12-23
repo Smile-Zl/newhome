@@ -72,7 +72,7 @@ nonisolated enum Trouble: Error, Equatable {
     init(stream e: [String: Any]) {
         let why = e["message"] as? String ?? "", low = (why + " " + (e["type"] as? String ?? "") + " " + (e["code"] as? String ?? "")).lowercased()
         if Trouble.broke(low) { self = .money }
-        else if ["overloaded_error", "rate_limit"].contains(where: { low.contains($0) }) { self = .busy }
+        else if ["overloaded_error", "rate_limit", "server_error", "server_is_overloaded"].contains(where: { low.contains($0) }) { self = .busy }
         else if Trouble.gone(why) { self = .other(Trouble.noModel) }
         else { self = .other(why.isEmpty ? String(localized: "发生错误") : why) }
     }
@@ -99,6 +99,8 @@ nonisolated struct Reader {
     private var why: String?      // 为什么停的；没有就是断在半截
     private var usage = Usage()   // 这一次用了多少 token
     private var searched = false  // 那边自己联网搜过（千问在用量里说）
+    private var items: [Int: [String: Any]] = [:], newer = false      // OpenAI 新接口：第几条 → 它发来的原样
+    private var spoke = -1, mused = false      // 上一截字是第几条的；已经想过一段了
     mutating func surelySearched() { searched = true }
 
     // 有的模型把想的夹在正文开头：<think>……</think>（MiniMax、本地跑的 R1、不少中转）。挑出来算思考，不混在话里
@@ -176,7 +178,8 @@ nonisolated struct Reader {
         if line.trimmingCharacters(in: .whitespaces).hasSuffix("[DONE]") { why = why ?? "done" }
         guard let d = JSON.read(String(line.dropFirst(5))) else { return nil }
         if let e = d["error"] as? [String: Any] { throw Trouble(stream: e) }
-        let news = style == .claude ? try claude(d) : openai(d)
+        let kind = d["type"] as? String ?? ""
+        let news = style == .claude ? try claude(d) : kind == "error" || kind.hasPrefix("response.") ? try piece(kind, d) : openai(d)
         if case .text(let s) = news { text += s }
         return news
     }
@@ -241,7 +244,69 @@ nonisolated struct Reader {
         return all.first
     }
 
+    /// OpenAI 新接口：每一截都写着是哪种、第几条
+    private mutating func piece(_ kind: String, _ d: [String: Any]) throws -> News? {
+        newer = true
+        let n = d["output_index"] as? Int ?? 0, item = d["item"] as? [String: Any], reply = d["response"] as? [String: Any], bit = d["delta"] as? String ?? ""
+        switch kind {
+        case "error": throw Trouble(stream: d)
+        case "response.failed": throw Trouble(stream: reply?["error"] as? [String: Any] ?? [:])
+        case "response.output_item.added":
+            items[n] = item
+            switch item?["type"] as? String {
+            case "function_call": return .doing(item?["name"] as? String ?? "", 0)
+            case "web_search_call":
+                searched = true
+                return .doing("web_search", 0)
+            default: return nil
+            }
+        case "response.output_item.done":
+            if let item { items[n] = item }
+            return nil
+        case "response.function_call_arguments.delta":
+            half[n, default: ""] += bit
+            return .doing(items[n]?["name"] as? String ?? "", half[n]?.utf8.count ?? 0)
+        case "response.output_text.delta", "response.refusal.delta":
+            if bit.isEmpty { return nil }
+            let gap = !text.isEmpty && spoke != n      // 动手前先说一句、后来再正式答：分开两段
+            spoke = n
+            return .text(gap ? "\n\n" + bit : bit)
+        case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
+            if bit.isEmpty { return nil }
+            mused = true
+            return .thought(bit)
+        case "response.reasoning_summary_part.added": return mused ? .thought("\n\n") : nil      // 想的一小节一小节来
+        case "response.completed", "response.incomplete":
+            if let u = reply?["usage"] as? [String: Any] { usage.modern(u) }
+            for (i, x) in (reply?["output"] as? [[String: Any]] ?? []).enumerated() where items[i] == nil { items[i] = x }
+            why = kind == "response.completed" ? "done" : (reply?["incomplete_details"] as? [String: Any])?["reason"] as? String ?? "length"
+            return nil
+        default: return nil
+        }
+    }
+
+    private func pieces() throws -> Said {
+        var acts: [Act] = [], out: [[String: Any]] = []
+        for n in items.keys.sorted() {
+            var x = items[n] ?? [:]
+            if x["type"] as? String == "function_call" {
+                if why != "done" { throw Trouble.other(String(localized: "回复中断")) }      // 参数写到一半就断了，不能照着做
+                var got = x["arguments"] as? String ?? ""
+                if got.isEmpty { got = half[n] ?? "" }
+                if got.isEmpty { got = "{}" }
+                x["arguments"] = JSON.read(got) == nil ? "{}" : got      // 没写对的不还回去
+                let id = x["call_id"] as? String ?? "call_\(n)"
+                x["call_id"] = id
+                acts.append(Act(id: id, name: x["name"] as? String ?? "", input: got))
+            }
+            out.append(x)
+        }
+        if why == "content_filter", text.isEmpty, acts.isEmpty { throw Trouble.other(String(localized: "AI 拒绝了此请求")) }
+        return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "output": out]), usage: usage, searched: searched)
+    }
+
     func end() throws -> Said {
+        if newer { return try pieces() }
         if why == "model_context_window_exceeded" { throw Trouble.other("prompt is too long (model_context_window_exceeded)") }      // 装满了：当成装不下，压一次重来
         if [nil, "length", "max_tokens"].contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Trouble.other(String(localized: "回复中断")) }
         var acts: [Act] = []
@@ -330,8 +395,39 @@ nonisolated struct Client: Sendable {
         return out
     }
 
+    /// 那边退回来了，看是嫌哪一样
+    private enum Fix { case search, eyes, brief, stale, strict, calm, effort, hands, count }
+
+    /// status 是空的：先回了 200、在流里才说不行。回 nil 是换什么都没用
+    private func fix(_ why: String, _ status: Int?, turns: [Turn], model: String, search: Bool, hands: Bool, blind: Bool, count: Bool) -> Fix? {
+        func at(_ all: Int...) -> Bool { status.map { all.contains($0) } ?? true }
+        func has(_ all: String...) -> Bool { all.contains { why.localizedCaseInsensitiveContains($0) } }
+        let new = modern(model)
+        if status != nil {
+            if search, at(400, 403, 404, 422), has("web_search", "enable_search", "search") { return .search }      // 这个账号、这个模型不让联网搜
+            if !blind, at(400, 404, 415, 422), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(why) { return .eyes }      // 看不了图
+        }
+        guard at(400, 404, 422) else { return nil }
+        if new, Client.briefless(why), !Client.noSearch(Client.briefSpot(base, model)) { return .brief }
+        if new, Client.stale(why), turns.contains(where: { !$0.raw.isEmpty }) { return .stale }
+        if hands, !new, style == .openai {
+            // 带着工具时，要把它以前想过的也还回去（DeepSeek、Kimi 的规矩，中转上的也是）
+            if has("reasoning_content") {
+                if !strict(model) { return .strict }
+                if deep, !calm(model) { return .calm }
+            }
+            // GPT 新型号走老接口：想和用工具只能选一样。留住工具
+            if !calm(model), has("/v1/responses") || has("reasoning_effort") && has("function tools") { return .calm }
+        }
+        if !effort.isEmpty, status != 404, Client.effortless(why) { return .effort }      // 不认思考强度（要排在下面那条前面，不然会被当成「不会用工具」）
+        if hands, new ? has("tool") && has("not support", "unsupported") : Client.clumsy(why) { return .hands }
+        if status != nil, count, at(400, 422), why.contains("stream_options") { return .count }      // 有的服务商不认「顺便报用量」
+        return nil
+    }
+
     private func talk(_ turns: [Turn], model: String, system: String, off: Set<Part>, blocked: Set<String> = [], later: Set<String> = [], hands: Bool, count: Bool = true, blind: Bool = false, search searching: Bool = false, tries: Int = 0, _ out: AsyncThrowingStream<News, any Error>.Continuation) async throws {
-        var (session, request) = try open(style == .claude ? "messages" : "chat/completions", wait: 300)
+        let new = modern(model)
+        var (session, request) = try open(style == .claude ? "messages" : new ? "responses" : "chat/completions", wait: 300)
         defer { session.finishTasksAndInvalidate() }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -339,30 +435,49 @@ nonisolated struct Client: Sendable {
         var asked = body(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, blind: blind)
         let spot = base + "|" + model, search = searching && !Client.noSearch(spot)      // 这家这个模型说过不让搜：这次打开 app 里不再试
         if search { asked = Client.withSearch(asked, style: style, base: base, model: model) }      // 能自己联网搜的那几家：打开
-        if style == .openai, count { asked["stream_options"] = ["include_usage": true] }      // 让它最后报一下用了多少
+        if style == .openai, count, !new { asked["stream_options"] = ["include_usage": true] }      // 让它最后报一下用了多少
         request.httpBody = Data(JSON.write(asked).utf8)
+
+        func again(_ by: Client? = nil, turns other: [Turn]? = nil, hands h: Bool? = nil, count c: Bool? = nil, blind b: Bool? = nil, search s: Bool? = nil, tries n: Int = 0) async throws {
+            try await (by ?? self).talk(other ?? turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: h ?? hands, count: c ?? count, blind: b ?? blind, search: s ?? search, tries: n, out)
+        }
+        /// 去掉它嫌的那一样，再发一次。试出来的都记住：后面几步、下一句不用再撞一回
+        func mend(_ f: Fix) async throws {
+            switch f {
+            case .search:
+                Client.refuse(spot)
+                try await again(search: false)
+            case .eyes: try await again(turns: await Client.letters(turns), blind: true)      // 图换成手机认出的字
+            case .brief:
+                Client.refuse(Client.briefSpot(base, model))
+                try await again()
+            case .stale: try await again(turns: turns.map { t in var x = t; x.raw = ""; return x })
+            case .strict:
+                Client.refuse(strictSpot(model))
+                try await again()
+            case .calm:
+                Client.refuse(calmSpot(model))
+                try await again()
+            case .effort:
+                Client.refuse(Client.effortSpot(base, model, effort))      // 菜单里那一栏也收起
+                var plain = self
+                plain.effort = ""
+                try await again(plain)
+            case .hands: try await again(hands: false, search: false)
+            case .count: try await again(count: false)
+            }
+        }
+
         let (bytes, response) = try await session.bytes(for: request, delegate: Near())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status != 200 {
             var text = ""
             for try await line in bytes.lines { text += line }
-            // 这个账号、这个模型不让联网搜：关掉搜索再发一次
-            if search, [400, 403, 404, 422].contains(status), ["web_search", "enable_search", "search"].contains(where: { text.localizedCaseInsensitiveContains($0) }) { Client.refuse(spot); return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: false, out) }
-            // 看不了图：图换成手机认出的字再发一次
-            if !blind, [400, 404, 415, 422].contains(status), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(text) { return try await talk(await Client.letters(turns), model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: true, search: search, out) }
-            // 这个模型不认思考强度：去掉再发一次（要排在下面那条前面，不然会被当成「不会用工具」把工具关掉）
-            if !effort.isEmpty, [400, 422].contains(status), Client.effortless(text) {
-                Client.refuse(Client.effortSpot(base, model, effort))      // 记住：后面几步、下回都不带了，菜单里那一栏也收起
-                var plain = self
-                plain.effort = ""
-                return try await plain.talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, out)
-            }
-            if hands, [400, 404, 422].contains(status), Client.clumsy(text) { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: false, count: count, blind: blind, search: false, out) }
-            if count, [400, 422].contains(status), text.contains("stream_options") { return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: false, blind: blind, search: search, out) }      // 有的服务商不认「顺便报用量」
+            if let f = fix(text, status, turns: turns, model: model, search: search, hands: hands, blind: blind, count: count) { return try await mend(f) }
             let bad = Trouble(status: status, body: text)
             if bad == .busy, tries < 2 {      // 那边一时忙不过来：自己等一下再试两次，不用人来点
                 try await Task.sleep(for: .seconds(Client.pause(tries, (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after"))))
-                return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, tries: tries + 1, out)
+                return try await again(tries: tries + 1)
             }
             throw bad
         }
@@ -384,15 +499,10 @@ nonisolated struct Client: Sendable {
             while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
         } catch Trouble.busy where !stirred && tries < 2 {      // 先回了 200，流里才说忙不过来
             try await Task.sleep(for: .seconds(Client.pause(tries, nil)))
-            return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, tries: tries + 1, out)
-        } catch Trouble.other(let why) where !effort.isEmpty && !began && Client.effortless(why) {
-            // 有的中转先回 200、在流里才说不认：一样去掉再发（排在「不会用工具」前面）
-            Client.refuse(Client.effortSpot(base, model, effort))
-            var plain = self
-            plain.effort = ""
-            return try await plain.talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, count: count, blind: blind, search: search, out)
-        } catch Trouble.other(let why) where hands && !began && Client.clumsy(why) {
-            return try await talk(turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: false, count: count, blind: blind, out)
+            return try await again(tries: tries + 1)
+        } catch Trouble.other(let why) where !began {      // 有的中转先回 200、在流里才说不认
+            guard let f = fix(why, nil, turns: turns, model: model, search: search, hands: hands, blind: blind, count: count) else { throw Trouble.other(why) }
+            return try await mend(f)
         }
         var said = try reader.end()
         // 断在半截（中转把断掉的流当说完了收尾）：只有这家以前好好说过「说完了」的才这么算，有的中转从来不说
@@ -423,7 +533,7 @@ nonisolated struct Client: Sendable {
     static func aloud(_ base: String, _ model: String) -> Bool { base.hasPrefix("https://api.anthropic.com") && model.firstMatch(of: /^claude-(opus|sonnet|haiku|fable)-5/) != nil }
 
     /// 哪几家自己能联网搜
-    enum Native: Equatable { case claude, qwen, glm, kimi, openai }
+    enum Native: Equatable { case claude, qwen, glm, kimi, openai }      // openai：新接口里的 web_search，或者专门搜网页的那种型号
     static func native(style: Provider.Style, base: String, model: String) -> Native? {
         let host = URL(string: base)?.host()?.lowercased() ?? ""
         if style == .claude { return host == "api.anthropic.com" ? .claude : nil }
@@ -432,7 +542,7 @@ nonisolated struct Client: Sendable {
         // Kimi 的老式内置搜索只认 K2 及以前的；新模型照常用 app 里的搜索
         if host == "api.moonshot.cn" || host == "api.moonshot.ai", !model.lowercased().contains("k3") { return .kimi }
         // OpenRouter 的搜索插件每句都会搜（话会发给第三方搜索）：不开，用 app 里的
-        if host == "api.openai.com", model.localizedCaseInsensitiveContains("search") { return .openai }
+        if host == "api.openai.com" { return .openai }
         return nil
     }
 
@@ -450,7 +560,7 @@ nonisolated struct Client: Sendable {
         case .qwen: a["enable_search"] = true
         case .glm: tools.append(["type": "web_search", "web_search": ["enable": true, "search_engine": "search_std", "search_result": true]])
         case .kimi: tools.append(["type": "builtin_function", "function": ["name": "$web_search"]])
-        case .openai: a["web_search_options"] = [String: Any]()
+        case .openai: if modern(style: style, base: base, model: model) { tools.append(["type": "web_search"]) } else { a["web_search_options"] = [String: Any]() }
         }
         if tools.isEmpty { a["tools"] = nil } else { a["tools"] = tools }
         return a
@@ -463,7 +573,7 @@ nonisolated struct Client: Sendable {
     }
 
     /// 对方这一句发过去的样子：记忆、时间、图、字
-    private func mineContent(_ t: Turn, blind: Bool) -> Any {
+    func mineContent(_ t: Turn, blind: Bool) -> Any {
         var words = t.text
         if !t.pictures.isEmpty, blind {
             words = "〔对方发了 \(t.pictures.count) 张图，你这个模型看不了图。\(t.sight.hasPrefix("（") && t.sight.contains("帮忙看的）") ? "" : "手机自己看了一眼：")\(t.sight.isEmpty ? "（没看出什么）" : t.sight)〕" + (words.isEmpty ? "" : "\n" + words)
@@ -488,6 +598,9 @@ nonisolated struct Client: Sendable {
         let usable = Tool.all.filter { ($0.part.map { !off.contains($0) } ?? true) && !blocked.contains($0.name) }
         let waiting = usable.filter { later.contains($0.name) }
         let tools = usable.filter { !later.contains($0.name) } + (waiting.isEmpty ? [] : [Tool.loader(waiting)])
+        if modern(model) { return modernBody(turns, model: model, system: system, tools: tools, hands: hands, blind: blind) }
+        // 带着工具、又开着思考的 DeepSeek、Kimi：以前想过的也要还回去，少一段它就报错
+        let rest = hands && calm(model) || deep && effort == "none", back = hands && !rest && strict(model)
         var all: [String: Any] = ["model": model, "stream": true]
         var said: [[String: Any]] = style == .openai ? [["role": "system", "content": system]] : []
         let last = turns.lastIndex(where: \.mine) ?? 0
@@ -505,9 +618,9 @@ nonisolated struct Client: Sendable {
             // 原样还回去；Claude 想过的东西只在这一轮里有用，以前的不带
             var raw = hands && (style == .openai || i > last) ? JSON.read(t.raw) : nil
             // 它想过的那一大段（DeepSeek 这类会把整份代码在思考里打一遍草稿）：只在这一回合里连着动手时要原样还回去，
-            // 对方说了下一句以后就不再带。不然以后每一句都把那一大段重发一遍，白花钱
+            // 对方说了下一句以后就不再带。不然以后每一句都把那一大段重发一遍，白花钱。非要还的那几家：只还个头尾
             if i < last {
-                raw?["reasoning_content"] = nil; raw?["reasoning"] = nil
+                raw?["reasoning_content"] = back ? Client.short(raw?["reasoning_content"] as? String) : nil; raw?["reasoning"] = nil
                 if let c = raw?["content"] as? String, c.contains("<think") { raw?["content"] = Reader.bare(c) }
             }
             if i < near, acts != t.acts, var calls = raw?["tool_calls"] as? [[String: Any]], calls.count == acts.count {
@@ -539,7 +652,14 @@ nonisolated struct Client: Sendable {
                 if !seen.isEmpty { said.append(["role": "user", "content": ([["type": "text", "text": "（刚才截的屏）"]] as [[String: Any]]) + seen.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0.base64EncodedString()]] as [String: Any] }]) }
             }
         }
-        if style == .openai, !effort.isEmpty, !Client.refusedEffort(base, model, effort) { all["reasoning_effort"] = effort }
+        if back {
+            for i in said.indices where said[i]["role"] as? String == "assistant" && (said[i]["reasoning_content"] as? String ?? "").isEmpty { said[i]["reasoning_content"] = "（略）" }      // 没留下的也得占个位
+        }
+        if style == .openai {
+            if rest, deep { all["thinking"] = ["type": "disabled"] }      // DeepSeek 关掉思考是这么写的
+            else if rest { all["reasoning_effort"] = "none" }
+            else if !effort.isEmpty, !Client.refusedEffort(base, model, effort) { all["reasoning_effort"] = effort }
+        }
         all["messages"] = said
         switch style {
         case .claude:
@@ -555,6 +675,22 @@ nonisolated struct Client: Sendable {
             if hands { all["tools"] = tools.map { ["type": "function", "function": ["name": $0.name, "description": $0.about, "parameters": $0.schema] as [String: Any]] as [String: Any] } }
         }
         return all
+    }
+
+    /// 接的是 DeepSeek 官方
+    private var deep: Bool { URL(string: base)?.host()?.lowercased() == "api.deepseek.com" }
+    /// 带着工具时，以前想过的也要还回去：DeepSeek、Kimi 官方写明了的；别处的试出来一次就记住
+    func strict(_ model: String) -> Bool {
+        guard style == .openai else { return false }
+        return deep || ["api.moonshot.cn", "api.moonshot.ai"].contains(URL(string: base)?.host()?.lowercased() ?? "") || Client.noSearch(strictSpot(model))
+    }
+    private func strictSpot(_ model: String) -> String { "strict|" + base + "|" + model }
+    /// 想和用工具只能选一样的：不让它想，留住工具
+    private func calm(_ model: String) -> Bool { Client.noSearch(calmSpot(model)) }
+    private func calmSpot(_ model: String) -> String { "calm|" + base + "|" + model }
+    private static func short(_ s: String?) -> String? {
+        guard let s, s.count > 900 else { return s }
+        return String(s.prefix(600)) + "\n……\n" + String(s.suffix(300))
     }
 
     /// 官方的新模型不肯接一句话时，能让服务器换个模型接着答

@@ -34,7 +34,7 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
     }
 
     static let all = [
-        Provider(id: "deepseek", name: "DeepSeek", base: "https://api.deepseek.com/v1", keys: "https://platform.deepseek.com/api_keys", likes: ["deepseek-chat"], words: ["deepseek", "深度求索"]),
+        Provider(id: "deepseek", name: "DeepSeek", base: "https://api.deepseek.com/v1", keys: "https://platform.deepseek.com/api_keys", likes: ["deepseek-flash", "deepseek"], words: ["deepseek", "深度求索"]),
         Provider(id: "claude", name: "Claude", base: "https://api.anthropic.com/v1", style: .claude, keys: "https://platform.claude.com/settings/keys", abroad: true, likes: ["claude-opus", "claude-sonnet"], words: ["claude", "克劳德"], plan: true),
         Provider(id: "openai", name: "GPT", base: "https://api.openai.com/v1", keys: "https://platform.openai.com/api-keys", abroad: true, likes: ["gpt-"], words: ["gpt", "openai"]),
         Provider(id: "gemini", name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", keys: "https://aistudio.google.com/apikey", abroad: true, likes: ["models/gemini-pro-latest", "models/gemini-flash-latest", "models/gemini"], words: ["gemini", "谷歌"], pay: "有免费额度"),
@@ -59,7 +59,8 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
 
     func pick(_ models: [String]) -> String? {
         // 名单是新的在前：同一系列里先不挑小号的、专门写代码搜网页的（最新出的常常是 mini）
-        let side = ["mini", "nano", "lite", "codex", "search", "instruct", "oss"]
+        var side = ["mini", "nano", "lite", "codex", "search", "instruct", "oss"]
+        if id == "openai" { side += ["astra", "pro", "luna", "cyber", "rosalind", "chat"] }      // 平常聊天用中间那档（Sol）：Astra、Pro 贵好几倍，Luna 是小号
         for l in likes {
             let all = models.filter { $0.hasPrefix(l) }
             if let m = models.first(where: { $0 == l }) ?? all.first(where: { m in !side.contains { m.dropFirst(l.count).lowercased().contains($0) } }) ?? all.first { return m }
@@ -102,7 +103,11 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
         let all: [(value: String, title: String)]
         if style == .claude { all = Client.aloud(base, model) ? [("low", String(localized: "低")), ("medium", String(localized: "中")), ("high", String(localized: "高")), ("xhigh", String(localized: "超高")), ("max", String(localized: "最高"))] : [] }      // 跟请求里真带上的对上
         else if onDeepSeek { all = [("none", String(localized: "关闭")), ("low", String(localized: "低")), ("high", String(localized: "高")), ("max", String(localized: "最高"))] }
-        else if URL(string: base)?.host()?.lowercased() == "api.openai.com" { all = [("low", String(localized: "低")), ("medium", String(localized: "中")), ("high", String(localized: "高"))] }      // 别的档各个型号认的不一样，只摆都认的
+        else if URL(string: base)?.host()?.lowercased() == "api.openai.com", Client.thinks(model) {
+            var some: [(value: String, title: String)] = [("low", String(localized: "低")), ("medium", String(localized: "中")), ("high", String(localized: "高"))]
+            if model.lowercased().firstMatch(of: /^gpt-([6-9]|[1-9][0-9])/) != nil { some += [("xhigh", String(localized: "超高")), ("max", String(localized: "最高"))] }      // GPT-6 起多两档
+            all = some
+        }
         else { all = [] }
         return all.filter { !Client.refusedEffort(base, model, $0.value) }      // 试过不认的那一档不摆
     }
@@ -124,7 +129,10 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
             return m.contains("claude-3") || m.contains("-4") ? 200_000 : 1_000_000
         }
         if m.contains("gemini") || m.hasPrefix("gpt-4.1") { return 1_000_000 }
-        if m.hasPrefix("gpt-5") || m.hasPrefix("gpt-6") { return 400_000 }
+        if m.hasPrefix("gpt-6") { return 1_050_000 }
+        if m.hasPrefix("gpt-5") { return 400_000 }
+        if onDeepSeek || ["kimi-k3", "glm-5.3", "glm-5.4"].contains(where: { m.contains($0) }) { return 1_000_000 }
+        if m.contains("glm-5") || m.contains("glm-4.7") { return 200_000 }
         if m.contains("kimi") || m.contains("minimax") { return 256_000 }
         return style == .claude ? 1_000_000 : 128_000
     }

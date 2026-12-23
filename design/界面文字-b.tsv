@@ -270,7 +270,7 @@ Sources	暂时无法回复。你可以轻点「添加 AI 连接」自行选择�
 Sources	iPhone 内置		iPhone Built-In
 Sources	音色 ID（可在 ElevenLabs 的 Voices 页面复制）		Voice ID (copy it from the Voices page in ElevenLabs)
 Sources	音色 ID，例如 female-shaonv、male-qn-jingying		Voice ID, e.g., female-shaonv, male-qn-jingying
-Sources	音色，例如 coral、nova、alloy、sage		Voice, e.g., coral, nova, alloy, sage
+Sources	音色，例如 coral、marin、cedar、sage		Voice, e.g., coral, marin, cedar, sage
 Sources	密钥不正确，或额度已用完		The key is incorrect, or your quota has run out.
 Sources	声音服务返回错误（%lld）		The voice service returned an error (%lld).
 Sources	声音服务返回：%@		Voice service message: %@

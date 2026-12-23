@@ -33,7 +33,13 @@ import Testing
         let parts = gem.body["input"] as? [[String: Any]]
         #expect(gem.path == "interactions" && gem.body["model"] as? String == "gemini-nano-banana-3" && parts?.count == 2 && parts?[1]["data"] as? String == photo.base64EncodedString())
         let sili = Brush.ask(.silicon, "Qwen/Qwen-Image-Edit-2509", "改", "square", photo: photo)
-        #expect((sili.body["image"] as? String)?.hasPrefix("data:image/jpeg;base64,") == true && sili.body["image_size"] == nil)
+        #expect((sili.body["images"] as? [[String: String]])?.first?["url"]?.hasPrefix("data:image/jpeg;base64,") == true && sili.body["image"] == nil && sili.body["image_size"] == nil)
+        // 千问走它自己那套：图在前、话在后，尺寸用星号
+        let qw = Brush.ask(.qwen, "qwen-image-2.1-pro", "改成夜里", "tall", photo: photo)
+        let words = (((qw.body["input"] as? [String: Any])?["messages"] as? [[String: Any]])?.first?["content"] as? [[String: Any]]) ?? []
+        #expect(qw.path == "services/aigc/multimodal-generation/generation" && words.count == 2 && words[0]["image"] is String && words[1]["text"] as? String == "改成夜里")
+        #expect((Brush.ask(.qwen, "qwen-image-2.1-pro", "猫", "tall", photo: nil).body["parameters"] as? [String: Any])?["size"] as? String == "928*1664")
+        #expect(Brush.ask(.qwen, "qwen-image-2.1-pro", "猫", "tall", photo: nil, lean: true).body["parameters"] == nil && Brush.drawing(["wan2.6-t2i", "qwen-image-3.0"], .qwen) == ["qwen-image-3.0"])
         let lean = Brush.ask(.openai, "gpt-image-2.6-flare", "猫", "wide", photo: nil, lean: true)
         #expect(gem.body["store"] as? Bool == false && Brush.drawing(["MiniMax-H3-Image", "image-01"], .minimax) == ["image-01"])
         #expect(lean.body.count == 2)      // 嫌多写了什么：只留型号和画面

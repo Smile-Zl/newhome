@@ -17777,12 +17777,12 @@
         }
       }
     },
-    "音色，例如 coral、nova、alloy、sage": {
+    "音色，例如 coral、marin、cedar、sage": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Voice, e.g., coral, nova, alloy, sage"
+            "value": "Voice, e.g., coral, marin, cedar, sage"
           }
         }
       }

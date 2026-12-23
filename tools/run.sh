@@ -3,20 +3,20 @@
 # 说明里带「录像」会录全程；tools/frames.py 能把录像里每次画面大变拆成一帧帧
 # 测试由 ping 分支的机器人发起（失败不给人发邮件），苹果机器排不到会自动重排
 cd "$(dirname "$0")/.." || exit 1
-export GIT_TERMINAL_PROMPT=0
+export GIT_TERMINAL_PROMPT=0      # 取网的都限了时：12-24 卡在一条 git 上，结果早出来了还在干等
 if [ -n "$(git status --porcelain)" ]; then git add -A && git commit -qm "$1
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"; fi
-until git push -q 2>/dev/null; do sleep 8; done
+until timeout 120 git push -q 2>/dev/null; do sleep 8; done
 want=$(git rev-parse HEAD); next=0; seen=$(git rev-parse origin/ci)
 echo "推上了 ${want:0:7} $(date +%T)"
 while [ "$(git log -1 --format=%s origin/ci)" != "$want" ]; do
-  new=$(git ls-remote origin refs/heads/ci 2>/dev/null | cut -f1)
-  if [ -n "$new" ] && [ "$new" != "$seen" ]; then git fetch -q origin +ci:refs/remotes/origin/ci 2>/dev/null && seen=$new; continue; fi
+  new=$(timeout 60 git ls-remote origin refs/heads/ci 2>/dev/null | cut -f1)
+  if [ -n "$new" ] && [ "$new" != "$seen" ]; then timeout 300 git fetch -q origin +ci:refs/remotes/origin/ci 2>/dev/null && seen=$new; continue; fi
   if [ $SECONDS -ge $next ]; then
-    git fetch -q origin +ping:refs/remotes/origin/ping 2>/dev/null
-    git push -qf origin "$(git commit-tree "origin/ping^{tree}" -p origin/ping -m 看看):refs/heads/ping" 2>/dev/null
-    sleep 40; git fetch -q origin +pong:refs/remotes/origin/pong 2>/dev/null
+    timeout 60 git fetch -q origin +ping:refs/remotes/origin/ping 2>/dev/null
+    timeout 60 git push -qf origin "$(git commit-tree "origin/ping^{tree}" -p origin/ping -m 看看):refs/heads/ping" 2>/dev/null
+    sleep 40; timeout 60 git fetch -q origin +pong:refs/remotes/origin/pong 2>/dev/null
     now=$(git show origin/pong:now.txt 2>/dev/null)
     echo "$(date +%T) $(echo "$now" | head -3 | cut -c1-70 | tr '\n' ' ')"
     # 跑完了结果却没来、机器人也不再重发：别一直空等（12-22 机器断线后这里干等了八个钟头）

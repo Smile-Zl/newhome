@@ -38,7 +38,7 @@ nonisolated struct Brush: Sendable {
         let no = ["embed", "video", "vision", "understanding", "i2v", "t2v", "layered", "upscal"]
         return models.filter { m in
             let l = m.lowercased()
-            return yes.contains { l.contains($0) } && !no.contains { l.contains($0) } && (kind != .minimax || l.hasPrefix("image-01"))
+            return yes.contains { l.contains($0) } && !no.contains { l.contains($0) } && (kind != .minimax || l.hasPrefix("image-01")) && (kind != .qwen || l.hasPrefix("qwen-image"))      // 千问家的万相走另一套，先只认千问画图
         }
     }
 
@@ -142,14 +142,24 @@ nonisolated struct Brush: Sendable {
             return (photo == nil ? "txt2img" : "img2img", body)
         case .minimax:
             return ("image_generation", ["model": model, "prompt": String(prompt.prefix(1500)), "aspect_ratio": ratio(shape), "response_format": "base64", "n": 1])
+        case .qwen:      // 走它自己那套：平常那个地址上没有 images/generations（12-24 敲过，404）
+            var content: [[String: Any]] = [["text": prompt]]
+            if let photo { content.insert(["image": embed(photo)], at: 0) }
+            var body: [String: Any] = ["model": model, "input": ["messages": [["role": "user", "content": content] as [String: Any]]]]
+            if !lean {
+                var more: [String: Any] = ["n": 1, "watermark": false]
+                if photo == nil { more["size"] = size(kind, model, shape).replacingOccurrences(of: "x", with: "*") }
+                body["parameters"] = more
+            }
+            return ("services/aigc/multimodal-generation/generation", body)
         default:
             var body: [String: Any] = ["model": model, "prompt": prompt]
-            if let photo, kind == .qwen || kind == .silicon || kind == .ark { body["image"] = embed(photo) }
+            if let photo, kind == .ark { body["image"] = embed(photo) }
+            if let photo, kind == .silicon { body["images"] = [["url": embed(photo)]] }
             if kind == .ark { body["watermark"] = false; body["response_format"] = "b64_json" }
             guard !lean else { return ("images/generations", body) }
             switch kind {
             case .silicon: if photo == nil || model.contains("Kolors") { body["image_size"] = size(kind, model, shape) }
-            case .qwen: body["response_format"] = "b64_json"; if photo == nil { body["size"] = size(kind, model, shape) }
             case .glm: body["size"] = size(kind, model, shape)
             case .ark: if photo == nil { body["size"] = size(kind, model, shape) }
             default: body["n"] = 1; body["size"] = size(kind, model, shape)
@@ -249,6 +259,7 @@ nonisolated struct Brush: Sendable {
     private func letter(_ prompt: String, model: String, shape: String, photo: Data?, lean: Bool) throws -> (URLSession, URLRequest) {
         var c = client
         if kind == .gemini, c.base.hasSuffix("/openai") { c.base.removeLast(7) }
+        if kind == .qwen, let h = URL(string: c.base)?.host() { c.base = "https://" + h + "/api/v1" }
         let (path, body) = Brush.ask(kind, model, prompt, shape, photo: photo, lean: lean)
         if let photo, kind == .openai || kind == .plain {      // 改图：这套要当文件传
             var (session, r) = try c.open("images/edits", wait: 240)

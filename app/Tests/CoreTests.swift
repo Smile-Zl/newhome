@@ -585,7 +585,10 @@ struct CoreTests {
         #expect(names(or) == ["web_search", "remember"] && or["plugins"] == nil)      // OpenRouter 的插件每句都搜：不开，用 app 里的
         #expect(Client.native(style: .openai, base: "https://api.moonshot.cn/v1", model: "kimi-k3") == nil)
         #expect(names(Client.withSearch(base, style: .openai, base: "https://api.deepseek.com/v1", model: "deepseek-chat")) == ["web_search", "remember"])      // 不带搜索的：留着 app 里的
-        #expect(Client.native(style: .openai, base: "https://api.openai.com/v1", model: "gpt-5") == nil && Client.native(style: .openai, base: "https://api.openai.com/v1", model: "gpt-5-search-api") == .openai)
+        // OpenAI 官方：平常的型号走新接口，搜索是一样工具；专门搜网页的型号还是老写法
+        let sol = Client.withSearch(["tools": [["type": "function", "name": "web_search"], ["type": "function", "name": "remember"]]], style: .openai, base: "https://api.openai.com/v1", model: "gpt-6.2-sol")
+        #expect((sol["tools"] as? [[String: Any]])?.map { $0["type"] as? String ?? "" } == ["function", "web_search"] && sol["web_search_options"] == nil)
+        #expect(Client.withSearch(base, style: .openai, base: "https://api.openai.com/v1", model: "gpt-5-search-api")["web_search_options"] != nil)
         let only: [String: Any] = ["model": "m", "tools": [tool("web_search")]]
         #expect(Client.withSearch(only, style: .openai, base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-max")["tools"] == nil)      // 拿完空了就不带 tools
 
@@ -1142,7 +1145,132 @@ struct CoreTests {
             ((c.body(turns, model: "m", system: "s")["messages"] as? [[String: Any]]) ?? []).compactMap { $0["reasoning_content"] as? String }
         }
         #expect(thoughts([Turn(mine: true, text: "写个应用"), made]) == ["很长的草稿"])      // 这一回合里连着动手：原样还回去
-        #expect(thoughts([Turn(mine: true, text: "写个应用"), made, Turn(mine: false, text: "写好了"), Turn(mine: true, text: "谢谢")]).isEmpty)      // 对方说了下一句：不再带
+        let later = [Turn(mine: true, text: "写个应用"), made, Turn(mine: false, text: "写好了"), Turn(mine: true, text: "谢谢")]
+        #expect(thoughts(later) == ["很长的草稿", "（略）"])      // DeepSeek 官方：带着工具时少一段它就报错，没留下的也占个位
+        var calm = c
+        calm.effort = "none"
+        let quiet = calm.body(later, model: "m", system: "s")
+        #expect((quiet["thinking"] as? [String: String]) == ["type": "disabled"] && quiet["reasoning_effort"] == nil)      // 关闭思考：照它的写法
+        #expect(((quiet["messages"] as? [[String: Any]]) ?? []).allSatisfy { $0["reasoning_content"] == nil })
+        #expect(c.body(later, model: "m", system: "s", hands: false)["thinking"] == nil)
+        let relay = Client(base: "https://relay-think.example/v1", style: .openai, key: "")
+        let sent = (relay.body(later, model: "m", system: "s")["messages"] as? [[String: Any]]) ?? []
+        #expect(sent.allSatisfy { $0["reasoning_content"] == nil })      // 别家：对方说了下一句，不再带
+        // 很长的只还个头尾
+        let long = "{\"role\":\"assistant\",\"content\":\"好\",\"reasoning_content\":\"" + String(repeating: "想", count: 5000) + "\"}"
+        let cut = thoughts([Turn(mine: true, text: "a"), Turn(mine: false, text: "好", raw: long), Turn(mine: true, text: "b")])
+        #expect(cut.count == 1 && (cut.first?.count ?? 0) < 1000)
+    }
+
+    private var gpt: Client { Client(base: "https://api.openai.com/v1", style: .openai, key: "") }
+
+    @Test func GPT走新接口() throws {
+        // 照官方文档里的样子：想一段摘要、说一句、搜一下、用一样工具
+        let lines = [
+            #"{"type":"response.created","response":{"id":"r","status":"in_progress","output":[]}}"#,
+            #"{"type":"response.output_item.added","output_index":0,"item":{"id":"rs_1","type":"reasoning","summary":[]}}"#,
+            #"{"type":"response.reasoning_summary_part.added","output_index":0,"summary_index":0}"#,
+            #"{"type":"response.reasoning_summary_text.delta","output_index":0,"summary_index":0,"delta":"先看看"}"#,
+            #"{"type":"response.reasoning_summary_part.added","output_index":0,"summary_index":1}"#,
+            #"{"type":"response.reasoning_summary_text.delta","output_index":0,"summary_index":1,"delta":"再改"}"#,
+            #"{"type":"response.output_item.done","output_index":0,"item":{"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"先看看"}],"encrypted_content":"密"}}"#,
+            #"{"type":"response.output_item.added","output_index":1,"item":{"id":"ws_1","type":"web_search_call","status":"in_progress"}}"#,
+            #"{"type":"response.output_item.done","output_index":1,"item":{"id":"ws_1","type":"web_search_call","status":"completed"}}"#,
+            #"{"type":"response.output_item.added","output_index":2,"item":{"id":"msg_1","type":"message","role":"assistant","content":[]}}"#,
+            #"{"type":"response.output_text.delta","output_index":2,"content_index":0,"delta":"我来"}"#,
+            #"{"type":"response.output_text.delta","output_index":2,"content_index":0,"delta":"改。"}"#,
+            #"{"type":"response.output_item.done","output_index":2,"item":{"id":"msg_1","type":"message","role":"assistant","status":"completed","phase":"commentary","content":[{"type":"output_text","text":"我来改。","annotations":[]}]}}"#,
+            #"{"type":"response.output_item.added","output_index":3,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"undo_look","arguments":""}}"#,
+            #"{"type":"response.function_call_arguments.delta","output_index":3,"delta":"{\"original\":"}"#,
+            #"{"type":"response.function_call_arguments.delta","output_index":3,"delta":"true}"}"#,
+            #"{"type":"response.output_item.done","output_index":3,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"undo_look","arguments":"{\"original\":true}","status":"completed"}}"#,
+            #"{"type":"response.completed","response":{"status":"completed","output":[],"usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":60,"cache_write_tokens":30},"output_tokens":7}}}"#,
+        ]
+        var r = Reader(.openai), thought = "", text = "", doing: [String] = []
+        for l in lines {
+            _ = try r.take("event: x")
+            switch try r.take("data: " + l) {
+            case .thought(let s): thought += s
+            case .text(let s): text += s
+            case .doing(let n, let c): doing.append("\(n) \(c)")
+            default: break
+            }
+        }
+        let said = try r.end()
+        #expect(r.ended && thought == "先看看\n\n再改" && text == "我来改。" && said.text == "我来改。" && said.searched)
+        #expect(doing == ["web_search 0", "undo_look 0", "undo_look 12", "undo_look 17"])
+        #expect(said.acts == [Act(id: "call_1", name: "undo_look", input: #"{"original":true}"#)])
+        #expect(said.usage == Usage(input: 10, output: 7, cacheRead: 60, cacheWrite: 30))
+
+        // 下一步：想的、搜的、说的、要用的工具，一条不少原样还回去，结果跟在后面
+        var act = said.acts[0]
+        act.result = "改回去了"
+        let made = Turn(mine: false, text: said.text, acts: [act], raw: said.raw, shots: ["call_1": Data([1, 2, 3])])
+        func input(_ turns: [Turn]) -> [[String: Any]] { gpt.body(turns, model: "gpt-6.2-sol", system: "人设")["input"] as? [[String: Any]] ?? [] }
+        func kinds(_ all: [[String: Any]]) -> [String] { all.map { $0["type"] as? String ?? $0["role"] as? String ?? "" } }
+        let now = input([Turn(mine: true, text: "改回去"), made])
+        #expect(kinds(now) == ["developer", "user", "reasoning", "web_search_call", "message", "function_call", "function_call_output"])
+        #expect(now[2]["encrypted_content"] as? String == "密" && now[4]["phase"] as? String == "commentary" && now[5]["id"] as? String == "fc_1")
+        let shot = now[6]["output"] as? [[String: Any]]
+        #expect(shot?.first?["text"] as? String == "改回去了" && shot?.last?["type"] as? String == "input_image")
+
+        // 对方说了下一句：想的、搜的不再带，编号也去掉（编号跟想的那条配着，只剩一半会被退回）
+        let later = input([Turn(mine: true, text: "改回去"), Turn(mine: false, text: said.text, acts: [act], raw: said.raw), Turn(mine: false, text: "好了"), Turn(mine: true, text: "谢谢")])
+        #expect(kinds(later) == ["developer", "user", "message", "function_call", "function_call_output", "assistant", "user"])
+        #expect(later[2]["id"] == nil && later[3]["id"] == nil && later[3]["call_id"] as? String == "call_1" && later[4]["output"] as? String == "改回去了")
+
+        // 原样丢了（遮过、换过型号）：照字重写，编号两头对得上
+        let plain = input([Turn(mine: true, text: "改回去"), Turn(mine: false, text: "我来改。", acts: [act])])
+        #expect(kinds(plain) == ["developer", "user", "assistant", "function_call", "function_call_output"] && plain[3]["call_id"] as? String == plain[4]["call_id"] as? String)
+    }
+
+    @Test func GPT新接口的请求() {
+        let photo = Turn(mine: true, text: "看看", memo: "〔记忆〕", pictures: [Data([9])])
+        var c = gpt
+        c.effort = "xhigh"
+        let b = c.body([photo], model: "gpt-6.2-sol", system: "人设")
+        #expect(b["messages"] == nil && b["instructions"] == nil && b["store"] as? Bool == false && b["reasoning_effort"] == nil)      // 开头那段放在对话里，缓存才接得上
+        #expect((b["reasoning"] as? [String: String]) == ["effort": "xhigh", "summary": "auto"])
+        let tool = (b["tools"] as? [[String: Any]])?.first
+        #expect(tool?["name"] is String && tool?["function"] == nil && tool?["strict"] as? Bool == false)
+        let said = ((b["input"] as? [[String: Any]])?.last?["content"] as? [[String: Any]]) ?? []
+        #expect(said.map { $0["type"] as? String ?? "" } == ["input_text", "input_image"] && (said.last?["image_url"] as? String)?.hasPrefix("data:image/jpeg;base64,") == true)
+        #expect(gpt.body([photo], model: "gpt-4.1", system: "s")["reasoning"] == nil)      // 不会先想的型号：带了会被退回
+        #expect(gpt.body([photo], model: "gpt-5-search-api", system: "s")["messages"] != nil)
+        #expect(Client(base: "https://relay.example/v1", style: .openai, key: "").body([photo], model: "gpt-6.2-sol", system: "s")["messages"] != nil)      // 中转还是老写法
+        #expect(Client.thinks("gpt-6-luna") && Client.thinks("o3") && !Client.thinks("gpt-4o") && !Client.thinks("gpt-5-chat-latest") && !Client.thinks("chat-latest"))
+        #expect(Client.briefless("Your organization must be verified to generate reasoning summaries.") && !Client.briefless("Unsupported parameter: 'reasoning.effort'"))
+        #expect(Client.stale("The encrypted content for item rs_1 could not be verified.") && !Client.stale("rate limit"))
+
+        // 参数写到一半断了：不能照着做；没钱了、忙不过来照样认得出
+        #expect(throws: Trouble.other(String(localized: "回复中断"))) { try read(.openai, [
+            #"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","call_id":"c","name":"undo_look"}}"#,
+            #"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#]) }
+        #expect(throws: Trouble.busy) { try read(.openai, [#"{"type":"response.failed","response":{"error":{"code":"server_error","message":"x"}}}"#]) }
+        #expect(throws: Trouble.money) { try read(.openai, [#"{"type":"error","code":"insufficient_quota","message":"You exceeded your current quota"}"#]) }
+    }
+
+    @Test func GPT挑中间那档() {
+        let p = Provider.all.first { $0.id == "openai" }
+        #expect(p?.pick(["gpt-6.3-astra", "gpt-6.2-cyber", "gpt-6.2-sol", "gpt-6-luna", "gpt-5.4-pro"]) == "gpt-6.2-sol")      // Astra、Pro 贵好几倍
+        let d = Provider.all.first { $0.id == "deepseek" }
+        #expect(d?.pick(["deepseek-v4-pro", "deepseek-flash"]) == "deepseek-flash")
+        var m = Mind(id: "openai", name: "G", base: "https://api.openai.com/v1", style: .openai, models: [], model: "gpt-6.2-sol")
+        #expect(m.efforts.map(\.value) == ["low", "medium", "high", "xhigh", "max"] && m.window == 1_050_000)
+        m.model = "gpt-5.4"
+        #expect(m.efforts.count == 3)
+        m.model = "gpt-4.1"
+        #expect(m.efforts.isEmpty)
+    }
+
+    @Test func OpenAI朗读照着念() {
+        #expect(Tts.recitingVoice("nova") as? String == "marin" && Tts.recitingVoice(" Coral ") as? String == "coral" && (Tts.recitingVoice("voice_12") as? [String: String]) == ["id": "voice_12"])
+        let all = Tts.recital("今天几点吃饭？", voice: "coral", pace: 3)
+        #expect(all.map { $0["type"] as? String ?? "" } == ["session.update", "conversation.item.create", "response.create"])
+        let out = ((all[0]["session"] as? [String: Any])?["audio"] as? [String: Any])?["output"] as? [String: Any]
+        #expect(out?["voice"] as? String == "coral" && out?["speed"] as? Double == 1.5)
+        let text = "今天下午三点在西湖边见面，记得带上那把蓝色的伞。"
+        #expect(Tts.faithful(text, "今天下午三点在西湖边见面记得带上那把蓝色的伞") && !Tts.faithful(text, "好的") && Tts.faithful("好", "好的呀"))
     }
 
     @Test func 思考那一行不摆代码不留空() {
@@ -2056,7 +2184,7 @@ struct CoreTests {
         let q = Mind(id: "q", name: "q", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", style: .openai, models: ["qwen-max"], model: "qwen-max")
         let c = Mind(id: "c", name: "c", base: "https://api.anthropic.com", style: .claude, models: ["x"], model: "x")
         #expect(Realtime.kind(o) == .openai && Realtime.kind(g) == .gemini && Realtime.kind(q) == .qwen && Realtime.kind(c) == nil)
-        #expect(Realtime.model(o) == "gpt-realtime" && Realtime.model(g) == "gemini-4-live" && Realtime.model(q) == "qwen3-omni-flash-realtime")
+        #expect(Realtime.model(o) == "gpt-realtime" && Realtime.model(g) == "gemini-4-live" && Realtime.model(q) == "qwen3.5-omni-plus-realtime")
         #expect(Realtime.request(g, key: "k")?.url?.absoluteString.contains("key=k") == true && Realtime.request(g, key: "k")?.value(forHTTPHeaderField: "Authorization") == nil)
         #expect(Realtime.request(q, key: "k")?.url?.host == "dashscope.aliyuncs.com" && Realtime.request(q, key: "k")?.value(forHTTPHeaderField: "Authorization") == "Bearer k")
         let ge = Realtime.parse(.gemini, ["serverContent": ["interrupted": true, "outputTranscription": ["text": "嗯"], "turnComplete": true]])
@@ -2069,6 +2197,10 @@ struct CoreTests {
         #expect(Realtime.inRate(.openai) == 24_000 && Realtime.inRate(.gemini) == 16_000)
         let o2 = Mind(id: "o", name: "o", base: "https://api.openai.com/v1", style: .openai, models: ["gpt-realtime-translate", "gpt-realtime-whisper", "gpt-realtime-2"], model: "gpt-5")
         #expect(Realtime.model(o2) == "gpt-realtime-2")      // 翻译、转写的不选
+        // 千问 3.8 只能在自己业务空间的地址上用
+        let old = Mind(id: "q", name: "q", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", style: .openai, models: ["qwen3.8-omni-flash-realtime", "qwen3.5-omni-flash-realtime"], model: "qwen-max")
+        let own = Mind(id: "q", name: "q", base: "https://ws1.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", style: .openai, models: [], model: "qwen-max")
+        #expect(Realtime.model(old) == "qwen3.5-omni-flash-realtime" && Realtime.model(own) == "qwen3.8-omni-flash-realtime")
     }
 
     @Test func 分条记号() {

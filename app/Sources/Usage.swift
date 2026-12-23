@@ -26,8 +26,10 @@ nonisolated struct Usage: Codable, Equatable, Sendable {
     mutating func openai(_ u: [String: Any]) {
         let prompt = u["prompt_tokens"] as? Int ?? 0
         let cached = (u["prompt_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int ?? u["prompt_cache_hit_tokens"] as? Int ?? 0
-        input = max(0, prompt - cached)
+        let wrote = (u["prompt_tokens_details"] as? [String: Any])?["cache_write_tokens"] as? Int ?? 0      // Kimi 单报写缓存的那部分
+        input = max(0, prompt - cached - wrote)
         cacheRead = cached
+        cacheWrite = wrote
         output = u["completion_tokens"] as? Int ?? 0
     }
 
