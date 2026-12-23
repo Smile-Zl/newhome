@@ -80,7 +80,7 @@ struct JotSection: View {
                 Button { editing = j } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(j.title)
-                        Text(j.text).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
+                        Text(Past.plain(j.text)).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                 }

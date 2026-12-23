@@ -142,6 +142,12 @@ extension Home {
             all[chat.uuidString, default: []].append(["text": text, "why": why, "who": who, "at": String(at.timeIntervalSince1970)])
             Reach.waiting = all
             surface(chat, text, at: at)
+            var g = Board.glance      // 桌面小组件的「最近回复」也换成这句（开着的那段存盘时自己会换）
+            if let m = minds.first(where: { $0.id == who }), !g.replies.contains(where: { $0.ai == who && $0.at > at }) {
+                g.replies.removeAll { $0.ai == who }
+                g.replies.insert(Glance.Reply(ai: who, name: m.name, text: String(oneLine(text).prefix(300)), at: at, chat: chat.uuidString), at: 0)
+                Board.publish(g)
+            }
         }
         miss(chat)
     }
