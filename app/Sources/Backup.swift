@@ -7,7 +7,8 @@ import CryptoKit
 nonisolated enum Backup {
     static let kind = "newhome-backup"
     /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去
-    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "returnSends", "myName", "forgets", "memoEdits", "media.hidden", "themes"] + Backup.home
+    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "returnSends", "myName", "forgets", "memoEdits", "media.hidden", "themes",
+                       "reach.waiting", "call.logs", "unseen"] + Backup.home      // 后三样是替没打开的对话存着的：主动发来的话、通话记录、未读的点
     /// 首页的板子和日期（12-22 起跟着走）：换机、恢复备份以后便签和摆法还在。以前的备份里没有它们：恢复时不清掉现在的
     static let cards = "widget.cards"      // 设置那份里带的桌面小组件（不是 UserDefaults 的键）
     static let home = ["home.board", "home.bare", "home.board.free", "home.date.format", "home.date.size", "home.date.font"]
