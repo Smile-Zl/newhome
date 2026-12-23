@@ -54,6 +54,12 @@ extension Home {
         if left.count != all.count { boardKeep(left) }
     }
 
+    /// 小应用删了：首页上它的入口一起拿掉
+    func boardDrop(app root: Int) {
+        let all = Slabs.load(), left = all.filter { $0.kind != .app || $0.app != root }
+        if left.count != all.count { boardKeep(left) }
+    }
+
     /// 存上，首页跟着换；一块不剩就只留日期（跟自己移走最后一块一样）
     private func boardKeep(_ slabs: [Slab]) {
         Slabs.save(slabs)

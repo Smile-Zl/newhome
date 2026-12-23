@@ -279,6 +279,7 @@ nonisolated enum Mcp {
         let greet: @Sendable () async throws -> (session: String?, version: String) = { try await hello(url, key: key) }
         let (live, old) = try await McpSessions.shared.get(k, hello: greet)
         if let old, let sid = old.session { Task { await end(url, key: key, session: sid, version: old.version) } }      // 放太久的旧会话：告诉服务器关掉
+        guard servers.contains(where: { $0.id == s.id && $0.on }) else { throw Trouble.said("这个服务刚关了或者删了") }      // 等换令牌、握手的时候删的：参数不再发出去
         var r: [String: Any]? = nil
         do {
             (r, _) = try await rpc(url, key: key, session: live.session, method: "tools/call", params: ["name": t.name, "arguments": args], id: await McpSessions.shared.next(), version: live.version)

@@ -199,7 +199,7 @@ extension Home {
             let hits = Person.pick(await People.all(), who)
             guard !Task.isCancelled else { return "停下了" }
             guard !gripsOff.contains(.readPeople) else { return "对方刚关掉了「看通讯录」" }
-            guard let one = hits.first else { return "通讯录里没找到「\(who)」。可能存的是别的名字，问问对方存的是什么" }
+            guard let one = hits.first else { return CNContactStore.authorizationStatus(for: .contacts) == .limited ? "没找到「\(who)」。对方只让 Yowo 看一部分联系人，这个可能不在里面：请对方直接说号码，或者到 iPhone 的 设置 → Yowo → 通讯录 里加上" : "通讯录里没找到「\(who)」。可能存的是别的名字，问问对方存的是什么" }
             if action == "find" { return hits.prefix(8).map(\.line).joined(separator: "\n") + (hits.count > 8 ? "\n（还有 \(hits.count - 8) 个，写具体一点再找）" : "") }
             guard hits.count == 1 else { return "有 \(hits.count) 个对得上的，没动。问清楚是哪个，who 写全名或者号码：\n" + hits.prefix(8).map(\.line).joined(separator: "\n") }
             name = one.name

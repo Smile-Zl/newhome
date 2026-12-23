@@ -15,11 +15,12 @@ nonisolated enum Backstage {
     }
 
     enum Trouble: Error, Equatable {
-        case link, unreachable, refused(String), shape
+        case link, unreachable, shut, refused(String), shape
         var words: String {
             switch self {
             case .link: String(localized: "此内容不是 Yowo 后台的配对邀请")
             case .unreachable: String(localized: "无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；如果不在同一网络中，需要在电脑上设置 Yowo 服务器（或在两端连接 Tailscale）")
+            case .shut: Lan.words
             case .refused(let m): m.isEmpty ? String(localized: "电脑拒绝了请求") : m
             case .shape: String(localized: "无法识别电脑返回的内容")
             }
@@ -127,7 +128,7 @@ nonisolated enum Backstage {
     private static func post(_ path: String, _ body: [String: String], addrs: [String], relay: String?, host: String, check: ([String: Any]) throws -> [String: Any]) async throws -> ([String: Any], String) {
         guard !addrs.isEmpty || relay != nil else { throw Trouble.unreachable }
         let data = try JSONSerialization.data(withJSONObject: body)
-        var refused: Trouble?
+        var refused: Trouble?, shut = false
         var tries = addrs.compactMap { a in URL(string: "http://" + a + path).map { (a, $0, 4.0) } }
         if let relay, let u = URL(string: relay.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/to/" + host + path) { tries.append(("relay", u, 65)) }
         for (a, u, wait) in tries {
@@ -135,7 +136,9 @@ nonisolated enum Backstage {
             r.httpMethod = "POST"
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.httpBody = data
-            guard let (d, resp) = try? await URLSession.shared.data(for: r), let http = resp as? HTTPURLResponse else { continue }
+            let d: Data, resp: URLResponse
+            do { (d, resp) = try await URLSession.shared.data(for: r) } catch { shut = shut || Lan.shut(error); continue }
+            guard let http = resp as? HTTPURLResponse else { continue }
             if http.statusCode == 200, let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
                 if let back = try? check(m) { return (back, a) }
                 refused = refused ?? Trouble.shape      // 解不开、对不上：当这条路不通，接着试下一条
@@ -144,7 +147,7 @@ nonisolated enum Backstage {
             if a == "relay", http.statusCode == 503 || http.statusCode == 504 { continue }      // 服务器说电脑不在线
             refused = .refused(String(decoding: d.prefix(300), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        throw refused ?? Trouble.unreachable
+        throw refused ?? (shut ? Trouble.shut : Trouble.unreachable)
     }
 
     static func words(_ e: Error) -> String { (e as? Trouble)?.words ?? String(localized: "发生错误，请稍后重试") }

@@ -18,7 +18,7 @@ enum Hass {
     static func still(_ l: Link) -> Bool { era == l.era && url == l.base }
 
     nonisolated enum Trouble: Error, Equatable {
-        case address, token, road, late, odd, moved, status(Int)
+        case address, token, road, shut, late, odd, moved, status(Int)
         var words: String {
             switch self {
             case .address: String(localized: "地址无效")
@@ -27,6 +27,7 @@ enum Hass {
             case .moved: "Home Assistant 刚断开或者换了，没动"
             case .token: String(localized: "访问令牌无效或已失效")
             case .road: String(localized: "无法连接。请确认与 Home Assistant 处于同一网络，或使用外网地址")
+            case .shut: Lan.words
             case .status(let n): String(localized: "Home Assistant 返回错误（\(n)）")
             }
         }
@@ -55,6 +56,7 @@ enum Hass {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await URLSession.shared.data(for: r, delegate: NoRedirect()) }
         catch {
+            if Lan.shut(error) { throw Trouble.shut }
             // 改东西的请求：除非压根没连上，否则那边可能已经动了，不能当没动
             let never: Set<URLError.Code> = [.cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet, .badURL, .unsupportedURL, .appTransportSecurityRequiresSecureConnection]
             if method != "GET", let c = (error as? URLError)?.code, !never.contains(c) { throw Trouble.late }

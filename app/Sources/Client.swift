@@ -16,6 +16,12 @@ nonisolated struct Turn: Equatable, Sendable {
 nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var searched = false; var paused = false }      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的
 nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), used(Usage), end(Said) }      // doing：在动哪只手，写了多少字
 
+/// 连家里的电脑、设备：没给「本地网络」权限时，系统报的是「没连网」，为什么写在里头
+nonisolated enum Lan {
+    static func shut(_ e: any Error) -> Bool { String(describing: (e as NSError).userInfo).localizedCaseInsensitiveContains("local network prohibited") }
+    static var words: String { String(localized: "请允许 Yowo 访问本地网络，然后重试。可在「设置 → Yowo」中开启「本地网络」。") }
+}
+
 nonisolated enum Trouble: Error, Equatable {
     case key, money, busy, road, offline, address, other(String)
 
@@ -74,7 +80,7 @@ nonisolated enum Trouble: Error, Equatable {
     init(_ e: any Error) {
         if let t = e as? Trouble { self = t; return }
         switch (e as? URLError)?.code {
-        case .notConnectedToInternet?, .dataNotAllowed?: self = .offline
+        case .notConnectedToInternet?, .dataNotAllowed?: self = Lan.shut(e) ? .other(Lan.words) : .offline
         case .appTransportSecurityRequiresSecureConnection?: self = .other(String(localized: "此中转地址必须以 https:// 开头"))
         case .badURL?, .unsupportedURL?: self = .address
         case .some: self = .road

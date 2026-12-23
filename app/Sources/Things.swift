@@ -1025,6 +1025,7 @@ extension Home {
         }
         shooting[t.root]?.cancel()
         stash.drop(t.root)
+        boardDrop(app: t.root)
         Task { await Notify.drop(app: t.root) }      // 番茄钟还在倒数就删了：到点不再响
     }
 }

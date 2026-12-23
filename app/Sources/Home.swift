@@ -220,6 +220,7 @@ import UserNotifications
     var showingRecap = false
     @ObservationIgnored var zoomFrom: String?      // 刚点开的应用是从哪个图标、卡片点的（放大转场用）
     var goChat = 0                               // 从设置里点「自己调样子」：回到聊天页
+    @ObservationIgnored var erased: Set<UUID> = []      // 这次打开以后删掉的句子：后台正在整理的那批里有它，也不记成记忆
     var lineTurn = 0                             // 来过新消息、改过、删过几回：列表上搜出来的跟着重搜
     var picking: Set<UUID>?                      // 正在挑几句分享（挑中的）
     var jumpTo: UUID?                            // 搜到、按日子点到的那句：聊天页滚过去
@@ -746,7 +747,11 @@ import UserNotifications
     /// 这段来了新消息，不在眼前：记下还没看
     func miss(_ chat: UUID) { if chat != id || !watching { unseen.insert(chat.uuidString) } }
     /// 眼前这段看到了。back：刚回到 App，系统那边的状态可能还没换过来
-    func see(back: Bool = false) { if looking, back || watching, unseen.contains(id.uuidString) { unseen.remove(id.uuidString) } }
+    func see(back: Bool = false) {
+        guard looking, back || watching else { return }
+        if unseen.contains(id.uuidString) { unseen.remove(id.uuidString) }
+        Task { [id] in await Notify.seen(chat: id) }
+    }
 
     /// 没开着的那段来了一句：列表上露出这句、改时间、排到上面（跟开着时存盘一样）。那句先替它存着，打开时放进去
     func surface(_ chat: UUID, _ text: String, at: Date = .now) {
@@ -2251,6 +2256,7 @@ extension Home {
         for s in merged { touched(bubbles[s.lowerBound]) }
         lineTurn += 1
         let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }, before = (top, foot)
+        erased.formUnion(groups.flatMap(\.lines).map(\.id))
         let had = bubbles.count
         for s in merged.reversed() { cutOut(s) }
         let token = UUID()
@@ -2288,6 +2294,7 @@ extension Home {
         lineTurn += 1
         removed = nil
         UserDefaults.standard.removeObject(forKey: "removed.whole")
+        erased.subtract(r.groups.flatMap(\.lines).map(\.id))
         for g in r.groups.sorted(by: { $0.at < $1.at }) { putBack(g.lines, at: min(g.at, bubbles.count)) }
         if let v = view, (top, foot) == window(v.now, r.groups) { (top, foot) = v.was }      // 没翻动过：画到哪也还原（删的正好在边上时，光按位置推不回来）
         view = nil

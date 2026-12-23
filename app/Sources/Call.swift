@@ -100,6 +100,8 @@ import SwiftUI
     /// 摄像头开着：她说完一句，把那一刻的画面一起发
     private(set) var seeing = false
     @ObservationIgnored let eye = Eye()
+    enum Dark { case barred, broken }
+    var dark: Dark?      // 相机没开成：没允许，还是这会儿用不了
 
     func closeEye() { eye.close(); seeing = false }
 
@@ -110,7 +112,7 @@ import SwiftUI
         guard eye.ticket() == r.ticket else { return }      // 等权限时关了、退后台了：这次的结果作废
         seeing = r.ok
         if seeing, phase == .ended { eye.close(); seeing = false; return }      // 开的时候已经挂了
-        if !seeing { trouble = String(localized: "无法打开摄像头，请在「设置 → Yowo」中允许使用相机") }
+        if !seeing { dark = AVCaptureDevice.authorizationStatus(for: .video) == .authorized ? .broken : .barred }      // 只是没画面：通话接着打
     }
 
     /// 实时语音那一通（Realtime.swift 里跑）用的
@@ -902,6 +904,10 @@ struct CallView: View {
         } message: { Text("开启后，每次发送语音转写文本时，将附上当前画面，发送给\(eyeTarget)。") }
         .onChange(of: phase) { _, p in if p != .active { call.closeEye() } }      // 锁屏、切走：相机关掉（正在开的也作废）
         .onDisappear { call.hangUp(); home.sleepy = false }
+        .alert("无法打开摄像头", isPresented: Binding { call.dark != nil } set: { if !$0 { call.dark = nil } }, presenting: call.dark) { d in
+            if d == .barred { Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } }
+            Button(d == .barred ? "取消" : "确定", role: .cancel) {}
+        } message: { d in Text(d == .barred ? "请在「设置 → Yowo」中允许使用相机。" : "相机暂时无法使用。") }
         .alert("无法通话", isPresented: Binding { call.trouble != nil } set: { if !$0 { call.trouble = nil; dismiss() } }) {
             if call.denied { Button("前往设置") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } }
             Button(call.denied ? "取消" : "确定", role: .cancel) {}

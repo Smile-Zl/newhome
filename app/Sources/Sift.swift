@@ -194,7 +194,7 @@ extension Home {
         let ask = Sift.ask(part, known: known, names: names)
         var client = mind.client
         client.effort = "low"      // 不用想很久：省。不认这个的那家会自己去掉
-        guard still() else { return }
+        guard still(), !part.contains(where: { erased.contains($0.id) }) else { return }      // 里面有刚删掉的：下回不带它再理
         Sift.spend()      // 先记上一次：答到一半断了也算，免得一直重来
         let got = try await hear(client.reply([Turn(mine: true, text: ask)], model: mind.model, system: "你在帮一个人整理聊天里值得记住的事，只回 JSON。", hands: false), model: mind.model, base: mind.base)?.text ?? ""
         guard still() else { return }
@@ -209,7 +209,7 @@ extension Home {
         var kept = 0, changed = false
         for p in picks {
             guard still() else { return }
-            guard let r = try? await keep(p, owner: me, chat: chat, lines: lines, near: near, vault: vault, crowd: names, ears: Dictionary(part.compactMap { l in l.ears.map { (l.id.uuidString, $0) } }, uniquingKeysWith: { a, _ in a })) else { continue }
+            guard let r = try? await keep(p, owner: me, chat: chat, lines: lines.filter { !erased.contains($0.id) }, near: near, vault: vault, crowd: names, ears: Dictionary(part.compactMap { l in l.ears.map { (l.id.uuidString, $0) } }, uniquingKeysWith: { a, _ in a })) else { continue }
             if r != .no { kept += 1 }
             if r == .replaced { changed = true }
         }

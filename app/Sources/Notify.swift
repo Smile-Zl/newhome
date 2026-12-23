@@ -71,6 +71,15 @@ import UserNotifications
         c.removeDeliveredNotifications(withIdentifiers: shown)
     }
 
+    /// 这段看到了：通知中心里它回完的、主动找来的那几条收掉。提醒、跟进不动
+    nonisolated static func seen(chat: UUID) async {
+        let c = UNUserNotificationCenter.current()
+        let ids = await c.deliveredNotifications().map(\.request).filter { r in
+            r.content.userInfo["chat"] as? String == chat.uuidString && (!r.identifier.hasPrefix("later.") || r.identifier.hasPrefix("later.reach."))
+        }.map(\.identifier)
+        if !ids.isEmpty { c.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
     /// 一个小程序删了：它定的还没到点的、已经弹出来的都撤
     nonisolated static func drop(app root: Int) async {
         let c = UNUserNotificationCenter.current(), head = "app.\(root)."

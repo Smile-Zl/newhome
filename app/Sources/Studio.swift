@@ -64,7 +64,7 @@ nonisolated enum Studio: String, CaseIterable, Identifiable, Sendable {
         if Ability.draw == spot { UserDefaults.standard.set("", forKey: "ability.draw") }
     }
 
-    enum Check: Equatable { case ok, key, closed, away, odd(String) }
+    enum Check: Equatable { case ok, key, closed, away, shut, odd(String) }
 
     /// 试一下密钥对不对，不花钱：故意不写要画什么，密钥错的回 401，对的会嫌没写画面
     func check(key: String, address: String) async -> Check {
@@ -88,7 +88,8 @@ nonisolated enum Studio: String, CaseIterable, Identifiable, Sendable {
         if self != .mine { r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let s = URLSession(configuration: .ephemeral, delegate: Seek.Stay(), delegateQueue: nil)      // 不跟跳转：密钥不外带
         defer { s.finishTasksAndInvalidate() }
-        guard let (d, resp) = try? await s.data(for: r) else { return .away }
+        let d: Data, resp: URLResponse
+        do { (d, resp) = try await s.data(for: r) } catch { return Lan.shut(error) ? .shut : .away }
         return Studio.read(self, (resp as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: d.prefix(2000), as: UTF8.self))
     }
 
@@ -185,6 +186,7 @@ private struct StudioPage: View {
             (key, ready, good, said) = ("", true, false, String(localized: "密钥有效，但尚未开通 Seedream。请在火山方舟控制台开通后使用。"))
             done()
         case .key: (good, said) = (false, studio == .mine ? String(localized: "用户名或密码不正确") : String(localized: "API 密钥无效"))
+        case .shut: (good, said) = (false, Lan.words)
         case .away: (good, said) = (false, studio == .mine ? String(localized: "无法连接。请确认电脑端已加上 --api --listen 启动，且与手机在同一 Wi-Fi 下。") : String(localized: "无法连接，请检查网络"))
         case .odd(let n): (good, said) = (false, String(localized: "服务返回错误（\(n)），请稍后重试"))
         }

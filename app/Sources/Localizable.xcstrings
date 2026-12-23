@@ -9691,12 +9691,12 @@
         }
       }
     },
-    "无法打开摄像头，请在「设置 → Yowo」中允许使用相机": {
+    "无法打开摄像头": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unable to open the camera. Allow camera access in Settings → Yowo"
+            "value": "Unable to Open Camera"
           }
         }
       }
@@ -14031,6 +14031,16 @@
         }
       }
     },
+    "相机暂时无法使用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The camera is temporarily unavailable."
+          }
+        }
+      }
+    },
     "相纸颜色": {
       "localizations": {
         "en": {
@@ -15853,6 +15863,16 @@
         }
       }
     },
+    "请允许 Yowo 访问本地网络，然后重试。可在「设置 → Yowo」中开启「本地网络」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Yowo to access your local network, then try again. You can turn on Local Network in Settings → Yowo."
+          }
+        }
+      }
+    },
     "请先在 iPhone 上打开一次 Yowo": {
       "localizations": {
         "en": {
@@ -15909,6 +15929,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connect an AI service first, or check your device storage and record again."
+          }
+        }
+      }
+    },
+    "请在「设置 → Yowo」中允许使用相机。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow camera access in Settings → Yowo."
           }
         }
       }

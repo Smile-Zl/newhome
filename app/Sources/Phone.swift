@@ -153,6 +153,7 @@ extension Home {
             until = end.date.addingTimeInterval(s.date.timeIntervalSince(asked))
         }
         if let no = await Phone.allow(.event, adding: true) { return no }
+        if Task.isCancelled { return "停下了，没加" }      // 等点允许的时候停下的
         guard let into = Phone.store.defaultCalendarForNewEvents else { return "手机上没有能加日程的日历" }
         let e = EKEvent(eventStore: Phone.store)
         e.title = title
@@ -205,6 +206,7 @@ extension Home {
             if let end = again.rule?.recurrenceEnd?.endDate, let first = due?.date, first > end { return "头一次就已经过了 until 那天，一次都轮不上，没加" }
         }
         if let no = await Phone.allow(.reminder) { return no }
+        if Task.isCancelled { return "停下了，没加" }
         guard let into = Phone.store.defaultCalendarForNewReminders() else { return "手机上没有能加提醒的列表" }
         let r = EKReminder(eventStore: Phone.store)
         r.title = title

@@ -88,6 +88,23 @@ import Foundation
         #expect(try Data(contentsOf: home.box.shot(t.id)) != before)
     }
 
+    @Test func 没给本地网络认得出来() {
+        let deep = NSError(domain: "kCFErrorDomainCFNetwork", code: -1009, userInfo: ["_NSURLErrorNWPathKey": "unsatisfied (Local network prohibited), interface: en0[802.11]"])
+        let shut = URLError(.notConnectedToInternet, userInfo: [NSUnderlyingErrorKey: deep])
+        #expect(Lan.shut(shut) && Trouble(shut) == .other(Lan.words))
+        #expect(!Lan.shut(URLError(.notConnectedToInternet)) && Trouble(URLError(.notConnectedToInternet)) == .offline)      // 真没网的照旧
+    }
+
+    @MainActor @Test func 删掉的话记着是哪几句() async {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let a = Bubble(mine: true, text: "第一句"), b = Bubble(mine: false, text: "回第一句"), c = Bubble(mine: true, text: "第二句")
+        home.bubbles = [a, b, c]
+        home.remove([a])
+        #expect(home.erased == [a.id, b.id])
+        home.undoRemove()
+        #expect(home.erased.isEmpty && home.bubbles.map(\.id) == [a.id, b.id, c.id])
+    }
+
     @Test func 新本事都接上了() {
         let names = Set(Tool.all.map(\.name)), new = ["alarm", "contact", "maps", "open_app", "photos", "device"]
         #expect(names.isSuperset(of: new))

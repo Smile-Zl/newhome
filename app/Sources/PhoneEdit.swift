@@ -28,6 +28,7 @@ extension Home {
             return "没写要改什么：start、end、minutes、title、location、notes 里至少写一样，或者 delete 写 true"
         }
         if let no = await Phone.allow(.event) { return no }
+        if Task.isCancelled { return "停下了，没动" }
         let cal = Calendar.current
         var from = cal.startOfDay(for: .now), days = 92
         if let on = d["on"] as? String, !on.isEmpty {
@@ -111,6 +112,7 @@ extension Home {
             }
             Phone.store.fetchReminders(matching: pred, completion: got)
         }
+        if Task.isCancelled { return "停下了，没动" }      // 正翻着的时候点了停下、换了对话
         func show(_ h: Phone.Hit) -> String { "「\(h.title)」" + (h.due.map { "（" + Phone.stamp($0, allDay: h.allDay) + "）" } ?? "") }
         let hits = day.map { d in all.filter { h in h.due.map { Calendar.current.isDate($0, inSameDayAs: d) } ?? false } } ?? all
         guard let hit = hits.first else { return "没做完的待办里没找到\(day == nil ? "" : "这一天")有「\(find)」的" + (all.isEmpty ? "" : "。别的日子有：\n" + all.prefix(12).map { "- " + show($0) }.joined(separator: "\n")) }
