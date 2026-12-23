@@ -65,6 +65,7 @@ extension Home {
         n.categoryIdentifier = "remind"      // 长按能点「晚点再提醒」「完成」
         if let rule { n.userInfo["every"] = rule.kind.rawValue }
         do { try await Notify.place(n, id: ticket, at: w.date, rule: rule) } catch { return "没定上：\(error.localizedDescription)" }
+        if Task.isCancelled { Notify.revoke([ticket]); return "停下了" }      // 正好在排的那一下点了停下：撤回来
         // 重复的不提前替它查：系统里每次响的是同一条，换不进当次的结果。点开再办
         if let rule { return "记下了：\(rule.said(from: w.date)) 发通知，对方点开后你接着办「\(about)」" }
         Scout.add(Watch(ticket: ticket, about: String(about.prefix(300)), chat: chat.uuidString, ai: who?.id ?? "", at: w.date.timeIntervalSince1970))

@@ -11,6 +11,7 @@ nonisolated struct Queued: Sendable, Equatable {
     var place: String? = nil
     var leaving = false        // 离开那里时才响（不是到了响）
     var rule: Rule? = nil      // 重复的：at 是下一次
+    var chat: String? = nil    // 在哪段对话里定的
 
     var name: String { ["alarm": "闹钟", "remind": "提醒", "follow": "跟进", "call": "预约通话", "near": "到地方提醒"][kind] ?? "提醒" }
     var code: String { String(id.suffix(6)) }      // 给 AI 认的短编号：几条字一样（比如两通预约通话）时靠它分
@@ -50,9 +51,10 @@ extension Home {
             (r.identifier, r.content.body, r.content.userInfo["follow"] as? String, r.content.userInfo["call"] != nil, (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
              r.trigger is UNLocationNotificationTrigger ? (r.content.userInfo["place"] as? String ?? "某个地方") : nil)
         })
-        let rings = Ringer.live.map { t, k in Queued(id: t, kind: "alarm", text: k.text, at: k.rule?.next() ?? Date(timeIntervalSince1970: k.at), rule: k.rule) }
+        let rings = Ringer.live.map { t, k in Queued(id: t, kind: "alarm", text: k.text, at: k.rule?.next() ?? Date(timeIntervalSince1970: k.at), rule: k.rule, chat: k.chat) }
         let out = Set(reqs.filter { ($0.trigger as? UNLocationNotificationTrigger)?.region.notifyOnExit == true }.map(\.identifier))
-        let mine = Queued.fold(all, rules: rules).map { q in var q = q; q.leaving = out.contains(q.id); return q }
+        let chats = Dictionary(reqs.compactMap { r in (r.content.userInfo["chat"] as? String).map { (Rule.base(r.identifier), $0) } }, uniquingKeysWith: { a, _ in a })
+        let mine = Queued.fold(all, rules: rules).map { q in var q = q; q.leaving = out.contains(q.id); q.chat = chats[q.id]; return q }
         return (mine + rings).sorted { $0.at != $1.at ? $0.at < $1.at : $0.id < $1.id }
     }
 
@@ -61,7 +63,9 @@ extension Home {
         if Ringer.mine(one.id), !Ringer.cancel([one.id]) { return false }      // 系统那边没撤掉：还会响，不能说取消了
         Notify.revoke([one.id])
         Scout.remove([one.id])
-        markTicket(one.id) { a in a.gone = true; a.result = Home.restate(a.result, "（对方在聊天里取消了）") }
+        let change: @Sendable (inout Act) -> Void = { a in a.gone = true; a.result = Home.restate(a.result, "（对方在聊天里取消了）") }
+        markTicket(one.id, change)
+        if let c = one.chat.flatMap(UUID.init(uuidString:)) { markStored(c, one.id, change) }      // 在别的对话里定的：那边的回执也跟着变
         return true
     }
 

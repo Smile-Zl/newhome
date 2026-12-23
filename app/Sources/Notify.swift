@@ -107,7 +107,9 @@ import UserNotifications
         if extra["call"] == nil, !id.hasPrefix("later.reach.") { c.categoryIdentifier = "remind" }      // 长按能点「晚点再提醒」「完成」（约好的通话、AI 主动发的消息不放）
         c.userInfo = extra.merging(chat.map { ["chat": $0.uuidString] } ?? [:]) { a, _ in a }      // extra 里的 call：约好的回聊，点开直接接通；chat 没有就只提醒、不跳对话
         let shown = m == nil || plain ? c : await styled(c, from: m!, chat: chat?.uuidString ?? "", tint: tint)      // plain：普通通知，不走通信通知（不突破专注模式）
-        do { try await place(shown, id: id, at: date, rule: rule); return nil } catch { return "没定上：\(error.localizedDescription)" }
+        do { try await place(shown, id: id, at: date, rule: rule) } catch { return "没定上：\(error.localizedDescription)" }
+        if Task.isCancelled { revoke([id]); return "停下了" }      // 正好在排的那一下点了停下：撤回来
+        return nil
     }
 }
 

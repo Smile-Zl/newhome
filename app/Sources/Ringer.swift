@@ -128,6 +128,8 @@ extension Home {
             guard rule != nil || w.date > .now else { return "这个时间已经过了" }
             guard w.date < .now.addingTimeInterval(366 * 86_400) else { return "只能定一年以内的" }
             at = w.date
+            // 群里两家都来定、同一件事又说了一遍：同一个点不响两个
+            if let had = Ringer.live.values.first(where: { $0.rule?.label == rule?.label && (rule != nil || abs($0.at - at.timeIntervalSince1970) < 60) }) { return "没再定：这个时间已经有一个闹钟「\(had.text)」了" }
         }
         let chat = id, tint = ringTint      // 等对方点允许的时候可能换了对话：先记下
         guard await Ringer.ask() else { return "对方没允许 Yowo 设闹钟，没定。要用就请对方到 iPhone 的 设置 → Yowo 里打开「闹钟」；也可以先用 remind_at 定一条提醒，但要说清楚：手机静音时不会响" }
