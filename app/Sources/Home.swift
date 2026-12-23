@@ -178,6 +178,17 @@ import UserNotifications
     var playing: Thing?            // 正开着哪个小程序
     @ObservationIgnored var playNext: Thing?      // 等眼前这张弹页收好了再打开的小程序
     func playWaiting() { if let t = playNext { playNext = nil; playing = t } }
+    @ObservationIgnored private var playAt = Date.distantPast
+    /// 点了一个小应用：打开它。能点到它的图标，说明上面没盖着东西；记录里却还写着开着一个，就是系统上次没把它弹出来
+    /// （正收着上一页的时候会这样）：先清掉再开，不然记录没变化，怎么点都没反应
+    func play(_ t: Thing, from spot: String? = nil) {
+        if playing != nil, Date.now.timeIntervalSince(playAt) < 1 { return }      // 刚点过、正弹出来：连点两下不算
+        playAt = .now
+        zoomFrom = spot
+        guard playing != nil else { playing = t; return }
+        playing = nil
+        Task { try? await Task.sleep(for: .milliseconds(200)); if playing == nil { playing = t } }
+    }
     var unsavedApp: String?        // 开着的这个小程序，数据写不进手机：在它那一页上说
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的

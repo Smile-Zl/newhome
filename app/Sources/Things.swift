@@ -753,7 +753,7 @@ struct Cover: View {
     @State private var spot = UUID()      // 同一个应用在聊天里有好几张卡：各自放大、各自缩回
 
     var body: some View {
-        Button { Talk.hideKeyboard(); home.zoomFrom = "card.\(thing.id).\(spot)"; home.playing = thing } label: {      // 先收起键盘：关了应用回来不会又弹出来、把卡片挤到输入框底下
+        Button { Talk.hideKeyboard(); home.play(thing, from: "card.\(thing.id).\(spot)") } label: {      // 先收起键盘：关了应用回来不会又弹出来、把卡片挤到输入框底下
             VStack(alignment: .leading, spacing: 8) {
                 LinearGradient(colors: paint.ground.map(\.color), startPoint: .top, endPoint: .bottom).frame(height: tall)
                     .overlay {

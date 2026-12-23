@@ -610,7 +610,7 @@ private struct SlabApp: View {
     var body: some View {
         let note = kept?.shown()
         if let t = home.apps.first(where: { $0.root == root }) {
-            Button { home.playing = t } label: {
+            Button { home.play(t) } label: {
                 Group {
                     if small {
                         HStack(spacing: 10) {

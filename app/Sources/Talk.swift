@@ -525,11 +525,12 @@ private struct Edges: ViewModifier {
 }
 
 private struct TailSpace: View {
+    @Environment(Home.self) private var home
     let tail: Tail
     var body: some View {
         if Tail.debug {
             Color.clear.frame(height: max(1, tail.space))
-                .accessibilityElement().accessibilityIdentifier("tail.debug").accessibilityLabel(tail.note).accessibilityValue(tail.trail.joined(separator: " "))
+                .accessibilityElement().accessibilityIdentifier("tail.debug").accessibilityLabel(tail.note).accessibilityValue("开着\(home.playing?.id ?? 0) " + tail.trail.joined(separator: " "))
         } else {
             Color.clear.frame(height: tail.space)
         }

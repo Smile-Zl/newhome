@@ -222,7 +222,7 @@ struct Works: View {
 
     /// 长按一个应用：打开、作品详情（版本、分享）、删除
     @ViewBuilder private func appMenu(_ t: Thing) -> some View {
-        Button("打开", systemImage: "play") { home.playing = t }
+        Button("打开", systemImage: "play") { home.play(t) }
         Button("作品详情", systemImage: "info.circle") { peek = t }
         Button("删除", systemImage: "trash", role: .destructive) { binning = t }
     }
@@ -230,7 +230,7 @@ struct Works: View {
     /// 格子里的一个应用：点一下打开，长按出它自己的菜单。
     /// 这些格子整个在列表的一行里：用 contextMenu 的话系统当成「按这一行」，整块被提起来，菜单也认成头一个
     private func appCell<L: View>(_ t: Thing, zoom: String, @ViewBuilder label: () -> L) -> some View {
-        Menu { appMenu(t) } label: { label() } primaryAction: { home.zoomFrom = zoom; home.playing = t }
+        Menu { appMenu(t) } label: { label() } primaryAction: { home.play(t, from: zoom) }
             .menuStyle(.button).buttonStyle(.plain).menuOrder(.fixed)
             .accessibilityLabel(t.name)
     }
@@ -241,7 +241,7 @@ struct Works: View {
                 Section {
                     ForEach(home.apps) { t in
                         HStack(spacing: 4) {
-                            Button { home.playing = t } label: {      // 点一下就打开，跟首页、聊天里一样
+                            Button { home.play(t) } label: {      // 点一下就打开，跟首页、聊天里一样
                                 HStack(spacing: 12) {
                                     Tile(thing: t, label: false).frame(width: 44)
                                     Text(t.name).foregroundStyle(.primary)

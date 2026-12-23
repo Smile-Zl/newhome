@@ -2025,6 +2025,26 @@ struct CoreTests {
         #expect(Plug.calms)
     }
 
+    /// 系统有时候不把那一页弹出来，记录却还写着开着它：再点一次要先清掉再开，不能怎么点都没反应
+    @MainActor @Test func 没弹出来的应用再点一次能开() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let t = Thing(id: 7, root: 7, name: "倒数日", scene: false, date: .now)
+        home.play(t, from: "card.7")
+        #expect(home.playing?.id == 7)
+        #expect(home.zoomFrom == "card.7")
+        home.play(t)      // 连点两下：还是那一次
+        #expect(home.playing?.id == 7)
+        #expect(home.zoomFrom == "card.7")
+        try await Task.sleep(for: .milliseconds(1100))
+        home.play(t)
+        #expect(home.playing == nil)      // 先清掉，那一页才会再弹
+        for _ in 0..<50 where home.playing == nil { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(home.playing?.id == 7)
+        home.playing = nil
+        home.play(t)      // 关了马上再点：照开
+        #expect(home.playing?.id == 7)
+    }
+
     @MainActor @Test func 大游戏能拆成几个文件() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         let html = "<p id=a style=padding:60px>…</p><script src=\"/f/js/game.js\"></script>"
