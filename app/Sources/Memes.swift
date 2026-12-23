@@ -144,7 +144,10 @@ extension Home {
         let fresh = box.commit(ready)      // 目录只在主线程上改：不会跟改描述、删除互相盖掉
         memeTurn += 1
         let reader = MemeBox.readsWithAI ? mind : nil      // 这一批固定用现在这一家看，中途换了 AI 也不换
-        if !fresh.isEmpty { Task { for m in fresh { await describe(m, by: reader) } } }
+        if !fresh.isEmpty {
+            let before = memeReading      // 一次导几十张：排着一张张看，不一起发出去（会被限流，没写上描述的它以后不会发）
+            memeReading = Task { await before?.value; for m in fresh { await describe(m, by: reader) } }
+        }
         return fresh.count
     }
 

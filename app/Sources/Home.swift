@@ -180,6 +180,7 @@ import UserNotifications
     @ObservationIgnored var typedPictures: [UUID: [Data]] = [:]   // 每段对话里挑好还没发的图
     @ObservationIgnored var typedFiles: [UUID: [String]] = [:]    // 每段对话里挑好还没发的文件
     var memeTurn = 0                                               // 表情包库动过了（面板跟着重读）
+    @ObservationIgnored var memeReading: Task<Void, Never>?      // 正在挨张给表情写描述
     var effortTurn = 0                                             // 思考强度改过了（胶囊的菜单跟着重画）
     @ObservationIgnored var memeFor: [String: String] = [:]       // AI 这一步发的是哪张表情
     @ObservationIgnored var typedQuotes: [UUID: (text: String, mine: Bool, of: UUID)] = [:]      // 每段对话里挂着的引用

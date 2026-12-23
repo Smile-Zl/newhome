@@ -133,7 +133,10 @@ extension Home {
     func startGroup(_ d: [String: Any]) -> String {
         let said: [String] = switch d["members"] {
         case let many as [String]: many
-        case let one as String: one.split(whereSeparator: { "，,、 ".contains($0) }).map(String.init)
+        case let one as String:      // 名字里可能带空格（「Claude Opus」）：先按逗号分，那一截对不上名字才按空格分
+            one.split(whereSeparator: { "，,、".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { p in
+                minds.contains { $0.name.caseInsensitiveCompare(p) == .orderedSame } ? [p] : p.split(separator: " ").map(String.init)
+            }
         default: []
         }
         var ids = [speaker?.id].compactMap { $0 }
