@@ -72,6 +72,7 @@ struct CardFace: View {
     let glance: Glance
     let size: CardSize
     var outside = Outside()
+    var now = Date.now      // 画的是哪一刻的：小组件会把过了零点的那张先画好
     @Environment(\.colorScheme) private var scheme
 
     private var colors: Glance.Colors { scheme == .dark ? glance.dark : glance.light }
@@ -162,19 +163,19 @@ struct CardFace: View {
         case .usage:
             VStack(alignment: .leading, spacing: 2) {
                 Text("今日 token").font(.caption).foregroundStyle(ink.opacity(0.6))
-                Text(Self.count(glance.used().today)).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(ink)
-                Text("本月 \(Self.count(glance.used().month))").font(.caption).foregroundStyle(ink.opacity(0.6))
+                Text(Self.count(glance.used(now).today)).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(ink)
+                Text("本月 \(Self.count(glance.used(now).month))").font(.caption).foregroundStyle(ink.opacity(0.6))
             }
         case .countdown:
             if let d = b.when {
-                let n = Board.days(to: d)
+                let n = Board.days(to: d, from: now)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(b.text ?? String(localized: "倒数日")).font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
                     Text(n == 0 ? "就在今天" : n > 0 ? "还有 \(n) 天" : "已过 \(-n) 天").font(.title3.weight(.semibold)).foregroundStyle(ink)
                 }
             } else { faint(String(localized: "倒数日：请设置日期"), "hourglass") }
         case .note:
-            if let r = b.app, let n = glance.notes[String(r)] {
+            if let r = b.app, let n = glance.notes[String(r)]?.shown(now) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(n.title).font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
                     Text(n.value).font(.title3.weight(.semibold)).foregroundStyle(ink).lineLimit(2)
@@ -232,7 +233,7 @@ struct CardFace: View {
         if let b = card.bricks.first {
             switch (size, b.kind) {
             case (.circle, .countdown):
-                VStack(spacing: 0) { Text("\(b.when.map { Board.days(to: $0) } ?? 0)").font(.title3.weight(.semibold)); Text("天").font(.caption2) }
+                VStack(spacing: 0) { Text("\(b.when.map { Board.days(to: $0, from: now) } ?? 0)").font(.title3.weight(.semibold)); Text("天").font(.caption2) }
             case (.circle, .weather):
                 VStack(spacing: 0) {
                     let w = outside.weather[(b.text ?? "").trimmingCharacters(in: .whitespaces)]
@@ -254,7 +255,7 @@ struct CardFace: View {
                     if outside.agenda.isEmpty { Text("今天没有更多日程").font(.caption) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             case (_, .usage):
-                Text("今日 \(Self.count(glance.used().today)) token").font(.caption)
+                Text("今日 \(Self.count(glance.used(now).today)) token").font(.caption)
             default:
                 brick(b)
             }

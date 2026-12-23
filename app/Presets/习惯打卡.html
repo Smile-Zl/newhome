@@ -64,7 +64,7 @@ function draw(){
   const t=ymd(new Date()), done=hs.filter(h=>h.days.includes(t)).length;
   $('#title').textContent=new Date().toLocaleDateString(LOC,{month:EN?'short':'long',day:'numeric',weekday:'short'});
   $('#sum').textContent=hs.length?(EN?`${done}/${hs.length} Done`:`完成 ${done}/${hs.length}`):'';
-  try{hs.length?newhome.widget(EN?'Habits Today':'今天的打卡',done+'/'+hs.length):newhome.widget('','')}catch(e){}
+  try{hs.length?newhome.widget(EN?'Habits Today':'今天的打卡',done+'/'+hs.length,[[new Date().setHours(24,0,0,0),'0/'+hs.length]]):newhome.widget('','')}catch(e){}
   if(!hs.length){$('#list').innerHTML='<div class="empty">'+(EN?'Add a habit you want to keep':'添加一个想坚持的习惯')+'</div>';return}
   const names=EN?['S','M','T','W','T','F','S']:['日','一','二','三','四','五','六'];
   $('#list').innerHTML=hs.map((h,i)=>{const on=h.days.includes(t),s=streak(h);

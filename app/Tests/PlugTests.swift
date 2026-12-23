@@ -106,6 +106,26 @@ import Testing
         #expect(Stash(s.box).state(8) == ["新": "2"])      // 真落了盘
     }
 
+    @Test func 小组件上那一条到点自己换() throws {
+        let now = Date.now, ms = now.timeIntervalSince1970 * 1000
+        let l = Plug.later([["at": ms + 7_200_000, "value": "后天的", "title": "生日"], ["at": ms + 3_600_000, "value": "明天的", "title": ""], ["value": "没写时间"], ["at": Double.nan, "value": "坏"]])
+        #expect(l.map(\.value) == ["明天的", "后天的"])      // 先后排好，写坏的不要
+        let n = Glance.Note(title: "考试", value: "今天的", at: now, later: l)
+        #expect(n.shown(now) == ("考试", "今天的") && n.shown(now + 3_700) == ("考试", "明天的") && n.shown(now + 9_000) == ("生日", "后天的"))
+        let old = try JSONDecoder().decode(Glance.Note.self, from: Data(#"{"title":"本月支出","value":"¥1","at":0}"#.utf8))      // 以前存的没有以后几条
+        #expect(old.shown() == ("本月支出", "¥1"))
+    }
+
+    @Test func 页面自己改过才算改过() {
+        let s = stash()
+        _ = s.change(5, set: ["a": "1"], remove: [], clear: false)
+        #expect(s.edits[5, default: 0] == 0)      // AI 改的另外重拍
+        s.apply(5, [["op": "set", "k": "a", "v": "1"]], from: nil)
+        #expect(s.edits[5, default: 0] == 0)      // 写了一样的：没变
+        s.apply(5, [["op": "set", "k": "a", "v": "2"]], from: nil)
+        #expect(s.edits[5, default: 0] == 1)
+    }
+
     @Test func 撤销只写这一个() {
         let s = stash()
         s.apply(9, [["op": "set", "k": "a", "v": "改过"]], from: nil)

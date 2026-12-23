@@ -47,6 +47,7 @@ struct Preset: Identifiable, Sendable {
         func day(_ s: Any?) -> Bool { (s as? String)?.wholeMatch(of: #/\d{4}-\d{2}-\d{2}/#) != nil }
         switch name {
         case "记账": return o["t"] is NSNumber && day(o["d"]) && ["out", "in"].contains(o["k"] as? String ?? "") && o["c"] is String && o["f"] is NSNumber && (o["n"] == nil || o["n"] is String)
+        case "倒数日": return o["i"] is NSNumber && o["n"] is String && day(o["d"]) && (o["y"] == nil || o["y"] is Bool)
         case "习惯打卡": return o["id"] is NSNumber && o["n"] is String && (o["days"] as? [Any])?.allSatisfy { day($0) } == true
         case "番茄钟": return ["f", "s", "l"].allSatisfy { k in (o[k] as? NSNumber).map { $0.doubleValue == $0.doubleValue.rounded() && (1...180).contains($0.doubleValue) } == true }
         default: return true
@@ -56,7 +57,8 @@ struct Preset: Identifiable, Sendable {
     static let all = [
         Preset(name: "记账", icon: "yensign.circle", about: String(localized: "记录支出和收入，按月查看开销"),
                data: "记在 items 这个键里，是个数组，一笔一条：{\"t\": \"now\", \"d\": \"2026-12-17\", \"k\": \"out\", \"c\": \"餐饮\", \"f\": 3800, \"n\": \"午饭\"}。d 是哪天；k 是 out 支出或 in 收入；c 支出只有 餐饮、交通、购物、娱乐、生活、其他，收入只有 工资、红包、其他；f 是金额，单位是分（38 元写 3800）；n 是备注"),
-        Preset(name: "倒数日", icon: "hourglass", about: String(localized: "查看距离考试、生日、纪念日还有几天")),
+        Preset(name: "倒数日", icon: "hourglass", about: String(localized: "查看距离考试、生日、纪念日还有几天"),
+               data: "记在 days 这个键里，是个数组，一个日子一条：{\"i\": \"now\", \"n\": \"生日\", \"d\": \"2027-03-08\", \"y\": true}。n 是名称（20 字以内）；d 是哪天；y 是每年重复，生日、纪念日写 true"),
         Preset(name: "番茄钟", icon: "timer", about: String(localized: "专注和休息计时，时长可调整"),
                data: "记在 lens 这个键里，是一个对象，不是数组：{\"f\": 25, \"s\": 5, \"l\": 15}。f 是专注、s 是短休息、l 是长休息各几分钟，1 到 180 的整数。改时长用 change_data 的 set 写回整个对象，别的键（pomo，正在走的计时）不要动", whole: true),
         Preset(name: "习惯打卡", icon: "checkmark.circle", about: String(localized: "每天打卡，查看连续天数"),
@@ -88,6 +90,7 @@ extension Home {
             for t in apps where p.names.contains(t.name) {
                 guard let had = try? Data(contentsOf: box.page(t.id)), Preset.past[p.name]?.contains(Preset.fingerprint(had)) == true else { continue }
                 try? new.write(to: box.page(t.id), options: .atomic)
+                if Board.glance.notes[String(t.root)] != nil { reshoot(t.root) }      // 桌面上放着它的：照新版重写那一条
             }
         }
     }

@@ -64,11 +64,20 @@ struct Feed: AppIntentTimelineProvider {
     func snapshot(for configuration: PickCard, in context: Context) async -> Entry { await entry(configuration) }
 
     func timeline(for configuration: PickCard, in context: Context) async -> WidgetKit.Timeline<Entry> {
-        let e = await entry(configuration)
+        let e = await entry(configuration), cal = Calendar.current
         // 天气、日程每半小时换一次；倒数日过了零点要换
-        let half = Date.now.addingTimeInterval(30 * 60)
-        let midnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86_400))
-        return WidgetKit.Timeline(entries: [e], policy: .after(min(half, midnight)))
+        let half = e.date.addingTimeInterval(30 * 60)
+        let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: e.date)) ?? half
+        // 系统不一定按时来叫：两天里要变的那几刻（过零点、小应用写好的以后几条）先画好放着，到点自己换
+        let bricks = e.card?.bricks ?? []
+        var turns: Set<Date> = [midnight, midnight.addingTimeInterval(86_400)]
+        for b in bricks where b.kind == .note { if let r = b.app { for l in e.glance.notes[String(r)]?.later ?? [] { turns.insert(l.at) } } }
+        let ahead = turns.filter { $0 > e.date && $0 < e.date.addingTimeInterval(2 * 86_400) }.sorted().prefix(12).map { at -> Entry in
+            var o = e.outside
+            if bricks.contains(where: { $0.kind == .agenda }) { (o.agenda, o.calendar) = Outside.today(at) }
+            return Entry(date: at, card: e.card, gone: e.gone, glance: e.glance, outside: o)
+        }
+        return WidgetKit.Timeline(entries: [e] + ahead, policy: .after(min(half, midnight)))
     }
 
     private func entry(_ c: PickCard) async -> Entry {
@@ -88,7 +97,7 @@ struct Face: View {
         let size = CardSize(family)
         Group {
             if let card = entry.card {
-                CardFace(card: card, glance: entry.glance, size: size, outside: entry.outside)
+                CardFace(card: card, glance: entry.glance, size: size, outside: entry.outside, now: entry.date)
                     .widgetURL(size == .small || size.lock ? card.bricks.prefix(size.room).lazy.compactMap { Board.link($0, entry.glance) }.first : nil)      // 只认看得见的那几块
             } else {
                 VStack(spacing: 6) {

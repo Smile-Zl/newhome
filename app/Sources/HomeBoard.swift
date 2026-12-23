@@ -537,9 +537,9 @@ struct BoardView<Line: View>: View {
             .onTapGesture { opened = s }
             .accessibilityElement(children: .combine)
         case .app:
-            SlabApp(root: s.app, small: s.h <= 1, plated: Slabs.plated(s))
+            SlabApp(root: s.app, small: s.h <= 1, plated: Slabs.plated(s), beat: Int(Date.now.timeIntervalSince1970 / 60))
         case .card:
-            SlabCard(id: s.card, w: s.w, h: s.h, plated: Slabs.plated(s))
+            SlabCard(id: s.card, w: s.w, h: s.h, plated: Slabs.plated(s), beat: Int(Date.now.timeIntervalSince1970 / 60))
         }
     }
 }
@@ -603,9 +603,11 @@ private struct SlabApp: View {
     let root: Int?
     let small: Bool
     var plated = true
-    @State private var note: Glance.Note?
+    var beat = 0      // 第几分钟：首页一直开着时每分钟重画一次，过了零点那一条要换
+    @State private var kept: Glance.Note?
 
     var body: some View {
+        let note = kept?.shown()
         if let t = home.apps.first(where: { $0.root == root }) {
             Button { home.playing = t } label: {
                 Group {
@@ -639,7 +641,7 @@ private struct SlabApp: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .task(id: home.jots) { note = Board.glance.notes[String(t.root)] }      // 从这里打开应用、关掉回来，这块没消失过：那一条换了要跟着换
+            .task(id: home.noteBeat) { kept = Board.glance.notes[String(t.root)] }      // 从这里打开应用、关掉回来，这块没消失过：那一条换了要跟着换
         } else {
             Text("此小应用已删除").font(.ui(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).surface(22)
         }
@@ -653,6 +655,7 @@ private struct SlabCard: View {
     let w: Int
     let h: Int
     var plated = true
+    var beat = 0      // 第几分钟（见 SlabApp）；天气、日程跟桌面上一样半小时换一次
     @State private var card: Card?
     @State private var glance = Glance()
     @State private var outside = Outside()
@@ -669,12 +672,12 @@ private struct SlabCard: View {
             }
         }
         .modifier(Plate(on: plated))
-        .task(id: id) {
+        .task(id: "\(id ?? "") \(beat / 30)") {
             card = Board.cards.first { $0.id == id }
             glance = Board.glance
             if let card { outside = await Outside.fetch(for: card) }
         }
-        .onChange(of: home.jots) { glance = Board.glance }
+        .onChange(of: [home.noteBeat, beat]) { glance = Board.glance }
     }
 }
 

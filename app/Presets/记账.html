@@ -102,7 +102,8 @@ function draw(){
     $('#list').innerHTML=Object.entries(days).map(([d,xs])=>`<div class="cap">${EN?new Date(d+'T00:00:00').toLocaleDateString(LOC,{month:'long',day:'numeric'}):+d.slice(5,7)+' 月 '+(+d.slice(8))+' 日'}</div><div class="group">`+xs.map(x=>`<div class="row"><div class="c">${t(x.c).slice(0,1)}</div><div class="t" role="button" data-e="${x.t}"><div>${x.n?x.n.replace(/</g,'&lt;'):t(x.c)}</div><small>${t(x.c)}</small></div><div class="m ${x.k}">${x.k==='in'?'+':'-'}${money(x.f)}</div><button class="x ${sure===x.t?'sure':''}" data-t="${x.t}" aria-label="${t('删除')}">${sure===x.t?t('删除'):'×'}</button></div>`).join('')+'</div>').join('');
     document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{const t=+b.dataset.t;if(sure===t){items=items.filter(x=>x.t!==t);if(edit===t)form();save();sure=null;newhome.haptic('warning')}else{sure=t;setTimeout(()=>{if(sure===t){sure=null;draw()}},3000)}draw()});
     document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const x=items.find(x=>x.t===+b.dataset.e);if(!x)return;newhome.haptic('select');form(x);$('#f').scrollIntoView({block:'center',behavior:'smooth'})})}
-  if(m===key(new Date()))try{newhome.widget(EN?'Spent This Month':'本月支出',(EN?'':'¥')+money(out))}catch(e){}
+  const at=n=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth()+n,1)},spent=d=>(EN?'':'¥')+money(items.filter(x=>x.k==='out'&&x.d.startsWith(key(d))).reduce((a,x)=>a+x.f,0));
+  try{newhome.widget(EN?'Spent This Month':'本月支出',spent(at(0)),[1,2,3].map(n=>[+at(n),spent(at(n))]))}catch(e){}      // 到了下个月自己从头算，应用不开着也会换
 }
 function setKind(k){kind=k;document.querySelectorAll('.kind button').forEach(x=>x.classList.toggle('on',x.dataset.k===k))}
 document.querySelectorAll('.kind button').forEach(b=>b.onclick=()=>{setKind(b.dataset.k);newhome.haptic('select');cats()});

@@ -65,7 +65,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private var buzzed = Date.distantPast
     private var noted = Date.distantPast
     private var turned = false      // 这一页要过转屏
-    private var note = (title: "", value: ""), noting: Task<Void, Never>?      // 等着放上小组件的那一条
+    private var note = (title: "", value: "", later: [Glance.Note.Later]()), noting: Task<Void, Never>?      // 等着放上小组件的那一条
     private(set) weak var view: WKWebView?
     private(set) var oops: [String] = []
     private(set) var ready = false
@@ -79,10 +79,18 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     var saved: [URL] = []      // 刚导出来、还没给人的文件
     private var url: URL { URL(string: "plug://r\(thing.root)/\(thing.id)")! }
 
+    /// 以后几条：到了哪一刻换成什么。先后排好
+    nonisolated static func later(_ raw: Any?) -> [Glance.Note.Later] {
+        (raw as? [[String: Any]] ?? []).prefix(40).compactMap { x in
+            guard let at = x["at"] as? Double, at.isFinite, let v = x["value"] as? String else { return nil }
+            return Glance.Note.Later(at: Date(timeIntervalSince1970: at / 1000), value: String(v.prefix(60)), title: (x["title"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(30)) })
+        }.sorted { $0.at < $1.at }
+    }
+
     /// 等着的那一条放上小组件
     private func jot() {
         (noting, noted) = (nil, .now)
-        home?.note(thing.root, title: note.title, value: note.value)
+        home?.note(thing.root, title: note.title, value: note.value, later: note.later)
     }
 
     /// 是不是这个应用自己那一页：后面跟着 #、?tab=… 的也是（有的应用靠它切页）
@@ -333,7 +341,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       Object.defineProperty(window,'__home',{value:(d,id,r)=>{if(d!==doc)return;const p=pend.get(id);if(!p)return;pend.delete(id);r&&r.error?p.reject(new Error(r.error)):p.resolve(r)}});
       const turn=o=>new Promise((res,rej)=>{o=o||{};const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'turn',id,doc,state:typeof o.state==='string'?o.state:JSON.stringify(o.state??''),actions:JSON.stringify(o.actions||[]),note:String(o.note||'')})){pend.delete(id);rej(new Error('这里用不了'))}});
       const board=(act,o)=>new Promise((res,rej)=>{const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'board',id,doc,act:String(act||''),args:JSON.stringify(o||{})})){pend.delete(id);rej(new Error('这里用不了'))}});
-      const widget=(t,v)=>{post({op:'note',title:String(t??''),value:String(v??'')})};
+      const widget=(t,v,next)=>{post({op:'note',title:String(t??''),value:String(v??''),later:(Array.isArray(next)?next:[]).slice(0,40).filter(x=>Array.isArray(x)&&isFinite(+x[0])).map(x=>({at:+x[0],value:String(x[1]??''),title:String(x[2]??'')}))})};
       const remind=(at,text,key)=>{post({op:'remind',at:Number(at),text:String(text??''),key:String(key??'main')})};
       const unremind=key=>{post({op:'unremind',key:String(key??'main')})};
       const screen=o=>{o=typeof o==='string'?{orient:o}:(o||{});post({op:'screen',orient:String(o.orient||''),full:'full' in o?!!o.full:null})};
@@ -388,7 +396,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             if !trial, home?.look.haptics != false { Home.buzz(d["kind"] as? String ?? "light") }
         case "note":      // 往桌面小组件上放一条（一秒最多一次）
             guard !trial || trialData, !thing.scene else { return }
-            note = (d["title"] as? String ?? "", d["value"] as? String ?? "")
+            note = (d["title"] as? String ?? "", d["value"] as? String ?? "", Plug.later(d["later"]))
             guard noting == nil else { return }
             noting = Task {      // 来得密的攒一下，最后那一条一定送到（以前直接丢掉，会停在上一个数上）
                 try? await Task.sleep(for: .seconds(max(0, 1 - Date.now.timeIntervalSince(noted))))

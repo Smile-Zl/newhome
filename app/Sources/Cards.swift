@@ -57,14 +57,22 @@ extension Home {
     }
     static var glancedAt = Date.distantPast
 
-    /// 小程序往小组件上放的一条：newhome.widget('标题', '值')
-    func note(_ root: Int, title: String, value: String) {
+    /// 小程序往小组件上放的一条：newhome.widget('标题', '值', [[毫秒时间戳, '到那时换成的值', '换成的标题（可不写）'], …])
+    func note(_ root: Int, title: String, value: String, later: [Glance.Note.Later] = []) {
         var g = Board.glance
         if title.isEmpty, value.isEmpty {      // 应用里没东西了：摘掉，不留着旧的那一条
             guard g.notes.removeValue(forKey: String(root)) != nil else { return }
-        } else { g.notes[String(root)] = Glance.Note(title: String(title.prefix(30)), value: String(value.prefix(60)), at: .now) }
+        } else {
+            var n = Glance.Note(title: String(title.prefix(30)), value: String(value.prefix(60)), at: .now, later: later.isEmpty ? nil : later)
+            if let old = g.notes[String(root)] {      // 跟放着的一样：不写、不叫小组件重画（系统一天只让重画那么多回）
+                n.at = old.at
+                if n == old { return }
+                n.at = .now
+            }
+            g.notes[String(root)] = n
+        }
         Board.publish(g)
-        jots += 1
+        noteBeat += 1
     }
 
     /// 点小组件打开的地址
@@ -120,11 +128,11 @@ extension Home {
                 b.ai = m.id
             }
             if let a = r["app"] as? String, !a.isEmpty {
-                guard let t = apps.first(where: { $0.name == a }) else { return "没有叫「\(a)」的小程序" }
+                guard let t = apps.first(where: { $0.name == a }) else { return "没有叫「\(a)」的应用" }
                 b.app = t.root
             }
             if k == .countdown, b.date == nil { return "倒数日要写 date" }
-            if [.app, .note].contains(k), b.app == nil { return "小程序入口、小程序数据要写 app（小程序名）" }
+            if [.app, .note].contains(k), b.app == nil { return "app、note 要写 app（应用名）" }
             bricks.append(b)
         }
         func hex(_ k: String) -> String? { (d[k] as? String).flatMap { RGB($0) }?.hex }

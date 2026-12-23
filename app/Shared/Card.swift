@@ -58,7 +58,17 @@ nonisolated struct Glance: Codable, Equatable, Sendable {
     nonisolated struct Mind: Codable, Equatable, Sendable { var id: String; var name: String; var mark: String? }
     nonisolated struct Reply: Codable, Equatable, Sendable { var ai: String; var name: String; var text: String; var at: Date; var chat: String? = nil }      // chat：哪段对话里说的，那段删了它也撤
     nonisolated struct App: Codable, Equatable, Sendable { var root: Int; var name: String }
-    nonisolated struct Note: Codable, Equatable, Sendable { var title: String; var value: String; var at: Date }
+    nonisolated struct Note: Codable, Equatable, Sendable {
+        nonisolated struct Later: Codable, Equatable, Sendable { var at: Date; var value: String; var title: String? = nil }
+        var title: String
+        var value: String
+        var at: Date
+        var later: [Later]? = nil      // 到了哪一刻换成什么，先后排好的：过了零点、到了下个月，应用不开着也会换
+        func shown(_ now: Date = .now) -> (title: String, value: String) {
+            let l = later?.last { $0.at <= now }
+            return (l?.title ?? title, l?.value ?? value)
+        }
+    }
     nonisolated struct Chat: Codable, Equatable, Sendable { var id: String; var name: String }      // 正开着的那段：分享页写明会发给谁
     var chat: Chat? = nil
     nonisolated struct Colors: Codable, Equatable, Sendable { var ground: String; var ink: String; var accent: String; var soft: String }

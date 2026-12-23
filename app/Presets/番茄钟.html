@@ -80,12 +80,12 @@ if(!st.end&&st.left===st.total)pick(st.m);      // 关着的时候 AI 改过时�
 function save(){localStorage.setItem('pomo',JSON.stringify(st))}
 function remain(){return st.end?Math.max(0,Math.round((st.end-Date.now())/1000)):st.left}
 function tick(){
-  if(st.day!==dayKey()){st.day=dayKey();st.done=0;save()}      // 先换到今天，再算这一轮：跨过零点才走完的记在今天
+  if(st.day!==dayKey()){st.day=dayKey();st.done=0;save();show()}      // 先换到今天，再算这一轮：跨过零点才走完的记在今天
   if(st.end&&remain()===0){
     const day=new Date(st.end).toDateString(); st.end=0;st.left=0;
-    if(st.m==='f'&&day===st.day){st.done++;try{newhome.widget(EN?'Focus Today':'今天的专注',st.done+(EN?' sessions':' 个番茄'))}catch(e){}}
+    if(st.m==='f'&&day===st.day)st.done++;
     newhome.haptic('success');setTimeout(()=>newhome.haptic('success'),300);
-    pick(st.m==='f'?(st.done&&st.done%4===0?'l':'s'):'f'); save();
+    pick(st.m==='f'?(st.done&&st.done%4===0?'l':'s'):'f'); save();show();
   }
   const r=remain(), total=st.total;
   $('#time').style.fontSize=r>=6000?'50px':'';
@@ -99,8 +99,11 @@ function tick(){
   document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===st.m));
   if(st.end)requestAnimationFrame(()=>setTimeout(tick,250));
 }
+// 小组件上那一条：这一轮走完加一个，过了零点从头数（应用不开着也会换）
+function show(){const w=n=>EN?n+(n===1?' session':' sessions'):n+' 个番茄',dawn=new Date().setHours(24,0,0,0),on=st.m==='f'&&st.end;
+  try{newhome.widget(EN?'Focus Today':'今天的专注',w(st.done),[...(on&&st.end<dawn?[[st.end,w(st.done+1)]]:[]),[dawn,w(0)],...(on&&st.end>=dawn?[[st.end,w(1)]]:[])])}catch(e){}}
 // 锁屏了也要响：开始时定一条系统提醒，暂停、重来、换模式就取消
-function bell(){try{if(st.end)newhome.remind(st.end,EN?(st.m==='f'?'Focus session complete. Time for a break.':'Break is over. Start your next focus session.'):(st.m==='f'?'专注时间结束，休息一下吧':'休息结束，开始下一个专注'),'timer');else newhome.unremind('timer')}catch(e){}}
+function bell(){try{if(st.end)newhome.remind(st.end,EN?(st.m==='f'?'Focus session complete. Time for a break.':'Break is over. Start your next focus session.'):(st.m==='f'?'专注时间结束，休息一下吧':'休息结束，开始下一个专注'),'timer');else newhome.unremind('timer')}catch(e){}show()}
 $('#go').onclick=()=>{if(st.end){st.left=remain();st.end=0}else{st.end=Date.now()+remain()*1000}newhome.haptic('medium');save();bell();tick()};
 $('#reset').onclick=()=>{pick(st.m);newhome.haptic('light');save();bell();tick()};
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{pick(b.dataset.m);newhome.haptic('select');save();bell();tick()});
