@@ -288,13 +288,13 @@ actor Vault {
     /// 换成新说法。room、heard：这回是在哪儿说的、谁听见了（单独聊的 room 是 nil，听见的只有 me）
     /// 大家都知道的那条，这回听见的换成新的；当时听见、这回不在场的（请出去了的、在别处说的），还是旧的
     @discardableResult func renew(_ id: String, expect: Int, _ action: Memo.Action, _ f: Facts, quotes: [Quote] = [], by: String, reason: String? = nil,
-                                  me: String, room: String?, heard: [String]) throws -> Memo {
+                                  me: String, room: String?, heard: [String], at: Date = .now) throws -> Memo {
         try db.tx {
             guard let now = try memoIn(id) else { throw VaultError.missing }
             guard now.rev == expect else { throw VaultError.conflict(now.rev) }
             let ears = room == nil ? [me] : heard, rest = now.heard.filter { !ears.contains($0) }
             if now.room == nil || rest.isEmpty {      // 群自己的事没写谁听见（heard 是空的），也走这里
-                try changeIn(id, expect: expect, action, f, quotes: quotes, by: by, reason: reason)
+                try changeIn(id, expect: expect, action, f, quotes: quotes, by: by, reason: reason, at: at)
                 if now.room != nil, now.room != room {      // 原来听见的都在这儿了：整条搬到这回说的地方
                     try db.run("UPDATE items SET room=NULL, ai=? WHERE id=?", .text(me), .text(id))
                     try db.run("DELETE FROM heard WHERE item=?", .text(id))
@@ -304,7 +304,7 @@ actor Vault {
                 return m
             }
             for a in ears { try db.run("DELETE FROM heard WHERE item=? AND ai=?", .text(id), .text(a)) }
-            let m = try addIn(f, ai: me, scope: now.scope, path: nil, legacy: nil, quotes: quotes, action: .create, status: .active, by: by, reason: reason, at: .now)
+            let m = try addIn(f, ai: me, scope: now.scope, path: nil, legacy: nil, quotes: quotes, action: .create, status: .active, by: by, reason: reason, at: at)
             if let room { try hearIn(m.id, room, heard) }
             return try memoIn(m.id) ?? m
         }
@@ -477,10 +477,15 @@ actor Vault {
             // 两头都改了、中间这几个字没动：照原字找回来
             let mid = max(c.lowerBound, p)..<max(max(c.lowerBound, p), min(c.upperBound, tail))
             guard mid.count >= 4 else { continue }
-            var at = p
-            while at + mid.count <= b.count - s {
-                if b[at..<(at + mid.count)].elementsEqual(a[mid]) { out.append(at..<(at + mid.count)); at += mid.count } else { at += 1 }
+            func seek(_ w: [UInt8]) -> Bool {
+                var at = p, hit = false
+                while at + w.count <= b.count - s {
+                    if b[at..<(at + w.count)].elementsEqual(w) { out.append(at..<(at + w.count)); at += w.count; hit = true } else { at += 1 }
+                }
+                return hit
             }
+            // 中间改了不止一处（两个标点）：按标点断开，一小段一小段找
+            if !seek(Array(a[mid])) { for w in String(decoding: a[mid], as: UTF8.self).split(whereSeparator: { !$0.isLetter && !$0.isNumber }) where w.utf8.count >= 6 { _ = seek(Array(w.utf8)) } }
         }
         return out
     }

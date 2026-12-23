@@ -119,27 +119,31 @@ import Foundation
     }
 
     @Test func 忘掉不相干的事提要还在() async throws {
-        let shelf = room(), all = talk(1000)
-        let far = try put(all, in: shelf, upTo: 900, forgets: forgets), near = UUID(), cut = Page.cut(talk(900), parts: [], skip: 0, from: 0)
-        let was = forgets
-        try shelf.save(Page(id: near, lines: cut.tail, recap: Recap(text: "说好每年去看一次海。对方怕狗", upTo: cut.tail[0].id, masks: "", at: was), parts: cut.parts), [Entry(id: near, title: "近", date: .now), Entry(id: far, title: "远", date: .distantPast)], fresh: cut.fresh)
+        let shelf = room(), was = forgets
+        let far = try put(talk(1000), in: shelf, upTo: 900, forgets: was)
+        var once = talk(1000)
+        once[40].text = "我不能吃花生"      // 提要里没写，原话里提过
+        let said = try put(once, in: shelf, upTo: 900, forgets: was)
+        let near = UUID(), cut = Page.cut(talk(900), parts: [], skip: 0, from: 0)
+        try shelf.save(Page(id: near, lines: cut.tail, recap: Recap(text: "说好每年去看一次海。对方怕狗", upTo: cut.tail[0].id, masks: "", at: was), parts: cut.parts),
+                       [Entry(id: near, title: "近", date: .now), Entry(id: far, title: "远", date: .distantPast), Entry(id: said, title: "提过", date: .distantPast)], fresh: cut.fresh)
         let home = Home(shelf: shelf)
         #expect(home.id == near && home.recap?.at == was)
-        func forget(_ t: String, in chats: Set<String> = []) {      // 真忘的时候前后各记一次
-            let f = Forgot(at: home.forgets, words: Home.telling(t), chats: chats)
+        func forget(_ t: String) async {      // 真忘的时候前后各记一次
+            let f = Forgot(at: home.forgets, words: Home.telling(t), chats: [])
             home.forgets += 2
-            home.spare(f)
+            await home.spare(f)
         }
-        let at0 = home.forgets
-        if at0 != was { return }      // 别的测试同时忘掉过什么：这一趟量不准
-        forget("对方喜欢喝燕麦拿铁")
-        #expect(home.recap?.at == was + 2)      // 提要里没提到：接着用
-        for _ in 0..<50 where shelf.tail(far)?.recap?.at != was + 2 { try await Task.sleep(for: .milliseconds(100)) }
+        guard home.forgets == was else { return }      // 别的测试同时忘掉过什么：这一趟量不准（下面几处一样）
+        await forget("对方对花生过敏")
+        guard home.forgets == was + 2 else { return }
+        #expect(home.recap?.at == was + 2)      // 不沾边：接着用
+        for _ in 0..<80 where shelf.tail(far)?.recap?.at != was + 2 { try await Task.sleep(for: .milliseconds(100)) }
         #expect(shelf.tail(far)?.recap?.at == was + 2)      // 没开着的那段也是
-        let now = try #require(home.recap?.at)
-        if home.forgets != now { return }
-        forget("对方怕狗")
-        #expect(home.recap?.at == now)      // 提要里写着：不留，下回作废重压
+        #expect(shelf.tail(said)?.recap?.at == was)      // 原话里提过：不留
+        guard home.forgets == was + 2 else { return }
+        await forget("对方怕狗")
+        #expect(home.recap?.at == was + 2)      // 提要里写着：不留，下回作废重压
         #expect(Home.telling("对方喜欢") == [] && Home.telling("对方怕狗").contains { $0.contains("狗") } && Home.telling("likes oat latte") == ["oat", "latte"])
     }
 

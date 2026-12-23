@@ -223,9 +223,10 @@ extension Home {
             if r != .no { kept += 1 }
             if r == .replaced { changed = true }
         }
-        Sift.marks[chat.uuidString] = end.at.timeIntervalSince1970
         if kept > 0 { memoryVersion += 1 }
         if changed { memoEdits += 1; bump() }
+        guard !part.contains(where: { renamed[$0.id] != nil }) else { return }      // 往里记的这会儿又改了一句：下回照新的再理一遍，记过的不会重
+        Sift.marks[chat.uuidString] = end.at.timeIntervalSince1970
     }
 
     enum Kept { case no, added, replaced }
@@ -246,19 +247,20 @@ extension Home {
         if crowd.isEmpty == false, one == nil, !group, f.subject == .us { f.subject = .user }      // 「你们之间」的约定没说是跟谁：当成跟大家说的一件事
         var seen = await readable(vault, for: owner)
         seen.room = room
-        func gone() -> Bool { s.all.contains { UUID(uuidString: $0.message).map(erased.contains) == true } }      // 查的这一会儿原话被删了：不写
-        /// 换成现在的说法，旧的留在来历里
+        func gone() -> Bool { s.all.contains { UUID(uuidString: $0.message).map { erased.contains($0) || renamed[$0] != nil } == true } }      // 查的这一会儿原话被删了、改了：不写
+        /// 换成现在的说法，旧的留在来历里。积压着的话理得晚：记着的那版比这句还新，就不拿旧的盖它
         func turned(into now: Memo) async throws -> Kept {
+            guard then >= now.head.at else { return .no }
             f.validFrom = Recall.day(.now)
             f.cues = f.cues ?? now.head.facts.cues
             (f.pinned, f.proactive) = (now.head.facts.pinned, now.head.facts.review == .accepted ? now.head.facts.proactive : true)
-            try await vault.renew(now.id, expect: now.rev, .update, f, quotes: s.all, by: "sift", reason: "update", me: owner, room: room, heard: ears)
+            try await vault.renew(now.id, expect: now.rev, .update, f, quotes: s.all, by: "sift", reason: "update", me: owner, room: room, heard: ears, at: then)
             return .replaced
         }
         /// 同一件事改了期（考试从周三挪到周五）：话一样，日子不一样。照新的来，不然到了旧的那天就当过去了
         func moved(_ m: Memo) -> Bool {
             let o = m.head.facts
-            return room == nil && m.room == nil && f.review == .accepted && o.review == .accepted && o.proof != .edited && f.validTo != nil && f.validTo != o.validTo && (m.ai == owner || m.ai == Recall.ai)
+            return m.room == room && then >= m.head.at && f.review == .accepted && o.review == .accepted && o.proof != .edited && f.validTo != nil && f.validTo != o.validTo && (m.ai == owner || m.ai == Recall.ai || room != nil)
         }
         if let same = try await vault.same(f.text, scope: Vault.daily, who: seen) {      // 别家各记各的：它看不到的不算记过
             if gone() { return .no }
@@ -287,7 +289,8 @@ extension Home {
         if f.review == .accepted, let old = near.first(where: { p.replaces > 0 && $0.n == p.replaces && $0.head.facts.subject == f.subject }) ?? flip, old.head.facts.proof != .edited, let now = try await vault.memo(old.id), now.rev == old.rev, now.status == .active, f.subject == .user || now.ai == owner || now.ai == Recall.ai || now.room != nil {
             return try await turned(into: now)
         }
-        try await vault.add(f, ai: owner, project: nil, quotes: s.all, by: "sift", room: room, heard: ears)
+        if gone() { return .no }
+        try await vault.add(f, ai: owner, project: nil, quotes: s.all, by: "sift", at: then, room: room, heard: ears)
         return .added
     }
 }

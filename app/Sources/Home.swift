@@ -1413,7 +1413,7 @@ import UserNotifications
                             acts[i].input = JSON.write(d)
                             scrub = true
                             forgets += 1      // 以前贴过的记忆里可能有这条：都不再贴
-                            spare(forgot)
+                            await spare(forgot)
                             forgot = nil
                         }
                         if i < b.acts.count { b.acts[i] = acts[i] }      // 清理过参数的也写回去

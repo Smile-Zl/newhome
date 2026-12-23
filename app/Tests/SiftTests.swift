@@ -77,6 +77,9 @@ import Testing
         let h = home(), v = try #require(h.vault), chat = UUID(), a = UUID(), b = UUID()
         let lines = [(id: a, mine: true, text: "我要参加资格考试，周三考"), (id: b, mine: true, text: "资格考试挪了，我要参加资格考试的日子是周五")]
         let old = try await v.add(.init(text: "要参加资格考试", subject: .user, kind: .event, proof: .selfSaid, validTo: "2026-12-23"), ai: "x", project: nil, by: "ai")
+        // 积压着的旧话理得晚：不把新日子改回去
+        #expect(try await h.keep(Sift.Pick(text: "要参加资格考试", quote: "我要参加资格考试，周三考", kind: "event", until: "2026-12-16"), owner: "x", chat: chat, lines: lines, near: [], vault: v, said: [a.uuidString: .now.addingTimeInterval(-86_400)]) == .no)
+        #expect(try await v.memo(old.id)?.head.facts.validTo == "2026-12-23")
         func put(_ q: String, _ until: String?, _ said: [String: Date] = [:]) async throws -> Home.Kept {
             try await h.keep(Sift.Pick(text: "要参加资格考试", quote: q, kind: "event", until: until), owner: "x", chat: chat, lines: lines, near: [], vault: v, said: said)
         }

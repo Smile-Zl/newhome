@@ -1583,6 +1583,9 @@ struct CoreTests {
         #expect(!left("我家住在梧桐路九号，别告诉别人").contains("梧桐路"))
         #expect(left("今天天气不错") == "今天天气不错")
         #expect(left("他家在梧桐路八号，可以说") == "他家在…，可以说")
+        // 中间改了两个标点：断开的几小段都盖着
+        let a = "我住在北京，朝阳区，望京", b = "我住在北京。朝阳区。望京"
+        #expect(Vault.cover(b, Vault.carry([0..<a.utf8.count], was: a, now: b)) == "…。…。…")
     }
 
     @Test func 换回备份提醒重新排上() {

@@ -188,7 +188,8 @@ nonisolated enum Net {
         var out = "", at = 0
         for h in hits {
             let cells = swap(end, all.substring(with: h.range(at: 2)), "\u{1}").components(separatedBy: "\u{1}").dropLast().map { swap(space, swap(tag, $0, " "), " ").trimmingCharacters(in: .whitespaces) }
-            guard cells.count > 1, cells.allSatisfy({ $0.count <= 200 }) else { continue }
+            let sheet = all.substring(with: h.range(at: 1)).lowercased() == "row"      // 电子表格里只有一格的也是一排
+            guard cells.count > (sheet ? 0 : 1), cells.allSatisfy({ $0.count <= 200 }) else { continue }
             let between = all.substring(with: NSRange(location: at, length: h.range.location - at))
             if between.contains(where: { !$0.isWhitespace }) { out += between + "\n" }
             out += cells.joined(separator: gap) + "\n"

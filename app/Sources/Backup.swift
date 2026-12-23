@@ -280,8 +280,8 @@ nonisolated enum Backup {
         if p == nil, exists(sheet) { return true }      // 这会儿读不出来：聊天已经换上了，等着换的那份留着，下次打开接着换外观和开关
         if let p,
            let s = (try? PropertyListSerialization.propertyList(from: p, format: nil)) as? [String: Any] {
-            let board = home.contains { s[$0] != nil }, stay = Set(home + sift + ["themes"])
-            for k in keys where s[k] != nil || !stay.contains(k) || board && home.contains(k) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的，「我的主题」（12-23 起带）、自动整理记忆的开关（12-24 起带）也一样
+            let board = home.contains { s[$0] != nil }, tidy = sift.contains { s[$0] != nil }, stay = Set(home + sift + ["themes"])
+            for k in keys where s[k] != nil || !stay.contains(k) || board && home.contains(k) || tidy && sift.contains(k) { defaults.removeObject(forKey: k) }      // 带着首页的备份照它来；没带的（12-22 以前做的）首页留着现在的，「我的主题」（12-23 起带）、自动整理记忆的开关（12-24 起带）也一样
             for (k, v) in s where keys.contains(k) { defaults.set(v, forKey: k) }
             if defaults == .standard, let c = s[Backup.cards] as? Data, let cards = try? JSONDecoder().decode([Card].self, from: c) { Board.save(cards) }      // 带着小组件的备份：换上它的小组件
             if defaults == .standard {      // 小应用放上去的那几条是换掉以前的数：摘掉，打开以后照换回来的重写（见 freshenPresets）

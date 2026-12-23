@@ -16,9 +16,9 @@ nonisolated struct Forgot: Sendable {
     var at: Int
     var words: Set<String>
     var chats: Set<String>
-    /// 这份提要里说没说到它。有一个词对上就当说到了
-    func told(_ recap: String) -> Bool {
-        let r = Cut.norm(recap)
+    /// 这段字里说没说到它。有一个词对上就当说到了
+    func told(_ text: String) -> Bool {
+        let r = Cut.norm(text)
         return words.contains { r.contains($0) }
     }
 }
@@ -71,15 +71,24 @@ extension Home {
         return words.isEmpty ? nil : Forgot(at: at, words: words, chats: Set(cites.compactMap(\.chat)))
     }
 
-    /// 忘完了：原话不在那段里、提要里也没提到它的长对话，提要接着用。
+    /// 忘完了：跟它不沾边的长对话，提要接着用。不沾边是说：它的原话不在那段里，提要、提要盖着的原话里也都没提过它。
     /// 不这样的话，忘一件不相干的事，每段长对话的提要都作废；重压只往前读四万字，更早说定的就都没了
-    func spare(_ f: Forgot?) {
+    func spare(_ f: Forgot?) async {
         guard let f, forgets == f.at + 2 else { return }      // 前后各记一次。对不上：中间还忘掉过别的，不敢留
-        let now = forgets
-        if let r = recap, r.at == f.at, !f.chats.contains(id.uuidString), !f.told(r.text) { recap?.at = now; save() }
-        let others = entries.map(\.id).filter { $0 != id && !f.chats.contains($0.uuidString) }, shelf = shelf
+        let now = forgets, here = id, shelf = shelf
+        if let r = recap, r.at == f.at, !f.chats.contains(here.uuidString) {
+            let shown: [String] = bubbles.firstIndex { $0.id == r.upTo }.map { bubbles[...$0].map(\.text) } ?? [], names = parts.prefix(skip).map(\.name)
+            let told = await Task.detached { f.told(r.text) || shown.contains { f.told($0) } || names.contains { n in shelf.part(here, n)?.contains { f.told($0.text) } ?? true } }.value
+            if !told, id == here, recap == r, forgets == now { recap?.at = now; save() }
+        }
+        let others = entries.map(\.id).filter { $0 != here && !f.chats.contains($0.uuidString) }
         Task {
-            let safe = await Task.detached { others.filter { c in shelf.tail(c)?.recap.map { $0.at == f.at && !f.told($0.text) } == true } }.value
+            let safe = await Task.detached {
+                others.filter { c in
+                    guard shelf.tail(c)?.recap?.at == f.at, let p = shelf.page(c), let r = p.recap, r.at == f.at, !f.told(r.text), let end = p.lines.firstIndex(where: { $0.id == r.upTo }) else { return false }
+                    return !p.lines[...end].contains { f.told($0.text) }
+                }
+            }.value
             for c in safe where c != id { remark(c, from: f.at, to: now) }
         }
     }

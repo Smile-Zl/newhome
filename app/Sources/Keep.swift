@@ -166,10 +166,10 @@ nonisolated struct Shelf: Sendable {
     /// 早的某一截
     func part(_ id: UUID, _ name: String) -> [Page.Line]? { try? JSONDecoder().decode([Page.Line].self, from: Data(contentsOf: folder(id).appending(path: name + ".json"))) }
 
-    /// 从 after 那时候起的话：手上这些够不着的，往前一截一截补（最多四十截）
+    /// 从 after 那时候起的话：手上这些够不着的，往前一截一截补
     func since(_ id: UUID, _ after: Double, _ lines: [Page.Line], _ parts: [Page.Part]) -> [Page.Line] {
         var out = lines
-        for p in parts.suffix(40).reversed() {
+        for p in parts.reversed() {
             if let first = out.first(where: { $0.at != nil })?.at, first.timeIntervalSince1970 <= after { break }
             guard let one = part(id, p.name) else { break }
             out = one + out

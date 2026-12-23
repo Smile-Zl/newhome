@@ -52,6 +52,7 @@ struct OldFileTests {
         #expect(FileText.marked("流水.XLS") && !FileText.marked("流水.xlsx"))
         let sheet = "<?xml version=\"1.0\"?><Workbook><Worksheet><Table><Row><Cell><Data>甲</Data></Cell><Cell/><Cell><Data>3</Data></Cell></Row></Table></Worksheet></Workbook>"
         #expect(FileText.text(Data(sheet.utf8), name: "表.xls") == "甲\t\t3")
+        #expect(FileText.text(Data("<Workbook><Row><Cell><Data>甲</Data></Cell></Row><Row><Cell><Data>乙</Data></Cell></Row></Workbook>".utf8), name: "表.xls") == "甲\n乙")
     }
 
     @Test func 网页里的表格一排一行() {

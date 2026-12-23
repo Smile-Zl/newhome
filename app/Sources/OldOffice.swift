@@ -23,7 +23,7 @@ nonisolated struct Ole {
     init?(_ data: Data) {
         guard data.count > 512, data.starts(with: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) else { return nil }
         let d = Bytes(data)
-        guard [9, 12].contains(d.u16(30)), d.u16(32) == 6 else { return nil }
+        guard [9, 12].contains(d.u16(30)), d.u16(32) == 6, d.u32(56) == 4096 else { return nil }
         let size = 1 << d.u16(30), stop = 0xFFFF_FFFA      // 比这大的编号都是「没有了」
         // 每一格后面接着哪一格
         var tables = (0..<109).map { d.u32(76 + 4 * $0) }.filter { $0 < stop }, more = d.u32(68), n = 0
@@ -37,7 +37,7 @@ nonisolated struct Ole {
         let next = tables.flatMap { t in (0..<size / 4).map { d.u32((t + 1) * size + 4 * $0) } }
         func chain(_ first: Int, _ most: Int = .max) -> Bytes {
             var out: [UInt8] = [], s = first, k = 0
-            while s < stop, k <= next.count, out.count < most {
+            while s < stop, k <= data.count / size, out.count < most {      // 一份东西不会比整个文件还长：接成圈的坏文件到这儿为止
                 out += d.part((s + 1) * size, size)
                 s = s < next.count ? next[s] : stop
                 k += 1
@@ -45,7 +45,7 @@ nonisolated struct Ole {
             return Bytes(out)
         }
         // 目录：一条 128 字节，左右兄弟、孩子记的是第几条
-        let list = chain(d.u32(48)), small = chain(d.u32(60)), least = d.u32(56)
+        let list = chain(d.u32(48)), small = chain(d.u32(60))
         guard list.u8(66) == 5 else { return nil }
         let pool = chain(list.u32(116), list.u32(120))      // 小东西都挤在这里，64 字节一格
         var todo = [list.u32(76)], seen = Set<Int>()
@@ -56,7 +56,7 @@ nonisolated struct Ole {
             guard list.u8(at + 66) == 2 else { continue }
             let name = String(decoding: stride(from: 0, to: min(max(list.u16(at + 64) - 2, 0), 62), by: 2).map { UInt16(list.u16(at + $0)) }, as: UTF16.self)
             let long = list.u32(at + 120)
-            if long >= least { files[name] = Bytes(chain(list.u32(at + 116), long).part(0, long)); continue }
+            if long >= 4096 { files[name] = Bytes(chain(list.u32(at + 116), long).part(0, long)); continue }
             var out: [UInt8] = [], s = list.u32(at + 116), k = 0
             while s < stop, out.count < long, k <= small.count / 4 {
                 out += pool.part(s * 64, 64)
@@ -256,8 +256,12 @@ nonisolated extension FileText {
         let starts = Dictionary(all.enumerated().map { ($0.element.at - 4, $0.offset) }, uniquingKeysWith: { a, _ in a })
         let out = sheets.enumerated().compactMap { k, s -> String? in
             guard var i = starts[s.at] else { return nil }
-            var rows: [Int: [Int: String]] = [:], waiting: (Int, Int)?, depth = 0
-            func put(_ r: Int, _ c: Int, _ v: String) { if !v.isEmpty, c < 256 { rows[r, default: [:]][c] = v.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ") } }
+            var rows: [Int: [Int: String]] = [:], more = Set<Int>(), waiting: (Int, Int)?, depth = 0
+            func put(_ r: Int, _ c: Int, _ v: @autoclosure () -> String) {
+                if rows[r] == nil, rows.count >= rowsMost { more.insert(r); return }      // 太长的表：后面的只数有几行
+                let t = v()
+                if !t.isEmpty, c < 256 { rows[r, default: [:]][c] = t.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ") }
+            }
             while i < all.count {
                 let (kind, at, size) = all[i]
                 let r = d.u16(at), c = d.u16(at + 2), style = d.u16(at + 4)
@@ -284,12 +288,12 @@ nonisolated extension FileText {
                 i += 1
             }
             guard !rows.isEmpty else { return nil }
-            let lines = rows.keys.sorted().prefix(rowsMost).map { r -> String in
+            let lines = rows.keys.sorted().map { r -> String in
                 let row = rows[r] ?? [:]
                 return (0...(row.keys.max() ?? 0)).map { row[$0] ?? "" }.joined(separator: "\t")
             }
             return (sheets.count > 1 ? "工作表 \(k + 1)\(s.name.isEmpty ? "" : "「\(s.name)」")\n" : "") + lines.joined(separator: "\n")
-                + (rows.count > rowsMost ? "\n（这张表太长，后面还有 \(rows.count - rowsMost) 行没有取出来）" : "")
+                + (more.isEmpty ? "" : "\n（这张表太长，后面还有 \(more.count) 行没有取出来）")
         }
         return out.isEmpty ? nil : out.joined(separator: "\n\n")
     }
