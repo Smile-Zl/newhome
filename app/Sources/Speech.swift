@@ -122,6 +122,7 @@ import SwiftUI
     @ObservationIgnored private var live: LiveAnalyze?      // 用苹果新识别的那一次
     @ObservationIgnored private var round = 0      // 第几次开：上一次晚到的结果不算
     @ObservationIgnored private var wanted = false // 还要不要开（等权限的时候被停了就不开）
+    @ObservationIgnored private var watchers: [NSObjectProtocol] = []
 
     /// 开始听。先要两样权限：麦克风、语音识别
     func start() async {
@@ -162,6 +163,7 @@ import SwiftUI
         }
         heard = ""
         (self.engine, self.request, on) = (engine, req, true)
+        watch(engine)
         task = Listener.listen(rec, req) { [weak self] text, done in
             Task { @MainActor in
                 guard let self, self.round == mine else { return }
@@ -202,7 +204,25 @@ import SwiftUI
         }
         heard = ""
         (self.engine, self.live, on) = (engine, live, true)
+        watch(engine)
         return true
+    }
+
+    /// 来电话、换了耳机，麦克风会自己停：这次就算说完，认出来的留着。不然看着还在听，后面说的全没了
+    private func watch(_ engine: AVAudioEngine) {
+        let c = NotificationCenter.default
+        let changed: @Sendable (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.on, self.engine?.isRunning == false else { return }      // 还在跑的（刚开起来那一下也会报）：不管
+                self.stop()
+            }
+        }
+        let taken: @Sendable (Notification) -> Void = { [weak self] n in
+            guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            Task { @MainActor in self?.stop() }
+        }
+        watchers = [c.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil, using: changed),
+                    c.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil, using: taken)]
     }
 
     /// 停下：麦克风关掉，已经说的那点还会把最后一句认完送回来
@@ -210,6 +230,8 @@ import SwiftUI
         wanted = false
         guard on else { return }
         on = false
+        watchers.forEach { NotificationCenter.default.removeObserver($0) }
+        watchers = []
         engine?.stop()
         engine?.inputNode.removeTap(onBus: 0)
         request?.endAudio()
