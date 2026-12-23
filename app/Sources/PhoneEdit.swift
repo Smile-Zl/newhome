@@ -23,7 +23,8 @@ extension Home {
         let title = (d["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let location = d["location"] as? String, notes = d["notes"] as? String
         let delete = d["delete"] as? Bool == true
-        guard delete || newStart != nil || newEnd != nil || minutes != nil || !(title ?? "").isEmpty || location != nil || notes != nil else {
+        let wide = d["all_day"] as? Bool == true
+        guard delete || newStart != nil || wide || newEnd != nil || minutes != nil || !(title ?? "").isEmpty || location != nil || notes != nil else {
             return "没写要改什么：start、end、minutes、title、location、notes 里至少写一样，或者 delete 写 true"
         }
         if let no = await Phone.allow(.event) { return no }
@@ -53,8 +54,9 @@ extension Home {
             do { try Phone.store.remove(e, span: span) } catch { return "没删掉：\(error.localizedDescription)" }
             return "删掉了：" + before + (!repeats ? "" : span == .futureEvents ? "（重复日程，这次和以后的都删了）" : "（重复日程，只删了这一次）")
         }
+        if newStart == nil, wide, !e.isAllDay { newStart = (date: cal.startOfDay(for: e.startDate), allDay: true) }      // 只说改成全天：还是那一天
         if var s = newStart {
-            if s.allDay, !e.isAllDay, d["all_day"] as? Bool != true { s = (Phone.clock(of: e.startDate, on: s.date), false) }      // 「改到周五」没说几点：原来几点还是几点，不变成全天
+            if s.allDay, !e.isAllDay, !wide { s = (Phone.clock(of: e.startDate, on: s.date), false) }      // 「改到周五」没说几点：原来几点还是几点，不变成全天
             let wasAllDay = e.isAllDay, length = e.endDate.timeIntervalSince(e.startDate), cal = Calendar.current
             let days = cal.dateComponents([.day], from: cal.startOfDay(for: e.startDate), to: cal.startOfDay(for: max(e.endDate, e.startDate))).day ?? 0      // 按天数，不按秒数：跨过夏令时的那天差一小时
             e.isAllDay = s.allDay
@@ -95,7 +97,8 @@ extension Home {
         let done = d["done"] as? Bool == true, delete = d["delete"] as? Bool == true
         let title = (d["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let notes = d["notes"] as? String
-        guard done || delete || newDue != nil || clearDue || !(title ?? "").isEmpty || notes != nil else {
+        let wide = d["all_day"] as? Bool == true
+        guard done || delete || newDue != nil || wide || clearDue || !(title ?? "").isEmpty || notes != nil else {
             return "没写要改什么：done、due、title、notes 里至少写一样，或者 delete 写 true"
         }
         if let no = await Phone.allow(.reminder) { return no }
@@ -128,8 +131,8 @@ extension Home {
             r.dueDateComponents = nil
             for a in r.alarms ?? [] where a.absoluteDate != nil { r.removeAlarm(a) }      // 到地方才响的那种留着
             did.append("不设时间了")
-        } else if var w = newDue {
-            if w.allDay, !hit.allDay, d["all_day"] as? Bool != true, let old = hit.due { w = (Phone.clock(of: old, on: w.date), false) }      // 「改到明天」没说几点：原来几点响还是几点响
+        } else if var w = newDue ?? (wide ? hit.due.map { (date: Calendar.current.startOfDay(for: $0), allDay: true) } : nil) {      // 只说不要几点：还是那一天
+            if w.allDay, !hit.allDay, !wide, let old = hit.due { w = (Phone.clock(of: old, on: w.date), false) }      // 「改到明天」没说几点：原来几点响还是几点响
             var greg = Calendar(identifier: .gregorian)
             greg.timeZone = .current
             var parts = greg.dateComponents(w.allDay ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: w.date)
@@ -141,6 +144,7 @@ extension Home {
             if !w.allDay { r.addAlarm(EKAlarm(absoluteDate: w.date)) }
             did.append("时间改到 " + Phone.stamp(w.date, allDay: w.allDay))
         }
+        guard done || !did.isEmpty else { return "这条本来就没定时间，没改" }
         if done { r.isCompleted = true; did.append("标成做完了") }
         do { try Phone.store.save(r, commit: true) } catch { r.reset(); return "没改成：\(error.localizedDescription)" }
         return "改好了：" + show(hit) + "：" + did.joined(separator: "，")

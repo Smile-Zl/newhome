@@ -96,7 +96,7 @@ extension Home {
         var started = false, quiet = 0
         while Date.now < until {
             try? await Task.sleep(for: .milliseconds(300))
-            if Task.isCancelled { if id == chat { stop() }; return String(localized: "已取消") }      // 说了取消，手上的事也停
+            if Task.isCancelled { if id == chat, bubbles.last(where: \.mine) === mine { stop() }; return String(localized: "已取消") }      // 说了取消，手上的事也停
             guard id == chat else { return String(localized: "对话已切换，请打开 Yowo 查看回答") }
             // 要她点确认的（开门锁、借图、找帮手）后台点不了：这一回停下，不留着等
             if sureAsk != nil || lookAsk != nil || helpAsk != nil { stop(); return String(localized: "这一步需要你在 Yowo 中确认，已暂停。请打开 Yowo 重新发送") }

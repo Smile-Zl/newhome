@@ -303,9 +303,9 @@ struct Tweak: View {
         }
         if sections != nil, bit == .ground {
             // 外观页的壁纸：恢复默认只动壁纸自己的（底色、照片、遮罩），不连带把气泡、按钮的颜色也清掉
-            if look.background != nil || look.photo != nil || look.mesh != nil || look.angle != nil {
+            if look.background != nil || look.photo != nil || look.mesh != nil || look.angle != nil || home.thing(look.scene) != nil {
                 Button("恢复默认", role: .destructive) {
-                    home.tweak { ($0.background, $0.photo, $0.photo_blur, $0.photo_dim, $0.mesh, $0.angle) = (nil, nil, nil, nil, nil, nil) }
+                    home.tweak { ($0.background, $0.photo, $0.photo_blur, $0.photo_dim, $0.mesh, $0.angle, $0.scene) = (nil, nil, nil, nil, nil, nil, nil) }
                 }
             }
         } else if Tweak.changed(bit, look, page: home.tweakOn) {

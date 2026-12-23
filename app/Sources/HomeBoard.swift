@@ -31,6 +31,8 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
 }
 
 extension Slab {
+    /// 手账里横着摆在第几格：变宽了会探出右边的，收回来一点（存着的 x 不动）
+    nonisolated var left: Double? { x.map { min($0, Double(4 - w)) } }
     /// 倒数到的那天，当地零点
     nonisolated var when: Date? { DayKey.date(day) ?? date }
     nonisolated mutating func aim(_ d: Date) { (date, day) = (d, DayKey.key(d)) }
@@ -99,7 +101,7 @@ nonisolated enum Slabs {
             let set = out.filter { $0.x != nil && $0.y != nil }
             func clash(_ x: Double, _ y: Double) -> Bool {
                 set.contains { s in
-                    let sx = s.x ?? 0, sy = s.y ?? 0
+                    let sx = s.left ?? 0, sy = s.y ?? 0
                     return x < sx + Double(s.w) && sx < x + Double(out[i].w) && y < sy + Double(s.h) && sy < y + Double(out[i].h)
                 }
             }
@@ -196,7 +198,7 @@ struct BoardView<Line: View>: View {
     private func rect(_ i: Int, _ spots: [(col: Int, row: Int)]) -> CGRect {
         guard slabs.indices.contains(i), spots.indices.contains(i) else { return .zero }
         let s = slabs[i], p = spots[i]
-        let x = free ? min(s.x ?? Double(p.col), Double(4 - s.w)) : Double(p.col), y = free ? s.y ?? Double(p.row) : Double(p.row)
+        let x = free ? s.left ?? Double(p.col) : Double(p.col), y = free ? s.y ?? Double(p.row) : Double(p.row)
         return CGRect(x: CGFloat(x) * (cell + gap), y: CGFloat(y) * (cell + gap), width: len(s.w), height: len(s.h))
     }
 
@@ -262,7 +264,6 @@ struct BoardView<Line: View>: View {
         .sheet(item: $opened, onDismiss: { newborn = nil }) { s in
             SlabEdit(slab: s, cell: cell, words: !arranging, fresh: newborn == s.id) { new in
                 if var new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
-                    if free, let x = new.x, x > Double(4 - new.w) { new.x = Double(4 - new.w) }      // 手账：在编辑页改宽了别探出右边（网格里改大小，不动它在手账里的位置）
                     if new.text == s.text { new.text = slabs[k].text }      // 没动字：编辑期间 AI 改过的字留着
                     slabs[k] = new
                     if new.photo != s.photo { letGo(s.photo) }      // 换了照片：原来那张
@@ -447,7 +448,7 @@ struct BoardView<Line: View>: View {
     private func nudge(_ s: Slab, _ x: Double, _ y: Double) {
         guard let i = slabs.firstIndex(where: { $0.id == s.id }) else { return }
         withAnimation(Motion.pick(Motion.layout)) {
-            slabs[i].x = min(max((slabs[i].x ?? 0) + x, 0), Double(4 - slabs[i].w))
+            slabs[i].x = min(max((slabs[i].left ?? 0) + x, 0), Double(4 - slabs[i].w))
             slabs[i].y = max((slabs[i].y ?? 0) + y, 0)
         }
     }
@@ -463,10 +464,7 @@ struct BoardView<Line: View>: View {
                 guard let base = stretch?.base, let k = slabs.firstIndex(where: { $0.id == s.id }) else { return }
                 let n = Slabs.nearest((base.width + v.translation.width + gap) / (cell + gap), (base.height + v.translation.height + gap) / (cell + gap), s.kind)
                 guard n.w != slabs[k].w || n.h != slabs[k].h else { return }
-                withAnimation(Motion.pick(Motion.layout)) {
-                    (slabs[k].w, slabs[k].h) = (n.w, n.h)
-                    if free, let x = slabs[k].x, x > Double(4 - n.w) { slabs[k].x = Double(4 - n.w) }      // 手账：变宽了别探出右边
-                }
+                withAnimation(Motion.pick(Motion.layout)) { (slabs[k].w, slabs[k].h) = (n.w, n.h) }      // 横的位置不改，画的时候收住（left）：缩回去还在原来的地方
                 if home.look.haptics != false { Home.buzz("light") }
             }
             .onEnded { _ in stretch = nil }

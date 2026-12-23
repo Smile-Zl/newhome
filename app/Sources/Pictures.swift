@@ -68,7 +68,7 @@ extension Home {
     /// 缩小但保住透明（抠图用：不转成 JPEG）
     nonisolated static func shrink(_ data: Data, side: CGFloat = 1200) -> UIImage? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),      // 直接取缩略，不把几千万像素的原图整张解开
-              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, CGImageSourceGetPrimaryImageIndex(src), [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                      kCGImageSourceThumbnailMaxPixelSize: Int(side)] as CFDictionary) else { return nil }
         return UIImage(cgImage: cg)
     }
@@ -76,7 +76,7 @@ extension Home {
     /// 不整张解开，直接按长边 1600 取缩略再压成 JPEG（九张大图也不撑爆内存）
     nonisolated static func slim(_ data: Data, side: Int = 1600, quality: Double = 0.8) -> Data? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
-              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, CGImageSourceGetPrimaryImageIndex(src), [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                      kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary) else { return nil }
         return UIImage(cgImage: cg).jpegData(compressionQuality: quality)
     }

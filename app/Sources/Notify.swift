@@ -174,9 +174,9 @@ extension Home {
         await Notify.ask()
         guard !Task.isCancelled else { return "停下了" }
         guard rule != nil || w.date > .now.addingTimeInterval(5) else { return "这个时间已经过了" }
-        if let bad = await Notify.later(String(text.prefix(200)), at: w.date, urgent: d["urgent"] as? Bool ?? false, from: who, chat: chat, tint: tint, extra: rule.map { ["every": $0.kind.rawValue] } ?? [:], rule: rule, id: ticket) { return bad }
         let urgent = d["urgent"] as? Bool ?? false
         let sensitive = await UNUserNotificationCenter.current().notificationSettings().timeSensitiveSetting == .enabled
+        if let bad = await Notify.later(String(text.prefix(200)), at: w.date, urgent: urgent, from: who, chat: chat, tint: tint, extra: rule.map { ["every": $0.kind.rawValue] } ?? [:], rule: rule, id: ticket) { return bad }
         return "定好了：\(rule?.said(from: w.date) ?? w.date.formatted(date: .abbreviated, time: .shortened)) 提醒「\(text)」" + (urgent ? (sensitive ? "（限时通知，专注模式下也会弹出）" : "（对方关了限时通知，专注模式下可能不弹）") : "")
     }
 }

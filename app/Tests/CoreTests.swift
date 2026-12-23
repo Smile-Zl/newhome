@@ -1313,7 +1313,10 @@ struct CoreTests {
         #expect(home.themes.first { $0.name == "乙" }?.decor == nil && home.themes.first { $0.name == "甲" }?.decor == a.decor)      // 存着的乙里没有甲的照片
         home.tweak { $0.accent = "#112233" }
         home.endTweak()
-        #expect(home.themes.first { $0.name == "乙" }?.accent == "#112233")      // 真改了的照样记
+        #expect(home.themes.first { $0.name == "乙" }?.accent == "#112233" && home.themes.first { $0.name == "乙" }?.decor == nil)      // 真改了的照样记，没动过的装饰还是不写
+        page.photo = "b.jpg"
+        home.restyle { $0.decor?["works"] = page }
+        #expect(home.themes.first { $0.name == "乙" }?.decor == ["works": page])      // 在乙里装饰了哪一页，就记哪一页
         // 装饰通话页：改样式也能撤销、还原
         home.startDecor("call")
         home.restyle { $0.call_style = "minimal" }
@@ -1331,6 +1334,12 @@ struct CoreTests {
     @Test func 小组件自己的底色上字看得清() {
         #expect(CardFace.ink("#1f1f1f", on: "#000000") == "#f2f2f2" && CardFace.ink("#f2f2f2", on: "#ffffff") == "#1f1f1f")
         #expect(CardFace.ink("#4A3B2A", on: "#FFF8E7") == "#4A3B2A")      // 看得清的不换
+        #expect(CardFace.ink("#ffffff", on: "#777777") == "#000000")      // 不深不浅的底：挑真看得清的那头
+        var s = Slab(kind: .note)
+        s.x = 2
+        #expect(s.left == 2)
+        s.w = 4
+        #expect(s.left == 0 && s.x == 2)      // 变宽了画的时候收住，缩回去还在原来的地方
     }
 
     @MainActor @Test func 自己的主题和材质并档() {

@@ -106,6 +106,7 @@ import UserNotifications
     private(set) var writing = false
     private(set) var head: Bubble?      // 正在答的这一回，从哪句开始的
     private(set) var looks: [Look]      // 换过的样子，最后一个是现在的
+    @ObservationIgnored private var noted: Look?      // 上一回存盘时的样子：看这回动了哪一页的装饰
     var themes: [Look] = []             // 自己的主题：起了名字的样子，单独存着（不靠上面那三十条历史，换得再多也不丢）
     private(set) var worn = ""          // 现在这样是哪次动手换的
     var connecting: Provider?      // 正在接哪一家
@@ -338,6 +339,7 @@ import UserNotifications
         using = UserDefaults.standard.string(forKey: "using") ?? ""
         let history = UserDefaults.standard.data(forKey: "looks").flatMap { try? JSONDecoder().decode([Look].self, from: $0) } ?? []
         looks = history
+        noted = history.last
         if let d = UserDefaults.standard.data(forKey: "themes"), let t = try? JSONDecoder().decode([Look].self, from: d) {
             themes = t
         } else {      // 头一回：以前起过名字的样子（都在历史里）搬过来
@@ -1647,8 +1649,7 @@ import UserNotifications
         endTweak()      // 正调着又从别处换了样子：先把调的定下来，历史才不会乱
         let l = keep ? new.keeping(look) : new
         guard l != look else { return }
-        let plain = keep && themes.contains { $0.name == l.name && $0.keeping(l) == l }      // 只是换上存着的一套：身上带过来的装饰、照片不写进它里头（不然分享它，会把别的主题的照片一起带出去）
-        turn(to: Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)), by: act, from: spot, noting: !plain)
+        turn(to: Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)), by: act, from: spot)
     }
 
     /// 底下一闪：「已拷贝」这种，两秒自己收（不震）
@@ -1742,14 +1743,14 @@ import UserNotifications
         save()
     }
 
-    private func turn(to all: [Look], by act: String = "", from spot: CGPoint? = nil, noting: Bool = true) {
+    private func turn(to all: [Look], by act: String = "", from spot: CGPoint? = nil) {
         var a = look, b = all.last ?? Look()
         for k in [\Look.name, \.text, \.my_bubble, \.accent] { a[keyPath: k] = nil; b[keyPath: k] = nil }
         (a.ai_bubble, b.ai_bubble) = (RGB(a.ai_bubble ?? "") == nil ? nil : "有", RGB(b.ai_bubble ?? "") == nil ? nil : "有")
         let go = { self.looks = all; self.worn = act }
         // 只动几个颜色，就在原地慢慢变；动到底色、字体、字号，整个画面一起换
         if a == b { withAnimation(Motion.pick(Motion.settle), go) } else { Veil.part(from: spot, go) }
-        keepLooks(noting: noting)
+        keepLooks()
     }
 
     func saveThemes() { UserDefaults.standard.set(try? JSONEncoder().encode(themes), forKey: "themes") }
@@ -1757,12 +1758,20 @@ import UserNotifications
     /// 现在这套样子记到「自己的主题」里：有名字的，按名字更新那一份；没名字又改过的，自动起个名字存上。
     /// 所以改了什么都不用特意去存，也不会因为点了一下「默认」就没了。「默认」本身不存
     private func keepTheme() {
+        let before = noted
+        defer { noted = looks.last }
         guard var l = looks.last, l != l.reset() else { return }
         if l.name == nil || l.name == "" || l.name == "默认" {
             l.name = freshThemeName()
             looks[looks.count - 1] = l
         }
         if let i = themes.firstIndex(where: { $0.name == l.name }) {
+            // 装饰一页一页记，只记在这一套里真动过的：换主题时身上会带着上一套的装饰，写进来的话，分享这一套会把那边的照片一起带出去
+            var pages = themes[i].decor ?? [:]
+            if before?.name == l.name {
+                for p in Set((l.decor ?? [:]).keys).union((before?.decor ?? [:]).keys) where l.decor?[p] != before?.decor?[p] { pages[p] = l.decor?[p] }
+            }
+            l.decor = pages.isEmpty ? nil : pages
             guard themes[i] != l else { return }
             themes[i] = l
         } else {
@@ -1772,8 +1781,8 @@ import UserNotifications
         saveThemes()
     }
 
-    private func keepLooks(noting: Bool = true) {
-        if noting { keepTheme() }
+    private func keepLooks() {
+        keepTheme()
         UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")
         UserDefaults.standard.set(worn, forKey: "worn")
     }
