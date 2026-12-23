@@ -38,7 +38,9 @@ import Foundation
         #expect(Door.route(spot, by: "walk", app: "apple")?.contains("dirflg=w") == true && Door.route(spot, by: "ride", app: "amap")?.contains("t=3") == true && Door.route(spot, by: "drive", app: "baidu")?.hasPrefix("baidumap://map/direction?") == true)
         #expect(["apple", "amap", "baidu"].allSatisfy { Door.route(spot, by: "drive", app: $0).flatMap(URL.init(string:)) != nil })
         let east = NearSpot(name: "杭州东站", address: "", lat: 30.29, lon: 120.21)
-        #expect(Door.route(spot, by: "transit", app: "apple", from: east)?.contains("saddr=30.29,120.21") == true && Door.route(spot, by: "transit", app: "amap", from: east)?.contains("slat=30.29") == true && Door.route(spot, by: "transit", app: "baidu", from: east)?.contains("origin=name:") == true)
+        for (app, want) in [("apple", "saddr=30.29,120.21"), ("amap", "slat=30.29"), ("baidu", "origin=name:")] {
+            #expect(Door.route(spot, by: "transit", app: app, from: east)?.contains(want) == true, "\(app)")
+        }
     }
 
     @Test func 相册对得上才算() {
