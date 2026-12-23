@@ -102,6 +102,8 @@ extension Brick {
 }
 
 extension Card {
+    /// 摆在 App 首页上：垫的是首页自己的底，不用它定的底色（字色也就跟着 App）
+    nonisolated var groundless: Card { var c = self; c.ground = nil; return c }
     /// 要存了：还没写是哪天的（以前存的、刚建的）补上
     nonisolated var kept: Card { var c = self; for i in c.bricks.indices where c.bricks[i].day == nil { c.bricks[i].day = c.bricks[i].date.map(DayKey.key) }; return c }
 }

@@ -31,7 +31,7 @@ extension Home {
             var one = slabs[i]
             if let no = boardFill(&one, d, adding: false) { return no }
             guard one != slabs[i] else { return "没写要改什么：text、date、size、style、paper、tape 至少写一样" }
-            if let x = one.x { one.x = min(max(x, 0), Double(4 - one.w)) }      // 改宽了：别探出右边
+            if UserDefaults.standard.bool(forKey: "home.board.free"), let x = one.x { one.x = min(max(x, 0), Double(4 - one.w)) }      // 手账里改宽了：别探出右边
             let was = slabs[i]
             if Home.boardOwn(was), one.text != was.text || one.when != was.when || one.photo != was.photo,
                !(await sure(String(localized: "AI 请求修改首页上你的\(Home.boardName(was.kind))"))) { return "对方没让改" }
@@ -47,6 +47,12 @@ extension Home {
         default:
             return "act 只能是 list、add、change、remove"
         }
+    }
+
+    /// 小组件删了：首页上摆着它的那块一起拿掉
+    func boardDrop(card id: String) {
+        let all = Slabs.load(), left = all.filter { $0.kind != .card || $0.card != id }
+        if left.count != all.count { boardKeep(left) }
     }
 
     /// 存上，首页跟着换；一块不剩就只留日期（跟自己移走最后一块一样）

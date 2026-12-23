@@ -10741,6 +10741,16 @@
         }
       }
     },
+    "未保留任何内容": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing Was Kept"
+          }
+        }
+      }
+    },
     "未允许使用「%@」": {
       "localizations": {
         "en": {

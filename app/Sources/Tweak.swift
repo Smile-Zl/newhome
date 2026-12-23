@@ -177,7 +177,7 @@ struct Tweak: View {
             Task {
                 if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value,
                    shown, photo == item, let name = home.keepPicture(small) {      // 读的时候人走了、又挑了别的：这张不要了
-                    home.tweak { $0.photo = name }
+                    home.tweak { ($0.photo, $0.scene) = (name, nil) }      // 动态背景盖在照片上面：不撤掉，看着像没换
                 }
                 if photo == item { photo = nil }
             }
@@ -518,13 +518,16 @@ struct Tweak: View {
     /// 换一种背景：默认、纯色、渐变、网格、动态网格。纯色用现在顶上那个颜色；渐变没有第二个颜色时，底下配一个深一点（浅一点）的
     private func setGround(_ kind: String, raw: [RGB], ends: [RGB], dark: Bool) {
         home.tweak { l in
+            l.scene = nil      // 动态背景盖在最上面：挑了别的壁纸就撤掉
             switch kind {
             case "solid": (l.background, l.mesh, l.photo) = ([ends[0].hex], nil, nil)      // 照片盖在颜色上面：选了颜色就把照片拿掉，不然看不出变化
             case "gradient":
                 let two = raw.count > 1 && ends[1].hex != ends[0].hex
                 (l.background, l.mesh, l.photo) = ([ends[0].hex, (two ? ends[1] : ends[0].mix(dark ? .black : .white, 0.3)).hex], nil, nil)
             case "still", "flow": (l.mesh, l.photo) = (kind, nil)
-            default: l.plainGround(); l.mesh = nil
+            default:
+                if sections != nil { l.background = nil } else { l.plainGround() }      // 外观的壁纸页只管壁纸，另外调好的气泡、按钮颜色不动（跟底下的「恢复默认」一样）
+                l.mesh = nil
             }
         }
     }

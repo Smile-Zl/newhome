@@ -89,7 +89,7 @@ struct Face: View {
         Group {
             if let card = entry.card {
                 CardFace(card: card, glance: entry.glance, size: size, outside: entry.outside)
-                    .widgetURL(size == .small || size.lock ? card.bricks.lazy.compactMap { Board.link($0, entry.glance) }.first : nil)
+                    .widgetURL(size == .small || size.lock ? card.bricks.prefix(size.room).lazy.compactMap { Board.link($0, entry.glance) }.first : nil)      // 只认看得见的那几块
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "square.dashed").font(.title2)

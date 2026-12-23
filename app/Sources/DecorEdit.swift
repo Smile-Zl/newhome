@@ -209,7 +209,7 @@ private struct DecorEditor: View {
                     Menu {
                         Toggle("自动对齐", systemImage: "dot.squareshape.split.2x2", isOn: $snap)
                         Button("还原本次更改", systemImage: "arrow.counterclockwise") { home.revertDecor(); picked = nil }
-                            .disabled(home.decorStart?.allDecor == home.look.allDecor)
+                            .disabled(home.decorStart.map { Dress($0) } == Dress(home.look))
                         if page != "chat" {
                             Button("应用到所有页面", systemImage: "square.on.square") { spreading = true }
                                 .disabled(now.empty)
@@ -246,15 +246,16 @@ private struct DecorEditor: View {
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
-                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value, let name = home.keepPicture(small) { change { $0.photo = name; $0.colors = nil } }
-                photo = nil
+                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value,
+                   photo == item, home.decorating == page, let name = home.keepPicture(small) { change { $0.photo = name; $0.colors = nil } }      // 读的时候又挑了别的、装饰完了：这张不要了
+                if photo == item { photo = nil }
             }
         }
         .onChange(of: cut) { _, item in
             guard let item else { return }
             Task {
-                if let d = try? await item.loadTransferable(type: Data.self), let img = await Task.detached(operation: { Home.shrink(d) }).value { cutting = CutImage(image: img) }
-                cut = nil
+                if let d = try? await item.loadTransferable(type: Data.self), let img = await Task.detached(operation: { Home.shrink(d) }).value, cut == item { cutting = CutImage(image: img) }
+                if cut == item { cut = nil }
             }
         }
         .sheet(item: $cutting) { c in
@@ -520,6 +521,20 @@ private struct Handle: View {
     }
 }
 
+/// 装饰时动得到的几样：各页的背景和贴纸，通话页的样式、背景、字幕。撤销、还原都照它
+struct Dress: Equatable {
+    let pages: [String: PageLook]
+    let style: String?, ground: String?
+    let words: Bool?
+
+    init(_ l: Look) { (pages, style, ground, words) = (l.allDecor, l.call_style, l.call_ground, l.call_words) }
+    func on(_ l: Look) -> Look {
+        var l = l
+        (l.allDecor, l.call_style, l.call_ground, l.call_words) = (pages, style, ground, words)
+        return l
+    }
+}
+
 extension Home {
     /// 进到某一页的装饰：记下进来时的样子（还原用）
     func startDecor(_ page: String) {
@@ -538,7 +553,7 @@ extension Home {
         var l = look
         change(&l)
         guard l != look else { return }
-        if l.allDecor != look.allDecor { decorSteps.append(look.allDecor) }
+        if Dress(l) != Dress(look) { decorSteps.append(Dress(look)) }
         setLook(l, pushed: &decorPushed)
     }
 
@@ -546,17 +561,13 @@ extension Home {
 
     func undoDecor() {
         guard let last = decorSteps.popLast() else { return }
-        var l = look
-        l.allDecor = last
-        setLook(l, pushed: &decorPushed)
+        setLook(last.on(look), pushed: &decorPushed)
     }
 
     func revertDecor() {
-        guard let s = decorStart, s.allDecor != look.allDecor else { return }
-        decorSteps.append(look.allDecor)
-        var l = look
-        l.allDecor = s.allDecor
-        setLook(l, pushed: &decorPushed)
+        guard let s = decorStart, Dress(s) != Dress(look) else { return }
+        decorSteps.append(Dress(look))
+        setLook(Dress(s).on(look), pushed: &decorPushed)
     }
 
     /// 去聊天页上摆贴纸：设置、主题页开着就先收起，聊天页出来了再进装饰（真页面上拖，比小预览好摆）

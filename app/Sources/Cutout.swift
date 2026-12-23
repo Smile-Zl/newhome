@@ -21,6 +21,7 @@ struct CutoutSheet: View {
     @State private var shape = Outline.plain
     @State private var steps: [Step] = []             // 撤销用：一笔、或者点选了一下
     @State private var missed = false
+    @State private var blank = false                  // 全擦掉了，没东西可用
     @State private var zoom: CGFloat = 1              // 两指放大到几倍
     @State private var pan = CGSize.zero              // 放大以后挪开多少
     @State private var pinching = false               // 两指正按着：这会儿不画
@@ -88,9 +89,10 @@ struct CutoutSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("应用") { if let d = export() { done(d) }; dismiss() }.disabled(!kept || finding)
+                    Button("应用") { if let d = export() { done(d); dismiss() } else { blank = true } }.disabled(!kept || finding)
                 }
             }
+            .alert("未保留任何内容", isPresented: $blank) { Button("好") {} }
             .task { await find() }
         }
         .interactiveDismissDisabled(!steps.isEmpty || zoom > 1)      // 抠到一半往下划不关掉；放大了往下划是挪图
@@ -313,11 +315,11 @@ struct CutoutSheet: View {
         r.scale = 1
         r.isOpaque = false
         guard let img = r.uiImage else { return nil }
-        return trimmed(img).pngData()
+        return trimmed(img)?.pngData()
     }
 
-    /// 四周透明的地方裁掉
-    private func trimmed(_ img: UIImage) -> UIImage {
+    /// 四周透明的地方裁掉；整张都透明（全擦掉了）是 nil
+    private func trimmed(_ img: UIImage) -> UIImage? {
         guard let cg = img.cgImage else { return img }
         let w = cg.width, h = cg.height
         var px = [UInt8](repeating: 0, count: w * h * 4)
@@ -325,7 +327,8 @@ struct CutoutSheet: View {
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))      // RGBA，透明度在第 4 个字节
         var (minX, minY, maxX, maxY) = (w, h, -1, -1)
         for y in 0..<h { for x in 0..<w where px[(y * w + x) * 4 + 3] > 8 { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) } }
-        guard maxX >= minX, maxY >= minY, let cut = cg.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)) else { return img }
+        guard maxX >= minX, maxY >= minY else { return nil }
+        guard let cut = cg.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)) else { return img }
         return UIImage(cgImage: cut)
     }
 }

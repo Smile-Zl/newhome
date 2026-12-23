@@ -76,7 +76,19 @@ struct CardFace: View {
 
     private var colors: Glance.Colors { scheme == .dark ? glance.dark : glance.light }
     var accent: Color { Color(hex: card.tint ?? colors.accent) }
-    var ink: Color { Color(hex: colors.ink) }
+    /// 锁屏上用白字：系统照明暗来染，深色的字会几乎看不见
+    var ink: Color { size.lock ? .white : Color(hex: card.ground.map { Self.ink(colors.ink, on: $0) } ?? colors.ink) }
+
+    /// 自己定了底色的：App 的字色在这个底上看不清（对比不到 4.5），就换成深字或者浅字
+    nonisolated static func ink(_ now: String, on ground: String) -> String {
+        func glow(_ hex: String) -> Double {
+            let v = UInt64(hex.drop { $0 == "#" }, radix: 16) ?? 0x888888
+            func line(_ n: UInt64) -> Double { let c = Double(n & 0xff) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            return 0.2126 * line(v >> 16) + 0.7152 * line(v >> 8) + 0.0722 * line(v)
+        }
+        let a = glow(now), b = glow(ground)
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05) >= 4.5 ? now : b > 0.18 ? "#1f1f1f" : "#f2f2f2"
+    }
     var ground: Color { Color(hex: card.ground ?? colors.ground) }
     private var shown: [Brick] { Array(card.bricks.prefix(size.room)) }
 

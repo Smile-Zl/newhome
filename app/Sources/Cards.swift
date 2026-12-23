@@ -176,7 +176,7 @@ struct CardsPage: View {
         .modifier(Floor())
         .navigationTitle("小组件").navigationBarTitleDisplayMode(.inline)
         .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in String(localized: "此小组件将从首页移除，删除后无法恢复。已添加到 iOS 主屏幕的会显示“已删除”，长按即可移除。") }, button: String(localized: "删除小组件")) { c in
-            cards.removeAll { $0.id == c.id }; Board.save(cards)
+            cards.removeAll { $0.id == c.id }; Board.save(cards); home.boardDrop(card: c.id)
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }

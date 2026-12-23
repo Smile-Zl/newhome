@@ -185,6 +185,7 @@ struct BoardView<Line: View>: View {
     @State private var dropped = Date.distantPast      // 上一回拖完松手是什么时候
     @State private var tossing: Slab?       // 要移除的、里面有自己写的放的东西：先问一声
     @State private var thenOpen: Slab?      // 刚加的便签、倒数日：加完接着改
+    @State private var newborn: String?     // 接着改的就是刚加的那块：点「取消」就是不加了
     @AppStorage("home.board.free") private var free = false      // 手账排法
     @GestureState private var twist: (id: String, angle: Double)? = nil      // 两指正拧着的那块，拧了多少度
     @State private var twisted: (id: String, at: Date)?      // 刚才拧的是哪块、什么时候：拧完抬起来的那一指，不算「轻点」
@@ -195,7 +196,7 @@ struct BoardView<Line: View>: View {
     private func rect(_ i: Int, _ spots: [(col: Int, row: Int)]) -> CGRect {
         guard slabs.indices.contains(i), spots.indices.contains(i) else { return .zero }
         let s = slabs[i], p = spots[i]
-        let x = free ? s.x ?? Double(p.col) : Double(p.col), y = free ? s.y ?? Double(p.row) : Double(p.row)
+        let x = free ? min(s.x ?? Double(p.col), Double(4 - s.w)) : Double(p.col), y = free ? s.y ?? Double(p.row) : Double(p.row)
         return CGRect(x: CGFloat(x) * (cell + gap), y: CGFloat(y) * (cell + gap), width: len(s.w), height: len(s.h))
     }
 
@@ -258,10 +259,10 @@ struct BoardView<Line: View>: View {
             }
         }
         .askDelete($tossing, title: { String(localized: "从首页移除\(label($0))？") }, message: { _ in String(localized: "其中的内容也会一起删除，删除后无法恢复。") }, button: String(localized: "移除")) { drop($0) }
-        .sheet(item: $opened) { s in
-            SlabEdit(slab: s, cell: cell, words: !arranging) { new in
+        .sheet(item: $opened, onDismiss: { newborn = nil }) { s in
+            SlabEdit(slab: s, cell: cell, words: !arranging, fresh: newborn == s.id) { new in
                 if var new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
-                    if let x = new.x, x > Double(4 - new.w) { new.x = Double(4 - new.w) }      // 手账：在编辑页改宽了别探出右边
+                    if free, let x = new.x, x > Double(4 - new.w) { new.x = Double(4 - new.w) }      // 手账：在编辑页改宽了别探出右边（网格里改大小，不动它在手账里的位置）
                     if new.text == s.text { new.text = slabs[k].text }      // 没动字：编辑期间 AI 改过的字留着
                     slabs[k] = new
                     if new.photo != s.photo { letGo(s.photo) }      // 换了照片：原来那张
@@ -270,7 +271,7 @@ struct BoardView<Line: View>: View {
             }
             .modifier(Follow())
         }
-        .sheet(isPresented: $adding, onDismiss: { if let t = thenOpen { thenOpen = nil; opened = t } }) {
+        .sheet(isPresented: $adding, onDismiss: { if let t = thenOpen { thenOpen = nil; newborn = t.id; opened = t } }) {
             BoardAdd(hasTimeline: slabs.contains { $0.kind == .timeline }) { added, edit in
                 var new = added
                 if free {      // 手账：新加的放在最下面，不压着别的
@@ -464,7 +465,7 @@ struct BoardView<Line: View>: View {
                 guard n.w != slabs[k].w || n.h != slabs[k].h else { return }
                 withAnimation(Motion.pick(Motion.layout)) {
                     (slabs[k].w, slabs[k].h) = (n.w, n.h)
-                    if let x = slabs[k].x, x > Double(4 - n.w) { slabs[k].x = Double(4 - n.w) }      // 手账：变宽了别探出右边
+                    if free, let x = slabs[k].x, x > Double(4 - n.w) { slabs[k].x = Double(4 - n.w) }      // 手账：变宽了别探出右边
                 }
                 if home.look.haptics != false { Home.buzz("light") }
             }
@@ -660,7 +661,7 @@ private struct SlabCard: View {
     var body: some View {
         Group {
             if let card {
-                CardFace(card: card, glance: glance, size: w <= 2 ? .small : h <= 2 ? .medium : .large, outside: outside)
+                CardFace(card: card.groundless, glance: glance, size: w <= 2 ? .small : h <= 2 ? .medium : .large, outside: outside)
                     .padding(14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .clipped()
@@ -818,6 +819,7 @@ private struct SlabEdit: View {
     let slab: Slab
     var cell: CGFloat = 72      // 首页上一格多宽：取景框照着这个比例画
     var words = false      // 平常点开的：只改内容。大小、角度、背景、移除在「编辑首页」里
+    var fresh = false      // 刚加上的：点「取消」就是不加了
     let done: (Slab?) -> Void      // nil：移除
     @FocusState private var typing: Bool
     @State private var draft: Slab
@@ -826,8 +828,9 @@ private struct SlabEdit: View {
     @State private var picture: UIImage?      // 照片那块：取景用
     @State private var tossing: Slab?
 
-    init(slab: Slab, cell: CGFloat = 72, words: Bool = false, done: @escaping (Slab?) -> Void) {
+    init(slab: Slab, cell: CGFloat = 72, words: Bool = false, fresh: Bool = false, done: @escaping (Slab?) -> Void) {
         self.slab = slab
+        self.fresh = fresh
         self.cell = cell
         self.words = words
         self.done = done
@@ -865,7 +868,7 @@ private struct SlabEdit: View {
             }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { if let p = draft.photo, p != slab.photo { home.dropPicture(p) }; dismiss() } }      // 换了照片又不要了：新挑的那张
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { if let p = draft.photo, p != slab.photo { home.dropPicture(p) }; if fresh { done(nil) }; dismiss() } }      // 换了照片又不要了：新挑的那张
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { done(draft); dismiss() }.disabled(loading).accessibilityIdentifier("板子.保存")
                 }

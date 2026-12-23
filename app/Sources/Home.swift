@@ -165,7 +165,7 @@ import UserNotifications
     @ObservationIgnored private var tweakStart = Look()  // 进来时的样子：「还原本次更改」回到这儿
     @ObservationIgnored private var stepAt = Date.distantPast      // 拖着滑块那一阵只算一步
     var decorating: String?                               // 正在真页面上装饰哪一页
-    var decorSteps: [[String: PageLook]] = []             // 装饰时的每一步（撤销用，只记各页装饰）
+    var decorSteps: [Dress] = []             // 装饰时的每一步（撤销用，只记各页装饰和通话样式）
     @ObservationIgnored var decorStart: Look?
     @ObservationIgnored var decorPushed = false
     var pageAsk = 0                                       // 设置里点了「装饰某一页」：App 那边跳过去
@@ -1647,7 +1647,8 @@ import UserNotifications
         endTweak()      // 正调着又从别处换了样子：先把调的定下来，历史才不会乱
         let l = keep ? new.keeping(look) : new
         guard l != look else { return }
-        turn(to: Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)), by: act, from: spot)
+        let plain = keep && themes.contains { $0.name == l.name && $0.keeping(l) == l }      // 只是换上存着的一套：身上带过来的装饰、照片不写进它里头（不然分享它，会把别的主题的照片一起带出去）
+        turn(to: Array((looks.isEmpty ? [Look(), l] : looks + [l]).suffix(30)), by: act, from: spot, noting: !plain)
     }
 
     /// 底下一闪：「已拷贝」这种，两秒自己收（不震）
@@ -1741,14 +1742,14 @@ import UserNotifications
         save()
     }
 
-    private func turn(to all: [Look], by act: String = "", from spot: CGPoint? = nil) {
+    private func turn(to all: [Look], by act: String = "", from spot: CGPoint? = nil, noting: Bool = true) {
         var a = look, b = all.last ?? Look()
         for k in [\Look.name, \.text, \.my_bubble, \.accent] { a[keyPath: k] = nil; b[keyPath: k] = nil }
         (a.ai_bubble, b.ai_bubble) = (RGB(a.ai_bubble ?? "") == nil ? nil : "有", RGB(b.ai_bubble ?? "") == nil ? nil : "有")
         let go = { self.looks = all; self.worn = act }
         // 只动几个颜色，就在原地慢慢变；动到底色、字体、字号，整个画面一起换
         if a == b { withAnimation(Motion.pick(Motion.settle), go) } else { Veil.part(from: spot, go) }
-        keepLooks()
+        keepLooks(noting: noting)
     }
 
     func saveThemes() { UserDefaults.standard.set(try? JSONEncoder().encode(themes), forKey: "themes") }
@@ -1771,8 +1772,8 @@ import UserNotifications
         saveThemes()
     }
 
-    private func keepLooks() {
-        keepTheme()
+    private func keepLooks(noting: Bool = true) {
+        if noting { keepTheme() }
         UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")
         UserDefaults.standard.set(worn, forKey: "worn")
     }

@@ -1296,6 +1296,43 @@ struct CoreTests {
         #expect(w.look.stickers?.count == 1 && w.look.stickers?.first?.size == 160 && w.look.stickers?.first?.y == 1)
     }
 
+    @MainActor @Test func 换主题不把别的主题的装饰写进去() {
+        UserDefaults.standard.removeObject(forKey: "themes")
+        UserDefaults.standard.removeObject(forKey: "looks")
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        home.wear(Look())
+        home.themes = []
+        var a = Look(), b = Look(), page = PageLook()
+        page.photo = "a.jpg"
+        (a.name, a.accent, a.decor) = ("甲", "#3D6050", ["home": page])
+        (b.name, b.accent) = ("乙", "#E0607A")
+        home.wear(b)
+        home.wear(a)
+        home.wear(b, keep: true)
+        #expect(home.look.decor == a.decor)      // 乙没单独装饰过：眼前的首页照旧
+        #expect(home.themes.first { $0.name == "乙" }?.decor == nil && home.themes.first { $0.name == "甲" }?.decor == a.decor)      // 存着的乙里没有甲的照片
+        home.tweak { $0.accent = "#112233" }
+        home.endTweak()
+        #expect(home.themes.first { $0.name == "乙" }?.accent == "#112233")      // 真改了的照样记
+        // 装饰通话页：改样式也能撤销、还原
+        home.startDecor("call")
+        home.restyle { $0.call_style = "minimal" }
+        home.restyle { $0.call_words = false }
+        #expect(home.canUndoDecor)
+        home.undoDecor()
+        #expect(home.look.call_style == "minimal" && home.look.call_words == nil)
+        home.revertDecor()
+        #expect(home.look.call_style == nil)
+        home.endDecor()
+        UserDefaults.standard.removeObject(forKey: "themes")
+        UserDefaults.standard.removeObject(forKey: "looks")
+    }
+
+    @Test func 小组件自己的底色上字看得清() {
+        #expect(CardFace.ink("#1f1f1f", on: "#000000") == "#f2f2f2" && CardFace.ink("#f2f2f2", on: "#ffffff") == "#1f1f1f")
+        #expect(CardFace.ink("#4A3B2A", on: "#FFF8E7") == "#4A3B2A")      // 看得清的不换
+    }
+
     @MainActor @Test func 自己的主题和材质并档() {
         let base = String(localized: "theme.defaultName", defaultValue: "我的主题")      // 起的名字跟着界面语言：测试机是英文的，就是 My Theme
         UserDefaults.standard.removeObject(forKey: "themes")
