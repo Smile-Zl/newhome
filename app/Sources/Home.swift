@@ -1788,7 +1788,14 @@ import UserNotifications
     /// 换过的样子里去掉几份（现在用着的那份不动）
     func forgetLooks(_ gone: (Look) -> Bool) {
         guard let now = looks.last else { return }
-        looks = looks.dropLast().filter { !gone($0) } + [now]
+        looks = (looks.dropLast().filter { !gone($0) } + [now]).reduce(into: []) { if $0.last != $1 { $0.append($1) } }      // 去掉以后挨着两份一样的并成一份，撤销不空走
+        keepLooks()
+    }
+
+    func renameLooks(_ old: String, _ name: String) {
+        endTweak()
+        for i in looks.indices where looks[i].name == old { looks[i].name = name }
+        if noted?.name == old { noted?.name = name }
         keepLooks()
     }
 

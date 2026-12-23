@@ -688,6 +688,13 @@ struct CoreTests {
         #expect(max(size.width, size.height) == 320)
     }
 
+    @Test func 抠图记得物体在哪一块() {
+        var px = [UInt8](repeating: 0, count: 100)
+        for y in 2..<5 { for x in 4..<9 { px[y * 10 + x] = 255 } }
+        #expect(CutoutSheet.Bits(w: 10, h: 10, px: px).box == CGRect(x: 0.4, y: 0.2, width: 0.5, height: 0.3))
+        #expect(CutoutSheet.Bits(w: 10, h: 10, px: [UInt8](repeating: 0, count: 100)).box == CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
     @Test func MCP回的图能拿出来() {
         let got: [[String: Any]] = [["type": "text", "text": "今天的图"], ["type": "image", "data": Data([1, 2, 3]).base64EncodedString(), "mimeType": "image/png"], ["type": "resource_link", "uri": "https://a.com"]]
         #expect(Mcp.words(got) == "今天的图\n（链接）https://a.com" && Mcp.picture(got) == Data([1, 2, 3]))
@@ -1379,9 +1386,11 @@ struct CoreTests {
         home.back()
         #expect(home.look.name != "甲" && !home.themes.contains { $0.name == "甲" })
         home.wear(b)
-        home.dropTheme("乙")      // 正用着的也一样
+        home.renameTheme("乙", to: "丙")
+        #expect(home.look.name == "丙" && home.themes.contains { $0.name == "丙" } && !home.themes.contains { $0.name == "乙" })
+        home.dropTheme("丙")      // 正用着的、改过名的也一样
         home.back()
-        #expect(home.look.name != "乙" && !home.themes.contains { $0.name == "乙" })
+        #expect(home.look.name != "丙" && !home.themes.contains { ["乙", "丙"].contains($0.name) })
     }
 
     @Test func 字和图标压在什么上都看得清() throws {
@@ -1397,10 +1406,10 @@ struct CoreTests {
         // 单页的渐变：两头都看得清
         let two = [RGB.black, RGB.white]
         for dark in [true, false] {
-            let v = PageGround.veil(two, dark: dark, from: 0), over: RGB = dark ? .black : .white, ink: RGB = dark ? .white : .black
+            let v = PageGround.veil(two, ink: dark ? .white : .black, dark: dark, from: 0), over: RGB = dark ? .black : .white, ink: RGB = dark ? .white : .black
             #expect(v > 0 && v < 0.9 && two.allSatisfy { $0.mix(over, v).contrast(ink) >= 4.5 })
         }
-        #expect(PageGround.veil([.black], dark: true, from: 0) == 0)      // 本来就清楚的不蒙
+        #expect(PageGround.veil([.black], ink: .white, dark: true, from: 0) == 0)      // 本来就清楚的不蒙
         // 换底色：原来的照片撤掉，不然换了也看不见
         var old = Look()
         (old.photo, old.photo_dim) = ("a.jpg", 40)

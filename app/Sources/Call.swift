@@ -942,7 +942,7 @@ struct CallView: View {
     private func round(_ icon: String, _ label: String, tint: Color, on: Bool, _ act: @escaping () -> Void) -> some View {
         VStack(spacing: 8) {
             Button(action: act) {
-                Image(systemName: icon).font(.ui(.title2)).foregroundStyle(.white)
+                Image(systemName: icon).font(.ui(.title2)).foregroundStyle(tint == .red ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))      // 灰底的那几个：浅色里白图标看不见
                     .frame(width: 72, height: 72).background(tint, in: .circle)
             }
             .buttonStyle(.plain)

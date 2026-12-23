@@ -115,7 +115,7 @@ struct BubbleFill: View {
         case "glass": Color.clear.glassEffect((kind == "clear" ? Glass.clear : .regular).tint(color.opacity(BubbleFill.veil(style, kind) * alpha)), in: .rect(cornerRadius: round))
         case "outline": shape.fill(color.opacity(BubbleFill.veil(style) * alpha)).overlay { shape.strokeBorder(ink.opacity(0.8), lineWidth: 1.3) }
         case "gradient":
-            let two = (RGB(color).map { BubbleFill.ends($0, paint.bubbleTip, own: paint.bubbleTip != paint.accent, over: Paint.steps(paint.ground), by: paint.alpha * BubbleFill.veil("gradient", paint.bubbleKind)) } ?? []).map(\.color)
+            let two = (RGB(color).map { BubbleFill.ends($0, paint.bubbleTip, own: paint.bubbleTip != paint.accent, over: paint.behind, by: paint.alpha * BubbleFill.veil("gradient", paint.bubbleKind)) } ?? []).map(\.color)
             shape.fill(LinearGradient(colors: two.isEmpty ? [color, color] : two, startPoint: .topLeading, endPoint: .bottomTrailing)).opacity(alpha)
         case "shadow": shape.fill(color.opacity(alpha)).shadow(color: .black.opacity(paint.dark ? 0.5 : 0.2), radius: 7, x: 0, y: 4)
         case "tail": Tailed(corner: round, right: rightward).fill(color.opacity(alpha))
@@ -469,6 +469,7 @@ extension View {
 /// 一页自己的背景：照片（能糊一点、蒙一层），或者纯色、渐变。颜色跟字色深浅反着时蒙一层，字照样看得清
 struct PageGround: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.paint) private var paint
     let look: PageLook
     var body: some View {
         if let p = look.photo {
@@ -477,7 +478,7 @@ struct PageGround: View {
             let mid = c[c.count / 2]
             let darkPage = mid.contrast(.white) > mid.contrast(.black)
             LinearGradient(colors: c.count == 1 ? [c[0].color, c[0].color] : c.map(\.color), startPoint: .top, endPoint: .bottom)
-                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(PageGround.veil(c, dark: scheme == .dark, from: darkPage == (scheme == .dark) ? 0 : scheme == .dark ? 0.8 : 0.72)) }      // 浅底遇上深色模式（或反过来）：压到跟模式一致，字才看得清
+                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(PageGround.veil(c, ink: paint.ink, dark: scheme == .dark, from: darkPage == (scheme == .dark) ? 0 : scheme == .dark ? 0.8 : 0.72)) }      // 浅底遇上深色模式（或反过来）：压到跟模式一致，字才看得清
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         }
@@ -486,9 +487,9 @@ struct PageGround: View {
 
 extension PageGround {
     /// 渐变的两头也得看得清字：从 from 起，蒙到每一处都够为止
-    nonisolated static func veil(_ c: [RGB], dark: Bool, from: Double) -> Double {
+    nonisolated static func veil(_ c: [RGB], ink: RGB, dark: Bool, from: Double) -> Double {
         guard let a = c.first, let z = c.last else { return from }
-        let all = Paint.steps([a, c.count > 2 ? c[1] : a.mix(z, 0.5), z]), over = dark ? RGB.black : .white, ink = dark ? RGB.white : .black
+        let all = Paint.steps([a, c.count > 2 ? c[1] : a.mix(z, 0.5), z]), over = dark ? RGB.black : .white
         return stride(from: from, through: 0.9, by: 0.05).first { v in all.allSatisfy { $0.mix(over, v).contrast(ink) >= 4.5 } } ?? 0.9
     }
 }

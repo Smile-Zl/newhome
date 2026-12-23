@@ -430,6 +430,7 @@ nonisolated struct Paint: Equatable, Sendable {
     var callStyle, callGround, worksView: String
     var callWords: Bool
     var decor: [String: PageLook]
+    var behind: [RGB]      // 气泡后面会透出来的几种底色（照片壁纸的话，是蒙过一层以后最暗、最亮的两头）
     var buttonStyle, sendIcon: String
     var icons: [String: String]    // 换成自己图片的按钮
 
@@ -459,14 +460,15 @@ nonisolated struct Paint: Equatable, Sendable {
         bubbleKind = l.bubble_kind ?? "standard"
         let through = alpha * BubbleFill.veil(bubbleStyle, bubbleKind)
         // 照片壁纸：气泡后面透出来的不是一色的底，是蒙过一层的照片。蒙完最亮（深色）、最暗（浅色）到哪儿见 PhotoVeil.need
-        let behind = l.photo == nil ? all : [dark ? .black : .white, dark ? RGB(r: 0.46, g: 0.46, b: 0.46) : RGB(r: 0.58, g: 0.58, b: 0.58)]
+        behind = l.photo == nil ? all : [dark ? .black : .white, dark ? RGB(r: 0.46, g: 0.46, b: 0.46) : RGB(r: 0.58, g: 0.58, b: 0.58)]
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         bubbleTip = l.bubble_tip.flatMap { RGB($0) } ?? accent
         let mineNow = mine, tip = bubbleTip, own2 = l.bubble_tip != nil, two = bubbleStyle == "gradient"      // 闭包里不能碰还没填完的自己：先拿出来
-        func shown(_ c: RGB) -> [RGB] { (two ? BubbleFill.ends(c, tip, own: own2, over: behind, by: through) : [c]).flatMap { b in behind.map { $0.mix(b, through) } } }      // 气泡渐变的：两头都要看得清
+        let under = behind      // 同上
+        func shown(_ c: RGB) -> [RGB] { (two ? BubbleFill.ends(c, tip, own: own2, over: under, by: through) : [c]).flatMap { b in under.map { $0.mix(b, through) } } }      // 气泡渐变的：两头都要看得清
         mineFlat = ink.clear(on: [mineNow])
         mineInk = ink.clear(on: shown(mineNow))      // 渐变一路上每一处都要看得清，不只看中间
-        theirInk = ink.clear(on: theirs.map(shown) ?? behind)
+        theirInk = ink.clear(on: theirs.map(shown) ?? under)
         corner = Double(l.corner ?? 22)
         face = ["round": "ui-rounded", "serif": "ui-serif", "mono": "ui-monospace"][l.font ?? ""] ?? "-apple-system"
         gap = Double(l.gap ?? 26)

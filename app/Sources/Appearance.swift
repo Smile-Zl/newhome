@@ -23,7 +23,7 @@ extension Home {
         guard !n.isEmpty, !Look.plain(n), n != old, !themes.contains(where: { $0.name == n }), let i = themes.firstIndex(where: { $0.name == old }) else { return }
         themes[i].name = n
         saveThemes()
-        if look.name == old { tweak { $0.name = n }; endTweak() }      // 正用着它：现在这套样子跟着改名
+        renameLooks(old, n)      // 正用着的、换过的样子里都跟着改名：不然一撤销，旧名字那份又冒出来
     }
 
     /// 删掉一个主题。正用着它：回到默认
@@ -300,7 +300,7 @@ struct AppearancePage: View {
                 ForEach(home.themes, id: \.name) { l in
                     Menu {
                         Button("重命名", systemImage: "pencil") { newName = l.name ?? ""; renaming = l.name }
-                        Button("分享", systemImage: "square.and.arrow.up") { home.endTweak(); packName = l.name ?? ""; packing = home.themes.first { $0.name == l.name } ?? l }      // 刚调的还没记进主题里：先定下来
+                        Button("分享", systemImage: "square.and.arrow.up") { if home.look.name == l.name { home.endTweak() }; packName = l.name ?? ""; packing = home.themes.first { $0.name == l.name } ?? l }      // 刚调的还没记进主题里：先定下来
                         Button("删除", systemImage: "trash", role: .destructive) { dropping = l.name }
                     } label: {
                         chipFace(l, dark: paint.dark, on: look.name == l.name)

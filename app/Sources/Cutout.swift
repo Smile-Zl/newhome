@@ -42,7 +42,16 @@ struct CutoutSheet: View {
     enum Outline: String, CaseIterable { case plain = "原样", circle = "圆形", round = "圆角" }
     enum Step { case stroke, toggle(Int) }
     struct Stroke { var points: [CGPoint]; var width: CGFloat; var erase: Bool }      // 点是 0～1 的比例
-    nonisolated struct Bits: Sendable { let w: Int; let h: Int; let px: [UInt8] }
+    nonisolated struct Bits: Sendable {
+        let w: Int, h: Int, px: [UInt8]
+        let box: CGRect      // 物体占的那一块（0～1 的比例）
+        init(w: Int, h: Int, px: [UInt8]) {
+            (self.w, self.h, self.px) = (w, h, px)
+            var (l, r, t, b) = (w, -1, h, -1)
+            for y in 0..<h { for x in 0..<w where px[y * w + x] > 127 { l = min(l, x); r = max(r, x); t = min(t, y); b = max(b, y) } }
+            box = r < l ? CGRect(x: 0, y: 0, width: 1, height: 1) : CGRect(x: Double(l) / Double(w), y: Double(t) / Double(h), width: Double(r - l + 1) / Double(w), height: Double(b - t + 1) / Double(h))
+        }
+    }
 
     private var kept: Bool { tool == .whole || !chosen.isEmpty || strokes.contains { !$0.erase } }
 
@@ -57,10 +66,13 @@ struct CutoutSheet: View {
                         result(big)
                         if tool == .pick {      // 旁白点不了图上的位置：一个物体一个选项
                             ForEach(bits.indices, id: \.self) { i in
-                                Color.clear.allowsHitTesting(false)
+                                let b = bits[i].box
+                                Color.clear.frame(width: big.width * b.width, height: big.height * b.height)
                                     .accessibilityElement().accessibilityLabel("物体 \(i + 1)")
                                     .accessibilityAddTraits(chosen.contains(i) ? [.isButton, .isSelected] : .isButton)
                                     .accessibilityAction { toggle(i) }
+                                    .allowsHitTesting(false)      // 手指照旧点图
+                                    .position(x: big.width * b.midX, y: big.height * b.midY)
                             }
                         }
                     }
