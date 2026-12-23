@@ -786,7 +786,7 @@ private struct Row: View {
                         if last {
                             // 密钥不对，再试多少次都一样：直接去换（存过再打开的只剩那句话，照字认）
                             if t == .key || [Trouble.key.words, "密钥不正确"].contains(t.words), let m = home.minds.first(where: { $0.id == bubble.who }) ?? home.mind, let p = Provider.all.first(where: { $0.id == m.keyID }) { Button("更新密钥") { home.connecting = p } }
-                            Button("再试一次") { home.again() }
+                            if !home.gone(bubble) { Button("再试一次") { home.again() } }
                         }
                     }
                     .font(.ui(.subheadline))
@@ -819,7 +819,7 @@ private struct Row: View {
                     Button { home.pick(bubble, bubble.pick + 1) } label: { Image(systemName: "chevron.right") }.disabled(bubble.pick == bubble.versions.count - 1).accessibilityLabel("下一版")
                 }
             }
-            if last, !home.writing, bubble.by != "guide" {      // 重新说只给最后一句：重说前面的，后面就对不上了
+            if last, !home.writing, bubble.by != "guide", !home.gone(bubble) {      // 重新说只给最后一句：重说前面的，后面就对不上了
                 Button { home.again() } label: { Image(systemName: "arrow.clockwise").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("重新生成")
             }
             Button { UIPasteboard.general.string = Home.plain(whole ?? bubble.text); home.flash(String(localized: "已复制")) } label: { Image(systemName: "doc.on.doc").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("复制")      // 复制整个回复，不用长按也找得到

@@ -1033,7 +1033,10 @@ import UserNotifications
                 if let self, shelf.tail(chat)?.lines.contains(l) == true { strays[chat] = nil }
             }
         }
-        if let line = owed[id], late.contains(line), bubbles.contains(where: { $0.id == line }) { rest[id] = nil }      // 走开以后又转出来一条语音：照那句重新排谁来说
+        if isGroup, let line = owed[id], late.contains(line), let said = bubbles.first(where: { $0.id == line })?.text {      // 走开以后又转出来一条语音：照那句排谁来说，本来排着的跟在后面
+            let plan = Crowd.plan(said: said, members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine && !$0.nod }.map(\.who))
+            rest[id] = plan + (rest[id] ?? []).filter { r in !plan.contains { $0.who == r.who } }
+        }
         if let all = rest.removeValue(forKey: id)?.filter({ here($0.who) }), let next = all.first {
             if let line = owed.removeValue(forKey: id) { late.remove(line) }
             queue = Array(all.dropFirst())
@@ -1043,6 +1046,9 @@ import UserNotifications
 
     /// 这一家还连着、还在这个群里
     private func here(_ who: String) -> Bool { minds.contains { $0.id == who } && (members.count < 2 || members.contains(who)) }
+
+    /// 群里说这句的那家已经不在了：没法让它重说
+    func gone(_ b: Bubble) -> Bool { isGroup && !b.who.isEmpty && !here(b.who) }
 
     /// 正写着 b 的这一次，是不是在后面写着。认气泡，不光认哪段对话：同一段里前一次停掉的，不能把后一次的记录摘走
     private func away(_ chat: UUID, _ b: Bubble) -> Bool { drifts[chat].map { $0.current === b } == true }
@@ -1124,7 +1130,7 @@ import UserNotifications
     func again() {
         let was = bubbles.last.map { $0.mine ? "" : $0.who } ?? ""      // 群里重说、接着说的是哪一家
         let guest = !isGroup && !was.isEmpty && was != mind?.id && crowded      // 群聊转回单聊了，最后一句是已经不在的那家说的：它的话留着，现在这家接着说
-        if isGroup, !was.isEmpty, !here(was) { return }      // 那一家已经请出群、断开了：不删它的话，也不重说
+        if let last = bubbles.last, !last.mine, gone(last) { return }      // 那一家已经请出群、断开了：不删它的话，也不重说
         stop()
         if guest, let last = bubbles.last, !last.empty { last.trouble = nil }      // 说了一半才出错的：说过的留着
         else if let last = bubbles.last, last.trouble != nil {      // 卡住了，从卡住的地方接着来

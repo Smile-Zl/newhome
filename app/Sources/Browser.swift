@@ -51,7 +51,7 @@ import WebKit
         covered = popup != nil
         title = view.title ?? ""
         address = view.url.map(\.absoluteString).flatMap { $0 == "about:blank" ? nil : $0 } ?? ""
-        (progress, loading, back, ahead) = (view.estimatedProgress, view.isLoading, view.canGoBack || popup != nil, view.canGoForward)
+        (progress, loading, back, ahead) = (view.estimatedProgress, view.isLoading, view.canGoBack || popup != nil || !trouble.isEmpty && view.backForwardList.currentItem != nil, view.canGoForward)
     }
 
     // MARK: 去哪
@@ -90,10 +90,10 @@ import WebKit
         note(who)
     }
     private func note(_ who: UUID) {
-        guard let now = view.backForwardList.currentItem else { return }
-        owners.removeAll { $0.item === now }
-        owners.append((item: now, chat: who))
-        if owners.count > 60 { owners.removeFirst() }
+        let list = view.backForwardList
+        guard let now = list.currentItem else { return }
+        let all = list.backList + list.forwardList
+        owners = owners.filter { o in all.contains { $0 === o.item } } + [(item: now, chat: who)]      // 前进后退里已经没有的不用记
     }
 
     static let desktop = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
@@ -142,7 +142,13 @@ import WebKit
     /// AI 要点一下之前：只许待在这个网站
     func guardSite(_ site: String?) { stay = site; stopped = nil }
 
-    func goBack() { if popup != nil { closePopup(); sync() } else { view.goBack() } }
+    func goBack() {
+        if popup != nil { closePopup(); sync() }
+        else if !trouble.isEmpty, let now = view.backForwardList.currentItem {      // 新的没打开：底下还是原来那一页，退回它
+            (trouble, claim, chat) = ("", nil, owners.last { $0.item === now }?.chat)
+            sync()
+        } else { view.goBack() }
+    }
     private func closePopup() { popup?.stopLoading(); popup?.removeFromSuperview(); popup = nil }
 
     // MARK: 网页那边来的
@@ -163,6 +169,7 @@ import WebKit
 
     func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
         if w === view {
+            trouble = ""
             let now = view.backForwardList.currentItem
             if let c = claim, c.nav === navigation { (chat, claim) = (c.chat, nil) }
             else if let now, let had = owners.last(where: { $0.item === now }) { (chat, claim) = (had.chat, nil) }      // 前进、后退、重新载入：回到那一页原来的归属
@@ -512,6 +519,7 @@ extension Home {
                     quiet = desk.view.isLoading ? 0 : quiet + 1
                 }
                 away = desk.stopped
+                if away == nil, desk.view.backForwardList.currentItem.map({ WebDesk.site($0.url) }) != WebDesk.site(to) { desk.view.stopLoading() }      // 等太久还没换过去：不去了，别等会儿自己又跳
                 desk.guardSite(nil)
                 guard !Task.isCancelled, id == chat else { return "停下了" }
                 if away == nil { guard desk.trouble.isEmpty, let there = desk.view.backForwardList.currentItem?.url, WebDesk.site(there) == WebDesk.site(to) else { return "「\(WebDesk.site(to))」没打开" } }
