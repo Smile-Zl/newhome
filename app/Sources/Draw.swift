@@ -464,7 +464,63 @@ struct DrawnPicture: View {
     }
 }
 
-/// 看大图：能分享、存到相册（系统分享面板里有）
+/// 能放大的大图：双指放大、拖着看，双击放大、再双击还原。用系统的滚动视图，手感跟照片 App 一样
+private struct ZoomPicture: UIViewRepresentable {
+    let image: UIImage
+
+    func makeUIView(context: Context) -> Pane { Pane(image) }
+    func updateUIView(_ v: Pane, context: Context) {}
+
+    final class Pane: UIScrollView, UIScrollViewDelegate {
+        private let picture: UIImageView
+        private var room = CGSize.zero      // 上次按多大的地方摆的
+
+        init(_ image: UIImage) {
+            picture = UIImageView(image: image)
+            super.init(frame: .zero)
+            delegate = self
+            clipsToBounds = false      // 放大了铺到屏幕边上，不在安全区那儿切一刀
+            showsVerticalScrollIndicator = false
+            showsHorizontalScrollIndicator = false
+            contentInsetAdjustmentBehavior = .never
+            picture.isAccessibilityElement = true
+            picture.accessibilityLabel = String(localized: "图片")
+            picture.accessibilityTraits = .image
+            addSubview(picture)
+            let twice = UITapGestureRecognizer(target: self, action: #selector(tapped))
+            twice.numberOfTapsRequired = 2
+            addGestureRecognizer(twice)
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let size = picture.image?.size ?? .zero
+            guard bounds.width > 0, bounds.height > 0, size.width > 0, size.height > 0 else { return }
+            if room != bounds.size {      // 头一次、转了屏：整张放得下，放大从头来
+                room = bounds.size
+                zoomScale = 1
+                let fit = min(bounds.width / size.width, bounds.height / size.height)
+                picture.frame = CGRect(x: 0, y: 0, width: size.width * fit, height: size.height * fit)
+                contentSize = picture.frame.size
+                maximumZoomScale = max(4, 1 / fit)      // 至少能放大四倍；原图更大的能放到原大
+            }
+            // 没占满的那个方向摆在正中
+            picture.frame.origin = CGPoint(x: max(0, (bounds.width - picture.frame.width) / 2), y: max(0, (bounds.height - picture.frame.height) / 2))
+        }
+
+        @objc private func tapped(_ g: UITapGestureRecognizer) {
+            guard zoomScale < 1.05 else { setZoomScale(1, animated: true); return }
+            let p = g.location(in: picture), w = bounds.width / 2.5, h = bounds.height / 2.5
+            zoom(to: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h), animated: true)
+        }
+    }
+}
+
+/// 看大图：能放大、分享、存到相册（系统分享面板里有）
 struct PictureViewer: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
@@ -475,7 +531,7 @@ struct PictureViewer: View {
     var body: some View {
         ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
-            if let d = home.picture(name), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if let d = home.picture(name), let img = UIImage(data: d) { ZoomPicture(image: img) }
             HStack {
                 Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("关闭")
                 Spacer()

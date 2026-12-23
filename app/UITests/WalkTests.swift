@@ -1324,6 +1324,16 @@ final class WalkTests: XCTestCase {
             XCTAssert(app.buttons["分享"].waitForExistence(timeout: 6), "看大图里没有分享")
             sleep(1)
             shot("画2-看大图")
+            let big = app.images["图片"].firstMatch      // 双击放大，再双击还原
+            XCTAssert(big.waitForExistence(timeout: 5), "大图没摆出来")
+            let was = big.frame.width
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+            sleep(1)
+            shot("画2b-放大了")
+            XCTAssertGreaterThan(big.frame.width, was * 1.5, "双击没放大")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+            sleep(1)
+            XCTAssertLessThan(big.frame.width, was * 1.2, "再双击没还原")
             app.buttons.matching(NSPredicate(format: "label IN {'关闭', 'Close', 'close'}")).firstMatch.tap()
             sleep(1)
         }
