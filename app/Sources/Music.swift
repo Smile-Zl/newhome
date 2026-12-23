@@ -21,7 +21,7 @@ extension Home {
             let list = (d["shuffle"] as? Bool ?? true) ? items.shuffled() : items
             player.shuffleMode = .off      // 顺序由这里定，不沿用音乐 App 里的随机
             player.setQueue(with: MPMediaItemCollection(items: Array(list.prefix(100))))
-            let ready = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in player.prepareToPlay { e in c.resume(returning: e == nil) } }
+            let ready = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in player.prepareToPlay { @Sendable e in c.resume(returning: e == nil) } }
             guard ready else { return "没放成：这些歌暂时无法播放（可能需要先下载或联网）" }
             if Task.isCancelled { return "停下了" }
             player.play()

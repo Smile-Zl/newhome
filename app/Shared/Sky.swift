@@ -2,7 +2,7 @@ import Foundation
 
 /// 天气：用 Open-Meteo（免费、不用密钥）。只把地名发过去查经纬度，不用定位、不发她在哪
 nonisolated enum Sky {
-    nonisolated struct Place: Equatable, Sendable { var name: String; var lat: Double; var lon: Double }
+    nonisolated struct Place: Equatable, Sendable { var name: String; var lat: Double; var lon: Double; var tz: String? = nil }      // tz：那里的时区，手机所在的地方不写
 
     /// WMO 天气代码 → 中文
     static func words(_ code: Int) -> String {
@@ -51,7 +51,7 @@ nonisolated enum Sky {
             guard let lat = r["latitude"] as? Double, let lon = r["longitude"] as? Double else { return nil }
             let parts = [r["name"], r["admin1"], r["country"]].compactMap { $0 as? String }
             var seen = Set<String>()
-            return Place(name: parts.filter { seen.insert($0).inserted }.joined(separator: "，"), lat: lat, lon: lon)
+            return Place(name: parts.filter { seen.insert($0).inserted }.joined(separator: "，"), lat: lat, lon: lon, tz: r["timezone"] as? String)
         }
     }
     static func place(_ d: [String: Any]) -> Place? { places(d).first }
@@ -67,10 +67,25 @@ nonisolated enum Sky {
         return try await get(c.url!)
     }
 
+    /// 那边现在几点。跟手机一个钟点的不写
+    static func clock(_ tz: String?, now: Date = .now) -> String {
+        guard let tz, let z = TimeZone(identifier: tz), z.secondsFromGMT(for: now) != TimeZone.current.secondsFromGMT(for: now) else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = z
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return "\n当地现在：" + f.string(from: now)
+    }
+
+    /// 预报里的一天是那边的几号。start 是那天的零点；往后挪到中午再看，零点按手机还是按那边算都不会差一天
+    static func day(_ start: Date, _ tz: String?) -> String {
+        start.addingTimeInterval(12 * 3600).formatted(Date.ISO8601FormatStyle(timeZone: tz.flatMap(TimeZone.init(identifier:)) ?? .current).year().month().day())
+    }
+
     /// 给 AI 看的一段：现在怎样，往后几天怎样
     static func text(_ p: Place, _ d: [String: Any]) -> String {
         func n(_ v: Any?) -> String { (v as? Double).map { String(format: "%.0f", $0) } ?? (v as? Int).map(String.init) ?? "?" }
-        var out = "〔天气，来自 Open-Meteo〕\n地点：\(p.name)"
+        var out = "〔天气，来自 Open-Meteo〕\n地点：\(p.name)" + clock(p.tz)
         if let c = d["current"] as? [String: Any] {
             out += "\n现在：\(words(c["weather_code"] as? Int ?? -1))，\(n(c["temperature_2m"]))°C（体感 \(n(c["apparent_temperature"]))°C），湿度 \(n(c["relative_humidity_2m"]))%，风速 \(n(c["wind_speed_10m"])) km/h"
         }

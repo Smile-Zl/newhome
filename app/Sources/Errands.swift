@@ -102,7 +102,7 @@ extension Home {
             var mine: CLLocation?
             if Locator.shared.usable { mine = await Locator.shared.here() }
             guard let s = await Home.findPlaces(around, near: mine).first else { return "没找到「\(around)」这个地方" }
-            (from, base) = (CLLocation(latitude: s.lat, longitude: s.lon), "「\(s.name)」")
+            (from, base) = (CLLocation(latitude: s.fix.latitude, longitude: s.fix.longitude), "「\(s.name)」")
         } else if Locator.shared.usable {
             from = await Locator.shared.here()
             base = "对方现在"

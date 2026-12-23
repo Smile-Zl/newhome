@@ -798,6 +798,10 @@ struct CoreTests {
         let t = Sky.text(p!, d)
         #expect(t.contains("现在：\(String(localized: "小雨"))，12°C（体感 10°C），湿度 80%") && t.contains("2026-12-08：\(String(localized: "阴"))，8~14°C，降水概率 40%"))      // 天气现象跟着系统语言
         #expect(Sky.words(0) == String(localized: "晴") && Sky.words(999) == String(localized: "未知"))
+        // 别的时区的地方：日子按那边的算（人在国内问墨尔本，不能错一天）
+        let there = Date(timeIntervalSince1970: 1_798_030_800), here = Date(timeIntervalSince1970: 1_798_041_600)      // 墨尔本、北京各自的 2026-12-24 零点
+        #expect(Sky.day(there, "Australia/Melbourne") == "2026-12-24" && Sky.day(here, "Australia/Melbourne") == "2026-12-24" && Sky.day(here, "Asia/Shanghai") == "2026-12-24")
+        #expect(Sky.clock("Pacific/Kiritimati", now: there) != Sky.clock("Pacific/Pago_Pago", now: there) && Sky.clock(nil).isEmpty)
     }
 
     @Test func 网页变成字() {
@@ -1666,6 +1670,10 @@ struct CoreTests {
         #expect(!Home.nearEnough(NearSpot(name: "盒马", address: "上海", lat: 31, lon: 121, meters: 160_000)))      // 很远：先问
         #expect(!Home.nearEnough(NearSpot(name: "盒马", address: "", lat: 30, lon: 120, meters: nil)))      // 不知道对方在哪：先问
         #expect(Home.say(NearSpot(name: "盒马", address: "文一西路", lat: 30, lon: 120, meters: 800)) == "「盒马」（文一西路），离对方现在 800 米")
+        // 内地的地图坐标挪过几百米：盯着到没到的时候要挪回来（天安门，地图上的和手机定位的）
+        let gate = NearSpot(name: "天安门", address: "", lat: 39.908692, lon: 116.397477, shifted: true).fix
+        #expect(abs(gate.latitude - 39.907291) < 0.00001 && abs(gate.longitude - 116.391236) < 0.00001)
+        #expect(NearSpot(name: "自由女神", address: "", lat: 40.6892, lon: -74.0445).fix.latitude == 40.6892)
     }
 
     @Test func 手表来的实时心率() {

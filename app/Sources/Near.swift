@@ -9,6 +9,40 @@ nonisolated struct NearSpot: Sendable, Equatable {
     var lat: Double
     var lon: Double
     var meters: Double?      // 离对方现在多远
+    var shifted = false      // 在内地：地图上的坐标是规定要挪过的那种（GCJ-02），跟手机定位差几百米
+
+    /// 手机定位认的那个点：量远近、系统盯着到没到，都用它。打开导航用的还是上面地图那种
+    var fix: CLLocationCoordinate2D { shifted ? NearSpot.unshift(lat, lon) : CLLocationCoordinate2D(latitude: lat, longitude: lon) }
+
+    /// 把挪过的坐标挪回来。只有「往外挪」的算法是公开的：反复试，几次就只差几厘米
+    static func unshift(_ lat: Double, _ lon: Double) -> CLLocationCoordinate2D {
+        func wave(_ v: Double, _ all: [(k: Double, w: Double)]) -> Double {
+            var sum = 0.0
+            for one in all { sum += one.k * sin(v * one.w * Double.pi) }
+            return sum * 2 / 3
+        }
+        let near: [(k: Double, w: Double)] = [(20, 6), (20, 2)]
+        let north: [(k: Double, w: Double)] = [(20, 1), (40, 1.0 / 3), (160, 1.0 / 12), (320, 1.0 / 30)]
+        let east: [(k: Double, w: Double)] = [(20, 1), (40, 1.0 / 3), (150, 1.0 / 12), (300, 1.0 / 30)]
+        func off(_ lat: Double, _ lon: Double) -> (Double, Double) {
+            let x: Double = lon - 105, y: Double = lat - 35
+            let root: Double = sqrt(abs(x)), both: Double = 0.1 * x * y + wave(x, near)
+            var a: Double = 2 * x + 3 * y - 100
+            a += 0.2 * y * y + 0.2 * root + both + wave(y, north)
+            var b: Double = x + 2 * y + 300
+            b += 0.1 * x * x + 0.1 * root + both + wave(x, east)
+            let axis = 6_378_245.0, e = 0.00669342162296594323, r: Double = lat / 180 * Double.pi
+            let m: Double = 1 - e * sin(r) * sin(r)
+            let up: Double = axis * (1 - e) / (m * sqrt(m)) * Double.pi, right: Double = axis / sqrt(m) * cos(r) * Double.pi      // 一度有多长
+            return (a * 180 / up, b * 180 / right)
+        }
+        var x = lat, y = lon
+        for _ in 0..<4 {
+            let d = off(x, y)
+            (x, y) = (lat - d.0, lon - d.1)
+        }
+        return CLLocationCoordinate2D(latitude: x, longitude: y)
+    }
 
     /// 「800 米」「3.2 公里」
     static func far(_ m: Double) -> String { m < 1000 ? "\(Int((m / 10).rounded()) * 10) 米" : String(format: "%.1f 公里", m / 1000) }
@@ -23,8 +57,9 @@ extension Home {
         guard let found = try? await MKLocalSearch(request: r).start() else { return [] }
         let all: [NearSpot] = found.mapItems.map { i in
             let c = i.placemark.coordinate
-            return NearSpot(name: i.name ?? words, address: i.placemark.title ?? "", lat: c.latitude, lon: c.longitude,
-                        meters: near.map { $0.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) })
+            var s = NearSpot(name: i.name ?? words, address: i.placemark.title ?? "", lat: c.latitude, lon: c.longitude, shifted: i.placemark.isoCountryCode == "CN")
+            s.meters = near.map { $0.distance(from: CLLocation(latitude: s.fix.latitude, longitude: s.fix.longitude)) }
+            return s
         }
         return near == nil ? all : all.sorted { ($0.meters ?? 0) < ($1.meters ?? 0) }
     }
@@ -66,7 +101,7 @@ extension Home {
         guard !Task.isCancelled else { return "停下了" }
         guard Locator.on else { return "对方把「位置」关了，没有定" }
         let ticket = "later.near." + UUID().uuidString
-        let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: spot.lat, longitude: spot.lon), radius: radius, identifier: ticket)
+        let region = CLCircularRegion(center: spot.fix, radius: radius, identifier: ticket)
         region.notifyOnEntry = !leaving
         region.notifyOnExit = leaving
         let n = UNMutableNotificationContent()

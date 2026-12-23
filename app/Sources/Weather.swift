@@ -37,12 +37,10 @@ extension Home {
         guard let w = try? await WeatherService.shared.weather(for: loc, including: .current, .daily) else { return nil }
         let (now, daily) = w
         func c(_ m: Measurement<UnitTemperature>) -> Int { Int(m.converted(to: .celsius).value.rounded()) }
-        var out = "〔天气，来自 Apple 天气〕\n地点：\(p.name)"
+        var out = "〔天气，来自 Apple 天气〕\n地点：\(p.name)" + Sky.clock(p.tz)
         out += "\n现在：\(now.condition.description)，\(c(now.temperature))°C（体感 \(c(now.apparentTemperature))°C），湿度 \(Int(now.humidity * 100))%，风速 \(Int(now.wind.speed.converted(to: .kilometersPerHour).value)) km/h"
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
         for day in daily.forecast.prefix(days) {
-            out += "\n\(f.string(from: day.date))：\(day.condition.description)，\(c(day.lowTemperature))~\(c(day.highTemperature))°C，降水概率 \(Int(day.precipitationChance * 100))%，紫外线 \(day.uvIndex.value)"
+            out += "\n\(Sky.day(day.date, p.tz))：\(day.condition.description)，\(c(day.lowTemperature))~\(c(day.highTemperature))°C，降水概率 \(Int(day.precipitationChance * 100))%，紫外线 \(day.uvIndex.value)"
         }
         return out
     }
