@@ -59,7 +59,9 @@ class H(BaseHTTPRequestHandler):
         no = None
         if asked.get('tools'):
             if kind == 'strict' and any(m['role'] == 'assistant' and not m.get('reasoning_content') for m in asked['messages']): no = 'The `reasoning_content` in the thinking mode must be passed back to the API.'
-            if kind != 'strict' and asked.get('reasoning_effort') != 'none': no = "Function tools with reasoning_effort are not supported for gpt-6.2-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+            if kind == 'fussy':      # 只嫌其中一样工具
+                if any(t['function']['name'] == 'remember' for t in asked['tools']): no = "Invalid schema for function 'remember': In context=(), object schema missing properties."
+            elif kind != 'strict' and asked.get('reasoning_effort') != 'none': no = "Function tools with reasoning_effort are not supported for gpt-6.2-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
         if no and kind != 'inline': return self.send(400, {'error': {'message': no, 'type': 'invalid_request_error'}})
         one = {'error': {'message': no}} if no else {'choices': [{'delta': {'content': '工具还在' if asked.get('tools') else '工具没了'}, 'finish_reason': 'stop'}]}
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.send_header('Connection', 'close'); self.end_headers()
@@ -81,7 +83,7 @@ class H(BaseHTTPRequestHandler):
             png = b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b'')
             return self.send(200, {'created': 1, 'data': [{'b64_json': base64.b64encode(png).decode()}]})
         asked = json.loads(raw)
-        if self.path.split('/')[1] in ('strict', 'newgpt', 'inline'): return self.picky(self.path.split('/')[1], asked)
+        if self.path.split('/')[1] in ('strict', 'newgpt', 'inline', 'fussy'): return self.picky(self.path.split('/')[1], asked)
         with open('../out/asked.jsonl', 'a', encoding='utf-8') as f: f.write(json.dumps(asked, ensure_ascii=False) + '\n')
         talk = asked['messages']
         at = max(i for i, m in enumerate(talk) if m['role'] == 'user' and not (isinstance(m['content'], list) and '刚才截的屏' in json.dumps(m['content'][:1], ensure_ascii=False)))      # 工具带回来的图也写成一条 user：不算新说的话

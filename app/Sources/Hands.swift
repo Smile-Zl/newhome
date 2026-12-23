@@ -277,7 +277,23 @@ nonisolated struct Tool {
     let fields: [String: Any]
     var raw: [String: Any]? = nil      // 外面来的工具（MCP）自带的完整参数说明
 
-    var schema: [String: Any] { raw ?? ["type": "object", "properties": fields] }
+    var schema: [String: Any] { raw.map(Tool.tame) ?? ["type": "object", "properties": fields] }
+
+    /// 外面来的工具，参数说明写得随便：缺一样，有的家就把整个请求退回来（一句都聊不了）。补齐：最外层是对象、有 properties，数组写上装什么；最外层的几选一去掉
+    static func tame(_ raw: [String: Any]) -> [String: Any] {
+        func fill(_ any: Any) -> Any {
+            if let all = any as? [Any] { return all.map(fill) }
+            guard var d = any as? [String: Any] else { return any }
+            for (k, v) in d { d[k] = fill(v) }
+            if d["type"] as? String == "array", d["items"] == nil { d["items"] = ["type": "string"] }
+            return d
+        }
+        var t = fill(raw) as? [String: Any] ?? raw
+        t["type"] = "object"
+        if !(t["properties"] is [String: Any]) { t["properties"] = [String: Any]() }
+        for k in ["oneOf", "anyOf", "allOf", "not", "enum"] { t[k] = nil }
+        return t
+    }
 
     /// 设置里开了「游戏引擎」才告诉它有引擎能用（没开不多占它要读的字）
     static var engines: String {

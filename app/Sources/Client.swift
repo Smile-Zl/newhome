@@ -396,10 +396,10 @@ nonisolated struct Client: Sendable {
     }
 
     /// 那边退回来了，看是嫌哪一样
-    private enum Fix { case search, eyes, brief, stale, strict, calm, effort, hands, count }
+    private enum Fix { case search, eyes, brief, stale, strict, calm, effort, hands, count, tool(String) }
 
     /// status 是空的：先回了 200、在流里才说不行。回 nil 是换什么都没用
-    private func fix(_ why: String, _ status: Int?, turns: [Turn], model: String, search: Bool, hands: Bool, blind: Bool, count: Bool) -> Fix? {
+    private func fix(_ why: String, _ status: Int?, turns: [Turn], tools: [String], model: String, search: Bool, hands: Bool, blind: Bool, count: Bool) -> Fix? {
         func at(_ all: Int...) -> Bool { status.map { all.contains($0) } ?? true }
         func has(_ all: String...) -> Bool { all.contains { why.localizedCaseInsensitiveContains($0) } }
         let new = modern(model)
@@ -419,6 +419,7 @@ nonisolated struct Client: Sendable {
             // GPT 新型号走老接口：想和用工具只能选一样。留住工具
             if !calm(model), has("/v1/responses") || has("reasoning_effort") && has("function tools") { return .calm }
         }
+        if hands, let bad = Client.culprit(why, tools), !Client.noSearch(toolSpot(model, bad)) { return .tool(bad) }      // 只嫌其中一样工具：拿掉那一样
         if !effort.isEmpty, status != 404, Client.effortless(why) { return .effort }      // 不认思考强度（要排在下面那条前面，不然会被当成「不会用工具」）
         if hands, new ? has("tool") && has("not support", "unsupported") : Client.clumsy(why) { return .hands }
         if status != nil, count, at(400, 422), why.contains("stream_options") { return .count }      // 有的服务商不认「顺便报用量」
@@ -463,17 +464,21 @@ nonisolated struct Client: Sendable {
                 var plain = self
                 plain.effort = ""
                 try await again(plain)
+            case .tool(let name):
+                Client.refuse(toolSpot(model, name))
+                try await again()
             case .hands: try await again(hands: false, search: false)
             case .count: try await again(count: false)
             }
         }
 
+        let names = (asked["tools"] as? [[String: Any]] ?? []).map { $0["name"] as? String ?? ($0["function"] as? [String: Any])?["name"] as? String ?? "" }
         let (bytes, response) = try await session.bytes(for: request, delegate: Near())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status != 200 {
             var text = ""
             for try await line in bytes.lines { text += line }
-            if let f = fix(text, status, turns: turns, model: model, search: search, hands: hands, blind: blind, count: count) { return try await mend(f) }
+            if let f = fix(text, status, turns: turns, tools: names, model: model, search: search, hands: hands, blind: blind, count: count) { return try await mend(f) }
             let bad = Trouble(status: status, body: text)
             if bad == .busy, tries < 2 {      // 那边一时忙不过来：自己等一下再试两次，不用人来点
                 try await Task.sleep(for: .seconds(Client.pause(tries, (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after"))))
@@ -501,7 +506,7 @@ nonisolated struct Client: Sendable {
             try await Task.sleep(for: .seconds(Client.pause(tries, nil)))
             return try await again(tries: tries + 1)
         } catch Trouble.other(let why) where !began {      // 有的中转先回 200、在流里才说不认
-            guard let f = fix(why, nil, turns: turns, model: model, search: search, hands: hands, blind: blind, count: count) else { throw Trouble.other(why) }
+            guard let f = fix(why, nil, turns: turns, tools: names, model: model, search: search, hands: hands, blind: blind, count: count) else { throw Trouble.other(why) }
             return try await mend(f)
         }
         var said = try reader.end()
@@ -590,12 +595,19 @@ nonisolated struct Client: Sendable {
         return ([["type": "text", "text": text.isEmpty ? "（图）" : text]] as [[String: Any]]) + images.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0]] as [String: Any] }
     }
 
+    /// 嫌的是哪一样工具（多半是外接的，参数说明写得不合它的规矩）：OpenAI 写名字，Claude 写第几个
+    static func culprit(_ why: String, _ tools: [String]) -> String? {
+        if let m = why.firstMatch(of: /function '([^']+)'/), tools.contains(String(m.1)) { return String(m.1) }
+        if let m = why.firstMatch(of: /tools[.\[]([0-9]+)/), let n = Int(m.1), tools.indices.contains(n), !tools[n].isEmpty { return tools[n] }
+        return nil
+    }
+
     /// 有的模型不会动手，就只聊天
     private static func clumsy(_ why: String) -> Bool { ["tool", "function", "reasoning"].contains { why.localizedCaseInsensitiveContains($0) } }
 
     /// later：这一轮先不带完整说明的本事，只在 load_tools 的目录里留一行
     func body(_ turns: [Turn], model: String, system: String, off: Set<Part> = [], blocked: Set<String> = [], later: Set<String> = [], hands: Bool = true, blind: Bool = false) -> [String: Any] {
-        let usable = Tool.all.filter { ($0.part.map { !off.contains($0) } ?? true) && !blocked.contains($0.name) }
+        let usable = Tool.all.filter { ($0.part.map { !off.contains($0) } ?? true) && !blocked.contains($0.name) && !Client.noSearch(toolSpot(model, $0.name)) }
         let waiting = usable.filter { later.contains($0.name) }
         let tools = usable.filter { !later.contains($0.name) } + (waiting.isEmpty ? [] : [Tool.loader(waiting)])
         if modern(model) { return modernBody(turns, model: model, system: system, tools: tools, hands: hands, blind: blind) }
@@ -687,6 +699,8 @@ nonisolated struct Client: Sendable {
     private func strictSpot(_ model: String) -> String { "strict|" + base + "|" + model }
     /// 想和用工具只能选一样的：不让它想，留住工具
     private func calm(_ model: String) -> Bool { Client.noSearch(calmSpot(model)) }
+    /// 它不收哪一样工具：只在这一家这个型号上拿掉
+    private func toolSpot(_ model: String, _ name: String) -> String { "tool|" + base + "|" + model + "|" + name }
     private func calmSpot(_ model: String) -> String { "calm|" + base + "|" + model }
 
     /// 官方的新模型不肯接一句话时，能让服务器换个模型接着答

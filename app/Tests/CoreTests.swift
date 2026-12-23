@@ -1248,12 +1248,23 @@ struct CoreTests {
 
     @Test func 被退回来工具还在() async throws {      // 假服务器学这几家的脾气（fake.py 的 picky）
         let turns = [Turn(mine: true, text: "在吗"), Turn(mine: false, text: "在"), Turn(mine: true, text: "几点了")]
-        for kind in ["strict", "newgpt", "inline"] {
+        for kind in ["strict", "newgpt", "inline", "fussy"] {
             let c = Client(base: "http://127.0.0.1:8099/\(kind)/v1", style: .openai, key: "good")
             var text = ""
             for try await n in c.reply(turns, model: "m", system: "s") { if case .text(let s) = n { text += s } }
             #expect(text == "工具还在", "\(kind)")
         }
+    }
+
+    @Test func 外接工具的参数说明补齐() {
+        let t = Tool.tame(["anyOf": [["required": ["a"]]], "$schema": "x"])
+        #expect(t["type"] as? String == "object" && (t["properties"] as? [String: Any])?.isEmpty == true && t["anyOf"] == nil)
+        let deep = Tool.tame(["type": "object", "properties": ["type": ["type": "string"], "ids": ["type": "array"], "kind": ["anyOf": [["type": "array"], ["type": "null"]]]], "required": ["ids"]])
+        let p = deep["properties"] as? [String: [String: Any]]
+        #expect(p?["ids"]?["items"] != nil && p?["type"]?["type"] as? String == "string" && deep["required"] as? [String] == ["ids"])
+        #expect((p?["kind"]?["anyOf"] as? [[String: Any]])?.first?["items"] != nil)      // 里头的几选一留着
+        #expect(Client.culprit("Invalid schema for function 'mcp_a': x", ["b", "mcp_a"]) == "mcp_a")
+        #expect(Client.culprit("tools.1.custom.input_schema: JSON schema is invalid", ["b", "mcp_a"]) == "mcp_a" && Client.culprit("messages.3: tool_use ids", ["b"]) == nil)
     }
 
     @Test func GPT挑中间那档() {
