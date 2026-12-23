@@ -912,18 +912,18 @@ extension Home {
 
     /// 把各段对话里的图翻一遍，在后台（一段一段整个读，聊得多的要一会儿）。没变过的不重读
     func findMedia() async {
-        let ids = entries.map(\.id), had = mediaBook ?? [:], shelf = shelf
+        let ids = entries.map(\.id), had = mediaBook ?? [:], shelf = shelf, hidden = Set(UserDefaults.standard.stringArray(forKey: "media.hidden") ?? [])
         let got = await Task.detached(priority: .userInitiated) { () -> [UUID: Shots] in
-            var out: [UUID: Shots] = [:], n = 0
+            var out: [UUID: Shots] = [:], seen = Set<String>()
             for i in ids {
                 let one = Shots.read(shelf, i, had[i] ?? Shots())
                 out[i] = one
-                n += one.all.count
-                if n > 600 { break }      // 只摆三百张，拿掉过的不算在里面
+                seen.formUnion(one.all.filter { !hidden.contains($0) })
+                if seen.count > 300 { break }      // 只摆三百张（跟 media 一样，拿掉过的、重了的不算）
             }
             return out
         }.value
-        if got != mediaBook { mediaBook = got }
+        if !Task.isCancelled, got != mediaBook { mediaBook = got }      // 又有新的一趟了：这趟是旧的
     }
 }
 

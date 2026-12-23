@@ -1100,7 +1100,10 @@ import UserNotifications
         guard away(chat, b), let d = drifts[chat], d.parked == nil else { return }
         var l = line(b)
         l.trouble = String(localized: "回复已中断")      // 等着的时候 App 被关掉：回来能再试
-        disk.async { [shelf, l] in shelf.edit(chat, line: l.id) { $0 = l } }
+        disk.async { [shelf, l] in
+            shelf.edit(chat, line: l.id) { $0 = l }
+            Task { @MainActor [weak self] in self?.filesVersion += 1 }      // 存好了：作品页的媒体再翻一遍，刚画的那张就在了
+        }
         if entries.contains(where: { $0.id == chat }) { tell(chat, b) }
         lineTurn += 1
         d.lease.end()
@@ -1253,6 +1256,7 @@ import UserNotifications
         save()
         let off = toolsOff, first = b
         let recent = Array(bubbles.filter(\.mine).suffix(2))      // 翻记忆、对知识库关键词用她最近两句
+        let asking = recent.last?.id      // 要它做事的是这一句
         let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
         work = Task {
             var trouble: Trouble?, moved = false, made = [b]      // made：这一回这一家写的几个泡泡
@@ -1417,8 +1421,8 @@ import UserNotifications
                             else if erased.contains(b.id) || !entries.contains(where: { $0.id == chat }) { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
                             else if paid, id != chat {      // 停下以后又去了别的对话：回来再放（要视频的那句删了就不放）
                                 (b.acts, b.doing) = (Array(acts[...i]), "")
-                                if let opening, disk.sync(execute: { [shelf] in shelf.tail(chat) })?.lines.contains(where: { $0.id == opening }) == true { strays[chat] = b }
-                            } else if paid, opening.map({ o in bubbles.contains { $0.id == o } }) != false {      // 视频单子交上去了才停下的：卡片放回去，做好了看得到（要视频的那句删了就不放）
+                                if let asking, disk.sync(execute: { [shelf] in shelf.tail(chat) })?.lines.contains(where: { $0.id == asking }) == true { strays[chat] = b }
+                            } else if paid, asking.map({ o in bubbles.contains { $0.id == o } }) != false {      // 视频单子交上去了才停下的：卡片放回去，做好了看得到（要视频的那句删了就不放）
                                 (b.acts, b.doing) = (Array(acts[...i]), "")
                                 putBack([b], at: bubbles.firstIndex { ($0.at ?? .distantPast) > (b.at ?? .distantPast) } ?? bubbles.count)
                                 save()
@@ -1788,7 +1792,7 @@ import UserNotifications
     }
 
     /// 存好再往下
-    func flush() { save(); if pushed { keepLooks() }; keepUnsent(wait: true); disk.sync {}; stash.flush() }
+    func flush() { save(); if pushed { keepLooks() }; keepUnsent(wait: true); disk.sync {}; Ledger.queue.sync {}; stash.flush() }
 
     /// 一句话存成什么样
     func line(_ b: Bubble) -> Page.Line {
@@ -2204,19 +2208,16 @@ import UserNotifications
             }
             fresh = minds[i]
         } else {
-            if minds.contains(where: { $0.id == p.id }) {      // 这个编号被一个换了大脑的它占着：新的另起一个（不重名）
+            // 断开过又接回来的：编号、名字、头像、Prompt 还是以前那样，以前的对话接得上。自己填地址的，换了一台就不是它了
+            let all = Home.partings.filter { one in !minds.contains { $0.id == one.key } && (one.key == p.id || one.value.key == p.id) && (!p.own || one.value.base == base) }
+            if let old = all[p.id] != nil ? p.id : all.keys.sorted().first, let was = all[old] {
+                (fresh.id, fresh.link, fresh.name, fresh.avatar) = (old, old == p.id ? nil : p.id, was.name, was.avatar)
+                Companion.save(old, was.me)
+                Home.partings[old] = nil
+            } else if minds.contains(where: { $0.id == p.id }) {      // 这个编号被一个换了大脑的它占着：新的另起一个（不重名）
                 var n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased()
                 while minds.contains(where: { $0.id == n }) { n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased() }
                 (fresh.id, fresh.link) = (n, p.id)
-            } else {      // 断开过又接回来的：编号、名字、头像、Prompt 还是以前那样，以前的对话接得上
-                let all = Home.partings
-                if let old = all[p.id] != nil ? p.id : all.first(where: { one in one.value.key == p.id && !minds.contains { $0.id == one.key } })?.key, let was = all[old] {
-                    if !p.own || was.base == base {      // 自己填地址的，换了一台就不是它了
-                        (fresh.id, fresh.link, fresh.name, fresh.avatar) = (old, old == p.id ? nil : p.id, was.name, was.avatar)
-                        Companion.save(old, was.me)
-                    }
-                    Home.partings[old] = nil
-                }
             }
             minds.append(fresh)
         }
