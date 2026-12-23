@@ -69,6 +69,7 @@ import WebKit
         return c.url
     }
 
+    @ObservationIgnored private(set) var turned = 0      // 真换过几页
     @ObservationIgnored private var claim: (chat: UUID, nav: WKNavigation?)?      // 正要去的那一页是哪段对话里打开的：真换过去了才算它的
     @ObservationIgnored private var owners: [(item: WKBackForwardListItem, chat: UUID)] = []      // 前进后退里的每一页是哪段对话的
     /// in：在哪段对话里打开的。没换过去之前谁也不算：眼前还是上一页，可能是别的对话的。不写的（重试、换电脑版）还是原来那次的
@@ -170,6 +171,7 @@ import WebKit
     func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
         if w === view {
             trouble = ""
+            turned += 1
             let now = view.backForwardList.currentItem
             if let c = claim, c.nav === navigation { (chat, claim) = (c.chat, nil) }
             else if let now, let had = owners.last(where: { $0.item === now }) { (chat, claim) = (had.chat, nil) }      // 前进、后退、重新载入：回到那一页原来的归属
@@ -512,6 +514,7 @@ extension Home {
                 guard await sure(String(localized: "点击后，AI 请求打开另一个网站：\(String(to.absoluteString.prefix(300)))")) else { return "点完要去「\(WebDesk.site(to))」，对方没让去" }
                 guard !Task.isCancelled, id == chat else { return "停下了" }
                 desk.guardSite(WebDesk.site(to))      // 只答应去这个网站
+                let page = desk.turned
                 desk.go(to)
                 var quiet = 0
                 for _ in 0..<100 where quiet < 4 && desk.stopped == nil && desk.trouble.isEmpty {      // 载完再等一小会儿：有的页面打开以后才跳
@@ -519,10 +522,10 @@ extension Home {
                     quiet = desk.view.isLoading ? 0 : quiet + 1
                 }
                 away = desk.stopped
-                if away == nil, desk.view.backForwardList.currentItem.map({ WebDesk.site($0.url) }) != WebDesk.site(to) { desk.view.stopLoading() }      // 等太久还没换过去：不去了，别等会儿自己又跳
+                if away == nil, desk.turned == page { desk.view.stopLoading() }      // 等太久还没换过去：不去了，别等会儿自己又跳
                 desk.guardSite(nil)
                 guard !Task.isCancelled, id == chat else { return "停下了" }
-                if away == nil { guard desk.trouble.isEmpty, let there = desk.view.backForwardList.currentItem?.url, WebDesk.site(there) == WebDesk.site(to) else { return "「\(WebDesk.site(to))」没打开" } }
+                if away == nil { guard desk.trouble.isEmpty, desk.turned != page, let there = desk.view.backForwardList.currentItem?.url, WebDesk.site(there) == WebDesk.site(to) else { return "「\(WebDesk.site(to))」没打开" } }
             }
             guard let now = desk.view.url, now.host() != nil else { return "点完这一页没了" }
             if WebDesk.site(now) != WebDesk.site(u) { guard await mayRead(WebDesk.site(now)) else { return "点完去了「\(WebDesk.site(now))」，对方没同意看" } }

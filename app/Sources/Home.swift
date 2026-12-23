@@ -571,7 +571,7 @@ import UserNotifications
     func lastPhoto(_ which: Int? = nil) -> String? {
         let all = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures ?? earlierLine { l in l.mine ? l.pictures.flatMap { $0.isEmpty ? nil : $0 } : nil } ?? []
         guard let which else { return all.last }
-        return all.indices.contains(which - 1) ? all[which - 1] : nil
+        return which > 0 && which <= all.count ? all[which - 1] : nil
     }
 
     /// 眼前这截没有的，从近到远往早的几截里找
@@ -916,11 +916,7 @@ import UserNotifications
         // 只往后面接，不插到它已经说过、动过的手前面（Claude 的思考是跟着前面原样走的）
         if writing, !streaming {
             bubbles.append(rise(b, \.up))
-            interjected = true
-            // 群里插话点了别家的名：这家说完换点到的那家接，不按原来排的
-            if isGroup, members.contains(where: { m in text.localizedCaseInsensitiveContains(Crowd.name(m, minds: minds)) && m != speaking }) {
-                queue = Crowd.plan(said: text, members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine && !$0.nod }.map(\.who)).filter { $0.who != speaking }
-            }
+            cutIn(text)
             save()
             return true
         }
@@ -972,7 +968,7 @@ import UserNotifications
             (now.text, now.hearing) = (t, false)      // 去了别处又回来的：眼前这个是重新读出来的，不是原来那个
             touched(now)
             save()
-            if writing { interjected = true } else { later() }      // 它正在回：这句插进去，它下一步就看得到；不另起一个
+            if writing { cutIn(t) } else { later() }      // 它正在回：这句插进去，它下一步就看得到；不另起一个
         }
         return true
     }
@@ -981,6 +977,15 @@ import UserNotifications
     func voiceURL(_ name: String) -> URL? {
         guard name.hasSuffix(".m4a"), Hold.ok(String(name.dropLast(4))) else { return nil }      // 只认自己起的名字
         return voiceDir.appending(path: name)
+    }
+
+    /// 它正在回的时候，对方插进来一句（打的字、刚转出来的语音）
+    private func cutIn(_ text: String) {
+        interjected = true
+        // 群里插话点了别家的名：这家说完换点到的那家接，不按原来排的
+        if isGroup, members.contains(where: { m in text.localizedCaseInsensitiveContains(Crowd.name(m, minds: minds)) && m != speaking }) {
+            queue = Crowd.plan(said: text, members: members, minds: minds, using: using, recent: bubbles.filter { !$0.mine && !$0.nod }.map(\.who)).filter { $0.who != speaking }
+        }
     }
 
     private func owe() {
@@ -1028,7 +1033,7 @@ import UserNotifications
             for x in d.lines { if let i = bubbles.firstIndex(where: { $0.id == x.id }) { bubbles[i] = x } else { bubbles.append(x) } }
             (work, head, current, speaking, queue, turn, offered) = (d.task, d.head, d.current, d.who, d.queue.filter { here($0.who) }, d.turn, d.offered)
             (streaming, writing) = (d.streaming, true)
-            if let line = owed.removeValue(forKey: id), late.remove(line) != nil { interjected = true }      // 答完这句，再答那条语音
+            if let line = owed.removeValue(forKey: id), late.remove(line) != nil { cutIn(bubbles.first { $0.id == line }?.text ?? "") }      // 答完这句，再答那条语音
             d.parked?.resume()      // 写到要动手那步等着的：接着做
             return
         }
@@ -1140,6 +1145,10 @@ import UserNotifications
         if let last = bubbles.last, !last.mine, gone(last) { return }      // 那一家已经请出群、断开了：不删它的话，也不重说
         stop()
         if guest, let last = bubbles.last, !last.empty { last.trouble = nil }      // 说了一半才出错的：说过的留着
+        else if let last = bubbles.last, !last.mine, last.trouble != nil, last.acts.contains(where: { !$0.result.isEmpty }) {      // 做了几步才断的：做完的留着（画好的图、定好的提醒），从那儿接着，不重做
+            if last.acts.contains(where: \.result.isEmpty) { last.acts.removeAll(where: \.result.isEmpty); last.raw = "" }
+            (last.trouble, last.doing) = (nil, "")
+        }
         else if let last = bubbles.last, last.trouble != nil {      // 卡住了，从卡住的地方接着来
             bubbles.removeLast()
             if !last.mine, !last.text.isEmpty, last.acts.isEmpty {      // 已经写出来的半截先留着：这回写成了才扔，没写成放回来
@@ -1402,7 +1411,10 @@ import UserNotifications
                         if Task.isCancelled {
                             if bubbles.contains(where: { $0 === b }) { b.acts = Array(acts[...i]); save() }      // 只留做完的几步
                             else if erased.contains(b.id) || !entries.contains(where: { $0.id == chat }) { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
-                            else if paid, id == chat {      // 视频单子交上去了才停下的：卡片放回去，做好了看得到
+                            else if paid, id != chat {      // 停下以后又去了别的对话：回来再放
+                                (b.acts, b.doing) = (Array(acts[...i]), "")
+                                strays[chat] = b
+                            } else if paid, opening.map({ o in bubbles.contains { $0.id == o } }) != false {      // 视频单子交上去了才停下的：卡片放回去，做好了看得到（要视频的那句删了就不放）
                                 (b.acts, b.doing) = (Array(acts[...i]), "")
                                 putBack([b], at: bubbles.firstIndex { ($0.at ?? .distantPast) > (b.at ?? .distantPast) } ?? bubbles.count)
                                 save()
@@ -2476,7 +2488,7 @@ extension Home {
         view = (was: (before.0 + more, before.1.map { $0 + more }), now: (top, foot))
         save()      // 删空了不存（盘上还是原来那段），撤销时间过了再整段删
         let files = Home.media(groups.flatMap(\.lines))
-        UserDefaults.standard.set(files.isEmpty || blank ? nil : [id.uuidString] + files, forKey: "removed.media")      // 这几秒里 App 被划掉：下次打开把图和录音删干净
+        UserDefaults.standard.set(files.isEmpty ? nil : [id.uuidString] + files, forKey: "removed.media")      // 这几秒里 App 被划掉：下次打开把图和录音删干净
         // 里面排着的提醒先撤（被划掉 App 也不会再响），撤销时原样排回去
         let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap { $0.ticket ?? $0.spot }
         if !tickets.isEmpty {

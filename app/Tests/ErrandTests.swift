@@ -138,15 +138,30 @@ import Foundation
         home.open(a)
         #expect(home.writing && home.bubbles.contains { $0.acts.contains { $0.shot != nil } })
         try await wait("接着说完") { !home.writing }
-        #expect(home.bubbles.last?.text == "画好了，喜欢吗？" && home.bubbles.filter { !$0.acts.isEmpty && $0.acts.contains { $0.name == "draw" } }.count == 1)
+        #expect(home.bubbles.last?.text == "画好了，喜欢吗？" && home.bubbles.flatMap(\.acts).filter { $0.name == "draw" }.count == 1)
         home.drop(a)
+    }
+
+    /// 画好了、话还没说就断了：再试一次从那儿接着说，图还在，不重画
+    @MainActor @Test func 再试一次不丢画好的() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        home.seat([talker()], using: "kimi")
+        let ask = Bubble(mine: true, text: "画一只在窗台上晒太阳的猫"), half = Bubble(mine: false)
+        (half.who, half.trouble) = ("kimi", .other("回复已中断"))
+        half.acts = [Act(id: "1", name: "draw", input: #"{"prompt":"猫"}"#, result: "画好了，已经摆在聊天里", shot: "甲.jpg"), Act(id: "2", name: "draw", input: #"{"prompt":"狗"}"#)]
+        home.bubbles = [ask, half]
+        home.again()
+        #expect(home.bubbles.count >= 2 && half.acts.map(\.id) == ["1"] && half.trouble == nil)
+        try await wait("接着说完") { !home.writing }
+        #expect(home.bubbles.contains { $0 === half } && home.bubbles.last?.text == "画好了，喜欢吗？")
+        home.drop(home.id)
     }
 
     @MainActor @Test func 好几张里照着第几张() {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString))), b = Bubble(mine: true, text: "把第一张改成水彩")
         b.pictures = ["甲.jpg", "乙.jpg", "丙.jpg"]
         home.bubbles = [b]
-        #expect(home.lastPhoto(1) == "甲.jpg" && home.lastPhoto() == "丙.jpg" && home.lastPhoto(4) == nil && home.lastPhoto(0) == nil)
+        #expect(home.lastPhoto(1) == "甲.jpg" && home.lastPhoto() == "丙.jpg" && home.lastPhoto(4) == nil && home.lastPhoto(0) == nil && home.lastPhoto(.min) == nil)
         #expect(Home.nth(["which": 2]) == 2 && Home.nth(["which": "3"]) == 3 && Home.nth([:]) == nil)
     }
 
