@@ -104,7 +104,7 @@ struct Finder: View {
         let k = w.trimmingCharacters(in: .whitespaces)
         var from = a.startIndex
         while !k.isEmpty, let r = a[from...].range(of: k, options: .caseInsensitive) {      // 每处都标：按钮色、加粗
-            a[r].font = .subheadline.bold()
+            a[r].font = .ui(.subheadline).bold()
             a[r].foregroundColor = .accentColor
             from = r.upperBound
         }

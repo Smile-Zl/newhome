@@ -71,8 +71,10 @@ nonisolated enum Piece: Equatable {
             } else if t.hasPrefix(">") {      // 「> 原话」：引一句再答
                 if !para.isEmpty || !raw.isEmpty { let keep = said; said = []; flush(); said = keep }
                 said.append(t.dropFirst().drop { $0 == " " })
-            } else if let m = t.prefixMatch(of: /(#{1,6}) +/) {
-                flush(); out.append(.title(m.1.count, String(t[m.range.upperBound...])))
+            } else if let m = t.prefixMatch(of: /#{1,6} +|#{2,6}(?=[^# ])/) {      // 「##标题」没空格的也认；单个 # 紧跟着字的是话题，不算
+                flush()
+                let words = String(t[m.range.upperBound...]).replacing(/[ ]+#+ *$/, with: "")      // 「## 标题 ##」后面那串不要
+                out.append(.title(t.prefix { $0 == "#" }.count, words))
             } else if let m = t.prefixMatch(of: /[-*+] +\[( |x|X)\] +/) {
                 flush(); out.append(.item(m.1 == " " ? "☐" : "☑", String(t[m.range.upperBound...]), indent))
             } else if let m = t.prefixMatch(of: /[-*+] +/) {
@@ -122,7 +124,7 @@ private struct PieceView: View {
             case "hide": EmptyView()
             default: line(bare).font(.ui(.footnote)).foregroundStyle(.secondary)
             }
-        case .title(let level, let s): line(s).font(level == 1 ? .title3.bold() : level == 2 ? .headline : .body.bold()).padding(.top, level <= 2 ? 4 : 0)
+        case .title(let level, let s): line(s).font(level == 1 ? Font.ui(.title3).bold() : level == 2 ? Font.ui(.headline) : Font.ui(.body).bold()).padding(.top, level <= 2 ? 4 : 0)
         case .item(let mark, let s, let indent):
             HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).monospacedDigit().foregroundStyle(.secondary); line(s) }
                 .padding(.leading, CGFloat(indent) * 18)
@@ -141,7 +143,7 @@ private struct PieceView: View {
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
-                        GridRow { ForEach(Array(r.enumerated()), id: \.offset) { _, c in line(c).font(i == 0 ? .subheadline.bold() : .subheadline) } }
+                        GridRow { ForEach(Array(r.enumerated()), id: \.offset) { _, c in line(c).font(i == 0 ? Font.ui(.subheadline).bold() : Font.ui(.subheadline)) } }
                         if i == 0, rows.count > 1 { Divider().gridCellUnsizedAxes(.horizontal) }
                     }
                 }

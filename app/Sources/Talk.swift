@@ -733,7 +733,8 @@ private struct Row: View {
                 ForEach(bubble.files, id: \.self) { AttachmentCard(name: $0).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .surface, corner: 16)) }
                 if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
                 else if !bubble.text.isEmpty {
-                    Text(bubble.text).lineSpacing(paint.line).foregroundStyle(paint.mineInk.color)
+                    Text(Inline.own(bubble.text)).lineSpacing(paint.line).foregroundStyle(paint.mineInk.color)
+                        .tint(paint.mineInk.color)      // 网址跟字一个颜色：主题色的字放在主题色的气泡上看不见
                         .accessibilityHint("你发送的")      // 读屏读完原话再说是谁说的（原话不改，找得到）
                         .padding(.horizontal, paint.pad).padding(.vertical, (paint.pad * 0.62).rounded())
                         .background { BubbleFill(color: paint.mine.color, ink: paint.mineInk.color, pattern: paint.minePattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha) }

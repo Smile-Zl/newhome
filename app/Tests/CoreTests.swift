@@ -223,6 +223,21 @@ struct CoreTests {
         }
         #expect(Inline.text("~~不要了~~").runs.contains { $0.inlinePresentationIntent?.contains(.strikethrough) == true })
         #expect(bold("**`run()`**之后") == ("run()之后", ["run()"]))
+        // 裸网址到哪为止：后面跟着的中文和标点不算进去
+        func urls(_ a: AttributedString) -> [String] { a.runs.compactMap { $0.link?.absoluteString } }
+        for (s, u) in [("看 https://a.com/x，里面有", "https://a.com/x"), ("（https://a.com）", "https://a.com"), ("在https://a.com/b看看", "https://a.com/b"),
+                       ("(见 https://a.com/x_(y))。", "https://a.com/x_(y)"), ("**网址：https://a.com**，去看", "https://a.com"), ("http://a.com/?b=1&c=2。", "http://a.com/?b=1&c=2")] {
+            let a = Inline.text(s)
+            #expect(urls(a) == [u], "\(s) → \(urls(a))")
+            #expect(String(a.characters) == s.replacingOccurrences(of: "**", with: ""))
+            #expect(urls(Inline.own(s)) == [u])
+            #expect(String(Inline.own(s).characters) == s)
+        }
+        #expect(bold("看**https://a.com**然后") == ("看https://a.com然后", ["https://a.com"]) && urls(Inline.text("看**https://a.com**然后")) == ["https://a.com"])
+        #expect(urls(Inline.text("[官网](https://a.com/路，径)")).count == 1)
+        #expect(urls(Inline.text("[https://a.com/x](https://a.com/y)吧")) == ["https://a.com/y"] && urls(Inline.text("看[这个 https://a.com](https://b.com)")) == ["https://b.com"])
+        #expect(urls(Inline.text("用`https://a.com，`看")).isEmpty && String(Inline.text("用`https://a.com，`看").characters) == "用https://a.com，看")
+        #expect(urls(Inline.text("https://zh.wikipedia.org/wiki/苹果，水果")).first?.hasSuffix("/wiki/%E8%8B%B9%E6%9E%9C") == true)
         let i = Inline.text("*低头。*然后**“很*轻。*地”**说")
         #expect(String(i.characters) == "低头。然后“很轻。地”说")
         #expect(i.runs.contains { $0.inlinePresentationIntent == [.emphasized, .stronglyEmphasized] })
@@ -244,6 +259,7 @@ struct CoreTests {
         #expect(Piece.split("- 甲\n\t- 乙\n  ```\n  a\n    b\n  ```") == [.item("•", "甲", 0), .item("◦", "乙", 2), .code("", "a\n  b")])
         #expect(Piece.split("| 甲 | 乙 |\n|---|---|\n| a\\|b | c |") == [.table([["甲", "乙"], ["a|b", "c"]])])
         #expect(Piece.split("# 大\n### 小") == [.title(1, "大"), .title(3, "小")])
+        #expect(Piece.split("##没空格\n#话题\n## 收尾 ##") == [.title(2, "没空格"), .text("#话题"), .title(2, "收尾")])
         #expect(Piece.split("| 今天先到这里") == [.text("| 今天先到这里")])      // 不是表格
         #expect(Piece.split("````md\n```swift\na\n```\n````\n完") == [.code("md", "```swift\na\n```"), .text("完")])      // 四个包着三个
     }
