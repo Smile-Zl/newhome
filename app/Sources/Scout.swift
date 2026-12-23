@@ -112,7 +112,7 @@ extension Home {
             guard let old = await c.pendingNotificationRequests().first(where: { $0.identifier == now.ticket }),
                   let n = old.content.mutableCopy() as? UNMutableNotificationContent else { continue }
             guard let again = Scout.watch(now.ticket), again.at == now.at else { continue }      // 读通知这一会儿被取消、改期了
-            n.body = String(text.prefix(180))
+            n.body = String(oneLine(text).prefix(180))
             n.userInfo["found"] = "1"
             do { try await c.add(UNNotificationRequest(identifier: now.ticket, content: n, trigger: old.trigger)) } catch { continue }
             if Scout.watch(now.ticket)?.at != now.at {      // 换进去的同时被取消或改期：以她的操作为准

@@ -152,7 +152,7 @@ extension Home {
         if chat == id, looking, UIApplication.shared.applicationState == .active { return }      // 正看着这段：消息已经在眼前，不再弹通知
         let tint = paintHex(\.accent)
         // 普通通知：跟着系统的专注模式走（不用通信通知，不突破专注）
-        Task { _ = await Notify.later(String(text.prefix(200)), at: .now.addingTimeInterval(5), urgent: false, from: m, chat: chat, tint: tint, plain: true, id: "later.reach." + UUID().uuidString) }
+        Task { _ = await Notify.later(String(oneLine(text).prefix(200)), at: .now.addingTimeInterval(5), urgent: false, from: m, chat: chat, tint: tint, plain: true, id: "later.reach." + UUID().uuidString) }
     }
 
     /// 打开一段对话：它主动发来、还没放进来的，放进来

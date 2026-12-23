@@ -725,6 +725,12 @@ import UserNotifications
         save()
     }
 
+    /// 拿到聊天外面去的一句（通知、锁屏、桌面小组件）：星号井号去掉、并成一行；设了不显示动作的，动作也不带
+    func oneLine(_ s: String) -> String {
+        let t = Past.plain(look.act == "hide" ? Call.mute(s) : s)
+        return t.isEmpty ? s : t
+    }
+
     /// 有几段对话来了新消息还没看（已经不在列表里的不算）
     var unseenChats: Int { unseen.isEmpty ? 0 : entries.filter { unseen.contains($0.id.uuidString) }.count }
     private var watching: Bool { looking && UIApplication.shared.applicationState == .active }
@@ -1226,7 +1232,7 @@ import UserNotifications
             // 这一回最后说出来的那句（说完又动手、没再补话的，也算说过了）；一句没说只贴了表情，就写贴了什么
             let news = made.last { !$0.shown.isEmpty }?.shown ?? made.last { $0.gave != nil }?.gave.map { String(localized: "回应了 \($0.face)") }
             if UIApplication.shared.applicationState != .active, b.trouble == nil, let news, let m = speaker ?? self.mind {
-                Notify.reply(news, from: m, chat: id, tint: paintHex(\.accent))
+                Notify.reply(oneLine(news), from: m, chat: id, tint: paintHex(\.accent))
             }
             if !calling, b.trouble == nil, news != nil { miss(id) }
             speaking = nil

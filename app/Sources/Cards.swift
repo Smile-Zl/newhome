@@ -34,7 +34,7 @@ extension Home {
         for b in bubbles where !b.mine && !b.shown.isEmpty && b.by != "guide" {
             let who = b.who.isEmpty ? (mind?.id ?? "") : b.who
             guard !who.isEmpty else { continue }
-            latest[who] = Glance.Reply(ai: who, name: Crowd.name(who, minds: minds), text: String(b.shown.prefix(300)), at: b.at ?? entries.first { $0.id == id }?.date ?? .now, chat: id.uuidString)
+            latest[who] = Glance.Reply(ai: who, name: Crowd.name(who, minds: minds), text: String(oneLine(String(b.shown.prefix(600))).prefix(300)), at: b.at ?? entries.first { $0.id == id }?.date ?? .now, chat: id.uuidString)
         }
         for r in g.replies where r.chat != nil && r.chat != id.uuidString && entries.contains(where: { $0.id.uuidString == r.chat }) {      // 只是打开了一段旧的：桌面上那句更新，不换回旧的
             if let mine = latest[r.ai], mine.at < r.at { latest[r.ai] = nil }
@@ -43,6 +43,7 @@ extension Home {
         all += latest.values
         g.replies = all.sorted { $0.at > $1.at }
         let ledger = Ledger.load(shelf.home), day = Ledger.day()
+        g.day = day
         g.today = ledger.total(day).reduce(Usage()) { $0 + $1.usage }.total
         g.month = ledger.total(String(day.prefix(7))).reduce(Usage()) { $0 + $1.usage }.total
         g.apps = apps.map { Glance.App(root: $0.root, name: $0.name) }

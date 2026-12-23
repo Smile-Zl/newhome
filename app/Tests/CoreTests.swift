@@ -52,6 +52,16 @@ struct CoreTests {
         #expect(!plain.contains("tool"))
     }
 
+    @Test func 小组件上的用量过了零点归零() throws {
+        var g = Glance()
+        (g.today, g.month, g.day) = (120, 3400, "2026-12-31")
+        let last = try #require(DayKey.date("2026-12-31")), new = try #require(DayKey.date("2027-01-01"))
+        #expect(g.used(last).today == 120 && g.used(last).month == 3400)
+        #expect(g.used(new).today == 0 && g.used(new).month == 0)      // 过了这天，也过了这个月
+        g.day = nil
+        #expect(g.used(new).today == 120)      // 以前存的没写是哪天：照旧
+    }
+
     @Test func 手表上的回复没有记号() {
         #expect(Wrist.flat("### 今晚\n\n\n**番茄炒蛋**，两步：\n- 先炒蛋\n* 再放番茄\n```swift\nlet a = 1\n```\n好了") == "今晚\n\n番茄炒蛋，两步：\n• 先炒蛋\n• 再放番茄\nlet a = 1\n好了")
         #expect(Wrist.flat("就这一句") == "就这一句")

@@ -719,7 +719,7 @@ private struct Row: View {
         } else if bubble.mine {
             VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
                 if let q = bubble.quote {
-                    Text(q.drop { $0 != "：" }.dropFirst()).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(2)
+                    Text(Past.plain(String(q.drop { $0 != "：" }.dropFirst()))).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(2)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .overlay(alignment: .leading) { Capsule().fill(.tint.opacity(0.5)).frame(width: 2) }
                         .accessibilityLabel(String(localized: "引用：\(q)"))
@@ -1161,7 +1161,7 @@ private struct Composer: View {
             if let q = home.quoting {
                 HStack(spacing: 8) {
                     Capsule().fill(.tint.opacity(0.6)).frame(width: 3, height: 28)
-                    Text(q.text).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(2)
+                    Text(q.mine ? q.text : Past.plain(Home.plain(q.text))).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
                     Button { home.quoting = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("取消引用")
                 }

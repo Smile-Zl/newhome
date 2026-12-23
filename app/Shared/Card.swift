@@ -67,6 +67,11 @@ nonisolated struct Glance: Codable, Equatable, Sendable {
     var using: String? = nil
     var replies: [Reply] = []          // 每家最近一句，新的在前
     var today = 0, month = 0           // token
+    var day: String? = nil             // 上面两个数是哪天的（以前存的没写）：过了这天、这个月，小组件上写 0
+    func used(_ now: Date = .now) -> (today: Int, month: Int) {
+        let k = DayKey.key(now)
+        return (day ?? k == k ? today : 0, (day ?? k).prefix(7) == k.prefix(7) ? month : 0)
+    }
     var apps: [App] = []
     var notes: [String: Note] = [:]    // 小程序 root → 它放上来的一条
     var light = Colors(ground: "#f7f5f2", ink: "#1f1f1f", accent: "#7f77dd", soft: "#ece9e4")

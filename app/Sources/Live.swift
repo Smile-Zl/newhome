@@ -62,7 +62,7 @@ import SwiftUI
 
     private static func state(_ home: Home, done: Bool) -> ReplyLive.ContentState {
         let b = home.bubbles.last { !$0.mine }
-        let text = (b?.shown ?? "").replacing("\n", with: " ").trimmingCharacters(in: .whitespaces)
+        let text = !preview ? "" : b.map { home.oneLine($0.shown) } ?? ""
         let line = !preview ? "" : text.count > 80 ? "…" + String(text.suffix(80)) : text
         return ReplyLive.ContentState(doing: done ? "" : (b?.doing ?? ""), line: line, done: done, started: last?.started ?? b?.at ?? .now)
     }

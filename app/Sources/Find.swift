@@ -85,7 +85,7 @@ struct Finder: View {
                     if let at = h.at { Text(at.formatted(when.locale(.shown))).font(.ui(.caption)).foregroundStyle(.secondary) }
                     Spacer()
                 }
-                Text(Finder.mark(h.text, mark)).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
+                Text(Finder.mark(h, mark)).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
                 Text(home.entries.first { $0.id == h.chat }?.title ?? h.title).font(.ui(.caption)).foregroundStyle(.tertiary).lineLimit(1)
             }
             .contentShape(.rect)
@@ -98,9 +98,9 @@ struct Finder: View {
         home.jump(chat: h.chat, line: h.line)
     }
 
-    /// 搜到的字加粗
-    static func mark(_ text: String, _ w: String) -> AttributedString {
-        var a = AttributedString(text)
+    /// 搜到的字加粗。AI 那句的星号、井号不露出来
+    static func mark(_ h: Hit, _ w: String) -> AttributedString {
+        var a = AttributedString(h.mine ? h.text : Past.plain(Home.plain(h.text)))
         let k = w.trimmingCharacters(in: .whitespaces)
         var from = a.startIndex
         while !k.isEmpty, let r = a[from...].range(of: k, options: .caseInsensitive) {      // 每处都标：按钮色、加粗

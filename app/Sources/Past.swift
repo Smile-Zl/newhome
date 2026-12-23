@@ -98,7 +98,7 @@ struct Past: View {
                     ForEach(lines.prefix(40)) { h in
                         Button { home.jump(chat: h.chat, line: h.line) } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(Finder.mark(h.text, find)).font(.ui(.subheadline)).lineLimit(3)
+                                Text(Finder.mark(h, find)).font(.ui(.subheadline)).lineLimit(3)
                                 HStack {
                                     Text(home.entries.first { $0.id == h.chat }?.title ?? h.title).lineLimit(1)      // 搜完又改了名：照现在的名字写
                                     Spacer()

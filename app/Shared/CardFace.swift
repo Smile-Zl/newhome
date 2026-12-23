@@ -150,8 +150,8 @@ struct CardFace: View {
         case .usage:
             VStack(alignment: .leading, spacing: 2) {
                 Text("今日 token").font(.caption).foregroundStyle(ink.opacity(0.6))
-                Text(Self.count(glance.today)).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(ink)
-                Text("本月 \(Self.count(glance.month))").font(.caption).foregroundStyle(ink.opacity(0.6))
+                Text(Self.count(glance.used().today)).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(ink)
+                Text("本月 \(Self.count(glance.used().month))").font(.caption).foregroundStyle(ink.opacity(0.6))
             }
         case .countdown:
             if let d = b.when {
@@ -242,7 +242,7 @@ struct CardFace: View {
                     if outside.agenda.isEmpty { Text("今天没有更多日程").font(.caption) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             case (_, .usage):
-                Text("今日 \(Self.count(glance.today)) token").font(.caption)
+                Text("今日 \(Self.count(glance.used().today)) token").font(.caption)
             default:
                 brick(b)
             }
