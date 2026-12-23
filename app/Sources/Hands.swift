@@ -826,11 +826,14 @@ extension Home {
             let looks = one.looks
             guard let l = looks.first else { return now("") }
             if let s = looks.compactMap(\.scene).first(where: { $0 != "none" && made($0)?.scene != true }) { return "没有叫「\(s)」的背景，先用 make 做出来，样子没动" }
+            if looks.contains(where: { $0.photo == "last" }), lastPhoto() == nil { return "对方还没在这段聊天里发过图，样子没动" }
+            if looks.contains(where: { $0.photo == "drawn" }), lastDrawn() == nil { return "还没在这段聊天里画过图，样子没动" }
             if looks.count > 1 {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)      // 收起键盘，看得全
                 return "摆出来了，等对方点一个"
             }
-            let next = fixed(l).over(look)
+            let ready = fixed(l), next = ready.over(look)
+            if l.photo == "last" || l.photo == "drawn", ready.photo == nil { return "没存下那张图，样子没动" }
             if next == look { return now("没有变化，") }
             wear(next, by: b.key(one))
             return now("换上了，")

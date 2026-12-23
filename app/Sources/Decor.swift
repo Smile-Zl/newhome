@@ -466,7 +466,6 @@ extension View {
     func decorated(_ page: String) -> some View { modifier(Floor(page: page)) }
 }
 
-/// 自己的照片铺满当背景（蒙一层，字看得清）
 /// 一页自己的背景：照片（能糊一点、蒙一层），或者纯色、渐变。颜色跟字色深浅反着时蒙一层，字照样看得清
 struct PageGround: View {
     @Environment(\.colorScheme) private var scheme
@@ -478,13 +477,23 @@ struct PageGround: View {
             let mid = c[c.count / 2]
             let darkPage = mid.contrast(.white) > mid.contrast(.black)
             LinearGradient(colors: c.count == 1 ? [c[0].color, c[0].color] : c.map(\.color), startPoint: .top, endPoint: .bottom)
-                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(darkPage == (scheme == .dark) ? 0 : scheme == .dark ? 0.8 : 0.72) }      // 浅底遇上深色模式（或反过来）：压到跟模式一致，字才看得清
+                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(PageGround.veil(c, dark: scheme == .dark, from: darkPage == (scheme == .dark) ? 0 : scheme == .dark ? 0.8 : 0.72)) }      // 浅底遇上深色模式（或反过来）：压到跟模式一致，字才看得清
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         }
     }
 }
 
+extension PageGround {
+    /// 渐变的两头也得看得清字：从 from 起，蒙到每一处都够为止
+    nonisolated static func veil(_ c: [RGB], dark: Bool, from: Double) -> Double {
+        guard let a = c.first, let z = c.last else { return from }
+        let all = Paint.steps([a, c.count > 2 ? c[1] : a.mix(z, 0.5), z]), over = dark ? RGB.black : .white, ink = dark ? RGB.white : .black
+        return stride(from: from, through: 0.9, by: 0.05).first { v in all.allSatisfy { $0.mix(over, v).contrast(ink) >= 4.5 } } ?? 0.9
+    }
+}
+
+/// 自己的照片铺满当背景。蒙的那层可以自己调，但照片太亮（深色）、太暗（浅色）时最少蒙到看得清字，跟聊天壁纸一样
 struct PhotoGround: View {
     @Environment(Home.self) private var home
     @Environment(\.colorScheme) private var scheme
@@ -495,7 +504,7 @@ struct PhotoGround: View {
         if let d = home.picture(name), let img = UIImage(data: d) {
             Color.clear
                 .overlay { Image(uiImage: img).resizable().scaledToFill().blur(radius: blur, opaque: true) }
-                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(dim) }
+                .overlay { (scheme == .dark ? Color.black : Color.white).opacity(max(dim, PhotoVeil.least(name, img, dark: scheme == .dark))) }
                 .clipped()
                 .ignoresSafeArea()
                 .accessibilityHidden(true)

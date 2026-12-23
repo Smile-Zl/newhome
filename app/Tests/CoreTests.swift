@@ -1365,6 +1365,49 @@ struct CoreTests {
         #expect(w.look.stickers?.count == 1 && w.look.stickers?.first?.size == 160 && w.look.stickers?.first?.y == 1)
     }
 
+    @MainActor @Test func 删掉的主题撤销不回来() {
+        UserDefaults.standard.removeObject(forKey: "themes")
+        UserDefaults.standard.removeObject(forKey: "looks")
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        home.wear(Look())
+        home.themes = []
+        var a = Look(), b = Look()
+        (a.name, a.accent, b.name, b.accent) = ("甲", "#3D6050", "乙", "#E0607A")
+        home.wear(a)
+        home.wear(b)
+        home.dropTheme("甲")
+        home.back()
+        #expect(home.look.name != "甲" && !home.themes.contains { $0.name == "甲" })
+        home.wear(b)
+        home.dropTheme("乙")      // 正用着的也一样
+        home.back()
+        #expect(home.look.name != "乙" && !home.themes.contains { $0.name == "乙" })
+    }
+
+    @Test func 字和图标压在什么上都看得清() throws {
+        let grey = try #require(RGB("#999999")), blue = RGB(r: 0, g: 0.48, b: 1)
+        #expect(grey.mark == .black && blue.mark == .white)      // 灰按钮配黑箭头，系统那种蓝还是白箭头
+        // 照片壁纸上半透明的气泡：照片最亮、最暗的地方都看得清
+        for (dark, bubble, grounds) in [(true, "#FFFFFF", [0.0, 0.46]), (false, "#000000", [1.0, 0.58])] {
+            var l = Look()
+            (l.photo, l.my_bubble, l.bubble_alpha) = ("a.jpg", bubble, 50)
+            let p = Paint(l, dark: dark), b = try #require(RGB(bubble))
+            #expect(grounds.allSatisfy { g in RGB(r: g, g: g, b: g).mix(b, 0.5).contrast(p.mineInk) >= 3 })
+        }
+        // 单页的渐变：两头都看得清
+        let two = [RGB.black, RGB.white]
+        for dark in [true, false] {
+            let v = PageGround.veil(two, dark: dark, from: 0), over: RGB = dark ? .black : .white, ink: RGB = dark ? .white : .black
+            #expect(v > 0 && v < 0.9 && two.allSatisfy { $0.mix(over, v).contrast(ink) >= 4.5 })
+        }
+        #expect(PageGround.veil([.black], dark: true, from: 0) == 0)      // 本来就清楚的不蒙
+        // 换底色：原来的照片撤掉，不然换了也看不见
+        var old = Look()
+        (old.photo, old.photo_dim) = ("a.jpg", 40)
+        let green = Look(["background": "#CFE3CF"]).over(old)
+        #expect(green.photo == nil && green.photo_dim == nil && Look(["accent": "#E0607A"]).over(old).photo == "a.jpg")
+    }
+
     @MainActor @Test func 换主题不把别的主题的装饰写进去() {
         UserDefaults.standard.removeObject(forKey: "themes")
         UserDefaults.standard.removeObject(forKey: "looks")

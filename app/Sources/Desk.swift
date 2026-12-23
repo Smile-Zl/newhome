@@ -370,7 +370,7 @@ struct Desk: View {
                 .padding(.trailing, 10)
             if !text.trimmingCharacters(in: .whitespaces).isEmpty {
                 Button(action: send) {
-                    Image(systemName: "arrow.up").font(.ui(.body).weight(.semibold)).foregroundStyle(paint.accent.contrast(.white) > 2.5 ? Color.white : Color.black)      // 按钮颜色很浅时箭头用黑的
+                    Image(systemName: "arrow.up").font(.ui(.body).weight(.semibold)).foregroundStyle(paint.accent.mark.color)      // 按钮颜色很浅时箭头用黑的
                         .frame(width: 34, height: 34).background(paint.accent.color, in: .circle)
                 }
                 .accessibilityLabel("发送")

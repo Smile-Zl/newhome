@@ -1785,6 +1785,13 @@ import UserNotifications
         saveThemes()
     }
 
+    /// 换过的样子里去掉几份（现在用着的那份不动）
+    func forgetLooks(_ gone: (Look) -> Bool) {
+        guard let now = looks.last else { return }
+        looks = looks.dropLast().filter { !gone($0) } + [now]
+        keepLooks()
+    }
+
     private func keepLooks() {
         keepTheme()
         UserDefaults.standard.set(try? JSONEncoder().encode(looks), forKey: "looks")

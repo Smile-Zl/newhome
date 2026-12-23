@@ -756,7 +756,8 @@ extension Home {
         // 一张图：主题里用到了才收。同样的图永远叫同一个名字（同一个主题导两回，不多存一份、也不多出一个主题）
         func take(_ n: String) -> String? {
             if let r = renamed[n] { return r }
-            guard renamed.count < 60, let data = p.files[n], Home.plainImage(data) else { return nil }
+            guard renamed.count < 400,      // 七页各四十张贴纸，加壁纸和按钮：分享得出去的就收得下
+                  let data = p.files[n], Home.plainImage(data) else { return nil }
             let new = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined() + ".jpg"
             let to = pictureDir.appending(path: new)
             if !FileManager.default.fileExists(atPath: to.path(percentEncoded: false)) {

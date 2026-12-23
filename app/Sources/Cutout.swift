@@ -55,6 +55,14 @@ struct CutoutSheet: View {
                         Checker()
                         if tool != .whole { Image(uiImage: image).resizable().opacity(0.28) }      // 没选上的：淡淡留着
                         result(big)
+                        if tool == .pick {      // 旁白点不了图上的位置：一个物体一个选项
+                            ForEach(bits.indices, id: \.self) { i in
+                                Color.clear.allowsHitTesting(false)
+                                    .accessibilityElement().accessibilityLabel("物体 \(i + 1)")
+                                    .accessibilityAddTraits(chosen.contains(i) ? [.isButton, .isSelected] : .isButton)
+                                    .accessibilityAction { toggle(i) }
+                            }
+                        }
                     }
                     .frame(width: big.width, height: big.height)
                     .clipShape(.rect(cornerRadius: 6 * k / zoom))
@@ -194,6 +202,10 @@ struct CutoutSheet: View {
             return b.px[y * b.w + x] > 127
         }
         guard let i = hit.first else { missed = true; return }
+        toggle(i)
+    }
+
+    private func toggle(_ i: Int) {
         missed = false
         flip(i)
         steps.append(.toggle(i))

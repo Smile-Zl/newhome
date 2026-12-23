@@ -73,6 +73,8 @@ nonisolated struct RGB: Equatable, Sendable {
     }
 
     var color: Color { Color(red: r, green: g, blue: b) }
+    /// 压在这个颜色上的图标用黑还是白：白的看得清就用白的（跟系统的蓝按钮一样）
+    var mark: RGB { contrast(.white) >= 3 ? .white : .black }
     var hex: String { "#" + [r, g, b].map { String(format: "%02x", Int((min(max($0, 0), 1) * 255).rounded())) }.joined() }
 }
 
@@ -264,7 +266,7 @@ nonisolated struct Look: Codable, Equatable, Sendable {
     func over(_ old: Look) -> Look {
         var l = old
         l.splitNeon()
-        if background != nil { (l.text, l.my_bubble, l.ai_bubble, l.accent, l.scene) = (nil, nil, nil, nil, nil) }
+        if background != nil { (l.text, l.my_bubble, l.ai_bubble, l.accent, l.scene, l.photo) = (nil, nil, nil, nil, nil, nil) }      // 照片盖在底色上面：不撤掉，换了也看不见
         l.name = name ?? old.name
         l.background = background ?? l.background
         l.text = text ?? l.text
@@ -456,13 +458,15 @@ nonisolated struct Paint: Equatable, Sendable {
         bubbleStyle = l.bubble_style ?? "solid"
         bubbleKind = l.bubble_kind ?? "standard"
         let through = alpha * BubbleFill.veil(bubbleStyle, bubbleKind)
+        // 照片壁纸：气泡后面透出来的不是一色的底，是蒙过一层的照片。蒙完最亮（深色）、最暗（浅色）到哪儿见 PhotoVeil.need
+        let behind = l.photo == nil ? all : [dark ? .black : .white, dark ? RGB(r: 0.46, g: 0.46, b: 0.46) : RGB(r: 0.58, g: 0.58, b: 0.58)]
         accent = (l.accent.flatMap { RGB($0) } ?? (own ? ink : RGB(r: 0, g: 0.48, b: 1))).clear(on: all, 2.5)
         bubbleTip = l.bubble_tip.flatMap { RGB($0) } ?? accent
         let mineNow = mine, tip = bubbleTip, own2 = l.bubble_tip != nil, two = bubbleStyle == "gradient"      // 闭包里不能碰还没填完的自己：先拿出来
-        func shown(_ c: RGB) -> [RGB] { (two ? BubbleFill.ends(c, tip, own: own2, over: all, by: through) : [c]).flatMap { b in all.map { $0.mix(b, through) } } }      // 气泡渐变的：两头都要看得清
+        func shown(_ c: RGB) -> [RGB] { (two ? BubbleFill.ends(c, tip, own: own2, over: behind, by: through) : [c]).flatMap { b in behind.map { $0.mix(b, through) } } }      // 气泡渐变的：两头都要看得清
         mineFlat = ink.clear(on: [mineNow])
         mineInk = ink.clear(on: shown(mineNow))      // 渐变一路上每一处都要看得清，不只看中间
-        theirInk = ink.clear(on: theirs.map(shown) ?? all)
+        theirInk = ink.clear(on: theirs.map(shown) ?? behind)
         corner = Double(l.corner ?? 22)
         face = ["round": "ui-rounded", "serif": "ui-serif", "mono": "ui-monospace"][l.font ?? ""] ?? "-apple-system"
         gap = Double(l.gap ?? 26)
@@ -759,8 +763,8 @@ struct Trace: View {
             VStack(alignment: .leading, spacing: 14) {
                 LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
                     ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
-                        let next = home.fixed(l).over(home.look)
-                        Spot { home.pick(next, act, in: bubble, from: $0) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
+                        let next = home.fixed(l, copy: false).over(home.look)      // 只是摆出来看：点中了才拷一份图
+                        Spot { home.pick(home.fixed(l).over(home.look), act, in: bubble, from: $0) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
                     }
                 }
                 .disabled(home.tweaking)

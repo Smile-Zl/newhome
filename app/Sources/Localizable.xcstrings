@@ -13701,6 +13701,16 @@
         }
       }
     },
+    "物体 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Object %lld"
+          }
+        }
+      }
+    },
     "特大": {
       "localizations": {
         "en": {

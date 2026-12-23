@@ -28,9 +28,11 @@ extension Home {
 
     /// 删掉一个主题。正用着它：回到默认
     func dropTheme(_ name: String) {
+        endTweak()
         themes.removeAll { $0.name == name }
         saveThemes()
         if look.name == name { wear(look.reset()) }
+        forgetLooks { $0.name == name }      // 换过的样子里也去掉：不然一撤销，删掉的又回来了
     }
 }
 
@@ -174,7 +176,7 @@ struct LookPreview: View {
             Group {
                 if Look.sendIcons.contains(icon) { Image(systemName: icon).font(.ui(.footnote).weight(.bold)) } else { Text(icon).font(.ui(.footnote)) }
             }
-            .foregroundStyle(solid ? (paint.accent.contrast(.white) > paint.accent.contrast(.black) ? Color.white : Color.black) : paint.accent.color)
+            .foregroundStyle(solid ? paint.accent.mark.color : paint.accent.color)
             .frame(width: 30, height: 30)
             .background { sendBack(look) }
         }
@@ -298,7 +300,7 @@ struct AppearancePage: View {
                 ForEach(home.themes, id: \.name) { l in
                     Menu {
                         Button("重命名", systemImage: "pencil") { newName = l.name ?? ""; renaming = l.name }
-                        Button("分享", systemImage: "square.and.arrow.up") { packName = l.name ?? ""; packing = l }
+                        Button("分享", systemImage: "square.and.arrow.up") { home.endTweak(); packName = l.name ?? ""; packing = home.themes.first { $0.name == l.name } ?? l }      // 刚调的还没记进主题里：先定下来
                         Button("删除", systemImage: "trash", role: .destructive) { dropping = l.name }
                     } label: {
                         chipFace(l, dark: paint.dark, on: look.name == l.name)
@@ -447,7 +449,7 @@ struct AppearancePage: View {
         .confirmationDialog("恢复默认外观？", isPresented: $resetting, titleVisibility: .visible) {
             Button("全部恢复默认", role: .destructive) { apply(home.look.reset(), keep: false) }
         } message: { Text("颜色、字体、气泡及每个页面的背景和贴纸都将恢复为默认。恢复后几秒内可以撤销。") }
-        .askDelete($dropping, title: { String(localized: "删除「\($0)」？") }, message: { $0 == home.look.name ? String(localized: "正在使用此主题，删除后将恢复为默认主题。删除后无法恢复。") : String(localized: "删除后无法恢复。") }) { home.dropTheme($0) }
+        .askDelete($dropping, title: { String(localized: "删除「\($0)」？") }, message: { $0 == home.look.name ? String(localized: "正在使用此主题，删除后将恢复为默认主题。删除后无法恢复。") : String(localized: "删除后无法恢复。") }) { undo = nil; home.dropTheme($0) }
         .alert("重命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
             TextField("名称", text: $newName)
             Button("取消", role: .cancel) { renaming = nil }

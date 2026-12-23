@@ -448,3 +448,4 @@ Sources	未保留任何内容		Nothing Was Kept
 Sources	登录已失效，请在「MCP 服务」中轻点「刷新工具列表」重新登录		Your sign-in has expired. In MCP Servers, tap Refresh Tool List to sign in again.
 Sources	暂不支持此服务的登录方式		This server’s sign-in method isn’t supported yet.
 Sources	登录信息未能保存		Couldn’t save the sign-in information.
+Sources	物体 %lld		Object %lld

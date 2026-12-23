@@ -1315,7 +1315,7 @@ private struct Composer: View {
                     if mark.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { Text(mark).font(.ui(.title3)) }
                     else { Image(systemName: mark).font(.ui(.body).weight(.semibold)).symbolEffect(.bounce, value: sent) }
                 }
-                .foregroundStyle(solid ? (color.contrast(.white) > 2.5 ? Color.white : Color.black) : color.color)
+                .foregroundStyle(solid ? color.mark.color : color.color)
                 .frame(width: 36, height: 36)
                 .background {
                     switch paint.buttonStyle {

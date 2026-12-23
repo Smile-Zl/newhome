@@ -275,11 +275,12 @@ struct PosterGround: View {
 
 /// 跟着列表滚：往上推走；往下拉的时候撑大，顶上不露缝
 private struct Ride: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var still
     let scroll: PosterScroll
     let height: CGFloat
     func body(content: Content) -> some View {
         content
-            .scaleEffect(scroll.y < 0 ? (height - scroll.y) / height : 1, anchor: .top)
+            .scaleEffect(scroll.y < 0 && !still ? (height - scroll.y) / height : 1, anchor: .top)
             .offset(y: -max(scroll.y, 0))
     }
 }

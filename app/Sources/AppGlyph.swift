@@ -11,7 +11,7 @@ struct AppGlyph: View {
 
     var body: some View {
         let own = thing.tint.flatMap { RGB($0) }      // 自己挑过颜色的照挑的来；没挑过就是单色（深色模式白、浅色模式黑）
-        let c = own ?? paint.ink
+        let c = own?.clear(on: [paint.ground[1]], 1.6) ?? paint.ink      // 挑的颜色跟底几乎一样（白图标遇上白底）：压深、提亮一点，不然就没了
         let m = AppGlyph.mark(thing)
         let pic = thing.icon.flatMap { n in n.hasPrefix("pic:") ? home.picture(String(n.dropFirst(4))).flatMap { UIImage(data: $0) } : nil }
         let plate = pic == nil && paint.surface != "native"      // 选了卡片材质（浮雕、霓虹……）：所有图标底都跟卡片一样，挑过的颜色留在图标上
@@ -108,7 +108,7 @@ struct IconEdit: View {
                         ForEach(IconEdit.symbols, id: \.self) { s in
                             Button { mark = s; pic = nil; loading += 1 } label: {
                                 Image(systemName: s).font(.ui(.title3)).frame(width: 40, height: 40)
-                                    .foregroundStyle(mark == s && pic == nil ? Color.white : (color ?? paint.accent.color))
+                                    .foregroundStyle(mark == s && pic == nil ? (color.flatMap { RGB($0) } ?? paint.accent).mark.color : (color.flatMap { RGB($0) }?.clear(on: [paint.ground[1]], 1.6).color ?? paint.accent.color))
                                     .background(mark == s && pic == nil ? (color ?? paint.accent.color) : Color.clear, in: .rect(cornerRadius: 10))
                             }
                             .buttonStyle(.plain)
