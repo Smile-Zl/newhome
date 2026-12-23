@@ -1721,7 +1721,7 @@ import UserNotifications
             + on(.memory, pool.contains("remember") ? "" : "记你自己的那几条，对方亲手写的照着做。")
             + on(.memory, Jot.brief(jots.filter { $0.ai == me?.id }))
             + Home.manners
-            + "\n\n今天是 \(Date.now.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。" + (calling ? "" : "回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。")
+            + "\n\n今天是 \(Date.now.formatted(.ai.year().month().day().weekday(.wide)))。你说过的话前面写着〔这句对方改过〕的，是对方后来改成这样的，不是你原话，顺着对方的意思接。对方每句话前面〔〕里是那句发出的时间，留意隔了多久、现在几点，别当成对方说的话。" + (calling ? "" : "回对方某个具体的问题时，可以先用一行「> 对方的原话」把那句引出来再答，平常不用。")
             + on(.make, things.isEmpty ? "" : "\n\n" + madeBrief)
             + on(.make, hold.all().contains { $0.used.isEmpty } ? "\n\n" + carriedBrief + (pool.contains("make") ? "。还没地方放的，可以问对方要不要做个应用装进去（make 写 carry）。" : "。") : "")
             + (pool.contains("ask_ai") ? teamBrief : "")

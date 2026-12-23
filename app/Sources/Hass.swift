@@ -110,7 +110,7 @@ enum Hass {
         let id = s["entity_id"] as? String ?? "", state = s["state"] as? String ?? ""
         let a = s["attributes"] as? [String: Any] ?? [:]
         var out = id + (a["friendly_name"].map { "「\($0)」" } ?? "") + "：" + state + ((a["unit_of_measurement"] as? String).map { " " + $0 } ?? "")
-        let keys = ["brightness", "color_temp_kelvin", "temperature", "current_temperature", "hvac_modes", "preset_mode", "percentage", "current_position", "volume_level", "media_title", "device_class"]
+        let keys = ["brightness", "color_temp_kelvin", "temperature", "target_temp_low", "target_temp_high", "current_temperature", "min_temp", "max_temp", "hvac_modes", "preset_mode", "percentage", "current_position", "volume_level", "media_title", "device_class"]
         let extra = keys.compactMap { k in a[k].map { "\(k)=\(JSON.text($0))" } }
         if !extra.isEmpty { out += "（" + extra.joined(separator: "，") + "）" }
         return out
@@ -168,6 +168,11 @@ extension Home {
                 let l = Hass.line(s)
                 if out.count + l.count > 6000 { break }
                 out += l + "\n"; n += 1
+            }
+            // 空调上的温度不带单位，要另外问它家里用的是哪种
+            if hit.contains(where: { ($0["entity_id"] as? String ?? "").hasPrefix("climate.") || ($0["entity_id"] as? String ?? "").hasPrefix("water_heater.") }),
+               let c = try? await Hass.call("/api/config", base: link.base, token: link.key) as? [String: Any], let unit = (c["unit_system"] as? [String: Any])?["temperature"] as? String {
+                out += "（空调、热水器的温度都是 \(unit)，设的时候也写成 \(unit)）\n"
             }
             return out + (n < hit.count ? "（还有 \(hit.count - n) 个没列，写 words 或 domain 缩小）" : "")
         } catch { return "没看成：" + ((error as? Hass.Trouble)?.words ?? "\(error)") }

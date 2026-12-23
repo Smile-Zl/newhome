@@ -84,8 +84,17 @@ enum Phone {
         return d
     }
 
+    /// 待办上写的日子。系统按公历存（手机用佛历、和历的也一样），拿手机的历法去解会差出几百年
+    nonisolated static func due(_ c: DateComponents?) -> Date? {
+        guard var c else { return nil }
+        var greg = Calendar(identifier: .gregorian)
+        greg.timeZone = c.timeZone ?? .current
+        c.calendar = nil
+        return greg.date(from: c)
+    }
+
     nonisolated static func stamp(_ d: Date, allDay: Bool = false) -> String {
-        allDay ? Recall.day(d) + "（全天）" : d.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday(.abbreviated).hour().minute())
+        allDay ? Recall.day(d) + "（全天）" : d.formatted(.ai.year().month().day().weekday(.abbreviated).hour().minute())
     }
 
     /// 一个日程一行
@@ -179,7 +188,7 @@ extension Home {
                         : Phone.store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
         let all: [Phone.Due] = await withCheckedContinuation { c in
             let got: @Sendable ([EKReminder]?) -> Void = { rs in
-                c.resume(returning: (rs ?? []).map { r in Phone.Due(title: r.title ?? "（没标题）", due: r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }, allDay: r.dueDateComponents?.hour == nil, list: r.calendar?.title ?? "", again: r.hasRecurrenceRules) })
+                c.resume(returning: (rs ?? []).map { r in Phone.Due(title: r.title ?? "（没标题）", due: Phone.due(r.dueDateComponents), allDay: r.dueDateComponents?.hour == nil, list: r.calendar?.title ?? "", again: r.hasRecurrenceRules) })
             }
             Phone.store.fetchReminders(matching: pred, completion: got)
         }

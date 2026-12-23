@@ -42,11 +42,11 @@ enum Album {
             if Task.isCancelled || hits.count >= want || Date.now > until { break }
             guard await ok() else { break }
             looked += 1
-            let cg = await picture(a, side: 1400, wait: 4)?.cgImage
+            let img = await picture(a, side: 1400, wait: 4), cg = img?.cgImage
             if cg == nil { missed += 1 }
             autoreleasepool {
                 var h = Hit(id: a.localIdentifier, at: a.creationDate ?? from, screen: a.mediaSubtypes.contains(.photoScreenshot))
-                if let cg { (h.words, h.things) = see(cg) }
+                if let img, let cg { (h.words, h.things) = see(cg, CGImagePropertyOrientation(img.imageOrientation)) }
                 if match(h, words: words, things: things) { hits.append(h) }
             }
         }
@@ -115,11 +115,12 @@ enum Album {
         }
     }
 
-    nonisolated private static func see(_ cg: CGImage) -> (String, [String]) {
+    /// up：拍的时候手机横着竖着，字才是正的
+    nonisolated private static func see(_ cg: CGImage, _ up: CGImagePropertyOrientation) -> (String, [String]) {
         let read = VNRecognizeTextRequest(), look = VNClassifyImageRequest()
         read.recognitionLevel = .accurate
         read.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
-        try? VNImageRequestHandler(cgImage: cg).perform([read, look])
+        try? VNImageRequestHandler(cgImage: cg, orientation: up).perform([read, look])
         return ((read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n"),
                 (look.results ?? []).filter { $0.confidence > 0.3 }.prefix(8).map(\.identifier))
     }

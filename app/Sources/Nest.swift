@@ -66,10 +66,10 @@ import SwiftUI
 
     /// 一样东西一行：编号「名字」（房间）：状态。一个设备里分出来几样的，剩下那份没有状态就不列
     static func line(_ p: Piece) async -> String {
-        var bits: [String] = []
+        var bits: [String] = [], stale = !p.host.isReachable
         func read(_ type: String) async -> Double? {
             guard let c = p.has(type) else { return nil }
-            if p.host.isReachable { try? await c.readValue() }
+            if p.host.isReachable { do { try await c.readValue() } catch { stale = true } }      // 没读到新的：手上那个是上次的
             return (c.value as? NSNumber)?.doubleValue
         }
         let heat = await read(HMCharacteristicTypeTargetHeatingCooling)
@@ -90,7 +90,7 @@ import SwiftUI
         if let n = await read(HMCharacteristicTypeCurrentPosition) { bits.append(n <= 0 ? "关着" : n >= 100 ? "全开着" : "开到 \(Int(n))%") }
         if let c = await read(HMCharacteristicTypeContactState) { bits.append(c == 0 ? "合着" : "开着") }
         if bits.isEmpty, p.id == p.host.uniqueIdentifier.uuidString, p.parts.count < p.host.services.count { return "" }
-        if !p.host.isReachable { bits.append("无法连接") }
+        if stale { bits.append(bits.isEmpty ? "连不上" : "这会儿连不上，前面写的是上一次的") }
         return "hk:\(p.id)「\(p.name)」" + (p.room.map { "（\($0)）" } ?? "") + "：" + (bits.isEmpty ? "无状态" : bits.joined(separator: "，"))
     }
 
@@ -120,6 +120,7 @@ import SwiftUI
             if has.contains(HMCharacteristicTypeTargetTemperature) { return one(HMCharacteristicTypeTargetTemperature, n) }
             let both = [(HMCharacteristicTypeHeatingThreshold, 1), (HMCharacteristicTypeCoolingThreshold, 2)].filter { has.contains($0.0) }
             let now = both.filter { mode == nil || mode == 0 || mode == $0.1 }
+            if now.count == 2 { return .write([Write(type: now[0].0, value: n - 1), Write(type: now[1].0, value: n + 1)]) }      // 冷热自动：两头得隔开一点，写成一个数有的机器不收
             return both.isEmpty ? .cant("不能调温度") : .write((now.isEmpty ? both : now).map { Write(type: $0.0, value: n) })
         case "brightness":
             guard let n = value else { return .cant("亮度要写 value（0 到 100）") }

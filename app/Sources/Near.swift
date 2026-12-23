@@ -83,6 +83,7 @@ extension Home {
         guard Locator.on else { return "对方没开「位置」。到地方提醒要用它：请对方到 设置 → 服务配置 里打开位置" }
         let chat = id, who = speaker ?? mind      // 等对方点允许的时候可能换了对话：先记下
         guard await Locator.shared.ask() else { return "对方没让 Yowo 用位置。请对方到 iPhone 的 设置 → Yowo → 位置 里选「使用 App 期间」" }
+        guard Locator.shared.precise else { return "没定：对方只给了大致位置，到没到一个地方系统判断不出来。请对方到 iPhone 的 设置 → Yowo → 位置 里打开「精确位置」" }
         await Notify.ask()
         guard !Task.isCancelled else { return "停下了" }
         guard await Notify.allowed() else { return "对方没允许 Yowo 发通知" }

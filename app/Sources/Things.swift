@@ -888,7 +888,7 @@ extension Home {
             let v = older[n - 1]
             let r = await restore(v, as: old)
             guard r.hasPrefix("做好了") else { return r }
-            return "做好了，退回到 " + v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 那一版。刚才那版还留着，back 写 1 能换回来"
+            return "做好了，退回到 " + v.date.formatted(.ai.month().day().hour().minute()) + " 那一版。刚才那版还留着，back 写 1 能换回来"
         }
         // 拆开的文件：上一版的接着用，这次写了的换掉或者加上
         var files = parts ?? draftFiles[name] ?? old.map { box.read($0.id) } ?? [:]

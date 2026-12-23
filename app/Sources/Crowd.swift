@@ -86,7 +86,7 @@ nonisolated enum Crowd {
             return now.timeIntervalSince(when) < 14 * 86_400 ? (when, t) : nil
         }
         guard !all.isEmpty else { return "" }
-        let lines = all.suffix(5).map { $0.0.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day()) + " " + $0.1 }
+        let lines = all.suffix(5).map { $0.0.formatted(.ai.month().day()) + " " + $0.1 }
         return "\n\n最近群聊里你自己经历的事：" + lines.joined(separator: "；") + "。这是你的经历，对方没提就不用急着说，聊到了可以说说你的感受。"
     }
 

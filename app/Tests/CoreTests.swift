@@ -808,6 +808,10 @@ struct CoreTests {
         let t = Sky.text(p!, d)
         #expect(t.contains("现在：\(String(localized: "小雨"))，12°C（体感 10°C），湿度 80%") && t.contains("2026-12-08：\(String(localized: "阴"))，8~14°C，降水概率 40%"))      // 天气现象跟着系统语言
         #expect(Sky.words(0) == String(localized: "晴") && Sky.words(999) == String(localized: "未知"))
+        let hours = Sky.text(p!, ["hourly": ["time": ["2026-12-24T19:00"], "weather_code": [61], "temperature_2m": [8.4], "precipitation_probability": [70]] as [String: Any]])
+        #expect(hours.contains("12-24 19:00 \(String(localized: "小雨")) 8°C 降水 70%") && Sky.hour(Date(timeIntervalSince1970: 1_798_041_600), "Asia/Shanghai") == "12-24 00:00")
+        #expect(Phone.due(DateComponents(calendar: Calendar(identifier: .buddhist), year: 2026, month: 12, day: 24)).map(Recall.day) == "2026-12-24")      // 待办上的日子按公历解
+        #expect(Date(timeIntervalSince1970: 1_798_041_600).formatted(.ai.year()).contains("2026"))
         // 同名的小村子、机场不当成大城市（「东京」在那个地名库里头一个是镇江的村）
         let many: [String: Any] = ["results": [["name": "东京", "feature_code": "PPL"], ["name": "东京机场", "feature_code": "AIRP", "population": 9], ["name": "伦敦", "feature_code": "PPL", "population": 422_324], ["name": "大伦敦", "feature_code": "PPLC", "population": 8_961_989], ["name": "县城", "feature_code": "PPLA3"]] as [[String: Any]]]
         func names(_ famous: Bool) -> [String] { (Sky.pick(many, famous: famous)["results"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String } }
@@ -1692,7 +1696,7 @@ struct CoreTests {
         #expect(Nest.plan("off", nil, has: [warm]) == .write([w(warm, 0)]) && Nest.plan("on", nil, has: [warm], mode: 0) == .write([w(warm, 3)]))      // 温控器
         #expect(Nest.plan("on", nil, has: [warm], mode: 2) == .write([w(warm, 2)]) && Nest.plan("on", nil, has: [warm], mode: 0, modes: [0, 1]) == .write([w(warm, 1)]))
         #expect(Nest.plan("cool", nil, has: [run, air]) == .write([w(air, 2), w(run, 1)]) && Nest.plan("heat", nil, has: [warm]) == .write([w(warm, 1)]))
-        #expect(Nest.plan("temperature", 26, has: [run, air, hot, cold], mode: 2) == .write([w(cold, 26)]) && Nest.plan("temperature", 22, has: [air, hot, cold], mode: 0) == .write([w(hot, 22), w(cold, 22)]))
+        #expect(Nest.plan("temperature", 26, has: [run, air, hot, cold], mode: 2) == .write([w(cold, 26)]) && Nest.plan("temperature", 22, has: [air, hot, cold], mode: 0) == .write([w(hot, 21), w(cold, 23)]))
         #expect(Nest.plan("open", nil, has: [place]) == .write([w(place, 100)]) && Nest.plan("position", 40, has: [place]) == .write([w(place, 40)]) && Nest.plan("open", nil, has: [door]) == .write([w(door, 0)]))      // 窗帘、车库门
         #expect(Nest.plan("open", nil, has: [power]) == .cant("不能open") && Nest.plan("position", nil, has: [place]) != Nest.plan("open", nil, has: [place]))
         #expect(Nest.names(["左键", "中键", "客厅开关"], of: "客厅开关") == ["客厅开关 左键", "客厅开关 中键", "客厅开关 第 3 个"] && Nest.names(["开关", "开关"], of: "走廊") == ["走廊 第 1 个", "走廊 第 2 个"])

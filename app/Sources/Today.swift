@@ -44,7 +44,7 @@ enum Today {
         return await withCheckedContinuation { c in
             let got: @Sendable ([EKReminder]?) -> Void = { rs in
                 c.resume(returning: (rs ?? []).compactMap { r in
-                    guard let parts = r.dueDateComponents, let due = Calendar.current.date(from: parts) else { return nil }
+                    guard let parts = r.dueDateComponents, let due = Phone.due(parts) else { return nil }
                     return TodayItem(id: "t." + r.calendarItemIdentifier, kind: .todo, at: parts.hour == nil ? nil : due, title: r.title ?? String(localized: "（无标题）"), late: due < dayStart)
                 })
             }

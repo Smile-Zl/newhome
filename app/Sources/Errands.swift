@@ -42,7 +42,7 @@ nonisolated enum Door {
     }
 
     /// 去某个地方：苹果地图、高德、百度各自的写法。坐标是国内地图通用的那种
-    static func route(_ s: NearSpot, by: String, app: String) -> String? {
+    static func route(_ s: NearSpot, by: String, app: String, from: NearSpot? = nil) -> String? {
         var c = URLComponents()
         let at = "\(s.lat),\(s.lon)", ways = ["drive", "transit", "walk", "ride"]
         let way = ways.firstIndex(of: by) ?? 0
@@ -51,12 +51,15 @@ nonisolated enum Door {
         case "amap":
             (c.scheme, c.host) = ("iosamap", "path")
             c.queryItems = items([("sourceApplication", "Yowo"), ("dname", s.name), ("dlat", "\(s.lat)"), ("dlon", "\(s.lon)"), ("dev", "0"), ("t", "\(way)")])
+            if let f = from { c.queryItems? += items([("sname", f.name), ("slat", "\(f.lat)"), ("slon", "\(f.lon)")]) }
         case "baidu":
             (c.scheme, c.host, c.path) = ("baidumap", "map", "/direction")
             c.queryItems = items([("destination", "name:\(s.name)|latlng:\(at)"), ("coord_type", "gcj02"), ("mode", ["driving", "transit", "walking", "riding"][way]), ("src", "ios.newhome.yowo")])
+            if let f = from { c.queryItems? += items([("origin", "name:\(f.name)|latlng:\(f.lat),\(f.lon)")]) }
         default:
             (c.scheme, c.host, c.path) = ("https", "maps.apple.com", "/")
             c.queryItems = items([("daddr", at), ("q", s.name), ("dirflg", ["d", "r", "w", "b"][way])])
+            if let f = from { c.queryItems? += items([("saddr", "\(f.lat),\(f.lon)")]) }
         }
         return c.string
     }
@@ -117,10 +120,18 @@ extension Home {
         }
         guard UIApplication.shared.applicationState == .active else { return Home.away }
         let by = d["by"] as? String ?? "drive", app = d["app"] as? String ?? "apple"
+        var start: NearSpot?
+        let leave = (d["from"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !leave.isEmpty {      // 从别处出发：在目的地附近找这个起点
+            guard let s = await Home.findPlaces(leave, near: CLLocation(latitude: first.fix.latitude, longitude: first.fix.longitude)).first else { return "没找到起点「\(leave)」，写得具体一点再试" }
+            guard !Task.isCancelled else { return "停下了" }
+            start = s
+        }
+        let begin = start.map { "从" + $0.name + ($0.address.isEmpty ? "" : "（" + $0.address + "）") + "出发，" } ?? ""
         // 说的那家没装：退回苹果地图
         for a in app == "apple" ? ["apple"] : [app, "apple"] {
-            if let l = Door.route(first, by: by, app: a), await People.open(l) {
-                return "在" + (["amap": "高德地图", "baidu": "百度地图"][a] ?? "苹果地图") + (a == app ? "" : "（对方没装说的那个）") + "里打开了路线，点开始就走。去的是" + line(first) + (spots.count > 1 ? "。名字像的还有：" + spots.dropFirst().prefix(3).map(line).joined(separator: "；") : "")
+            if let l = Door.route(first, by: by, app: a, from: start), await People.open(l) {
+                return "在" + (["amap": "高德地图", "baidu": "百度地图"][a] ?? "苹果地图") + (a == app ? "" : "（对方没装说的那个）") + "里打开了路线，点开始就走。" + begin + "去的是" + line(first) + (spots.count > 1 ? "。名字像的还有：" + spots.dropFirst().prefix(3).map(line).joined(separator: "；") : "")
             }
         }
         return "没打开地图"

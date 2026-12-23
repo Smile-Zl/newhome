@@ -268,7 +268,7 @@ extension Home {
 
     /// 她说这句的时间，写在这句前面给 AI 看
     nonisolated static func stamp(_ d: Date) -> String {
-        d.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.abbreviated).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        d.formatted(.ai.month().day().weekday(.abbreviated).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
     }
 }
 

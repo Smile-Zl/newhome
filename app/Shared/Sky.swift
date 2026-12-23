@@ -100,7 +100,7 @@ nonisolated enum Sky {
     }
     static func place(_ d: [String: Any]) -> Place? { places(d).first }
 
-    static func forecast(_ p: Place, days: Int) async throws -> [String: Any] {
+    static func forecast(_ p: Place, days: Int, hourly: Bool = false) async throws -> [String: Any] {
         var c = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         c.queryItems = [
             .init(name: "latitude", value: String(format: "%.3f", p.lat)), .init(name: "longitude", value: String(format: "%.3f", p.lon)),
@@ -108,6 +108,7 @@ nonisolated enum Sky {
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max"),
             .init(name: "timezone", value: "auto"), .init(name: "forecast_days", value: String(days)),
         ]
+        if hourly { c.queryItems? += [.init(name: "hourly", value: "temperature_2m,precipitation_probability,weather_code"), .init(name: "forecast_hours", value: "48")] }
         return try await get(c.url!)
     }
 
@@ -126,6 +127,15 @@ nonisolated enum Sky {
         start.addingTimeInterval(12 * 3600).formatted(Date.ISO8601FormatStyle(timeZone: tz.flatMap(TimeZone.init(identifier:)) ?? .current).year().month().day())
     }
 
+    /// 那边的几号几点：12-24 19:00
+    static func hour(_ at: Date, _ tz: String?) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = tz.flatMap(TimeZone.init(identifier:)) ?? .current
+        f.dateFormat = "MM-dd HH:mm"
+        return f.string(from: at)
+    }
+
     /// 给 AI 看的一段：现在怎样，往后几天怎样
     static func text(_ p: Place, _ d: [String: Any]) -> String {
         func n(_ v: Any?) -> String { (v as? Double).map { String(format: "%.0f", $0) } ?? (v as? Int).map(String.init) ?? "?" }
@@ -138,7 +148,15 @@ nonisolated enum Sky {
             let rain = day["precipitation_probability_max"] as? [Any] ?? [], uv = day["uv_index_max"] as? [Any] ?? []
             for (i, date) in dates.enumerated() {
                 func at(_ a: [Any]) -> Any? { i < a.count ? a[i] : nil }
-                out += "\n\(date)：\(words(at(code) as? Int ?? -1))，\(n(at(lo)))~\(n(at(hi)))°C，降水概率 \(n(at(rain)))%，紫外线 \(n(at(uv)))"
+                out += "\n\(date)：\(words(at(code) as? Int ?? -1))，\(n(at(lo)))~\(n(at(hi)))°C，降水概率 \(n(at(rain)))%（当天最高的那一小时），紫外线 \(n(at(uv)))"
+            }
+        }
+        if let h = d["hourly"] as? [String: Any], let times = h["time"] as? [String] {
+            let code = h["weather_code"] as? [Any] ?? [], t = h["temperature_2m"] as? [Any] ?? [], rain = h["precipitation_probability"] as? [Any] ?? []
+            out += "\n一小时一小时的（当地时间）："
+            for (i, time) in times.enumerated() {
+                func at(_ a: [Any]) -> Any? { i < a.count ? a[i] : nil }
+                out += "\n\(time.dropFirst(5).replacingOccurrences(of: "T", with: " ")) \(words(at(code) as? Int ?? -1)) \(n(at(t)))°C 降水 \(n(at(rain)))%"
             }
         }
         return out

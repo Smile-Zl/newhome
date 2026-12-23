@@ -689,6 +689,11 @@ struct AvatarPicker: View {
     }
 }
 
+extension FormatStyle where Self == Date.FormatStyle {
+    /// 给 AI 看的日期：中文、公历。手机用佛历的，照系统的写会是 2569 年
+    nonisolated static var ai: Date.FormatStyle { Date.FormatStyle(locale: Locale(identifier: "zh_CN"), calendar: Calendar(identifier: .gregorian)) }
+}
+
 extension Locale {
     /// 写日期、时间用的语言：界面是中文时照旧按 zh_CN 写（跟原来一样），英文界面跟着系统
     nonisolated static var shown: Locale {

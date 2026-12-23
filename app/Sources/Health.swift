@@ -1,5 +1,5 @@
 import HealthKit
-import Foundation
+import UIKit
 
 /// 健康：只读。AI 问的时候第一次弹系统的授权框，她选给哪些就看哪些（没给的看起来就是没有数据，系统不告诉 App 她拒没拒）
 @MainActor enum Health {
@@ -35,13 +35,13 @@ import Foundation
     }
 
     /// 某几天每天加起来（步数、能量）
-    static func daily(_ t: HKQuantityType, unit: HKUnit, days: Int) async -> [(Date, Double)] {
+    static func daily(_ t: HKQuantityType, unit: HKUnit, days: Int) async -> [(Date, Double?)] {
         let cal = Calendar.current, start = cal.date(byAdding: .day, value: -(days - 1), to: cal.startOfDay(for: .now))!
         let q = HKStatisticsCollectionQueryDescriptor(predicate: .quantitySample(type: t, predicate: HKQuery.predicateForSamples(withStart: start, end: .now)),
                                                       options: .cumulativeSum, anchorDate: start, intervalComponents: DateComponents(day: 1))
         guard let r = try? await q.result(for: store) else { return [] }
-        var out: [(Date, Double)] = []
-        r.enumerateStatistics(from: start, to: .now) { s, _ in out.append((s.startDate, s.sumQuantity()?.doubleValue(for: unit) ?? 0)) }
+        var out: [(Date, Double?)] = []      // nil：那天没有记录（没带手机、手表），不是零
+        r.enumerateStatistics(from: start, to: .now) { s, _ in out.append((s.startDate, s.sumQuantity()?.doubleValue(for: unit))) }
         return out
     }
 
@@ -91,14 +91,19 @@ import Foundation
 
     static func day(_ d: Date) -> String { d.formatted(.dateTime.month().day()) }
 
+    /// 一天一行；一天都没有记录是空的
+    static func each(_ r: [(Date, Double?)], _ unit: String) -> String {
+        r.allSatisfy { ($0.1 ?? 0) == 0 } ? "" : r.map { d, n in "\(day(d))：" + (n.map { "\(Int($0)) \(unit)" } ?? "没有记录") }.joined(separator: "\n")
+    }
+
     static func read(_ k: Kind, days: Int) async -> String {
         switch k {
         case .steps:
             let r = await daily(HKQuantityType(.stepCount), unit: .count(), days: days)
-            return r.allSatisfy({ $0.1 == 0 }) ? "" : r.map { "\(day($0.0))：\(Int($0.1)) 步" }.joined(separator: "\n")
+            return each(r, "步")
         case .energy:
             let r = await daily(HKQuantityType(.activeEnergyBurned), unit: .kilocalorie(), days: days)
-            return r.allSatisfy({ $0.1 == 0 }) ? "" : r.map { "\(day($0.0))：\(Int($0.1)) 千卡" }.joined(separator: "\n")
+            return each(r, "千卡")
         case .heart:
             let s = await samples(HKQuantityType(.heartRate), as: HKQuantitySample.self, days: days, limit: 1)
             let live = Wrist.heartNow()      // 手表上开着实时心率的话，先说现在的
@@ -147,6 +152,7 @@ extension Home {
         // 健康数据要发给这家 AI：先在聊天里问她（苹果审核 5.1.2：发给第三方 AI 要讲清楚、要她明确同意）
         guard granted("health", "all") else { return asking("健康数据", kind: "health", id: "all") }
         guard await Health.ask(k) else { return "没能打开健康数据" }
+        guard UIApplication.shared.isProtectedDataAvailable else { return "没看成：手机锁着，健康数据要解锁才读得到" }
         let text = await Health.read(k, days: days)
         return text.isEmpty ? "最近 \(days) 天没有\(k.name)数据（也可能对方没允许 Yowo 读取，可以在 健康 App → 共享 → App → Yowo 里打开）" : "〔\(k.name)，最近 \(days) 天〕\n" + text
     }

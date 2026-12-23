@@ -462,6 +462,7 @@ nonisolated struct Tool {
                 "en": s("那个城市的英文名或拼音，区县写它所在的城市：东京写 Tokyo，杭州余杭区写 Hangzhou。写了 place 就写上，免得找到同名的小地方"),
                 "country": s("国家代码，两个字母：CN、JP、US"),
                 "days": n("看几天，默认 3，最多 7"),
+                "hourly": ["type": "boolean", "description": "问的是今晚、下午、几点、出门那会儿：写 true，多给往后两天一小时一小时的"],
             ]),
             Tool(part: .make, name: "location", about: "看对方现在在哪（对方在设置里开了位置才有）。对方问附近有什么、我这儿怎么走、要按当地查东西时用，别主动查。对方给的是精确位置就到街道，给的是大致位置就只到城市。", fields: [:]),
             Tool(part: .make, name: "music", about: "控制手机的「音乐」App：play 从对方资料库里按歌手、歌名、专辑、风格挑歌放（query 不写就随便放），pause 暂停，resume 接着放，next 下一首，previous 上一首，now 看现在放的是什么。对方想听歌、嫌吵、问这首是什么时用。", fields: [
@@ -479,6 +480,7 @@ nonisolated struct Tool {
                 "action": ["type": "string", "enum": ["find", "go"]],
                 "place": s("找什么、去哪儿，比如 咖啡馆、虹桥火车站"),
                 "near": s("在哪儿附近找，不写就是对方现在的位置"),
+                "from": s("go 时从哪儿出发；从对方现在的位置走就不写"),
                 "by": ["type": "string", "enum": ["drive", "transit", "walk", "ride"], "description": "go 时怎么去：开车（平常）、公交地铁、走路、骑车"],
                 "app": ["type": "string", "enum": ["apple", "amap", "baidu"], "description": "go 时用哪家地图：苹果（平常）、高德、百度。对方说过习惯用哪家就用哪家"],
             ]),
@@ -594,6 +596,7 @@ nonisolated struct Tool {
             Tool(part: .make, name: "reminder_change", about: "动对方手机「提醒事项」里一条没做完的待办：标成做完、改时间、改名，或者删掉。用 find 写那条里的字来找；找到不止一条不会动，会把候选列给你。对方说「那个做完了」「把买菜改到明天」时用。删之前对方会看到确认。", fields: [
                 "find": s("那条待办里的字"),
                 "on": s("它原来定在哪天，2026-12-08；几条名字一样时用来分"),
+                "list": s("在哪个列表里；几条名字一样时用来分"),
                 "done": ["type": "boolean", "description": "true 是标成做完了"],
                 "due": s("新的时间，2026-12-08 15:00；只写日子就是挪到那天、几点不变；不要时间了写 none"),
                 "all_day": ["type": "boolean", "description": "true 是只留日期、不要几点（due 只写日子）"],
@@ -615,7 +618,7 @@ nonisolated struct Tool {
                 "words": s("按名字找，比如 客厅"),
                 "domain": s("只看一类，比如 light"),
             ]),
-            Tool(part: .make, name: "home_control", about: "控制对方家里的设备，就是 Home Assistant 的服务调用：开灯 light.turn_on、关空调 climate.turn_off、调温度 climate.set_temperature（data 写 temperature）、拉窗帘 cover.open_cover……先用 home_devices 看清 entity_id。门锁、安防、车库门会先问对方。", fields: [
+            Tool(part: .make, name: "home_control", about: "控制对方家里的设备，就是 Home Assistant 的服务调用：开灯 light.turn_on、关空调 climate.turn_off、调温度 climate.set_temperature（data 写 temperature，单位照 home_devices 里说的；冷热自动 heat_cool 的写 target_temp_low 和 target_temp_high）、拉窗帘 cover.open_cover……先用 home_devices 看清 entity_id。门锁、安防、车库门会先问对方。", fields: [
                 "domain": s("哪一类，比如 light"),
                 "service": s("做什么，比如 turn_on"),
                 "entity_id": s("哪个设备，几个用逗号隔开"),

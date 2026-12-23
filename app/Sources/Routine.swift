@@ -89,7 +89,7 @@ nonisolated struct Rule: Codable, Equatable, Sendable {
     /// 定好以后告诉 AI 的：每周五 18:00（头一次是 12月18日）。want：对方想从哪天开始
     func said(from want: Date, now: Date = .now) -> String {
         let first = next(after: now)
-        var s = label + "（头一次是 " + first.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday(.abbreviated))
+        var s = label + "（头一次是 " + first.formatted(.ai.month().day().weekday(.abbreviated))
         if first < want.addingTimeInterval(-60) { s += "；手机的重复提醒不能指定从哪天开始，所以会比对方说的早，要告诉对方" }
         if kind == .monthly, day > 28 { s += "；没有这一天的月份不会响" }
         return s + "）"
