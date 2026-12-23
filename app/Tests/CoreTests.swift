@@ -548,6 +548,7 @@ struct CoreTests {
         #expect(Lore.pick([menu, off], said: "来杯 latte", room: 800) == "【店里菜单】拿铁 18，美式 15")
         #expect(Lore.pick([menu], said: "今天天气不错", room: 800).isEmpty)
         #expect(Lore.pick([Lore(title: "长", keys: ["长"], text: String(repeating: "字", count: 500))], said: "长", room: 100).count == 100)
+        #expect(Lore.pick([Lore(title: "长", keys: ["长"], text: String(repeating: "字", count: 500))], said: "长", room: 100).hasSuffix("后面没带）"))
     }
 
     @MainActor @Test func 知识库存得住() {

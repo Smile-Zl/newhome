@@ -22,9 +22,10 @@ nonisolated struct Lore: Codable, Identifiable, Equatable, Sendable {
     /// 这几句带上哪几条：按命中的先后，装到字数为止
     static func pick(_ all: [Lore], said: String, room: Int) -> String {
         var out: [String] = [], left = room
+        let cut = "…（这条太长，后面没带）"      // 让它知道没看全，别当成只有这些
         for l in all where l.hit(said) {
             var t = "【\(l.title)】" + l.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if t.count > left { guard left > 80 else { break }; t = String(t.prefix(left - 1)) + "…" }
+            if t.count > left { guard left > 80 else { break }; t = String(t.prefix(left - cut.count)) + cut }
             out.append(t)
             left -= t.count + 1
         }

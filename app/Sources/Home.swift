@@ -1096,7 +1096,7 @@ import UserNotifications
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
                 if !had, let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt, m.memoBy) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits, owner) }
                 // 知识库：只跟着她这一句（以后的请求不再带，提到了才有）
-                bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: 800) : ""
+                bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: 4000) : ""
                 // 快装不下了：先把早的一半压成前情提要
                 try await checkRecap()
                 if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) {
