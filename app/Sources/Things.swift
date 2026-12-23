@@ -778,7 +778,13 @@ struct Play: View {
     @Environment(Home.self) private var home
     @Environment(\.paint) private var paint
     let thing: Thing
+    @State private var spot: String?      // 从哪个图标、卡片放大出来的：打开那一刻定下，中途换了的话整页会重画
     @State private var was: Int?      // 打开时它的数据改过几回
+
+    init(thing: Thing, zoom: String?) {
+        self.thing = thing
+        _spot = State(initialValue: zoom)
+    }
 
     var body: some View {
         NavigationStack {
@@ -795,10 +801,9 @@ struct Play: View {
         }
         .statusBarHidden(home.playFull)
         .persistentSystemOverlays(home.playFull ? .hidden : .automatic)
-        .zoomTarget(home.zoomFrom)      // 从点的那个图标放大出来
+        .zoomTarget(spot)      // 从点的那个图标放大出来
         .interactiveDismissDisabled()      // 放大转场自带「往下一拉就收起」：应用里到处要滑，一滑就退出不行，只认关闭按钮
-        .onAppear { if was == nil { was = home.stash.edits[thing.root, default: 0] } }
-        .onDisappear { home.zoomFrom = nil }
+        .onAppear { home.playUp = true; if was == nil { was = home.stash.edits[thing.root, default: 0] } }
         .onDisappear { if let was, home.stash.edits[thing.root, default: 0] != was { home.reshoot(thing.root) } }
         .onDisappear { home.playFull = false; Spin.set(.portrait) }      // 关掉游戏：回竖屏、回到有标题栏
     }

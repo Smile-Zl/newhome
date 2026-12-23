@@ -59,8 +59,8 @@ import UserNotifications
             }
             .modifier(Comeback())
             .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() }; home.playWaiting() }) { Switches().modifier(Follow()).modifier(Frosted()) }
-            .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() } }) { Notes().modifier(Follow()) }
-            .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { if !waitChat { fire() } }) { Play(thing: $0) }
+            .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() }; home.playWaiting() }) { Notes().modifier(Follow()) }
+            .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { home.playUp = home.playing != nil; if !waitChat { fire() }; home.playWaiting() }) { Play(thing: $0, zoom: home.zoomFrom) }
             .modifier(LineEditing())
             .modifier(Skin())
             .modifier(ZoomSpace())
@@ -513,7 +513,7 @@ struct Switches: View {
 
     private func show(_ t: Thing) {
         guard home.switching, !left else { return }      // 装的这一会儿自己退出设置了：不再突然弹出来
-        home.playNext = t
+        home.playLater(t)
         home.switching = false
     }
 }

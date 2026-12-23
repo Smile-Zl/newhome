@@ -12,7 +12,7 @@ struct Desk: View {
     let chat: () -> Void
     let past: () -> Void
     var tabbed = false                // 标签版：对话、作品有自己的标签，右上角不放
-    var addApp: (() -> Void)?         // 不是标签版：右上角的「作品」
+    var addApp: () -> Void         // 不是标签版：右上角的「作品」
     @State private var text = ""
     @FocusState private var typing: Bool
     @State private var photos: [PhotosPickerItem] = []
@@ -24,7 +24,6 @@ struct Desk: View {
     @State private var watches: [Watch] = []
     @State private var sky: Sky.Brief?
     @State private var visible = true      // 首页露着没有（被聊天盖住时，流动的底停下）
-    @State private var works = false
     @State private var tick = 0            // 要重新取一次
     @State private var keptDay = Date.distantPast      // 留着的「刚勾掉的」是哪天的
     @State private var slabs = Slabs.load()      // 首页的板子：一块都没有就是原来的样子
@@ -89,7 +88,7 @@ struct Desk: View {
             } else {
                 if !tabbed {
                     ToolbarItem(placement: .topBarTrailing) { Button("对话", systemImage: "bubble.left.and.bubble.right") { past() }.badge(home.unseenChats) }
-                    ToolbarItem(placement: .topBarTrailing) { Button("作品", systemImage: "square.grid.2x2") { if let addApp { addApp() } else { works = true } } }
+                    ToolbarItem(placement: .topBarTrailing) { Button("作品", systemImage: "square.grid.2x2") { addApp() } }
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("设置", systemImage: "gearshape") { home.switching = true } }
             }
@@ -102,7 +101,6 @@ struct Desk: View {
         }
         .onChange(of: home.boardRev) { slabs = Slabs.load() }      // AI 刚摆过
         .toolbarBackground(.hidden, for: .navigationBar)
-        .sheet(isPresented: $works) { NavigationStack { Works().navigationDestination(for: Route.self) { r in if r == .apps { Works(only: .home) } } }.modifier(Follow()) }
         .sheet(isPresented: $dating) { DateLook().modifier(Follow()) }
         .task { if Slabs.demo, let n = home.demoPicture() { slabs = Slabs.sample(n) } }      // 测试截图用
         .task { if CommandLine.arguments.contains("-cutDemo"), let i = SlabPics.image(home.demoPicture(), home) { cutDemo = CutImage(image: i) } }      // 测试用：直接打开抠图，试双指放大

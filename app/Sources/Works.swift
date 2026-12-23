@@ -521,7 +521,7 @@ struct ThingPreview: View {
                     }
                     .buttonStyle(.glassProminent).controlSize(.large)
                 } else {
-                    Button("打开") { home.playNext = now; dismiss() }      // 这一页收好了再打开：一边收一边开，全屏那页会盖不上去
+                    Button("打开") { home.playLater(now); dismiss() }
                         .buttonStyle(.glassProminent).controlSize(.large)
                 }
             }

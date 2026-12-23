@@ -2041,7 +2041,23 @@ struct CoreTests {
         for _ in 0..<50 where home.playing == nil { try await Task.sleep(for: .milliseconds(100)) }
         #expect(home.playing?.id == 7)
         home.playing = nil
-        home.play(t)      // 关了马上再点：照开
+        home.play(t)      // 关了再点：照开
+        #expect(home.playing?.id == 7)
+        // 那一页还在往下收的时候点：等它收好了再开，不然系统不弹
+        home.playUp = true
+        home.playing = nil
+        home.play(t, from: "card.8")
+        #expect(home.playing == nil)
+        home.playUp = false
+        home.playWaiting()
+        #expect(home.playing?.id == 7)
+        #expect(home.zoomFrom == "card.8")
+        // 一直没等到「收好了」：过一会儿也开
+        home.playUp = true
+        home.playing = nil
+        home.play(t)
+        #expect(home.playing == nil)
+        for _ in 0..<80 where home.playing == nil { try await Task.sleep(for: .milliseconds(100)) }
         #expect(home.playing?.id == 7)
     }
 

@@ -115,7 +115,9 @@ extension Home {
             cameraWaiting = true
             cameraNow += 1      // 聊天页接到就打开相机
         case "app":
-            if let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) { playing = t }
+            guard let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) else { break }
+            if switching || recalling { playLater(t); switching = false; recalling = false }      // 设置、记忆开着：先收起来，不然全屏那页盖不上去
+            else if playing != nil, playUp { playing = t } else { play(t) }
         default: break
         }
     }
