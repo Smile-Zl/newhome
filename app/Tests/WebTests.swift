@@ -48,6 +48,10 @@ import UIKit
         #expect(Net.filed("application/pdf", "https://a.com/x") && Net.filed("image/png", "") && Net.filed("application/octet-stream", "https://a.com/x.PDF") && !Net.filed("text/html", "https://a.com/x.pdf") && !Net.filed("image/svg+xml", ""))
     }
 
+    @Test func 不让抓的换浏览器看() {
+        #expect([403, 412, 429, 503, 521].allSatisfy(Net.blocked) && ![200, 404, 410, 500, 502].contains(where: Net.blocked))
+    }
+
     @Test func 老网页的编码认得() {
         let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
         let page = "<html><head><meta charset=\"gb2312\"></head><p>朱镕基、張國榮、喆</p></html>"      // 这几个字不在 gb2312 那张表里

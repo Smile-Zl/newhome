@@ -79,6 +79,9 @@ nonisolated enum Net {
             .contains { site(host) == $0 || host.lowercased().hasSuffix("." + $0) }
     }
 
+    /// 不是网页没了、服务器坏了，是不让直接抓（CSDN 回 521，Cloudflare 回 503）：用浏览器打开就看得到
+    static func blocked(_ code: Int) -> Bool { (400..<600).contains(code) && ![404, 410, 500, 502, 504].contains(code) }
+
     /// 这几个字是不是「要登录才看得到」。已经登着的短页面也会写「最近登录」，不能见到「登录」就算
     static func gated(_ text: String) -> Bool {
         let t = text.lowercased()
@@ -256,7 +259,7 @@ extension Home {
             guard !Task.isCancelled, id == chat else { return "停下了" }
             switch t {
             case .empty: return await readInBrowser(url, one, from: from, in: b)
-            case .status(let n) where (400..<500).contains(n) && n != 404 && n != 410: return await readInBrowser(url, one, from: from, in: b)
+            case .status(let n) where Net.blocked(n): return await readInBrowser(url, one, from: from, in: b)
             default: return Net.words(t)
             }
         } catch { return "打不开这个网页" }
