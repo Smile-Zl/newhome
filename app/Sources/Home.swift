@@ -223,7 +223,6 @@ import UserNotifications
     var finding = false                          // 开着「找聊过的」
     @ObservationIgnored var loadedTools: Set<String> = []   // 这段对话里 AI 已经拿过说明、用过的本事
     @ObservationIgnored var offered: Set<String>?           // 这一步请求里真带了说明的（没带的不让直接调）
-    @ObservationIgnored var hinted: Set<String> = []        // 她这一句看得出要用的：这一回先带上
     var removed: (chat: UUID, groups: [(at: Int, lines: [Bubble])], token: UUID)?      // 刚删的：几秒内能撤销
     @ObservationIgnored var held: [UNNotificationRequest] = []      // 刚删的话里先撤下的提醒，撤销时排回去
     @ObservationIgnored var heldWatches: [Watch] = []
@@ -321,6 +320,8 @@ import UserNotifications
     @ObservationIgnored private var reader: VoiceDone?
     @ObservationIgnored private var uttering: ObjectIdentifier?      // 现在念的是哪一句
     @ObservationIgnored var cloudVoice: AVAudioPlayer?     // 用声音服务念的那一句
+    @ObservationIgnored var readWork: Task<Void, Never>?           // 正在念的那一趟、先去取的下一截：停了就都不要
+    @ObservationIgnored var readNext: Task<Data?, Never>?
     @ObservationIgnored var readTurn = 0                   // 第几次点朗读：旧的那次回来不算
     @ObservationIgnored private var streaming = false      // 它正在往外吐字（这时插话就停下重来）
     @ObservationIgnored private var interjected = false    // 它干活时她插了话，还没被看到
@@ -1061,7 +1062,6 @@ import UserNotifications
         turn = (id, Home.turnLines(bubbles, head: b))
         save()
         let off = toolsOff, first = b
-        hinted = Home.hints(bubbles.last(where: \.mine)?.text ?? "")      // 她这句看得出要用的，这一回先带上说明
         let recent = Array(bubbles.filter(\.mine).suffix(2))      // 翻记忆、对知识库关键词用她最近两句
         let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
         work = Task {
@@ -1108,8 +1108,8 @@ import UserNotifications
                     if Task.isCancelled || id != chat { return }
                     try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
                     let system = brief(mind)
-                    hinted.formUnion(Home.hints(bubbles.last(where: \.mine)?.text ?? ""))      // 中途插进来的话也看
-                    let now = blocked, pool = usableTools, later = Tool.deferred.intersection(pool).subtracting(loadedTools).subtracting(hinted)
+                    loadedTools.formUnion(Home.hints(bubbles.last(where: \.mine)?.text ?? "", long: estimate(mind.model) > 15_000))      // 中途插进来的话也看
+                    let now = blocked, pool = usableTools, later = Tool.deferred.intersection(pool).subtracting(loadedTools)
                     offered = pool.subtracting(later).union(later.isEmpty ? [] : ["load_tools"])
                     // 开头那段或工具（连目录）变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带
                     let shape = offered!.union(later.map { "~" + $0 })
@@ -1274,18 +1274,18 @@ import UserNotifications
         let pot = Pot()
         let show = calling || Home.asking ? "live" : Home.replyShow, rate = Home.replyRate
         let pen = Task {
-            var owed = 0.0      // 匀速：攒够一个字出一个字
+            var owed = 0.0, beat = 1      // 匀速：攒够一个字出一个字。beat：几拍排一次
             while !Task.isCancelled, !(pot.done && pot.left.isEmpty) {
                 if !pot.left.isEmpty {
                     // 实时：来多少出多少（稍微匀一下）；匀速：按人打字的快慢；淡入：一段写完了整段出
                     let n: Int
                     switch show {
                     case "steady":
-                        owed += (pot.done ? rate * 5 : rate) / 30      // 它已经写完了：剩下的字加快出，不让后面要动的手干等
+                        owed += (pot.done ? rate * 5 : rate) / 30 * Double(beat)      // 它已经写完了：剩下的字加快出，不让后面要动的手干等
                         n = Int(owed)
                         owed -= Double(n)
                     case "fade": n = pot.done ? pot.left.count : Home.wholeParts(pot.left)
-                    default: n = max(2, pot.left.count / 6)
+                    default: n = max(2, pot.left.count / 6) * beat
                     }
                     if n > 0 {
                         let piece = pot.left.prefix(n)
@@ -1294,7 +1294,8 @@ import UserNotifications
                         if Home.splitMode != "one", b.text.contains("<split>") { b.text = Home.marks(b.text) }
                     }
                 }
-                try? await Task.sleep(for: .milliseconds(33))      // 一秒排三十次就够顺，少重排、不抖
+                beat = b.text.utf8.count < 12_000 ? 1 : b.text.utf8.count < 36_000 ? 2 : 4      // 写长了每排一次都要重算整段：少排几次，手指划着不卡
+                try? await Task.sleep(for: .milliseconds(33 * beat))      // 一秒排三十次就够顺，少重排、不抖
             }
         }
         defer { pot.done = true }
@@ -1876,7 +1877,14 @@ import UserNotifications
         return got
     }
 
-    /// 她这句话看得出要用什么：这一回先带上说明（最多两样，不额外问模型）
+    /// 她这句看得出要用什么：先带上说明，省得它多跑一趟。工具写在最前面，加一样、拿掉一样，后面整段聊天都要按原价重读一遍：
+    /// 所以加上了这段对话里就一直带着；聊得长了，只有发了网址这种一定用得上的才加，别的等它真要用时自己拿
+    nonisolated static func hints(_ said: String, long: Bool) -> Set<String> {
+        let h = hints(said)
+        return !long ? h : said.contains("http://") || said.contains("https://") ? h.intersection(["read_page"]) : []
+    }
+
+    /// 她这句话看得出要用什么（最多两样，不额外问模型）
     nonisolated static func hints(_ said: String) -> Set<String> {
         let rules: [(String, [String])] = [
             ("weather", ["天气", "下雨", "下雪", "气温", "温度", "冷不冷", "热不热", "带伞", "刮风", "降温", "weather", "rain", "snow", "temperature", "umbrella", "forecast", "windy"]),
@@ -2310,6 +2318,13 @@ extension Home {
         cloudVoice?.stop(); cloudVoice = nil
         readTurn += 1
         reading = nil
+        dropVoice()
+    }
+
+    /// 还在取的声音不取了（按字数收钱的）
+    private func dropVoice() {
+        readWork?.cancel(); readNext?.cancel()
+        (readWork, readNext) = (nil, nil)
     }
 
     /// 念完了、停了：把声音让出来，原来放着的歌接着放
@@ -2327,6 +2342,7 @@ extension Home {
         cloudVoice?.stop(); cloudVoice = nil
         readTurn += 1
         reading = nil
+        dropVoice()
         guard was != b.id else { hushed(); return }      // 点的是正在念的那句：就是停
         guard !calling, !Recorder.busy, !Listener.busy else { return }      // 正在录音、听写、通话：不去抢声音
         Player.shared.stop(release: false)      // 正放着语音消息的停下
@@ -2334,7 +2350,7 @@ extension Home {
             reading = b.id
             readTurn += 1
             let parts = Tts.pieces(aloud(b)), turn = readTurn
-            Task {
+            readWork = Task {
                 var coming: Task<Data?, Never>?      // 念着这一截，先去取下一截：中间不停顿
                 for (i, part) in parts.enumerated() {
                     let pcm: Data?
@@ -2347,6 +2363,7 @@ extension Home {
                     }
                     let next = i + 1 < parts.count ? parts[i + 1] : nil
                     coming = next.map { t in Task { try? await Tts.pcm(t) } }
+                    readNext = coming
                     try? AVAudioSession.sharedInstance().setCategory(.playback)
                     cloudVoice = p
                     guard p.play() else { reading = nil; coming?.cancel(); hushed(); return }

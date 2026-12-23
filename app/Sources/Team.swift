@@ -46,15 +46,9 @@ extension Home {
         let client = to.client
         let system = "你是「\(to.name)」。另一个 AI「\(speaker?.name ?? "它")」在帮一个人做事，来问你。你看不到他们的聊天，只看得到下面这段。"
             + "直接给你的看法或者做好的东西；挑毛病就具体说哪里不对、怎么改；没问题就说没问题。不寒暄、不客套，用它问你的语言回答。"
-        var got = ""
-        do {
-            for try await news in client.reply([Turn(mine: true, text: ask)], model: model, system: system, hands: false) {
-                if case .end(let said) = news {
-                    spend(said.usage, on: nil, model: model, base: to.base)
-                    got = said.text
-                }
-            }
-        } catch {
+        let got: String
+        do { got = try await hear(client.reply([Turn(mine: true, text: ask)], model: model, system: system, hands: false), model: model, base: to.base)?.text ?? "" }
+        catch {
             if Task.isCancelled { return "停下了" }
             return "没问成：\(to.name) 没回上，" + Trouble(error).words
         }

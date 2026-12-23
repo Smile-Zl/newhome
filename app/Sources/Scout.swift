@@ -164,11 +164,7 @@ extension Home {
         let others = Set(Tool.all.map(\.name)).subtracting(["web_search"])      // 只留联网搜索（服务商自带的那种）
         let turns = [Turn(mine: true, text: Scout.ask(w.about, hits: hits, now: .now))]
         let ask = Task { @MainActor () throws -> Said? in
-            var said: Said?
-            for try await news in client.reply(turns, model: m.model, system: system, blocked: others) {
-                if case .end(let s) = news { said = s }
-            }
-            return said
+            try await hear(client.reply(turns, model: m.model, system: system, blocked: others), model: m.model, base: m.base)
         }
         let got = try? await withTaskCancellationHandler { try await ask.value } onCancel: { ask.cancel() }
         guard let said = got ?? nil, !Task.isCancelled else { return nil }

@@ -664,6 +664,35 @@ struct CoreTests {
         Mcp.servers = keep
     }
 
+    @Test func 前面的聊天少动() {
+        // 图：二十张以内全带；满了一次放掉十张，接着发几张都不再动前面的
+        let ids = (0..<40).map { _ in UUID() }
+        let kept = { (n: Int) in Recall.nearPictures(ids.prefix(n).map { ($0, 1) }) }
+        #expect(kept(20).count == 20 && kept(21) == Set(ids[10..<21]) && kept(29) == Set(ids[10..<29]) && kept(30) == Set(ids[20..<30]))
+        #expect(Recall.nearPictures([(ids[0], 9), (ids[1], 9), (ids[2], 1), (ids[3], 9)]) == Set(ids[2...3]))      // 按张数算，不按句算；最后一句一定带
+        #expect(Recall.nearPictures([]).isEmpty && Recall.nearPictures([(ids[0], 0)]).isEmpty)
+        // 工具说明：聊得长了，只有发了网址才先加上
+        #expect(Home.hints("最新的消息", long: false) == ["web_search"] && Home.hints("最新的消息", long: true).isEmpty)
+        #expect(Home.hints("看看 https://a.com 最新的", long: true) == ["read_page"])
+    }
+
+    @Test func 压好的图不再压一遍() throws {
+        let f = UIGraphicsImageRendererFormat.default()
+        f.scale = 1
+        let big = UIGraphicsImageRenderer(size: CGSize(width: 2000, height: 1000), format: f).image { c in UIColor.red.setFill(); c.fill(CGRect(x: 0, y: 0, width: 2000, height: 1000)) }
+        let raw = try #require(big.jpegData(compressionQuality: 0.9)), once = try #require(Home.slim(raw)), png = try #require(big.pngData())
+        #expect(!Home.ready(raw, side: 1600) && Home.ready(once, side: 1600) && Home.slim(once) == once)
+        #expect(!Home.ready(png, side: 4000) && !Home.ready(Data([0xFF, 0xD8, 0xFF]), side: 1600))
+        let small = try #require(Home.slim(once, side: 320)), size = try #require(UIImage(data: small)).size
+        #expect(max(size.width, size.height) == 320)
+    }
+
+    @Test func MCP回的图能拿出来() {
+        let got: [[String: Any]] = [["type": "text", "text": "今天的图"], ["type": "image", "data": Data([1, 2, 3]).base64EncodedString(), "mimeType": "image/png"], ["type": "resource_link", "uri": "https://a.com"]]
+        #expect(Mcp.words(got) == "今天的图\n（链接）https://a.com" && Mcp.picture(got) == Data([1, 2, 3]))
+        #expect(Mcp.words([]).isEmpty && Mcp.picture([["type": "text", "text": "没有图"]]) == nil)
+    }
+
     @Test func MCP网页登录() throws {
         let line = #"Bearer realm="OAuth", resource_metadata="https://mcp.a.com/.well-known/oauth-protected-resource/mcp", scope="read write", error=invalid_token"#
         #expect(McpLogin.param("resource_metadata", in: line) == "https://mcp.a.com/.well-known/oauth-protected-resource/mcp")

@@ -48,7 +48,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var slim: Act {
         var a = self
         if name == "read_made" { a.result = "看过了" }
-        if name == "look_at_screen" || name == "look_at_file" || name == "photos" || name == "draw" || name == "read_page" { a.shot = nil }      // 以前截的屏、看过的画面不跟着发
+        if name == "look_at_screen" || name == "look_at_file" || name == "photos" || name == "draw" || name == "read_page" || name.hasPrefix(Mcp.prefix) { a.shot = nil }      // 以前截的屏、看过的画面不跟着发
         if name == "ask_ai", !result.hasPrefix(Home.answered) {      // 没问成（不让发、停了）：那段原文不留在聊天里往后发
             var d = JSON.read(input) ?? [:]
             d["ask"] = "（没发出去，内容不带）"
@@ -702,7 +702,7 @@ extension Home {
     nonisolated static func mute(_ a: Act) -> Bool { ["remind_at", "follow_up", "call_back", "remind_near"].contains(a.name) && a.ticket == nil && a.result.hasPrefix("对方没允许 Yowo 发通知") }
 
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || Home.mute(a) || (a.name == "photos" || a.name == "draw") && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.name == "film" && Reel.named(a.result) != nil || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || Home.mute(a) || (a.name == "photos" || a.name == "draw" || a.name.hasPrefix(Mcp.prefix)) && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.name == "film" && Reel.named(a.result) != nil || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
         || a.name == "start_group" && Home.groupMade(a.result) != nil }
 
@@ -989,7 +989,7 @@ extension Home {
         case "home_control":
             return await homeControl(d)
         default:
-            if one.name.hasPrefix(Mcp.prefix) { return await mcpAct(one.name, d) }
+            if one.name.hasPrefix(Mcp.prefix) { return await mcpAct(one, d, in: b) }
             return "没有这个工具"
         }
     }

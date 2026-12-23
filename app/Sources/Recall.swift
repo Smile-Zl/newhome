@@ -3,6 +3,18 @@ import UniformTypeIdentifiers
 
 /// 记忆怎么交给模型：每次发之前现组装，改过的、忘掉的不会从别的路回来
 nonisolated enum Recall {
+    /// 带哪几句的原图：最多二十张。满了一次放掉十张，不是每来一张就放一张——放掉一张，它后面的聊天都要按原价重读
+    /// all：对方说的每一句和它带的图数，早的在前
+    static func nearPictures(_ all: [(UUID, Int)]) -> Set<UUID> {
+        let total = all.reduce(0) { $0 + $1.1 }, drop = total <= 20 ? 0 : (total - 10) / 10 * 10
+        var before = 0, out = Set<UUID>()
+        for (id, n) in all where n > 0 {
+            if before >= drop { out.insert(id) }
+            before += n
+        }
+        return out
+    }
+
     static let ai = "main"      // 现在只有一个 AI，以后多了再分
     static let tools: Set<String> = ["remember", "recall", "change_memory", "note", "forget"]      // forget 是以前的名字，老聊天里还有
 
@@ -527,8 +539,7 @@ extension Home {
         var out: [Turn] = [], broke = bare, lifeSeen = false
         newDay()      // 一回合跨过半夜：昨天贴的这次也不发
         let memos = !off.contains(.memory)      // 关了记忆：以前贴的也不再贴（滑块拉到 0 时贴的只有它自己的样子）
-        var left = 20, recentPictures = Set<UUID>()
-        for b in shown.reversed() where b.mine && !b.pictures.isEmpty && left > 0 { recentPictures.insert(b.id); left -= b.pictures.count }
+        let recentPictures = Recall.nearPictures(shown.filter(\.mine).map { ($0.id, $0.pictures.count) })
         var crowd = false      // 这几句是还在群里时说的（后来转回了单聊）
         for (i, b) in shown.enumerated() {
             if b.mine { crowd = b.ears.count > 1 }
@@ -586,7 +597,7 @@ extension Home {
             // 它贴过的表情不在存的字里：照它当时写的样子补回去，它才知道贴过
             let gave = !b.mine && Reaction.on ? b.gave.map { Reaction.tag($0.face) + (text.isEmpty ? "" : "\n") } ?? "" : ""
             let said = b.mine && !when.isEmpty ? "〔" + when + "〕" + quoted + text : gave + quoted + text
-            // 图最多带最近 20 张原图，再早的只带手机看出的字（一次请求别太大）
+            // 图最多带最近 20 张原图（见 nearPictures），再早的只带手机看出的字（一次请求别太大）
             let face = b.mine && !b.meme.isEmpty && i + 6 >= shown.count ? [memes.frame(b.meme)].compactMap { $0 } : []      // 近几句里发的表情：图也带上，它自己看
             let images = (b.mine && recentPictures.contains(b.id) ? b.pictures.compactMap(picture) : []) + face
             let words = b.mine && !b.pictures.isEmpty && images.isEmpty ? "〔这里发过 \(b.pictures.count) 张图，太早了原图不再带：\(b.sight.isEmpty ? "没记下看到了什么" : b.sight)〕" + said : said

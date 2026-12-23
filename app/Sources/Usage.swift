@@ -96,6 +96,23 @@ extension Home {
     }
 }
 
+extension Home {
+    /// 自己在后头问的一句（整理记忆、主动消息、压提要、问帮手）：等它说完，记上用量。
+    /// 断在半路、被叫停的，它已经读进去的那些照样算钱，也记上。没说完是 nil
+    func hear(_ stream: AsyncThrowingStream<News, any Error>, model: String, base: String) async throws -> Said? {
+        var said: Said?, used = Usage()
+        defer { spend(said?.usage ?? used, on: nil, model: model, base: base) }
+        for try await n in stream {
+            switch n {
+            case .used(let u): used = u
+            case .end(let s): said = s
+            default: break
+            }
+        }
+        return said
+    }
+}
+
 /// 开关页里那一行：这个月用了多少
 struct UsageRow: View {
     @Environment(Home.self) private var home

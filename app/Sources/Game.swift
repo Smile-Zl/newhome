@@ -23,12 +23,9 @@ extension Home {
             + "只回一行 JSON：{\"pick\": 动作编号, \"say\": \"想对对方说的一句话，不想说就空着\"}，别的什么都不写。"
         let ask = "局面：\n\(shownState)\n\n可选动作：\n\(menu)" + (note.isEmpty ? "" : "\n\n补充：\(String(note.prefix(1000)))")
         let client = mind.client
-        var got = ""
-        do {
-            for try await news in client.reply([Turn(mine: true, text: ask)], model: mind.model, system: system, hands: false) {
-                if case .end(let said) = news { spend(said.usage, on: nil, model: mind.model, base: mind.base); got = said.text }
-            }
-        } catch { return ["error": "AI 没回上：" + Trouble(error).words] }
+        let got: String
+        do { got = try await hear(client.reply([Turn(mine: true, text: ask)], model: mind.model, system: system, hands: false), model: mind.model, base: mind.base)?.text ?? "" }
+        catch { return ["error": "AI 没回上：" + Trouble(error).words] }
         let picked = Home.readTurn(got, count: options.count)
         return ["action": options[(picked.pick ?? 1) - 1], "say": picked.say]
     }

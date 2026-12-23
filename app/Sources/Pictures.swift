@@ -73,8 +73,22 @@ extension Home {
         return UIImage(cgImage: cg)
     }
 
+    /// 已经是 App 压好的 JPEG（够小、没带拍摄地点机型这些）：原样用，不再压第二遍（发九张要卡一下，画质也多掉一次）
+    nonisolated static func ready(_ data: Data, side: Int) -> Bool {
+        guard data.starts(with: [0xFF, 0xD8, 0xFF]), data.prefix(65_536).range(of: Data("ns.adobe.com/xap".utf8)) == nil,
+              let src = CGImageSourceCreateWithData(data as CFData, nil), let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int, max(w, h) <= side,
+              (p[kCGImagePropertyOrientation] as? Int ?? 1) == 1 else { return false }
+        let extra = [kCGImagePropertyGPSDictionary, kCGImagePropertyIPTCDictionary, kCGImagePropertyMakerAppleDictionary, kCGImagePropertyExifAuxDictionary]
+        let exif = p[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:], tiff = p[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
+        return extra.allSatisfy { p[$0] == nil }
+            && Set(exif.keys).isSubset(of: [kCGImagePropertyExifColorSpace, kCGImagePropertyExifPixelXDimension, kCGImagePropertyExifPixelYDimension])
+            && Set(tiff.keys).isSubset(of: [kCGImagePropertyTIFFOrientation, kCGImagePropertyTIFFXResolution, kCGImagePropertyTIFFYResolution, kCGImagePropertyTIFFResolutionUnit])
+    }
+
     /// 不整张解开，直接按长边 1600 取缩略再压成 JPEG（九张大图也不撑爆内存）
     nonisolated static func slim(_ data: Data, side: Int = 1600, quality: Double = 0.8) -> Data? {
+        if ready(data, side: side) { return data }
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let cg = CGImageSourceCreateThumbnailAtIndex(src, CGImageSourceGetPrimaryImageIndex(src), [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                      kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary) else { return nil }
@@ -153,13 +167,9 @@ extension Home {
             let ask = Turn(mine: true, text: "用中文把这\(pics.count > 1 ? "几" : "")张图看仔细：画面里有什么、在干什么、感觉怎样，图里的字原样抄下来。只写看到的，不猜。", pictures: pics)
             var got = ""
             do {
-                for try await news in client.reply([ask], model: eyes.model, system: "你在帮另一个看不了图的 AI 看图。", hands: false) {
-                    if case .end(let said) = news {
-                        spend(said.usage, on: nil, model: eyes.model, base: eyes.base)
-                        if said.blind { markBlind(eyes.id); return }      // 它其实也看不了：不当描述
-                        got = said.text
-                    }
-                }
+                let said = try await hear(client.reply([ask], model: eyes.model, system: "你在帮另一个看不了图的 AI 看图。", hands: false), model: eyes.model, base: eyes.base)
+                if said?.blind == true { markBlind(eyes.id); return }      // 它其实也看不了：不当描述
+                got = said?.text ?? ""
             } catch { return }      // 借不成：退回手机自己认
             if Task.isCancelled { return }
             let t = got.trimmingCharacters(in: .whitespacesAndNewlines)

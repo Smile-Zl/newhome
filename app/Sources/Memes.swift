@@ -119,11 +119,11 @@ nonisolated struct MemeBox: Sendable {
     /// 画出来用的图：动图拆成一帧帧（最多 60 帧，再长的隔几帧取一帧、整段都放得到、缩到长边 320），不动的就是它自己
     func picture(_ id: String, still: Bool = false) -> UIImage? {
         guard let f = file(id), let d = try? Data(contentsOf: f) else { return nil }
-        guard !still, MemeBox.isGif(d), let src = CGImageSourceCreateWithData(d as CFData, nil) else { return UIImage(data: d) }
+        guard MemeBox.isGif(d), let src = CGImageSourceCreateWithData(d as CFData, nil) else { return UIImage(data: d) }
         let n = CGImageSourceGetCount(src), step = (n + 59) / 60
-        guard n > 1 else { return UIImage(data: d) }
-        var frames: [UIImage] = [], long = 0.0
         let small: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320, kCGImageSourceCreateThumbnailWithTransform: true]
+        if still || n < 2 { return CGImageSourceCreateThumbnailAtIndex(src, 0, small as CFDictionary).map { UIImage(cgImage: $0) } ?? UIImage(data: d) }      // 原图可能两千见方，一张就十几 MB
+        var frames: [UIImage] = [], long = 0.0
         for i in 0..<n {
             let info = (CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             let t = (info?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (info?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
@@ -158,11 +158,8 @@ extension Home {
         var words = ""
         if let mind, mind.blind != true, MemeBox.readsWithAI {      // 取图这一会儿把开关关了：不发
             let ask = "这是对方存的一张表情包。用一句话（20 字以内）写它表达的情绪或意思，像「委屈巴巴」「得意地笑」「抱抱」这样的词放前面；图上有字就照抄在后面。只写这一句。"
-            do {
-                for try await news in mind.client.reply([Turn(mine: true, text: ask, pictures: [frame])], model: mind.model, system: "你在给表情包写描述，只写描述本身。", hands: false) {
-                    if case .end(let said) = news { spend(said.usage, on: nil, model: mind.model, base: mind.base); words = said.blind ? "" : said.text }      // 它其实没看到图：这句是瞎猜的，不要
-                }
-            } catch { words = "" }
+            let said = try? await hear(mind.client.reply([Turn(mine: true, text: ask, pictures: [frame])], model: mind.model, system: "你在给表情包写描述，只写描述本身。", hands: false), model: mind.model, base: mind.base)
+            if let said, !said.blind { words = said.text }      // 它其实没看到图：那句是瞎猜的，不要
         }
         if words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let seen = await Task.detached { Home.letters(frame) }.value
@@ -200,6 +197,8 @@ struct MemeView: View {
     var still = false      // 只画第一帧（面板的格子里：一屏十几张都在动，又卡又费内存）
     @State private var image: UIImage?
     @State private var words = ""
+    @State private var near = false      // 在屏幕里，或者就快滑到了：这时才拆成一帧帧（一张会动的要二十多 MB）
+    private static let warm: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 6; return c }()      // 刚看过的几张：来回滑不用再拆
 
     var body: some View {
         Group {
@@ -208,13 +207,18 @@ struct MemeView: View {
         }
         .frame(maxWidth: side, maxHeight: side)
         .accessibilityElement().accessibilityLabel(words.isEmpty ? String(localized: "表情") : String(localized: "表情：\(words)"))
-        .task(id: id) {
-            let box = home.memes
-            let frozen = still
+        .onGeometryChange(for: Bool.self) { g in
+            g.bounds(of: .scrollView).map { $0.insetBy(dx: 0, dy: -400).intersects(CGRect(origin: .zero, size: g.size)) } ?? true      // 不在能滑的地方（长按时的预览）：就算在屏幕里
+        } action: { near = $0 }
+        .task(id: id + (near && !still ? "|动" : "")) {
+            let box = home.memes, frozen = still || !near
+            let had = frozen ? nil : MemeView.warm.object(forKey: id as NSString)
             let got = await Task.detached { () -> (UIImage?, String) in
-                (box.picture(id, still: frozen), box.all().first { $0.id == id }?.words ?? "")
+                (had ?? box.picture(id, still: frozen), box.all().first { $0.id == id }?.words ?? "")
             }.value
+            guard !Task.isCancelled else { return }
             (image, words) = got
+            if !frozen, let i = got.0 { MemeView.warm.setObject(i, forKey: id as NSString) }
         }
     }
 }

@@ -163,10 +163,7 @@ extension Home {
                 + "按事情写，不要逐句复述，不加评论，2000 字以内。直接写提要。"
             if !text.isEmpty { ask += "\n\n之前的提要（要并进去）：\n" + text }
             ask += "\n\n聊天：\n" + c.joined(separator: "\n")
-            var got = ""
-            for try await news in client.reply([Turn(mine: true, text: ask)], model: mind.model, system: "你在帮自己整理聊天，只写提要本身。", hands: false) {
-                if case .end(let said) = news { got = said.text; spend(said.usage, on: nil, model: mind.model, base: mind.base) }
-            }
+            var got = try await hear(client.reply([Turn(mine: true, text: ask)], model: mind.model, system: "你在帮自己整理聊天，只写提要本身。", hands: false), model: mind.model, base: mind.base)?.text ?? ""
             got = got.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !got.isEmpty else { throw Trouble.other(String(localized: "未能压缩较早的聊天内容，请重试")) }
             text = got

@@ -110,15 +110,12 @@ extension Home {
         let system = "你在这里叫「\(m.name)」。" + Home.wish(m.id) + Reach.rules
         let client = m.client
         let work = Task { @MainActor () throws -> Said? in
-            var said: Said?
-            for try await news in client.reply([Turn(mine: true, text: ask)], model: m.model, system: system, hands: false) { if case .end(let s) = news { said = s } }
-            return said
+            try await hear(client.reply([Turn(mine: true, text: ask)], model: m.model, system: system, hands: false), model: m.model, base: m.base)
         }
         let timer = Task { try? await Task.sleep(for: .seconds(25)); work.cancel() }      // 后台时间有限
         let got = try? await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
         timer.cancel()
         guard let said = got ?? nil else { Reach.set(m.id, Task.isCancelled ? .now.addingTimeInterval(Reach.soonest) : nil); return }      // 被打断的：过一会儿再来
-        spend(said.usage, on: nil, model: m.model, base: m.base)
         let r = Reach.parse(said.text)
         Reach.set(m.id, r.next)
         guard r.send, Companion.of(m.id).reach != .off,

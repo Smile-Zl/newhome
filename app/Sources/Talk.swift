@@ -1770,8 +1770,8 @@ extension Home {
     /// 这一条引用的那句（前面「谁说的：」去掉，几行并成一行）
     func quoted(_ b: Bubble) -> String? { b.quote.map { $0.drop { $0 != "：" }.dropFirst().split(whereSeparator: \.isNewline).joined(separator: " ") } }
 
-    /// 这一条里的图：发的、AI 画的、从相册拿出来的
-    func shots(_ b: Bubble) -> [String] { b.pictures + b.acts.filter { ["draw", "photos"].contains($0.name) }.compactMap(\.shot) }
+    /// 这一条里的图：发的、AI 画的、从相册拿出来的、外部工具给的
+    func shots(_ b: Bubble) -> [String] { b.pictures + b.acts.filter { ["draw", "photos"].contains($0.name) || $0.name.hasPrefix(Mcp.prefix) }.compactMap(\.shot) }
     /// 这一条里的文件：发的，和 AI 写的文档
     func papers(_ b: Bubble) -> [String] { b.files + b.acts.filter { $0.name == "make_file" }.compactMap { Home.madeFile($0.result) } }
     /// 这一条里的表情

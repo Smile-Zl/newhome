@@ -789,7 +789,7 @@ struct Trace: View {
                     if let n = home.undoNote { Text(n).font(.ui(.caption)).foregroundStyle(.red) }
                 }
             }
-        } else if act.name == "photos", let shot = act.shot {
+        } else if act.name == "photos" || act.name.hasPrefix(Mcp.prefix), let shot = act.shot {
             PictureStrip(names: [shot], leading: true)
         } else if act.name == "draw", let shot = act.shot {
             DrawnPicture(name: shot)

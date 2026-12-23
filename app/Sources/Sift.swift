@@ -192,13 +192,11 @@ extension Home {
         near = near.filter { m in known.contains { $0.hasPrefix("#\(m.n) ") } }      // 只有真给它看过的，才许它说要换掉
         let names = crowd.compactMap { c in minds.first { $0.id == c }.map { (id: c, name: $0.name) } }
         let ask = Sift.ask(part, known: known, names: names)
-        var got = "", client = mind.client
+        var client = mind.client
         client.effort = "low"      // 不用想很久：省。不认这个的那家会自己去掉
         guard still() else { return }
         Sift.spend()      // 先记上一次：答到一半断了也算，免得一直重来
-        for try await news in client.reply([Turn(mine: true, text: ask)], model: mind.model, system: "你在帮一个人整理聊天里值得记住的事，只回 JSON。", hands: false) {
-            if case .end(let r) = news { got = r.text; spend(r.usage, on: nil, model: mind.model, base: mind.base) }
-        }
+        let got = try await hear(client.reply([Turn(mine: true, text: ask)], model: mind.model, system: "你在帮一个人整理聊天里值得记住的事，只回 JSON。", hands: false), model: mind.model, base: mind.base)?.text ?? ""
         guard still() else { return }
         guard let picks = Sift.read(got) else {      // 没听懂：再给它一次，还不懂就跳过这一批，不一直花钱
             let k = chat.uuidString, n = (siftMuddle[k] ?? 0) + 1
