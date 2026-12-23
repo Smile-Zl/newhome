@@ -254,6 +254,7 @@ nonisolated final class RealtimeLink: @unchecked Sendable {
     private var sender: Task<Void, Never>?
     private var _failed = false
     var failed: Bool { lock.withLock { _failed } }
+    var shut: Bool { lock.withLock { closed } }      // 自己收的线（挂断、睡眠定时器到点）
 
     init(_ kind: Realtime.Kind) {
         self.kind = kind
@@ -565,9 +566,9 @@ extension Call {
             while drops < 6 {
                 drops += 1
                 try? await Task.sleep(for: .seconds([0.3, 1, 2, 4, 8, 8][drops - 1]))
-                guard !gone(), !link.failed else { return false }
+                guard !gone(), !link.failed, !link.shut else { return false }
                 let brief = await home.callBrief(m)
-                guard !gone(), !link.failed else { return false }
+                guard !gone(), !link.failed, !link.shut else { return false }
                 if (try? await link.connect(req, setup: Realtime.setup(k, model: Realtime.model(m), instructions: brief))) != nil { return true }
             }
             return false
@@ -575,8 +576,9 @@ extension Call {
         while !gone() {
             let raw: [String: Any]
             do { raw = try await link.next() } catch {
+                if link.shut { setPhase(.ended); return }      // 自己收的：不是断线，不报错、不重接
                 if await again() { continue }
-                if phase != .ended { trouble = started ? String(localized: "实时语音连接已断开") : String(localized: "实时语音未能接通，请检查密钥或关闭「实时语音」") }
+                if phase != .ended, !link.shut { trouble = started ? String(localized: "实时语音连接已断开") : String(localized: "实时语音未能接通，请检查密钥或关闭「实时语音」") }
                 setPhase(.ended)
                 return
             }
