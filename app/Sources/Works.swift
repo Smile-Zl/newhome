@@ -354,7 +354,7 @@ struct Works: View {
 
     private func thumb(_ all: [String], _ i: Int) -> some View {
         Color.primary.opacity(0.06)
-            .overlay { if i < all.count, let d = home.picture(all[i]), let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFill() } }
+            .overlay { if i < all.count, let img = home.small(all[i], 220) { Image(uiImage: img).resizable().scaledToFill() } }
             .clipShape(.rect(cornerRadius: 8, style: .continuous))
     }
 
@@ -391,7 +391,7 @@ struct Works: View {
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 4)], spacing: 4) {
                     ForEach(Array(all.enumerated()), id: \.element) { i, n in
-                        if let d = home.picture(n), let img = UIImage(data: d) {
+                        if let img = home.small(n, 220) {
                             Image(uiImage: img).resizable().scaledToFill().frame(minWidth: 0, maxWidth: .infinity).frame(height: 110).clipped()
                                 .contentShape(.rect).onTapGesture { showing = n }
                                 .zoomSource("pic." + n)

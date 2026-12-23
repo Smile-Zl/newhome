@@ -28,8 +28,8 @@ enum Album {
         return words.contains { text.contains($0.lowercased().filter { !$0.isWhitespace }) } || things.contains { t in h.things.contains { $0.lowercased().contains(t.lowercased()) } }
     }
 
-    /// 从新到旧翻这段日子里的照片，最多翻 60 张、25 秒
-    @concurrent static func find(from: Date, to: Date, screen: Bool?, words: [String], things: [String], want: Int) async -> (hits: [Hit], looked: Int, all: Int) {
+    /// 从新到旧翻这段日子里的照片，最多翻 60 张、25 秒。ok：还让不让翻（翻到一半在设置里关掉了就停）；missed：原图没下载下来、没看到里面的有几张
+    @concurrent static func find(from: Date, to: Date, screen: Bool?, words: [String], things: [String], want: Int, ok: @escaping @MainActor @Sendable () -> Bool) async -> (hits: [Hit], looked: Int, all: Int, missed: Int) {
         let o = PHFetchOptions()
         o.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@ AND mediaType == %d", from as NSDate, to as NSDate, PHAssetMediaType.image.rawValue)
         o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
@@ -37,18 +37,20 @@ enum Album {
         var all: [PHAsset] = []
         found.enumerateObjects { a, _, _ in all.append(a) }
         if let screen { all.removeAll { $0.mediaSubtypes.contains(.photoScreenshot) != screen } }
-        var hits: [Hit] = [], looked = 0
+        var hits: [Hit] = [], looked = 0, missed = 0
         for a in all.prefix(60) {
             if Task.isCancelled || hits.count >= want || Date.now > until { break }
+            guard await ok() else { break }
             looked += 1
             let cg = await picture(a, side: 1400, wait: 4)?.cgImage
+            if cg == nil { missed += 1 }
             autoreleasepool {
                 var h = Hit(id: a.localIdentifier, at: a.creationDate ?? from, screen: a.mediaSubtypes.contains(.photoScreenshot))
                 if let cg { (h.words, h.things) = see(cg) }
                 if match(h, words: words, things: things) { hits.append(h) }
             }
         }
-        return (hits, looked, all.count)
+        return (hits, looked, all.count, missed)
     }
 
     @concurrent static func full(_ id: String) async -> Data? {
@@ -134,6 +136,7 @@ extension Home {
             let h = had[n - 1]
             guard let data = await Album.full(h.id) else { return "这张打不开，可能刚被删了，或者原图在 iCloud 上没下载下来" }
             guard !Task.isCancelled, id == chat else { return "停下了" }
+            guard !blocked.contains("photos") else { return "对方刚才把看相册关掉了，没拿" }
             guard let name = keepPicture(data) else { return "这张没存下来" }
             if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
             shotFor[one.id] = name
@@ -149,14 +152,16 @@ extension Home {
         func list(_ k: String) -> [String] { ((d[k] as? [String]) ?? (d[k] as? String)?.components(separatedBy: CharacterSet(charactersIn: " ,，、")) ?? []).filter { !$0.isEmpty } }
         let words = list("words"), things = list("things")
         let screen: Bool? = ["photo": false, "screenshot": true][d["kind"] as? String ?? ""]
-        let got = await Album.find(from: first, to: end, screen: screen, words: words, things: things, want: 10)
+        let got = await Album.find(from: first, to: end, screen: screen, words: words, things: things, want: 10) { [weak self] in self?.blocked.contains("photos") == false }
         guard !Task.isCancelled, id == chat else { return "停下了" }
+        guard !blocked.contains("photos") else { return "对方刚才把看相册关掉了，没再翻" }
+        let dim = got.missed == 0 ? "" : "（里面有 \(got.missed) 张原图还在 iCloud 上、没下载下来，不知道拍的是什么）"
         let some = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited ? "（对方只给 Yowo 看了一部分照片，没给的找不到）" : ""
         let range = Recall.day(first) + (first == last ? "" : " 到 " + Recall.day(last))
-        guard !got.hits.isEmpty else { return range + " 一共 \(got.all) 张，翻了最近的 \(got.looked) 张，没有对得上的。" + (got.looked < got.all ? "把日子说得具体一点再找" : "") + some }
+        guard !got.hits.isEmpty else { return range + " 一共 \(got.all) 张，翻了最近的 \(got.looked) 张，没有对得上的。" + dim + (got.looked < got.all ? "把日子说得具体一点再找" : "") + some }
         let base = album[id]?.count ?? 0
         album[id, default: []] += got.hits
-        return range + " 一共 \(got.all) 张，翻了 \(got.looked) 张，对得上的：\n" + got.hits.enumerated().map { $1.line(base + $0 + 1) }.joined(separator: "\n")
+        return range + " 一共 \(got.all) 张，翻了 \(got.looked) 张，对得上的\(dim)：\n" + got.hits.enumerated().map { $1.line(base + $0 + 1) }.joined(separator: "\n")
             + "\n这些是手机认出来的字和东西，不一定准，也还没给对方看。要把哪张拿出来给对方看、自己也看清楚，就写 show" + some
     }
 }

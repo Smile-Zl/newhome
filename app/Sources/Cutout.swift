@@ -97,6 +97,7 @@ struct CutoutSheet: View {
                                 .accessibilityIdentifier("抠图.还原大小")
                         }
                     }
+                    .onChange(of: g.size) { turned($0, $1) }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("抠图预览")
                     .accessibilityHint(hint)
@@ -129,6 +130,13 @@ struct CutoutSheet: View {
         let x = at.x - area.width / 2, y = at.y - area.height / 2
         pan = held(CGSize(width: x - (x - move.width - pan.width) * k, height: y - (y - move.height - pan.height) * k), z, fit, area)
         zoom = z
+    }
+
+    /// 转屏、拉窗口：正看着的那一块还在眼前，不跑到外面去
+    private func turned(_ was: CGSize, _ now: CGSize) {
+        let a = fitted(in: was), b = fitted(in: now)
+        guard zoom > 1, a.width > 0, a.height > 0 else { return }
+        pan = held(CGSize(width: pan.width * b.width / a.width, height: pan.height * b.height / a.height), zoom, b, now)
     }
 
     /// 挪开的距离收在看得见图的范围里

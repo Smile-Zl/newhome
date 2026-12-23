@@ -121,6 +121,35 @@ import Foundation
         home.drop(a)
     }
 
+    /// 正画着图就去了别的对话：在后面画完，存进原来那段；回来接着说
+    @MainActor @Test func 切走了把图画完() async throws {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString))), m = talker()
+        home.seat([m], using: "kimi")
+        let d = UserDefaults.standard, had = d.stringArray(forKey: "painters")
+        d.set([Home.eye(m)], forKey: "painters")      // 问过一次、同意过的
+        defer { d.set(had, forKey: "painters") }
+        #expect(home.say("画一只在窗台上晒太阳的猫", quick: true))
+        let a = home.id
+        try await wait("开始画") { !home.brushing.isEmpty }
+        home.fresh()
+        #expect(home.drifting == 1 && !home.writing && home.bubbles.isEmpty)
+        try await wait("画完存进那段") { home.shelf.tail(a)?.lines.contains { $0.acts?.contains { $0.shot != nil } == true } == true }
+        #expect(home.bubbles.isEmpty && home.unseen.contains(a.uuidString) && home.drifting == 1)      // 后面的话等回来再说
+        home.open(a)
+        #expect(home.writing && home.bubbles.contains { $0.acts.contains { $0.shot != nil } })
+        try await wait("接着说完") { !home.writing }
+        #expect(home.bubbles.last?.text == "画好了，喜欢吗？" && home.bubbles.filter { !$0.acts.isEmpty && $0.acts.contains { $0.name == "draw" } }.count == 1)
+        home.drop(a)
+    }
+
+    @MainActor @Test func 好几张里照着第几张() {
+        let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString))), b = Bubble(mine: true, text: "把第一张改成水彩")
+        b.pictures = ["甲.jpg", "乙.jpg", "丙.jpg"]
+        home.bubbles = [b]
+        #expect(home.lastPhoto(1) == "甲.jpg" && home.lastPhoto() == "丙.jpg" && home.lastPhoto(4) == nil && home.lastPhoto(0) == nil)
+        #expect(Home.nth(["which": 2]) == 2 && Home.nth(["which": "3"]) == 3 && Home.nth([:]) == nil)
+    }
+
     /// 断在半截再试一次：没成的话，已经看得见的半截还在；成了就只剩新的
     @MainActor @Test func 再试一次不丢半截() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))

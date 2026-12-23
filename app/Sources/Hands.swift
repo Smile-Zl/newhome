@@ -491,6 +491,7 @@ nonisolated struct Tool {
                 "prompt": s("完整的画面：主体、场景、风格、构图、光线，图里要写的字用引号写清楚。照对方说的来，没说清的你定，别加对方没提的人。改图就写清楚改哪里、别的不动"),
                 "shape": ["type": "string", "enum": Brush.shapes, "description": "画幅：square 方、portrait 竖、landscape 横、tall 长竖（手机壁纸）、wide 宽横。不写是方的"],
                 "from": ["type": "string", "enum": ["photo", "drawn"], "description": "照着哪张改：photo 是对方最近发的那张，drawn 是这段聊天里最近画的那张。从头画就不写"],
+                "which": n("from 写 photo、对方那条里有好几张时：照着第几张，从 1 数。不写是最后一张"),
             ]),
             Tool(part: .make, name: "film", about: "做一段视频，或者让一张图动起来。对方明确说要视频时才用，别拿它代替画图。一段 5 秒或 10 秒，要做几分钟、花对方几块钱，app 每次都会先问对方。交上去就行，不用等，做好会自己出现在聊天里。", fields: [
                 "prompt": s("画面和动作：谁、在哪、做什么、镜头怎么动、光线、要有什么声音。让图动起来就写清楚哪里怎么动"),
@@ -498,6 +499,7 @@ nonisolated struct Tool {
                 "seconds": ["type": "integer", "enum": [5, 10], "description": "几秒，不写是 5"],
                 "shape": ["type": "string", "enum": ["landscape", "portrait", "square"], "description": "横、竖、方，不写是横的。照着图做的跟图一样，不用写"],
                 "from": ["type": "string", "enum": ["photo", "drawn"], "description": "让哪张图动起来：photo 是对方最近发的那张，drawn 是这段聊天里最近画的那张。从头做就不写"],
+                "which": n("from 写 photo、对方那条里有好几张时：让第几张动，从 1 数。不写是最后一张"),
             ]),
             Tool(part: .make, name: "photos", about: "在手机相册里找照片和截图，拿出来给对方看。先按日子、图里的字、画面里的东西找，结果是手机认出来的字，每张有编号；再写 show 把那一张放出来。对方说「把昨天那张小票找出来」「我前几天截的那个图」时用，别主动翻。", fields: [
                 "from": s("从哪天起，2026-12-08；不写就是最近一个月"),
@@ -952,7 +954,7 @@ extension Home {
         case "draw":
             return await draw(one, d, in: b)
         case "film":
-            return await film(one, d)
+            return await film(one, d, in: b)
         case "device":
             return await device(d)
         case "remind_at", "follow_up", "call_back":

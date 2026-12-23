@@ -109,16 +109,17 @@ extension Home {
     }
 
     /// 工具 film：做一段视频
-    func film(_ one: Act, _ d: [String: Any]) async -> String {
+    func film(_ one: Act, _ d: [String: Any], in b: Bubble) async -> String {
         let chat = id, prompt = (d["prompt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else { return "没写要拍什么，prompt 写上画面和动作" }
         guard Ability.draw != "none" else { return "对方把图片生成关了，没做。要做就请对方到 设置 → 服务配置 → 图片生成 里打开" }
         guard let s = filmers.first else { return "没做：还没接能做视频的服务。照实告诉对方：到 设置 → 服务配置 → 图片服务 里接火山方舟或者 fal，都要密钥、按秒收费；自己电脑的和苹果图乐园只能画图" }
-        guard films.filter({ $0.oops == nil }).count + filmSending < 3 else { return "没做：已经有三段在做了，等它们好了再说" }
+        guard films.filter({ $0.oops == nil && !filmLost.contains($0.file) }).count + filmSending < 3 else { return "没做：已经有三段在做了，等它们好了再说" }
         var photo: Data?
         switch d["from"] as? String ?? "" {
         case "photo":
-            guard let n = lastPhoto(), let p = picture(n) else { return "这段聊天里对方没发过图，没做" }
+            let nth = Home.nth(d)
+            guard let n = lastPhoto(nth), let p = picture(n) else { return nth.map { "对方最近发的那条里没有第 \($0) 张，没做" } ?? "这段聊天里对方没发过图，没做" }
             photo = p
         case "drawn":
             guard let n = lastDrawn(), let p = picture(n) else { return "这段聊天里还没画过，没做" }
@@ -137,6 +138,8 @@ extension Home {
         // 交单子单独跑：对方这会儿换了对话、点了停，也要等到回信把单号记下来，不然钱花了视频找不回来
         let name = filmName(d["name"] as? String ?? "", prompt), sent = Data(JSON.write(body).utf8)
         filmSending += 1      // 还没等到回信的也占一个名额
+        brushing.insert(b.id)      // 对方这会儿去别的对话：等单子交完，卡片留在这段里（见 leave）
+        defer { brushing.remove(b.id) }
         let got = await Task { () -> (status: Int, text: String)? in
             defer { filmSending -= 1 }
             guard let r = try? await Reel.call(s, key, url, sent) else { return nil }
@@ -194,11 +197,14 @@ extension Home {
         filmSeen[f.file] = .now
         let key = Keychain.read(s.spot)
         guard var got = try? await Reel.call(s, key, f.ask) else { return }      // 没网：下回再看。401、404 也许只是换了密钥，同样下回再看
+        func lost() { if [401, 403, 404].contains(got.status) { filmLost.insert(f.file) } else if filmLost.contains(f.file) { filmLost.remove(f.file) } }
+        lost()
         guard (200..<300).contains(got.status), let d = JSON.read(got.text) else { return }
         var step = Reel.step(s, d)
         if step == .fetch {
             guard let r = try? await Reel.call(s, key, f.take) else { return }
             got = r
+            lost()
             if [401, 403, 404].contains(got.status) { return }      // 刚好这会儿换了密钥：单子留着，换回来再取
             if got.status >= 500 || got.status == 429 {      // 说做好了却取不出来：多试几回，一直这样就是没做成
                 filmTries[f.file, default: 0] += 1
@@ -218,7 +224,10 @@ extension Home {
 
     /// 把做好的下载到作品里。不带密钥；断了下回再下
     private func bring(_ f: Reel, _ u: URL) async {
-        guard let (t, r) = try? await URLSession.shared.download(from: u) else { return }
+        guard let (t, r) = try? await URLSession.shared.download(from: u) else {
+            filmSeen[f.file] = .now.addingTimeInterval(20)      // 断了、手机满了：缓一缓再下，不连着白跑流量
+            return
+        }
         let status = (r as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             if [403, 404, 410].contains(status), Date.now.timeIntervalSince(f.at) > 86400, let i = films.firstIndex(of: f) { films[i].oops = String(localized: "视频已过期，无法取回") }
@@ -229,7 +238,8 @@ extension Home {
             try FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
             if !FileManager.default.fileExists(atPath: to.path(percentEncoded: false)) { try FileManager.default.moveItem(at: t, to: to) }
         } catch {
-            if let i = films.firstIndex(of: f) { films[i].oops = String(localized: "存储空间不足，视频未能保存") }
+            filmSeen[f.file] = .now.addingTimeInterval(600)      // 单子留着：腾出空间，过一会儿再取
+            flash(String(localized: "存储空间不足，视频未能保存"))
             return
         }
         films.removeAll { $0.file == f.file }
@@ -269,7 +279,7 @@ struct FilmCard: View {
         } else if let f = home.films.first(where: { $0.file == name }) {
             if let why = f.oops {
                 Label(why, systemImage: "exclamationmark.circle").font(.ui(.subheadline)).foregroundStyle(.secondary)
-            } else if let s = Studio(rawValue: f.studio), !s.ready {
+            } else if let s = Studio(rawValue: f.studio), !s.ready || home.filmLost.contains(name) {
                 Label("重新连接「\(s.name)」后取回视频", systemImage: "exclamationmark.circle").font(.ui(.subheadline)).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 10) {

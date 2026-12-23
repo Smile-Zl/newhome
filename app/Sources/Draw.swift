@@ -351,14 +351,15 @@ extension Home {
         guard Ability.draw != "none" else { return "对方把图片生成关了，没画。要画就请对方到 设置 → 服务配置 → 图片生成 里打开" }
         let asked = bubbles.last(where: \.mine)?.id ?? chat      // 对方这一句让画了几张：别自己没完没了地重画，张张都花钱
         guard drawTries[asked, default: 0] < 4 else { return "对方这一句已经画了 4 次，没再画。先说说怎么样了，对方说了再接着画" }
-        var photo: Data?
+        var photo: Data?, like = ""      // like：照着的那张叫什么
         switch d["from"] as? String ?? "" {
         case "photo":
-            guard let n = lastPhoto(), let p = picture(n) else { return "这段聊天里对方没发过图，没画" }
-            photo = p
+            let nth = Home.nth(d)
+            guard let n = lastPhoto(nth), let p = picture(n) else { return nth.map { "对方最近发的那条里没有第 \($0) 张，没画" } ?? "这段聊天里对方没发过图，没画" }
+            (photo, like) = (p, n)
         case "drawn":
             guard let n = lastDrawn(), let p = picture(n) else { return "这段聊天里还没画过，没画" }
-            photo = p
+            (photo, like) = (p, n)
         default: break
         }
         if Playground.ok, Ability.draw == "apple" || Ability.draw.isEmpty && painters.isEmpty { return await play(prompt, photo, one, in: b) }      // 选了图乐园，或者一家会画的都没接
@@ -374,12 +375,15 @@ extension Home {
         // 等的时候关了开关、断开了那一家、换了地址：不发
         guard !off.contains(.make), !gripsOff.contains(.draw), painters.contains(where: { $0.id == e.mind.id && Home.eye($0) == Home.eye(e.mind) }) else { return "刚才关掉了，没画" }
         // 上回画好了、没下载下来的：接着下那一张，不重新画、不再花钱
-        let same = chat.uuidString + "|" + (d["from"] as? String ?? "") + "|" + prompt
+        let same = chat.uuidString + "|" + like + "|" + prompt
+        brushing.insert(b.id)      // 从这儿起花着钱：对方去别的对话也接着画完（见 leave）
+        defer { brushing.remove(b.id) }
         if let u = drawLeft[same] {
             do {
                 let data = try await Brush.fetch(u, by: (try? e.brush.client.open("images", wait: 60))?.0 ?? .shared)      // 填了代理的照样走代理
-                drawLeft[same] = nil
-                return await hang(data, one, in: b, by: "\(e.mind.name) 上回画好的那张，没有重新收费")
+                let said = await hang(data, one, in: b, chat, by: "\(e.mind.name) 上回画好的那张，没有重新收费")
+                if b.acts.contains(where: { $0.id == one.id && $0.shot != nil }) { drawLeft[same] = nil }      // 真存下了才划掉
+                return said
             } catch {
                 if Task.isCancelled { return "停下了" }
                 if (error as? Brush.Left)?.gone == false { return Home.undelivered }
@@ -395,7 +399,7 @@ extension Home {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return "停下了" }
             return "没画成（\(e.mind.name) 的 \(e.model)）：" + e.brush.hush(Trouble(error).words) + "。照实告诉对方，别自己一直重试"
         }
-        return await hang(data, one, in: b, by: "\(e.mind.name) 的 \(e.model)")
+        return await hang(data, one, in: b, chat, by: "\(e.mind.name) 的 \(e.model)")
     }
 
     /// 付过钱还没下载下来的，App 关了也记着（下好了、链接失效了就拿掉）
@@ -405,20 +409,22 @@ extension Home {
     }
     static let undelivered = "画好了，费用已经产生，可是网断了，图没下载下来。照实告诉对方；等对方说网络好了，用一模一样的 prompt（和 from）再调一次 draw，会接着下载这一张，不会重新收费"
 
+    /// 对方那条里的第几张
+    static func nth(_ d: [String: Any]) -> Int? { d["which"] as? Int ?? (d["which"] as? String).flatMap(Int.init) }
+
     /// 用苹果的图乐园画
     private func play(_ prompt: String, _ photo: Data?, _ one: Act, in b: Bubble) async -> String {
         let chat = id
         guard !calling else { return "正在通话，没打开图乐园。挂断以后再画" }
         guard let d = await Playground.paint(prompt, photo: photo) else { return Task.isCancelled ? "停下了" : "打开了苹果的图乐园，对方没有选图，没画成。别自己再打开一次" }
         guard !Task.isCancelled, id == chat else { return "停下了" }
-        return await hang(d, one, in: b, by: "苹果图乐园，对方自己挑的")
+        return await hang(d, one, in: b, chat, by: "苹果图乐园，对方自己挑的")
     }
 
     /// 画好的摆进聊天
-    private func hang(_ data: Data, _ one: Act, in b: Bubble, by: String) async -> String {
-        let chat = id
-        let blind = (speaker ?? mind)?.blind == true, note = blind ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(data) }.value) : ""
-        guard !Task.isCancelled, id == chat else { return "停下了" }
+    private func hang(_ data: Data, _ one: Act, in b: Bubble, _ chat: UUID, by: String) async -> String {
+        let blind = (minds.first { $0.id == b.who } ?? speaker ?? mind)?.blind == true, note = blind ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(data) }.value) : ""
+        guard !Task.isCancelled, id == chat || away(chat, b) else { return "停下了" }
         guard let name = keepPicture(data, side: 2048, quality: 0.92) else { return "画好了，可是图存不下来" }
         if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
         shotFor[one.id] = name
@@ -434,7 +440,7 @@ struct DrawnPicture: View {
     @State private var open = false
 
     var body: some View {
-        if let d = home.picture(name), let img = UIImage(data: d) {
+        if let img = home.small(name, 340) {
             let k = min(280 / max(img.size.width, 1), 340 / max(img.size.height, 1))      // 按原来的长宽，最宽 280、最高 340
             Image(uiImage: img).resizable()
                 .frame(width: img.size.width * k, height: img.size.height * k)

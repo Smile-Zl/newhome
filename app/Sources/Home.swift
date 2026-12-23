@@ -247,6 +247,9 @@ import UserNotifications
     @ObservationIgnored var filmLoading: Set<String> = []      // 正在下载的
     @ObservationIgnored var filmAsking: Set<String> = []      // 正在问做好了没有的
     @ObservationIgnored var filmSending = 0      // 交出去了、还没等到回信的
+    var filmLost: Set<String> = []      // 那边不认这张单子的（多半换成了别的账号的密钥）
+    @ObservationIgnored var brushing: Set<UUID> = []      // 哪几个泡泡正画着图、交着视频单子
+    @ObservationIgnored let smalls: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.totalCostLimit = 80_000_000; return c }()      // 解好的小图（见 small）
     @ObservationIgnored var filming: Task<Void, Never>?      // 隔一会儿去看一眼做好了没有
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
@@ -276,6 +279,7 @@ import UserNotifications
         let turn: (chat: UUID, lines: [(id: UUID, mine: Bool, text: String)])?
         let offered: Set<String>?
         let lease: Lease
+        let streaming: Bool      // 正往外写着；不是就是正画着图（见 brushing）
         var parked: CheckedContinuation<Void, Never>?      // 写到要动手那步，等着回来
     }
     @ObservationIgnored private var drifts: [UUID: Drift] = [:]
@@ -399,6 +403,7 @@ import UserNotifications
             UserDefaults.standard.removeObject(forKey: "removed.whole")
             if let gone = UUID(uuidString: s), entries.contains(where: { $0.id == gone }) { drop(gone) }
         }
+        tossLeft()
         loadUnsent()
         if let last = Home.recent(entries).first { open(last.id) }      // 打开最近聊的那段（自己排过顺序的，最上面不一定是它）
         adoptOld()
@@ -562,10 +567,11 @@ import UserNotifications
         if let f = foot, i < f { foot = f + lines.count }
     }
 
-    /// 对方最近发的那张图：眼前这截没有，往早的几截里找
-    func lastPhoto() -> String? {
-        if let n = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures.last { return n }
-        return earlierLine { $0.mine ? $0.pictures?.last : nil }
+    /// 对方最近发的那张图：眼前这截没有，往早的几截里找。which：那一条里的第几张（从 1 数），不写是最后一张
+    func lastPhoto(_ which: Int? = nil) -> String? {
+        let all = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures ?? earlierLine { l in l.mine ? l.pictures.flatMap { $0.isEmpty ? nil : $0 } : nil } ?? []
+        guard let which else { return all.last }
+        return all.indices.contains(which - 1) ? all[which - 1] : nil
     }
 
     /// 眼前这截没有的，从近到远往早的几截里找
@@ -987,13 +993,14 @@ import UserNotifications
         owe()
         (readHosts, passing, pageRead) = ([], [:], nil)      // 在这段读过的网页不带去别的对话：那边要读重新读、重新看让不让
         let steady = older.isEmpty && !calling && !Home.asking, gate = head?.gate == true      // 重新说的、打电话的、Siri 等着的：照旧停下
-        if writing, streaming, steady, !gate, !interjected, let work, let b = current, let at = bubbles.firstIndex(where: { $0 === b }) {
+        let paying = current.map { brushing.contains($0.id) } == true      // 画着图、视频单子正交着：钱花出去了，也让它在后面做完
+        if writing, streaming && !interjected || paying, steady, !gate, let work, let b = current, let at = bubbles.firstIndex(where: { $0 === b }) {
             save()      // 盘上这一段写着「回复已中断」（见 line）：App 这时候被关掉，回来看得见、能再试
             var from = head.flatMap { h in bubbles.firstIndex { $0 === h } } ?? at
             while from > 0, bubbles[from - 1].mine { from -= 1 }      // 对方这一回说的也带着：贴在上面的资料只在内存里
             from = min(from, at)
             let asked = Set(turn?.lines.map(\.id) ?? [])      // 群里第二家说的时候，对方那句隔着前一家
-            drifts[id] = Drift(task: work, lines: bubbles[..<from].filter { $0.mine && asked.contains($0.id) } + bubbles[from...], current: b, head: head, who: speaking, queue: queue, turn: turn, offered: offered, lease: Lease("AI 回复"))
+            drifts[id] = Drift(task: work, lines: bubbles[..<from].filter { $0.mine && asked.contains($0.id) } + bubbles[from...], current: b, head: head, who: speaking, queue: queue, turn: turn, offered: offered, lease: Lease("AI 回复"), streaming: streaming)
             Live.drop()
             (self.work, writing, streaming, head, current) = (nil, false, false, nil, nil)
         } else if writing, steady {
@@ -1020,7 +1027,7 @@ import UserNotifications
             d.lease.end()
             for x in d.lines { if let i = bubbles.firstIndex(where: { $0.id == x.id }) { bubbles[i] = x } else { bubbles.append(x) } }
             (work, head, current, speaking, queue, turn, offered) = (d.task, d.head, d.current, d.who, d.queue.filter { here($0.who) }, d.turn, d.offered)
-            (streaming, writing) = (true, true)
+            (streaming, writing) = (d.streaming, true)
             if let line = owed.removeValue(forKey: id), late.remove(line) != nil { interjected = true }      // 答完这句，再答那条语音
             d.parked?.resume()      // 写到要动手那步等着的：接着做
             return
@@ -1051,7 +1058,7 @@ import UserNotifications
     func gone(_ b: Bubble) -> Bool { isGroup && !b.who.isEmpty && !here(b.who) }
 
     /// 正写着 b 的这一次，是不是在后面写着。认气泡，不光认哪段对话：同一段里前一次停掉的，不能把后一次的记录摘走
-    private func away(_ chat: UUID, _ b: Bubble) -> Bool { drifts[chat].map { $0.current === b } == true }
+    func away(_ chat: UUID, _ b: Bubble) -> Bool { drifts[chat].map { $0.current === b } == true }
 
     /// 在后面写着的不要了（删了那段、断开了那家）
     private func scrap(_ chat: UUID) {
@@ -1390,11 +1397,19 @@ import UserNotifications
                             forgets += 1      // 以前贴过的记忆里可能有这条：都不再贴
                         }
                         if i < b.acts.count { b.acts[i] = acts[i] }      // 清理过参数的也写回去
+                        while away(chat, b), !Task.isCancelled { await park(chat, b) }      // 画着图的时候去了别的对话：图先存进那段，后面的等回来再接着
+                        let paid = Reel.named(acts[i].result) != nil
                         if Task.isCancelled {
                             if bubbles.contains(where: { $0 === b }) { b.acts = Array(acts[...i]); save() }      // 只留做完的几步
-                            else { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
+                            else if erased.contains(b.id) || !entries.contains(where: { $0.id == chat }) { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
+                            else if paid, id == chat {      // 视频单子交上去了才停下的：卡片放回去，做好了看得到
+                                (b.acts, b.doing) = (Array(acts[...i]), "")
+                                putBack([b], at: bubbles.firstIndex { ($0.at ?? .distantPast) > (b.at ?? .distantPast) } ?? bubbles.count)
+                                save()
+                            } else { Home.unschedule(acts[i...i]) }      // 走开了：前面做完的几步那段里记着，只撤没记上的这一步
                             return
                         }
+                        if paid || acts[i].shot != nil { save() }      // 花了钱的先存下，不等后面几步
                         if !first.thought.isEmpty || acts[i].name == "make" { first.thought += "\n\n- \(acts[i].brief)\n\n" }
                     }
                     b.doing = ""
@@ -2460,6 +2475,8 @@ extension Home {
         let more = bubbles.count + groups.reduce(0) { $0 + $1.lines.count } - had      // 中间又从手机里拿出来几句：边界跟着挪
         view = (was: (before.0 + more, before.1.map { $0 + more }), now: (top, foot))
         save()      // 删空了不存（盘上还是原来那段），撤销时间过了再整段删
+        let files = Home.media(groups.flatMap(\.lines))
+        UserDefaults.standard.set(files.isEmpty || blank ? nil : [id.uuidString] + files, forKey: "removed.media")      // 这几秒里 App 被划掉：下次打开把图和录音删干净
         // 里面排着的提醒先撤（被划掉 App 也不会再响），撤销时原样排回去
         let tickets = groups.flatMap(\.lines).flatMap(\.acts).filter { $0.gone != true }.compactMap { $0.ticket ?? $0.spot }
         if !tickets.isEmpty {
@@ -2487,6 +2504,7 @@ extension Home {
         lineTurn += 1
         removed = nil
         UserDefaults.standard.removeObject(forKey: "removed.whole")
+        UserDefaults.standard.removeObject(forKey: "removed.media")
         erased.subtract(r.groups.flatMap(\.lines).map(\.id))
         for g in r.groups.sorted(by: { $0.at < $1.at }) { putBack(g.lines, at: min(g.at, bubbles.count)) }
         if let v = view, (top, foot) == window(v.now, r.groups) { (top, foot) = v.was }      // 没翻动过：画到哪也还原（删的正好在边上时，光按位置推不回来）
@@ -2520,10 +2538,25 @@ extension Home {
 
     /// 这几句真没了：里面的图、录音一起删，不留在手机里、也不进备份
     private func tossMedia(_ lines: [Bubble]) {
-        for one in lines {
-            for n in one.pictures + one.acts.compactMap(\.shot) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
-            if let u = voiceURL(one.voice) { try? FileManager.default.removeItem(at: u) }
+        toss(Home.media(lines))
+        UserDefaults.standard.removeObject(forKey: "removed.media")
+    }
+    private static func media(_ lines: [Bubble]) -> [String] { lines.flatMap { $0.pictures + $0.acts.compactMap(\.shot) + [$0.voice] }.filter { !$0.isEmpty } }
+    private func toss(_ names: [String]) {
+        for n in names { if let u = pictureURL(n) ?? voiceURL(n) { try? FileManager.default.removeItem(at: u) } }
+    }
+
+    /// 上回删了几句、图和录音还没来得及删就被划掉：接着删。盘上那段还写着它的（没存进去）就留着
+    func tossLeft() {
+        let d = UserDefaults.standard
+        guard let all = d.stringArray(forKey: "removed.media"), let chat = all.first.flatMap(UUID.init(uuidString:)) else { return }
+        var used = Set<String>()
+        if entries.contains(where: { $0.id == chat }) {
+            guard let page = disk.sync(execute: { [shelf] in shelf.page(chat) }) else { return }      // 这会儿读不出来：下回再说
+            used = Set(page.lines.flatMap { ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) + [$0.voice ?? ""] })
         }
+        toss(all.dropFirst().filter { !used.contains($0) })
+        d.removeObject(forKey: "removed.media")
     }
 
     /// 通话里这一来一回：她那句之后、她下一句之前 AI 回的，都记上「语音通话」（存由调用的地方定）

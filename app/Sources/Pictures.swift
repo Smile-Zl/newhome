@@ -33,6 +33,17 @@ extension Home {
 
     func picture(_ name: String) -> Data? { passing[name] ?? pictureURL(name).flatMap { try? Data(contentsOf: $0) } }
 
+    /// 格子、长条里的小图：按画面上要多大解开，不把两千见方的原图一张张摊进内存。side：画面上长边大约多少点
+    func small(_ name: String, _ side: CGFloat) -> UIImage? { small(name, side) { picture(name) } }
+    func small(_ data: Data, _ side: CGFloat) -> UIImage? { small("\(data.count).\(data.suffix(256).hashValue)", side) { data } }
+    private func small(_ key: String, _ side: CGFloat, _ load: () -> Data?) -> UIImage? {
+        let k = "\(key)|\(Int(side))" as NSString
+        if let had = smalls.object(forKey: k) { return had }
+        guard let img = load().flatMap({ Home.shrink($0, side: side * 3) }) else { return nil }
+        smalls.setObject(img, forKey: k, cost: Int(img.size.width * img.size.height) * 4)
+        return img
+    }
+
     /// 改外观时样例里那张图：头一回画一张存下，以后都用它（被清掉了就再画）
     func demoPicture() -> String? {
         if let n = UserDefaults.standard.string(forKey: "demo.picture"), picture(n) != nil { return n }
@@ -273,7 +284,7 @@ struct PictureStrip: View {
         ScrollView(.horizontal) {
         HStack(spacing: 6) {
             ForEach(names, id: \.self) { n in
-                if let d = home.picture(n), let img = UIImage(data: d) {
+                if let img = home.small(n, names.count == 1 ? 320 : 200) {
                     Image(uiImage: img).resizable().scaledToFill()
                         .frame(width: names.count == 1 ? 180 : 96, height: names.count == 1 ? 180 : 96)
                         .clipShape(.rect(cornerRadius: 14))
@@ -297,13 +308,14 @@ struct PictureStrip: View {
 
 /// 输入框上面待发的图
 struct PendingPictures: View {
+    @Environment(Home.self) private var home
     @Binding var picked: [Data]
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(picked.indices, id: \.self) { i in
-                    if let img = UIImage(data: picked[i]) {
+                    if let img = home.small(picked[i], 120) {
                         Image(uiImage: img).resizable().scaledToFill().frame(width: 60, height: 60).clipShape(.rect(cornerRadius: 12))
                             .overlay(alignment: .topTrailing) {
                                 Button { picked.remove(at: i) } label: { Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6)) }
