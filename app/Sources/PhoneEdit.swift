@@ -136,7 +136,7 @@ extension Home {
         }
         if done { r.isCompleted = true; did.append("标成做完了") }
         do { try Phone.store.save(r, commit: true) } catch { r.reset(); return "没改成：\(error.localizedDescription)" }
-        return show(hit) + "：" + did.joined(separator: "，")
+        return "改好了：" + show(hit) + "：" + did.joined(separator: "，")
     }
 }
 

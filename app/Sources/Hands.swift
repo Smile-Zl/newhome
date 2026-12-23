@@ -33,6 +33,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         let line = String(result.prefix(200).prefix { !$0.isNewline })
         if line.hasPrefix("没有变化") { return false }
         if Act.reading.contains(name), ["没搜到", "没找到", "没有没做完"].contains(where: line.hasPrefix) { return false }      // 找过了，没有：这一步是做完的
+        if name == "apple_home_control", result.hasPrefix("「") { return !result.contains(" 好了") }      // 一个设备一行，成了的那行是「灯」off 好了
         if ["没", "「", "还没", "对方没", "对方不让", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了", "天气没查到", "搜索没成功", "打不开", "网址不对", "这个网址", "这个网页", "这一页没读出来", "这张打不开", "这张没存", "这个外部工具已经"].contains(where: line.hasPrefix) { return true }
         if name == "contact", line.hasPrefix("给「") { return line.contains("没发") }      // 写好了，对方没点发送
         if name.hasPrefix(Mcp.prefix) { return result.prefix(400).contains("〕\n出错了：") }
