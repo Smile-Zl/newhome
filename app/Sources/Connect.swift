@@ -225,6 +225,7 @@ struct Site: View {
 
         func makeUIView(context: Context) -> WKWebView {
             let c = WKWebViewConfiguration()
+            Site.used.insert(keep)
             let store = WKWebsiteDataStore(forIdentifier: Site.id(keep))
             let road = Client.road(proxy)
             store.proxyConfigurations = road.map { [$0] } ?? []      // 同一家的存放处会被重用：没代理也要明说
@@ -259,6 +260,12 @@ struct Site: View {
                 w.loadHTMLString("<meta name='viewport' content='width=device-width'><div style='font:17px -apple-system;padding:24px;color:#444'><p>" + String(localized: "无法打开。") + "</p><p>\(why)</p>\(again)</div>", baseURL: nil)
             }
         }
+    }
+
+    /// 开过哪几家的官网：清网站数据时一起清
+    static var used: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "sites.used") ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: "sites.used") }
     }
 
     /// 每一家一个固定的存放处

@@ -106,8 +106,7 @@ extension Home {
         guard Locator.shared.usable else { return "对方刚关掉了位置" }      // 定位、查地名这几秒里关了：不给
         let age = Int(-l.timestamp.timeIntervalSinceNow)
         var out = "〔对方现在的位置〕" + (place.isEmpty ? "认不出地名" : place)
-        if precise { out += String(format: "\n坐标：%.3f, %.3f", l.coordinate.latitude, l.coordinate.longitude) }
-        else { out += "\n对方只给了大致位置（误差几公里），只到城市一级" }
+        if !precise { out += "\n对方只给了大致位置（误差几公里），只到城市一级" }      // 只给地名，不给坐标：设置里、系统弹窗里都是这么说的
         if age > 120 { out += "\n（这是 \(age / 60) 分钟前定的位）" }
         return out
     }

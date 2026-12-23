@@ -81,12 +81,12 @@
         }
       }
     },
-    "当你让 AI 拨打电话、发送信息和邮件，或查询联系方式时，用于在通讯录中查找联系人。": {
+    "当你让 AI 拨打电话、发送信息和邮件，或查询联系方式时，用于在通讯录中查找联系人，匹配到的姓名、联系方式和生日会发送给你使用的 AI。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used to find a contact when you ask the AI to make a call, send a message or email, or look up contact details."
+            "value": "Used to find a contact when you ask the AI to make a call, send a message or email, or look up contact details. The names, contact details, and birthdays found are sent to the AI you use."
           }
         }
       }

@@ -5,7 +5,6 @@ import UserNotifications
 /// 主动消息：开了的 AI 像自唤醒那样，自己定下次什么时候醒；醒来看看有没有想说的，有就发一条，没有就接着睡。
 /// 没给自己定，系统每天也叫醒它一次（免得忘了来）。现在靠手机后台叫醒，苹果不保证准点；以后服务器上线了到点推送
 nonisolated enum Reach {
-    static let task = "app.newhome.reach"
     static let fallback: TimeInterval = 24 * 3600      // 没定下次：一天后
     static let soonest: TimeInterval = 15 * 60         // 再快也隔一刻钟（多久来一次它自己看：对方喜欢常来就常来）
     static let latest: TimeInterval = 3 * 86_400       // 再慢也不超过三天

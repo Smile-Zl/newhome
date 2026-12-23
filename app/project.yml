@@ -104,10 +104,10 @@ targets:
         # 语音通话锁屏也不断（只在她开着通话时用）
         UIBackgroundModes: [audio, fetch]
         # 「帮我盯着」的事到点前在后台先查好
-        BGTaskSchedulerPermittedIdentifiers: [app.newhome.scout, app.newhome.reach]
+        BGTaskSchedulerPermittedIdentifiers: [app.newhome.scout]
         NSUserActivityTypes: [INSendMessageIntent]
         NSAlarmKitUsageDescription: 当你让 AI 设定闹钟或计时器时使用，设备静音时也会响铃。
-        NSContactsUsageDescription: 当你让 AI 拨打电话、发送信息和邮件，或查询联系方式时，用于在通讯录中查找联系人。
+        NSContactsUsageDescription: 当你让 AI 拨打电话、发送信息和邮件，或查询联系方式时，用于在通讯录中查找联系人，匹配到的姓名、联系方式和生日会发送给你使用的 AI。
         NSPhotoLibraryUsageDescription: 当你让 AI 查找某张照片或截图时，用于在相册中查找。文字和画面识别在本机进行，识别结果和找到的照片会发送给你使用的 AI。
         NSPhotoLibraryAddUsageDescription: 当你将 AI 生成的图片或对话中的图片存储到相册时使用。
         NSHomeKitUsageDescription: 当你让 AI 查看和控制「家庭」App 中的设备时使用。

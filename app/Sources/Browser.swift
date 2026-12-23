@@ -696,20 +696,29 @@ struct SitesPage: View {
         } message: { Text("将退出在内置浏览器中登录的所有网站。") }
     }
 
+    /// 内置浏览器的，加上连接 AI 时在官网登录留下的（一家一个存放处）
+    private static var stores: [WKWebsiteDataStore] {
+        [WebDesk.store] + Site.used.union(Home.shared?.minds.map(\.keyID) ?? []).sorted().map { WKWebsiteDataStore(forIdentifier: Site.id($0)) }
+    }
+
     private func load() async {
-        sites = Set(await WebDesk.store.dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()).map(\.displayName)).sorted()
+        var all = Set<String>()
+        for s in SitesPage.stores { all.formUnion(await s.dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()).map(\.displayName)) }
+        sites = all.sorted()
         ready = true
     }
 
     /// 删了登录，也不再算开过、同意过
     private func drop(_ names: [String]) async {
         let kinds = WKWebsiteDataStore.allWebsiteDataTypes()
-        let all = await WebDesk.store.dataRecords(ofTypes: kinds).filter { names.contains($0.displayName) }
-        await WebDesk.store.removeData(ofTypes: kinds, for: all)
-        let jar = WebDesk.store.httpCookieStore      // 开着的网页手里还攥着登录用的小票：一张张撕掉
-        for c in await jar.allCookies() {
-            let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
-            if names.contains(where: { d == $0 || d.hasSuffix("." + $0) }) { await jar.deleteCookie(c) }
+        for store in SitesPage.stores {
+            let all = await store.dataRecords(ofTypes: kinds).filter { names.contains($0.displayName) }
+            await store.removeData(ofTypes: kinds, for: all)
+            let jar = store.httpCookieStore      // 开着的网页手里还攥着登录用的小票：一张张撕掉
+            for c in await jar.allCookies() {
+                let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
+                if names.contains(where: { d == $0 || d.hasSuffix("." + $0) }) { await jar.deleteCookie(c) }
+            }
         }
         for n in names {
             func gone(_ s: String) -> Bool { s == n || s.hasSuffix("." + n) }
