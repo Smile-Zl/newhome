@@ -1213,7 +1213,7 @@ struct CoreTests {
         // 对方说了下一句：想的、搜的不再带，编号也去掉（编号跟想的那条配着，只剩一半会被退回）
         let later = input([Turn(mine: true, text: "改回去"), Turn(mine: false, text: said.text, acts: [act], raw: said.raw), Turn(mine: false, text: "好了"), Turn(mine: true, text: "谢谢")])
         #expect(kinds(later) == ["developer", "user", "message", "function_call", "function_call_output", "assistant", "user"])
-        #expect(later[2]["id"] == nil && later[3]["id"] == nil && later[3]["call_id"] as? String == "call_1" && later[4]["output"] as? String == "改回去了")
+        #expect(later[2]["id"] == nil && later[2]["content"] as? String == "我来改。" && later[2]["phase"] as? String == "commentary" && later[3]["id"] == nil && later[3]["call_id"] as? String == "call_1" && later[4]["output"] as? String == "改回去了")
 
         // 原样丢了（遮过、换过型号）：照字重写，编号两头对得上
         let plain = input([Turn(mine: true, text: "改回去"), Turn(mine: false, text: "我来改。", acts: [act])])

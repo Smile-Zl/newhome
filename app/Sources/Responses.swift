@@ -86,8 +86,8 @@ nonisolated extension Client {
         for i in items.indices {
             items[i]["id"] = nil
             items[i]["status"] = nil
-            if let said = items[i]["content"] as? [[String: Any]] {      // 说的话只留字（出处那些不用再带）
-                items[i]["content"] = said.map { ["type": "output_text", "text": $0["text"] as? String ?? $0["refusal"] as? String ?? ""] as [String: Any] }
+            if let said = items[i]["content"] as? [[String: Any]] {      // 没有编号的，说的话要写成一整段字（照它的接口定义）
+                items[i]["content"] = said.map { $0["text"] as? String ?? $0["refusal"] as? String ?? "" }.joined()
             }
             guard kind(items[i]) == "function_call", let a = acts.first(where: { $0.id == items[i]["call_id"] as? String }) else { continue }
             items[i]["arguments"] = JSON.read(a.input) == nil ? "{}" : a.input      // 写过的整份代码，隔了几句只留个头
