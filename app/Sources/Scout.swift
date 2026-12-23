@@ -90,6 +90,7 @@ extension Home {
     /// 把快到点的跟进先查好，换进那条还没发的通知里。前台、后台同时进来只查一回
     func scout() async {
         defer { Scout.plan() }
+        landFollows()
         Scout.tidy()
         for w in Scout.due() {
             if Task.isCancelled { return }
@@ -119,6 +120,15 @@ extension Home {
                 continue
             }
             Scout.list = Scout.list.map { var x = $0; if x.ticket == now.ticket { x.found = text }; return x }
+        }
+    }
+
+    /// 查好的跟进到点了：像发消息一样放进那段对话，不等对方点通知（不点的话，过一天就丢了，查的钱也白花）
+    func landFollows(_ all: [Watch] = Scout.list) {
+        for w in all where w.at <= Date.now.timeIntervalSince1970 {
+            guard let text = w.found, let chat = UUID(uuidString: w.chat), entries.contains(where: { $0.id == chat }), !(chat == id && writing) else { continue }      // 它正在那段里说话：等说完
+            Scout.remove([w.ticket])
+            bring(text, who: w.ai.isEmpty ? using : w.ai, chat: chat, at: Date(timeIntervalSince1970: w.at))
         }
     }
 

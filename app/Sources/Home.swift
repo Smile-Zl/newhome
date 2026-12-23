@@ -731,11 +731,11 @@ import UserNotifications
     func see(back: Bool = false) { if looking, back || watching, unseen.contains(id.uuidString) { unseen.remove(id.uuidString) } }
 
     /// 没开着的那段来了一句：列表上露出这句、改时间、排到上面（跟开着时存盘一样）。那句先替它存着，打开时放进去
-    func surface(_ chat: UUID, _ text: String) {
+    func surface(_ chat: UUID, _ text: String, at: Date = .now) {
         guard let i = entries.firstIndex(where: { $0.id == chat }) else { return }
         var all = entries
         var e = all.remove(at: i)
-        (e.date, e.last) = (.now, Home.preview([Bubble(mine: false, text: text)]))
+        (e.date, e.last) = (max(e.date, at), Home.preview([Bubble(mine: false, text: text)]))
         all.insert(e, at: e.pinned == true ? i : Home.top(all))
         entries = all
         if !staged { disk.async { [shelf, entries] in shelf.keep(entries) } }

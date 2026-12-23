@@ -130,20 +130,25 @@ extension Home {
         deliver(r.text, why: r.why, from: m, chat: e.id)
     }
 
-    /// 放进那段对话（开着就直接放，没开着等打开时放），再发一条通知
-    private func deliver(_ text: String, why: String, from m: Mind, chat: UUID) {
+    /// 它自己来的一句放进那段对话：开着就直接放；没开着先存着，打开时放进去，列表上先露出来
+    func bring(_ text: String, why: String = "", who: String, chat: UUID, at: Date = .now) {
         if chat == id {
             let b = Bubble(mine: false, text: text)
-            (b.at, b.when, b.who) = (.now, Home.stamp(.now), m.id)
+            (b.at, b.when, b.who) = (at, Home.stamp(at), who)
             if !why.isEmpty { b.thought = String(localized: "主动发消息的原因：\(why)") }
             place(b)
         } else {
             var all = Reach.waiting
-            all[chat.uuidString, default: []].append(["text": text, "why": why, "who": m.id, "at": String(Date.now.timeIntervalSince1970)])
+            all[chat.uuidString, default: []].append(["text": text, "why": why, "who": who, "at": String(at.timeIntervalSince1970)])
             Reach.waiting = all
-            surface(chat, text)
+            surface(chat, text, at: at)
         }
         miss(chat)
+    }
+
+    /// 放进那段对话，再发一条通知
+    private func deliver(_ text: String, why: String, from m: Mind, chat: UUID) {
+        bring(text, why: why, who: m.id, chat: chat)
         if chat == id, looking, UIApplication.shared.applicationState == .active { return }      // 正看着这段：消息已经在眼前，不再弹通知
         let tint = paintHex(\.accent)
         // 普通通知：跟着系统的专注模式走（不用通信通知，不突破专注）

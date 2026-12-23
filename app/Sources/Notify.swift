@@ -119,6 +119,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let chat = (response.notification.request.content.userInfo["chat"] as? String).flatMap(UUID.init(uuidString:))
         let brief = response.notification.request.content.userInfo["brief"] as? Bool == true
         let follow = response.notification.request.content.userInfo["follow"] as? String
+        let found = response.notification.request.content.userInfo["found"] != nil      // 后台查好了结果的
         let ticket = response.notification.request.identifier
         let call = response.notification.request.content.userInfo["call"] as? String
         let ai = response.notification.request.content.userInfo["ai"] as? String
@@ -137,6 +138,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
             if let app, let u = URL(string: "newhome://app/\(app)") { Home.shared?.open(u); return }      // 小应用定的（番茄钟到点）：回到那个小应用
             if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
             if Scout.found(ticket) != nil { Home.shared?.foundFollow(ticket, chat: chat); return }      // 后台已经查好了：直接给结果
+            if found, let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.goChat += 1; return }      // 结果已经放进那段对话了：去看就行，不再办一遍
             if let follow { Home.shared?.followed(follow, chat: chat, every: every, ai: ai); return }      // 点了「帮我盯着」的
             if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.goChat += 1 }
         }

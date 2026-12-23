@@ -338,6 +338,23 @@ struct CoreTests {
         #expect(!home.unseen.contains(b.uuidString))      // 删了的不留记号
     }
 
+    @MainActor @Test func 查好的跟进到点自己进对话() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
+        let a = UUID(), b = UUID(), day = Date.now.addingTimeInterval(-86_400)
+        let all = [Entry(id: a, title: "甲", date: day), Entry(id: b, title: "乙", date: day)]
+        for e in all { try shelf.save(Page(id: e.id, lines: [.init(id: UUID(), mine: true, text: e.title, at: day)]), all) }
+        let home = Home(shelf: shelf)
+        home.open(a)
+        func watch(_ t: String, _ chat: UUID, _ at: Double, _ found: String?) -> Watch { Watch(ticket: t, about: "快递", chat: chat.uuidString, ai: "x", at: Date.now.timeIntervalSince1970 + at, found: found) }
+        home.landFollows([watch("t1", b, -30, "快递到驿站了"), watch("t2", b, 600, "还没到点"), watch("t3", a, -30, nil), watch("t4", a, -30, "眼前这段的")])
+        #expect(home.entries.first(where: { $0.id == b })?.last == "快递到驿站了")
+        #expect(home.bubbles.map(\.text) == ["甲", "眼前这段的"])      // 开着的直接放；没查到的不放
+        home.open(b)
+        #expect(home.bubbles.map(\.text) == ["乙", "快递到驿站了"] && home.bubbles.last?.mine == false)      // 没开着的打开时放进去，没到点的不放
+        home.drop(a)
+        home.drop(b)
+    }
+
     @MainActor @Test func 叫别家帮忙() async throws {
         let home = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
         let me = Mind(id: "deepseek", name: "DeepSeek", base: "http://127.0.0.1:8099/v1", style: .openai, models: ["deepseek-chat"], model: "deepseek-chat")
@@ -1741,7 +1758,7 @@ struct CoreTests {
         #expect(Home.restate(moved, "（对方在聊天里取消了）") == "定好了：明天 8:00 提醒「起床」（对方在聊天里取消了）")
     }
 
-    @Test func 跟进提前查() {
+    @MainActor @Test func 跟进提前查() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let soon = Watch(ticket: "a", about: "快递", chat: "c", ai: "x", at: now.timeIntervalSince1970 + 600)
         let later = Watch(ticket: "b", about: "比分", chat: "c", ai: "x", at: now.timeIntervalSince1970 + 7200)
