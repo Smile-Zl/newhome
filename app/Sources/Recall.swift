@@ -537,7 +537,7 @@ extension Home {
         let masks = try await vault?.chatMasks(asked) ?? [:]      // 查不到盖住了哪些，就先不发
         // 以前的引用没记是哪句：盖过字的库里就不带，免得忘掉的话从引用里回来
         let loose = shown.contains { $0.quote != nil && $0.quoteOf == nil } ? !((try await vault?.chatMasks() ?? [:]).isEmpty) : false
-        var out: [Turn] = [], broke = bare, lifeSeen = false
+        var out: [Turn] = [], broke = bare, lifeSeen = false, veiled = false      // veiled：这一回合里有刚收回、刚盖住的
         newDay()      // 一回合跨过半夜：昨天贴的这次也不发
         let memos = !off.contains(.memory)      // 关了记忆：以前贴的也不再贴（滑块拉到 0 时贴的只有它自己的样子）
         let recentPictures = Recall.nearPictures(shown.filter(\.mine).map { ($0.id, $0.pictures.count) })
@@ -566,7 +566,7 @@ extension Home {
                 for j in acts.indices where readPrivate(acts[j], in: b) && !acts[j].result.hasPrefix("对方还没同意") {
                     if i < last || !stillGranted(acts[j], in: b) { acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hid = true }
                 }
-                if hid { raw = ""; cut = true }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
+                if hid { raw = ""; cut = true; veiled = veiled || i > last }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
             }
             // 日历、提醒、家里的设备：以前回合读到的不再带；这一回合里读的，开关关了、系统权限撤了、断开了也不带
             var hidLife = false
@@ -580,9 +580,9 @@ extension Home {
                 if let w = d["who"] as? String, Person.number(w) != nil || w.contains("@") { d["who"] = "（不再带）"; acts[j].input = JSON.write(d); if !Home.barred(acts[j]) { acts[j].result = "（办过了，号码不再带）" }; hidLife = true }
             }
             // 读到以后，同一回合后面几步想的时候可能复述过：那几步的原样也不带
-            if hidLife || lifeSeen { raw = ""; cut = true }
+            if hidLife || lifeSeen { raw = ""; cut = true; veiled = veiled || i > last }
             if hidLife { lifeSeen = true }
-            if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true }      // 原样里也有盖住的字
+            if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true; veiled = veiled || i > last }      // 原样里也有盖住的字
             // 找帮手没问成的那段：换了别家来接这段聊天，也不带过去（原来那家自己写的，给它看没关系）
             if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.hasPrefix(Home.answered) { acts[j] = acts[j].slim } }
             if i > last, cut { broke = true }
@@ -610,7 +610,8 @@ extension Home {
                             pictures: images, shots: shots, sight: b.sight))
         }
         // 这一回合里哪一段的原样丢了（结果遮了、记忆改了），后面的思考签名都对不上：这一回合的原样整个不带
-        if claude, broke, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }
+        // 刚收回权限、刚盖住的：后面几步想的时候可能复述过，哪一家都不带
+        if claude && broke || veiled, let lm = out.lastIndex(where: \.mine) { for k in out.indices where k > lm { out[k].raw = "" } }
         return out
     }
 

@@ -570,7 +570,7 @@ nonisolated final class Wire: @unchecked Sendable {
     func reopen() throws {
         lock.withLock {
             opened = false; req?.endAudio(); req = nil; ring = []; queued = 0; gen += 1
-            jobs.forEach { $0.cancel() }; jobs = []
+            jobs.values.forEach { $0.cancel() }; jobs = [:]
         }
         synth.stopSpeaking(at: .immediate)
         player.stop()
@@ -583,7 +583,7 @@ nonisolated final class Wire: @unchecked Sendable {
 
     func close() {
         ears(nil)
-        let was = lock.withLock { let o = opened; opened = false; req?.endAudio(); req = nil; jobs.forEach { $0.cancel() }; jobs = []; gen += 1; return o }
+        let was = lock.withLock { let o = opened; opened = false; req?.endAudio(); req = nil; jobs.values.forEach { $0.cancel() }; jobs = [:]; gen += 1; return o }
         guard was else { return }
         synth.stopSpeaking(at: .immediate)
         player.stop()
@@ -635,15 +635,16 @@ nonisolated final class Wire: @unchecked Sendable {
         }
     }
 
-    private var jobs: [Task<Void, Never>] = []      // 接了声音服务：排着取声音的
+    private var jobs: [Int: Task<Void, Never>] = [:], jobNo = 0      // 接了声音服务：排着取声音的（第几个 → 还没取完的）
 
     /// 念一段：接了声音服务就用它（同时去取、按顺序放；出错退回 iPhone 自带的）
     func say(_ text: String) {
         player.volume = loudness
         guard Tts.ready else { system(text); return }
-        let (prev, mine) = lock.withLock { () -> (Task<Void, Never>?, Int) in queued += 1; return (jobs.last, gen) }
+        let (prev, mine, no) = lock.withLock { () -> (Task<Void, Never>?, Int, Int) in queued += 1; jobNo += 1; return (jobs.keys.max().flatMap { jobs[$0] }, gen, jobNo) }
         let pace = Voice.pace * (soft ? 0.9 : 1)      // 睡眠定时器开着：接的声音服务也慢一点
         let job = Task { [weak self] in
+            defer { if let self { self.lock.withLock { self.jobs[no] = nil } } }
             let pcm = try? await Tts.pcm(text, pace: pace)
             await prev?.value
             guard let self, !Task.isCancelled else { return }
@@ -653,7 +654,7 @@ nonisolated final class Wire: @unchecked Sendable {
                 self.system(text, gen: mine, counted: true)      // 取不到：用自带的声音念，占原来那个位
             }
         }
-        lock.withLock { jobs = Array(jobs.filter { !$0.isCancelled }.suffix(8)) + [job] }
+        lock.withLock { if gen == mine { jobs[no] = job } else { job.cancel() } }      // 刚挂断、刚打断：不取了
     }
 
     /// iPhone 自带的声音：先变成声音块，从同一个引擎放出来（这样回声消除认得它）
@@ -719,7 +720,7 @@ nonisolated final class Wire: @unchecked Sendable {
 
     /// 不念了：排着的都清掉
     func hush() {
-        lock.withLock { jobs.forEach { $0.cancel() }; jobs = []; gen += 1 }
+        lock.withLock { jobs.values.forEach { $0.cancel() }; jobs = [:]; gen += 1 }
         synth.stopSpeaking(at: .immediate)
         player.stop()
         mouth.reset()      // 停了就闭嘴，迟到的也不会再张开（时间线从头算）

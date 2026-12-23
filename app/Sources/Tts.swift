@@ -135,10 +135,15 @@ nonisolated enum Tts {
         ]
     }
 
-    /// 它真的是照着念的吗：说出来的字数差太多，就是自己接起话来了
+    /// 它真的是照着念的吗：漏了一大截的、自己接起话来的都不算。数字怎么念都行（15、十五）
     static func faithful(_ text: String, _ said: String) -> Bool {
-        let a = text.filter { $0.isLetter || $0.isNumber }.count, b = said.filter { $0.isLetter || $0.isNumber }.count
-        return a < 12 || b == 0 || (a / 2...a * 2 + 20).contains(b)
+        let a = text.lowercased().filter { $0.isLetter && !$0.isNumber }, b = said.lowercased().filter { $0.isLetter && !$0.isNumber }
+        let loose = text.filter { $0.isNumber || $0.isSymbol }.count * 4 + 1
+        guard !a.isEmpty else { return b.count <= loose + 6 }
+        var left: [Character: Int] = [:], hit = 0
+        for c in b { left[c, default: 0] += 1 }
+        for c in a where left[c, default: 0] > 0 { left[c, default: 0] -= 1; hit += 1 }
+        return Double(hit) >= Double(a.count) * 0.7 && Double(b.count) <= Double(a.count) * 1.4 + Double(loose)
     }
 
     private static func recite(_ text: String, key: String, voice: String, pace: Double) async throws -> Data {
@@ -152,7 +157,7 @@ nonisolated enum Tts {
         let late = Task { try? await Task.sleep(for: .seconds(120)); if !Task.isCancelled { line.cancel() } }      // 两分钟还没念完：不等了
         defer { late.cancel(); line.cancel(with: .normalClosure, reason: nil); s.finishTasksAndInvalidate() }
         return try await withTaskCancellationHandler {
-            var sound = Data(), said = ""
+            var sound = Data(), said: String?
             do {
                 for m in recital(text, voice: voice, pace: pace) { try await line.send(.string(JSON.write(m))) }
                 while true {
@@ -166,12 +171,12 @@ nonisolated enum Tts {
                     switch d["type"] as? String {
                     case "response.output_audio.delta":
                         if let b = (d["delta"] as? String).flatMap({ Data(base64Encoded: $0) }) { sound.append(b) }
-                    case "response.output_audio_transcript.done": said += d["transcript"] as? String ?? ""
+                    case "response.output_audio_transcript.done": said = (said ?? "") + (d["transcript"] as? String ?? "")
                     case "error": throw oops(d["error"] as? [String: Any])
                     case "response.done":
                         let all = d["response"] as? [String: Any]
                         guard all?["status"] as? String == "completed", !sound.isEmpty else { throw oops((all?["status_details"] as? [String: Any])?["error"] as? [String: Any]) }
-                        guard faithful(text, said) else { throw Trouble.said(String(localized: "未能获取音频")) }
+                        guard said.map({ faithful(text, $0) }) ?? true else { throw Trouble.said(String(localized: "未能获取音频")) }
                         return sound
                     default: continue
                     }
@@ -235,6 +240,7 @@ struct TtsPage: View {
     @State private var good = false
     @State private var player: AVAudioPlayer?
     @State private var sample = AVSpeechSynthesizer()
+    @State private var trial: Task<Void, Never>?      // 正在试听的那次：离开这页、换了服务就不要了
 
     /// 试听念的一句：界面是哪种语言就念哪种，档次也看那种的
     private var hello: String { String(localized: "你好呀，以后我就用这个声音跟你说话啦。") }
@@ -276,7 +282,7 @@ struct TtsPage: View {
                     if let k = kind.keys, let u = URL(string: k) { Link("获取 API 密钥", destination: u) }
                 }
                 Section {
-                    Button(busy ? "正在试听…" : "试听并保存") { Task { await check() } }.disabled(busy)
+                    Button(busy ? "正在试听…" : "试听并保存") { trial = Task { await check() } }.disabled(busy)
                 } footer: { Group { if let said { Text(said).foregroundStyle(good ? Color.secondary : Color.red) } }.foot() }
             }
           }
@@ -285,9 +291,9 @@ struct TtsPage: View {
         .modifier(Floor())
         .navigationTitle("语音朗读").navigationBarTitleDisplayMode(.inline)
         .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in voices += 1 }
-        .onDisappear { sample.stopSpeaking(at: .immediate); player?.stop() }
+        .onDisappear { trial?.cancel(); sample.stopSpeaking(at: .immediate); player?.stop() }
         .onChange(of: kind) { _, k in
-            sample.stopSpeaking(at: .immediate); player?.stop()
+            trial?.cancel(); sample.stopSpeaking(at: .immediate); player?.stop()
             voice = Tts.voice(k); key = ""; said = nil
             if k == .system { Tts.kind = .system }
         }
@@ -303,7 +309,7 @@ struct TtsPage: View {
         guard !k.isEmpty else { good = false; said = String(localized: "请填写 API 密钥"); return }
         do {
             let pcm = try await Tts.pcm(String(localized: "你好呀，以后我就用这个声音跟你说话啦。"), kind: which, key: k, voice: v)
-            guard (kind, key, voice) == asked else { return }
+            guard !Task.isCancelled, (kind, key, voice) == asked else { return }
             guard Keychain.write("tts.key." + which.rawValue, k) else { good = false; said = String(localized: "密钥未能保存"); return }
             Tts.setVoice(which, v)
             Tts.kind = which

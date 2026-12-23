@@ -287,6 +287,7 @@ nonisolated struct Reader {
 
     private func pieces() throws -> Said {
         var acts: [Act] = [], out: [[String: Any]] = []
+        if why == nil { throw Trouble.other(String(localized: "回复中断")) }      // 新接口说完了一定会说一声：没说就是断在半截
         for n in items.keys.sorted() {
             var x = items[n] ?? [:]
             if x["type"] as? String == "function_call" {
@@ -406,6 +407,8 @@ nonisolated struct Client: Sendable {
         if hands, at(400, 422), let bad = Client.culprit(why, tools), !Client.noSearch(toolSpot(model, bad)) { return .tool(bad) }      // 只嫌其中一样工具：拿掉那一样（名字里可能带 search，排在最前面）
         if status != nil {
             if search, at(400, 403, 404, 422), has("web_search", "enable_search", "search") { return .search }      // 这个账号、这个模型不让联网搜
+        } else if search, has("web_search", "enable_search") { return .search }
+        if status != nil {
             if !blind, at(400, 404, 415, 422), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(why) { return .eyes }      // 看不了图
         }
         guard at(400, 404, 422) else { return nil }
@@ -505,7 +508,7 @@ nonisolated struct Client: Sendable {
         } catch Trouble.busy where !stirred && tries < 2 {      // 先回了 200，流里才说忙不过来
             try await Task.sleep(for: .seconds(Client.pause(tries, nil)))
             return try await again(tries: tries + 1)
-        } catch Trouble.other(let why) where !began {      // 有的中转先回 200、在流里才说不认
+        } catch Trouble.other(let why) where !stirred {      // 有的中转先回 200、在流里才说不认（已经想出来一段的不重来，会重复）
             guard let f = fix(why, nil, turns: turns, tools: names, model: model, search: search, hands: hands, blind: blind, count: count) else { throw Trouble.other(why) }
             return try await mend(f)
         }
@@ -597,8 +600,9 @@ nonisolated struct Client: Sendable {
 
     /// 嫌的是哪一样工具（多半是外接的，参数说明写得不合它的规矩）：OpenAI 写名字，Claude 写第几个
     static func culprit(_ why: String, _ tools: [String]) -> String? {
-        if let m = why.firstMatch(of: /function '([^']+)'/), tools.contains(String(m.1)), m.1 != "web_search" { return String(m.1) }
-        if let m = why.firstMatch(of: /tools[.\[]([0-9]+)/), let n = Int(m.1), tools.indices.contains(n), !["", "web_search", "$web_search"].contains(tools[n]) { return tools[n] }
+        let ours = ["", "web_search", "$web_search", "load_tools"]      // 这几样不归这儿拿
+        if let m = why.firstMatch(of: /function '([^']+)'/), tools.contains(String(m.1)), !ours.contains(String(m.1)) { return String(m.1) }
+        if let m = why.firstMatch(of: /tools[.\[]([0-9]+)/), let n = Int(m.1), tools.indices.contains(n), !ours.contains(tools[n]) { return tools[n] }
         return nil
     }
 
@@ -657,7 +661,12 @@ nonisolated struct Client: Sendable {
                 }
             case .openai:
                 var m: [String: Any] = ["role": "assistant", "content": t.text]
-                if !acts.isEmpty { m["tool_calls"] = zip(ids, acts).map { ["id": $0, "type": "function", "function": ["name": $1.name, "arguments": JSON.read($1.input) == nil ? "{}" : $1.input]] as [String: Any] } }
+                if !acts.isEmpty {
+                    var calls = zip(ids, acts).map { ["id": $0, "type": "function", "function": ["name": $1.name, "arguments": JSON.read($1.input) == nil ? "{}" : $1.input]] as [String: Any] }
+                    // Gemini：这一回合里动手的那步要带着它给的签名，原样丢了的，照它文档说的写这一句（不写就整个退回来）
+                    if i > last, base.contains("googleapis.com") { calls[0]["extra_content"] = ["google": ["thought_signature": "skip_thought_signature_validator"]] }
+                    m["tool_calls"] = calls
+                }
                 if raw != nil || !acts.isEmpty || !t.text.isEmpty { said.append(raw ?? m) }
                 for (id, a) in zip(ids, acts) { said.append(["role": "tool", "tool_call_id": id, "content": a.result]) }
                 let seen = blind ? [] : acts.compactMap { t.shots[$0.id] }      // 截的屏：工具结果里放不了图，跟一句「这是截图」

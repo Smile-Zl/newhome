@@ -1242,6 +1242,7 @@ struct CoreTests {
         #expect(throws: Trouble.other(String(localized: "回复中断"))) { try read(.openai, [
             #"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","call_id":"c","name":"undo_look"}}"#,
             #"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#]) }
+        #expect(throws: Trouble.other(String(localized: "回复中断"))) { try read(.openai, [#"{"type":"response.output_text.delta","output_index":0,"delta":"说到一"}"#]) }      // 没说「说完了」就断了
         #expect(throws: Trouble.busy) { try read(.openai, [#"{"type":"response.failed","response":{"error":{"code":"server_error","message":"x"}}}"#]) }
         #expect(throws: Trouble.money) { try read(.openai, [#"{"type":"error","code":"insufficient_quota","message":"You exceeded your current quota"}"#]) }
     }
@@ -1264,7 +1265,20 @@ struct CoreTests {
         #expect(p?["ids"]?["items"] != nil && p?["type"]?["type"] as? String == "string" && deep["required"] as? [String] == ["ids"])
         #expect((p?["kind"]?["anyOf"] as? [[String: Any]])?.first?["items"] != nil)      // 里头的几选一留着
         #expect(Client.culprit("Invalid schema for function 'mcp_a': x", ["b", "mcp_a"]) == "mcp_a")
-        #expect(Client.culprit("tools.1.custom.input_schema: JSON schema is invalid", ["b", "mcp_a"]) == "mcp_a" && Client.culprit("messages.3: tool_use ids", ["b"]) == nil)
+        #expect(Client.culprit("tools.1.custom.input_schema: JSON schema is invalid", ["b", "mcp_a"]) == "mcp_a" && Client.culprit("messages.3: tool_use ids", ["b"]) == nil && Client.culprit("Invalid schema for function 'load_tools': x", ["load_tools"]) == nil)
+    }
+
+    @Test func Gemini原样丢了也接得上() {
+        let made = Turn(mine: false, text: "", acts: [Act(id: "x", name: "undo_look", input: "{}", result: "好"), Act(id: "y", name: "undo_look", input: "{}", result: "好")])
+        func calls(_ base: String, _ turns: [Turn]) -> [[String: Any]] {
+            let all = Client(base: base, style: .openai, key: "").body(turns, model: "m", system: "s")["messages"] as? [[String: Any]] ?? []
+            return all.compactMap { $0["tool_calls"] as? [[String: Any]] }.flatMap { $0 }
+        }
+        let g = "https://generativelanguage.googleapis.com/v1beta/openai"
+        let now = calls(g, [Turn(mine: true, text: "a"), made])
+        #expect(now.count == 2 && now[0]["extra_content"] != nil && now[1]["extra_content"] == nil)      // 只有第一个要带
+        #expect(calls(g, [Turn(mine: true, text: "a"), made, Turn(mine: true, text: "b")]).allSatisfy { $0["extra_content"] == nil })
+        #expect(calls("https://a.com/v1", [Turn(mine: true, text: "a"), made]).allSatisfy { $0["extra_content"] == nil })
     }
 
     @Test func GPT挑中间那档() {
@@ -1287,7 +1301,9 @@ struct CoreTests {
         let out = ((all[0]["session"] as? [String: Any])?["audio"] as? [String: Any])?["output"] as? [String: Any]
         #expect(out?["voice"] as? String == "coral" && out?["speed"] as? Double == 1.5)
         let text = "今天下午三点在西湖边见面，记得带上那把蓝色的伞。"
-        #expect(Tts.faithful(text, "今天下午三点在西湖边见面记得带上那把蓝色的伞") && !Tts.faithful(text, "好的") && Tts.faithful("好", "好的呀"))
+        #expect(Tts.faithful(text, "今天下午三点在西湖边见面记得带上那把蓝色的伞") && !Tts.faithful(text, "好的") && !Tts.faithful(text, "今天下午三点在西湖边见"))      // 漏了半句不算
+        #expect(Tts.faithful("好", "好。") && !Tts.faithful("好", "好的呀") && !Tts.faithful("几点了？", "现在是下午三点") && !Tts.faithful("好", ""))
+        #expect(Tts.faithful("气温 25℃，出门带件外套", "气温二十五摄氏度，出门带件外套") && Tts.faithful("iPhone 15 到了", "iPhone 十五到了"))
     }
 
     @Test func 思考那一行不摆代码不留空() {
