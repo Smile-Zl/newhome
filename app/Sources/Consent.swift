@@ -121,7 +121,7 @@ extension Home {
     func asking(_ name: String, kind: String, id: String) -> String { "对方还没同意把「\(name)」给你看。聊天里已经问了，等对方点「允许」后再读一次〔\(kind):\(id):\(whoAsks)〕" }
 
     /// 从「还没同意」那句里认出是哪一份、是哪个 AI 问的
-    static func asked(_ result: String) -> (kind: String, id: String, ai: String)? {
+    nonisolated static func asked(_ result: String) -> (kind: String, id: String, ai: String)? {
         guard let a = result.lastIndex(of: "〔"), let b = result.lastIndex(of: "〕"), a < b else { return nil }
         let parts = result[result.index(after: a)..<b].split(separator: ":", maxSplits: 2).map(String.init)
         return parts.count == 3 ? (parts[0], parts[1], parts[2]) : nil

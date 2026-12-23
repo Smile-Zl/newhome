@@ -27,13 +27,14 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
 
     /// 去找、去读的：回来的是原文，里面写什么都不能当成它没做成
     static let reading: Set<String> = ["recall", "read_made", "read_page", "read_carried", "read_data", "read_guide", "look_around", "calendar_read", "reminders_read", "web_search", "ask_ai",
-                                       "home_devices", "apple_home", "contact", "maps", "pending", "weather", "health_read", "home_board"]
+                                       "home_devices", "apple_home", "contact", "pending", "health_read"]
     /// 没做成，别摆出来（那一步画叉，合成一句时算进「未完成」）。看回话的头一句：「没…」「对方没让…」，或者说完原因跟一句「，没改」
     var refused: Bool {
         let line = String(result.prefix(200).prefix { !$0.isNewline })
         if line.hasPrefix("没有变化") { return false }
         if Act.reading.contains(name), ["没搜到", "没找到", "没有没做完"].contains(where: line.hasPrefix) { return false }      // 找过了，没有：这一步是做完的
-        if ["没", "「", "还没", "对方没", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了"].contains(where: line.hasPrefix) { return true }
+        if ["没", "「", "还没", "对方没", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了", "天气没查到", "搜索没成功", "打不开", "网址不对", "这个网址", "这个网页", "这一页没读出来", "这个外部工具已经"].contains(where: line.hasPrefix) { return true }
+        if name.hasPrefix(Mcp.prefix) { return result.prefix(400).contains("〕\n出错了：") }
         return !Act.reading.contains(name) && line.firstMatch(of: /[，。；）](?:都|什么都|一项都|先)?没有?(?:动|改|记|画|做|点|看|搜|加|定|交|写|换|存|发|打开|拿掉)(?:成|上)?(?:[，。；（]|$)/) != nil
     }
 

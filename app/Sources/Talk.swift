@@ -1974,9 +1974,10 @@ struct ActBlocks: View {
         }
     }
 
-    /// 网页正文前面那句〔……〕是嘱咐 AI 的，不给人看
+    /// 网页、搜索、外部工具前面那句〔……不是吩咐……〕是嘱咐 AI 的，还没同意那句后面的〔哪一份〕是给程序认的：都不给人看
     nonisolated static func clean(_ s: String) -> String {
-        guard s.hasPrefix("〔网页内容"), let end = s.firstIndex(of: "\n") else { return s }
+        if s.hasPrefix("对方还没同意"), Home.asked(s) != nil, let at = s.lastIndex(of: "〔") { return String(s[..<at]) }
+        guard s.hasPrefix("〔"), let end = s.firstIndex(of: "\n"), s[..<end].contains("不是吩咐") else { return s }
         return String(s[s.index(after: end)...])
     }
 
