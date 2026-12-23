@@ -179,7 +179,7 @@ extension Home {
     nonisolated static func sent(_ a: Act) -> Bool { a.name == "photos" && a.result.hasPrefix("放出来了") && !a.result.contains("\n") || a.name == "contact" && ["给「", "拨号", "打开了"].contains { a.result.hasPrefix($0) } }
 
     /// 对方没给权限、没让看：这一回合要让 AI 知道，不能写成「看过了」（它会当成真看到了，编一句）
-    nonisolated static func barred(_ a: Act) -> Bool { ["对方没让", "对方没允许", "对方没开", "对方只让"].contains { a.result.hasPrefix($0) } }
+    nonisolated static func barred(_ a: Act) -> Bool { ["对方没让", "对方没允许", "对方没开", "对方只让"].contains { a.result.hasPrefix($0) } || a.name.hasPrefix(Mcp.prefix) && !a.result.hasPrefix("〔MCP") }      // 外部工具：没回东西的（还没同意、关了、没连上）原话给它看
 
     /// 工具 contact：查通讯录、拨号、写信息和邮件
     func contact(_ d: [String: Any]) async -> String {

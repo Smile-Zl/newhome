@@ -125,12 +125,18 @@ nonisolated struct MemeBox: Sendable {
         if still || n < 2 { return CGImageSourceCreateThumbnailAtIndex(src, 0, small as CFDictionary).map { UIImage(cgImage: $0) } ?? UIImage(data: d) }      // 原图可能两千见方，一张就十几 MB
         var frames: [UIImage] = [], long = 0.0
         for i in 0..<n {
+            if Task.isCancelled { return nil }      // 一下滑过去了：不拆了
             let info = (CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             let t = (info?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (info?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
             long += t < 0.02 ? 0.1 : t
             if i % step == 0 || i == n - 1, let cg = CGImageSourceCreateThumbnailAtIndex(src, i, small as CFDictionary) { frames.append(UIImage(cgImage: cg)) }
         }
         return frames.isEmpty ? UIImage(data: d) : UIImage.animatedImage(with: frames, duration: long)
+    }
+
+    /// 在后台取图和描述（滑走了会跟着停）
+    @concurrent func look(_ id: String, still: Bool, had: UIImage?) async -> (image: UIImage?, words: String) {
+        (had ?? picture(id, still: still), all().first { $0.id == id }?.words ?? "")
     }
 }
 
@@ -211,14 +217,12 @@ struct MemeView: View {
             g.bounds(of: .scrollView).map { $0.insetBy(dx: 0, dy: -400).intersects(CGRect(origin: .zero, size: g.size)) } ?? true      // 不在能滑的地方（长按时的预览）：就算在屏幕里
         } action: { near = $0 }
         .task(id: id + (near && !still ? "|动" : "")) {
-            let box = home.memes, frozen = still || !near
+            let frozen = still || !near
             let had = frozen ? nil : MemeView.warm.object(forKey: id as NSString)
-            let got = await Task.detached { () -> (UIImage?, String) in
-                (had ?? box.picture(id, still: frozen), box.all().first { $0.id == id }?.words ?? "")
-            }.value
+            let got = await home.memes.look(id, still: frozen, had: had)
             guard !Task.isCancelled else { return }
-            (image, words) = got
-            if !frozen, let i = got.0 { MemeView.warm.setObject(i, forKey: id as NSString) }
+            (image, words) = (got.image, got.words)
+            if !frozen, let i = got.image { MemeView.warm.setObject(i, forKey: id as NSString) }
         }
     }
 }

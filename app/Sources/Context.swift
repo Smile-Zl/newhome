@@ -35,7 +35,7 @@ extension Home {
 
     /// 发过去大概多少 token：按字数估（中文差不多一字一个，再加开头那段），跟这个模型上一次报的数取大的
     func estimate(_ model: String) -> Int {
-        let guess = live().reduce(6000) { $0 + Home.size($1) } + (recap?.text.count ?? 0)
+        let guess = live().reduce(6000) { $0 + Home.size($1) } + (recap?.text.count ?? 0) + (bubbles.last(where: \.mine)?.kb.count ?? 0)
         return promptModel == model ? max(prompt ?? 0, guess) : guess
     }
 

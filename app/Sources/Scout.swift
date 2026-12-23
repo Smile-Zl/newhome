@@ -168,7 +168,6 @@ extension Home {
         }
         let got = try? await withTaskCancellationHandler { try await ask.value } onCancel: { ask.cancel() }
         guard let said = got ?? nil, !Task.isCancelled else { return nil }
-        spend(said.usage, on: nil, model: m.model, base: m.base)
         // 半路停的、想调工具的、没搜到任何新东西的：都不算查好
         guard !said.paused, said.acts.isEmpty, !hits.isEmpty || said.searched else { return nil }
         let t = said.text.trimmingCharacters(in: .whitespacesAndNewlines)

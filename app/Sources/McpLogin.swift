@@ -1,5 +1,6 @@
 import AuthenticationServices
 import CryptoKit
+import Network
 import SwiftUI
 
 /// MCP 服务的网页登录（OAuth 2.1，MCP 规范里写的那一套）：填地址、点「连接」，对方要登录就打开它的登录页，登好自己回来。
@@ -23,10 +24,14 @@ nonisolated enum McpLogin {
         var authorize: URL
         var token: URL
         var register: URL
-        var resource: String?
+        var resource: String
         var scope: String?
+        var signs = false       // 回来的地址里会写明是哪一家回的：该写没写的不收
+        var renews = true       // 能不能续期
+        var way = "none"        // 换令牌时怎么说自己是谁
     }
 
+    /// 登录窗口认的回跳：从本机那个口子（McpDoor）转过来的最后一步。对方只收网站和 localhost 的地址，不收这种
     static let scheme = "app.newhome"
     static let back = "app.newhome://mcp/callback"
 
@@ -53,16 +58,22 @@ nonisolated enum McpLogin {
     }
 
     @MainActor private static func enter(_ server: URL, _ web: WebAuthenticationSession) async throws -> Pass {
-        let g = try await gate(server)
-        let me = try await enroll(g)
+        let g = try await gate(server), door = McpDoor()
+        guard let port = await door.open() else { throw Mcp.Trouble.net }
+        // 登到一半切出去看邮箱里的验证码：系统会把那个口子收走，回来照原样再开
+        let watch = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in door.reopen() }
+        defer { NotificationCenter.default.removeObserver(watch); door.close() }
+        let home = "http://localhost:\(port)/callback"
+        let me = try await enroll(g, back: home)
         let verifier = dice(32), state = dice(16)
-        guard let page = Self.page(g, client: me.client, verifier: verifier, state: state) else { throw Mcp.Trouble.shape }
+        guard let page = Self.page(g, client: me.client, back: home, verifier: verifier, state: state) else { throw Mcp.Trouble.shape }
+        try Task.checkCancellation()      // 找地方、登记的时候点了取消：不再弹登录页
         let came: URL
         do { came = try await web.authenticate(using: page, callbackURLScheme: scheme) }
         catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin { throw CancellationError() }      // 自己关掉的：不算出错
-        let code = try Self.code(came, state: state, issuer: g.issuer)
+        let code = try Self.code(came, state: state, issuer: g.issuer, signs: g.signs)
         let blank = Pass(token: "", door: g.token, client: me.client, secret: me.secret, basic: me.basic, resource: g.resource)
-        return try await trade(blank, [("grant_type", "authorization_code"), ("code", code), ("redirect_uri", back), ("code_verifier", verifier)])
+        return try await trade(blank, [("grant_type", "authorization_code"), ("code", code), ("redirect_uri", home), ("code_verifier", verifier)])
     }
 
     /// 换一张新的（旧的到期了、或者对方不认了）
@@ -80,23 +91,33 @@ nonisolated enum McpLogin {
         for u in [param("resource_metadata", in: hint).flatMap(secure)].compactMap({ $0 }) + places(server, "oauth-protected-resource") {
             if let d = await read(u), d["authorization_servers"] is [String] { about = d; break }
         }
-        let resource = about?["resource"] as? String
-        if let resource, !covers(resource, server) { throw Mcp.Trouble.shape }      // 说的是别的服务：不当真
-        guard let from = secure((about?["authorization_servers"] as? [String])?.first ?? origin(server)) else { throw Mcp.Trouble.key }
-        let slim = from.absoluteString.hasSuffix("/") ? String(from.absoluteString.dropLast()) : from.absoluteString
-        let spots = places(from, "oauth-authorization-server") + places(from, "openid-configuration") + [secure(slim + "/.well-known/openid-configuration")].compactMap { $0 }
-        for u in spots {
+        let resource = about?["resource"] as? String ?? server.absoluteString
+        guard covers(resource, server) else { throw Mcp.Trouble.shape }      // 说的是别的服务：不当真
+        // 它写了几家能登的，挨个看；没写的（老一点的服务）就是它自己
+        let doors = ((about?["authorization_servers"] as? [String]) ?? [origin(server)]).prefix(3).compactMap(secure)
+        for (from, u) in doors.flatMap({ d in spots(d).map { (d, $0) } }) {
             guard let d = await read(u), let issuer = d["issuer"] as? String, let a = secure(d["authorization_endpoint"] as? String), let t = secure(d["token_endpoint"] as? String) else { continue }
             // 说明得是它本人的：不然能把别家的登录码骗去。老一点的服务没写登录去哪儿，只要是同一家的网站就行
             guard about == nil ? kin(URL(string: issuer), server) : same(issuer, from.absoluteString) else { continue }
-            if let resource, let list = d["protected_resources"] as? [String], !list.contains(where: { same($0, resource) }) { throw Mcp.Trouble.shape }      // 登录那边写了它管哪几个服务，这个不在里面：不把登录交给它
-            guard let reg = secure(d["registration_endpoint"] as? String) else { throw Mcp.Trouble.key }      // 要先在它后台登记应用的（GitHub）：只能填密钥
+            if let list = d["protected_resources"] as? [String], !list.contains(where: { same($0, resource) }) { continue }      // 登录那边写了它管哪几个服务，这个不在里面：不把登录交给它
+            guard let reg = secure(d["registration_endpoint"] as? String) else { continue }      // 要先在它后台登记应用的（GitHub）：只能填密钥
             guard (d["code_challenge_methods_supported"] as? [String])?.contains("S256") == true else { throw Mcp.Trouble.said(String(localized: "暂不支持此服务的登录方式")) }
             var scope = param("scope", in: hint) ?? (about?["scopes_supported"] as? [String])?.joined(separator: " ")
             if let s = scope, !s.isEmpty, (d["scopes_supported"] as? [String])?.contains("offline_access") == true, !s.split(separator: " ").contains("offline_access") { scope = s + " offline_access" }      // 能自己续期的那一项
-            return Gate(issuer: issuer, authorize: a, token: t, register: reg, resource: resource, scope: scope)
+            let ways = d["token_endpoint_auth_methods_supported"] as? [String] ?? ["none"]
+            guard let way = ["none", "client_secret_post", "client_secret_basic"].first(where: ways.contains) else { throw Mcp.Trouble.said(String(localized: "暂不支持此服务的登录方式")) }
+            return Gate(issuer: issuer, authorize: a, token: t, register: reg, resource: resource, scope: scope, signs: d["authorization_response_iss_parameter_supported"] as? Bool == true,
+                        renews: (d["grant_types_supported"] as? [String])?.contains("refresh_token") ?? true, way: way)
         }
         throw Mcp.Trouble.key
+    }
+
+    /// 一家登录服务的说明可能放的几个地方
+    static func spots(_ d: URL) -> [URL] {
+        let slim = d.absoluteString.hasSuffix("/") ? String(d.absoluteString.dropLast()) : d.absoluteString
+        var out = places(d, "oauth-authorization-server") + places(d, "openid-configuration")
+        if let u = secure(slim + "/.well-known/openid-configuration"), !out.contains(u) { out.append(u) }
+        return out
     }
 
     /// 不带密钥敲一下门，看它回的「登录去哪儿」（WWW-Authenticate）
@@ -146,8 +167,9 @@ nonisolated enum McpLogin {
     // MARK: 登录那几步
 
     /// 在它那儿登记一下「我是谁、登好回哪儿」，它给一个编号
-    private static func enroll(_ g: Gate) async throws -> (client: String, secret: String?, basic: Bool) {
-        var body: [String: Any] = ["client_name": "Yowo", "redirect_uris": [back], "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "token_endpoint_auth_method": "none"]
+    private static func enroll(_ g: Gate, back: String) async throws -> (client: String, secret: String?, basic: Bool) {
+        var body: [String: Any] = ["client_name": "Yowo", "redirect_uris": [back], "application_type": "native", "grant_types": ["authorization_code"] + (g.renews ? ["refresh_token"] : []),
+                                   "response_types": ["code"], "token_endpoint_auth_method": g.way]
         if let s = g.scope, !s.isEmpty { body["scope"] = s }
         var r = URLRequest(url: g.register, timeoutInterval: 20)
         r.httpMethod = "POST"
@@ -156,24 +178,23 @@ nonisolated enum McpLogin {
         let (m, status) = try await send(r)
         guard (200..<300).contains(status), let id = m["client_id"] as? String, !id.isEmpty else { throw words(m, status) }
         let secret = m["client_secret"] as? String
-        let way = m["token_endpoint_auth_method"] as? String ?? (secret == nil ? "none" : "client_secret_basic")
+        let way = m["token_endpoint_auth_method"] as? String ?? (secret == nil ? "none" : g.way == "none" ? "client_secret_basic" : g.way)
         return (id, way == "none" ? nil : secret, way == "client_secret_basic" && secret != nil)
     }
 
     /// 登录页的地址
-    static func page(_ g: Gate, client: String, verifier: String, state: String) -> URL? {
-        var q = [("response_type", "code"), ("client_id", client), ("redirect_uri", back), ("code_challenge", stamp(verifier)), ("code_challenge_method", "S256"), ("state", state)]
-        if let r = g.resource { q.append(("resource", r)) }
+    static func page(_ g: Gate, client: String, back: String, verifier: String, state: String) -> URL? {
+        var q = [("response_type", "code"), ("client_id", client), ("redirect_uri", back), ("code_challenge", stamp(verifier)), ("code_challenge_method", "S256"), ("state", state), ("resource", g.resource)]
         if let s = g.scope, !s.isEmpty { q.append(("scope", s)) }
         let base = g.authorize.absoluteString
         return URL(string: base + (base.contains("?") ? "&" : "?") + form(q))
     }
 
     /// 登好以后回来的地址里取登录码。不是这一次的、不是那一家回的都不要
-    static func code(_ u: URL, state: String, issuer: String) throws -> String {
+    static func code(_ u: URL, state: String, issuer: String, signs: Bool) throws -> String {
         let q = Dictionary((URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
         guard q["state"] == state else { throw Mcp.Trouble.shape }
-        if let iss = q["iss"], !same(iss, issuer) { throw Mcp.Trouble.shape }
+        if let iss = q["iss"] ?? (signs ? "" : nil), !same(iss, issuer) { throw Mcp.Trouble.shape }
         if let e = q["error"] {
             if e == "access_denied" { throw CancellationError() }      // 在登录页点了不同意
             throw Mcp.Trouble.said(q["error_description"] ?? e)
@@ -245,7 +266,7 @@ actor McpKeys {
     /// bad：对方刚说不认的那一把，还是它就换一张
     func key(_ id: String, bad: String? = nil) async throws -> String {
         guard let p = McpLogin.pass(id) else { return Mcp.key(id) }
-        let spent = p.until.map { $0.timeIntervalSinceNow < 60 } ?? false
+        let spent = p.until.map { $0.timeIntervalSinceNow < (p.refresh == nil ? 0 : 60) } ?? false      // 能续的提前一分钟换；续不了的用到真到期
         guard spent || p.token == bad else { return p.token }
         if let t = making[id] { return try await t.value.token }
         let t = Task { try await McpLogin.renew(p) }
@@ -254,5 +275,77 @@ actor McpKeys {
         let new = try await t.value
         if McpLogin.pass(id) == p { McpLogin.keep(id, new) }      // 等的时候删了服务、重新登过：不盖回去
         return new.token
+    }
+}
+
+/// 登录那一会儿，在手机自己身上开的一个口子：规范只许登录页回到网站或者 localhost。
+/// 登录页回到这里，这里再转一下手，交给系统的登录窗口（它认 app.newhome:// 开头的，看到就自己关上）。只有这台手机连得到，登完就关
+nonisolated final class McpDoor: @unchecked Sendable {      // 里面的东西只在 queue 上动
+    private let queue = DispatchQueue(label: "app.newhome.mcp.door")
+    private var listener: NWListener?
+    private var port = NWEndpoint.Port.any
+    private var waiting: (@Sendable (UInt16?) -> Void)?
+
+    /// 开起来，回它的端口；开不了是 nil
+    func open() async -> UInt16? {
+        await withCheckedContinuation { c in queue.async { self.start { c.resume(returning: $0) } } }
+    }
+
+    func reopen() {
+        queue.async {
+            guard let old = self.listener else { return }
+            old.cancel()
+            self.queue.asyncAfter(deadline: .now() + 0.2) { if self.listener === old { self.start { _ in } } }
+        }
+    }
+
+    func close() { queue.async { self.listener?.cancel(); self.listener = nil; self.told(nil) } }
+
+    private func told(_ p: UInt16?) {
+        let w = waiting
+        waiting = nil
+        w?(p)
+    }
+
+    private func start(_ done: @escaping @Sendable (UInt16?) -> Void) {
+        waiting = done
+        let how = NWParameters.tcp
+        how.requiredInterfaceType = .loopback
+        how.allowLocalEndpointReuse = true
+        guard let l = try? NWListener(using: how, on: port) else { return told(nil) }
+        listener = l
+        l.stateUpdateHandler = { [weak l, weak self] s in
+            guard let self, let l, self.listener === l else { return }
+            switch s {
+            case .ready:
+                if let p = l.port { self.port = p }
+                self.told(l.port?.rawValue)
+            case .failed, .cancelled: self.told(nil)
+            default: break
+            }
+        }
+        l.newConnectionHandler = { [weak self] c in
+            guard let self else { return c.cancel() }
+            c.start(queue: self.queue)
+            self.read(c, Data())
+        }
+        l.start(queue: queue)
+    }
+
+    private func read(_ c: NWConnection, _ had: Data) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] d, _, end, error in
+            let all = had + (d ?? Data())
+            if all.range(of: Data("\r\n\r\n".utf8)) != nil {      // 问的话收全了
+                let line = String(decoding: all, as: UTF8.self).components(separatedBy: "\r\n").first ?? ""
+                c.send(content: Data(McpDoor.answer(line).utf8), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
+            } else if end || error != nil || all.count > 65_536 { c.cancel() } else { self?.read(c, all) }
+        }
+    }
+
+    /// 头一行是「GET /callback?code=… HTTP/1.1」：转到登录窗口认的那个地址。别的都说没有
+    static func answer(_ line: String) -> String {
+        let parts = line.split(separator: " ")
+        guard parts.count >= 2, parts[0] == "GET", parts[1].hasPrefix("/callback?") else { return "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
+        return "HTTP/1.1 302 Found\r\nLocation: " + McpLogin.back + String(parts[1].dropFirst("/callback".count)) + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     }
 }

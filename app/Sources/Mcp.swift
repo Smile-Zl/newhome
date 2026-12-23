@@ -153,7 +153,8 @@ nonisolated enum Mcp {
         let bytes: URLSession.AsyncBytes, response: URLResponse
         do { (bytes, response) = try await s.bytes(for: r) } catch { s.invalidateAndCancel(); throw Trouble.net }
         guard let http = response as? HTTPURLResponse else { s.invalidateAndCancel(); throw Trouble.net }
-        if [401, 403].contains(http.statusCode) { s.invalidateAndCancel(); throw Trouble.key }
+        // 403 又写明「权限不够」的：密钥、登录都没问题，只是不让做这一样
+        if http.statusCode == 401 || http.statusCode == 403 && http.value(forHTTPHeaderField: "WWW-Authenticate")?.contains("insufficient_scope") != true { s.invalidateAndCancel(); throw Trouble.key }
         guard (200..<300).contains(http.statusCode) else { s.invalidateAndCancel(); throw Trouble.status(http.statusCode) }
         return (bytes, http, s)
     }
@@ -267,7 +268,7 @@ nonisolated enum Mcp {
         catch Trouble.key where McpLogin.pass(s.id) != nil {
             let fresh = try await McpKeys.shared.key(s.id, bad: key)
             do { return try await call(s, t, args: args, url: url, key: fresh) }
-            catch Trouble.key { throw Trouble.status(403) }      // 新的也不让：登着，只是没有这一项的权限
+            catch Trouble.key { throw Trouble.login }      // 新的也不认：得重新登
         }
     }
 
@@ -425,7 +426,7 @@ private struct McpAdd: View {
     @State private var url = ""
     @State private var key = ""
     @State private var busy = false
-    @State private var left = false      // 连着的时候点了取消：连上了也不加
+    @State private var job: Task<Void, Never>?      // 正在连的那一趟：点了取消就停，不再弹登录页、不加上
     @State private var said: String?
 
     var body: some View {
@@ -442,9 +443,9 @@ private struct McpAdd: View {
         .modifier(Floor())
         .navigationTitle("添加 MCP 服务").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { left = true; dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { job?.cancel(); dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                if busy { ProgressView() } else { Button("连接") { Task { await connect() } }.disabled(url.isEmpty) }
+                if busy { ProgressView() } else { Button("连接") { job = Task { await connect() } }.disabled(url.isEmpty) }
             }
         }
         .interactiveDismissDisabled(busy)
@@ -458,7 +459,7 @@ private struct McpAdd: View {
         if !k.isEmpty, u.scheme?.lowercased() != "https" { said = String(localized: "使用密钥的服务必须使用 https 地址"); return }
         do {
             let (tools, pass) = try await McpLogin.open(u, id: nil, key: k, web)
-            guard !left else { return }
+            try Task.checkCancellation()
             var s = McpServer(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? (u.host() ?? "MCP") : name.trimmingCharacters(in: .whitespaces), url: u.absoluteString, tools: tools)
             if !k.isEmpty { guard Keychain.write("mcp." + s.id, k) else { said = String(localized: "密钥未能保存"); return } }
             if let pass { guard McpLogin.keep(s.id, pass) else { said = String(localized: "登录信息未能保存"); return } }

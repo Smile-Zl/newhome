@@ -222,6 +222,7 @@ import UserNotifications
     var jumpTo: UUID?                            // 搜到、按日子点到的那句：聊天页滚过去
     var finding = false                          // 开着「找聊过的」
     @ObservationIgnored var loadedTools: Set<String> = []   // 这段对话里 AI 已经拿过说明、用过的本事
+    @ObservationIgnored var toolsOf: [UUID: Set<String>] = [:]      // 每段真带过哪些说明：切走再回来还一样，不用重读前面
     @ObservationIgnored var offered: Set<String>?           // 这一步请求里真带了说明的（没带的不让直接调）
     var removed: (chat: UUID, groups: [(at: Int, lines: [Bubble])], token: UUID)?      // 刚删的：几秒内能撤销
     @ObservationIgnored var held: [UNNotificationRequest] = []      // 刚删的话里先撤下的提醒，撤销时排回去
@@ -654,7 +655,7 @@ import UserNotifications
         tidying?.cancel(); tidying = nil; tidyStuck = false
         let left0 = id      // 离开的那段：理一理
         Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }
-        loadedTools = Home.loaded(lines.flatMap { $0.acts ?? [] })      // 这段对话里拿过、用过的，回来还带着
+        loadedTools = Home.loaded(lines.flatMap { $0.acts ?? [] }).union(toolsOf[one] ?? [])      // 这段对话里拿过、用过的，回来还带着
         id = one
         saved = lines
         (parts, skip) = (page.parts ?? [], left.count)
@@ -1096,7 +1097,7 @@ import UserNotifications
                 guard !Task.isCancelled, id == chat else { return }      // 等的时候停了、换了聊天：不动新的那段
                 if !had, let m = bubbles.last(where: \.mine) { (m.memo, m.memoAt, m.memoBy) = (found.isEmpty ? "" : "〔系统按这句话替你翻出来的，对方看不到〕" + found, edits, owner) }
                 // 知识库：只跟着她这一句（以后的请求不再带，提到了才有）
-                bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: 4000) : ""
+                bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: min(4000, max(800, mind.context / 20))) : ""
                 // 快装不下了：先把早的一半压成前情提要
                 try await checkRecap()
                 if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) {
@@ -1109,6 +1110,7 @@ import UserNotifications
                     try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
                     let system = brief(mind)
                     loadedTools.formUnion(Home.hints(bubbles.last(where: \.mine)?.text ?? "", long: estimate(mind.model) > 15_000))      // 中途插进来的话也看
+                    toolsOf[chat] = loadedTools
                     let now = blocked, pool = usableTools, later = Tool.deferred.intersection(pool).subtracting(loadedTools)
                     offered = pool.subtracting(later).union(later.isEmpty ? [] : ["load_tools"])
                     // 开头那段或工具（连目录）变了：Claude 这一回合想过的东西对不上了，这一回合的思考原样不再带

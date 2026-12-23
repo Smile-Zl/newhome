@@ -113,6 +113,7 @@ extension Home {
         case "location": return Locator.shared.usable
         case "photos": return !gripsOff.contains(.readPhotos) && Album.allowed
         case "contact": return !gripsOff.contains(.readPeople) && People.allowed
+        case let n where n.hasPrefix(Mcp.prefix): return Mcp.find(n).map { granted("mcp", $0.0.id) } ?? false      // 外部工具：这会儿关了、删了、收回允许了
         default: return true
         }
     }
