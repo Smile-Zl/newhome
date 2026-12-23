@@ -159,7 +159,7 @@ struct AboutIt: View {
             part(String(localized: "性格与风格"), list(one, .ai), .ai, empty: String(localized: "AI 会在相处中自动记录。"))
             JotSection(owner: one.id)
             part(String(localized: "相处方式"), list(one, .us), .us, empty: String(localized: "AI 会记录你们之间的约定。"))
-                .task(id: one.id) { c = Companion.of(one.id) }
+                .task(id: "\(one.id) \(home.memoryVersion)") { c = Companion.of(one.id) }      // AI 替对方改了也跟着
                 .modifier(AboutAsks(adding: $adding, editing: $editing, draft: $draft, missed: $missed, owner: one.id))
                 .askDelete($erasing, title: { _ in String(localized: "删除这条记忆？") }, message: { _ in DeleteNote.memory }) { m in Task { missed = await home.forget(m) } }
         }

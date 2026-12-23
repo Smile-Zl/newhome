@@ -1672,7 +1672,7 @@ import UserNotifications
 
     /// 没开着的那段对话里的回执：直接改存着的那份
     func markStored(_ chat: UUID, _ ticket: String, _ change: @escaping @Sendable (inout Act) -> Void) {
-        guard chat != id else { return }
+        guard chat != id || !bubbles.contains(where: { $0.acts.contains { $0.ticket == ticket } }) else { return }      // 眼前这段、已经翻出来的由 markTicket 改；还在早先那几截里的也改存着的
         disk.sync { [shelf] in shelf.mark(chat, ticket: ticket, change) }
     }
 

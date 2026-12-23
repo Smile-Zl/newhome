@@ -66,6 +66,7 @@ import Foundation
     @Test func 倒数日能替人加() throws {
         let days = try #require(Preset.all.first { $0.name == "倒数日" })
         #expect(days.key == "days" && days.fits(["i": 1.5, "n": "生日", "d": "2027-03-08", "y": true]) && days.fits(["i": 1, "n": "考试", "d": "2027-03-08"]))
+        #expect(!days.fits(["i": 1, "n": "生日", "d": "2027-13-01"]) && !days.fits(["i": 1, "n": "生日", "d": "2027-02-30"]))      // 没有的日子不收
         #expect(!days.fits(["i": 1, "n": "生日", "d": "3月8日"]) && !days.fits(["n": "生日", "d": "2027-03-08"]))
         #expect(Home.hints("帮我加个倒数日").contains("change_data"))
     }
@@ -78,12 +79,12 @@ import Foundation
         let t = try #require(home.apps.first)
         let before = try Data(contentsOf: home.box.shot(t.id)), today = DayKey.key(.now)
         #expect(home.stash.change(t.root, set: ["items": #"[{"t":1,"d":"\#(today)","k":"out","c":"餐饮","f":3800,"n":"午饭"}]"#], remove: [], clear: false).hasPrefix("改好了"))
-        var seen = ""
-        let ear = NotificationCenter.default.addObserver(forName: Board.changed, object: nil, queue: nil) { _ in MainActor.assumeIsolated { seen += Board.glance.notes[String(t.root)]?.value ?? "" } }
+        let heard = Heard(), root = String(t.root)
+        let ear = NotificationCenter.default.addObserver(forName: Board.changed, object: nil, queue: nil) { _ in MainActor.assumeIsolated { heard.all += Board.glance.notes[root]?.value ?? "" } }
         defer { NotificationCenter.default.removeObserver(ear) }
         home.reshoot(t.root)
         await home.shooting[t.root]?.value
-        #expect(home.covers == 1 && seen.contains("38.00"))
+        #expect(home.covers == 1 && heard.all.contains("38.00"))
         #expect(try Data(contentsOf: home.box.shot(t.id)) != before)
     }
 
@@ -98,3 +99,6 @@ import Foundation
         #expect(!Home.sent(a))
     }
 }
+
+/// 听到过什么：通知来一次记一次
+@MainActor private final class Heard { var all = "" }

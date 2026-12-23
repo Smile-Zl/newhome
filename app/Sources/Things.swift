@@ -159,6 +159,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         }
         guard plug.ready else { return (["没跑起来，像是卡死了"], nil, nil) }
         try? await Task.sleep(for: .milliseconds(1200))
+        if Task.isCancelled { return (["停下了"], nil, nil) }
         let held = Held()
         w.takeSnapshot(with: nil) { image, _ in
             held.shot = image
@@ -953,6 +954,11 @@ extension Home {
             try? FileManager.default.removeItem(at: box.files(id))
             return "对方叫停了，这次没存"
         }
+        if let old, things.last(where: { $0.root == old.root })?.id != old.id {      // 试跑的时候又交了一版（对方在代码页存了、或者反过来）：不拿照旧底稿改的盖过去
+            try? FileManager.default.removeItem(at: box.page(id))
+            try? FileManager.default.removeItem(at: box.files(id))
+            return "试跑的时候它又有了新的一版，这次没存。看看现在的再改"
+        }
         if !oops.isEmpty {
             drafts[name] = html
             draftFiles[name] = files
@@ -966,6 +972,7 @@ extension Home {
         drafts[name] = nil
         draftFiles[name] = nil
         if !stash.peek(t.root).isEmpty { reshoot(t.root) }      // 里面已经有东西的：试跑是空着拍的，照真的再拍一张
+        if old != nil, !html.contains("widget("), !files.values.contains(where: { $0.contains("widget(") }) { note(t.root, title: "", value: "") }      // 这一版不往小组件上放了：上一版那条摘掉
         if let c = carry.flatMap({ id in hold.all().first { $0.id == id } }) { hold.mark(c, used: name) }
         return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用" + (old == nil ? "" : "。改之前那版留着：对方觉得不如原来，你用 back 退回，或者对方在作品详情的「历史版本」里选")
     }
@@ -979,16 +986,16 @@ extension Home {
     /// 里面的数据变了：照现在的样子在底下跑一下，聊天里那张卡片重拍，小组件上那一条也跟着换（AI 替人记了一笔，应用没开着，不跑就不会换）。
     /// 只给人看，报错和画面都不回给 AI；连着改几次只跑最后一次
     func reshoot(_ root: Int, after wait: Duration = .milliseconds(500)) {
-        guard let t = things.last(where: { $0.root == root }), !t.scene,
-              (try? String(contentsOf: box.page(t.id), encoding: .utf8))?.contains("/lib/") == false else { return }      // 用引擎的游戏：封面就是开头那一屏，不为它再跑一遍
         shooting[root]?.cancel()
         shooting[root] = Task {
             try? await Task.sleep(for: wait)
-            guard !Task.isCancelled else { return }
-            let was = stash.peek(root)
+            guard !Task.isCancelled, let t = things.last(where: { $0.root == root }), !t.scene else { return }
+            let page = box.page(t.id)
+            guard await Task.detached(operation: { (try? String(contentsOf: page, encoding: .utf8))?.contains("/lib/") == false }).value, !Task.isCancelled else { return }      // 用引擎的游戏：封面就是开头那一屏，不为它再跑一遍
+            let was = stash.peek(root), had = Board.glance.notes[String(root)]
             let (oops, shot, said) = await Plug.trial(t, Paint(look, dark: Home.darkNow), stash, data: true)
             guard !Task.isCancelled, things.last(where: { $0.root == root })?.id == t.id, stash.peek(root) == was else { return }      // 跑着的时候又变了：这份作废，改的那头会再叫一次
-            if let said { note(root, title: said.title, value: said.value, later: said.later) }
+            if let said, Board.glance.notes[String(root)] == had { note(root, title: said.title, value: said.value, later: said.later) }
             guard oops.isEmpty, let d = shot?.pngData() else { return }
             try? d.write(to: box.shot(t.id), options: .atomic)
             covers += 1

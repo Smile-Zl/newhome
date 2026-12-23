@@ -70,9 +70,10 @@ struct Feed: AppIntentTimelineProvider {
         let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: e.date)) ?? half
         // 系统不一定按时来叫：两天里要变的那几刻（过零点、小应用写好的以后几条）先画好放着，到点自己换
         let bricks = e.card?.bricks ?? []
-        var turns: Set<Date> = [midnight, midnight.addingTimeInterval(86_400)]
+        let last = cal.date(byAdding: .day, value: 1, to: midnight) ?? midnight      // 照日历往后数，不加死的二十四小时：夏令时那天会偏
+        var turns: Set<Date> = [midnight, last]
         for b in bricks where b.kind == .note { if let r = b.app { for l in e.glance.notes[String(r)]?.later ?? [] { turns.insert(l.at) } } }
-        let ahead = turns.filter { $0 > e.date && $0 < e.date.addingTimeInterval(2 * 86_400) }.sorted().prefix(12).map { at -> Entry in
+        let ahead = turns.filter { $0 > e.date && $0 <= last }.sorted().prefix(12).map { at -> Entry in
             var o = e.outside
             if bricks.contains(where: { $0.kind == .agenda }) { (o.agenda, o.calendar) = Outside.today(at) }
             return Entry(date: at, card: e.card, gone: e.gone, glance: e.glance, outside: o)

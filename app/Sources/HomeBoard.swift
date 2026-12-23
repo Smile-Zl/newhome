@@ -677,7 +677,10 @@ private struct SlabCard: View {
         .task(id: "\(id ?? "") \(beat / 30) \(round)") {
             card = Board.cards.first { $0.id == id }
             glance = Board.glance
-            if let card { outside = await Outside.fetch(for: card) }
+            if let card {
+                let got = await Outside.fetch(for: card)
+                if !Task.isCancelled { outside = got }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: Board.changed)) { _ in
             glance = Board.glance

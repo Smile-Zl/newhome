@@ -44,7 +44,7 @@ struct Preset: Identifiable, Sendable {
     /// 一条记录写得对不对：写歪一条，应用整个打不开
     func fits(_ any: Any) -> Bool {
         guard let o = any as? [String: Any] else { return false }
-        func day(_ s: Any?) -> Bool { (s as? String)?.wholeMatch(of: #/\d{4}-\d{2}-\d{2}/#) != nil }
+        func day(_ s: Any?) -> Bool { (s as? String).map { $0.wholeMatch(of: #/\d{4}-\d{2}-\d{2}/#) != nil && DayKey.date($0).map(DayKey.key) == $0 } == true }      // 真有这一天的
         switch name {
         case "记账": return o["t"] is NSNumber && day(o["d"]) && ["out", "in"].contains(o["k"] as? String ?? "") && o["c"] is String && o["f"] is NSNumber && (o["n"] == nil || o["n"] is String)
         case "倒数日": return o["i"] is NSNumber && o["n"] is String && day(o["d"]) && (o["y"] == nil || o["y"] is Bool)
@@ -94,9 +94,10 @@ extension Home {
             }
         }
         guard UserDefaults.standard.bool(forKey: Backup.redo) else { return }      // 刚换回一份备份：摆在桌面和首页上的，照换回来的数据重写
-        UserDefaults.standard.removeObject(forKey: Backup.redo)
         let shown = Board.cards.flatMap(\.bricks).filter { $0.kind == .note }.compactMap(\.app) + Slabs.load().compactMap(\.app)
-        for t in apps.filter({ shown.contains($0.root) }).prefix(8) { reshoot(t.root, after: .seconds(3)) }
+        let roots = apps.map(\.root).filter(shown.contains)
+        for (i, r) in roots.enumerated() { reshoot(r, after: .seconds(3 + 3 * i)) }      // 一个个来
+        Task { for r in roots { await shooting[r]?.value }; UserDefaults.standard.removeObject(forKey: Backup.redo) }      // 都写好了才算：半路关掉的，下次打开再来一遍
     }
 
     /// 工具 make 写 preset：对方要的正好有现成的，直接装，不用从头写

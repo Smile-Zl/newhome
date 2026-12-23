@@ -100,8 +100,8 @@ function tick(){
   if(st.end)requestAnimationFrame(()=>setTimeout(tick,250));
 }
 // 小组件上那一条：这一轮走完加一个，过了零点从头数（应用不开着也会换）
-function show(){const w=n=>EN?n+(n===1?' session':' sessions'):n+' 个番茄',dawn=new Date().setHours(24,0,0,0),on=st.m==='f'&&st.end;
-  try{newhome.widget(EN?'Focus Today':'今天的专注',w(st.done),[...(on&&st.end<dawn?[[st.end,w(st.done+1)]]:[]),[dawn,w(0)],...(on&&st.end>=dawn?[[st.end,w(1)]]:[])])}catch(e){}}
+function show(){const w=n=>EN?n+(n===1?' session':' sessions'):n+' 个番茄',dawn=new Date().setHours(24,0,0,0),next=new Date(dawn).setHours(24,0,0,0),on=st.m==='f'&&st.end;
+  try{newhome.widget(EN?'Focus Today':'今天的专注',w(st.done),[...(on&&st.end<dawn?[[st.end,w(st.done+1)]]:[]),[dawn,w(0)],...(on&&st.end>=dawn?[[st.end,w(1)],[next,w(0)]]:[])])}catch(e){}}
 // 锁屏了也要响：开始时定一条系统提醒，暂停、重来、换模式就取消
 function bell(){try{if(st.end)newhome.remind(st.end,EN?(st.m==='f'?'Focus session complete. Time for a break.':'Break is over. Start your next focus session.'):(st.m==='f'?'专注时间结束，休息一下吧':'休息结束，开始下一个专注'),'timer');else newhome.unremind('timer')}catch(e){}show()}
 $('#go').onclick=()=>{if(st.end){st.left=remain();st.end=0}else{st.end=Date.now()+remain()*1000}newhome.haptic('medium');save();bell();tick()};
@@ -112,10 +112,10 @@ function fresh(k){if(k===st.m&&!st.end)pick(k)}
 const steps=[...Array(60).keys()].map(i=>i+1);for(let n=65;n<=180;n+=5)steps.push(n);
 function menus(){document.querySelectorAll('.f select').forEach(s=>{const v=len[s.dataset.l],all=steps.includes(v)?steps:[...steps,v].sort((a,b)=>a-b);s.innerHTML=all.map(n=>`<option value="${n}"${n===v?' selected':''}>${n}${EN?' min':' 分钟'}</option>`).join('')})}
 document.querySelectorAll('.f select').forEach(s=>s.onchange=()=>{const k=s.dataset.l;len[k]=+s.value;localStorage.setItem('lens',JSON.stringify(len));newhome.haptic('select');fresh(k);save();tick()});
-addEventListener('storage',e=>{const was=len;if(!e.key||e.key==='pomo')load();if(!e.key||e.key==='lens'){lens();menus();for(const k in len)if(len[k]!==was[k])fresh(k)}tick()});      // AI 替对方改了时长
+addEventListener('storage',e=>{const was=len;if(!e.key||e.key==='pomo')load();if(!e.key||e.key==='lens'){lens();menus();for(const k in len)if(len[k]!==was[k])fresh(k)}tick();show()});      // AI 替对方改了时长
 document.addEventListener('visibilitychange',tick);
 menus();
-tick();
+tick();show();
 </script>
 </body>
 </html>
