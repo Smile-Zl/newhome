@@ -1413,9 +1413,9 @@ import UserNotifications
                         if Task.isCancelled {
                             if bubbles.contains(where: { $0 === b }) { b.acts = Array(acts[...i]); save() }      // 只留做完的几步
                             else if erased.contains(b.id) || !entries.contains(where: { $0.id == chat }) { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
-                            else if paid, id != chat {      // 停下以后又去了别的对话：回来再放
+                            else if paid, id != chat {      // 停下以后又去了别的对话：回来再放（要视频的那句删了就不放）
                                 (b.acts, b.doing) = (Array(acts[...i]), "")
-                                strays[chat] = b
+                                if let opening, disk.sync(execute: { [shelf] in shelf.tail(chat) })?.lines.contains(where: { $0.id == opening }) == true { strays[chat] = b }
                             } else if paid, opening.map({ o in bubbles.contains { $0.id == o } }) != false {      // 视频单子交上去了才停下的：卡片放回去，做好了看得到（要视频的那句删了就不放）
                                 (b.acts, b.doing) = (Array(acts[...i]), "")
                                 putBack([b], at: bubbles.firstIndex { ($0.at ?? .distantPast) > (b.at ?? .distantPast) } ?? bubbles.count)
@@ -2206,8 +2206,15 @@ import UserNotifications
                 var n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased()
                 while minds.contains(where: { $0.id == n }) { n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased() }
                 (fresh.id, fresh.link) = (n, p.id)
-            } else if let was = Home.partings.removeValue(forKey: p.id) {      // 断开过又接回来的：名字、头像、Prompt 还是以前那样
-                if !p.own || was.base == base { (fresh.name, fresh.avatar) = (was.name, was.avatar) } else { Companion.forget(p.id) }      // 自己填地址的，换了一台就不是它了
+            } else {      // 断开过又接回来的：编号、名字、头像、Prompt 还是以前那样，以前的对话接得上
+                let all = Home.partings
+                if let old = all[p.id] != nil ? p.id : all.first(where: { one in one.value.key == p.id && !minds.contains { $0.id == one.key } })?.key, let was = all[old] {
+                    if !p.own || was.base == base {      // 自己填地址的，换了一台就不是它了
+                        (fresh.id, fresh.link, fresh.name, fresh.avatar) = (old, old == p.id ? nil : p.id, was.name, was.avatar)
+                        Companion.save(old, was.me)
+                    }
+                    Home.partings[old] = nil
+                }
             }
             minds.append(fresh)
         }
@@ -2291,8 +2298,8 @@ import UserNotifications
         keep()
     }
 
-    /// 断开的那几家叫什么、用什么头像
-    struct Parting: Codable { var name: String; var avatar: String?; var base: String }
+    /// 断开的那几家：名字、头像、Prompt 和记忆怎么分，接回来接着用。断着的时候不算数
+    struct Parting: Codable { var name: String; var avatar: String?; var base: String; var key: String; var me: Companion }
     static var partings: [String: Parting] {
         get { UserDefaults.standard.data(forKey: "minds.past").flatMap { try? JSONDecoder().decode([String: Parting].self, from: $0) } ?? [:] }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "minds.past") }
@@ -2308,10 +2315,10 @@ import UserNotifications
         queue.removeAll { $0.who == mind.id }      // 群里排着要说话的：不让别家顶替
         for (c, d) in drifts where d.who == mind.id { scrap(c) }      // 在别的对话里还写着的也停
         grants.removeAll { $0.ai == mind.id || $0.ai.hasPrefix(mind.id + "|") }      // 给它的授权收回（以后同名重接要重新问）
-        Home.partings[mind.id] = Parting(name: mind.name, avatar: mind.avatar, base: mind.base)
-        var c = Companion.of(mind.id)      // Prompt 和记忆怎么分都留着，接回来接着用；主动消息要重新打开
-        c.reach = .off
-        Companion.save(mind.id, c)
+        var me = Companion.of(mind.id)
+        me.reach = .off      // 主动消息接回来要重新打开
+        Home.partings[mind.id] = Parting(name: mind.name, avatar: mind.avatar, base: mind.base, key: mind.keyID, me: me)
+        Companion.forget(mind.id)
         Reach.forget(mind.id)
         if members.count > 1 { settleRoom() }
         else if !bubbles.isEmpty, (entries.first { $0.id == id }?.who ?? mind.id) == mind.id { orphan = true }

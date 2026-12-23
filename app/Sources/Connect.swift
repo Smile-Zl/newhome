@@ -45,7 +45,7 @@ struct Connect: View {
         .modifier(Floor())
         .navigationTitle(provider.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if done == nil { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            if done == nil { ToolbarItem(placement: .cancellationAction) { Button("取消") { work?.cancel(); dismiss() } } }
             ToolbarItem(placement: .confirmationAction) {
                 if trying { ProgressView() } else { Button("连接", action: go).disabled(!ready) }
             }

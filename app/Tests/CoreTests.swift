@@ -1814,6 +1814,12 @@ struct CoreTests {
         #expect(again.hasPrefix("做好了"), "\(again)")
         let t2 = try #require(home.made("闯关"))
         #expect(t2.id != t.id && home.box.read(t2.id)["level.json"] == "{\"n\":2}" && home.box.read(t2.id)["js/game.js"] != nil)
+        // AI 改坏了一版（没跑通，草稿留着），对方自己改主页面：配套的文件还是正用着的那份，草稿也不动
+        let worse = await home.make(["name": "闯关", "files": [["path": "js/game.js", "content": "nope()"], ["path": "level.json", "content": "{\"n\":9}"]]])
+        #expect(worse.contains("跑起来有错"), "\(worse)")
+        let mine = await home.rewrite(t2, html: html + "<p>我加的</p>")
+        #expect(mine.hasPrefix("做好了"), "\(mine)")
+        #expect(home.made("闯关").map { home.box.read($0.id) }?["level.json"] == "{\"n\":2}")
         // 名字不许往上跳、后缀要认得
         #expect(await home.make(["name": "坏", "kind": "page", "html": "<p>x</p>", "files": [["path": "../x.js", "content": "1"]]]).contains("不行"))
         #expect(!Box.okPath("a.exe") && !Box.okPath("/a.js") && !Box.okPath("a//b.js") && Box.okPath("levels/1.json"))

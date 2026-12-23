@@ -20,10 +20,11 @@ import Testing
         }
         #expect(hold.all().count == 8 && Set(hold.all().map(\.name)).count == 8 && hold.find("账单.txt") != nil && hold.find("账单 8.txt") != nil)
         let one = try #require(hold.find("账单 2.txt"))
-        #expect(hold.named(one) != nil)
+        let shown = try #require(hold.named(one))
         try hold.drop(one)
-        #expect(hold.named(one) == nil && hold.all().count == 7)      // 预览抄的那份也没了
-        #expect(try hold.take(src.appending(path: "0/账单.txt"), from: "测试").name != "账单 2.txt")      // 删掉的名字不给别的用
+        #expect(hold.named(one) == nil && hold.all().count == 7 && !FileManager.default.fileExists(atPath: shown.path))      // 预览抄的那份也没了
+        try Data("后来的".utf8).write(to: src.appending(path: "0/账单.txt"))
+        #expect(try hold.take(src.appending(path: "0/账单.txt"), from: "测试").name == "账单 9.txt")      // 删掉的名字不给别的用
     }
 
     @Test func 原样收着同样的不收两遍() throws {

@@ -874,7 +874,8 @@ extension Home {
         return l
     }
 
-    func make(_ d: [String: Any]) async -> String {
+    /// parts：配套的文件照这一份，不看写到一半的草稿（对方自己改代码时）
+    func make(_ d: [String: Any], parts: [String: String]? = nil) async -> String {
         let name = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if name.isEmpty { return "没写名字" }
         let old = things.last { $0.name == name }      // 只认一模一样的名字：自己做一个 Budget，不能盖掉现成的「记账」
@@ -890,7 +891,7 @@ extension Home {
             return "做好了，退回到 " + v.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()) + " 那一版。刚才那版还留着，back 写 1 能换回来"
         }
         // 拆开的文件：上一版的接着用，这次写了的换掉或者加上
-        var files = draftFiles[name] ?? old.map { box.read($0.id) } ?? [:]
+        var files = parts ?? draftFiles[name] ?? old.map { box.read($0.id) } ?? [:]
         let given = d["files"] as? [[String: Any]] ?? []
         for f in given {
             guard let p = f["path"] as? String, let c = f["content"] as? String else { return "files 每个都要写 path 和 content" }
@@ -960,13 +961,12 @@ extension Home {
             return "试跑的时候它又有了新的一版，这次没存。看看现在的再改"
         }
         if !oops.isEmpty {
-            drafts[name] = html
-            draftFiles[name] = files
+            if parts == nil { (drafts[name], draftFiles[name]) = (html, files) }      // 对方自己改的没跑通：AI 写到一半的草稿不动
             try? FileManager.default.removeItem(at: box.page(id))
             try? FileManager.default.removeItem(at: box.files(id))
             return "跑起来有错，还没给对方：\n" + oops.joined(separator: "\n") + "\n改好再来，只改几处就写 edits"
         }
-        drafts[name] = html
+        if parts == nil { drafts[name] = html }
         try? shot?.pngData()?.write(to: box.shot(id))
         guard keepThings({ $0.append(t) }) else { return "手机没地方存了" }
         drafts[name] = nil
@@ -1004,11 +1004,7 @@ extension Home {
 
     /// 对方自己改了代码：配套的文件照正用着的这版，不拿 AI 没跑通的草稿
     func rewrite(_ t: Thing, html: String) async -> String {
-        let draft = drafts[t.name], parts = draftFiles[t.name]
-        draftFiles[t.name] = nil
-        let r = await make(["name": t.name, "kind": t.scene ? "background" : "page", "html": html])
-        if !r.hasPrefix("做好了") { drafts[t.name] = draft; draftFiles[t.name] = parts }      // 没换成：它写到一半的原样留着
-        return r
+        await make(["name": t.name, "kind": t.scene ? "background" : "page", "html": html], parts: things.last { $0.root == t.root }.map { box.read($0.id) } ?? [:])
     }
 
     /// 换回以前的一版：页面和拆开的文件整套换回去
