@@ -997,7 +997,9 @@ struct CoreTests {
         let from = ContinuousClock.now, got = Net.plain(page)
         let took = from.duration(to: .now)
         print("读大网页用时", took, page.utf8.count, got.text.count)
-        #expect(got.text.hasPrefix("标题在这里\n一段正文，加粗的字，还有 红字 ，3×4。\n\n- 甲\n- 乙\n\n标题在这里") && got.text.hasSuffix("```\nx = 1\n  y\n```") && took < .seconds(20))
+        #expect(got.text.hasPrefix("标题在这里\n一段正文，加粗的字，还有 红字 ，3×4。\n\n- 甲\n- 乙\n\n标题在这里"))
+        #expect(got.text.hasSuffix("```\nx = 1\n  y\n```"))
+        #expect(took < Duration.seconds(20))
     }
 
     @Test func 网页变成字() {
