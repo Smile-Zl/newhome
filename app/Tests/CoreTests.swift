@@ -941,6 +941,13 @@ struct CoreTests {
             + "<td class=\"code\"><pre><span><b>def</b> a():</span><br><span>    return 1 &lt; 2</span><br></pre></td></tr></table><p>完了</p></article>"
         #expect(Net.plain(hexo).text == "先看这段：\n\n```\ndef a():\n    return 1 < 2\n```\n完了")
         #expect(Net.plain("<pre>床前明月光\n疑是地上霜</pre>").text == "床前明月光\n疑是地上霜")
+        #expect(Net.plain("<pre><span>&gt;&gt;&gt; </span><span>if</span> x:\n...     y()</pre>").text == "```\n>>> if x:\n...     y()\n```")
+        // 列表里先空一行再写字的；没下完、断在脚本里的；正文前面一长串菜单
+        #expect(Net.plain("<ul><li>\n<h4><a href=x>甲</a></h4></li><li>|</li><li>\n<h4>乙</h4></li></ul>").text == "- 甲\n- 乙")
+        #expect(Net.plain("<p>正文</p><script type=json>{\"a\": \"<p>漏出来").text == "正文" && Net.plain("<p>正文</p><!-- 半截").text == "正文")
+        let menu = (1...30).map { "<li><a href=\"/\($0)\">菜单\($0)</a></li>" }.joined(), body = "<p>" + String(repeating: "正文很长。", count: 500) + "</p>"
+        #expect(Net.plain("<ul>" + menu + "</ul>" + body + "<a>下一篇</a>").text.hasPrefix("正文很长。") && Net.plain("<ul>" + menu + "</ul>" + body + "<a>下一篇</a>").text.hasSuffix("下一篇"))
+        #expect(Net.plain("<ul>" + menu + "</ul><p>短</p>").text.hasPrefix("- 菜单1\n- 菜单2\n"))
         // 整页套在一个表单里的老网站
         let old = "<body><form id=\"aspnetForm\"><p>" + String(repeating: "正文很长。", count: 200) + "</p></form><form><p>搜索</p></form></body>"
         let text = Net.plain(old).text

@@ -165,12 +165,14 @@ nonisolated enum Net {
     static func plain(_ html: String) -> (title: String, text: String) {
         var h = html.replacingOccurrences(of: "\r\n", with: "\n")      // 两个连着的算一个字，不换的话后面按行认不出来
         let title = h.firstMatch(of: /(?is)<title[^>]*>(.*?)<\/title>/).map { unescape(String($0.1)).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+        for tag in ["script", "style"] { h = h.replacing(try! Regex("(?is)<\(tag)\\b[^>]*>.*?</\(tag)>"), with: " ") }
+        h = h.replacing(/(?is)<(script|style)\b[^>]*>.*/, with: " ")      // 网页没下完，断在一段脚本里：后面都是它的
+        h = h.replacing(/(?s)<!--.*?-->/, with: " ").replacing(/(?s)<!--.*/, with: " ")
         // 有 <main> 或 <article> 就只要那一块
-        if let m = h.firstMatch(of: /(?is)<(main|article)[^>]*>(.*)<\/\1>/) { h = String(m.2) }
-        for tag in ["script", "style", "noscript", "svg", "nav", "footer", "header", "select", "iframe", "template"] {
+        if let m = h.firstMatch(of: /(?is)<(main|article)\b[^>]*>(.*)<\/\1>/) { h = String(m.2) }
+        for tag in ["noscript", "svg", "nav", "footer", "header", "select", "iframe", "template"] {
             h = h.replacing(try! Regex("(?is)<\(tag)\\b[^>]*>.*?</\(tag)>"), with: " ")
         }
-        h = h.replacing(/(?s)<!--.*?-->/, with: " ")
         // 搜索框、登录框不要；不少老网站整页套在一个 <form> 里，那种留着
         h = h.replacing(/(?is)<form\b[^>]*>(.*?)<\/form>/) { m -> String in
             let inside = String(m.1)
@@ -178,30 +180,51 @@ nonisolated enum Net {
         }
         // 代码：缩进和换行原样留着，先换成记号，最后放回去
         var codes: [String] = []
-        h = Inline.tags(h.replacingOccurrences(of: "\u{2}", with: "")).replacing(/(?is)<pre\b[^>]*>(.*?)<\/pre>/) { m -> String in
+        h = Inline.tags(h.replacing(/[\u{2}\u{3}\u{4}]/, with: "")).replacing(/(?is)<pre\b[^>]*>(.*?)<\/pre>/) { m -> String in
             let raw = String(m.1), code = unescape(bare(raw.replacing(/(?i)<\/(div|li|p|tr)>/, with: "\n"))).trimmingCharacters(in: .newlines)
             let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
             if lines.count > 1, lines.allSatisfy({ Int($0.trimmingCharacters(in: .whitespaces)) != nil }) { return "" }      // 旁边那一溜行号
-            guard raw.lowercased().contains("<code") || lines.contains(where: { $0.hasPrefix("  ") || $0.hasPrefix("\t") }) else { return String(m.0) }
+            let ink = code.unicodeScalars.filter { !$0.properties.isWhitespace }, han = ink.filter { (0x2E80...0x9FFF).contains($0.value) || (0xFF00...0xFFEF).contains($0.value) }
+            guard raw.lowercased().contains("<code") || han.count * 3 < ink.count else { return String(m.0) }      // 也有人拿它放诗、放整篇中文：那种照平常的
             codes.append(code)
             return "\n\u{2}\(codes.count - 1)\u{2}\n"
         }
         h = rows(h, gap: " | ")
         h = h.replacing(/(?i)<\/?(b|strong|em|i|u|mark|font|wbr)\b[^>]*>/, with: "")      // 加粗、斜体：前后不隔开
+        h = h.replacing(/(?i)<a\b[^>]*>/, with: " \u{3}").replacing(/(?i)<\/a>/, with: "\u{4} ")      // 记下哪些字是链接，下面认菜单用
         h = h.replacing(/(?i)<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/blockquote|\/pre)\b[^>]*>/, with: "\n")
         h = h.replacing(/(?i)<li\b[^>]*>/, with: "\n- ")
         h = h.replacing(/(?i)<h([1-6])\b[^>]*>/, with: "\n\n")
-        h = h.replacing(/<[^>]+>/, with: " ")
+        h = h.replacing(/<[^>]+>/, with: " ").replacing(/<[a-zA-Z\/][^>]*$/, with: "")      // 末尾断在半个标签里的也去掉
         h = unescape(h)
-        let lines = h.split(separator: "\n", omittingEmptySubsequences: false)
-            .map { $0.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\u{00A0}" }).joined(separator: " ") }
-        var out: [String] = [], blank = 0
-        for l in lines {
-            if l.isEmpty { blank += 1; if blank == 1, !out.isEmpty { out.append("") }; continue }
-            blank = 0
+        var out: [String] = [], blank = false, dot = false      // dot：「-」自己占了一行，等着后面的字
+        var linked = false, seen = false, prose = 0, menu: Set<Int> = []
+        for raw in h.split(separator: "\n", omittingEmptySubsequences: false) {
+            var own = 0      // 不是链接的字有几个
+            let line: String = raw.filter { c in
+                if c == "\u{3}" { linked = true; return false }
+                if c == "\u{4}" { linked = false; return false }
+                if !linked, !c.isWhitespace, !"-|·/>»".contains(c) { own += 1 }
+                return true
+            }
+            var l = line.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\u{00A0}" }).joined(separator: " ")
+            if l.isEmpty {
+                if !blank, !dot, !out.isEmpty { out.append("") }
+                blank = true
+                continue
+            }
+            if l.allSatisfy({ "-| ".contains($0) }) { dot = l == "-"; continue }
+            if dot, !l.hasPrefix("- ") { l = "- " + l }
+            if l.hasPrefix("- "), out.count > 1, out.last == "", out[out.count - 2].hasPrefix("- ") { out.removeLast() }      // 列表挨着写
+            (blank, dot) = (false, false)
+            prose += own
+            if own >= 40 || l.contains("\u{2}") { seen = true }
+            if !seen, own == 0 { menu.insert(out.count) }
             out.append(l)
         }
-        let text = out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        // 正文前面一长串全是链接的：网站的菜单。网页本身就是一堆链接（目录、首页）的不动
+        if menu.count >= 20, prose >= 2000 { out = out.indices.filter { !menu.contains($0) }.map { out[$0] } }
+        let text = out.joined(separator: "\n").replacing(/\n{3,}/, with: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !codes.isEmpty else { return (title, text) }
         let parts = text.components(separatedBy: "\u{2}").enumerated().map { i, p -> String in
             if i % 2 == 0 { return p.hasSuffix("| ") ? String(p.dropLast(2)) : p }      // 行号那一格空了，剩下一道竖线
