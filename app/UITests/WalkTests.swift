@@ -1450,6 +1450,64 @@ final class WalkTests: XCTestCase {
         }
     }
 
+    /// 英文界面：设置里一页页点开截图。英文字长，看有没有挤断的
+    @MainActor func testZEnglish() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-tabs", "-startSettings", "-appearance.mode", "light"]
+        start(app)
+        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 20), "英文的设置没打开")
+        sleep(1)
+        shot("英-设置")
+        func back() { app.navigationBars.firstMatch.buttons.firstMatch.tap(); sleep(1) }
+        func look(_ row: XCUIElement, _ name: String, _ pages: Int) -> Bool {
+            for _ in 0..<3 where !(row.exists && row.isHittable) { app.swipeUp(); sleep(1) }
+            guard row.exists, row.isHittable else { XCTFail("英文设置里没找到 " + name); return false }
+            row.tap()
+            sleep(1)
+            for i in 1...pages {
+                shot("英-\(name)\(i)")
+                if i < pages { app.swipeUp(); sleep(1) }
+            }
+            return true
+        }
+        func row(_ s: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", s)).firstMatch }
+        let ai = app.buttons["AI.DeepSeek"].firstMatch
+        if ai.exists, look(ai, "一个 AI", 2) { back() }
+        for (s, name, pages) in [("Services", "服务配置", 3), ("External Connections", "外部连接", 2), ("Tool Permissions", "工具权限", 2)] where look(row(s), name, pages) { back() }
+        if look(app.buttons["聊天设置"].firstMatch, "聊天", 2) { back() }
+        if look(app.buttons["外观设置"].firstMatch, "外观", 1) {
+            tapFine(app)
+            sleep(1)
+            let tabs = app.segmentedControls.buttons
+            for i in 0..<min(tabs.count, 4) {
+                tabs.element(boundBy: i).tap()
+                sleep(1)
+                shot("英-精调\(i + 1)")
+                app.swipeUp()
+                sleep(1)
+                shot("英-精调\(i + 1)往下")
+                app.swipeDown()
+            }
+            back()
+            back()
+        }
+        for (s, name) in [("Usage", "用量"), ("Backup", "备份"), ("Report a Problem", "报告问题")] where look(row(s), name, 1) { back() }
+        // 设置外面的几页
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-tabs", "-posterDemo", "-appearance.mode", "light"]
+        start(app)
+        XCTAssert(tabItem(app, "作品").waitForExistence(timeout: 20))
+        shot("英-首页")
+        tabItem(app, "作品").tap()
+        sleep(1)
+        shot("英-作品")
+        tabItem(app, "对话").tap()
+        sleep(2)
+        shot("英-对话")
+        app.terminate()
+    }
+
     /// 一条什么排版都有的回复：深色浅色各看一遍
     @MainActor func testZRich() {
         continueAfterFailure = true

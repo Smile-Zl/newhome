@@ -98,7 +98,9 @@ nonisolated enum Piece: Equatable {
                 out[out.count - 1] = .item(mark, had.isEmpty ? String(t) : had + "\n" + String(t), n)
             } else {
                 if !said.isEmpty || !raw.isEmpty { flush() }
-                para.append(line)
+                // 列表里代码块、表格后面接着的话：缩的那几格不要，不然开头空一截
+                let inside = lead > 1 && out.suffix(4).contains { if case .item = $0 { true } else { false } }
+                para.append(inside ? t : line)
             }
         }
         if let c = code { out.append(.code(lang, c.joined(separator: "\n"))) }

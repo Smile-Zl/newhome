@@ -211,6 +211,7 @@ struct CoreTests {
         #expect(t("合力 $F_{合}=ma$，$S_阴$ 不变") == "合力 F合 = ma，S阴 不变" && t("一共$5，找你$3。") == "一共$5，找你$3。")
         #expect(Piece.split("看：\n\\begin{align}\na&=1\\\\\nb&=2\n\\end{align}\n完") == [.text("看："), .math("\\begin{align}\na&=1\\\\\nb&=2\n\\end{align}"), .text("完")])
         #expect(Piece.split("\\begin{align} 用来对齐\n\n- 甲") == [.text("\\begin{align} 用来对齐"), .item("•", "甲", 0)])
+        #expect(Piece.split("1. 甲\n   ```\n   a\n   ```\n   接着") == [.item("1.", "甲", 0), .code("", "a"), .text("接着")])
         #expect(Piece.split("看：\n$$\nx=1\n$$\n完") == [.text("看："), .math("x=1"), .text("完")])
         #expect(Piece.split("\\[ a^2 \\]") == [.math("a^2")] && Piece.split("$$a^2\n+b") == [.math("a^2\n+b")])
         #expect(Piece.split("$$$ 省钱\n- 甲") == [.text("$$$ 省钱"), .item("•", "甲", 0)])
