@@ -1490,7 +1490,7 @@ import UserNotifications
                         break
                     }
                     moved = true
-                    var acts = said.acts, scrub = false
+                    var acts = Tool.tidy(said.acts), scrub = false
                     b.acts = acts      // 先把要做的几步摆出来（还没结果的显示「进行中」）
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)

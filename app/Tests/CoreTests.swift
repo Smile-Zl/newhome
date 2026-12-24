@@ -169,6 +169,21 @@ struct CoreTests {
         #expect(try run(["<th"]).text == "<th" && Reader.bare("<think>想\n想</think>\n\n好") == "好" && Reader.bare("好 <think>") == "好 <think>")
     }
 
+    @Test func 参数的类型写岔了照说明换过来() {
+        func t(_ name: String, _ s: String) -> [String: Any] { JSON.read(Tool.tidy([Act(id: "1", name: name, input: s)])[0].input) ?? [:] }
+        let one = t("set_switch", #"{"name":"记忆","on":"False"}"#)
+        #expect(one["on"] as? Bool == false && one["name"] as? String == "记忆")
+        let two = t("make", #"{"name":2048,"back":"2","preset":null,"remove_files":"a.js","files":"[{\"path\":\"a.js\",\"content\":\"x\"}]","kind":"Page"}"#)
+        #expect(two["name"] as? String == "2048" && two["back"] as? Int == 2 && two["preset"] == nil)
+        #expect(two["remove_files"] as? [String] == ["a.js"] && (two["files"] as? [[String: Any]])?.count == 1 && two["kind"] as? String == "page")
+        let look = t("change_look", #"{"looks":{"text_size":"1","avatar":"true","background":"#112233","accent":""}}"#)["looks"] as? [[String: Any]]
+        #expect(look?.first?["text_size"] as? Int == 1 && look?.first?["avatar"] as? Bool == true && look?.first?["background"] as? [String] == ["#112233"])
+        // 写对的一个字不动；名字前后多带的去掉
+        let right = Act(id: "1", name: "set_switch", input: #"{"on": true, "name": "记忆"}"#)
+        #expect(Tool.tidy([right]) == [right])
+        #expect(Tool.tidy([Act(id: "1", name: "functions.set_switch:0", input: "{}")])[0].name == "set_switch")
+    }
+
     @Test func 参数写坏一点的修好() throws {
         #expect(JSON.args("{\"a\":1}") == "{\"a\":1}" && JSON.args("") == "")
         let code = JSON.read(JSON.args("{\"html\": \"/\\d+\\.\\w/\\n甲\n乙\\'\", \"n\": [1, 2,],}"))      // \d 少一道斜杠、真的换行、多的逗号

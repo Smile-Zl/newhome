@@ -350,6 +350,63 @@ nonisolated struct Tool {
         return t
     }
 
+    /// 参数的类型写岔了的，照说明换过来：开关写成 "true"、数字写成 "3"、一组东西整个写成一段文字、用不上的填了空。
+    /// 名字前后带着 functions. 或编号的也认
+    static func tidy(_ acts: [Act]) -> [Act] {
+        guard !acts.isEmpty else { return acts }
+        let known = Dictionary(all.map { ($0.name, $0.raw?["properties"] as? [String: Any] ?? $0.fields) }) { a, _ in a }
+        return acts.map { a in
+            var a = a
+            if known[a.name] == nil, let bare = a.name.split(separator: ".").last?.split(separator: ":").first.map(String.init), known[bare] != nil { a.name = bare }
+            guard let rules = known[a.name], let d = JSON.read(a.input) else { return a }
+            let now = JSON.write(fitted(d, rules))
+            if now != JSON.write(d) { a.input = now }
+            return a
+        }
+    }
+
+    private static func fitted(_ d: [String: Any], _ rules: [String: Any]) -> [String: Any] {
+        var out = d
+        for (k, v) in d { if let r = rules[k] as? [String: Any] { out[k] = fit(v, r) } }
+        return out
+    }
+
+    /// 没法用的（空着的）回 nil：当没写
+    private static func fit(_ v: Any, _ rule: [String: Any]) -> Any? {
+        guard let type = rule["type"] as? String else { return v }
+        if v is NSNull { return nil }
+        let s = (v as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if type != "string", s == "" { return nil }
+        switch type {
+        case "boolean":
+            guard let s else { return v }
+            if ["true", "yes", "on", "1", "是", "开"].contains(s.lowercased()) { return true }
+            if ["false", "no", "off", "0", "否", "关"].contains(s.lowercased()) { return false }
+            return v
+        case "integer", "number":
+            guard let s, let n = Double(s), n.isFinite else { return v }
+            if n.rounded() == n, abs(n) < 1e15 { return Int(n) }
+            return n
+        case "string":
+            if v is NSNumber { return JSON.text(v) }
+            guard let s, let all = rule["enum"] as? [String], !all.contains(where: { $0 == v as? String }) else { return v }
+            if let near = all.first(where: { $0.caseInsensitiveCompare(s) == .orderedSame }) { return near }
+            return s.isEmpty ? nil : v
+        case "array":
+            let item = rule["items"] as? [String: Any] ?? [:]
+            var all = v as? [Any]
+            if all == nil, let s, s.hasPrefix("[") { all = JSON.loose(s) as? [Any] }
+            let kind = v is [String: Any] ? "object" : s == nil ? "" : "string"
+            if all == nil, item["type"] as? String == kind { all = [v] }      // 只有一样，没写成一组
+            guard let all else { return v }
+            return all.compactMap { fit($0, item) }
+        case "object":
+            guard let one = v as? [String: Any] ?? s.flatMap({ JSON.loose($0) as? [String: Any] }) else { return v }
+            return fitted(one, rule["properties"] as? [String: Any] ?? [:])
+        default: return v
+        }
+    }
+
     /// 设置里开了「游戏引擎」才告诉它有引擎能用（没开不多占它要读的字）
     static var engines: String {
         UserDefaults.standard.bool(forKey: "engines")
