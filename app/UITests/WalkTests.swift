@@ -629,6 +629,11 @@ final class WalkTests: XCTestCase {
         fine.tap()
     }
 
+    /// 点菜单里的一项。测试机慢，菜单还在展开时那一下会点空：没收起来就再点
+    @MainActor private func pick(_ item: XCUIElement) {
+        for _ in 0..<3 where item.exists && item.isHittable { item.tap(); sleep(1) }
+    }
+
     /// 弹出的菜单里点一项（后面页面上可能有同名的按钮：挑点得到的那个）
     @MainActor private func pickMenu(_ app: XCUIApplication, _ name: String) {
         _ = app.buttons[name].waitForExistence(timeout: 4)
@@ -1690,14 +1695,14 @@ final class WalkTests: XCTestCase {
                 if act.waitForExistence(timeout: 4) {
                     act.tap()
                     let it = app.buttons["斜体"].firstMatch
-                    if it.waitForExistence(timeout: 4) { it.tap(); sleep(1); shot("43b-动作描写-斜体") }
+                    if it.waitForExistence(timeout: 4) { pick(it); shot("43b-动作描写-斜体") }
                 }
                 // 字体换楷体：第一次要下载，等一会儿，所有字一起换
                 let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '字体'")).firstMatch
                 if face.waitForExistence(timeout: 4) {
                     face.tap()
                     let kai = app.buttons["楷体"].firstMatch
-                    if kai.waitForExistence(timeout: 4) { kai.tap(); sleep(15); shot("43c-字体-楷体") }
+                    if kai.waitForExistence(timeout: 4) { pick(kai); sleep(15); shot("43c-字体-楷体") }
                 }
             }
             if name == "面板" {      // 材质四格：一格一张
