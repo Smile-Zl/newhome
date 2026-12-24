@@ -1411,8 +1411,8 @@ final class WalkTests: XCTestCase {
                 }
                 let names = one.components(separatedBy: "|")
                 let hit = NSPredicate(format: names.map { _ in "label BEGINSWITH %@" }.joined(separator: " OR "), argumentArray: names)
-                let until = Date.now.addingTimeInterval(40)      // 慢的时候十来秒才弹出来
-                while Date.now < until {
+                let until = Date.now.addingTimeInterval(180)      // 平时几秒，测试机忙的时候一分多钟才弹出来：等到它弹，或者已经答完
+                while Date.now < until, !app.staticTexts[answer].exists {
                     if let b = [board, app].map({ $0.buttons.matching(hit).firstMatch }).first(where: { $0.exists && $0.isHittable }) {
                         b.tap()
                         sleep(1)
