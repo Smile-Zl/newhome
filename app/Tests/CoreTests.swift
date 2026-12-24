@@ -169,6 +169,27 @@ struct CoreTests {
         #expect(try run(["<th"]).text == "<th" && Reader.bare("<think>想\n想</think>\n\n好") == "好" && Reader.bare("好 <think>") == "好 <think>")
     }
 
+    @Test func 整段一起回的也认() throws {
+        func whole(_ style: Provider.Style, _ s: String) throws -> (first: String, said: Said) {
+            var r = Reader(style), first = ""
+            for line in s.split(separator: "\n") { _ = try r.take(String(line)) }
+            if case .text(let t)? = try r.lump() { first = t }
+            r.flush()
+            while let n = r.more() { if case .text(let t) = n { first += t } }
+            return (first, try r.end())
+        }
+        let one = try whole(.openai, "{\n\"choices\": [{\"message\": {\"role\": \"assistant\", \"content\": \"你好呀\", \"annotations\": []}, \"finish_reason\": \"stop\"}],\n\"usage\": {\"prompt_tokens\": 5, \"completion_tokens\": 2}}")
+        #expect(one.first == "你好呀" && one.said.text == "你好呀" && one.said.usage.output == 2 && !one.said.searched)
+        let two = try whole(.openai, #"{"choices":[{"message":{"content":null,"tool_calls":[{"id":"a","type":"function","function":{"name":"undo_look","arguments":"{}"}},{"id":"b","type":"function","function":{"name":"rename","arguments":"{\"name\":\"小艾\"}"}}]}}]}"#)
+        #expect(two.said.acts.map(\.name) == ["undo_look", "rename"] && two.said.acts.last?.input.contains("小艾") == true)
+        let three = try whole(.claude, #"{"type":"message","content":[{"type":"text","text":"好"},{"type":"tool_use","id":"t","name":"rename","input":{"name":"小艾"}}],"stop_reason":"tool_use","usage":{"input_tokens":3,"output_tokens":4}}"#)
+        #expect(three.first == "好" && three.said.text == "好" && three.said.acts.first?.input == #"{"name":"小艾"}"#)
+        #expect(throws: Trouble.money) { try whole(.openai, #"{"error":{"message":"余额不足"}}"#) }
+        #expect(throws: Trouble.other("分组没有权限")) { try whole(.openai, #"{"success":false,"message":"分组没有权限"}"#) }
+        #expect(throws: Trouble.address) { try whole(.openai, "<!doctype html>\n<html></html>") }
+        #expect(Client.tidy("https://api.a.com/v1/responses") == "https://api.a.com/v1")
+    }
+
     @Test func 参数的类型写岔了照说明换过来() {
         func t(_ name: String, _ s: String) -> [String: Any] { JSON.read(Tool.tidy([Act(id: "1", name: name, input: s)])[0].input) ?? [:] }
         let one = t("set_switch", #"{"name":"记忆","on":"False"}"#)

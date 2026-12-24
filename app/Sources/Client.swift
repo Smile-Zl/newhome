@@ -172,14 +172,45 @@ nonisolated struct Reader {
 
     init(_ style: Provider.Style, newer: Bool = false) { (self.style, self.newer) = (style, newer) }
 
+    private var heard = false, loose = ""      // 收到过一截没有；不是一截一截来的那些
+
     /// 喂一行，有新的就吐出来
     mutating func take(_ line: String) throws -> News? {
-        guard line.hasPrefix("data:") else { return nil }
+        guard line.hasPrefix("data:") else {
+            if !heard, loose.utf8.count < 2_000_000, !["event:", "id:", "retry:", ":"].contains(where: line.hasPrefix) { loose += line + "\n" }
+            return nil
+        }
+        heard = true
         if line.trimmingCharacters(in: .whitespaces).hasSuffix("[DONE]"), !newer { why = why ?? "done" }      // 新接口另有说完了的那一句
         guard let d = JSON.read(String(line.dropFirst(5))) else { return nil }
         if let e = d["error"] as? [String: Any] { throw Trouble(stream: e) }
         let kind = d["type"] as? String ?? ""
         let news = style == .claude ? try claude(d) : kind == "error" || kind.hasPrefix("response.") ? try piece(kind, d) : openai(d)
+        if case .text(let s) = news { text += s }
+        return news
+    }
+
+    /// 一截都没来，整段回了一份（有的中转不认 stream），或者只回了一句报错：照样认，不当成空的
+    mutating func lump() throws -> News? {
+        guard !heard, !newer else { return nil }
+        let body = loose.trimmingCharacters(in: .whitespacesAndNewlines)
+        if body.hasPrefix("<") { throw Trouble.address }      // 回的是一张网页
+        guard let d = JSON.read(body) else { return nil }
+        if let e = d["error"] as? [String: Any] { throw Trouble(stream: e) }
+        var news: News?
+        if style == .openai, var choice = (d["choices"] as? [[String: Any]])?.first, let said = choice["message"] as? [String: Any] {
+            choice["delta"] = said
+            if !(choice["finish_reason"] is String) { choice["finish_reason"] = "stop" }
+            var one = d
+            one["choices"] = [choice]
+            news = openai(one)
+        } else if style == .claude, let all = d["content"] as? [[String: Any]] {
+            if let u = d["usage"] as? [String: Any] { usage.claude(u) }
+            (blocks, why) = (all, d["stop_reason"] as? String ?? "end_turn")
+            for (i, b) in all.enumerated() { if let x = b["input"] as? [String: Any] { half[i] = JSON.write(x) } }
+            let words = all.compactMap { $0["text"] as? String }.joined(separator: "\n\n")
+            news = words.isEmpty ? nil : .text(words)
+        } else if let why = d["error"] as? String ?? d["message"] as? String ?? d["msg"] as? String { throw Trouble(stream: ["message": why]) }
         if case .text(let s) = news { text += s }
         return news
     }
@@ -217,7 +248,7 @@ nonisolated struct Reader {
         guard let choice = (d["choices"] as? [[String: Any]])?.first else { return nil }
         if let r = choice["finish_reason"] as? String { why = r }
         guard let delta = choice["delta"] as? [String: Any] else { return nil }
-        if delta["annotations"] != nil { searched = true }      // OpenRouter、OpenAI 搜过会标出处
+        if (delta["annotations"] as? [Any])?.isEmpty == false { searched = true }      // OpenRouter、OpenAI 搜过会标出处
         let idea = delta["reasoning_content"] as? String ?? ""
         thought += idea
         var doing: News?
@@ -508,6 +539,10 @@ nonisolated struct Client: Sendable {
                 out.yield(n)
                 while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
             }
+            if !stirred, let n = try reader.lump() {
+                (stirred, began) = (true, true)
+                out.yield(n)
+            }
             reader.flush()
             while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
         } catch Trouble.busy where !stirred && tries < 2 {      // 先回了 200，流里才说忙不过来
@@ -762,7 +797,7 @@ nonisolated struct Client: Sendable {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty, !t.contains("://") { t = "https://" + t }
         while t.hasSuffix("/") { t.removeLast() }
-        for tail in ["/chat/completions", "/messages", "/models"] where t.hasSuffix(tail) { t.removeLast(tail.count) }
+        for tail in ["/chat/completions", "/messages", "/models", "/responses"] where t.hasSuffix(tail) { t.removeLast(tail.count) }
         if let u = URL(string: t), u.host() != nil, u.path().isEmpty { t += "/v1" }
         return t
     }
