@@ -409,7 +409,7 @@ import SwiftUI
         var t = s.replacing(/```[\s\S]*?(```|$)/, with: String(localized: "（代码略）"))
         if t.contains("$") || t.contains("\\") { t = Inline.spoken(t) }      // 公式：念排好的那样，不念 \frac
         t = t.replacing(/\[([^\]\n]+)\]\([^)\n]+\)/) { $0.1 }      // [字](网址)：只念字
-        t = t.replacing(/https?:\/\/\S+/, with: String(localized: "（链接）"))
+        t = Inline.unlinked(t, String(localized: "（链接）"))
         t = between(t)
         t = t.replacing(/[*#>`|~_\[\]]/, with: "")
         t = String(String.UnicodeScalarView(t.unicodeScalars.filter { !$0.properties.isEmojiPresentation && !(0x2600...0x27BF).contains($0.value) && $0.value != 0xFE0F && $0.value != 0x200D }))      // 表情不念（会念成「笑脸」）

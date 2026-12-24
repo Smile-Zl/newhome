@@ -675,6 +675,8 @@ struct CoreTests {
         #expect(Usage.count(380) == "380" && Usage.count(12_345) == "12.3k" && Usage.count(128_000) == "128k" && Usage.count(1_000_000) == "1M")
         #expect(Call.plain("一共 100*3，再加 2 * (4+1)") == "一共 100×3，再加 2 × (4+1)" && Call.plain("*斜的* 和 **3** 个") == "斜的 和 3 个" && Call.plain("价格是 *3* (含税)") == "价格是 3 (含税)")      // 乘号念得出来，记号照样去掉
         #expect(Call.plain("周一~周五，9点~18点") == "周一到周五，9点到18点" && Call.plain("好呀~你呢") == "好呀你呢" && Call.plain("~~不要了~~") == "不要了")
+        let link = String(localized: "（链接）")
+        #expect(Call.plain("看 https://a.com/b，里面有三种（https://c.com）。") == "看 \(link)，里面有三种（\(link)）。")      // 网址后面的话照念
         #expect(Call.plain("**重点**：看 https://a.com 这个") == "重点：看 " + String(localized: "（链接）") + " 这个")
         // 说完没有：完整的快点发，话没说完多等，在想的再多等
         #expect(Call.wait(after: "明天会下雨吗") == 0.5 && Call.wait(after: "帮我订个闹钟。") == 0.5)

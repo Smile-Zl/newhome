@@ -47,6 +47,15 @@ nonisolated enum Inline {
         return out + AttributedString(buf)
     }
 
+    /// 网址换成别的话（念的时候用）：只换网址那一截，后面紧跟着的中文留着
+    static func unlinked(_ s: String, _ word: String) -> String {
+        guard s.contains("://") else { return s }
+        let c = Array(s)
+        var out = "", i = 0
+        while i < c.count { if let end = url(c, i) { out += word; i = end } else { out.append(c[i]); i += 1 } }
+        return out
+    }
+
     /// 裸网址用 <> 圈起来。系统一直认到空格为止：「https://a.com，里面有」会把后面的话也当成网址，点了打不开
     private static func fenced(_ s: String) -> String {
         guard s.contains("://") else { return s }
