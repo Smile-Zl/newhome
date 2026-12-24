@@ -438,7 +438,7 @@ import SwiftUI
         if t.contains("$") || t.contains("\\") { t = Inline.spoken(t) }      // 公式：念排好的那样，不念 \frac
         t = t.replacing(/\[([^\]\n]+)\]\([^)\n]+\)/) { $0.1 }      // [字](网址)：只念字
         t = Inline.unlinked(t, String(localized: "（链接）"))
-        t = between(lines(Inline.tags(t)))
+        t = between(lines(Inline.tags(Inline.uncited(t))))
         t = t.replacing(/\b([CFcf])#/) { String($0.1) + " sharp" }      // C# 不能念成 C
         t = t.replacing(/([A-Za-z0-9])_(?=[A-Za-z0-9])/) { String($0.1) + " " }
         t = t.replacing(/[*#`|~_\[\]]/, with: "")      // 大于号留着：x > 0 要念出来

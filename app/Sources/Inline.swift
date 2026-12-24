@@ -7,7 +7,7 @@ import SwiftUI
 nonisolated enum Inline {
     /// flat：只要字（选文字用），公式的上下标换成真的小字「²」，不靠抬高放低
     static func text(_ raw: String, flat: Bool = false) -> AttributedString {
-        let s = fenced(raw)      // 先圈好网址再认星号：「**https://a.com**然后」的收尾才对得上
+        let s = fenced(uncited(raw))      // 先圈好网址再认星号：「**https://a.com**然后」的收尾才对得上
         guard s.contains(where: { "*~$\\".contains($0) }) else { return plain(s) }
         let c = Array(s)
         var out = AttributedString(), buf = "", i = 0, drop = -1, shut = -1      // 要去掉的、系统认得的那一对，收尾在哪
@@ -29,6 +29,12 @@ nonisolated enum Inline {
             (buf, i) = ("", end + n)
         }
         return out + plain(buf)
+    }
+
+    /// 智谱自己联网搜的，话里夹着「[来源：ref_1]」「[ref_2]」，点不开也看不出是哪儿：去掉
+    static func uncited(_ s: String) -> String {
+        guard s.contains("ref_"), !s.contains("`") else { return s }
+        return s.replacing(/[ ]?[\[【](?:来源[:：][ ]?)?ref_\d+(?:[,，、; ]+ref_\d+)*[\]】]/, with: "")
     }
 
     /// 自己发的话：记号原样留着，只让网址点得开
