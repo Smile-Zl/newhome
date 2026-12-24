@@ -170,7 +170,7 @@ nonisolated enum Net {
         h = h.replacing(/(?s)<!--.*?-->/, with: " ").replacing(/(?s)<!--.*/, with: " ")
         // 有 <main> 或 <article> 就只要那一块
         if let m = h.firstMatch(of: /(?is)<(main|article)\b[^>]*>(.*)<\/\1>/) { h = String(m.2) }
-        for tag in ["noscript", "svg", "nav", "footer", "header", "select", "iframe", "template"] {
+        for tag in ["title", "noscript", "svg", "nav", "footer", "header", "select", "iframe", "template"] {
             h = h.replacing(try! Regex("(?is)<\(tag)\\b[^>]*>.*?</\(tag)>"), with: " ")
         }
         // 搜索框、登录框不要；不少老网站整页套在一个 <form> 里，那种留着
@@ -198,7 +198,7 @@ nonisolated enum Net {
         h = h.replacing(/<[^>]+>/, with: " ").replacing(/<[a-zA-Z\/][^>]*$/, with: "")      // 末尾断在半个标签里的也去掉
         h = unescape(h)
         var out: [String] = [], blank = false, dot = false      // dot：「-」自己占了一行，等着后面的字
-        var linked = false, seen = false, prose = 0, menu: Set<Int> = []
+        var linked = false, seen = false, prose = 0, run: [Int] = [], menu: Set<Int> = []
         for raw in h.split(separator: "\n", omittingEmptySubsequences: false) {
             var own = 0      // 不是链接的字有几个
             let line: String = raw.filter { c in
@@ -219,11 +219,12 @@ nonisolated enum Net {
             (blank, dot) = (false, false)
             prose += own
             if own >= 40 || l.contains("\u{2}") { seen = true }
-            if !seen, own == 0 { menu.insert(out.count) }
+            // 正文前面一连二十个以上、全是短短的链接：网站的菜单，后面不要。新闻标题长，中间也夹着时间，不会算进来
+            if !seen, own == 0, l.count <= 24 { run.append(out.count) } else { run = [] }
+            if run.count >= 20 { menu.formUnion(run) }
             out.append(l)
         }
-        // 正文前面一长串全是链接的：网站的菜单。网页本身就是一堆链接（目录、首页）的不动
-        if menu.count >= 20, prose >= 2000 { out = out.indices.filter { !menu.contains($0) }.map { out[$0] } }
+        if !menu.isEmpty, prose >= 2000 { out = out.indices.filter { !menu.contains($0) }.map { out[$0] } }
         let text = out.joined(separator: "\n").replacing(/\n{3,}/, with: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !codes.isEmpty else { return (title, text) }
         let parts = text.components(separatedBy: "\u{2}").enumerated().map { i, p -> String in

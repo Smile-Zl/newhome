@@ -948,6 +948,8 @@ struct CoreTests {
         let menu = (1...30).map { "<li><a href=\"/\($0)\">菜单\($0)</a></li>" }.joined(), body = "<p>" + String(repeating: "正文很长。", count: 500) + "</p>"
         #expect(Net.plain("<ul>" + menu + "</ul>" + body + "<a>下一篇</a>").text.hasPrefix("正文很长。") && Net.plain("<ul>" + menu + "</ul>" + body + "<a>下一篇</a>").text.hasSuffix("下一篇"))
         #expect(Net.plain("<ul>" + menu + "</ul><p>短</p>").text.hasPrefix("- 菜单1\n- 菜单2\n"))
+        let news = String(repeating: "<h3><a>新闻标题</a></h3><p>5 小时前</p>", count: 40)
+        #expect(Net.plain(news + body).text.hasPrefix("新闻标题\n5 小时前"))      // 新闻列表不是菜单
         // 整页套在一个表单里的老网站
         let old = "<body><form id=\"aspnetForm\"><p>" + String(repeating: "正文很长。", count: 200) + "</p></form><form><p>搜索</p></form></body>"
         let text = Net.plain(old).text
@@ -963,7 +965,7 @@ struct CoreTests {
         let from = ContinuousClock.now, got = Net.plain(page)
         let took = from.duration(to: .now)
         print("读大网页用时", took, page.utf8.count, got.text.count)
-        #expect(got.text.hasPrefix("标题在这里\n一段正文，加粗的字") && got.text.hasSuffix("```\nx = 1\n  y\n```") && took < .seconds(20))
+        #expect(got.text.hasPrefix("标题在这里\n一段正文，加粗的字，还有 红字 ，3×4。\n\n- 甲\n- 乙\n\n标题在这里") && got.text.hasSuffix("```\nx = 1\n  y\n```") && took < .seconds(20))
     }
 
     @Test func 网页变成字() {
