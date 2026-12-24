@@ -1564,6 +1564,14 @@ struct CoreTests {
         #expect(Past.plain("可能会。**我记着**呢") == "可能会。我记着呢")
         #expect(Past.plain("## 小结\n- 第一条\n> 引用的 `代码`") == "小结 第一条 引用的 代码")
         #expect(Past.plain("3 * 4 = 12") == "3 * 4 = 12")
+        #expect(Past.plain("看[这里](https://a.b/c)，~~别的~~不用\n---\n| 名 | 数 |\n|---|---|\n| 苹果 | 3 |") == "看这里，别的不用 名 数 苹果 3")
+        #expect(Past.plain("看[这里](https://a.b/ver") == "看这里" && Past.plain("[图]") == "[图]")
+    }
+
+    @MainActor @Test func 列表预览不露记号() {
+        #expect(Home.preview([Bubble(mine: false, text: "好的：\n## 小结\n- 甲\n- 乙")]) == "好的： 小结 甲 乙")
+        #expect(Home.preview([Bubble(mine: false, text: "---")]) == "---")      // 去掉就什么都不剩的，留着原样
+        #expect(Home.preview([Bubble(mine: true, text: "- 甲\n- 乙")])?.hasSuffix("- 甲 - 乙") == true)      // 自己打的不动
     }
 
     @MainActor @Test func 主题打包和导入() throws {

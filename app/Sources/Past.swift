@@ -284,9 +284,13 @@ struct Past: View {
 
     /// 列表里那行预览：Markdown 的记号（**、#、`、> 这些）不显示，几行并成一行
     nonisolated static func plain(_ s: String) -> String {
-        let t = (s.contains("$") || s.contains("\\") ? Inline.spoken(s) : s).replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "").replacingOccurrences(of: "`", with: "")
+        var t = s.contains("$") || s.contains("\\") ? Inline.spoken(s) : s
+        if t.contains("](") { t = t.replacing(/!?\[([^\]\n]*)\]\([^)\n]*(?:\)|$)/) { $0.1 } }      // [字](网址)：只留字；截短了的没有收尾也算
+        for mark in ["**", "__", "~~", "`"] { t = t.replacingOccurrences(of: mark, with: "") }
         return t.split(whereSeparator: \.isNewline).map { line -> String in
             var l = line.drop { $0 == " " }
+            if l.count >= 3, l.allSatisfy({ "-*_|: ".contains($0) }) { return "" }      // 分隔线、表格里 | --- | 那行
+            if l.first == "|" { return l.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ") }
             while let c = l.first, c == "#" || c == ">" { l = l.dropFirst() }
             if l.hasPrefix("- ") || l.hasPrefix("* ") { l = l.dropFirst(2) }
             return l.trimmingCharacters(in: .whitespaces)

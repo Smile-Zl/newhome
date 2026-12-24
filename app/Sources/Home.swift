@@ -476,8 +476,10 @@ import UserNotifications
     /// 列表里标题下面那行：最后一句说了什么（图片、语音写成一个词）
     static func preview(_ bs: [Bubble]) -> String? {
         guard let b = bs.last(where: { !$0.text.isEmpty || !$0.voice.isEmpty || !$0.pictures.isEmpty || !$0.files.isEmpty || !$0.meme.isEmpty || $0.acts.contains { $0.meme != nil } }) else { return nil }
-        let words = Home.plain(b.text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !Piece.isAct(Substring($0)) }.joined(separator: " ")
+        let lines = Home.plain(b.text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !Piece.isAct(Substring($0)) }
+        let bare = b.mine ? "" : Past.plain(String(lines.joined(separator: "\n").prefix(600)))      // 记号要一行一行认：先去掉，再并成一行
+        let words = bare.isEmpty ? lines.joined(separator: " ") : bare
         let body = !words.isEmpty ? words : !b.voice.isEmpty ? String(localized: "[语音]") : !b.files.isEmpty ? String(localized: "[文件]") : !b.meme.isEmpty || b.acts.contains { $0.meme != nil } ? String(localized: "[表情]") : String(localized: "[图片]")
         return String((b.mine ? String(localized: "你：") : "") + body).prefix(80).description
     }
