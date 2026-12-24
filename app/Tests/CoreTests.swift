@@ -212,7 +212,7 @@ struct CoreTests {
         #expect(two["remove_files"] as? [String] == ["a.js"])
         #expect((two["files"] as? [[String: Any]])?.count == 1)
         #expect(two["kind"] as? String == "page")
-        let look = t("change_look", #"{"looks":{"text_size":"1","avatar":"true","background":"#112233","accent":""}}"#)["looks"] as? [[String: Any]]
+        let look = t("change_look", ##"{"looks":{"text_size":"1","avatar":"true","background":"#112233","accent":""}}"##)["looks"] as? [[String: Any]]
         let first = look?.first ?? [:]
         #expect(first["text_size"] as? Int == 1)
         #expect(first["avatar"] as? Bool == true)
