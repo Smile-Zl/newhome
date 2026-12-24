@@ -1450,6 +1450,31 @@ final class WalkTests: XCTestCase {
         }
     }
 
+    /// 一条什么排版都有的回复：深色浅色各看一遍
+    @MainActor func testZRich() {
+        continueAfterFailure = true
+        for dark in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst", "-richDemo", "-appearance.mode", dark ? "dark" : "light"]
+            start(app)
+            func has(_ s: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch.waitForExistence(timeout: 5) }
+            XCTAssert(app.staticTexts["写完了。"].firstMatch.waitForExistence(timeout: 20), "没打开那段")
+            sleep(1)
+            let area = app.scrollViews.firstMatch, name = dark ? "深" : "浅"
+            for i in 1...4 {
+                shot("排\(name)\(i)")
+                area.swipeDown(velocity: .slow)
+                sleep(1)
+            }
+            if !dark {
+                XCTAssert(has("2 1/3"), "带分数粘在一起")
+                XCTAssert(has("MnO"), "化学式没排出来")
+                XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'frac' OR label CONTAINS '**'")).firstMatch.exists, "露出记号了")
+            }
+            app.terminate()
+        }
+    }
+
     /// 一段聊了一千多句：打开只有最近一截，翻到头接上更早的、画面停在原来那句，再能回到最新
     @MainActor func testZLong() {
         continueAfterFailure = true

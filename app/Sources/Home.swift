@@ -536,6 +536,59 @@ import UserNotifications
         open(one)
     }
 
+    /// 测试用：一条把各种排版都用上的回复（标题、公式、化学式、表格、列表、引用、代码），截图看样子。目录里不记
+    func seatRich() {
+        let one = UUID(), now = Date.now
+        let lines = [Page.Line(id: UUID(), mine: true, text: "各种排版都来一份", at: now), Page.Line(id: UUID(), mine: false, text: Home.rich, at: now)]
+        let page = Page(id: one, lines: lines, recap: nil, owner: mind?.id, parts: [])
+        disk.sync { [shelf, entries] in try? shelf.save(page, entries, fresh: []) }
+        entries.insert(Entry(id: one, title: "各种排版", date: now, who: mind?.id, last: "各种排版"), at: 0)
+        open(one)
+    }
+
+    private nonisolated static let rich = #"""
+    # 一级标题
+    有**粗体**、*斜体*、~~删掉的~~、`代码`、[链接](https://example.com)，H<sub>2</sub>O 和 25 m<sup>2</sup>。
+
+    ## 数学
+    方程 $ax^2+bx+c=0$ 的根，带分数 $2\frac{1}{3}$，**答案是 $x=2$**：
+    $$x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}$$
+    $$f(x)=\begin{cases} x+1 & x>0 \\ -x & x\le 0 \end{cases}$$
+    $$\begin{pmatrix} a & b \\ c & d \end{pmatrix}$$
+    $$\lim_{x\to 0}\frac{\sin x}{x}=1,\quad \sum_{i=1}^{n} i=\frac{n(n+1)}{2}$$
+
+    ## 物理、化学
+    合力 $F_{合}=ma$，动能 $E_k=\frac{1}{2}mv^2$，电荷 $q=1.6\times 10^{-19}\ \text{C}$。
+    $$2KClO_3 \xrightarrow[\triangle]{MnO_2} 2KCl+3O_2\uparrow$$
+    $$\ce{SO4^2- + Ba^2+ -> BaSO4 v}$$
+
+    ## 表格
+    | 城市 | 天气 | 气温 |
+    | --- | --- | --- |
+    | 杭州 | 小雨 | 8–12 °C |
+    | 哈尔滨 | **大雪** | −18 °C |
+
+    ## 列表
+    1. 第一步：先看说明，这一条写得长一点，看看第二行对不对得齐
+       接着写的一行
+       - 里面的一条
+       - 再一条
+    2. 第二步
+    - [ ] 没做的
+    - [x] 做好的
+
+    > 引用的一句话，
+    > 接着第二行。
+
+    （把本子推过来）
+    写完了。
+    ---
+    ```swift
+    let a = 1      // 注释
+    print(a)
+    ```
+    """#
+
     // MARK: 聊天
 
     /// 给别的地方（小帮手）往聊天里加一句

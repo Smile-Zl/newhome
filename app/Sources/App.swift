@@ -78,6 +78,7 @@ import UserNotifications
             }
             .task {      // 自动测试用：摆一段很长的对话
                 if CommandLine.arguments.contains("-longDemo") { home.seatLong() }
+                if CommandLine.arguments.contains("-richDemo") { home.seatRich() }
             }
             .task {      // 测试截图用：对话列表摆几家 AI、几段对话，放一张现画的照片（不存）
                 guard CommandLine.arguments.contains("-posterDemo") else { return }

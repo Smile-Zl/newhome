@@ -10,7 +10,8 @@ import Vision
 /// RTF、网页去掉格式；图片认字。实在读不出来是 nil
 nonisolated enum FileText {
     static let most = 20_000_000     // 取出来的字最多留这么多字节
-    static let wordy: Set<String> = ["txt", "text", "csv", "tsv", "md", "log", "json", "xml", "yaml", "yml", "ini", "srt", "lrc", "tex"]
+    static let wordy: Set<String> = ["txt", "text", "csv", "tsv", "md", "log", "json", "xml", "yaml", "yml", "ini", "srt", "ass", "vtt", "lrc", "tex", "nfo", "cfg", "conf", "properties",
+                                      "c", "h", "cpp", "hpp", "cs", "java", "py", "js", "ts", "css", "sql", "bat", "cmd", "sh", "php", "vb", "vbs", "reg"]      // 电脑上存的代码、脚本，中文注释常常还是国标码
 
     static func text(_ data: Data, name: String) -> String? {
         let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
