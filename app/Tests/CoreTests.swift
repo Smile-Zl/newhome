@@ -335,6 +335,10 @@ struct CoreTests {
         #expect(i.runs.contains { $0.inlinePresentationIntent == [.emphasized, .stronglyEmphasized] })
         #expect(String(Inline.text("甲<br>乙<BR/>丙").characters) == "甲\n乙\n丙")
         #expect(String(Inline.text("用`<br>`换行").characters) == "用<br>换行")
+        #expect(String(Inline.text("按 <kbd>Ctrl</kbd> 加 <u>空格</u>").characters) == "按 Ctrl 加 空格")
+        // 三个反引号整句写在一行里：不是代码块，后面的话照常
+        #expect(Piece.split("先跑\n```npm i```\n再看") == [.text("先跑\n```npm i```\n再看")])
+        #expect(Home.marks("```npm i```\n<split>\n好", final: true) == "```npm i```" + String(Home.split) + "好")
     }
 
     @Test func 话拆成段() {

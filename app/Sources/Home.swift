@@ -1777,7 +1777,7 @@ import UserNotifications
         var out = "", fence = false
         for (i, p) in parts.enumerated() {
             let t = p.line.trimmingCharacters(in: .whitespaces)
-            if t.hasPrefix("```") { fence.toggle() }
+            if Piece.fenced(t) { fence.toggle() }
             if !fence, t == "<split>", i < parts.count - 1 || final {
                 if out.hasSuffix("\n") { out.removeLast() }
                 if !out.hasSuffix(String(Home.split)) { out.append(Home.split) }

@@ -14,6 +14,9 @@ nonisolated enum Piece: Equatable {
         return inner.filter { $0.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) } }.count >= 2
     }
 
+    /// 这一行是代码块的开头或收尾。「```npm i```」整句写在一行里的不是，后面的话还是话
+    static func fenced(_ t: some StringProtocol) -> Bool { t.hasPrefix("```") && !t.drop(while: { $0 == "`" }).contains(where: { $0 == "`" }) }
+
     private static func formula(_ s: String) -> Piece { .math(s.trimmingCharacters(in: .whitespacesAndNewlines)) }
 
     /// 用 Tab 缩进的：一个算四格
@@ -62,7 +65,7 @@ nonisolated enum Piece: Equatable {
                 // 收尾要跟开头一样多（或更多）的反引号、后面不跟别的：四个包着三个的示例不会提前断
                 if ticks >= fence, t.trimmingCharacters(in: .whitespaces).allSatisfy({ $0 == "`" }) { out.append(.code(lang, c.joined(separator: "\n"))); code = nil }
                 else { code?.append(line.dropFirst(min(pad, lead))) }      // 列表里的代码块整块缩着：缩的那几格不算代码
-            } else if ticks >= 3 {
+            } else if fenced(t) {
                 flush(); code = []; fence = ticks; pad = lead; lang = String(t.dropFirst(ticks)).trimmingCharacters(in: .whitespaces)
             } else if t.hasPrefix("|"), t.trimmingCharacters(in: .whitespaces).hasSuffix("|"), t.filter({ $0 == "|" }).count >= 2 {      // 表格：两头都是 |，第二行是 | --- | 才算
                 if !para.isEmpty || !said.isEmpty { let keep = (rows, raw, ruled); (rows, raw, ruled) = ([], [], false); flush(); (rows, raw, ruled) = keep }

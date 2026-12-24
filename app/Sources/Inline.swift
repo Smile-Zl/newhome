@@ -203,7 +203,7 @@ nonisolated enum Inline {
         return s
     }
 
-    /// 夹在话里的几样网页写法：<br> 换行（表格里只能这么写），H<sub>2</sub>O、m<sup>2</sup> 换成小字
+    /// 夹在话里的几样网页写法：<br> 换行（表格里只能这么写），H<sub>2</sub>O、m<sup>2</sup> 换成小字，<u>下划线</u>、<kbd>按键</kbd> 这些只留字
     static func tags(_ s: String) -> String {
         guard s.contains("<") else { return s }
         return s.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
@@ -211,6 +211,7 @@ nonisolated enum Inline {
                 let t = String(m.2)
                 return Formula.small(t.replacingOccurrences(of: "-", with: "−"), up: m.1 == "sup") ?? t
             }
+            .replacing(/<(u|b|i|em|strong|kbd|mark|small|center)>([^<>]{1,300})<\/\1>/) { String($0.2) }
     }
 
     private static func plain(_ s: String) -> AttributedString {

@@ -88,7 +88,7 @@ final class Wrist: NSObject, WCSessionDelegate {
         var out: [String] = []
         for line in (all.contains("$") || all.contains("\\") ? Inline.spoken(all) : all).components(separatedBy: "\n") {
             let t = line.trimmingCharacters(in: .whitespaces)
-            if t.hasPrefix("```") { continue }
+            if Piece.fenced(t) { continue }
             let words = Past.plain(t)
             if words.isEmpty, out.last?.isEmpty ?? true { continue }      // 空行最多留一行
             out.append((t.hasPrefix("- ") || t.hasPrefix("* ") ? "• " : "") + words)
