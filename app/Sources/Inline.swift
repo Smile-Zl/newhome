@@ -203,9 +203,18 @@ nonisolated enum Inline {
         return s
     }
 
+    /// 夹在话里的几样网页写法：<br> 换行（表格里只能这么写），H<sub>2</sub>O、m<sup>2</sup> 换成小字
+    private static func tags(_ s: String) -> String {
+        s.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
+            .replacing(/<(sub|sup)>([^<>]{1,20})<\/\1>/) { m -> String in
+                let t = String(m.2)
+                return Formula.small(t.replacingOccurrences(of: "-", with: "−"), up: m.1 == "sup") ?? t
+            }
+    }
+
     private static func plain(_ s: String) -> AttributedString {
         guard !s.isEmpty else { return AttributedString() }
-        let t = s.contains("<") && !s.contains("`") ? s.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive]) : s      // 表格里换行只能这么写
+        let t = s.contains("<") && !s.contains("`") ? tags(s) : s
         return (try? AttributedString(markdown: t, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t)
     }
 }

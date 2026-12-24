@@ -183,19 +183,34 @@ struct CoreTests {
         func f(_ s: String) -> String { Formula.flat(s) }
         #expect(f("E = mc^2") == "E = mc²" && f("x_{1}+x_2=-\\frac{b}{a}") == "x₁ + x₂ = −b/a")
         #expect(f("x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}") == "x = (−b ± √(b² − 4ac))/(2a)")
-        #expect(f("\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}") == "∑_(i=1)ⁿi = (n(n + 1))/2" && f("\\begin{aligned} a&=\\frac{1}{n}\\sum x \\\\ &=d \\end{aligned}") == "a = 1/n ∑x\n= d")
+        #expect(f("\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}") == "∑_(i=1)ⁿi = n(n + 1)/2" && f("\\begin{aligned} a&=\\frac{1}{n}\\sum x \\\\ &=d \\end{aligned}") == "a = 1/n ∑x\n= d")
         #expect(f("\\int_0^\\infty e^{-x} \\, dx \\leq 1") == "∫₀^∞e^(−x) dx ≤ 1")
         #expect(f("\\sin 2\\theta = 2\\sin\\theta\\cos\\theta, 90^\\circ") == "sin 2θ = 2 sin θ cos θ, 90°")
         #expect(f("\\left( \\vec{a} \\cdot \\text{速度 v} \\right)") == "(a\u{20D7}·速度 v)")
         #expect(f("f(x)=\\begin{cases} 1 & x>0 \\\\ 0 & x\\le 0 \\end{cases}") == "f(x) = { 1  x > 0\n   0  x ≤ 0")
         #expect(f("\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}") == "( a  b )\n( c  d )")
         #expect(f("a^{") == "a" && f("\\frac") == "/" && f("\\unknownthing") == "unknownthing")      // 写到一半、不认得的不崩
+        // 分数、开方挨着前面的字；分子分母什么时候加括号
+        #expect(f("2\\frac{1}{3}") == "2 1/3" && f("x\\frac{1}{x}") == "x 1/x" && f("a\\sqrt[3]{x}") == "a ³√x")
+        #expect(f("\\frac{\\partial^2 u}{\\partial x^2}") == "∂²u/∂x²" && f("\\frac{3\\pi}{4}") == "3π/4" && f("\\frac{1}{\\sqrt{2}}") == "1/√2")
+        #expect(f("\\frac{\\frac{a}{b}}{c}") == "(a/b)/c" && f("\\frac{P(AB)}{P(B)}") == "P(AB)/P(B)" && f("\\frac{1}{x+1}") == "1/(x + 1)")
+        #expect(f("|-3|=3") == "|−3| = 3" && f("|x|-3") == "|x| − 3" && f("x<=1{,}000,000") == "x ≤ 1,000,000" && f("(1,2)") == "(1, 2)")
+        #expect(f("a \\not\\in B") == "a ∉ B" && f("a\\equiv b\\pmod{n}") == "a ≡ b (mod n)" && f("\\underset{x\\to 0}{\\lim} f(x)") == "lim_(x→0)f(x)" && f("\\textcircled{3}") == "③")
+        // 化学
+        #expect(f("2H_2+O_2 \\xrightarrow{点燃} 2H_2O") == "2H₂ + O₂ —点燃→ 2H₂O" && f("N_2+3H_2 \\rightleftharpoons 2NH_3") == "N₂ + 3H₂ ⇌ 2NH₃")
+        #expect(f("2H_2 + O_2 \\overset{点燃}{=\\!=\\!=} 2H_2O") == "2H₂ + O₂ =点燃= 2H₂O" && f("H^+ + OH^- = H_2O") == "H⁺ + OH⁻ = H₂O")
+        #expect(f("\\ce{SO4^2- + Ba^2+ -> BaSO4 v}") == "SO₄²⁻ + Ba²⁺ → BaSO₄↓" && f("\\ce{CaCO3 ->[\\Delta] CaO + CO2 ^}") == "CaCO₃ —Δ→ CaO + CO₂↑")
+        #expect(f("\\ce{N2 + 3H2 <=>[高温高压][催化剂] 2NH3}") == "N₂ + 3H₂ ⇌(高温高压，催化剂) 2NH₃" && f("\\ce{CuSO4.5H2O}") == "CuSO₄·5H₂O" && f("\\ce{CH2=CH2}") == "CH₂=CH₂")
         // 夹在话里的；价钱、变量名不算
         func t(_ s: String) -> String { String(Inline.text(s).characters) }
         #expect(t("所以 \\(x^2\\) 和 $\\alpha+1$ 都**对：**了") == "所以 x2 和 α + 1 都对：了")
         #expect(t("**答案是 $x=2$**。") == "答案是 x = 2。" && t("**$x$** 和 *甲 $y$ 乙*") == "x 和 甲 y 乙" && t("**用 `$a$` 吧**") == "用 $a$ 吧")      // 粗体里夹公式
         #expect(Inline.text("看[结果 $x$](https://a.com)").runs.contains { $0.link != nil } && t("https://a.com/$x$/b") == "https://a.com/$x$/b")
         #expect(t("一个 $5，两个 $10") == "一个 $5，两个 $10" && t("$5-$10") == "$5-$10" && t("$HOME/$USER") == "$HOME/$USER" && t("用`$a$`") == "用$a$")
+        #expect(t("H<sub>2</sub>O 每 m<sup>2</sup>，SO<sub>4</sub><sup>2-</sup>") == "H₂O 每 m²，SO₄²⁻" && t("a<sub>max</sub><br>甲") == "amax\n甲")
+        #expect(t("合力 $F_{合}=ma$，$S_阴$ 不变") == "合力 F合 = ma，S阴 不变" && t("一共$5，找你$3。") == "一共$5，找你$3。")
+        #expect(Piece.split("看：\n\\begin{align}\na&=1\\\\\nb&=2\n\\end{align}\n完") == [.text("看："), .math("\\begin{align}\na&=1\\\\\nb&=2\n\\end{align}"), .text("完")])
+        #expect(Piece.split("\\begin{align} 用来对齐\n\n- 甲") == [.text("\\begin{align} 用来对齐"), .item("•", "甲", 0)])
         #expect(Piece.split("看：\n$$\nx=1\n$$\n完") == [.text("看："), .math("x=1"), .text("完")])
         #expect(Piece.split("\\[ a^2 \\]") == [.math("a^2")] && Piece.split("$$a^2\n+b") == [.math("a^2\n+b")])
         #expect(Piece.split("$$$ 省钱\n- 甲") == [.text("$$$ 省钱"), .item("•", "甲", 0)])

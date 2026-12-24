@@ -41,7 +41,14 @@ nonisolated enum Piece: Equatable {
             let ticks = t.prefix { $0 == "`" }.count
             if let (close, got) = math {      // 公式好几行：到收尾为止都是它的
                 let end = t.trimmingCharacters(in: .whitespaces)
-                if end.hasSuffix(close) { out.append(.formula((got + [Substring(end.dropLast(2))]).joined(separator: "\n"))); math = nil } else { math = (close, got + [line]) }
+                if end.hasSuffix(close) { out.append(.formula((got + [Substring(close.count > 2 ? end[...] : end.dropLast(2))]).joined(separator: "\n"))); math = nil }      // \end{…} 要留着
+                else { math = (close, got + [line]) }
+                continue
+            }
+            if code == nil, let m = t.prefixMatch(of: /\\begin\{((?:align|aligned|alignat|equation|gather|gathered|split|cases|array|[pbvBV]?matrix)\*?)\}/) {      // 没用 $$ 包着、直接 \begin{align} 的
+                let close = "\\end{" + String(m.1) + "}", all = t.trimmingCharacters(in: .whitespaces)
+                flush()
+                if all.hasSuffix(close) { out.append(.formula(all)) } else { math = (close, [t]) }
                 continue
             }
             let mark: String? = t.hasPrefix("$$") ? "$$" : t.hasPrefix("\\[") ? "\\]" : nil
@@ -97,7 +104,9 @@ nonisolated enum Piece: Equatable {
         if let c = code { out.append(.code(lang, c.joined(separator: "\n"))) }
         if let (close, got) = math, !got.isEmpty {      // 没等到收尾：还在写，或者那两个 $ 根本不是公式
             let s = got.joined(separator: "\n")
-            if Formula.looks(s, dollar: false) { out.append(.formula(s)) } else { out.append(.text(close == "$$" ? "$$" : "[")); out += split(s) }
+            if Formula.looks(s, dollar: false) { out.append(.formula(s)) }
+            else if close.count > 2 { out.append(.text(String(got[0]))); out += split(got.dropFirst().joined(separator: "\n")) }      // 只是提到这几个字：那一行原样，后面照常
+            else { out.append(.text(close == "$$" ? "$$" : "[")); out += split(s) }
         }
         flush()
         return out
