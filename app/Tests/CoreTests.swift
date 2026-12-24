@@ -169,6 +169,18 @@ struct CoreTests {
         #expect(try run(["<th"]).text == "<th" && Reader.bare("<think>想\n想</think>\n\n好") == "好" && Reader.bare("好 <think>") == "好 <think>")
     }
 
+    @Test func 话太长被截住的认得出() throws {
+        func cut(_ style: Provider.Style, _ lines: [String]) throws -> Bool {
+            var r = Reader(style)
+            for l in lines { _ = try r.take("data: " + l) }
+            r.flush()
+            return try r.end().cut
+        }
+        #expect(try cut(.openai, [#"{"choices":[{"delta":{"content":"说到一半"}}]}"#, #"{"choices":[{"delta":{},"finish_reason":"length"}]}"#]))
+        #expect(try !cut(.openai, [#"{"choices":[{"delta":{"content":"说完了"}}]}"#, #"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#]))
+        #expect(try cut(.openai, [#"{"type":"response.output_text.delta","output_index":0,"delta":"说到一半"}"#, #"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#]))
+    }
+
     @Test func 整段一起回的也认() throws {
         func whole(_ style: Provider.Style, _ s: String) throws -> (first: String, said: Said) {
             var r = Reader(style), first = ""

@@ -1354,7 +1354,7 @@ import UserNotifications
         let asking = recent.last?.id      // 要它做事的是这一句
         let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
         work = Task {
-            var trouble: Trouble?, moved = false, made = [b]      // made：这一回这一家写的几个泡泡
+            var trouble: Trouble?, moved = false, capped = false, made = [b]      // made：这一回这一家写的几个泡泡
             // 补话的：最后加一句提醒（不放进开头那段，开头稳住缓存才接得上）
             // 并进最后一句旁人的话里（单独加一条会让 Claude 这一回合动手的思考原样对不上）
             func gated(_ t: [Turn]) -> [Turn] {
@@ -1486,6 +1486,7 @@ import UserNotifications
                     }
                     // Claude 在官方那边搜到一半暂停了（pause_turn）：把这一段原样带上再发一次，让它接着说
                     if said.acts.isEmpty && !said.paused {
+                        capped = said.cut
                         if moved { (b.raw, b.by) = (said.raw, me) }
                         break
                     }
@@ -1551,7 +1552,10 @@ import UserNotifications
                 for x in made { x.gate = false }
                 bubbles.removeAll { x in made.contains { $0 === x } && x.empty }
                 if made.contains(where: { m in !m.text.isEmpty && bubbles.contains { $0 === m } }) { queue.removeAll { $0.gate } }      // 有人补过了：后面排着补话的就不用了
-            } else if trouble == nil, b.empty, moved { bubbles.removeAll { $0 === b } } else { b.trouble = trouble ?? (b.empty ? .other(String(localized: "AI 未回复")) : nil) }
+            } else if trouble == nil, b.empty, moved { bubbles.removeAll { $0 === b } } else {
+                let none = capped ? Reader.long : Trouble.other(String(localized: "AI 未回复"))
+                b.trouble = trouble ?? (b.empty ? none : nil)
+            }
             b.doing = ""
             writing = false
             head = nil
@@ -1577,6 +1581,7 @@ import UserNotifications
                 restoreOlder()      // 重新说没成：原来那句放回去
                 if let face, let last = bubbles.last, !last.mine { last.gave = face }      // 重新说只贴了个表情：话还是原来那句，表情换成新贴的
             }
+            if capped, b.trouble == nil, !b.text.isEmpty { b.trouble = Reader.long }      // 话停在半句：说一声为什么（通知、记账照常，所以放在最后）
             current = nil
             streaming = false
             save()

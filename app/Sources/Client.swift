@@ -13,7 +13,7 @@ nonisolated struct Turn: Equatable, Sendable {
     var sight = ""                 // 手机从图里认出的字：看不了图的模型拿这个
 }
 
-nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var searched = false; var paused = false }      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的
+nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var searched = false; var paused = false; var cut = false }      // cut：话太长，被那边截在半句      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的
 nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), used(Usage), end(Said) }      // doing：在动哪只手，写了多少字
 
 /// 连家里的电脑、设备：没给「本地网络」权限时，系统报的是「没连网」，为什么写在里头
@@ -334,13 +334,15 @@ nonisolated struct Reader {
             out.append(x)
         }
         if why == "content_filter", text.isEmpty, acts.isEmpty { throw Trouble.other(String(localized: "AI 拒绝了此请求")) }
-        return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "output": out]), usage: usage, searched: searched)
+        return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "output": out]), usage: usage, searched: searched, cut: Reader.over.contains(why))
     }
 
     /// 动手动到一半停了：写得太长被那边截住的，直说（原样再来一次还是会截住）
     private static func short(_ why: String?) -> Trouble {
-        ["length", "max_tokens", "max_output_tokens"].contains(why) ? .other(String(localized: "内容过长，超出了此模型单次回复的长度上限")) : .other(String(localized: "回复中断"))
+        over.contains(why) ? long : .other(String(localized: "回复中断"))
     }
+    private static let over: Set<String?> = ["length", "max_tokens", "max_output_tokens"]
+    static var long: Trouble { .other(String(localized: "内容过长，超出了此模型单次回复的长度上限")) }
 
     func end() throws -> Said {
         if newer { return try pieces() }
@@ -359,7 +361,7 @@ nonisolated struct Reader {
                 if let got = half[i], let d = JSON.read(got) { all[i]["input"] = d }
             }
             all.removeAll { $0.isEmpty || ($0["type"] as? String == "text" && ($0["text"] as? String ?? "").isEmpty) }
-            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage, searched: all.contains { $0["type"] as? String == "web_search_tool_result" }, paused: why == "pause_turn")
+            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage, searched: all.contains { $0["type"] as? String == "web_search_tool_result" }, paused: why == "pause_turn", cut: Reader.over.contains(why))
         }
         var all = calls
         for i in all.indices {
@@ -375,7 +377,7 @@ nonisolated struct Reader {
         var m: [String: Any] = ["role": "assistant", "content": tagged ? whole : text]      // 夹着想的那种：连着动手时要原样还回去
         if !thought.isEmpty { m["reasoning_content"] = thought }
         if !all.isEmpty { m["tool_calls"] = all }
-        return Said(text: text, acts: acts, raw: JSON.write(m), usage: usage, searched: searched)
+        return Said(text: text, acts: acts, raw: JSON.write(m), usage: usage, searched: searched, cut: Reader.over.contains(why))
     }
 }
 
