@@ -914,6 +914,20 @@ struct CoreTests {
         #expect(Sky.clock("Pacific/Kiritimati", now: there) != Sky.clock("Pacific/Pago_Pago", now: there) && Sky.clock(nil).isEmpty)
     }
 
+    @Test func 网页里的代码和符号() {
+        // 带行号的代码框：行号不要，缩进留着；加粗的字前后不隔开
+        let hexo = "<article><p>先看<strong>这</strong>段：</p><table><tr><td class=\"gutter\"><pre><span>1</span><br><span>2</span><br></pre></td>"
+            + "<td class=\"code\"><pre><span><b>def</b> a():</span><br><span>    return 1 &lt; 2</span><br></pre></td></tr></table><p>完了</p></article>"
+        #expect(Net.plain(hexo).text == "先看这段：\n\n```\ndef a():\n    return 1 < 2\n```\n完了")
+        #expect(Net.plain("<pre>床前明月光\n疑是地上霜</pre>").text == "床前明月光\n疑是地上霜")
+        // 整页套在一个表单里的老网站
+        let old = "<body><form id=\"aspnetForm\"><p>" + String(repeating: "正文很长。", count: 200) + "</p></form><form><p>搜索</p></form></body>"
+        let text = Net.plain(old).text
+        #expect(text.hasPrefix("正文很长。") && !text.contains("搜索"))
+        #expect(Net.unescape("25&deg;C 3&times;4 &yen;18 caf&eacute; &Eacute;&#150;&#x2764;&nbspx &amp;lt; &nope; a&b") == "25°C 3×4 ¥18 café É–❤ x &lt; &nope; a&b")
+        #expect(Seek.plain("<strong>天气</strong>&middot;25&deg;") == "天气·25°")
+    }
+
     @Test func 网页变成字() {
         let html = """
         <html><head><title>小店 &amp; 咖啡</title><style>p{color:red}</style></head>

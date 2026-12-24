@@ -167,11 +167,27 @@ nonisolated enum Net {
         let title = h.firstMatch(of: /(?is)<title[^>]*>(.*?)<\/title>/).map { unescape(String($0.1)).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
         // 有 <main> 或 <article> 就只要那一块
         if let m = h.firstMatch(of: /(?is)<(main|article)[^>]*>(.*)<\/\1>/) { h = String(m.2) }
-        for tag in ["script", "style", "noscript", "svg", "nav", "footer", "header", "form", "iframe", "template"] {
+        for tag in ["script", "style", "noscript", "svg", "nav", "footer", "header", "select", "iframe", "template"] {
             h = h.replacing(try! Regex("(?is)<\(tag)\\b[^>]*>.*?</\(tag)>"), with: " ")
         }
         h = h.replacing(/(?s)<!--.*?-->/, with: " ")
+        // 搜索框、登录框不要；不少老网站整页套在一个 <form> 里，那种留着
+        h = h.replacing(/(?is)<form\b[^>]*>(.*?)<\/form>/) { m -> String in
+            let inside = String(m.1)
+            return inside.utf8.count > 2000 && bare(inside).count(where: { !$0.isWhitespace }) > 400 ? inside : " "
+        }
+        // 代码：缩进和换行原样留着，先换成记号，最后放回去
+        var codes: [String] = []
+        h = Inline.tags(h.replacingOccurrences(of: "\u{2}", with: "")).replacing(/(?is)<pre\b[^>]*>(.*?)<\/pre>/) { m -> String in
+            let raw = String(m.1), code = unescape(bare(raw.replacing(/(?i)<\/(div|li|p|tr)>/, with: "\n"))).trimmingCharacters(in: .newlines)
+            let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
+            if lines.count > 1, lines.allSatisfy({ Int($0.trimmingCharacters(in: .whitespaces)) != nil }) { return "" }      // 旁边那一溜行号
+            guard raw.lowercased().contains("<code") || lines.contains(where: { $0.hasPrefix("  ") || $0.hasPrefix("\t") }) else { return String(m.0) }
+            codes.append(code)
+            return "\n\u{2}\(codes.count - 1)\u{2}\n"
+        }
         h = rows(h, gap: " | ")
+        h = h.replacing(/(?i)<\/?(b|strong|em|i|u|mark|font|wbr)\b[^>]*>/, with: "")      // 加粗、斜体：前后不隔开
         h = h.replacing(/(?i)<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/blockquote|\/pre)\b[^>]*>/, with: "\n")
         h = h.replacing(/(?i)<li\b[^>]*>/, with: "\n- ")
         h = h.replacing(/(?i)<h([1-6])\b[^>]*>/, with: "\n\n")
@@ -185,8 +201,16 @@ nonisolated enum Net {
             blank = 0
             out.append(l)
         }
-        return (title, out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+        let text = out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !codes.isEmpty else { return (title, text) }
+        let parts = text.components(separatedBy: "\u{2}").enumerated().map { i, p -> String in
+            if i % 2 == 0 { return p.hasSuffix("| ") ? String(p.dropLast(2)) : p }      // 行号那一格空了，剩下一道竖线
+            return Int(p).map { "```\n" + codes[$0] + "\n```" } ?? ""
+        }
+        return (title, parts.joined())
     }
+
+    private static func bare(_ html: String) -> String { html.replacing(/<[^>]+>/, with: "") }
 
     /// 网页里的表格：一排一行，格子之间用 gap 隔开。不管的话空格子没了、一格占一行，哪个数是哪一列就对不上了。
     /// 拿表格排版的老网页（一格里装着整篇文章）不动。Excel 存成的「XML 电子表格」（Row、Cell）也认
@@ -209,16 +233,26 @@ nonisolated enum Net {
     }
 
     static func unescape(_ s: String) -> String {
-        var t = s
-        for (a, b) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&mdash;", "—"), ("&ndash;", "–"), ("&hellip;", "…"), ("&ldquo;", "“"), ("&rdquo;", "”"), ("&lsquo;", "‘"), ("&rsquo;", "’")] {
-            t = t.replacingOccurrences(of: a, with: b)
+        guard s.contains("&") else { return s }
+        return s.replacing(/&nbsp;?/, with: " ").replacing(/&(#[xX]?)([0-9a-fA-F]{1,7});/) { m -> String in
+            let n = UInt32(m.2, radix: m.1.count == 1 ? 10 : 16) ?? 0
+            if (128..<160).contains(n) { return String(bytes: [UInt8(n)], encoding: .windowsCP1252) ?? "" }      // 老网页按 Windows 的编号写的引号、破折号
+            guard n >= 32 || n == 9 || n == 10, let c = Unicode.Scalar(n) else { return "" }
+            return String(Character(c))
+        }.replacing(/&([A-Za-z]{2,8}[0-9]{0,2});/) { m -> String in
+            let k = String(m.1)
+            return names[k] ?? names[k.lowercased()]?.uppercased() ?? String(m.0)
         }
-        t = t.replacing(/&#(x?)([0-9a-fA-F]+);/) { m in
-            let n = UInt32(m.2, radix: m.1.isEmpty ? 10 : 16) ?? 0
-            return n > 0 ? Unicode.Scalar(n).map { String(Character($0)) } ?? "" : ""
-        }
-        return t.replacingOccurrences(of: "&amp;", with: "&")
     }
+
+    private static let names: [String: String] = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "mdash": "—", "ndash": "–", "hellip": "…", "ldquo": "“", "rdquo": "”", "lsquo": "‘", "rsquo": "’",
+        "laquo": "«", "raquo": "»", "middot": "·", "bull": "•", "times": "×", "divide": "÷", "plusmn": "±", "minus": "−", "deg": "°", "permil": "‰", "micro": "µ",
+        "copy": "©", "reg": "®", "trade": "™", "yen": "¥", "euro": "€", "pound": "£", "cent": "¢", "sect": "§", "ensp": " ", "emsp": " ", "thinsp": " ", "shy": "", "zwnj": "", "zwj": "\u{200D}",
+        "larr": "←", "rarr": "→", "uarr": "↑", "darr": "↓", "harr": "↔", "le": "≤", "ge": "≥", "ne": "≠", "asymp": "≈", "infin": "∞", "radic": "√", "sum": "∑",
+        "frac12": "½", "frac14": "¼", "frac34": "¾", "sup1": "¹", "sup2": "²", "sup3": "³", "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "theta": "θ", "lambda": "λ", "mu": "μ", "pi": "π", "sigma": "σ", "phi": "φ", "omega": "ω",
+        "agrave": "à", "aacute": "á", "acirc": "â", "auml": "ä", "ccedil": "ç", "egrave": "è", "eacute": "é", "ecirc": "ê", "iacute": "í", "ntilde": "ñ", "oacute": "ó", "ocirc": "ô", "ouml": "ö", "uacute": "ú", "uuml": "ü", "szlig": "ß",
+    ]
 }
 
 extension Home {

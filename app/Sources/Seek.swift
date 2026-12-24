@@ -135,8 +135,7 @@ nonisolated enum Seek {
 
     /// 摘要里的 <strong> 这类标签去掉
     static func plain(_ s: String) -> String {
-        s.replacing(/<[^>]{1,40}>/, with: "").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&#39;", with: "'")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        Net.unescape(s.replacing(/<[^>]{1,40}>/, with: "")).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// 不跟着跳转：密钥在请求头里，不能被带去别的网站
