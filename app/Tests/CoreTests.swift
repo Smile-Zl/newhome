@@ -193,7 +193,7 @@ struct CoreTests {
         // 夹在话里的；价钱、变量名不算
         func t(_ s: String) -> String { String(Inline.text(s).characters) }
         #expect(t("所以 \\(x^2\\) 和 $\\alpha+1$ 都**对：**了") == "所以 x2 和 α + 1 都对：了")
-        #expect(t("**答案是 $x=2$**。") == "答案是 x=2。" && t("**$x$** 和 *甲 $y$ 乙*") == "x 和 甲 y 乙" && t("**用 `$a$` 吧**") == "用 $a$ 吧")      // 粗体里夹公式
+        #expect(t("**答案是 $x=2$**。") == "答案是 x = 2。" && t("**$x$** 和 *甲 $y$ 乙*") == "x 和 甲 y 乙" && t("**用 `$a$` 吧**") == "用 $a$ 吧")      // 粗体里夹公式
         #expect(Inline.text("看[结果 $x$](https://a.com)").runs.contains { $0.link != nil } && t("https://a.com/$x$/b") == "https://a.com/$x$/b")
         #expect(t("一个 $5，两个 $10") == "一个 $5，两个 $10" && t("$5-$10") == "$5-$10" && t("$HOME/$USER") == "$HOME/$USER" && t("用`$a$`") == "用$a$")
         #expect(Piece.split("看：\n$$\nx=1\n$$\n完") == [.text("看："), .math("x=1"), .text("完")])

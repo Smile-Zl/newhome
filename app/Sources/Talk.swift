@@ -761,6 +761,7 @@ private struct Row: View {
                             .accessibilityHint(String(localized: "\(who)说的"))
                             .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : (paint.pad * 0.62).rounded())
                             .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha, who: 1) } }
+                            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: paint.theirs == nil ? 12 : paint.corner).inset(by: paint.theirs == nil ? -8 : 0))      // 没气泡的字贴着边：往外让一点，圆角才不会切掉头一个字
                             .contextMenu {
                                 if !home.editingChat {
                                     if Reaction.on, bubble.trouble == nil, home.current !== bubble { FaceMenu(home: home, bubble: bubble, part: part.n, stuck: stuck) { facing = Facing(part: part.n, stuck: stuck) } }

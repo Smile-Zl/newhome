@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import UserNotifications
+import os
 
 /// AI 做的一个东西：会动的背景，或者点开就能用的小程序。改一次留一版，改回去才有得回。
 nonisolated struct Thing: Codable, Identifiable, Hashable, Sendable {
@@ -74,6 +75,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     private var died = 0
     private var tries = 0
     private var committed = false      // 这一回已经开始画了（慢，但在动）
+    private var born = Date.now        // 从哪一刻开始等的
     private(set) var closed = false
     var trying: Bool { trial }
     let popup = Popup()      // 网页自己弹的「确定吗」
@@ -86,6 +88,14 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard let at = x["at"] as? Double, at.isFinite, let v = x["value"] as? String else { return nil }
             return Glance.Note.Later(at: Date(timeIntervalSince1970: at / 1000), value: String(v.prefix(60)), title: (x["title"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(30)) })
         }.sorted { $0.at < $1.at }
+    }
+
+    /// 打开时走到哪一步、花了多久，写进系统日志（只有编号和时间）：慢在哪儿、卡在哪儿看得出来
+    nonisolated private static let diary = Logger(subsystem: "app.newhome", category: "web")
+    private func step(_ what: String) {
+        guard !trial else { return }
+        let ms = Int(Date.now.timeIntervalSince(born) * 1000), id = thing.id, n = tries
+        Plug.diary.notice("\(id) \(what, privacy: .public) \(ms)ms 第\(n)回")
     }
 
     /// 等着的那一条放上小组件
@@ -138,6 +148,8 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             NotificationCenter.default.addObserver(self, selector: #selector(changed), name: n, object: nil)
         }
         w.load(URLRequest(url: url))
+        born = .now
+        step("开")
         if !trial { watch() }
         return w
     }
@@ -227,6 +239,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
               let answer = HTTPURLResponse(url: at, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": Plug.law]) else {
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
+        step("网页来拿内容")
         // 每次载入都拿这一刻的数据（重开、重载都不会退回旧的）
         // 试跑的报错会回给 AI：没允许过的数据，试跑时一律给空的
         let data = trial ? (trialData ? stash.peek(thing.root) : [:]) : stash.state(thing.root)
@@ -497,6 +510,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     private func retry(_ w: WKWebView) {
         guard !trial, !closed else { return }
+        step(committed ? "画了没好" : "没动静")
         tries += 1
         committed = false
         if tries >= 2, let again = fresh { fresh = nil; again(); return }
@@ -516,6 +530,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
         committed = true
+        step("开始画")
         if !trial, let home, home.playing?.root == thing.root {      // 换了一页：全屏、横屏是上一页要的
             if home.playFull { home.playFull = false }
             if turned { turned = false; Spin.set(.portrait) }
@@ -528,6 +543,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         Task { [weak self] in
             let drawn = (try? await w.evaluateJavaScript("!!document.body && (document.body.innerText.trim().length > 0 || [...document.body.querySelectorAll('*')].some(e => { const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; if (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; if (/^(canvas|svg|img|video|button|input)$/i.test(e.tagName)) return true; const s = getComputedStyle(e); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || s.borderStyle !== 'none' }) || [document.documentElement, document.body].some(e => ['::before', '::after'].some(p => { const s = getComputedStyle(e, p); return !['none', 'normal'].includes(s.content) && s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0 && parseFloat(s.width) !== 0 && parseFloat(s.height) !== 0 && (s.content !== '\"\"' || s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none') })))")) as? Bool ?? false
             guard let self, !closed else { return }
+            step(drawn ? "画好了" : "载完是空的")
             if drawn || trial { opened(w) } else { retry(w) }
         }
     }
@@ -546,6 +562,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
         guard !closed else { return }      // 已经关了：不再重开（不然关掉以后还在后台加载）
         died += 1
+        step("网页进程没了")
         stumble("跑着跑着崩了，可能太费内存")
         ready = false
         committed = false
