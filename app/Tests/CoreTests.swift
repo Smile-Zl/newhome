@@ -169,6 +169,18 @@ struct CoreTests {
         #expect(try run(["<th"]).text == "<th" && Reader.bare("<think>想\n想</think>\n\n好") == "好" && Reader.bare("好 <think>") == "好 <think>")
     }
 
+    @Test func 参数写坏一点的修好() throws {
+        #expect(JSON.args("{\"a\":1}") == "{\"a\":1}" && JSON.args("") == "")
+        let code = JSON.read(JSON.args("{\"html\": \"/\\d+\\.\\w/\\n甲\n乙\\'\", \"n\": [1, 2,],}"))      // \d 少一道斜杠、真的换行、多的逗号
+        #expect(code?["html"] as? String == "/\\d+\\.\\w/\n甲\n乙'" && (code?["n"] as? [Int]) == [1, 2])
+        #expect(JSON.args("```json\n{\"a\":1}\n```") == "{\"a\":1}" && JSON.args("\"{\\\"a\\\":1}\"") == "{\"a\":1}")
+        #expect(JSON.args("{\"html\":\"<div>写到一") == "{\"html\":\"<div>写到一" && JSON.read(JSON.args("{\"html\":\"<div>写到一")) == nil)      // 半截的不补
+        #expect(JSON.args("{\"t\":\"，] ,}\"}") == "{\"t\":\"，] ,}\"}")
+        var r = Reader(.openai)
+        _ = try r.take(#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","function":{"name":"change_look","arguments":{"text_size":1}}}]},"finish_reason":"tool_calls"}]}"#)
+        #expect(try r.end().acts.first?.input == #"{"text_size":1}"#)      // 参数直接给了对象
+    }
+
     @Test func 默认挑对模型() throws {
         let claude = try #require(Provider.all.first { $0.id == "claude" })
         #expect(claude.pick(["claude-haiku-5-5", "claude-opus-5-5"]) == "claude-opus-5-5" && claude.pick(["claude-sonnet-5-6", "claude-opus-5-6", "claude-opus-5-5"]) == "claude-opus-5-6")      // 名单是新的在前：跟着最新的

@@ -294,7 +294,7 @@ nonisolated struct Reader {
                 if why != "done" { throw Trouble.other(String(localized: "回复中断")) }      // 参数写到一半就断了，不能照着做
                 var got = x["arguments"] as? String ?? ""
                 if got.isEmpty { got = half[n] ?? "" }
-                if got.isEmpty { got = "{}" }
+                got = got.isEmpty ? "{}" : JSON.args(got)
                 x["arguments"] = JSON.read(got) == nil ? "{}" : got      // 没写对的不还回去
                 let id = x["call_id"] as? String ?? "call_\(n)"
                 x["call_id"] = id
@@ -314,7 +314,7 @@ nonisolated struct Reader {
         if style == .claude {
             var all = blocks
             for i in all.indices where all[i]["type"] as? String == "tool_use" {
-                let got = half[i].flatMap { $0.isEmpty ? nil : $0 } ?? "{}"
+                let got = half[i].flatMap { $0.isEmpty ? nil : JSON.args($0) } ?? "{}"
                 all[i]["input"] = JSON.read(got) ?? [:]
                 acts.append(Act(id: all[i]["id"] as? String ?? "", name: all[i]["name"] as? String ?? "", input: got))
             }
@@ -328,9 +328,9 @@ nonisolated struct Reader {
         var all = calls
         for i in all.indices {
             var f = all[i]["function"] as? [String: Any] ?? [:]
-            if (f["arguments"] as? String ?? "").isEmpty { f["arguments"] = "{}" }
-            let got = f["arguments"] as? String ?? "{}"
-            if JSON.read(got) == nil { f["arguments"] = "{}" }      // 没写对的不还回去
+            let raw = (f["arguments"] as? [String: Any]).map(JSON.write) ?? f["arguments"] as? String ?? ""      // 有的中转直接给一个对象，不是写成一段文字
+            let got = raw.isEmpty ? "{}" : JSON.args(raw)
+            f["arguments"] = JSON.read(got) == nil ? "{}" : got      // 没写对的不还回去
             if (all[i]["id"] as? String ?? "").isEmpty { all[i]["id"] = "call_\(i)" }
             all[i]["type"] = "function"
             all[i]["function"] = f

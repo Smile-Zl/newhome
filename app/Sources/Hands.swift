@@ -163,6 +163,52 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
 
 nonisolated enum JSON {
     static func read(_ s: String) -> [String: Any]? { (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any] }
+
+    /// AI 写的工具参数。对的原样；写坏了、看得出原意的修好：代码里的 \\d 少写一道斜杠、换行没转义、多一个逗号、套着 ```、整个又当成一段文字写。
+    /// 没写完的不补：半截的代码不能当成写好了
+    static func args(_ s: String) -> String {
+        if read(s) != nil { return s }
+        var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasPrefix("```"), t.hasSuffix("```"), let line = t.firstIndex(of: "\n") { t = t[line...].dropLast(3).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if t.first == "\"", let inner = (try? JSONSerialization.jsonObject(with: Data(t.utf8), options: .fragmentsAllowed)) as? String { t = inner }
+        if read(t) != nil { return t }
+        let fixed = mend(t)
+        return read(fixed) != nil ? fixed : s
+    }
+
+    private static func mend(_ s: String) -> String {
+        let u = Array(s.unicodeScalars)
+        var out = String.UnicodeScalarView(), inside = false, i = 0
+        while i < u.count {
+            let x = u[i]
+            i += 1
+            guard inside else {
+                if x == "\"" { inside = true }
+                if x == ",", let next = u[i...].first(where: { !$0.properties.isWhitespace }), next == "}" || next == "]" { continue }      // 最后多写的逗号
+                out.append(x)
+                continue
+            }
+            if x == "\\", i < u.count {
+                let n = u[i]
+                let four = n == "u" && i + 4 < u.count && u[(i + 1)...(i + 4)].allSatisfy { $0.properties.isASCIIHexDigit }
+                if four || "\"\\/bfnrt".unicodeScalars.contains(n) { out.append(x); out.append(n); i += 1 }
+                else if n == "'" { out.append(n); i += 1 }
+                else { out.append(x); out.append(x) }      // \d、\s：本来该写两道
+                continue
+            }
+            if x == "\"" { inside = false }
+            guard x.value < 0x20 else { out.append(x); continue }
+            let safe: String = switch x {      // 真的换行、制表符：换成写法
+            case "\n": "\\n"
+            case "\t": "\\t"
+            case "\r": "\\r"
+            default: String(format: "\\u%04x", x.value)
+            }
+            out.append(contentsOf: safe.unicodeScalars)
+        }
+        return String(out)
+    }
+
     /// 每次写出来都一样，服务商那边才认得出前面没变
     /// 随便什么值写成一段文字（数字、对象都行）
     static func text(_ v: Any) -> String {
