@@ -825,7 +825,7 @@ private struct Row: View {
             if last, !home.writing, bubble.by != "guide", !home.gone(bubble) {      // 重新说只给最后一句：重说前面的，后面就对不上了
                 Button { home.again() } label: { Image(systemName: "arrow.clockwise").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("重新生成")
             }
-            Button { UIPasteboard.general.string = Home.plain(whole ?? bubble.text); home.flash(String(localized: "已复制")) } label: { Image(systemName: "doc.on.doc").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("复制")      // 复制整个回复，不用长按也找得到
+            Button { take(whole ?? bubble.shown) } label: { Image(systemName: "doc.on.doc").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel("复制")      // 复制整个回复，不用长按也找得到
             Button { home.read(bubble) } label: { Image(systemName: home.reading == bubble.id ? "stop.circle" : "speaker.wave.2").frame(minWidth: 32, minHeight: 32).contentShape(.rect) }.accessibilityLabel(home.reading == bubble.id ? "停止朗读" : "朗读")
         }
         .font(.ui(.footnote)).foregroundStyle(.secondary).buttonStyle(.plain)
@@ -833,10 +833,16 @@ private struct Row: View {
     }
 
     private var thinks: Bool { !bubble.thought.isEmpty && !home.off.contains(.thought) }      // 设置里没这个开关了，跟 AI 说一句还能关
+    /// 放到剪贴板上：自己说的原样，AI 说的去掉记号
+    private func take(_ s: String) {
+        UIPasteboard.general.string = bubble.mine ? s : Passage.copied(s, hide: paint.act == "hide")
+        home.flash(String(localized: "已复制"))
+    }
+
     /// piece：分成几个气泡的，长按的是哪一段（引用只引那一段）
     private func copy(_ piece: String? = nil) -> some View {
         Group {
-            Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash(String(localized: "已复制")) }
+            Button("复制", systemImage: "doc.on.doc") { take(bubble.shown) }
             if !(piece ?? bubble.shown).isEmpty { Button("选择文字", systemImage: "text.cursor") { home.selecting = Passage(piece ?? bubble.shown, mine: bubble.mine, hide: paint.act == "hide") } }
             Button("引用", systemImage: "quote.opening") { home.quoting = (piece ?? bubble.text, bubble.mine, bubble.id) }
             Button("编辑", systemImage: "pencil") { home.lineEdit = bubble }

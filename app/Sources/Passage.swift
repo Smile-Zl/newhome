@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 长按消息 →「选择文字」：只复制其中几个字
+/// 消息里干净的字：长按 →「选择文字」弹出来的、「复制」放到剪贴板上的
 struct Passage: Identifiable {
     let id = UUID()
     let text: String
@@ -8,28 +8,49 @@ struct Passage: Identifiable {
     /// 自己说的原样；AI 说的跟看到的一样，星号、井号这些记号不露出来。hide：外观里选了不显示动作描写
     init(_ s: String, mine: Bool, hide: Bool) { text = mine ? s : Passage.bare(Home.plain(s), hide: hide) }
 
-    nonisolated static func bare(_ s: String, hide: Bool = false) -> String {
-        func line(_ t: String) -> String { String(Inline.text(t, flat: true).characters) }
-        var out = "", wasItem = false
+    /// 「复制」AI 的话：贴到别处也没有星号井号。链接后面带上网址，不然就丢了
+    nonisolated static func copied(_ s: String, hide: Bool) -> String {
+        let raw = Home.plain(s), clean = bare(raw, hide: hide, links: true)
+        return clean.isEmpty ? raw : clean
+    }
+
+    nonisolated static func bare(_ s: String, hide: Bool = false, links: Bool = false) -> String {
+        func line(_ t: String) -> String {
+            let a = Inline.text(t, flat: true)
+            guard links else { return String(a.characters) }
+            var out = ""
+            for (link, range) in a.runs[\.link] {
+                let words = String(a[range].characters)
+                out += words
+                if let link, !words.contains("://") { out += " (" + link.absoluteString + ")" }
+            }
+            return out
+        }
+        var out = "", close = false      // 上一段是标题、动作：下一段挨着它，不空行
         for p in Piece.split(s) {
-            var isItem = false
+            var near = false, next = false
             let now: String
             switch p {
-            case .text(let t), .quote(let t), .title(_, let t): now = line(t)
+            case .text(let t), .quote(let t): now = line(t)
+            case .title(_, let t):
+                now = line(t)
+                next = true
             case .act(let t):
                 if hide { continue }
                 now = t
+                near = true
+                next = true
             case .code(_, let t): now = t
             case .item(let mark, let t, let indent):
                 now = String(repeating: "    ", count: indent) + mark + " " + line(t)
-                isItem = true
+                near = true
             case .table(let rows): now = rows.map { $0.map(line).joined(separator: "\t") }.joined(separator: "\n")
             case .math(let t): now = Formula.flat(t)
             case .rule: continue
             }
-            if !out.isEmpty { out += wasItem && isItem ? "\n" : "\n\n" }
+            if !out.isEmpty { out += close || near ? "\n" : "\n\n" }
             out += now
-            wasItem = isItem
+            close = next
         }
         return out
     }

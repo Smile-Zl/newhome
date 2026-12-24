@@ -204,12 +204,15 @@ struct CoreTests {
 
     /// 「选择文字」里看到的：跟气泡里一样，记号不露出来；自己说的原样
     @Test func 选字那页跟看到的一样() {
-        #expect(Passage.bare("## 标题\n**注意：**看 [官网](https://a.com)\n- 甲\n  - 乙\n1. 丙\n\n完") == "标题\n\n注意：看 官网\n\n• 甲\n    ◦ 乙\n1. 丙\n\n完")
+        #expect(Passage.bare("## 标题\n**注意：**看 [官网](https://a.com)\n- 甲\n  - 乙\n1. 丙\n\n完") == "标题\n注意：看 官网\n• 甲\n    ◦ 乙\n1. 丙\n\n完")
         #expect(Passage.bare("```swift\nlet a = 1 * 2\n```") == "let a = 1 * 2")
         #expect(Passage.bare("| 名 | 数 |\n| --- | --- |\n| 苹果 | **3** |") == "名\t数\n苹果\t3")
         #expect(Passage.bare("**面积是 $x^2$**，不是 $x_1$") == "面积是 x²，不是 x₁")
         #expect(Passage.bare("上\n---\n下") == "上\n\n下")
-        #expect(Passage.bare("（笑了一下）\n好", hide: true) == "好" && Passage.bare("（笑了一下）\n好") == "（笑了一下）\n\n好")
+        #expect(Passage.bare("（笑了一下）\n好", hide: true) == "好" && Passage.bare("（笑了一下）\n好") == "（笑了一下）\n好")
+        // 「复制」：链接带上网址，本来就写着网址的不重复；全是藏起来的动作就给原样
+        #expect(Passage.copied("**重点**看[官**网**](https://a.com/b)，还有 https://c.com 。", hide: false) == "重点看官网 (https://a.com/b)，还有 https://c.com 。")
+        #expect(Passage.copied("（笑了一下）", hide: true) == "（笑了一下）" && Passage.copied("一" + String(Home.split) + "二", hide: false) == "一\n\n二")
     }
 
     /// 粗体、斜体在哪几个字上（系统不认的那几对也要认）
