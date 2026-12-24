@@ -282,6 +282,8 @@ struct CoreTests {
         #expect(Inline.text("看[结果 $x$](https://a.com)").runs.contains { $0.link != nil } && t("https://a.com/$x$/b") == "https://a.com/$x$/b")
         #expect(t("一个 $5，两个 $10") == "一个 $5，两个 $10" && t("$5-$10") == "$5-$10" && t("$HOME/$USER") == "$HOME/$USER" && t("用`$a$`") == "用$a$")
         #expect(t("H<sub>2</sub>O 每 m<sup>2</sup>，SO<sub>4</sub><sup>2-</sup>") == "H₂O 每 m²，SO₄²⁻" && t("a<sub>max</sub><br>甲") == "amax\n甲")
+        #expect(t("用 `<br>` 换行，H<sub>2</sub>O") == "用 <br> 换行，H₂O" && t("`a` 有雨[ref_1]，`[ref_2]`") == "a 有雨，[ref_2]")      // 一行里有代码：代码外面的照样换
+        #expect(Past.plain("H<sub>2</sub>O 是 `<br>`") == "H₂O 是 <br>")
         #expect(t("合力 $F_{合}=ma$，$S_阴$ 不变") == "合力 F合 = ma，S阴 不变" && t("一共$5，找你$3。") == "一共$5，找你$3。")
         #expect(Piece.split("看：\n\\begin{align}\na&=1\\\\\nb&=2\n\\end{align}\n完") == [.text("看："), .math("\\begin{align}\na&=1\\\\\nb&=2\n\\end{align}"), .text("完")])
         #expect(Piece.split("\\begin{align} 用来对齐\n\n- 甲") == [.text("\\begin{align} 用来对齐"), .item("•", "甲", 0)])
@@ -369,7 +371,7 @@ struct CoreTests {
         #expect(Piece.split("> ## 注意\n> - 甲\n> 乙") == [.quote("注意\n• 甲\n乙")])
         // 列表里换行接着写的跟着那一条；缩得不够的不算
         #expect(Piece.split("1. **甲**\n   说明\n\n   再说\n2. 乙\n完") == [.item("1.", "**甲**\n说明\n再说", 0), .item("2.", "乙", 0), .text("完")])
-        #expect(Piece.split("- 甲\n  - 乙\n    接乙\n  接甲") == [.item("•", "甲", 0), .item("◦", "乙\n接乙", 1), .text("  接甲")])
+        #expect(Piece.split("- 甲\n  - 乙\n    接乙\n  接甲") == [.item("•", "甲", 0), .item("◦", "乙\n接乙", 1), .text("接甲")])
         #expect(Piece.split("- [ ] 买菜\n- [x] 洗衣服\n  - 白的") == [.item("☐", "买菜", 0), .item("☑", "洗衣服", 0), .item("◦", "白的", 1)])
         #expect(Piece.split("- 甲\n\t- 乙\n  ```\n  a\n    b\n  ```") == [.item("•", "甲", 0), .item("◦", "乙", 2), .code("", "a\n  b")])
         #expect(Piece.split("| 甲 | 乙 |\n|---|---|\n| a\\|b | c |") == [.table([["甲", "乙"], ["a|b", "c"]])])

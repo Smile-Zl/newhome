@@ -33,8 +33,22 @@ nonisolated enum Inline {
 
     /// 智谱自己联网搜的，话里夹着「[来源：ref_1]」「[ref_2]」，点不开也看不出是哪儿：去掉
     static func uncited(_ s: String) -> String {
-        guard s.contains("ref_"), !s.contains("`") else { return s }
-        return s.replacing(/[ ]?[\[【](?:来源[:：][ ]?)?ref_\d+(?:[,，、; ]+ref_\d+)*[\]】]/, with: "")
+        guard s.contains("ref_") else { return s }
+        return beside(s) { $0.replacing(/[ ]?[\[【](?:来源[:：][ ]?)?ref_\d+(?:[,，、; ]+ref_\d+)*[\]】]/, with: "") }
+    }
+
+    /// 只动代码外面的字：`<br>` 这样写在代码里的是在讲它，原样留着
+    private static func beside(_ s: String, _ change: (String) -> String) -> String {
+        guard s.contains("`") else { return change(s) }
+        let c = Array(s)
+        var out = "", buf = "", i = 0
+        while i < c.count {
+            guard c[i] == "`" else { buf.append(c[i]); i += 1; continue }
+            let end = code(c, i, run(c, i))
+            out += change(buf) + String(c[i..<end])
+            (buf, i) = ("", end)
+        }
+        return out + change(buf)
     }
 
     /// 自己发的话：记号原样留着，只让网址点得开
@@ -220,9 +234,12 @@ nonisolated enum Inline {
             .replacing(/<(u|b|i|em|strong|kbd|mark|small|center)>([^<>]{1,300})<\/\1>/) { String($0.2) }
     }
 
+    /// 同上，写在 `代码` 里的不动
+    static func untagged(_ s: String) -> String { s.contains("<") ? beside(s, tags) : s }
+
     private static func plain(_ s: String) -> AttributedString {
         guard !s.isEmpty else { return AttributedString() }
-        let t = s.contains("<") && !s.contains("`") ? tags(s) : s
+        let t = untagged(s)
         return (try? AttributedString(markdown: t, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t)
     }
 }

@@ -1523,16 +1523,17 @@ final class WalkTests: XCTestCase {
             func has(_ s: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch.waitForExistence(timeout: 5) }
             XCTAssert(app.staticTexts["写完了。"].firstMatch.waitForExistence(timeout: 20), "没打开那段")
             sleep(1)
-            let area = app.scrollViews.firstMatch, name = dark ? "深" : "浅"
-            for i in 1...4 {
-                shot("排\(name)\(i)")
-                area.swipeDown(velocity: .slow)
-                sleep(1)
-            }
             if !dark {
                 XCTAssert(has("2 1/3"), "带分数粘在一起")
                 XCTAssert(has("MnO"), "化学式没排出来")
+                XCTAssert(has("H₂O"), "上下标没换成小字")
                 XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'frac' OR label CONTAINS '**'")).firstMatch.exists, "露出记号了")
+            }
+            let area = app.scrollViews.firstMatch, name = dark ? "深" : "浅"
+            for i in 1...5 {
+                shot("排\(name)\(i)")
+                area.swipeUp(velocity: .slow)      // 这一句是「刚发的」，打开时顶在最上面：往下看
+                sleep(1)
             }
             app.terminate()
         }
