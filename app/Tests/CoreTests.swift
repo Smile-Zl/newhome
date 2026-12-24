@@ -956,6 +956,16 @@ struct CoreTests {
         #expect(Seek.plain("<strong>天气</strong>&middot;25&deg;") == "天气·25°")
     }
 
+    /// 很大的网页（一兆半）：读出来要多久，记进日志
+    @Test func 大网页读得动() {
+        let one = "<div class=\"card item-list\" data-id=\"12345\"><h3><a href=\"https://a.com/b/c?d=e\">标题在这里</a></h3><p>一段正文，<b>加粗</b>的字，还有 <span style=\"color:red\">红字</span>，3&times;4。</p><ul><li>甲</li><li>乙</li></ul></div>\n"
+        let page = "<html><head><title>大</title><script>var a = 1;</script></head><body>" + String(repeating: one, count: 1_500_000 / one.utf8.count) + "<pre><code>x = 1\n  y</code></pre></body></html>"
+        let from = ContinuousClock.now, got = Net.plain(page)
+        let took = from.duration(to: .now)
+        print("读大网页用时", took, page.utf8.count, got.text.count)
+        #expect(got.text.hasPrefix("标题在这里\n一段正文，加粗的字") && got.text.hasSuffix("```\nx = 1\n  y\n```") && took < .seconds(20))
+    }
+
     @Test func 网页变成字() {
         let html = """
         <html><head><title>小店 &amp; 咖啡</title><style>p{color:red}</style></head>
