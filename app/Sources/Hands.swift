@@ -172,11 +172,18 @@ nonisolated enum JSON {
         if t.hasPrefix("```"), t.hasSuffix("```"), let line = t.firstIndex(of: "\n") { t = t[line...].dropLast(3).trimmingCharacters(in: .whitespacesAndNewlines) }
         if t.first == "\"", let inner = (try? JSONSerialization.jsonObject(with: Data(t.utf8), options: .fragmentsAllowed)) as? String { t = inner }
         if read(t) != nil { return t }
-        let fixed = mend(t)
-        return read(fixed) != nil ? fixed : s
+        for fixed in [mend(t), mend(t, quotes: true)] where read(fixed) != nil { return fixed }
+        return s
     }
 
-    private static func mend(_ s: String) -> String {
+    /// 它在话里写的一段 JSON（整理记忆、选下一步这些）：写坏一点的照样认
+    static func loose(_ s: String) -> Any? {
+        for t in [s, mend(s), mend(s, quotes: true)] { if let v = try? JSONSerialization.jsonObject(with: Data(t.utf8)) { return v } }
+        return nil
+    }
+
+    /// quotes：一段文字里夹着的引号没转义（"他说"好"吧"）：后面跟着的不是 , : } ] 的，算字里的
+    private static func mend(_ s: String, quotes: Bool = false) -> String {
         let u = Array(s.unicodeScalars)
         var out = String.UnicodeScalarView(), inside = false, i = 0
         while i < u.count {
@@ -196,7 +203,9 @@ nonisolated enum JSON {
                 else { out.append(x); out.append(x) }      // \d、\s：本来该写两道
                 continue
             }
-            if x == "\"" { inside = false }
+            if x == "\"" {
+                if quotes, let next = u[i...].first(where: { !$0.properties.isWhitespace }), !",:}]".unicodeScalars.contains(next) { out.append("\\") } else { inside = false }
+            }
             guard x.value < 0x20 else { out.append(x); continue }
             let safe: String = switch x {      // 真的换行、制表符：换成写法
             case "\n": "\\n"

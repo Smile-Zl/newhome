@@ -176,6 +176,8 @@ struct CoreTests {
         #expect(JSON.args("```json\n{\"a\":1}\n```") == "{\"a\":1}" && JSON.args("\"{\\\"a\\\":1}\"") == "{\"a\":1}")
         #expect(JSON.args("{\"html\":\"<div>写到一") == "{\"html\":\"<div>写到一" && JSON.read(JSON.args("{\"html\":\"<div>写到一")) == nil)      // 半截的不补
         #expect(JSON.args("{\"t\":\"，] ,}\"}") == "{\"t\":\"，] ,}\"}")
+        #expect((JSON.loose("[{\"t\": \"他说\"好\"吧\"}]") as? [[String: String]]) == [["t": "他说\"好\"吧"]] && JSON.read(JSON.args("{\"h\": \"<a href=\"x\" id=\"y\">\"}"))?["h"] as? String == "<a href=\"x\" id=\"y\">")      // 引号没转义
+        #expect((JSON.loose("[1, 2, ]") as? [Int]) == [1, 2] && JSON.loose("[1, 2") == nil && Home.readTurn("选 {\"pick\": 2, \"say\": \"好\",}", count: 3) == (2, "好"))
         var r = Reader(.openai)
         _ = try r.take(#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","function":{"name":"change_look","arguments":{"text_size":1}}}]},"finish_reason":"tool_calls"}]}"#)
         #expect(try r.end().acts.first?.input == #"{"text_size":1}"#)      // 参数直接给了对象

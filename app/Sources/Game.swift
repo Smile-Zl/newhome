@@ -37,7 +37,7 @@ extension Home {
     /// 从它回的话里找 {"pick": n, "say": "..."}；找不到编号就当选了第一个
     nonisolated static func readTurn(_ text: String, count: Int) -> (pick: Int?, say: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let a = t.firstIndex(of: "{"), let b = t.lastIndex(of: "}"), a < b, let d = JSON.read(String(t[a...b])) {
+        if let a = t.firstIndex(of: "{"), let b = t.lastIndex(of: "}"), a < b, let d = JSON.loose(String(t[a...b])) as? [String: Any] {
             let n = (d["pick"] as? Int) ?? (d["pick"] as? String).flatMap { Int($0) }
             let say = String((d["say"] as? String ?? "").prefix(200))
             return (n.flatMap { (1...count).contains($0) ? $0 : nil }, say)

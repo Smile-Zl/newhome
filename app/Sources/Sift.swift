@@ -76,7 +76,7 @@ nonisolated enum Sift {
     /// 它回的里面找那个数组。写歪的那条跳过，不连累别的
     /// 一个数组都找不到回 nil：它没听懂，这一批不算理过
     static func read(_ said: String) -> [Pick]? {
-        guard let a = said.firstIndex(of: "["), let b = said.lastIndex(of: "]"), a < b, let any = try? JSONSerialization.jsonObject(with: Data(said[a...b].utf8)) as? [Any] else { return nil }
+        guard let a = said.firstIndex(of: "["), let b = said.lastIndex(of: "]"), a < b, let any = JSON.loose(String(said[a...b])) as? [Any] else { return nil }
         let all = any.compactMap { $0 as? [String: Any] }
         if !any.isEmpty, !all.contains(where: { $0["t"] is String && $0["q"] is String }) { return nil }      // 有东西可是一条都不像样
         func s(_ v: Any?) -> String? { (v as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }

@@ -45,7 +45,7 @@ nonisolated enum Reach {
     /// 它回的那一段：{"send": true, "text": "...", "why": "...", "next": "2026-12-10 20:00"}
     static func parse(_ s: String) -> (send: Bool, text: String, why: String, next: Date?) {
         guard let a = s.firstIndex(of: "{"), let z = s.lastIndex(of: "}"), a < z,
-              let d = JSON.read(String(s[a...z])) else { return (false, "", "", nil) }
+              let d = JSON.loose(String(s[a...z])) as? [String: Any] else { return (false, "", "", nil) }
         let text = (d["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let next = (d["next"] as? String).flatMap { Phone.when($0)?.date }
         return (d["send"] as? Bool == true && !text.isEmpty, String(text.prefix(300)), String((d["why"] as? String ?? "").prefix(80)), next)
