@@ -89,6 +89,7 @@ import UserNotifications
     private(set) var top = 0         // 画面上从第几句画起（再前面的翻上去再画）
     @ObservationIgnored private var view: (was: (Int, Int?), now: (Int, Int?))?      // 删之前、删之后画到哪（撤销时还原）
     @ObservationIgnored var hopping: UUID?      // 正要跳到哪一句（还没滚过去）
+    var selecting: Passage?                     // 正在选哪一段里的字：跟 lineEdit 一样挂在最外层
     var lineEdit: Bubble?                       // 正在改哪一条消息：编辑页挂在最外层，转屏、拉窗口把聊天页换掉时它还在
     // iPad 转屏、拉窗口跨过分栏那条线，聊天页会重建一个。这几样让新的那个接得上
     @ObservationIgnored var inputOn = false     // 输入框里正打着字
@@ -374,10 +375,10 @@ import UserNotifications
     @ObservationIgnored var browserOver = false      // 浏览器是升起来盖住聊天的（iPad 宽屏放在旁边，不算盖）
     /// 盖在上面的页。从通知、小组件、灵动岛、Siri 带去别处时先收起来，不然看着还是原来那一页，约好的电话、小应用也弹不上去。
     /// 正填着东西的（接 AI、改消息）不收
-    var covered: Bool { switching || recalling || finding || styling || crowding || showingRecap || bit != nil || browsing && browserOver }
+    var covered: Bool { switching || recalling || finding || styling || crowding || showingRecap || bit != nil || selecting != nil || browsing && browserOver }
     func uncover() {
         switching = false; recalling = false; finding = false; styling = false; crowding = false; showingRecap = false
-        bit = nil
+        bit = nil; selecting = nil
         if browserOver { browsing = false }
     }
     var boardRev = 0      // AI 摆过首页（home_board）：首页重新读一遍板子

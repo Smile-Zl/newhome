@@ -193,12 +193,22 @@ struct CoreTests {
         // 夹在话里的；价钱、变量名不算
         func t(_ s: String) -> String { String(Inline.text(s).characters) }
         #expect(t("所以 \\(x^2\\) 和 $\\alpha+1$ 都**对：**了") == "所以 x2 和 α + 1 都对：了")
+        #expect(t("**答案是 $x=2$**。") == "答案是 x=2。" && t("**$x$** 和 *甲 $y$ 乙*") == "x 和 甲 y 乙" && t("**用 `$a$` 吧**") == "用 $a$ 吧")      // 粗体里夹公式
         #expect(Inline.text("看[结果 $x$](https://a.com)").runs.contains { $0.link != nil } && t("https://a.com/$x$/b") == "https://a.com/$x$/b")
         #expect(t("一个 $5，两个 $10") == "一个 $5，两个 $10" && t("$5-$10") == "$5-$10" && t("$HOME/$USER") == "$HOME/$USER" && t("用`$a$`") == "用$a$")
         #expect(Piece.split("看：\n$$\nx=1\n$$\n完") == [.text("看："), .math("x=1"), .text("完")])
         #expect(Piece.split("\\[ a^2 \\]") == [.math("a^2")] && Piece.split("$$a^2\n+b") == [.math("a^2\n+b")])
         #expect(Piece.split("$$$ 省钱\n- 甲") == [.text("$$$ 省钱"), .item("•", "甲", 0)])
         #expect(Call.plain("结果是 $\\frac{1}{2}$。") == "结果是 1/2。")
+    }
+
+    /// 「选择文字」里看到的：跟气泡里一样，记号不露出来；自己说的原样
+    @Test func 选字那页跟看到的一样() {
+        #expect(Passage.bare("## 标题\n**注意：**看 [官网](https://a.com)\n- 甲\n  - 乙\n1. 丙\n\n完") == "标题\n\n注意：看 官网\n\n• 甲\n    ◦ 乙\n1. 丙\n\n完")
+        #expect(Passage.bare("```swift\nlet a = 1 * 2\n```") == "let a = 1 * 2")
+        #expect(Passage.bare("| 名 | 数 |\n| --- | --- |\n| 苹果 | **3** |") == "名\t数\n苹果\t3")
+        #expect(Passage.bare("**面积是 $x^2$**，不是 $x_1$") == "面积是 x²，不是 x₁")
+        #expect(Passage.bare("上\n---\n下") == "上\n\n下")
     }
 
     /// 粗体、斜体在哪几个字上（系统不认的那几对也要认）

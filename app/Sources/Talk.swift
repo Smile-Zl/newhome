@@ -837,6 +837,7 @@ private struct Row: View {
     private func copy(_ piece: String? = nil) -> some View {
         Group {
             Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash(String(localized: "已复制")) }
+            if !(piece ?? bubble.shown).isEmpty { Button("选择文字", systemImage: "text.cursor") { home.selecting = Passage(piece ?? bubble.shown, mine: bubble.mine) } }
             Button("引用", systemImage: "quote.opening") { home.quoting = (piece ?? bubble.text, bubble.mine, bubble.id) }
             Button("编辑", systemImage: "pencil") { home.lineEdit = bubble }
             Button("删除", systemImage: "trash", role: .destructive) {
@@ -1428,13 +1429,14 @@ struct Shimmer: ViewModifier {
     }
 }
 
-/// 改一条消息的那一页：挂在最外层
+/// 改一条消息的、选几个字的那两页：挂在最外层
 struct LineEditing: ViewModifier {
     @Environment(Home.self) private var home
     func body(content: Content) -> some View {
         content
             .sheet(item: Binding { home.lineEdit } set: { home.lineEdit = $0 }) { EditSheet(bubble: $0).modifier(Follow()) }
-            .onChange(of: home.id) { home.lineEdit = nil }      // 换了对话：那条已经不在眼前
+            .sheet(item: Binding { home.selecting } set: { home.selecting = $0 }) { SelectSheet(text: $0.text).modifier(Follow()) }
+            .onChange(of: home.id) { home.lineEdit = nil; home.selecting = nil }      // 换了对话：那条已经不在眼前
     }
 }
 

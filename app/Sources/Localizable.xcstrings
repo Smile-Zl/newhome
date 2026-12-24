@@ -17007,6 +17007,16 @@
         }
       }
     },
+    "选择文字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Text"
+          }
+        }
+      }
+    },
     "选择日期，按时间顺序查看当天所有对话中的消息。": {
       "localizations": {
         "en": {

@@ -1011,6 +1011,18 @@ final class WalkTests: XCTestCase {
         shot("贴4-更多表情")
         app.buttons["🥰"].firstMatch.tap()
         XCTAssert(app.buttons["你贴了🥰"].waitForExistence(timeout: 5) && !app.buttons["你贴了❤️"].exists, "换一个没换掉")
+        // 只复制其中几个字：长按 →「选择文字」，双击选中一个词
+        its.press(forDuration: 1.2)
+        XCTAssert(app.buttons["选择文字"].waitForExistence(timeout: 5), "菜单里没有「选择文字」")
+        app.buttons["选择文字"].firstMatch.tap()
+        let page = app.textViews["选择文字.正文"].firstMatch
+        XCTAssert(page.waitForExistence(timeout: 8), "选字那页没出来")
+        XCTAssertEqual(page.value as? String, "抱抱。今天早点睡。", "选字那页的字不对")
+        page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 20)).doubleTap()
+        sleep(1)
+        shot("贴4b-选择文字")
+        for _ in 0..<2 where page.exists { app.navigationBars["选择文字"].buttons.firstMatch.tap(); sleep(1) }      // 头一下可能只收起「拷贝」那条
+        XCTAssert(page.waitForNonExistence(timeout: 5), "选字那页关不掉")
         fill(say, "嗯嗯 晚安")
         app.buttons["发送"].tap()
         XCTAssert(app.buttons["DeepSeek贴了🌙"].waitForExistence(timeout: 30), "只贴表情的那一回没贴上")
