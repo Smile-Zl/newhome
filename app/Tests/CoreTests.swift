@@ -195,10 +195,16 @@ struct CoreTests {
         let one = t("set_switch", #"{"name":"记忆","on":"False"}"#)
         #expect(one["on"] as? Bool == false && one["name"] as? String == "记忆")
         let two = t("make", #"{"name":2048,"back":"2","preset":null,"remove_files":"a.js","files":"[{\"path\":\"a.js\",\"content\":\"x\"}]","kind":"Page"}"#)
-        #expect(two["name"] as? String == "2048" && two["back"] as? Int == 2 && two["preset"] == nil)
-        #expect(two["remove_files"] as? [String] == ["a.js"] && (two["files"] as? [[String: Any]])?.count == 1 && two["kind"] as? String == "page")
+        #expect(two["name"] as? String == "2048")
+        #expect(two["back"] as? Int == 2 && two["preset"] == nil)
+        #expect(two["remove_files"] as? [String] == ["a.js"])
+        #expect((two["files"] as? [[String: Any]])?.count == 1)
+        #expect(two["kind"] as? String == "page")
         let look = t("change_look", #"{"looks":{"text_size":"1","avatar":"true","background":"#112233","accent":""}}"#)["looks"] as? [[String: Any]]
-        #expect(look?.first?["text_size"] as? Int == 1 && look?.first?["avatar"] as? Bool == true && look?.first?["background"] as? [String] == ["#112233"])
+        let first = look?.first ?? [:]
+        #expect(first["text_size"] as? Int == 1)
+        #expect(first["avatar"] as? Bool == true)
+        #expect(first["background"] as? [String] == ["#112233"])
         // 写对的一个字不动；名字前后多带的去掉
         let right = Act(id: "1", name: "set_switch", input: #"{"on": true, "name": "记忆"}"#)
         #expect(Tool.tidy([right]) == [right])
@@ -208,12 +214,18 @@ struct CoreTests {
     @Test func 参数写坏一点的修好() throws {
         #expect(JSON.args("{\"a\":1}") == "{\"a\":1}" && JSON.args("") == "")
         let code = JSON.read(JSON.args("{\"html\": \"/\\d+\\.\\w/\\n甲\n乙\\'\", \"n\": [1, 2,],}"))      // \d 少一道斜杠、真的换行、多的逗号
-        #expect(code?["html"] as? String == "/\\d+\\.\\w/\n甲\n乙'" && (code?["n"] as? [Int]) == [1, 2])
-        #expect(JSON.args("```json\n{\"a\":1}\n```") == "{\"a\":1}" && JSON.args("\"{\\\"a\\\":1}\"") == "{\"a\":1}")
+        #expect(code?["html"] as? String == "/\\d+\\.\\w/\n甲\n乙'")
+        #expect(code?["n"] as? [Int] == [1, 2])
+        #expect(JSON.args("```json\n{\"a\":1}\n```") == "{\"a\":1}")
+        #expect(JSON.args("\"{\\\"a\\\":1}\"") == "{\"a\":1}")
         #expect(JSON.args("{\"html\":\"<div>写到一") == "{\"html\":\"<div>写到一" && JSON.read(JSON.args("{\"html\":\"<div>写到一")) == nil)      // 半截的不补
         #expect(JSON.args("{\"t\":\"，] ,}\"}") == "{\"t\":\"，] ,}\"}")
-        #expect((JSON.loose("[{\"t\": \"他说\"好\"吧\"}]") as? [[String: String]]) == [["t": "他说\"好\"吧"]] && JSON.read(JSON.args("{\"h\": \"<a href=\"x\" id=\"y\">\"}"))?["h"] as? String == "<a href=\"x\" id=\"y\">")      // 引号没转义
-        #expect((JSON.loose("[1, 2, ]") as? [Int]) == [1, 2] && JSON.loose("[1, 2") == nil && Home.readTurn("选 {\"pick\": 2, \"say\": \"好\",}", count: 3) == (2, "好"))
+        let said = JSON.loose("[{\"t\": \"他说\"好\"吧\"}]") as? [[String: String]]
+        #expect(said?.first?["t"] == "他说\"好\"吧")
+        #expect(JSON.read(JSON.args("{\"h\": \"<a href=\"x\" id=\"y\">\"}"))?["h"] as? String == "<a href=\"x\" id=\"y\">")      // 引号没转义
+        #expect(JSON.loose("[1, 2, ]") as? [Int] == [1, 2])
+        #expect(JSON.loose("[1, 2") == nil)
+        #expect(Home.readTurn("选 {\"pick\": 2, \"say\": \"好\",}", count: 3) == (2, "好"))
         var r = Reader(.openai)
         _ = try r.take(#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","function":{"name":"change_look","arguments":{"text_size":1}}}]},"finish_reason":"tool_calls"}]}"#)
         #expect(try r.end().acts.first?.input == #"{"text_size":1}"#)      // 参数直接给了对象
@@ -945,9 +957,11 @@ struct CoreTests {
         // 列表里先空一行再写字的；没下完、断在脚本里的；正文前面一长串菜单
         #expect(Net.plain("<ul><li>\n<h4><a href=x>甲</a></h4></li><li>|</li><li>\n<h4>乙</h4></li></ul>").text == "- 甲\n- 乙")
         #expect(Net.plain("<p>正文</p><script type=json>{\"a\": \"<p>漏出来").text == "正文" && Net.plain("<p>正文</p><!-- 半截").text == "正文")
-        let menu = (1...30).map { "<li><a href=\"/\($0)\">菜单\($0)</a></li>" }.joined(), body = "<p>" + String(repeating: "正文很长。", count: 500) + "</p>"
-        #expect(Net.plain("<ul>" + menu + "</ul>" + body + "<a>下一篇</a>").text.hasPrefix("正文很长。") && Net.plain("<ul>" + menu + "</ul>" + body + "<a>下一篇</a>").text.hasSuffix("下一篇"))
-        #expect(Net.plain("<ul>" + menu + "</ul><p>短</p>").text.hasPrefix("- 菜单1\n- 菜单2\n"))
+        let menu = (1...30).map { "<li><a href=\"/\($0)\">菜单\($0)</a></li>" }.joined()
+        let body = "<p>" + String(repeating: "正文很长。", count: 500) + "</p>"
+        let long = Net.plain("<ul>\(menu)</ul>\(body)<a>下一篇</a>").text
+        #expect(long.hasPrefix("正文很长。") && long.hasSuffix("下一篇"))
+        #expect(Net.plain("<ul>\(menu)</ul><p>短</p>").text.hasPrefix("- 菜单1\n- 菜单2\n"))
         let news = String(repeating: "<h3><a>新闻标题</a></h3><p>5 小时前</p>", count: 40)
         #expect(Net.plain(news + body).text.hasPrefix("新闻标题\n5 小时前"))      // 新闻列表不是菜单
         // 整页套在一个表单里的老网站
