@@ -1376,8 +1376,8 @@ struct CoreTests {
         #expect(Client.briefless("Your organization must be verified to generate reasoning summaries.") && !Client.briefless("Unsupported parameter: 'reasoning.effort'"))
         #expect(Client.stale("The encrypted content for item rs_1 could not be verified.") && !Client.stale("rate limit"))
 
-        // 参数写到一半断了：不能照着做；没钱了、忙不过来照样认得出
-        #expect(throws: Trouble.other(String(localized: "回复中断"))) { try read(.openai, [
+        // 参数写到一半断了：不能照着做（写得太长被截住的直说）；没钱了、忙不过来照样认得出
+        #expect(throws: Trouble.other(String(localized: "内容过长，超出了此模型单次回复的长度上限"))) { try read(.openai, [
             #"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","call_id":"c","name":"undo_look"}}"#,
             #"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#]) }
         #expect(throws: Trouble.other(String(localized: "回复中断"))) { _ = try Reader(.openai, newer: true).end() }      // 接通了一个字没来就断了

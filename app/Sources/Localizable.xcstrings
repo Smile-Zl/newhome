@@ -3537,6 +3537,16 @@
         }
       }
     },
+    "内容过长，超出了此模型单次回复的长度上限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The reply was too long for this model’s per-reply limit."
+          }
+        }
+      }
+    },
     "内容：%@": {
       "localizations": {
         "en": {

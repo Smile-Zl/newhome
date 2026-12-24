@@ -322,7 +322,7 @@ nonisolated struct Reader {
         for n in items.keys.sorted() {
             var x = items[n] ?? [:]
             if x["type"] as? String == "function_call" {
-                if why != "done" { throw Trouble.other(String(localized: "回复中断")) }      // 参数写到一半就断了，不能照着做
+                if why != "done" { throw Reader.short(why) }      // 参数写到一半就断了，不能照着做
                 var got = x["arguments"] as? String ?? ""
                 if got.isEmpty { got = half[n] ?? "" }
                 got = got.isEmpty ? "{}" : JSON.args(got)
@@ -337,10 +337,15 @@ nonisolated struct Reader {
         return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "output": out]), usage: usage, searched: searched)
     }
 
+    /// 动手动到一半停了：写得太长被那边截住的，直说（原样再来一次还是会截住）
+    private static func short(_ why: String?) -> Trouble {
+        ["length", "max_tokens", "max_output_tokens"].contains(why) ? .other(String(localized: "内容过长，超出了此模型单次回复的长度上限")) : .other(String(localized: "回复中断"))
+    }
+
     func end() throws -> Said {
         if newer { return try pieces() }
         if why == "model_context_window_exceeded" { throw Trouble.other("prompt is too long (model_context_window_exceeded)") }      // 装满了：当成装不下，压一次重来
-        if [nil, "length", "max_tokens"].contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Trouble.other(String(localized: "回复中断")) }
+        if [nil, "length", "max_tokens"].contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Reader.short(why) }
         var acts: [Act] = []
         if style == .claude {
             var all = blocks
@@ -721,6 +726,7 @@ nonisolated struct Client: Sendable {
             for i in said.indices where said[i]["role"] as? String == "assistant" && (said[i]["reasoning_content"] as? String ?? "").isEmpty { said[i]["reasoning_content"] = " " }      // 不带的也得占个位：它们至少要一个空格
         }
         if style == .openai {
+            if deep, rest || model.contains("chat") { all["max_tokens"] = 64_000 }      // 不思考时它默认只写 8 千：做个大点的小应用写到一半就断
             if rest, deep { all["thinking"] = ["type": "disabled"] }      // DeepSeek 关掉思考是这么写的
             else if rest { all["reasoning_effort"] = "none" }
             else if !effort.isEmpty, !Client.refusedEffort(base, model, effort) { all["reasoning_effort"] = effort }

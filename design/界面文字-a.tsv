@@ -454,3 +454,4 @@ Sources	登录信息未能保存		Couldn’t save the sign-in information.
 Sources	物体 %lld		Object %lld
 Sources	剪贴板中有图片		Image on Clipboard
 Sources	选择文字		Select Text
+Sources	内容过长，超出了此模型单次回复的长度上限		The reply was too long for this model’s per-reply limit.
