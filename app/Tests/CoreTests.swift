@@ -691,6 +691,13 @@ struct CoreTests {
         #expect(Call.next("I'll call at 9 a.m. Please wait", from: 0, first: false, done: false)! == ("I'll call at 9 a.m.", 19))      // 收在缩写上的，后面大写开头就断
         #expect(Call.next("“Go.” Then run", from: 0, first: false, done: false)! == ("“Go.”", 5))
         #expect(Usage.count(380) == "380" && Usage.count(12_345) == "12.3k" && Usage.count(128_000) == "128k" && Usage.count(1_000_000) == "1M")
+        #expect(Call.plain("若 $x>0$，则 $y=\\frac{1}{x}$。") == "若 x > 0，则 y = 1/x。" && Call.plain("5 > 3") == "5 > 3")
+        #expect(Call.plain("> 引用\n- 甲\n- [x] 乙\n---\n丙") == "引用\n甲\n乙\n\n丙" && Call.plain("| 城市 | 气温 |\n| --- | --- |\n| 杭州 | 8 |") == "城市, 气温\n\n杭州, 8")
+        #expect(Call.plain("用 C# 写 max_tokens，25 m<sup>2</sup>") == "用 C sharp 写 max tokens，25 m²" && Call.plain("## 标题") == "标题")
+        // 公式里的感叹号、换行不断句；没写完的公式等着
+        #expect(Call.next("先算 $\\frac{n!}{k!}$。好", from: 0, first: false, done: false)?.0 == "先算 $\\frac{n!}{k!}$。")
+        #expect(Call.next("看。$$\nx=1\n$$\n好", from: 2, first: false, done: false)?.0 == "$$\nx=1\n$$\n" && Call.next("$$\nx=1\n", from: 0, first: false, done: false) == nil)
+        #expect(Call.next("一个 $5！两个 $10！", from: 0, first: false, done: false)?.0 == "一个 $5！")
         #expect(Call.plain("一共 100*3，再加 2 * (4+1)") == "一共 100×3，再加 2 × (4+1)" && Call.plain("*斜的* 和 **3** 个") == "斜的 和 3 个" && Call.plain("价格是 *3* (含税)") == "价格是 3 (含税)")      // 乘号念得出来，记号照样去掉
         #expect(Call.plain("周一~周五，9点~18点") == "周一到周五，9点到18点" && Call.plain("好呀~你呢") == "好呀你呢" && Call.plain("~~不要了~~") == "不要了")
         let link = String(localized: "（链接）")

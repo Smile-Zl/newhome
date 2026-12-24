@@ -374,16 +374,29 @@ import SwiftUI
             return done ? (String(rest), all.count) : nil
         }
         let ends: Set<Character> = ["。", "！", "？", "；", "…", "!", "?", ";", "\n", Home.split]
-        func stop(_ k: Int) -> Bool { ends.contains(all[k]) || all[k] == "." && Call.closes(all, k) }
+        let sums = Call.sums(all, from, done: done)      // 公式里的感叹号（n!）、换行不算说完：断在中间的话，剩下的认不出是公式，会把 \frac 念出来
+        func stop(_ k: Int) -> Bool { (ends.contains(all[k]) || all[k] == "." && Call.closes(all, k)) && !sums.contains { $0.contains(k) } }
         if let i = rest.indices.first(where: stop) {
             var j = i
             while j + 1 < all.count, ends.contains(all[j + 1]) || all[j + 1] == "." || all[i] == "." && Call.closers.contains(all[j + 1]) { j += 1 }      // ……、？！ 连着的一起
             return (String(all[from...j]), j + 1)
         }
-        if first, rest.count >= 14, let c = rest.lastIndex(where: { "，,、".contains($0) }), c - from >= 8 {
+        if first, rest.count >= 14, let c = rest.indices.last(where: { k in "，,、".contains(all[k]) && !sums.contains { $0.contains(k) } }), c - from >= 8 {
             return (String(all[from...c]), c + 1)
         }
         return done ? (String(rest), all.count) : nil
+    }
+
+    /// 从 from 往后，哪几截是公式。还在写、没收尾的那段一直算到最后
+    nonisolated static func sums(_ c: [Character], _ from: Int, done: Bool) -> [Range<Int>] {
+        var out: [Range<Int>] = [], k = from
+        while k < c.count {
+            guard c[k] == "$" || c[k] == "\\" else { k += 1; continue }
+            if let m = Inline.math(c, k) { out.append(k..<m.end); k = m.end; continue }
+            if !done, k + 1 < c.count, let close = ["$$": "$$", "\\[": "\\]", "\\(": "\\)"][String(c[k...(k + 1)])], !String(c[(k + 2)...]).contains(close) { out.append(k..<c.count); break }
+            k += 1
+        }
+        return out
     }
 
     /// 单独一行的动作、神态（（低头笑））不念
@@ -404,14 +417,31 @@ import SwiftUI
         return out
     }
 
+    /// 一行开头的引用、列表记号去掉；表格一格一顿；分隔线不念
+    nonisolated static func lines(_ s: String) -> String {
+        s.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            var l = line.drop { $0 == " " || $0 == "\t" }
+            while l.first == ">" { l = l.dropFirst().drop { $0 == " " } }
+            if l.first == "|" {
+                let cells = l.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                return cells.allSatisfy { $0.allSatisfy { "-: ".contains($0) } } ? "" : cells.joined(separator: ", ")
+            }
+            if l.count >= 3, l.allSatisfy({ "-* ".contains($0) }) { return "" }
+            if let m = l.prefixMatch(of: /[-+*•] +(?:\[[ xX]\] +)?/) { l = l[m.range.upperBound...] }
+            return String(l)
+        }.joined(separator: "\n")
+    }
+
     /// 念之前去掉 markdown 的符号、网址、代码
     nonisolated static func plain(_ s: String) -> String {
         var t = s.replacing(/```[\s\S]*?(```|$)/, with: String(localized: "（代码略）"))
         if t.contains("$") || t.contains("\\") { t = Inline.spoken(t) }      // 公式：念排好的那样，不念 \frac
         t = t.replacing(/\[([^\]\n]+)\]\([^)\n]+\)/) { $0.1 }      // [字](网址)：只念字
         t = Inline.unlinked(t, String(localized: "（链接）"))
-        t = between(t)
-        t = t.replacing(/[*#>`|~_\[\]]/, with: "")
+        t = between(lines(Inline.tags(t)))
+        t = t.replacing(/\b([CFcf])#/) { String($0.1) + " sharp" }      // C# 不能念成 C
+        t = t.replacing(/([A-Za-z0-9])_(?=[A-Za-z0-9])/) { String($0.1) + " " }
+        t = t.replacing(/[*#`|~_\[\]]/, with: "")      // 大于号留着：x > 0 要念出来
         t = String(String.UnicodeScalarView(t.unicodeScalars.filter { !$0.properties.isEmojiPresentation && !(0x2600...0x27BF).contains($0.value) && $0.value != 0xFE0F && $0.value != 0x200D }))      // 表情不念（会念成「笑脸」）
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
