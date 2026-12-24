@@ -5,10 +5,10 @@ struct Passage: Identifiable {
     let id = UUID()
     let text: String
 
-    /// 自己说的原样；AI 说的跟看到的一样，星号、井号这些记号不露出来
-    init(_ s: String, mine: Bool) { text = mine ? s : Passage.bare(Home.plain(s)) }
+    /// 自己说的原样；AI 说的跟看到的一样，星号、井号这些记号不露出来。hide：外观里选了不显示动作描写
+    init(_ s: String, mine: Bool, hide: Bool) { text = mine ? s : Passage.bare(Home.plain(s), hide: hide) }
 
-    nonisolated static func bare(_ s: String) -> String {
+    nonisolated static func bare(_ s: String, hide: Bool = false) -> String {
         func line(_ t: String) -> String { String(Inline.text(t, flat: true).characters) }
         var out = "", wasItem = false
         for p in Piece.split(s) {
@@ -16,7 +16,10 @@ struct Passage: Identifiable {
             let now: String
             switch p {
             case .text(let t), .quote(let t), .title(_, let t): now = line(t)
-            case .act(let t), .code(_, let t): now = t
+            case .act(let t):
+                if hide { continue }
+                now = t
+            case .code(_, let t): now = t
             case .item(let mark, let t, let indent):
                 now = String(repeating: "    ", count: indent) + mark + " " + line(t)
                 isItem = true

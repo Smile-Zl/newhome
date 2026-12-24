@@ -837,7 +837,7 @@ private struct Row: View {
     private func copy(_ piece: String? = nil) -> some View {
         Group {
             Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = Home.plain(bubble.text); home.flash(String(localized: "已复制")) }
-            if !(piece ?? bubble.shown).isEmpty { Button("选择文字", systemImage: "text.cursor") { home.selecting = Passage(piece ?? bubble.shown, mine: bubble.mine) } }
+            if !(piece ?? bubble.shown).isEmpty { Button("选择文字", systemImage: "text.cursor") { home.selecting = Passage(piece ?? bubble.shown, mine: bubble.mine, hide: paint.act == "hide") } }
             Button("引用", systemImage: "quote.opening") { home.quoting = (piece ?? bubble.text, bubble.mine, bubble.id) }
             Button("编辑", systemImage: "pencil") { home.lineEdit = bubble }
             Button("删除", systemImage: "trash", role: .destructive) {

@@ -209,6 +209,7 @@ struct CoreTests {
         #expect(Passage.bare("| 名 | 数 |\n| --- | --- |\n| 苹果 | **3** |") == "名\t数\n苹果\t3")
         #expect(Passage.bare("**面积是 $x^2$**，不是 $x_1$") == "面积是 x²，不是 x₁")
         #expect(Passage.bare("上\n---\n下") == "上\n\n下")
+        #expect(Passage.bare("（笑了一下）\n好", hide: true) == "好" && Passage.bare("（笑了一下）\n好") == "（笑了一下）\n\n好")
     }
 
     /// 粗体、斜体在哪几个字上（系统不认的那几对也要认）
@@ -265,6 +266,11 @@ struct CoreTests {
         // 表格、分隔线、勾选清单、缩进
         #expect(Piece.split("| 名字 | 价钱 |\n| --- | ---: |\n| 拿铁 | 18 |\n说完") == [.table([["名字", "价钱"], ["拿铁", "18"]]), .text("说完")])
         #expect(Piece.split("上\n---\n下") == [.text("上"), .rule, .text("下")])
+        #expect(Piece.split("上\n---  \n* * *\n-- 不是") == [.text("上"), .rule, .rule, .text("-- 不是")])
+        #expect(Piece.split("> ## 注意\n> - 甲\n> 乙") == [.quote("注意\n• 甲\n乙")])
+        // 列表里换行接着写的跟着那一条；缩得不够的不算
+        #expect(Piece.split("1. **甲**\n   说明\n\n   再说\n2. 乙\n完") == [.item("1.", "**甲**\n说明\n再说", 0), .item("2.", "乙", 0), .text("完")])
+        #expect(Piece.split("- 甲\n  - 乙\n    接乙\n  接甲") == [.item("•", "甲", 0), .item("◦", "乙\n接乙", 1), .text("  接甲")])
         #expect(Piece.split("- [ ] 买菜\n- [x] 洗衣服\n  - 白的") == [.item("☐", "买菜", 0), .item("☑", "洗衣服", 0), .item("◦", "白的", 1)])
         #expect(Piece.split("- 甲\n\t- 乙\n  ```\n  a\n    b\n  ```") == [.item("•", "甲", 0), .item("◦", "乙", 2), .code("", "a\n  b")])
         #expect(Piece.split("| 甲 | 乙 |\n|---|---|\n| a\\|b | c |") == [.table([["甲", "乙"], ["a|b", "c"]])])

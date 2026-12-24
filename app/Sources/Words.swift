@@ -25,6 +25,7 @@ nonisolated enum Piece: Equatable {
     static func split(_ s: String) -> [Piece] {
         var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", fence = 3, pad = 0, math: (close: String, got: [Substring])?, said: [Substring] = [], rows: [[String]] = []
         var raw: [Substring] = [], ruled = false      // 表格的原样几行；有没有 | --- | 那行（没有就不是表格）
+        var hang = 0      // 最近那条列表缩了几格
         func flush() {
             if !para.isEmpty { out.append(.text(para.joined(separator: "\n"))) }
             para = []
@@ -36,7 +37,7 @@ nonisolated enum Piece: Equatable {
         for whole in Hold.rows(s) {
             let line = code == nil && whole.first == "\t" ? tabs(whole) : whole
             let t = line.drop { $0 == " " }
-            let indent = min((line.count - t.count) / 2, 3)
+            let lead = line.count - t.count, indent = min(lead / 2, 3)
             let ticks = t.prefix { $0 == "`" }.count
             if let (close, got) = math {      // 公式好几行：到收尾为止都是它的
                 let end = t.trimmingCharacters(in: .whitespaces)
@@ -53,9 +54,9 @@ nonisolated enum Piece: Equatable {
             if let c = code {
                 // 收尾要跟开头一样多（或更多）的反引号、后面不跟别的：四个包着三个的示例不会提前断
                 if ticks >= fence, t.trimmingCharacters(in: .whitespaces).allSatisfy({ $0 == "`" }) { out.append(.code(lang, c.joined(separator: "\n"))); code = nil }
-                else { code?.append(line.dropFirst(min(pad, line.count - t.count))) }      // 列表里的代码块整块缩着：缩的那几格不算代码
+                else { code?.append(line.dropFirst(min(pad, lead))) }      // 列表里的代码块整块缩着：缩的那几格不算代码
             } else if ticks >= 3 {
-                flush(); code = []; fence = ticks; pad = line.count - t.count; lang = String(t.dropFirst(ticks)).trimmingCharacters(in: .whitespaces)
+                flush(); code = []; fence = ticks; pad = lead; lang = String(t.dropFirst(ticks)).trimmingCharacters(in: .whitespaces)
             } else if t.hasPrefix("|"), t.trimmingCharacters(in: .whitespaces).hasSuffix("|"), t.filter({ $0 == "|" }).count >= 2 {      // 表格：两头都是 |，第二行是 | --- | 才算
                 if !para.isEmpty || !said.isEmpty { let keep = (rows, raw, ruled); (rows, raw, ruled) = ([], [], false); flush(); (rows, raw, ruled) = keep }
                 let row = t.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\\|", with: "\u{1}")      // 格子里写 \| 是真的竖线
@@ -66,23 +67,28 @@ nonisolated enum Piece: Equatable {
                 raw.append(line)
             } else if t.isEmpty {
                 flush()
-            } else if t.wholeMatch(of: /(-{3,}|\*{3,}|_{3,})/) != nil {
+            } else if let x = t.first, "-*_".contains(x), t.allSatisfy({ $0 == x || $0 == " " }), t.filter({ $0 == x }).count >= 3 {      // 「---」「* * *」，后面多个空格也算
                 flush(); out.append(.rule)
             } else if t.hasPrefix(">") {      // 「> 原话」：引一句再答
                 if !para.isEmpty || !raw.isEmpty { let keep = said; said = []; flush(); said = keep }
-                said.append(t.dropFirst().drop { $0 == " " })
+                let s = t.dropFirst().drop { $0 == " " }      // 引用里的标题、小点：记号不露出来
+                if let m = s.prefixMatch(of: /#{1,6} +/) { said.append(s[m.range.upperBound...]) }
+                else if let m = s.prefixMatch(of: /[-*+] +/) { said.append(Substring("• " + String(s[m.range.upperBound...]))) }
+                else { said.append(s) }
             } else if let m = t.prefixMatch(of: /#{1,6} +|#{2,6}(?=[^# ])/) {      // 「##标题」没空格的也认；单个 # 紧跟着字的是话题，不算
                 flush()
                 let words = String(t[m.range.upperBound...]).replacing(/[ ]+#+ *$/, with: "")      // 「## 标题 ##」后面那串不要
                 out.append(.title(t.prefix { $0 == "#" }.count, words))
             } else if let m = t.prefixMatch(of: /[-*+] +\[( |x|X)\] +/) {
-                flush(); out.append(.item(m.1 == " " ? "☐" : "☑", String(t[m.range.upperBound...]), indent))
+                flush(); hang = lead; out.append(.item(m.1 == " " ? "☐" : "☑", String(t[m.range.upperBound...]), indent))
             } else if let m = t.prefixMatch(of: /[-*+] +/) {
-                flush(); out.append(.item(indent == 0 ? "•" : "◦", String(t[m.range.upperBound...]), indent))
+                flush(); hang = lead; out.append(.item(indent == 0 ? "•" : "◦", String(t[m.range.upperBound...]), indent))
             } else if let m = t.prefixMatch(of: /(\d{1,3}(?:[.)](?= )|、)) */) {
-                flush(); out.append(.item(String(m.1), String(t[m.range.upperBound...]), indent))
+                flush(); hang = lead; out.append(.item(String(m.1), String(t[m.range.upperBound...]), indent))
             } else if Piece.isAct(t) {      // 动作、神态单独一行：按外观里定的样子显示
                 flush(); out.append(.act(t.trimmingCharacters(in: .whitespaces)))
+            } else if para.isEmpty, said.isEmpty, raw.isEmpty, lead >= hang + 2, case .item(let mark, let had, let n)? = out.last {      // 列表里换行接着写的：跟着那一条缩进
+                out[out.count - 1] = .item(mark, had.isEmpty ? String(t) : had + "\n" + String(t), n)
             } else {
                 if !said.isEmpty || !raw.isEmpty { flush() }
                 para.append(line)
