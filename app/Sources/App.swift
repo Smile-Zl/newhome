@@ -94,7 +94,7 @@ import UserNotifications
                 if CommandLine.arguments.contains("-startSettings") { home.switching = true }
             }
             .onChange(of: home.goChat) {
-                if home.unsaved > 0 { home.jumpLater = true; return }      // 手记、文档改了一半没存：先不收，存好或放弃了再去
+                if home.unsaved > 0 { home.jump = { [weak home] in home?.goChat += 1 }; return }      // 手记、文档改了一半没存：先不收，存好或放弃了再去
                 guard useTabs else { home.stopPlaying(); home.uncover(); if nav.path.last != .chat { nav.path = [.chat] }; return }
                 guard !chatting else { home.stopPlaying(); home.uncover(); return }      // 聊天已经开着：把上面盖着的收起就行
                 // 先把开着的设置、记忆、作品收起来，等它们退下去再盖上聊天

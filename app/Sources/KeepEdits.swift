@@ -28,7 +28,7 @@ struct KeepEdits: ViewModifier {
             .onAppear { count(dirty) }      // 刚打开，或者上面盖过整页的东西、又露出来
             .onDisappear {
                 count(false)
-                if let home, home.unsaved == 0, home.jumpLater { home.jumpLater = false; home.goChat += 1 }      // 改完了：这会儿再去刚才点的那段对话
+                if let home, home.unsaved == 0, let go = home.jump { home.jump = nil; go() }      // 改完了：这会儿再去刚才点的地方
             }
             .confirmationDialog("放弃更改？", isPresented: $leaving, titleVisibility: .visible) {
                 Button("放弃更改", role: .destructive) { dismiss() }

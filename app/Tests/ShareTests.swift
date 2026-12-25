@@ -114,7 +114,7 @@ import UIKit
     }
 
     /// App 被系统关掉再开：没答的接着答，做到一半的不打勾，首页没发的字还在
-    @Test func 关掉再开接得上() {
+    @Test func 关掉再开接得上() throws {
         let h = home(), b = Bubble(mine: true, text: "在吗")
         UserDefaults.standard.removeObject(forKey: "owed")
         b.hearing = true      // 语音条还在转字时退到后台
@@ -130,6 +130,20 @@ import UIKit
         h.keepOwed()      // 自己点了停的不算欠着
         #expect(UserDefaults.standard.dictionary(forKey: "owed") == nil)
 
+        // 真的重开一回：从盘上读回来的那段，最后一句接着答；后面有一条没答成的就不再自己答
+        let ask = Page.Line(id: UUID(), mine: true, text: "明天冷吗", at: .now), chat = UUID()
+        var bad = Page.Line(id: UUID(), mine: false, text: "")
+        bad.trouble = "回复已中断"
+        for (lines, wants) in [([ask], true), ([ask, bad], false)] {
+            let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
+            try shelf.save(Page(id: chat, lines: lines), [Entry(id: chat, title: "天气", date: .now)])
+            UserDefaults.standard.set([chat.uuidString: ask.id.uuidString], forKey: "owed")
+            let again = Home(shelf: shelf)
+            again.takeOwed()
+            #expect(again.id == chat && again.holding == wants)
+            again.stop()
+        }
+
         var l = Page.Line(id: UUID(), mine: false, text: "")
         l.acts = [Act(id: "a", name: "remind", input: "{}", result: "定好了"), Act(id: "b", name: "remind", input: "{}")]
         let back = Bubble(l)
@@ -144,11 +158,18 @@ import UIKit
     }
 
     /// 手记改了一半没存：点小组件进来不盖上去
-    @Test func 改着没存的不被盖掉() {
-        let h = home()
-        h.unsaved = 1
-        h.recalling = true
-        h.open(URL(string: "newhome://app/1")!)
-        #expect(h.recalling && h.playing == nil)
+    @Test func 改着没存的不被盖掉() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), box = Box(home: shelf.home.appending(path: "things"))
+        try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
+        try JSONEncoder().encode([Thing(id: 991, root: 991, name: "记账", scene: false, date: .now)]).write(to: box.list)
+        let h = Home(shelf: shelf)
+        #expect(h.apps.contains { $0.root == 991 })
+        (h.unsaved, h.recalling) = (1, true)
+        h.open(URL(string: "newhome://app/991")!)
+        #expect(h.recalling && h.playing == nil && h.jump != nil)
+        h.unsaved = 0      // 存好了：再去刚才点的那个
+        h.jump?()
+        #expect(!h.recalling)
+        h.stopPlaying()
     }
 }

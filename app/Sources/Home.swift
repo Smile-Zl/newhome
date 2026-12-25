@@ -401,7 +401,7 @@ import UserNotifications
     }
     var boardRev = 0      // AI 摆过首页（home_board）：首页重新读一遍板子
     @ObservationIgnored var unsaved = 0             // 几个编辑页改了还没存（KeepEdits）
-    @ObservationIgnored var jumpLater = false       // 改着的时候点了通知、小组件：存好再去聊天
+    @ObservationIgnored var jump: (() -> Void)?     // 改着的时候点了通知、小组件：存好再去
     /// 首页输入框里没发的字：随打随存，划掉再开也在
     @ObservationIgnored var deskText = UserDefaults.standard.string(forKey: "desk.text") ?? "" { didSet { if deskText != oldValue { UserDefaults.standard.set(deskText.isEmpty ? nil : String(deskText.prefix(100_000)), forKey: "desk.text") } } }
     /// 对话列表选着哪一类：系统关掉再开还在（Place）
@@ -1115,8 +1115,8 @@ import UserNotifications
     }
 
     private func owe() {
-        guard waiting != nil, let last = bubbles.last else { return }
-        if last.mine { owed[id] = last.id }      // 刚发出去、AI 还没开口
+        guard let last = bubbles.last, waiting != nil || last.hearing else { return }
+        if last.mine { owed[id] = last.id }      // 刚发出去、AI 还没开口，或者语音条还在转字
         else if let due { owed[id] = due; late.insert(due) }      // 正要补答那条迟到的语音，又走开了
     }
     /// 离开眼前这段。它正在想、正往外写：让它在后面写完；还在翻记忆、看东西：停下，回来接着；正动着手机、往外发：停下，回来能再试
@@ -1268,7 +1268,7 @@ import UserNotifications
     private func payOwed() {
         guard let line = owed.removeValue(forKey: id), !orphan else { return }
         let tardy = late.remove(line) != nil && bubbles.contains { $0.id == line }      // 删掉的不答
-        guard tardy || bubbles.last(where: { !$0.empty })?.id == line else { return }
+        guard tardy || bubbles.last(where: { !$0.empty || $0.trouble != nil })?.id == line else { return }      // 后面有一条没答成的：已经试过了，让对方自己点再试
         // 语音条还没转成字 App 就被关掉了：先转字
         if !tardy, let b = bubbles.last(where: { $0.id == line }), b.text.isEmpty, !b.hearing, let url = voiceURL(b.voice), FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
             b.hearing = true
@@ -2810,7 +2810,11 @@ extension Home {
     private func readOn() {
         guard reading != nil, !calling, !Recorder.busy, let p = cloudVoice, !p.isPlaying, p.currentTime > 0 else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
-        p.play()      // 电话还没挂的放不出来：等下一回
+        guard !p.play(), UIApplication.shared.applicationState == .active else { return }
+        Task {      // 刚挂电话，声音还没让出来：过两秒再试一次，还不行就算停了
+            try? await Task.sleep(for: .seconds(2))
+            if cloudVoice === p, !p.isPlaying, !p.play() { quiet() }
+        }
     }
 
     /// 念哪些字：星号、网址、代码不念；动作设成隐藏的也不念
