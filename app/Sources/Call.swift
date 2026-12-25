@@ -393,8 +393,9 @@ import SwiftUI
         while k < c.count {
             guard c[k] == "$" || c[k] == "\\" else { k += 1; continue }
             if let m = Inline.math(c, k) { out.append(k..<m.end); k = m.end; continue }
-            // 一个 $ 开头、还没写到收尾的（「$n!」）：短短一截、像公式的才等；「$5！」「$AAPL 涨了」不等
+            // 一个 $ 开头、还没写到收尾的（「$n!」）：短短一截、像公式的才等；「$5！」「$AAPL!」不等
             if !done, c[k] == "$", k + 1 < c.count, c[k + 1] != "$", c[k + 1].isASCII, c[k + 1].isLetter || "\\(-|".contains(c[k + 1]),
+               !(2...5).contains(c[(k + 1)...].prefix { $0.isASCII && $0.isUppercase }.count),
                c.count - k < 60, !c[(k + 1)...].contains(where: { $0 == "$" || $0.isNewline || $0 >= "\u{2E80}" }) { out.append(k..<c.count); break }
             if !done, k + 1 < c.count, let close = ["$$": "$$", "\\[": "\\]", "\\(": "\\)"][String(c[k...(k + 1)])], !String(c[(k + 2)...]).contains(close) { out.append(k..<c.count); break }
             k += 1

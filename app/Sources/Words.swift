@@ -34,7 +34,7 @@ nonisolated enum Piece: Equatable {
             let env = close.count > 2      // \\end{…} 要留着
             guard let r = line.hasSuffix(close) ? line.range(of: close, options: .backwards) : line.range(of: close) else { return false }
             let rest = line[r.upperBound...].drop { " 。.，,;；".contains($0) }
-            if env, rest.contains("\\") { return false }      // 后面还接着写公式：两个矩阵相乘
+            if env, rest.contains("\\") || "+-=".contains(rest.last ?? " ") && !rest.contains(where: { $0 >= "\u{2E80}" }) { return false }      // 后面还接着写公式：两个矩阵相乘；行尾一个加号，下一行接着
             out.append(.formula((got + [Substring(line[..<(env ? r.upperBound : r.lowerBound)])]).joined(separator: "\n")))
             if !rest.isEmpty { para.append(Substring(rest)) }
             return true

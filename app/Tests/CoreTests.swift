@@ -238,7 +238,8 @@ struct CoreTests {
         #expect(code?["n"] as? [Int] == [1, 2])
         #expect(JSON.args("```json\n{\"a\":1}\n```") == "{\"a\":1}")
         // 单引号前面那道：代码里的留着，平常话里的是多写的
-        let quote = JSON.read(JSON.args(##"{"code":"print('don\'t')\nx = 'a'","say":"I don\'t"}"##))
+        let quote = JSON.read(JSON.args(##"{"code":"print('don\'t')\nx = 'a'","say":"I don\'t","more":"It's what I don\'t want","py":"\nf'it\'s'"}"##))
+        #expect(quote?["more"] as? String == "It's what I don't want" && quote?["py"] as? String == "\nf'it\\'s'")
         #expect(quote?["code"] as? String == "print('don\\'t')\nx = 'a'" && quote?["say"] as? String == "I don't")
         #expect(JSON.args("\"{\\\"a\\\":1}\"") == "{\"a\":1}")
         #expect(JSON.args("{\"html\":\"<div>写到一") == "{\"html\":\"<div>写到一" && JSON.read(JSON.args("{\"html\":\"<div>写到一")) == nil)      // 半截的不补
@@ -357,7 +358,7 @@ struct CoreTests {
         #expect(urls(Inline.text("[https://a.com/x](https://a.com/y)吧")) == ["https://a.com/y"] && urls(Inline.text("看[这个 https://a.com](https://b.com)")) == ["https://b.com"])
         #expect(urls(Inline.text("用`https://a.com，`看")).isEmpty && String(Inline.text("用`https://a.com，`看").characters) == "用https://a.com，看")
         #expect(urls(Inline.text("https://zh.wikipedia.org/wiki/苹果，水果")).first?.hasSuffix("/wiki/%E8%8B%B9%E6%9E%9C") == true)
-        #expect(urls(Inline.text("https://a.com/a,https://b.org/b")) == ["https://a.com/a", "https://b.org/b"])
+        #expect(urls(Inline.text("https://a.com/a,https://b.org/b")) == ["https://a.com/a", "https://b.org/b"] && urls(Inline.text("https://a.com/?q=nginx,httpd")) == ["https://a.com/?q=nginx,httpd"])
         #expect(urls(Inline.text("https://a.com/d?token=abc_")) == ["https://a.com/d?token=abc_"] && urls(Inline.text("_https://a.com_ 和 ~~https://b.com~~")) == ["https://a.com", "https://b.com"])
         #expect(urls(Inline.text("看 https://fr.wikipedia.org/wiki/Café 吧")).first?.hasSuffix("/wiki/Caf%C3%A9") == true)
         #expect(Inline.unlinked("见 https://zh.wikipedia.org/wiki/牛顿_(单位)，后面", "网址") == "见 网址，后面" && Inline.unlinked("https://a.com/b(这个)", "网址") == "网址(这个)")
@@ -397,6 +398,8 @@ struct CoreTests {
         #expect(Piece.split("##没空格\n#话题\n## 收尾 ##") == [.title(2, "没空格"), .text("#话题"), .title(2, "收尾")])
         // 好几行的公式：收尾后面多个句号、跟着一句话，都不接着当公式
         #expect(Piece.split("\\begin{align}\n2x &= 6\n\\end{align}.\n**好：**甲") == [.math("\\begin{align}\n2x &= 6\n\\end{align}"), .text("**好：**甲")])
+        let sum = "\\begin{pmatrix}\n1\n\\end{pmatrix} +\n\\begin{pmatrix}\n2\n\\end{pmatrix}"
+        #expect(Piece.split(sum) == [.math(sum)])
         #expect(Piece.split("$$\nx=1\n$$，其中 x 是个数\n好") == [.math("x=1"), .text("其中 x 是个数\n好")])
         #expect(Piece.split("| 今天先到这里") == [.text("| 今天先到这里")])      // 不是表格
         #expect(Piece.split("````md\n```swift\na\n```\n````\n完") == [.code("md", "```swift\na\n```"), .text("完")])      // 四个包着三个
@@ -802,6 +805,7 @@ struct CoreTests {
         #expect(Call.next("先算 $\\frac{n!}{k!}$。好", from: 0, first: false, done: false)?.0 == "先算 $\\frac{n!}{k!}$。")
         #expect(Call.next("看。$$\nx=1\n$$\n好", from: 2, first: false, done: false)?.0 == "$$\nx=1\n$$\n" && Call.next("$$\nx=1\n", from: 0, first: false, done: false) == nil)
         #expect(Call.next("排列数是 $n!", from: 0, first: false, done: false) == nil && Call.next("排列数是 $n!/k!$。好", from: 0, first: false, done: false)?.0 == "排列数是 $n!/k!$。")
+        #expect(Call.next("Buy $AAPL! Next", from: 0, first: false, done: false)?.0 == "Buy $AAPL!")
         #expect(Call.next("看 $AAPL 涨了！好", from: 0, first: false, done: false)?.0 == "看 $AAPL 涨了！")
         #expect(Call.next("一个 $5！两个 $10！", from: 0, first: false, done: false)?.0 == "一个 $5！")
         #expect(Call.plain("一共 100*3，再加 2 * (4+1)") == "一共 100×3，再加 2 × (4+1)" && Call.plain("*斜的* 和 **3** 个") == "斜的 和 3 个" && Call.plain("价格是 *3* (含税)") == "价格是 3 (含税)")      // 乘号念得出来，记号照样去掉
@@ -1003,6 +1007,7 @@ struct CoreTests {
         // 注释里提到的脚本不算；一行一个数的输出留着，挨着数下去的才是行号
         #expect(Net.plain("<p>甲</p><!-- <script src=\"old.js\"> --><p>乙</p><script>var a = '<!--';</script><p>丙</p>").text == "甲\n乙\n丙")
         #expect(Net.plain("<p>输出</p><pre><code>10\n20\n30</code></pre>").text == "输出\n\n```\n10\n20\n30\n```")
+        #expect(Net.plain("<pre><code>9223372036854775807\n0</code></pre>").text.contains("9223372036854775807"))
         let menu = (1...30).map { "<li><a href=\"/\($0)\">菜单\($0)</a></li>" }.joined()
         let body = "<p>" + String(repeating: "正文很长。", count: 500) + "</p>"
         let long = Net.plain("<ul>\(menu)</ul>\(body)<a>下一篇</a>").text

@@ -105,7 +105,10 @@ nonisolated enum Inline {
             let x = c[j]
             if x.isASCII {
                 if x.isWhitespace || "<>`\"".contains(x) { break }
-                if x == "," || x == ";", String(c[(j + 1)..<min(j + 5, c.count)]).lowercased() == "http" { break }      // 两个网址用逗号连着写
+                if x == "," || x == ";" {      // 两个网址用逗号连着写
+                    let next = String(c[(j + 1)..<min(j + 9, c.count)]).lowercased()
+                    if next.hasPrefix("http://") || next.hasPrefix("https://") { break }
+                }
                 if x == "]", j + 1 < c.count, c[j + 1] == "(" { break }      // [网址](网址)：方括号里的到这儿为止
             } else {
                 if !x.isLetter, !x.isNumber { break }

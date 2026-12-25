@@ -184,7 +184,7 @@ nonisolated enum Net {
             let raw = String(m.1), code = unescape(bare(raw.replacing(/(?i)<\/(div|li|p|tr)>/, with: "\n"))).trimmingCharacters(in: .newlines)
             let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
             let nums = lines.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-            if nums.count > 1, nums.count == lines.count, zip(nums, nums.dropFirst()).allSatisfy({ $0 + 1 == $1 }) { return "" }      // 旁边那一溜行号
+            if nums.count > 1, nums.count == lines.count, zip(nums, nums.dropFirst()).allSatisfy({ $0 &+ 1 == $1 }) { return "" }      // 旁边那一溜行号
             let ink = code.unicodeScalars.filter { !$0.properties.isWhitespace }, han = ink.filter { (0x2E80...0x9FFF).contains($0.value) || (0xFF00...0xFFEF).contains($0.value) }
             guard raw.lowercased().contains("<code") || han.count * 3 < ink.count else { return String(m.0) }      // 也有人拿它放诗、放整篇中文：那种照平常的
             codes.append(code)

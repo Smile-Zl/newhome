@@ -186,16 +186,19 @@ nonisolated enum JSON {
     private static func mend(_ s: String, quotes: Bool = false) -> String {
         let u = Array(s.unicodeScalars)
         var out = String.UnicodeScalarView(), inside = false, quoted = false, i = 0      // quoted：这一行里正在一对单引号里头
+        var p1: Unicode.Scalar = " ", p2: Unicode.Scalar = " "      // 前面两个字
+        func word(_ c: Unicode.Scalar) -> Bool { c.properties.isAlphabetic || c.properties.numericType != nil }
         while i < u.count {
             let x = u[i]
             i += 1
             guard inside else {
-                if x == "\"" { (inside, quoted) = (true, false) }
+                if x == "\"" { (inside, quoted, p1, p2) = (true, false, " ", " ") }
                 if x == ",", let next = u[i...].first(where: { !$0.properties.isWhitespace }), next == "}" || next == "]" { continue }      // 最后多写的逗号
                 out.append(x)
                 continue
             }
             if x == "\\", i < u.count {
+                (p1, p2) = (" ", " ")
                 let n = u[i]
                 let four = n == "u" && i + 4 < u.count && u[(i + 1)...(i + 4)].allSatisfy { $0.properties.isASCIIHexDigit }
                 if four || "\"\\/bfnrt".unicodeScalars.contains(n) {
@@ -213,7 +216,8 @@ nonisolated enum JSON {
             if x == "\"" {
                 if quotes, let next = u[i...].first(where: { !$0.properties.isWhitespace }), !",:}]".unicodeScalars.contains(next) { out.append("\\") } else { inside = false }
             }
-            if x == "'" { quoted.toggle() } else if x == "\n" { quoted = false }
+            if x == "'" { quoted = !quoted && (!word(p1) || "fFrRbBuU".unicodeScalars.contains(p1) && !word(p2)) } else if x == "\n" { quoted = false }      // It's 那种夹在字里的不是引号；Python 的 f'…' 是
+            (p2, p1) = (p1, x)
             guard x.value < 0x20 else { out.append(x); continue }
             let safe: String = switch x {      // 真的换行、制表符：换成写法
             case "\n": "\\n"
