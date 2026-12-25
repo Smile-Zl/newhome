@@ -1542,7 +1542,7 @@ import UserNotifications
                        minds.contains(where: { $0.id != mind.id && $0.blind != true }),
                        live().contains(where: { $0.mine && !$0.pictures.isEmpty && !$0.sight.contains("帮忙看的）") }) {
                         reEyed = true
-                        func lent() -> Int { live().filter { $0.sight.contains("帮忙看的）") }.count }
+                        @MainActor func lent() -> Int { live().filter { $0.sight.contains("帮忙看的）") }.count }
                         let had = lent()
                         await borrowEyes(for: mind)
                         if Task.isCancelled || id != chat { return }
