@@ -605,7 +605,7 @@ struct ToastLayer: ViewModifier {
     @State private var mine = UUID()
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .bottom) { if let t = home.toast, home.toastOn == mine { ToastLabel(words: t, ok: home.toastOK) } }
+            .overlay(alignment: .bottom) { if let t = home.toast, home.layers.last == mine { ToastLabel(words: t, ok: home.toastOK) } }
             .onAppear { home.layers.removeAll { $0 == mine }; home.layers.append(mine) }
             .onDisappear { home.layers.removeAll { $0 == mine } }
     }
@@ -616,7 +616,7 @@ struct ToastFloor: ViewModifier {
     @Environment(Home.self) private var home
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
-            if let t = home.toast, home.toastOn == nil, !home.looking { ToastLabel(words: t, ok: home.toastOK).padding(.bottom, 64) }      // 让开底下那一排
+            if let t = home.toast, home.layers.isEmpty, !home.looking { ToastLabel(words: t, ok: home.toastOK).padding(.bottom, 64) }      // 让开底下那一排
         }
     }
 }

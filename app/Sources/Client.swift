@@ -352,7 +352,7 @@ nonisolated struct Reader {
     func end() throws -> Said {
         if newer { return try pieces() }
         if why == "model_context_window_exceeded" { throw Trouble.other("prompt is too long (model_context_window_exceeded)") }      // 装满了：当成装不下，压一次重来
-        if ["content_filter", "sensitive"].contains(why), text.isEmpty, calls.isEmpty { throw Trouble.other(String(localized: "AI 拒绝了此请求")) }
+        if ["content_filter", "sensitive"].contains(why), text.isEmpty || !calls.isEmpty { throw Trouble.other(String(localized: "AI 拒绝了此请求")) }
         if why == nil || Reader.over.contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Reader.short(why) }
         var acts: [Act] = []
         if style == .claude {

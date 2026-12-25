@@ -197,6 +197,9 @@ struct BackupTests {
         for d in 3...9 { _ = try Cloud.store(made, into: root, now: day(d), device: ("iPad", "bbbbbbbb")) }
         let left = Cloud.list(root)
         #expect(left.filter { Cloud.owner($0) == "aaaaaaaa" }.count == 2 && left.filter { Cloud.owner($0) == "bbbbbbbb" }.count == 3)      // iPad 备份得再多，手机的两份还在
+        let kept = left.last { Cloud.owner($0) == "bbbbbbbb" }!.lastPathComponent
+        for d in 10...14 { _ = try Cloud.store(made, into: root, now: day(d), device: ("iPad", "bbbbbbbb"), spare: kept) }
+        #expect(Cloud.list(root).contains { $0.lastPathComponent == kept })      // 对话删光以后接着备份：最后一份还有对话的留着
         #expect(Cloud.kind(left[0]) == "iPad" && Cloud.when(left[0]).map { abs($0.timeIntervalSince(day(9))) < 1 } == true)
         let torn = URL(filePath: "/x/备份 2026-12-09T153000Z iPhone aaaaaaaa1234 缺"), good = URL(filePath: "/x/备份 2026-12-08T153000Z iPhone aaaaaaaa5678")
         #expect(Cloud.offer([torn, good]) == [torn, good] && Cloud.offer([good, torn]) == [good] && Cloud.offer([torn]) == [torn] && Cloud.offer([]).isEmpty)

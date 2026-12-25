@@ -162,8 +162,7 @@ import UserNotifications
     var orphan = false             // 眼前这段单聊的 AI 已经断开（不让别的 AI 接着这段说）
     var toast: String?             // 底下一闪而过的一句（已拷贝）
     var toastOK = false            // 办成了的打勾，没办成、要等等的是叹号
-    var toastOn: UUID?             // 出在哪一层弹页上（见 ToastLayer）；空的是主页面
-    @ObservationIgnored var layers: [UUID] = []      // 现在盖着的弹页，最后一个在最上面
+    var layers: [UUID] = []        // 现在盖着的弹页（见 ToastLayer），最后一个在最上面：提示出在那一层，没有就出在主页面
     @ObservationIgnored var toastID = UUID()
     @ObservationIgnored var renaming: Task<Void, Never>?      // 改了名，正给排着的提醒换标题：一回一回来
     private(set) var tweaking = false      // 正在自己调样子
@@ -356,7 +355,7 @@ import UserNotifications
     @ObservationIgnored var olderFaces: [FaceSet] = []      // 换下来的那几版各自贴的，跟 older 一一对着
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
     @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
-    @ObservationIgnored var looking = false { didSet { see() } }      // 聊天页正在屏幕上
+    var looking = false { didSet { see() } }      // 聊天页正在屏幕上
     /// 来了新消息、还没看的对话：列表上一个点，看到那段就去掉
     private(set) var unseen: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "unseen") ?? []) { didSet { UserDefaults.standard.set(Array(unseen), forKey: "unseen") } }
     @ObservationIgnored var askedAt = -10        // 问别家 AI 是在她第几句的时候
@@ -2084,7 +2083,7 @@ import UserNotifications
     func flash(_ words: String, ok: Bool = false) {
         let mine = UUID()
         toastID = mine
-        withAnimation(Motion.pick(Motion.fade)) { (toast, toastOK, toastOn) = (words, ok, layers.last) }
+        withAnimation(Motion.pick(Motion.fade)) { (toast, toastOK) = (words, ok) }
         Task {
             try? await Task.sleep(for: .seconds(min(max(1.6, Double(words.count) * 0.1), 4)))      // 长的多留一会儿，来得及看完
             if toastID == mine { withAnimation(Motion.pick(Motion.fade)) { toast = nil } }
@@ -2949,7 +2948,7 @@ extension Home {
                     readNext = coming
                     try? AVAudioSession.sharedInstance().setCategory(.playback)
                     cloudVoice = p
-                    guard p.play() else { reading = nil; coming?.cancel(); hushed(); return }
+                    guard p.play() else { coming?.cancel(); cloudVoice = nil; speakHere(parts[i...].joined(separator: "\n"), b); return }
                     while readTurn == turn, !Task.isCancelled, p.isPlaying || p.currentTime > 0 { try? await Task.sleep(for: .milliseconds(150)) }      // 念完了会回到 0；停在半路是来电话、闹钟响了：等它过去接着念，不跳过
                     guard readTurn == turn else { coming?.cancel(); return }
                 }

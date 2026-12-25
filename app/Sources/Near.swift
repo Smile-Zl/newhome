@@ -112,6 +112,7 @@ extension Home {
         n.sound = .default
         n.categoryIdentifier = "remind"      // 长按能点「晚点再提醒」「完成」
         n.userInfo = ["chat": chat.uuidString, "place": spot.name]
+        if let who { n.userInfo["ai"] = who.id }
         do { try await c.add(UNNotificationRequest(identifier: ticket, content: n, trigger: UNLocationNotificationTrigger(region: region, repeats: false))) }
         catch { return "没定上：\(error.localizedDescription)" }
         if Task.isCancelled {      // 正好在排的那一下点了停下：撤回来

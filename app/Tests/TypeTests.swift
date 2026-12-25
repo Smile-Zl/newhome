@@ -58,13 +58,12 @@ import Testing
         #expect(!h.oneLine("（低头笑了）").contains("低头") && !h.oneLine("（低头笑了）").isEmpty)
     }
 
-    @Test func 提示出在最上面那层() {
-        let h = home(), a = UUID(), b = UUID()
+    @Test func 没办成的提示不打勾() {
+        let h = home()
         h.flash("未能更换照片")
-        #expect(h.toast == "未能更换照片" && !h.toastOK && h.toastOn == nil)
-        h.layers = [a, b]
+        #expect(h.toast == "未能更换照片" && !h.toastOK)      // 没办成的不打勾
         h.flash("已复制", ok: true)
-        #expect(h.toastOK && h.toastOn == b)
+        #expect(h.toast == "已复制" && h.toastOK)
     }
 
     @Test func 用满了一阵不说成没钱() {

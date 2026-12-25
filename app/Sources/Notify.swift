@@ -118,7 +118,7 @@ import UserNotifications
             let info = r.content.userInfo, whose = info["ai"] as? String
             guard whose == m.id || whose == nil && alone && r.content.title == was, let n = r.content.mutableCopy() as? UNMutableNotificationContent else { continue }
             n.title = m.name
-            let plain = info["follow"] != nil || info["call"] != nil      // 跟进、预约通话是普通通知，提醒是「谁发来的」那种
+            let plain = info["follow"] != nil || info["call"] != nil || info["place"] != nil      // 跟进、预约通话、到地方的是普通通知，提醒是「谁发来的」那种
             let shown = plain ? n : await styled(n, from: m, chat: info["chat"] as? String ?? "", tint: tint)
             try? await c.add(UNNotificationRequest(identifier: r.identifier, content: shown, trigger: r.trigger))
         }

@@ -402,7 +402,7 @@ struct BackupSection: View {
                     if inCloud.isEmpty { cloudSaid = String(localized: "iCloud 中没有可恢复的备份") } else { choosing = true }
                 }
             }
-            .disabled(home.cloudBusy || looking || busy)
+            .disabled(home.cloudBusy || looking || busy || home.restoring)
             .confirmationDialog("选择备份", isPresented: $choosing, titleVisibility: .visible) {
                 ForEach(inCloud, id: \.self) { u in Button(Cloud.label(u)) { chosen = u } }
             }
@@ -436,7 +436,7 @@ struct BackupSection: View {
         } header: { Group {
             Text("备份") }.head() } footer: { Group {
             Text(pending ? "已选择要恢复的备份，完全退出并重新打开 App 后生效。" : "备份包含对话、记忆、应用及其数据和外观设置，不包含已连接的 AI 服务和密钥。") }.foot() }
-        .disabled(busy)
+        .disabled(busy || home.restoring)
         .fileMover(isPresented: $moving, file: made) { r in
             if case .failure(let e) = r { said = String(localized: "未能存储：\(e.localizedDescription)") } else if lacking > 0 { said = Backup.lack(lacking) }
             tidy()

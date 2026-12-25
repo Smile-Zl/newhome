@@ -105,7 +105,7 @@ struct Talk: View {
             Task { try? await Task.sleep(for: .milliseconds(600)); settle() }
         }
         .overlay(alignment: .bottom) {
-            if let t = home.toast, home.toastOn == nil { ToastLabel(words: t, ok: home.toastOK) }
+            if let t = home.toast, home.layers.isEmpty { ToastLabel(words: t, ok: home.toastOK) }
         }
         .overlay(alignment: .bottomTrailing) {
             if !follow, !home.editingChat, home.picking == nil {

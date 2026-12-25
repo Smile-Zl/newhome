@@ -1047,7 +1047,7 @@ extension Home {
         let r = await make(["name": now.name, "kind": v.scene ? "background" : "page", "html": html,      // 那一版当时是背景还是应用，照那一版的
                             "files": then.map { ["path": $0.key, "content": $0.value] as [String: Any] },
                             "remove_files": current.keys.filter { then[$0] == nil }])
-        if !r.hasPrefix("做好了") { drafts[now.name] = draft; draftFiles[now.name] = draftParts }      // 没换成：写到一半的草稿原样留着
+        if !r.hasPrefix("做好了"), things.contains(where: { $0.root == now.root }) { drafts[now.name] = draft; draftFiles[now.name] = draftParts }      // 没换成：写到一半的草稿原样留着
         return r
     }
 

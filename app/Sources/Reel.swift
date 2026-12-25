@@ -226,6 +226,8 @@ extension Home {
     /// 把做好的下载到作品里。不带密钥；断了下回再下
     private func bring(_ f: Reel, _ u: URL) async {
         guard let (t, r) = try? await URLSession.shared.download(from: u) else {
+            let room = (try? fileDir.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max
+            if room < 50_000_000 { filmFull.insert(f.file) }
             filmSeen[f.file] = .now.addingTimeInterval(20)      // 断了、手机满了：缓一缓再下，不连着白跑流量
             return
         }

@@ -17,7 +17,7 @@ nonisolated enum Cloud {
     /// 一份搭好的备份放进 root（iCloud 那边），按时间起名；只留最近 keep 份。
     /// 先拷到临时名字下，拷完整了再改成正式名字（半份不会被当成备份）；最近一份已经传上去的不删。
     /// 名字里写着是哪台的（12-20：手机和 iPad 都装着，原来合着只留三份，一台的会把另一台的挤掉）：各留各的
-    static func store(_ made: URL, into root: URL, keep: Int = Cloud.keep, now: Date = .now, device: (kind: String, id: String) = Cloud.device, gone: @Sendable () -> Bool = { false }) throws -> URL {
+    static func store(_ made: URL, into root: URL, keep: Int = Cloud.keep, now: Date = .now, device: (kind: String, id: String) = Cloud.device, spare: String? = nil, gone: @Sendable () -> Bool = { false }) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let tag = String(UUID().uuidString.prefix(4)).lowercased()      // 两台设备同一秒备份也不撞名
@@ -42,7 +42,7 @@ nonisolated enum Cloud {
         guard !gone() else { return to }
         let all = list(root).filter { owner($0) == device.id }      // 只动自己的：别的设备的、早先没写是哪台的，都不删
         let safe = all.first { $0 != to && whole($0) && uploaded($0) }      // 新的这份还没传上去、或者缺了东西：留着上一份传好的、完整的
-        for old in all.dropFirst(keep) where old != safe && old != to {
+        for old in all.dropFirst(keep) where old != safe && old != to && old.lastPathComponent != spare {      // spare：对话删光以后，最后一份还有对话的
             NSFileCoordinator().coordinate(writingItemAt: old, options: .forDeleting, error: nil) { u in try? fm.removeItem(at: u) }
         }
         return to
@@ -180,7 +180,9 @@ extension Home {
         guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
         let gone = lease.gone
         do {
-            let to = try await Task.detached { try Cloud.store(made, into: root, gone: { gone.value }) }.value
+            let empty = entries.isEmpty, last = UserDefaults.standard.string(forKey: "cloud.lastTalks")
+            let to = try await Task.detached { try Cloud.store(made, into: root, spare: empty ? last : nil, gone: { gone.value }) }.value
+            if !empty { UserDefaults.standard.set(to.lastPathComponent, forKey: "cloud.lastTalks") }
             var s = Cloud.State.waiting
             for _ in 0..<8 where UIApplication.shared.applicationState == .active {      // 正看着的：等一小会儿，看传不传得上去
                 s = await Task.detached { Cloud.state(to) }.value
@@ -208,6 +210,7 @@ extension Home {
     /// 从 iCloud 那份换回来：先下载，再照手动换回的路走（下次打开换上）
     /// over：对方点过头，换掉之前选好的那份（下好、核对过了才换，没成就还是原来那份）
     func cloudRestore(_ dir: URL, over: Bool = false) async -> String {
+        guard !restoring else { return String(localized: "正在恢复备份…") }
         restoring = true
         defer { restoring = false }
         guard await Cloud.download(dir) else { return String(localized: "备份尚未从 iCloud 下载完成，请稍后重试") }
