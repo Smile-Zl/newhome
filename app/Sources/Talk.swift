@@ -945,8 +945,8 @@ private struct Composer: View {
     @State private var reading = false          // 正在读刚挑的文件（长的 PDF、录音要一会儿）
     @State private var memeOpen = false         // 表情面板开着
     @State private var importing: Task<Void, Never>?
-    @State private var here = Here()      // 这一页还在不在屏幕上：导图要一会儿，中间可能回了首页、转了屏
-    private final class Here { var on = false }
+    @State private var stage = Stage()      // 这一页还在不在屏幕上：导图要一会儿，中间可能回了首页、转了屏
+    private final class Stage { var on = false }
     @State private var pulling: [UUID] = []      // 哪几段对话还有图在从相册（iCloud）导进来（一批记一次）
     @State private var choosingPhotos = false
     @State private var shooting = false
@@ -1110,8 +1110,8 @@ private struct Composer: View {
 
     var body: some View {
         main
-            .onAppear { here.on = true; loadDraft(home.id); takeDrop() }
-            .onDisappear { here.on = false; keepDraft(home.id) }
+            .onAppear { stage.on = true; loadDraft(home.id); takeDrop() }
+            .onDisappear { stage.on = false; keepDraft(home.id) }
             .onChange(of: phase) { if phase == .background { keepDraft(home.id); home.keepUnsent(wait: true) } }      // 挑好的图只在这一页手里：退到后台先交出去存好
             .onChange(of: home.dropTurn) { takeDrop() }
             .onChange(of: home.id) { old, new in
@@ -1132,7 +1132,7 @@ private struct Composer: View {
 
     /// 分享进来的：接在打了一半的后面
     private func takeDrop() {
-        guard here.on, let d = home.drop, d.chat == home.id else { return }
+        guard stage.on, let d = home.drop, d.chat == home.id else { return }
         home.drop = nil
         if !d.text.isEmpty { text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? d.text : text + "\n" + d.text }
         attach(d.pictures, d.files)
@@ -1148,7 +1148,7 @@ private struct Composer: View {
 
     /// 一张张取来、缩小，放进输入框
     private func take(_ loads: [@MainActor () async -> Data?]) {
-        let chat = home.id, new = home.newHere, here = here
+        let chat = home.id, new = home.newHere, stage = stage
         pulling.append(chat)
         importing = Task {
             defer { if let k = pulling.firstIndex(of: chat) { pulling.remove(at: k) } }
@@ -1159,7 +1159,7 @@ private struct Composer: View {
                 if Task.isCancelled { return }
             }
             if got.count < loads.count { home.flash(String(localized: "\(loads.count - got.count) 张图片未能添加")) }      // 多半是还在 iCloud 上、没网下不来
-            if home.id == chat { if here.on { attach(got) } else { home.lay(.init(chat: chat, text: "", pictures: got, files: [])) } }      // 这一页已经不在了：交给下一个聊天页
+            if home.id == chat { if stage.on { attach(got) } else { home.lay(.init(chat: chat, text: "", pictures: got, files: [])) } }      // 这一页已经不在了：交给下一个聊天页
             else if new || home.entries.contains(where: { $0.id == chat }) { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat, new: new) }      // 导完已经换了对话：放回原来那段
         }
     }
@@ -1286,14 +1286,14 @@ private struct Composer: View {
         .fullScreenCover(isPresented: $shooting) { Camera { d in attach([d]) }.ignoresSafeArea() }
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, !urls.isEmpty else { return }
-            let chat = home.id, new = home.newHere, here = here
+            let chat = home.id, new = home.newHere, stage = stage
             Task {
                 reading = true
                 let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
                 reading = false
                 if !got.missed.isEmpty { let list = got.missed.joined(separator: String(localized: "、")); home.flash(String(localized: "未添加：\(list)")) }
                 if home.id == chat {
-                    if here.on { attach(got.pictures, got.took) } else { home.lay(.init(chat: chat, text: "", pictures: got.pictures, files: got.took)) }
+                    if stage.on { attach(got.pictures, got.took) } else { home.lay(.init(chat: chat, text: "", pictures: got.pictures, files: got.took)) }
                 } else {      // 导完已经换了对话：放回原来那段
                     home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got.pictures).prefix(9))
                     home.typedFiles[chat] = Array(((home.typedFiles[chat] ?? []) + got.took).prefix(9))
