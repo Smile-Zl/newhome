@@ -409,7 +409,7 @@ extension Home {
             if let left = error as? Brush.Left, !left.gone { drawLeft[same] = left.url; return Task.isCancelled ? "停下了" : Home.undelivered }
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return "停下了" }
             let cut = (error as? URLError)?.code == .networkConnectionLost
-            let why = cut ? "画到一半连接断了，多半是锁屏或者切到别的 App 太久，那边可能已经收了这张的钱" : e.brush.hush(Trouble(error).words)
+            let why = cut ? "连接中断了，多半是锁屏、切到别的 App 太久，或者换了网。那边收到没有、收没收费都不知道" : e.brush.hush(Trouble(error).words)
             return "没画成（\(e.mind.name) 的 \(e.model)）：" + why + "。照实告诉对方，别自己一直重试"
         }
         return await hang(data, one, in: b, chat, by: "\(e.mind.name) 的 \(e.model)")

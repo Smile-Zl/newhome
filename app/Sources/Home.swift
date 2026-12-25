@@ -62,7 +62,9 @@ import UserNotifications
     /// 存着的一句，摆出来
     convenience init(_ l: Page.Line) {
         self.init(id: l.id, mine: l.mine, text: l.text)
-        (acts, raw, by) = (l.acts ?? [], l.raw ?? "", l.by ?? "")
+        // 存着的步骤没有结果：做到那儿 App 被关掉了，不能打勾
+        acts = (l.acts ?? []).map { a in var a = a; if a.result.isEmpty { a.result = Act.lost }; return a }
+        (raw, by) = (l.raw ?? "", l.by ?? "")
         trouble = l.trouble.map { .other($0) }
         thought = l.thought ?? ""
         (usage, model, base) = (l.usage, l.model ?? "", l.base ?? "")
@@ -309,6 +311,7 @@ import UserNotifications
     @ObservationIgnored var cameraWaiting = false
     @ObservationIgnored var stumbles: [Int: [String]] = [:]      // 小应用在用的时候报过什么错：哪一版 → 错（AI 看代码时一起给它）
     @ObservationIgnored private var owed: [UUID: UUID] = [:]      // 哪段对话里、哪一句还没答就走开了
+    @ObservationIgnored private var owedTaken = false      // 上回 App 被关掉时欠着的，接过来了没有
     /// 正往外写着就去了别的对话：不掐断，在后面写完，存进那段（见 leave、land）；没写完就回来的，接着看它写（见 rejoin）
     private struct Drift {
         let task: Task<Void, Never>
@@ -397,7 +400,11 @@ import UserNotifications
         if browserOver { browsing = false }
     }
     var boardRev = 0      // AI 摆过首页（home_board）：首页重新读一遍板子
-    @ObservationIgnored var deskText = ""      // 首页输入框里没发的字、对话列表选着哪一类：记着，系统关掉再开还在（Place）
+    @ObservationIgnored var unsaved = 0             // 几个编辑页改了还没存（KeepEdits）
+    @ObservationIgnored var jumpLater = false       // 改着的时候点了通知、小组件：存好再去聊天
+    /// 首页输入框里没发的字：随打随存，划掉再开也在
+    @ObservationIgnored var deskText = UserDefaults.standard.string(forKey: "desk.text") ?? "" { didSet { if deskText != oldValue { UserDefaults.standard.set(deskText.isEmpty ? nil : String(deskText.prefix(100_000)), forKey: "desk.text") } } }
+    /// 对话列表选着哪一类：系统关掉再开还在（Place）
     @ObservationIgnored var pastPick = ""
     @ObservationIgnored var passing: [String: Data] = [:]      // 只过一下手的画面：看网页时拍的，给完 AI 就算，不存盘
     @ObservationIgnored var pageRead: (url: String, page: WebReader.Page, login: Bool)?      // 刚读的那一页：长的接着读用
@@ -411,6 +418,7 @@ import UserNotifications
     @ObservationIgnored private var uttering: ObjectIdentifier?      // 现在念的是哪一句
     @ObservationIgnored var cloudVoice: AVAudioPlayer?     // 用声音服务念的那一句
     @ObservationIgnored private var voiceWatch: (any NSObjectProtocol)?      // 等着来电、闹钟过去，好接着念
+    @ObservationIgnored private var voiceBack: (any NSObjectProtocol)?
     @ObservationIgnored var readWork: Task<Void, Never>?           // 正在念的那一趟、先去取的下一截：停了就都不要
     @ObservationIgnored var readNext: Task<Data?, Never>?
     @ObservationIgnored var readTurn = 0                   // 第几次点朗读：旧的那次回来不算
@@ -1064,6 +1072,12 @@ import UserNotifications
         save()
         heard += 1
         if !tainted { readHosts = []; passing = [:]; pageRead = nil }
+        hear(b, url)
+        return true
+    }
+
+    /// 把语音条转成字，转好了再让它回
+    private func hear(_ b: Bubble, _ url: URL) {
         let chat = id
         hearings.insert(b.id)
         Task {
@@ -1083,7 +1097,6 @@ import UserNotifications
             save()
             if writing { cutIn(t) } else { later() }      // 它正在回：这句插进去，它下一步就看得到；不另起一个
         }
-        return true
     }
 
     var voiceDir: URL { shelf.home.appending(path: "voices") }
@@ -1108,6 +1121,7 @@ import UserNotifications
     }
     /// 离开眼前这段。它正在想、正往外写：让它在后面写完；还在翻记忆、看东西：停下，回来接着；正动着手机、往外发：停下，回来能再试
     private func leave() {
+        if reading != nil { quiet(); hushed() }      // 换了对话，念着的那句停下：停的按钮留在原来那段里，这边够不着
         owe()
         (readHosts, passing, pageRead) = ([], [:], nil)      // 在这段读过的网页不带去别的对话：那边要读重新读、重新看让不让
         let steady = older.isEmpty && !calling && !Home.asking, gate = head?.gate == true      // 重新说的、打电话的、Siri 等着的：照旧停下
@@ -1232,11 +1246,34 @@ import UserNotifications
         if UIApplication.shared.applicationState != .active, let m = minds.first(where: { $0.id == b.who }) { Notify.reply(oneLine(news), from: m, chat: chat, tint: paintHex(\.accent)) }
     }
 
+    /// 退到后台时：哪几段里最后那句还没人答，记下来。App 被关掉再开，接着答
+    func keepOwed() {
+        var all = owed
+        if let last = bubbles.last, last.mine, waiting != nil || last.hearing { all[id] = last.id }
+        let kept = Dictionary(uniqueKeysWithValues: all.map { ($0.key.uuidString, $0.value.uuidString) })
+        UserDefaults.standard.set(kept.isEmpty ? nil : kept, forKey: "owed")
+    }
+
+    /// 只在 App 刚打开那一回用；一直开着的，欠着的都还在手里
+    func takeOwed() {
+        let kept = UserDefaults.standard.dictionary(forKey: "owed") as? [String: String] ?? [:]
+        UserDefaults.standard.removeObject(forKey: "owed")
+        guard !owedTaken else { return }
+        owedTaken = true
+        for (c, l) in kept { if let c = UUID(uuidString: c), let l = UUID(uuidString: l), owed[c] == nil { owed[c] = l } }
+        if !writing, !holding { payOwed() }
+    }
+
     /// 说完还没轮到 AI 开口就去了别的对话：记着哪一句，回来接着答（不记的话，那句就一直没人回）
     private func payOwed() {
         guard let line = owed.removeValue(forKey: id), !orphan else { return }
         let tardy = late.remove(line) != nil && bubbles.contains { $0.id == line }      // 删掉的不答
         guard tardy || bubbles.last(where: { !$0.empty })?.id == line else { return }
+        // 语音条还没转成字 App 就被关掉了：先转字
+        if !tardy, let b = bubbles.last(where: { $0.id == line }), b.text.isEmpty, !b.hearing, let url = voiceURL(b.voice), FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            b.hearing = true
+            return hear(b, url)
+        }
         due = tardy ? line : nil
         later()
     }
@@ -1918,7 +1955,7 @@ import UserNotifications
     }
 
     /// 存好再往下
-    func flush() { save(); if pushed { keepLooks() }; keepUnsent(wait: true); disk.sync {}; Ledger.queue.sync {}; stash.flush() }
+    func flush() { save(); if pushed || decorPushed { keepLooks() }; keepUnsent(wait: true); disk.sync {}; Ledger.queue.sync {}; stash.flush() }
 
     /// 一句话存成什么样
     func line(_ b: Bubble) -> Page.Line {
@@ -2773,7 +2810,7 @@ extension Home {
     private func readOn() {
         guard reading != nil, !calling, !Recorder.busy, let p = cloudVoice, !p.isPlaying, p.currentTime > 0 else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
-        if !p.play() { quiet() }
+        p.play()      // 电话还没挂的放不出来：等下一回
     }
 
     /// 念哪些字：星号、网址、代码不念；动作设成隐藏的也不念
@@ -2798,6 +2835,8 @@ extension Home {
                     guard n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue else { return }
                     MainActor.assumeIsolated { self?.readOn() }
                 }
+                // 系统不一定说「过去了」：回到 App 也试一下
+                voiceBack = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.readOn() } }
             }
             let parts = Tts.pieces(aloud(b)), turn = readTurn
             readWork = Task {

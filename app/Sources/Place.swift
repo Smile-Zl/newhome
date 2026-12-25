@@ -174,7 +174,7 @@ struct Comeback: ViewModifier {
 
     private func back(_ p: Place) {
         guard home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
-        (home.deskText, home.pastPick) = (p.desk, p.pick)
+        home.pastPick = p.pick
         let chat = p.chat.map { home.sit($0, blank: p.blank) } ?? false
         nav.restore(p, chat: chat)
         let (tab, stacks, path) = (nav.tab, nav.stacks, nav.path)

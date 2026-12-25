@@ -125,7 +125,6 @@ nonisolated enum Cloud {
     /// 从 iCloud 拿下来：先下清单，再照清单把每个文件都下到手机上，最多等 timeout 秒
     static func download(_ dir: URL, timeout: TimeInterval = 180) async -> Bool {
         let fm = FileManager.default
-        let until = Date.now.addingTimeInterval(timeout)
         func ready(_ f: String) -> Bool {
             let u = dir.appending(path: f)
             guard fm.fileExists(atPath: u.path(percentEncoded: false)) else { return false }
@@ -135,7 +134,7 @@ nonisolated enum Cloud {
         func pull(_ f: String) { try? fm.startDownloadingUbiquitousItem(at: dir.appending(path: f)) }
         pull("manifest.json")
         var files: [String]?
-        while Date.now < until, !Task.isCancelled {
+        for _ in 0..<Int(timeout) where !Task.isCancelled {      // 数次数，不看钟：切走的那一阵不算
             if files == nil, ready("manifest.json"),
                let data = try? Data(contentsOf: dir.appending(path: "manifest.json")),
                let m = try? Backup.manifest(data) {

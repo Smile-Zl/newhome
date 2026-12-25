@@ -28,6 +28,9 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     /// 去找、去读的：回来的是原文，里面写什么都不能当成它没做成
     static let reading: Set<String> = ["recall", "read_made", "read_page", "read_carried", "read_data", "read_guide", "look_around", "calendar_read", "reminders_read", "web_search", "ask_ai",
                                        "home_devices", "apple_home", "contact", "pending", "health_read"]
+    /// 做到这一步 App 被关掉了
+    static let lost = "停下了：做到这一步时 App 被关掉了，不知道做成没有。花钱的、往外发的，再做一次之前先问对方"
+
     /// 没做成，别摆出来（那一步画叉，合成一句时算进「未完成」）。看回话的头一句：「没…」「对方没让…」，或者说完原因跟一句「，没改」
     var refused: Bool {
         let line = String(result.prefix(200).prefix { !$0.isNewline })

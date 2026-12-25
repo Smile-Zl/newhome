@@ -13,6 +13,7 @@ extension Home {
             seen.insert(p.id)
             for _ in 0..<600 where writing || holding || calling { try? await Task.sleep(for: .seconds(1)) }      // 正在回话（上一份分享刚发出去的也算）、正在通话：等它完，不打断
             guard !writing, !holding, !calling else { return }      // 还没完：下次回到前台再取
+            for _ in 0..<20 where drop != nil && stage != nil { try? await Task.sleep(for: .milliseconds(50)) }      // 上一份等输入框拿走了再放下一份：换了对话它就来不及拿了
             var done = UserDefaults.standard.stringArray(forKey: "shared.done") ?? []
             if done.contains(p.id) { Inbox.clear(p.id, in: box); continue }      // 取过、可是没清掉的：不发第二遍
             let urls = p.files.filter { $0 == URL(filePath: $0).lastPathComponent }.map { Inbox.files(p.id, in: box).appending(path: $0) }      // 只认这个文件夹里的

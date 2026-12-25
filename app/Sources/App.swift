@@ -94,6 +94,7 @@ import UserNotifications
                 if CommandLine.arguments.contains("-startSettings") { home.switching = true }
             }
             .onChange(of: home.goChat) {
+                if home.unsaved > 0 { home.jumpLater = true; return }      // 手记、文档改了一半没存：先不收，存好或放弃了再去
                 guard useTabs else { home.stopPlaying(); home.uncover(); if nav.path.last != .chat { nav.path = [.chat] }; return }
                 guard !chatting else { home.stopPlaying(); home.uncover(); return }      // 聊天已经开着：把上面盖着的收起就行
                 // 先把开着的设置、记忆、作品收起来，等它们退下去再盖上聊天
@@ -129,8 +130,8 @@ import UserNotifications
             .task { home.takeControl() }      // App 是被控制中心叫起来的：一醒就照着走
             .onChange(of: phase) {
                 if phase == .background { Clip.leave() }      // 只拉一下控制中心不算离开
-                if phase == .background { home.flush(); home.siftAway(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
-                if phase == .active { home.see(back: true); home.watchFilms(); Task { await home.takeShared() }; Task { await home.requeue() }; home.wakeVault(); home.freshenModels(); home.siftMissed(); _ = Ringer.live; Task(priority: .utility) { try? await Task.sleep(for: .seconds(6)); await home.freshenEchoes() }; Task { await home.missedCalls() } }
+                if phase == .background { home.flush(); home.keepOwed(); home.siftAway(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true) }
+                if phase == .active { home.see(back: true); home.takeOwed(); home.watchFilms(); Task { await home.takeShared() }; Task { await home.requeue() }; home.wakeVault(); home.freshenModels(); home.siftMissed(); _ = Ringer.live; Task(priority: .utility) { try? await Task.sleep(for: .seconds(6)); await home.freshenEchoes() }; Task { await home.missedCalls() } }
                 home.keepScouting(phase == .active)      // 开着的时候每分钟看一眼快到点的跟进
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.helperUnload() }

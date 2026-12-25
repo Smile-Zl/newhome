@@ -959,6 +959,7 @@ private struct Composer: View {
     @State private var memeOpen = false         // 表情面板开着
     @State private var importing: Task<Void, Never>?
     @State private var stage = Home.Stage()      // 这一个输入框。导图要一会儿，中间可能回了首页、转了屏：导完先看它还在不在
+    @State private var seat: UUID?      // 手里这份草稿是哪一段的（换对话时，id 先变，草稿后换）
     @State private var pulling: [UUID] = []      // 哪几段对话还有图在从相册（iCloud）导进来（一批记一次）
     @State private var choosingPhotos = false
     @State private var shooting = false
@@ -1141,9 +1142,9 @@ private struct Composer: View {
 
     /// 挑好的图、文件随时交一份出去：转了屏，接手的那个输入框拿得到
     private func hand() {
-        guard home.stage === stage else { return }
-        home.typedPictures[home.id] = picked.isEmpty ? nil : picked
-        home.typedFiles[home.id] = docs.isEmpty ? nil : docs
+        guard home.stage === stage, let seat else { return }
+        home.typedPictures[seat] = picked.isEmpty ? nil : picked
+        home.typedFiles[seat] = docs.isEmpty ? nil : docs
     }
 
     /// 这段对话里打了一半的字、挑好的图：存着
@@ -1158,7 +1159,7 @@ private struct Composer: View {
 
     /// 分享进来的：接在打了一半的后面
     private func takeDrop() {
-        guard home.stage === stage, let d = home.drop, d.chat == home.id else { return }
+        guard home.stage === stage, let d = home.drop, d.chat == home.id, seat == d.chat else { return }
         home.drop = nil
         if !d.text.isEmpty { text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? d.text : text + "\n" + d.text }
         attach(d.pictures, d.files)
@@ -1168,6 +1169,8 @@ private struct Composer: View {
     private func attach(_ more: [Data], _ took: [String] = []) {
         let all = Home.join(picked, docs, more, took)
         (picked, docs) = (all.pictures, all.files)
+        hand()
+        if UIApplication.shared.applicationState == .background { home.keepUnsent(wait: true) }      // 导完时人已经走开了：马上存，被系统收走也在
         if let s = all.over { home.flash(s) }
     }
 
@@ -1184,12 +1187,14 @@ private struct Composer: View {
                 if Task.isCancelled { return }
             }
             if got.count < loads.count { home.flash(String(localized: "\(loads.count - got.count) 张图片未能添加")) }      // 多半是还在 iCloud 上、没网下不来
-            if home.id == chat { if home.stage === stage { attach(got) } else { home.lay(.init(chat: chat, text: "", pictures: got, files: [])) } }      // 这一页已经不在了：交给下一个聊天页
+            if home.stage === stage, seat == chat { attach(got) }
+            else if home.id == chat { home.lay(.init(chat: chat, text: "", pictures: got, files: [])) }      // 这一页已经不在了：交给下一个聊天页
             else if new || home.entries.contains(where: { $0.id == chat }) { home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got).prefix(9)); home.noteUnsent(chat, new: new) }      // 导完已经换了对话：放回原来那段
         }
     }
 
     private func loadDraft(_ chat: UUID) {
+        seat = chat
         let t = Home.draft(chat)
         if t != text { restoring = true; text = t }
         picked = home.typedPictures[chat] ?? []
@@ -1317,8 +1322,9 @@ private struct Composer: View {
                 let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
                 reading = false
                 if !got.missed.isEmpty { let list = got.missed.joined(separator: String(localized: "、")); home.flash(String(localized: "未添加：\(list)")) }
-                if home.id == chat {
-                    if home.stage === stage { attach(got.pictures, got.took) } else { home.lay(.init(chat: chat, text: "", pictures: got.pictures, files: got.took)) }
+                if home.stage === stage, seat == chat { attach(got.pictures, got.took) }
+                else if home.id == chat {
+                    home.lay(.init(chat: chat, text: "", pictures: got.pictures, files: got.took))
                 } else {      // 导完已经换了对话：放回原来那段
                     home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got.pictures).prefix(9))
                     home.typedFiles[chat] = Array(((home.typedFiles[chat] ?? []) + got.took).prefix(9))

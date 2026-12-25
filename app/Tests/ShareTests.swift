@@ -112,4 +112,43 @@ import UIKit
         h.open(URL(string: "newhome://camera")!)      // 控制中心的拍照提问
         #expect(h.cameraWaiting && h.cameraNow == 1)
     }
+
+    /// App 被系统关掉再开：没答的接着答，做到一半的不打勾，首页没发的字还在
+    @Test func 关掉再开接得上() {
+        let h = home(), b = Bubble(mine: true, text: "在吗")
+        UserDefaults.standard.removeObject(forKey: "owed")
+        b.hearing = true      // 语音条还在转字时退到后台
+        h.bubbles = [b]
+        h.keepOwed()
+        let kept = UserDefaults.standard.dictionary(forKey: "owed") as? [String: String]
+        #expect(kept?[h.id.uuidString] == b.id.uuidString)
+        b.hearing = false
+        h.takeOwed()      // 刚打开：接着答，记的那一笔拿走
+        #expect(h.holding && UserDefaults.standard.dictionary(forKey: "owed") == nil)
+        h.stop()
+        #expect(!h.holding)
+        h.keepOwed()      // 自己点了停的不算欠着
+        #expect(UserDefaults.standard.dictionary(forKey: "owed") == nil)
+
+        var l = Page.Line(id: UUID(), mine: false, text: "")
+        l.acts = [Act(id: "a", name: "remind", input: "{}", result: "定好了"), Act(id: "b", name: "remind", input: "{}")]
+        let back = Bubble(l)
+        #expect(!back.acts[0].refused && back.acts[1].refused && back.acts[1].result == Act.lost)
+
+        let was = h.deskText
+        h.deskText = "写了一半"
+        #expect(home().deskText == "写了一半")
+        h.deskText = ""
+        #expect(home().deskText.isEmpty)
+        h.deskText = was
+    }
+
+    /// 手记改了一半没存：点小组件进来不盖上去
+    @Test func 改着没存的不被盖掉() {
+        let h = home()
+        h.unsaved = 1
+        h.recalling = true
+        h.open(URL(string: "newhome://app/1")!)
+        #expect(h.recalling && h.playing == nil)
+    }
 }
