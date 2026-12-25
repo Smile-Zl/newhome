@@ -121,9 +121,9 @@ nonisolated enum Inline {
             j += 1
         }
         let led = c[..<i].suffix(6).reversed().prefix { "*_~".contains($0) }      // 前面有 _ 或 ~ 的，收尾那个才是记号；没有的是网址自己的（?token=abc_）
-        while j > from {      // 收尾的标点不算；多出来的右括号也不算
+        while j > from {      // 收尾的标点不算；多出来的右括号、只剩一半的左括号也不算（「https://a.com/b(这个)」）
             let x = c[j - 1]
-            if "?!.,:;*'|\\".contains(x) || "_~".contains(x) && led.contains(x) || unpaired(c[i..<j], x) { j -= 1 } else { break }
+            if "?!.,:;*'|\\([".contains(x) || "_~".contains(x) && led.contains(x) || unpaired(c[i..<j], x) { j -= 1 } else { break }
         }
         return j > from ? j : nil
     }
