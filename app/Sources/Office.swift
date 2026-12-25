@@ -39,8 +39,10 @@ nonisolated extension FileText {
         let list = Zip.list(d)
         var slides = ordered(d, list, book: "ppt/presentation.xml", tag: "sldId").map(\.path)
         if slides.isEmpty { slides = list.keys.filter { $0.hasPrefix("ppt/slides/slide") && $0.hasSuffix(".xml") }.sorted { number($0) < number($1) } }
+        var left = most      // 一共只取这么多：几十份解开都是几十 MB 的，全堆在内存里会把 App 挤掉
         let out = slides.enumerated().compactMap { i, n -> String? in
-            guard let t = part(d, list, n).map(paragraphs)?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+            guard left > 0, let t = part(d, list, n).map(paragraphs)?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+            left -= t.utf8.count
             return "第 \(i + 1) 页\n" + t
         }
         return out.isEmpty ? nil : out.joined(separator: "\n\n")
@@ -131,15 +133,17 @@ nonisolated extension FileText {
         var sheets = ordered(d, list, book: "xl/workbook.xml", tag: "sheet")
         if sheets.isEmpty { sheets = list.keys.filter { $0.hasPrefix("xl/worksheets/sheet") && $0.hasSuffix(".xml") }.sorted { number($0) < number($1) }.map { ("", $0) } }
         let from1904 = late, all = words
+        var left = most      // 同一段长字能被几万个格子引用：文件很小，摊开几个 G
         let out = sheets.enumerated().compactMap { i, s -> String? in
-            guard let t = part(d, list, s.path).flatMap({ sheet($0, words: all, forms: forms, late: from1904) }) else { return nil }
+            guard left > 0, let x = part(d, list, s.path), let t = sheet(x, words: all, forms: forms, late: from1904, most: left) else { return nil }
+            left -= t.utf8.count
             return (sheets.count > 1 ? "工作表 \(i + 1)\(s.name.isEmpty ? "" : "「\(s.name)」")\n" : "") + t
         }
         return out.isEmpty ? nil : out.joined(separator: "\n\n")
     }
 
-    private static func sheet(_ d: Data, words: [String], forms: [Moment?], late: Bool) -> String? {
-        var rows: [String] = [], more = 0, cells: [String] = []
+    private static func sheet(_ d: Data, words: [String], forms: [Moment?], late: Bool, most: Int) -> String? {
+        var rows: [String] = [], more = 0, cells: [String] = [], used = 0
         var at = 0, spot = "", kind = "", style = -1, raw = "", taking = false, ruby = 0
         Sax.read(d, open: { n, a in
             switch n {
@@ -161,6 +165,8 @@ nonisolated extension FileText {
                 var v = raw
                 switch kind {
                 case "s": v = Int(raw).flatMap { words.indices.contains($0) ? words[$0] : nil } ?? raw
+                    used += v.utf8.count
+                    if used > most { v = "" }
                 case "b": v = raw == "1" ? "TRUE" : raw == "0" ? "FALSE" : raw
                 case "", "n":
                     let form: Moment? = forms.indices.contains(style) ? forms[style] : nil
@@ -171,6 +177,7 @@ nonisolated extension FileText {
                 let far = cells.count < at ? spot + "=" : ""      // 太宽、空格子补不过来了：写明是哪一列
                 cells.append(far + v.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " "))      // 格子里换的行，不能把这一排拆成两行
             case "row":
+                if used > most { more += 1; return }
                 while cells.last == "" { cells.removeLast() }
                 guard !cells.isEmpty else { return }
                 if rows.count < rowsMost { rows.append(cells.joined(separator: "\t")) } else { more += 1 }
@@ -246,13 +253,16 @@ nonisolated extension FileText {
             if n == "item", let id = a["id"] { files[id] = a["href"] }
             if n == "itemref", let id = a["idref"] { order.append(id) }
         })
+        var left = most
         let out = order.compactMap { files[$0] }.compactMap { href -> String? in
+            guard left > 0 else { return nil }
             var at = dir
             for p in (href.removingPercentEncoding ?? href).split(separator: "/") {
                 if p == ".." { _ = at.popLast() } else if p != "." { at.append(String(p)) }
             }
             guard let s = part(d, list, at.joined(separator: "/")).flatMap({ String(data: $0, encoding: .utf8) ?? ($0.starts(with: [0xFF, 0xFE]) || $0.starts(with: [0xFE, 0xFF]) ? String(data: $0, encoding: .utf16) : nil) }) else { return nil }
             let t = web(s.replacingOccurrences(of: "<head\\b[\\s\\S]*?</head>", with: "", options: [.regularExpression, .caseInsensitive])).trimmingCharacters(in: .whitespacesAndNewlines)
+            left -= t.utf8.count
             return t.isEmpty ? nil : t
         }
         return out.isEmpty ? nil : out.joined(separator: "\n\n")

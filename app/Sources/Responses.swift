@@ -99,10 +99,10 @@ nonisolated extension Client {
 nonisolated extension Usage {
     /// 新接口的：input_tokens 里包含读缓存、写缓存的那部分，要减出来
     mutating func modern(_ u: [String: Any]) {
-        let all = u["input_tokens"] as? Int ?? 0, more = u["input_tokens_details"] as? [String: Any] ?? [:]
-        cacheRead = more["cached_tokens"] as? Int ?? 0
-        cacheWrite = more["cache_write_tokens"] as? Int ?? 0
+        let all = Usage.count(of: u["input_tokens"]), more = u["input_tokens_details"] as? [String: Any] ?? [:]
+        cacheRead = Usage.count(of: more["cached_tokens"])
+        cacheWrite = Usage.count(of: more["cache_write_tokens"])
         input = max(0, all - cacheRead - cacheWrite)
-        output = u["output_tokens"] as? Int ?? 0
+        output = Usage.count(of: u["output_tokens"])
     }
 }

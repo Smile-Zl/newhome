@@ -14,23 +14,26 @@ nonisolated struct Usage: Codable, Equatable, Sendable {
         Usage(input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite)
     }
 
+    /// 对方报的一个数。中转报错了的（负的、大得离谱的）不要：拿去加减会溢出，闪退
+    static func count(of v: Any?) -> Int { min(max(v as? Int ?? 0, 0), 1_000_000_000) }
+
     /// Claude 的：message_start 里的 usage、message_delta 里的 usage（输出是累计的）
     mutating func claude(_ u: [String: Any]) {
-        if let n = u["input_tokens"] as? Int { input = n }
-        if let n = u["cache_read_input_tokens"] as? Int { cacheRead = n }
-        if let n = u["cache_creation_input_tokens"] as? Int { cacheWrite = n }
-        if let n = u["output_tokens"] as? Int { output = n }
+        if let n = u["input_tokens"] as? Int { input = Usage.count(of: n) }
+        if let n = u["cache_read_input_tokens"] as? Int { cacheRead = Usage.count(of: n) }
+        if let n = u["cache_creation_input_tokens"] as? Int { cacheWrite = Usage.count(of: n) }
+        if let n = u["output_tokens"] as? Int { output = Usage.count(of: n) }
     }
 
     /// OpenAI 那种：最后一块里的 usage。prompt_tokens 里包含命中缓存的那部分，要减出来
     mutating func openai(_ u: [String: Any]) {
-        let prompt = u["prompt_tokens"] as? Int ?? 0
-        let cached = (u["prompt_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int ?? u["prompt_cache_hit_tokens"] as? Int ?? 0
-        let wrote = (u["prompt_tokens_details"] as? [String: Any])?["cache_write_tokens"] as? Int ?? 0      // Kimi 单报写缓存的那部分
+        let more = u["prompt_tokens_details"] as? [String: Any]
+        let prompt = Usage.count(of: u["prompt_tokens"]), cached = Usage.count(of: more?["cached_tokens"] as? Int ?? u["prompt_cache_hit_tokens"] as? Int)
+        let wrote = Usage.count(of: more?["cache_write_tokens"])      // Kimi 单报写缓存的那部分
         input = max(0, prompt - cached - wrote)
         cacheRead = cached
         cacheWrite = wrote
-        output = u["completion_tokens"] as? Int ?? 0
+        output = Usage.count(of: u["completion_tokens"])
     }
 
     /// 380、3.2k、128k、1.2M 这样：中英文界面一样，模型上下文也都这么写

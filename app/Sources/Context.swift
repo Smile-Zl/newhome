@@ -194,7 +194,7 @@ extension Home {
             // 记忆那几只手的参数里有记下、忘掉的原话，不带
             // 群里：写名字（提要是几家共用的，写「你」分不清是谁说的）
             return (b.mine ? "对方：" : other ? Crowd.name(Crowd.author(b, members: members), minds: minds) + "：" : "你：") + Vault.cover(b.text, masks[b.id.uuidString] ?? [])
-                + b.acts.filter { !Recall.tools.contains($0.name) }.map { "（动手：\($0.brief)）" }.joined()
+                + b.acts.filter { !Recall.tools.contains($0.name) }.map { "（动手：\($0.brief)\($0.fate)）" }.joined()
         }
         let kept = now.map { (id: $0.id, text: $0.text) }
         // 一次装不下就分几段，一段一段并进提要（每段不超过这个模型装得下的三分之一）

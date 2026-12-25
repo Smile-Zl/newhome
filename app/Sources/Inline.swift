@@ -12,7 +12,7 @@ nonisolated enum Inline {
         let c = Array(s)
         var out = AttributedString(), buf = "", i = 0, drop = -1, shut = -1      // 要去掉的、系统认得的那一对，收尾在哪
         while i < c.count {
-            let x = c[i], n = run(c, i)
+            let x = c[i], n = "*~`".contains(x) ? run(c, i) : 1      // 别的字不数：几万个一样的字连着，每个都从头数一遍会卡死
             if i == drop { i += n; continue }
             if x == "$" || x == "\\", !link(c, i), let m = math(c, i), !linked(buf, c, m.end) { out += plain(buf) + (flat ? AttributedString(Formula.flat(m.text)) : Formula.text(m.text)); (buf, i) = ("", m.end); continue }
             if x == "\\", i + 1 < c.count { buf += String(c[i...(i + 1)]); i += 2; continue }

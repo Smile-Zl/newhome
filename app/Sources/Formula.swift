@@ -6,8 +6,8 @@ nonisolated struct Formula {
     /// 一小截：抬高（1）、放低（-1）还是平着；是不是变量（斜着写）
     struct Run: Equatable { var s: String; var lift = 0; var lean = false }
 
-    static func runs(_ s: String) -> [Run] {
-        var f = Formula(c: Array(s.trimmingCharacters(in: .whitespacesAndNewlines)))
+    static func runs(_ s: String, deep: Int = 0) -> [Run] {
+        var f = Formula(c: Array(s.trimmingCharacters(in: .whitespacesAndNewlines)), deep: deep)
         return f.parse(nil)
     }
 
@@ -26,9 +26,9 @@ nonisolated struct Formula {
     }
 
     /// 只要字（念出来、预览用）：上下标能换成小字的换，换不了的写 ^( )
-    static func flat(_ s: String) -> String {
+    static func flat(_ s: String, deep: Int = 0) -> String {
         var out = "", i = 0
-        let all = runs(s)
+        let all = runs(s, deep: deep)
         while i < all.count {
             let lift = all[i].lift
             var t = ""
@@ -61,9 +61,19 @@ nonisolated struct Formula {
     // MARK: 认
 
     private var c: [Character], i = 0
-    private init(c: [Character]) { self.c = c }
+    private var deep = 0      // 套到第几层了：一层套一层地认，套几万层的（写坏了、有意的）会把栈用光，闪退
+    private init(c: [Character], deep: Int) { (self.c, self.deep) = (c, deep) }
+
+    /// 套得太深：剩下的原样写出来，不再往里认
+    private mutating func rest() -> [Run] {
+        defer { i = c.count }
+        return i < c.count ? [Run(s: String(c[i...]))] : []
+    }
 
     private mutating func parse(_ stop: Character?) -> [Run] {
+        deep += 1
+        defer { deep -= 1 }
+        guard deep < 80 else { return rest() }
         var out: [Run] = []
         while i < c.count {
             let x = c[i]
@@ -197,7 +207,7 @@ nonisolated struct Formula {
     }
 
     /// 化学式（\ce{2H2 + O2 -> 2H2O}）：平着写的，字母后面的数字放低，电荷抬高
-    private static func chem(_ s: String) -> [Run] {
+    private static func chem(_ s: String, deep: Int) -> [Run] {
         let c = Array(s)
         var out: [Run] = [], i = 0
         func group() -> String {
@@ -218,7 +228,7 @@ nonisolated struct Formula {
                 var on: [String] = []
                 while i < c.count, c[i] == "[" {      // 箭头上下的条件
                     let end = c[i...].firstIndex(of: "]") ?? c.count
-                    on.append(Formula.flat(String(c[(i + 1)..<end])))
+                    on.append(Formula.flat(String(c[(i + 1)..<end]), deep: deep))
                     i = min(c.count, end + 1)
                 }
                 let t = on.filter { !$0.isEmpty }.joined(separator: "，")
@@ -251,7 +261,7 @@ nonisolated struct Formula {
             case "*", ".": out.append(Run(s: "·"))
             case " ", "{", "}", "$": break
             case "\\":
-                var f = Formula(c: c)
+                var f = Formula(c: c, deep: deep)
                 f.i = i - 1
                 out += f.command(after: out)
                 i = f.i
@@ -263,6 +273,9 @@ nonisolated struct Formula {
     }
 
     private mutating func command(after out: [Run]) -> [Run] {
+        deep += 1
+        defer { deep -= 1 }
+        guard deep < 80 else { return rest() }
         i += 1
         guard i < c.count else { return [] }
         let x = c[i]
@@ -307,7 +320,7 @@ nonisolated struct Formula {
             n.append(Run(s: "√"))
             return n + Formula.wrap(atom())
         case "text", "mbox", "hbox", "fbox", "emph", "textrm", "textbf", "textit", "textsf", "texttt", "textnormal": return [Run(s: raw())]
-        case "ce": return Formula.chem(raw())
+        case "ce": return Formula.chem(raw(), deep: deep)
         case "xrightarrow", "xlongrightarrow", "xleftarrow", "xlongequal", "xrightleftharpoons":
             let low = option()
             var on = atom()
@@ -379,7 +392,7 @@ nonisolated struct Formula {
         while end < c.count, !c[end...].starts(with: mark) { end += 1 }
         var body = Array(c[i..<end])
         if !["array", "tabular", "cases"].contains(env), !env.hasSuffix("matrix") { body = body.enumerated().filter { $0.element != "&" || $0.offset > 0 && body[$0.offset - 1] == "\\" }.map(\.element) }      // 只为对齐写的 &：不留空
-        var f = Formula(c: body)
+        var f = Formula(c: body, deep: deep)
         i = min(c.count, end + mark.count)
         var rows: [[Run]] = [[]]
         for r in f.parse(nil) { if r.s == "\n" { rows.append([]) } else { rows[rows.count - 1].append(r) } }

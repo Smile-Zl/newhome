@@ -213,7 +213,7 @@ import SwiftUI
                 } else { night.talks.append((at: .now, text: String(text.prefix(80)))); continue }
             }
             night.active = .now
-            // 只是在说「说慢点」「别接话」这种：手机当场改了、回一句就行，不用麻烦 AI
+            // 只是在说「说慢点」「大声点」这种：手机当场改了、回一句就行，不用麻烦 AI
             // 只认短短一句就是要求的（「视频太快了怎么办」这种长句交给 AI，它会用 set_voice）
             guard home.id == bound else { trouble = String(localized: "对话已切换，通话已结束"); phase = .ended; return }
             if text.count <= (text.contains { $0.isASCII && $0.isLetter } ? 30 : 12), let ok = Voice.heard(text) {      // 英文的同一句要长得多
@@ -451,13 +451,12 @@ import SwiftUI
     }
 }
 
-/// 通话里她的要求：说慢点、大声点、别接话、等我说完……当场改，记住，下次还这样
+/// 通话里她的要求：说慢点、大声点、等我说完……当场改，记住，下次还这样
 nonisolated enum Voice {
     private static var d: UserDefaults { .standard }
     static var pace: Double { get { d.object(forKey: "voice.pace") as? Double ?? 1 } set { d.set(min(max(newValue, 0.6), 1.5), forKey: "voice.pace") } }
     static var loud: Double { get { d.object(forKey: "voice.loud") as? Double ?? 1 } set { d.set(min(max(newValue, 0.3), 1), forKey: "voice.loud") } }
     static var patience: Double { get { d.object(forKey: "voice.patience") as? Double ?? 1 } set { d.set(min(max(newValue, 0.7), 2.5), forKey: "voice.patience") } }
-    static var nod: Bool { get { d.object(forKey: "voice.nod") as? Bool ?? true } set { d.set(newValue, forKey: "voice.nod") } }
 
     /// 她这句里有没有对说话方式的要求：有就当场改，回一句；没有回 nil
     static func heard(_ text: String) -> String? {
@@ -465,10 +464,14 @@ nonisolated enum Voice {
         var t = String(text.filter { !$0.isPunctuation && !$0.isWhitespace && !"吧呀啊呢嘛哦啦".contains($0) }).lowercased()
         for p in ["能不能", "可不可以", "可以", "麻烦", "请", "你", "再", "please", "canyou", "couldyou"] where t.hasPrefix(p) { t.removeFirst(p.count) }
         func has(_ w: [String]) -> Bool { w.contains(t) }
-        if has(["恢复正常", "恢复默认", "还是原来那样", "backtonormal", "resettodefault"]) { (pace, loud, patience, nod) = (1, 1, 1, true); return String(localized: "好，都恢复原样了。") }
+        if has(["恢复正常", "恢复默认", "还是原来那样", "backtonormal", "resettodefault"]) { (pace, loud, patience) = (1, 1, 1); return String(localized: "好，都恢复原样了。") }
         if has(["说慢点", "慢一点", "慢点说", "太快了", "说慢些", "讲慢点", "slowdown", "slower", "speakslower", "talkslower", "toofast", "speakmoreslowly"]) { pace -= 0.15; return String(localized: "好，我说慢一点。") }
         if has(["说快点", "快一点", "快点说", "太慢了", "讲快点", "speedup", "faster", "speakfaster", "talkfaster", "tooslow"]) { pace += 0.15; return String(localized: "好，我说快一点。") }
-        if has(["大声点", "大点声", "声音大点", "听不清", "speakup", "louder", "speaklouder", "canthearyou", "icanthearyou"]) { loud += 0.25; return String(localized: "好，我大声一点。") }
+        if has(["大声点", "大点声", "声音大点", "听不清", "speakup", "louder", "speaklouder", "canthearyou", "icanthearyou"]) {
+            if loud >= 1 { return String(localized: "我已经是最大声了，你可以用音量键调大。") }
+            loud += 0.25
+            return String(localized: "好，我大声一点。")
+        }
         if has(["小声点", "小点声", "声音小点", "轻一点", "太吵了", "quieter", "softer", "speakquieter", "speaksofter", "tooloud"]) { loud -= 0.25; return String(localized: "好，我小声一点。") }
         if has(["等我说完", "别打断我", "别抢话", "我还没说完", "让我说完", "letmefinish", "dontinterrupt", "dontinterruptme", "imnotdone", "imnotfinished"]) { patience += 0.4; return String(localized: "好，我等你说完再说。") }
         return nil
@@ -476,12 +479,27 @@ nonisolated enum Voice {
 
     /// 给 AI 的工具 set_voice：它从她的话里听出来的要求
     static func set(_ d: [String: Any]) -> String {
-        var did: [String] = []
-        switch d["pace"] as? String { case "slower": pace -= 0.15; did.append("说慢了"); case "faster": pace += 0.15; did.append("说快了"); case "normal": pace = 1; did.append("语速回到平常"); default: break }
-        switch d["volume"] as? String { case "louder": loud += 0.25; did.append("大声了"); case "softer": loud -= 0.25; did.append("小声了"); case "normal": loud = 1; did.append("音量回到平常"); default: break }
-        if let n = d["backchannel"] as? Bool { nod = n; did.append(n ? "接话暂不支持，对方说话时仍保持安静" : "对方说话时不出声") }
-        switch d["patience"] as? String { case "more": patience += 0.4; did.append("等对方说完再接"); case "normal": patience = 1; did.append("等待回到平常"); default: break }
-        return did.isEmpty ? "没改什么" : "改好了：" + did.joined(separator: "，") + "。下次通话也这样"
+        var did: [String] = [], full: [String] = []      // full：已经到头了，没变
+        let was = (pace: pace, loud: loud, patience: patience)
+        switch d["pace"] as? String {
+        case "slower": pace -= 0.15; if pace < was.pace { did.append("说慢了") } else { full.append("已经是最慢的了") }
+        case "faster": pace += 0.15; if pace > was.pace { did.append("说快了") } else { full.append("已经是最快的了") }
+        case "normal": pace = 1; did.append("语速回到平常")
+        default: break
+        }
+        switch d["volume"] as? String {
+        case "louder": loud += 0.25; if loud > was.loud { did.append("大声了") } else { full.append("已经是最大声了，再大要对方自己按音量键") }
+        case "softer": loud -= 0.25; if loud < was.loud { did.append("小声了") } else { full.append("已经是最小声了") }
+        case "normal": loud = 1; did.append("音量回到平常")
+        default: break
+        }
+        switch d["patience"] as? String {
+        case "more": patience += 0.4; if patience > was.patience { did.append("等对方说完再接") } else { full.append("已经等得最久了") }
+        case "normal": patience = 1; did.append("等待回到平常")
+        default: break
+        }
+        if did.isEmpty { return "没改" + (full.isEmpty ? "什么" : "：" + full.joined(separator: "，")) }
+        return "改好了：" + did.joined(separator: "，") + "。下次通话也这样" + (full.isEmpty ? "" : "。没变的：" + full.joined(separator: "，"))
     }
 }
 

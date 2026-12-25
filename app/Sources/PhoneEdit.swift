@@ -107,7 +107,7 @@ extension Home {
         let all: [Phone.Hit] = await withCheckedContinuation { c in
             let got: @Sendable ([EKReminder]?) -> Void = { rs in
                 c.resume(returning: (rs ?? []).filter { ($0.title ?? "").localizedCaseInsensitiveContains(find) }.map { r in
-                    Phone.Hit(id: r.calendarItemIdentifier, title: r.title ?? "（没标题）", due: Phone.due(r.dueDateComponents), allDay: r.dueDateComponents?.hour == nil, list: [r.calendar?.title, r.calendar?.source?.title].compactMap { $0 }.joined(separator: "·"), book: r.calendar?.calendarIdentifier ?? "")
+                    Phone.Hit(id: r.calendarItemIdentifier, title: r.title ?? "（没标题）", due: Phone.due(r.dueDateComponents), allDay: r.dueDateComponents?.hour == nil, list: [r.calendar?.title, r.calendar?.source?.title].compactMap { $0 }.joined(separator: "·"), book: r.calendar?.calendarIdentifier ?? "", notes: r.notes ?? "")
                 })
             }
             Phone.store.fetchReminders(matching: pred, completion: got)
@@ -119,6 +119,9 @@ extension Home {
         guard let hit = hits.first else { return "没做完的待办里没找到\(day == nil ? "" : "这一天")有「\(find)」的" + (all.isEmpty ? "" : "。别的日子有：\n" + all.prefix(12).map { "- " + show($0) }.joined(separator: "\n")) }
         if !hits.contains(where: { $0.title != hit.title || $0.due != hit.due }), Set(hits.map(\.book)).count > 1 {      // 名字日子都一样，在两个列表里各有一条
             return "找到 \(hits.count) 条一样的，在不同的列表里，不知道是哪条，没动。list 写清是哪个列表：" + hits.prefix(12).map { "〔\($0.list)〕" }.joined(separator: "、")
+        }
+        if !hits.contains(where: { $0.title != hit.title || $0.due != hit.due }), Set(hits.map(\.notes)).count > 1 {      // 名字日子列表都一样，备注不同：是两件事
+            return "找到 \(hits.count) 条，名字和日子都一样，备注不同，这里分不开，没动。告诉对方有这几条，请对方到「提醒事项」里自己改：" + hits.prefix(12).map { $0.notes.isEmpty ? "〔没有备注〕" : "〔\($0.notes.prefix(60))〕" }.joined(separator: "、")
         }
         if hits.contains(where: { $0.title != hit.title || $0.due != hit.due }) { return "找到 \(hits.count) 条，不知道是哪条，没动。把 find 写得更准，名字一样的加上 on 写清是哪天的：\n" + hits.prefix(12).map { "- " + show($0) }.joined(separator: "\n") }
         guard let r = Phone.store.calendarItem(withIdentifier: hit.id) as? EKReminder else { return "刚找到的那条又不见了，再试一次" }
@@ -176,5 +179,5 @@ extension Phone {
     }
 
     /// 找到的一条待办：编号拿回主线程再取原件
-    nonisolated struct Hit: Sendable { var id: String; var title: String; var due: Date?; var allDay = false; var list = ""; var book = "" }      // list 给人看（工作·iCloud），book 是那个列表的编号
+    nonisolated struct Hit: Sendable { var id: String; var title: String; var due: Date?; var allDay = false; var list = ""; var book = ""; var notes = "" }      // list 给人看（工作·iCloud），book 是那个列表的编号
 }

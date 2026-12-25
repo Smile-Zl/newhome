@@ -62,7 +62,7 @@ Sources	AI 连接		AI Connections
 Sources	API 密钥		API Key
 Sources	API 密钥（可选）		API Key (Optional)
 Sources	Apple 天气 · 数据来源		Apple Weather · Data Sources
-Sources	Claude、Qwen、GLM、Kimi 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、SiliconFlow、本地模型）通过此处配置的搜索服务联网。		Claude, Qwen, GLM, and Kimi have built-in web search, which is used first. Other AI services (such as DeepSeek, SiliconFlow, and local models) search the web through the service configured here.
+Sources	Claude、GPT、Qwen、GLM 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、Kimi K3、SiliconFlow、本地模型）通过此处配置的搜索服务联网。		Claude, GPT, Qwen, and GLM have built-in web search, which is used first. Other AI services (such as DeepSeek, Kimi K3, SiliconFlow, and local models) search the web through the service configured here.
 Sources	MCP 服务		MCP Servers
 Sources	Yowo 后台		Yowo Host
 Sources	Yowo 还没有通知权限。请打开 Yowo，在「设置 → 聊天」里允许通知	Yowo 尚未获得通知权限。请打开 Yowo，在「设置 → 聊天」中允许通知	Yowo doesn’t have permission to send notifications. Open Yowo and allow notifications in Settings → Chat

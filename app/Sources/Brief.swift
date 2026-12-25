@@ -85,7 +85,7 @@ extension Home {
         guard w.date > .now.addingTimeInterval(5) else { return "预约时间已过，请重新选时间" }
         // 锁屏上只显示「时间到了」，聊什么不写出来
         if let bad = await Notify.later(String(localized: "预约的语音通话时间已到，轻点以接通。"), at: w.date, urgent: false, from: m, chat: chat, tint: tint, extra: ["call": String((about.isEmpty ? "（没说聊什么）" : about).prefix(300)), "ai": m.id], plain: true, id: ticket) { return bad }
-        return "已安排：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方接通语音通话，对方点开后接通，由你先开口"
+        return "已安排：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方接通语音通话，10 分钟以内点开就接通，由你先开口"
     }
 
     /// 她点开了约好的回聊：回到那段对话，接通，让 AI 先说

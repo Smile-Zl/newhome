@@ -146,7 +146,7 @@ nonisolated struct Mind: Codable, Identifiable, Equatable, Sendable {
 
     /// 这个模型最多装多少：那一家说了的按它，没说的按常见的
     var window: Int {
-        if let w = windows?[model], w > 0 { return w }
+        if let w = windows?[model], w > 0 { return min(w, 10_000_000) }      // 有的中转乱报：太大的拿去乘会溢出
         let m = model.lowercased()
         if m.contains("claude") {      // 老的 Claude 是 20 万，4.6 以后 100 万
             if ["-4-6", "-4-7", "-4-8", "fable", "mythos", "opus-5", "sonnet-5", "haiku-5"].contains(where: { m.contains($0) }) { return 1_000_000 }

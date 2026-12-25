@@ -74,7 +74,7 @@ extension Home {
         let action = d["action"] as? String ?? "list"
         let all = await Home.queued()
         if action == "list" {
-            return all.isEmpty ? "现在没有排着的闹钟、提醒、跟进、预约通话和到地方提醒" : all.prefix(40).map(\.line).joined(separator: "\n")
+            return all.isEmpty ? "现在没有排着的闹钟、提醒、跟进、预约通话和到地方提醒" : all.prefix(40).map(\.line).joined(separator: "\n") + (all.count > 40 ? "\n（一共 \(all.count) 件，只列了前 40 件；要找后面的，cancel、move 时 find 写那条里的字）" : "")
         }
         guard action == "cancel" || action == "move" else { return "action 只能写 list、cancel、move" }
         let find = (d["find"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

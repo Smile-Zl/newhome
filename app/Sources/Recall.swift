@@ -551,7 +551,7 @@ extension Home {
             if let speaker = speaker ?? (crowd ? mind?.id : nil), !b.mine, Crowd.author(b, members: members) != speaker, !b.who.isEmpty || self.isGroup {
                 let who = Crowd.name(Crowd.author(b, members: members), minds: minds)
                 // 它动过的手只写做了什么（结果不给：可能是只让它看的东西），免得后面这家再做一遍
-                let did = b.acts.filter { !Recall.tools.contains($0.name) }.map { "〔\(who) 用了：\(Home.outside($0.name) || $0.name == "open_page" ? "看网页" : $0.brief)〕" }.joined(separator: "\n")      // 网页上点了什么字、开了哪个网址，别家不用知道
+                let did = b.acts.filter { !Recall.tools.contains($0.name) }.map { "〔\(who) 用了：\(Home.outside($0.name) || $0.name == "open_page" ? "看网页" : $0.brief)\($0.fate)〕" }.joined(separator: "\n")      // 网页上点了什么字、开了哪个网址，别家不用知道
                 let both = [did, text.isEmpty ? "" : "〔\(who) 说〕" + text].filter { !$0.isEmpty }.joined(separator: "\n")
                 if !both.isEmpty { out.append(Turn(mine: true, text: both)) }
                 continue
@@ -563,7 +563,7 @@ extension Home {
             // 读过的私人资料原文：以前回合的不带（要看再读一次，会再查授权）；这一回合的，授权撤了也不带
             if acts.contains(where: { readPrivate($0, in: b) }) {
                 var hid = false
-                for j in acts.indices where readPrivate(acts[j], in: b) && !acts[j].result.hasPrefix("对方还没同意") {
+                for j in acts.indices where readPrivate(acts[j], in: b) && !Home.unread(acts[j]) {
                     if i < last || !stillGranted(acts[j], in: b) { acts[j].result = "（看过了，原文不再带着；要再看就再读一次）"; hid = true }
                 }
                 if hid { raw = ""; cut = true; veiled = veiled || i > last }      // 遮了才连原样一起丢（它想的时候可能提到原文）；没遮就原样还回去，Claude 的思考签名要原样带着
@@ -591,7 +591,8 @@ extension Home {
             // 她说的每句前面写上什么时候说的（存着不变，缓存接得上）
             // 时间跟手机现在的时区走（换了时区，以前那几句也按新时区写；那一次缓存接不上，不要紧）
             let when = b.at.map(Home.stamp) ?? b.when
-            let filed = b.mine && !b.files.isEmpty ? "〔附了文件：" + b.files.joined(separator: "、") + "。在资料里，用 read_carried 按名字读〕\n" : ""
+            let way = canReadCarried ? "。在资料里，用 read_carried 按名字读〕\n" : "。在资料里；「读取导入资料」关着，现在读不了〕\n"
+            let filed = b.mine && !b.files.isEmpty ? "〔附了文件：" + b.files.joined(separator: "、") + way : ""
             let said0 = b.mine && !b.meme.isEmpty ? memeWords(b.meme) : ""
             let faced = b.mine && !b.meme.isEmpty ? "〔对方发了个表情" + (said0.isEmpty ? "" : "：" + said0) + "〕" : ""
             let nods = b.felt.isEmpty ? "" : felt(b, masks: masks, speaker: speaker)
@@ -879,7 +880,8 @@ extension Home {
                     if action == "update" { f.validFrom = Recall.day(.now) }
                     // 当着大家说的，在场的都知道了。群自己的事还是群自己的；只跟它一家说的（heard 写 me）还是它一家的
                     let own = m.room != nil && m.heard.isEmpty
-                    let aim = !isGroup || selfOwn ? "me" : str("heard") ?? (own ? "group" : m.room == nil && [.ai, .us].contains(m.head.facts.subject) ? "me" : "all")
+                    // 没写 heard：照原来那条的范围。私下记着的还是只它知道，整条里常有对方没当着大家说的那半句
+                    let aim = !isGroup || selfOwn ? "me" : str("heard") ?? (own ? "group" : m.room == nil ? "me" : "all")
                     if aim == "all", m.room == nil { f.condition = nil }      // 私下那条带着的话不跟着公开
                     let c = try await vault.renew(m.id, expect: rev, action == "update" ? .update : .correct, f, quotes: proofs, by: "ai", reason: action, me: memoryOwner, room: aim == "me" ? nil : roomHere, heard: aim == "all" ? present(spot) : [])
                     memoEdits += 1      // 以前贴过的记忆里还是旧的那版

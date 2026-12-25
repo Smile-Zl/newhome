@@ -107,6 +107,11 @@ extension Home {
     /// 这一下读到了私人原文吗（翻记忆时带出了资料的也算）
     func readPrivate(_ a: Act, in b: Bubble) -> Bool { Home.privateReads.contains(a.name) || a.name == "recall" && seen[Home.seenKey(a, in: b)]?.isEmpty == false }
 
+    /// 没读到：没这份、空的、还没同意。这几句不是私人原文，得原样给它看——写成「看过了」，它会当真读过、接着编
+    static func unread(_ a: Act) -> Bool {
+        privateReads.contains(a.name) && (a.refused || a.result == Stash.notMoved || a.result.hasPrefix("应用「"))
+    }
+
     /// 「读取导入资料」开着
     var canReadCarried: Bool { !off.contains(.make) && !gripsOff.contains(.readCarried) }
 

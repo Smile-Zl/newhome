@@ -203,7 +203,7 @@ extension Home {
         guard Backstage.link?.phone == host else { return "电脑连接变了，没交" }
         do {
             _ = try await Backstage.call("add_task", t)
-            return "交给电脑了：「\(title)」。进度、结果和需要批准的事都在 作品 → 项目 里（推送通知还没接上，不要说会收到通知）"
+            return "交给电脑了：「\(title)」。" + (t["watch"] == nil ? "" : "每 15 分钟看一次，盯到了或者满 30 天就停。") + "进度、结果和需要批准的事都在 作品 → 项目 里（推送通知还没接上，不要说会收到通知）"
         } catch { return "没交成：" + Backstage.words(error) }
     }
 }
