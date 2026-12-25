@@ -73,7 +73,7 @@ nonisolated struct Formula {
     private mutating func parse(_ stop: Character?) -> [Run] {
         deep += 1
         defer { deep -= 1 }
-        guard deep < 40 else { return rest() }
+        guard deep < 30 else { return rest() }
         var out: [Run] = []
         while i < c.count {
             let x = c[i]
@@ -275,7 +275,7 @@ nonisolated struct Formula {
     private mutating func command(after out: [Run]) -> [Run] {
         deep += 1
         defer { deep -= 1 }
-        guard deep < 40 else { return rest() }
+        guard deep < 30 else { return rest() }
         i += 1
         guard i < c.count else { return [] }
         let x = c[i]
@@ -320,7 +320,7 @@ nonisolated struct Formula {
             n.append(Run(s: "√"))
             return n + Formula.wrap(atom())
         case "text", "mbox", "hbox", "fbox", "emph", "textrm", "textbf", "textit", "textsf", "texttt", "textnormal": return [Run(s: raw())]
-        case "ce": return Formula.chem(raw(), deep: deep)
+        case "ce": return Formula.chem(raw(), deep: deep + 12)      // 认化学式那段一层特别占地方（套六七层就把后台线程的栈用光了），一层算十二层；正经的化学式不会套化学式
         case "xrightarrow", "xlongrightarrow", "xleftarrow", "xlongequal", "xrightleftharpoons":
             let low = option()
             var on = atom()
