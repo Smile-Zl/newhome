@@ -57,14 +57,15 @@ import UIKit
         h.leaveBlank()      // 再点进旧对话：这段新的还没说话，也记着
         #expect(h.blankDraft == was)
         h.lay(.init(chat: was, text: "", pictures: [], files: ["说明.txt"]))
-        #expect(h.typedFiles[was]?.count == h.typedFiles[was].map { Set($0).count })      // 同一个文件不挂两回
+        #expect(h.typedFiles[was] == ["说明.txt"])      // 同一个文件不挂两回
         let nine = Home.join((0..<8).map { Data([UInt8($0)]) }, [], [Data([8]), Data([9])], [])
         #expect(nine.pictures.count == 9 && nine.over != nil && Home.join([], ["a"], [], ["a"]).over == nil)
         Home.setDraft(was, "")
         let ask = Bubble(mine: true, text: "二十分钟后提醒我")      // 断网隔了一小时才重试：告诉它现在几点；刚发的不用
         let t = Date.now
         ask.at = t.addingTimeInterval(-3_600)
-        #expect(Home.hourNow(ask, now: t)?.now == Home.stamp(t))
+        #expect(Home.hourNow(ask, now: t) == Home.stamp(t))
+        #expect(Cloud.due(nil) && Cloud.due(t.addingTimeInterval(3_600), now: t) && !Cloud.due(t.addingTimeInterval(-3_600), now: t))      // 日期调快过又调回来：也备份
         ask.at = .now
         #expect(Home.hourNow(ask) == nil)
     }
@@ -74,6 +75,7 @@ import UIKit
         let all = [Entry(id: one, title: "新的", date: .now, who: nil), Entry(id: two, title: "旧的", date: .now.addingTimeInterval(-9000), who: nil)]
         for c in [one, two] { var l = Page.Line(id: UUID(), mine: true, text: "在"); l.at = .now.addingTimeInterval(c == one ? -60 : -9000); try s.save(Page(id: c, lines: [l]), all) }
         let h = Home(shelf: s)
+        h.stage = Self.stage
         #expect(h.id == one)
         try Inbox.post(Parcel(text: "给旧的", chat: two.uuidString), in: b)
         await h.takeShared(from: b)
@@ -99,7 +101,7 @@ import UIKit
     }
 
     @Test func 快捷指令拿来的图放进输入框不替人发() async throws {
-        let b = URL.temporaryDirectory.appending(path: UUID().uuidString), h = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))
+        let b = URL.temporaryDirectory.appending(path: UUID().uuidString), h = home()
         let png = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { c in UIColor.red.setFill(); c.fill(CGRect(x: 0, y: 0, width: 40, height: 40)) }.pngData()!
         try AskPictureIntent.post([("截屏.png", png), ("没写后缀", png)], "这是什么\n", ai: nil, in: b)      // 末尾带着换行也不当成按了发送
         #expect(Inbox.waiting(in: b).first.map { $0.files.count == 2 && $0.note.isEmpty && $0.files.allSatisfy { $0.hasSuffix(".png") } } == true)

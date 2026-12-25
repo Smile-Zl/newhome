@@ -8,7 +8,9 @@ extension Home {
         guard !unpacking, !Inbox.waiting(in: box).isEmpty else { return }
         unpacking = true
         defer { unpacking = false }
-        for p in Inbox.waiting(in: box) {
+        var seen: Set<String> = []
+        while let p = Inbox.waiting(in: box).first(where: { !seen.contains($0.id) }) {      // 取着取着又分享进来的，也接着取
+            seen.insert(p.id)
             for _ in 0..<600 where writing || holding || calling { try? await Task.sleep(for: .seconds(1)) }      // 正在回话（上一份分享刚发出去的也算）、正在通话：等它完，不打断
             guard !writing, !holding, !calling else { return }      // 还没完：下次回到前台再取
             var done = UserDefaults.standard.stringArray(forKey: "shared.done") ?? []

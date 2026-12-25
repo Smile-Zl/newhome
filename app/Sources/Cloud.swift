@@ -103,6 +103,9 @@ nonisolated enum Cloud {
         return f
     }()
     private static let formatLock = NSLock()
+    /// 隔了一天以上；手机日期调快过又调回来的，上次那份在「以后」，也该再备一份
+    static func due(_ last: Date?, now: Date = .now) -> Bool { last.map { now.timeIntervalSince($0) > every || $0 > now } ?? true }
+
     static func stamp(_ d: Date) -> String { formatLock.withLock { format.string(from: d) } }
 
     /// root 里的备份，新的在前（按名字里的时间排）
@@ -157,9 +160,9 @@ extension Home {
         set { UserDefaults.standard.set(newValue, forKey: "cloudBackupAt") }
     }
 
-    /// 退到后台时：开着、隔了一天以上、有东西可备份，就备份一份到 iCloud。abs：手机日期调快过又调回来，上次那份在「以后」，也算隔久了
+    /// 退到后台时：开着、隔了一天以上、有东西可备份，就备份一份到 iCloud。
     func cloudAuto() {
-        guard cloudOn, !entries.isEmpty, abs(Date.now.timeIntervalSince(cloudAt ?? .distantPast)) > Cloud.every, !cloudBusy else { return }
+        guard cloudOn, !entries.isEmpty, Cloud.due(cloudAt), !cloudBusy else { return }
         Task { _ = await cloudBackupNow() }
     }
 

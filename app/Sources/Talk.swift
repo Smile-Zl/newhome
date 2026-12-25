@@ -1123,7 +1123,13 @@ private struct Composer: View {
     var body: some View {
         main
             .onAppear { home.stage = stage; loadDraft(home.id); takeDrop() }
-            .onDisappear { if home.stage === stage { home.stage = nil }; keepDraft(home.id) }      // 转屏时新的先来、旧的后走：不把新的抹掉
+            .onDisappear {      // 转屏时新的先来、旧的后走：已经有人接手了，旧的手里那份不再写回去
+                if let now = home.stage, now !== stage { return }
+                home.stage = nil
+                keepDraft(home.id)
+            }
+            .onChange(of: picked.map(\.count)) { hand() }
+            .onChange(of: docs) { hand() }
             .onChange(of: phase) { if phase == .background, home.stage === stage { keepDraft(home.id); home.keepUnsent(wait: true) } }      // 挑好的图只在这一页手里：退到后台先交出去存好
             .onChange(of: home.dropTurn) { takeDrop() }
             .onChange(of: home.id) { old, new in
@@ -1131,6 +1137,13 @@ private struct Composer: View {
                 guard home.stage === stage else { return }      // 收在后面的那一页：走的时候存过了，手里这份可能旧了，不拿它盖；露出来时会重新拿
                 keepDraft(old); loadDraft(new); takeDrop()      // 换对话：这段没发的字、图留着，回来还在
             }
+    }
+
+    /// 挑好的图、文件随时交一份出去：转了屏，接手的那个输入框拿得到
+    private func hand() {
+        guard home.stage === stage else { return }
+        home.typedPictures[home.id] = picked.isEmpty ? nil : picked
+        home.typedFiles[home.id] = docs.isEmpty ? nil : docs
     }
 
     /// 这段对话里打了一半的字、挑好的图：存着

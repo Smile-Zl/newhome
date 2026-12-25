@@ -356,7 +356,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
       Object.defineProperty(window,'__home',{value:(d,id,r)=>{if(d!==doc)return;const p=pend.get(id);if(!p)return;pend.delete(id);r&&r.error?p.reject(new Error(r.error)):p.resolve(r)}});
       const turn=o=>new Promise((res,rej)=>{o=o||{};const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'turn',id,doc,state:typeof o.state==='string'?o.state:JSON.stringify(o.state??''),actions:JSON.stringify(o.actions||[]),note:String(o.note||'')})){pend.delete(id);rej(new Error('这里用不了'))}});
       const board=(act,o)=>new Promise((res,rej)=>{const id=++nid;pend.set(id,{resolve:res,reject:rej});if(!post({op:'board',id,doc,act:String(act||''),args:JSON.stringify(o||{})})){pend.delete(id);rej(new Error('这里用不了'))}});
-      const widget=(t,v,next)=>{post({op:'note',title:String(t??''),value:String(v??''),later:(Array.isArray(next)?next:[]).slice(0,40).filter(x=>Array.isArray(x)&&isFinite(+x[0])).map(x=>({at:+x[0],value:String(x[1]??''),title:String(x[2]??'')}))})};
+      const widget=(t,v,next)=>{post({op:'note',title:String(t??''),value:String(v??''),later:(Array.isArray(next)?next:[]).slice(0,400).filter(x=>Array.isArray(x)&&isFinite(+x[0])).map(x=>({at:+x[0],value:String(x[1]??''),title:String(x[2]??'')}))})};
       const remind=(at,text,key)=>{post({op:'remind',at:Number(at),text:String(text??''),key:String(key??'main')})};
       const unremind=key=>{post({op:'unremind',key:String(key??'main')})};
       const screen=o=>{o=typeof o==='string'?{orient:o}:(o||{});post({op:'screen',orient:String(o.orient||''),full:'full' in o?!!o.full:null})};

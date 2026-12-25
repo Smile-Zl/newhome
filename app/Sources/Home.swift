@@ -381,7 +381,7 @@ import UserNotifications
     var prefillTurn = 0
     final class Stage {}
     @ObservationIgnored weak var stage: Stage?      // 屏幕上那个输入框；没有就是不在聊天页
-    @ObservationIgnored var hourNow: (id: UUID, now: String)?      // 隔了一阵才回的那句：现在几点（开始回的那一刻定下，这一回合里不变）
+    @ObservationIgnored var hourNow: [UUID: String] = [:]      // 隔了一阵才回的那几句：现在几点（开始回的那一刻定下，这一回合里不变）
     @ObservationIgnored var drop: Drop?      // 分享进来、等着放进输入框的
     var dropTurn = 0
     var browsing = false      // 内置浏览器开着
@@ -1346,10 +1346,7 @@ import UserNotifications
     }
 
     /// 断网隔了一小时才重试、改了早先那句再发：「二十分钟后提醒我」得从现在算
-    static func hourNow(_ b: Bubble, now: Date = .now) -> (id: UUID, now: String)? {
-        guard let at = b.at, now.timeIntervalSince(at) >= 300 else { return nil }
-        return (b.id, stamp(now))
-    }
+    static func hourNow(_ b: Bubble, now: Date = .now) -> String? { b.at.map { now.timeIntervalSince($0) >= 300 } == true ? stamp(now) : nil }
 
     /// 最后一句对方的话是在群里说的
     private var crowded: Bool { (bubbles.last(where: \.mine)?.ears.count ?? 0) > 1 }
@@ -1372,7 +1369,7 @@ import UserNotifications
         head = b
         current = b
         turn = (id, Home.turnLines(bubbles, head: b))
-        hourNow = bubbles.last(where: \.mine).flatMap { Home.hourNow($0) }
+        if let q = bubbles.last(where: \.mine) { hourNow[q.id] = Home.hourNow(q) }
         save()
         let off = toolsOff, first = b
         let recent = Array(bubbles.filter(\.mine).suffix(2))      // 翻记忆、对知识库关键词用她最近两句
