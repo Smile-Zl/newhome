@@ -109,6 +109,7 @@ private struct LoreEdit: View {
     }
 
     @State private var clash = false
+    @State private var known = false      // 改的是已有的一条，不是新添的。打开时看一次：写在页面里算的话，每打一个字都把整个库读一遍
 
     private func save() {
         var all = home.lore
@@ -120,7 +121,7 @@ private struct LoreEdit: View {
 
     private var was: [String] { [lore.title, lore.keys.joined(separator: "，"), lore.text] }
     private var dirty: Bool { [title, keys, text] != was }
-    private var key: String { "lore/" + (home.lore.contains { $0.id == lore.id } ? lore.id.uuidString : "new") }
+    private func key(_ known: Bool) -> String { "lore/" + (known ? lore.id.uuidString : "new") }
 
     var body: some View {
         NavigationStack {
@@ -133,7 +134,7 @@ private struct LoreEdit: View {
               .themedRow()      // 行底跟着「表面」走
             }
             .modifier(Floor())
-            .navigationTitle(home.lore.contains { $0.id == lore.id } ? "编辑条目" : "添加条目").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(known ? "编辑条目" : "添加条目").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -143,8 +144,12 @@ private struct LoreEdit: View {
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || Lore.keys(keys).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, key: key, half: Halfway(was: was, now: [title, keys, text]), save: save))
-            .onAppear { if let h = Halfway.take(key), h.was == was { (title, keys, text) = (h.now[0], h.now[1], h.now[2]) } }      // 上回没存、App 被关掉的：接着改
+            .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, key: key(known), half: Halfway(was: was, now: [title, keys, text]), save: save))
+            .onAppear {
+                let had = home.lore.contains { $0.id == lore.id }
+                known = had
+                if let h = Halfway.take(key(had)), h.was == was { (title, keys, text) = (h.now[0], h.now[1], h.now[2]) }
+            }      // 上回没存、App 被关掉的：接着改
             .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试，内容已保留。") }
         }
     }

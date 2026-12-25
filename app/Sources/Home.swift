@@ -220,6 +220,8 @@ import UserNotifications
     }
     /// 要去聊天了：开着的收起来，等着要开的也不开了
     func stopPlaying() { playHop += 1; playNext = nil; playing = nil }
+    var mutedApp = false           // 开着的这个小程序定了到点提醒，可通知关着，响不了：在它那一页上说
+    @ObservationIgnored var mutedTold = false      // 说过一次就行，不每按一下「开始」都说
     var unsavedApp: String?        // 开着的这个小程序，数据写不进手机：在它那一页上说
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
@@ -898,7 +900,8 @@ import UserNotifications
     /// 拿到聊天外面去的一句（通知、锁屏、桌面小组件）：星号井号去掉、并成一行；设了不显示动作的，动作也不带
     func oneLine(_ s: String) -> String {
         let t = Past.plain(look.act == "hide" ? Call.mute(s) : s)
-        return t.isEmpty ? s : t
+        if !t.isEmpty { return t }
+        return look.act == "hide" && !Past.plain(s).isEmpty ? String(localized: "新消息") : s      // 只有动作、又设了不显示的：不露到锁屏上
     }
 
     /// 有几段对话来了新消息还没看（已经不在列表里的不算）
@@ -2457,8 +2460,11 @@ import UserNotifications
     func rename(_ mind: Mind, _ name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
+        let was = minds[i].name
         minds[i].name = String(n.prefix(20))
         keep()
+        let m = minds[i], tint = paintHex(\.accent)
+        if m.name != was { Task { await Notify.renamed(m, was: was, tint: tint) } }
     }
 
     /// 试出这个模型看不了图：记住，以后直接发认出的字

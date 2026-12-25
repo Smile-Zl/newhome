@@ -423,7 +423,10 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             let when = Date(timeIntervalSince1970: at / 1000), text = String((d["text"] as? String ?? "").prefix(120))
             guard when > .now, when < .now.addingTimeInterval(86_400), !text.isEmpty else { return }
             let root = thing.root, name = thing.name
-            Task { await Notify.app(root: root, name: name, key: key, text: text, at: when) }
+            Task { [weak home = self.home] in
+                guard await !Notify.app(root: root, name: name, key: key, text: text, at: when), let home, !home.mutedTold else { return }
+                (home.mutedApp, home.mutedTold) = (true, true)
+            }
         case "unremind":
             guard !trial, let key = d["key"] as? String else { return }
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Notify.appID(thing.root, key)])
@@ -817,6 +820,10 @@ struct Play: View {
         .alert("未能保存数据", isPresented: Binding { home.unsavedApp != nil } set: { if !$0 { home.unsavedApp = nil } }) { Button("好") {} } message: {
             Text("「\(home.unsavedApp ?? "")」的更改未能写入本机，请检查存储空间。有可用空间后会自动保存，在此之前退出 App 会丢失这些更改。")
         }
+        .alert("通知未开启", isPresented: Binding { home.mutedApp } set: { home.mutedApp = $0 }) {
+            Button("前往设置") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
+            Button("好", role: .cancel) {}
+        } message: { Text("到时间后不会收到提醒。") }
         .statusBarHidden(home.playFull)
         .persistentSystemOverlays(home.playFull ? .hidden : .automatic)
         .zoomTarget(spot)      // 从点的那个图标放大出来

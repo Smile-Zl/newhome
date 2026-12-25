@@ -29,8 +29,10 @@ struct NewChatIntent: AppIntent {
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
-        Home.shared?.begin()      // 空的群聊也换成新的单聊
-        Home.shared?.goChat += 1
+        Home.shared?.whenFree {
+            Home.shared?.begin()      // 空的群聊也换成新的单聊
+            Home.shared?.goChat += 1
+        }
         return .result()
     }
 }

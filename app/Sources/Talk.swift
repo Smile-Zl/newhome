@@ -1496,12 +1496,17 @@ struct EditSheet: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     let bubble: Bubble
-    @State private var text = ""
+    @State private var text: String
     @State private var leaving = false      // 改了没保存就要走：先问
     @State private var redoing = false      // 重新生成会删掉后面的：先问
 
     private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var changed: Bool { text != bubble.text }
+
+    init(bubble: Bubble) {
+        self.bubble = bubble
+        _text = State(initialValue: bubble.text)
+    }
 
     var body: some View {
         NavigationStack {
@@ -1523,16 +1528,11 @@ struct EditSheet: View {
                         Text("AI 会知道这条消息被你编辑过。").font(.ui(.footnote)).foregroundStyle(.secondary).padding()
                     }
                 }
-                .confirmationDialog("放弃更改？", isPresented: $leaving, titleVisibility: .visible) {
-                    Button("放弃更改", role: .destructive) { dismiss() }
-                    Button("继续编辑", role: .cancel) {}
-                }
+                .modifier(KeepEdits(dirty: changed, leaving: $leaving))      // 改到一半点了通知：等改完再过去
                 .confirmationDialog("重新生成回复？", isPresented: $redoing, titleVisibility: .visible) {
                     Button("保存并重新生成", role: .destructive) { home.edit(bubble, to: text, again: true); dismiss() }
                 } message: { Text("这条消息后面的 \(home.countAfter(bubble)) 条消息会删除，其中的提醒和预约也会取消，之后 AI 会重新回复。") }
         }
-        .interactiveDismissDisabled(changed)
-        .onAppear { text = bubble.text }
         .presentationDetents([.medium, .large])
     }
 }

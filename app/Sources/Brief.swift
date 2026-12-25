@@ -89,9 +89,9 @@ extension Home {
     }
 
     /// 她点开了约好的回聊：回到那段对话，接通，让 AI 先说
-    func calledBack(_ about: String, chat: UUID?, ai: String?, at: Date) {
+    func calledBack(_ about: String, chat: UUID?, ai: String?, at: Date, tapped: Date = .now) {
         guard let chat, entries.contains(where: { $0.id == chat }) else { return }      // 那段对话删了：不接
-        if Date.now.timeIntervalSince(at) > 600 {      // 过了十分钟才点开：不接通，记成未接听
+        if tapped.timeIntervalSince(at) > 600 {      // 过了十分钟才点开（按点的那一下算：正打着别的电话，挂了才轮到它）：不接通，记成未接听
             if id != chat { open(chat) }
             goChat += 1
             logCall("未接听", chat: chat, at: at)
@@ -123,7 +123,8 @@ extension Home {
             return
         }
         open(chat)
-        guard id == chat, mind != nil else { return }
+        guard id == chat else { return }
+        guard mind != nil else { lay(Drop(chat: id, text: ask, pictures: [], files: [])); return }      // 还没接 AI（刚换了手机）：放进输入框，接上了再发
         // 群里当初答应的那家断开了、不在群里了：不替对方发给别家，放进输入框，看一眼再发
         if members.count > 1, let ai, isGroup ? !members.contains(ai) || !minds.contains(where: { $0.id == ai }) : mind?.id != ai {
             lay(Drop(chat: id, text: ask, pictures: [], files: []))

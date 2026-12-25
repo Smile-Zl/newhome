@@ -3951,6 +3951,16 @@
         }
       }
     },
+    "到时间后不会收到提醒。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You won’t be reminded when it’s time."
+          }
+        }
+      }
+    },
     "到达「%@」附近时": {
       "localizations": {
         "en": {
@@ -9667,6 +9677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New members can see the earlier group chat history. If only one member remains, the group chat becomes a one-on-one conversation."
+          }
+        }
+      }
+    },
+    "新消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New message"
           }
         }
       }
@@ -17163,6 +17183,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notifications appear with the AI’s avatar and name. Reminders the AI sets for you are not affected by this setting."
+          }
+        }
+      }
+    },
+    "通知未开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are off"
           }
         }
       }

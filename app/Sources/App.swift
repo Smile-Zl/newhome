@@ -13,6 +13,7 @@ import UserNotifications
     private var chatting: Bool { useTabs && nav.chatting }
     @State private var then: (() -> Void)?   // 等开着的页收下去再做的（系统说收好了才做，不靠固定等多久）
     @State private var waitChat = false       // 要等的是聊天那一页退回去（它退完没有回话，靠下面的计时）
+    @State private var went = 0               // 听到第几次「回到聊天页」了
     @State private var hop = 0                // 第几次跳转：兜底的计时只管自己那次
     private var useTabs: Bool {      // UI 测试用参数指定，不看存着的选择
         let args = ProcessInfo.processInfo.arguments
@@ -29,6 +30,19 @@ import UserNotifications
         then = f
         waitChat = chat
         Task { try? await Task.sleep(for: .seconds(chat ? 0.6 : 1.5)); if hop == mine { fire() } }
+    }
+
+    /// 回到聊天页
+    private func arrive() {
+        went = home.goChat
+        if home.unsaved > 0 { home.jump = { [weak home] in home?.goChat += 1 }; return }      // 手记、文档改了一半没存：先不收，存好或放弃了再去
+        home.jump = nil
+        guard useTabs else { home.stopPlaying(); home.uncover(); if nav.path.last != .chat { nav.path = (nav.path.first == .past ? nav.path.filter { $0 != .chat } : []) + [.chat] }; return }      // 从对话列表搜到点进来的：返回还回到列表
+        guard !chatting else { home.stopPlaying(); home.uncover(); return }      // 聊天已经开着：把上面盖着的收起就行
+        // 先把开着的设置、记忆、作品收起来，等它们退下去再盖上聊天
+        let busy = home.switching || home.recalling || home.playing != nil
+        home.uncover(); home.stopPlaying()
+        afterClose(chat: false, busy: busy) { nav.chatting = true }
     }
 
     private func fire() {
@@ -93,16 +107,8 @@ import UserNotifications
                 if let i = CommandLine.arguments.firstIndex(of: "-startTab"), let n = CommandLine.arguments.dropFirst(i + 1).first.flatMap(Int.init), (0...2).contains(n) { nav.tab = n }
                 if CommandLine.arguments.contains("-startSettings") { home.switching = true }
             }
-            .onChange(of: home.goChat) {
-                if home.unsaved > 0 { home.jump = { [weak home] in home?.goChat += 1 }; return }      // 手记、文档改了一半没存：先不收，存好或放弃了再去
-                home.jump = nil
-                guard useTabs else { home.stopPlaying(); home.uncover(); if nav.path.last != .chat { nav.path = (nav.path.first == .past ? nav.path.filter { $0 != .chat } : []) + [.chat] }; return }      // 从对话列表搜到点进来的：返回还回到列表
-                guard !chatting else { home.stopPlaying(); home.uncover(); return }      // 聊天已经开着：把上面盖着的收起就行
-                // 先把开着的设置、记忆、作品收起来，等它们退下去再盖上聊天
-                let busy = home.switching || home.recalling || home.playing != nil
-                home.uncover(); home.stopPlaying()
-                afterClose(chat: false, busy: busy) { nav.chatting = true }
-            }
+            .onChange(of: home.goChat) { arrive() }
+            .task { if home.goChat != went { arrive() } }      // 点通知把 App 叫起来的：这一页还没搭好它就先来了，上面那句听不到
             .onChange(of: home.pageAsk) {
                 let page = home.pageWanted, tweak = home.tweakWanted      // 这一刻就记下是去改外观还是去摆贴纸：等的时候来了下一个请求也不会串
                 home.tweakWanted = false

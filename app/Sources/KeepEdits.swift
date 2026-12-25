@@ -94,6 +94,23 @@ struct PlainKeys: ViewModifier {
 }
 
 extension Home {
+    /// 从通知、小组件、控制中心带去别处：正打着电话、正改着没存的东西，先不走，挂了、存好了再去
+    func whenFree(_ go: @escaping @MainActor () -> Void) {
+        if calling { afterCall = go } else if unsaved > 0 { jump = { go() } } else { go() }
+    }
+
+    /// 有字数上限的框：多了只截刚放进去的那一截，后面原来的字不动
+    nonisolated static func fit(_ was: String, _ now: String, _ most: Int) -> String {
+        guard now.count > most else { return now }
+        let a = Array(was), b = Array(now)
+        guard a.count <= most else { return String(now.prefix(most)) }
+        var head = 0, tail = 0
+        while head < min(a.count, b.count), a[head] == b[head] { head += 1 }
+        while tail < min(a.count, b.count) - head, a[a.count - 1 - tail] == b[b.count - 1 - tail] { tail += 1 }
+        let fresh = b[head..<(b.count - tail)].prefix(most - head - tail)
+        return String(b.prefix(head)) + String(fresh) + String(b.suffix(tail))
+    }
+
     /// 拼音还没选字就发送、换对话：先让输入法把手里的交出来。不然框清空以后，那几个字母还会冒回来
     static func settleKeys() {
         UIApplication.shared.sendAction(#selector(UITextInput.unmarkText), to: nil, from: nil, for: nil)

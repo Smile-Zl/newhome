@@ -91,14 +91,20 @@ extension Home {
     func takeControl() {
         guard let to = ControlInbox.pending.last else { return }      // 连点了几下：照最后那一下
         ControlInbox.pending = []
-        if to == "chat" { begin() }      // 新建：空的群聊也换成新的单聊
-        if let url = URL(string: "newhome://" + to) { open(url) }
+        guard let url = URL(string: "newhome://" + to) else { return }
+        guard to == "chat" else { open(url); return }
+        whenFree { [weak self] in      // 新建：空的群聊也换成新的单聊
+            self?.begin()
+            self?.open(url)
+        }
     }
 
     func open(_ url: URL) {
         if url.isFileURL { openFile(url); return }      // 别的 App 里点开一个主题文件
         guard url.scheme == "newhome" else { return }
-        switch url.host() {
+        let to = url.host() ?? ""
+        if calling ? ["chat", "app"].contains(to) : unsaved > 0 && to != "share" { whenFree { [weak self] in self?.open(url) }; return }      // 换了对话电话就断了、改的字就没了：完了再去
+        switch to {
         case "chat":
             let ai = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ai" }?.value
             // 灵动岛、锁屏上点的：回到正在回复的那段
@@ -117,7 +123,6 @@ extension Home {
             cameraNow += 1      // 聊天页接到就打开相机
         case "app":
             guard let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) else { break }
-            if unsaved > 0 { jump = { [weak self] in self?.open(url) }; break }      // 正改着没存的东西：不盖上去，存好了再开
             if covered { playLater(t); uncover() }      // 设置、记忆、浏览器这些开着：先收起来，不然全屏那页盖不上去
             else if playing != nil, playUp { zoomFrom = nil; playing = t } else { play(t) }
         default: break

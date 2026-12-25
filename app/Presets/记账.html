@@ -111,7 +111,7 @@ $('#cancel').onclick=()=>{form();newhome.haptic('light')};
 $('#prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);draw()};
 $('#next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);draw()};
 // 各地的写法都认：1234,56、1,234.56、1.234,56、1 234,56。一个点后面跟三位（1.234）说不准是多少，不收
-function plain(s){s=s.trim().replace(/，/g,',');
+function plain(s){s=s.trim().replace(/^[¥￥$€£₩]\s*|\s*[¥￥$€£₩元]$/g,'').replace(/，/g,',');      // 从别处贴来的常带着 ¥、元
   if(/^[1-9]\d{0,2}([\s'’]\d{3})+([.,]\d{0,2})?$/.test(s))s=s.replace(/[\s'’]/g,'');
   if(/^[1-9]\d{0,2}(,\d{3})+(\.\d{0,2})?$/.test(s))return s.replace(/,/g,'');
   if(/^[1-9]\d{0,2}((\.\d{3})+,\d{0,2}|(\.\d{3}){2,})$/.test(s))return s.replace(/\./g,'').replace(',','.');

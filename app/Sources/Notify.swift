@@ -91,12 +91,14 @@ import UserNotifications
 
     /// 小程序定的到点提醒（番茄钟、倒计时）：标题是小程序的名字
     nonisolated static func appID(_ root: Int, _ key: String) -> String { "app.\(root).\(key)" }
-    nonisolated static func app(root: Int, name: String, key: String, text: String, at: Date) async {
+    /// 回 false：通知早就关了，到点响不了（刚问、刚点了不允许的不算，自己知道）
+    @discardableResult nonisolated static func app(root: Int, name: String, key: String, text: String, at: Date) async -> Bool {
+        let shut = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
         await ask()
-        guard await allowed() else { return }
+        guard await allowed() else { return !shut }
         let c = UNUserNotificationCenter.current()
         let mine = await c.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("app.\(root).") && $0 != appID(root, key) }
-        guard mine.count < 8 else { return }
+        guard mine.count < 8 else { return true }
         let n = UNMutableNotificationContent()
         n.title = name
         n.body = text
@@ -105,6 +107,20 @@ import UserNotifications
         n.interruptionLevel = .timeSensitive      // 计时器到点：专注模式下也该响
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at)
         try? await c.add(UNNotificationRequest(identifier: appID(root, key), content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+        return true
+    }
+
+    /// AI 改了名字：它定好、还没到点的，标题跟着换。不然每天重复的那种会一直写着旧名字
+    static func renamed(_ m: Mind, was: String, tint: String) async {
+        let c = UNUserNotificationCenter.current()
+        for r in await c.pendingNotificationRequests() where r.identifier.hasPrefix("later.") && !r.identifier.hasPrefix("later.reach.") && r.content.title == was {
+            let info = r.content.userInfo
+            guard (info["ai"] as? String ?? m.id) == m.id, let n = r.content.mutableCopy() as? UNMutableNotificationContent else { continue }
+            n.title = m.name
+            let plain = info["follow"] != nil || info["call"] != nil      // 跟进、预约通话是普通通知，提醒是「谁发来的」那种
+            let shown = plain ? n : await styled(n, from: m, chat: info["chat"] as? String ?? "", tint: tint)
+            try? await c.add(UNNotificationRequest(identifier: r.identifier, content: shown, trigger: r.trigger))
+        }
     }
 
     /// 定时提醒
@@ -141,13 +157,22 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let every = response.notification.request.content.userInfo["label"] as? String ?? Rule(response.notification.request)?.shown      // 重复的：每周五 18:00
         // 通知上直接点的动作：不打开 App
         switch response.actionIdentifier {
-        case "done": Scout.remove([ticket]); done(); return      // 跟进的：首页「正在跟进」里也不留了
+        case "done":      // 跟进的：首页「正在跟进」里也不留了。后台已经查好、还没放进对话的，先放进去：通知里只露得出前面一截
+            nonisolated(unsafe) let finish = done
+            Task { @MainActor in
+                Home.shared?.landFollows()
+                Scout.remove([ticket])
+                Home.shared?.flush()
+                finish()
+            }
+            return
         case "snooze10": Notify.snooze(response.notification.request, minutes: 10, done: done); return
         case "snooze60": Notify.snooze(response.notification.request, minutes: 60, done: done); return
         default: break
         }
+        let tapped = Date.now, somewhere = call != nil || app != nil || brief || found || follow != nil || chat != nil
         let go: @MainActor @Sendable () -> Void = {
-            if let call { Home.shared?.calledBack(call, chat: chat, ai: ai, at: at); return }      // 点了约好的回聊：直接接通
+            if let call { Home.shared?.calledBack(call, chat: chat, ai: ai, at: at, tapped: tapped); return }      // 点了约好的回聊：直接接通
             if let app, let u = URL(string: "newhome://app/\(app)") { Home.shared?.open(u); return }      // 小应用定的（番茄钟到点）：回到那个小应用
             if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
             if Scout.found(ticket) != nil { Home.shared?.foundFollow(ticket, chat: chat); return }      // 后台已经查好了：直接给结果
@@ -155,9 +180,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
             if let follow { Home.shared?.followed(follow, chat: chat, every: every, ai: ai); return }      // 点了「帮我盯着」的
             if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.goChat += 1 }
         }
-        Task { @MainActor in
-            if let h = Home.shared, h.calling { h.afterCall = go } else { go() }      // 正打着电话：换了对话电话就断了，挂了再去
-        }
+        if somewhere { Task { @MainActor in Home.shared?.whenFree(go) } }      // 正打着电话、正改着东西：换了对话电话就断了、改的字就没了，完了再去
         done()
     }
 
@@ -201,6 +224,7 @@ extension Home {
 struct NotifySection: View {
     @AppStorage("notify.replies") private var replies = true
     @State private var status: UNAuthorizationStatus = .authorized
+    @Environment(\.scenePhase) private var phase
     var body: some View {
         Section {
             Toggle("在后台接收回复完成通知", isOn: $replies)
@@ -213,6 +237,7 @@ struct NotifySection: View {
             }
         } header: { Text("通知").head() } footer: { Text("通知会以对应 AI 的头像和名称显示。AI 为你设定的提醒不受此开关影响。").foot() }
         .task { await check() }
+        .onChange(of: phase) { if phase == .active { Task { await check() } } }      // 去系统设置里开关了再回来：这页还开着，重新看一眼
     }
     private func check() async { status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
 }

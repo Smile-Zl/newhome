@@ -7,6 +7,7 @@ struct MindPage: View {
     let id: String
     @State private var name = ""
     @State private var whose = ""      // name 是哪一家的：iPad 上换了一家，手里那份不能写到别家头上
+    @State private var took = ""       // 拿来时叫什么：没动过就不写回去，免得把它自己刚改的名字盖掉
     @FocusState private var naming: Bool
     @State private var prompt = ""
     @State private var reach = false
@@ -60,9 +61,9 @@ struct MindPage: View {
                 (prompt, reach, loaded) = (c.prompt, c.reach != .off, true)
                 if reach, await !Notify.allowed() { reach = false }      // 通知权限关了：其实不会来，别显示成开着（设定留着，权限开回来就接着）
             }
-            .onChange(of: prompt) { _, now in
+            .onChange(of: prompt) { was, now in
                 guard loaded else { return }
-                if now.count > Companion.promptMost { prompt = String(now.prefix(Companion.promptMost)); return }      // 太长：当场截住，框里看到的就是存下的
+                if now.count > Companion.promptMost { prompt = Home.fit(was, now, Companion.promptMost); return }      // 太长：当场截住，框里看到的就是存下的
                 var c = Companion.of(id)
                 guard c.prompt != now else { return }
                 c.prompt = now
@@ -72,14 +73,18 @@ struct MindPage: View {
         }
     }
 
-    private func take() { (name, whose) = (home.minds.first { $0.id == id }?.name ?? "", id) }
+    private func take() {
+        took = home.minds.first { $0.id == id }?.name ?? ""
+        (name, whose) = (took, id)
+    }
 
     /// 名字写好了：存下；空着的换回原来的
     private func settle(_ m: Mind) {
         guard whose == m.id, let now = home.minds.first(where: { $0.id == m.id }) else { return }
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !n.isEmpty, n != now.name { home.rename(now, n) }
-        name = home.minds.first { $0.id == m.id }?.name ?? n
+        if !n.isEmpty, n != took, n != now.name { home.rename(now, n) }
+        took = home.minds.first { $0.id == m.id }?.name ?? n
+        name = took
     }
 
     /// 开、关主动消息。没有通知权限的：消息来了也看不见，还在后台花钱，关回去并说清楚
