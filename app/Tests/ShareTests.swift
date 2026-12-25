@@ -6,7 +6,8 @@ import UIKit
 /// 从别的 App 分享进来：单子写好才认、没写话的放进输入框、写了话的直接发、外面的文件碰不到
 @MainActor struct ShareTests {
     private func box() -> URL { .temporaryDirectory.appending(path: UUID().uuidString) }
-    private func home() -> Home { let h = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString))); h.fresh(); return h }
+    private static let stage = Home.Stage()      // 当作输入框正开着
+    private func home() -> Home { let h = Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString))); h.fresh(); h.stage = Self.stage; return h }
 
     @Test func 单子写好才认() throws {
         let b = box()
@@ -48,10 +49,23 @@ import UIKit
         try Inbox.post(Parcel(text: "再来一段"), in: b)
         await h.takeShared(from: b)
         #expect(h.drop?.text == p.text + "\n再来一段" && h.drop?.pictures.count == 1)
-        h.settle()      // 聊天页一直没出来就退到后台：落到草稿里
+        h.stage = nil      // 图还在导就回了首页：不等聊天页，接在一起先进草稿
+        h.lay(.init(chat: was, text: "", pictures: [Data([1])], files: ["说明.txt"]))
         #expect(h.drop == nil && Home.draft(was) == p.text + "\n再来一段")
-        #expect(h.typedPictures[was]?.count == 1 && h.typedFiles[was] == ["说明.txt"])
+        #expect(h.typedPictures[was]?.count == 2)
+        #expect(h.typedFiles[was]?.first == "说明.txt")
+        h.leaveBlank()      // 再点进旧对话：这段新的还没说话，也记着
+        #expect(h.blankDraft == was)
+        h.lay(.init(chat: was, text: "", pictures: [], files: ["说明.txt"]))
+        #expect(h.typedFiles[was]?.count == h.typedFiles[was].map { Set($0).count })      // 同一个文件不挂两回
+        let nine = Home.join((0..<8).map { Data([UInt8($0)]) }, [], [Data([8]), Data([9])], [])
+        #expect(nine.pictures.count == 9 && nine.over != nil && Home.join([], ["a"], [], ["a"]).over == nil)
         Home.setDraft(was, "")
+        let ask = Bubble(mine: true, text: "二十分钟后提醒我")      // 断网隔了一小时才重试：告诉它现在几点；刚发的不用
+        ask.at = .now.addingTimeInterval(-3_600)
+        #expect(Home.hourNow(ask)?.now == Home.stamp(.now))
+        ask.at = .now
+        #expect(Home.hourNow(ask) == nil)
     }
 
     @Test func 带到说好的那段() async throws {

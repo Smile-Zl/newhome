@@ -157,9 +157,9 @@ extension Home {
         set { UserDefaults.standard.set(newValue, forKey: "cloudBackupAt") }
     }
 
-    /// 退到后台时：开着、隔了一天以上、有东西可备份，就备份一份到 iCloud
+    /// 退到后台时：开着、隔了一天以上、有东西可备份，就备份一份到 iCloud。abs：手机日期调快过又调回来，上次那份在「以后」，也算隔久了
     func cloudAuto() {
-        guard cloudOn, !entries.isEmpty, Date.now.timeIntervalSince(cloudAt ?? .distantPast) > Cloud.every, !cloudBusy else { return }
+        guard cloudOn, !entries.isEmpty, abs(Date.now.timeIntervalSince(cloudAt ?? .distantPast)) > Cloud.every, !cloudBusy else { return }
         Task { _ = await cloudBackupNow() }
     }
 

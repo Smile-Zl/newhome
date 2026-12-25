@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// 从别的 App 分享进来的：写了话的发到分享页上写明的那段，没写的、那段找不到了的，放进输入框等着
 extension Home {
@@ -16,6 +16,7 @@ extension Home {
             let urls = p.files.filter { $0 == URL(filePath: $0).lastPathComponent }.map { Inbox.files(p.id, in: box).appending(path: $0) }      // 只认这个文件夹里的
             let got: (pictures: [Data], took: [String], missed: [String]) = urls.isEmpty ? ([], [], []) : await sortPicked(urls)
             if !got.missed.isEmpty { let lost = got.missed.joined(separator: String(localized: "、")); flash(String(localized: "未添加：\(lost)")) }
+            for _ in 0..<600 where UIApplication.shared.applicationState == .background { try? await Task.sleep(for: .seconds(1)) }      // 读着读着走开了：回来再放，这会儿放了没人接，被系统收走就没了
             let words = [p.note, p.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
             if !words.isEmpty || !got.pictures.isEmpty || !got.took.isEmpty {
                 let sure = aim(p)
@@ -52,23 +53,29 @@ extension Home {
         return ok
     }
 
-    /// 等着放进输入框的，先存到那段的草稿里：换了一段对话、要退到后台了，都不会丢
+    /// 等着放进输入框的，先存到那段的草稿里：聊天页没开着、换了一段对话，都不会丢
     func settle() {
         guard let had = drop else { return }
         drop = nil
         Home.setDraft(had.chat, [Home.draft(had.chat), had.text].filter { !$0.isEmpty }.joined(separator: "\n"))
-        typedPictures[had.chat] = Array(((typedPictures[had.chat] ?? []) + had.pictures).prefix(9))
-        typedFiles[had.chat] = Array(((typedFiles[had.chat] ?? []) + had.files).prefix(9))
+        let all = Home.join(typedPictures[had.chat] ?? [], typedFiles[had.chat] ?? [], had.pictures, had.files)
+        (typedPictures[had.chat], typedFiles[had.chat]) = (all.pictures, all.files)
+        if let s = all.over { flash(s) }
         noteUnsent(had.chat, new: true)      // 还没说话的那段列表里没有：记着，下次打开找得回来
     }
 
-    /// 放进输入框：聊天页开着就接在打了一半的后面；没开着，等它出来再放
+    /// 图、文件接在已经挑好的后面。各最多九个，多的说一声；同一个文件不挂两回
+    static func join(_ pictures: [Data], _ files: [String], _ more: [Data], _ took: [String]) -> (pictures: [Data], files: [String], over: String?) {
+        let p = pictures + more, f = took.reduce(into: files) { if !$0.contains($1) { $0.append($1) } }, over = max(p.count - 9, 0) + max(f.count - 9, 0)
+        return (Array(p.prefix(9)), Array(f.prefix(9)), over > 0 ? String(localized: "图片和文件各最多 9 个，\(over) 个未添加") : nil)
+    }
+
+    /// 放进输入框：聊天页开着就接在打了一半的后面；没开着，先进草稿，等它出来自己拿
     func lay(_ d: Drop) {
-        if let had = drop {
-            if had.chat == d.chat { drop = Drop(chat: d.chat, text: [had.text, d.text].filter { !$0.isEmpty }.joined(separator: "\n"), pictures: had.pictures + d.pictures, files: had.files + d.files); dropTurn += 1; return }
-            settle()      // 上一份是给另一段的
-        }
+        var d = d
+        if let had = drop, had.chat == d.chat { d = Drop(chat: d.chat, text: [had.text, d.text].filter { !$0.isEmpty }.joined(separator: "\n"), pictures: had.pictures + d.pictures, files: had.files + d.files) }
+        else { settle() }      // 上一份是给另一段的
         drop = d
-        dropTurn += 1
+        if stage == nil { settle() } else { dropTurn += 1 }
     }
 }

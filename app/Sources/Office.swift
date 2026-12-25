@@ -143,11 +143,11 @@ nonisolated extension FileText {
     }
 
     private static func sheet(_ d: Data, words: [String], forms: [Moment?], late: Bool, most: Int) -> String? {
-        var rows: [String] = [], more = 0, cells: [String] = [], used = 0, here = 0, full = false      // here：这一行已经多少字节
+        var rows: [String] = [], more = 0, cells: [String] = [], used = 0, here = 0, full = false, any = false      // here：这一行已经多少字节；any：这一行有没有字
         var at = 0, spot = "", kind = "", style = -1, raw = "", taking = false, ruby = 0
         Sax.read(d, open: { n, a in
             switch n {
-            case "row": (cells, here) = ([], 0)
+            case "row": (cells, here, any) = ([], 0, false)
             case "c":
                 // 空着的格子文件里不写：按每格的位置（A1、C1…）放回原来那一列
                 let letters = a["r"].map { String($0.prefix { $0.isASCII && $0.isLetter }.prefix(3)).uppercased() } ?? ""
@@ -173,13 +173,14 @@ nonisolated extension FileText {
                 }
                 while cells.count < min(at, 200) { cells.append("") }
                 let far = cells.count < at ? spot + "=" : ""      // 太宽、空格子补不过来了：写明是哪一列
+                any = any || !v.isEmpty
                 guard !full, used + here <= most else { return }      // 取够了：后面的只数有几行
                 let one = far + v.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ")      // 格子里换的行，不能把这一排拆成两行
                 here += one.utf8.count
                 cells.append(one)
             case "row":
                 while cells.last == "" { cells.removeLast() }
-                if cells.isEmpty, !full { return }
+                guard any else { return }
                 let line = cells.joined(separator: "\t")
                 full = full || rows.count >= rowsMost || used + line.utf8.count > most
                 if full { more += 1 } else { rows.append(line); used += line.utf8.count + 1 }

@@ -84,7 +84,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
 
     /// 以后几条：到了哪一刻换成什么。先后排好
     nonisolated static func later(_ raw: Any?) -> [Glance.Note.Later] {
-        (raw as? [[String: Any]] ?? []).prefix(40).compactMap { x in
+        (raw as? [[String: Any]] ?? []).prefix(400).compactMap { x in
             guard let at = x["at"] as? Double, at.isFinite, let v = x["value"] as? String else { return nil }
             return Glance.Note.Later(at: Date(timeIntervalSince1970: at / 1000), value: String(v.prefix(60)), title: (x["title"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(30)) })
         }.sorted { $0.at < $1.at }

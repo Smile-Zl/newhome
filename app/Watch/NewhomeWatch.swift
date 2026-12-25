@@ -215,6 +215,7 @@ struct TodayPage: View {
     @Environment(\.scenePhase) private var phase
     @State private var day = Day()
     @State private var loaded = false
+    @State private var at = Date.distantPast      // 手上这份是什么时候读的
     @State private var failed = false
     @State private var round = 0      // 第几次读：晚回来的旧结果不要
     @State private var sending: Set<String> = []      // 正在勾的那几条：没回来之前不让再点
@@ -269,8 +270,12 @@ struct TodayPage: View {
         let asked = day.rows.filter { $0.kind == "todo" && $0.done }.map(\.id)
         let d = await link.send(["today": true, "kept": asked], Day.read)
         guard mine == round else { return }
-        guard let d else { failed = !loaded; return }      // 已经有一份了就留着旧的
-        (day, loaded, failed) = (d.merged(into: day, asked: asked), true, false)
+        guard let d else {      // 连不上手机：今天的那份留着；昨天的收掉，不当成今天的
+            if !Calendar.current.isDateInToday(at) { (day, loaded) = (Day(), false) }
+            failed = !loaded
+            return
+        }
+        (day, loaded, failed, at) = (d.merged(into: day, asked: asked), true, false, .now)
     }
 
     private func toggle(_ r: Row) {

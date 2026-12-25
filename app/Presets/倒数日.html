@@ -66,10 +66,10 @@ function left(x,t=today()){return Math.round((next(x,t)-t)/86400000)}
 // t 那天排在最前面的：最近的将来，都过了就最近的过去
 function order(t){return days.slice().sort((a,b)=>{const p=left(a,t),q=left(b,t);return (p<0)-(q<0)||Math.abs(p)-Math.abs(q)})}
 function first(t){const l=order(t);return l.find(x=>left(x,t)>=0)||l[0]}
-// 小组件上那一条：以后三十天的一起写好，应用不开着也每天换
+// 小组件上那一条：以后一年的一起写好，应用不开着也每天换
 function show(){const say=n=>EN?(n===0?'Today':n>0?n+(n===1?' day left':' days left'):(-n)+(n===-1?' day ago':' days ago')):(n===0?'就是今天':n>0?'还有 '+n+' 天':'已经 '+(-n)+' 天'),
   on=k=>{const t=today();t.setDate(t.getDate()+k);const x=first(t);return [+t,say(left(x,t)),x.n]};
-  try{if(!days.length)return newhome.widget('','');const a=on(0);newhome.widget(a[2],a[1],[...Array(30).keys()].map(k=>on(k+1)))}catch(e){}}
+  try{if(!days.length)return newhome.widget('','');const a=on(0);newhome.widget(a[2],a[1],[...Array(366).keys()].map(k=>on(k+1)))}catch(e){}}
 function words(n){return EN?(n===0?'Today':n>0?'Days Left':'Days Ago'):(n===0?'就是今天':n>0?'还有':'已经')}
 function save(){localStorage.setItem('days',JSON.stringify(days))}
 function form(x){edit=x?x.i:null;base=x?{...x,y:!!x.y}:null;$('#name').value=x?x.n:'';$('#date').value=x?x.d:'';$('#yearly').checked=!!(x&&x.y);$('#go').textContent=t(x?'保存':'添加');$('#cap').textContent=t(x?'编辑':'添加');$('#cancel').hidden=!x}
