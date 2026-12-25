@@ -29,6 +29,14 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     var fy: Double? = nil
     var zoom: Double? = nil      // 照片放大多少（1 到 4）
     var ai: Bool? = nil          // AI 放上来的（home_board）：它自己拿掉、改字不用先问
+
+    /// 编辑页开着的这会儿 AI 也改了这一块：old 是打开时的样子，now 是现在的。自己动过的照自己的，没动的照现在的
+    static func merge(_ old: Slab, _ mine: Slab, _ now: Slab) -> Slab {
+        func parts(_ s: Slab) -> [String: Any]? { (try? JSONEncoder().encode(s)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } }
+        guard old != now, let a = parts(old), let b = parts(mine), var c = parts(now) else { return mine }
+        for k in Set(a.keys).union(b.keys) where (a[k] as? NSObject) != (b[k] as? NSObject) { c[k] = b[k] }
+        return (try? JSONSerialization.data(withJSONObject: c)).flatMap { try? JSONDecoder().decode(Slab.self, from: $0) } ?? mine
+    }
 }
 
 extension Slab {
@@ -264,9 +272,8 @@ struct BoardView<Line: View>: View {
         .askDelete($tossing, title: { String(localized: "从首页移除\(label($0))？") }, message: { _ in String(localized: "其中的内容也会一起删除，删除后无法恢复。") }, button: String(localized: "移除")) { drop($0) }
         .sheet(item: $opened, onDismiss: { newborn = nil }) { s in
             SlabEdit(slab: s, cell: cell, words: !arranging, fresh: newborn == s.id) { new in
-                if var new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
-                    if new.text == s.text { new.text = slabs[k].text }      // 没动字：编辑期间 AI 改过的字留着
-                    slabs[k] = new
+                if let new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
+                    slabs[k] = Slab.merge(s, new, slabs[k])
                     if new.photo != s.photo { letGo(s.photo) }      // 换了照片：原来那张
                 }
                 else if new == nil { slabs.removeAll { $0.id == s.id }; letGo(s.photo) }

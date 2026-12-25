@@ -8,6 +8,12 @@ nonisolated struct FaceMark: Codable, Equatable, Sendable {
     var key: String { (by ?? "") + "|\(part ?? 0)" }
 }
 
+/// 一版回复上的表情：对方贴给它的、它这版贴给对方的
+nonisolated struct FaceSet: Codable, Equatable, Sendable {
+    var marks: [FaceMark] = []
+    var gave: FaceNote?
+}
+
 /// 给哪句贴了什么。两处用：AI 的回复带着它给对方那句贴的；对方的一句带着这之前给 AI 的话贴的（发出去时写给 AI 看）
 nonisolated struct FaceNote: Codable, Equatable, Sendable {
     var to: UUID

@@ -304,7 +304,7 @@ struct Talk: View {
     private func hold() {
         let mine = tail.move()
         tail.held = true
-        func go() { withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) } }
+        func go() { withAnimation(Motion.pick(.smooth(duration: 0.3))) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) } }
         go()
         Task { @MainActor in
             for k in 0..<2 {
@@ -342,7 +342,7 @@ struct Talk: View {
         guard tail.pending == id else { tail.mark(last ? "x2" : "x1"); return }
         if last { tail.pending = nil }
         tail.mark((last ? "L2" : "L1") + (tail.reader == nil ? "!" : "") + "s\(Int(tail.space))")
-        withAnimation(.smooth(duration: 0.3)) { tail.reader?.scrollTo(id, anchor: .top) }
+        withAnimation(Motion.pick(.smooth(duration: 0.3))) { tail.reader?.scrollTo(id, anchor: .top) }
     }
 
     /// 排这一页要先算好的：谁跟谁是同一个回复、工具行并到哪、整段复制的字、时间标在哪
@@ -414,8 +414,8 @@ struct Talk: View {
         guard tail.still, tail.pending == nil else { tail.owed = true; return }      // 还在滚、刚发的那句还没顶到位：停下来再收
         tail.mark("settle")
         guard tail.floor <= tail.room + 20, home.foot == nil else { tail.anchor = nil; return }      // 正往上翻着看前面的：只把空白拿掉，不把人拽回底下
-        withAnimation(.smooth(duration: 0.35)) { tail.anchor = nil }
-        DispatchQueue.main.async { withAnimation(.smooth(duration: 0.35)) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) } }
+        withAnimation(Motion.pick(.smooth(duration: 0.35))) { tail.anchor = nil }
+        DispatchQueue.main.async { withAnimation(Motion.pick(.smooth(duration: 0.35))) { tail.reader?.scrollTo(Talk.endID, anchor: .bottom) } }
     }
 
     /// 一轮只用了工具、没说话也没想，工具又并到后面那行去了：这一段什么都不画，间隔也不留（不然「思考过程」下面平白空一截）
@@ -847,7 +847,7 @@ private struct Row: View {
             Button("编辑", systemImage: "pencil") { home.lineEdit = bubble }
             Button("删除", systemImage: "trash", role: .destructive) {
                 let n = home.removalCount([bubble])
-                if n > 1 { asking = n } else { withAnimation { home.remove(bubble) } }
+                if n > 1 { asking = n } else { withAnimation(Motion.pick(Motion.layout)) { home.remove(bubble) } }
             }
         }
     }
@@ -874,7 +874,7 @@ private struct RemoveAsk: ViewModifier {
     private var go: some View {
         Button("删除 \(count) 条消息", role: .destructive) {
             let n = home.removalCount([bubble])
-            if n == count { withAnimation { home.remove(bubble) } } else { Task { try? await Task.sleep(for: .milliseconds(400)); count = n } }      // 这期间又多了回复：按新的条数再问一次
+            if n == count { withAnimation(Motion.pick(Motion.layout)) { home.remove(bubble) } } else { Task { try? await Task.sleep(for: .milliseconds(400)); count = n } }      // 这期间又多了回复：按新的条数再问一次
         }
     }
     private var note: Text { Text("此消息及其后的 AI 回复将一并删除，其中的提醒和预约也会取消。删除后几秒内可以撤销。") }
@@ -1084,23 +1084,24 @@ private struct Composer: View {
         if home.say(words, pictures: picked, files: docs) { text = ""; picked = []; docs = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil; home.typedFiles[home.id] = nil; home.keepUnsent() }
     }
 
+    @State private var caret = 0      // 刚才改到第几个字：在一段话中间补「@」也认得出
+
     /// 群聊里打了「@」：后面跟着的字（还没选好是谁）
     private var mentioning: String? {
-        guard home.isGroup, let r = text.range(of: "@", options: .backwards) else { return nil }
-        let after = text[r.upperBound...]
-        return after.count <= 12 && !after.contains(where: \.isWhitespace) ? String(after) : nil
+        home.isGroup ? Crowd.calling(text, caret) : nil
     }
 
     private var mentionable: [Mind] {
         guard let q = mentioning else { return [] }
         let here = home.members.compactMap { id in home.minds.first { $0.id == id } }
-        return q.isEmpty ? here : here.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return q.isEmpty ? here : here.filter { $0.name != q && $0.name.localizedCaseInsensitiveContains(q) }      // 名字已经写全的不用再选
     }
 
     /// 选了谁：把「@半截」换成「@名字 」
     private func mention(_ m: Mind) {
-        guard let r = text.range(of: "@", options: .backwards) else { return }
-        text = String(text[..<r.lowerBound]) + "@" + m.name + " "
+        guard let q = mentioning else { return }
+        let rest = String(text.dropFirst(caret))
+        text = String(text.prefix(caret).dropLast(q.count + 1)) + "@" + m.name + (rest.first?.isWhitespace == true ? "" : " ") + rest
     }
 
     var body: some View {
@@ -1244,6 +1245,7 @@ private struct Composer: View {
         .onDisappear { present = false }
         .animation(Motion.pick(Motion.control), value: tape.on)
         .onChange(of: text) { old, now in
+            if home.isGroup { caret = Crowd.caret(old, now) }
             if restoring { restoring = false; return }
             Home.setDraft(home.id, now)      // 边打边存：退出 App 也不丢
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等

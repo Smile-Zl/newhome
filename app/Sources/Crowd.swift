@@ -56,6 +56,23 @@ nonisolated enum Crowd {
         return u.isEmpty ? "" : text
     }
 
+    /// 刚才这一下改到哪儿（从头数第几个字后面）：前后一样的都去掉，剩下那截的末尾
+    static func caret(_ old: String, _ now: String) -> Int {
+        let a = Array(old), b = Array(now), most = min(a.count, b.count)
+        var head = 0, tail = 0
+        while head < most, a[head] == b[head] { head += 1 }
+        while tail < most - head, a[a.count - 1 - tail] == b[b.count - 1 - tail] { tail += 1 }
+        return b.count - tail
+    }
+
+    /// 正在打的「@谁」：改到的那儿往前找最近的 @，中间没有空格、不太长才算。回 @ 后面那几个字
+    static func calling(_ text: String, _ caret: Int) -> String? {
+        let head = text.prefix(caret)
+        guard let at = head.lastIndex(of: "@") else { return nil }
+        let q = head[head.index(after: at)...]
+        return q.count <= 12 && !q.contains(where: \.isWhitespace) ? String(q) : nil
+    }
+
     /// 开头那段里的群聊说明
     /// 她让它们自己聊：「你们聊聊」「你们俩商量一下」「你们讨论」……
     static func talking(_ said: String) -> Bool {

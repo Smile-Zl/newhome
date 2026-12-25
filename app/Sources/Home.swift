@@ -36,6 +36,14 @@ import UserNotifications
     var edited = false                          // 她改过这句（AI 的话被她改了，AI 会知道）
     var versions: [String] = []                 // 「重新说」以后，以前那几版也留着（连同现在这版）
     var pick = 0                                // 现在用的是第几版
+    @ObservationIgnored var faces: [FaceSet] = [] // 每一版各自贴的表情（现在这版的以 marks、gave 为准）
+    /// 跟 versions 一样多，现在这版的填进去
+    var allFaces: [FaceSet] {
+        let n = max(versions.count, 1)
+        var f = Array((faces + Array(repeating: FaceSet(), count: max(n - faces.count, 0))).prefix(n))
+        f[f.indices.contains(pick) ? pick : n - 1] = FaceSet(marks: marks, gave: gave)
+        return f
+    }
     @ObservationIgnored var kin: [UUID] = []    // 最新那版分了几段说：前面那几段是哪几句
     @ObservationIgnored var who = ""            // 群聊里是哪一家说的
     var called = false                          // 在语音通话里说的
@@ -67,6 +75,7 @@ import UserNotifications
         (quote, quoteOf, ears) = (l.quote, l.quoteOf, l.ears ?? [])
         (edited, versions, pick) = (l.edited ?? false, l.versions ?? [], l.pick ?? 0)
         kin = l.kin ?? []
+        faces = l.faces ?? []
         who = l.who ?? ""
         called = l.call ?? false
         cue = l.cue ?? false
@@ -329,6 +338,7 @@ import UserNotifications
     @ObservationIgnored var speaking: String?    // 这一回是哪一家在说（群里用）
     var cloudBusy = false                        // 正在往 iCloud 备份
     @ObservationIgnored var olderFace: (marks: [FaceMark], gave: FaceNote?) = ([], nil)      // 换下来的那版上贴的表情
+    @ObservationIgnored var olderFaces: [FaceSet] = []      // 换下来的那几版各自贴的，跟 older 一一对着
     @ObservationIgnored var olderWho = ""        // 「重新说」换下来的那几版是哪家说的
     @ObservationIgnored var heard = 0            // 她说过几句（这次打开 app 以来）
     @ObservationIgnored var looking = false { didSet { see() } }      // 聊天页正在屏幕上
@@ -1257,21 +1267,23 @@ import UserNotifications
         else if let last = bubbles.last, last.trouble != nil {      // 卡住了，从卡住的地方接着来
             bubbles.removeLast()
             if !last.mine, !last.text.isEmpty, last.acts.isEmpty {      // 已经写出来的半截先留着：这回写成了才扔，没写成放回来
+                olderFaces = [FaceSet(marks: last.marks, gave: last.gave)]
                 (older, olderWho, olderFace, olderLine, olderAfter, olderHalf) = ([last.text], last.who, (last.marks, last.gave), line(last), bubbles.last?.id, true)
             }
         }
         else if !guest {
             // 动过的手不重来；说过的话留着当旧版本，新的说完可以左右切
-            var old: [String] = [], was0: Page.Line?, said = 0
+            var old: [String] = [], faces: [FaceSet] = [], was0: Page.Line?, said = 0
             while let last = bubbles.last, !last.mine, last.acts.isEmpty, last.who == was {      // 只重说最后那一家，前面别家的不动（群聊转回单聊以后也一样）
                 if old.isEmpty { olderFace = (last.marks, last.gave) }
                 if !last.text.isEmpty { said += 1; if was0 == nil { was0 = line(last) } }
-                if !last.text.isEmpty { old.insert(contentsOf: last.versions.isEmpty ? [last.text] : last.versions, at: 0) }
+                if !last.text.isEmpty { old.insert(contentsOf: last.versions.isEmpty ? [last.text] : last.versions, at: 0); faces.insert(contentsOf: last.allFaces, at: 0) }
                 untold([last.id])
                 bubbles.removeLast()
             }
             older = Array(old.suffix(8))
-            if said > 1 { was0?.text = older.last ?? ""; was0?.versions = older.count > 1 ? older : nil; was0?.pick = older.count > 1 ? older.count - 1 : nil }      // 分了几段说的：并成几版
+            olderFaces = Array(faces.suffix(8))
+            if said > 1 { was0?.text = older.last ?? ""; was0?.versions = older.count > 1 ? older : nil; was0?.pick = older.count > 1 ? older.count - 1 : nil; was0?.faces = older.count > 1 ? olderFaces : nil }      // 分了几段说的：并成几版
             olderWho = was
             olderLine = was0
             olderAfter = bubbles.last?.id
@@ -1577,6 +1589,7 @@ import UserNotifications
             if !older.isEmpty, trouble == nil, b.trouble == nil, let last = made.last(where: { x in !x.text.isEmpty && bubbles.contains { $0 === x } }) {      // 说完话又动了手、最后没再补字的：有字的那句算新的一版
                 last.versions = older + [last.text]
                 last.pick = last.versions.count - 1
+                last.faces = olderFaces
                 last.kin = made.filter { $0 !== last && !$0.text.isEmpty }.map(\.id)
                 older = []
             } else {
@@ -1906,6 +1919,7 @@ import UserNotifications
         l.gave = b.gave
         l.quoteOf = b.quoteOf
         if b.versions.count > 1, !b.kin.isEmpty { l.kin = b.kin }
+        if b.versions.count > 1, b.allFaces.contains(where: { $0 != FaceSet() }) { l.faces = b.allFaces }
         if !b.memo.isEmpty, !b.memoBy.isEmpty { l.memoBy = b.memoBy }
         if b.searched { l.searched = true }
         if !b.ears.isEmpty { l.ears = b.ears }
@@ -2469,7 +2483,7 @@ extension Home {
         let back = Bubble(mine: false, text: older[older.count - 1])
         back.who = olderWho      // 群里放回去的还是原来那家说的
         (back.marks, back.gave) = olderFace
-        if older.count > 1 { (back.versions, back.pick) = (older, older.count - 1) }
+        if older.count > 1 { (back.versions, back.pick, back.faces) = (older, older.count - 1, olderFaces) }
         return back
     }
 
@@ -2510,10 +2524,13 @@ extension Home {
                 let to = b.id.uuidString, before = maskMoving, moves = from
                 maskMoving = Task { await before?.value; for f in moves.reversed() { try? await vault.shiftMasks(from: f.id, to: to, by: f.at) } }      // 它自己那段先挪，不把刚搬来的又挪一遍
             }
-            for x in mates { (x.text, x.raw) = ("", "") }
+            if b.gave == nil { b.gave = mates.last { $0.gave != nil }?.gave }      // 前面那几段贴的表情也是这一版的
+            for x in mates { (x.text, x.raw, x.gave) = ("", "", nil) }
             b.kin = []
         }
+        b.faces = b.allFaces      // 每一版贴的表情跟着那一版走，不然旧话上还挂着新话的
         b.pick = i
+        (b.marks, b.gave) = (b.faces[i].marks, b.faces[i].gave)
         b.text = b.versions[i]
         b.raw = ""      // 原样是那一版的，换了就不带
         lineTurn += 1

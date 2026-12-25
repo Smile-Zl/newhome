@@ -30,6 +30,45 @@ import Foundation
         #expect(Set(Reaction.more).count == Reaction.more.count)
     }
 
+    @Test func 每一版的表情各归各的() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), id = UUID(), said = UUID()
+        let her = Page.Line(id: said, mine: true, text: "晚安", at: .now)
+        var its = Page.Line(id: UUID(), mine: false, text: "第二版")
+        (its.who, its.versions, its.pick) = ("deepseek", ["第一版", "第二版"], 1)
+        its.gave = FaceNote(to: said, face: "🌙")
+        its.faces = [FaceSet(marks: [FaceMark(face: "❤️")]), FaceSet()]
+        try shelf.save(Page(id: id, lines: [her, its], owner: "deepseek"), [Entry(id: id, title: "晚安", date: .now, who: "deepseek")])
+        let home = Home(shelf: shelf)
+        home.seat([Mind(id: "deepseek", name: "DeepSeek", base: "x", style: .openai, models: ["m"], model: "m")], using: "deepseek")
+        home.open(id)
+        let b = try #require(home.bubbles.last)
+        #expect(b.text == "第二版" && b.marks.isEmpty && b.gave?.face == "🌙")
+        home.pick(b, 0)
+        #expect(b.text == "第一版" && b.marks.map(\.face) == ["❤️"] && b.gave == nil)
+        let again = Bubble(home.line(b))      // 存了再打开也一样
+        home.pick(b, 1)
+        #expect(b.marks.isEmpty && b.gave?.face == "🌙")
+        let kept: [String?] = again.allFaces.map { $0.gave?.face }
+        #expect(kept == [nil, "🌙"] && again.marks.count == 1)
+    }
+
+    @Test func 话中间补的提及() {
+        #expect(Crowd.caret("你好世界", "你好@世界") == 3 && Crowd.caret("", "@") == 1 && Crowd.caret("a@b", "a@") == 2 && Crowd.caret("一样", "一样") == 2)
+        #expect(Crowd.calling("你好@世界", 3) == "" && Crowd.calling("你好@Ki 世界", 5) == "Ki" && Crowd.calling("@Kimi 你好", 8) == nil && Crowd.calling("你好", 2) == nil && Crowd.calling("你好@世界", 1) == nil)
+    }
+
+    @Test func 编辑时AI也改了同一块() {
+        var old = Slab(kind: .note)
+        old.text = "买菜"
+        var mine = old, now = old
+        mine.turn = 5
+        (now.text, now.paper) = ("买菜、买奶", "#FFEEAA")
+        let m = Slab.merge(old, mine, now)
+        #expect(m.turn == 5 && m.text == "买菜、买奶" && m.paper == "#FFEEAA" && m.id == old.id)
+        mine.text = nil      // 自己删空的，不让它又冒出来
+        #expect(Slab.merge(old, mine, now).text == nil && Slab.merge(old, mine, old) == mine)
+    }
+
     @Test func 贴了什么它看得到() async throws {
         let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), id = UUID()
         let her = Page.Line(id: UUID(), mine: true, text: "今天有点累", at: .now)
