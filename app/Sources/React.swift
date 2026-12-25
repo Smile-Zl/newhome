@@ -12,6 +12,7 @@ nonisolated struct FaceMark: Codable, Equatable, Sendable {
 nonisolated struct FaceSet: Codable, Equatable, Sendable {
     var marks: [FaceMark] = []
     var gave: FaceNote?
+    var sources: [Source]?      // 那一版的网页出处，也跟着版本走
 }
 
 /// 给哪句贴了什么。两处用：AI 的回复带着它给对方那句贴的；对方的一句带着这之前给 AI 的话贴的（发出去时写给 AI 看）

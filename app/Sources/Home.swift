@@ -21,6 +21,7 @@ import UserNotifications
     @ObservationIgnored var memoBy = ""        // 替哪个 AI 翻的（群里各家不共用）
     @ObservationIgnored var memoAt = 0         // 贴的时候忘掉过几次
     @ObservationIgnored var searched = false   // 它这句自己联网搜过
+    var sources: [Source] = []                 // 它标出来的网页出处：回复底下那行「来源」
     @ObservationIgnored var ears: [String] = []      // 群聊：说这句时在场的有谁（之后拉进来、请出去都不变）
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     var files: [String] = []                   // 带的文件（「资料」里的文件名）
@@ -41,7 +42,7 @@ import UserNotifications
     var allFaces: [FaceSet] {
         let n = max(versions.count, 1)
         var f = Array((faces + Array(repeating: FaceSet(), count: max(n - faces.count, 0))).prefix(n))
-        f[f.indices.contains(pick) ? pick : n - 1] = FaceSet(marks: marks, gave: gave)
+        f[f.indices.contains(pick) ? pick : n - 1] = FaceSet(marks: marks, gave: gave, sources: sources.isEmpty ? nil : sources)
         return f
     }
     @ObservationIgnored var kin: [UUID] = []    // 最新那版分了几段说：前面那几段是哪几句
@@ -71,6 +72,7 @@ import UserNotifications
         (memo, memoAt, memoBy, searched) = (l.memo ?? "", l.memoAt ?? 0, l.memoBy ?? "", l.searched ?? false)
         (pictures, sight, at) = (l.pictures ?? [], l.sight ?? "", l.at)
         files = l.files ?? []
+        sources = l.sources ?? []
         meme = l.meme ?? ""
         (marks, gave, felt) = (l.marks ?? [], l.gave, l.felt ?? [])
         when = l.when ?? (l.at.map(Home.stamp) ?? "")
@@ -1333,7 +1335,7 @@ import UserNotifications
             unread([last.id])
             bubbles.removeLast()
             if !last.mine, !last.text.isEmpty, last.acts.isEmpty {      // 已经写出来的半截先留着：这回写成了才扔，没写成放回来
-                olderFaces = [FaceSet(marks: last.marks, gave: last.gave)]
+                olderFaces = [FaceSet(marks: last.marks, gave: last.gave, sources: last.sources.isEmpty ? nil : last.sources)]
                 (older, olderWho, olderFace, olderLine, olderAfter, olderHalf) = ([last.text], last.who, (last.marks, last.gave), line(last), bubbles.last?.id, true)
             }
         }
@@ -1350,7 +1352,7 @@ import UserNotifications
             }
             older = Array(old.suffix(8))
             olderFaces = Array(faces.suffix(8))
-            if said > 1 { was0?.text = older.last ?? ""; was0?.versions = older.count > 1 ? older : nil; was0?.pick = older.count > 1 ? older.count - 1 : nil; was0?.faces = older.count > 1 ? olderFaces : nil; was0?.marks = olderFaces.last?.marks; was0?.gave = olderFaces.last?.gave }      // 分了几段说的：并成几版
+            if said > 1 { was0?.text = older.last ?? ""; was0?.versions = older.count > 1 ? older : nil; was0?.pick = older.count > 1 ? older.count - 1 : nil; was0?.faces = older.count > 1 ? olderFaces : nil; was0?.marks = olderFaces.last?.marks; was0?.gave = olderFaces.last?.gave; was0?.sources = olderFaces.last?.sources }      // 分了几段说的：并成几版
             olderWho = was
             olderLine = was0
             olderAfter = bubbles.last?.id
@@ -1554,6 +1556,7 @@ import UserNotifications
                         said = try await ink(client.reply(again, model: mind.model, system: system, off: toolsOff, blocked: now, later: later, blind: blind), into: b, to: heardLast, thinking: first)
                     }
                     if said.searched { b.searched = true }
+                    if !said.sources.isEmpty { b.sources = said.sources }
                     while away(chat, b), !Task.isCancelled {      // 写的时候去了别的对话：别碰眼前这段
                         guard !said.acts.isEmpty || said.paused else {      // 说完了：存进那段就完
                             spend(said.usage, on: b, model: mind.model, base: mind.base)
@@ -2010,6 +2013,7 @@ import UserNotifications
         if b.versions.count > 1, b.allFaces.contains(where: { $0 != FaceSet() }) { l.faces = b.allFaces }
         if !b.memo.isEmpty, !b.memoBy.isEmpty { l.memoBy = b.memoBy }
         if b.searched { l.searched = true }
+        if !b.sources.isEmpty { l.sources = b.sources }
         if !b.ears.isEmpty { l.ears = b.ears }
         if !b.felt.isEmpty { l.felt = b.felt }
         return l
@@ -2642,12 +2646,13 @@ extension Home {
                 ahead += x.text.filter { $0 == Home.split }.count
             }
             b.marks = marks
-            for x in mates { (x.text, x.raw, x.gave, x.marks) = ("", "", nil, []) }
+            b.sources = Source.merge((mates + [b]).flatMap(\.sources))
+            for x in mates { (x.text, x.raw, x.gave, x.marks, x.sources) = ("", "", nil, [], []) }
             b.kin = []
         }
         b.faces = b.allFaces      // 每一版贴的表情跟着那一版走，不然旧话上还挂着新话的
         b.pick = i
-        (b.marks, b.gave) = (b.faces[i].marks, b.faces[i].gave)
+        (b.marks, b.gave, b.sources) = (b.faces[i].marks, b.faces[i].gave, b.faces[i].sources ?? [])
         b.text = b.versions[i]
         b.raw = ""      // 原样是那一版的，换了就不带
         lineTurn += 1
@@ -2669,7 +2674,7 @@ extension Home {
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
-        (n.quoteOf, n.memoBy, n.searched, n.ears) = (b.quoteOf, b.memoBy, b.searched, b.ears)
+        (n.quoteOf, n.memoBy, n.searched, n.ears, n.sources) = (b.quoteOf, b.memoBy, b.searched, b.ears, b.sources)
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
         (n.marks, n.gave, n.felt) = (b.marks, b.gave, b.felt)
         if b.mine { n.memo = "" }      // 按旧的那句翻出来的记忆：不跟着新的走

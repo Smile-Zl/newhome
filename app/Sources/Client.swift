@@ -13,7 +13,27 @@ nonisolated struct Turn: Equatable, Sendable {
     var sight = ""                 // 手机从图里认出的字：看不了图的模型拿这个
 }
 
-nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var unseen = false; var searched = false; var paused = false; var cut = false }      // cut：话太长，被那边截在半句      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的      // unseen：图没给它看（连同只嫌某一张的）
+nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var unseen = false; var searched = false; var paused = false; var cut = false; var sources: [Source] = [] }      // cut：话太长，被那边截在半句      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的      // unseen：图没给它看（连同只嫌某一张的）
+/// AI 联网搜了以后，标出来的一个网页出处
+nonisolated struct Source: Codable, Equatable, Hashable, Sendable {
+    var title: String
+    var url: String
+
+    init?(title: String, url: String) {
+        guard let u = URL(string: url), ["http", "https"].contains(u.scheme?.lowercased() ?? ""), u.host() != nil else { return nil }      // 别的不认：点开是要进浏览器的
+        self.title = String(title.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200))
+        self.url = url
+    }
+
+    /// 给人看的网站名
+    var host: String { let h = URL(string: url)?.host() ?? url; return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h }
+
+    /// 同一个网页只留一回
+    static func merge(_ all: [Source]) -> [Source] {
+        var seen = Set<String>()
+        return all.filter { seen.insert($0.url).inserted }
+    }
+}
 nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), used(Usage), end(Said) }      // doing：在动哪只手，写了多少字
 
 /// 连家里的电脑、设备：没给「本地网络」权限时，系统报的是「没连网」，为什么写在里头
@@ -103,6 +123,20 @@ nonisolated struct Reader {
     private var searched = false  // 那边自己联网搜过（千问在用量里说）
     private var items: [Int: [String: Any]] = [:], newer = false      // OpenAI 新接口：第几条 → 它发来的原样
     private var spoke = -1, mused = false      // 上一截字是第几条的；已经想过一段了
+    private var cited: [Source] = []      // 它标出来的网页出处
+    /// 各家给的样子不一样：Claude 说一处标一处，OpenAI 叫 url_citation，智谱、Perplexity 给一串搜到的网页
+    private mutating func cite(_ all: Any?) {
+        for x in all as? [Any] ?? [] {
+            let d = x as? [String: Any], e = d?["url_citation"] as? [String: Any] ?? d
+            guard let u = e?["url"] as? String ?? e?["link"] as? String ?? x as? String, let one = Source(title: e?["title"] as? String ?? "", url: u) else { continue }
+            if cited.count < 30, !cited.contains(where: { $0.url == u }) { cited.append(one) }
+        }
+    }
+    /// OpenAI 新接口：说的话里带的
+    private mutating func cite(item: [String: Any]?) {
+        for c in item?["content"] as? [[String: Any]] ?? [] { cite(c["annotations"]) }
+    }
+
     mutating func surelySearched() { searched = true }
 
     // 有的模型把想的夹在正文开头：<think>……</think>（MiniMax、本地跑的 R1、不少中转）。挑出来算思考，不混在话里
@@ -212,6 +246,7 @@ nonisolated struct Reader {
         } else if style == .claude, let all = d["content"] as? [[String: Any]] {
             if let u = d["usage"] as? [String: Any] { usage.claude(u) }
             (blocks, why) = (all, d["stop_reason"] as? String ?? "end_turn")
+            for b in all { cite(b["citations"]) }
             for (i, b) in all.enumerated() { if let x = b["input"] as? [String: Any] { half[i] = JSON.write(x) } }
             let words = all.compactMap { $0["text"] as? String }.joined(separator: "\n\n")
             news = words.isEmpty ? nil : .text(words)
@@ -235,6 +270,7 @@ nonisolated struct Reader {
             }
         }
         guard blocks.indices.contains(i) else { return nil }
+        if let c = delta["citation"] { cite([c]); return nil }
         for k in ["text", "thinking", "signature"] { if let s = delta[k] as? String { blocks[i][k] = (blocks[i][k] as? String ?? "") + s } }
         if let s = delta["partial_json"] as? String {
             half[i, default: ""] += s
@@ -250,10 +286,12 @@ nonisolated struct Reader {
             if let s = (u["x_tools"] as? [String: Any])?["search"] as? [String: Any], ((s["count"] as? Int) ?? 0) > 0 { searched = true }      // 千问说它这次联网搜了
         }
         if d["web_search"] != nil { searched = true }      // 智谱把搜到的网页带在回复里
+        for k in ["web_search", "search_results", "citations"] { cite(d[k]) }
         guard let choice = (d["choices"] as? [[String: Any]])?.first else { return nil }
         if let r = choice["finish_reason"] as? String { why = r }
         guard let delta = choice["delta"] as? [String: Any] else { return nil }
         if (delta["annotations"] as? [Any])?.isEmpty == false { searched = true }      // OpenRouter、OpenAI 搜过会标出处
+        cite(delta["annotations"])
         let idea = delta["reasoning_content"] as? String ?? ""
         thought += idea
         var doing: News?
@@ -297,7 +335,10 @@ nonisolated struct Reader {
             default: return nil
             }
         case "response.output_item.done":
-            if let item { items[n] = item }
+            if let item { items[n] = item; cite(item: item) }
+            return nil
+        case "response.output_text.annotation.added":
+            if let a = d["annotation"] { cite([a]) }
             return nil
         case "response.function_call_arguments.delta":
             half[n, default: ""] += bit
@@ -314,7 +355,7 @@ nonisolated struct Reader {
         case "response.reasoning_summary_part.added": return mused ? .thought("\n\n") : nil      // 想的一小节一小节来
         case "response.completed", "response.incomplete":
             if let u = reply?["usage"] as? [String: Any] { usage.modern(u) }
-            for (i, x) in (reply?["output"] as? [[String: Any]] ?? []).enumerated() where items[i] == nil { items[i] = x }
+            for (i, x) in (reply?["output"] as? [[String: Any]] ?? []).enumerated() where items[i] == nil { items[i] = x; cite(item: x) }
             why = kind == "response.completed" ? "done" : (reply?["incomplete_details"] as? [String: Any])?["reason"] as? String ?? "length"
             return nil
         default: return nil
@@ -339,7 +380,7 @@ nonisolated struct Reader {
             out.append(x)
         }
         if why == "content_filter", text.isEmpty, acts.isEmpty { throw Trouble.other(String(localized: "AI 拒绝了此请求")) }
-        return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "output": out]), usage: usage, searched: searched, cut: Reader.over.contains(why))
+        return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "output": out]), usage: usage, searched: searched, cut: Reader.over.contains(why), sources: cited)
     }
 
     /// 动手动到一半停了：写得太长被那边截住的，直说（原样再来一次还是会截住）
@@ -367,7 +408,7 @@ nonisolated struct Reader {
                 if let got = half[i], let d = JSON.read(got) { all[i]["input"] = d }
             }
             all.removeAll { $0.isEmpty || ($0["type"] as? String == "text" && ($0["text"] as? String ?? "").isEmpty) }
-            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage, searched: all.contains { $0["type"] as? String == "web_search_tool_result" }, paused: why == "pause_turn", cut: Reader.over.contains(why))
+            return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage, searched: all.contains { $0["type"] as? String == "web_search_tool_result" }, paused: why == "pause_turn", cut: Reader.over.contains(why), sources: cited)
         }
         var all = calls
         for i in all.indices {
@@ -383,7 +424,7 @@ nonisolated struct Reader {
         var m: [String: Any] = ["role": "assistant", "content": tagged ? whole : text]      // 夹着想的那种：连着动手时要原样还回去
         if !thought.isEmpty { m["reasoning_content"] = thought }
         if !all.isEmpty { m["tool_calls"] = all }
-        return Said(text: text, acts: acts, raw: JSON.write(m), usage: usage, searched: searched, cut: Reader.over.contains(why))
+        return Said(text: text, acts: acts, raw: JSON.write(m), usage: usage, searched: searched || !cited.isEmpty, cut: Reader.over.contains(why), sources: cited)
     }
 }
 

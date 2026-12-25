@@ -472,3 +472,7 @@ Sources	正在下载视频		Downloading Video
 Sources	群聊已删除		Group Deleted
 Sources	记忆已删除		Memory Deleted
 Sources	已添加到新对话		Added to New Chat
+Sources	来源		Sources
+Sources	来源 · %lld		Sources · %lld
+Sources	来源，%lld 个网页		one:Sources, %lld webpage|other:Sources, %lld webpages
+Sources	来源：%@		Sources: %@

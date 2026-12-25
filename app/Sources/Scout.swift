@@ -171,7 +171,10 @@ extension Home {
         // 半路停的、想调工具的、没搜到任何新东西的：都不算查好
         guard !said.paused, said.acts.isEmpty, !hits.isEmpty || said.searched else { return nil }
         let t = said.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? nil : t
+        guard !t.isEmpty, !said.sources.isEmpty, !t.contains("](http") else { return t.isEmpty ? nil : t }
+        // 它在那边搜到的网页：结果是一句话存着的，出处写在后面，点得开
+        let from = said.sources.prefix(3).map { s in "[\((s.title.isEmpty ? s.host : s.title).filter { !"[]()\n".contains($0) })](\(s.url))" }
+        return t + "\n\n" + String(localized: "来源：\(from.joined(separator: String(localized: "、")))")
     }
 
     /// 点开了查好的跟进：结果直接作为它的话放进那段对话，不再花一次钱（同一条只放一次）

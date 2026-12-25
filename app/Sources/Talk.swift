@@ -352,6 +352,7 @@ struct Talk: View {
         var carry: [ObjectIdentifier: [Act]] = [:]
         var folded = Set<ObjectIdentifier>()
         var whole: [ObjectIdentifier: String] = [:]
+        var sources: [ObjectIdentifier: [Source]] = [:]      // 这个回复的网页出处，跟按钮放在同一段
         var stamps: (above: [ObjectIdentifier: Date], below: [ObjectIdentifier: Date]) = ([:], [:])
     }
 
@@ -377,13 +378,15 @@ struct Talk: View {
             }
         }
         // 一个回复（连着的几段）：朗读、复制这些放在最后一段有字、没出错的那段下面，复制的是整个回复
-        var whole: [ObjectIdentifier: String] = [:], run: [Bubble] = []
+        var whole: [ObjectIdentifier: String] = [:], sources: [ObjectIdentifier: [Source]] = [:], run: [Bubble] = []
         // 还在写的那一段：它的字一直在变，这里一个字都不读。读了的话每出一个字，这一整页所有消息都要重排一遍，消息一多就卡
         let writing = home.writing || home.helping ? newest.flatMap { $0.mine ? nil : $0 } : nil
         func close() {
             if let writing, run.contains(where: { $0 === writing }) { run = []; return }      // 还在写的那个回复：写完再算
             if let owner = run.last(where: { !$0.shown.isEmpty && $0.trouble == nil }) {
                 whole[ObjectIdentifier(owner)] = run.map(\.shown).filter { !$0.isEmpty }.joined(separator: "\n\n")
+                let from = Source.merge(run.flatMap(\.sources))
+                if !from.isEmpty { sources[ObjectIdentifier(owner)] = from }
             }
             run = []
         }
@@ -400,7 +403,7 @@ struct Talk: View {
             gifts[g.to, default: []].removeAll { $0.by == b.who }      // 一家一句只留最后贴的
             gifts[g.to, default: []].append(FaceMark(face: g.face, by: b.who))
         }
-        return Prep(last: every.last { home.current === $0 || !$0.nod }?.id, gifts: gifts, joined: joined, carry: carry, folded: folded, whole: whole, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
+        return Prep(last: every.last { home.current === $0 || !$0.nod }?.id, gifts: gifts, joined: joined, carry: carry, folded: folded, whole: whole, sources: sources, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
     }
 
     /// 还在等它回、它还在写
@@ -431,7 +434,7 @@ struct Talk: View {
             if home.current === b || !b.nod {      // 只贴了个表情、没说话的那段：不占一行
                 VStack(spacing: 4) {
                     if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center).padding(.bottom, 8) }      // 隔了一阵：中间标一下时间
-                    Row(bubble: b, last: b.id == newest, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], head: !joined.contains(ObjectIdentifier(b)), gifts: p.gifts[b.id] ?? []).risen(b.up)
+                    Row(bubble: b, last: b.id == newest, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], sources: p.sources[ObjectIdentifier(b)] ?? [], head: !joined.contains(ObjectIdentifier(b)), gifts: p.gifts[b.id] ?? []).risen(b.up)
                         .modifier(Pickable(bubble: b))
                     if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading) }      // 这一段最下面的时间
                 }
@@ -700,6 +703,7 @@ private struct Row: View {
     var earlier: [Act] = []      // 前面几轮只用了工具的：并到这一段的那行里
     var folded = false           // 这一段的工具并到后面那段去了：这里不再出一行
     var whole: String? = nil     // 有就是这个回复里放按钮的那段：整个回复的字（复制用）；朗读、重说这些只在这里出一次
+    var sources: [Source] = []   // 这个回复的网页出处：底下一行「来源」
     var head = true              // 是这个回复的头一段（头像、名字只在这里标一次）
     var gifts: [FaceMark] = []   // AI 给这句（对方说的）贴的表情
     @AppStorage("showUsage") private var showUsage = false
@@ -793,6 +797,7 @@ private struct Row: View {
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
                 // 发表情不算「调用工具」：那张图自己就在上面，不再多出一行
                 if !folded, (earlier + bubble.acts).contains(where: { $0.name != "send_sticker" }) { Steps(acts: (earlier + bubble.acts).filter { $0.name != "send_sticker" }, live: home.writing && home.current === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .words, corner: 8)) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
+                if !sources.isEmpty { SourceRow(sources: sources).allowsHitTesting(!home.editingChat) }
                 if whole != nil || bubble.edited || bubble.versions.count > 1, !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {
                     HStack(spacing: 12) {
@@ -2017,10 +2022,73 @@ struct Steps: View {
     }
 }
 
-/// 一步工具调用的详情：输入、输出两块，各自能复制
-struct ActBlocks: View {
+/// 回复底下一行「来源」：AI 联网搜了以后标出来的网页，点开一条条列着
+private struct SourceRow: View {
+    let sources: [Source]
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: "link").font(.ui(.caption2))
+                Text("来源 · \(sources.count)").font(.ui(.footnote)).monospacedDigit()
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 4).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("来源，\(sources.count) 个网页")
+        .accessibilityIdentifier("聊天.来源")
+        .sheet(isPresented: $open) { SourceList(sources: sources).modifier(Follow()) }
+    }
+}
+
+private struct SourceList: View {
+    @Environment(\.dismiss) private var dismiss
+    let sources: [Source]
+
+    var body: some View {
+        NavigationStack {
+            List(sources, id: \.url) { s in
+                if let u = URL(string: s.url) {
+                    Link(destination: u) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: s.title.isEmpty ? s.url : s.title).font(.ui(.body)).foregroundStyle(.primary).lineLimit(2)
+                            Text(verbatim: s.host).font(.ui(.footnote)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .modifier(LeaveToBrowse())
+            .navigationTitle("来源").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// 弹页里点网址：先收起这一页，再打开浏览器
+private struct LeaveToBrowse: ViewModifier {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content.environment(\.openURL, OpenURLAction { u in
+            guard ["http", "https"].contains(u.scheme?.lowercased() ?? ""), !["apps.apple.com", "maps.apple.com"].contains(u.host() ?? "") else { return .systemAction }      // 跟聊天里点的一样：地图、App Store 交给系统
+            dismiss()
+            Task { try? await Task.sleep(for: .milliseconds(500)); home.browse(u) }
+            return .handled
+        })
+    }
+}
+
+/// 一步工具调用的详情：输入、输出两块，各自能复制
+struct ActBlocks: View {
     let act: Act
     @State private var copied: String?
 
@@ -2037,12 +2105,7 @@ struct ActBlocks: View {
             block(String(localized: "输入"), ActBlocks.pretty(act.input))
             if !act.result.isEmpty { block(String(localized: "输出"), ActBlocks.clean(act.result), links: true) }
         }
-        .environment(\.openURL, OpenURLAction { u in      // 搜出来的网址点得开：先收起这一页，再打开浏览器
-            guard ["http", "https"].contains(u.scheme?.lowercased() ?? ""), !["apps.apple.com", "maps.apple.com"].contains(u.host() ?? "") else { return .systemAction }      // 跟聊天里点的一样：地图、App Store 交给系统
-            dismiss()
-            Task { try? await Task.sleep(for: .milliseconds(500)); home.browse(u) }
-            return .handled
-        })
+        .modifier(LeaveToBrowse())
     }
 
     /// 网页、搜索、外部工具前面那句〔……不是吩咐……〕是嘱咐 AI 的，还没同意那句后面的〔哪一份〕是给程序认的：都不给人看
