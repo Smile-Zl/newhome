@@ -299,6 +299,7 @@ import UserNotifications
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
     @ObservationIgnored var lookAnswer: CheckedContinuation<Bool, Never>?
+    @ObservationIgnored var lookOdd: Set<UUID> = []      // 哪几条的图，借来看的那家不收
     @ObservationIgnored var lookDeclined: Set<String> = []      // 这次打开 app 里说过不借的
     var helpAsk: HelpAsk?                        // 正在问要不要让它找别家帮忙
     @ObservationIgnored var helpAnswer: CheckedContinuation<Bool, Never>?

@@ -35,7 +35,8 @@ import UIKit
         defer { h.dropPicture(n); h.dropPicture(m) }
         #expect(h.pieces(n) == 5 && h.strips([n]).count == 5 && h.strips([m]).count == 1)
         #expect(h.shares([n, m]) == [5, 1] && h.shares(Array(repeating: n, count: 9)) == Array(repeating: 2, count: 9))      // 一条里好几张长的：分着来
-        #expect(h.strips(Array(repeating: n, count: 9)).count == 18)
+        #expect(h.shares([n] + Array(repeating: m, count: 8)) == [5] + Array(repeating: 1, count: 8))
+        #expect(h.strips(Array(repeating: n, count: 9)).count == 18 && h.strips(Array(repeating: n, count: 9)).allSatisfy { (size($0).last ?? 0) <= 1700 })
     }
 
     @Test func 嫌一张图不等于看不了图() {
@@ -87,7 +88,7 @@ import UIKit
         (a.who, b.who) = ("a", "b")
         h.bubbles = [a, b]
         #expect(h.cited(a.id, mine: false) == "你说的：" && h.cited(b.id, mine: false) == "「乙 二号」说的：")
-        #expect(h.cited(UUID(), mine: false) == "你说的：" && h.cited(a.id, mine: true) == "我自己说的：")
+        #expect(h.cited(UUID(), mine: false) == "前面说过的：" && h.cited(a.id, mine: true) == "我自己说的：")
     }
 
     @Test func 以前摆的样子照那时候的图() {

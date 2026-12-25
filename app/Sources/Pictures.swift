@@ -135,7 +135,7 @@ extension Home {
 
     nonisolated static func cutUp(_ data: Data, most: Int = 8) -> [Data] {
         guard let cg = UIImage(data: data)?.cgImage else { return [data] }
-        let all = slice(cg, most: most).compactMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
+        let all = slice(cg, most: most).compactMap { shrink(UIImage(cgImage: $0), to: 1700).jpegData(compressionQuality: 0.8) }      // 份额少、一截还很长的：再缩一点
         return all.isEmpty ? [data] : all
     }
 
@@ -153,7 +153,7 @@ extension Home {
 
     /// 一条里的每张各切几截：一条最多二十截上下，一次发九张长图也不会撑爆
     func shares(_ names: [String]) -> [Int] {
-        let most = min(8, max(1, 20 / max(names.count, 1)))
+        let long = names.filter { pieces($0) > 1 }.count, most = min(8, max(1, (20 - names.count + long) / max(long, 1)))
         return names.map { min(most, pieces($0)) }
     }
 
@@ -254,7 +254,7 @@ extension Home {
 
     /// 现在这个看不了图：找接着的另一家（没试出看不了的），先问她，允许了就让它写几句描述
     func borrowEyes(for mind: Mind) async {
-        let waiting = live().filter { $0.mine && !$0.pictures.isEmpty && !$0.sight.contains("帮忙看的）") }
+        let waiting = live().filter { $0.mine && !$0.pictures.isEmpty && !lookOdd.contains($0.id) && !$0.sight.contains("帮忙看的）") }
         let pick = Ability.eyes      // 设置 → 能力 → 图片识别：自动、指定一家、不借
         guard pick != "none" else { return }
         let can = minds.filter { $0.id != mind.id && $0.blind != true }
@@ -274,7 +274,7 @@ extension Home {
             do {
                 let said = try await hear(client.reply([ask], model: eyes.model, system: "你在帮另一个看不了图的 AI 看图。", hands: false), model: eyes.model, base: eyes.base)
                 if said?.blind == true { markBlind(eyes.id); return }      // 它其实也看不了：不当描述
-                if said?.unseen == true { continue }      // 只嫌这几张：没看到，不当描述
+                if said?.unseen == true { lookOdd.insert(b.id); continue }      // 只嫌这几张：没看到，不当描述，也别每一步都再借一回
                 got = said?.text ?? ""
             } catch { return }      // 借不成：退回手机自己认
             if Task.isCancelled { return }

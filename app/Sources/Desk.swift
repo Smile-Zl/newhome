@@ -16,6 +16,8 @@ struct Desk: View {
     @State private var text = ""
     @FocusState private var typing: Bool
     @State private var photos: [PhotosPickerItem] = []
+    @State private var lost = 0                  // 挑的图一张都没取来：几张
+    @State private var failed = false
     @State private var choosingPhotos = false
     @State private var shooting = false
     @State private var filing = false
@@ -385,6 +387,7 @@ struct Desk: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
         .photosPicker(isPresented: $choosingPhotos, selection: $photos, maxSelectionCount: 9, matching: .images)
+        .alert("\(lost) 张图片未能添加", isPresented: $failed) { Button("确定", role: .cancel) {} }
         .fullScreenCover(isPresented: $shooting) { Camera { d in attach([d]) }.ignoresSafeArea() }
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, !urls.isEmpty else { return }
@@ -409,7 +412,8 @@ struct Desk: View {
                     guard let d = try? await i.loadTransferable(type: Data.self) else { continue }
                     if let small = await Task.detached(operation: { Home.slim(d) }).value { got.append(small) }      // 先缩小再留着
                 }
-                attach(got)      // 一张都没成也过去：提示在聊天页上
+                if got.isEmpty { (lost, failed) = (now.count, true); return }
+                attach(got)
                 if got.count < now.count { home.flash(String(localized: "\(now.count - got.count) 张图片未能添加")) }      // 多半是还在 iCloud 上、没网下不来
             }
         }
@@ -417,6 +421,7 @@ struct Desk: View {
 
     /// 从首页挑的图：开一段新的对话，图挂在输入框上等着发
     private func attach(_ pictures: [Data]) {
+        guard !pictures.isEmpty else { return }
         if !home.bubbles.isEmpty { home.fresh() }
         carryText()
         home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + pictures).prefix(9))

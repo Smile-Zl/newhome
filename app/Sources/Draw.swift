@@ -411,9 +411,10 @@ extension Home {
     /// 对方说接着下：提示词跟上回不一样也认，别重新画一张收两遍钱。等着的不止一张、又对不上是哪张：问清楚，不乱拿
     private func again(_ prompt: String, _ one: Act, in b: Bubble, _ chat: UUID) async -> String {
         let mine = chat.uuidString + "|", all = Set(drawKept.keys).union(drawLeft.keys).filter { $0.hasPrefix(mine) }.sorted()
-        if let k = all.first(where: { $0.hasSuffix("|" + prompt) }) ?? (all.count == 1 ? all[0] : nil) { return await fetchLeft(k, one, in: b, chat) }
+        func asked(_ k: String) -> String { k.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).dropFirst(2).joined() }
+        if let k = all.first(where: { asked($0) == prompt }) ?? (all.count == 1 ? all[0] : nil) { return await fetchLeft(k, one, in: b, chat) }
         guard !all.isEmpty else { return "没画：没有等着接着下载的图。对方要重新画就去掉 again 再调一次，会收费" }
-        let names = all.map { "「" + $0.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).dropFirst(2).joined() + "」" }
+        let names = all.map { "「" + asked($0) + "」" }
         return "没画：等着接着下的不止一张，prompt 照抄要的那张，again 照写：" + names.joined(separator: "；")
     }
 
@@ -424,7 +425,11 @@ extension Home {
         if drawKept[key] == nil, let u = drawLeft[key] {
             var by = URLSession.shared
             if let e = await easel(photo: false), let s = try? e.brush.client.open("images", wait: 60) { by = s.0 }      // 填了代理的照样走代理
-            do { drawKept[key] = try await Brush.fetch(u, by: by) } catch {
+            do {
+                let got = try await Brush.fetch(u, by: by)
+                guard Home.slim(got, side: 64) != nil else { return Home.undelivered }      // 回来的不是图（多半是一页报错）：链接留着，下回再拿
+                drawKept[key] = got
+            } catch {
                 if Task.isCancelled { return "停下了" }
                 if (error as? Brush.Left)?.gone == false { return Home.undelivered }
                 drawLeft[key] = nil
