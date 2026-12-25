@@ -52,14 +52,21 @@ extension Home {
         return ok
     }
 
+    /// 等着放进输入框的，先存到那段的草稿里：换了一段对话、要退到后台了，都不会丢
+    func settle() {
+        guard let had = drop else { return }
+        drop = nil
+        Home.setDraft(had.chat, [Home.draft(had.chat), had.text].filter { !$0.isEmpty }.joined(separator: "\n"))
+        typedPictures[had.chat] = Array(((typedPictures[had.chat] ?? []) + had.pictures).prefix(9))
+        typedFiles[had.chat] = Array(((typedFiles[had.chat] ?? []) + had.files).prefix(9))
+        noteUnsent(had.chat, new: true)      // 还没说话的那段列表里没有：记着，下次打开找得回来
+    }
+
     /// 放进输入框：聊天页开着就接在打了一半的后面；没开着，等它出来再放
     func lay(_ d: Drop) {
         if let had = drop {
             if had.chat == d.chat { drop = Drop(chat: d.chat, text: [had.text, d.text].filter { !$0.isEmpty }.joined(separator: "\n"), pictures: had.pictures + d.pictures, files: had.files + d.files); dropTurn += 1; return }
-            Home.setDraft(had.chat, [Home.draft(had.chat), had.text].filter { !$0.isEmpty }.joined(separator: "\n"))      // 上一份是给另一段的：存到那段的草稿里
-            typedPictures[had.chat] = Array(((typedPictures[had.chat] ?? []) + had.pictures).prefix(9))
-            typedFiles[had.chat] = Array(((typedFiles[had.chat] ?? []) + had.files).prefix(9))
-            noteUnsent(had.chat, new: true)      // 还没说话的那段列表里没有：记着，下次打开找得回来
+            settle()      // 上一份是给另一段的
         }
         drop = d
         dropTurn += 1

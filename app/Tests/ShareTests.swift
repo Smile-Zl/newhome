@@ -48,6 +48,10 @@ import UIKit
         try Inbox.post(Parcel(text: "再来一段"), in: b)
         await h.takeShared(from: b)
         #expect(h.drop?.text == p.text + "\n再来一段" && h.drop?.pictures.count == 1)
+        h.settle()      // 聊天页一直没出来就退到后台：落到草稿里
+        #expect(h.drop == nil && Home.draft(was) == p.text + "\n再来一段")
+        #expect(h.typedPictures[was]?.count == 1 && h.typedFiles[was] == ["说明.txt"])
+        Home.setDraft(was, "")
     }
 
     @Test func 带到说好的那段() async throws {
