@@ -403,7 +403,7 @@ import UserNotifications
     @ObservationIgnored var unsaved = 0             // 几个编辑页改了还没存（KeepEdits）
     @ObservationIgnored var jump: (() -> Void)?     // 改着的时候点了通知、小组件：存好再去
     /// 首页输入框里没发的字：随打随存，划掉再开也在
-    @ObservationIgnored var deskText = UserDefaults.standard.string(forKey: "desk.text") ?? "" { didSet { if deskText != oldValue { UserDefaults.standard.set(deskText.isEmpty ? nil : String(deskText.prefix(100_000)), forKey: "desk.text") } } }
+    @ObservationIgnored var deskText = UserDefaults.standard.string(forKey: "desk.text") ?? "" { didSet { if deskText != oldValue { UserDefaults.standard.set(String(deskText.prefix(100_000)), forKey: "desk.text") } } }
     /// 对话列表选着哪一类：系统关掉再开还在（Place）
     @ObservationIgnored var pastPick = ""
     @ObservationIgnored var passing: [String: Data] = [:]      // 只过一下手的画面：看网页时拍的，给完 AI 就算，不存盘

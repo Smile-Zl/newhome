@@ -981,7 +981,7 @@ private struct DocEditor: View {
     private var key: String { "doc/" + url.lastPathComponent }
 
     private func save() {
-        if (try? Home.pack(text, url.pathExtension).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; dismiss() } else { failed = true }
+        if (try? Home.pack(text, url.pathExtension).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; was = text; dismiss() } else { failed = true }
     }
 
     var body: some View {
@@ -1027,7 +1027,7 @@ struct CodeEditor: View {
         Task {
             let r = await home.rewrite(thing, html: code)
             saving = false
-            if r.hasPrefix("做好了") { dismiss() } else { trouble = r }
+            if r.hasPrefix("做好了") { was = code; Halfway.drop(key); dismiss() } else { trouble = r }      // 试跑时切出去留的那份不要了
         }
     }
 

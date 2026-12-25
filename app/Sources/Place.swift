@@ -155,7 +155,7 @@ struct Comeback: ViewModifier {
         let told = UserDefaults.standard.bool(forKey: "closedByHand")
         UserDefaults.standard.removeObject(forKey: "closedByHand")
         guard let p = Place.kept else { return done(false, told ? "W1" : "N") }
-        if home.deskText.isEmpty { home.deskText = p.desk }      // 以前的版本跟位置记在一起
+        if UserDefaults.standard.object(forKey: "desk.text") == nil { home.deskText = p.desk }      // 以前的版本跟位置记在一起
         let tossed = CommandLine.arguments.contains("-tossed")      // 自动测试用：装作是睡着以后划掉的（模拟器划掉时不撤排着的任务，真机才撤）
         let paper = !was.isEmpty && p.seat == was
         Task {

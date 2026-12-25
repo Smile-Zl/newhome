@@ -273,6 +273,7 @@ nonisolated enum Backup {
                 try? fm.removeItem(at: committing)
                 return false
             }
+            if root == .applicationSupportDirectory { Halfway.clear() }      // 编辑到一半没存的字是换之前那份里的
         }
         // 换上的小程序数据就是准的：不再去浏览器里搬（那里可能是这台手机以前别的小程序的）
         defaults.set(Date.distantPast, forKey: "stashSince")

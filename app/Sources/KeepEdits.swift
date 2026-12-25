@@ -15,6 +15,9 @@ nonisolated struct Halfway: Codable {
 
     static func drop(_ key: String) { try? FileManager.default.removeItem(at: file(key)) }
 
+    /// 换上了另一份备份：同名的文档、同号的应用不是原来那个了
+    static func clear() { try? FileManager.default.removeItem(at: home) }
+
     /// 拿走就没了
     static func take(_ key: String) -> Halfway? {
         defer { drop(key) }
