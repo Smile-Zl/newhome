@@ -32,8 +32,17 @@ import Testing
         // 翻某一天、只要提到这个的：字在很后面也找得到
         let far = Page.Line(id: UUID(), mine: false, text: String(repeating: "很长的一段话。", count: 60) + "记得买猫粮", at: .now)
         try s.save(Page(id: new, lines: [far]), list)
-        let day = Recall.day(.now), hit = await h.rangeLines(day, day, words: "猫粮")
-        #expect(hit.count == 1 && hit.first?.text.contains("记得买猫粮") == true)
+        let day = Recall.day(far.at!), hit = await h.rangeLines(day, day, words: "猫粮")
+        #expect(hit.count == 1 && hit.first?.text == far.text)      // 给整句：忘掉的字按整句的位置盖，盖完再截
+    }
+
+    /// 忘掉的字：不能因为只截一段就漏给 AI
+    @Test func 盖住的字截了也不漏() {
+        let head = String(repeating: "很长的一段话。", count: 40), text = head + "密码是 8848，记得买猫粮"
+        let from = head.utf8.count, cut = from..<(from + "密码是 8848".utf8.count)
+        let got = Finder.veiled(text, [cut], "猫粮")
+        #expect(got?.contains("8848") == false && got?.contains("记得买猫粮") == true)
+        #expect(Finder.veiled(text, [cut], "8848") == nil && Finder.veiled(text, [], nil) == text)
     }
 
     @Test func 断开的那家还是它自己() {

@@ -180,7 +180,7 @@ extension Home {
         playing = nil
         goChat += 1
         Scout.remove([ticket])
-        guard let chat, entries.contains(where: { $0.id == chat }) else { prefill = text; prefillTurn += 1; return }
+        guard let chat, entries.contains(where: { $0.id == chat }) else { lay(Drop(chat: id, text: text, pictures: [], files: [])); return }
         open(chat)
         guard id == chat else { return }
         bring(text, who: w.ai.isEmpty ? using : w.ai, chat: chat)

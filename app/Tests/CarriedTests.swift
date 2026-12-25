@@ -41,7 +41,7 @@ import Testing
         #expect(c.name == "经期.csv" && c.text && c.lines == 3 && c.used.isEmpty)
         #expect(hold.read(c) == csv)      // 一个字不改
         #expect(hold.find("图.bin")?.text == false)
-        #expect(hold.find(" 图 ")?.name == "图.bin" && hold.find("图.BIN")?.name == "图.bin" && hold.find("没这份") == nil)      // 差个后缀、大小写、空格也认
+        #expect(hold.near(" 图 ")?.name == "图.bin" && hold.near("图.BIN")?.name == "图.bin" && hold.near("没这份") == nil && hold.find("图") == nil)      // 差个后缀、大小写、空格也认
 
         _ = hold.takeAll(src, from: "别的app", skip: ["manifest.json"])
         #expect(hold.all().count == 2)      // 再放一遍不重复

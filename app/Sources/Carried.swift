@@ -104,13 +104,21 @@ nonisolated struct Hold: Sendable {
         return (took, missed)
     }
 
-    /// 先认编号，再认名字、说明；同名的有好几份就挑最新的。都对不上：不管大小写、空格、后缀，只对得上一个名字的也算
+    /// 先认编号，再认名字、说明；同名的有好几份就挑最新的
     func find(_ key: String) -> Carried? {
         let l = all()
-        if let c = l.first(where: { $0.id == key }) ?? l.last(where: { $0.name == key }) ?? l.last(where: { $0.about == key }) { return c }
-        func bare(_ s: String) -> String { (s.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).deletingPathExtension.lowercased() }
-        let k = bare(key), near = k.isEmpty ? [] : l.filter { bare($0.name) == k || bare($0.about) == k }
-        return Set(near.map(\.name)).count == 1 ? near.last : nil
+        return l.first { $0.id == key } ?? l.last { $0.name == key } ?? l.last { $0.about == key }
+    }
+
+    /// AI 照着对方说的来要：差了大小写、空格、后缀，只对得上一个名字的也算
+    func near(_ key: String) -> Carried? {
+        if let c = find(key) { return c }
+        let l = all()
+        func low(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        func bare(_ s: String) -> String { (low(s) as NSString).deletingPathExtension }
+        if let c = l.last(where: { low($0.name) == low(key) }) { return c }
+        let k = bare(key), some = k.isEmpty ? [] : l.filter { bare($0.name) == k || bare($0.about) == k }
+        return Set(some.map(\.name)).count == 1 ? some.last : nil
     }
 
     /// 里面的字。纯文字原样；别的读收进来时取好的那份，以前收的没取过就现在取一次

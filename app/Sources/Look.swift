@@ -879,7 +879,7 @@ private struct SavedChip: View {
     var body: some View {
         let input = JSON.read(act.input)
         Button((pending ?? act.result.hasPrefix("记下了，但")) ? "已保存 · 待确认" : "已保存到记忆", systemImage: "bookmark") {
-            home.recallFocus = (now ?? input?["text"] as? String).map { String($0.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(24)) } ?? ""
+            home.recallFocus = (now ?? input?["text"] as? String).map { String(($0.split(whereSeparator: \.isNewline).first ?? "").prefix(24)) } ?? ""      // 只拿第一行：记忆里的换行还在，接起来就对不上了
             if ["me", "us"].contains(input?["about"] as? String ?? "") { home.recallAI = bubble.who.isEmpty ? home.mind?.id : bubble.who }      // 关于它自己、你们俩的：直接看「关于它」
             home.recalling = true
         }

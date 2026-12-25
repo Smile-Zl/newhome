@@ -767,20 +767,22 @@ extension Home {
                         guard let k2 = Recall.date(us, ahead: false), k2.count == 10 else { return "until 写成具体哪天，比如 \(Recall.day(.now))" }
                         end = max(k2, key)
                     }
-                    let hits = await rangeLines(key, end, only: mineChats, words: str("words"), cap: 2000)
+                    let near = await rangeLines(key, end, only: mineChats, words: str("words"), cap: 2000)
+                    let masks = try await vault.chatMasks(near.map(\.line.uuidString))
+                    let words = str("words")
+                    let hits = near.compactMap { h in Finder.veiled(h.text, masks[h.line.uuidString] ?? [], words).map { (hit: h, text: $0) } }
                     var old = end == key ? try await vault.archiveDay(key) : []
                     if let w = str("words") { old = old.filter { $0.text.localizedCaseInsensitiveContains(w) } }
                     let span = end == key ? key : key + " 到 " + end
                     if hits.isEmpty && old.isEmpty { return span + " 没有" + (str("words").map { "提到「\($0)」的" } ?? "") + "聊天记录（早先的消息没记日期，用 words 找）" }
-                    let masks = try await vault.chatMasks(hits.map(\.line.uuidString))
                     func clock(_ d: Date) -> String { d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) }
                     func cut(_ s: String) -> String { let t = s.split(whereSeparator: \.isNewline).joined(separator: " "); return t.count > 100 ? String(t.prefix(99)) + "…" : t }
                     // 搬过来的和这里的按时间排在一起；换了一段就标一下（不写标题：标题是对方第一句的前几个字）
                     var all: [(at: Date, place: String, line: String)] = old.map { ($0.at, "〔搬过来的旧聊天〕", clock($0.at) + " " + ($0.speaker == "user" ? "对方：" : "你：") + cut($0.text)) }
                     var names: [UUID: Int] = [:]
-                    for h in hits {
+                    for (h, text) in hits {
                         if h.chat != id, names[h.chat] == nil { names[h.chat] = names.count + 1 }
-                        all.append((h.at ?? .distantPast, h.chat == id ? "〔这段〕" : "〔另一段 \(names[h.chat]!)〕", (h.at.map(clock) ?? "") + " " + (h.mine ? "对方：" : h.who == nil || h.who == me ? "你：" : Crowd.name(h.who!, minds: minds) + "：") + cut(Vault.cover(h.text, masks[h.line.uuidString] ?? []))))
+                        all.append((h.at ?? .distantPast, h.chat == id ? "〔这段〕" : "〔另一段 \(names[h.chat]!)〕", (h.at.map(clock) ?? "") + " " + (h.mine ? "对方：" : h.who == nil || h.who == me ? "你：" : Crowd.name(h.who!, minds: minds) + "：") + cut(text)))
                     }
                     var lines: [String] = [], last = ""
                     for x in all.enumerated().sorted(by: { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }).map(\.element) {

@@ -1060,7 +1060,7 @@ extension Home {
         case "send_sticker":
             return sendMeme(one, d, in: b)
         case "read_carried":
-            guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
+            guard let c = (d["name"] as? String).flatMap(hold.near) else { return "没有这份。" + carriedBrief }
             guard granted("carried", c.id) else { return asking(c.about, kind: "carried", id: c.id) }
             let shelf = hold      // 读盘、认字放到后台，不卡界面
             let from = (d["from"] as? Int) ?? 1, count = (d["lines"] as? Int) ?? 60

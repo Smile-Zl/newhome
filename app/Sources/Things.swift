@@ -954,7 +954,7 @@ extension Home {
         var carry = old?.carry
         if let c = (d["carry"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty {
             guard !gripsOff.contains(.readCarried) else { return "「读带过来的数据」关着，倒不进去。对方想要就先用 set_switch 打开" }
-            guard let found = hold.find(c) else { return "没有叫「\(c)」的带过来的数据。" + carriedBrief }
+            guard let found = hold.near(c) else { return "没有叫「\(c)」的带过来的数据。" + carriedBrief }
             guard found.text else { return "「\(found.name)」不是文字，现在读不了" }
             guard granted("carried", found.id) else { return asking(found.about, kind: "carried", id: found.id) }
             guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），应用一次装不下，现在还倒不进去" }

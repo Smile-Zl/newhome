@@ -124,7 +124,9 @@ nonisolated enum Crowd {
 
 extension Home {
     /// 单聊里这句是哪家说的：中途换过 AI、从群聊转回来的，照当时说话的那家
-    func said(_ b: Bubble) -> Mind? { minds.first { $0.id == b.who } ?? parted(b.who) ?? mind }
+    func said(_ b: Bubble) -> Mind? {
+        minds.first { $0.id == b.who } ?? parted(b.who) ?? (orphan ? entries.first { $0.id == id }?.who.flatMap(parted) : nil) ?? mind      // 早先的气泡没记是谁：跟它聊的那家断开了，看这段是跟谁聊的
+    }
 
     /// 断开了的那家：名字、头像还留着，它以前说的话上照样写它，不写成现在这家
     func parted(_ who: String) -> Mind? {

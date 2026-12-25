@@ -213,7 +213,7 @@ extension Home {
 
     /// 工具 look_at_file：把文件的一页、一帧拿给 AI 亲眼看（跟截屏走同一条路，图跟着这次结果发过去）
     func lookAtFile(_ one: Act, _ d: [String: Any], in b: Bubble) async -> String {
-        guard let c = (d["name"] as? String).flatMap(hold.find) else { return "没有这份。" + carriedBrief }
+        guard let c = (d["name"] as? String).flatMap(hold.near) else { return "没有这份。" + carriedBrief }
         guard granted("carried", c.id) else { return asking(c.about, kind: "carried", id: c.id) }
         guard let f = hold.named(c) else { return "「\(c.name)」打不开" }
         let page = max((d["page"] as? Int) ?? 1, 1)

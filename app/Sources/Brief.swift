@@ -119,16 +119,14 @@ extension Home {
         goChat += 1
         guard let chat, entries.contains(where: { $0.id == chat }) else {
             // 原来那段对话删了：不替她发，放进输入框，她看一眼、想发到眼前这段再发
-            prefill = String(localized: "帮我看看这件事现在怎么样了：\(about)")
-            prefillTurn += 1
+            lay(Drop(chat: id, text: String(localized: "帮我看看这件事现在怎么样了：\(about)"), pictures: [], files: []))
             return
         }
         open(chat)
         guard id == chat, mind != nil else { return }
         // 群里当初答应的那家断开了、不在群里了：不替对方发给别家，放进输入框，看一眼再发
         if members.count > 1, let ai, isGroup ? !members.contains(ai) || !minds.contains(where: { $0.id == ai }) : mind?.id != ai {
-            prefill = ask
-            prefillTurn += 1
+            lay(Drop(chat: id, text: ask, pictures: [], files: []))
             return
         }
         let who = isGroup ? ai.flatMap { a in minds.first { $0.id == a }?.name } : nil      // 群里：当初谁答应的，点名让谁来办

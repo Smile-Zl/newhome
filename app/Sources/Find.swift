@@ -80,7 +80,7 @@ struct Finder: View {
         Button { go(h) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
-                    let who = h.mine ? myName.trimmingCharacters(in: .whitespaces) : (h.who.flatMap { w in home.minds.first { $0.id == w }?.name } ?? "AI")      // 写说这句的那一家，不是现在用着的
+                    let who = h.mine ? myName.trimmingCharacters(in: .whitespaces) : (h.who.flatMap { w in home.minds.first { $0.id == w }?.name ?? home.parted(w)?.name } ?? "AI")      // 写说这句的那一家，不是现在用着的
                     if !who.isEmpty { Text(who).font(.ui(.subheadline).weight(.semibold)) }
                     if let at = h.at { Text(at.formatted(when.locale(.shown))).font(.ui(.caption)).foregroundStyle(.secondary) }
                     Spacer()
@@ -138,7 +138,7 @@ extension Home {
             for e in list {
                 // 够六十句了，而且剩下的对话最后一句都比这六十句早：不用再读
                 if Task.isCancelled { return [] }      // 又换了搜的字、又来了新消息：这一趟不用了，别接着翻
-                if out.count >= 60, let last = out.last?.at, e.date <= last { break }
+                if here == nil, out.count >= 60, let last = out.last?.at, e.date <= last { break }
                 guard let p = shelf.page(e.id) else { continue }
                 var got = 0
                 for l in p.lines.reversed() where got < 60 {
@@ -167,7 +167,7 @@ extension Home {
     func dayLines(_ key: String) async -> [Finder.Hit] { await rangeLines(key, key) }
 
     /// 从哪天到哪天（都含），所有聊天按时间排。only：只看这几段
-    /// words：只要提到这个的（照整句找，给的是提到它的那一截）
+    /// words：只要正文里提到这个的，给整句——忘掉的字按整句的位置盖，得盖完再截（见 recall）
     func rangeLines(_ from: String, _ to: String, only: Set<UUID>? = nil, words: String? = nil, cap: Int = Home.dayCap) async -> [Finder.Hit] {
         let shelf = shelf, list = entries.filter { only?.contains($0.id) ?? true }
         return await Task.detached { () -> [Finder.Hit] in
@@ -181,11 +181,8 @@ extension Home {
                     guard !l.text.isEmpty, l.cue != true, let at else { continue }
                     let d = Recall.day(at)
                     guard d >= from, d <= to else { continue }
-                    var part = String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " ")
-                    if let words {
-                        guard let s = Finder.found(l, words) else { continue }
-                        part = Finder.around(s.text, words)
-                    }
+                    if let words, Finder.seen(l.text, words) == nil { continue }
+                    let part = words != nil ? l.text : String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " ")
                     order[l.id] = order.count
                     out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: part, mine: l.mine, at: at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil)))
                 }
@@ -196,15 +193,26 @@ extension Home {
 }
 
 extension Finder {
+    /// 给 AI 看的一截：先按整句的位置盖掉忘了的，再看还提没提到，最后才截
+    nonisolated static func veiled(_ text: String, _ cuts: [Range<Int>], _ words: String?) -> String? {
+        let t = Vault.cover(text, cuts)
+        guard let words else { return t }
+        return seen(t, words).map { around($0, words) }
+    }
+
+    /// 一段字里有没有：原样的有就给原样，隔着记号的给去掉记号的
+    nonisolated static func seen(_ text: String, _ k: String) -> String? {
+        if text.localizedCaseInsensitiveContains(k) { return text }
+        let marks: Set<UInt8> = [0x2A, 0x60, 0x7E]      // * ` ~
+        guard text.utf8.contains(where: { marks.contains($0) }) else { return nil }
+        let t = String(decoding: text.utf8.filter { !marks.contains($0) }, as: UTF8.self)
+        return t.localizedCaseInsensitiveContains(k) ? t : nil
+    }
+
     /// 这句里哪儿提到了：正文、附件的名字、图里认出来的字。隔着星号、反引号的也认（屏幕上看不见它们）。said：是正文里的
     nonisolated static func found(_ l: Page.Line, _ k: String) -> (text: String, said: Bool)? {
         func has(_ s: String) -> Bool { s.localizedCaseInsensitiveContains(k) }
-        if has(l.text) { return (l.text, true) }
-        let marks: Set<UInt8> = [0x2A, 0x60, 0x7E]      // * ` ~
-        if l.text.utf8.contains(where: marks.contains) {
-            let t = String(decoding: l.text.utf8.filter { !marks.contains($0) }, as: UTF8.self)
-            if has(t) { return (t, true) }
-        }
+        if let t = seen(l.text, k) { return (t, true) }
         if let f = l.files?.first(where: has) { return (f, false) }
         if let s = l.sight, s != "（手机没看出什么）", has(s) { return (s, false) }
         return nil
