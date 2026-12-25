@@ -42,7 +42,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// 给别家看、压进提要时跟在后面的那一句：没做成的要写明，不然当成已经办好了
-    var fate: String { !refused ? "" : ["对方没", "对方不", "对方还没"].contains(where: result.hasPrefix) ? "，对方没同意" : "，没做成" }
+    var fate: String { !refused ? "" : ["对方没让", "对方没同意", "对方没允许", "对方不让", "对方还没同意"].contains(where: result.hasPrefix) ? "，对方没同意" : "，没做成" }
 
     /// 做的东西叫什么
     var thing: String { (JSON.read(input)?["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -998,17 +998,18 @@ extension Home {
         case "make_file":
             return makeFile(d)
         case "read_made":
-            if made(one.thing) == nil {      // 不是应用：看是不是写过的文档
+            // 上次改的没跑通、还留着：edits 会接在那份上改，看的也得是那份，不然照旧代码写的 old 对不上。头一回就没跑通的也是
+            let t = made(one.thing), called = t?.name ?? one.thing, draft = drafts[called]
+            if t == nil, draft == nil {      // 不是应用：看是不是写过的文档
                 if let text = readFile(one.thing, from: (d["from"] as? Int) ?? 1, count: (d["lines"] as? Int) ?? 400) { return text }
                 if !files().isEmpty { return "没有叫这个的。" + madeBrief + "。" + fileBrief }
             }
-            guard let t = made(one.thing), let saved = try? String(contentsOf: box.page(t.id), encoding: .utf8) else { return "没有叫这个的。" + madeBrief }
-            // 上次改的没跑通、还留着：edits 会接在那份上改，看的也得是那份，不然照旧代码写的 old 对不上
-            let draft = drafts[t.name], html = draft ?? saved, files = draft == nil ? box.read(t.id) : draftFiles[t.name] ?? box.read(t.id)
+            guard let html = draft ?? t.flatMap({ try? String(contentsOf: box.page($0.id), encoding: .utf8) }) else { return "没有叫这个的。" + madeBrief }
+            let kept = t.map { box.read($0.id) } ?? [:], files = draft == nil ? kept : draftFiles[called] ?? kept
             if let f = d["file"] as? String, !f.isEmpty { return files[f] ?? "没有「\(f)」这个文件。有：" + files.keys.sorted().joined(separator: "、") }
             let more = files.isEmpty ? "" : "\n\n〔还有拆开的文件，要看哪个写 file：" + files.keys.sorted().map { "\($0)（\(files[$0]!.count) 字）" }.joined(separator: "、") + "〕"
-            let bad = draft == nil ? stumbles[t.id] ?? [] : []
-            let head = draft == nil ? "" : "〔这是你上次改了没跑通、还没给对方的那份，make 的 edits 接在它上面改；想丢掉它，就用 make 的 html 写全〕\n"
+            let bad = draft == nil ? t.flatMap { stumbles[$0.id] } ?? [] : []
+            let head = draft == nil ? "" : "〔这是上次没跑通、还没给对方的那份，make 的 edits 接在它上面改。想从头写：html 写全，不要的配套文件用 remove_files 拿掉〕\n"
             return head + html + more + (bad.isEmpty ? "" : "\n\n〔这一版在用的时候报过的错〕\n" + bad.joined(separator: "\n"))
         case "look_around":
             return await around()

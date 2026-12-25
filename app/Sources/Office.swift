@@ -165,8 +165,6 @@ nonisolated extension FileText {
                 var v = raw
                 switch kind {
                 case "s": v = Int(raw).flatMap { words.indices.contains($0) ? words[$0] : nil } ?? raw
-                    used += v.utf8.count
-                    if used > most { v = "" }
                 case "b": v = raw == "1" ? "TRUE" : raw == "0" ? "FALSE" : raw
                 case "", "n":
                     let form: Moment? = forms.indices.contains(style) ? forms[style] : nil
@@ -175,7 +173,10 @@ nonisolated extension FileText {
                 }
                 while cells.count < min(at, 200) { cells.append("") }
                 let far = cells.count < at ? spot + "=" : ""      // 太宽、空格子补不过来了：写明是哪一列
-                cells.append(far + v.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " "))      // 格子里换的行，不能把这一排拆成两行
+                guard used <= most else { return }      // 取够了：后面的只数有几行
+                let one = far + v.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ")      // 格子里换的行，不能把这一排拆成两行
+                used += one.utf8.count + 1
+                cells.append(one)
             case "row":
                 if used > most { more += 1; return }
                 while cells.last == "" { cells.removeLast() }
@@ -184,7 +185,7 @@ nonisolated extension FileText {
             default: break
             }
         }, text: { if taking, ruby == 0 { raw += $0 } })
-        guard !rows.isEmpty else { return nil }
+        guard !rows.isEmpty || more > 0 else { return nil }
         return rows.joined(separator: "\n") + (more > 0 ? "\n（这张表太长，后面还有 \(more) 行没有取出来）" : "")
     }
 

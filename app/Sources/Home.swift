@@ -1283,7 +1283,7 @@ import UserNotifications
             }
             older = Array(old.suffix(8))
             olderFaces = Array(faces.suffix(8))
-            if said > 1 { was0?.text = older.last ?? ""; was0?.versions = older.count > 1 ? older : nil; was0?.pick = older.count > 1 ? older.count - 1 : nil; was0?.faces = older.count > 1 ? olderFaces : nil }      // 分了几段说的：并成几版
+            if said > 1 { was0?.text = older.last ?? ""; was0?.versions = older.count > 1 ? older : nil; was0?.pick = older.count > 1 ? older.count - 1 : nil; was0?.faces = older.count > 1 ? olderFaces : nil; was0?.marks = olderFaces.last?.marks; was0?.gave = olderFaces.last?.gave }      // 分了几段说的：并成几版
             olderWho = was
             olderLine = was0
             olderAfter = bubbles.last?.id
@@ -2525,7 +2525,10 @@ extension Home {
                 maskMoving = Task { await before?.value; for f in moves.reversed() { try? await vault.shiftMasks(from: f.id, to: to, by: f.at) } }      // 它自己那段先挪，不把刚搬来的又挪一遍
             }
             if b.gave == nil { b.gave = mates.last { $0.gave != nil }?.gave }      // 前面那几段贴的表情也是这一版的
-            for x in mates { (x.text, x.raw, x.gave) = ("", "", nil) }
+            for x in mates {
+                for m in x.marks where !b.marks.contains(where: { $0.by == m.by && $0.face == m.face }) { b.marks.append(FaceMark(face: m.face, by: m.by)) }      // 贴在前面那几段上的，跟着并过来
+                (x.text, x.raw, x.gave, x.marks) = ("", "", nil, [])
+            }
             b.kin = []
         }
         b.faces = b.allFaces      // 每一版贴的表情跟着那一版走，不然旧话上还挂着新话的
@@ -2559,10 +2562,12 @@ extension Home {
             maskMoving = Task { await before?.value; try? await vault.carryMasks(from: from, to: to, was: was, now: t) }
         }
         if olderAfter == b.id { olderAfter = n.id }
+        for k in olderFaces.indices where olderFaces[k].gave?.to == b.id { olderFaces[k].gave?.to = n.id }
         renamed[b.id] = n.id
         if let k = turn?.lines.firstIndex(where: { $0.id == b.id }) { turn?.lines[k] = (n.id, n.mine, n.text) }
         for x in bubbles {      // 编号换了：指着它的跟着换
             if x.gave?.to == b.id { x.gave?.to = n.id }
+            for k in x.faces.indices where x.faces[k].gave?.to == b.id { x.faces[k].gave?.to = n.id }
             for k in x.felt.indices where x.felt[k].to == b.id { x.felt[k].to = n.id }
         }
         n.edited = !b.mine || b.edited

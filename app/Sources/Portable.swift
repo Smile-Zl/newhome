@@ -2,7 +2,7 @@ import Foundation
 
 /// 分享小应用：拆开的文件、装在 App 里的游戏引擎都并进一个网页，别人用浏览器打开就能跑。存的数据不带
 nonisolated enum Portable {
-    /// light、dark：两种深浅色下的颜色（页面里 var(--ink) 那几个），平常由外壳给，单独打开时要自己带着
+    /// 装不下（见 put）回空的：缺了文件的网页打不开，不如不给分享。light、dark：两种深浅色下的颜色（页面里 var(--ink) 那几个），平常由外壳给，单独打开时要自己带着
     static func page(_ html: String, name: String, files: [String: String], light: String, dark: String, most: Int = 100_000_000, engine: (String) -> String? = Portable.engine) -> String {
         var done: [String: String] = [:], spent = 0
         /// 一个文件变成 data: 地址。脚本里又引了别的，先把那些也换好
@@ -18,9 +18,9 @@ nonisolated enum Portable {
         }
         /// 放进去的一共不超过 most：几十个文件一个引一个，每套一层大三分之一，很小的代码也会撑到几个 G、把 App 挤掉
         func put(_ path: String, _ trail: [String]) -> String? {
-            guard spent < most, let d = packed(path, trail) else { return nil }
+            guard spent <= most, let d = packed(path, trail) else { return nil }
             spent += d.utf8.count
-            return spent < most ? d : nil
+            return spent <= most ? d : nil
         }
         /// import … from './b.js'：换成那个文件的 data: 地址
         func linked(_ text: String, _ path: String, _ trail: [String]) -> String {
@@ -37,6 +37,7 @@ nonisolated enum Portable {
         body = change(body, #"(\b(?:src|href)\s*=\s*)(["']?)((?:\./|/)?(?:f|lib)/[^"'\s>]+)\2"#) { m in
             put(full(m[3], from: "/"), []).map { m[1] + m[2] + $0 + m[2] }
         }
+        guard spent <= most else { return "" }
         let loose = files.filter { !["js", "mjs", "css"].contains($0.key.split(separator: ".").last.map { $0.lowercased() } ?? "") }      // 页面里 fetch('/f/levels/1.json') 要拿的
         let json = (try? JSONEncoder().encode(loose)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         let title = name.replacing("&", with: "&amp;").replacing("<", with: "&lt;")

@@ -963,16 +963,6 @@
         }
       }
     },
-    "Claude、Qwen、GLM、Kimi 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、SiliconFlow、本地模型）通过此处配置的搜索服务联网。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude, Qwen, GLM, and Kimi have built-in web search, which is used first. Other AI services (such as DeepSeek, SiliconFlow, and local models) search the web through the service configured here."
-          }
-        }
-      }
-    },
     "Emoji": {
       "localizations": {
         "en": {
@@ -8427,6 +8417,16 @@
         }
       }
     },
+    "我已经是最大声了，你可以用音量键调大。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That’s as loud as I can go. You can turn it up with the volume buttons."
+          }
+        }
+      }
+    },
     "我的主题": {
       "localizations": {
         "en": {
@@ -14027,6 +14027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Monitoring webpage: “%@” appears"
+          }
+        }
+      }
+    },
+    "直接连接官方服务的 Claude、GPT、Qwen、GLM 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、Kimi K3、中转地址、本地模型）通过此处配置的搜索服务联网。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude, GPT, Qwen, and GLM have built-in web search when connected directly to the official service, and it is used first. Other AI services (such as DeepSeek, Kimi K3, relay addresses, and local models) search the web through the service configured here."
           }
         }
       }

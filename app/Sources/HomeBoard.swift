@@ -34,7 +34,11 @@ nonisolated struct Slab: Codable, Identifiable, Equatable, Sendable {
     static func merge(_ old: Slab, _ mine: Slab, _ now: Slab) -> Slab {
         func parts(_ s: Slab) -> [String: Any]? { (try? JSONEncoder().encode(s)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } }
         guard old != now, let a = parts(old), let b = parts(mine), var c = parts(now) else { return mine }
-        for k in Set(a.keys).union(b.keys) where (a[k] as? NSObject) != (b[k] as? NSObject) { c[k] = b[k] }
+        func moved(_ k: String) -> Bool { (a[k] as? NSObject) != (b[k] as? NSObject) }
+        let size: Set<String> = ["w", "h"], aim: Set<String> = ["photo", "fx", "fy", "zoom"]
+        for k in Set(a.keys).union(b.keys) where !size.contains(k) && !aim.contains(k) && moved(k) { c[k] = b[k] }
+        if size.contains(where: moved) { for k in size { c[k] = b[k] } }      // 宽高是一套，拆开会配出没有的大小
+        if aim.contains(where: moved), old.photo == now.photo || moved("photo") { for k in aim { c[k] = b[k] } }      // 取景跟着照片走：AI 换了照片，原来那张的取景用不上
         return (try? JSONSerialization.data(withJSONObject: c)).flatMap { try? JSONDecoder().decode(Slab.self, from: $0) } ?? mine
     }
 }

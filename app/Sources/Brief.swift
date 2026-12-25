@@ -77,7 +77,7 @@ extension Home {
         let about = (d["about"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard let w = Phone.when(d["at"] as? String ?? ""), !w.allDay else { return "时间写成 2026-12-08 21:00 这样，要具体到几点几分" }
         guard w.date > .now.addingTimeInterval(30), w.date < .now.addingTimeInterval(30 * 86_400) else { return "时间要在现在到 30 天以内" }
-        guard !isGroup else { return "群聊里不能预约语音通话，请在单独的对话里约" }
+        guard !isGroup else { return "没约成：群聊里不能预约语音通话，请在单独的对话里约" }
         guard let m = speaker ?? mind else { return "现在没接着 AI" }
         let chat = id, tint = paintHex(\.accent)      // 等她点允许的时候可能换了对话：先记下是哪段、哪家
         await Notify.ask()

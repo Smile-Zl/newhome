@@ -121,7 +121,7 @@ extension Home {
             return "找到 \(hits.count) 条一样的，在不同的列表里，不知道是哪条，没动。list 写清是哪个列表：" + hits.prefix(12).map { "〔\($0.list)〕" }.joined(separator: "、")
         }
         if !hits.contains(where: { $0.title != hit.title || $0.due != hit.due }), Set(hits.map(\.notes)).count > 1 {      // 名字日子列表都一样，备注不同：是两件事
-            return "找到 \(hits.count) 条，名字和日子都一样，备注不同，这里分不开，没动。告诉对方有这几条，请对方到「提醒事项」里自己改：" + hits.prefix(12).map { $0.notes.isEmpty ? "〔没有备注〕" : "〔\($0.notes.prefix(60))〕" }.joined(separator: "、")
+            return "找到 \(hits.count) 条，名字和日子都一样，备注不同，这里分不开，没动。告诉对方有这几条，请对方到「提醒事项」里自己改"
         }
         if hits.contains(where: { $0.title != hit.title || $0.due != hit.due }) { return "找到 \(hits.count) 条，不知道是哪条，没动。把 find 写得更准，名字一样的加上 on 写清是哪天的：\n" + hits.prefix(12).map { "- " + show($0) }.joined(separator: "\n") }
         guard let r = Phone.store.calendarItem(withIdentifier: hit.id) as? EKReminder else { return "刚找到的那条又不见了，再试一次" }

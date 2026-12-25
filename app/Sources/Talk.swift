@@ -847,7 +847,7 @@ private struct Row: View {
             Button("编辑", systemImage: "pencil") { home.lineEdit = bubble }
             Button("删除", systemImage: "trash", role: .destructive) {
                 let n = home.removalCount([bubble])
-                if n > 1 { asking = n } else { withAnimation(Motion.pick(Motion.layout)) { home.remove(bubble) } }
+                if n > 1 { asking = n } else { withAnimation(Motion.pick(.default)) { home.remove(bubble) } }
             }
         }
     }
@@ -874,7 +874,7 @@ private struct RemoveAsk: ViewModifier {
     private var go: some View {
         Button("删除 \(count) 条消息", role: .destructive) {
             let n = home.removalCount([bubble])
-            if n == count { withAnimation(Motion.pick(Motion.layout)) { home.remove(bubble) } } else { Task { try? await Task.sleep(for: .milliseconds(400)); count = n } }      // 这期间又多了回复：按新的条数再问一次
+            if n == count { withAnimation(Motion.pick(.default)) { home.remove(bubble) } } else { Task { try? await Task.sleep(for: .milliseconds(400)); count = n } }      // 这期间又多了回复：按新的条数再问一次
         }
     }
     private var note: Text { Text("此消息及其后的 AI 回复将一并删除，其中的提醒和预约也会取消。删除后几秒内可以撤销。") }
@@ -1085,6 +1085,7 @@ private struct Composer: View {
     }
 
     @State private var caret = 0      // 刚才改到第几个字：在一段话中间补「@」也认得出
+    @State private var chosen = false      // 这一下是选好了人，不是打字
 
     /// 群聊里打了「@」：后面跟着的字（还没选好是谁）
     private var mentioning: String? {
@@ -1100,6 +1101,7 @@ private struct Composer: View {
     /// 选了谁：把「@半截」换成「@名字 」
     private func mention(_ m: Mind) {
         guard let q = mentioning else { return }
+        chosen = true
         let rest = String(text.dropFirst(caret))
         text = String(text.prefix(caret).dropLast(q.count + 1)) + "@" + m.name + (rest.first?.isWhitespace == true ? "" : " ") + rest
     }
@@ -1245,7 +1247,8 @@ private struct Composer: View {
         .onDisappear { present = false }
         .animation(Motion.pick(Motion.control), value: tape.on)
         .onChange(of: text) { old, now in
-            if home.isGroup { caret = Crowd.caret(old, now) }
+            if home.isGroup { caret = chosen ? 0 : restoring ? now.count : Crowd.caret(old, now) }      // 刚选好人：这一处就算完了，不接着猜
+            chosen = false
             if restoring { restoring = false; return }
             Home.setDraft(home.id, now)      // 边打边存：退出 App 也不丢
             home.typing = !now.isEmpty; home.typedAt = .now      // 还在打字：它先等等

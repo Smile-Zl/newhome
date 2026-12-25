@@ -195,8 +195,8 @@ extension Home {
         let found = all.filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }
             .sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
         if found.isEmpty { return done ? "最近 30 天没做完过提醒" : "没有没做完的提醒" + (words.isEmpty ? "" : "跟「\(words)」有关") }
-        return found.prefix(100).map { r in "- " + r.title + (r.due.map { "（" + Phone.stamp($0, allDay: r.allDay) + (r.again ? "，重复" : "") + "）" } ?? "") + (r.list.isEmpty ? "" : " ·〔\(r.list)〕") }.joined(separator: "\n")
-            + (found.count > 100 ? "\n（一共 \(found.count) 条，只列了前 100 条；words 写几个字能找后面的）" : "")
+        let lines: [String] = found.prefix(100).map { r in "- " + r.title + (r.due.map { "（" + Phone.stamp($0, allDay: r.allDay) + (r.again ? "，重复" : "") + "）" } ?? "") + (r.list.isEmpty ? "" : " ·〔\(r.list)〕") }
+        return lines.joined(separator: "\n") + (found.count > 100 ? "\n（一共 \(found.count) 条，只列了前 100 条；words 写几个字能找后面的）" : "")
     }
 
     /// 加一条提醒

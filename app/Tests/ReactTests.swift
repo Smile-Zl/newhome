@@ -65,6 +65,12 @@ import Foundation
         (now.text, now.paper) = ("买菜、买奶", "#FFEEAA")
         let m = Slab.merge(old, mine, now)
         #expect(m.turn == 5 && m.text == "买菜、买奶" && m.paper == "#FFEEAA" && m.id == old.id)
+        var (big, tall, small) = (Slab(kind: .photo, w: 4, h: 2), Slab(kind: .photo, w: 4, h: 4), Slab(kind: .photo, w: 2, h: 2))
+        (big.id, tall.id, small.id) = ("a", "a", "a")
+        (big.photo, tall.photo, small.photo) = ("1.jpg", "1.jpg", "2.jpg")
+        tall.zoom = 2
+        let both = Slab.merge(big, tall, small)
+        #expect(both.w == 4 && both.h == 4 && both.photo == "2.jpg" && both.zoom == nil)      // 大小照自己的一整套；换了的照片不套旧取景
         mine.text = nil      // 自己删空的，不让它又冒出来
         #expect(Slab.merge(old, mine, now).text == nil && Slab.merge(old, mine, old) == mine)
     }

@@ -73,7 +73,7 @@ nonisolated struct Formula {
     private mutating func parse(_ stop: Character?) -> [Run] {
         deep += 1
         defer { deep -= 1 }
-        guard deep < 80 else { return rest() }
+        guard deep < 40 else { return rest() }
         var out: [Run] = []
         while i < c.count {
             let x = c[i]
@@ -275,7 +275,7 @@ nonisolated struct Formula {
     private mutating func command(after out: [Run]) -> [Run] {
         deep += 1
         defer { deep -= 1 }
-        guard deep < 80 else { return rest() }
+        guard deep < 40 else { return rest() }
         i += 1
         guard i < c.count else { return [] }
         let x = c[i]

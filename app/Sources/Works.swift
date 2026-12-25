@@ -490,6 +490,7 @@ struct ThingPreview: View {
             let dir = URL.temporaryDirectory.appending(path: "share-\(t.id)"), out = dir.appending(path: t.name.filter { !"/\\:".contains($0) } + ".html")
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let whole = Portable.page(html, name: t.name, files: box.read(t.id), light: light, dark: dark)
+            guard !whole.isEmpty else { return nil }
             return (try? whole.write(to: out, atomically: true, encoding: .utf8)) == nil ? nil : out
         }.value
         if !Task.isCancelled, now.id == t.id { page = made }      // 打包的时候又换了一版：这份不要
