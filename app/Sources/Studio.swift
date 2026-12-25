@@ -139,7 +139,7 @@ private struct StudioPage: View {
     var body: some View {
         Form {
             Group {
-                if studio == .mine {
+                Group { if studio == .mine {
                     Section {
                         TextField("服务器地址", text: $address, prompt: Text("如 192.168.1.5:7860"))
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -151,6 +151,7 @@ private struct StudioPage: View {
                         if let k = studio.keys, let u = URL(string: k) { Link("获取 API 密钥", destination: u) }
                     } footer: { Text(studio == .ark ? "可生成图片和视频。需先在火山方舟控制台的「开通管理」中开通 Seedream（图片）和 Seedance（视频）。密钥仅保存在本机钥匙串中。" : "可生成图片和视频。密钥仅保存在本机钥匙串中。").foot() }
                 }
+                }.disabled(busy)
                 Section {
                     Button(busy ? "正在测试…" : "测试并保存") { Task { await test() } }.disabled(busy || (studio == .mine ? address : key).trimmingCharacters(in: .whitespaces).isEmpty)
                     if ready { Button("移除", role: .destructive) { trial += 1; studio.forget(); (key, address, said, ready) = ("", "", nil, false); done() } }

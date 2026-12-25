@@ -7493,6 +7493,16 @@
         }
       }
     },
+    "已添加到新对话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to New Chat"
+          }
+        }
+      }
+    },
     "已添加待办「%@」": {
       "localizations": {
         "en": {
@@ -15031,6 +15041,16 @@
         }
       }
     },
+    "群聊已删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group Deleted"
+          }
+        }
+      }
+    },
     "聊天": {
       "localizations": {
         "en": {
@@ -15557,6 +15577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Memory Subject"
+          }
+        }
+      }
+    },
+    "记忆已删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory Deleted"
           }
         }
       }

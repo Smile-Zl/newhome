@@ -12,6 +12,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var rule: Rule? = nil        // 重复的：几点、周几、几号
     var gone: Bool? = nil        // 她在聊天里取消了
     var spot: String? = nil      // 到地方提醒排上的那条通知：没有时间可改，不摆回执，删掉这句时照着撤
+    var root: Int? = nil         // make 做出来的是哪一个：后来删了、又做了同名的，卡片不会指到新的那个
     var meme: String? = nil      // send_sticker 发出去的那张表情
 
     var looks: [Look] {

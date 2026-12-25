@@ -8,6 +8,7 @@ struct AttachmentCard: View {
     let name: String
     @State private var info: Carried?
     @State private var locked = false
+    @State private var gone = false      // 在资料里删掉了
     @State private var showing: URL?
     @State private var asking = false
     @State private var password = ""
@@ -15,12 +16,15 @@ struct AttachmentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button { showing = info.flatMap(home.hold.named) } label: {
+            Button {
+                showing = info.flatMap(home.hold.named)
+                if showing == nil { gone = true }
+            } label: {
                 HStack(spacing: 10) {
                     Image(systemName: locked ? "lock.doc" : AttachmentCard.icon(name)).font(.ui(.title3)).foregroundStyle(.secondary).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name).font(.ui(.subheadline)).lineLimit(1).truncationMode(.middle)
-                        Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? String(localized: "文件")).font(.ui(.caption)).foregroundStyle(.secondary)
+                        Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? (gone ? String(localized: "已删除") : String(localized: "文件"))).font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
@@ -28,7 +32,7 @@ struct AttachmentCard: View {
                 .surface(14)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).disabled(gone)
             .accessibilityLabel(String(localized: "文件，\(name)"))
             if locked { Button("输入密码", systemImage: "lock.open") { (password, wrong, asking) = ("", false, true) }.font(.ui(.footnote)) }
         }
@@ -55,7 +59,7 @@ struct AttachmentCard: View {
             let shut = !c.text && n.lowercased().hasSuffix(".pdf") && (hold.file(c).flatMap { try? Data(contentsOf: $0) }.map(FileText.locked) ?? false)
             return (c, shut)
         }.value
-        (info, locked) = got
+        (info, locked, gone) = (got.0, got.1, got.0 == nil)
     }
 
     /// 按后缀挑图标

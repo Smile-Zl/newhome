@@ -245,7 +245,7 @@ private struct TabsRoot: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
         .onChange(of: TabsRoot.split(wide, size), initial: true) { _, on in
             guard on != nav.beside else { return }
-            let had = nav.chatting      // 正聊着的：分开、合上以后都还在聊天
+            let had = nav.chatting || Recorder.busy && nav.tab == 1      // 正聊着的、在右边录着语音的：分开、合上以后都还在聊天
             if had { home.carryPlace() }
             if on { nav.chatting = false }      // 推着的聊天收回来，换到右边去
             nav.beside = on

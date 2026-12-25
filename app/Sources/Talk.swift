@@ -853,7 +853,7 @@ private struct Row: View {
     /// piece：分成几个气泡的，长按的是哪一段（引用只引那一段）
     private func copy(_ piece: String? = nil) -> some View {
         Group {
-            Button("复制", systemImage: "doc.on.doc") { take(bubble.shown) }
+            Button("复制", systemImage: "doc.on.doc") { take(piece ?? bubble.shown) }      // 长按哪一段就复制哪一段；整条的用底下那个图标
             if !(piece ?? bubble.shown).isEmpty { Button("选择文字", systemImage: "text.cursor") { home.selecting = Passage(piece ?? bubble.shown, mine: bubble.mine, hide: paint.act == "hide") } }
             Button("引用", systemImage: "quote.opening") { home.quoting = (piece ?? bubble.text, bubble.mine, bubble.id) }
             Button("编辑", systemImage: "pencil") { home.lineEdit = bubble }
@@ -1003,7 +1003,7 @@ private struct Composer: View {
     }
     @State private var present = false      // 输入框这一整块在不在（正在回复时麦克风那颗会换成停止，不能拿它算）
     @State private var here = false
-    @State private var tape = Recorder()     // 语音条
+    @State private var tape = Recorder.shared     // 语音条。全 app 一个：iPad 转屏聊天页会重建，录着的接着录
     @State private var micFailed = false
     @State private var voiceFailed = false
 
@@ -1252,7 +1252,7 @@ private struct Composer: View {
                     }
                     .accessibilityIdentifier("聊天.输入框")      // 自动测试按这个找：框里留着草稿时，那行灰字就没了
                     .padding(.vertical, 14).padding(.leading, open ? 18 : 0).padding(.trailing, 8)
-                if !open, home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.stop() } }
+                if !open, home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.halt() } }
                 else if !open { mic.padding(.trailing, 4) }
             }
             if open {
@@ -1261,7 +1261,7 @@ private struct Composer: View {
                     if home.minds.count > 0 { ModelChip() }
                     Spacer(minLength: 0)
                     mic
-                    if home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.stop() } }      // 打着字也能先停下它
+                    if home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.halt() } }      // 打着字也能先停下它
                     if !words.isEmpty || !picked.isEmpty || !docs.isEmpty { dot("发送", "arrow.up", paint.accent) { send() } }      // 只挂着引用、没写字不发
                 }
                 .padding(.leading, 6).padding(.bottom, 4).frame(minHeight: 50)
@@ -1273,7 +1273,10 @@ private struct Composer: View {
             Button("取消", role: .cancel) {}
         } message: { Text("请确认已在「设置」中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
         .alert("语音消息未发送", isPresented: $voiceFailed) { Button("确定", role: .cancel) {} } message: { Text("请先连接 AI 服务，或检查设备存储空间后重新录制。") }
-        .onDisappear { _ = tape.stop(keep: false); Player.shared.stop() }
+        .onDisappear {
+            if Date.now.timeIntervalSince(home.moving) > 2 { _ = tape.stop(keep: false) }      // 转屏重建的不停
+            Player.shared.stop()
+        }
         .onChange(of: home.cameraNow) { shootFromControl() }
         .onChange(of: home.dictateNow) { skipListen() }
         .onAppear { present = true; shootFromControl(); skipListen() }
@@ -2035,7 +2038,7 @@ struct ActBlocks: View {
             if !act.result.isEmpty { block(String(localized: "输出"), ActBlocks.clean(act.result), links: true) }
         }
         .environment(\.openURL, OpenURLAction { u in      // 搜出来的网址点得开：先收起这一页，再打开浏览器
-            guard ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return .systemAction }
+            guard ["http", "https"].contains(u.scheme?.lowercased() ?? ""), !["apps.apple.com", "maps.apple.com"].contains(u.host() ?? "") else { return .systemAction }      // 跟聊天里点的一样：地图、App Store 交给系统
             dismiss()
             Task { try? await Task.sleep(for: .milliseconds(500)); home.browse(u) }
             return .handled

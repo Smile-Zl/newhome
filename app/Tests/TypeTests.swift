@@ -72,4 +72,30 @@ import Testing
         #expect(Trouble(status: 429, body: #"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","code":"insufficient_quota"}}"#) == .money)
         #expect(Trouble(status: 429, body: #"{"error":{"message":"Rate limit reached for requests"}}"#) == .busy)
     }
+
+    @Test func 点下去到对的地方() {
+        func urls(_ a: AttributedString) -> [String] { a.runs.compactMap { $0.link?.absoluteString } }
+        #expect(urls(Inline.text("看[官网](www.example.com/a)")) == ["https://www.example.com/a"])      // 没写 https:// 的也点得开
+        #expect(urls(Inline.text("[官网](https://www.example.com)")) == ["https://www.example.com"])
+        #expect(Inline.schemed("写成 `[字](www.a.com)` 这样").contains("](www."))      // 代码里的不动
+        #expect(urls(Inline.text("看 https://例子.中国/")).count == 1 && !urls(Inline.text("看 https://例子.中国/"))[0].hasSuffix("例子"))      // 中文域名不在点那儿断
+        #expect(urls(Inline.text("去https://a.com.看看")) == ["https://a.com"])
+        func hit(_ t: String, mine: Bool = false) -> String { String(Finder.mark(Finder.Hit(chat: UUID(), line: UUID(), title: "", text: t, mine: mine, at: nil), "example").characters) }
+        #expect(hit("看[产品手册](https://example.com/manual)").contains("example.com"))      // 搜的是网址里的字：露出来
+        #expect(hit("**example** 和[手册](https://a.com)") == "example 和手册")
+    }
+
+    @Test func 卡片认得是哪一个() throws {
+        var a = Act(id: "1", name: "make", input: "{}")
+        a.root = 7
+        #expect(try JSONDecoder().decode(Act.self, from: JSONEncoder().encode(a)).root == 7)
+        #expect(try JSONDecoder().decode(Act.self, from: Data(#"{"id":"1","name":"make","input":"{}","result":"做好了"}"#.utf8)).root == nil)      // 以前存的没有这一格
+    }
+
+    @Test func 点了停止就停下() {
+        let h = home()
+        h.bubbles = [Bubble(mine: true, text: "在吗")]
+        h.halt()
+        #expect(h.halted.isEmpty && !h.writing && h.bubbles.count == 1)
+    }
 }

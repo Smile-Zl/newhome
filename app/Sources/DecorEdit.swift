@@ -457,6 +457,8 @@ private struct Handle: View {
     @State private var zoom: CGFloat = 1
     @State private var spin: Angle = .zero
     @State private var dragging = false
+    @GestureState private var held = false      // 手指还在上面：被来电打断的不走 onEnded，靠它收拾
+    @GestureState private var pinched = false
 
     /// 拖到哪了：只在拖的时候吸（停着、用箭头微调时不吸，不然挪一点点会被拉回中线）
     private func spot(_ t: CGSize, active: Bool) -> (x: Double, y: Double, v: Bool, h: Bool) {
@@ -487,6 +489,7 @@ private struct Handle: View {
             .position(x: area.width * p.x, y: area.height * p.y)
             .gesture(
                 DragGesture(minimumDistance: 2)
+                    .updating($held) { _, state, _ in state = true }
                     .onChanged { v in
                         if !dragging { dragging = true; pick() }
                         move = v.translation
@@ -503,6 +506,7 @@ private struct Handle: View {
             )
             .simultaneousGesture(      // 捏和转一起算，松手时一次存（不会一个盖掉另一个）
                 MagnifyGesture().simultaneously(with: RotateGesture())
+                    .updating($pinched) { _, state, _ in state = true }
                     .onChanged { v in
                         zoom = v.first?.magnification ?? 1
                         spin = v.second?.rotation ?? .zero
@@ -515,6 +519,8 @@ private struct Handle: View {
                         commit(sticker.x, sticker.y, min(max(size, 24), 160), turn)
                     }
             )
+            .onChange(of: held) { _, now in if !now, dragging { move = .zero; dragging = false; guides((false, false)) } }
+            .onChange(of: pinched) { _, now in if !now { zoom = 1; spin = .zero } }
             .onTapGesture { open() }
             .accessibilityLabel("贴纸")
             .accessibilityAddTraits(.isButton)

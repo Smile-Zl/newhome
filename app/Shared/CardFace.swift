@@ -72,6 +72,7 @@ struct CardFace: View {
     let glance: Glance
     let size: CardSize
     var outside = Outside()
+    var inApp = false       // 摆在 App 首页上的：小号也一样一样点得开（桌面上的小号，系统只让整张点）
     var now = Date.now      // 画的是哪一刻的：小组件会把过了零点的那张先画好
     @Environment(\.colorScheme) private var scheme
 
@@ -116,7 +117,7 @@ struct CardFace: View {
     }
 
     @ViewBuilder private func piece(_ b: Brick) -> some View {
-        if let u = Board.link(b, glance), size != .small { Link(destination: u) { brick(b) } } else { brick(b) }
+        if let u = Board.link(b, glance), size != .small || inApp { Link(destination: u) { brick(b) } } else { brick(b) }
     }
 
     @ViewBuilder private func brick(_ b: Brick) -> some View {
@@ -195,7 +196,7 @@ struct CardFace: View {
             Text(title(b)).font(.caption).foregroundStyle(ink).lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: size == .small ? .infinity : nil)
-        if let u = Board.link(b, glance), size != .small { Link(destination: u) { inner } } else { inner }
+        if let u = Board.link(b, glance), size != .small || inApp { Link(destination: u) { inner } } else { inner }
     }
 
     private func title(_ b: Brick) -> String {

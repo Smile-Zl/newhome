@@ -250,7 +250,13 @@ struct BoardView<Line: View>: View {
         .padding(.top, top)
         .animation(Motion.pick(Motion.layout), value: slabs)
         .onChange(of: holding) { _, now in if !now, lifted != nil { withAnimation(Motion.pick(Motion.layout)) { lifted = nil }; target = nil } }
-        .onChange(of: sizing) { _, now in if !now { stretch = nil; voided = nil } }
+        .onChange(of: sizing) { _, now in
+            guard !now else { return }
+            Task {      // 等一下 onEnded：好好松手的它会清掉 stretch；还在就是被来电打断的，大小退回去
+                if !sizing, let was = stretch, let k = slabs.firstIndex(where: { $0.id == was.id }) { withAnimation(Motion.pick(Motion.layout)) { (slabs[k].w, slabs[k].h) = (was.was.w, was.was.h) } }
+                if !sizing { stretch = nil; voided = nil }
+            }
+        }
         .onChange(of: twist?.id) { _, now in      // 拧起来了：有一指正好压在拖大小的角上的话，那一指不算，已经变了的大小退回去
             guard now != nil, let was = stretch else { return }
             voided = was.from
@@ -676,7 +682,7 @@ private struct SlabCard: View {
     var body: some View {
         Group {
             if let card {
-                CardFace(card: card.groundless, glance: glance, size: w <= 2 ? .small : h <= 2 ? .medium : .large, outside: outside)
+                CardFace(card: card.groundless, glance: glance, size: w <= 2 ? .small : h <= 2 ? .medium : .large, outside: outside, inApp: true)
                     .padding(14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .clipped()
@@ -913,7 +919,7 @@ private struct SlabEdit: View {
             .task(id: draft.photo) { picture = draft.photo.flatMap { home.picture($0) }.flatMap(UIImage.init(data:)) }
         }
         .presentationDetents(draft.kind == .photo ? [.large] : [.medium, .large])
-        .interactiveDismissDisabled(draft.kind == .photo || draft != slab)      // 在取景框里往下拖是挪照片，不是关掉这页；改过了往下拉不关，点「完成」或「取消」，不悄悄丢掉
+        .interactiveDismissDisabled(fresh || draft.kind == .photo || draft != slab)      // 在取景框里往下拖是挪照片，不是关掉这页；改过了往下拉不关，点「完成」或「取消」，不悄悄丢掉
     }
 
     /// 上边贴不贴胶带、什么颜色（照片和便签都有）

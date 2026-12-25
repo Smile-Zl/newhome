@@ -206,12 +206,12 @@ struct SeekPage: View {
                 Text("直接连接官方服务的 Claude、GPT、Qwen、GLM 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、Kimi K3、中转地址、本地模型）通过此处配置的搜索服务联网。") }.foot() }
             if kind == .searxng {
                 Section {
-                    TextField("地址，例如 http://192.168.1.10:8080", text: $address)
+                    TextField("地址，例如 http://192.168.1.10:8080", text: $address).disabled(busy)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 } footer: { Text("需要在 SearXNG 的设置中启用 JSON 格式输出。").foot() }
             } else if kind.needsKey {
                 Section {
-                    SecureField(Seek.key(kind).isEmpty ? "API 密钥" : "已保存，留空则不更改", text: $key)
+                    SecureField(Seek.key(kind).isEmpty ? "API 密钥" : "已保存，留空则不更改", text: $key).disabled(busy)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     if let k = kind.keys, let u = URL(string: k) { Link("获取 API 密钥", destination: u) }
                 } footer: { Text("密钥仅保存在本机钥匙串中，只发送给所选的搜索服务。").foot() }

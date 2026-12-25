@@ -179,7 +179,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
             if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
             if Scout.found(ticket) != nil { Home.shared?.foundFollow(ticket, chat: chat); return }      // 后台已经查好了：直接给结果
             if found, let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.goChat += 1; return }      // 结果已经放进那段对话了：去看就行，不再办一遍
-            if let follow { Home.shared?.followed(follow, chat: chat, every: every, ai: ai); return }      // 点了「帮我盯着」的
+            if let follow { Scout.remove([ticket]); Home.shared?.followed(follow, chat: chat, every: every, ai: ai); return }      // 点了「帮我盯着」的
             if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.goChat += 1 }
         }
         if somewhere { Task { @MainActor in Home.shared?.whenFree(go) } }      // 正打着电话、正改着东西：换了对话电话就断了、改的字就没了，完了再去

@@ -4,6 +4,7 @@ import SwiftUI
 
 /// 语音条：点一下开始录，再点发送或者取消。先录在临时文件夹（不进备份），发出去才搬进聊天文件夹的 voices 里
 @Observable final class Recorder {
+    static let shared = Recorder()
     private(set) var on = false
     private(set) var started = Date.now
     /// 录满一分钟、或者被来电打断，录音已经停了：秒数停在 took

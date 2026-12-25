@@ -823,7 +823,8 @@ struct Trace: View {
         } else if act.name == "make_file", let name = Home.madeFile(act.result) {
             FileCard(name: name)
         } else if act.name == "make" {
-            if let t = home.made(act.thing), home.first(t.root) < (bubble.at ?? .now).addingTimeInterval(1800) { Cover(thing: t) }      // 说这句以后才做的同名应用，不是这一个（原来那个删掉了）
+            if let r = act.root { if let t = home.things.last(where: { $0.root == r }) { Cover(thing: t) } }
+            else if let t = home.made(act.thing), home.first(t.root) < (bubble.at ?? .now).addingTimeInterval(1800) { Cover(thing: t) }      // 说这句以后才做的同名应用，不是这一个（原来那个删掉了）
         } else if act.name == "change_data", act.result.hasPrefix("改好了") {
             if act.result.contains("对方撤销了") { Label("已撤销，数据已恢复到修改前", systemImage: "arrow.uturn.backward").font(.ui(.subheadline)).foregroundStyle(.secondary) }
             else {
@@ -839,7 +840,8 @@ struct Trace: View {
         } else if act.name == "film", let name = Reel.named(act.result) {
             FilmCard(name: name)
         } else if act.name == "start_group", let g = Home.groupMade(act.result) {
-            Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.ui(.subheadline))
+            if home.entries.contains(where: { $0.id == g }) || home.id == g { Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.ui(.subheadline)) }
+            else { Label("群聊已删除", systemImage: "person.2").font(.ui(.subheadline)).foregroundStyle(.secondary) }
         } else if act.name == "remember", act.result.hasPrefix("记下了") {
             SavedChip(act: act, bubble: bubble)
         } else if home.worn == bubble.key(act) { changed }
@@ -911,19 +913,21 @@ private struct SavedChip: View {
     let act: Act
     let bubble: Bubble
     @State private var pending: Bool?
+    @State private var gone = false      // 后来删了
     @State private var now: String?      // 这条现在写着什么：存过以后可能改过
 
     var body: some View {
         let input = JSON.read(act.input)
-        Button((pending ?? act.result.hasPrefix("记下了，但")) ? "已保存 · 待确认" : "已保存到记忆", systemImage: "bookmark") {
+        Button(gone ? "记忆已删除" : (pending ?? act.result.hasPrefix("记下了，但")) ? "已保存 · 待确认" : "已保存到记忆", systemImage: gone ? "bookmark.slash" : "bookmark") {
             home.recallFocus = (now ?? input?["text"] as? String).map { String(($0.split(whereSeparator: \.isNewline).first ?? "").prefix(24)) } ?? ""      // 只拿第一行：记忆里的换行还在，接起来就对不上了
             if ["me", "us"].contains(input?["about"] as? String ?? "") { home.recallAI = bubble.who.isEmpty ? home.mind?.id : bubble.who }      // 关于它自己、你们俩的：直接看「关于它」
             home.recalling = true
         }
-        .font(.ui(.subheadline)).foregroundStyle(.secondary)
+        .font(.ui(.subheadline)).foregroundStyle(.secondary).disabled(gone)
         .task(id: home.memoryVersion) {      // 回执里写着编号：按编号看它现在确认了没有
             guard let hit = act.result.firstMatch(of: /#(\d+)·/), let n = Int(hit.output.1), let vault = home.vault,
                   let m = try? await vault.memo(n: n) else { return }
+            gone = m.head.status == .forgotten
             (pending, now) = (m.head.facts.review != .accepted, m.text)
         }
     }

@@ -164,6 +164,8 @@ import UserNotifications
     var toastOK = false            // 办成了的打勾，没办成、要等等的是叹号
     var layers: [UUID] = []        // 现在盖着的弹页（见 ToastLayer），最后一个在最上面：提示出在那一层，没有就出在主页面
     @ObservationIgnored var toastID = UUID()
+    @ObservationIgnored var moving = Date.distantPast      // 聊天页什么时候重建的（iPad 转屏）：正录着的语音接着录，不丢
+    @ObservationIgnored var halted: Set<UUID> = []      // 转字的时候点了停：这几条转好了不接着答
     @ObservationIgnored var renaming: Task<Void, Never>?      // 改了名，正给排着的提醒换标题：一回一回来
     private(set) var tweaking = false      // 正在自己调样子
     var bit: Bit?                  // 自己调的时候，正在调哪一块
@@ -785,6 +787,7 @@ import UserNotifications
     /// 聊天页马上要重建：记下正打着字、正翻到哪，新的那个照着接上
     func carryPlace() {
         refocus = inputOn ? .now : nil
+        moving = .now
         let mine = inView.filter { s in bubbles.contains { $0.id == s } }
         guard !atEnd, !mine.isEmpty, hopping == nil else { return }      // 正要跳去别处：听那个的
         let line = mine[mine.count / 2], chat = id
@@ -1105,16 +1108,18 @@ import UserNotifications
             b.text = t
             b.hearing = false
             hearings.remove(b.id)
+            let quiet = halted.remove(b.id) != nil
             guard id == chat, let now = bubbles.first(where: { $0.id == b.id }) else {      // 转字的时候她去了别的聊天：转出来的字写回那一段，等回来再答
                 let line = b.id
                 let all: [UUID]? = disk.sync { [shelf] in shelf.edit(chat, line: line) { $0.text = t } ? shelf.tail(chat)?.lines.map(\.id) : nil }
-                guard let all else { return }      // 那条、那段已经删了
+                guard let all, !quiet else { return }      // 那条、那段已经删了，或者点了停
                 if (all.firstIndex(of: line) ?? 0) >= owed[chat].flatMap(all.firstIndex(of:)) ?? 0 { owed[chat] = line; late.insert(line) }      // 记着排在最后的那句：两条语音谁先转完不一定，后面还可能打过字
                 return
             }
             (now.text, now.hearing) = (t, false)      // 去了别处又回来的：眼前这个是重新读出来的，不是原来那个
             touched(now)
             save()
+            if quiet { return }
             if writing { cutIn(t) } else { later() }      // 它正在回：这句插进去，它下一步就看得到；不另起一个
         }
     }
@@ -1357,6 +1362,12 @@ import UserNotifications
         if isGroup, !was.isEmpty { queue = []; answer(as: was) } else { respond() }
     }
 
+    /// 人点的「停止回复」：还在转字的语音条，转好了也不接着答
+    func halt() {
+        halted.formUnion(hearings.filter { h in bubbles.contains { $0.id == h } })      // 别的对话里在转的不管
+        stop()
+    }
+
     /// 停下：写了一半的留着，一个字没写的收走
     func stop() {
         if lookAnswer != nil { answerLook(false) }      // 正问着要不要借图：停了就算不借
@@ -1584,6 +1595,7 @@ import UserNotifications
                     b.acts = acts      // 先把要做的几步摆出来（还没结果的显示「进行中」）
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
+                        if acts[i].name == "make", acts[i].result.hasPrefix("做好了") { acts[i].root = made(acts[i].thing)?.root }
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at, acts[i].rule) = (t.id, t.at.timeIntervalSince1970, t.rule) }
                         if let t = spotFor.removeValue(forKey: acts[i].id) { acts[i].spot = t }
                         if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }

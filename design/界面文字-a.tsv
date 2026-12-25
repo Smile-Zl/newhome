@@ -469,3 +469,6 @@ Sources	正在恢复备份…		Restoring Backup…
 Sources	已达到此服务的用量上限，请稍后重试		You’ve reached this service’s usage limit. Try again later.
 Sources	存储空间不足，释放空间后将自动保存		Not enough storage. The video will save automatically once there’s space.
 Sources	正在下载视频		Downloading Video
+Sources	群聊已删除		Group Deleted
+Sources	记忆已删除		Memory Deleted
+Sources	已添加到新对话		Added to New Chat

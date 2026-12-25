@@ -100,8 +100,8 @@ struct Finder: View {
 
     /// 搜到的字加粗。AI 那句的星号、井号不露出来
     static func mark(_ h: Hit, _ w: String) -> AttributedString {
-        var a = AttributedString(h.mine ? h.text : Past.plain(Home.plain(h.text)))
-        let k = w.trimmingCharacters(in: .whitespaces)
+        let k = w.trimmingCharacters(in: .whitespaces), shown = h.mine ? h.text : Past.plain(Home.plain(h.text))
+        var a = AttributedString(shown.localizedCaseInsensitiveContains(k) || !h.text.localizedCaseInsensitiveContains(k) ? shown : h.text)      // 搜到的在链接的网址里：原样显示，不然看不出哪儿对上了
         var from = a.startIndex
         while !k.isEmpty, let r = a[from...].range(of: k, options: .caseInsensitive) {      // 每处都标：按钮色、加粗
             a[r].font = .ui(.subheadline).bold()

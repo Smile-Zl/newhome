@@ -1,4 +1,5 @@
 import EventKit
+import UserNotifications
 import SwiftUI
 import PhotosUI
 
@@ -343,12 +344,18 @@ struct Desk: View {
         let id = UUID(uuidString: w.chat)
         let now = Scout.watch(w.ticket)      // 可能刚查到结果：按现在的来。没了就是结果已经放进对话、或者取消了：去看那段
         if let now, now.found != nil { home.foundFollow(now.ticket, chat: id) }
-        else if let now, now.at <= Date.now.timeIntervalSince1970 { home.followed(now.about, chat: id, ai: now.ai) }      // 到点了还没查：让 AI 接着办
+        else if let now, now.at <= Date.now.timeIntervalSince1970 {      // 到点了还没查：让 AI 接着办。这件算办了，通知中心里那条也收掉，免得再点一回又发一遍
+            Scout.remove([now.ticket])
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [now.ticket])
+            home.followed(now.about, chat: id, ai: now.ai)
+        }
         else if let id, home.entries.contains(where: { $0.id == id }) { home.open(id) }
         chat()
     }
 
     // MARK: 底下的输入框
+
+    @State private var bringing = 0      // 正在取的图、文件
 
     private var bar: some View {
         HStack(spacing: 0) {
@@ -392,15 +399,11 @@ struct Desk: View {
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, !urls.isEmpty else { return }
             Task {
+                bringing += 1
                 let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
+                bringing -= 1
                 if !got.missed.isEmpty { let list = got.missed.joined(separator: String(localized: "、")); home.flash(String(localized: "未添加：\(list)")) }
-                guard !got.took.isEmpty || !got.pictures.isEmpty else { return }
-                if !home.bubbles.isEmpty { home.fresh() }
-                carryText()
-                if !got.pictures.isEmpty { home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + got.pictures).prefix(9)) }
-                if !got.took.isEmpty { home.typedFiles[home.id] = Array(((home.typedFiles[home.id] ?? []) + got.took).prefix(9)) }
-                typing = false
-                chat()
+                attach(got.pictures, got.took)
             }
         }
         .onChange(of: photos) { _, now in
@@ -408,6 +411,8 @@ struct Desk: View {
             photos = []
             Task {
                 var got: [Data] = []
+                bringing += 1
+                defer { bringing -= 1 }
                 for i in now {
                     guard let d = try? await i.loadTransferable(type: Data.self) else { continue }
                     if let small = await Task.detached(operation: { Home.slim(d) }).value { got.append(small) }      // 先缩小再留着
@@ -420,11 +425,23 @@ struct Desk: View {
     }
 
     /// 从首页挑的图：开一段新的对话，图挂在输入框上等着发
-    private func attach(_ pictures: [Data]) {
-        guard !pictures.isEmpty else { return }
+    private func attach(_ pictures: [Data], _ files: [String] = []) {
+        guard !pictures.isEmpty || !files.isEmpty else { return }
+        if home.looking {      // 取图的工夫已经进了别的对话：放进眼前这段的输入框，不把人拽走
+            home.lay(Home.Drop(chat: home.id, text: "", pictures: pictures, files: files))
+            return
+        }
         if !home.bubbles.isEmpty { home.fresh() }
+        if !visible {      // 取图的工夫去了别的标签：放进新对话等着，不把人拽过去
+            if !pictures.isEmpty { home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + pictures).prefix(9)) }
+            if !files.isEmpty { home.typedFiles[home.id] = Array(((home.typedFiles[home.id] ?? []) + files).prefix(9)) }
+            home.noteUnsent(home.id, new: true)
+            home.flash(String(localized: "已添加到新对话"), ok: true)
+            return
+        }
         carryText()
-        home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + pictures).prefix(9))
+        if !pictures.isEmpty { home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + pictures).prefix(9)) }
+        if !files.isEmpty { home.typedFiles[home.id] = Array(((home.typedFiles[home.id] ?? []) + files).prefix(9)) }
         typing = false
         chat()
     }
@@ -442,6 +459,7 @@ struct Desk: View {
         Home.settleKeys()
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        guard bringing == 0 else { home.flash(String(localized: "图片仍在导入")); return }      // 等取完一起发，不把字和图拆成两段对话
         if !home.bubbles.isEmpty { home.fresh() }      // 从首页说的：开一段新的
         if home.say(t) { text = "" } else if home.mind == nil { carryText() }      // 还没接 AI：这句带进聊天的输入框，接好了直接发
         typing = false

@@ -277,8 +277,8 @@ struct TtsPage: View {
             }
             if kind != .system {
                 Section {
-                    SecureField(Tts.key(kind).isEmpty ? "API 密钥" : "已保存，留空则不更改", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField(kind.voiceHint, text: $voice).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField(Tts.key(kind).isEmpty ? "API 密钥" : "已保存，留空则不更改", text: $key).disabled(busy).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField(kind.voiceHint, text: $voice).disabled(busy).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if let k = kind.keys, let u = URL(string: k) { Link("获取 API 密钥", destination: u) }
                 }
                 Section {

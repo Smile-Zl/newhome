@@ -38,7 +38,7 @@ struct Connect: View {
     var body: some View {
         Form {
           Group {
-            if provider.local { lan } else { api }      // 订阅还没上线：先不摆出来
+            Group { if provider.local { lan } else { api } }.disabled(trying)      // 验证的时候先不让改：改了也还是照点「连接」那会儿的存。订阅还没上线：先不摆出来
           }
           .themedRow()      // 行底跟着「表面」走
         }

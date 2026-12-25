@@ -114,7 +114,8 @@ nonisolated enum Inline {
                 if !x.isLetter, !x.isNumber { break }
                 let letter = x.isLetter && (x.unicodeScalars.first?.value ?? 0) < 0x530, was = c[j - 1]
                 if !letter {
-                    if was.isASCII, !"/=#".contains(was), !(han && (was == "_" || was == "(" && c[j - 2] == "_")) { break }
+                    let host = was == "." && han && !c[from..<j].contains("/")      // https://例子.中国：中文域名点后面的也算
+                    if was.isASCII, !host, !"/=#".contains(was), !(han && (was == "_" || was == "(" && c[j - 2] == "_")) { break }
                     han = true
                 }
             }
@@ -246,9 +247,15 @@ nonisolated enum Inline {
     /// 同上，写在 `代码` 里的不动
     static func untagged(_ s: String) -> String { s.contains("<") ? beside(s, tags) : s }
 
+    /// [官网](www.example.com)：没写 https:// 的点了打不开，补上
+    static func schemed(_ s: String) -> String {
+        guard s.range(of: "](www.", options: .caseInsensitive) != nil else { return s }
+        return beside(s) { $0.replacingOccurrences(of: "](www.", with: "](https://www.", options: .caseInsensitive) }
+    }
+
     private static func plain(_ s: String) -> AttributedString {
         guard !s.isEmpty else { return AttributedString() }
-        let t = untagged(s)
+        let t = schemed(untagged(s))
         return (try? AttributedString(markdown: t, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t)
     }
 }

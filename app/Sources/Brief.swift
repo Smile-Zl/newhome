@@ -107,7 +107,8 @@ extension Home {
         callOpener = (chat, m.id, "〔预约回聊〕你之前跟对方约好这个时间打电话，想聊：" + about + "。现在接通了，你先开口，像打电话那样自然地说第一句。")
         Task {
             try? await Task.sleep(for: .milliseconds(wait))      // 等盖着的页收好、聊天页出来再接通
-            guard id == chat, !calling else { callOpener = nil; return }      // 这期间换了对话：不接
+            for _ in 0..<20 where !looking { try? await Task.sleep(for: .milliseconds(100)) }      // 刚开 App，聊天页还没出来
+            guard id == chat, !calling, looking else { callOpener = nil; return }      // 这期间换了对话、退回列表了：不接
             calling = true
         }
     }
