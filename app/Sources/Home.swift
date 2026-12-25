@@ -2525,10 +2525,17 @@ extension Home {
                 maskMoving = Task { await before?.value; for f in moves.reversed() { try? await vault.shiftMasks(from: f.id, to: to, by: f.at) } }      // 它自己那段先挪，不把刚搬来的又挪一遍
             }
             if b.gave == nil { b.gave = mates.last { $0.gave != nil }?.gave }      // 前面那几段贴的表情也是这一版的
-            for x in mates {
-                for m in x.marks where !b.marks.contains(where: { $0.by == m.by && $0.face == m.face }) { b.marks.append(FaceMark(face: m.face, by: m.by)) }      // 贴在前面那几段上的，跟着并过来
-                (x.text, x.raw, x.gave, x.marks) = ("", "", nil, [])
+            var marks: [FaceMark] = [], ahead = 0      // 贴在第几条上：前面几段并进来，后面的往后挪
+            for x in mates + [b] {
+                for m in x.marks {
+                    var m = m
+                    if ahead > 0 { m.part = (m.part ?? 0) + ahead }
+                    if !marks.contains(where: { $0.key == m.key }) { marks.append(m) }
+                }
+                ahead += x.text.filter { $0 == Home.split }.count
             }
+            b.marks = marks
+            for x in mates { (x.text, x.raw, x.gave, x.marks) = ("", "", nil, []) }
             b.kin = []
         }
         b.faces = b.allFaces      // 每一版贴的表情跟着那一版走，不然旧话上还挂着新话的

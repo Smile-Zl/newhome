@@ -829,7 +829,7 @@ struct CoreTests {
         #expect(Voice.heard("恢复正常") != nil && Voice.pace == 1)
         Voice.loud = 1      // 已经最大声：别说「我大声一点」，其实没变
         #expect(Voice.set(["volume": "louder"]).hasPrefix("没改：已经是最大声") && Voice.set(["volume": "softer", "pace": "normal"]).hasPrefix("改好了：小声了。") && Voice.loud < 1)
-        #expect(Voice.set([:]) == "没改什么" && Voice.set(["volume": "normal"]).hasPrefix("改好了：音量回到平常"))
+        #expect(Voice.set([:]) == "没改什么" && Voice.set(["volume": "normal"]).hasPrefix("改好了：音量回到平常") && Voice.set(["volume": "normal"]).hasPrefix("没有变化："))
         (Voice.pace, Voice.loud, Voice.patience) = keep
     }
 

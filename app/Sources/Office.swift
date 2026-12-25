@@ -133,7 +133,7 @@ nonisolated extension FileText {
         var sheets = ordered(d, list, book: "xl/workbook.xml", tag: "sheet")
         if sheets.isEmpty { sheets = list.keys.filter { $0.hasPrefix("xl/worksheets/sheet") && $0.hasSuffix(".xml") }.sorted { number($0) < number($1) }.map { ("", $0) } }
         let from1904 = late, all = words
-        var left = most      // 同一段长字能被几万个格子引用：文件很小，摊开几个 G
+        var left = most - 200      // 留一点写「后面还有几行」。同一段长字能被几万个格子引用：文件很小，摊开几个 G
         let out = sheets.enumerated().compactMap { i, s -> String? in
             guard left > 0, let x = part(d, list, s.path), let t = sheet(x, words: all, forms: forms, late: from1904, most: left) else { return nil }
             left -= t.utf8.count
@@ -143,11 +143,11 @@ nonisolated extension FileText {
     }
 
     private static func sheet(_ d: Data, words: [String], forms: [Moment?], late: Bool, most: Int) -> String? {
-        var rows: [String] = [], more = 0, cells: [String] = [], used = 0
+        var rows: [String] = [], more = 0, cells: [String] = [], used = 0, here = 0, full = false      // here：这一行已经多少字节
         var at = 0, spot = "", kind = "", style = -1, raw = "", taking = false, ruby = 0
         Sax.read(d, open: { n, a in
             switch n {
-            case "row": cells = []
+            case "row": (cells, here) = ([], 0)
             case "c":
                 // 空着的格子文件里不写：按每格的位置（A1、C1…）放回原来那一列
                 let letters = a["r"].map { String($0.prefix { $0.isASCII && $0.isLetter }.prefix(3)).uppercased() } ?? ""
@@ -173,15 +173,16 @@ nonisolated extension FileText {
                 }
                 while cells.count < min(at, 200) { cells.append("") }
                 let far = cells.count < at ? spot + "=" : ""      // 太宽、空格子补不过来了：写明是哪一列
-                guard used <= most else { return }      // 取够了：后面的只数有几行
+                guard !full, used + here <= most else { return }      // 取够了：后面的只数有几行
                 let one = far + v.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ")      // 格子里换的行，不能把这一排拆成两行
-                used += one.utf8.count + 1
+                here += one.utf8.count
                 cells.append(one)
             case "row":
-                if used > most { more += 1; return }
                 while cells.last == "" { cells.removeLast() }
-                guard !cells.isEmpty else { return }
-                if rows.count < rowsMost { rows.append(cells.joined(separator: "\t")) } else { more += 1 }
+                if cells.isEmpty, !full { return }
+                let line = cells.joined(separator: "\t")
+                full = full || rows.count >= rowsMost || used + line.utf8.count > most
+                if full { more += 1 } else { rows.append(line); used += line.utf8.count + 1 }
             default: break
             }
         }, text: { if taking, ruby == 0 { raw += $0 } })

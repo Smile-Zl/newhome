@@ -479,26 +479,26 @@ nonisolated enum Voice {
 
     /// 给 AI 的工具 set_voice：它从她的话里听出来的要求
     static func set(_ d: [String: Any]) -> String {
-        var did: [String] = [], full: [String] = []      // full：已经到头了，没变
+        var did: [String] = [], full: [String] = [], stuck = false      // full：没变的；stuck：想再快、再大声，可已经到头了
         let was = (pace: pace, loud: loud, patience: patience)
         switch d["pace"] as? String {
-        case "slower": pace -= 0.15; if pace < was.pace { did.append("说慢了") } else { full.append("已经是最慢的了") }
-        case "faster": pace += 0.15; if pace > was.pace { did.append("说快了") } else { full.append("已经是最快的了") }
+        case "slower": pace -= 0.15; if pace < was.pace { did.append("说慢了") } else { full.append("已经是最慢的了"); stuck = true }
+        case "faster": pace += 0.15; if pace > was.pace { did.append("说快了") } else { full.append("已经是最快的了"); stuck = true }
         case "normal": pace = 1; if was.pace != 1 { did.append("语速回到平常") } else { full.append("语速本来就是平常的") }
         default: break
         }
         switch d["volume"] as? String {
-        case "louder": loud += 0.25; if loud > was.loud { did.append("大声了") } else { full.append("已经是最大声了，再大要对方自己按音量键") }
-        case "softer": loud -= 0.25; if loud < was.loud { did.append("小声了") } else { full.append("已经是最小声了") }
+        case "louder": loud += 0.25; if loud > was.loud { did.append("大声了") } else { full.append("已经是最大声了，再大要对方自己按音量键"); stuck = true }
+        case "softer": loud -= 0.25; if loud < was.loud { did.append("小声了") } else { full.append("已经是最小声了"); stuck = true }
         case "normal": loud = 1; if was.loud != 1 { did.append("音量回到平常") } else { full.append("音量本来就是平常的") }
         default: break
         }
         switch d["patience"] as? String {
-        case "more": patience += 0.4; if patience > was.patience { did.append("等对方说完再接") } else { full.append("已经等得最久了") }
+        case "more": patience += 0.4; if patience > was.patience { did.append("等对方说完再接") } else { full.append("已经等得最久了"); stuck = true }
         case "normal": patience = 1; if was.patience != 1 { did.append("等待回到平常") } else { full.append("等待本来就是平常的") }
         default: break
         }
-        if did.isEmpty { return "没改" + (full.isEmpty ? "什么" : "：" + full.joined(separator: "，")) }
+        if did.isEmpty { return full.isEmpty ? "没改什么" : (stuck ? "没改：" : "没有变化：") + full.joined(separator: "，") }
         return "改好了：" + did.joined(separator: "，") + "。下次通话也这样" + (full.isEmpty ? "" : "。没变的：" + full.joined(separator: "，"))
     }
 }

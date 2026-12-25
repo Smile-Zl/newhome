@@ -1,7 +1,7 @@
 """界面上的中文，英文表里漏了哪句：python tools/strings_missing.py
 只看写法上一定会翻译的：String(localized: "…")、Text("…")、Button("…")、Label("…")、.navigationTitle("…") 这些。
 插值照系统的规矩换成 %@ 或 %lld，两种都查一遍（光看代码分不出是字还是数）"""
-import json, re, sys, glob, itertools
+import re, sys, glob, itertools, subprocess
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
@@ -31,7 +31,7 @@ def literal(s, i):
         else: now += s[i]; i += 1
     return parts + [now], i
 
-bad, made = 0, {}
+bad = 0
 for f in sorted(glob.glob(str(root / 'app/Sources/*.swift')) + glob.glob(str(root / 'app/Shared/*.swift')) + glob.glob(str(root / 'app/Widgets/*.swift')) + glob.glob(str(root / 'app/Share/*.swift'))):
     s = open(f, encoding='utf-8').read()
     for m in call.finditer(s):
@@ -46,16 +46,7 @@ for f in sorted(glob.glob(str(root / 'app/Sources/*.swift')) + glob.glob(str(roo
         tries = [join(q, ks) for q in (esc, parts) for ks in itertools.product(['%@', '%lld', '%f', '%lf'][:2 if n > 3 else 4], repeat=n)]
         if not any(t in keys for t in tries):
             bad += 1; print(f'{Path(f).name}:{line}  {join(parts, ["%@"] * n)!r}')
-# 表改了、翻译文件没重新生成：英文界面会露出中文
-stale = 0
-for f in glob.glob(str(root / 'design/界面文字*.tsv')):
-    for l in open(f, encoding='utf-8'):
-        p = l.rstrip('\n').split('\t')
-        out = root / 'app' / p[0] / 'Localizable.xcstrings'
-        if len(p) != 4 or l.startswith('#') or not p[3] or p[2] or not out.exists(): continue
-        if str(out) not in made: made[str(out)] = json.load(open(out, encoding='utf-8'))['strings']
-        e = made[str(out)].get(p[1].replace('\\n', '\n'))
-        if not e or not p[3].startswith('one:') and e['localizations']['en'].get('stringUnit', {}).get('value') != p[3].replace('\\n', '\n'):
-            stale += 1; print(f'翻译文件没跟上：{p[1][:40]}')
-if stale: print('先跑 tools/strings.py')
-print(f'漏 {bad + stale} 句')
+# 表改了、翻译文件没重新生成：英文界面会露出中文、用着旧译文
+stale = subprocess.run([sys.executable, '-X', 'utf8', str(root / 'tools/strings.py'), '--check'], capture_output=True, text=True, encoding='utf-8')
+if stale.returncode: bad += 1; print((stale.stdout + stale.stderr).strip() + '\n先跑 tools/strings.py')
+print(f'漏 {bad} 句')

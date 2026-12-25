@@ -1,7 +1,7 @@
 # 界面文字：design/界面文字.tsv → 各个 target 的翻译文件（.xcstrings），顺便把改过的中文改进代码里
 # 表的四列（design/界面文字*.tsv 都读）：在哪（Sources / Widgets / Share / Watch / InfoPlist:Sources … / AppShortcuts）、原文（苹果导出的那个键）、改后中文（空着就是不改）、English
 # 英文要分单复数的写成 one:…|other:…（只对一个 %lld 的句子）
-# 用法：python tools/strings.py [--apply-zh]   不带参数只生成翻译文件；带 --apply-zh 先把中文改进 Swift 里（只改没有 %@ 这类占位的）
+# 用法：python tools/strings.py [--apply-zh | --check]   --check 只看翻译文件跟表对不对得上。不带参数只生成翻译文件；带 --apply-zh 先把中文改进 Swift 里（只改没有 %@ 这类占位的）
 import json, sys, re, pathlib, collections
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -77,7 +77,13 @@ for where, key, zh, en in rows:
         loc['zh-Hans'] = unit(zh)
     catalogs[(target, name)][k] = {'localizations': loc}
 
+stale = []
 for (target, name), strings in catalogs.items():
     out = app / target / f'{name}.xcstrings'
-    out.write_text(json.dumps({'sourceLanguage': 'zh-Hans', 'strings': dict(sorted(strings.items())), 'version': '1.0'}, ensure_ascii=False, indent=2) + '\n', encoding='utf8', newline='\n')
+    text = json.dumps({'sourceLanguage': 'zh-Hans', 'strings': dict(sorted(strings.items())), 'version': '1.0'}, ensure_ascii=False, indent=2) + '\n'
+    if '--check' in sys.argv:      # 只比不写：跟表对不上的说出来
+        if not out.exists() or out.read_text(encoding='utf8') != text: stale.append(str(out.relative_to(root)))
+        continue
+    out.write_text(text, encoding='utf8', newline='\n')
     print(f'{out.relative_to(root)}：{len(strings)} 条')
+if stale: sys.exit('翻译文件没跟上表：' + '、'.join(stale))

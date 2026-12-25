@@ -52,6 +52,27 @@ import Foundation
         #expect(kept == [nil, "🌙"] && again.marks.count == 1)
     }
 
+    @Test func 分几段说的并成一版表情跟着挪() throws {
+        let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), id = UUID()
+        let her = Page.Line(id: UUID(), mine: true, text: "晚安", at: .now)
+        var one = Page.Line(id: UUID(), mine: false, text: "第一条\u{2029}第二条"), two = Page.Line(id: UUID(), mine: false, text: "尾巴\u{2029}最后")
+        (one.who, two.who) = ("deepseek", "deepseek")
+        one.marks = [FaceMark(face: "❤️", part: 1)]
+        two.marks = [FaceMark(face: "😂"), FaceMark(face: "❤️", part: 1)]
+        (two.versions, two.pick, two.kin) = (["旧的", "尾巴\u{2029}最后"], 1, [one.id])
+        try shelf.save(Page(id: id, lines: [her, one, two], owner: "deepseek"), [Entry(id: id, title: "晚安", date: .now, who: "deepseek")])
+        let home = Home(shelf: shelf)
+        home.seat([Mind(id: "deepseek", name: "DeepSeek", base: "x", style: .openai, models: ["m"], model: "m")], using: "deepseek")
+        home.open(id)
+        let b = try #require(home.bubbles.last)
+        home.pick(b, 0)
+        #expect(b.text == "旧的" && b.marks.isEmpty && home.bubbles[1].marks.isEmpty)
+        home.pick(b, 1)
+        #expect(b.text == "第一条\u{2029}第二条\n\n尾巴\u{2029}最后")
+        let at: [Int] = b.marks.map { $0.part ?? 0 }
+        #expect(at == [1, 2])      // 第二条和「尾巴」并在同一条里：同一条只留先贴的那个
+    }
+
     @Test func 话中间补的提及() {
         #expect(Crowd.caret("你好世界", "你好@世界") == 3 && Crowd.caret("", "@") == 1 && Crowd.caret("a@b", "a@") == 2 && Crowd.caret("一样", "一样") == 2)
         #expect(Crowd.calling("你好@世界", 3) == "" && Crowd.calling("你好@Ki 世界", 5) == "Ki" && Crowd.calling("@Kimi 你好", 8) == nil && Crowd.calling("你好", 2) == nil && Crowd.calling("你好@世界", 1) == nil)
