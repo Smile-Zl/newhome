@@ -986,7 +986,7 @@ private struct DocEditor: View {
 
     var body: some View {
         NavigationStack {
-            TextEditor(text: $text).font(.ui(.body).monospaced()).padding(.horizontal, 12)
+            TextEditor(text: $text).font(.ui(.body).monospaced()).padding(.horizontal, 12).modifier(PlainKeys())
                 .navigationTitle(url.lastPathComponent).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } } }
@@ -1033,7 +1033,7 @@ struct CodeEditor: View {
 
     var body: some View {
         NavigationStack {
-            TextEditor(text: $code).font(.ui(.footnote).monospaced()).disabled(saving).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 8)
+            TextEditor(text: $code).font(.ui(.footnote).monospaced()).disabled(saving).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 8).modifier(PlainKeys())
                 .navigationTitle(thing.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { if dirty { leaving = true } else { dismiss() } }.disabled(saving) }

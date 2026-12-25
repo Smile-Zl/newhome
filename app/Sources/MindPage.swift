@@ -5,6 +5,9 @@ import SwiftUI
 struct MindPage: View {
     @Environment(Home.self) private var home
     let id: String
+    @State private var name = ""
+    @State private var whose = ""      // name 是哪一家的：iPad 上换了一家，手里那份不能写到别家头上
+    @FocusState private var naming: Bool
     @State private var prompt = ""
     @State private var reach = false
     @State private var loaded = false
@@ -19,7 +22,8 @@ struct MindPage: View {
                 Section {
                     HStack(spacing: 12) {
                         AvatarPicker(one: one)
-                        TextField("名字", text: Binding { one.name } set: { home.rename(one, $0) })
+                        // 写完再存：边打边存的话，空格打不上去，删光了重写、写到一半走开，会剩下半个名字
+                        TextField("名字", text: $name).focused($naming).submitLabel(.done).onSubmit { settle(one) }
                     }
                 }
                 Section {
@@ -47,7 +51,10 @@ struct MindPage: View {
             .modifier(Floor())
             .navigationTitle(one.name).navigationBarTitleDisplayMode(.inline)
             .askDelete($cutting, title: { String(localized: "断开「\($0.name)」？") }, message: { _ in String(localized: "与它的单独对话将无法继续发送消息，其授权也将被撤销。对话记录和记忆将会保留，重新连接后可继续使用。") }, button: String(localized: "断开连接")) { dismiss(); home.cut($0) }
-            .onAppear { home.freshenModels(force: true) }      // 点进来就去问一次有没有新模型
+            .onChange(of: naming) { _, on in if !on { settle(one) } }
+            .onDisappear { settle(one) }
+            .onChange(of: id) { take() }
+            .onAppear { take(); home.freshenModels(force: true) }      // 点进来就去问一次有没有新模型
             .task(id: id) {
                 let c = Companion.of(id)
                 (prompt, reach, loaded) = (c.prompt, c.reach != .off, true)
@@ -63,6 +70,16 @@ struct MindPage: View {
             }
             .alert("主动消息未开启", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }
         }
+    }
+
+    private func take() { (name, whose) = (home.minds.first { $0.id == id }?.name ?? "", id) }
+
+    /// 名字写好了：存下；空着的换回原来的
+    private func settle(_ m: Mind) {
+        guard whose == m.id, let now = home.minds.first(where: { $0.id == m.id }) else { return }
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !n.isEmpty, n != now.name { home.rename(now, n) }
+        name = home.minds.first { $0.id == m.id }?.name ?? n
     }
 
     /// 开、关主动消息。没有通知权限的：消息来了也看不见，还在后台花钱，关回去并说清楚

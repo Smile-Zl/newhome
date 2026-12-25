@@ -404,6 +404,7 @@ import UserNotifications
     }
     var boardRev = 0      // AI 摆过首页（home_board）：首页重新读一遍板子
     @ObservationIgnored var unsaved = 0             // 几个编辑页改了还没存（KeepEdits）
+    @ObservationIgnored var afterCall: (@MainActor () -> Void)?     // 打着电话点了通知：挂了再去
     @ObservationIgnored var jump: (() -> Void)?     // 改着的时候点了通知、小组件：存好再去
     /// 首页输入框里没发的字：随打随存，划掉再开也在
     @ObservationIgnored var deskText = UserDefaults.standard.string(forKey: "desk.text") ?? "" { didSet { if deskText != oldValue { UserDefaults.standard.set(String(deskText.prefix(100_000)), forKey: "desk.text") } } }

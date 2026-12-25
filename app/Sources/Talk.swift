@@ -220,7 +220,11 @@ struct Talk: View {
             .modifier(Follow())
             .modifier(Frosted())
         }
-        .fullScreenCover(isPresented: $home.calling) { CallView() }
+        .fullScreenCover(isPresented: $home.calling, onDismiss: {
+            let go = home.afterCall
+            home.afterCall = nil
+            go?()
+        }) { CallView() }
         .sheet(isPresented: $home.crowding) { CrowdSheet().modifier(Follow()) }
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
@@ -1097,6 +1101,7 @@ private struct Composer: View {
         guard !words.isEmpty || !picked.isEmpty || !docs.isEmpty else { return }
         guard !reading else { home.flash(String(localized: "文件仍在读取中")); return }      // 等读完一起发，不把字和文件拆成两条
         guard !pulling.contains(home.id) else { home.flash(String(localized: "图片仍在导入")); return }      // 等图导完一起发：以前是把没导完的扔了，挑的图就没了
+        Home.settleKeys()
         said()
         if home.say(words, pictures: picked, files: docs) { text = ""; picked = []; docs = []; sent += 1; Home.setDraft(home.id, ""); home.typedPictures[home.id] = nil; home.typedFiles[home.id] = nil; home.keepUnsent() }
     }
@@ -1138,6 +1143,7 @@ private struct Composer: View {
             .onChange(of: home.id) { old, new in
                 if tape.on { _ = tape.stop(keep: false) }      // 正录着语音换了对话（iPad 左边点了别的）：这条不带过去，免得发进别的对话
                 guard home.stage === stage else { return }      // 收在后面的那一页：走的时候存过了，手里这份可能旧了，不拿它盖；露出来时会重新拿
+                Home.settleKeys()
                 keepDraft(old); loadDraft(new); takeDrop()      // 换对话：这段没发的字、图留着，回来还在
             }
     }

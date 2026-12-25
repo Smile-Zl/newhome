@@ -81,3 +81,21 @@ struct KeepEdits: ViewModifier {
             } message: { Text("编辑期间内容已被更改，保存将覆盖这些更改。") }
     }
 }
+
+/// 写代码、改文件的框：系统爱把 " 换成弯引号、把 -- 换成长横，代码就坏了。SwiftUI 没有这个开关，等框拿到光标时关掉
+struct PlainKeys: ViewModifier {
+    func body(content: Content) -> some View {
+        content.onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { n in
+            guard let t = n.object as? UITextView, t.smartQuotesType != .no else { return }
+            (t.smartQuotesType, t.smartDashesType, t.smartInsertDeleteType) = (.no, .no, .no)
+            t.reloadInputViews()
+        }
+    }
+}
+
+extension Home {
+    /// 拼音还没选字就发送、换对话：先让输入法把手里的交出来。不然框清空以后，那几个字母还会冒回来
+    static func settleKeys() {
+        UIApplication.shared.sendAction(#selector(UITextInput.unmarkText), to: nil, from: nil, for: nil)
+    }
+}

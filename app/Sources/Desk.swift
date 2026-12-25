@@ -439,6 +439,7 @@ struct Desk: View {
     }
 
     private func send() {
+        Home.settleKeys()
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         if !home.bubbles.isEmpty { home.fresh() }      // 从首页说的：开一段新的

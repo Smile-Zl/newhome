@@ -146,7 +146,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         case "snooze60": Notify.snooze(response.notification.request, minutes: 60, done: done); return
         default: break
         }
-        Task { @MainActor in
+        let go: @MainActor @Sendable () -> Void = {
             if let call { Home.shared?.calledBack(call, chat: chat, ai: ai, at: at); return }      // 点了约好的回聊：直接接通
             if let app, let u = URL(string: "newhome://app/\(app)") { Home.shared?.open(u); return }      // 小应用定的（番茄钟到点）：回到那个小应用
             if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
@@ -154,6 +154,9 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
             if found, let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.goChat += 1; return }      // 结果已经放进那段对话了：去看就行，不再办一遍
             if let follow { Home.shared?.followed(follow, chat: chat, every: every, ai: ai); return }      // 点了「帮我盯着」的
             if let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.goChat += 1 }
+        }
+        Task { @MainActor in
+            if let h = Home.shared, h.calling { h.afterCall = go } else { go() }      // 正打着电话：换了对话电话就断了，挂了再去
         }
         done()
     }
@@ -205,7 +208,7 @@ struct NotifySection: View {
             NavigationLink("已设定的提醒") { QueuedPage() }
             if replies, status == .notDetermined {
                 Button("允许通知") { Task { await Notify.ask(); await check() } }
-            } else if replies, status == .denied {
+            } else if status == .denied {      // 上面那个开关关着也提：定好的提醒一样弹不出来
                 Button("在系统设置中开启通知") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
             }
         } header: { Text("通知").head() } footer: { Text("通知会以对应 AI 的头像和名称显示。AI 为你设定的提醒不受此开关影响。").foot() }
