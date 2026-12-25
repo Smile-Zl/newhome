@@ -561,6 +561,8 @@ nonisolated struct Client: Sendable {
         } catch let e as URLError where e.code == .networkConnectionLost && !stirred && tries < 2 {      // 接通了，一个字还没来就换了网
             try await Task.sleep(for: .seconds(Client.pause(tries, nil)))
             return try await again(tries: tries + 1)
+        } catch let e as URLError where stirred && (e.code == .networkConnectionLost || e.code == .timedOut) {      // 回到一半断的（多半是锁屏、切走久了）：不说成「当前网络无法连接此服务」
+            throw Trouble.other(String(localized: "回复中断"))
         } catch Trouble.other(let why) where !stirred {      // 有的中转先回 200、在流里才说不认（已经想出来一段的不重来，会重复）
             guard let f = fix(why, nil, turns: turns, tools: names, model: model, search: search, hands: hands, blind: blind, count: count) else { throw Trouble.other(why) }
             return try await mend(f)
