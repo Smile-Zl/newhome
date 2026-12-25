@@ -2,6 +2,7 @@
 # 打一个包传 TestFlight：tools/ship.sh [提交]
 # 不写提交就打本地 main 最新的；后面又接了没测完的，就写测过的那一个（要在 main 上）：推上去 → 往 ship 分支加一个提交（写着这次的编号和提交）→ 机器人发起打包
 # 进度从 GitHub 公开的接口看，结果按编号存在 shipped 分支。成功才返回 0
+# 苹果的机器排不到（15 分钟没人接，一步都没跑就被取消）会自动重排，最多六次；跑过哪怕一步就停，不重复传
 # 每天能传的包有限，做完一大块再打
 cd "$(dirname "$0")/.." || exit 1
 export GIT_TERMINAL_PROMPT=0
@@ -15,7 +16,9 @@ try() { for _ in 1 2 3 4 5 6; do "$@" 2>/dev/null && return 0; sleep 10; done; e
 want=$(git rev-parse --verify -q "${1:-HEAD}^{commit}") || { echo "没有这个提交：$1"; exit 1; }
 git merge-base --is-ancestor "$want" HEAD || { echo "不是 main 上的提交"; exit 1; }
 try git push -q origin main || exit 1
-req=$(date +%Y%m%d-%H%M%S)-$RANDOM
+
+for turn in 1 2 3 4 5 6; do
+req=$(date +%Y%m%d-%H%M%S)-$RANDOM; began=$SECONDS
 
 ok=
 for _ in 1 2 3 4 5; do
@@ -37,11 +40,23 @@ print(' '.join([r[0]['status'], r[0].get('conclusion') or '-', str(r[0]['id'])])
 }
 state=没有; last=
 until [[ "$state" == completed* ]]; do
-  [ $SECONDS -lt 3900 ] || { echo "等了一个多钟头还没打完"; exit 1; }
+  [ $((SECONDS - began)) -lt 3900 ] || { echo "等了一个多钟头还没打完"; exit 1; }
   sleep 60
   state=$(look)
   [ "$state" = "$last" ] || echo "$(date +%T) $state"; last=$state
-  if [ "$state" = 没有 ] && [ $SECONDS -gt 420 ]; then echo "机器人没发起这次打包"; exit 1; fi
+  if [ "$state" = 没有 ] && [ $((SECONDS - began)) -gt 420 ]; then echo "机器人没发起这次打包"; exit 1; fi
+done
+
+id=${state##* }
+# 一步都没跑、也没分到机器才算没排到；查不了就当跑过
+idle() {
+  curl -s --max-time 20 "$API/runs/$id/jobs" |
+    "$PY" -c "import json,sys
+j=json.load(sys.stdin.buffer)['jobs']
+sys.exit(0 if j and not any(x['steps'] or x['runner_name'] for x in j) else 1)" 2>/dev/null
+}
+[[ "$state" == "completed success "* ]] || ! try idle > /dev/null || { echo "没排到机器，再排一次"; continue; }
+break
 done
 
 for _ in 1 2 3 4 5 6; do
@@ -49,6 +64,5 @@ for _ in 1 2 3 4 5 6; do
   sleep 15
 done
 git show "origin/shipped:$req.txt" 2>/dev/null || { echo "打完了，结果没写上，看不出传没传上（$state）"; exit 1; }
-id=${state##* }
 git show "origin/shipped:$req.txt" | grep -q "^运行: $id-" || { echo "结果对不上这次的运行（$state）"; exit 1; }
 [[ "$state" == "completed success "* ]] && git show "origin/shipped:$req.txt" | grep -q '^结果: 成功$'
