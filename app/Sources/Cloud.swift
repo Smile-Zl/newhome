@@ -173,6 +173,7 @@ extension Home {
         let lease = Lease("iCloud 备份")
         defer { cloudBusy = false; lease.end() }
         guard let root = await Task.detached(operation: { Cloud.folder() }).value else { return String(localized: "iCloud 未开启，或此设备未登录 iCloud") }
+        let empty = entries.isEmpty, last = UserDefaults.standard.string(forKey: "cloud.lastTalks")
         let r = await makeBackup()
         guard let made = r.made else { return r.trouble ?? String(localized: "备份失败") }
         let junk = made.deletingLastPathComponent()
@@ -180,9 +181,12 @@ extension Home {
         guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
         let gone = lease.gone
         do {
-            let empty = entries.isEmpty, last = UserDefaults.standard.string(forKey: "cloud.lastTalks")
-            let to = try await Task.detached { try Cloud.store(made, into: root, spare: empty ? last : nil, gone: { gone.value }) }.value
-            if !empty { UserDefaults.standard.set(to.lastPathComponent, forKey: "cloud.lastTalks") }
+            let (to, spare) = try await Task.detached { () throws -> (URL, String?) in      // 对话删光以后：留着最后一份还有对话的，万一是误删。没记过的（早先的版本备份的），就是这台最近那份
+                let spare = empty ? last ?? Cloud.list(root).first { Cloud.owner($0) == Cloud.device.id }?.lastPathComponent : nil
+                return (try Cloud.store(made, into: root, spare: spare, gone: { gone.value }), spare)
+            }.value
+            if let spare { UserDefaults.standard.set(spare, forKey: "cloud.lastTalks") }
+            else if !empty, r.gaps == 0 || last == nil { UserDefaults.standard.set(to.lastPathComponent, forKey: "cloud.lastTalks") }
             var s = Cloud.State.waiting
             for _ in 0..<8 where UIApplication.shared.applicationState == .active {      // 正看着的：等一小会儿，看传不传得上去
                 s = await Task.detached { Cloud.state(to) }.value
@@ -216,7 +220,7 @@ extension Home {
         guard await Cloud.download(dir) else { return String(localized: "备份尚未从 iCloud 下载完成，请稍后重试") }
         // 下载的时候在设置里手动选了别的备份：以那份为准，不覆盖
         guard over || !Backup.pending(root: .applicationSupportDirectory) else { return String(localized: "已有一份待恢复的备份。如需改用 iCloud 中的备份，请先在设置中取消恢复") }
-        return await stageRestore(dir)
+        return await stageCopy(dir)
     }
 }
 

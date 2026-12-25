@@ -356,6 +356,7 @@ struct Desk: View {
     // MARK: 底下的输入框
 
     @State private var bringing = 0      // 正在取的图、文件
+    @State private var broughtAt = Date.distantPast      // 从什么时候开始取的
 
     private var bar: some View {
         HStack(spacing: 0) {
@@ -399,7 +400,7 @@ struct Desk: View {
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, !urls.isEmpty else { return }
             Task {
-                bringing += 1
+                (bringing, broughtAt) = (bringing + 1, .now)
                 let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
                 bringing -= 1
                 if !got.missed.isEmpty { let list = got.missed.joined(separator: String(localized: "、")); home.flash(String(localized: "未添加：\(list)")) }
@@ -411,7 +412,7 @@ struct Desk: View {
             photos = []
             Task {
                 var got: [Data] = []
-                bringing += 1
+                (bringing, broughtAt) = (bringing + 1, .now)
                 defer { bringing -= 1 }
                 for i in now {
                     guard let d = try? await i.loadTransferable(type: Data.self) else { continue }
@@ -459,7 +460,7 @@ struct Desk: View {
         Home.settleKeys()
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        guard bringing == 0 else { home.flash(String(localized: "图片仍在导入")); return }      // 等取完一起发，不把字和图拆成两段对话
+        guard bringing == 0 || broughtAt.timeIntervalSinceNow < -15 else { home.flash(String(localized: "图片仍在导入")); return }      // 等取完一起发，不把字和图拆成两段对话。十几秒还没取来（iCloud 上的、没网）就不等了
         if !home.bubbles.isEmpty { home.fresh() }      // 从首页说的：开一段新的
         if home.say(t) { text = "" } else if home.mind == nil { carryText() }      // 还没接 AI：这句带进聊天的输入框，接好了直接发
         typing = false

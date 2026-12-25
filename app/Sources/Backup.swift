@@ -355,6 +355,13 @@ extension Home {
 
     /// 挑好的备份文件夹：核对、抄到一边，下次打开换上
     func stageRestore(_ dir: URL) async -> String {
+        guard !restoring else { return String(localized: "正在恢复备份…") }      // 跟从 iCloud 恢复的共一把锁
+        restoring = true
+        defer { restoring = false }
+        return await stageCopy(dir)
+    }
+
+    func stageCopy(_ dir: URL) async -> String {
         let open = dir.startAccessingSecurityScopedResource()
         defer { if open { dir.stopAccessingSecurityScopedResource() } }
         do {

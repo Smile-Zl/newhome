@@ -164,8 +164,7 @@ import UserNotifications
     var toastOK = false            // 办成了的打勾，没办成、要等等的是叹号
     var layers: [UUID] = []        // 现在盖着的弹页（见 ToastLayer），最后一个在最上面：提示出在那一层，没有就出在主页面
     @ObservationIgnored var toastID = UUID()
-    @ObservationIgnored var moving = Date.distantPast      // 聊天页什么时候重建的（iPad 转屏）：正录着的语音接着录，不丢
-    @ObservationIgnored var halted: Set<UUID> = []      // 转字的时候点了停：这几条转好了不接着答
+    var halted: Set<UUID> = []      // 转字的时候点了停：这几条转好了不接着答
     @ObservationIgnored var renaming: Task<Void, Never>?      // 改了名，正给排着的提醒换标题：一回一回来
     private(set) var tweaking = false      // 正在自己调样子
     var bit: Bit?                  // 自己调的时候，正在调哪一块
@@ -787,7 +786,6 @@ import UserNotifications
     /// 聊天页马上要重建：记下正打着字、正翻到哪，新的那个照着接上
     func carryPlace() {
         refocus = inputOn ? .now : nil
-        moving = .now
         let mine = inView.filter { s in bubbles.contains { $0.id == s } }
         guard !atEnd, !mine.isEmpty, hopping == nil else { return }      // 正要跳去别处：听那个的
         let line = mine[mine.count / 2], chat = id
@@ -1140,7 +1138,7 @@ import UserNotifications
     }
 
     private func owe() {
-        guard let last = bubbles.last, waiting != nil || last.hearing else { return }
+        guard let last = bubbles.last, waiting != nil || last.hearing && !halted.contains(last.id) else { return }
         if last.mine { owed[id] = last.id }      // 刚发出去、AI 还没开口，或者语音条还在转字
         else if let due { owed[id] = due; late.insert(due) }      // 正要补答那条迟到的语音，又走开了
     }
@@ -1274,7 +1272,7 @@ import UserNotifications
     /// 退到后台时：哪几段里最后那句还没人答，记下来。App 被关掉再开，接着答
     func keepOwed() {
         var all = owed
-        if let last = bubbles.last, last.mine, waiting != nil || last.hearing { all[id] = last.id }
+        if let last = bubbles.last, last.mine, waiting != nil || last.hearing && !halted.contains(last.id) { all[id] = last.id }
         let kept = Dictionary(uniqueKeysWithValues: all.map { ($0.key.uuidString, $0.value.uuidString) })
         UserDefaults.standard.set(kept.isEmpty ? nil : kept, forKey: "owed")
     }
@@ -1361,6 +1359,9 @@ import UserNotifications
         // 群里：重说的是谁就还是谁；卡住的接着让那一家来
         if isGroup, !was.isEmpty { queue = []; answer(as: was) } else { respond() }
     }
+
+    /// 有没有能停的：在回、在等，或者语音条正转着字（转好了就会接着答）
+    var stoppable: Bool { writing || holding || bubbles.last.map { $0.hearing && !halted.contains($0.id) } ?? false }
 
     /// 人点的「停止回复」：还在转字的语音条，转好了也不接着答
     func halt() {

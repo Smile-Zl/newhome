@@ -252,7 +252,8 @@ struct BoardView<Line: View>: View {
         .onChange(of: holding) { _, now in if !now, lifted != nil { withAnimation(Motion.pick(Motion.layout)) { lifted = nil }; target = nil } }
         .onChange(of: sizing) { _, now in
             guard !now else { return }
-            Task {      // 等一下 onEnded：好好松手的它会清掉 stretch；还在就是被来电打断的，大小退回去
+            Task {
+                try? await Task.sleep(for: .milliseconds(120))      // 等一下 onEnded：好好松手的它会清掉 stretch；还在就是被来电打断的，大小退回去
                 if !sizing, let was = stretch, let k = slabs.firstIndex(where: { $0.id == was.id }) { withAnimation(Motion.pick(Motion.layout)) { (slabs[k].w, slabs[k].h) = (was.was.w, was.was.h) } }
                 if !sizing { stretch = nil; voided = nil }
             }

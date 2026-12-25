@@ -217,7 +217,7 @@ struct Talk: View {
             guard let go = home.afterCall else { return }
             home.afterCall = nil
             home.whenFree(go)
-        }) { CallView() }
+        }) { CallView().modifier(ToastLayer()) }
         .sheet(isPresented: $home.crowding) { CrowdSheet().modifier(Follow()) }
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
@@ -1007,6 +1007,7 @@ private struct Composer: View {
     @State private var micFailed = false
     @State private var voiceFailed = false
 
+    @State private var tapeHost = UUID()
     @State private var tapeStarting = false      // 点了、在等麦克风权限：这期间不再开第二次
     private var canRecord: Bool { !tape.on && !tapeStarting && !(home.writing || home.holding) }
     /// 录语音消息（整条输入框换成录音条）
@@ -1017,6 +1018,7 @@ private struct Composer: View {
         tapeStarting = true
         Talk.hideKeyboard()
         let chat = home.id
+        tape.chat = chat
         Task {
             let ok = await tape.start(into: Recorder.drafts)
             tapeStarting = false
@@ -1252,7 +1254,7 @@ private struct Composer: View {
                     }
                     .accessibilityIdentifier("聊天.输入框")      // 自动测试按这个找：框里留着草稿时，那行灰字就没了
                     .padding(.vertical, 14).padding(.leading, open ? 18 : 0).padding(.trailing, 8)
-                if !open, home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.halt() } }
+                if !open, home.stoppable { dot("停止回复", "stop.fill", paint.ink) { home.halt() } }
                 else if !open { mic.padding(.trailing, 4) }
             }
             if open {
@@ -1261,7 +1263,7 @@ private struct Composer: View {
                     if home.minds.count > 0 { ModelChip() }
                     Spacer(minLength: 0)
                     mic
-                    if home.writing || home.holding { dot("停止回复", "stop.fill", paint.ink) { home.halt() } }      // 打着字也能先停下它
+                    if home.stoppable { dot("停止回复", "stop.fill", paint.ink) { home.halt() } }      // 打着字也能先停下它
                     if !words.isEmpty || !picked.isEmpty || !docs.isEmpty { dot("发送", "arrow.up", paint.accent) { send() } }      // 只挂着引用、没写字不发
                 }
                 .padding(.leading, 6).padding(.bottom, 4).frame(minHeight: 50)
@@ -1273,10 +1275,8 @@ private struct Composer: View {
             Button("取消", role: .cancel) {}
         } message: { Text("请确认已在「设置」中允许本 App 使用麦克风，且没有其他 App 正在录音。") }
         .alert("语音消息未发送", isPresented: $voiceFailed) { Button("确定", role: .cancel) {} } message: { Text("请先连接 AI 服务，或检查设备存储空间后重新录制。") }
-        .onDisappear {
-            if Date.now.timeIntervalSince(home.moving) > 2 { _ = tape.stop(keep: false) }      // 转屏重建的不停
-            Player.shared.stop()
-        }
+        .onAppear { tape.host(tapeHost, chat: home.id) }
+        .onDisappear { tape.left(tapeHost); Player.shared.stop() }
         .onChange(of: home.cameraNow) { shootFromControl() }
         .onChange(of: home.dictateNow) { skipListen() }
         .onAppear { present = true; shootFromControl(); skipListen() }

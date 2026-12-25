@@ -117,7 +117,7 @@ struct CardFace: View {
     }
 
     @ViewBuilder private func piece(_ b: Brick) -> some View {
-        if let u = Board.link(b, glance), size != .small || inApp { Link(destination: u) { brick(b) } } else { brick(b) }
+        if ![.chat, .app, .ask].contains(b.kind), let u = Board.link(b, glance), size != .small || inApp { Link(destination: u) { brick(b) } } else { brick(b) }      // 那三样入口自己带着链接（tile），不套两层
     }
 
     @ViewBuilder private func brick(_ b: Brick) -> some View {

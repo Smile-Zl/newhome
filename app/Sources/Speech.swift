@@ -5,6 +5,18 @@ import SwiftUI
 /// 语音条：点一下开始录，再点发送或者取消。先录在临时文件夹（不进备份），发出去才搬进聊天文件夹的 voices 里
 @Observable final class Recorder {
     static let shared = Recorder()
+    @ObservationIgnored var chat: UUID?      // 在哪段对话里录的
+    @ObservationIgnored private var hosts: Set<UUID> = []      // 哪几个输入框在屏幕上
+    /// 输入框出来了：别的对话里录着的不带过来
+    func host(_ one: UUID, chat now: UUID) {
+        hosts.insert(one)
+        if on, chat != now { _ = stop(keep: false) }
+    }
+    /// 输入框没了：等一会儿没有新的接手（iPad 转屏会重建一个）就停，麦克风还回去
+    func left(_ one: UUID) {
+        hosts.remove(one)
+        Task { try? await Task.sleep(for: .milliseconds(600)); if hosts.isEmpty { _ = stop(keep: false) } }
+    }
     private(set) var on = false
     private(set) var started = Date.now
     /// 录满一分钟、或者被来电打断，录音已经停了：秒数停在 took

@@ -18,7 +18,7 @@ struct AttachmentCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
                 showing = info.flatMap(home.hold.named)
-                if showing == nil { gone = true }
+                if showing == nil { Task { await load() } }      // 在资料里删掉了：重新看一眼，卡片上写明白
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: locked ? "lock.doc" : AttachmentCard.icon(name)).font(.ui(.title3)).foregroundStyle(.secondary).frame(width: 28)
