@@ -217,6 +217,7 @@ extension Home {
         case .wait, .fetch: return
         case .failed(let why): end(Reel.plain(Brush.hush(why, key)))
         case .done(let u):
+            filmReady.insert(f.file)
             filmLoading.insert(f.file)      // 下载另外跑：一段下得慢，不耽误看别的做好了没有
             Task { await bring(f, u); filmLoading.remove(f.file) }
         }
@@ -238,13 +239,16 @@ extension Home {
             try FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
             if !FileManager.default.fileExists(atPath: to.path(percentEncoded: false)) { try FileManager.default.moveItem(at: t, to: to) }
         } catch {
+            filmFull.insert(f.file)
             filmSeen[f.file] = .now.addingTimeInterval(600)      // 单子留着：腾出空间，过一会儿再取
             flash(String(localized: "存储空间不足，视频未能保存"))
             return
         }
         films.removeAll { $0.file == f.file }
+        filmReady.remove(f.file)
+        filmFull.remove(f.file)
         filesVersion += 1
-        flash(String(localized: "视频已生成"))
+        flash(String(localized: "视频已生成"), ok: true)
     }
 }
 
@@ -281,10 +285,12 @@ struct FilmCard: View {
                 Label(why, systemImage: "exclamationmark.circle").font(.ui(.subheadline)).foregroundStyle(.secondary)
             } else if let s = Studio(rawValue: f.studio), !s.ready || home.filmLost.contains(name) {
                 Label("重新连接「\(s.name)」后取回视频", systemImage: "exclamationmark.circle").font(.ui(.subheadline)).foregroundStyle(.secondary)
+            } else if home.filmFull.contains(name) {
+                Label("存储空间不足，释放空间后将自动保存", systemImage: "exclamationmark.circle").font(.ui(.subheadline)).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("正在生成视频").font(.ui(.subheadline))
+                    Text(home.filmReady.contains(name) ? "正在下载视频" : "正在生成视频").font(.ui(.subheadline))
                     Text(f.at, style: .timer).font(.ui(.subheadline)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 .padding(12)

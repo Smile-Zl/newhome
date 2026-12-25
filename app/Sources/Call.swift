@@ -404,7 +404,7 @@ import SwiftUI
     }
 
     /// 单独一行的动作、神态（（低头笑））不念
-    nonisolated static func mute(_ s: String) -> String { s.split(separator: "\n", omittingEmptySubsequences: false).filter { !Piece.isAct($0) }.joined(separator: "\n") }
+    nonisolated static func mute(_ s: String) -> String { s.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).filter { !Piece.isAct($0) }.joined(separator: "\n") }
 
     /// 两个数中间的 * 是乘，「9点~18点」「周一~周五」的 ~ 是到（「好呀~」的不算）：换成念得出来的，不当成记号去掉（100*3 会念成 1003）
     nonisolated static func between(_ s: String) -> String {

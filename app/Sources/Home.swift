@@ -161,7 +161,11 @@ import UserNotifications
     @ObservationIgnored var recallAI: String?     // 打开记忆时直接看这个 AI 的「关于它」
     var orphan = false             // 眼前这段单聊的 AI 已经断开（不让别的 AI 接着这段说）
     var toast: String?             // 底下一闪而过的一句（已拷贝）
+    var toastOK = false            // 办成了的打勾，没办成、要等等的是叹号
+    var toastOn: UUID?             // 出在哪一层弹页上（见 ToastLayer）；空的是主页面
+    @ObservationIgnored var layers: [UUID] = []      // 现在盖着的弹页，最后一个在最上面
     @ObservationIgnored var toastID = UUID()
+    @ObservationIgnored var renaming: Task<Void, Never>?      // 改了名，正给排着的提醒换标题：一回一回来
     private(set) var tweaking = false      // 正在自己调样子
     var bit: Bit?                  // 自己调的时候，正在调哪一块
     var styling = false            // 聊天里点了「手动调整」：把外观页升上来
@@ -294,6 +298,9 @@ import UserNotifications
     @ObservationIgnored var filmSending = 0      // 交出去了、还没等到回信的
     var mediaBook: [UUID: Shots]?      // 各段对话里 AI 给的图（见 findMedia）。nil：还没翻过
     @ObservationIgnored var ledgerKept: Ledger?      // 读进来的用量账本（见 ledger）
+    var restoring = false               // 正从 iCloud 下备份
+    var filmReady: Set<String> = []     // 那边做好了，正往手机上下
+    var filmFull: Set<String> = []      // 手机满了存不下的
     var filmLost: Set<String> = []      // 那边不认这张单子的（多半换成了别的账号的密钥）
     @ObservationIgnored var brushing: Set<UUID> = []      // 哪几个泡泡正画着图、交着视频单子
     @ObservationIgnored let smalls: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.totalCostLimit = 80_000_000; return c }()      // 解好的小图（见 small）
@@ -407,7 +414,7 @@ import UserNotifications
     var boardRev = 0      // AI 摆过首页（home_board）：首页重新读一遍板子
     @ObservationIgnored var unsaved = 0             // 几个编辑页改了还没存（KeepEdits）
     @ObservationIgnored var afterCall: (@MainActor () -> Void)?     // 打着电话点了通知：挂了再去
-    @ObservationIgnored var jump: (() -> Void)?     // 改着的时候点了通知、小组件：存好再去
+    @ObservationIgnored var jump: (@MainActor () -> Void)?     // 改着的时候点了通知、小组件：存好再去
     /// 首页输入框里没发的字：随打随存，划掉再开也在
     @ObservationIgnored var deskText = UserDefaults.standard.string(forKey: "desk.text") ?? "" { didSet { if deskText != oldValue { UserDefaults.standard.set(String(deskText.prefix(100_000)), forKey: "desk.text") } } }
     /// 对话列表选着哪一类：系统关掉再开还在（Place）
@@ -1095,6 +1102,7 @@ import UserNotifications
         hearings.insert(b.id)
         Task {
             let t = await Listener.transcribe(url)
+            if t.isEmpty, Listener.barred { flash(Listener.lacks) }      // 不是没听清，是没让用语音识别
             b.text = t
             b.hearing = false
             hearings.remove(b.id)
@@ -1661,6 +1669,7 @@ import UserNotifications
                 older = []
             } else {
                 let face = bubbles.last.flatMap { $0.nod ? $0.gave : nil }
+                if !older.isEmpty, !olderHalf, b.acts.isEmpty, let bad = b.trouble { flash(bad.words) }      // 新的那句跟着它的报错一起拿掉了：说一声为什么没成
                 restoreOlder()      // 重新说没成：原来那句放回去
                 if let face, let last = bubbles.last, !last.mine { last.gave = face }      // 重新说只贴了个表情：话还是原来那句，表情换成新贴的
             }
@@ -2072,19 +2081,19 @@ import UserNotifications
     }
 
     /// 底下一闪：「已拷贝」这种，两秒自己收（不震）
-    func flash(_ words: String) {
+    func flash(_ words: String, ok: Bool = false) {
         let mine = UUID()
         toastID = mine
-        withAnimation(Motion.pick(Motion.fade)) { toast = words }
+        withAnimation(Motion.pick(Motion.fade)) { (toast, toastOK, toastOn) = (words, ok, layers.last) }
         Task {
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: .seconds(min(max(1.6, Double(words.count) * 0.1), 4)))      // 长的多留一会儿，来得及看完
             if toastID == mine { withAnimation(Motion.pick(Motion.fade)) { toast = nil } }
         }
     }
 
     /// 没开着的那段对话里的回执：直接改存着的那份
     func markStored(_ chat: UUID, _ ticket: String, _ change: @escaping @Sendable (inout Act) -> Void) {
-        guard chat != id || !bubbles.contains(where: { $0.acts.contains { $0.ticket == ticket } }) else { return }      // 眼前这段、已经翻出来的由 markTicket 改；还在早先那几截里的也改存着的
+        guard chat != id || !bubbles.contains(where: { $0.acts.contains { $0.ticket == ticket || $0.spot == ticket } }) else { return }      // 眼前这段、已经翻出来的由 markTicket 改；还在早先那几截里的也改存着的
         disk.sync { [shelf] in shelf.mark(chat, ticket: ticket, change) }
     }
 
@@ -2464,7 +2473,9 @@ import UserNotifications
         minds[i].name = String(n.prefix(20))
         keep()
         let m = minds[i], tint = paintHex(\.accent)
-        if m.name != was { Task { await Notify.renamed(m, was: was, tint: tint) } }
+        guard m.name != was else { return }
+        let alone = !minds.contains { $0.id != m.id && $0.name == was }, before = renaming
+        renaming = Task { await before?.value; await Notify.renamed(m, was: was, alone: alone, tint: tint) }
     }
 
     /// 试出这个模型看不了图：记住，以后直接发认出的字
@@ -2929,7 +2940,8 @@ extension Home {
                     guard readTurn == turn else { return }
                     guard let pcm, let p = try? AVAudioPlayer(data: Tts.wav(pcm)) else {
                         reading = nil
-                        if i == 0 { read(b, local: true) } else { flash(Tts.words(.net)); hushed() }
+                        cloudVoice = nil
+                        if i == 0 { read(b, local: true) } else { speakHere(parts[i...].joined(separator: "\n"), b) }      // 念到一半不行了：剩下的用手机自己的声音念完
                         return
                     }
                     let next = i + 1 < parts.count ? parts[i + 1] : nil
@@ -2946,7 +2958,11 @@ extension Home {
             }
             return
         }
-        let words = aloud(b)
+        speakHere(aloud(b), b)
+    }
+
+    /// 用手机自己的声音念
+    private func speakHere(_ words: String, _ b: Bubble) {
         guard !words.isEmpty else { hushed(); return }
         if reader == nil { reader = VoiceDone { [weak self] u in
             guard let self, self.uttering == u else { return }      // 换了一句念：前面那句晚到的「停了」不算

@@ -130,6 +130,9 @@ enum Listener {
         SFSpeechRecognizer.authorizationStatus() != .authorized ? String(localized: "请在「设置」中允许 Yowo 使用语音识别和麦克风。") : String(localized: "请在「设置」中允许 Yowo 使用麦克风。")
     }
 
+    /// 语音识别没让用
+    static var barred: Bool { SFSpeechRecognizer.authorizationStatus() != .authorized }
+
     /// 两样权限都要；问过拒绝的直接说不行
     static func allowed() async -> Bool {
         let speech: Bool = await withCheckedContinuation { c in
@@ -154,12 +157,19 @@ enum Listener {
     }
 
     nonisolated static func once(_ rec: SFSpeechRecognizer, _ req: SFSpeechURLRecognitionRequest, _ got: @escaping @Sendable (String) -> Void) {
-        nonisolated(unsafe) var done = false
-        _ = rec.recognitionTask(with: req) { result, error in
-            guard !done else { return }
-            if let r = result, r.isFinal { done = true; got(r.bestTranscription.formattedString) }
-            else if error != nil { done = true; got(result?.bestTranscription.formattedString ?? "") }
+        let gate = Gate()
+        nonisolated(unsafe) let task = rec.recognitionTask(with: req) { result, error in
+            if let r = result, r.isFinal { if gate.pass() { got(r.bestTranscription.formattedString) } }
+            else if error != nil, gate.pass() { got(result?.bestTranscription.formattedString ?? "") }
         }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 90) { if gate.pass() { task.cancel(); got("") } }      // 系统一直不回话：不等了，不然后面的消息全堵着
+    }
+
+    /// 只放行头一个
+    nonisolated private final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var open = true
+        func pass() -> Bool { lock.withLock { defer { open = false }; return open } }
     }
 
     /// 识别结果从别的线程回来

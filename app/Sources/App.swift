@@ -34,6 +34,7 @@ import UserNotifications
 
     /// 回到聊天页
     private func arrive() {
+        guard went != home.goChat else { return }      // 冷启动时两头都听到了：只走一回
         went = home.goChat
         if home.unsaved > 0 { home.jump = { [weak home] in home?.goChat += 1 }; return }      // 手记、文档改了一半没存：先不收，存好或放弃了再去
         home.jump = nil
@@ -74,8 +75,9 @@ import UserNotifications
             .modifier(Comeback())
             .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() }; home.playWaiting() }) { Switches().modifier(Follow()).modifier(Frosted()) }
             .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() }; home.playWaiting() }) { Notes().modifier(Follow()) }
-            .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { home.playUp = home.playing != nil; if !waitChat { fire() }; home.playWaiting() }) { Play(thing: $0, zoom: home.zoomFrom) }
+            .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { home.playUp = home.playing != nil; if !waitChat { fire() }; home.playWaiting() }) { Play(thing: $0, zoom: home.zoomFrom).modifier(ToastLayer()) }
             .modifier(LineEditing())
+            .modifier(ToastFloor())
             .modifier(Skin())
             .modifier(ZoomSpace())
             .modifier(CloudOffer())
@@ -326,6 +328,7 @@ private struct CloudOffer: ViewModifier {
                     if Task.isCancelled { return }
                 }
             }
+            .overlay { if busy { ProgressView("正在恢复备份…").padding(24).glassEffect(.regular, in: .rect(cornerRadius: 24)) } }      // 要从 iCloud 下，几分钟都有可能
             .alert("发现 iCloud 中的备份", isPresented: Binding { found != nil && !busy && said == nil } set: { if !$0 { found = nil } }) {
                 if others.isEmpty { Button("恢复备份") { take(found ?? first) } }
                 else { ForEach([found].compactMap { $0 } + others, id: \.self) { u in Button(Cloud.label(u)) { take(u) } } }

@@ -139,7 +139,7 @@ extension Home {
     func markTicket(_ id: String, _ change: (inout Act) -> Void) {
         var touched = false
         for b in bubbles {
-            if let i = b.acts.firstIndex(where: { $0.ticket == id }) { change(&b.acts[i]); touched = true }
+            if let i = b.acts.firstIndex(where: { $0.ticket == id || $0.spot == id }) { change(&b.acts[i]); touched = true }
         }
         if touched { save() }
     }

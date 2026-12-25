@@ -580,7 +580,44 @@ struct Follow: ViewModifier {
     func body(content: Content) -> some View {
         content
             .dynamicTypeSize(home.look.size(from: size))
+            .modifier(ToastLayer())
             .preferredColorScheme(shown)      // 明确跟着主页面：不给 nil（给 nil 时弹出来的那层会卡在上一次的深浅）
+    }
+}
+
+/// 底下一闪而过的那句
+struct ToastLabel: View {
+    let words: String
+    let ok: Bool
+    var body: some View {
+        Label(words, systemImage: ok ? "checkmark" : "exclamationmark.circle").font(.ui(.subheadline).weight(.medium))
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 40)
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .padding(.horizontal, 16).padding(.bottom, 12)
+            .transition(.opacity)
+            .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+/// 弹出来的一层：那句出在最上面这层，不埋在底下看不见
+struct ToastLayer: ViewModifier {
+    @Environment(Home.self) private var home
+    @State private var mine = UUID()
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) { if let t = home.toast, home.toastOn == mine { ToastLabel(words: t, ok: home.toastOK) } }
+            .onAppear { home.layers.removeAll { $0 == mine }; home.layers.append(mine) }
+            .onDisappear { home.layers.removeAll { $0 == mine } }
+    }
+}
+
+/// 主页面：聊天页自己有（在输入框上面），别的页出在这儿
+struct ToastFloor: ViewModifier {
+    @Environment(Home.self) private var home
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            if let t = home.toast, home.toastOn == nil, !home.looking { ToastLabel(words: t, ok: home.toastOK).padding(.bottom, 64) }      // 让开底下那一排
+        }
     }
 }
 

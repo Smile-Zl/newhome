@@ -12,24 +12,34 @@ extension Home {
         while let p = Inbox.waiting(in: box).first(where: { !seen.contains($0.id) }) {      // 取着取着又分享进来的，也接着取
             seen.insert(p.id)
             for _ in 0..<20 where drop != nil && stage != nil { try? await Task.sleep(for: .milliseconds(50)) }      // 上一份等输入框拿走了再放下一份：换了对话它就来不及拿了
-            for _ in 0..<600 where writing || holding || calling || unsaved > 0 { try? await Task.sleep(for: .seconds(1)) }      // 正在回话（上一份分享刚发出去的也算）、正在通话、正改着没存的：等它完，不打断
-            guard !writing, !holding, !calling, unsaved == 0 else { return }      // 还没完：下次回到前台再取
+            guard await handsFree() else { return }
             var done = UserDefaults.standard.stringArray(forKey: "shared.done") ?? []
             if done.contains(p.id) { Inbox.clear(p.id, in: box); continue }      // 取过、可是没清掉的：不发第二遍
             let urls = p.files.filter { $0 == URL(filePath: $0).lastPathComponent }.map { Inbox.files(p.id, in: box).appending(path: $0) }      // 只认这个文件夹里的
             let got: (pictures: [Data], took: [String], missed: [String]) = urls.isEmpty ? ([], [], []) : await sortPicked(urls)
-            if !got.missed.isEmpty { let lost = got.missed.joined(separator: String(localized: "、")); flash(String(localized: "未添加：\(lost)")) }
-            for _ in 0..<600 where UIApplication.shared.applicationState == .background { try? await Task.sleep(for: .seconds(1)) }      // 读着读着走开了：回来再放，这会儿放了没人接，被系统收走就没了
+            guard await handsFree() else { return }      // 读着读着走开了、打起电话、改起东西来了：完了再放
             let words = [p.note, p.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
             if !words.isEmpty || !got.pictures.isEmpty || !got.took.isEmpty {
                 let sure = aim(p)
                 goChat += 1      // 少了几样的不替人发：放进输入框，看过再发
                 if !(sure && got.missed.isEmpty && !p.note.isEmpty && send(words, got.pictures, got.took)) { lay(Drop(chat: id, text: words, pictures: got.pictures, files: got.took)) }
             }
+            if !got.missed.isEmpty {      // 到了那段、看得见了再说
+                let lost = got.missed.joined(separator: String(localized: "、"))
+                Task { try? await Task.sleep(for: .milliseconds(700)); flash(String(localized: "未添加：\(lost)")) }
+            }
             done.append(p.id)
             UserDefaults.standard.set(Array(done.suffix(30)), forKey: "shared.done")
             Inbox.clear(p.id, in: box)
         }
+    }
+
+    /// 等手上的事完：正在回话（上一份分享刚发出去的也算）、正在通话、正改着没存的，或者人不在 App 里
+    private func handsFree() async -> Bool {
+        while writing || holding || calling || unsaved > 0 || UIApplication.shared.applicationState == .background {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return false }
+        }
+        return true
     }
 
     /// 带到说好的那段。找不到了（删了、那家断开了）回 false：不替人发

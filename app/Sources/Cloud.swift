@@ -161,7 +161,7 @@ extension Home {
 
     /// 退到后台时：开着、隔了一天以上、有东西可备份，就备份一份到 iCloud。
     func cloudAuto() {
-        guard cloudOn, !entries.isEmpty, Cloud.due(cloudAt), !cloudBusy else { return }
+        guard cloudOn, !entries.isEmpty || cloudAt != nil, Cloud.due(cloudAt), !cloudBusy else { return }      // 对话删光了的也接着备份：不然换手机时，删掉的又回来了
         Task { _ = await cloudBackupNow() }
     }
 
@@ -208,6 +208,8 @@ extension Home {
     /// 从 iCloud 那份换回来：先下载，再照手动换回的路走（下次打开换上）
     /// over：对方点过头，换掉之前选好的那份（下好、核对过了才换，没成就还是原来那份）
     func cloudRestore(_ dir: URL, over: Bool = false) async -> String {
+        restoring = true
+        defer { restoring = false }
         guard await Cloud.download(dir) else { return String(localized: "备份尚未从 iCloud 下载完成，请稍后重试") }
         // 下载的时候在设置里手动选了别的备份：以那份为准，不覆盖
         guard over || !Backup.pending(root: .applicationSupportDirectory) else { return String(localized: "已有一份待恢复的备份。如需改用 iCloud 中的备份，请先在设置中取消恢复") }

@@ -424,7 +424,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard when > .now, when < .now.addingTimeInterval(86_400), !text.isEmpty else { return }
             let root = thing.root, name = thing.name
             Task { [weak home = self.home] in
-                guard await !Notify.app(root: root, name: name, key: key, text: text, at: when), let home, !home.mutedTold else { return }
+                guard await !Notify.app(root: root, name: name, key: key, text: text, at: when), let home, home.playing?.root == root, !home.mutedTold else { return }
                 (home.mutedApp, home.mutedTold) = (true, true)
             }
         case "unremind":
@@ -1060,6 +1060,9 @@ extension Home {
             try? FileManager.default.removeItem(at: box.files(one.id))
         }
         shooting[t.root]?.cancel()
+        for n in Set(gone.map(\.name)) { (drafts[n], draftFiles[n]) = (nil, nil) }      // 没跑通的草稿也不留，AI 读不到了
+        let trash = box.home.deletingLastPathComponent().appending(path: "trash")
+        for u in (try? FileManager.default.contentsOfDirectory(at: trash, includingPropertiesForKeys: nil)) ?? [] where u.lastPathComponent.hasPrefix("data-\(t.root)-") { try? FileManager.default.removeItem(at: u) }      // AI 改它数据时留的那几份
         stash.drop(t.root)
         boardDrop(app: t.root)
         Task { await Notify.drop(app: t.root) }      // 番茄钟还在倒数就删了：到点不再响

@@ -111,11 +111,12 @@ import UserNotifications
     }
 
     /// AI 改了名字：它定好、还没到点的，标题跟着换。不然每天重复的那种会一直写着旧名字
-    static func renamed(_ m: Mind, was: String, tint: String) async {
+    /// alone：没有别家也叫原来那个名字。早先定的没记是哪家，只能按名字认
+    static func renamed(_ m: Mind, was: String, alone: Bool, tint: String) async {
         let c = UNUserNotificationCenter.current()
-        for r in await c.pendingNotificationRequests() where r.identifier.hasPrefix("later.") && !r.identifier.hasPrefix("later.reach.") && r.content.title == was {
-            let info = r.content.userInfo
-            guard (info["ai"] as? String ?? m.id) == m.id, let n = r.content.mutableCopy() as? UNMutableNotificationContent else { continue }
+        for r in await c.pendingNotificationRequests() where r.identifier.hasPrefix("later.") && !r.identifier.hasPrefix("later.reach.") && r.content.title != m.name {
+            let info = r.content.userInfo, whose = info["ai"] as? String
+            guard whose == m.id || whose == nil && alone && r.content.title == was, let n = r.content.mutableCopy() as? UNMutableNotificationContent else { continue }
             n.title = m.name
             let plain = info["follow"] != nil || info["call"] != nil      // 跟进、预约通话是普通通知，提醒是「谁发来的」那种
             let shown = plain ? n : await styled(n, from: m, chat: info["chat"] as? String ?? "", tint: tint)
@@ -133,6 +134,7 @@ import UserNotifications
         c.interruptionLevel = urgent ? .timeSensitive : .active
         if extra["call"] == nil, !id.hasPrefix("later.reach.") { c.categoryIdentifier = "remind" }      // 长按能点「晚点再提醒」「完成」（约好的通话、AI 主动发的消息不放）
         c.userInfo = extra.merging(chat.map { ["chat": $0.uuidString] } ?? [:]) { a, _ in a }      // extra 里的 call：约好的回聊，点开直接接通；chat 没有就只提醒、不跳对话
+        if let m { c.userInfo["ai"] = m.id }      // 是哪家定的：改了名好找
         let shown = m == nil || plain ? c : await styled(c, from: m!, chat: chat?.uuidString ?? "", tint: tint)      // plain：普通通知，不走通信通知（不突破专注模式）
         do { try await place(shown, id: id, at: date, rule: rule) } catch { return "没定上：\(error.localizedDescription)" }
         if Task.isCancelled { revoke([id]); return "停下了" }      // 正好在排的那一下点了停下：撤回来

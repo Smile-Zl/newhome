@@ -394,7 +394,7 @@ struct BackupSection: View {
                 Task { cloudSaid = await home.cloudBackupNow() ?? String(localized: "已备份到 iCloud") }
             }
             .disabled(home.cloudBusy)
-            Button("从 iCloud 恢复", systemImage: "icloud.and.arrow.down") {
+            Button(home.restoring ? "正在恢复备份…" : "从 iCloud 恢复", systemImage: "icloud.and.arrow.down") {
                 looking = true
                 Task {
                     inCloud = await home.cloudAll()

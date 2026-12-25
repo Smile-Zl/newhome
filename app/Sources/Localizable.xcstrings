@@ -6129,6 +6129,16 @@
         }
       }
     },
+    "存储空间不足，释放空间后将自动保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough storage. The video will save automatically once there’s space."
+          }
+        }
+      }
+    },
     "存在冲突，已标记为待确认": {
       "localizations": {
         "en": {
@@ -7599,6 +7609,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Customized"
+          }
+        }
+      }
+    },
+    "已达到此服务的用量上限，请稍后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’ve reached this service’s usage limit. Try again later."
           }
         }
       }
@@ -11881,6 +11901,16 @@
         }
       }
     },
+    "正在下载视频": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading Video"
+          }
+        }
+      }
+    },
     "正在交给电脑处理": {
       "localizations": {
         "en": {
@@ -12077,6 +12107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thinking"
+          }
+        }
+      }
+    },
+    "正在恢复备份…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring Backup…"
           }
         }
       }

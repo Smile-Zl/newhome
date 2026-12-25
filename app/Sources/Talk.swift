@@ -105,14 +105,7 @@ struct Talk: View {
             Task { try? await Task.sleep(for: .milliseconds(600)); settle() }
         }
         .overlay(alignment: .bottom) {
-            if let t = home.toast {
-                Label(t, systemImage: "checkmark").font(.ui(.subheadline).weight(.medium))
-                    .padding(.horizontal, 16).frame(minHeight: 40)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.bottom, 12)
-                    .transition(.opacity)
-                    .accessibilityAddTraits(.isStaticText)
-            }
+            if let t = home.toast, home.toastOn == nil { ToastLabel(words: t, ok: home.toastOK) }
         }
         .overlay(alignment: .bottomTrailing) {
             if !follow, !home.editingChat, home.picking == nil {
@@ -221,9 +214,9 @@ struct Talk: View {
             .modifier(Frosted())
         }
         .fullScreenCover(isPresented: $home.calling, onDismiss: {
-            let go = home.afterCall
+            guard let go = home.afterCall else { return }
             home.afterCall = nil
-            go?()
+            home.whenFree(go)
         }) { CallView() }
         .sheet(isPresented: $home.crowding) { CrowdSheet().modifier(Follow()) }
         .onChange(of: home.jumpTo) { _, to in
@@ -854,7 +847,7 @@ private struct Row: View {
     /// 放到剪贴板上：自己说的原样，AI 说的去掉记号
     private func take(_ s: String) {
         UIPasteboard.general.string = bubble.mine ? s : Passage.copied(s, hide: paint.act == "hide")
-        home.flash(String(localized: "已复制"))
+        home.flash(String(localized: "已复制"), ok: true)
     }
 
     /// piece：分成几个气泡的，长按的是哪一段（引用只引那一段）

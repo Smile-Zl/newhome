@@ -51,6 +51,7 @@ nonisolated enum Trouble: Error, Equatable {
         case 403: self = why == nil || has("api key", "api_key", "apikey", "authenticat", "unauthorized", "invalid token", "密钥", "令牌") ? .key : .other(why ?? "")      // 没开通、没实名也是 403：照它说的写
         case 400 where has("valid api key", "api key not valid"): self = .key
         case 402: self = .money
+        case 429 where has("quota") && has("perminute", "per minute", "perday", "per day", "retrydelay", "retry in"): self = .other(Trouble.limited)      // 免费额度这一分钟、这一天的用满了：不是没钱，等一等就有
         case 429: self = has("quota", "balance", "余额") ? .money : .busy
         case 404: self = .address
         case 500...: self = .busy
@@ -58,6 +59,7 @@ nonisolated enum Trouble: Error, Equatable {
         }
     }
 
+    static var limited: String { String(localized: "已达到此服务的用量上限，请稍后重试") }
     static var noModel: String { String(localized: "此模型不可用，请更换其他模型") }
     /// 没钱了的各种说法（有的家用 400、403 说）
     private static func broke(_ low: String) -> Bool { ["credit balance", "insufficient balance", "insufficient_balance", "insufficient account balance", "insufficient_quota", "余额不足", "欠费", "arrearage"].contains { low.contains($0) } }
@@ -350,6 +352,7 @@ nonisolated struct Reader {
     func end() throws -> Said {
         if newer { return try pieces() }
         if why == "model_context_window_exceeded" { throw Trouble.other("prompt is too long (model_context_window_exceeded)") }      // 装满了：当成装不下，压一次重来
+        if ["content_filter", "sensitive"].contains(why), text.isEmpty, calls.isEmpty { throw Trouble.other(String(localized: "AI 拒绝了此请求")) }
         if why == nil || Reader.over.contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Reader.short(why) }
         var acts: [Act] = []
         if style == .claude {

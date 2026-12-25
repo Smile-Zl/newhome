@@ -69,7 +69,7 @@ struct KeepEdits: ViewModifier {
             .onDisappear {
                 count(false)
                 if let key { Halfway.drop(key) }
-                if let home, home.unsaved == 0, let go = home.jump { home.jump = nil; go() }      // 改完了：这会儿再去刚才点的地方
+                if let home, home.unsaved == 0, let go = home.jump { home.jump = nil; home.whenFree(go) }      // 改完了：这会儿再去刚才点的地方
             }
             .confirmationDialog("放弃更改？", isPresented: $leaving, titleVisibility: .visible) {
                 Button("放弃更改", role: .destructive) { dismiss() }
@@ -96,7 +96,7 @@ struct PlainKeys: ViewModifier {
 extension Home {
     /// 从通知、小组件、控制中心带去别处：正打着电话、正改着没存的东西，先不走，挂了、存好了再去
     func whenFree(_ go: @escaping @MainActor () -> Void) {
-        if calling { afterCall = go } else if unsaved > 0 { jump = { go() } } else { go() }
+        if calling { afterCall = go } else if unsaved > 0 { jump = go } else { go() }
     }
 
     /// 有字数上限的框：多了只截刚放进去的那一截，后面原来的字不动

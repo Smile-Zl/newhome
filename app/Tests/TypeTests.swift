@@ -47,9 +47,30 @@ import Testing
 
     @Test func 不显示的动作不露到通知上() {
         let h = home()
+        var l = Look(), pushed = false      // 只改手上这一份，不存进手机
+        l.act = "small"
+        h.setLook(l, pushed: &pushed)
         #expect(h.oneLine("（低头笑了）\n早呀").contains("低头"))
-        h.restyle { $0.act = "hide" }
+        l.act = "hide"
+        h.setLook(l, pushed: &pushed)
+        #expect(h.oneLine("（低头笑了）\r\n早呀") == "早呀")
         #expect(h.oneLine("（低头笑了）\n早呀") == "早呀")
         #expect(!h.oneLine("（低头笑了）").contains("低头") && !h.oneLine("（低头笑了）").isEmpty)
+    }
+
+    @Test func 提示出在最上面那层() {
+        let h = home(), a = UUID(), b = UUID()
+        h.flash("未能更换照片")
+        #expect(h.toast == "未能更换照片" && !h.toastOK && h.toastOn == nil)
+        h.layers = [a, b]
+        h.flash("已复制", ok: true)
+        #expect(h.toastOK && h.toastOn == b)
+    }
+
+    @Test func 用满了一阵不说成没钱() {
+        let gemini = #"[{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},{"retryDelay":"34s"}]}}]"#
+        #expect(Trouble(status: 429, body: gemini) == .other(Trouble.limited))
+        #expect(Trouble(status: 429, body: #"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","code":"insufficient_quota"}}"#) == .money)
+        #expect(Trouble(status: 429, body: #"{"error":{"message":"Rate limit reached for requests"}}"#) == .busy)
     }
 }

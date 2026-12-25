@@ -103,6 +103,7 @@ extension Home {
         if url.isFileURL { openFile(url); return }      // 别的 App 里点开一个主题文件
         guard url.scheme == "newhome" else { return }
         let to = url.host() ?? ""
+        if calling, to == "ask" || to == "camera" { return }      // 正打着电话：麦克风、相机都让给它
         if calling ? ["chat", "app"].contains(to) : unsaved > 0 && to != "share" { whenFree { [weak self] in self?.open(url) }; return }      // 换了对话电话就断了、改的字就没了：完了再去
         switch to {
         case "chat":
