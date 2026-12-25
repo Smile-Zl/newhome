@@ -410,6 +410,7 @@ import UserNotifications
     @ObservationIgnored private var reader: VoiceDone?
     @ObservationIgnored private var uttering: ObjectIdentifier?      // 现在念的是哪一句
     @ObservationIgnored var cloudVoice: AVAudioPlayer?     // 用声音服务念的那一句
+    @ObservationIgnored private var voiceWatch: (any NSObjectProtocol)?      // 等着来电、闹钟过去，好接着念
     @ObservationIgnored var readWork: Task<Void, Never>?           // 正在念的那一趟、先去取的下一截：停了就都不要
     @ObservationIgnored var readNext: Task<Data?, Never>?
     @ObservationIgnored var readTurn = 0                   // 第几次点朗读：旧的那次回来不算
@@ -2768,6 +2769,13 @@ extension Home {
         Listener.rest()
     }
 
+    /// 电话挂了、闹钟停了：从停下的地方接着念
+    private func readOn() {
+        guard reading != nil, !calling, !Recorder.busy, let p = cloudVoice, !p.isPlaying, p.currentTime > 0 else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if !p.play() { quiet() }
+    }
+
     /// 念哪些字：星号、网址、代码不念；动作设成隐藏的也不念
     private func aloud(_ b: Bubble) -> String { Call.plain(look.act == "hide" ? Call.mute(b.shown) : b.shown) }
 
@@ -2785,6 +2793,12 @@ extension Home {
         if Tts.ready, !local {      // 接了声音服务：用它念，出错退回自带的
             reading = b.id
             readTurn += 1
+            if voiceWatch == nil {
+                voiceWatch = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+                    guard n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue else { return }
+                    MainActor.assumeIsolated { self?.readOn() }
+                }
+            }
             let parts = Tts.pieces(aloud(b)), turn = readTurn
             readWork = Task {
                 var coming: Task<Data?, Never>?      // 念着这一截，先去取下一截：中间不停顿
@@ -2803,7 +2817,7 @@ extension Home {
                     try? AVAudioSession.sharedInstance().setCategory(.playback)
                     cloudVoice = p
                     guard p.play() else { reading = nil; coming?.cancel(); hushed(); return }
-                    try? await Task.sleep(for: .seconds(p.duration + 0.2))
+                    while readTurn == turn, !Task.isCancelled, p.isPlaying || p.currentTime > 0 { try? await Task.sleep(for: .milliseconds(150)) }      // 念完了会回到 0；停在半路是来电话、闹钟响了：等它过去接着念，不跳过
                     guard readTurn == turn else { coming?.cancel(); return }
                 }
                 reading = nil
