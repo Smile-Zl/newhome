@@ -116,9 +116,9 @@ nonisolated struct Hold: Sendable {
         let l = all()
         func low(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         func bare(_ s: String) -> String { (low(s) as NSString).deletingPathExtension }
-        if let c = l.last(where: { low($0.name) == low(key) }) { return c }
-        let k = bare(key), some = k.isEmpty ? [] : l.filter { bare($0.name) == k || bare($0.about) == k }
-        return Set(some.map(\.name)).count == 1 ? some.last : nil
+        func only(_ some: [Carried]) -> Carried? { Set(some.map(\.name)).count == 1 ? some.last : nil }
+        let k = bare(key)
+        return only(l.filter { low($0.name) == low(key) }) ?? (k.isEmpty ? nil : only(l.filter { bare($0.name) == k || bare($0.about) == k }))
     }
 
     /// 里面的字。纯文字原样；别的读收进来时取好的那份，以前收的没取过就现在取一次

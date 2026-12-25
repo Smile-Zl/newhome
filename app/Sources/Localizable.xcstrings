@@ -15531,6 +15531,16 @@
         }
       }
     },
+    "记忆库未打开，请解锁 iPhone 后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory isn’t available. Unlock your iPhone and try again."
+          }
+        }
+      }
+    },
     "记忆来源": {
       "localizations": {
         "en": {

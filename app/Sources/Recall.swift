@@ -308,7 +308,10 @@ extension Home {
     /// 记忆库打开以后在后台备着的：没进检索表的补进去，意思的模型和向量备好
     func warmVault() {
         guard let vault else { return }
-        Task { try? await vault.reindexIfNeeded() }
+        Task {
+            try? await vault.reindexIfNeeded()
+            if let all = try? await vault.chatMasks(), !all.isEmpty { UserDefaults.standard.set(true, forKey: "vault.masked") }      // 库打不开时靠它知道有没有要盖的
+        }
         guard Sense.on, !ProcessInfo.processInfo.arguments.contains("-chatFirst") else { return }
         Task {
             try? await Task.sleep(for: .seconds(5))
@@ -534,7 +537,11 @@ extension Home {
         for b in shown { if let q = b.quoteOf { asked.append(q.uuidString) } }
         for b in shown { for f in b.felt { asked.append(f.to.uuidString) } }      // 贴过表情的那句可能已经压进提要了，也查一下
         await maskMoving?.value
-        let masks = try await vault?.chatMasks(asked) ?? [:]      // 查不到盖住了哪些，就先不发
+        if vault == nil { wakeVault() }
+        // 查不到盖住了哪些，就先不发：锁着屏被手表叫起来时库打不开，忘掉的话不能趁这时候漏出去
+        if vault == nil, UserDefaults.standard.bool(forKey: "vault.masked"), !UIApplication.shared.isProtectedDataAvailable { throw Trouble.other(String(localized: "记忆库未打开，请解锁 iPhone 后重试")) }
+        let masks = try await vault?.chatMasks(asked) ?? [:]
+        if !masks.isEmpty { UserDefaults.standard.set(true, forKey: "vault.masked") }
         // 以前的引用没记是哪句：盖过字的库里就不带，免得忘掉的话从引用里回来
         let loose = shown.contains { $0.quote != nil && $0.quoteOf == nil } ? !((try await vault?.chatMasks() ?? [:]).isEmpty) : false
         var out: [Turn] = [], broke = bare, lifeSeen = false, veiled = false      // veiled：这一回合里有刚收回、刚盖住的
@@ -767,6 +774,7 @@ extension Home {
                         guard let k2 = Recall.date(us, ahead: false), k2.count == 10 else { return "until 写成具体哪天，比如 \(Recall.day(.now))" }
                         end = max(k2, key)
                     }
+                    await maskMoving?.value      // 刚改过的那句，盖住的字正往新的那份上搬
                     let near = await rangeLines(key, end, only: mineChats, words: str("words"), cap: 2000)
                     let masks = try await vault.chatMasks(near.map(\.line.uuidString))
                     let words = str("words")
