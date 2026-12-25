@@ -23,8 +23,8 @@ extension Home {
             let words = [p.note, p.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
             if !words.isEmpty || !got.pictures.isEmpty || !got.took.isEmpty {
                 let sure = aim(p)
-                goChat += 1
-                if !(sure && !p.note.isEmpty && send(words, got.pictures, got.took)) { lay(Drop(chat: id, text: words, pictures: got.pictures, files: got.took)) }
+                goChat += 1      // 少了几样的不替人发：放进输入框，看过再发
+                if !(sure && got.missed.isEmpty && !p.note.isEmpty && send(words, got.pictures, got.took)) { lay(Drop(chat: id, text: words, pictures: got.pictures, files: got.took)) }
             }
             done.append(p.id)
             UserDefaults.standard.set(Array(done.suffix(30)), forKey: "shared.done")

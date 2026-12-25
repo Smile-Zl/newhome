@@ -390,6 +390,7 @@ nonisolated struct Client: Sendable {
     var key: String
     var proxy = ""
     var effort = ""      // 思考强度：发给这一家的原样的值（low、high…）；空的是用它自己的默认
+    var odd = false      // 这一回是嫌某一张图，不是整个看不了图：别记下来
 
     func models() async throws -> [String] { try await catalog().map(\.id) }
 
@@ -438,7 +439,7 @@ nonisolated struct Client: Sendable {
     }
 
     /// 那边退回来了，看是嫌哪一样
-    private enum Fix { case search, eyes, brief, stale, strict, calm, effort, hands, count, tool(String) }
+    private enum Fix { case search, eyes(Bool), brief, stale, strict, calm, effort, hands, count, tool(String) }
 
     /// status 是空的：先回了 200、在流里才说不行。回 nil 是换什么都没用
     private func fix(_ why: String, _ status: Int?, turns: [Turn], tools: [String], model: String, search: Bool, hands: Bool, blind: Bool, count: Bool) -> Fix? {
@@ -450,7 +451,7 @@ nonisolated struct Client: Sendable {
             if search, at(400, 403, 404, 422), has("web_search", "enable_search", "search") { return .search }      // 这个账号、这个模型不让联网搜
         } else if search, has("web_search", "enable_search") { return .search }
         if status != nil {
-            if !blind, at(400, 404, 415, 422), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(why) { return .eyes }      // 看不了图
+            if !blind, at(400, 404, 415, 422), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(why) { return .eyes(Client.oddPicture(why)) }      // 看不了图
         }
         guard at(400, 404, 422) else { return nil }
         if new, Client.briefless(why), !Client.noSearch(Client.briefSpot(base, model)) { return .brief }
@@ -492,7 +493,10 @@ nonisolated struct Client: Sendable {
             case .search:
                 Client.refuse(spot)
                 try await again(search: false)
-            case .eyes: try await again(turns: await Client.letters(turns), blind: true)      // 图换成手机认出的字
+            case .eyes(let only):      // 图换成手机认出的字
+                var c = self
+                c.odd = only
+                try await again(c, turns: await Client.letters(turns), blind: true)
             case .brief:
                 Client.refuse(Client.briefSpot(base, model))
                 try await again()
@@ -570,7 +574,7 @@ nonisolated struct Client: Sendable {
         var said = try reader.end()
         // 断在半截（中转把断掉的流当说完了收尾）：只有这家以前好好说过「说完了」的才这么算，有的中转从来不说
         if reader.ended { Client.noteEnds(spot) } else if began, Client.ends(spot) { throw Trouble.other(String(localized: "回复中断")) }
-        said.blind = blind
+        said.blind = blind && !odd
         out.yield(.end(said))
     }
 
@@ -633,6 +637,13 @@ nonisolated struct Client: Sendable {
     nonisolated static func sightless(_ why: String) -> Bool {
         let w = why.lowercased()
         return ["image_url", "image input", "image content", "images are not", "does not support image", "not support image", "vision", "multimodal", "multi-modal", "unknown variant `image", "不支持图片", "不支持图像", "不支持多模态"].contains { w.contains($0) }
+    }
+
+    /// 嫌的是这一张（太大、格式不认、坏了），不是这个模型看不了图：这回换成字，别记下来，下回的图照样发
+    nonisolated static func oddPicture(_ why: String) -> Bool {
+        let w = why.lowercased()
+        if ["not support image", "not support vision", "images are not", "image input", "unknown variant", "multimodal", "multi-modal", "expected `text`", "不支持图片", "不支持图像"].contains(where: w.contains) { return false }
+        return ["too large", "too big", "exceed", "maximum", "dimension", "pixels", "resolution", "image format", "decode", "corrupt", "process image", "download", "base64", "太大", "过大", "超过", "尺寸", "图片格式", "损坏"].contains(where: w.contains)
     }
 
     /// 对方这一句发过去的样子：记忆、时间、图、字

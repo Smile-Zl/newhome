@@ -335,9 +335,9 @@ extension Home {
     }
 
     /// 这段聊天里最近画的那张：眼前这截没有，往早的几截里找
-    func lastDrawn() -> String? {
+    func lastDrawn(before: Bubble? = nil) -> String? {
         func shot(_ acts: [Act]) -> String? { acts.last(where: { $0.name == "draw" && $0.shot != nil })?.shot }
-        for b in bubbles.reversed() where !b.mine { if let n = shot(b.acts) { return n } }
+        for b in upTo(before).reversed() where !b.mine { if let n = shot(b.acts) { return n } }
         return earlierLine { $0.mine ? nil : shot($0.acts ?? []) }
     }
 
@@ -358,15 +358,16 @@ extension Home {
     /// 工具 draw：画一张，或者照着一张改
     func draw(_ one: Act, _ d: [String: Any], in b: Bubble) async -> String {
         let chat = id, prompt = (d["prompt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !prompt.isEmpty else { return "没写要画什么，prompt 写上完整的画面" }
+        let resume = d["again"] as? Bool == true
+        guard !prompt.isEmpty || resume else { return "没写要画什么，prompt 写上完整的画面" }
         guard Ability.draw != "none" else { return "对方把图片生成关了，没画。要画就请对方到 设置 → 服务配置 → 图片生成 里打开" }
         let asked = bubbles.last(where: \.mine)?.id ?? chat      // 对方这一句让画了几张：别自己没完没了地重画，张张都花钱
-        guard drawTries[asked, default: 0] < 4 else { return "对方这一句已经画了 4 次，没再画。先说说怎么样了，对方说了再接着画" }
+        guard resume || drawTries[asked, default: 0] < 4 else { return "对方这一句已经画了 4 次，没再画。先说说怎么样了，对方说了再接着画" }
         var photo: Data?, like = ""      // like：照着的那张叫什么
         switch d["from"] as? String ?? "" {
         case "photo":
             let nth = Home.nth(d)
-            guard let n = lastPhoto(nth), let p = picture(n) else { return nth.map { "对方最近发的那条里没有第 \($0) 张，没画" } ?? "这段聊天里对方没发过图，没画" }
+            guard let n = lastPhoto(nth), let p = flat(n) else { return nth.map { "对方最近发的那条里没有第 \($0) 张，没画" } ?? "这段聊天里对方没发过图，没画" }
             (photo, like) = (p, n)
         case "drawn":
             guard let n = lastDrawn(), let p = picture(n) else { return "这段聊天里还没画过，没画" }
@@ -386,14 +387,25 @@ extension Home {
         // 等的时候关了开关、断开了那一家、换了地址：不发
         guard !off.contains(.make), !gripsOff.contains(.draw), painters.contains(where: { $0.id == e.mind.id && Home.eye($0) == Home.eye(e.mind) }) else { return "刚才关掉了，没画" }
         // 上回画好了、没下载下来的：接着下那一张，不重新画、不再花钱
-        let same = chat.uuidString + "|" + like + "|" + prompt
+        var same = chat.uuidString + "|" + like + "|" + prompt
+        if resume, drawLeft[same] == nil, drawKept[same] == nil {      // 对方说接着下，提示词写得跟上回不一样：也认，别重新画一张收两遍钱
+            let mine = chat.uuidString + "|"
+            guard let had = (Array(drawKept.keys) + Array(drawLeft.keys)).first(where: { $0.hasPrefix(mine) }) else { return "没画：没有等着接着下载的图。对方要重新画就去掉 again 再调一次，会收费" }
+            same = had
+        }
         brushing.insert(b.id)      // 从这儿起花着钱：对方去别的对话也接着画完（见 leave）
         defer { brushing.remove(b.id) }
+        @MainActor func hung() -> Bool { b.acts.contains { $0.id == one.id && $0.shot != nil } }
+        if let data = drawKept[same] {
+            let said = await hang(data, one, in: b, chat, by: "\(e.mind.name) 上回画好的那张，没有重新收费")
+            if hung() { drawKept[same] = nil }
+            return said
+        }
         if let u = drawLeft[same] {
             do {
                 let data = try await Brush.fetch(u, by: (try? e.brush.client.open("images", wait: 60))?.0 ?? .shared)      // 填了代理的照样走代理
                 let said = await hang(data, one, in: b, chat, by: "\(e.mind.name) 上回画好的那张，没有重新收费")
-                if b.acts.contains(where: { $0.id == one.id && $0.shot != nil }) { drawLeft[same] = nil }      // 真存下了才划掉
+                if hung() { drawLeft[same] = nil }      // 真存下了才划掉
                 return said
             } catch {
                 if Task.isCancelled { return "停下了" }
@@ -412,7 +424,9 @@ extension Home {
             let why = cut ? "连接中断了，多半是锁屏、切到别的 App 太久，或者换了网。那边收到没有、收没收费都不知道" : e.brush.hush(Trouble(error).words)
             return "没画成（\(e.mind.name) 的 \(e.model)）：" + why + "。照实告诉对方，别自己一直重试"
         }
-        return await hang(data, one, in: b, chat, by: "\(e.mind.name) 的 \(e.model)")
+        let said = await hang(data, one, in: b, chat, by: "\(e.mind.name) 的 \(e.model)")
+        if !hung(), Home.slim(data, side: 64) != nil { drawKept[same] = data }      // 钱花了，没存下：先留在手上
+        return said
     }
 
     /// 付过钱还没下载下来的，App 关了也记着（下好了、链接失效了就拿掉）
@@ -420,7 +434,8 @@ extension Home {
         get { UserDefaults.standard.data(forKey: "draw.left").flatMap { try? JSONDecoder().decode([String: URL].self, from: $0) } ?? [:] }
         set { UserDefaults.standard.set(newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue), forKey: "draw.left") }
     }
-    static let undelivered = "画好了，费用已经产生，可是网断了，图没下载下来。照实告诉对方；等对方说网络好了，用一模一样的 prompt（和 from）再调一次 draw，会接着下载这一张，不会重新收费"
+    static let undelivered = "画好了，费用已经产生，可是网断了，图没下载下来。照实告诉对方；等对方说网络好了，再调一次 draw，写上 again: true，会接着下载这一张，不会重新收费"
+    static let unstored = "画好了，费用已经产生，可是手机空间不够，图没存下来。照实告诉对方；等对方腾出空间，再调一次 draw，写上 again: true，会接着存这一张，不会重新收费"
 
     /// 对方那条里的第几张
     static func nth(_ d: [String: Any]) -> Int? { d["which"] as? Int ?? (d["which"] as? String).flatMap(Int.init) }
@@ -431,14 +446,17 @@ extension Home {
         guard !calling else { return "正在通话，没打开图乐园。挂断以后再画" }
         guard let d = await Playground.paint(prompt, photo: photo) else { return Task.isCancelled ? "停下了" : "打开了苹果的图乐园，对方没有选图，没画成。别自己再打开一次" }
         guard !Task.isCancelled, id == chat else { return "停下了" }
-        return await hang(d, one, in: b, chat, by: "苹果图乐园，对方自己挑的")
+        let said = await hang(d, one, in: b, chat, by: "苹果图乐园，对方自己挑的")
+        return said == Home.unstored ? "没存下：手机空间不够。照实告诉对方，腾出空间再画一次" : said
     }
 
     /// 画好的摆进聊天
     private func hang(_ data: Data, _ one: Act, in b: Bubble, _ chat: UUID, by: String) async -> String {
         let blind = (minds.first { $0.id == b.who } ?? speaker ?? mind)?.blind == true, note = blind ? "\n你看不了图，手机替你看了一眼：" + (await Task.detached { Home.letters(data) }.value) : ""
         guard !Task.isCancelled, id == chat || away(chat, b) else { return "停下了" }
-        guard let name = keepPicture(data, side: 2048, quality: 0.92) else { return "画好了，可是图存不下来" }
+        guard let name = keepPicture(data, side: 2048, quality: 0.92) else {
+            return Home.slim(data, side: 64) == nil ? "没画成：那边给回来的不是一张能打开的图。照实告诉对方，别自己一直重试" : Home.unstored
+        }
         if let i = b.acts.firstIndex(where: { $0.id == one.id }) { b.acts[i].shot = name }
         shotFor[one.id] = name
         filesVersion += 1      // 作品页的媒体跟着刷新
@@ -516,7 +534,8 @@ private struct ZoomPicture: UIViewRepresentable {
 
         @objc private func tapped(_ g: UITapGestureRecognizer) {
             guard zoomScale < 1.05 else { setZoomScale(1, animated: true); return }
-            let p = g.location(in: picture), w = bounds.width / 2.5, h = bounds.height / 2.5
+            let k = max(2.5, min(maximumZoomScale, bounds.width / max(picture.frame.width, 1)))      // 长截图：一下放到跟屏幕一样宽
+            let p = g.location(in: picture), w = bounds.width / k, h = bounds.height / k
             zoom(to: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h), animated: true)
         }
     }

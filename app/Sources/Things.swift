@@ -888,11 +888,12 @@ extension Home {
     }
 
     /// 样子里写的是背景的名字，换成它现在这一版。copy：用到聊天里的图就拷一份（删了那句，背景也还在）；只是预览的不拷
-    func fixed(_ l: Look, copy: Bool = true) -> Look {
+    /// at：是哪句里摆出来的，「最近那张」照那时候算
+    func fixed(_ l: Look, copy: Bool = true, at: Bubble? = nil) -> Look {
         var l = l
         if let s = l.scene, s != "none", let t = made(s) { l.scene = "#\(t.id)" }
-        if l.photo == "last" { l.photo = copy ? lastPicture() : lastPhoto() }      // 对方最近发的那张图；没有就不动照片
-        if l.photo == "drawn" { l.photo = copy ? lastDrawn().flatMap(picture).flatMap { keepPicture($0) } : lastDrawn() }
+        if l.photo == "last" { l.photo = copy ? lastPicture(before: at) : lastPhoto(before: at) }      // 对方最近发的那张图；没有就不动照片
+        if l.photo == "drawn" { l.photo = copy ? lastDrawn(before: at).flatMap(picture).flatMap { keepPicture($0) } : lastDrawn(before: at) }
         if l.photo == "none", look.photo == nil { l.photo = nil }
         return l
     }

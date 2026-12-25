@@ -119,7 +119,7 @@ extension Home {
         switch d["from"] as? String ?? "" {
         case "photo":
             let nth = Home.nth(d)
-            guard let n = lastPhoto(nth), let p = picture(n) else { return nth.map { "对方最近发的那条里没有第 \($0) 张，没做" } ?? "这段聊天里对方没发过图，没做" }
+            guard let n = lastPhoto(nth), let p = flat(n) else { return nth.map { "对方最近发的那条里没有第 \($0) 张，没做" } ?? "这段聊天里对方没发过图，没做" }
             photo = p
         case "drawn":
             guard let n = lastDrawn(), let p = picture(n) else { return "这段聊天里还没画过，没做" }

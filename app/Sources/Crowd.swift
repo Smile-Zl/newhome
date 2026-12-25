@@ -123,6 +123,13 @@ nonisolated enum Crowd {
 }
 
 extension Home {
+    /// 引用的那句是谁说的，写在原话前面。群里、换过 AI 的对话里写名字：不然接话的那家会当成自己说的
+    func cited(_ of: UUID, mine: Bool) -> String {
+        if mine { return "我自己说的：" }
+        guard let b = bubbles.first(where: { $0.id == of }), let m = said(b), isGroup || m.id != mind?.id else { return "你说的：" }
+        return "「" + m.name.replacing("：", with: " ") + "」说的："
+    }
+
     /// 单聊里这句是哪家说的：中途换过 AI、从群聊转回来的，照当时说话的那家
     func said(_ b: Bubble) -> Mind? {
         minds.first { $0.id == b.who } ?? parted(b.who) ?? (orphan ? entries.first { $0.id == id }?.who.flatMap(parted) : nil) ?? mind      // 早先的气泡没记是谁：跟它聊的那家断开了，看这段是跟谁聊的

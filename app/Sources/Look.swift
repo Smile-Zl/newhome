@@ -765,8 +765,8 @@ struct Trace: View {
             VStack(alignment: .leading, spacing: 14) {
                 LazyVGrid(columns: [GridItem(spacing: 14), GridItem()], spacing: 18) {
                     ForEach(Array(looks.enumerated()), id: \.offset) { _, l in
-                        let next = home.fixed(l, copy: false).over(home.look)      // 只是摆出来看：点中了才拷一份图
-                        Spot { home.pick(home.fixed(l).over(home.look), act, in: bubble, from: $0) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
+                        let next = home.fixed(l, copy: false, at: bubble).over(home.look)      // 只是摆出来看：点中了才拷一份图
+                        Spot { home.pick(home.fixed(l, at: bubble).over(home.look), act, in: bubble, from: $0) } label: { Sample(look: next, paint: Paint(next, dark: scheme == .dark), on: next == home.look) }
                     }
                 }
                 .disabled(home.tweaking)

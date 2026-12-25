@@ -246,7 +246,7 @@ private struct DecorEditor: View {
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
-                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value,
+                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d, side: 1600) }).value,
                    photo == item, home.decorating == page, let name = home.keepPicture(small) { change { $0.photo = name; $0.colors = nil } }      // 读的时候又挑了别的、装饰完了：这张不要了
                 if photo == item { photo = nil }
             }

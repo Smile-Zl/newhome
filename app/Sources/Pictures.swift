@@ -10,7 +10,7 @@ extension Home {
     var pictureDir: URL { shelf.home.appending(path: "pictures") }
 
     /// 存一张，回文件名；读不出、存不下就算了
-    func keepPicture(_ data: Data, side: Int = 1600, quality: Double = 0.8) -> String? {
+    func keepPicture(_ data: Data, side: Int? = nil, quality: Double = 0.8) -> String? {
         guard let small = Home.slim(data, side: side, quality: quality) else { return nil }
         let name = UUID().uuidString + ".jpg"
         do {
@@ -30,6 +30,9 @@ extension Home {
         guard !Slabs.demo, let u = pictureURL(name) else { return }
         try? FileManager.default.removeItem(at: u)
     }
+
+    /// 拿去当头像、背景、照着画的：长截图还是缩到长边 1600，别的原样
+    func flat(_ name: String) -> Data? { picture(name).flatMap { pieces(name) > 1 ? Home.slim($0, side: 1600) : $0 } }
 
     func picture(_ name: String) -> Data? { passing[name] ?? pictureURL(name).flatMap { try? Data(contentsOf: $0) } }
 
@@ -97,8 +100,79 @@ extension Home {
             && Set(tiff.keys).isSubset(of: [kCGImagePropertyTIFFOrientation, kCGImagePropertyTIFFXResolution, kCGImagePropertyTIFFYResolution, kCGImagePropertyTIFFResolutionUnit])
     }
 
-    /// 不整张解开，直接按长边 1600 取缩略再压成 JPEG（九张大图也不撑爆内存）
-    nonisolated static func slim(_ data: Data, side: Int = 1600, quality: Double = 0.8) -> Data? {
+    // MARK: 长截图
+
+    /// 又窄又长的：长边压到 1600 就只剩一条，字全糊了。宽留到 1080 以内、长不过 12000
+    nonisolated static func room(_ w: Int, _ h: Int) -> Int {
+        guard w > 0, h > 1600, h * 2 > w * 5 else { return 1600 }
+        let k = min(1, 1080 / Double(w), 12000 / Double(h))
+        return max(1600, Int((Double(h) * k).rounded()))
+    }
+
+    /// 发给模型时切成几截：整张发过去，那边也会缩成一条。一般的是 1
+    nonisolated static func pieces(_ w: Int, _ h: Int) -> Int {
+        guard w > 0, h > 1600, h * 2 > w * 5 else { return 1 }
+        return min(8, max(2, Int((Double(h) / (Double(w) * 1.5)).rounded(.up))))
+    }
+
+    /// 摆正以后的宽和高（只看一眼文件头，不解开）
+    nonisolated static func pixels(_ s: CGImageSource) -> (w: Int, h: Int)? {
+        guard let p = CGImageSourceCopyPropertiesAtIndex(s, CGImageSourceGetPrimaryImageIndex(s), nil) as? [CFString: Any],
+              let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return (p[kCGImagePropertyOrientation] as? Int ?? 1) > 4 ? (h, w) : (w, h)
+    }
+
+    /// 从上到下切开，接缝处多带一条，字不会刚好被切成两半
+    nonisolated static func slice(_ cg: CGImage) -> [CGImage] {
+        let n = pieces(cg.width, cg.height)
+        guard n > 1 else { return [cg] }
+        let step = (cg.height + n - 1) / n
+        return (0..<n).compactMap { i in
+            let top = max(0, i * step - 48), end = min(cg.height, (i + 1) * step)
+            return cg.cropping(to: CGRect(x: 0, y: top, width: cg.width, height: end - top))
+        }
+    }
+
+    nonisolated static func cutUp(_ data: Data) -> [Data] {
+        guard let cg = UIImage(data: data)?.cgImage else { return [data] }
+        let all = slice(cg).compactMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
+        return all.isEmpty ? [data] : all
+    }
+
+    private static var tall: [String: Int] = [:]
+    private static let cuts = NSCache<NSString, NSArray>()
+
+    /// 存着的这张要切成几截
+    func pieces(_ name: String) -> Int {
+        if let n = Home.tall[name] { return n }
+        guard let u = pictureURL(name), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let z = Home.pixels(s) else { return 1 }
+        let n = Home.pieces(z.w, z.h)
+        Home.tall[name] = n
+        return n
+    }
+
+    /// 先在后台切好，切过的记着：一回里要发好几次
+    func cutLong(_ names: [String]) async {
+        for n in names where pieces(n) > 1 && Home.cuts.object(forKey: n as NSString) == nil {
+            guard let d = picture(n) else { continue }
+            let all = await Task.detached { Home.cutUp(d) }.value
+            Home.cuts.setObject(all as NSArray, forKey: n as NSString)
+        }
+    }
+
+    /// 发给模型的那几张：长图是切开的，别的就它一张
+    func strips(_ name: String) -> [Data] {
+        guard pieces(name) > 1 else { return picture(name).map { [$0] } ?? [] }
+        if let had = Home.cuts.object(forKey: name as NSString) as? [Data] { return had }
+        guard let d = picture(name) else { return [] }
+        let all = Home.cutUp(d)
+        Home.cuts.setObject(all as NSArray, forKey: name as NSString)
+        return all
+    }
+
+    /// 不整张解开，直接取缩略再压成 JPEG（九张大图也不撑爆内存）。side 不写：长边 1600，长截图放宽
+    nonisolated static func slim(_ data: Data, side: Int? = nil, quality: Double = 0.8) -> Data? {
+        let side = side ?? CGImageSourceCreateWithData(data as CFData, nil).flatMap(Home.pixels).map { Home.room($0.w, $0.h) } ?? 1600
         if ready(data, side: side) { return data }
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let cg = CGImageSourceCreateThumbnailAtIndex(src, CGImageSourceGetPrimaryImageIndex(src), [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
@@ -132,15 +206,23 @@ extension Home {
     /// 手机自己看一眼：画面里大概是什么（英文词，模型看得懂）+ 认出的字
     nonisolated static func letters(_ data: Data) -> String {
         guard let cg = UIImage(data: data)?.cgImage else { return "" }
-        let read = VNRecognizeTextRequest()
-        read.recognitionLevel = .accurate
-        read.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
-        read.usesLanguageCorrection = true
         let look = VNClassifyImageRequest()
         let codes = VNDetectBarcodesRequest(), faces = VNDetectFaceRectanglesRequest(), pets = VNRecognizeAnimalsRequest()
-        try? VNImageRequestHandler(cgImage: cg).perform([read, look, codes, faces, pets])
+        try? VNImageRequestHandler(cgImage: cg).perform([look, codes, faces, pets])
+        var lines: [String] = []
+        let parts = slice(cg)      // 长截图一截一截认：整张认，字太小会漏
+        for part in parts {
+            let read = VNRecognizeTextRequest()
+            read.recognitionLevel = .accurate
+            read.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
+            read.usesLanguageCorrection = true
+            try? VNImageRequestHandler(cgImage: part).perform([read])
+            let got = (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }, before = lines.suffix(3)
+            lines += got.prefix(3).filter { !before.contains($0) }      // 接缝处多带的那条，不写两遍
+            lines += got.dropFirst(3)
+        }
         let things = (look.results ?? []).filter { $0.confidence > 0.3 }.prefix(8).map(\.identifier)
-        let words = (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n").prefix(3000)
+        let words = lines.joined(separator: "\n").prefix(parts.count > 1 ? 8000 : 3000)
         var out: [String] = []
         if !things.isEmpty { out.append("画面里大概有：" + things.joined(separator: ", ")) }
         if let n = faces.results?.count, n > 0 { out.append("看得到 \(n) 张人脸") }
@@ -173,7 +255,8 @@ extension Home {
         }
         let client = eyes.client
         for b in waiting {
-            let pics = b.pictures.compactMap(picture)
+            await cutLong(b.pictures)
+            let pics = b.pictures.flatMap(strips)
             guard !pics.isEmpty else { continue }
             let ask = Turn(mine: true, text: "用中文把这\(pics.count > 1 ? "几" : "")张图看仔细：画面里有什么、在干什么、感觉怎样，图里的字原样抄下来。只写看到的，不猜。", pictures: pics)
             var got = ""
@@ -261,8 +344,8 @@ extension Home {
     }
 
     /// 「对方最近发的那张」当背景：拷一份（删了那段聊天，背景也还在）
-    func lastPicture() -> String? {
-        guard let n = lastPhoto(), let d = picture(n) else { return nil }
+    func lastPicture(before: Bubble? = nil) -> String? {
+        guard let n = lastPhoto(before: before), let d = flat(n) else { return nil }
         return keepPicture(d)
     }
 

@@ -37,6 +37,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         if line.hasPrefix("没有变化") { return false }
         if Act.reading.contains(name), ["没搜到", "没找到", "没有没做完"].contains(where: line.hasPrefix) { return false }      // 找过了，没有：这一步是做完的
         if name == "apple_home_control" { return !result.isEmpty && !result.contains(" 好了") }      // 一个设备一行，成了的那行是「灯」off 好了：有一个成了就算
+        if name == "draw", line.hasPrefix("画好了，费用已经产生，可是") { return true }      // 画好了、没拿到手
         if name == "read_page" { return !result.isEmpty && !["〔", "已经读完了", "看过了"].contains(where: line.hasPrefix) }      // 读到了的开头是固定的，别的都是没读成的原因
         if ["没", "「", "还没", "对方没", "对方不让", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了", "天气没查到", "搜索没成功", "打不开", "网址不对", "这个网址", "这个网页", "这一页没读出来", "这张打不开", "这张没存", "这个外部工具已经"].contains(where: line.hasPrefix) { return true }
         if name == "contact", line.hasPrefix("给「") { return line.contains("没发") }      // 写好了，对方没点发送
@@ -642,6 +643,7 @@ nonisolated struct Tool {
                 "shape": ["type": "string", "enum": Brush.shapes, "description": "画幅：square 方、portrait 竖、landscape 横、tall 长竖（手机壁纸）、wide 宽横。不写是方的"],
                 "from": ["type": "string", "enum": ["photo", "drawn"], "description": "照着哪张改：photo 是对方最近发的那张，drawn 是这段聊天里最近画的那张。从头画就不写"],
                 "which": n("from 写 photo、对方那条里有好几张时：照着第几张，从 1 数。不写是最后一张"),
+                "again": ["type": "boolean", "description": "上回画好了、没下载下来或者没存下的那张，对方说接着下：写 true，拿回那一张，不重新画、不重新收费"],
             ]),
             Tool(part: .make, name: "film", about: "做一段视频，或者让一张图动起来。对方明确说要视频时才用，别拿它代替画图。一段 5 秒或 10 秒，要做几分钟、花对方几块钱，app 每次都会先问对方。交上去就行，不用等，做好会自己出现在聊天里。", fields: [
                 "prompt": s("画面和动作：谁、在哪、做什么、镜头怎么动、光线、要有什么声音。让图动起来就写清楚哪里怎么动"),
@@ -889,7 +891,7 @@ extension Home {
             switch a {
             case "none", "": setAvatar(m, nil); return "换回默认的了"
             case "last":
-                guard let n = lastPhoto(), let data = picture(n) else { return "对方还没发过图" }
+                guard let n = lastPhoto(), let data = flat(n) else { return "对方还没发过图" }
                 guard let cut = await cutout(data) ?? keepPicture(data) else { return "图没存下来" }
                 setAvatar(m, "pic:" + cut)
                 return "换好了，用的是对方刚发的那张"

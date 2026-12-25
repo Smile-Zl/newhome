@@ -90,8 +90,8 @@ import UserNotifications
     /// 只贴了个表情、没说话的那一回：不占一行
     var nod: Bool { gave != nil && text.isEmpty && acts.isEmpty && trouble == nil && thought.isEmpty }
     func key(_ a: Act) -> String { id.uuidString + a.id }
-    /// 人看得见的一条消息：有字、有图、有文件、有表情、有语音。只动了手没说话的那几段不算（多选时不单独给它一个圈）
-    var solid: Bool { !shown.isEmpty || !pictures.isEmpty || !files.isEmpty || !meme.isEmpty || !voice.isEmpty || acts.contains { $0.meme != nil } }
+    /// 人看得见的一条消息：有字、有图（画的也算）、有文件、有表情、有语音。只动了手没说话的那几段不算（多选时不单独给它一个圈）
+    var solid: Bool { !shown.isEmpty || !pictures.isEmpty || !files.isEmpty || !meme.isEmpty || !voice.isEmpty || acts.contains { $0.meme != nil || $0.name == "draw" && $0.shot != nil } }
 }
 
 @Observable final class Home {
@@ -142,6 +142,7 @@ import UserNotifications
     @ObservationIgnored var drawModels: [String: [String]] = [:]      // 各家能画图的型号，问过一次的
     @ObservationIgnored var unsavedAt = Date.distantPast      // 上回说「聊天未能保存」的时候：别每存一次说一遍
     @ObservationIgnored var drawLeft: [String: URL] = Home.leftKept { didSet { Home.leftKept = drawLeft } }      // 画好了（钱花了）没下载下来的：哪段对话|画什么 → 图在哪
+    @ObservationIgnored var drawKept: [String: Data] = [:]      // 画好了（钱花了）、手机没空间没存下的：腾出地方接着存
     @ObservationIgnored var drawTries: [UUID: Int] = [:]      // 对方这句话已经让画了几张（发出去就算，不管成没成）
     var vaultTrouble: String?          // 记忆库出的事
     var memoryVersion = 0              // 记忆变了，记忆页重新拿
@@ -273,6 +274,7 @@ import UserNotifications
     var removed: (chat: UUID, groups: [(at: Int, lines: [Bubble])], token: UUID)?      // 刚删的：几秒内能撤销
     @ObservationIgnored var held: [UNNotificationRequest] = []      // 刚删的话里先撤下的提醒，撤销时排回去
     @ObservationIgnored var heldWatches: [Watch] = []
+    @ObservationIgnored var heldRecap: Recap?      // 删的那句在前情提要里、提要跟着作废了：撤销时放回来
     @ObservationIgnored var album: [UUID: [Album.Hit]] = [:]      // 每段对话在相册里找到过的：编号是第几个（只在这次打开 App 期间算数，别的对话用不了）
     @ObservationIgnored var sifting: Task<Void, Never>?      // 正在理刚聊完的那些
     @ObservationIgnored var siftNext: [UUID] = []             // 排着等理的
@@ -689,10 +691,16 @@ import UserNotifications
     }
 
     /// 对方最近发的那张图：眼前这截没有，往早的几截里找。which：那一条里的第几张（从 1 数），不写是最后一张
-    func lastPhoto(_ which: Int? = nil) -> String? {
-        let all = bubbles.last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures ?? earlierLine { l in l.mine ? l.pictures.flatMap { $0.isEmpty ? nil : $0 } : nil } ?? []
+    /// before：到那句为止的（以前摆出来的样子，点的时候还照那时候的图）
+    func lastPhoto(_ which: Int? = nil, before: Bubble? = nil) -> String? {
+        let all = upTo(before).last(where: { $0.mine && !$0.pictures.isEmpty })?.pictures ?? earlierLine { l in l.mine ? l.pictures.flatMap { $0.isEmpty ? nil : $0 } : nil } ?? []
         guard let which else { return all.last }
         return which > 0 && which <= all.count ? all[which - 1] : nil
+    }
+
+    func upTo(_ b: Bubble?) -> ArraySlice<Bubble> {
+        guard let b, let i = bubbles.firstIndex(where: { $0 === b }) else { return bubbles[...] }
+        return bubbles[...i]
     }
 
     /// 眼前这截没有的，从近到远往早的几截里找
@@ -1023,7 +1031,7 @@ import UserNotifications
         b.at = .now
         b.when = Home.stamp(.now)
         b.cue = cue      // 新家替 AI 起的头：一创建就标上，取证、保存都认得
-        if !cue, let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
+        if !cue, let q = quoting { b.quote = cited(q.of, mine: q.mine) + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
         if !cue { b.felt = untold() }      // 这之前给它的话贴了什么表情
         b.pictures = kept
         b.files = files
@@ -1064,7 +1072,7 @@ import UserNotifications
         (b.voice, b.seconds, b.hearing) = (name, seconds, true)
         b.at = .now
         b.when = Home.stamp(.now)
-        if let q = quoting { b.quote = (q.mine ? "我自己说的：" : "你说的：") + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
+        if let q = quoting { b.quote = cited(q.of, mine: q.mine) + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
         b.felt = untold()
         if isGroup { b.ears = members }
         if !(writing && !streaming) { stop() }
@@ -1321,6 +1329,7 @@ import UserNotifications
                 if !last.text.isEmpty { said += 1; if was0 == nil { was0 = line(last) } }
                 if !last.text.isEmpty { old.insert(contentsOf: last.versions.isEmpty ? [last.text] : last.versions, at: 0); faces.insert(contentsOf: last.allFaces, at: 0) }
                 untold([last.id])
+                unread([last.id])
                 bubbles.removeLast()
             }
             older = Array(old.suffix(8))
@@ -2565,6 +2574,7 @@ extension Home {
 
     /// 前情提要盖过的那段里有句话变了：提要作废，下次重压
     private func touched(_ b: Bubble) {
+        heldRecap = nil
         guard let r = recap, let upTo = bubbles.firstIndex(where: { $0.id == r.upTo }), let i = bubbles.firstIndex(where: { $0 === b }), i <= upTo else { return }
         recap = nil
         prompt = nil
@@ -2574,6 +2584,7 @@ extension Home {
     func pick(_ b: Bubble, _ i: Int) {
         guard b.versions.indices.contains(i) else { return }
         untold([b.id])
+        unread([b.id] + b.kin)
         // 新的那版分了几段说（中间动过手）：前面那几段也是这一版的，并进来一起换，不然旧话前面还挂着新话
         let mates = bubbles.filter { b.kin.contains($0.id) && !$0.text.isEmpty }
         if i != b.pick, !mates.isEmpty {
@@ -2618,6 +2629,7 @@ extension Home {
         guard let i = bubbles.firstIndex(where: { $0 === b }) else { return }
         touched(b)
         untold([b.id])
+        unread([b.id])
         // 换一个新编号：以前按原文位置记的「忘掉了哪几个字」不会落到改过的字上
         let n = Bubble(id: UUID(), mine: b.mine, text: t)
         (n.acts, n.by, n.thought, n.usage, n.model, n.base) = (b.acts, b.by, b.thought, b.usage, b.model, b.base)
@@ -2625,6 +2637,7 @@ extension Home {
         (n.quoteOf, n.memoBy, n.searched, n.ears) = (b.quoteOf, b.memoBy, b.searched, b.ears)
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
         (n.marks, n.gave, n.felt) = (b.marks, b.gave, b.felt)
+        if b.mine { n.memo = "" }      // 按旧的那句翻出来的记忆：不跟着新的走
         if let vault {      // 忘掉的字还留在这句里的，照样盖着：搬到新编号上，发给 AI 之前等它搬完
             let was = b.text, from = b.id.uuidString, to = n.id.uuidString, before = maskMoving
             maskMoving = Task { await before?.value; try? await vault.carryMasks(from: from, to: to, was: was, now: t) }
@@ -2637,6 +2650,7 @@ extension Home {
             if x.gave?.to == b.id { x.gave?.to = n.id }
             for k in x.faces.indices where x.faces[k].gave?.to == b.id { x.faces[k].gave?.to = n.id }
             for k in x.felt.indices where x.felt[k].to == b.id { x.felt[k].to = n.id }
+            for k in x.kin.indices where x.kin[k] == b.id { x.kin[k] = n.id }
         }
         n.edited = !b.mine || b.edited
         bubbles[i] = n
@@ -2648,10 +2662,13 @@ extension Home {
                 if r.groups.contains(where: { $0.at > was }) { finishRemove() }
             }
             let gone = Array(bubbles[(i + 1)...])
+            erased.formUnion(gone.map(\.id))      // 后台正整理着的那批里有它们：不记进记忆
+            if let s = strays[id], erased.contains(s.id) { strays[id] = nil }
+            unread(gone.map(\.id))
             cutOut((i + 1)..<bubbles.count)
             reopen()
             save()
-            tossMedia(gone)
+            tossMedia(gone, in: id)
             respond()
         } else { save() }
     }
@@ -2694,10 +2711,13 @@ extension Home {
         spans.sort { $0.lowerBound < $1.lowerBound }
         var merged: [Range<Int>] = []
         for s in spans { if let l = merged.last, s.lowerBound <= l.upperBound { merged[merged.count - 1] = l.lowerBound..<max(l.upperBound, s.upperBound) } else { merged.append(s) } }
+        let brief = recap
         for s in merged { touched(bubbles[s.lowerBound]) }
+        heldRecap = recap == nil ? brief : nil
         lineTurn += 1
         let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }, before = (top, foot)
         erased.formUnion(groups.flatMap(\.lines).map(\.id))
+        unread(groups.flatMap(\.lines).map(\.id))
         if let s = strays[id], erased.contains(s.id) { strays[id] = nil }
         let had = bubbles.count
         for s in merged.reversed() { cutOut(s) }
@@ -2720,7 +2740,8 @@ extension Home {
             heldRings = Ringer.live.filter { tickets.contains($0.key) }
             Task {
                 let c = UNUserNotificationCenter.current()
-                let keep = await c.pendingNotificationRequests().filter { tickets.contains(Rule.base($0.identifier)) }
+                // 点过「10 分钟后再提醒」的那条是另排的，编号不一样，记着出自哪件
+                let keep = await c.pendingNotificationRequests().filter { tickets.contains(Rule.base($0.identifier)) || tickets.contains($0.content.userInfo["from"] as? String ?? "") }
                 guard removed?.token == token else { return }      // 查的这一会儿已经撤销了：提醒原样留着
                 held = keep
                 Notify.revoke(tickets)
@@ -2743,6 +2764,8 @@ extension Home {
         for g in r.groups.sorted(by: { $0.at < $1.at }) { putBack(g.lines, at: min(g.at, bubbles.count)) }
         if let v = view, (top, foot) == window(v.now, r.groups) { (top, foot) = v.was }      // 没翻动过：画到哪也还原（删的正好在边上时，光按位置推不回来）
         view = nil
+        if recap == nil, let r = heldRecap { recap = r }      // 这几秒里忘掉过什么的话，发之前会再对一遍（checkRecap）
+        heldRecap = nil
         let back = held
         held = []
         for w in heldWatches { Scout.add(w) }
@@ -2764,16 +2787,37 @@ extension Home {
         held = []
         heldWatches = []
         heldRings = [:]
+        heldRecap = nil
         if r.chat == id, blank { drop(id); fresh() }      // 删空了的那段：整段删掉
         let lines = r.groups.flatMap(\.lines)
-        tossMedia(lines)
+        tossMedia(lines, in: r.chat)
         Home.unschedule(lines[...])
     }
 
     /// 这几句真没了：里面的图、录音一起删，不留在手机里、也不进备份
-    private func tossMedia(_ lines: [Bubble]) {
-        toss(Home.media(lines))
-        UserDefaults.standard.removeObject(forKey: "removed.media")
+    /// 盘上那段还写着它的（手机没空间，删的那一下没存进去）先留着：不然重开以后话回来了、图却打不开。下次打开再看（tossLeft）
+    private func tossMedia(_ lines: [Bubble], in chat: UUID) {
+        let names = Home.media(lines), d = UserDefaults.standard
+        guard !names.isEmpty else { d.removeObject(forKey: "removed.media"); return }
+        let note = [chat.uuidString] + names, there = entries.contains { $0.id == chat }
+        d.set(note, forKey: "removed.media")
+        let files = names.compactMap { n in (pictureURL(n) ?? voiceURL(n)).map { (name: n, at: $0) } }
+        disk.async { [shelf] in
+            var used = Set<String>()
+            if there {
+                guard let page = shelf.page(chat) else { return }
+                used = Home.written(page)
+            }
+            for f in files where !used.contains(f.name) { try? FileManager.default.removeItem(at: f.at) }
+            guard used.isDisjoint(with: names) else { return }
+            Task { @MainActor in
+                if UserDefaults.standard.stringArray(forKey: "removed.media") == note { UserDefaults.standard.removeObject(forKey: "removed.media") }
+            }
+        }
+    }
+    /// 盘上这段写着哪些图和录音
+    nonisolated private static func written(_ page: Page) -> Set<String> {
+        Set(page.lines.flatMap { ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) + [$0.voice ?? ""] })
     }
     private static func media(_ lines: [Bubble]) -> [String] { lines.flatMap { $0.pictures + $0.acts.compactMap(\.shot) + [$0.voice] }.filter { !$0.isEmpty } }
     private func toss(_ names: [String]) {
@@ -2787,7 +2831,7 @@ extension Home {
         var used = Set<String>()
         if entries.contains(where: { $0.id == chat }) {
             guard let page = disk.sync(execute: { [shelf] in shelf.page(chat) }) else { return }      // 这会儿读不出来：下回再说
-            used = Set(page.lines.flatMap { ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) + [$0.voice ?? ""] })
+            used = Home.written(page)
         }
         toss(all.dropFirst().filter { !used.contains($0) })
         d.removeObject(forKey: "removed.media")
@@ -2809,6 +2853,11 @@ extension Home {
         readTurn += 1
         reading = nil
         dropVoice()
+    }
+
+    /// 正念着的那句删了、改了、换了一版：停下，不把旧的念完（停的按钮也跟着没了）
+    private func unread(_ ids: [UUID]) {
+        if let r = reading, ids.contains(r) { quiet(); hushed() }
     }
 
     /// 还在取的声音不取了（按字数收钱的）

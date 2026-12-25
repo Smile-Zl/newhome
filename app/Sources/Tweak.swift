@@ -175,7 +175,7 @@ struct Tweak: View {
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
-                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d) }).value,
+                if let d = try? await item.loadTransferable(type: Data.self), let small = await Task.detached(operation: { Home.slim(d, side: 1600) }).value,
                    shown, photo == item, let name = home.keepPicture(small) {      // 读的时候人走了、又挑了别的：这张不要了
                     home.tweak { ($0.photo, $0.scene) = (name, nil) }      // 动态背景盖在照片上面：不撤掉，看着像没换
                 }
