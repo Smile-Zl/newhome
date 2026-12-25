@@ -2876,6 +2876,7 @@ struct UsageTests {
         Logger(subsystem: "app.newhome", category: "web").notice("认网址冷启动 \(cold.description, privacy: .public)")
         let old = lay(Text(long).font(.footnote.monospaced()).textSelection(.enabled)), new = lay(VStack(alignment: .leading, spacing: 22) { Text("读取网页"); ActBlocks(act: Act(id: "a", name: "read_page", input: "{}", result: long)) }.environment(Home(shelf: Shelf(.temporaryDirectory.appending(path: UUID().uuidString)))))
         print("长文点开：整篇一起排 \(old)，切段 \(new)，\(long.count) 字")
+        Logger(subsystem: "app.newhome", category: "web").notice("长文点开 整篇 \(old.description, privacy: .public) 切段 \(new.description, privacy: .public)")
         #expect(new < .milliseconds(500) || new * 3 < old, "整篇 \(old)，切段 \(new)")
     }
 
