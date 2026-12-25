@@ -104,10 +104,13 @@ nonisolated struct Hold: Sendable {
         return (took, missed)
     }
 
-    /// 先认编号，再认名字、说明；同名的有好几份就挑最新的
+    /// 先认编号，再认名字、说明；同名的有好几份就挑最新的。都对不上：不管大小写、空格、后缀，只对得上一个名字的也算
     func find(_ key: String) -> Carried? {
         let l = all()
-        return l.first { $0.id == key } ?? l.last { $0.name == key } ?? l.last { $0.about == key }
+        if let c = l.first(where: { $0.id == key }) ?? l.last(where: { $0.name == key }) ?? l.last(where: { $0.about == key }) { return c }
+        func bare(_ s: String) -> String { (s.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).deletingPathExtension.lowercased() }
+        let k = bare(key), near = k.isEmpty ? [] : l.filter { bare($0.name) == k || bare($0.about) == k }
+        return Set(near.map(\.name)).count == 1 ? near.last : nil
     }
 
     /// 里面的字。纯文字原样；别的读收进来时取好的那份，以前收的没取过就现在取一次
@@ -214,7 +217,7 @@ extension Home {
         if l.isEmpty { return "现在没有带过来的数据" }
         return "带过来的数据：" + l.suffix(12).map { c in
             "\(c.name)（\(c.about == c.name ? "" : c.about + "，")\(c.text ? "\(c.lines) 行" : "不是文字")\(c.used.isEmpty ? "，还没地方放" : "，倒进了「" + c.used.joined(separator: "」「") + "」")）"
-        }.joined(separator: "、")
+        }.joined(separator: "、") + (l.count > 12 ? "。更早的：" + l.dropLast(12).suffix(60).map(\.name).joined(separator: "、") : "")
     }
 
     /// 整个 app 现在什么样，给 AI 看

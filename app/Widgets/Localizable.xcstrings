@@ -451,6 +451,16 @@
         }
       }
     },
+    "已断开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected"
+          }
+        }
+      }
+    },
     "已暂停": {
       "localizations": {
         "en": {

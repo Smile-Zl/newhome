@@ -456,3 +456,8 @@ Sources	剪贴板中有图片		Image on Clipboard
 Sources	选择文字		Select Text
 Sources	内容过长，超出了此模型单次回复的长度上限		The reply was too long for this model’s per-reply limit.
 Sources	我已经是最大声了，你可以用音量键调大。		That’s as loud as I can go. You can turn it up with the volume buttons.
+Sources	「%@」已断开连接，通话未接通		%@ is disconnected. The call wasn’t connected.
+Sources	「%@」已断开连接		%@ is disconnected
+Sources	AI 未能回复：%@		The AI couldn’t reply: %@
+Widgets	已断开		Disconnected
+Sources	已断开		Disconnected

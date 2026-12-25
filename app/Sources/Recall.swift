@@ -767,8 +767,7 @@ extension Home {
                         guard let k2 = Recall.date(us, ahead: false), k2.count == 10 else { return "until 写成具体哪天，比如 \(Recall.day(.now))" }
                         end = max(k2, key)
                     }
-                    var hits = await rangeLines(key, end, only: mineChats, cap: 2000)
-                    if let w = str("words") { hits = hits.filter { $0.text.localizedCaseInsensitiveContains(w) } }
+                    let hits = await rangeLines(key, end, only: mineChats, words: str("words"), cap: 2000)
                     var old = end == key ? try await vault.archiveDay(key) : []
                     if let w = str("words") { old = old.filter { $0.text.localizedCaseInsensitiveContains(w) } }
                     let span = end == key ? key : key + " 到 " + end
@@ -1111,13 +1110,13 @@ struct Notes: View {
                     .listRowBackground(Color.clear).listRowInsets(.init())
                 }
                 if side == 1, !home.minds.isEmpty {
-                    AboutIt(who: $who, memos: groups.flatMap(\.memos).filter { $0.head.facts.mode != .roleplay })
+                    AboutIt(who: $who, memos: shown.flatMap(\.memos).filter { $0.head.facts.mode != .roleplay })
                 } else {
                     ForEach(shown) { g in
                         let ms = g.memos.filter { m in m.room != nil || ![.ai, .us].contains(m.head.facts.subject) || m.head.facts.mode == .roleplay || m.ai != Recall.ai && !home.minds.contains { $0.id == m.ai } }      // 另一边列不出来的（戏里的、那家已经断开的）也在这边，不然看不见、删不掉      // 关于它的放在另一边
                         if !ms.isEmpty { Section(header: Text(g.name).head()) { ForEach(ms) { row($0) } } }
                     }
-                    CarriedSection(items: carried) { carried = home.hold.all() }
+                    CarriedSection(items: find.trimmingCharacters(in: .whitespaces).isEmpty ? carried : carried.filter { c in [c.name, c.about].contains { $0.localizedCaseInsensitiveContains(find.trimmingCharacters(in: .whitespaces)) } }) { carried = home.hold.all() }
                 }
               }
               .themedRow()      // 行底跟着「表面」走

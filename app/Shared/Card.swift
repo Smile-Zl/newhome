@@ -88,7 +88,8 @@ nonisolated struct Glance: Codable, Equatable, Sendable {
     var dark = Colors(ground: "#1c1c1e", ink: "#f2f2f2", accent: "#9f98ee", soft: "#2c2c2e")
 
     func reply(_ ai: String?) -> Reply? { ai.map { a in replies.first { $0.ai == a } } ?? replies.first }
-    func mind(_ id: String?) -> Mind? { minds.first { $0.id == (id ?? using) } ?? minds.first }
+    /// 指定了哪一家：断开了就是没有，不拿别家顶上
+    func mind(_ id: String?) -> Mind? { minds.first { $0.id == (id ?? using) } ?? (id == nil ? minds.first : nil) }
 }
 
 /// 日子写成 2027-01-10 存着，不跟着时区跑

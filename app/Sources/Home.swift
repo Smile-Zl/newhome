@@ -1542,8 +1542,14 @@ import UserNotifications
                        minds.contains(where: { $0.id != mind.id && $0.blind != true }),
                        live().contains(where: { $0.mine && !$0.pictures.isEmpty && !$0.sight.contains("帮忙看的）") }) {
                         reEyed = true
-                        (b.text, b.gave) = ("", nil)
-                        continue
+                        func lent() -> Int { live().filter { $0.sight.contains("帮忙看的）") }.count }
+                        let had = lent()
+                        await borrowEyes(for: mind)
+                        if Task.isCancelled || id != chat { return }
+                        if lent() > had {      // 真借到了才重说；没让借、借不成的，刚才那句就算数，不白花一次钱
+                            (b.text, b.gave) = ("", nil)
+                            continue
+                        }
                     }
                     // Claude 在官方那边搜到一半暂停了（pause_turn）：把这一段原样带上再发一次，让它接着说
                     if said.acts.isEmpty && !said.paused {
@@ -2415,8 +2421,7 @@ import UserNotifications
                 let windows = Dictionary(got.compactMap { m in m.window.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
                 guard !list.isEmpty, let i = minds.firstIndex(where: { $0.id == one.id && $0.base == one.base }), minds[i].client.key == client.key else { return }      // 问的时候换了密钥：这份是旧账号的，不算
                 guard minds[i].models != list || (minds[i].windows ?? [:]) != windows || minds[i].live != live else { return }
-                (minds[i].models, minds[i].live) = (list, live)
-                if !windows.isEmpty { minds[i].windows = windows }
+                (minds[i].models, minds[i].live, minds[i].windows) = (list, live, windows.isEmpty ? nil : windows)
                 keep()
             }
         }
@@ -2469,9 +2474,15 @@ import UserNotifications
 
     /// 断开的那几家：名字、头像、Prompt 和记忆怎么分，接回来接着用。断着的时候不算数
     struct Parting: Codable { var name: String; var avatar: String?; var base: String; var key: String; var me: Companion }
+    private static var partingsRead: [String: Parting]?      // 每个气泡都要问：读过一次就记着
     static var partings: [String: Parting] {
-        get { UserDefaults.standard.data(forKey: "minds.past").flatMap { try? JSONDecoder().decode([String: Parting].self, from: $0) } ?? [:] }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "minds.past") }
+        get {
+            if let partingsRead { return partingsRead }
+            let all = UserDefaults.standard.data(forKey: "minds.past").flatMap { try? JSONDecoder().decode([String: Parting].self, from: $0) } ?? [:]
+            partingsRead = all
+            return all
+        }
+        set { partingsRead = newValue; UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "minds.past") }
     }
 
     func cut(_ mind: Mind) {
@@ -2484,6 +2495,10 @@ import UserNotifications
         queue.removeAll { $0.who == mind.id }      // 群里排着要说话的：不让别家顶替
         for (c, d) in drifts where d.who == mind.id { scrap(c) }      // 在别的对话里还写着的也停
         grants.removeAll { $0.ai == mind.id || $0.ai.hasPrefix(mind.id + "|") }      // 给它的授权收回（以后同名重接要重新问）
+        for k in ["lookers", "painters", "painters.photo"] {      // 看图、画图、改图的也收回
+            let d = UserDefaults.standard
+            d.set((d.stringArray(forKey: k) ?? []).filter { !$0.hasPrefix(mind.id + "|") }, forKey: k)
+        }
         var me = Companion.of(mind.id)
         me.reach = .off      // 主动消息接回来要重新打开
         Home.partings[mind.id] = Parting(name: mind.name, avatar: mind.avatar, base: mind.base, key: mind.keyID, me: me)

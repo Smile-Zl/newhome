@@ -874,11 +874,12 @@ private struct SavedChip: View {
     let act: Act
     let bubble: Bubble
     @State private var pending: Bool?
+    @State private var now: String?      // 这条现在写着什么：存过以后可能改过
 
     var body: some View {
         let input = JSON.read(act.input)
         Button((pending ?? act.result.hasPrefix("记下了，但")) ? "已保存 · 待确认" : "已保存到记忆", systemImage: "bookmark") {
-            home.recallFocus = (input?["text"] as? String).map { String($0.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(24)) } ?? ""
+            home.recallFocus = (now ?? input?["text"] as? String).map { String($0.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(24)) } ?? ""
             if ["me", "us"].contains(input?["about"] as? String ?? "") { home.recallAI = bubble.who.isEmpty ? home.mind?.id : bubble.who }      // 关于它自己、你们俩的：直接看「关于它」
             home.recalling = true
         }
@@ -886,7 +887,7 @@ private struct SavedChip: View {
         .task(id: home.memoryVersion) {      // 回执里写着编号：按编号看它现在确认了没有
             guard let hit = act.result.firstMatch(of: /#(\d+)·/), let n = Int(hit.output.1), let vault = home.vault,
                   let m = try? await vault.memo(n: n) else { return }
-            pending = m.head.facts.review != .accepted
+            (pending, now) = (m.head.facts.review != .accepted, m.text)
         }
     }
 }

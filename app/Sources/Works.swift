@@ -903,7 +903,7 @@ extension Home {
     func media() -> [String] {
         _ = filesVersion      // 拿掉一张，开着的页面跟着变
         var out: [String] = [], seen = Set(UserDefaults.standard.stringArray(forKey: "media.hidden") ?? [])
-        for e in entries {
+        for e in Home.recent(entries) {      // 按最近聊的：列表里置顶、自己排过的先后不算
             let all: [String] = e.id == id && skip == 0 ? bubbles.reversed().flatMap { $0.mine ? [] : Shots.of($0.pictures, $0.acts) } : mediaBook?[e.id]?.all ?? []      // 眼前这段照眼前的
             for n in all where seen.insert(n).inserted { out.append(n) }
             if out.count > 300 { break }
@@ -913,7 +913,7 @@ extension Home {
 
     /// 把各段对话里的图翻一遍，在后台（一段一段整个读，聊得多的要一会儿）。没变过的不重读
     func findMedia() async {
-        let ids = entries.map(\.id), had = mediaBook ?? [:], shelf = shelf, hidden = Set(UserDefaults.standard.stringArray(forKey: "media.hidden") ?? [])
+        let ids = Home.recent(entries).map(\.id), had = mediaBook ?? [:], shelf = shelf, hidden = Set(UserDefaults.standard.stringArray(forKey: "media.hidden") ?? [])
         let got = await Task.detached(priority: .userInitiated) { () -> [UUID: Shots] in
             var out: [UUID: Shots] = [:], seen = Set<String>()
             for i in ids {

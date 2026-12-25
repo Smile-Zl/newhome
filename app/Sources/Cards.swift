@@ -103,6 +103,10 @@ extension Home {
             let ai = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ai" }?.value
             // 灵动岛、锁屏上点的：回到正在回复的那段
             if let c = url.lastPathComponent.isEmpty ? nil : UUID(uuidString: url.lastPathComponent), c != id, entries.contains(where: { $0.id == c }) { open(c) }
+            if let ai, url.lastPathComponent.isEmpty || url.lastPathComponent == "/", !minds.contains(where: { $0.id == ai }) {      // 小组件上选的那家断开了：不带去别家的对话
+                flash(String(localized: "「\(Home.partings[ai]?.name ?? "AI")」已断开连接"))
+                break
+            }
             if let ai, let m = minds.first(where: { $0.id == ai }), m.id != mind?.id || isGroup { fresh(); use(m, m.model) }
             goChat += 1      // 开着的作品由 App 收起，收好了再开聊天
         case "share": Task { await takeShared() }      // 从别的 App 分享进来

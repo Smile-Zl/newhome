@@ -61,7 +61,7 @@ struct Finder: View {
                 if Task.isCancelled { return }
                 looking = true
                 hits = []      // 上一个词搜到的不留着：点了会跳错地方
-                let got = await home.findLines(words)
+                let got = await home.findLines(words, here: home.id)
                 if Task.isCancelled { return }      // 又换了词：慢回来的这次不算
                 hits = got
                 looking = false
@@ -114,25 +114,37 @@ struct Finder: View {
 
 extension Home {
     /// 所有聊天里搜这几个字（在后台读，最多回 60 句，新的在前）
-    func findLines(_ words: String) async -> [Finder.Hit] {
+    /// here：从这段对话里点的查找——它里面的至少留三十句，不被别的对话里更近的挤光
+    func findLines(_ words: String, here: UUID? = nil) async -> [Finder.Hit] {
         let k = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !k.isEmpty else { return [] }
-        let shelf = shelf, list = Home.recent(entries)      // 按最近聊的先搜：列表可能自己排过、置顶过
+        let shelf = shelf, all = Home.recent(entries), list = all.filter { $0.id == here } + all.filter { $0.id != here }      // 按最近聊的先搜：列表可能自己排过、置顶过
         let work = Task.detached { () -> [Finder.Hit] in
             var out: [Finder.Hit] = []
             func newest(_ all: [Finder.Hit]) -> [Finder.Hit] {
-                Array(all.enumerated().sorted { a, b in
+                let l = all.enumerated().sorted { a, b in
                     let x = a.element.at ?? .distantPast, y = b.element.at ?? .distantPast
                     return x != y ? x > y : a.offset < b.offset
-                }.map(\.element).prefix(60))
+                }.map(\.element)
+                guard l.count > 60 else { return l }
+                let kept = Set(l.lazy.filter { $0.chat == here }.prefix(30).map(\.id))
+                var room = 60 - kept.count
+                return l.filter { h in
+                    if kept.contains(h.id) { return true }
+                    room -= 1
+                    return room >= 0
+                }
             }
             for e in list {
                 // 够六十句了，而且剩下的对话最后一句都比这六十句早：不用再读
                 if Task.isCancelled { return [] }      // 又换了搜的字、又来了新消息：这一趟不用了，别接着翻
                 if out.count >= 60, let last = out.last?.at, e.date <= last { break }
                 guard let p = shelf.page(e.id) else { continue }
-                out += p.lines.reversed().lazy.filter { $0.text.localizedCaseInsensitiveContains(k) }.prefix(60).map { l in
-                    Finder.Hit(chat: e.id, line: l.id, title: e.title, text: Finder.around(l.text, k), mine: l.mine, at: l.at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil), spot: Finder.spot(l.text, k))
+                var got = 0
+                for l in p.lines.reversed() where got < 60 {
+                    guard let s = Finder.found(l, k) else { continue }
+                    got += 1
+                    out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: Finder.around(s.text, k), mine: l.mine, at: l.at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil), spot: s.said ? Finder.spot(s.text, k) : nil))
                 }
                 out = newest(out)      // 一段里命中再多，也不把别的对话里更近的挤掉
             }
@@ -155,7 +167,8 @@ extension Home {
     func dayLines(_ key: String) async -> [Finder.Hit] { await rangeLines(key, key) }
 
     /// 从哪天到哪天（都含），所有聊天按时间排。only：只看这几段
-    func rangeLines(_ from: String, _ to: String, only: Set<UUID>? = nil, cap: Int = Home.dayCap) async -> [Finder.Hit] {
+    /// words：只要提到这个的（照整句找，给的是提到它的那一截）
+    func rangeLines(_ from: String, _ to: String, only: Set<UUID>? = nil, words: String? = nil, cap: Int = Home.dayCap) async -> [Finder.Hit] {
         let shelf = shelf, list = entries.filter { only?.contains($0.id) ?? true }
         return await Task.detached { () -> [Finder.Hit] in
             var out: [Finder.Hit] = [], order: [UUID: Int] = [:]      // 同一时间的，照原来的先后
@@ -168,8 +181,13 @@ extension Home {
                     guard !l.text.isEmpty, l.cue != true, let at else { continue }
                     let d = Recall.day(at)
                     guard d >= from, d <= to else { continue }
+                    var part = String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " ")
+                    if let words {
+                        guard let s = Finder.found(l, words) else { continue }
+                        part = Finder.around(s.text, words)
+                    }
                     order[l.id] = order.count
-                    out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " "), mine: l.mine, at: at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil)))
+                    out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: part, mine: l.mine, at: at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil)))
                 }
             }
             return Array(out.sorted { ($0.at ?? .distantPast, order[$0.line] ?? 0) < ($1.at ?? .distantPast, order[$1.line] ?? 0) }.prefix(cap))
@@ -178,6 +196,20 @@ extension Home {
 }
 
 extension Finder {
+    /// 这句里哪儿提到了：正文、附件的名字、图里认出来的字。隔着星号、反引号的也认（屏幕上看不见它们）。said：是正文里的
+    nonisolated static func found(_ l: Page.Line, _ k: String) -> (text: String, said: Bool)? {
+        func has(_ s: String) -> Bool { s.localizedCaseInsensitiveContains(k) }
+        if has(l.text) { return (l.text, true) }
+        let marks: Set<UInt8> = [0x2A, 0x60, 0x7E]      // * ` ~
+        if l.text.utf8.contains(where: marks.contains) {
+            let t = String(decoding: l.text.utf8.filter { !marks.contains($0) }, as: UTF8.self)
+            if has(t) { return (t, true) }
+        }
+        if let f = l.files?.first(where: has) { return (f, false) }
+        if let s = l.sight, s != "（手机没看出什么）", has(s) { return (s, false) }
+        return nil
+    }
+
     /// 搜到的那几个字在这句的几分之几（按长短估）。短的不用
     nonisolated static func spot(_ text: String, _ k: String) -> Double? {
         guard text.count > 200, let r = text.range(of: k, options: .caseInsensitive) else { return nil }

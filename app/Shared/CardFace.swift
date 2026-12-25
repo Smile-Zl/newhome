@@ -200,7 +200,7 @@ struct CardFace: View {
 
     private func title(_ b: Brick) -> String {
         switch b.kind {
-        case .chat: glance.mind(b.ai)?.name ?? String(localized: "对话")
+        case .chat: glance.mind(b.ai)?.name ?? (b.ai != nil && !glance.minds.isEmpty ? String(localized: "已断开") : String(localized: "对话"))
         case .ask: String(localized: "语音提问")
         case .app: glance.apps.first { $0.root == b.app }?.name ?? String(localized: "小程序")
         default: b.kind.name

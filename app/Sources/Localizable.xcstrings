@@ -723,6 +723,16 @@
         }
       }
     },
+    "AI 未能回复：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI couldn’t reply: %@"
+          }
+        }
+      }
+    },
     "AI 未能开始回复，请打开 Yowo 查看": {
       "localizations": {
         "en": {
@@ -1255,6 +1265,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” will no longer remind you. You can ask the AI to set it again later."
+          }
+        }
+      }
+    },
+    "「%@」已断开连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is disconnected"
+          }
+        }
+      }
+    },
+    "「%@」已断开连接，通话未接通": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is disconnected. The call wasn’t connected."
           }
         }
       }
@@ -7327,6 +7357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Played"
+          }
+        }
+      }
+    },
+    "已断开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected"
           }
         }
       }

@@ -102,6 +102,7 @@ extension Home {
         let wait = covered || playing != nil ? 1200 : 700
         playing = nil
         goChat += 1
+        if !calling, let ai, !minds.contains(where: { $0.id == ai }) { flash(String(localized: "「\(Home.partings[ai]?.name ?? "AI")」已断开连接，通话未接通")) }
         guard !calling, !isGroup, let m = mind, let ai, m.id == ai else { return }      // 正在通话、群聊、或者那段现在接的不是约你的那家：只回到对话，不接通
         callOpener = (chat, m.id, "〔预约回聊〕你之前跟对方约好这个时间打电话，想聊：" + about + "。现在接通了，你先开口，像打电话那样自然地说第一句。")
         Task {
@@ -124,6 +125,12 @@ extension Home {
         }
         open(chat)
         guard id == chat, mind != nil else { return }
+        // 群里当初答应的那家断开了、不在群里了：不替对方发给别家，放进输入框，看一眼再发
+        if members.count > 1, let ai, isGroup ? !members.contains(ai) || !minds.contains(where: { $0.id == ai }) : mind?.id != ai {
+            prefill = ask
+            prefillTurn += 1
+            return
+        }
         let who = isGroup ? ai.flatMap { a in minds.first { $0.id == a }?.name } : nil      // 群里：当初谁答应的，点名让谁来办
         _ = say((who.map { $0 + String(localized: "，") } ?? "") + ask, quick: true)
     }

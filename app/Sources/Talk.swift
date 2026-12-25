@@ -166,7 +166,9 @@ struct Talk: View {
             .modifier(Follow())
         }
         .toolbar {
-            if !home.editingChat, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
+            if !home.editingChat, home.picking == nil, !home.isGroup, home.orphan {      // 跟它聊的那家断开了：写它的名字，不写成现在用着的这家
+                ToolbarItem(placement: .principal) { Text(home.entries.first { $0.id == home.id }?.who.flatMap(home.parted)?.name ?? "AI").font(.ui(.headline)).lineLimit(1) }
+            } else if !home.editingChat, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
                 ToolbarItem(placement: .principal) {
                     Button { home.profile = m.id } label: {
                         HStack(spacing: 3) {      // 只放名字（和一个小箭头，看得出能点开）：跟系统标题一样，不挤
@@ -759,7 +761,7 @@ private struct Row: View {
             .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
             .modifier(askRemove)
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || !bubble.acts.isEmpty {
-            let who = home.isGroup ? Crowd.name(Crowd.author(bubble, members: home.members), minds: home.minds) : (home.said(bubble)?.name ?? "AI")
+            let who = home.author(bubble)
             VStack(alignment: .leading, spacing: 10) {
                 if home.isGroup || (head && (paint.names || paint.avatar)) { header(who).modifier(Tappable(bit: .header, corner: 8)) }      // 群里：是哪一家说的；单聊里要显示头像、名字时，每个回复开头标一次
                 if thinks { Mull(bubble: bubble, live: home.head === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .thinking, corner: 8)) }
@@ -814,7 +816,7 @@ private struct Row: View {
 
     /// 回复开头：头像、名字
     private func header(_ who: String) -> some View {
-        let speaker: Mind? = home.isGroup ? home.minds.first { $0.id == Crowd.author(bubble, members: home.members) } : home.said(bubble)
+        let by = Crowd.author(bubble, members: home.members), speaker: Mind? = home.isGroup ? home.minds.first { $0.id == by } ?? home.parted(by) : home.said(bubble)
         return HStack(spacing: 6) {
             if paint.avatar, let speaker { Avatar(mind: speaker, side: 22).accessibilityHidden(true) }
             if home.isGroup || paint.names { Text(who).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }
@@ -1685,7 +1687,7 @@ struct ModelChip: View {
     @Environment(Home.self) private var home
 
     var body: some View {
-        if let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || now.spares != nil || !now.models.contains(now.model) || !now.efforts.isEmpty {
+        if !home.orphan, let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || now.spares != nil || !now.models.contains(now.model) || !now.efforts.isEmpty {
             Menu {
                 // 按服务商分；挑哪个都是给眼前这个它换大脑
                 let links = (home.minds + (home.isGroup ? [] : home.minds.flatMap(\.stored))).reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
@@ -1820,7 +1822,11 @@ private struct PickBar: View {
 
 extension Home {
     /// 导出时写的名字：群里各是各的
-    func author(_ b: Bubble) -> String { isGroup ? Crowd.name(Crowd.author(b, members: members), minds: minds) : said(b)?.name ?? "AI" }
+    func author(_ b: Bubble) -> String {
+        guard isGroup else { return said(b)?.name ?? "AI" }
+        let by = Crowd.author(b, members: members)
+        return minds.contains { $0.id == by } ? Crowd.name(by, minds: minds) : parted(by)?.name ?? Crowd.name(by, minds: minds)
+    }
 
     /// 这一条引用的那句（前面「谁说的：」去掉，几行并成一行）
     func quoted(_ b: Bubble) -> String? { b.quote.map { $0.drop { $0 != "：" }.dropFirst().split(whereSeparator: \.isNewline).joined(separator: " ") } }

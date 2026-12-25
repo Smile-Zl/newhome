@@ -105,6 +105,7 @@ extension Home {
             let said = after.prefix { !$0.mine }.map(\.text).filter { !$0.isEmpty }
             if !said.isEmpty { return said.joined(separator: "\n\n") }
             quiet += 1
+            if started, quiet > 3, let why = after.last(where: { !$0.mine })?.trouble?.words { return String(localized: "AI 未能回复：\(why)") }
             if started, quiet > 3 { return String(localized: "AI 未能回复，请打开 Yowo 查看") }      // 回完了却没有字：多半出错了
             if !started, quiet > 30 { return String(localized: "AI 未能开始回复，请打开 Yowo 查看") }
         }

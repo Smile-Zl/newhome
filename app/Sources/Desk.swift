@@ -341,7 +341,7 @@ struct Desk: View {
         let id = UUID(uuidString: w.chat)
         let now = Scout.watch(w.ticket)      // 可能刚查到结果：按现在的来。没了就是结果已经放进对话、或者取消了：去看那段
         if let now, now.found != nil { home.foundFollow(now.ticket, chat: id) }
-        else if let now, now.at <= Date.now.timeIntervalSince1970 { home.followed(now.about, chat: id) }      // 到点了还没查：让 AI 接着办
+        else if let now, now.at <= Date.now.timeIntervalSince1970 { home.followed(now.about, chat: id, ai: now.ai) }      // 到点了还没查：让 AI 接着办
         else if let id, home.entries.contains(where: { $0.id == id }) { home.open(id) }
         chat()
     }

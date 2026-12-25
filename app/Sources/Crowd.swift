@@ -124,7 +124,15 @@ nonisolated enum Crowd {
 
 extension Home {
     /// 单聊里这句是哪家说的：中途换过 AI、从群聊转回来的，照当时说话的那家
-    func said(_ b: Bubble) -> Mind? { minds.first { $0.id == b.who } ?? mind }
+    func said(_ b: Bubble) -> Mind? { minds.first { $0.id == b.who } ?? parted(b.who) ?? mind }
+
+    /// 断开了的那家：名字、头像还留着，它以前说的话上照样写它，不写成现在这家
+    func parted(_ who: String) -> Mind? {
+        guard !who.isEmpty, let p = Home.partings[who] else { return nil }
+        var m = Mind(id: who, name: p.name, base: p.base, style: .openai, models: [], model: "")
+        m.avatar = p.avatar
+        return m
+    }
 
     /// 这一家在不在这段里（不是群时，就是正在聊的那家）
     func inChat(_ id: String) -> Bool { members.isEmpty ? id == mind?.id : members.contains(id) }
