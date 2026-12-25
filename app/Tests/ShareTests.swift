@@ -62,8 +62,9 @@ import UIKit
         #expect(nine.pictures.count == 9 && nine.over != nil && Home.join([], ["a"], [], ["a"]).over == nil)
         Home.setDraft(was, "")
         let ask = Bubble(mine: true, text: "二十分钟后提醒我")      // 断网隔了一小时才重试：告诉它现在几点；刚发的不用
-        ask.at = .now.addingTimeInterval(-3_600)
-        #expect(Home.hourNow(ask)?.now == Home.stamp(.now))
+        let t = Date.now
+        ask.at = t.addingTimeInterval(-3_600)
+        #expect(Home.hourNow(ask, now: t)?.now == Home.stamp(t))
         ask.at = .now
         #expect(Home.hourNow(ask) == nil)
     }
