@@ -110,9 +110,9 @@ extension Home {
     }
 
     /// 发给模型时切成几截：整张发过去，那边也会缩成一条。一般的是 1
-    nonisolated static func pieces(_ w: Int, _ h: Int) -> Int {
+    nonisolated static func pieces(_ w: Int, _ h: Int, most: Int = 8) -> Int {
         guard w > 0, h > 1600, h * 2 > w * 5 else { return 1 }
-        return min(8, max(2, Int((Double(h) / (Double(w) * 1.5)).rounded(.up))))
+        return min(most, max(2, Int((Double(h) / (Double(w) * 1.5)).rounded(.up))))
     }
 
     /// 摆正以后的宽和高（只看一眼文件头，不解开）
@@ -123,8 +123,8 @@ extension Home {
     }
 
     /// 从上到下切开，接缝处多带一条，字不会刚好被切成两半
-    nonisolated static func slice(_ cg: CGImage) -> [CGImage] {
-        let n = pieces(cg.width, cg.height)
+    nonisolated static func slice(_ cg: CGImage, most: Int = 8) -> [CGImage] {
+        let n = pieces(cg.width, cg.height, most: most)
         guard n > 1 else { return [cg] }
         let step = (cg.height + n - 1) / n
         return (0..<n).compactMap { i in
@@ -133,9 +133,9 @@ extension Home {
         }
     }
 
-    nonisolated static func cutUp(_ data: Data) -> [Data] {
+    nonisolated static func cutUp(_ data: Data, most: Int = 8) -> [Data] {
         guard let cg = UIImage(data: data)?.cgImage else { return [data] }
-        let all = slice(cg).compactMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
+        let all = slice(cg, most: most).compactMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
         return all.isEmpty ? [data] : all
     }
 
@@ -151,23 +151,34 @@ extension Home {
         return n
     }
 
+    /// 一条里的每张各切几截：一条最多二十截上下，一次发九张长图也不会撑爆
+    func shares(_ names: [String]) -> [Int] {
+        let most = min(8, max(1, 20 / max(names.count, 1)))
+        return names.map { min(most, pieces($0)) }
+    }
+
     /// 先在后台切好，切过的记着：一回里要发好几次
     func cutLong(_ names: [String]) async {
-        for n in names where pieces(n) > 1 && Home.cuts.object(forKey: n as NSString) == nil {
+        for (n, k) in zip(names, shares(names)) where k > 1 && Home.cuts.object(forKey: "\(n)|\(k)" as NSString) == nil {
             guard let d = picture(n) else { continue }
-            let all = await Task.detached { Home.cutUp(d) }.value
-            Home.cuts.setObject(all as NSArray, forKey: n as NSString)
+            let all = await Task.detached { Home.cutUp(d, most: k) }.value
+            Home.cuts.setObject(all as NSArray, forKey: "\(n)|\(k)" as NSString)
         }
     }
 
     /// 发给模型的那几张：长图是切开的，别的就它一张
-    func strips(_ name: String) -> [Data] {
-        guard pieces(name) > 1 else { return picture(name).map { [$0] } ?? [] }
-        if let had = Home.cuts.object(forKey: name as NSString) as? [Data] { return had }
-        guard let d = picture(name) else { return [] }
-        let all = Home.cutUp(d)
-        Home.cuts.setObject(all as NSArray, forKey: name as NSString)
-        return all
+    func strips(_ names: [String]) -> [Data] {
+        var out: [Data] = []
+        for (n, k) in zip(names, shares(names)) {
+            let key = "\(n)|\(k)" as NSString
+            if k > 1, let had = Home.cuts.object(forKey: key) as? [Data] { out += had; continue }
+            guard let d = picture(n) else { continue }
+            guard k > 1 else { out.append(pieces(n) > 1 ? Home.slim(d, side: 1600) ?? d : d); continue }
+            let all = Home.cutUp(d, most: k)
+            Home.cuts.setObject(all as NSArray, forKey: key)
+            out += all
+        }
+        return out
     }
 
     /// 不整张解开，直接取缩略再压成 JPEG（九张大图也不撑爆内存）。side 不写：长边 1600，长截图放宽
@@ -256,13 +267,14 @@ extension Home {
         let client = eyes.client
         for b in waiting {
             await cutLong(b.pictures)
-            let pics = b.pictures.flatMap(strips)
+            let pics = strips(b.pictures)
             guard !pics.isEmpty else { continue }
             let ask = Turn(mine: true, text: "用中文把这\(pics.count > 1 ? "几" : "")张图看仔细：画面里有什么、在干什么、感觉怎样，图里的字原样抄下来。只写看到的，不猜。", pictures: pics)
             var got = ""
             do {
                 let said = try await hear(client.reply([ask], model: eyes.model, system: "你在帮另一个看不了图的 AI 看图。", hands: false), model: eyes.model, base: eyes.base)
                 if said?.blind == true { markBlind(eyes.id); return }      // 它其实也看不了：不当描述
+                if said?.unseen == true { continue }      // 只嫌这几张：没看到，不当描述
                 got = said?.text ?? ""
             } catch { return }      // 借不成：退回手机自己认
             if Task.isCancelled { return }

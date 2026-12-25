@@ -533,7 +533,7 @@ extension Home {
     func turnsForModel(me: String, bare: Bool = false, claude: Bool = false, speaker: String? = nil) async throws -> [Turn] {
         let shown = live(halfway: true)      // 前情提要盖过的不再发
         let last = shown.lastIndex(where: \.mine) ?? -1
-        let recentPictures = Recall.nearPictures(shown.filter(\.mine).map { b in (b.id, b.pictures.reduce(0) { $0 + pieces($1) }) })
+        let recentPictures = Recall.nearPictures(shown.filter(\.mine).map { b in (b.id, shares(b.pictures).reduce(0, +)) })
         for b in shown where recentPictures.contains(b.id) { await cutLong(b.pictures) }
         var asked = shown.map(\.id.uuidString)
         for b in shown { if let q = b.quoteOf { asked.append(q.uuidString) } }
@@ -610,8 +610,8 @@ extension Home {
             let said = b.mine && !when.isEmpty ? "〔" + when + "〕" + quoted + text : gave + quoted + text
             // 图最多带最近 20 张原图（见 nearPictures），再早的只带手机看出的字（一次请求别太大）
             let face = b.mine && !b.meme.isEmpty && i + 6 >= shown.count ? [memes.frame(b.meme)].compactMap { $0 } : []      // 近几句里发的表情：图也带上，它自己看
-            let images = (b.mine && recentPictures.contains(b.id) ? b.pictures.flatMap(strips) : []) + face
-            let long: [String] = b.mine && recentPictures.contains(b.id) ? b.pictures.enumerated().filter { pieces($0.element) > 1 }.map { "第 \($0.offset + 1) 张是长图，从上到下切成了 \(pieces($0.element)) 张" } : []
+            let images = (b.mine && recentPictures.contains(b.id) ? strips(b.pictures) : []) + face
+            let long: [String] = b.mine && recentPictures.contains(b.id) ? shares(b.pictures).enumerated().filter { $0.element > 1 }.map { "第 \($0.offset + 1) 张是长图，从上到下切成了 \($0.element) 张" } : []
             let words = b.mine && !b.pictures.isEmpty && images.isEmpty ? "〔这里发过 \(b.pictures.count) 张图，太早了原图不再带：\(b.sight.isEmpty ? "没记下看到了什么" : b.sight)〕" + said : (long.isEmpty ? "" : "〔" + long.joined(separator: "；") + "〕\n") + said
             // 这一回截的屏带上原图（以前回合的不带）
             let shots = i > last ? Dictionary(acts.filter { $0.name != "photos" && !$0.name.hasPrefix(Mcp.prefix) || readOK($0.name) }.compactMap { a in a.shot.flatMap(picture).map { (a.id, $0) } }, uniquingKeysWith: { x, _ in x }) : [:]

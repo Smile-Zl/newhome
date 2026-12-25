@@ -330,7 +330,7 @@ extension Home {
         guard got.whole else { return "这个文件太大（超过 20 MB）或者没下载完，读不了" }
         var p = WebReader.Page(title: URL(string: got.url)?.lastPathComponent ?? "", url: got.url)
         if got.type.hasPrefix("image/") {
-            guard let small = await Task.detached(operation: { Home.slim(got.data) }).value else { return "这张图打不开" }
+            guard let small = await Task.detached(operation: { Home.slim(got.data, side: 1600) }).value else { return "这张图打不开" }
             p.shot = small
         } else {
             guard let t = await Task.detached(operation: { FileText.pdf(got.data) }).value, !t.isEmpty else { return "这份 PDF 读不出来（可能加了密，或者不是 PDF）" }

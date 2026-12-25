@@ -1315,6 +1315,7 @@ import UserNotifications
             (last.trouble, last.doing) = (nil, "")
         }
         else if let last = bubbles.last, last.trouble != nil {      // 卡住了，从卡住的地方接着来
+            unread([last.id])
             bubbles.removeLast()
             if !last.mine, !last.text.isEmpty, last.acts.isEmpty {      // 已经写出来的半截先留着：这回写成了才扔，没写成放回来
                 olderFaces = [FaceSet(marks: last.marks, gave: last.gave)]
@@ -2574,7 +2575,10 @@ extension Home {
 
     /// 前情提要盖过的那段里有句话变了：提要作废，下次重压
     private func touched(_ b: Bubble) {
-        heldRecap = nil
+        if let r = heldRecap {      // 改的是撤销时要放回来的那份盖着的：不放了
+            let end = bubbles.firstIndex { $0.id == r.upTo }, at = bubbles.firstIndex { $0 === b }
+            if end == nil || at == nil || at! <= end! { heldRecap = nil }
+        }
         guard let r = recap, let upTo = bubbles.firstIndex(where: { $0.id == r.upTo }), let i = bubbles.firstIndex(where: { $0 === b }), i <= upTo else { return }
         recap = nil
         prompt = nil

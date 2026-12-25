@@ -165,7 +165,7 @@ extension Home {
         if let mind, mind.blind != true, MemeBox.readsWithAI {      // 取图这一会儿把开关关了：不发
             let ask = "这是对方存的一张表情包。用一句话（20 字以内）写它表达的情绪或意思，像「委屈巴巴」「得意地笑」「抱抱」这样的词放前面；图上有字就照抄在后面。只写这一句。"
             let said = try? await hear(mind.client.reply([Turn(mine: true, text: ask, pictures: [frame])], model: mind.model, system: "你在给表情包写描述，只写描述本身。", hands: false), model: mind.model, base: mind.base)
-            if let said, !said.blind { words = said.text }      // 它其实没看到图：那句是瞎猜的，不要
+            if let said, !said.unseen { words = said.text }      // 它其实没看到图：那句是瞎猜的，不要
         }
         if words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let seen = await Task.detached { Home.letters(frame) }.value

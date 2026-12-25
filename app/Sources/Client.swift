@@ -13,7 +13,7 @@ nonisolated struct Turn: Equatable, Sendable {
     var sight = ""                 // 手机从图里认出的字：看不了图的模型拿这个
 }
 
-nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var searched = false; var paused = false; var cut = false }      // cut：话太长，被那边截在半句      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的
+nonisolated struct Said: Equatable, Sendable { var text = ""; var acts: [Act] = []; var raw = ""; var usage = Usage(); var blind = false; var unseen = false; var searched = false; var paused = false; var cut = false }      // cut：话太长，被那边截在半句      // searched：它这次在官方那边联网搜过      // blind：这个模型看不了图，这次换成认出的字发的      // unseen：图没给它看（连同只嫌某一张的）
 nonisolated enum News: Sendable { case text(String), thought(String), doing(String, Int), used(Usage), end(Said) }      // doing：在动哪只手，写了多少字
 
 /// 连家里的电脑、设备：没给「本地网络」权限时，系统报的是「没连网」，为什么写在里头
@@ -574,7 +574,7 @@ nonisolated struct Client: Sendable {
         var said = try reader.end()
         // 断在半截（中转把断掉的流当说完了收尾）：只有这家以前好好说过「说完了」的才这么算，有的中转从来不说
         if reader.ended { Client.noteEnds(spot) } else if began, Client.ends(spot) { throw Trouble.other(String(localized: "回复中断")) }
-        said.blind = blind && !odd
+        (said.blind, said.unseen) = (blind && !odd, blind)
         out.yield(.end(said))
     }
 
@@ -642,7 +642,7 @@ nonisolated struct Client: Sendable {
     /// 嫌的是这一张（太大、格式不认、坏了），不是这个模型看不了图：这回换成字，别记下来，下回的图照样发
     nonisolated static func oddPicture(_ why: String) -> Bool {
         let w = why.lowercased()
-        if ["not support image", "not support vision", "images are not", "image input", "unknown variant", "multimodal", "multi-modal", "expected `text`", "不支持图片", "不支持图像"].contains(where: w.contains) { return false }
+        if ["not support image", "not support vision", "images are not", "unknown variant", "multimodal", "multi-modal", "expected `text`", "不支持图片", "不支持图像"].contains(where: w.contains) { return false }
         return ["too large", "too big", "exceed", "maximum", "dimension", "pixels", "resolution", "image format", "decode", "corrupt", "process image", "download", "base64", "太大", "过大", "超过", "尺寸", "图片格式", "损坏"].contains(where: w.contains)
     }
 

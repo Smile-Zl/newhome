@@ -358,11 +358,11 @@ extension Home {
     /// 工具 draw：画一张，或者照着一张改
     func draw(_ one: Act, _ d: [String: Any], in b: Bubble) async -> String {
         let chat = id, prompt = (d["prompt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let resume = d["again"] as? Bool == true
-        guard !prompt.isEmpty || resume else { return "没写要画什么，prompt 写上完整的画面" }
+        if d["again"] as? Bool == true { return await again(prompt, one, in: b, chat) }
+        guard !prompt.isEmpty else { return "没写要画什么，prompt 写上完整的画面" }
         guard Ability.draw != "none" else { return "对方把图片生成关了，没画。要画就请对方到 设置 → 服务配置 → 图片生成 里打开" }
         let asked = bubbles.last(where: \.mine)?.id ?? chat      // 对方这一句让画了几张：别自己没完没了地重画，张张都花钱
-        guard resume || drawTries[asked, default: 0] < 4 else { return "对方这一句已经画了 4 次，没再画。先说说怎么样了，对方说了再接着画" }
+        guard drawTries[asked, default: 0] < 4 else { return "对方这一句已经画了 4 次，没再画。先说说怎么样了，对方说了再接着画" }
         var photo: Data?, like = ""      // like：照着的那张叫什么
         switch d["from"] as? String ?? "" {
         case "photo":
@@ -386,34 +386,11 @@ extension Home {
         guard !Task.isCancelled, id == chat else { return "停下了" }
         // 等的时候关了开关、断开了那一家、换了地址：不发
         guard !off.contains(.make), !gripsOff.contains(.draw), painters.contains(where: { $0.id == e.mind.id && Home.eye($0) == Home.eye(e.mind) }) else { return "刚才关掉了，没画" }
-        // 上回画好了、没下载下来的：接着下那一张，不重新画、不再花钱
-        var same = chat.uuidString + "|" + like + "|" + prompt
-        if resume, drawLeft[same] == nil, drawKept[same] == nil {      // 对方说接着下，提示词写得跟上回不一样：也认，别重新画一张收两遍钱
-            let mine = chat.uuidString + "|"
-            guard let had = (Array(drawKept.keys) + Array(drawLeft.keys)).first(where: { $0.hasPrefix(mine) }) else { return "没画：没有等着接着下载的图。对方要重新画就去掉 again 再调一次，会收费" }
-            same = had
-        }
+        // 上回画好了、没拿到手的：接着拿那一张，不重新画、不再花钱
+        let same = chat.uuidString + "|" + like + "|" + prompt
+        if drawKept[same] != nil || drawLeft[same] != nil { return await fetchLeft(same, one, in: b, chat) }
         brushing.insert(b.id)      // 从这儿起花着钱：对方去别的对话也接着画完（见 leave）
         defer { brushing.remove(b.id) }
-        @MainActor func hung() -> Bool { b.acts.contains { $0.id == one.id && $0.shot != nil } }
-        if let data = drawKept[same] {
-            let said = await hang(data, one, in: b, chat, by: "\(e.mind.name) 上回画好的那张，没有重新收费")
-            if hung() { drawKept[same] = nil }
-            return said
-        }
-        if let u = drawLeft[same] {
-            do {
-                let data = try await Brush.fetch(u, by: (try? e.brush.client.open("images", wait: 60))?.0 ?? .shared)      // 填了代理的照样走代理
-                let said = await hang(data, one, in: b, chat, by: "\(e.mind.name) 上回画好的那张，没有重新收费")
-                if hung() { drawLeft[same] = nil }      // 真存下了才划掉
-                return said
-            } catch {
-                if Task.isCancelled { return "停下了" }
-                if (error as? Brush.Left)?.gone == false { return Home.undelivered }
-                drawLeft[same] = nil
-                return "上回画好的那张链接已经失效，拿不回来了。告诉对方：要的话得重新画一张，会再收一次费；对方答应了再画"
-            }
-        }
         drawTries[asked, default: 0] += 1
         let shape = (d["shape"] as? String).flatMap { Brush.shapes.contains($0) ? $0 : nil } ?? "square"
         let data: Data
@@ -425,7 +402,38 @@ extension Home {
             return "没画成（\(e.mind.name) 的 \(e.model)）：" + why + "。照实告诉对方，别自己一直重试"
         }
         let said = await hang(data, one, in: b, chat, by: "\(e.mind.name) 的 \(e.model)")
-        if !hung(), Home.slim(data, side: 64) != nil { drawKept[same] = data }      // 钱花了，没存下：先留在手上
+        if !hung(one, in: b), Home.slim(data, side: 64) != nil { drawKept[same] = data }      // 钱花了，没存下：先留在手上
+        return said
+    }
+
+    private func hung(_ one: Act, in b: Bubble) -> Bool { b.acts.contains { $0.id == one.id && $0.shot != nil } }
+
+    /// 对方说接着下：提示词跟上回不一样也认，别重新画一张收两遍钱。等着的不止一张、又对不上是哪张：问清楚，不乱拿
+    private func again(_ prompt: String, _ one: Act, in b: Bubble, _ chat: UUID) async -> String {
+        let mine = chat.uuidString + "|", all = Set(drawKept.keys).union(drawLeft.keys).filter { $0.hasPrefix(mine) }.sorted()
+        if let k = all.first(where: { $0.hasSuffix("|" + prompt) }) ?? (all.count == 1 ? all[0] : nil) { return await fetchLeft(k, one, in: b, chat) }
+        guard !all.isEmpty else { return "没画：没有等着接着下载的图。对方要重新画就去掉 again 再调一次，会收费" }
+        let names = all.map { "「" + $0.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).dropFirst(2).joined() + "」" }
+        return "没画：等着接着下的不止一张，prompt 照抄要的那张，again 照写：" + names.joined(separator: "；")
+    }
+
+    /// 把画好没拿到手的那张拿回来：先看手上有没有，没有就照链接下
+    private func fetchLeft(_ key: String, _ one: Act, in b: Bubble, _ chat: UUID) async -> String {
+        brushing.insert(b.id)
+        defer { brushing.remove(b.id) }
+        if drawKept[key] == nil, let u = drawLeft[key] {
+            var by = URLSession.shared
+            if let e = await easel(photo: false), let s = try? e.brush.client.open("images", wait: 60) { by = s.0 }      // 填了代理的照样走代理
+            do { drawKept[key] = try await Brush.fetch(u, by: by) } catch {
+                if Task.isCancelled { return "停下了" }
+                if (error as? Brush.Left)?.gone == false { return Home.undelivered }
+                drawLeft[key] = nil
+                return "没拿回来：上回画好的那张，链接已经失效了。告诉对方：要的话得重新画一张，会再收一次费；对方答应了再画"
+            }
+        }
+        guard let data = drawKept[key] else { return Home.undelivered }
+        let said = await hang(data, one, in: b, chat, by: "上回画好的那张，没有重新收费")
+        if hung(one, in: b) { (drawKept[key], drawLeft[key]) = (nil, nil) }      // 真存下了才划掉
         return said
     }
 

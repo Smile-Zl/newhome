@@ -126,7 +126,8 @@ extension Home {
     /// 引用的那句是谁说的，写在原话前面。群里、换过 AI 的对话里写名字：不然接话的那家会当成自己说的
     func cited(_ of: UUID, mine: Bool) -> String {
         if mine { return "我自己说的：" }
-        guard let b = bubbles.first(where: { $0.id == of }), let m = said(b), isGroup || m.id != mind?.id else { return "你说的：" }
+        guard let b = bubbles.first(where: { $0.id == of }) else { return isGroup ? "群里说过的：" : "你说的：" }      // 太早了，没拿出来
+        guard let m = said(b), isGroup || m.id != mind?.id else { return "你说的：" }
         return "「" + m.name.replacing("：", with: " ") + "」说的："
     }
 

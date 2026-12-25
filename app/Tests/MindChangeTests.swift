@@ -33,11 +33,14 @@ import UIKit
         #expect(Home.pieces(400, 9000) == 8 && Home.pieces(160, 1600) == 1 && Home.pieces(0, 9000) == 1)
         let h = home(), n = try #require(h.keepPicture(kept)), m = try #require(h.keepPicture(one))
         defer { h.dropPicture(n); h.dropPicture(m) }
-        #expect(h.pieces(n) == 5 && h.strips(n).count == 5 && h.strips(m).count == 1)
+        #expect(h.pieces(n) == 5 && h.strips([n]).count == 5 && h.strips([m]).count == 1)
+        #expect(h.shares([n, m]) == [5, 1] && h.shares(Array(repeating: n, count: 9)) == Array(repeating: 2, count: 9))      // 一条里好几张长的：分着来
+        #expect(h.strips(Array(repeating: n, count: 9)).count == 18)
     }
 
     @Test func 嫌一张图不等于看不了图() {
         #expect(Client.oddPicture("Invalid image_url: image too large, maximum is 5MB") && Client.oddPicture("image_url: failed to decode base64"))
+        #expect(Client.oddPicture("image input exceeds maximum dimensions"))
         #expect(!Client.oddPicture("This model does not support image input") && !Client.oddPicture("unknown variant `image_url`, expected `text`"))
         #expect(!Client.oddPicture("No endpoints found that support image input"))
     }
@@ -63,6 +66,11 @@ import UIKit
         h.edit(all[2], to: "改过的", again: false)      // 这几秒里又改了里面一句：提要对不上了，不放回来
         h.undoRemove()
         #expect(h.recap == nil && h.bubbles.count == 8)
+        h.recap = Recap(text: "前面聊了点事", upTo: all[5].id, masks: "")
+        h.remove([all[0]])
+        h.edit(all[6], to: "后面那句改了", again: false)      // 改的是提要没盖到的：照样放回来
+        h.undoRemove()
+        #expect(h.recap != nil)
     }
 
     @Test func 重新说以后删掉的不进记忆() {

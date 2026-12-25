@@ -409,18 +409,14 @@ struct Desk: View {
                     guard let d = try? await i.loadTransferable(type: Data.self) else { continue }
                     if let small = await Task.detached(operation: { Home.slim(d) }).value { got.append(small) }      // 先缩小再留着
                 }
-                if got.count < now.count {      // 多半是还在 iCloud 上、没网下不来。提示在聊天页上：一张都没成也过去说一声
-                    home.flash(String(localized: "\(now.count - got.count) 张图片未能添加"))
-                    if got.isEmpty { typing = false; chat() }
-                }
-                attach(got)
+                attach(got)      // 一张都没成也过去：提示在聊天页上
+                if got.count < now.count { home.flash(String(localized: "\(now.count - got.count) 张图片未能添加")) }      // 多半是还在 iCloud 上、没网下不来
             }
         }
     }
 
     /// 从首页挑的图：开一段新的对话，图挂在输入框上等着发
     private func attach(_ pictures: [Data]) {
-        guard !pictures.isEmpty else { return }
         if !home.bubbles.isEmpty { home.fresh() }
         carryText()
         home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + pictures).prefix(9))
