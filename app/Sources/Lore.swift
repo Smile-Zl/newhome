@@ -118,7 +118,9 @@ private struct LoreEdit: View {
         if home.keepLore(all) { dismiss() } else { failed = true }
     }
 
-    private var dirty: Bool { title != lore.title || keys != lore.keys.joined(separator: "，") || text != lore.text }
+    private var was: [String] { [lore.title, lore.keys.joined(separator: "，"), lore.text] }
+    private var dirty: Bool { [title, keys, text] != was }
+    private var key: String { "lore/" + (home.lore.contains { $0.id == lore.id } ? lore.id.uuidString : "new") }
 
     var body: some View {
         NavigationStack {
@@ -141,7 +143,8 @@ private struct LoreEdit: View {
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || Lore.keys(keys).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, save: save))
+            .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, key: key, half: Halfway(was: was, now: [title, keys, text]), save: save))
+            .onAppear { if let h = Halfway.take(key), h.was == was { (title, keys, text) = (h.now[0], h.now[1], h.now[2]) } }      // 上回没存、App 被关掉的：接着改
             .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试，内容已保留。") }
         }
     }

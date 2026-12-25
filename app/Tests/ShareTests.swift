@@ -157,6 +157,17 @@ import UIKit
         h.deskText = was
     }
 
+    /// 编辑到一半 App 被关掉：没存的字留着，拿走就没了
+    @Test func 没存的字留得住() {
+        let k = "doc/" + UUID().uuidString
+        #expect(Halfway.take(k) == nil)
+        Halfway.keep(k, .init(was: ["原来"], now: ["改了一半"]))
+        Halfway.sweep()      // 刚留的不清
+        let h = Halfway.take(k)
+        #expect(h?.was == ["原来"] && h?.now == ["改了一半"])
+        #expect(Halfway.take(k) == nil)
+    }
+
     /// 手记改了一半没存：点小组件进来不盖上去
     @Test func 改着没存的不被盖掉() throws {
         let shelf = Shelf(.temporaryDirectory.appending(path: UUID().uuidString)), box = Box(home: shelf.home.appending(path: "things"))
@@ -170,6 +181,8 @@ import UIKit
         h.unsaved = 0      // 存好了：再去刚才点的那个
         h.jump?()
         #expect(!h.recalling)
+        h.playWaiting()
+        #expect(h.playing?.root == 991)
         h.stopPlaying()
     }
 }

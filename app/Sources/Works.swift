@@ -978,6 +978,7 @@ private struct DocEditor: View {
     @State private var leaving = false
     @State private var clash = false
     private var dirty: Bool { text != was }
+    private var key: String { "doc/" + url.lastPathComponent }
 
     private func save() {
         if (try? Home.pack(text, url.pathExtension).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; dismiss() } else { failed = true }
@@ -993,10 +994,14 @@ private struct DocEditor: View {
                         Button("保存") { if let now = try? Data(contentsOf: url), Home.unpack(now) != was { clash = true } else { save() } }
                     }
                 }
-                .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, save: save))
+                .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, key: key, half: Halfway(was: [was], now: [text]), save: save))
                 .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} }
         }
-        .onAppear { text = (try? Data(contentsOf: url)).map(Home.unpack) ?? ""; was = text }
+        .onAppear {
+            text = (try? Data(contentsOf: url)).map(Home.unpack) ?? ""
+            was = text
+            if let h = Halfway.take(key) { (was, text) = (h.was[0], h.now[0]) }      // 上回没存、App 被关掉的：接着改（中间文件变过的，保存时会问要不要覆盖）
+        }
     }
 }
 
@@ -1013,6 +1018,7 @@ struct CodeEditor: View {
     @State private var leaving = false
     @State private var clash = false
     private var dirty: Bool { code != was || saving }
+    private var key: String { "app/\(thing.root)" }
     /// 现在这版的代码：编辑的时候 AI 可能交了新的一版
     private var latest: String? { try? String(contentsOf: home.box.page(home.things.last { $0.root == thing.root }?.id ?? thing.id), encoding: .utf8) }
 
@@ -1037,11 +1043,15 @@ struct CodeEditor: View {
                         }
                     }
                 }
-                .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, save: save))
+                .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, key: key, half: Halfway(was: [was], now: [code]), save: save))
                 .safeAreaInset(edge: .bottom) {
                     if let trouble { Text(trouble).font(.ui(.footnote)).foregroundStyle(.red).padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
                 }
         }
-        .onAppear { code = (try? String(contentsOf: home.box.page(thing.id), encoding: .utf8)) ?? ""; was = code }
+        .onAppear {
+            code = (try? String(contentsOf: home.box.page(thing.id), encoding: .utf8)) ?? ""
+            was = code
+            if let h = Halfway.take(key) { (was, code) = (h.was[0], h.now[0]) }
+        }
     }
 }

@@ -155,6 +155,7 @@ struct Comeback: ViewModifier {
         let told = UserDefaults.standard.bool(forKey: "closedByHand")
         UserDefaults.standard.removeObject(forKey: "closedByHand")
         guard let p = Place.kept else { return done(false, told ? "W1" : "N") }
+        if home.deskText.isEmpty { home.deskText = p.desk }      // 以前的版本跟位置记在一起
         let tossed = CommandLine.arguments.contains("-tossed")      // 自动测试用：装作是睡着以后划掉的（模拟器划掉时不撤排着的任务，真机才撤）
         let paper = !was.isEmpty && p.seat == was
         Task {
@@ -169,13 +170,12 @@ struct Comeback: ViewModifier {
         Opening.note(back, code)
         if CommandLine.arguments.contains("-keepPlace") { Comeback.said = code }
         settled = true
-        Task.detached(priority: .utility) { Tether.shared.sweep() }      // 隔了一天以上、位置已经作废的也一起撤
+        Task.detached(priority: .utility) { Tether.shared.sweep(); Halfway.sweep() }      // 隔了一天以上、位置已经作废的也一起撤
     }
 
     private func back(_ p: Place) {
         guard home.goChat == 0, home.pageAsk == 0 else { return }      // 一启动就被通知、小组件带去了别处的，听它的
         home.pastPick = p.pick
-        if home.deskText.isEmpty { home.deskText = p.desk }      // 以前的版本跟位置记在一起
         let chat = p.chat.map { home.sit($0, blank: p.blank) } ?? false
         nav.restore(p, chat: chat)
         let (tab, stacks, path) = (nav.tab, nav.stacks, nav.path)

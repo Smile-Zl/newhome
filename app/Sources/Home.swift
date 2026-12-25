@@ -1269,8 +1269,9 @@ import UserNotifications
         guard let line = owed.removeValue(forKey: id), !orphan else { return }
         let tardy = late.remove(line) != nil && bubbles.contains { $0.id == line }      // 删掉的不答
         guard tardy || bubbles.last(where: { !$0.empty || $0.trouble != nil })?.id == line else { return }      // 后面有一条没答成的：已经试过了，让对方自己点再试
+        if !tardy, bubbles.contains(where: { $0.id == line && $0.hearing }) { return }      // 还在转字：转好了自己会接着回
         // 语音条还没转成字 App 就被关掉了：先转字
-        if !tardy, let b = bubbles.last(where: { $0.id == line }), b.text.isEmpty, !b.hearing, let url = voiceURL(b.voice), FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+        if !tardy, let b = bubbles.last(where: { $0.id == line }), b.text.isEmpty, let url = voiceURL(b.voice), FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
             b.hearing = true
             return hear(b, url)
         }
@@ -2813,7 +2814,8 @@ extension Home {
         guard !p.play(), UIApplication.shared.applicationState == .active else { return }
         Task {      // 刚挂电话，声音还没让出来：过两秒再试一次，还不行就算停了
             try? await Task.sleep(for: .seconds(2))
-            if cloudVoice === p, !p.isPlaying, !p.play() { quiet() }
+            guard cloudVoice === p, !p.isPlaying else { return }
+            if Player.shared.playing != nil || !p.play() { quiet(); if Player.shared.playing == nil { hushed() } }      // 这两秒里点了别的语音听：不抢
         }
     }
 

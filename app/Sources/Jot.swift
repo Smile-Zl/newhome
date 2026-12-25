@@ -133,6 +133,7 @@ private struct JotEdit: View {
     }
 
     private var dirty: Bool { title != jot.title || text != jot.text }
+    private var key: String { "jot/" + jot.id.uuidString }
 
     var body: some View {
         NavigationStack {
@@ -157,7 +158,8 @@ private struct JotEdit: View {
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, save: save))
+            .modifier(KeepEdits(dirty: dirty, leaving: $leaving, clash: $clash, key: key, half: Halfway(was: [jot.title, jot.text], now: [title, text]), save: save))
+            .onAppear { if let h = Halfway.take(key), h.was == [jot.title, jot.text] { (title, text) = (h.now[0], h.now[1]) } }      // 上回没存、App 被关掉的：接着改
             .alert("保存失败", isPresented: $failed) { Button("确定", role: .cancel) {} } message: { Text("请检查设备存储空间后重试。") }
         }
     }

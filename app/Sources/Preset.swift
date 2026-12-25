@@ -31,7 +31,7 @@ struct Preset: Identifiable, Sendable {
         "习惯打卡": ["934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c", "4a1ca7a221edffea", "dade4f450f9d3160", "7a2856e4f2e034b0", "822a1c51720b8823"],
         "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799", "845fa634ddc3260e"],
     ]
-    static func fingerprint(_ d: Data) -> String { SHA256.hash(data: d).prefix(8).map { String(format: "%02x", $0) }.joined() }
+    nonisolated static func fingerprint(_ d: Data) -> String { SHA256.hash(data: d).prefix(8).map { String(format: "%02x", $0) }.joined() }
 
     /// 以前的记法换成现在的：账本早先按元存在 a 里，现在按分存在 f 里
     func tidy(_ any: Any) -> Any {
