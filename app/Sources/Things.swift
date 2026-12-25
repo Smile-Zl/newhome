@@ -115,6 +115,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
     }
 
     func make(trial: Bool = false) -> WKWebView {
+        born = .now
         let c = WKWebViewConfiguration()
         c.setURLSchemeHandler(self, forURLScheme: "plug")
         c.userContentController.add(self, name: "oops")
@@ -148,7 +149,6 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             NotificationCenter.default.addObserver(self, selector: #selector(changed), name: n, object: nil)
         }
         w.load(URLRequest(url: url))
-        born = .now
         step("开")
         if !trial { watch() }
         return w
@@ -235,11 +235,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             task.didReceive(js)
             return task.didFinish()
         }
+        step("网页来拿内容")
         guard let at = task.request.url, mine(at), let html = try? String(contentsOf: box.page(thing.id), encoding: .utf8),
               let answer = HTTPURLResponse(url: at, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": Plug.law]) else {
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
-        step("网页来拿内容")
         // 每次载入都拿这一刻的数据（重开、重载都不会退回旧的）
         // 试跑的报错会回给 AI：没允许过的数据，试跑时一律给空的
         let data = trial ? (trialData ? stash.peek(thing.root) : [:]) : stash.state(thing.root)
@@ -249,6 +249,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
         task.didReceive(answer)
         task.didReceive(Data(Plug.wrap(html, paint, data: data, keep: !trial, carried: carried.map { ($0.0.name, $0.0.about, $0.1) }).utf8))
         task.didFinish()
+        step("内容给它了")
     }
 
     func webView(_ w: WKWebView, stop task: any WKURLSchemeTask) {}

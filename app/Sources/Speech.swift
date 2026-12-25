@@ -110,140 +110,11 @@ import SwiftUI
     }
 }
 
-/// 说话转字：输入框里的麦克风。手机能在本机认的就只在本机认，不上传
-@Observable final class Listener {
-    static private(set) var busy = false      // 正在听写：朗读别来抢
-    private(set) var on = false { didSet { Listener.busy = on } }
-    private(set) var heard = ""          // 这一次说到现在认出来的
-    var trouble: String?
-    @ObservationIgnored private var engine: AVAudioEngine?
-    @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
-    @ObservationIgnored private var task: SFSpeechRecognitionTask?
-    @ObservationIgnored private var live: LiveAnalyze?      // 用苹果新识别的那一次
-    @ObservationIgnored private var round = 0      // 第几次开：上一次晚到的结果不算
-    @ObservationIgnored private var wanted = false // 还要不要开（等权限的时候被停了就不开）
-    @ObservationIgnored private var watchers: [NSObjectProtocol] = []
-
-    /// 开始听。先要两样权限：麦克风、语音识别
-    func start() async {
-        guard !on, !wanted else { return }
-        Player.shared.stop()      // 在放的语音条先停：话筒和喇叭抢同一个音频
-        Home.shared?.quiet()      // 正在朗读的也停
-        defer { if !on { Listener.rest() } }      // 没开起来：声音让出去，原来放着的歌接着放
-        trouble = nil
-        round += 1
-        let mine = round
-        wanted = true
-        let ok = await Listener.allowed()
-        guard wanted, round == mine else { return }      // 等权限的时候停了、离开了、又点了一次
-        guard ok else { wanted = false; trouble = Listener.lacks; return }
-        // 先用苹果新的识别（全在手机上、更快）；用不了再用原来的
-        let l = await Analyze.locale()
-        guard wanted, round == mine else { return }
-        if let l {
-            if await startLive(l, mine) { return }
-            guard wanted, round == mine else { return }
-        }
-        guard let rec = SFSpeechRecognizer(locale: Ability.tongue), rec.isAvailable else { wanted = false; trouble = String(localized: "当前无法使用语音识别"); return }
-        let req = SFSpeechAudioBufferRecognitionRequest()
-        req.shouldReportPartialResults = true
-        guard let local = Ability.onDevice(rec) else { wanted = false; trouble = Ability.noDevice; return }
-        req.requiresOnDeviceRecognition = local      // 在哪认：设置 → 能力，自动＝能在本机认就只在本机
-        let session = AVAudioSession.sharedInstance()
-        let engine = AVAudioEngine()
-        do {
-            try session.setCategory(.record, mode: .measurement)
-            try session.setActive(true)
-            try Listener.tap(engine, into: req)
-        } catch {
-            Listener.release()
-            wanted = false
-            trouble = String(localized: "麦克风暂时无法使用")
-            return
-        }
-        heard = ""
-        (self.engine, self.request, on) = (engine, req, true)
-        watch(engine)
-        task = Listener.listen(rec, req) { [weak self] text, done in
-            Task { @MainActor in
-                guard let self, self.round == mine else { return }
-                if let text { self.heard = text }      // 停下以后最后那一句也收
-                if done, self.on {
-                    try? await Task.sleep(for: .milliseconds(150))      // 先让输入框收到最后一句
-                    if self.round == mine { self.stop() }      // 等的时候又开了新的一轮：不去停它
-                }
-            }
-        }
-    }
-
-    /// 新识别：接上麦克风，一边说一边出字。开不起来回 false（换原来的）
-    private func startLive(_ l: Locale, _ mine: Int) async -> Bool {
-        let live = LiveAnalyze(l)
-        do {
-            try await live.start { [weak self] text, done in
-                Task { @MainActor in
-                    guard let self, self.round == mine else { return }
-                    self.heard = text
-                    if done, self.on { self.stop() }
-                }
-            }
-        } catch { live.cancel(); return false }
-        guard wanted, round == mine else { live.cancel(); return true }
-        let session = AVAudioSession.sharedInstance()
-        let engine = AVAudioEngine()
-        do {
-            try session.setCategory(.record, mode: .measurement)
-            try session.setActive(true)
-            try Listener.tap(engine, into: live)
-        } catch {
-            live.cancel()
-            Listener.release()
-            wanted = false
-            trouble = String(localized: "麦克风暂时无法使用")
-            return true
-        }
-        heard = ""
-        (self.engine, self.live, on) = (engine, live, true)
-        watch(engine)
-        return true
-    }
-
-    /// 来电话、换了耳机，麦克风会自己停：这次就算说完，认出来的留着。不然看着还在听，后面说的全没了
-    private func watch(_ engine: AVAudioEngine) {
-        let c = NotificationCenter.default
-        let changed: @Sendable (Notification) -> Void = { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.on, self.engine?.isRunning == false else { return }      // 还在跑的（刚开起来那一下也会报）：不管
-                self.stop()
-            }
-        }
-        let taken: @Sendable (Notification) -> Void = { [weak self] n in
-            guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
-            Task { @MainActor in self?.stop() }
-        }
-        watchers = [c.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil, using: changed),
-                    c.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil, using: taken)]
-    }
-
-    /// 停下：麦克风关掉，已经说的那点还会把最后一句认完送回来
-    func stop() {
-        wanted = false
-        guard on else { return }
-        on = false
-        watchers.forEach { NotificationCenter.default.removeObserver($0) }
-        watchers = []
-        engine?.stop()
-        engine?.inputNode.removeTap(onBus: 0)
-        request?.endAudio()
-        task?.finish()
-        if let live { Task { await live.finish() } }
-        (engine, request, live) = (nil, nil, nil)
-        Listener.release()
-    }
-
-    /// 没有别的还在用声音（录音、听写、通话、朗读、语音条）才让出来
+/// 说话转字：通话、语音消息、带进来的录音都用它。手机能在本机认的就只在本机认，不上传
+enum Listener {
+    /// 没有别的还在用声音（录音、通话、朗读、语音条）才让出来
     static func rest() {
-        guard !Recorder.busy, !Listener.busy, Player.shared.playing == nil, Home.shared.map({ !$0.calling && $0.reading == nil }) ?? true else { return }
+        guard !Recorder.busy, Player.shared.playing == nil, Home.shared.map({ !$0.calling && $0.reading == nil }) ?? true else { return }
         release()
     }
 
@@ -267,27 +138,6 @@ import SwiftUI
         }
         guard speech else { return false }
         return await AVAudioApplication.requestRecordPermission()
-    }
-
-    /// 接上麦克风：声音一段段喂给识别。这段在音频线程里跑，不能绑在主线程上
-    nonisolated static func tap(_ engine: AVAudioEngine, into req: SFSpeechAudioBufferRecognitionRequest) throws {
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw CocoaError(.featureUnsupported) }      // 没有能用的麦克风：别去接，不然会直接崩
-        nonisolated(unsafe) let r = req      // 只在音频线程里往里塞，识别那边自己管线程
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buf, _ in r.append(buf) }
-        engine.prepare()
-        try engine.start()
-    }
-
-    /// 同上，喂给新识别
-    nonisolated static func tap(_ engine: AVAudioEngine, into live: LiveAnalyze) throws {
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buf, _ in live.feed(buf) }
-        engine.prepare()
-        try engine.start()
     }
 
     /// 一段录好的语音转成字（能本机认就只在本机）。认不出回空

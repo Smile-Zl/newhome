@@ -185,12 +185,12 @@ nonisolated enum JSON {
     /// quotes：一段文字里夹着的引号没转义（"他说"好"吧"）：后面跟着的不是 , : } ] 的，算字里的
     private static func mend(_ s: String, quotes: Bool = false) -> String {
         let u = Array(s.unicodeScalars)
-        var out = String.UnicodeScalarView(), inside = false, i = 0
+        var out = String.UnicodeScalarView(), inside = false, quoted = false, i = 0      // quoted：这一行里正在一对单引号里头
         while i < u.count {
             let x = u[i]
             i += 1
             guard inside else {
-                if x == "\"" { inside = true }
+                if x == "\"" { (inside, quoted) = (true, false) }
                 if x == ",", let next = u[i...].first(where: { !$0.properties.isWhitespace }), next == "}" || next == "]" { continue }      // 最后多写的逗号
                 out.append(x)
                 continue
@@ -198,14 +198,22 @@ nonisolated enum JSON {
             if x == "\\", i < u.count {
                 let n = u[i]
                 let four = n == "u" && i + 4 < u.count && u[(i + 1)...(i + 4)].allSatisfy { $0.properties.isASCIIHexDigit }
-                if four || "\"\\/bfnrt".unicodeScalars.contains(n) { out.append(x); out.append(n); i += 1 }
-                else if n == "'" { out.append(n); i += 1 }
+                if four || "\"\\/bfnrt".unicodeScalars.contains(n) {
+                    out.append(x); out.append(n); i += 1
+                    if n == "n" { quoted = false }
+                    if n == "\\", i < u.count, u[i] == "'" { out.append(u[i]); i += 1 }      // 'don\\'t' 写对了的：不算收尾
+                }
+                else if n == "'" {      // 代码里 'don\'t' 这一道要留着，不然存下来跑不了；平常话里的 don\'t 是多写的
+                    if quoted { out.append(x); out.append(x) }
+                    out.append(n); i += 1
+                }
                 else { out.append(x); out.append(x) }      // \d、\s：本来该写两道
                 continue
             }
             if x == "\"" {
                 if quotes, let next = u[i...].first(where: { !$0.properties.isWhitespace }), !",:}]".unicodeScalars.contains(next) { out.append("\\") } else { inside = false }
             }
+            if x == "'" { quoted.toggle() } else if x == "\n" { quoted = false }
             guard x.value < 0x20 else { out.append(x); continue }
             let safe: String = switch x {      // 真的换行、制表符：换成写法
             case "\n": "\\n"

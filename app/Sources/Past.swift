@@ -286,7 +286,7 @@ struct Past: View {
     nonisolated static func plain(_ s: String) -> String {
         var t = s.contains("$") || s.contains("\\") ? Inline.spoken(s) : s
         t = Inline.untagged(Inline.uncited(t))
-        if t.contains("](") { t = t.replacing(/!?\[([^\]\n]*)\]\([^)\n]*(?:\)|$)/) { $0.1 } }      // [字](网址)：只留字；截短了的没有收尾也算
+        if t.contains("](") { t = Inline.beside(t) { $0.replacing(/!?\[([^\]\n]*)\]\([^)\n]*(?:\)|$)/) { $0.1 } } }      // [字](网址)：只留字（代码里的是在讲怎么写，不动）；截短了的没有收尾也算
         for mark in ["**", "__", "~~", "`"] { t = t.replacingOccurrences(of: mark, with: "") }
         return t.split(whereSeparator: \.isNewline).map { line -> String in
             var l = line.drop { $0 == " " }

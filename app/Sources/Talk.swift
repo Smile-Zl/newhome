@@ -11,7 +11,6 @@ struct Talk: View {
     static let endID = UUID()      // 内容最底下那个记号：「回到最新」滚到它
     @State private var follow = true      // 现在是不是在最底下（不在就摆出「回到最新」）
     @State private var tail = Tail()      // 刚发的那句顶到最上面用的
-    @State private var profile: String?    // 点了顶上的名字：看哪个 AI 的那一页
     @State private var keys = false        // 键盘起着
 
     var body: some View {
@@ -159,17 +158,17 @@ struct Talk: View {
         .navigationBarTitleDisplayMode(.inline)
 
         .navigationBarBackButtonHidden(home.editingChat || home.picking != nil)
-        .sheet(isPresented: Binding { profile != nil } set: { if !$0 { profile = nil } }) {
+        .sheet(isPresented: Binding { home.profile != nil } set: { if !$0 { home.profile = nil } }, onDismiss: { home.playWaiting() }) {
             NavigationStack {
-                MindPage(id: profile ?? "")
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { profile = nil } } }
+                MindPage(id: home.profile ?? "")
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { home.profile = nil } } }
             }
             .modifier(Follow())
         }
         .toolbar {
             if !home.editingChat, home.picking == nil, !home.isGroup, let m = home.mind {      // 顶上点名字：打开记忆里「关于它」
                 ToolbarItem(placement: .principal) {
-                    Button { profile = m.id } label: {
+                    Button { home.profile = m.id } label: {
                         HStack(spacing: 3) {      // 只放名字（和一个小箭头，看得出能点开）：跟系统标题一样，不挤
                             Text(m.name).font(.ui(.headline)).lineLimit(1)
                             Image(systemName: "chevron.forward").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
@@ -221,7 +220,6 @@ struct Talk: View {
         }
         .fullScreenCover(isPresented: $home.calling) { CallView() }
         .sheet(isPresented: $home.crowding) { CrowdSheet().modifier(Follow()) }
-        .onChange(of: home.goChat) { profile = nil }      // 从通知、小组件带来聊天的：AI 的资料页也收起来（改的字随手就存了）
         .onChange(of: home.jumpTo) { _, to in
             guard let to else { return }
             follow = false      // 跳到以前那句，别又被拽回最下面

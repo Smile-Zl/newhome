@@ -165,9 +165,9 @@ nonisolated enum Net {
     static func plain(_ html: String) -> (title: String, text: String) {
         var h = html.replacingOccurrences(of: "\r\n", with: "\n")      // 两个连着的算一个字，不换的话后面按行认不出来
         let title = h.firstMatch(of: /(?is)<title[^>]*>(.*?)<\/title>/).map { unescape(String($0.1)).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
-        for tag in ["script", "style"] { h = h.replacing(try! Regex("(?is)<\(tag)\\b[^>]*>.*?</\(tag)>"), with: " ") }
-        h = h.replacing(/(?is)<(script|style)\b[^>]*>.*/, with: " ")      // 网页没下完，断在一段脚本里：后面都是它的
-        h = h.replacing(/(?s)<!--.*?-->/, with: " ").replacing(/(?s)<!--.*/, with: " ")
+        // 脚本、样式、注释：谁先开头听谁的（注释里提到的 <script> 不算，脚本里的 <!-- 也不算）
+        h = h.replacing(/(?is)<!--.*?-->|<(script|style)\b[^>]*>.*?<\/\1>/, with: " ")
+        h = h.replacing(/(?is)<!--.*|<(?:script|style)\b[^>]*>.*/, with: " ")      // 网页没下完，断在一段脚本里：后面都是它的
         // 有 <main> 或 <article> 就只要那一块
         if let m = h.firstMatch(of: /(?is)<(main|article)\b[^>]*>(.*)<\/\1>/) { h = String(m.2) }
         for tag in ["title", "noscript", "svg", "nav", "footer", "header", "select", "iframe", "template"] {
@@ -183,7 +183,8 @@ nonisolated enum Net {
         h = Inline.tags(h.replacing(/[\u{2}\u{3}\u{4}]/, with: "")).replacing(/(?is)<pre\b[^>]*>(.*?)<\/pre>/) { m -> String in
             let raw = String(m.1), code = unescape(bare(raw.replacing(/(?i)<\/(div|li|p|tr)>/, with: "\n"))).trimmingCharacters(in: .newlines)
             let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
-            if lines.count > 1, lines.allSatisfy({ Int($0.trimmingCharacters(in: .whitespaces)) != nil }) { return "" }      // 旁边那一溜行号
+            let nums = lines.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            if nums.count > 1, nums.count == lines.count, zip(nums, nums.dropFirst()).allSatisfy({ $0 + 1 == $1 }) { return "" }      // 旁边那一溜行号
             let ink = code.unicodeScalars.filter { !$0.properties.isWhitespace }, han = ink.filter { (0x2E80...0x9FFF).contains($0.value) || (0xFF00...0xFFEF).contains($0.value) }
             guard raw.lowercased().contains("<code") || han.count * 3 < ink.count else { return String(m.0) }      // 也有人拿它放诗、放整篇中文：那种照平常的
             codes.append(code)
@@ -221,7 +222,7 @@ nonisolated enum Net {
             if own >= 40 || l.contains("\u{2}") { seen = true }
             // 正文前面一连二十个以上、全是短短的链接：网站的菜单，后面不要。新闻标题长，中间也夹着时间，不会算进来
             if !seen, own == 0, l.count <= 24 { run.append(out.count) } else { run = [] }
-            if run.count >= 20 { menu.formUnion(run) }
+            if run.count == 20 { menu.formUnion(run) } else if run.count > 20 { menu.insert(out.count) }
             out.append(l)
         }
         if !menu.isEmpty, prose >= 2000 { out = out.indices.filter { !menu.contains($0) }.map { out[$0] } }

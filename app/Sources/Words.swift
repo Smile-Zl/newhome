@@ -29,6 +29,16 @@ nonisolated enum Piece: Equatable {
         var out: [Piece] = [], para: [Substring] = [], code: [Substring]?, lang = "", fence = 3, pad = 0, math: (close: String, got: [Substring])?, said: [Substring] = [], rows: [[String]] = []
         var raw: [Substring] = [], ruled = false      // 表格的原样几行；有没有 | --- | 那行（没有就不是表格）
         var hang = 0      // 最近那条列表缩了几格
+        /// 好几行的公式写到收尾没有：收尾后面多个句号不算什么，跟着的话交回去照平常的排
+        func shut(_ line: String, _ close: String, _ got: [Substring]) -> Bool {
+            let env = close.count > 2      // \\end{…} 要留着
+            guard let r = line.hasSuffix(close) ? line.range(of: close, options: .backwards) : line.range(of: close) else { return false }
+            let rest = line[r.upperBound...].drop { " 。.，,;；".contains($0) }
+            if env, rest.contains("\\") { return false }      // 后面还接着写公式：两个矩阵相乘
+            out.append(.formula((got + [Substring(line[..<(env ? r.upperBound : r.lowerBound)])]).joined(separator: "\n")))
+            if !rest.isEmpty { para.append(Substring(rest)) }
+            return true
+        }
         func flush() {
             if !para.isEmpty { out.append(.text(para.joined(separator: "\n"))) }
             para = []
@@ -43,15 +53,13 @@ nonisolated enum Piece: Equatable {
             let lead = line.count - t.count, indent = min(lead / 2, 3)
             let ticks = t.prefix { $0 == "`" }.count
             if let (close, got) = math {      // 公式好几行：到收尾为止都是它的
-                let end = t.trimmingCharacters(in: .whitespaces)
-                if end.hasSuffix(close) { out.append(.formula((got + [Substring(close.count > 2 ? end[...] : end.dropLast(2))]).joined(separator: "\n"))); math = nil }      // \end{…} 要留着
-                else { math = (close, got + [line]) }
+                if shut(t.trimmingCharacters(in: .whitespaces), close, got) { math = nil } else { math = (close, got + [line]) }
                 continue
             }
             if code == nil, let m = t.prefixMatch(of: /\\begin\{((?:align|aligned|alignat|equation|gather|gathered|split|cases|array|[pbvBV]?matrix)\*?)\}/) {      // 没用 $$ 包着、直接 \begin{align} 的
                 let close = "\\end{" + String(m.1) + "}", all = t.trimmingCharacters(in: .whitespaces)
                 flush()
-                if all.hasSuffix(close) { out.append(.formula(all)) } else { math = (close, [t]) }
+                if !shut(all, close, []) { math = (close, [t]) }
                 continue
             }
             let mark: String? = t.hasPrefix("$$") ? "$$" : t.hasPrefix("\\[") ? "\\]" : nil

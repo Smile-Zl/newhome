@@ -227,7 +227,9 @@ nonisolated struct Formula {
                 continue
             }
             i += 1
-            let last = i >= c.count || " ])".contains(c[i])      // 后面没有紧跟着的
+            let state = ["(aq)", "(s)", "(l)", "(g)"].contains { c[i...].starts(with: Array($0)) }
+            let last = i >= c.count || " ])".contains(c[i]) || state      // 后面没有紧跟着的（Ag+(aq) 那个括号写的是状态，加号还是电荷）
+            let count = out.last.map { $0.lift == 0 && !$0.s.isEmpty && $0.s.allSatisfy(\.isNumber) } ?? false      // 前面是写在最前头的几个（2H2O 的 2）
             switch x {
             case "^":
                 var t = group()
@@ -245,6 +247,7 @@ nonisolated struct Formula {
             case "=" where was != " " && !last: out.append(Run(s: "="))      // CH2=CH2 是双键
             case "+", "=": join(&out, String(x))
             case "v" where was == " " && last: out.append(Run(s: "↓"))
+            case "." where count && i < c.count && c[i].isNumber: out.append(Run(s: "."))      // 1.5O2 是小数；CuSO4.5H2O 那个 4 已经放低了，不算
             case "*", ".": out.append(Run(s: "·"))
             case " ", "{", "}", "$": break
             case "\\":

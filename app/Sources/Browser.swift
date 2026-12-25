@@ -626,7 +626,7 @@ struct BrowserSide: ViewModifier {
             }
             .animation(Motion.pick(Motion.layout), value: home.browsing)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
-            .sheet(isPresented: Binding { !wide && home.browsing } set: { if !$0 { home.browsing = false } }) {
+            .sheet(isPresented: Binding { !wide && home.browsing } set: { if !$0 { home.browsing = false } }, onDismiss: { home.playWaiting() }) {
                 BrowserPage(covers: true).modifier(Follow())
             }
     }

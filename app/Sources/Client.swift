@@ -195,7 +195,10 @@ nonisolated struct Reader {
         guard !heard, !newer else { return nil }
         let body = loose.trimmingCharacters(in: .whitespacesAndNewlines)
         if body.hasPrefix("<") { throw Trouble.address }      // 回的是一张网页
-        guard let d = JSON.read(body) else { return nil }
+        guard let d = JSON.read(body) else {
+            if !body.isEmpty, body.count < 500, !"{[".contains(body.first ?? "{") { throw Trouble(stream: ["message": body]) }      // 只有一句话：「余额不足」
+            return nil
+        }
         if let e = d["error"] as? [String: Any] { throw Trouble(stream: e) }
         var news: News?
         if style == .openai, var choice = (d["choices"] as? [[String: Any]])?.first, let said = choice["message"] as? [String: Any] {
@@ -347,7 +350,7 @@ nonisolated struct Reader {
     func end() throws -> Said {
         if newer { return try pieces() }
         if why == "model_context_window_exceeded" { throw Trouble.other("prompt is too long (model_context_window_exceeded)") }      // 装满了：当成装不下，压一次重来
-        if [nil, "length", "max_tokens"].contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Reader.short(why) }
+        if why == nil || Reader.over.contains(why), !calls.isEmpty || blocks.contains(where: { $0["type"] as? String == "tool_use" }) { throw Reader.short(why) }
         var acts: [Act] = []
         if style == .claude {
             var all = blocks

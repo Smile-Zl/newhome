@@ -34,11 +34,11 @@ nonisolated enum Inline {
     /// 智谱自己联网搜的，话里夹着「[来源：ref_1]」「[ref_2]」，点不开也看不出是哪儿：去掉
     static func uncited(_ s: String) -> String {
         guard s.contains("ref_") else { return s }
-        return beside(s) { $0.replacing(/[ ]?[\[【](?:来源[:：][ ]?)?ref_\d+(?:[,，、; ]+ref_\d+)*[\]】]/, with: "") }
+        return beside(s) { $0.replacing(/[ ]?[\[【](?:来源[:：][ ]?)?ref_\d+(?:[,，、; ]+ref_\d+)*[\]】](?!\()/, with: "") }      // 后面跟着 (网址) 的是链接，留着
     }
 
     /// 只动代码外面的字：`<br>` 这样写在代码里的是在讲它，原样留着
-    private static func beside(_ s: String, _ change: (String) -> String) -> String {
+    static func beside(_ s: String, _ change: (String) -> String) -> String {
         guard s.contains("`") else { return change(s) }
         let c = Array(s)
         var out = "", buf = "", i = 0
@@ -93,28 +93,34 @@ nonisolated enum Inline {
         return out
     }
 
-    /// 从 i 开始是不是一个网址，到哪为止。遇到中文就停；紧跟在 / = # 后面的中文算网址里的（百科的词条、搜索的词）
+    /// 从 i 开始是不是一个网址，到哪为止。遇到中文就停；紧跟在 / = # 后面的中文算网址里的（百科的词条、搜索的词），词条后面的「_(单位)」也算；é、я 这些字母一直算
     private static func url(_ c: [Character], _ i: Int) -> Int? {
         guard c[i] == "h" || c[i] == "H" else { return nil }
         if i > 0, c[i - 1].isASCII, c[i - 1].isLetter || c[i - 1].isNumber { return nil }
         let head = String(c[i..<min(i + 8, c.count)]).lowercased()
         let from = head.hasPrefix("https://") ? i + 8 : head.hasPrefix("http://") ? i + 7 : -1
         guard from > 0 else { return nil }
-        var j = from
+        var j = from, han = false      // han：网址里已经有中文了
         while j < c.count {
             let x = c[j]
             if x.isASCII {
                 if x.isWhitespace || "<>`\"".contains(x) { break }
+                if x == "," || x == ";", String(c[(j + 1)..<min(j + 5, c.count)]).lowercased() == "http" { break }      // 两个网址用逗号连着写
                 if x == "]", j + 1 < c.count, c[j + 1] == "(" { break }      // [网址](网址)：方括号里的到这儿为止
             } else {
                 if !x.isLetter, !x.isNumber { break }
-                if c[j - 1].isASCII, !"/=#".contains(c[j - 1]) { break }
+                let letter = x.isLetter && (x.unicodeScalars.first?.value ?? 0) < 0x530, was = c[j - 1]
+                if !letter {
+                    if was.isASCII, !"/=#".contains(was), !(han && (was == "_" || was == "(" && c[j - 2] == "_")) { break }
+                    han = true
+                }
             }
             j += 1
         }
+        let led = c[..<i].suffix(6).reversed().prefix { "*_~".contains($0) }      // 前面有 _ 或 ~ 的，收尾那个才是记号；没有的是网址自己的（?token=abc_）
         while j > from {      // 收尾的标点不算；多出来的右括号也不算
             let x = c[j - 1]
-            if "?!.,:;*_~'|\\".contains(x) || unpaired(c[i..<j], x) { j -= 1 } else { break }
+            if "?!.,:;*'|\\".contains(x) || "_~".contains(x) && led.contains(x) || unpaired(c[i..<j], x) { j -= 1 } else { break }
         }
         return j > from ? j : nil
     }

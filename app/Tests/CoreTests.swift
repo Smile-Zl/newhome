@@ -179,6 +179,12 @@ struct CoreTests {
         #expect(try cut(.openai, [#"{"choices":[{"delta":{"content":"说到一半"}}]}"#, #"{"choices":[{"delta":{},"finish_reason":"length"}]}"#]))
         #expect(try !cut(.openai, [#"{"choices":[{"delta":{"content":"说完了"}}]}"#, #"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#]))
         #expect(try cut(.openai, [#"{"type":"response.output_text.delta","output_index":0,"delta":"说到一半"}"#, #"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#]))
+        // 动手动到一半被截住的：参数看着完整也不照着做
+        for why in ["length", "max_output_tokens"] {
+            #expect(throws: Reader.long) {
+                try cut(.openai, [##"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","type":"function","function":{"name":"rename","arguments":"{\"name\":\"小\"}"}}]}}]}"##, #"{"choices":[{"delta":{},"finish_reason":""# + why + #""}]}"#])
+            }
+        }
     }
 
     @Test func 整段一起回的也认() throws {
@@ -199,6 +205,8 @@ struct CoreTests {
         #expect(throws: Trouble.money) { try whole(.openai, #"{"error":{"message":"余额不足"}}"#) }
         #expect(throws: Trouble.other("分组没有权限")) { try whole(.openai, #"{"success":false,"message":"分组没有权限"}"#) }
         #expect(throws: Trouble.address) { try whole(.openai, "<!doctype html>\n<html></html>") }
+        #expect(throws: Trouble.money) { try whole(.openai, "余额不足") }
+        #expect(throws: Trouble.other("分组没有权限")) { try whole(.openai, "分组没有权限\n") }
         #expect(Client.tidy("https://api.a.com/v1/responses") == "https://api.a.com/v1")
     }
 
@@ -229,6 +237,9 @@ struct CoreTests {
         #expect(code?["html"] as? String == "/\\d+\\.\\w/\n甲\n乙'")
         #expect(code?["n"] as? [Int] == [1, 2])
         #expect(JSON.args("```json\n{\"a\":1}\n```") == "{\"a\":1}")
+        // 单引号前面那道：代码里的留着，平常话里的是多写的
+        let quote = JSON.read(JSON.args(##"{"code":"print('don\'t')\nx = 'a'","say":"I don\'t"}"##))
+        #expect(quote?["code"] as? String == "print('don\\'t')\nx = 'a'" && quote?["say"] as? String == "I don't")
         #expect(JSON.args("\"{\\\"a\\\":1}\"") == "{\"a\":1}")
         #expect(JSON.args("{\"html\":\"<div>写到一") == "{\"html\":\"<div>写到一" && JSON.read(JSON.args("{\"html\":\"<div>写到一")) == nil)      // 半截的不补
         #expect(JSON.args("{\"t\":\"，] ,}\"}") == "{\"t\":\"，] ,}\"}")
@@ -275,6 +286,7 @@ struct CoreTests {
         #expect(f("2H_2 + O_2 \\overset{点燃}{=\\!=\\!=} 2H_2O") == "2H₂ + O₂ =点燃= 2H₂O" && f("H^+ + OH^- = H_2O") == "H⁺ + OH⁻ = H₂O")
         #expect(f("\\ce{SO4^2- + Ba^2+ -> BaSO4 v}") == "SO₄²⁻ + Ba²⁺ → BaSO₄↓" && f("\\ce{CaCO3 ->[\\Delta] CaO + CO2 ^}") == "CaCO₃ —Δ→ CaO + CO₂↑")
         #expect(f("\\ce{N2 + 3H2 <=>[高温高压][催化剂] 2NH3}") == "N₂ + 3H₂ ⇌(高温高压，催化剂) 2NH₃" && f("\\ce{CuSO4.5H2O}") == "CuSO₄·5H₂O" && f("\\ce{CH2=CH2}") == "CH₂=CH₂")
+        #expect(f("\\ce{Ag+(aq) + Cl-(aq) -> AgCl(s)}") == "Ag⁺(aq) + Cl⁻(aq) → AgCl(s)" && f("\\ce{CH4 + 1.5O2 -> CO + 2H2O}") == "CH₄ + 1.5O₂ → CO + 2H₂O")
         // 夹在话里的；价钱、变量名不算
         func t(_ s: String) -> String { String(Inline.text(s).characters) }
         #expect(t("所以 \\(x^2\\) 和 $\\alpha+1$ 都**对：**了") == "所以 x2 和 α + 1 都对：了")
@@ -304,6 +316,7 @@ struct CoreTests {
         #expect(Passage.bare("（笑了一下）\n好", hide: true) == "好" && Passage.bare("（笑了一下）\n好") == "（笑了一下）\n好")
         // 「复制」：链接带上网址，本来就写着网址的不重复；全是藏起来的动作就给原样
         #expect(Passage.copied("**重点**看[官**网**](https://a.com/b)，还有 https://c.com 。", hide: false) == "重点看官网 (https://a.com/b)，还有 https://c.com 。")
+        #expect(Passage.copied("看[https://a.com/old](https://a.com/new)", hide: false) == "看https://a.com/old (https://a.com/new)" && Passage.copied("看 https://zh.wikipedia.org/wiki/苹果", hide: false) == "看 https://zh.wikipedia.org/wiki/苹果")
         #expect(Passage.copied("（笑了一下）", hide: true) == "（笑了一下）" && Passage.copied("一" + String(Home.split) + "二", hide: false) == "一\n\n二")
     }
 
@@ -344,6 +357,10 @@ struct CoreTests {
         #expect(urls(Inline.text("[https://a.com/x](https://a.com/y)吧")) == ["https://a.com/y"] && urls(Inline.text("看[这个 https://a.com](https://b.com)")) == ["https://b.com"])
         #expect(urls(Inline.text("用`https://a.com，`看")).isEmpty && String(Inline.text("用`https://a.com，`看").characters) == "用https://a.com，看")
         #expect(urls(Inline.text("https://zh.wikipedia.org/wiki/苹果，水果")).first?.hasSuffix("/wiki/%E8%8B%B9%E6%9E%9C") == true)
+        #expect(urls(Inline.text("https://a.com/a,https://b.org/b")) == ["https://a.com/a", "https://b.org/b"])
+        #expect(urls(Inline.text("https://a.com/d?token=abc_")) == ["https://a.com/d?token=abc_"] && urls(Inline.text("_https://a.com_ 和 ~~https://b.com~~")) == ["https://a.com", "https://b.com"])
+        #expect(urls(Inline.text("看 https://fr.wikipedia.org/wiki/Café 吧")).first?.hasSuffix("/wiki/Caf%C3%A9") == true)
+        #expect(Inline.unlinked("见 https://zh.wikipedia.org/wiki/牛顿_(单位)，后面", "网址") == "见 网址，后面" && Inline.unlinked("https://a.com/b(这个)", "网址") == "网址(这个)")
         let i = Inline.text("*低头。*然后**“很*轻。*地”**说")
         #expect(String(i.characters) == "低头。然后“很轻。地”说")
         #expect(i.runs.contains { $0.inlinePresentationIntent == [.emphasized, .stronglyEmphasized] })
@@ -351,7 +368,8 @@ struct CoreTests {
         #expect(String(Inline.text("用`<br>`换行").characters) == "用<br>换行")
         #expect(String(Inline.text("按 <kbd>Ctrl</kbd> 加 <u>空格</u>").characters) == "按 Ctrl 加 空格")
         #expect(String(Inline.text("今天 25 度 [来源：ref_1]，有雨【ref_2，ref_3】。").characters) == "今天 25 度，有雨。")      // 智谱搜索的出处记号
-        #expect(Past.plain("有雨[ref_1]") == "有雨")
+        #expect(Past.plain("有雨[ref_1]") == "有雨" && String(Inline.text("见[ref_1](https://a.com)。").characters) == "见ref_1。")
+        #expect(Past.plain("用 `[官网](https://a.com)` 写[链接](https://b.com)") == "用 [官网](https://a.com) 写链接")
         // 三个反引号整句写在一行里：不是代码块，后面的话照常
         #expect(Piece.split("先跑\n```npm i```\n再看") == [.text("先跑\n```npm i```\n再看")])
         #expect(Home.marks("```npm i```\n<split>\n好", final: true) == "```npm i```" + String(Home.split) + "好")
@@ -377,6 +395,9 @@ struct CoreTests {
         #expect(Piece.split("| 甲 | 乙 |\n|---|---|\n| a\\|b | c |") == [.table([["甲", "乙"], ["a|b", "c"]])])
         #expect(Piece.split("# 大\n### 小") == [.title(1, "大"), .title(3, "小")])
         #expect(Piece.split("##没空格\n#话题\n## 收尾 ##") == [.title(2, "没空格"), .text("#话题"), .title(2, "收尾")])
+        // 好几行的公式：收尾后面多个句号、跟着一句话，都不接着当公式
+        #expect(Piece.split("\\begin{align}\n2x &= 6\n\\end{align}.\n**好：**甲") == [.math("\\begin{align}\n2x &= 6\n\\end{align}"), .text("**好：**甲")])
+        #expect(Piece.split("$$\nx=1\n$$，其中 x 是个数\n好") == [.math("x=1"), .text("其中 x 是个数\n好")])
         #expect(Piece.split("| 今天先到这里") == [.text("| 今天先到这里")])      // 不是表格
         #expect(Piece.split("````md\n```swift\na\n```\n````\n完") == [.code("md", "```swift\na\n```"), .text("完")])      // 四个包着三个
     }
@@ -780,6 +801,8 @@ struct CoreTests {
         // 公式里的感叹号、换行不断句；没写完的公式等着
         #expect(Call.next("先算 $\\frac{n!}{k!}$。好", from: 0, first: false, done: false)?.0 == "先算 $\\frac{n!}{k!}$。")
         #expect(Call.next("看。$$\nx=1\n$$\n好", from: 2, first: false, done: false)?.0 == "$$\nx=1\n$$\n" && Call.next("$$\nx=1\n", from: 0, first: false, done: false) == nil)
+        #expect(Call.next("排列数是 $n!", from: 0, first: false, done: false) == nil && Call.next("排列数是 $n!/k!$。好", from: 0, first: false, done: false)?.0 == "排列数是 $n!/k!$。")
+        #expect(Call.next("看 $AAPL 涨了！好", from: 0, first: false, done: false)?.0 == "看 $AAPL 涨了！")
         #expect(Call.next("一个 $5！两个 $10！", from: 0, first: false, done: false)?.0 == "一个 $5！")
         #expect(Call.plain("一共 100*3，再加 2 * (4+1)") == "一共 100×3，再加 2 × (4+1)" && Call.plain("*斜的* 和 **3** 个") == "斜的 和 3 个" && Call.plain("价格是 *3* (含税)") == "价格是 3 (含税)")      // 乘号念得出来，记号照样去掉
         #expect(Call.plain("周一~周五，9点~18点") == "周一到周五，9点到18点" && Call.plain("好呀~你呢") == "好呀你呢" && Call.plain("~~不要了~~") == "不要了")
@@ -977,6 +1000,9 @@ struct CoreTests {
         // 列表里先空一行再写字的；没下完、断在脚本里的；正文前面一长串菜单
         #expect(Net.plain("<ul><li>\n<h4><a href=x>甲</a></h4></li><li>|</li><li>\n<h4>乙</h4></li></ul>").text == "- 甲\n- 乙")
         #expect(Net.plain("<p>正文</p><script type=json>{\"a\": \"<p>漏出来").text == "正文" && Net.plain("<p>正文</p><!-- 半截").text == "正文")
+        // 注释里提到的脚本不算；一行一个数的输出留着，挨着数下去的才是行号
+        #expect(Net.plain("<p>甲</p><!-- <script src=\"old.js\"> --><p>乙</p><script>var a = '<!--';</script><p>丙</p>").text == "甲\n乙\n丙")
+        #expect(Net.plain("<p>输出</p><pre><code>10\n20\n30</code></pre>").text == "输出\n\n```\n10\n20\n30\n```")
         let menu = (1...30).map { "<li><a href=\"/\($0)\">菜单\($0)</a></li>" }.joined()
         let body = "<p>" + String(repeating: "正文很长。", count: 500) + "</p>"
         let long = Net.plain("<ul>\(menu)</ul>\(body)<a>下一篇</a>").text

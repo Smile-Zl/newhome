@@ -14,6 +14,12 @@ struct Passage: Identifiable {
         return clean.isEmpty ? raw : clean
     }
 
+    /// 字就是网址自己的，不用再写一遍；字写着一个、点开是另一个的，要写
+    private nonisolated static func same(_ words: String, _ link: URL) -> Bool {
+        let a = words.removingPercentEncoding ?? words, b = link.absoluteString.removingPercentEncoding ?? link.absoluteString
+        return a == b || a + "/" == b
+    }
+
     nonisolated static func bare(_ s: String, hide: Bool = false, links: Bool = false) -> String {
         func line(_ t: String) -> String {
             let a = Inline.text(t, flat: true)
@@ -22,7 +28,7 @@ struct Passage: Identifiable {
             for (link, range) in a.runs[\.link] {
                 let words = String(a[range].characters)
                 out += words
-                if let link, !words.contains("://") { out += " (" + link.absoluteString + ")" }
+                if let link, !same(words, link) { out += " (" + link.absoluteString + ")" }
             }
             return out
         }

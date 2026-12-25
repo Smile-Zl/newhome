@@ -372,13 +372,15 @@ import UserNotifications
     @ObservationIgnored var drop: Drop?      // 分享进来、等着放进输入框的
     var dropTurn = 0
     var browsing = false      // 内置浏览器开着
+    var profile: String?      // 聊天页点了顶上的名字：看哪个 AI 的那一页
     @ObservationIgnored var browserOver = false      // 浏览器是升起来盖住聊天的（iPad 宽屏放在旁边，不算盖）
     /// 盖在上面的页。从通知、小组件、灵动岛、Siri 带去别处时先收起来，不然看着还是原来那一页，约好的电话、小应用也弹不上去。
     /// 正填着东西的（接 AI、改消息）不收
-    var covered: Bool { switching || recalling || finding || styling || crowding || showingRecap || bit != nil || selecting != nil || browsing && browserOver }
+    var covered: Bool { switching || recalling || finding || styling || crowding || showingRecap || bit != nil || selecting != nil || profile != nil || browsing && browserOver }
     func uncover() {
         switching = false; recalling = false; finding = false; styling = false; crowding = false; showingRecap = false
-        bit = nil; selecting = nil
+        bit = nil; selecting = nil; profile = nil
+        endTweak()      // 正调着聊天外观的：先定下来，不然底下还是那套样例
         if browserOver { browsing = false }
     }
     var boardRev = 0      // AI 摆过首页（home_board）：首页重新读一遍板子
@@ -1171,12 +1173,13 @@ import UserNotifications
     }
 
     /// 在后面写完了（或者断了）：存进那段，列表上露出来。眼前这段一点不碰
-    private func land(_ chat: UUID, _ b: Bubble, trouble: Trouble? = nil) {
+    private func land(_ chat: UUID, _ b: Bubble, trouble: Trouble? = nil, cut: Bool = false) {
         guard away(chat, b), let d = drifts.removeValue(forKey: chat) else { return }
         defer { d.lease.end() }
         b.doing = ""
         let did = d.lines.contains { !$0.mine && !$0.acts.isEmpty }      // 这一回动过手：最后没补字也算答了
-        b.trouble = trouble ?? (b.empty && !did ? .other(String(localized: "AI 未回复")) : nil)
+        let fell = trouble ?? (b.empty && !did ? (cut ? Reader.long : Trouble.other(String(localized: "AI 未回复"))) : nil)
+        b.trouble = fell ?? (cut && !b.text.isEmpty ? Reader.long : nil)      // 话停在半句的：写上为什么，通知照常
         let l = line(b), kept = disk.sync { [shelf] in shelf.edit(chat, line: l.id) { $0 = l } }
         guard entries.contains(where: { $0.id == chat }) else { return }
         lineTurn += 1      // 列表上正搜着的重搜一遍
@@ -1184,8 +1187,8 @@ import UserNotifications
             strays[chat] = b
             flash(String(localized: "聊天未能保存，请检查存储空间"))
         }
-        if !d.queue.isEmpty, b.trouble == nil || b.trouble != .offline && !did { rest[chat] = d.queue }      // 群里还有下一家的：回来再接着说（没网、动过手又出错的，后面的先不接）
-        guard b.trouble == nil else { return }
+        if !d.queue.isEmpty, fell == nil || fell != .offline && !did { rest[chat] = d.queue }      // 群里还有下一家的：回来再接着说（没网、动过手又出错的，后面的先不接）
+        guard fell == nil else { return }
         tell(chat, b.empty ? d.lines.last { !$0.mine && !$0.shown.isEmpty } ?? b : b)
         sift(chat, away: true)
     }
@@ -1463,7 +1466,7 @@ import UserNotifications
                         guard !said.acts.isEmpty || said.paused else {      // 说完了：存进那段就完
                             spend(said.usage, on: b, model: mind.model, base: mind.base)
                             if moved { (b.raw, b.by) = (said.raw, me) }
-                            land(chat, b)
+                            land(chat, b, cut: said.cut)
                             return
                         }
                         await park(chat, b)      // 还要动手：等回来
@@ -2741,7 +2744,7 @@ extension Home {
         reading = nil
         dropVoice()
         guard was != b.id else { hushed(); return }      // 点的是正在念的那句：就是停
-        guard !calling, !Recorder.busy, !Listener.busy else { return }      // 正在录音、听写、通话：不去抢声音
+        guard !calling, !Recorder.busy else { return }      // 正在录音、通话：不去抢声音
         Player.shared.stop(release: false)      // 正放着语音消息的停下
         if Tts.ready, !local {      // 接了声音服务：用它念，出错退回自带的
             reading = b.id
