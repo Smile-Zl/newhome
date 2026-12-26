@@ -100,7 +100,7 @@ struct Connect: View {
                 }
             }
         } header: { Text("API 密钥").head() } footer: { Group {
-            if let t = trouble, t == .key || t == .money || t == .busy { Text(t == .key && provider.twin && entry.isEmpty ? String(localized: "API 密钥不正确或已失效。如为国际站的密钥，请在下方填写国际站的地址。") : t.words).foregroundStyle(.red) }
+            if let t = trouble, t == .key || t == .money || t == .busy { Text(why(t)).foregroundStyle(.red) }
             else if trying { checking }
             else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接 \(provider.name)，重新连接将替换现有配置。") } }.foot() }
         Section {
@@ -117,6 +117,11 @@ struct Connect: View {
             } else if let said { Text(said).foregroundStyle(said == String(localized: "已填入扫码结果，请核对后轻点「连接」") ? Color.secondary : Color.red) }
             else if provider.abroad { Text("如需通过自己的服务器访问，请填写其地址。") } }.foot() }
         stepList(String(localized: "如何获取 API 密钥"), steps)
+    }
+
+    /// 没接上的原因：密钥不对、又没填地址的，提一句国际站（分两个站的那几家）
+    private func why(_ t: Trouble) -> String {
+        t == .key && provider.twin && entry.isEmpty ? String(localized: "API 密钥不正确或已失效。如为国际站的密钥，请在下方填写国际站的 API 地址。") : t.words
     }
 
     /// 正在验证：写在格子下面，不只是右上角转圈
@@ -195,7 +200,7 @@ struct Connect: View {
             catch {
                 let t = Trouble(error)
                 trouble = t
-                UIAccessibility.post(notification: .announcement, argument: t.words)      // 原因写在格子下面，旁白自己不会念
+                UIAccessibility.post(notification: .announcement, argument: why(t))      // 原因写在格子下面，旁白自己不会念
             }
         }
     }

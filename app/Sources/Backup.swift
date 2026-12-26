@@ -410,11 +410,11 @@ struct BackupSection: View {
             Button(home.restoring ? "正在恢复备份…" : "从 iCloud 恢复", systemImage: "icloud.and.arrow.down") {
                 looking = true
                 Task {
-                    inCloud = await home.cloudAll()
+                    let got = await home.cloudAll()
+                    inCloud = got ?? []
                     looking = false
                     guard inCloud.isEmpty else { choosing = true; return }
-                    let off = await Task.detached { Cloud.folder() == nil }.value      // 没登录、没开：不说成没有备份
-                    cloudSaid = off ? String(localized: "iCloud 未开启，或此设备未登录 iCloud") : String(localized: "iCloud 中没有可恢复的备份")
+                    cloudSaid = got == nil ? String(localized: "iCloud 未开启，或此设备未登录 iCloud") : String(localized: "iCloud 中没有可恢复的备份")
                 }
             }
             .disabled(home.cloudBusy || looking || busy || home.restoring)

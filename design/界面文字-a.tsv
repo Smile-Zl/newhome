@@ -479,4 +479,4 @@ Sources	来源：%@		Sources: %@
 Sources	识别图片		Recognize Images
 Sources	生成图片		Generate Images
 Sources	修改图片		Edit Images
-Sources	API 密钥不正确或已失效。如为国际站的密钥，请在下方填写国际站的地址。		The API key is incorrect or no longer valid. If it is from the provider’s international site, enter that site’s address below.
+Sources	API 密钥不正确或已失效。如为国际站的密钥，请在下方填写国际站的 API 地址。		The API key is incorrect or no longer valid. If it is from the provider’s international site, enter that site’s API address below.

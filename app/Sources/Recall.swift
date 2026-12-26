@@ -804,9 +804,13 @@ extension Home {
                         lines.append(x.line)
                     }
                     guard stillOK() else { return "对方刚收回了授权，没给你看" }
-                    var out = span + (end == key ? " 这天的聊天（按时间）：\n" : " 这段时间的聊天（按时间）：\n"), left = 3000
-                    for l in lines where l.count <= left { out += l + "\n"; left -= l.count + 1 }
-                    if left < 100 { out += "（太多了，后面的没放下，缩短时间段或加 words 找）" }
+                    var out = span + (end == key ? " 这天的聊天（按时间）：\n" : " 这段时间的聊天（按时间）：\n"), left = 3000, full = false
+                    for l in lines {      // 放不下就到这一句为止：跳过长的接着放短的，中间会悄悄少一句
+                        guard l.count < left else { full = true; break }
+                        out += l + "\n"
+                        left -= l.count + 1
+                    }
+                    if full { out += "（太多了，后面的没放下，缩短时间段或加 words 找）" }
                     return out
                 }
                 let scopes = try await vault.scopes()

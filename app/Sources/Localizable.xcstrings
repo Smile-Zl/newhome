@@ -903,12 +903,12 @@
         }
       }
     },
-    "API 密钥不正确或已失效。如为国际站的密钥，请在下方填写国际站的地址。": {
+    "API 密钥不正确或已失效。如为国际站的密钥，请在下方填写国际站的 API 地址。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The API key is incorrect or no longer valid. If it is from the provider’s international site, enter that site’s address below."
+            "value": "The API key is incorrect or no longer valid. If it is from the provider’s international site, enter that site’s API address below."
           }
         }
       }
