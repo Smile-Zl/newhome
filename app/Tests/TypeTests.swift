@@ -56,6 +56,46 @@ import Testing
         #expect(h.oneLine("（低头笑了）\r\n早呀") == "早呀")
         #expect(h.oneLine("（低头笑了）\n早呀") == "早呀")
         #expect(!h.oneLine("（低头笑了）").contains("低头") && !h.oneLine("（低头笑了）").isEmpty)
+        #expect(h.inWords(Bubble(mine: false, text: "（低头笑了）\n早呀")) == "早呀")      // 导出、多选复制也不带
+        #expect(h.inWords(Bubble(mine: true, text: "（低头笑了）\n早呀")).contains("低头"))      // 自己写的原样
+    }
+
+    private func crowd() -> Home {
+        let h = home()
+        h.seat([Mind(id: "a", name: "甲", base: "https://a.test/v1", style: .openai, models: ["m"], model: "m"), Mind(id: "b", name: "乙", base: "https://b.test/v1", style: .openai, models: ["m"], model: "m")], using: "a")
+        h.toggleMember("b")
+        UserDefaults.standard.removeObject(forKey: "crowdNews.b")
+        return h
+    }
+
+    @Test func 群里正在念的是哪一家() {
+        let h = crowd(), mine = Bubble(mine: true, text: "你们好"), one = Bubble(mine: false, text: "我是甲"), two = Bubble(mine: false, text: "我是乙")
+        (one.who, two.who) = ("a", "b")
+        h.bubbles = [mine, one, two]
+        #expect(h.isGroup && Call.reply(h, after: mine) == "我是甲\n我是乙")
+        #expect(Call.voice(h, after: mine, at: 0) == "a" && Call.voice(h, after: mine, at: 2) == "a")
+        #expect(Call.voice(h, after: mine, at: 3) == "b" && Call.voice(h, after: mine, at: 4) == "b" && Call.voice(h, after: mine, at: 20) == nil)
+    }
+
+    @Test func 后一家只贴了表情_重说的是前一家那句() {
+        let h = crowd(), mine = Bubble(mine: true, text: "你们好"), one = Bubble(mine: false, text: "我是甲"), nod = Bubble(mine: false)
+        (one.who, nod.who, nod.gave) = ("a", "b", .init(to: mine.id, face: "👍"))
+        h.bubbles = [mine, one, nod]
+        #expect(nod.nod)
+        h.again()
+        #expect(!h.bubbles.contains { $0 === one } && h.bubbles.contains { $0 === nod })      // 甲那句收起来重说，乙贴的表情还在
+        h.stop()
+    }
+
+    @Test func 允许过帮忙的看得见收得回() {
+        let h = crowd(), d = UserDefaults.standard, was = d.stringArray(forKey: "lookers")
+        defer { d.set(was, forKey: "lookers") }
+        let eye = Home.eye(h.minds[1])
+        d.set([eye, "没有这家|0000"], forKey: "lookers")
+        let mine = h.helpers.filter { $0.key == "lookers" }
+        #expect(mine.map(\.who) == ["乙"])
+        if let one = mine.first { h.revoke(one) }
+        #expect(d.stringArray(forKey: "lookers") == ["没有这家|0000"])
     }
 
     @Test func 没办成的提示不打勾() {
