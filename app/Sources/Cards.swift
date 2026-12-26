@@ -6,16 +6,17 @@ extension Card {
     /// 现成的几款：用户拿来就能用，想改再改
     @MainActor static func presets(_ home: Home) -> [Card] {
         let apps = home.apps.prefix(4).map { Brick(kind: .app, app: $0.root) }
-        return [
+        let all: [Card?] = [
             // 一样的只留一个：对话入口有几个 AI 就摆几个（一个都没有就一个大按钮）；天气、日程、回复想放一起，加好以后在里面加积木
             Card(name: String(localized: "一键对话"), bricks: home.minds.count > 1 ? home.minds.prefix(4).map { Brick(kind: .chat, ai: $0.id) } : [Brick(kind: .chat)]),
             Card(name: String(localized: "最近回复"), bricks: [Brick(kind: .reply)]),
             Card(name: String(localized: "今日用量"), bricks: [Brick(kind: .usage)]),
             Card(name: String(localized: "今日安排"), bricks: [Brick(kind: .weather, text: ""), Brick(kind: .agenda)]),
-            Card(name: String(localized: "小程序入口"), bricks: apps.isEmpty ? [Brick(kind: .app)] : Array(apps)),
+            apps.isEmpty ? nil : Card(name: String(localized: "小程序入口"), bricks: Array(apps)),      // 一个都没有：不给，加了也点不开
             Card(name: String(localized: "倒数日"), bricks: [Brick(kind: .countdown, text: String(localized: "纪念日"), date: Calendar.current.date(byAdding: .day, value: 30, to: .now))]),
             Card(name: String(localized: "锁屏 · 语音提问"), bricks: [Brick(kind: .ask)]),
         ]
+        return all.compactMap { $0 }
     }
 }
 
@@ -132,7 +133,7 @@ extension Home {
             cameraWaiting = true
             cameraNow += 1      // 聊天页接到就打开相机
         case "app":
-            guard let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) else { break }
+            guard let root = Int(url.lastPathComponent), let t = apps.first(where: { $0.root == root }) else { flash(String(localized: "此应用已删除")); break }
             if covered { playLater(t); uncover() }      // 设置、记忆、浏览器这些开着：先收起来，不然全屏那页盖不上去
             else if playing != nil, playUp { zoomFrom = nil; playing = t } else { play(t) }
         default: break
@@ -305,7 +306,7 @@ struct CardEdit: View {
         .navigationTitle(card.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { if dirty { leaving = true } else { dismiss() } } }
-            ToolbarItem(placement: .confirmationAction) { Button(adding ? "添加小组件" : "保存") { if done(card) { dismiss() } }.disabled(card.name.trimmingCharacters(in: .whitespaces).isEmpty) }
+            ToolbarItem(placement: .confirmationAction) { Button(adding ? "添加小组件" : "保存") { if done(card) { dismiss() } }.disabled(card.name.trimmingCharacters(in: .whitespaces).isEmpty || card.bricks.isEmpty) }
         }
         .onAppear { if was == nil { was = card } }
         .modifier(KeepEdits(dirty: dirty, leaving: $leaving))      // 改到一半往下拉：先问，不悄悄丢掉

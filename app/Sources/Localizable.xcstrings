@@ -977,18 +977,18 @@
         }
       }
     },
-    "AI 会自动保存对话中值得记住的信息，也可以轻点右上角的「新建」手动添加。": {
+    "AI 会自动保存对话中值得记住的信息，也可以轻点右上角「更多」→「新建」手动添加。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The AI automatically saves information worth remembering from your conversations. You can also tap New in the upper-right corner to add one manually."
+            "value": "The AI automatically saves information worth remembering from your conversations. You can also tap More → New in the upper-right corner to add one manually."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI 会自动保存对话中值得记住的信息，也可以轻点右上角的「新建」手动添加。"
+            "value": "AI 会自动保存对话中值得记住的信息，也可以轻点右上角「更多」→「新建」手动添加。"
           }
         }
       }
@@ -20645,6 +20645,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "此应用占用内存过多，无法运行。请关闭后重新打开。"
+          }
+        }
+      }
+    },
+    "此应用已删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app was deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此应用已删除"
           }
         }
       }

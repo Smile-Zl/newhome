@@ -52,7 +52,7 @@ Sources	30 分钟		30 Minutes
 Sources	AI 与服务		AI & Services
 Sources	AI 会知道这条消息被你编辑过。		The AI will know that you edited this message.
 Sources	AI 会自动保存对话中值得记住的信息。自动整理在一段对话结束后补记遗漏的内容，由该对话的 AI 完成，每天最多 %lld 次，计入用量。每次对话会附带相关记忆：附带越多，回答越贴合你，但消耗的 token 也越多；需要时 AI 也会主动检索。		The AI automatically saves information worth remembering from your conversations. Auto-Organize fills in anything missed after a conversation ends. It is done by that conversation’s AI, up to %lld times a day, and counts toward usage. Relevant memories are included with each message: more memories give more personalized answers but use more tokens. The AI can also search memories when needed.
-Sources	AI 会自动保存对话中值得记住的信息，也可以点右上角「新建」手动添加。	AI 会自动保存对话中值得记住的信息，也可以轻点右上角的「新建」手动添加。	The AI automatically saves information worth remembering from your conversations. You can also tap New in the upper-right corner to add one manually.
+Sources	AI 会自动保存对话中值得记住的信息，也可以点右上角「新建」手动添加。	AI 会自动保存对话中值得记住的信息，也可以轻点右上角「更多」→「新建」手动添加。	The AI automatically saves information worth remembering from your conversations. You can also tap More → New in the upper-right corner to add one manually.
 Sources	AI 回复		AI Replies
 Sources	AI 回复超过 3 秒时显示，回复完成后一分钟收起。显示内容时，锁屏上的人也能看到。	AI 回复超过 3 秒时显示，回复完成一分钟后收起。显示内容时，他人也可在锁定屏幕上看到。	Appears when an AI reply takes longer than 3 seconds and is dismissed one minute after the reply finishes. When content is shown, anyone can see it on the Lock Screen.
 Sources	AI 按描述挑表情。允许后，导入的图会发给当前连接的 AI 看一眼；选「不用」则只在手机上识别图里的文字。	AI 会根据描述选择表情。允许后，导入的图片会发送给当前连接的 AI 进行识别；选择「不使用」则仅在本机识别图片中的文字。	The AI chooses stickers based on their descriptions. If you allow it, imported images are sent to the currently connected AI for recognition. If you choose Don’t Use, only the text in images is recognized on device.

@@ -355,7 +355,9 @@ private struct CloudOffer: ViewModifier {
         busy = true
         Task {
             said = await home.cloudRestore(f)
-            found = Backup.pending(root: .applicationSupportDirectory) || !bare ? nil : first      // 没成（弱网没下完）：点了确定，再问一次
+            let ready = Backup.pending(root: .applicationSupportDirectory)
+            if ready { UserDefaults.standard.set(first?.lastPathComponent, forKey: "cloudOffered") }      // 换上的那份里没有对话的，重开以后不再问一遍
+            found = ready || !bare ? nil : first      // 没成（弱网没下完）：点了确定，再问一次
             busy = false
         }
     }

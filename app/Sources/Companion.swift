@@ -143,6 +143,7 @@ struct ReachSection: View {
 struct AboutIt: View {
     @Environment(Home.self) private var home
     @Binding var who: String
+    var finding = false      // 正在搜：空着是没搜到，不是没记过
     let memos: [Memo]
     @State private var adding: Memo.Subject?
     @State private var editing: Memo?
@@ -204,7 +205,7 @@ struct AboutIt: View {
                     if m.head.facts.review != .accepted { Button("确认保留") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } }.tint(.green) }
                 }
             }
-        } header: { Text(title).head() } footer: { Group { if list.isEmpty { Text(empty) } }.foot() }
+        } header: { Text(title).head() } footer: { Group { if list.isEmpty { Text(finding ? String(localized: "无结果") : empty) } }.foot() }
     }
 }
 

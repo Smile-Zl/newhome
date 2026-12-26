@@ -344,7 +344,7 @@ struct Works: View {
                 HStack {
                     Text(Side.media.title).font(.ui(.subheadline).weight(.medium))
                     Spacer()
-                    Text("\(all.count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit()
+                    if home.mediaBook != nil || !all.isEmpty { Text("\(all.count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit() }      // 还没翻完：不先写个 0
                 }
             }
             .padding(10)
@@ -433,8 +433,8 @@ struct Works: View {
             ContentUnavailableView("暂无应用", systemImage: "square.grid.2x2", description: Text("可以让 AI 制作应用，例如「做一个记账应用」「做一个喝水打卡」。"))
         } else if side == .out, home.files().isEmpty {
             ContentUnavailableView("暂无文档", systemImage: "doc", description: Text("可以让 AI 将内容写成文档，例如计划、表格、网页，支持预览、编辑和分享。"))
-        } else if side == .media, home.mediaBook != nil, home.media().isEmpty {
-            ContentUnavailableView("暂无媒体", systemImage: "photo.on.rectangle", description: Text("AI 生成的图片会显示在这里。"))
+        } else if side == .media, home.media().isEmpty {
+            if home.mediaBook == nil { ProgressView() } else { ContentUnavailableView("暂无媒体", systemImage: "photo.on.rectangle", description: Text("AI 生成的图片会显示在这里。")) }
         }
     }
 }

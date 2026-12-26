@@ -6,7 +6,8 @@ struct Finder: View {
     @Environment(\.dismiss) private var dismiss
     @State private var words = ""
     @State private var hits: [Hit] = []
-    @State private var days: Set<String> = []      // 有话的日子
+    @State private var days: Set<String>?      // 有话的日子。空的是还没查完
+    @State private var counted = false      // 这天的查完了
     @State private var day = Date.now
     @State private var span = false            // 看一段时间
     @State private var until = Date.now
@@ -40,12 +41,12 @@ struct Finder: View {
                     }
                     .environment(\.locale, .shown)
                     Section {
-                    } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，按时间顺序查看当天所有对话中的消息。").foot() }
+                    } footer: { Group { if let days, !home.entries.isEmpty { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，按时间顺序查看当天所有对话中的消息。") } }.foot() }
                     if !line.isEmpty {
                         Section {
                             ForEach(line) { h in row(h, full: span, mark: "") }
                         } header: { Group { Text(String(localized: "\(line.count) 条消息") + (line.count >= Home.dayCap ? String(localized: "（仅显示前 \(Home.dayCap) 条）") : "")) }.head() }
-                    } else if !days.isEmpty {
+                    } else if counted, days?.isEmpty != true || home.entries.isEmpty {
                         Text("当天没有消息").foregroundStyle(.secondary)
                     }
                 }
@@ -57,6 +58,7 @@ struct Finder: View {
             .searchable(text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索消息")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .task(id: words) {
+                if hits.isEmpty { looking = true }      // 还没搜先别说「无结果」
                 try? await Task.sleep(for: .milliseconds(250))      // 停一下再搜，打字时不一直扫
                 if Task.isCancelled { return }
                 looking = true
@@ -68,9 +70,9 @@ struct Finder: View {
             }
             .task { days = await home.chatDays() }
             .task(id: Recall.day(day) + (span ? "~" + Recall.day(until) : "")) {
-                line = []
+                (line, counted) = ([], false)
                 let got = span ? await home.rangeLines(Recall.day(day), Recall.day(max(day, until)), bare: true) : await home.dayLines(Recall.day(day))
-                if !Task.isCancelled { line = got }
+                if !Task.isCancelled { (line, counted) = (got, true) }
             }
         }
     }

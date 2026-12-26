@@ -272,7 +272,8 @@ struct CardFace: View {
             case (_, .agenda):
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(Array(outside.agenda.prefix(size.lines).enumerated()), id: \.offset) { _, l in Text(l.time + " " + l.title).font(.caption).lineLimit(1) }
-                    if outside.agenda.isEmpty { Text("今天没有更多日程").font(.caption) }
+                    if !outside.calendar { Text("允许访问日历后显示今日日程").font(.caption) }
+                    else if outside.agenda.isEmpty { Text("今天没有更多日程").font(.caption) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             case (_, .usage):
                 Text("今日 \(Self.count(glance.used(now).today)) token").font(.caption)

@@ -1020,7 +1020,10 @@ import UserNotifications
         // 这段聊天里的图一起删（不然留在手机里、还进备份）
         if let page = disk.sync(execute: { shelf.page(one) }) {
             for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
-            for n in page.lines.compactMap(\.voice) { if let u = voiceURL(n) { try? FileManager.default.removeItem(at: u) } }      // 语音条也删
+            for n in page.lines.compactMap(\.voice) {      // 语音条也删
+                if Player.shared.playing == n { Player.shared.stop() }
+                if let u = voiceURL(n) { try? FileManager.default.removeItem(at: u) }
+            }
         }
         scrap(one)      // 还在后面写着的也停
         (rest[one], owed[one], strays[one]) = (nil, nil, nil)
@@ -2806,6 +2809,7 @@ extension Home {
         heldRecap = recap == nil ? brief : nil
         lineTurn += 1
         let groups = merged.map { (at: $0.lowerBound, lines: Array(bubbles[$0])) }, before = (top, foot)
+        if let n = Player.shared.playing, groups.contains(where: { $0.lines.contains { $0.voice == n } }) { Player.shared.stop() }      // 正放着的那条语音删了：不接着放
         erased.formUnion(groups.flatMap(\.lines).map(\.id))
         unread(groups.flatMap(\.lines).map(\.id))
         if let s = strays[id], erased.contains(s.id) { strays[id] = nil }

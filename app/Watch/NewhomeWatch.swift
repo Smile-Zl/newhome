@@ -230,12 +230,11 @@ struct TodayPage: View {
                 ForEach(day.rows) { r in row(r) }
                 if loaded {
                     if let h = day.hint { Text(h).font(.footnote).foregroundStyle(.secondary) }
-                } else {
-                    Text(failed ? "未能读取。请将 iPhone 放在附近，然后轻点右上角的刷新。" : "正在读取").font(.footnote).foregroundStyle(.secondary)
                 }
+                if failed || !loaded { Text(failed ? "未能读取。请将 iPhone 放在附近，然后轻点右上角的刷新。" : "正在读取").font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle(day.title.isEmpty ? String(localized: "今天") : day.title)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("刷新", systemImage: "arrow.clockwise") { Task { await load() } } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("刷新", systemImage: "arrow.clockwise") { Task { await load(byHand: true) } } } }
         }
         .task(id: phase) {      // 抬腕看一眼就取一次；一直亮着的，两分钟再取：手机上改过、过了零点都跟着
             guard phase == .active || !loaded else { return }
@@ -268,7 +267,8 @@ struct TodayPage: View {
         }
     }
 
-    private func load() async {
+    /// byHand：自己点的刷新。没读到要说一声；到点自己读的，手上有今天的那份就不打扰
+    private func load(byHand: Bool = false) async {
         round += 1
         let mine = round
         let asked = day.rows.filter { $0.kind == "todo" && $0.done }.map(\.id)
@@ -276,7 +276,7 @@ struct TodayPage: View {
         guard mine == round else { return }
         guard let d else {      // 连不上手机：今天的那份留着；昨天的收掉，不当成今天的
             if !Calendar.current.isDateInToday(at) { (day, loaded) = (Day(), false) }
-            failed = !loaded
+            failed = byHand || !loaded
             return
         }
         (day, loaded, failed, at) = (d.merged(into: day, asked: asked), true, false, .now)

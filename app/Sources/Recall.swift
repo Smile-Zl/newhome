@@ -1118,6 +1118,19 @@ struct Notes: View {
         }
     }
 
+    /// 「关于你」那边列的。另一边列不出来的（戏里的、那家已经断开的）也在这边，不然看不见、删不掉
+    private var yours: [MemoGroup] {
+        shown.compactMap { g in
+            let ms = g.memos.filter { m in m.room != nil || ![.ai, .us].contains(m.head.facts.subject) || m.head.facts.mode == .roleplay || m.ai != Recall.ai && !home.minds.contains { $0.id == m.ai } }
+            return ms.isEmpty ? nil : MemoGroup(name: g.name, memos: ms, project: g.project)
+        }
+    }
+
+    private var files: [Carried] {
+        let f = find.trimmingCharacters(in: .whitespaces)
+        return f.isEmpty ? carried : carried.filter { c in [c.name, c.about].contains { $0.localizedCaseInsensitiveContains(f) } }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -1130,13 +1143,10 @@ struct Notes: View {
                     .listRowBackground(Color.clear).listRowInsets(.init())
                 }
                 if side == 1, !home.minds.isEmpty {
-                    AboutIt(who: $who, memos: shown.flatMap(\.memos).filter { $0.head.facts.mode != .roleplay })
+                    AboutIt(who: $who, finding: !find.trimmingCharacters(in: .whitespaces).isEmpty, memos: shown.flatMap(\.memos).filter { $0.head.facts.mode != .roleplay })
                 } else {
-                    ForEach(shown) { g in
-                        let ms = g.memos.filter { m in m.room != nil || ![.ai, .us].contains(m.head.facts.subject) || m.head.facts.mode == .roleplay || m.ai != Recall.ai && !home.minds.contains { $0.id == m.ai } }      // 另一边列不出来的（戏里的、那家已经断开的）也在这边，不然看不见、删不掉      // 关于它的放在另一边
-                        if !ms.isEmpty { Section(header: Text(g.name).head()) { ForEach(ms) { row($0) } } }
-                    }
-                    CarriedSection(items: find.trimmingCharacters(in: .whitespaces).isEmpty ? carried : carried.filter { c in [c.name, c.about].contains { $0.localizedCaseInsensitiveContains(find.trimmingCharacters(in: .whitespaces)) } }) { carried = home.hold.all() }
+                    ForEach(yours) { g in Section(header: Text(g.name).head()) { ForEach(g.memos) { row($0) } } }
+                    CarriedSection(items: files) { carried = home.hold.all() }
                 }
               }
               .themedRow()      // 行底跟着「表面」走
@@ -1148,7 +1158,13 @@ struct Notes: View {
             }
             .decorated("notes")
             .decorEditing("notes")
-            .overlay { if side == 0 && loaded && groups.isEmpty && carried.isEmpty { ContentUnavailableView("暂无记忆", systemImage: "bookmark", description: Text("AI 会自动保存对话中值得记住的信息，也可以轻点右上角的「新建」手动添加。")) } }
+            .overlay {
+                if side == 0 || home.minds.isEmpty, loaded, yours.isEmpty, files.isEmpty {
+                    let f = find.trimmingCharacters(in: .whitespaces)
+                    if f.isEmpty { ContentUnavailableView("暂无记忆", systemImage: "bookmark", description: Text("AI 会自动保存对话中值得记住的信息，也可以轻点右上角「更多」→「新建」手动添加。")) }
+                    else { ContentUnavailableView.search(text: f) }
+                }
+            }
             .searchable(text: $find, prompt: "搜索记忆")
             .alert("新建记忆", isPresented: $writing) {
                 TextField("例如：我每周三休息", text: $draft)
