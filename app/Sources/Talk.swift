@@ -562,7 +562,7 @@ private struct TimeMark: View {
     var body: some View {
         let _ = Daybreak.shared.key
         Text(Calendar.current.isDateInToday(date) ? date.formatted(.dateTime.hour().minute().locale(.shown))
-                                                  : date.formatted(.dateTime.month().day().hour().minute().locale(.shown)))
+                                                  : date.moment())
             .font(.ui(.caption2)).foregroundStyle(.secondary).monospacedDigit()
             .modifier(TapIf(bit: tap))
             .frame(maxWidth: .infinity, alignment: edge)
@@ -1818,7 +1818,7 @@ private struct PickBar: View {
     private func words() -> URL? {
         // 像微信的聊天记录：名字 + 时间，下一行是话。她那边写她设的称呼，没设就只写时间
         let t = chosen.map { b in
-            let when = b.at.map { $0.formatted(.dateTime.locale(.shown).month().day().hour().minute()) } ?? ""
+            let when = b.at.map { $0.moment() } ?? ""
             let name = b.mine ? myName.trimmingCharacters(in: .whitespaces) : home.author(b)
             return [name, when].filter { !$0.isEmpty }.joined(separator: "  ") + "\n" + home.inWords(b)
         }.joined(separator: "\n\n")

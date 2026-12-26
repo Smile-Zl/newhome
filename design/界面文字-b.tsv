@@ -317,7 +317,7 @@ Sources	网页：%@		Webpage: %@
 Sources	交给电脑处理：%@\n%@\n权限模式：%@\n任务内容将发送到你连接的电脑，由电脑上设置的 AI 服务处理。		Hand off to computer: %1$@\n%2$@\nPermission mode: %3$@\nThe task will be sent to your connected computer and handled by the AI service set up there.
 # Routine.swift（已设定的提醒）
 Sources	每天 %@		Daily at %@
-Sources	工作日 %@		Weekdays at %@
+Sources	周一至周五 %@		Monday to Friday at %@
 Sources	每%@ %@		Every %1$@ at %2$@
 Sources	每月 %lld 日 %@		Monthly on day %1$lld at %2$@
 Sources	周日		Sunday

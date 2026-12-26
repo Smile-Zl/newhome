@@ -68,6 +68,7 @@ nonisolated enum Trouble: Error, Equatable {
         if Trouble.gone(why ?? "") || has("无可用渠道", "no available channel") { self = .other(Trouble.noModel); return }
         switch status {
         case 401: self = .key
+        case 403 where why == nil && has("<html", "<!doctype"): self = .road      // 回的是一张拦截页：线路被挡了，不是密钥错
         case 403: self = why == nil || has("api key", "api_key", "apikey", "authenticat", "unauthorized", "invalid token", "密钥", "令牌") ? .key : .other(why ?? "")      // 没开通、没实名也是 403：照它说的写
         case 400 where has("valid api key", "api key not valid"): self = .key
         case 402: self = .money

@@ -62,6 +62,18 @@ import Testing
         #expect(!Home.unact("（低头笑了）").contains("低头"))
     }
 
+    @Test func 不是今年的写上年份() throws {
+        func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int) throws -> Date { try #require(Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))) }
+        let old = try at(2026, 12, 31, 21, 5), new = try at(2027, 1, 1, 0, 10)
+        #expect(old.moment(new).contains("2026") && !old.moment(old).contains("2026") && !new.moment(new).contains("2027"))
+        #expect(Backup.stamp(new) == "2027-01-01 0010" && Backup.stamp(old) == "2026-12-31 2105")      // 日子和钟点都是手机这里的
+    }
+
+    @Test func 实时通话知道今天几号() async {
+        let h = crowd(), said = await h.callBrief(h.minds[0])
+        #expect(said.contains("电话接通时是 " + Date.now.formatted(.ai.year().month().day())))
+    }
+
     private func crowd() -> Home {
         let h = home()
         h.seat([Mind(id: "a", name: "甲", base: "https://a.test/v1", style: .openai, models: ["m"], model: "m"), Mind(id: "b", name: "乙", base: "https://b.test/v1", style: .openai, models: ["m"], model: "m")], using: "a")

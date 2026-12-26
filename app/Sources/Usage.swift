@@ -181,6 +181,7 @@ struct UsagePage: View {
     private var sum: Usage { slots.reduce(Usage()) { acc, s in acc + ledger.total(s.prefix).reduce(Usage()) { $0 + $1.usage } } }
 
     var body: some View {
+        let _ = Daybreak.shared.key      // 开着过了零点：跟着换到今天
         List {
           Group {
             Section {      // 不垫底的这行单独一组（跟下面放一组，霓虹那圈灯顶边会不封口）

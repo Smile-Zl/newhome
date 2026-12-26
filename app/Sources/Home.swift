@@ -891,8 +891,9 @@ import UserNotifications
         let hid = (try? await vault?.chatMasks(recent.map(\.id.uuidString))) ?? nil
         let lines = hid == nil ? "" : recent.map { ($0.mine ? "对方：" : "你：") + String(Vault.cover($0.text, hid?[$0.id.uuidString] ?? []).prefix(300)) }.joined(separator: "\n")      // 查不到盖了哪些就不带
         let me = await memoryBlock("", carry: false)
+        let now = Date.now.formatted(.ai.year().month().day().weekday(.wide).hour().minute()) + "（" + TimeZone.current.identifier + "）"
         return "你在这里叫「\(m.name)」。你住在一个手机 app 里，现在在跟对方打语音电话。用对方说的语言。" + Home.wish(m.id)
-            + ""
+            + "\n\n电话接通时是 " + now + "。"
             + "\n\n像打电话那样说话：口语、简短，一次说一两句；不要念符号、列表和链接；对方随时会插话，插话就停下听。这通电话里你没法动手做事、也翻不了以前的记录，要做的事挂了电话在聊天里再说。"
             + Home.manners + me
             + (lines.isEmpty ? "" : "\n\n最近的聊天：\n" + lines)

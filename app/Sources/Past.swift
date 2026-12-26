@@ -103,7 +103,7 @@ struct Past: View {
                                 HStack {
                                     Text(home.entries.first { $0.id == h.chat }?.title ?? h.title).lineLimit(1)      // 搜完又改了名：照现在的名字写
                                     Spacer()
-                                    if let at = h.at { Text(at.formatted(.dateTime.month().day().hour().minute().locale(.shown))) }
+                                    if let at = h.at { Text(at.moment()) }
                                 }
                                 .font(.ui(.caption)).foregroundStyle(ink.opacity(0.7))
                             }

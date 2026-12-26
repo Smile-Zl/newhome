@@ -17,6 +17,8 @@ nonisolated struct Provider: Identifiable, Hashable, Sendable {
     var local = false          // 自己电脑上跑的模型（Ollama、LM Studio 这些）：填地址，密钥可以空着
 
     var own: Bool { base.isEmpty }
+    /// 国内、国际各有一个站，密钥不通用；上面写的是国内站
+    var twin: Bool { ["kimi", "qwen", "glm", "minimax", "silicon"].contains(id) }
 
     /// 地址在自己家的网里（本机、局域网、.local），不出门
     static func inside(_ base: String) -> Bool {

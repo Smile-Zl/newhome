@@ -10,7 +10,7 @@ import UserNotifications
     @Test func 几点响写得对() {
         let fri = day(2026, 12, 18, 18)      // 周五
         let d = Rule(.daily, fri), w5 = Rule(.weekdays, fri), w = Rule(.weekly, fri), m = Rule(.monthly, fri)
-        #expect([d, w5, w, m].map(\.label) == ["每天 18:00", "工作日 18:00", "每周五 18:00", "每月 18 日 18:00"])
+        #expect([d, w5, w, m].map(\.label) == ["每天 18:00", "周一到周五 18:00", "每周五 18:00", "每月 18 日 18:00"])
         #expect(w5.parts.map(\.tail) == ["#2", "#3", "#4", "#5", "#6"] && w5.parts.map(\.at.weekday) == [2, 3, 4, 5, 6] && w5.parts.allSatisfy { $0.at.hour == 18 && $0.at.day == nil })
         #expect(w.parts.first?.at.weekday == 6 && m.parts.first?.at.day == 18 && d.parts.first?.at.weekday == nil && m.parts.first?.at.weekday == nil)
         // 今天的点过了：从下一次起
@@ -30,7 +30,7 @@ import UserNotifications
         let all = Queued.from((2...6).map { (a + "#\($0)", "打卡", nil, false, now.addingTimeInterval(Double($0) * 86_400), nil) } + [("later.bbb222", "取快递", nil, false, now.addingTimeInterval(60), nil)])
         let got = Queued.fold(all, rules: Dictionary(uniqueKeysWithValues: (2...6).map { (a + "#\($0)", rule) }))
         #expect(got.map(\.id) == ["later.bbb222", a] && got[1].rule == rule && got[1].at == now.addingTimeInterval(2 * 86_400) && got[0].rule == nil)
-        #expect(got[1].line.contains("工作日 ") && got[1].code == "aaa111")
+        #expect(got[1].line.contains("周一到周五 ") && got[1].code == "aaa111")
         #expect(Rule.base(a + "#4") == a && Rule.ids([a]).count == 6 && Rule.ids([a]).contains(a + "#6"))
     }
 

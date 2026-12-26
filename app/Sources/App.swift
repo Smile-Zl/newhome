@@ -709,6 +709,14 @@ extension FormatStyle where Self == Date.FormatStyle {
     nonisolated static var ai: Date.FormatStyle { Date.FormatStyle(locale: Locale(identifier: "zh_CN"), calendar: Calendar(identifier: .gregorian)) }
 }
 
+extension Date {
+    /// 界面上写「几月几号几点」：不是今年的把年份也写上，过了年才看得出是哪一年
+    nonisolated func moment(_ now: Date = .now) -> String {
+        let f: Date.FormatStyle = .dateTime.month().day().hour().minute().locale(.shown), cal = Calendar.current
+        return formatted(cal.component(.year, from: self) == cal.component(.year, from: now) ? f : f.year())
+    }
+}
+
 extension Locale {
     /// 写日期、时间用的语言：界面是中文时照旧按 zh_CN 写（跟原来一样），英文界面跟着系统
     nonisolated static var shown: Locale {

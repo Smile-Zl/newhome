@@ -100,7 +100,7 @@ struct Connect: View {
                 }
             }
         } header: { Text("API 密钥").head() } footer: { Group {
-            if let t = trouble, t == .key || t == .money || t == .busy { Text(t.words).foregroundStyle(.red) }
+            if let t = trouble, t == .key || t == .money || t == .busy { Text(t == .key && provider.twin && entry.isEmpty ? String(localized: "API 密钥不正确或已失效。如为国际站的密钥，请在下方填写国际站的地址。") : t.words).foregroundStyle(.red) }
             else if trying { checking }
             else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接 \(provider.name)，重新连接将替换现有配置。") } }.foot() }
         Section {

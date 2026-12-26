@@ -120,6 +120,8 @@ struct CoreTests {
         #expect(Trouble(status: 400, body: "Please pass a valid API key") == .key)
         #expect(Trouble(status: 403, body: #"{"error":{"message":"Request not allowed"}}"#) == .road)
         #expect(Trouble(status: 403, body: #"{"error":{"code":"unsupported_country_region_territory"}}"#) == .road)
+        #expect(Trouble(status: 403, body: "<!DOCTYPE html><html><title>Just a moment...</title></html>") == .road)      // 拦截页：不是密钥错
+        #expect(Trouble(status: 403, body: "") == .key)
         #expect(Trouble(status: 429, body: "insufficient_quota") == .money)
         #expect(Trouble(status: 400, body: #"{"error":{"message":"Your credit balance is too low to access the API"}}"#) == .money)
         #expect(Trouble(status: 403, body: #"{"error":{"message":"Please verify your account first"}}"#) == .other("Please verify your account first"))      // 没实名、没开通：照它说的写，不说密钥错

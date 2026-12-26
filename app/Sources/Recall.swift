@@ -789,7 +789,7 @@ extension Home {
                     if let w = str("words") { old = old.filter { $0.text.localizedCaseInsensitiveContains(w) } }
                     let span = end == key ? key : key + " 到 " + end
                     if hits.isEmpty && old.isEmpty { return span + " 没有" + (str("words").map { "提到「\($0)」的" } ?? "") + "聊天记录（早先的消息没记日期，用 words 找）" }
-                    func clock(_ d: Date) -> String { d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) }
+                    func clock(_ d: Date) -> String { (end == key ? "" : Recall.day(d) + " ") + d.formatted(.ai.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) }      // 翻好几天的：每句写上哪天。一律 24 小时，不然手机设成 12 小时制时晚上九点会写成 09:00
                     func cut(_ s: String) -> String { let t = s.split(whereSeparator: \.isNewline).joined(separator: " "); return t.count > 100 ? String(t.prefix(99)) + "…" : t }
                     // 搬过来的和这里的按时间排在一起；换了一段就标一下（不写标题：标题是对方第一句的前几个字）
                     var all: [(at: Date, place: String, line: String)] = old.map { ($0.at, "〔搬过来的旧聊天〕", clock($0.at) + " " + ($0.speaker == "user" ? "对方：" : "你：") + cut($0.text)) }

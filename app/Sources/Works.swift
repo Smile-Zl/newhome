@@ -502,7 +502,7 @@ struct ThingPreview: View {
                 Still(thing: now).aspectRatio(0.62, contentMode: .fit).clipShape(.rect(cornerRadius: 26))
                     .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Color(.separator), lineWidth: 0.5) }
                     .frame(maxHeight: .infinity)
-                Text(String(localized: "创建于 \(now.date.formatted(.dateTime.locale(.shown).month().day().hour().minute()))")).font(.ui(.footnote)).foregroundStyle(.secondary)
+                Text(String(localized: "创建于 \(now.date.moment())")).font(.ui(.footnote)).foregroundStyle(.secondary)
                 if !now.scene {
                     Button { iconing = true } label: {
                         HStack(spacing: 10) {
@@ -539,7 +539,7 @@ struct ThingPreview: View {
                         Menu {
                             Section(header: Text("历史版本").head()) {
                                 ForEach(older.prefix(20)) { v in
-                                    Button(v.date.formatted(.dateTime.locale(.shown).month().day().hour().minute())) { rolling = v }
+                                    Button(v.date.moment()) { rolling = v }
                                 }
                             }
                         } label: { Image(systemName: "clock.arrow.circlepath") }
@@ -562,7 +562,7 @@ struct ThingPreview: View {
                 }
             }
             Button("取消", role: .cancel) { rolling = nil }
-        } message: { v in Text(String(localized: "当前的代码和配套文件将替换为 \(v.date.formatted(.dateTime.locale(.shown).month().day().hour().minute())) 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。")) }
+        } message: { v in Text(String(localized: "当前的代码和配套文件将替换为 \(v.date.moment()) 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。")) }
         .alert("未恢复", isPresented: Binding { rollNote != nil } set: { if !$0 { rollNote = nil } }) { Button("好", role: .cancel) {} } message: { Text(rollNote ?? "") }
         .sheet(isPresented: $iconing) { IconEdit(thing: now).modifier(Follow()) }
         .presentationDetents([.large])
@@ -592,7 +592,7 @@ struct FileRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(url.lastPathComponent).lineLimit(1)
                 if let d = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-                    Text(d.formatted(.dateTime.locale(.shown).month().day().hour().minute())).font(.ui(.caption)).foregroundStyle(.secondary)
+                    Text(d.moment()).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
             Spacer()

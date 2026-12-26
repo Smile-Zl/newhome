@@ -6,6 +6,11 @@ import CryptoKit
 /// 换的时候每一步都能接着做：中途被杀，下次打开要么接着换完，要么把原来的放回去，不会两头落空。
 nonisolated enum Backup {
     static let kind = "newhome-backup"
+    /// 导出时名字里的时间：2027-01-01 0010。日子和钟点都按手机这里的（以前日子是按伦敦的写，杭州早上八点前会写成昨天）
+    static func stamp(_ d: Date) -> String {
+        let f = Date.ISO8601FormatStyle(timeZone: .current).year().month().day().dateTimeSeparator(.space).time(includingFractionalSeconds: false).timeSeparator(.omitted)
+        return String(d.formatted(f).prefix(15))
+    }
     /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去。
     /// 授权（grants）也不带：备份以后收回的，恢复时不能又打开，要用时重新问
     static let keys = ["looks", "worn", "off", "grips_off", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "files.gone", "returnSends", "myName", "forgets", "memoEdits", "media.hidden", "themes",
@@ -342,8 +347,7 @@ extension Home {
             return (nil, String(localized: "「\(list)」中存储的数据暂未整理完成，因此暂不备份。请稍后重试"), 0)
         }
         flush()
-        let stamp = Date.now.formatted(.iso8601.year().month().day()) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "Yowo 备份 " + stamp.replacing(":", with: ""))
+        let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "Yowo 备份 " + Backup.stamp(.now))
         saveThemes()      // 一套都没有也写上空的：恢复时认得出「就是没有」，跟以前没带的分开
         let settings = Backup.settings(queue: await Home.packQueue())
         do {
@@ -408,7 +412,9 @@ struct BackupSection: View {
                 Task {
                     inCloud = await home.cloudAll()
                     looking = false
-                    if inCloud.isEmpty { cloudSaid = String(localized: "iCloud 中没有可恢复的备份") } else { choosing = true }
+                    guard inCloud.isEmpty else { choosing = true; return }
+                    let off = await Task.detached { Cloud.folder() == nil }.value      // 没登录、没开：不说成没有备份
+                    cloudSaid = off ? String(localized: "iCloud 未开启，或此设备未登录 iCloud") : String(localized: "iCloud 中没有可恢复的备份")
                 }
             }
             .disabled(home.cloudBusy || looking || busy || home.restoring)

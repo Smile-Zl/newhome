@@ -335,7 +335,7 @@ struct Desk: View {
         if w.found != nil { return String(localized: "已查到结果，轻点查看") }
         let at = Date(timeIntervalSince1970: w.at), zh = Locale.shown
         if at < .now { return String(localized: "已到时间，轻点继续") }
-        let when = Calendar.current.isDateInToday(at) ? at.formatted(.dateTime.hour().minute().locale(zh)) : at.formatted(.dateTime.month().day().hour().minute().locale(zh))
+        let when = Calendar.current.isDateInToday(at) ? at.formatted(.dateTime.hour().minute().locale(zh)) : at.moment()
         return String(localized: "\(when) 提醒") + (w.tries > 0 ? String(localized: " · 已提前查询 \(w.tries) 次") : "")
     }
 

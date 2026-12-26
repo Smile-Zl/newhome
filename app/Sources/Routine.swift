@@ -66,7 +66,7 @@ nonisolated struct Rule: Codable, Equatable, Sendable {
         let time = String(format: "%02d:%02d", hour, minute)
         switch kind {
         case .daily: return "每天 " + time
-        case .weekdays: return "工作日 " + time
+        case .weekdays: return "周一到周五 " + time
         case .weekly: return "每" + Rule.days[(weekday + 6) % 7] + " " + time
         case .monthly: return "每月 \(day) 日 " + time
         }
@@ -80,7 +80,7 @@ nonisolated struct Rule: Codable, Equatable, Sendable {
         let weekdayName = String(localized: String.LocalizationValue(Rule.days[(weekday + 6) % 7]))
         switch kind {
         case .daily: return String(localized: "每天 \(time)")
-        case .weekdays: return String(localized: "工作日 \(time)")
+        case .weekdays: return String(localized: "周一至周五 \(time)")
         case .weekly: return String(localized: "每\(weekdayName) \(time)")
         case .monthly: return String(localized: "每月 \(day) 日 \(time)")
         }

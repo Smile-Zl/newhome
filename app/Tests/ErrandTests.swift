@@ -13,7 +13,7 @@ import Foundation
         let id = UUID()
         #expect(Ringer.mine(Ringer.head + id.uuidString) && !Ringer.mine("later.x"))
         let q = Queued(id: Ringer.head + id.uuidString, kind: "alarm", text: "起床", at: fri, rule: Rule(.weekdays, fri))
-        #expect(q.line.contains("〔闹钟〕工作日 07:00  起床"))
+        #expect(q.line.contains("〔闹钟〕周一到周五 07:00  起床"))
         #expect(Act(id: "1", name: "alarm", input: #"{"minutes":8,"text":"关火"}"#).gist == "关火")
     }
 

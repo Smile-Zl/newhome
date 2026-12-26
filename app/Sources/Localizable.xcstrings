@@ -903,6 +903,16 @@
         }
       }
     },
+    "API 密钥不正确或已失效。如为国际站的密钥，请在下方填写国际站的地址。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The API key is incorrect or no longer valid. If it is from the provider’s international site, enter that site’s address below."
+          }
+        }
+      }
+    },
     "API 密钥无效": {
       "localizations": {
         "en": {
@@ -4933,6 +4943,16 @@
         }
       }
     },
+    "周一至周五 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monday to Friday at %@"
+          }
+        }
+      }
+    },
     "周三": {
       "localizations": {
         "en": {
@@ -6975,16 +6995,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Expand"
-          }
-        }
-      }
-    },
-    "工作日 %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weekdays at %@"
           }
         }
       }

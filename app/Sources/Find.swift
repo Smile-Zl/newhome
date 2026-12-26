@@ -24,7 +24,7 @@ struct Finder: View {
                 if !words.trimmingCharacters(in: .whitespaces).isEmpty {      // 搜栏里有字：出搜到的；没字：日历
                     if looking { ProgressView().frame(maxWidth: .infinity) }
                     Section {
-                        ForEach(hits) { h in row(h, when: .dateTime.month().day().hour().minute(), mark: words) }
+                        ForEach(hits) { h in row(h, full: true, mark: words) }
                     } header: { Group { if !looking { Text(hits.isEmpty ? "无结果" : "\(hits.count) 条结果\(hits.count >= 60 ? String(localized: "（仅显示最近 60 条）") : "")") } }.head() }
                 } else {
                     Section {
@@ -43,7 +43,7 @@ struct Finder: View {
                     } footer: { Text(days.isEmpty ? "此版本之前的消息没有日期，请使用搜索。" : "选择日期，按时间顺序查看当天所有对话中的消息。").foot() }
                     if !line.isEmpty {
                         Section {
-                            ForEach(line) { h in row(h, when: span ? .dateTime.month().day().hour().minute() : .dateTime.hour().minute(), mark: "") }
+                            ForEach(line) { h in row(h, full: span, mark: "") }
                         } header: { Group { Text("\(line.count) 条消息\(line.count >= Home.dayCap ? String(localized: "（仅显示前 \(Home.dayCap) 条）") : "")") }.head() }
                     } else if !days.isEmpty {
                         Text("当天没有消息").foregroundStyle(.secondary)
@@ -76,13 +76,13 @@ struct Finder: View {
     }
 
     /// 一句：谁、什么时候、原话一小段、在哪段聊天，点了跳过去
-    private func row(_ h: Hit, when: Date.FormatStyle, mark: String) -> some View {
+    private func row(_ h: Hit, full: Bool, mark: String) -> some View {
         Button { go(h) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     let who = h.mine ? myName.trimmingCharacters(in: .whitespaces) : (h.who.flatMap { w in home.minds.first { $0.id == w }?.name ?? home.parted(w)?.name } ?? "AI")      // 写说这句的那一家，不是现在用着的
                     if !who.isEmpty { Text(who).font(.ui(.subheadline).weight(.semibold)) }
-                    if let at = h.at { Text(at.formatted(when.locale(.shown))).font(.ui(.caption)).foregroundStyle(.secondary) }
+                    if let at = h.at { Text(full ? at.moment() : at.formatted(.dateTime.hour().minute().locale(.shown))).font(.ui(.caption)).foregroundStyle(.secondary) }
                     Spacer()
                 }
                 Text(Finder.mark(h, mark)).font(.ui(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
