@@ -2065,7 +2065,8 @@ import UserNotifications
         return all.map(line)
     }
 
-    func save() {
+    /// stay：列表里的位置不动（撤销刚才的删除：没有新消息，不该跳到最上面）
+    func save(stay: Bool = false) {
         let first = bubbles.first(where: \.mine)
         guard first != nil || skip > 0 else { return }
         if UserDefaults.standard.string(forKey: "removed.whole") == id.uuidString { UserDefaults.standard.removeObject(forKey: "removed.whole") }      // 删空以后又说了新的：这段还要，下次打开不能删
@@ -2084,7 +2085,7 @@ import UserNotifications
         var entry = Entry(id: id, title: title, date: Home.spoke(bubbles.filter { !$0.empty }.map(\.at), was: was?.date), who: group ? nil : whose, group: group ? members : nil, last: Home.preview(bubbles))
         entry.pinned = was?.pinned
         if let at { entries[at] = entry } else { entries.insert(entry, at: 0) }
-        if entry.pinned != true, was.map({ entry.date > $0.date }) ?? true {      // 新开的、有新消息的：跳到置顶的下面、其余的最上面。置顶的不挪
+        if entry.pinned != true, !stay || at == nil, was.map({ entry.date > $0.date }) ?? true {      // 新开的、有新消息的：跳到置顶的下面、其余的最上面。置顶的不挪
             var all = entries
             all.removeAll { $0.id == entry.id }
             all.insert(entry, at: Home.top(all))
@@ -2462,6 +2463,7 @@ import UserNotifications
             let all = Home.partings.filter { one in !minds.contains { $0.id == one.key } && (one.key == p.id || one.value.key == p.id) && (!p.own || one.value.base == base) }
             if let old = all[p.id] != nil ? p.id : all.keys.sorted().first, let was = all[old] {
                 (fresh.id, fresh.link, fresh.name, fresh.avatar) = (old, old == p.id ? nil : p.id, was.name, was.avatar)
+                if let m = was.model, models.contains(m) { fresh.model = m }      // 以前选的那个模型还在：接着用，不悄悄换成别的
                 Companion.save(old, was.me)
                 Home.partings[old] = nil
                 Home.unlook(old)
@@ -2557,7 +2559,7 @@ import UserNotifications
     }
 
     /// 断开的那几家：名字、头像、Prompt 和记忆怎么分，接回来接着用。断着的时候不算数
-    struct Parting: Codable { var name: String; var avatar: String?; var base: String; var key: String; var me: Companion }
+    struct Parting: Codable { var name: String; var avatar: String?; var base: String; var key: String; var me: Companion; var model: String? }
     private static var partingsRead: [String: Parting]?      // 每个气泡都要问：读过一次就记着
     static var partings: [String: Parting] {
         get {
@@ -2588,7 +2590,7 @@ import UserNotifications
         Home.unlook(mind.id)
         var me = Companion.of(mind.id)
         me.reach = .off      // 主动消息接回来要重新打开
-        Home.partings[mind.id] = Parting(name: mind.name, avatar: mind.avatar, base: mind.base, key: mind.keyID, me: me)
+        Home.partings[mind.id] = Parting(name: mind.name, avatar: mind.avatar, base: mind.base, key: mind.keyID, me: me, model: mind.model)
         Companion.forget(mind.id)
         Reach.forget(mind.id)
         if members.count > 1 { settleRoom() }
@@ -2857,8 +2859,8 @@ extension Home {
         Task { for (t, k) in rings where k.rule != nil || k.at > Date.now.timeIntervalSince1970 {
             do { try await Ringer.set(t, k, tint: tint) } catch { flash(String(localized: "闹钟「\(k.text)」未能恢复，请重新设定")) }
         } }
+        save(stay: true)
         Task { for q in back where q.trigger is UNLocationNotificationTrigger || (q.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map({ $0 > .now }) ?? false { try? await UNUserNotificationCenter.current().add(q) } }
-        save()
     }
 
     /// 撤销的时间过了（或者又删了别的、换了对话）：真删图和录音，撤掉里面排着的提醒

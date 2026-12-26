@@ -1844,7 +1844,9 @@ extension Home {
     }
 
     /// 这一条里的图：发的、AI 画的、从相册拿出来的、外部工具给的
-    func shots(_ b: Bubble) -> [String] { b.pictures + b.acts.filter { ["draw", "photos"].contains($0.name) || $0.name.hasPrefix(Mcp.prefix) }.compactMap(\.shot) }
+    func shots(_ b: Bubble) -> [String] { b.pictures + b.acts.filter(Home.showy).compactMap(\.shot) }
+    /// 这一步摆出来了一张图
+    nonisolated static func showy(_ a: Act) -> Bool { a.shot != nil && (["draw", "photos"].contains(a.name) || a.name.hasPrefix(Mcp.prefix)) }
     /// 这一条里的文件：发的，和 AI 写的文档
     func papers(_ b: Bubble) -> [String] { b.files + b.acts.filter { $0.name == "make_file" }.compactMap { Home.madeFile($0.result) } }
     /// 这一条里的表情
@@ -2189,7 +2191,7 @@ struct LongText: View {
         var fresh = true      // now 里还没放东西
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             var rest = line
-            while rest.count > size * 2 {
+            while rest.index(rest.startIndex, offsetBy: size * 2 + 1, limitedBy: rest.endIndex) != nil {      // 只往前数这么多：几十万字一整行的代码，每次都数到底会卡死
                 if !fresh { out.append(now); now = ""; fresh = true }
                 let head = rest.prefix(size), stop = head.lastIndex { "。！？；，、,.;>}) ".contains($0) }
                 var end = stop.map { rest.index(after: $0) }.flatMap { rest.distance(from: rest.startIndex, to: $0) > size / 2 ? $0 : nil } ?? head.endIndex

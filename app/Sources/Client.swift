@@ -504,9 +504,7 @@ nonisolated struct Client: Sendable {
         if status != nil {
             if search, at(400, 403, 404, 422), has("web_search", "enable_search", "search") { return .search }      // 这个账号、这个模型不让联网搜
         } else if search, has("web_search", "enable_search") { return .search }
-        if status != nil {
-            if !blind, at(400, 404, 415, 422), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(why) { return .eyes(Client.oddPicture(why)) }      // 看不了图
-        }
+        if !blind, at(400, 404, 415, 422), turns.contains(where: { !$0.pictures.isEmpty || !$0.shots.isEmpty }), Client.sightless(why) { return .eyes(Client.oddPicture(why)) }      // 看不了图（有的中转先回 200，在流里才说）
         guard at(400, 404, 422) else { return nil }
         if new, Client.briefless(why), !Client.noSearch(Client.briefSpot(base, model)) { return .brief }
         if new, Client.stale(why), turns.contains(where: { !$0.raw.isEmpty }) { return .stale }

@@ -35,7 +35,7 @@ extension Home {
     func past(_ u: URL) -> URL { fileDir.appending(path: ".past").appending(path: u.lastPathComponent) }
 
     /// 换成新的，原来那份留作上一份。先把要留的写好再换，最后才顶掉更早的上一份：哪一步没地方存了，两份都还是原样
-    private func trade(_ u: URL, to new: Data, keeping now: Data) -> Bool {
+    func trade(_ u: URL, to new: Data, keeping now: Data) -> Bool {
         let fm = FileManager.default, slot = past(u), next = slot.deletingLastPathComponent().appending(path: "." + UUID().uuidString)
         do {
             try fm.createDirectory(at: slot.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -133,7 +133,7 @@ extension Home {
     }
 
     /// 结果里写的文件名
-    static func madeFile(_ result: String) -> String? {
+    nonisolated static func madeFile(_ result: String) -> String? {
         guard result.hasPrefix("存好了「"), let a = result.firstIndex(of: "「"), let b = result.firstIndex(of: "」"), a < b else { return nil }
         return String(result[result.index(after: a)..<b])
     }
@@ -981,7 +981,8 @@ private struct DocEditor: View {
     private var key: String { "doc/" + url.lastPathComponent }
 
     private func save() {
-        if (try? Home.pack(text, url.pathExtension).write(to: url, options: .atomic)) != nil { home.filesVersion += 1; was = text; dismiss() } else { failed = true }
+        let new = Home.pack(text, url.pathExtension)      // 原来那份留作上一份：叫 AI 换回去，换到的是这次保存以前的
+        if (try? Data(contentsOf: url)).map({ $0 == new || home.trade(url, to: new, keeping: $0) }) ?? ((try? new.write(to: url, options: .atomic)) != nil) { home.filesVersion += 1; was = text; dismiss() } else { failed = true }
     }
 
     var body: some View {

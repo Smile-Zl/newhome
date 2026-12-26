@@ -174,7 +174,7 @@ nonisolated struct Hold: Sendable {
         if fm.fileExists(atPath: home.appending(path: c.id).path(percentEncoded: false)) { try fm.moveItem(at: home.appending(path: c.id), to: trash) }
         var l = all()
         l.removeAll { $0.id == c.id }
-        try keep(l)
+        do { try keep(l) } catch { try? fm.moveItem(at: trash, to: home.appending(path: c.id)); throw error }      // 目录没写成：原件放回去，不留一条点不开的
         if !goneNames.contains(c.name) { try? JSONEncoder().encode(Array((goneNames + [c.name]).suffix(500))).write(to: goneList, options: .atomic) }
     }
 

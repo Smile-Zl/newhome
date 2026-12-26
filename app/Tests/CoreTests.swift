@@ -976,7 +976,7 @@ struct CoreTests {
         }
         let big = Trouble(status: 413, body: "<html>413 Request Entity Too Large</html>")
         #expect(big == .other("prompt is too long (413)") && !big.words.contains("413"))
-        #expect(!Home.overflow("messages.3.content.0.image: image exceeds the maximum size of 5 MB") && Home.overflow("Request exceeds the maximum size"))      // 嫌的是一张图：压聊天没用
+        #expect(Home.overflow("prompt is too long because it contains too many images") && !Home.overflow("messages.3.content.0.image: image exceeds the maximum size of 5 MB") && Home.overflow("Request exceeds the maximum size"))      // 嫌的是一张图：压聊天没用
         #expect(Trouble.other("别的原因").words == "别的原因" && !Home.overflow(Trouble.other("prompt is too long").words))
     }
 
@@ -1171,6 +1171,15 @@ struct CoreTests {
         try shelf.save(Page(id: b, lines: [pic]), [Entry(id: b, title: "新家", date: at(12))])
         #expect(await home.dayLines("2026-12-09").map(\.text) == [String(localized: "[图片]")])
         #expect(await home.rangeLines("2026-12-09", "2026-12-09").isEmpty)      // 给 AI 查的那条路照旧只要有字的
+        var act = Act(id: "1", name: "photos", input: "{}")
+        act.shot = "b.jpg"
+        var out = line(false, "", at(12))
+        #expect(Finder.sign(out) == nil)
+        out.acts = [act]
+        #expect(Finder.sign(out) == String(localized: "[图片]"))      // 从相册拿出来的也算
+        // 几十万字一整行：切得动
+        let took = ContinuousClock().measure { #expect(LongText.cut(String(repeating: "abc;", count: 100_000)).joined().count == 400_000) }
+        #expect(took < .seconds(10), "\(took)")
         #expect(Home.head("短") == "短" && Home.head(String(repeating: "字", count: 301)).hasSuffix("字…"))
     }
 

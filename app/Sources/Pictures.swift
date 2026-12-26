@@ -220,10 +220,11 @@ extension Home {
         func left() -> Bool { live().contains { $0.mine && !$0.pictures.isEmpty && $0.sight.isEmpty } }
         guard !sighting, left() else { return }
         sighting = true
+        let chat = id
         Task {
-            while left() { await readPictures() }      // 认的这会儿又发来的，接着认
+            while id == chat, left() { await readPictures() }      // 认的这会儿又发来的，接着认。换了对话就停，那边回复时再认自己的
             sighting = false
-            if !writing { save() }      // 回复比认字先完：补存一次
+            if id == chat, !writing { save() }      // 回复比认字先完：补存一次
         }
     }
 

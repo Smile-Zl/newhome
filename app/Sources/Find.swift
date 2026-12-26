@@ -205,9 +205,10 @@ extension Finder {
     /// 没有字的一条发的是什么（跟对话列表里写的一样）。什么都没有的是空的
     nonisolated static func sign(_ l: Page.Line) -> String? {
         if l.voice != nil { return String(localized: "[语音]") }
-        if l.files?.isEmpty == false { return String(localized: "[文件]") }
-        if l.meme != nil || l.acts?.contains(where: { $0.meme != nil }) == true { return String(localized: "[表情]") }
-        return l.pictures?.isEmpty == false || l.acts?.contains(where: { $0.name == "draw" && $0.shot != nil }) == true ? String(localized: "[图片]") : nil
+        let acts = l.acts ?? []
+        if l.files?.isEmpty == false || acts.contains(where: { $0.name == "make_file" && Home.madeFile($0.result) != nil }) { return String(localized: "[文件]") }
+        if l.meme != nil || acts.contains(where: { $0.meme != nil }) { return String(localized: "[表情]") }
+        return l.pictures?.isEmpty == false || acts.contains(where: { Home.showy($0) }) ? String(localized: "[图片]") : nil
     }
 
     /// 一段字里有没有：原样的有就给原样，隔着记号的给去掉记号的

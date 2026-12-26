@@ -118,6 +118,7 @@ struct AskPage: View {
         guard !t.isEmpty, waiting.isEmpty else { return }
         let id = failed.flatMap { $0.text == t && Date.now.timeIntervalSince($0.at) < 120 ? $0.id : nil } ?? UUID().uuidString
         failed = nil
+        link.answers[id] = nil      // 用同一个编号再问的：上回的原因不当成这回的答案（真答成过的，手机会马上再给一遍）
         (asked, text, answer, note, waiting) = (t, "", "", "", id)
         voice.stopSpeaking(at: .immediate)
         Task {

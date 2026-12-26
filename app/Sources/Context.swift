@@ -28,8 +28,8 @@ extension Home {
     /// 那一家说「装不下了」的各种说法
     nonisolated static func overflow(_ why: String) -> Bool {
         let w = why.lowercased()
-        if w.contains("image"), !w.contains("token"), !w.contains("context") { return false }      // 嫌的是某一张图太大：压聊天没用
-        return ["prompt is too long", "context length", "context_length", "maximum context", "context window", "too many tokens", "input is too long", "reduce the length", "超出最大", "上下文长度", "超过最大", "上下文过长", "range of input length", "exceeded model token limit", "exceeds the maximum number of tokens", "exceed max message tokens", "maximum prompt length", "max_seq_len", "prompt 超长", "request_too_large", "exceeds the maximum size"].contains { w.contains($0) }
+        return ["prompt is too long", "context length", "context_length", "maximum context", "context window", "too many tokens", "input is too long", "reduce the length", "超出最大", "上下文长度", "超过最大", "上下文过长", "range of input length", "exceeded model token limit", "exceeds the maximum number of tokens", "exceed max message tokens", "maximum prompt length", "max_seq_len", "prompt 超长", "request_too_large"].contains { w.contains($0) }
+            || w.contains("exceeds the maximum size") && !w.contains("image")      // 嫌的是某一张图太大：压聊天没用
     }
 
     /// 还要原样发的那些：提要盖过的不算。halfway：搜到一半、还没字的那段也要（真发给它的时候）

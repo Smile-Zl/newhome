@@ -161,7 +161,7 @@ extension Home {
 
     /// 退到后台时：开着、隔了一天以上、有东西可备份，就备份一份到 iCloud。
     func cloudAuto() {
-        guard cloudOn, !entries.isEmpty || !things.isEmpty || !hold.all().isEmpty || cloudAt != nil, Cloud.due(cloudAt), !cloudBusy else { return }      // 对话删光了的也接着备份：不然换手机时，删掉的又回来了
+        guard cloudOn, !cloudBusy, Cloud.due(cloudAt), !entries.isEmpty || cloudAt != nil || !things.isEmpty || !hold.all().isEmpty || !files().isEmpty else { return }      // 对话删光了的也接着备份：不然换手机时，删掉的又回来了
         Task { _ = await cloudBackupNow() }
     }
 
@@ -181,8 +181,8 @@ extension Home {
         guard !lease.expired else { return String(localized: "后台时间不足，备份已取消，下次将自动重试") }
         let gone = lease.gone
         do {
-            let (to, spare) = try await Task.detached { () throws -> (URL, String?) in      // 对话删光以后：留着最后一份还有对话的，万一是误删。没记过的（早先的版本备份的），就是这台最近那份
-                let spare = empty ? last ?? Cloud.list(root).first { Cloud.owner($0) == Cloud.device.id }?.lastPathComponent : nil
+            let (to, spare) = try await Task.detached { () throws -> (URL, String?) in      // 对话删光以后：留着最后一份还有对话的，万一是误删。没记过的（早先的版本备份的），就是这台最近那份。头一次备份就没有对话的，记个空的：以后不为它多留
+                let spare = empty ? last ?? Cloud.list(root).first { Cloud.owner($0) == Cloud.device.id }?.lastPathComponent ?? "" : nil
                 return (try Cloud.store(made, into: root, spare: spare, gone: { gone.value }), spare)
             }.value
             if let spare { UserDefaults.standard.set(spare, forKey: "cloud.lastTalks") }

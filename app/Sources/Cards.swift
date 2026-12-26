@@ -263,6 +263,9 @@ struct CardEdit: View {
     let done: (Card) -> Void
     @State private var size: CardSize = .small
     @State private var outside = Outside()
+    @State private var was: Card?      // 打开时的样子
+    @State private var leaving = false
+    private var dirty: Bool { was.map { $0 != card } ?? false }
 
     var body: some View {
         Form {
@@ -295,9 +298,11 @@ struct CardEdit: View {
         .modifier(Floor())
         .navigationTitle(card.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { if dirty { leaving = true } else { dismiss() } } }
             ToolbarItem(placement: .confirmationAction) { Button(adding ? "添加小组件" : "保存") { done(card); dismiss() }.disabled(card.name.trimmingCharacters(in: .whitespaces).isEmpty) }
         }
+        .onAppear { if was == nil { was = card } }
+        .modifier(KeepEdits(dirty: dirty, leaving: $leaving))      // 改到一半往下拉：先问，不悄悄丢掉
         .task(id: card) {
             let got = await Outside.fetch(for: card)
             if !Task.isCancelled { outside = got }

@@ -14,7 +14,7 @@ extension Home {
             let next = d["action"] as? String == "next", was = Home.playing(player), spot = player.indexOfNowPlayingItem
             func moved() -> Bool { player.nowPlayingItem != nil && (Home.playing(player) != was || player.indexOfNowPlayingItem != spot) }
             if next { player.skipToNextItem() } else { player.skipToPreviousItem() }
-            for _ in 0..<8 where !moved() { try? await Task.sleep(for: .milliseconds(200)) }
+            for _ in 0..<8 where player.nowPlayingItem == nil || Home.playing(player) == was { try? await Task.sleep(for: .milliseconds(200)) }
             guard player.nowPlayingItem != nil else { return next ? "没切成：后面没有歌了" : "没切成：前面没有歌了" }
             return (moved() ? next ? "下一首：" : "上一首：" : "没切成，还是：") + Home.playing(player)
         case "now": return player.playbackState == .playing ? "正在放：" + Home.playing(player) : "现在没在放歌" + (player.nowPlayingItem == nil ? "" : "（停在：\(Home.playing(player))）")

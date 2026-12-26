@@ -910,7 +910,8 @@ extension Home {
     }
 
     /// parts：配套的文件照这一份，不看写到一半的草稿（对方自己改代码时）
-    func make(_ d: [String: Any], parts: [String: String]? = nil) async -> String {
+    /// carry：换回以前的一版时，连那一版用的资料一起换回去
+    func make(_ d: [String: Any], parts: [String: String]? = nil, carry past: String?? = .none) async -> String {
         let name = (d["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if name.isEmpty { return "没写名字" }
         let old = things.last { $0.name == name }      // 只认一模一样的名字：自己做一个 Budget，不能盖掉现成的「记账」
@@ -963,7 +964,7 @@ extension Home {
         }
         let id = UserDefaults.standard.integer(forKey: "thing") + 1
         UserDefaults.standard.set(id, forKey: "thing")
-        var carry = old?.carry
+        var carry: String? = past ?? old?.carry
         if let c = (d["carry"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty {
             guard !gripsOff.contains(.readCarried) else { return "「读带过来的数据」关着，倒不进去。对方想要就先用 set_switch 打开" }
             guard let found = hold.near(c) else { return "没有叫「\(c)」的带过来的数据。" + carriedBrief }
@@ -1050,7 +1051,7 @@ extension Home {
         draftFiles[now.name] = nil
         let r = await make(["name": now.name, "kind": v.scene ? "background" : "page", "html": html,      // 那一版当时是背景还是应用，照那一版的
                             "files": then.map { ["path": $0.key, "content": $0.value] as [String: Any] },
-                            "remove_files": current.keys.filter { then[$0] == nil }])
+                            "remove_files": current.keys.filter { then[$0] == nil }], carry: .some(v.carry))
         if !r.hasPrefix("做好了"), things.contains(where: { $0.root == now.root }) { drafts[now.name] = draft; draftFiles[now.name] = draftParts }      // 没换成：写到一半的草稿原样留着
         return r
     }
