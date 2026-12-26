@@ -1121,6 +1121,7 @@ import UserNotifications
             (now.text, now.hearing) = (t, false)      // 去了别处又回来的：眼前这个是重新读出来的，不是原来那个
             touched(now)
             save()
+            lineTurn += 1
             if quiet { return }
             if writing { cutIn(t) } else { later() }      // 它正在回：这句插进去，它下一步就看得到；不另起一个
         }
@@ -1325,11 +1326,11 @@ import UserNotifications
 
     func again() {
         // 群里后一家只贴了个表情：挪到前一家的话前面，重说的是看得见的那句（按钮就在它底下）
-        if let i = bubbles.lastIndex(where: { !$0.nod }), i < bubbles.count - 1, !bubbles[i].mine, bubbles[(i + 1)...].allSatisfy({ $0.who != bubbles[i].who }) {
+        if let i = bubbles.lastIndex(where: { !$0.nod }), i < bubbles.count - 1, !bubbles[i].mine, bubbles[(i + 1)...].contains(where: { $0.who != bubbles[i].who }) {
             var at = i
             while at > 0, !bubbles[at - 1].mine, bubbles[at - 1].who == bubbles[i].who { at -= 1 }
-            let nods = Array(bubbles[(i + 1)...])
-            bubbles.removeSubrange((i + 1)...)
+            let nods = bubbles[(i + 1)...].filter { $0.who != bubbles[i].who }, own = bubbles[(i + 1)...].filter { $0.who == bubbles[i].who }
+            bubbles.replaceSubrange((i + 1)..., with: own)
             bubbles.insert(contentsOf: nods, at: at)
         }
         let was = bubbles.last.map { $0.mine ? "" : $0.who } ?? ""      // 群里重说、接着说的是哪一家

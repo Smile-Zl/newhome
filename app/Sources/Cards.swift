@@ -20,6 +20,13 @@ extension Card {
 }
 
 extension Home {
+    /// 存的时候已经并成一行了的：开头那几个动作去掉
+    nonisolated static func unact(_ s: String) -> String {
+        var t = Substring(s)
+        while let a = t.first, "（(".contains(a), let z = t.firstIndex(where: { "）)".contains($0) }), Piece.isAct(t[...z]) { t = t[t.index(after: z)...].drop(while: \.isWhitespace) }
+        return t.isEmpty ? String(localized: "新消息") : String(t)
+    }
+
     /// 把近况交给小组件：各家最近一句、用量、小程序、外观颜色。没变不写
     func publishGlance(force: Bool = false) {
         guard force || UIApplication.shared.applicationState == .background || Date.now.timeIntervalSince(Home.glancedAt) > 5 else {
@@ -52,7 +59,7 @@ extension Home {
             if let mine = latest[r.ai], mine.at < r.at { latest[r.ai] = nil }
         }
         var all = g.replies.filter { r in latest[r.ai] == nil && minds.contains { $0.id == r.ai } && (r.chat == nil || (r.chat != id.uuidString || skip > 0) && entries.contains { $0.id.uuidString == r.chat }) }      // 删了的对话、删了的那句：不留在桌面上
-        if look.act == "hide" { all = all.map { var r = $0; r.text = oneLine(r.text); return r } }      // 后来才设成不显示动作的：以前存的也去掉
+        if look.act == "hide" { all = all.map { var r = $0; r.text = Home.unact(r.text); return r } }      // 后来才设成不显示动作的：以前存的也去掉
         all += latest.values
         g.replies = all.sorted { $0.at > $1.at }
         let day = Ledger.day()

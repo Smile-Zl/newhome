@@ -83,7 +83,7 @@ extension Home {
     private func wake(_ m: Mind) async {
         // 跟它最近的那段单聊（没有聊过就不突然冒出来）
         guard let e = entries.filter({ $0.who == m.id && $0.group == nil }).max(by: { $0.date < $1.date }) else { Reach.set(m.id, nil); return }
-        let shelf = shelf
+        let shelf = shelf, knew = (memoEdits, off.contains(.memory))
         guard let page = await Task.detached(operation: { shelf.tail(e.id) }).value else { Reach.set(m.id, nil); return }
         // 对方这几分钟正在跟它聊：不插一条进去，过一会儿再看
         if let last = page.lines.last(where: { $0.mine })?.at, Date.now.timeIntervalSince(last) < 5 * 60 { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); return }
@@ -105,10 +105,11 @@ extension Home {
         }
         let lastSaid = page.lines.last(where: { $0.mine })?.at.map { "对方上次说话：" + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
         let now = "现在是 " + Date.now.formatted(.ai.year().month().day().weekday(.wide).hour().minute()) + "（" + TimeZone.current.identifier + "）"
-        let start = Date.now, brain = m.keyID + "|" + m.model, knew = (memoEdits, off.contains(.memory))
+        let start = Date.now, brain = m.keyID + "|" + m.model
         let plans = readOK("calendar_read") ? await calendarRead(["days": 2]) : ""      // 有日历权限：看看这两天有什么安排
         let ask = [now, lastSaid, plans.isEmpty ? "" : "这两天的日程：\n" + plans, me.isEmpty ? "" : "你自己的样子和你们怎么相处：\n" + me.joined(separator: "\n"), notes.isEmpty ? "" : "你记得的：\n" + notes.joined(separator: "\n"), lines.isEmpty ? "" : "最近聊的：\n" + lines.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let system = "你在这里叫「\(m.name)」。" + Home.wish(m.id) + Reach.rules
+        guard knew == (memoEdits, off.contains(.memory)) else { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)); return }      // 翻着的时候忘掉了什么：手上这份旧了，过一会儿再来
         let client = m.client
         let work = Task { @MainActor () throws -> Said? in
             try await hear(client.reply([Turn(mine: true, text: ask)], model: m.model, system: system, hands: false), model: m.model, base: m.base)

@@ -239,6 +239,7 @@ import SwiftUI
             wire.barge = 0
             wire.speaking = true
             var spoken = 0
+            var voices: [String] = []      // 群里：送去念的每一截是谁的
             let until = Date.now.addingTimeInterval(180)
             while !Task.isCancelled, phase != .ended, !cut, Date.now < until {
                 if closing { break }      // 正在淡出：不打断、不重接
@@ -249,11 +250,13 @@ import SwiftUI
                 home.markCall(from: mine)      // 回的话一边写一边记上，写完存的时候就带着
                 let busy = home.writing || home.holding
                 if let n = Call.next(reply, from: spoken, first: spoken == 0, done: !busy) {
-                    if let who = Call.voice(home, after: mine, at: spoken) { talker = who }
+                    let who = home.isGroup ? Call.voice(home, after: mine, at: spoken) ?? voices.last ?? "" : ""
                     spoken = n.1
                     let t = Call.plain(Call.mute(n.0))
-                    if !t.isEmpty { phase = .speaking; wire.say(t); talked = true }
+                    if !t.isEmpty { phase = .speaking; wire.say(t); talked = true; if home.isGroup { voices.append(who) } }
                 }
+                let at = voices.count - wire.left      // 正放到第几截：名字、头像等真放到了才换
+                if voices.indices.contains(at), talker != voices[at] { talker = voices[at] }
                 if !busy, spoken >= reply.count, !wire.playing { break }
                 try? await Task.sleep(for: .milliseconds(20))      // 打断要快
             }
@@ -578,6 +581,8 @@ nonisolated final class Wire: @unchecked Sendable {
 
     var level: Float { lock.withLock { _level } }
     var quietFor: Double { lock.withLock { Date.now.timeIntervalSince(lastVoice) } }
+    /// 还有几截没放完（正放着的也算）
+    var left: Int { lock.withLock { queued } }
     var playing: Bool { lock.withLock { queued > 0 } || synth.isSpeaking }
     /// AI 在出声时，她连着开口说了多久
     var barge: Double { get { lock.withLock { _barge } } set { lock.withLock { _barge = newValue } } }

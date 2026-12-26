@@ -278,7 +278,7 @@ nonisolated enum Backup {
         }
         // 换上的小程序数据就是准的：不再去浏览器里搬（那里可能是这台手机以前别的小程序的）
         defaults.set(Date.distantPast, forKey: "stashSince")
-        for k in ["removed.whole", "removed.media", "vault.masked"] { defaults.removeObject(forKey: k) }      // 换之前删到一半的那段：恢复回来的不能照着再删一遍；有没有盖住的话也换了一份库，重新认
+        for k in ["removed.whole", "removed.media", "vault.masked", "grants"] { defaults.removeObject(forKey: k) }      // 换之前删到一半的那段：恢复回来的不能照着再删一遍；有没有盖住的话、准谁看哪一份，也都重新认
         // 样子和开关：先写，最后才删等着换的那份，被打断了下次还会再写一遍
         if p == nil, exists(sheet) { return true }      // 这会儿读不出来：聊天已经换上了，等着换的那份留着，下次打开接着换外观和开关
         if let p,

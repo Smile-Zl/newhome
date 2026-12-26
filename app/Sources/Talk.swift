@@ -818,7 +818,7 @@ private struct Row: View {
 
     /// 回复开头：头像、名字
     private func header(_ who: String) -> some View {
-        let by = Crowd.author(bubble, members: home.members), speaker: Mind? = home.isGroup ? home.minds.first { $0.id == by } ?? home.parted(by) : home.said(bubble)
+        let by = Crowd.author(bubble, members: home.members), speaker: Mind? = home.members.count > 1 ? home.minds.first { $0.id == by } ?? home.parted(by) : home.said(bubble)
         return HStack(spacing: 6) {
             if paint.avatar, let speaker { Avatar(mind: speaker, side: 22).accessibilityHidden(true) }
             if home.members.count > 1 || paint.names { Text(who).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }
@@ -1697,12 +1697,12 @@ struct ModelChip: View {
         if !home.orphan, let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || now.spares != nil || !now.models.contains(now.model) || !now.efforts.isEmpty {
             Menu {
                 // 按服务商分；挑哪个都是给眼前这个它换大脑
-                let links = (home.isGroup ? home.minds.filter { home.members.contains($0.id) } : home.minds + home.minds.flatMap(\.stored)).reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
+                let links = (home.members.count > 1 ? home.minds.filter { home.members.contains($0.id) } : home.minds + home.minds.flatMap(\.stored)).reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
                 ForEach(links, id: \.keyID) { src in
                     Section(header: Text(Provider.all.first { $0.id == src.keyID }?.name ?? src.name).head()) {
                         ForEach(src.models.prefix(40), id: \.self) { m in
                             Button {
-                                if src.keyID == now.keyID { home.use(now, m) } else if !home.isGroup { home.rebrain(now, from: src, model: m) } else { home.use(src, m) }
+                                if src.keyID == now.keyID { home.use(now, m) } else if home.members.count < 2 { home.rebrain(now, from: src, model: m) } else { home.use(src, m) }
                             } label: {
                                 if src.keyID == now.keyID, m == now.model { Label(m, systemImage: "checkmark") } else { Text(m) }
                             }
@@ -1830,13 +1830,18 @@ private struct PickBar: View {
 extension Home {
     /// 导出时写的名字：群里各是各的
     func author(_ b: Bubble) -> String {
-        guard isGroup else { return said(b)?.name ?? "AI" }
+        guard members.count > 1 else { return said(b)?.name ?? "AI" }
         let by = Crowd.author(b, members: members)
         return minds.contains { $0.id == by } ? Crowd.name(by, minds: minds) : parted(by)?.name ?? Crowd.name(by, minds: minds)
     }
 
     /// 这一条引用的那句（前面「谁说的：」去掉，几行并成一行）
-    func quoted(_ b: Bubble) -> String? { b.quote.map { $0.drop { $0 != "：" }.dropFirst().split(whereSeparator: \.isNewline).joined(separator: " ") } }
+    func quoted(_ b: Bubble) -> String? {
+        guard let q = b.quote.map({ String($0.drop { $0 != "：" }.dropFirst()) }) else { return nil }
+        func line(_ s: String) -> String { s.split(whereSeparator: \.isNewline).joined(separator: " ") }
+        let less = look.act == "hide" ? line(Call.mute(q)) : ""      // 不显示的动作，引用里也不露
+        return less.isEmpty ? line(q) : less
+    }
 
     /// 这一条里的图：发的、AI 画的、从相册拿出来的、外部工具给的
     func shots(_ b: Bubble) -> [String] { b.pictures + b.acts.filter { ["draw", "photos"].contains($0.name) || $0.name.hasPrefix(Mcp.prefix) }.compactMap(\.shot) }

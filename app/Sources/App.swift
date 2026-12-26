@@ -401,12 +401,12 @@ struct Grips: View {
                 Toggle("游戏开发", isOn: $engines)
             } header: { Text("开发").head() } footer: { Text("开启后 AI 可以制作 2D、3D 游戏，支持横屏和游戏手柄。不制作游戏时建议关闭，以减少发送给 AI 的内容。").foot() }
             .disabled(home.off.contains(Part.make))
-            if !home.grants.filter({ $0.kind != "no" }).isEmpty || !home.helpers.isEmpty {
+            if !home.grants.filter({ $0.kind != "no" }).isEmpty || !home.aids.isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
                         Text(String(localized: "\(g.name) · 授权给 \(home.aiName(g.ai))")).swipeActions { Button("撤销授权", role: .destructive) { home.revoke(g) } }
                     }
-                    ForEach(home.helpers) { h in
+                    ForEach(home.aids) { h in
                         Text(String(localized: "\(h.what) · 授权给 \(h.who)")).swipeActions { Button("撤销授权", role: .destructive) { home.revoke(h) } }
                     }
                 } header: { Text("已授权的内容").head() } footer: { Text("向左轻扫可撤销授权。撤销后，AI 再次使用时会重新请求许可。").foot() }
