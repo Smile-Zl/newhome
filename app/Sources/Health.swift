@@ -137,7 +137,7 @@ extension Home {
     /// 存盘前把读到的健康数据拿掉：苹果不许把个人健康信息放进 iCloud（备份会进 iCloud）
     nonisolated static func unhealthy(_ acts: [Act]) -> [Act] {
         acts.map { a in
-            guard a.name == "health_read", !a.result.isEmpty else { return a }
+            guard a.name == "health_read", !a.result.isEmpty, !a.refused || a.result.hasPrefix("〔") else { return a }      // 没读成的那句里没有健康数据，原样留着：重开还是画叉
             var b = a
             b.result = "（读过健康数据，原始数据不保存）"
             return b

@@ -40,7 +40,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         "这个应用删掉了", "back 要写", "files 每个", "文件名「", "文件名不对", "拆开的文件最多", "这段在", "对方叫停了", "试跑的时候", "跑起来有错", "这种后缀", "太长了", "已经有一个叫", "已有同名", "找不到这个应用", "记忆库没打开",
         "聊天换了", "这条是", "关于你自己的已经", "叫这个名字的不止", "正在问对方", "只接着一家", "至少要两家", "要写任务名", "盯网页要写", "要写清楚", "电脑上还没", "便签的", "便签要写", "倒数日要写", "贴纸的", "贴纸要写", "照片要写",
         "照片的 style", "只有便签", "积木 kind", "日期写成", "app、note 要写", "app 写小应用", "widget 写", "交上去了，可是没拿到单号", "这个时间", "只能定", "时间写成", "日子不对", "要重复就", "几分钟后响的不能",
-        "闹钟不能", "快捷指令的名字不对",
+        "闹钟不能", "快捷指令的名字不对", "对方这次不让", "那一版找不到了", "这会儿打不开",
     ]
 
     /// 没做成，别摆出来（那一步画叉，合成一句时算进「未完成」）。看回话的头一句：「没…」「对方没让…」，或者说完原因跟一句「，没改」
@@ -53,15 +53,19 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         if name == "read_page" { return !result.isEmpty && !["〔", "已经读完了", "看过了"].contains(where: line.hasPrefix) }      // 读到了的开头是固定的，别的都是没读成的原因
         if ["没", "「", "还没", "对方没", "对方不让", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了", "天气没查到", "搜索没成功", "打不开", "网址不对", "这个网址", "这个网页", "这一页没读出来", "这张打不开", "这张没存", "这个外部工具已经"].contains(where: line.hasPrefix) { return true }
         if Act.flops.contains(where: line.hasPrefix) || line.firstMatch(of: /^(?:找到|有) \d+ (?:条|个).{0,6}，(?:不知道|没动)/) != nil || line.firstMatch(of: /^#\d+ 是对方亲手写的/) != nil { return true }
-        if line.firstMatch(of: /^[^，。：；「（]{0,8}好了/) != nil, !line.contains("好了，可是") { return false }      // 「定好了：提醒「今天，没做。」」：后面是对方自己的字，不看
+        if line.firstMatch(of: /^[^，。：；「（]{0,8}好了/) != nil, line.firstMatch(of: /^[^，。：；「（]{0,8}好了，可是/) == nil { return false }      // 「定好了：提醒「今天，没做。」」：后面是对方自己的字，不看
         if line.firstMatch(of: /^[a-z_]+ (?:认不出|只能|写成|不能)/) != nil { return true }
-        if name == "contact", line.hasPrefix("给「") { return ["没发", "发不了", "没有能发"].contains(where: line.contains) }      // 写好了，对方没点发送；这台设备发不了
+        if name == "contact", line.hasPrefix("给「") { let said = line.range(of: "」：").map { String(line[$0.upperBound...]) } ?? line; return ["没发", "发不了", "没有能发"].contains(where: said.contains) }      // 写好了，对方没点发送；这台设备发不了
         if name.hasPrefix(Mcp.prefix) { return result.range(of: "〕\n").map { result[$0.upperBound...].hasPrefix("出错了：") } ?? false }
         return !Act.reading.contains(name) && line.firstMatch(of: /[，。；）](?:都|什么都|一项都|先)?没有?(?:动|改|记|画|做|点|看|搜|加|定|交|写|换|存|发|打开|拿掉)(?:成|上)?(?:[，。；：（]|$)/) != nil
     }
 
     /// 给别家看、压进提要时跟在后面的那一句：没做成的要写明，不然当成已经办好了
-    var fate: String { !refused ? "" : ["对方没让", "对方没同意", "对方没允许", "对方不让", "对方还没同意"].contains(where: result.hasPrefix) ? "，对方没同意" : "，没做成" }
+    var fate: String {
+        guard refused else { return "" }
+        if result.hasPrefix("交上去了") { return "，已经交上去、钱可能已经花了，没拿到单号，别再交一次" }      // 光写没做成，别家会再做一遍
+        return ["对方没让", "对方没同意", "对方没允许", "对方不让", "对方这次不让", "对方还没同意"].contains(where: result.hasPrefix) ? "，对方没同意" : "，没做成"
+    }
 
     /// 做的东西叫什么
     var thing: String { (JSON.read(input)?["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -69,14 +73,14 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     /// 整页的代码只带最近的，再往前要看就用 read_made
     var slim: Act {
         var a = self
-        if name == "read_made" { a.result = "看过了" }
+        if name == "read_made", !refused { a.result = "看过了" }
         if name == "look_at_screen" || name == "look_at_file" || name == "photos" || name == "draw" || name == "read_page" || name.hasPrefix(Mcp.prefix) { a.shot = nil }      // 以前截的屏、看过的画面不跟着发
         if name == "ask_ai", !result.hasPrefix(Home.answered) {      // 没问成（不让发、停了）：那段原文不留在聊天里往后发
             var d = JSON.read(input) ?? [:]
             d["ask"] = "（没发出去，内容不带）"
             a.input = JSON.write(d)
         }
-        if Home.outside(name) { a.result = "看过了，要再看就再读一次" }      // 网上的话只带到下一句：再往后不提防了，原文也就不带
+        if Home.outside(name) { a.result = refused ? "没成，要用就再试一次" : "看过了，要再看就再读一次" }      // 网上的话只带到下一句：再往后不提防了，原文也就不带
         if ["read_carried", "read_data", "look_around"].contains(name), a.result.count > 300, !refused { a.result = "看过了，要再看就再读一次" }      // 读过的原文不跟着每次都发
         if name == "make_file", var d = JSON.read(input), (d["content"] as? String ?? "").count > 1000 {
             d["content"] = "（在文档里存着，要看用 read_made）"
@@ -93,7 +97,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var brief: String {
         let d = JSON.read(input) ?? [:]
         let v = { (k: String) in d[k] as? String ?? "" }
-        let ok = result.hasPrefix("做好了")
+        let ok = ["做好了", "换好了", "已经有「"].contains(where: result.hasPrefix)      // 新做的、只换图标的、本来就装着的
         let opened = (d["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? d["url"] as? String ?? ""
         return switch name {
         case "make": d["back"] != nil ? (ok ? String(localized: "恢复到以前的版本：\(thing)") : String(localized: "未能恢复版本：\(thing)")) : (ok ? String(localized: "编写代码：\(thing)，运行正常") : String(localized: "编写代码：\(thing)，存在错误，需要修改"))

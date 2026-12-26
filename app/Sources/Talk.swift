@@ -1938,7 +1938,7 @@ struct Steps: View {
             let d = Act.doing(now.name)
             return (d.isEmpty ? String(localized: "正在处理") : d) + (acts.count > 1 ? String(localized: " · 第 \(i)/\(acts.count) 步") : "")
         }
-        let bad = acts.filter(\.refused).count
+        let real = acts.filter { $0.name != "load_tools" }, bad = (real.isEmpty ? acts : real).filter(\.refused).count      // 跟那一句说的是同一批
         return Steps.summary(acts) + (bad > 0 ? String(localized: " · \(bad) 项未完成") : "")
     }
 
@@ -1997,7 +1997,7 @@ struct Steps: View {
                                 Text(a.brief).font(.ui(.subheadline))
                                 if !a.result.isEmpty {
                                     let other = a.name == "ask_ai"      // 别家说的整段给她看
-                                    Text((other && a.result.hasPrefix(Home.answered) ? String(a.result.dropFirst(Home.answered.count)) : ActBlocks.clean(a.result)).prefix(other ? 4000 : 120)).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(other ? nil : 2)
+                                    Text((other && a.result.hasPrefix(Home.answered) ? String(a.result.dropFirst(Home.answered.count)) : ActBlocks.shown(a)).prefix(other ? 4000 : 120)).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(other ? nil : 2)
                                 }
                             }
                             Spacer(minLength: 0)

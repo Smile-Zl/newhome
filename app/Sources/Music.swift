@@ -10,8 +10,8 @@ extension Home {
         case "resume":
             guard player.nowPlayingItem != nil else { return "现在没有可以接着放的歌，可以说想听什么" }
             player.play(); return "接着放了：" + Home.playing(player)
-        case "next": player.skipToNextItem(); try? await Task.sleep(for: .milliseconds(300)); return "下一首：" + Home.playing(player)
-        case "previous": player.skipToPreviousItem(); try? await Task.sleep(for: .milliseconds(300)); return "上一首：" + Home.playing(player)
+        case "next": player.skipToNextItem(); try? await Task.sleep(for: .milliseconds(300)); return player.nowPlayingItem == nil ? "没切成：后面没有歌了" : "下一首：" + Home.playing(player)
+        case "previous": player.skipToPreviousItem(); try? await Task.sleep(for: .milliseconds(300)); return player.nowPlayingItem == nil ? "没切成：前面没有歌了" : "上一首：" + Home.playing(player)
         case "now": return player.playbackState == .playing ? "正在放：" + Home.playing(player) : "现在没在放歌" + (player.nowPlayingItem == nil ? "" : "（停在：\(Home.playing(player))）")
         case "play":
             let words = (d["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
