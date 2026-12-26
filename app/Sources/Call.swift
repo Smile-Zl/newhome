@@ -481,8 +481,8 @@ nonisolated enum Voice {
         for p in ["能不能", "可不可以", "可以", "麻烦", "请", "你", "再", "please", "canyou", "couldyou"] where t.hasPrefix(p) { t.removeFirst(p.count) }
         func has(_ w: [String]) -> Bool { w.contains(t) }
         if has(["恢复正常", "恢复默认", "还是原来那样", "backtonormal", "resettodefault"]) { (pace, loud, patience) = (1, 1, 1); return String(localized: "好，都恢复原样了。") }
-        if has(["说慢点", "慢一点", "慢点说", "太快了", "说慢些", "讲慢点", "slowdown", "slower", "speakslower", "talkslower", "toofast", "speakmoreslowly"]) { pace -= 0.15; return String(localized: "好，我说慢一点。") }
-        if has(["说快点", "快一点", "快点说", "太慢了", "讲快点", "speedup", "faster", "speakfaster", "talkfaster", "tooslow"]) { pace += 0.15; return String(localized: "好，我说快一点。") }
+        if has(["说慢点", "慢一点", "慢点说", "太快了", "说慢些", "讲慢点", "slowdown", "slower", "speakslower", "talkslower", "toofast", "speakmoreslowly", "slowdownalittle", "slowdownabit", "speakalittleslower", "speakabitslower", "talkalittleslower", "talkabitslower"]) { pace -= 0.15; return String(localized: "好，我说慢一点。") }
+        if has(["说快点", "快一点", "快点说", "太慢了", "讲快点", "speedup", "faster", "speakfaster", "talkfaster", "tooslow", "speakmorequickly", "speakalittlefaster", "speakabitfaster", "talkalittlefaster", "talkabitfaster"]) { pace += 0.15; return String(localized: "好，我说快一点。") }
         if has(["大声点", "大点声", "声音大点", "听不清", "speakup", "louder", "speaklouder", "canthearyou", "icanthearyou"]) {
             if loud >= 1 { return String(localized: "我已经是最大声了，你可以用音量键调大。") }
             loud += 0.25

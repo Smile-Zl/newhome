@@ -71,7 +71,7 @@ input.amt{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;paddi
 <div id="list"></div>
 <script>
 // 界面是英文时换成英文（newhome.lang 由 App 给）；存的数据照旧是中文
-const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"上个月": "Previous Month", "下个月": "Next Month", "支出": "Expenses", "收入": "Income", "记一笔": "Add Entry", "金额": "Amount", "备注": "Note", "餐饮": "Food", "交通": "Transport", "购物": "Shopping", "娱乐": "Entertainment", "生活": "Living", "其他": "Other", "工资": "Salary", "红包": "Gifts", "删除": "Delete", "编辑": "Edit", "日期": "Date", "保存": "Save", "取消": "Cancel"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
+const EN=(window.newhome&&newhome.lang)==='en', L=EN?{"¥0.00": "0.00", "上个月": "Previous Month", "下个月": "Next Month", "支出": "Expenses", "收入": "Income", "记一笔": "Add Entry", "金额": "Amount", "备注": "Note", "餐饮": "Food", "交通": "Transport", "购物": "Shopping", "娱乐": "Entertainment", "生活": "Living", "其他": "Other", "工资": "Salary", "红包": "Gifts", "删除": "Delete", "编辑": "Edit", "日期": "Date", "保存": "Save", "取消": "Cancel"}:{}, t=s=>Object.hasOwn(L,s)?L[s]:s, LOC=EN?(/^en/i.test(navigator.language)?navigator.language:'en-US'):'zh-CN';
 if(EN){document.documentElement.lang='en';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(L[k])n.nodeValue=n.nodeValue.replace(k,L[k])}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&L[v])e.setAttribute(a,L[v])}}
 const OUT=['餐饮','交通','购物','娱乐','生活','其他'], IN=['工资','红包','其他'];
 // 编号重了、没编号的（AI 写的有时会这样）：补一个，不然点这条会改到另一条

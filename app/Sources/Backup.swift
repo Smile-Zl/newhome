@@ -347,7 +347,7 @@ extension Home {
             return (nil, String(localized: "「\(list)」中存储的数据暂未整理完成，因此暂不备份。请稍后重试"), 0)
         }
         flush()
-        let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: "Yowo 备份 " + Backup.stamp(.now))
+        let out = URL.temporaryDirectory.appending(path: "备份-\(UUID().uuidString)").appending(path: String(localized: "Yowo 备份 \(Backup.stamp(.now))"))
         saveThemes()      // 一套都没有也写上空的：恢复时认得出「就是没有」，跟以前没带的分开
         let settings = Backup.settings(queue: await Home.packQueue())
         do {

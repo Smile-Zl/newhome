@@ -82,7 +82,7 @@ targets:
       properties:
         CFBundleLocalizations: [zh-Hans, en]      # 中文、英文
         CFBundleDisplayName: Yowo
-        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleDevelopmentRegion: en      # 手机是法语、日语这种没翻译的：看英文，不看中文
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # 点桌面小组件打开 App：newhome://chat、newhome://app/编号
@@ -151,7 +151,7 @@ targets:
       properties:
         CFBundleLocalizations: [zh-Hans, en]      # 中文、英文
         CFBundleDisplayName: Yowo
-        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleDevelopmentRegion: en      # 手机是法语、日语这种没翻译的：看英文，不看中文
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
@@ -180,6 +180,7 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleLocalizations: [zh-Hans, en]      # 中文、英文
+        CFBundleDevelopmentRegion: en
         CFBundleDisplayName: Yowo
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -206,7 +207,7 @@ targets:
       properties:
         CFBundleLocalizations: [zh-Hans, en]      # 中文、英文
         CFBundleDisplayName: Yowo
-        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleDevelopmentRegion: en      # 手机是法语、日语这种没翻译的：看英文，不看中文
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

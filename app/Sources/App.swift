@@ -718,6 +718,9 @@ extension Date {
 }
 
 extension Locale {
+    /// 界面是不是中文
+    nonisolated static var chinese: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true }
+
     /// 写日期、时间用的语言：界面是中文时照旧按 zh_CN 写（跟原来一样），英文界面跟着系统
     nonisolated static var shown: Locale {
         Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? Locale(identifier: "zh_CN") : .autoupdatingCurrent

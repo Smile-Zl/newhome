@@ -480,3 +480,5 @@ Sources	生成图片		Generate Images
 Sources	修改图片		Edit Images
 Sources	API 密钥不正确或已失效。如为国际站的密钥，请在下方填写国际站的 API 地址。		The API key is incorrect or no longer valid. If it is from the provider’s international site, enter that site’s API address below.
 Sources	其余 %lld 个文件（一次最多添加 50 个）		one:%lld other file (up to 50 files can be added at a time)|other:%lld other files (up to 50 files can be added at a time)
+Sources	Yowo 备份 %@		Yowo Backup %@
+Sources	查看使用说明		View User Guide

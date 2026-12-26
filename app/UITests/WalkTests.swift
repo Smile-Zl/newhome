@@ -1511,6 +1511,15 @@ final class WalkTests: XCTestCase {
         sleep(2)
         shot("英-对话")
         app.terminate()
+        // 手机是没翻译的语言：看英文，不看中文。繁体的看它落在哪一种
+        for (lang, name) in [("fr", "法语"), ("ja", "日语"), ("zh-Hant-TW", "繁体")] {
+            app.launchArguments = ["-AppleLanguages", "(\(lang))", "-tabs", "-startSettings", "-appearance.mode", "light"]
+            start(app)
+            sleep(3)
+            shot("英-手机是" + name)
+            if name != "繁体" { XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 15), name + "手机上不是英文") }
+            app.terminate()
+        }
     }
 
     /// 一条什么排版都有的回复：深色浅色各看一遍

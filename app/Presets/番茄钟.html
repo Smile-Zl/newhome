@@ -94,7 +94,7 @@ function tick(){
   $('#what').textContent=t(st.m==='f'?'专注':'休息');
   $('#go').textContent=t(st.end?'暂停':(r<total?'继续':'开始'));
   $('#go').classList.toggle('pause',!!st.end);
-  $('#count').textContent=st.done;
+  $('#count').textContent=st.done;if(EN)$('#count').nextSibling.nodeValue=st.done===1?' focus session':' focus sessions';
   $('#dots').innerHTML='<i></i>'.repeat(Math.min(st.done,24));
   document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===st.m));
   if(st.end)requestAnimationFrame(()=>setTimeout(tick,250));

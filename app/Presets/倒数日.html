@@ -76,7 +76,7 @@ function form(x){edit=x?x.i:null;base=x?{...x,y:!!x.y}:null;$('#name').value=x?x
 function draw(){
   const list=order(today()), top=first(today());
   show();
-  if(top){const n=left(top);$('#hero').innerHTML=`<small>${top.n.replace(/</g,'&lt;')}</small><b>${n===0?(EN?'Today':'今天'):Math.abs(n)}</b><span>${n===0?(EN?'Today':'就是今天'):(EN?(n>0?'days left · ':'days ago · '):(n>0?'天后 · ':'天前 · '))+next(top).toLocaleDateString(LOC,{month:'long',day:'numeric',weekday:'short'})}</span>`}
+  if(top){const n=left(top);$('#hero').innerHTML=`<small>${top.n.replace(/</g,'&lt;')}</small><b>${n===0?(EN?'Today':'今天'):Math.abs(n)}</b><span>${n===0?(EN?'Today':'就是今天'):(EN?(Math.abs(n)===1?'day':'days')+(n>0?' left · ':' ago · '):(n>0?'天后 · ':'天前 · '))+next(top).toLocaleDateString(LOC,{month:'long',day:'numeric',weekday:'short'})}</span>`}
   else{$('#hero').innerHTML=EN?'<small>Add a Date</small><b>·</b><span>Exams, birthdays, anniversaries, holidays…</span>':'<small>添加一个日子</small><b>·</b><span>考试、生日、纪念日、假期……</span>'}
   $('#wrap').style.display=list.length?'':'none';
   $('#list').innerHTML=list.map(x=>{const n=left(x);return `<div class="it ${x===top?'top':''}"><div class="t" role="button" data-e="${x.i}"><div>${x.n.replace(/</g,'&lt;')}</div><small>${next(x).toLocaleDateString(LOC,{year:'numeric',month:'long',day:'numeric'})}${x.y?(EN?' · Yearly':' · 每年'):''}</small></div><div class="n"><small>${words(n)}</small><b>${Math.abs(n)}</b>${EN?'':' 天'}</div><button class="x ${sure===x.i?'sure':''}" data-i="${x.i}" aria-label="${t('删除')}">${sure===x.i?t('删除'):'×'}</button></div>`}).join('');

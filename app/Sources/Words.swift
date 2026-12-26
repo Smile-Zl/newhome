@@ -11,7 +11,18 @@ nonisolated enum Piece: Equatable {
         guard s.count >= 4, let a = s.first, let z = s.last, "（(".contains(a), "）)".contains(z) else { return false }
         let inner = s.dropFirst().dropLast()
         guard !inner.contains(where: { "（()）".contains($0) }) else { return false }
-        return inner.filter { $0.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) } }.count >= 2
+        return inner.filter { $0.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) } }.count >= 2 || acting(inner)
+    }
+
+    /// 英文写的动作：(smiles)、(leans a little closer)。几个词、只有字母，头两个词里有一个是动词的样子；(optional)、(see below) 这种说明不算
+    private static func acting(_ s: Substring) -> Bool {
+        let words = s.split(separator: " ")
+        guard (1...8).contains(words.count), s.allSatisfy({ $0.isASCII && $0.isLetter || " ,'’.…-".contains($0) }) else { return false }
+        let plain: Set<String> = ["this", "thus", "plus", "always", "perhaps", "sometimes", "thanks", "during", "nothing", "something", "anything", "everything", "including", "excluding", "assuming", "meaning"]
+        return words.prefix(2).contains { w in
+            let x = w.lowercased().trimmingCharacters(in: .punctuationCharacters)
+            return x.count > 3 && !plain.contains(x) && (x.hasSuffix("ing") || x.hasSuffix("s") && !x.hasSuffix("ss") && !x.hasSuffix("us"))
+        }
     }
 
     /// 这一行是代码块的开头或收尾。「```npm i```」整句写在一行里的不是，后面的话还是话

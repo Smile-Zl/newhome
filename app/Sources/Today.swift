@@ -83,6 +83,9 @@ enum Today {
     }
 
     /// 时间线左边那一格写什么
+    /// 钟点那一栏多宽：英文带 AM、PM，要宽一些
+    static var wide: CGFloat { Locale.chinese ? 44 : 70 }
+
     static func stamp(_ i: TodayItem) -> String {
         if i.late { return String(localized: "逾期") }
         guard let at = i.at else { return i.kind == .event ? String(localized: "全天") : String(localized: "今天") }

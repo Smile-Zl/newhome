@@ -8,6 +8,12 @@
             "state": "translated",
             "value": "%@ Replied"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 回复了"
+          }
         }
       }
     },
@@ -17,6 +23,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Paused"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 回复已暂停"
           }
         }
       }
@@ -28,6 +40,12 @@
             "state": "translated",
             "value": "Weather for %@ is unavailable."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 天气暂不可用"
+          }
         }
       }
     },
@@ -37,6 +55,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Is Replying"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在回复"
           }
         }
       }
@@ -48,6 +72,12 @@
             "state": "translated",
             "value": "The AI’s latest reply appears here."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 的最新回复会显示在这里"
+          }
         }
       }
     },
@@ -57,6 +87,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Medium"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中"
           }
         }
       }
@@ -68,6 +104,12 @@
             "state": "translated",
             "value": "Moderate Rain"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中雨"
+          }
         }
       }
     },
@@ -77,6 +119,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moderate Snow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中雪"
           }
         }
       }
@@ -88,6 +136,12 @@
             "state": "translated",
             "value": "No More Events Today"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天没有更多日程"
+          }
         }
       }
     },
@@ -97,6 +151,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Tokens Today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日 %@ token"
           }
         }
       }
@@ -108,6 +168,12 @@
             "state": "translated",
             "value": "Tokens Today"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日 token"
+          }
         }
       }
     },
@@ -117,6 +183,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Today’s Events"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日日程"
           }
         }
       }
@@ -128,6 +200,12 @@
             "state": "translated",
             "value": "Countdown"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "倒数日"
+          }
         }
       }
     },
@@ -137,6 +215,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Countdown: Set a date."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "倒数日：请设置日期"
           }
         }
       }
@@ -148,6 +232,12 @@
             "state": "translated",
             "value": "Allow calendar access to show today’s events."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许访问日历后显示今日日程"
+          }
         }
       }
     },
@@ -157,6 +247,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shortcuts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入口"
           }
         }
       }
@@ -168,6 +264,12 @@
             "state": "translated",
             "value": "All Day"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全天"
+          }
         }
       }
     },
@@ -177,6 +279,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Freezing Drizzle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冻毛毛雨"
           }
         }
       }
@@ -188,6 +296,12 @@
             "state": "translated",
             "value": "Freezing Rain"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冻雨"
+          }
         }
       }
     },
@@ -197,6 +311,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shared File"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享的文件"
           }
         }
       }
@@ -208,6 +328,12 @@
             "state": "translated",
             "value": "Replying"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复中"
+          }
         }
       }
     },
@@ -217,6 +343,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reply paused"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复已暂停"
           }
         }
       }
@@ -228,6 +360,12 @@
             "state": "translated",
             "value": "Create one in Yowo under Settings → Appearance → Home Screen Widgets"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Yowo 的「设置 → 外观 → 桌面小组件」中创建"
+          }
         }
       }
     },
@@ -237,6 +375,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partly Cloudy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多云"
           }
         }
       }
@@ -248,6 +392,12 @@
             "state": "translated",
             "value": "Large"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大"
+          }
         }
       }
     },
@@ -257,6 +407,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mostly Clear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大致晴朗"
           }
         }
       }
@@ -268,6 +424,12 @@
             "state": "translated",
             "value": "Heavy Rain"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大雨"
+          }
         }
       }
     },
@@ -277,6 +439,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heavy Snow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大雪"
           }
         }
       }
@@ -288,6 +456,12 @@
             "state": "translated",
             "value": "Days"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天"
+          }
         }
       }
     },
@@ -297,6 +471,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weather"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天气"
           }
         }
       }
@@ -308,6 +488,12 @@
             "state": "translated",
             "value": "Weather data: Open-Meteo (CC BY 4.0)"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天气数据：Open-Meteo（CC BY 4.0）"
+          }
         }
       }
     },
@@ -317,6 +503,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weather: Set a location."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天气：请设置地点"
           }
         }
       }
@@ -328,6 +520,12 @@
             "state": "translated",
             "value": "Chat"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话"
+          }
         }
       }
     },
@@ -337,6 +535,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chat Shortcut"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话入口"
           }
         }
       }
@@ -348,6 +552,12 @@
             "state": "translated",
             "value": "Small"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小"
+          }
         }
       }
     },
@@ -357,6 +567,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mini App"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小程序"
           }
         }
       }
@@ -368,6 +584,12 @@
             "state": "translated",
             "value": "Mini App Shortcut"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小程序入口"
+          }
         }
       }
     },
@@ -377,6 +599,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mini App Data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小程序数据"
           }
         }
       }
@@ -388,6 +616,12 @@
             "state": "translated",
             "value": "No mini app data yet."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小程序暂无数据"
+          }
         }
       }
     },
@@ -397,6 +631,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Widget"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小组件"
           }
         }
       }
@@ -408,6 +648,12 @@
             "state": "translated",
             "value": "Light Rain"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小雨"
+          }
         }
       }
     },
@@ -417,6 +663,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Light Snow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小雪"
           }
         }
       }
@@ -428,6 +680,12 @@
             "state": "translated",
             "value": "Today"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "就在今天"
+          }
         }
       }
     },
@@ -437,6 +695,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除"
           }
         }
       }
@@ -448,6 +712,12 @@
             "state": "translated",
             "value": "Deleted. Touch and hold to choose another."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除。长按可重新选择"
+          }
         }
       }
     },
@@ -458,6 +728,12 @@
             "state": "translated",
             "value": "Disconnected"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已断开"
+          }
         }
       }
     },
@@ -467,6 +743,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Paused"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停"
           }
         }
       }
@@ -490,6 +772,12 @@
               }
             }
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已过 %lld 天"
+          }
         }
       }
     },
@@ -499,6 +787,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heavy Rain Showers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强阵雨"
           }
         }
       }
@@ -510,6 +804,12 @@
             "state": "translated",
             "value": "Open Yowo"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Yowo"
+          }
         }
       }
     },
@@ -519,6 +819,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens Yowo and starts recording. When you finish, it is sent to the AI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Yowo 并开始录音，录音结束后发送给 AI。"
           }
         }
       }
@@ -530,6 +836,12 @@
             "state": "translated",
             "value": "Open Yowo and take a photo. The photo is added to the message field."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Yowo 并拍照，照片会放入输入框。"
+          }
         }
       }
     },
@@ -539,6 +851,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens Yowo and starts a new conversation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Yowo，开始一段新的对话。"
           }
         }
       }
@@ -550,6 +868,12 @@
             "state": "translated",
             "value": "Ask with Camera"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍照提问"
+          }
         }
       }
     },
@@ -559,6 +883,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字"
           }
         }
       }
@@ -570,6 +900,12 @@
             "state": "translated",
             "value": "New Conversation"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建对话"
+          }
         }
       }
     },
@@ -579,6 +915,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shows a widget you created in Yowo. Create and edit widgets in the app under Settings → Appearance → Home Screen Widgets."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示你在 Yowo 中创建的小组件。可在 App 的「设置 → 外观 → 桌面小组件」中新建和修改。"
           }
         }
       }
@@ -590,6 +932,12 @@
             "state": "translated",
             "value": "Clear"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "晴"
+          }
         }
       }
     },
@@ -599,6 +947,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Replies Yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无回复"
           }
         }
       }
@@ -610,6 +964,12 @@
             "state": "translated",
             "value": "Latest Reply"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近回复"
+          }
         }
       }
     },
@@ -619,6 +979,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unknown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知"
           }
         }
       }
@@ -630,6 +996,12 @@
             "state": "translated",
             "value": "%@ This Month"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本月 %@"
+          }
         }
       }
     },
@@ -639,6 +1011,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Replying…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回复…"
           }
         }
       }
@@ -650,6 +1028,12 @@
             "state": "translated",
             "value": "Drizzle"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毛毛雨"
+          }
         }
       }
     },
@@ -659,6 +1043,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用量"
           }
         }
       }
@@ -670,6 +1060,12 @@
             "state": "translated",
             "value": "Sample"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例"
+          }
         }
       }
     },
@@ -680,6 +1076,12 @@
             "state": "translated",
             "value": "Snow Grains"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "米雪"
+          }
         }
       }
     },
@@ -689,6 +1091,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ask by Voice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音提问"
           }
         }
       }
@@ -712,6 +1120,12 @@
               }
             }
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有 %lld 天"
+          }
         }
       }
     },
@@ -721,6 +1135,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose a widget you created in Yowo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个在 Yowo 中创建的小组件。"
           }
         }
       }
@@ -732,6 +1152,12 @@
             "state": "translated",
             "value": "Choose Widget"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择小组件"
+          }
         }
       }
     },
@@ -741,6 +1167,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lock Screen Circular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁屏圆形"
           }
         }
       }
@@ -752,6 +1184,12 @@
             "state": "translated",
             "value": "Lock Screen Rectangular"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁屏长条"
+          }
         }
       }
     },
@@ -761,6 +1199,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Touch and hold to edit, then choose a widget you created"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长按进行编辑，选择一个已创建的小组件"
           }
         }
       }
@@ -772,6 +1216,12 @@
             "state": "translated",
             "value": "Overcast"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阴"
+          }
         }
       }
     },
@@ -781,6 +1231,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rain Showers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阵雨"
           }
         }
       }
@@ -792,6 +1248,12 @@
             "state": "translated",
             "value": "Snow Showers"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阵雪"
+          }
         }
       }
     },
@@ -801,6 +1263,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thunderstorm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雷阵雨"
           }
         }
       }
@@ -812,6 +1280,12 @@
             "state": "translated",
             "value": "Thunderstorm with Hail"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雷阵雨伴冰雹"
+          }
         }
       }
     },
@@ -821,6 +1295,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fog"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雾"
           }
         }
       }

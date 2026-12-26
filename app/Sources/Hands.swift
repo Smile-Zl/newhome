@@ -85,7 +85,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "make": d["back"] != nil ? (ok ? String(localized: "恢复到以前的版本：\(thing)") : String(localized: "未能恢复版本：\(thing)")) : (ok ? String(localized: "编写代码：\(thing)，运行正常") : String(localized: "编写代码：\(thing)，存在错误，需要修改"))
         case "make_file": String(localized: "编写文档：\(v("name"))")
         case "look_around": String(localized: "查看 App 概况")
-        case "read_guide": String(localized: "查看使用说明：\(v("words"))")
+        case "read_guide": Locale.chinese ? String(localized: "查看使用说明：\(v("words"))") : String(localized: "查看使用说明")      // 查的词是照手册写的中文
         case "look_at_screen": String(localized: "查看屏幕")
         case "send_sticker": String(localized: "发送表情")
         case "look_at_file": String(localized: "查看「\(v("name"))」的画面")

@@ -8,6 +8,12 @@
             "state": "translated",
             "value": "Today"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天"
+          }
         }
       }
     },
@@ -17,6 +23,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Events Today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天没有日程"
           }
         }
       }
@@ -28,6 +40,12 @@
             "state": "translated",
             "value": "No events today. Reminders access isn’t allowed."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天没有日程（未允许访问提醒事项）"
+          }
         }
       }
     },
@@ -37,6 +55,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "No events today. Calendar access isn’t allowed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天没有日程（未允许访问日历）"
           }
         }
       }
@@ -48,6 +72,12 @@
             "state": "translated",
             "value": "Refresh"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新"
+          }
         }
       }
     },
@@ -57,6 +87,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发消息"
           }
         }
       }
@@ -68,6 +104,12 @@
             "state": "translated",
             "value": "Couldn’t send. Keep your iPhone nearby and try again."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送失败。请将 iPhone 放在附近后重试。"
+          }
         }
       }
     },
@@ -77,6 +119,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live Heart Rate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时心率"
           }
         }
       }
@@ -88,6 +136,12 @@
             "state": "translated",
             "value": "Completed, %@"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成，%@"
+          }
         }
       }
     },
@@ -97,6 +151,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "When on, Apple Watch continuously measures your heart rate so the AI can see your current heart rate. This uses more battery. The workout isn’t saved after you turn it off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。"
           }
         }
       }
@@ -108,6 +168,12 @@
             "state": "translated",
             "value": "To-Do, %@"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待办，%@"
+          }
         }
       }
     },
@@ -117,6 +183,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heart Rate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "心率"
           }
         }
       }
@@ -128,6 +200,12 @@
             "state": "translated",
             "value": "Heart rate measuring was interrupted. Turn it on again."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "心率测量已中断，请重新开启。"
+          }
         }
       }
     },
@@ -137,6 +215,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heart rate measuring stopped."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "心率测量已停止。"
           }
         }
       }
@@ -148,6 +232,12 @@
             "state": "translated",
             "value": "Unable to connect to iPhone. Keep your iPhone nearby."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 iPhone。请将 iPhone 放在附近。"
+          }
         }
       }
     },
@@ -157,6 +247,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Read Aloud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "朗读"
           }
         }
       }
@@ -168,6 +264,12 @@
             "state": "translated",
             "value": "Reminders access isn’t allowed, so only events are shown."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未允许访问提醒事项，此处仅显示日程"
+          }
         }
       }
     },
@@ -177,6 +279,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calendar access isn’t allowed, so only to-dos are shown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未允许访问日历，此处仅显示待办"
           }
         }
       }
@@ -188,6 +296,12 @@
             "state": "translated",
             "value": "Couldn’t turn on. If a workout is in progress, end it first, and make sure Yowo is allowed to read heart rate in the Health app on your iPhone."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能开启。如果正在进行体能训练，请先结束，并确认已在 iPhone 的「健康」中允许 Yowo 读取心率。"
+          }
         }
       }
     },
@@ -197,6 +311,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unable to load. Keep your iPhone nearby, then tap Refresh in the upper-right corner."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能读取。请将 iPhone 放在附近，然后轻点右上角的刷新。"
           }
         }
       }
@@ -208,6 +328,12 @@
             "state": "translated",
             "value": "No heart rate was detected, so measuring was turned off. Make sure you’re wearing your watch snugly and that Yowo is allowed to read heart rate in the Health app on your iPhone."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。"
+          }
         }
       }
     },
@@ -217,6 +343,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "BPM"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次/分"
           }
         }
       }
@@ -228,6 +360,12 @@
             "state": "translated",
             "value": "Replying"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回复"
+          }
         }
       }
     },
@@ -237,6 +375,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Measuring"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在测量"
           }
         }
       }
@@ -248,6 +392,12 @@
             "state": "translated",
             "value": "Loading"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取"
+          }
         }
       }
     },
@@ -257,6 +407,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "This watch can’t read health data."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此手表无法读取健康数据"
           }
         }
       }
@@ -268,6 +424,12 @@
             "state": "translated",
             "value": "Timed out waiting for a reply. Try again later."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待回复超时，请稍后重试。"
+          }
         }
       }
     },
@@ -277,6 +439,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allow access to Calendars and Reminders on the Yowo Home page on your iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 iPhone 的 Yowo 首页允许访问日历和提醒事项"
           }
         }
       }

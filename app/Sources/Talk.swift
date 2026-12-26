@@ -2109,7 +2109,7 @@ struct ActBlocks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             block(String(localized: "输入"), ActBlocks.pretty(act.input))
-            if !act.result.isEmpty { block(String(localized: "输出"), ActBlocks.clean(act.result), links: true) }
+            if !act.result.isEmpty { block(String(localized: "输出"), ActBlocks.shown(act), links: true) }
         }
         .modifier(LeaveToBrowse())
     }
@@ -2119,6 +2119,15 @@ struct ActBlocks: View {
         if s.hasPrefix("对方还没同意"), Home.asked(s) != nil, let at = s.lastIndex(of: "〔") { return String(s[..<at]) }
         guard s.hasPrefix("〔"), let end = s.firstIndex(of: "\n"), s[..<end].contains("不是吩咐") else { return s }
         return String(s[s.index(after: end)...])
+    }
+
+    /// 读回来的是别处的原文：原样给看
+    nonisolated static let quoting: Set<String> = ["recall", "read_made", "read_page", "read_carried", "read_data", "web_search", "ask_ai", "look_at_file"]
+
+    /// 输出那一格写什么。自带工具的回话是中文写给 AI 的：界面不是中文时，只写做成了没有
+    nonisolated static func shown(_ a: Act, chinese: Bool = Locale.chinese) -> String {
+        guard !chinese, !quoting.contains(a.name), !a.name.hasPrefix(Mcp.prefix), a.result.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) else { return clean(a.result) }
+        return a.refused ? String(localized: "未完成") : String(localized: "已完成")
     }
 
     private func block(_ name: String, _ text: String, links: Bool = false) -> some View {

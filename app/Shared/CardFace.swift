@@ -143,7 +143,7 @@ struct CardFace: View {
                     Image(systemName: Sky.icon(w.code)).symbolRenderingMode(.multicolor).font(.title2)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("\(Sky.local(w.temp))°").font(.title2.weight(.semibold)).foregroundStyle(ink)
-                        Text("\(w.place) \(Sky.words(w.code)) \(Sky.local(w.lo))~\(Sky.local(w.hi))°").font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
+                        Text(verbatim: "\(Sky.words(w.code)) \(Sky.local(w.lo))~\(Sky.local(w.hi))° \(w.place)").font(.caption).foregroundStyle(ink.opacity(0.6)).lineLimit(1)
                         if size == .large { Text("天气数据：Open-Meteo（CC BY 4.0）").font(.system(size: 9)).foregroundStyle(ink.opacity(0.4)) }
                     }
                 }

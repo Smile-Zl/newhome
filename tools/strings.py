@@ -76,6 +76,8 @@ for where, key, zh, en in rows:
     loc = {'en': english(en)}
     if (named or plist) and zh:
         loc['zh-Hans'] = unit(zh)
+    if not plist and name != 'AppShortcuts' and 'zh-Hans' not in loc:
+        loc['zh-Hans'] = unit(k)      # 中文也写全：垫底的是英文，中文这份缺了哪句，系统可能拿英文补
     catalogs[(target, name)][k] = {'localizations': loc}
 
 stale = []

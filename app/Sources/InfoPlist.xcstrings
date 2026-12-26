@@ -246,6 +246,12 @@
             "state": "translated",
             "value": "Yowo Theme"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yowo 主题"
+          }
         }
       }
     }

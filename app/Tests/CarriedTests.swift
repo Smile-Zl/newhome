@@ -46,6 +46,14 @@ import UIKit
         #expect(FileText.pdf(d)?.split(whereSeparator: \.isWhitespace) == ["Chapter", "12", "Thank", "you"])      // 认图认出来的差不多长，不拿它换
     }
 
+    @Test func 没翻译的语言看英文() {
+        #expect(Bundle.main.developmentLocalization == "en")      // 法语、日语手机：垫底的是英文，不是中文
+        #expect(ActBlocks.shown(Act(id: "1", name: "remind", input: "{}", result: "定好了：明天 09:00 提醒「取快递」"), chinese: false) == String(localized: "已完成"))
+        #expect(ActBlocks.shown(Act(id: "2", name: "remind", input: "{}", result: "没定成：时间已经过去了"), chinese: false) == String(localized: "未完成"))
+        #expect(ActBlocks.shown(Act(id: "3", name: "web_search", input: "{}", result: "杭州天气"), chinese: false) == "杭州天气")      // 读回来的原文照给
+        #expect(ActBlocks.shown(Act(id: "4", name: "remind", input: "{}", result: "定好了"), chinese: true) == "定好了")
+    }
+
     /// 权限弹窗里的说明：英文手机上要是英文（系统按编号找，存错了键会一直显示中文）
     @Test func 权限说明有英文() throws {
         let path = try #require(Bundle.main.path(forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: "en"))

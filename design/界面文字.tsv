@@ -40,8 +40,8 @@ InfoPlist:Sources	NSSpeechRecognitionUsageDescription	用于语音消息转写�
 InfoPlist:Sources	Yowo 主题		Yowo Theme
 Sources	%@ %lld° %@　最高 %lld° 最低 %lld°		%1$@ %2$lld° %3$@　H:%4$lld° L:%5$lld°
 Sources	%lld 个		one:%lld item|other:%lld items
-Sources	%lld 条消息%@		%lld messages%@
-Sources	%lld 条结果%@		%lld results%@
+Sources	%lld 条消息		one:%lld message|other:%lld messages
+Sources	%lld 条结果		one:%lld result|other:%lld results
 Sources	1 小时		1 Hour
 Sources	1. 在 Home Assistant 中打开「个人资料」→「安全」→「长期访问令牌」，创建并复制令牌		1. In Home Assistant, go to Profile → Security → Long-Lived Access Tokens, then create and copy a token
 Sources	2 小时		2 Hours

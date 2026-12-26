@@ -271,7 +271,8 @@ struct Desk: View {
         return HStack(alignment: .center, spacing: 14) {
             Text(Today.stamp(i)).font(.ui(.subheadline)).monospacedDigit()
                 .foregroundStyle(i.late && !i.done ? AnyShapeStyle(.orange) : AnyShapeStyle(dim))
-                .frame(width: 44, alignment: .leading)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: Today.wide, alignment: .leading)
             mark(i)
             Text(i.title).font(.ui(.body)).strikethrough(i.done).lineLimit(2)
             Spacer(minLength: 0)
