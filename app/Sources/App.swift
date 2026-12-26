@@ -92,6 +92,12 @@ import UserNotifications
                 var pushed = false
                 home.setLook(l, pushed: &pushed)
             }
+            .task {
+                guard Backup.stuck else { return }
+                Backup.stuck = false
+                try? await Task.sleep(for: .seconds(1))
+                home.flash(String(localized: "备份尚未恢复，请检查存储空间，然后完全退出并重新打开 App"))
+            }
             .task {      // 自动测试用：摆一段很长的对话
                 if CommandLine.arguments.contains("-longDemo") { home.seatLong() }
                 if CommandLine.arguments.contains("-richDemo") { home.seatRich() }
@@ -523,7 +529,7 @@ struct Switches: View {
         Task {
             _ = await home.install(p)
             opening = false
-            if let t = home.made(Forum.app) { show(t) }
+            if let t = home.made(Forum.app) { show(t) } else { home.flash(String(localized: "未能打开反馈，请稍后重试")) }
         }
     }
 

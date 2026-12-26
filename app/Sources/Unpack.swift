@@ -89,6 +89,21 @@ extension Home {
         return (Array(p.prefix(9)), Array(f.prefix(9)), over > 0 ? String(localized: "图片和文件各最多 9 个，\(over) 个未添加") : nil)
     }
 
+    /// 图、文件先放进那段的草稿。放不下的说一声；都放下了回 true
+    @discardableResult func hang(_ more: [Data], _ took: [String], on chat: UUID) -> Bool {
+        let all = Home.join(typedPictures[chat] ?? [], typedFiles[chat] ?? [], more, took)
+        (typedPictures[chat], typedFiles[chat]) = (all.pictures, all.files)
+        if let s = all.over { flash(s) }
+        return all.over == nil
+    }
+
+    /// 系统选文件那一页交回来的。读不了的说一声，别什么都不发生
+    func picked(_ r: Result<[URL], any Error>) -> [URL] {
+        if case .success(let all) = r { return all }
+        flash(String(localized: "未能读取所选文件，请重试"))
+        return []
+    }
+
     /// 放进输入框：聊天页开着就接在打了一半的后面；没开着，先进草稿，等它出来自己拿
     func lay(_ d: Drop) {
         var d = d

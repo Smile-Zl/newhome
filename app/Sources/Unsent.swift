@@ -69,7 +69,14 @@ extension Home {
     /// 存一份（在后台写）。wait：要退到后台了，写完再走
     func keepUnsent(wait: Bool = false) {
         guard let job = unsentJob() else { return }
-        Unsent.queue.async { _ = job() }
+        Unsent.queue.async {
+            guard !job() else { return }
+            Task { @MainActor in      // 没写进去（手机满了）：现在看着在，关掉再开就没了
+                guard Date.now.timeIntervalSince(self.unsavedAt) > 30 else { return }
+                self.unsavedAt = .now
+                self.flash(String(localized: "草稿未能保存，请检查存储空间"))
+            }
+        }
         if wait { Unsent.queue.sync {} }
     }
 

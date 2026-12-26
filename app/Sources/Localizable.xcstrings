@@ -9033,6 +9033,22 @@
         }
       }
     },
+    "备份尚未恢复，请检查存储空间，然后完全退出并重新打开 App": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backup hasn’t been restored. Check your storage, then quit and reopen the app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份尚未恢复，请检查存储空间，然后完全退出并重新打开 App"
+          }
+        }
+      }
+    },
     "备份已创建，正在上传到 iCloud。": {
       "localizations": {
         "en": {
@@ -17613,6 +17629,22 @@
         }
       }
     },
+    "未能保存，请检查存储空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save. Check your storage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能保存，请检查存储空间"
+          }
+        }
+      }
+    },
     "未能修改：%@": {
       "localizations": {
         "en": {
@@ -17741,6 +17773,22 @@
         }
       }
     },
+    "未能导入此字体": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t import this font"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能导入此字体"
+          }
+        }
+      }
+    },
     "未能恢复版本：%@": {
       "localizations": {
         "en": {
@@ -17769,6 +17817,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未能打开。请关闭后重新打开。"
+          }
+        }
+      }
+    },
+    "未能打开反馈，请稍后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t open Feedback. Try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能打开反馈，请稍后重试"
           }
         }
       }
@@ -17917,6 +17981,22 @@
         }
       }
     },
+    "未能生成文件，请检查存储空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t create the file. Check your storage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能生成文件，请检查存储空间"
+          }
+        }
+      }
+    },
     "未能获取音频": {
       "localizations": {
         "en": {
@@ -17965,6 +18045,22 @@
         }
       }
     },
+    "未能读取所选文件，请重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read the selected file. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能读取所选文件，请重试"
+          }
+        }
+      }
+    },
     "未能读取数据": {
       "localizations": {
         "en": {
@@ -17977,6 +18073,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未能读取数据"
+          }
+        }
+      }
+    },
+    "未能转换为文字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t transcribe this message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能转换为文字"
           }
         }
       }
@@ -24469,6 +24581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "范围"
+          }
+        }
+      }
+    },
+    "草稿未能保存，请检查存储空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the draft. Check your storage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿未能保存，请检查存储空间"
           }
         }
       }

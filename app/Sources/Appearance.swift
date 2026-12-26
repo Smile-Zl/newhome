@@ -475,7 +475,8 @@ struct AppearancePage: View {
         .share($sharing)
         .fullScreenCover(isPresented: $staging) { CallStage() }
         .fileImporter(isPresented: $taking, allowedContentTypes: [.json, .data]) { r in
-            if case .success(let u) = r { note = home.showIncoming(u) ? nil : String(localized: "此文件不是 Yowo 主题。") }      // 先摆出来看一眼，点「使用」才换上
+            guard case .success(let u) = r else { note = String(localized: "未能读取所选文件，请重试"); return }
+            note = home.showIncoming(u) ? nil : String(localized: "此文件不是 Yowo 主题。")      // 先摆出来看一眼，点「使用」才换上
         }
         .sheet(isPresented: Binding { packing != nil } set: { if !$0 { packing = nil } }, onDismiss: {
             if let u = packed { packed = nil; Share.present(u) }      // 这一页收干净了再弹分享面板

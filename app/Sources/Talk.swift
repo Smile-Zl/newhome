@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import AVFoundation
 
 struct Talk: View {
     @Environment(\.paint) private var paint
@@ -1003,7 +1004,7 @@ private struct Composer: View {
             home.cameraWaiting = false
             guard !tape.on else { return }      // 正录着音：这次不开，也别留到下次
             Talk.hideKeyboard()
-            shooting = true
+            shooting = Camera.allowed(home)
         }
     }
     @State private var present = false      // 输入框这一整块在不在（正在回复时麦克风那颗会换成停止，不能拿它算）
@@ -1085,7 +1086,7 @@ private struct Composer: View {
     private var plus: some View {
         Menu {
             Button("照片", systemImage: "photo.on.rectangle") { choosingPhotos = true }
-            if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = Camera.allowed(home) } }
             Button("文件", systemImage: "folder") { filing = true }
             Button("表情", systemImage: "face.smiling") { memeOpen = true }
         } label: {
@@ -1324,7 +1325,8 @@ private struct Composer: View {
         .photosPicker(isPresented: $choosingPhotos, selection: $items, maxSelectionCount: max(1, 9 - picked.count), matching: .images)
         .fullScreenCover(isPresented: $shooting) { Camera { d in home.stage === stage ? attach([d]) : home.lay(.init(chat: home.id, text: "", pictures: [d], files: [])) }.ignoresSafeArea() }
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
-            guard case .success(let urls) = r, !urls.isEmpty else { return }
+            let urls = home.picked(r)
+            guard !urls.isEmpty else { return }
             let chat = home.id, new = home.newHere, stage = stage
             Task {
                 reading = true
@@ -1335,8 +1337,7 @@ private struct Composer: View {
                 else if home.id == chat {
                     home.lay(.init(chat: chat, text: "", pictures: got.pictures, files: got.took))
                 } else {      // 导完已经换了对话：放回原来那段
-                    home.typedPictures[chat] = Array(((home.typedPictures[chat] ?? []) + got.pictures).prefix(9))
-                    home.typedFiles[chat] = Array(((home.typedFiles[chat] ?? []) + got.took).prefix(9))
+                    home.hang(got.pictures, got.took, on: chat)
                     home.noteUnsent(chat, new: new)
                 }
             }
@@ -1588,6 +1589,7 @@ private struct VoiceNote: View {
             .accessibilityHint(playing ? "停止播放" : "播放")
             if bubble.hearing { Text("正在转换为文字…").font(.ui(.caption)).foregroundStyle(.secondary) }
             else if !bubble.text.isEmpty { Text(bubble.text).font(.ui(.footnote)).foregroundStyle(.secondary).textSelection(.enabled) }
+            else { Text("未能转换为文字").font(.ui(.caption)).foregroundStyle(.secondary) }      // AI 那边收到的是「没听清」：让人知道它没听到
         }
     }
 }
@@ -1636,6 +1638,13 @@ struct Asks: ViewModifier {
 struct Camera: UIViewControllerRepresentable {
     let got: (Data) -> Void
     @Environment(\.dismiss) private var dismiss
+
+    /// 相机没让用的：系统那一页只有一片黑。不打开，说一声在哪儿开
+    static func allowed(_ home: Home) -> Bool {
+        guard [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) else { return true }
+        home.flash(String(localized: "请在「设置 → Yowo」中允许使用相机。"))
+        return false
+    }
 
     func makeCoordinator() -> Shot { Shot(self) }
     func makeUIViewController(context: Context) -> UIImagePickerController {
@@ -1812,7 +1821,13 @@ private struct PickBar: View {
         r.scale = min(3, max(1, 16_000 / max(tall, 1)))      // 一张图最多一万六千点高，再高系统画不出来：选得多就画小一点
         guard let png = r.uiImage?.pngData() else { home.flash(String(localized: "内容过长，请减少所选消息")); return nil }
         let u = URL.temporaryDirectory.appending(path: String(localized: "聊天记录") + ".png")
-        return (try? png.write(to: u, options: .atomic)) == nil ? nil : u
+        return wrote(try? png.write(to: u, options: .atomic)) ? u : nil
+    }
+
+    /// 写成了没有。没写成的说一声，不然点了没反应
+    private func wrote(_ done: Void?) -> Bool {
+        if done == nil { home.flash(String(localized: "未能生成文件，请检查存储空间")) }
+        return done != nil
     }
 
     private func words() -> URL? {
@@ -1823,7 +1838,7 @@ private struct PickBar: View {
             return [name, when].filter { !$0.isEmpty }.joined(separator: "  ") + "\n" + home.inWords(b)
         }.joined(separator: "\n\n")
         let u = URL.temporaryDirectory.appending(path: String(localized: "聊天记录") + ".txt")
-        return (try? Home.pack(t, "txt").write(to: u, options: .atomic)) == nil ? nil : u
+        return wrote(try? Home.pack(t, "txt").write(to: u, options: .atomic)) ? u : nil
     }
 }
 

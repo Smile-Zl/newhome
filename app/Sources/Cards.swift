@@ -169,7 +169,7 @@ extension Home {
         var cards = Board.cards
         let card = Card(id: cards.first { $0.name == name }?.id ?? UUID().uuidString, name: name, bricks: bricks, tint: hex("tint"), ground: hex("ground"))
         if let i = cards.firstIndex(where: { $0.id == card.id }) { cards[i] = card } else { cards.append(card) }
-        Board.save(cards)
+        guard Board.save(cards) else { return "手机没地方存了，没拼成" }
         publishGlance(force: true)
         return "拼好了「\(name)」。告诉对方：长按桌面空白处 → 左上角「编辑」→ 添加小组件 → Yowo，放上以后长按它 → 编辑小组件，选「\(name)」。"
             + (Board.shared ? "" : "（这台设备上小组件暂时还读不到，等 App 开通共享后就能显示）")
@@ -224,8 +224,11 @@ struct CardsPage: View {
         .sheet(item: $editing) { c in
             NavigationStack {
                 CardEdit(card: c, adding: !cards.contains { $0.id == c.id }) { new in
-                    if let i = cards.firstIndex(where: { $0.id == new.id }) { cards[i] = new } else { cards.append(new) }
-                    Board.save(cards)
+                    var all = cards
+                    if let i = all.firstIndex(where: { $0.id == new.id }) { all[i] = new } else { all.append(new) }
+                    guard Board.save(all) else { home.flash(String(localized: "未能保存，请检查存储空间")); return false }      // 编辑页留着，改的不丢
+                    cards = all
+                    return true
                 }
             }
             .modifier(Follow())
@@ -260,7 +263,7 @@ struct CardEdit: View {
     @Environment(\.dismiss) private var dismiss
     @State var card: Card
     var adding = false      // 从现成的里挑的：还没加上
-    let done: (Card) -> Void
+    let done: (Card) -> Bool      // 存进去了没有
     @State private var size: CardSize = .small
     @State private var outside = Outside()
     @State private var was: Card?      // 打开时的样子
@@ -299,7 +302,7 @@ struct CardEdit: View {
         .navigationTitle(card.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { if dirty { leaving = true } else { dismiss() } } }
-            ToolbarItem(placement: .confirmationAction) { Button(adding ? "添加小组件" : "保存") { done(card); dismiss() }.disabled(card.name.trimmingCharacters(in: .whitespaces).isEmpty) }
+            ToolbarItem(placement: .confirmationAction) { Button(adding ? "添加小组件" : "保存") { if done(card) { dismiss() } }.disabled(card.name.trimmingCharacters(in: .whitespaces).isEmpty) }
         }
         .onAppear { if was == nil { was = card } }
         .modifier(KeepEdits(dirty: dirty, leaving: $leaving))      // 改到一半往下拉：先问，不悄悄丢掉

@@ -133,18 +133,20 @@ nonisolated enum Board {
     static func read<T: Decodable>(_ name: String, as: T.Type) -> T? {
         try? JSONDecoder().decode(T.self, from: Data(contentsOf: folder.appending(path: name)))
     }
-    static func write<T: Encodable>(_ value: T, _ name: String) {
+    @discardableResult static func write<T: Encodable>(_ value: T, _ name: String) -> Bool {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(value).write(to: folder.appending(path: name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return (try? JSONEncoder().encode(value).write(to: folder.appending(path: name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
     }
 
     static var cards: [Card] { read("cards.json", as: [Card].self) ?? [] }
     static var glance: Glance { read("glance.json", as: Glance.self) ?? Glance() }
 
-    static func save(_ cards: [Card]) {
-        write(cards.map(\.kept), "cards.json")
+    /// 回 false：没写进去（手机满了），还是原来那几张
+    @discardableResult static func save(_ cards: [Card]) -> Bool {
+        let ok = write(cards.map(\.kept), "cards.json")
         WidgetCenter.shared.reloadAllTimelines()
         NotificationCenter.default.post(name: changed, object: nil)
+        return ok
     }
 
     /// 近况没变就不写、不叫小组件重画（省电）

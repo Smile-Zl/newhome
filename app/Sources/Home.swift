@@ -1024,7 +1024,8 @@ import UserNotifications
         if one == id { stop(); fresh() }
         unseen.remove(one.uuidString)
         entries.removeAll { $0.id == one }
-        disk.sync { try? shelf.drop(one, entries) }
+        let kept = disk.sync { (try? shelf.drop(one, entries)) == nil }
+        if kept { UserDefaults.standard.set(one.uuidString, forKey: "removed.whole") }      // 盘上没删成（手机满了）：下次打开接着删，不然它又回来了
         var g = Board.glance      // 桌面小组件上它的那句也撤（早先存的没记是哪段的，一起撤，点进对话会再有）
         g.replies.removeAll { $0.chat == nil || $0.chat == one.uuidString }
         Board.publish(g)

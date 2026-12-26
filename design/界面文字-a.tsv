@@ -488,3 +488,11 @@ Sources	未能设置提醒		Reminder Not Set
 Sources	每个应用最多可同时设置 8 个提醒。		Each app can have up to 8 active reminders.
 Sources	请稍后重试。		Try again later.
 Sources	此设备		This Device
+Sources	未能读取所选文件，请重试		Couldn’t read the selected file. Try again.
+Sources	备份尚未恢复，请检查存储空间，然后完全退出并重新打开 App		The backup hasn’t been restored. Check your storage, then quit and reopen the app.
+Sources	未能打开反馈，请稍后重试		Couldn’t open Feedback. Try again later.
+Sources	未能转换为文字		Couldn’t transcribe this message
+Sources	未能生成文件，请检查存储空间		Couldn’t create the file. Check your storage.
+Sources	草稿未能保存，请检查存储空间		Couldn’t save the draft. Check your storage.
+Sources	未能导入此字体		Couldn’t import this font
+Sources	未能保存，请检查存储空间		Couldn’t save. Check your storage.

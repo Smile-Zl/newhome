@@ -475,15 +475,16 @@ struct NewBackstageTask: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                if busy { ProgressView() } else { Button("创建") { add() }.disabled(title.trimmingCharacters(in: .whitespaces).isEmpty) }
+                if busy { ProgressView() } else { Button("创建") { add() }.disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || kind != .watch && provider.isEmpty) }
             }
         }
         .task {
-            if let s = try? await Backstage.call("status") as? [String: Any] {
+            do {
+                guard let s = try await Backstage.call("status") as? [String: Any] else { return }
                 providers = s["providers"] as? [[String: Any]] ?? []
                 provider = providers.first?["id"] as? String ?? ""
                 bypassOK = s["bypass"] as? Bool == true
-            }
+            } catch { if !Task.isCancelled { trouble = Backstage.words(error) } }      // 连不上电脑：说清楚，不然只看到选不了执行服务
         }
     }
 

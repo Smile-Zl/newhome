@@ -212,7 +212,7 @@ struct Tweak: View {
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.font]) { r in
-            if case .success(let u) = r, let name = home.importFont(u) { home.tweak { $0.font = "custom:" + name } }
+            if case .success(let u) = r, let name = home.importFont(u) { home.tweak { $0.font = "custom:" + name } } else { home.flash(String(localized: "未能导入此字体")) }
         }
     }
 

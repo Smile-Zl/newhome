@@ -1170,7 +1170,8 @@ struct Notes: View {
             }
             // 一个入口：搬家包就搬记忆和聊天，别的文件、文件夹原样收进「带过来的」
             .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, .item], allowsMultipleSelection: true) { r in
-                guard case .success(let urls) = r, !urls.isEmpty else { return }
+                guard case .success(let urls) = r else { report = String(localized: "未能读取所选文件，请重试"); return }
+                guard !urls.isEmpty else { return }
                 moving = true
                 Task {
                     var said: [String] = []

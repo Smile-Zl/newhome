@@ -94,6 +94,7 @@ nonisolated enum Report {
 }
 
 struct FeedbackPage: View {
+    @Environment(Home.self) private var home
     @AppStorage("feedbackDraft") private var words = ""      // 写到一半退出去，回来还在
     @State private var attach = true
     @State private var faults: [Diagnostics.Fault] = []
@@ -116,7 +117,10 @@ struct FeedbackPage: View {
         .navigationTitle("报告问题").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("分享") { out = Report.file(words, faults: attach ? faults : nil).map { Works.Shared(url: $0) } }
+                Button("分享") {
+                    out = Report.file(words, faults: attach ? faults : nil).map { Works.Shared(url: $0) }
+                    if out == nil { home.flash(String(localized: "未能生成文件，请检查存储空间")) }
+                }
                     .disabled(empty && (!attach || faults.isEmpty))
             }
         }

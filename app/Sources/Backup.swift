@@ -326,7 +326,11 @@ nonisolated enum Backup {
     static let redo = "glance.redo", redoRoots = "glance.redo.roots"
 
     /// 打开 app 时调用
-    static func applyAtLaunch() { apply(root: .applicationSupportDirectory) }
+    static func applyAtLaunch() {
+        apply(root: .applicationSupportDirectory)
+        stuck = pending(root: .applicationSupportDirectory)
+    }
+    nonisolated(unsafe) static var stuck = false      // 等着换的那份这回没换上（多半是手机满了）：下次打开再试，要说一声
 }
 
 extension Vault {
@@ -457,7 +461,7 @@ struct BackupSection: View {
             tidy()
         } onCancellation: { tidy() }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in
-            guard case .success(let dir) = r else { return }
+            guard case .success(let dir) = r else { said = String(localized: "未能读取所选文件，请重试"); return }
             chosen = dir
         }
         .alert("恢复此备份？", isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } }) {

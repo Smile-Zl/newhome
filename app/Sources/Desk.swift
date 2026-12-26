@@ -369,7 +369,7 @@ struct Desk: View {
             // 跟聊天里的加号一样三样；选好以后进对话，东西已经挂在输入框上
             Menu {
                 Button("照片", systemImage: "photo.on.rectangle") { choosingPhotos = true }
-                if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = true } }
+                if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("拍照", systemImage: "camera") { shooting = Camera.allowed(home) } }
                 Button("文件", systemImage: "folder") { filing = true }
             } label: {
                 Group { if let p = paint.icons["plus"] { ButtonPic(name: p, side: 30) } else { Image(systemName: "plus").font(.ui(.body).weight(.medium)).foregroundStyle(.secondary) } }
@@ -404,7 +404,8 @@ struct Desk: View {
         .alert("\(lost) 张图片未能添加", isPresented: $failed) { Button("确定", role: .cancel) {} }
         .fullScreenCover(isPresented: $shooting) { Camera { d in attach([d]) }.ignoresSafeArea() }
         .fileImporter(isPresented: $filing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
-            guard case .success(let urls) = r, !urls.isEmpty else { return }
+            let urls = home.picked(r)
+            guard !urls.isEmpty else { return }
             Task {
                 bring()
                 let got = await home.sortPicked(urls)      // 图片当图片发；别的放进「资料」，AI 能读
@@ -445,15 +446,13 @@ struct Desk: View {
         }
         if !home.bubbles.isEmpty { home.fresh() }
         if !visible {      // 取图的工夫去了别的标签：放进新对话等着，不把人拽过去
-            if !pictures.isEmpty { home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + pictures).prefix(9)) }
-            if !files.isEmpty { home.typedFiles[home.id] = Array(((home.typedFiles[home.id] ?? []) + files).prefix(9)) }
+            let all = home.hang(pictures, files, on: home.id)
             home.noteUnsent(home.id, new: true)
-            home.flash(String(localized: "已添加到新对话"), ok: true)
+            if all { home.flash(String(localized: "已添加到新对话"), ok: true) }
             return
         }
         carryText()
-        if !pictures.isEmpty { home.typedPictures[home.id] = Array(((home.typedPictures[home.id] ?? []) + pictures).prefix(9)) }
-        if !files.isEmpty { home.typedFiles[home.id] = Array(((home.typedFiles[home.id] ?? []) + files).prefix(9)) }
+        home.hang(pictures, files, on: home.id)
         typing = false
         chat()
     }
