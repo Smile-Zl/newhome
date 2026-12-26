@@ -8,11 +8,13 @@ nonisolated struct Usage: Codable, Equatable, Sendable {
     var cacheRead = 0
     var cacheWrite = 0
 
-    var isEmpty: Bool { input + output + cacheRead + cacheWrite == 0 }
+    var isEmpty: Bool { self == Usage() }
 
     static func + (a: Usage, b: Usage) -> Usage {
-        Usage(input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite)
+        Usage(input: plus(a.input, b.input), output: plus(a.output, b.output), cacheRead: plus(a.cacheRead, b.cacheRead), cacheWrite: plus(a.cacheWrite, b.cacheWrite))
     }
+    /// 以前的版本记过大得离谱的数（中转乱报的）：加起来封顶，不溢出
+    private static func plus(_ a: Int, _ b: Int) -> Int { min(max(a, 0), Int.max / 16) + min(max(b, 0), Int.max / 16) }
 
     /// 对方报的一个数。中转报错了的（负的、大得离谱的）不要：拿去加减会溢出，闪退
     static func count(of v: Any?) -> Int { min(max(v as? Int ?? 0, 0), 1_000_000_000) }
@@ -47,7 +49,7 @@ nonisolated struct Usage: Codable, Equatable, Sendable {
     /// 「token 12.3k」：输入、输出、缓存都算上的总数
     var words: String { "token \(Usage.count(total))" }
 
-    var total: Int { input + output + cacheRead + cacheWrite }
+    var total: Int { Usage.plus(Usage.plus(input, output), Usage.plus(cacheRead, cacheWrite)) }
 }
 
 /// 账本：每天、每个模型用了多少。存在 chats/usage.json，跟着备份走

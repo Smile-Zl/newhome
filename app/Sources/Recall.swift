@@ -310,7 +310,7 @@ extension Home {
         guard let vault else { return }
         Task {
             try? await vault.reindexIfNeeded()
-            if let all = try? await vault.chatMasks(), !all.isEmpty { UserDefaults.standard.set(true, forKey: "vault.masked") }      // 库打不开时靠它知道有没有要盖的
+            if let all = try? await vault.chatMasks() { UserDefaults.standard.set(!all.isEmpty, forKey: "vault.masked") }      // 库打不开时靠它知道有没有要盖的；没记过（刚升级上来）当有
         }
         guard Sense.on, !ProcessInfo.processInfo.arguments.contains("-chatFirst") else { return }
         Task {
@@ -541,7 +541,7 @@ extension Home {
         await maskMoving?.value
         if vault == nil { wakeVault() }
         // 查不到盖住了哪些，就先不发：锁着屏被手表叫起来时库打不开，忘掉的话不能趁这时候漏出去
-        if vault == nil, UserDefaults.standard.bool(forKey: "vault.masked"), !UIApplication.shared.isProtectedDataAvailable { throw Trouble.other(String(localized: "记忆库未打开，请解锁 iPhone 后重试")) }
+        if vault == nil, UserDefaults.standard.object(forKey: "vault.masked") as? Bool ?? true, !UIApplication.shared.isProtectedDataAvailable { throw Trouble.other(String(localized: "记忆库未打开，请解锁 iPhone 后重试")) }
         let masks = try await vault?.chatMasks(asked) ?? [:]
         if !masks.isEmpty { UserDefaults.standard.set(true, forKey: "vault.masked") }
         // 以前的引用没记是哪句：盖过字的库里就不带，免得忘掉的话从引用里回来

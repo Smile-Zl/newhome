@@ -360,6 +360,7 @@ actor Vault {
     /// 一条记忆的原话都盖住：检索、带给模型都跳过
     func cover(_ id: String) throws {
         try db.run("INSERT OR IGNORE INTO masks(source, message, start, end) SELECT source, message, start, end FROM quotes WHERE item=?", .text(id))
+        UserDefaults.standard.set(true, forKey: "vault.masked")      // 有要盖的了：库打不开时先不发
         for r in try db.rows("SELECT DISTINCT source, message FROM quotes WHERE item=?", [.text(id)]) {
             try reindexArchive(source: r["source"].s ?? "", message: r["message"].s ?? "")
         }

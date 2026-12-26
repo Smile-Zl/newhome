@@ -22,7 +22,11 @@ extension Home {
             if !words.isEmpty || !got.pictures.isEmpty || !got.took.isEmpty {
                 let sure = aim(p)
                 goChat += 1      // 少了几样的不替人发：放进输入框，看过再发
-                if !(sure && got.missed.isEmpty && !p.note.isEmpty && send(words, got.pictures, got.took)) { lay(Drop(chat: id, text: words, pictures: got.pictures, files: got.took)) }
+                if !(sure && got.missed.isEmpty && !p.note.isEmpty && send(words, got.pictures, got.took)) {
+                    lay(Drop(chat: id, text: words, pictures: got.pictures, files: got.took))
+                    for _ in 0..<20 where drop != nil { try? await Task.sleep(for: .milliseconds(50)) }      // 等输入框拿走
+                    await keptUnsent()      // 图写进手机了，分享来的那份才清
+                }
             }
             if !got.missed.isEmpty {      // 到了那段、看得见了再说
                 let lost = got.missed.joined(separator: String(localized: "、"))

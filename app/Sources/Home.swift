@@ -2428,6 +2428,7 @@ import UserNotifications
                 (fresh.id, fresh.link, fresh.name, fresh.avatar) = (old, old == p.id ? nil : p.id, was.name, was.avatar)
                 Companion.save(old, was.me)
                 Home.partings[old] = nil
+                Home.unlook(old)
             } else if minds.contains(where: { $0.id == p.id }) {      // 这个编号被一个换了大脑的它占着：新的另起一个（不重名）
                 var n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased()
                 while minds.contains(where: { $0.id == n }) { n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased() }
@@ -2532,6 +2533,12 @@ import UserNotifications
         set { partingsRead = newValue; UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "minds.past") }
     }
 
+    /// 看图、画图、改图的允许收回：断开时收，接回来时再收一遍（以前的版本断开时没收干净）
+    private static func unlook(_ ai: String) {
+        let d = UserDefaults.standard
+        for k in ["lookers", "painters", "painters.photo"] { d.set((d.stringArray(forKey: k) ?? []).filter { !$0.hasPrefix(ai + "|") }, forKey: k) }
+    }
+
     func cut(_ mind: Mind) {
         if mind.id == speaking ?? (isGroup ? nil : self.mind?.id) { stop() }      // 正在说话的那家被断开：这一回停下。群里断开没在说的，不打断别家
         minds.removeAll { $0.id == mind.id }
@@ -2542,10 +2549,7 @@ import UserNotifications
         queue.removeAll { $0.who == mind.id }      // 群里排着要说话的：不让别家顶替
         for (c, d) in drifts where d.who == mind.id { scrap(c) }      // 在别的对话里还写着的也停
         grants.removeAll { $0.ai == mind.id || $0.ai.hasPrefix(mind.id + "|") }      // 给它的授权收回（以后同名重接要重新问）
-        for k in ["lookers", "painters", "painters.photo"] {      // 看图、画图、改图的也收回
-            let d = UserDefaults.standard
-            d.set((d.stringArray(forKey: k) ?? []).filter { !$0.hasPrefix(mind.id + "|") }, forKey: k)
-        }
+        Home.unlook(mind.id)
         var me = Companion.of(mind.id)
         me.reach = .off      // 主动消息接回来要重新打开
         Home.partings[mind.id] = Parting(name: mind.name, avatar: mind.avatar, base: mind.base, key: mind.keyID, me: me)

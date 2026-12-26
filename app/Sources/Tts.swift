@@ -261,7 +261,7 @@ struct TtsPage: View {
           Group {
             Section {
                 Picker("声音", selection: $kind) { ForEach(Tts.Kind.allCases) { Text($0.name).tag($0) } }
-            } footer: { Text("语音通话和「朗读」均使用此处选择的声音。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，费用由该服务收取；出错时会自动改用 iPhone 自带的声音。").foot() }
+            } footer: { Text("「朗读」和语音通话均使用此处选择的声音，实时语音除外。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，费用由该服务收取；出错时会自动改用 iPhone 自带的声音。").foot() }
             if kind == .system {
                 Section {
                     LabeledContent("中文声音", value: quality)

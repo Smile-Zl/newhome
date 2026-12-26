@@ -2922,6 +2922,15 @@ struct UsageTests {
         #expect(l.total("2026-12-06").first?.usage == Usage(input: 11, output: 6))
         #expect(l.total("2026-12").first?.usage == Usage(input: 18, output: 6))
     }
+
+    @Test func 以前记过离谱的用量_加起来不崩() {
+        var l = Ledger(rows: [.init(day: "2026-12-06", model: "m", base: "b", usage: Usage(input: 5, output: .max))])
+        l.add(Usage(input: 1, output: 10), model: "m", base: "b", on: "2026-12-06")
+        l.add(Usage(input: 1, output: .max), model: "m", base: "b", on: "2026-12-07")
+        let all = l.total("2026-12").first?.usage
+        #expect(all?.input == 7 && (all?.total ?? 0) > 1_000_000_000)
+        #expect(!Usage(output: .max).isEmpty && Usage().isEmpty)
+    }
 }
 
 struct ContextTests {

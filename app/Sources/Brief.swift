@@ -132,6 +132,6 @@ extension Home {
             return
         }
         let who = isGroup ? ai.flatMap { a in minds.first { $0.id == a }?.name } : nil      // 群里：当初谁答应的，点名让谁来办
-        _ = say((who.map { $0 + String(localized: "，") } ?? "") + ask, quick: true)
+        if !say((who.map { $0 + String(localized: "，") } ?? "") + ask, quick: true) { lay(Drop(chat: id, text: ask, pictures: [], files: [])) }      // 发不出去（当初答应的那个 AI 断开了）：留在输入框里，不丢
     }
 }

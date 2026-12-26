@@ -277,6 +277,7 @@ nonisolated enum Backup {
         }
         // 换上的小程序数据就是准的：不再去浏览器里搬（那里可能是这台手机以前别的小程序的）
         defaults.set(Date.distantPast, forKey: "stashSince")
+        for k in ["removed.whole", "removed.media"] { defaults.removeObject(forKey: k) }      // 换之前删到一半的那段：恢复回来的不能照着再删一遍
         // 样子和开关：先写，最后才删等着换的那份，被打断了下次还会再写一遍
         if p == nil, exists(sheet) { return true }      // 这会儿读不出来：聊天已经换上了，等着换的那份留着，下次打开接着换外观和开关
         if let p,
@@ -366,7 +367,7 @@ extension Home {
         defer { if open { dir.stopAccessingSecurityScopedResource() } }
         do {
             let m = try await Task.detached { try Backup.stage(dir, root: .applicationSupportDirectory) }.value
-            return String(localized: "校验完成：共 \(m.files.count) 个文件，备份于 \(m.made.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。\n完全退出并重新打开 App 后将替换为此备份，当前数据会在本机保留一份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。")
+            return String(localized: "校验完成：共 \(m.files.count) 个文件，备份于 \(m.made.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。\n完全退出并重新打开 App 后将替换为此备份；需要保留当前数据，请先导出备份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。")
         } catch let t as Backup.Trouble {
             return t.words
         } catch {

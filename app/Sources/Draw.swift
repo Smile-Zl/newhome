@@ -424,7 +424,8 @@ extension Home {
         defer { brushing.remove(b.id) }
         if drawKept[key] == nil, let u = drawLeft[key] {
             var by = URLSession.shared
-            if let e = await easel(photo: false), let s = try? e.brush.client.open("images", wait: 60) { by = s.0 }      // 填了代理的照样走代理
+            let edited = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).dropFirst().first?.isEmpty == false      // 照着一张改的：当初用的是会改图的那家，路也跟着它走
+            if let e = await easel(photo: edited), let s = try? e.brush.client.open("images", wait: 60) { by = s.0 }      // 填了代理的照样走代理
             do {
                 let got = try await Brush.fetch(u, by: by)
                 guard Home.slim(got, side: 64) != nil else { return Home.undelivered }      // 回来的不是图（多半是一页报错）：链接留着，下回再拿

@@ -170,7 +170,7 @@ Sources	备份中的内容有误：%@		The backup contains an invalid item: %@
 Sources	记忆库未打开，此时备份将缺少记忆，因此暂不备份		The memory store isn’t open, so a backup now would be missing memories. The backup wasn’t made
 Sources	「%@」中存储的数据暂未整理完成，因此暂不备份。请稍后重试		The data stored in “%@” isn’t ready yet, so the backup wasn’t made. Try again later
 Sources	备份失败：%@		Backup failed: %@
-Sources	校验完成：共 %lld 个文件，备份于 %@。\n完全退出并重新打开 App 后将替换为此备份，当前数据会在本机保留一份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。		Verified: %1$lld files, backed up %2$@.\nAfter you quit and reopen the app, your data will be replaced with this backup, and a copy of your current data will be kept on this device.\nConnected AI services and keys aren’t included in the backup. After restoring, the ones set up on this device will continue to be used.
+Sources	校验完成：共 %lld 个文件，备份于 %@。\n完全退出并重新打开 App 后将替换为此备份；需要保留当前数据，请先导出备份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。		Verified: %1$lld files, backed up %2$@.\nAfter you quit and reopen the app, your data will be replaced with this backup. To keep your current data, export a backup first.\nConnected AI services and keys aren’t included in the backup. After restoring, the ones set up on this device will continue to be used.
 Sources	校验失败：%@		Verification failed: %@
 Sources	已备份到 iCloud		Backed up to iCloud
 Sources	上次备份：%@。		Last backup: %@. 

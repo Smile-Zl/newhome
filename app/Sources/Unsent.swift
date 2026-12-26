@@ -77,6 +77,12 @@ extension Home {
         if wait { Unsent.queue.sync {} }
     }
 
+    /// 存一份，等写完
+    func keptUnsent() async {
+        keepUnsent()
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in Unsent.queue.async { c.resume() } }
+    }
+
     /// 打开 App 时拿回来。删掉了的对话的不要
     func loadUnsent() {
         let dir = unsentDir, list = Unsent.load(dir)

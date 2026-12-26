@@ -57,8 +57,11 @@ struct BackupTests {
         let new = try newPhone(), d = defaults()
         _ = try Backup.stage(out, root: new)
         #expect(Backup.pending(root: new))
+        d.set("换之前删空的那段", forKey: "removed.whole")
+        d.set(["那段", "a.jpg"], forKey: "removed.media")
         #expect(Backup.apply(root: new, defaults: d))
         #expect(!Backup.pending(root: new))
+        #expect(d.object(forKey: "removed.whole") == nil && d.object(forKey: "removed.media") == nil)      // 不拿它再删恢复回来的
         #expect(d.string(forKey: "worn") == "a")
         #expect(d.data(forKey: "minds") == Data("这台手机接的".utf8))      // 接的哪家不跟着备份换
         #expect(Shelf(new.appending(path: "chats")).entries().map(\.title) == ["第一段"])
