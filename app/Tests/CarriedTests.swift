@@ -43,7 +43,16 @@ import UIKit
             c.beginPage()
             ("Chapter 12 Thank you" as NSString).draw(at: CGPoint(x: 40, y: 60), withAttributes: [.font: UIFont.systemFont(ofSize: 24)])
         }
-        #expect(FileText.pdf(d) == "Chapter 12 Thank you")      // 认图认出来的差不多长，不拿它换
+        #expect(FileText.pdf(d)?.split(whereSeparator: \.isWhitespace) == ["Chapter", "12", "Thank", "you"])      // 认图认出来的差不多长，不拿它换
+    }
+
+    /// 权限弹窗里的说明：英文手机上要是英文（系统按编号找，存错了键会一直显示中文）
+    @Test func 权限说明有英文() throws {
+        let path = try #require(Bundle.main.path(forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: "en"))
+        let en = try #require(NSDictionary(contentsOfFile: path) as? [String: String])
+        let asked = (Bundle.main.infoDictionary ?? [:]).keys.filter { $0.hasSuffix("UsageDescription") }
+        let bare = asked.filter { k in (en[k] ?? "没有").unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } }      // 没写的、还是中文的
+        #expect(asked.count > 12 && bare.isEmpty, "\(bare)")
     }
 
     @Test func 原样收着同样的不收两遍() throws {

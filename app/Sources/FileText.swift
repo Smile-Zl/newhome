@@ -65,10 +65,11 @@ nonisolated enum FileText {
             autoreleasepool {
                 guard let page = doc.page(at: i) else { return }
                 var t = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                let bare = t.filter { !$0.isWhitespace }.count
+                func ink(_ s: String) -> Int { s.filter { !$0.isWhitespace }.count }
+                let bare = ink(t)
                 if bare < 40, let cg = image(page, side: 1600).cgImage {      // 这一页没什么字：当成图来认。扫描件常常只有页眉、页码是字
                     let read = words(in: cg)
-                    if read.count > t.count + (bare < 8 ? 0 : 40) { t = read }      // 本来就只有几个字的一页：认出来的差不多长，还用原来的字
+                    if ink(read) > bare + (bare < 8 ? 0 : 40) { t = read }      // 本来就只有几个字的一页：认出来的差不多长，还用原来的字
                 }
                 if !t.isEmpty { out.append(doc.pageCount > 1 ? "第 \(i + 1) 页\n" + t : t) }
             }

@@ -65,7 +65,8 @@ for where, key, zh, en in rows:
     if not en:
         continue
     named = re.fullmatch(r'[a-z][A-Za-z0-9_.]*\.[A-Za-z0-9_.]+', key) is not None      # 「theme.defaultName」这种编号键：改后中文那列是中文原文
-    k = key if named else (zh or key)
+    plist = where.startswith('InfoPlist:') and re.fullmatch(r'(NS|CF|UI)[A-Za-z]+', key) is not None      # 权限说明这些：系统按编号找，不是按中文原句
+    k = key if named or plist else (zh or key)
     if where.startswith('InfoPlist:'):
         target, name = where.split(':', 1)[1], 'InfoPlist'
     elif where == 'AppShortcuts':
@@ -73,7 +74,7 @@ for where, key, zh, en in rows:
     else:
         target, name = where, 'Localizable'
     loc = {'en': english(en)}
-    if named and zh:
+    if (named or plist) and zh:
         loc['zh-Hans'] = unit(zh)
     catalogs[(target, name)][k] = {'localizations': loc}
 

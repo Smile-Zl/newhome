@@ -11,22 +11,34 @@
         }
       }
     },
-    "开启「实时心率」后读取你的心率，使 AI 能够了解你当前的心率。": {
+    "NSHealthShareUsageDescription": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "When Live Heart Rate is on, your heart rate is read so the AI can see your current heart rate."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启「实时心率」后读取你的心率，使 AI 能够了解你当前的心率。"
+          }
         }
       }
     },
-    "开启「实时心率」时，需要临时开始一次体能训练以持续测量，关闭后不保存记录。": {
+    "NSHealthUpdateUsageDescription": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "When Live Heart Rate is on, a temporary workout is started for continuous measurement. It is not saved after you turn it off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启「实时心率」时，需要临时开始一次体能训练以持续测量，关闭后不保存记录。"
           }
         }
       }
