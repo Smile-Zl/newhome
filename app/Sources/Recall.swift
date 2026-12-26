@@ -310,8 +310,7 @@ extension Home {
         guard let vault else { return }
         Task {
             try? await vault.reindexIfNeeded()
-            guard let all = try? await vault.chatMasks() else { return }      // 库打不开时靠它知道有没有要盖的；没记过（刚升级上来）当有
-            if !all.isEmpty { UserDefaults.standard.set(true, forKey: "vault.masked") } else if UserDefaults.standard.object(forKey: "vault.masked") == nil { UserDefaults.standard.set(false, forKey: "vault.masked") }
+            try? await vault.noteMasked()
         }
         guard Sense.on, !ProcessInfo.processInfo.arguments.contains("-chatFirst") else { return }
         Task {

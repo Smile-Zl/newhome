@@ -357,10 +357,16 @@ actor Vault {
         return m
     }
 
+    /// 有没有要盖的聊天原话，记在库外面：库打不开时靠它知道能不能发。没记过（刚升级上来、刚恢复备份）当有
+    func noteMasked() throws {
+        let some = try !db.rows("SELECT 1 FROM masks WHERE source='chat' LIMIT 1").isEmpty
+        UserDefaults.standard.set(some, forKey: "vault.masked")
+    }
+
     /// 一条记忆的原话都盖住：检索、带给模型都跳过
     func cover(_ id: String) throws {
         try db.run("INSERT OR IGNORE INTO masks(source, message, start, end) SELECT source, message, start, end FROM quotes WHERE item=?", .text(id))
-        if try !db.rows("SELECT 1 FROM masks WHERE source='chat' LIMIT 1", []).isEmpty { UserDefaults.standard.set(true, forKey: "vault.masked") }      // 有要盖的了：库打不开时先不发
+        try noteMasked()
         for r in try db.rows("SELECT DISTINCT source, message FROM quotes WHERE item=?", [.text(id)]) {
             try reindexArchive(source: r["source"].s ?? "", message: r["message"].s ?? "")
         }
