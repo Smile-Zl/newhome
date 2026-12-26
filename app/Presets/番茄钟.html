@@ -112,7 +112,7 @@ function fresh(k){if(k===st.m&&!st.end)pick(k)}
 const steps=[...Array(60).keys()].map(i=>i+1);for(let n=65;n<=180;n+=5)steps.push(n);
 function menus(){document.querySelectorAll('.f select').forEach(s=>{const v=len[s.dataset.l],all=steps.includes(v)?steps:[...steps,v].sort((a,b)=>a-b);s.innerHTML=all.map(n=>`<option value="${n}"${n===v?' selected':''}>${n}${EN?' min':' 分钟'}</option>`).join('')})}
 document.querySelectorAll('.f select').forEach(s=>s.onchange=()=>{const k=s.dataset.l;len[k]=+s.value;localStorage.setItem('lens',JSON.stringify(len));newhome.haptic('select');fresh(k);save();tick()});
-addEventListener('storage',e=>{const was=len;if(!e.key||e.key==='pomo')load();if(!e.key||e.key==='lens'){lens();menus();for(const k in len)if(len[k]!==was[k])fresh(k)}tick();show()});      // AI 替对方改了时长
+addEventListener('storage',e=>{const was=len;if(!e.key||e.key==='pomo')load();if(!e.key||e.key==='lens'){lens();menus();for(const k in len)if(len[k]!==was[k]&&st.left===st.total)fresh(k)}tick();show()});      // AI 替对方改了时长
 document.addEventListener('visibilitychange',tick);
 menus();
 tick();show();

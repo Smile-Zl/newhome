@@ -1062,6 +1062,7 @@ import UserNotifications
             bubbles.append(rise(b, \.up))
             cutIn(text)
             save()
+            lineTurn += 1      // 分栏左边正搜着的重搜一遍
             return true
         }
         stop()
@@ -1323,6 +1324,14 @@ import UserNotifications
     }
 
     func again() {
+        // 群里后一家只贴了个表情：挪到前一家的话前面，重说的是看得见的那句（按钮就在它底下）
+        if let i = bubbles.lastIndex(where: { !$0.nod }), i < bubbles.count - 1, !bubbles[i].mine, bubbles[(i + 1)...].allSatisfy({ $0.who != bubbles[i].who }) {
+            var at = i
+            while at > 0, !bubbles[at - 1].mine, bubbles[at - 1].who == bubbles[i].who { at -= 1 }
+            let nods = Array(bubbles[(i + 1)...])
+            bubbles.removeSubrange((i + 1)...)
+            bubbles.insert(contentsOf: nods, at: at)
+        }
         let was = bubbles.last.map { $0.mine ? "" : $0.who } ?? ""      // 群里重说、接着说的是哪一家
         let guest = !isGroup && !was.isEmpty && was != mind?.id && crowded      // 群聊转回单聊了，最后一句是已经不在的那家说的：它的话留着，现在这家接着说
         if let last = bubbles.last, !last.mine, gone(last) { return }      // 那一家已经请出群、断开了：不删它的话，也不重说
@@ -2915,7 +2924,7 @@ extension Home {
     }
 
     /// 念完了、停了：把声音让出来，原来放着的歌接着放
-    private func hushed() {
+    func hushed() {
         Listener.rest()
     }
 

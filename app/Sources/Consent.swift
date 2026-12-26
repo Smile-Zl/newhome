@@ -93,6 +93,21 @@ extension Home {
         consentVersion += 1
     }
 
+    /// 问过一次就记住的：帮忙看图、画图、拿照片去改。断开了的不列
+    struct Helper: Identifiable { let key: String, eye: String, what: String, who: String; var id: String { key + eye } }
+    var helpers: [Helper] {
+        let all = minds + Studio.all
+        return [("lookers", String(localized: "识别图片")), ("painters", String(localized: "生成图片")), ("painters.photo", String(localized: "修改图片"))].flatMap { key, what in
+            (UserDefaults.standard.stringArray(forKey: key) ?? []).sorted().compactMap { eye in
+                all.first { Home.eye($0) == eye }.map { Helper(key: key, eye: eye, what: what, who: $0.name) }
+            }
+        }
+    }
+    func revoke(_ h: Helper) {
+        UserDefaults.standard.set((UserDefaults.standard.stringArray(forKey: h.key) ?? []).filter { $0 != h.eye }, forKey: h.key)
+        consentVersion += 1
+    }
+
     func revoke(_ g: Grant) {
         grants.removeAll { $0 == g }
         consentVersion += 1

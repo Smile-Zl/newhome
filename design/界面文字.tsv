@@ -223,7 +223,7 @@ Sources	名称，例如 生日		Name, e.g., Birthday
 Sources	后退		Back
 Sources	向 AI 发送相机画面？		Send Camera View to AI?
 Sources	向「提醒事项」添加一条待办，可以指定提醒时间。		Adds a to-do to Reminders, with an optional reminder time.
-Sources	向左轻扫可撤销授权。撤销后，AI 再次读取时会重新请求许可。		Swipe left to revoke access. After revoking, the AI will ask for permission again the next time it reads.
+Sources	向左轻扫可撤销授权。撤销后，AI 再次使用时会重新请求许可。		Swipe left to revoke access. After revoking, the AI will ask for permission again the next time.
 Sources	启用		Enable
 Sources	哪个 AI	AI	AI
 Sources	哪天	日期	Date

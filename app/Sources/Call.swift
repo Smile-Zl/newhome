@@ -15,6 +15,7 @@ import SwiftUI
     @ObservationIgnored private var over: Date?      // 断开的那一刻：弹着「连接已断开」没点的那段不算通话
     private(set) var heard = ""           // 你这一句，认到现在的
     private(set) var said = ""            // AI 这一回说到现在的
+    private(set) var talker: String?      // 群里：正在念的是哪一家的话
     private(set) var level: Float = 0     // 现在的音量（0 到 1），画动画用
     var trouble: String?
     var denied = false      // 打不了是因为没给权限：弹窗里给去开的按钮
@@ -248,6 +249,7 @@ import SwiftUI
                 home.markCall(from: mine)      // 回的话一边写一边记上，写完存的时候就带着
                 let busy = home.writing || home.holding
                 if let n = Call.next(reply, from: spoken, first: spoken == 0, done: !busy) {
+                    if let who = Call.voice(home, after: mine, at: spoken) { talker = who }
                     spoken = n.1
                     let t = Call.plain(Call.mute(n.0))
                     if !t.isEmpty { phase = .speaking; wire.say(t); talked = true }
@@ -345,6 +347,17 @@ import SwiftUI
     static func reply(_ home: Home, after mine: Bubble) -> String {
         guard let i = home.bubbles.firstIndex(where: { $0 === mine }) else { return "" }
         return home.bubbles[(i + 1)...].filter { !$0.mine }.map(\.shown).filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// 群里：reply 里第几个字是谁说的
+    static func voice(_ home: Home, after mine: Bubble, at spot: Int) -> String? {
+        guard home.isGroup, let i = home.bubbles.firstIndex(where: { $0 === mine }) else { return nil }
+        var left = spot
+        for b in home.bubbles[(i + 1)...] where !b.mine && !b.shown.isEmpty {
+            if left < b.shown.count { return b.who }
+            left -= b.shown.count + 1
+        }
+        return nil
     }
 
     private nonisolated static let closers: Set<Character> = ["\"", "”", "'", "’", ")"]
@@ -853,8 +866,8 @@ struct CallView: View {
                         Text("发送语音转写文本时，将附上当前画面，发送给当前 AI 服务").font(.ui(.caption)).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).glassEffect(in: .capsule).padding(12)
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
-            } else if paint.callStyle == "avatar", let m = home.mind {
-                LiveAvatar(mind: m, call: call, side: 230)      // 跟着它真正放出来的声音动嘴
+            } else if paint.callStyle == "avatar", let m = face {
+                LiveAvatar(mind: m, call: call, side: 230).id(m.id)      // 跟着它真正放出来的声音动嘴
                     .overlay {      // 圈：你说话时跟着你（减弱动态效果时只按在不在听变）
                         let lv = still ? 0 : CGFloat(call.level)
                         Circle().strokeBorder(paint.accent.color.opacity(call.phase == .listening ? 0.3 + lv * 0.45 : 0.15), lineWidth: 3 + (call.phase == .listening ? lv * 5 : 0))
@@ -886,7 +899,7 @@ struct CallView: View {
             .accessibilityHidden(true)
             }
             VStack(spacing: 8) {
-                Text(home.mind?.name ?? "").font(.ui(.title2).weight(.semibold))
+                Text(face?.name ?? "").font(.ui(.title2).weight(.semibold))
                 Text(status).font(.ui(.subheadline)).foregroundStyle(.secondary).contentTransition(.opacity).animation(Motion.pick(Motion.layout), value: call.phase)
                 if let s = call.sleepAt {
                     Label("将于 \(s.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale.shown))) 结束通话", systemImage: "moon.fill").font(.ui(.footnote)).foregroundStyle(.secondary)
@@ -996,8 +1009,11 @@ struct CallView: View {
         return home.isGroup ? String(localized: "这个群聊中各个 AI 使用的服务") : String(localized: "「\(name)」使用的 AI 服务")
     }
 
+    /// 屏幕上是谁：群里跟着正在念的那一家换
+    private var face: Mind? { call.talker.flatMap { t in home.minds.first { $0.id == t } } ?? home.mind }
+
     private var mark: String {
-        guard let m = home.mind else { return "AI" }
+        guard let m = face else { return "AI" }
         return m.avatar.flatMap { $0.hasPrefix("pic:") || $0.hasPrefix("#") ? nil : $0 } ?? String(m.name.prefix(1))
     }
 

@@ -764,7 +764,7 @@ private struct Row: View {
         } else if !bubble.text.isEmpty || thinks || bubble.trouble != nil || bubble.acts.isEmpty || !bubble.acts.isEmpty {
             let who = home.author(bubble)
             VStack(alignment: .leading, spacing: 10) {
-                if home.isGroup || (head && (paint.names || paint.avatar)) { header(who).modifier(Tappable(bit: .header, corner: 8)) }      // 群里：是哪一家说的；单聊里要显示头像、名字时，每个回复开头标一次
+                if home.members.count > 1 || (head && (paint.names || paint.avatar)) { header(who).modifier(Tappable(bit: .header, corner: 8)) }      // 群里：是哪一家说的；单聊里要显示头像、名字时，每个回复开头标一次
                 if thinks { Mull(bubble: bubble, live: home.head === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .thinking, corner: 8)) }
                 if !bubble.shown.isEmpty {
                     // 分条显示：一行一个气泡（只是显示，存的还是一整条）
@@ -821,7 +821,7 @@ private struct Row: View {
         let by = Crowd.author(bubble, members: home.members), speaker: Mind? = home.isGroup ? home.minds.first { $0.id == by } ?? home.parted(by) : home.said(bubble)
         return HStack(spacing: 6) {
             if paint.avatar, let speaker { Avatar(mind: speaker, side: 22).accessibilityHidden(true) }
-            if home.isGroup || paint.names { Text(who).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }
+            if home.members.count > 1 || paint.names { Text(who).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }
         }
     }
 
@@ -1572,7 +1572,7 @@ private struct VoiceNote: View {
         let playing = Player.shared.playing == bubble.voice
         let secs = max(1, Int(bubble.seconds.rounded()))
         VStack(alignment: paint.left ? .leading : .trailing, spacing: 6) {
-            Button { if let u = home.voiceURL(bubble.voice) { Player.shared.toggle(bubble.voice, at: u) } } label: {
+            Button { if home.reading != nil { home.quiet(); home.hushed() }; if let u = home.voiceURL(bubble.voice) { Player.shared.toggle(bubble.voice, at: u) } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: playing ? "stop.fill" : "play.fill").font(.ui(.footnote))
                     Image(systemName: "waveform").symbolEffect(.variableColor.iterative, isActive: playing)
@@ -1697,7 +1697,7 @@ struct ModelChip: View {
         if !home.orphan, let now = home.mind, home.minds.reduce(0, { $0 + min($1.models.count, 40) }) > 1 || now.spares != nil || !now.models.contains(now.model) || !now.efforts.isEmpty {
             Menu {
                 // 按服务商分；挑哪个都是给眼前这个它换大脑
-                let links = (home.minds + (home.isGroup ? [] : home.minds.flatMap(\.stored))).reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
+                let links = (home.isGroup ? home.minds.filter { home.members.contains($0.id) } : home.minds + home.minds.flatMap(\.stored)).reduce(into: [Mind]()) { r, m in if !r.contains(where: { $0.keyID == m.keyID }) { r.append(m) } }
                 ForEach(links, id: \.keyID) { src in
                     Section(header: Text(Provider.all.first { $0.id == src.keyID }?.name ?? src.name).head()) {
                         ForEach(src.models.prefix(40), id: \.self) { m in
@@ -1849,7 +1849,8 @@ extension Home {
     func inWords(_ b: Bubble) -> String {
         var out: [String] = quoted(b).map { ["> " + $0] } ?? []
         if !b.voice.isEmpty { out.append(String(localized: "[语音]")) }
-        if !b.shown.isEmpty { out.append(Home.plain(b.shown)) }      // 分条的记号换成空一行
+        let said = !b.mine && look.act == "hide" ? Call.mute(b.shown).trimmingCharacters(in: .whitespacesAndNewlines) : b.shown      // 不显示的动作也不带出去
+        if !said.isEmpty { out.append(Home.plain(said)) }      // 分条的记号换成空一行
         out += shots(b).map { _ in String(localized: "[图片]") }
         out += papers(b).map { String(localized: "[文件]") + " " + $0 }
         out += stickers(b).map { _ in String(localized: "[表情]") }
@@ -1882,7 +1883,7 @@ private struct ExportCard: View {
                     .frame(maxWidth: .infinity, alignment: paint.left ? .leading : .trailing).padding(paint.left ? .trailing : .leading, 48)
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
-                        if home.isGroup { Text(home.author(b)).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }      // 群里：是哪一家说的
+                        if home.members.count > 1 { Text(home.author(b)).font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary) }      // 群里：是哪一家说的（断开了几家也还写着）
                         if !b.shown.isEmpty {
                             Words(text: b.shown).foregroundStyle(paint.theirInk.color)
                                 .padding(.horizontal, paint.theirs == nil ? 0 : 16).padding(.vertical, paint.theirs == nil ? 0 : 10)

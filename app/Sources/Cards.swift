@@ -52,6 +52,7 @@ extension Home {
             if let mine = latest[r.ai], mine.at < r.at { latest[r.ai] = nil }
         }
         var all = g.replies.filter { r in latest[r.ai] == nil && minds.contains { $0.id == r.ai } && (r.chat == nil || (r.chat != id.uuidString || skip > 0) && entries.contains { $0.id.uuidString == r.chat }) }      // 删了的对话、删了的那句：不留在桌面上
+        if look.act == "hide" { all = all.map { var r = $0; r.text = oneLine(r.text); return r } }      // 后来才设成不显示动作的：以前存的也去掉
         all += latest.values
         g.replies = all.sorted { $0.at > $1.at }
         let day = Ledger.day()

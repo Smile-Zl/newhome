@@ -105,7 +105,7 @@ extension Home {
         }
         let lastSaid = page.lines.last(where: { $0.mine })?.at.map { "对方上次说话：" + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
         let now = "现在是 " + Date.now.formatted(.ai.year().month().day().weekday(.wide).hour().minute()) + "（" + TimeZone.current.identifier + "）"
-        let start = Date.now, brain = m.keyID + "|" + m.model
+        let start = Date.now, brain = m.keyID + "|" + m.model, knew = (memoEdits, off.contains(.memory))
         let plans = readOK("calendar_read") ? await calendarRead(["days": 2]) : ""      // 有日历权限：看看这两天有什么安排
         let ask = [now, lastSaid, plans.isEmpty ? "" : "这两天的日程：\n" + plans, me.isEmpty ? "" : "你自己的样子和你们怎么相处：\n" + me.joined(separator: "\n"), notes.isEmpty ? "" : "你记得的：\n" + notes.joined(separator: "\n"), lines.isEmpty ? "" : "最近聊的：\n" + lines.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let system = "你在这里叫「\(m.name)」。" + Home.wish(m.id) + Reach.rules
@@ -122,6 +122,7 @@ extension Home {
         guard r.send, Companion.of(m.id).reach != .off,
               let now = minds.first(where: { $0.id == m.id }), now.keyID + "|" + now.model == brain,      // 没换大脑
               entries.contains(where: { $0.id == e.id }),      // 那段还在
+              knew == (memoEdits, off.contains(.memory)),      // 想的这会儿忘掉了什么、关了记忆：这句可能带着，不发
               !spoke(in: e.id, since: start)      // 想的这会儿她没开口
         else { return }
         deliver(r.text, why: r.why, from: m, chat: e.id)

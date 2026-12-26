@@ -476,3 +476,6 @@ Sources	来源		Sources
 Sources	来源 · %lld		Sources · %lld
 Sources	来源，%lld 个网页		one:Sources, %lld webpage|other:Sources, %lld webpages
 Sources	来源：%@		Sources: %@
+Sources	识别图片		Recognize Images
+Sources	生成图片		Generate Images
+Sources	修改图片		Edit Images

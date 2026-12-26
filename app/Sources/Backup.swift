@@ -6,8 +6,9 @@ import CryptoKit
 /// 换的时候每一步都能接着做：中途被杀，下次打开要么接着换完，要么把原来的放回去，不会两头落空。
 nonisolated enum Backup {
     static let kind = "newhome-backup"
-    /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去
-    static let keys = ["looks", "worn", "off", "grips_off", "grants", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "files.gone", "returnSends", "myName", "forgets", "memoEdits", "media.hidden", "themes",
+    /// UserDefaults 里跟着走的：只有样子和开关。接了哪家（minds、using）不带：改过的备份能把这台手机的密钥引到别的地址去。
+    /// 授权（grants）也不带：备份以后收回的，恢复时不能又打开，要用时重新问
+    static let keys = ["looks", "worn", "off", "grips_off", "thing", "memoryBudget", "showUsage", "splitReplies", "split.mode", "reactions", "companions", "files.gone", "returnSends", "myName", "forgets", "memoEdits", "media.hidden", "themes",
                        "reach.waiting", "call.logs", "unseen"] + Backup.sift + Backup.home      // 后三样是替没打开的对话存着的：主动发来的话、通话记录、未读的点
     /// 自动整理记忆：开没开、每段理到哪了（12-24 起跟着走）
     static let sift = ["sift", "sift.marks", "sift.began"]

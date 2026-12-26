@@ -18,7 +18,7 @@ struct AskIntent: AppIntent {
         let answer = await home.askAside(question)
         let words = Call.plain(home.look.act == "hide" ? Call.mute(answer) : answer)      // 念的那份：星号、网址、代码不念；交给快捷指令的还是原样
         let spoken = words.count > 600 ? String(words.prefix(600)) + "…" : words
-        return .result(value: answer, dialog: IntentDialog(stringLiteral: spoken.isEmpty ? answer : spoken))
+        return .result(value: answer, dialog: IntentDialog(stringLiteral: spoken.isEmpty ? home.oneLine(answer) : spoken))
     }
 }
 

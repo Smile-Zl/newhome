@@ -2811,6 +2811,16 @@
         }
       }
     },
+    "修改图片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Images"
+          }
+        }
+      }
+    },
     "修改图片：%@": {
       "localizations": {
         "en": {
@@ -4883,12 +4893,12 @@
         }
       }
     },
-    "向左轻扫可撤销授权。撤销后，AI 再次读取时会重新请求许可。": {
+    "向左轻扫可撤销授权。撤销后，AI 再次使用时会重新请求许可。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Swipe left to revoke access. After revoking, the AI will ask for permission again the next time it reads."
+            "value": "Swipe left to revoke access. After revoking, the AI will ask for permission again the next time."
           }
         }
       }
@@ -13953,6 +13963,16 @@
         }
       }
     },
+    "生成图片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate Images"
+          }
+        }
+      }
+    },
     "生成图片和视频": {
       "localizations": {
         "en": {
@@ -15819,6 +15839,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recognition"
+          }
+        }
+      }
+    },
+    "识别图片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognize Images"
           }
         }
       }
