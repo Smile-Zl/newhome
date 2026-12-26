@@ -449,9 +449,11 @@ struct NewBackstageTask: View {
             } else {
                 Section {
                     TextField("任务说明", text: $prompt, axis: .vertical).lineLimit(3...10)
-                    Picker("执行服务", selection: $provider) {
-                        ForEach(providers.indices, id: \.self) { i in
-                            Text(providers[i]["id"] as? String ?? "").tag(providers[i]["id"] as? String ?? "")
+                    if providers.isEmpty { LabeledContent("执行服务", value: String(localized: "未设置")) } else {
+                        Picker("执行服务", selection: $provider) {
+                            ForEach(providers.indices, id: \.self) { i in
+                                Text(providers[i]["id"] as? String ?? "").tag(providers[i]["id"] as? String ?? "")
+                            }
                         }
                     }
                     Picker("权限模式", selection: $mode) {
