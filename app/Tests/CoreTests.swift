@@ -2965,8 +2965,8 @@ struct UsageTests {
         // 写到一半的长代码、长表格，每多几个字就这么排一遍
         let code = tall(Words(text: "```swift\n" + (1...1000).map { "    let value\($0) = compute(\($0), with: \"line \($0)\")" }.joined(separator: "\n")))
         let table = tall(Words(text: "| 名字 | 数量 | 说明 | 日期 |\n| --- | --- | --- | --- |\n" + (1...100).map { "| 第 \($0) 行 | \($0 * 3) | 这一格写得稍微长一点 | 12-\($0 % 28 + 1) |" }.joined(separator: "\n")))
-        print("几万字一条：一千行代码 \(code.1)，一百行表格 \(table.1)")
-        print("几万字一条：整段排 \(old.1)，切开 \(new.1)，高 \(old.0) 和 \(new.0)，\(text.count) 字")
+        NSLog("%@", "几万字一条：一千行代码 \(code.1)，一百行表格 \(table.1)")
+        NSLog("%@", "几万字一条：整段排 \(old.1)，切开 \(new.1)，高 \(old.0) 和 \(new.0)，\(text.count) 字")
         #expect(abs(old.0 - new.0) < 30, "整段高 \(old.0)，切开高 \(new.0)")
     }
 
