@@ -61,18 +61,19 @@ struct Feed: AppIntentTimelineProvider {
         Entry(date: .now, card: Card(name: String(localized: "示例"), bricks: [Brick(kind: .text, text: "Yowo")]), glance: Glance(), outside: Outside())
     }
 
-    func snapshot(for configuration: PickCard, in context: Context) async -> Entry { await entry(configuration) }
+    func snapshot(for configuration: PickCard, in context: Context) async -> Entry { await entry(configuration, CardSize(context.family)) }
 
     func timeline(for configuration: PickCard, in context: Context) async -> WidgetKit.Timeline<Entry> {
-        let e = await entry(configuration), cal = Calendar.current
+        let size = CardSize(context.family), e = await entry(configuration, size), cal = Calendar.current
         // 天气、日程每半小时换一次；倒数日过了零点要换
         let half = e.date.addingTimeInterval(30 * 60)
         let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: e.date)) ?? half
         // 系统不一定按时来叫：两天里要变的那几刻（过零点、小应用写好的以后几条）先画好放着，到点自己换
-        let bricks = e.card?.bricks ?? []
+        let bricks = (e.card?.bricks ?? []).prefix(size.room)      // 这个大小放得下的那几块
         let last = cal.date(byAdding: .day, value: 1, to: midnight) ?? midnight      // 照日历往后数，不加死的二十四小时：夏令时那天会偏
         var turns: Set<Date> = [midnight, last]
         for b in bricks where b.kind == .note { if let r = b.app { for l in e.glance.notes[String(r)]?.later ?? [] { turns.insert(l.at) } } }
+        for l in e.outside.agenda { if let end = l.end { turns.insert(end) } }      // 日程一结束就从卡上拿掉
         let ahead = turns.filter { $0 > e.date && $0 <= last }.sorted().prefix(12).map { at -> Entry in
             var o = e.outside
             if bricks.contains(where: { $0.kind == .agenda }) { (o.agenda, o.calendar) = Outside.today(at) }
@@ -81,11 +82,11 @@ struct Feed: AppIntentTimelineProvider {
         return WidgetKit.Timeline(entries: [e] + ahead, policy: .after(min(half, midnight)))
     }
 
-    private func entry(_ c: PickCard) async -> Entry {
+    private func entry(_ c: PickCard, _ size: CardSize) async -> Entry {
         let cards = Board.cards
         let card = c.card.map { p in cards.first { $0.id == p.id } } ?? cards.first      // 选过又删了的：空着，不换成别的
         var outside = Outside()
-        if let card { outside = await Outside.fetch(for: card) }
+        if let card { outside = await Outside.fetch(for: card, room: size.room) }
         return Entry(date: .now, card: card, gone: c.card != nil && card == nil, glance: Board.glance, outside: outside)
     }
 }

@@ -39,18 +39,27 @@ nonisolated enum CardSize: String, CaseIterable, Identifiable, Sendable {
 
 /// 画卡要的外面的东西：天气、今天的日程（小组件自己去拿；App 里预览也自己拿）
 nonisolated struct Outside: Equatable, Sendable {
-    nonisolated struct Line: Equatable, Sendable { var time: String; var title: String }
+    nonisolated struct Line: Equatable, Sendable { var time: String; var title: String; var end: Date? = nil }
     var weather: [String: Sky.Brief] = [:]
     var agenda: [Line] = []
     var calendar = true      // 允许看日历了没有
 
-    static func fetch(for card: Card) async -> Outside {
+    /// room：这个大小放得下几块。放不下的不查；几个地方一起查，十二秒还没回来的不等了，别的内容先出来
+    static func fetch(for card: Card, room: Int = .max) async -> Outside {
         var o = Outside()
-        for b in card.bricks where b.kind == .weather {
-            let place = (b.text ?? "").trimmingCharacters(in: .whitespaces)
-            if !place.isEmpty, o.weather[place] == nil, let w = await Sky.brief(place) { o.weather[place] = w }
+        let bricks = card.bricks.prefix(room)
+        let places = Set(bricks.filter { $0.kind == .weather }.map { ($0.text ?? "").trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+        if !places.isEmpty {
+            o.weather = await withTaskGroup(of: (place: String?, now: Sky.Brief?).self) { g in
+                for p in places { g.addTask { (p, await Sky.brief(p)) } }
+                g.addTask { try? await Task.sleep(for: .seconds(12)); return (nil, nil) }
+                var got: [String: Sky.Brief] = [:], left = places.count
+                while left > 0, let r = await g.next(), let p = r.place { left -= 1; got[p] = r.now }
+                g.cancelAll()
+                return got
+            }
         }
-        if card.bricks.contains(where: { $0.kind == .agenda }) { (o.agenda, o.calendar) = today() }
+        if bricks.contains(where: { $0.kind == .agenda }) { (o.agenda, o.calendar) = today() }
         return o
     }
 
@@ -60,9 +69,10 @@ nonisolated struct Outside: Equatable, Sendable {
         let store = EKEventStore(), cal = Calendar.current
         let end = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) ?? now
         let events = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
+            .filter { $0.isAllDay || $0.endDate > now }      // 正好这一刻结束的不算
             .sorted { $0.startDate < $1.startDate }
         let shown = Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? Locale(identifier: "zh_CN") : Locale.autoupdatingCurrent      // 中文界面照旧 24 小时制，英文跟着系统
-        return (events.prefix(5).map { Line(time: $0.isAllDay ? String(localized: "全天") : $0.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: shown)), title: $0.title ?? "") }, true)
+        return (events.prefix(5).map { Line(time: $0.isAllDay ? String(localized: "全天") : $0.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: shown)), title: $0.title ?? "", end: $0.isAllDay ? nil : $0.endDate) }, true)
     }
 }
 

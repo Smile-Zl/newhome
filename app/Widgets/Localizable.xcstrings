@@ -337,6 +337,22 @@
         }
       }
     },
+    "回复完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply finished"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复完成"
+          }
+        }
+      }
+    },
     "回复已暂停": {
       "localizations": {
         "en": {

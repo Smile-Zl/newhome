@@ -59,7 +59,7 @@ final class Wrist: NSObject, WCSessionDelegate {
         working.insert(id)
         let bg = UIApplication.shared.beginBackgroundTask(withName: "wrist.ask")      // 后台被叫起来的：多要一点时间把这一问回完
         Task {
-            let raw = await Home.shared?.askAside(ask) ?? String(localized: "请先在 iPhone 上打开一次 Yowo")
+            let raw = await Home.shared?.askAside(ask).text ?? String(localized: "请先在 iPhone 上打开一次 Yowo")
             let a = String(Wrist.flat(Home.shared?.look.act == "hide" ? Call.mute(raw) : raw).prefix(4000))
             working.remove(id)
             answers.append((id, a))

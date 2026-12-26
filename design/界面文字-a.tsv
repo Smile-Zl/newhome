@@ -482,3 +482,4 @@ Sources	API 密钥不正确或已失效。如为国际站的密钥，请在下�
 Sources	其余 %lld 个文件（一次最多添加 50 个）		one:%lld other file (up to 50 files can be added at a time)|other:%lld other files (up to 50 files can be added at a time)
 Sources	Yowo 备份 %@		Yowo Backup %@
 Sources	查看使用说明		View User Guide
+Widgets	回复完成		Reply finished

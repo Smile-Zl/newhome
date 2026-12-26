@@ -68,7 +68,7 @@ extension Home {
         let now = await c.pendingNotificationRequests().filter { $0.identifier.hasPrefix("later.") }
         let orphan = now.filter { ($0.content.userInfo["chat"] as? String).map { !chats.contains($0) } ?? false }.map(\.identifier)
         c.removePendingNotificationRequests(withIdentifiers: orphan)
-        let shown = await c.deliveredNotifications().filter { ($0.request.content.userInfo["chat"] as? String).map { !chats.contains($0) } ?? false }.map(\.request.identifier)
+        let shown = await c.deliveredNotifications().filter { n in (n.request.content.userInfo["chat"] as? String).map { !chats.contains($0) || !n.request.identifier.hasPrefix("later.") } ?? false }.map(\.request.identifier)      // 换回以前弹的「某某回复了」也收：那句可能已经不在了
         c.removeDeliveredNotifications(withIdentifiers: shown)      // 通知中心里已经弹出来的也收掉
         Ringer.cancel(Ringer.live.filter { !chats.contains($0.value.chat) }.map(\.key))
         for w in Scout.list where !chats.contains(w.chat) { Scout.remove([w.ticket]) }

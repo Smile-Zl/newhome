@@ -14,12 +14,19 @@ struct AskIntent: AppIntent {
     var question: String
 
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        guard let home = Home.shared else { return .result(value: "", dialog: "请先打开 Yowo") }
-        let answer = await home.askAside(question)
+        guard let home = Home.shared else { throw NotAnswered(why: String(localized: "请先打开 Yowo")) }
+        let said = await home.askAside(question), answer = said.text
+        guard said.ok else { throw NotAnswered(why: answer) }      // 没网、密钥不对：到这里停下，别让下一步把原因当成回答存起来
         let words = Call.plain(home.look.act == "hide" ? Call.mute(answer) : answer)      // 念的那份：星号、网址、代码不念；交给快捷指令的还是原样
         let spoken = words.count > 600 ? String(words.prefix(600)) + "…" : words
         return .result(value: answer, dialog: IntentDialog(stringLiteral: spoken.isEmpty ? home.oneLine(answer) : spoken))
     }
+}
+
+/// 没答成：快捷指令停在这一步，显示原因
+nonisolated struct NotAnswered: Error, CustomLocalizedStringResourceConvertible {
+    let why: String
+    var localizedStringResource: LocalizedStringResource { LocalizedStringResource(stringLiteral: why) }
 }
 
 /// 打开 App，开一段新的对话
@@ -83,34 +90,38 @@ struct NewhomeShortcuts: AppShortcutsProvider {
 
 extension Home {
     static var asking = false
+    /// 交回去的话。ok：是它答的；不是的话是没答成的原因，快捷指令不能当成回答接着用
+    struct Aside { var text: String; var ok = false; init(_ text: String, ok: Bool = false) { (self.text, self.ok) = (text, ok) } }
+
     /// 从 Siri、快捷指令来的一句：照常发进现在这段对话，等它答完，把它说的话交回去（最多等两分钟）
-    func askAside(_ q: String) async -> String {
+    func askAside(_ q: String) async -> Aside {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return String(localized: "未收到问题") }
-        guard mind != nil else { return String(localized: "尚未连接 AI 服务，请先打开 Yowo 完成连接") }
-        guard !Home.asking else { return String(localized: "上一个问题仍在回复中，请稍后再问") }      // 一次只问一个，免得两个问题拿到同一个回答
+        guard !text.isEmpty else { return Aside(String(localized: "未收到问题")) }
+        guard mind != nil else { return Aside(String(localized: "尚未连接 AI 服务，请先打开 Yowo 完成连接")) }
+        guard !Home.asking else { return Aside(String(localized: "上一个问题仍在回复中，请稍后再问")) }      // 一次只问一个，免得两个问题拿到同一个回答
         Home.asking = true
         defer { Home.asking = false }
         if isGroup { fresh() }      // 群里不插话：开一段新的单聊问
         let chat = id
-        guard say(text), let mine = bubbles.last(where: \.mine) else { return String(localized: "未能发送，请打开 Yowo 重试") }
+        guard say(text), let mine = bubbles.last(where: \.mine) else { return Aside(String(localized: "未能发送，请打开 Yowo 重试")) }
         let until = Date.now.addingTimeInterval(100)
         var started = false, quiet = 0
         while Date.now < until {
             try? await Task.sleep(for: .milliseconds(300))
-            if Task.isCancelled { if id == chat, bubbles.last(where: \.mine) === mine { stop() }; return String(localized: "已取消") }      // 说了取消，手上的事也停
-            guard id == chat else { return String(localized: "对话已切换，请打开 Yowo 查看回答") }
+            if Task.isCancelled { if id == chat, bubbles.last(where: \.mine) === mine { stop() }; return Aside(String(localized: "已取消")) }      // 说了取消，手上的事也停
+            guard id == chat else { return Aside(String(localized: "对话已切换，请打开 Yowo 查看回答")) }
             // 要她点确认的（开门锁、借图、找帮手）后台点不了：这一回停下，不留着等
-            if sureAsk != nil || lookAsk != nil || helpAsk != nil { stop(); return String(localized: "这一步需要你在 Yowo 中确认，已暂停。请打开 Yowo 重新发送") }
+            if sureAsk != nil || lookAsk != nil || helpAsk != nil { stop(); return Aside(String(localized: "这一步需要你在 Yowo 中确认，已暂停。请打开 Yowo 重新发送")) }
             if writing || holding { started = true; quiet = 0; continue }
             let after = bubbles.firstIndex { $0 === mine }.map { bubbles[($0 + 1)...] } ?? []
             let mineOnly = after.prefix { !$0.mine }, said = mineOnly.map(\.text).filter { !$0.isEmpty }
-            if let why = mineOnly.last?.trouble?.words { return ([String(localized: "AI 未能回复：\(why)")] + said).joined(separator: "\n\n") }      // 原因放前面：手表、Siri 只念开头一截
-            if !said.isEmpty { return said.joined(separator: "\n\n") }
+            if let why = mineOnly.last?.trouble?.words { return Aside(([String(localized: "AI 未能回复：\(why)")] + said).joined(separator: "\n\n")) }      // 原因放前面：手表、Siri 只念开头一截
+            if !said.isEmpty { return Aside(said.joined(separator: "\n\n"), ok: true) }
             quiet += 1
-            if started, quiet > 3 { return String(localized: "AI 未能回复，请打开 Yowo 查看") }      // 回完了却没有字：多半出错了
-            if !started, quiet > 30 { return String(localized: "AI 未能开始回复，请打开 Yowo 查看") }
+            if started, quiet > 3, let did = Steps.told(mineOnly.flatMap(\.acts)) { return Aside(did, ok: true) }      // 只做了事、没说话：说做了什么
+            if started, quiet > 3 { return Aside(String(localized: "AI 未能回复，请打开 Yowo 查看")) }      // 回完了却没有字：多半出错了
+            if !started, quiet > 30 { return Aside(String(localized: "AI 未能开始回复，请打开 Yowo 查看")) }
         }
-        return String(localized: "AI 仍在回复，请打开 Yowo 查看")
+        return Aside(String(localized: "AI 仍在回复，请打开 Yowo 查看"))
     }
 }

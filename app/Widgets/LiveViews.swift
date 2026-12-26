@@ -21,7 +21,7 @@ struct ReplyLiveWidget: Widget {
                     else if !ctx.isStale { Text(ctx.state.started, style: .timer).font(.caption.monospacedDigit()).frame(width: 44) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(ctx.isStale && !ctx.state.done ? String(localized: "回复已暂停") : ctx.state.line.isEmpty ? (ctx.state.doing.isEmpty ? String(localized: "正在回复…") : ctx.state.doing + "…") : ctx.state.line)
+                    Text(ctx.isStale && !ctx.state.done ? String(localized: "回复已暂停") : ctx.state.done && ctx.state.line.isEmpty ? String(localized: "回复完成") : ctx.state.line.isEmpty ? (ctx.state.doing.isEmpty ? String(localized: "正在回复…") : ctx.state.doing + "…") : ctx.state.line)
                         .font(.subheadline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {

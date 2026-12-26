@@ -1938,8 +1938,14 @@ struct Steps: View {
             let d = Act.doing(now.name)
             return (d.isEmpty ? String(localized: "正在处理") : d) + (acts.count > 1 ? String(localized: " · 第 \(i)/\(acts.count) 步") : "")
         }
+        return Steps.told(acts) ?? ""
+    }
+
+    /// 做了什么，几样没做成
+    nonisolated static func told(_ acts: [Act]) -> String? {
+        guard !acts.isEmpty else { return nil }
         let real = acts.filter { $0.name != "load_tools" }, bad = (real.isEmpty ? acts : real).filter(\.refused).count      // 跟那一句说的是同一批
-        return Steps.summary(acts) + (bad > 0 ? String(localized: " · \(bad) 项未完成") : "")
+        return summary(acts) + (bad > 0 ? String(localized: " · \(bad) 项未完成") : "")
     }
 
     /// 做完了收成一句话：只有一步就是那一步本身；好几步按做的事说（「写代码、查天气 2 次」），说不出来的算「用了几个工具」

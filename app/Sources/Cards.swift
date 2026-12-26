@@ -61,6 +61,7 @@ extension Home {
         var all = g.replies.filter { r in latest[r.ai] == nil && minds.contains { $0.id == r.ai } && (r.chat == nil || (r.chat != id.uuidString || skip > 0) && entries.contains { $0.id.uuidString == r.chat }) }      // 删了的对话、删了的那句：不留在桌面上
         if look.act == "hide" { all = all.map { var r = $0; r.text = Home.unact(r.text); return r } }      // 后来才设成不显示动作的：以前存的也去掉
         all += latest.values
+        all = all.filter { r in minds.contains { $0.id == r.ai } }.map { var r = $0; r.name = Crowd.name(r.ai, minds: minds); return r }      // 断开了的不留，改了名字的跟着改
         g.replies = all.sorted { $0.at > $1.at }
         let day = Ledger.day()
         g.day = day
