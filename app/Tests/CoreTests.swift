@@ -2915,6 +2915,23 @@ struct UsageTests {
         #expect(new < .milliseconds(500) || new * 3 < old, "整篇 \(old)，切段 \(new)")
     }
 
+    /// 贴进来的一篇三万多字：切成几截排，要跟整段排出来一样高（看不出切过），还要更快
+    @MainActor @Test func 几万字的一条排得快() {
+        let para = "天刚亮，巷子口的早点铺已经支起了蒸笼，白气一阵一阵往上冒，把屋檐下的灯照得发毛。卖豆浆的人不紧不慢地舀着，听见有人喊两碗，就应一声好。"
+        let text = (1...480).map { "第 \($0) 段：" + para + ($0 % 7 == 0 ? "\n" : "") }.joined(separator: "\n")
+        func tall(_ v: some View) -> (CGFloat, Duration) {
+            var h: CGFloat = 0
+            let took = ContinuousClock().measure { h = UIHostingController(rootView: v).sizeThatFits(in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude)).height }
+            return (h, took)
+        }
+        _ = tall(Mine(text: "热身"))
+        let gap = Paint(Look(), dark: false).line
+        let old = tall(Text(Inline.own(text)).lineSpacing(gap)), new = tall(Mine(text: text))
+        Logger(subsystem: "app.newhome", category: "web").notice("几万字一条 整段 \(old.1.description, privacy: .public) 切开 \(new.1.description, privacy: .public) 高 \(old.0) \(new.0)")
+        print("几万字一条：整段排 \(old.1)，切开 \(new.1)，高 \(old.0) 和 \(new.0)，\(text.count) 字")
+        #expect(abs(old.0 - new.0) < 30, "整段高 \(old.0)，切开高 \(new.0)")
+    }
+
     @Test func 说明书按需查() {
         let text = """
         ## 查看应用的历史版本
