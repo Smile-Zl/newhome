@@ -1049,7 +1049,7 @@ extension Home {
             bump()
             let sep = String(localized: "、"), names = took.map(\.name).joined(separator: sep), lost = missed.joined(separator: sep)
             if took.isEmpty { return missed.isEmpty ? String(localized: "此文件夹中没有可导入的文件") : String(localized: "此文件夹中没有可导入的文件（无法读取：\(lost)）") }
-            return String(localized: "此文件夹不是迁移包，其中的 \(took.count) 个文件已原样保存到「资料」：\(names)。可以让 AI 将其做成应用。")
+            return String(localized: "此文件夹不是迁移包，其中的 \(took.count) 个文件已原样保存到「资料」：\(names)。可以让 AI 将其做成应用。") + (missed.isEmpty ? "" : "\n" + String(localized: "未导入：\(lost)"))
         } catch let t as Move.Trouble {
             return switch t {
             case .manifest: String(localized: "此文件夹中没有迁移包")
@@ -1182,7 +1182,7 @@ struct Notes: View {
                 }
             }
             .overlay { if moving { ProgressView("正在导入…").padding().glassEffect(in: .rect(cornerRadius: 16)) } }
-            .alert("导入完成", isPresented: Binding { report != nil } set: { if !$0 { report = nil } }) { Button("确定") {} } message: { Text(report ?? "") }
+            .alert("导入结果", isPresented: Binding { report != nil } set: { if !$0 { report = nil } }) { Button("确定") {} } message: { Text(report ?? "") }
             .alert("操作未完成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("确定") {} } message: { Text(missed ?? "") }
             .askDelete($erasing, title: { _ in String(localized: "删除此记忆？") }, message: { _ in DeleteNote.memory }) { m in Task { missed = await home.forget(m) } }
             .task(id: home.memoryVersion) {

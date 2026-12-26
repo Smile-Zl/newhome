@@ -1,6 +1,7 @@
 import Foundation
 import JavaScriptCore
 import Testing
+import UIKit
 @testable import Newhome
 
 /// 带过来、还没地方放的数据
@@ -25,6 +26,24 @@ import Testing
         #expect(hold.named(one) == nil && hold.all().count == 7 && !FileManager.default.fileExists(atPath: shown.path))      // 预览抄的那份也没了
         try Data("后来的".utf8).write(to: src.appending(path: "0/账单.txt"))
         #expect(try hold.take(src.appending(path: "0/账单.txt"), from: "测试").name == "账单 9.txt")      // 删掉的名字不给别的用
+    }
+
+    @Test func 收不下的说得出来() async throws {
+        let src = tmp(), home = Home(shelf: Shelf(tmp()))
+        try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+        let files = (0..<52).map { src.appending(path: "便签\($0).txt") }
+        for (i, u) in files.enumerated() { try Data("第 \(i) 张".utf8).write(to: u) }
+        let got = await home.carryFiles(files)
+        #expect(got.took.count == 50 && got.missed.count == 1 && got.missed.first?.contains("2") == true)      // 第 51 个起没收：说一声
+    }
+
+    @Test func 本来就没几个字的页照原来的字() throws {
+        let page = CGRect(x: 0, y: 0, width: 400, height: 560)
+        let d = UIGraphicsPDFRenderer(bounds: page).pdfData { c in
+            c.beginPage()
+            ("Chapter 12 Thank you" as NSString).draw(at: CGPoint(x: 40, y: 60), withAttributes: [.font: UIFont.systemFont(ofSize: 24)])
+        }
+        #expect(FileText.pdf(d) == "Chapter 12 Thank you")      // 认图认出来的差不多长，不拿它换
     }
 
     @Test func 原样收着同样的不收两遍() throws {

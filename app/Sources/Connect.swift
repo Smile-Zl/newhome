@@ -84,8 +84,7 @@ struct Connect: View {
             else if home.minds.contains(where: { $0.keyID == provider.id }) { Text("已连接本地模型，重新连接将替换现有配置。") } }.foot() }
         stepList(String(localized: "如何设置"), [Step(text: String(localized: "在电脑上启动 Ollama 或 LM Studio，并加载模型")),
                   Step(text: String(localized: "开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」")),
-                  Step(text: String(localized: "将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后轻点右上角的「连接」")),
-                  Step(text: String(localized: "外出时使用：需通过电脑端程序转发（开发中）"))])
+                  Step(text: String(localized: "将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后轻点右上角的「连接」"))])
     }
 
     @ViewBuilder private var api: some View {

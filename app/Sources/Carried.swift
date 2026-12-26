@@ -272,6 +272,7 @@ extension Home {
                 catch Carried.Trouble.tooBig(let n) { missed.append(String(localized: "\(n)（文件过大，超过 20 MB）")) }
                 catch { missed.append(String(localized: "\(u.lastPathComponent)（无法读取）")) }
             }
+            if urls.count > 50 { missed.append(String(localized: "其余 \(urls.count - 50) 个文件（一次最多添加 50 个）")) }
             return (took, missed)
         }.value
         // 录音、视频：把里面说的话转成字（全在手机上认），AI 读的是这一份

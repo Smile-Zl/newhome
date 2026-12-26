@@ -110,9 +110,9 @@ targets:
         NSContactsUsageDescription: 当你让 AI 拨打电话、发送信息和邮件，或查询联系方式时，用于在通讯录中查找联系人，匹配到的姓名、联系方式和生日会发送给你使用的 AI。
         NSPhotoLibraryUsageDescription: 当你让 AI 查找某张照片或截图时，用于在相册中查找。文字和画面识别在本机进行，识别结果和找到的照片会发送给你使用的 AI。
         NSPhotoLibraryAddUsageDescription: 当你将 AI 生成的图片或对话中的图片存储到相册时使用。
-        NSHomeKitUsageDescription: 当你让 AI 查看和控制「家庭」App 中的设备时使用。
+        NSHomeKitUsageDescription: 当你让 AI 查看和控制「家庭」App 中的设备时使用，设备名称和状态会发送给你使用的 AI。
         NSAppleMusicUsageDescription: 当你让 AI 播放或切换歌曲时，用于从你的音乐资料库中选择歌曲。
-        NSHealthShareUsageDescription: 当你向 AI 询问睡眠、步数等情况时，读取你允许的健康数据（只读取，不会修改）。
+        NSHealthShareUsageDescription: 当你向 AI 询问睡眠、步数等情况时，读取你允许的健康数据，并发送给你使用的 AI（只读取，不会修改）。
         # 苹果要求开了「健康」就两句都写，哪怕只读
         NSHealthUpdateUsageDescription: 在 Apple Watch 上开启「实时心率」时，需要临时开始一次体能训练以持续测量，关闭后不保存记录。除此之外，Yowo 不会写入或修改「健康」中的内容。
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -123,9 +123,9 @@ targets:
         NSLocalNetworkUsageDescription: 用于连接你电脑上的本地模型（Ollama、LM Studio）、Yowo 后台和家中的 Home Assistant。
         NSMicrophoneUsageDescription: 用于录制语音消息和语音通话
         NSSpeechRecognitionUsageDescription: 用于语音消息转写和语音通话。根据所选识别位置和设备支持情况，音频可能会发送给 Apple 进行识别。
-        NSCalendarsFullAccessUsageDescription: 当你让 AI 查看或添加日程时使用。
+        NSCalendarsFullAccessUsageDescription: 当你让 AI 查看或添加日程时使用，查看到的日程会发送给你使用的 AI。
         NSLocationWhenInUseUsageDescription: 开启「位置」后，当你询问附近信息、当地天气等问题时获取一次当前位置，地名会发送给你使用的 AI；当你让 AI 在到达某地时提醒你，由系统判断是否已到达。
-        NSRemindersFullAccessUsageDescription: 当你让 AI 查看待办或添加提醒时使用。
+        NSRemindersFullAccessUsageDescription: 当你让 AI 查看待办或添加提醒时使用，查看到的待办会发送给你使用的 AI。
         NSCameraUsageDescription: 用于拍照发送给 AI、在语音通话中向 AI 展示画面，以及扫描二维码。
         ITSAppUsesNonExemptEncryption: false
   # 手表上的新家：说一句、今天的事、实时心率。自己不连网，都问配对的 iPhone（Sources/Wrist.swift）

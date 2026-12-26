@@ -161,7 +161,7 @@ Sources	将此图片发送给「%@」进行修改。修改按张计费，费用�
 Sources	使用「%@」生成图片。生成按张计费，费用由该服务收取。允许后将不再询问。		Images will be generated with “%@”. Each image is billed by that service. You won’t be asked again after you allow this.
 # Client.swift（对话里的出错提示）
 Sources	API 密钥不正确或已失效		The API key is incorrect or no longer valid.
-Sources	账户余额不足，请在服务商官网充值后重试		Your account balance is too low. Top up on the provider’s website and try again.
+Sources	账户余额不足，请检查服务商账户后重试		Your account balance is too low. Check your account with the provider and try again.
 Sources	服务繁忙，请稍后重试		The service is busy. Try again later.
 Sources	当前网络无法连接此服务		This service can’t be reached on the current network.
 Sources	未连接网络，请检查网络后重试		No internet connection. Check your network and try again.

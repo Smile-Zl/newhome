@@ -61,12 +61,12 @@
         }
       }
     },
-    "当你向 AI 询问睡眠、步数等情况时，读取你允许的健康数据（只读取，不会修改）。": {
+    "当你向 AI 询问睡眠、步数等情况时，读取你允许的健康数据，并发送给你使用的 AI（只读取，不会修改）。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reads the health data you allow when you ask the AI about your sleep, steps, and similar topics. Data is read only and never modified."
+            "value": "Reads the health data you allow when you ask the AI about your sleep, steps, and similar topics, and sends it to the AI you use. Data is read only and never modified."
           }
         }
       }
@@ -111,32 +111,32 @@
         }
       }
     },
-    "当你让 AI 查看和控制「家庭」App 中的设备时使用。": {
+    "当你让 AI 查看和控制「家庭」App 中的设备时使用，设备名称和状态会发送给你使用的 AI。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used when you ask the AI to view and control accessories in the Home app."
+            "value": "Used when you ask the AI to view and control accessories in the Home app. Accessory names and status are sent to the AI you use."
           }
         }
       }
     },
-    "当你让 AI 查看待办或添加提醒时使用。": {
+    "当你让 AI 查看待办或添加提醒时使用，查看到的待办会发送给你使用的 AI。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used when you ask the AI to view to-dos or add reminders."
+            "value": "Used when you ask the AI to view to-dos or add reminders. To-dos it views are sent to the AI you use."
           }
         }
       }
     },
-    "当你让 AI 查看或添加日程时使用。": {
+    "当你让 AI 查看或添加日程时使用，查看到的日程会发送给你使用的 AI。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used when you ask the AI to view or add calendar events."
+            "value": "Used when you ask the AI to view or add calendar events. Events it views are sent to the AI you use."
           }
         }
       }

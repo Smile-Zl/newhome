@@ -3497,6 +3497,28 @@
         }
       }
     },
+    "其余 %lld 个文件（一次最多添加 50 个）": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld other file (up to 50 files can be added at a time)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld other files (up to 50 files can be added at a time)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "其余文件": {
       "localizations": {
         "en": {
@@ -5727,16 +5749,6 @@
         }
       }
     },
-    "外出时使用：需通过电脑端程序转发（开发中）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "To use it away from home, traffic must be forwarded through a program on your computer (in development)"
-          }
-        }
-      }
-    },
     "外观": {
       "localizations": {
         "en": {
@@ -6589,16 +6601,6 @@
         }
       }
     },
-    "导入完成": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import Complete"
-          }
-        }
-      }
-    },
     "导入的主题": {
       "localizations": {
         "en": {
@@ -6615,6 +6617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Imported files are kept as is. The AI sees the titles first and opens a file only when needed, after asking you. You can also ask the AI to turn it into an app."
+          }
+        }
+      }
+    },
+    "导入结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Result"
           }
         }
       }
@@ -16615,12 +16627,12 @@
         }
       }
     },
-    "账户余额不足，请在服务商官网充值后重试": {
+    "账户余额不足，请检查服务商账户后重试": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your account balance is too low. Top up on the provider’s website and try again."
+            "value": "Your account balance is too low. Check your account with the provider and try again."
           }
         }
       }
