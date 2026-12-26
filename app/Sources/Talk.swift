@@ -2126,7 +2126,8 @@ struct ActBlocks: View {
 
     /// 输出那一格写什么。自带工具的回话是中文写给 AI 的：界面不是中文时，只写做成了没有
     nonisolated static func shown(_ a: Act, chinese: Bool = Locale.chinese) -> String {
-        guard !chinese, !quoting.contains(a.name), !a.name.hasPrefix(Mcp.prefix), a.result.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) else { return clean(a.result) }
+        let raw = quoting.contains(a.name) && (!["pending", "contact"].contains(a.name) || ["", "list", "find"].contains(JSON.read(a.input)?["action"] as? String ?? ""))      // 这两样也会动手：动手的那几下只写成没成
+        guard !chinese, !raw, !a.name.hasPrefix(Mcp.prefix), a.result.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) else { return clean(a.result) }
         return a.refused ? String(localized: "未完成") : String(localized: "已完成")
     }
 

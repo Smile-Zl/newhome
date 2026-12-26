@@ -15,12 +15,13 @@ nonisolated enum Piece: Equatable {
     }
 
     /// 英文里常写成动作、神态的动词
-    private static let moves: Set<String> = ["smile", "laugh", "nod", "sigh", "grin", "chuckle", "giggle", "smirk", "wink", "blush", "blink", "frown", "pout", "yawn", "shrug", "whisper", "murmur", "mumble", "hum", "gasp", "sniff", "sob", "cry", "pause", "hesitate", "lean", "tilt", "turn", "look", "glance", "gaze", "stare", "peek", "hug", "kiss", "pat", "stroke", "caress", "cuddle", "snuggle", "nuzzle", "squeeze", "rub", "poke", "pinch", "tickle", "tap", "ruffle", "tuck", "wrap", "hold", "reach", "pull", "touch", "brush", "wave", "clap", "stretch", "sit", "stand", "walk", "crouch", "kneel", "shake", "raise", "bow", "wipe", "scratch"]
+    private static let moves: Set<String> = ["smile", "laugh", "nod", "sigh", "grin", "chuckle", "giggle", "smirk", "wink", "blush", "blink", "frown", "pout", "yawn", "shrug", "whisper", "murmur", "mumble", "hum", "gasp", "sniff", "sob", "cry", "pause", "hesitate", "lean", "tilt", "turn", "look", "glance", "gaze", "stare", "peek", "hug", "kiss", "pat", "stroke", "caress", "cuddle", "snuggle", "nuzzle", "squeeze", "rub", "poke", "pinch", "tickle", "tap", "ruffle", "tuck", "wrap", "hold", "reach", "pull", "touch", "brush", "wave", "clap", "stretch", "sit", "stand", "walk", "crouch", "kneel", "shake", "raise", "bow", "wipe", "scratch", "exhale", "inhale"]
 
     /// 英文写的动作：(smiles)、(leans a little closer)。几个词、只有字母，头两个词里有一个是上面那些动词；(optional)、(shipping included) 这种说明不算
     private static func acting(_ s: Substring) -> Bool {
         let words = s.split(separator: " ")
         guard (1...8).contains(words.count), s.allSatisfy({ $0.isASCII && $0.isLetter || " ,'’.…-".contains($0) }) else { return false }
+        if words[0].lowercased().hasPrefix("clear"), words.last?.lowercased() == "throat" { return true }      // (clears throat)
         return words.prefix(2).contains { w in
             let x = w.lowercased().trimmingCharacters(in: .punctuationCharacters)
             if x == "cries" || x == "crying" { return true }

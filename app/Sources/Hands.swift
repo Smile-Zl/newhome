@@ -32,6 +32,17 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     /// 做到这一步 App 被关掉了
     static let lost = "停下了：做到这一步时 App 被关掉了，不知道做成没有。花钱的、往外发的，再做一次之前先问对方"
 
+    /// 工具没做成时回的话，开头是这些（时间过了、写法不对、手机上没有、这会儿做不了）。新写一句失败的话，不是「没」开头的就加进来
+    static let flops = [
+        "find 和 id", "排着的里面没", "到地方的提醒", "预约通话只能", "只能排", "时间要在现在", "现在没接着", "预约时间已过", "minutes 写", "对方只让 Yowo", "手机上没有", "find 没写", "这是全天的日程", "刚找到的那条",
+        "那一页关掉了", "邮件没发成", "对方刚关掉了", "对方这会儿没开着", "这台设备", "对方刚才把", "from 要在", "这是局域网里", "不知道「", "看不到电量", "Home Assistant 没", "Home Assistant 刚", "苹果家庭没打开",
+        "现在截不了屏", "截屏没存", "说明书没装上", "现在没有可以接着放", "资料库里没", "图没存下来", "这段聊天里还没画过", "对方最近没发过图", "头像要么", "名字要 1", "Yowo 没有通知权限", "这一回", "这不是群聊", "这个应用以前存的",
+        "这个应用删掉了", "back 要写", "files 每个", "文件名「", "文件名不对", "拆开的文件最多", "这段在", "对方叫停了", "试跑的时候", "跑起来有错", "这种后缀", "太长了", "已经有一个叫", "已有同名", "找不到这个应用", "记忆库没打开",
+        "聊天换了", "这条是", "关于你自己的已经", "叫这个名字的不止", "正在问对方", "只接着一家", "至少要两家", "要写任务名", "盯网页要写", "要写清楚", "电脑上还没", "便签的", "便签要写", "倒数日要写", "贴纸的", "贴纸要写", "照片要写",
+        "照片的 style", "只有便签", "积木 kind", "日期写成", "app、note 要写", "app 写小应用", "widget 写", "交上去了，可是没拿到单号", "这个时间", "只能定", "时间写成", "日子不对", "要重复就", "几分钟后响的不能",
+        "闹钟不能", "快捷指令的名字不对",
+    ]
+
     /// 没做成，别摆出来（那一步画叉，合成一句时算进「未完成」）。看回话的头一句：「没…」「对方没让…」，或者说完原因跟一句「，没改」
     var refused: Bool {
         let line = String(result.prefix(200).prefix { !$0.isNewline })
@@ -41,11 +52,12 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         if name == "draw", line.hasPrefix("画好了，费用已经产生，可是") { return true }      // 画好了、没拿到手
         if name == "read_page" { return !result.isEmpty && !["〔", "已经读完了", "看过了"].contains(where: line.hasPrefix) }      // 读到了的开头是固定的，别的都是没读成的原因
         if ["没", "「", "还没", "对方没", "对方不让", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了", "天气没查到", "搜索没成功", "打不开", "网址不对", "这个网址", "这个网页", "这一页没读出来", "这张打不开", "这张没存", "这个外部工具已经"].contains(where: line.hasPrefix) { return true }
-        if ["这个时间", "只能定", "时间写成", "日子不对", "要重复就", "几分钟后响的不能", "闹钟不能", "快捷指令的名字不对"].contains(where: line.hasPrefix) { return true }      // 时间过了、写法不对：什么都没定
+        if Act.flops.contains(where: line.hasPrefix) || line.firstMatch(of: /^(?:找到|有) \d+ (?:条|个).{0,6}，(?:不知道|没动)/) != nil || line.firstMatch(of: /^#\d+ 是对方亲手写的/) != nil { return true }
+        if line.firstMatch(of: /^[^，。：；「（]{0,8}好了/) != nil, !line.contains("好了，可是") { return false }      // 「定好了：提醒「今天，没做。」」：后面是对方自己的字，不看
         if line.firstMatch(of: /^[a-z_]+ (?:认不出|只能|写成|不能)/) != nil { return true }
-        if name == "contact", line.hasPrefix("给「") { return line.contains("没发") }      // 写好了，对方没点发送
-        if name.hasPrefix(Mcp.prefix) { return result.prefix(400).contains("〕\n出错了：") }
-        return !Act.reading.contains(name) && line.firstMatch(of: /[，。；）](?:都|什么都|一项都|先)?没有?(?:动|改|记|画|做|点|看|搜|加|定|交|写|换|存|发|打开|拿掉)(?:成|上)?(?:[，。；（]|$)/) != nil
+        if name == "contact", line.hasPrefix("给「") { return ["没发", "发不了", "没有能发"].contains(where: line.contains) }      // 写好了，对方没点发送；这台设备发不了
+        if name.hasPrefix(Mcp.prefix) { return result.range(of: "〕\n").map { result[$0.upperBound...].hasPrefix("出错了：") } ?? false }
+        return !Act.reading.contains(name) && line.firstMatch(of: /[，。；）](?:都|什么都|一项都|先)?没有?(?:动|改|记|画|做|点|看|搜|加|定|交|写|换|存|发|打开|拿掉)(?:成|上)?(?:[，。；：（]|$)/) != nil
     }
 
     /// 给别家看、压进提要时跟在后面的那一句：没做成的要写明，不然当成已经办好了
