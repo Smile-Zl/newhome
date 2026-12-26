@@ -310,7 +310,8 @@ extension Home {
         guard let vault else { return }
         Task {
             try? await vault.reindexIfNeeded()
-            if let all = try? await vault.chatMasks() { UserDefaults.standard.set(!all.isEmpty, forKey: "vault.masked") }      // 库打不开时靠它知道有没有要盖的；没记过（刚升级上来）当有
+            guard let all = try? await vault.chatMasks() else { return }      // 库打不开时靠它知道有没有要盖的；没记过（刚升级上来）当有
+            if !all.isEmpty { UserDefaults.standard.set(true, forKey: "vault.masked") } else if UserDefaults.standard.object(forKey: "vault.masked") == nil { UserDefaults.standard.set(false, forKey: "vault.masked") }
         }
         guard Sense.on, !ProcessInfo.processInfo.arguments.contains("-chatFirst") else { return }
         Task {
@@ -527,6 +528,12 @@ extension Home {
         return parts.joined(separator: "\n")
     }
 
+    /// 查不到盖住了哪些，就先不发：锁着屏被手表叫起来时库打不开，忘掉的话不能趁这时候漏出去
+    func unveiled() throws {
+        if vault == nil { wakeVault() }
+        if vault == nil, UserDefaults.standard.object(forKey: "vault.masked") as? Bool ?? true, !UIApplication.shared.isProtectedDataAvailable { throw Trouble.other(String(localized: "记忆库未打开，请解锁 iPhone 后重试")) }
+    }
+
     /// 发给模型的聊天：以前回合里翻记忆、记东西的结果不带（可能已经改过、忘掉）；这一回合里改过记忆之前的结果作废；盖住的原话盖上
     /// bare：这一回合的思考原样都不带（前面发过的东西变了，Claude 的思考签名对不上了）
     /// speaker：群里现在说话的那一家。别家说的话当成旁人的一句给它看
@@ -539,9 +546,7 @@ extension Home {
         for b in shown { if let q = b.quoteOf { asked.append(q.uuidString) } }
         for b in shown { for f in b.felt { asked.append(f.to.uuidString) } }      // 贴过表情的那句可能已经压进提要了，也查一下
         await maskMoving?.value
-        if vault == nil { wakeVault() }
-        // 查不到盖住了哪些，就先不发：锁着屏被手表叫起来时库打不开，忘掉的话不能趁这时候漏出去
-        if vault == nil, UserDefaults.standard.object(forKey: "vault.masked") as? Bool ?? true, !UIApplication.shared.isProtectedDataAvailable { throw Trouble.other(String(localized: "记忆库未打开，请解锁 iPhone 后重试")) }
+        try unveiled()
         let masks = try await vault?.chatMasks(asked) ?? [:]
         if !masks.isEmpty { UserDefaults.standard.set(true, forKey: "vault.masked") }
         // 以前的引用没记是哪句：盖过字的库里就不带，免得忘掉的话从引用里回来

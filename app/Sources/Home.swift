@@ -425,6 +425,7 @@ import UserNotifications
     @ObservationIgnored var pageRead: (url: String, page: WebReader.Page, login: Bool)?      // 刚读的那一页：长的接着读用
     @ObservationIgnored var privateAt = -10      // 在她第几句的时候看过要登录的网页
     @ObservationIgnored var unpacking = false
+    @ObservationIgnored var landed: Set<String> = []      // 分享来的，放进输入框了、可是没能存进手机：原件留着，不放第二遍
     @ObservationIgnored var typedAt = Date.distantPast      // 最后一次按键
     @ObservationIgnored private var waiting: Task<Void, Never>?      // 发完一句，等她说完再开口
     private(set) var holding = false                  // 正在等她说完（这时也能点停下）
@@ -1484,6 +1485,7 @@ import UserNotifications
                 // 知识库：只跟着她这一句（以后的请求不再带，提到了才有）
                 bubbles.last(where: \.mine)?.kb = carry && Home.budget > 0 && !query.isEmpty ? Lore.pick(lore, said: query, room: min(4000, max(800, mind.context / 20))) : ""
                 // 快装不下了：先把早的一半压成前情提要
+                try unveiled()
                 try await checkRecap()
                 if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) {
                     squeezes += 1

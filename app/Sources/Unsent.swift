@@ -21,23 +21,24 @@ nonisolated struct Unsent: Codable, Equatable, Sendable {
     }
 
     /// 先写图、再换清单、最后清掉没人用的图：写到一半断了，清单上的图也都在
-    static func keep(_ list: Unsent, pictures: [String: [Data]], in dir: URL) {
+    @discardableResult static func keep(_ list: Unsent, pictures: [String: [Data]], in dir: URL) -> Bool {
         let fm = FileManager.default
         var list = list
         let had = fm.fileExists(atPath: dir.path(percentEncoded: false))
-        if pictures.allSatisfy(\.value.isEmpty), list == Unsent(), !had { return }
-        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return }
+        if pictures.allSatisfy(\.value.isEmpty), list == Unsent(), !had { return true }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return false }
         for (chat, all) in pictures {
             var names: [String] = []
             for d in all {
                 let name = SHA256.hash(data: d).prefix(16).map { String(format: "%02x", $0) }.joined() + ".jpg", to = dir.appending(path: name)
-                if fm.fileExists(atPath: to.path(percentEncoded: false)) || (try? d.write(to: to, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { names.append(name) } else { return }      // 有一张没写成（多半是满了）：清单不换，上回存好的还在
+                if fm.fileExists(atPath: to.path(percentEncoded: false)) || (try? d.write(to: to, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { names.append(name) } else { return false }      // 有一张没写成（多半是满了）：清单不换，上回存好的还在
             }
             if !names.isEmpty { list.chats[chat, default: One()].pictures = names }
         }
-        guard let d = try? JSONEncoder().encode(list), (try? d.write(to: dir.appending(path: "list.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return }
+        guard let d = try? JSONEncoder().encode(list), (try? d.write(to: dir.appending(path: "list.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return false }
         let used = Set(list.chats.values.flatMap(\.pictures))
         for f in (try? fm.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [] where f.hasSuffix(".jpg") && !used.contains(f) { try? fm.removeItem(at: dir.appending(path: f)) }
+        return true
     }
 }
 
@@ -67,20 +68,31 @@ extension Home {
 
     /// 存一份（在后台写）。wait：要退到后台了，写完再走
     func keepUnsent(wait: Bool = false) {
-        guard !Slabs.demo, !staged else { return }
-        var list = Unsent(blank: newHere && (unsent(id) || quoting != nil) ? id : blankDraft)
-        for (c, f) in typedFiles where !f.isEmpty { list.chats[c.uuidString, default: .init()].files = f }
-        for (c, q) in typedQuotes { list.chats[c.uuidString, default: .init()].quote = .init(text: q.text, mine: q.mine, of: q.of) }
-        if let q = quoting { list.chats[id.uuidString, default: .init()].quote = .init(text: q.text, mine: q.mine, of: q.of) }
-        let pictures = Dictionary(uniqueKeysWithValues: typedPictures.filter { !$0.value.isEmpty }.map { ($0.key.uuidString, $0.value) }), dir = unsentDir
-        Unsent.queue.async { [list] in Unsent.keep(list, pictures: pictures, in: dir) }
+        guard let job = unsentJob() else { return }
+        Unsent.queue.async { _ = job() }
         if wait { Unsent.queue.sync {} }
     }
 
-    /// 存一份，等写完
-    func keptUnsent() async {
-        keepUnsent()
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in Unsent.queue.async { c.resume() } }
+    /// 存一份，等写完：存进去了没有
+    func keptUnsent() async -> Bool {
+        guard let job = unsentJob() else { return true }
+        return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in Unsent.queue.async { c.resume(returning: job()) } }
+    }
+
+    private func unsentJob() -> (@Sendable () -> Bool)? {
+        guard !Slabs.demo, !staged else { return nil }
+        var list = Unsent(blank: newHere && (unsent(id) || quoting != nil || drop?.chat == id) ? id : blankDraft)
+        for (c, f) in typedFiles where !f.isEmpty { list.chats[c.uuidString, default: .init()].files = f }
+        for (c, q) in typedQuotes { list.chats[c.uuidString, default: .init()].quote = .init(text: q.text, mine: q.mine, of: q.of) }
+        if let q = quoting { list.chats[id.uuidString, default: .init()].quote = .init(text: q.text, mine: q.mine, of: q.of) }
+        var pictures = Dictionary(uniqueKeysWithValues: typedPictures.filter { !$0.value.isEmpty }.map { ($0.key.uuidString, $0.value) })
+        if let d = drop, !(d.pictures.isEmpty && d.files.isEmpty) {      // 等着输入框来拿的也算上
+            let all = Home.join(typedPictures[d.chat] ?? [], typedFiles[d.chat] ?? [], d.pictures, d.files)
+            if !all.pictures.isEmpty { pictures[d.chat.uuidString] = all.pictures }
+            if !all.files.isEmpty { list.chats[d.chat.uuidString, default: .init()].files = all.files }
+        }
+        let dir = unsentDir
+        return { [list, pictures] in Unsent.keep(list, pictures: pictures, in: dir) }
     }
 
     /// 打开 App 时拿回来。删掉了的对话的不要

@@ -14,6 +14,8 @@ extension Home {
             for _ in 0..<20 where drop != nil && stage != nil { try? await Task.sleep(for: .milliseconds(50)) }      // 上一份等输入框拿走了再放下一份：换了对话它就来不及拿了
             guard await handsFree() else { return }
             var done = UserDefaults.standard.stringArray(forKey: "shared.done") ?? []
+            if landed.contains(p.id), await keptUnsent() { landed.remove(p.id); done.append(p.id); UserDefaults.standard.set(Array(done.suffix(30)), forKey: "shared.done") }
+            if landed.contains(p.id) { continue }      // 还是存不下：原件接着留
             if done.contains(p.id) { Inbox.clear(p.id, in: box); continue }      // 取过、可是没清掉的：不发第二遍
             let urls = p.files.filter { $0 == URL(filePath: $0).lastPathComponent }.map { Inbox.files(p.id, in: box).appending(path: $0) }      // 只认这个文件夹里的
             let got: (pictures: [Data], took: [String], missed: [String]) = urls.isEmpty ? ([], [], []) : await sortPicked(urls)
@@ -24,14 +26,14 @@ extension Home {
                 goChat += 1      // 少了几样的不替人发：放进输入框，看过再发
                 if !(sure && got.missed.isEmpty && !p.note.isEmpty && send(words, got.pictures, got.took)) {
                     lay(Drop(chat: id, text: words, pictures: got.pictures, files: got.took))
-                    for _ in 0..<20 where drop != nil { try? await Task.sleep(for: .milliseconds(50)) }      // 等输入框拿走
-                    await keptUnsent()      // 图写进手机了，分享来的那份才清
+                    if await !keptUnsent() { landed.insert(p.id) }      // 图写进手机了，分享来的那份才清
                 }
             }
             if !got.missed.isEmpty {      // 到了那段、看得见了再说
                 let lost = got.missed.joined(separator: String(localized: "、"))
                 Task { try? await Task.sleep(for: .milliseconds(700)); flash(String(localized: "未添加：\(lost)")) }
             }
+            if landed.contains(p.id) { continue }
             done.append(p.id)
             UserDefaults.standard.set(Array(done.suffix(30)), forKey: "shared.done")
             Inbox.clear(p.id, in: box)
