@@ -217,7 +217,7 @@ import SwiftUI
             // 只是在说「说慢点」「大声点」这种：手机当场改了、回一句就行，不用麻烦 AI
             // 只认短短一句就是要求的（「视频太快了怎么办」这种长句交给 AI，它会用 set_voice）
             guard home.id == bound else { trouble = String(localized: "对话已切换，通话已结束"); phase = .ended; return }
-            if text.count <= (text.contains { $0.isASCII && $0.isLetter } ? 30 : 12), let ok = Voice.heard(text) {      // 英文的同一句要长得多
+            if text.count <= (text.contains { $0.isASCII && $0.isLetter } ? 45 : 12), let ok = Voice.heard(text) {      // 英文的同一句要长得多
                 talked = true
                 phase = .speaking
                 wire.say(ok)

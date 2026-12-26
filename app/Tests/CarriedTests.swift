@@ -48,10 +48,13 @@ import UIKit
 
     @Test func 没翻译的语言看英文() {
         #expect(Bundle.main.developmentLocalization == "en")      // 法语、日语手机：垫底的是英文，不是中文
-        #expect(ActBlocks.shown(Act(id: "1", name: "remind", input: "{}", result: "定好了：明天 09:00 提醒「取快递」"), chinese: false) == String(localized: "已完成"))
-        #expect(ActBlocks.shown(Act(id: "2", name: "remind", input: "{}", result: "没定成：时间已经过去了"), chinese: false) == String(localized: "未完成"))
+        #expect(ActBlocks.shown(Act(id: "1", name: "remind_at", input: "{}", result: "定好了：明天 09:00 提醒「取快递」"), chinese: false) == String(localized: "已完成"))
+        for bad in ["这个时间已经过了", "只能定一年以内的", "due 认不出是什么时候，写成 2026-12-08 15:00", "action 只能写 list、cancel、move", "闹钟不能每月重复。每月的用 remind_at 定提醒"] {      // 没定成的不写成做好了
+            #expect(ActBlocks.shown(Act(id: "2", name: "remind_at", input: "{}", result: bad), chinese: false) == String(localized: "未完成"), "\(bad)")
+        }
+        #expect(ActBlocks.shown(Act(id: "5", name: "weather", input: "{}", result: "地点：杭州"), chinese: false) == "地点：杭州")
         #expect(ActBlocks.shown(Act(id: "3", name: "web_search", input: "{}", result: "杭州天气"), chinese: false) == "杭州天气")      // 读回来的原文照给
-        #expect(ActBlocks.shown(Act(id: "4", name: "remind", input: "{}", result: "定好了"), chinese: true) == "定好了")
+        #expect(ActBlocks.shown(Act(id: "4", name: "remind_at", input: "{}", result: "定好了"), chinese: true) == "定好了")
     }
 
     /// 权限弹窗里的说明：英文手机上要是英文（系统按编号找，存错了键会一直显示中文）

@@ -41,6 +41,8 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         if name == "draw", line.hasPrefix("画好了，费用已经产生，可是") { return true }      // 画好了、没拿到手
         if name == "read_page" { return !result.isEmpty && !["〔", "已经读完了", "看过了"].contains(where: line.hasPrefix) }      // 读到了的开头是固定的，别的都是没读成的原因
         if ["没", "「", "还没", "对方没", "对方不让", "对方还没", "对方刚收回", "停下了", "手机没", "正在通话", "刚才关掉了", "天气没查到", "搜索没成功", "打不开", "网址不对", "这个网址", "这个网页", "这一页没读出来", "这张打不开", "这张没存", "这个外部工具已经"].contains(where: line.hasPrefix) { return true }
+        if ["这个时间", "只能定", "时间写成", "日子不对", "要重复就", "几分钟后响的不能", "闹钟不能", "快捷指令的名字不对"].contains(where: line.hasPrefix) { return true }      // 时间过了、写法不对：什么都没定
+        if line.firstMatch(of: /^[a-z_]+ (?:认不出|只能|写成|不能)/) != nil { return true }
         if name == "contact", line.hasPrefix("给「") { return line.contains("没发") }      // 写好了，对方没点发送
         if name.hasPrefix(Mcp.prefix) { return result.prefix(400).contains("〕\n出错了：") }
         return !Act.reading.contains(name) && line.firstMatch(of: /[，。；）](?:都|什么都|一项都|先)?没有?(?:动|改|记|画|做|点|看|搜|加|定|交|写|换|存|发|打开|拿掉)(?:成|上)?(?:[，。；（]|$)/) != nil

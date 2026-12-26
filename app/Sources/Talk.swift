@@ -2121,8 +2121,8 @@ struct ActBlocks: View {
         return String(s[s.index(after: end)...])
     }
 
-    /// 读回来的是别处的原文：原样给看
-    nonisolated static let quoting: Set<String> = ["recall", "read_made", "read_page", "read_carried", "read_data", "web_search", "ask_ai", "look_at_file"]
+    /// 读回来的是别处的原文、日程、天气这些：原样给看
+    nonisolated static let quoting = Act.reading.subtracting(["look_around", "read_guide"]).union(["weather", "look_at_file"])
 
     /// 输出那一格写什么。自带工具的回话是中文写给 AI 的：界面不是中文时，只写做成了没有
     nonisolated static func shown(_ a: Act, chinese: Bool = Locale.chinese) -> String {

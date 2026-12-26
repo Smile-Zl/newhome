@@ -14,14 +14,21 @@ nonisolated enum Piece: Equatable {
         return inner.filter { $0.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) } }.count >= 2 || acting(inner)
     }
 
-    /// 英文写的动作：(smiles)、(leans a little closer)。几个词、只有字母，头两个词里有一个是动词的样子；(optional)、(see below) 这种说明不算
+    /// 英文里常写成动作、神态的动词
+    private static let moves: Set<String> = ["smile", "laugh", "nod", "sigh", "grin", "chuckle", "giggle", "smirk", "wink", "blush", "blink", "frown", "pout", "yawn", "shrug", "whisper", "murmur", "mumble", "hum", "gasp", "sniff", "sob", "cry", "pause", "hesitate", "lean", "tilt", "turn", "look", "glance", "gaze", "stare", "peek", "hug", "kiss", "pat", "stroke", "caress", "cuddle", "snuggle", "nuzzle", "squeeze", "rub", "poke", "pinch", "tickle", "tap", "ruffle", "tuck", "wrap", "hold", "reach", "pull", "touch", "brush", "wave", "clap", "stretch", "sit", "stand", "walk", "crouch", "kneel", "shake", "raise", "bow", "wipe", "scratch"]
+
+    /// 英文写的动作：(smiles)、(leans a little closer)。几个词、只有字母，头两个词里有一个是上面那些动词；(optional)、(shipping included) 这种说明不算
     private static func acting(_ s: Substring) -> Bool {
         let words = s.split(separator: " ")
         guard (1...8).contains(words.count), s.allSatisfy({ $0.isASCII && $0.isLetter || " ,'’.…-".contains($0) }) else { return false }
-        let plain: Set<String> = ["this", "thus", "plus", "always", "perhaps", "sometimes", "thanks", "during", "nothing", "something", "anything", "everything", "including", "excluding", "assuming", "meaning"]
         return words.prefix(2).contains { w in
             let x = w.lowercased().trimmingCharacters(in: .punctuationCharacters)
-            return x.count > 3 && !plain.contains(x) && (x.hasSuffix("ing") || x.hasSuffix("s") && !x.hasSuffix("ss") && !x.hasSuffix("us"))
+            if x == "cries" || x == "crying" { return true }
+            for tail in ["s", "es", "ing"] where x.hasSuffix(tail) {      // smiles、blushes、smiling、nodding
+                let root = String(x.dropLast(tail.count))
+                if moves.contains(root) || tail == "ing" && (moves.contains(root + "e") || root.last == root.dropLast().last && moves.contains(String(root.dropLast()))) { return true }
+            }
+            return false
         }
     }
 

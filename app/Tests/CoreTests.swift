@@ -828,6 +828,7 @@ struct CoreTests {
         #expect(Voice.heard("你说慢点") != nil && abs(Voice.pace - 0.85) < 0.001)
         #expect(Voice.heard("视频太快了吧") == nil && Voice.heard("说慢点吧。") != nil)      // 整句才算
         #expect(Voice.heard("今天好累") == nil)
+        #expect(Voice.heard("Could you speak a little slower?") != nil && Voice.heard("The video is too fast for me") == nil)
         #expect(Voice.set(["patience": "more"]).hasPrefix("改好了") && Voice.patience > 1)
         #expect(Voice.heard("恢复正常") != nil && Voice.pace == 1)
         Voice.loud = 1      // 已经最大声：别说「我大声一点」，其实没变
@@ -2576,8 +2577,8 @@ struct CoreTests {
 
     @Test func 动作神态单独一行() {
         #expect(Piece.isAct("（揉了揉眼睛）") && Piece.isAct("(低头笑了一下)") && Piece.isAct("  （捏你脸）  "))
-        #expect(Piece.isAct("(smiles)") && Piece.isAct("(leans a little closer)") && Piece.isAct("(softly laughs)") && Piece.isAct("(Smiling, looks away)"))      // 英文写的动作
-        #expect(!Piece.isAct("(optional)") && !Piece.isAct("(see below)") && !Piece.isAct("(this week)") && !Piece.isAct("(version 2 only)") && !Piece.isAct("(Fig. 3 shows it)"))
+        #expect(Piece.isAct("(smiles)") && Piece.isAct("(leans a little closer)") && Piece.isAct("(softly laughs)") && Piece.isAct("(Smiling, looks away)") && Piece.isAct("(nodding)") && Piece.isAct("(blushes)"))      // 英文写的动作
+        #expect(!Piece.isAct("(optional)") && !Piece.isAct("(see below)") && !Piece.isAct("(this week)") && !Piece.isAct("(shipping included)") && !Piece.isAct("(terms and conditions apply)") && !Piece.isAct("(sits)x") && !Piece.isAct("(version 2 only)") && !Piece.isAct("(Fig. 3 shows it)"))
         #expect(!Piece.isAct("(｀・ω・´)ゞ") && !Piece.isAct("（笑）好啊") && !Piece.isAct("（a）") && !Piece.isAct("（他说（不要））"))
         #expect(Piece.split("（揉了揉眼睛）\n醒啦") == [.act("（揉了揉眼睛）"), .text("醒啦")])
     }
