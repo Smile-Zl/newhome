@@ -225,6 +225,7 @@ extension Home {
             while id == chat, left() { await readPictures() }      // 认的这会儿又发来的，接着认。换了对话就停，那边回复时再认自己的
             sighting = false
             if id == chat, !writing { save() }      // 回复比认字先完：补存一次
+            if id != chat, writing { readAside() }      // 换过去的那段也发了图，刚才被这一趟挡着
         }
     }
 
@@ -353,12 +354,17 @@ extension Home {
         defer { if ok { url.stopAccessingSecurityScopedResource() } }
         guard let names = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor])?.compactMap({ CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }),
               let name = names.first else { return nil }
+        let had = (try? FileManager.default.contentsOfDirectory(at: fontDir, includingPropertiesForKeys: nil)) ?? []
+        if had.contains(where: { FileManager.default.contentsEqual(atPath: $0.path(percentEncoded: false), andPath: url.path(percentEncoded: false)) }) { return name }      // 同一个文件导过了：不再存一份
         let to = fontDir.appending(path: UUID().uuidString + "." + url.pathExtension.lowercased())
         do {
             try FileManager.default.createDirectory(at: fontDir, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: url, to: to)
         } catch { return nil }
-        CTFontManagerRegisterFontsForURL(to as CFURL, .process, nil)
+        guard CTFontManagerRegisterFontsForURL(to as CFURL, .process, nil) || UIFont(name: name, size: 12) != nil else {      // 系统不收这个字体：别选上一个没用的
+            try? FileManager.default.removeItem(at: to)
+            return nil
+        }
         return name
     }
 

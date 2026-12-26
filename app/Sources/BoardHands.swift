@@ -33,20 +33,25 @@ extension Home {
             guard one != slabs[i] else { return "没写要改什么：text、date、size、style、paper、tape 至少写一样" }
             let was = slabs[i]
             if Home.boardOwn(was), one.text != was.text || one.when != was.when || one.photo != was.photo,
-               !(await sure(String(localized: "AI 请求修改首页上你的\(Home.boardName(was.kind))"))) { return "对方没让改" }
+               !(await sure(String(localized: "AI 请求修改首页上你的\(Home.boardName(was.kind))"))) { boardToss(one.photo, slabs); return "对方没让改" }
             slabs[i] = one
             boardKeep(slabs)
+            boardToss(was.photo, slabs)
             return "改好了：#\(one.id.prefix(8)) \(Home.boardLine(one))"
         case "remove":
             guard let i = Home.boardFind(slabs, d["id"]) else { return "没找到这块：id 写 list 里 # 后面那几个字" }
             if Home.boardOwn(slabs[i]), !(await sure(String(localized: "AI 请求从首页移除你的\(Home.boardName(slabs[i].kind))"))) { return "对方没让拿掉" }
             let gone = slabs.remove(at: i)
             boardKeep(slabs)
+            boardToss(gone.photo, slabs)
             return "拿掉了：\(Home.boardLine(gone))" + (slabs.isEmpty ? "。首页现在只显示日期" : "")
         default:
             return "act 只能是 list、add、change、remove"
         }
     }
+
+    /// 首页上没有哪块用着的照片：删掉
+    private func boardToss(_ name: String?, _ slabs: [Slab]) { if let name, !slabs.contains(where: { $0.photo == name }) { dropPicture(name) } }
 
     /// 小组件删了：首页上摆着它的那块一起拿掉
     func boardDrop(card id: String) {
@@ -127,7 +132,7 @@ extension Home {
             if key == "paper" { s.paper = keep } else { s.tape = keep }
         }
         if s.kind == .photo, let from = d["photo"] as? String {      // 别的都对了才拷图：拷一份归首页，那句删了，首页这张还在
-            let name = (from == "drawn" ? lastDrawn() : lastPicture()).flatMap(picture).flatMap { keepPicture($0) }
+            let name = (from == "drawn" ? lastDrawn().flatMap(picture) : lastPhoto().flatMap(flat)).flatMap { keepPicture($0) }
             guard let name else { return from == "drawn" ? "这段聊天里还没画过图" : "对方最近没发过图" }
             if name != s.photo { (s.photo, s.fx, s.fy, s.zoom) = (name, nil, nil, nil) }      // 换了图：取景从头来
         }

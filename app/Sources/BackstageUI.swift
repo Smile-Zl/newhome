@@ -415,6 +415,7 @@ struct NewBackstageTask: View {
     @State private var contains = ""
     @State private var below = ""
     @State private var providers: [[String: Any]] = []
+    @State private var loading = true
     @State private var provider = ""
     @State private var busy = false
     @State private var trouble: String?
@@ -449,7 +450,9 @@ struct NewBackstageTask: View {
             } else {
                 Section {
                     TextField("任务说明", text: $prompt, axis: .vertical).lineLimit(3...10)
-                    if providers.isEmpty { LabeledContent("执行服务", value: String(localized: "未设置")) } else {
+                    if providers.isEmpty {
+                        LabeledContent("执行服务") { if loading { ProgressView() } else { Text(trouble == nil ? "未设置" : "未连接") } }
+                    } else {
                         Picker("执行服务", selection: $provider) {
                             ForEach(providers.indices, id: \.self) { i in
                                 Text(providers[i]["id"] as? String ?? "").tag(providers[i]["id"] as? String ?? "")
@@ -481,6 +484,7 @@ struct NewBackstageTask: View {
             }
         }
         .task {
+            defer { loading = false }
             do {
                 guard let s = try await Backstage.call("status") as? [String: Any] else { return }
                 providers = s["providers"] as? [[String: Any]] ?? []

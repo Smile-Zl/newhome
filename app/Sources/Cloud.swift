@@ -20,6 +20,10 @@ nonisolated enum Cloud {
     static func store(_ made: URL, into root: URL, keep: Int = Cloud.keep, now: Date = .now, device: (kind: String, id: String) = Cloud.device, spare: String? = nil, gone: @Sendable () -> Bool = { false }) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        for n in (try? fm.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? [] where n.hasPrefix(".正在备份 ") {      // 以前抄到一半被系统关掉的：隔了一天还在，就是没人要的（刚建的可能是另一台设备正在抄）
+            let u = root.appending(path: n)
+            if let d = (try? fm.attributesOfItem(atPath: u.path(percentEncoded: false)))?[.modificationDate] as? Date, now.timeIntervalSince(d) > 86400 { try? fm.removeItem(at: u) }
+        }
         let tag = String(UUID().uuidString.prefix(4)).lowercased()      // 两台设备同一秒备份也不撞名
         let full = (try? Data(contentsOf: made.appending(path: "manifest.json"))).flatMap { try? Backup.manifest($0) }.map { ($0.gaps ?? []).isEmpty } ?? true
         let to = root.appending(path: "备份 " + stamp(now) + " " + device.kind + " " + device.id + tag + (full ? "" : " 缺"))

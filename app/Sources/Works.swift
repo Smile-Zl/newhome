@@ -981,8 +981,10 @@ private struct DocEditor: View {
     private var key: String { "doc/" + url.lastPathComponent }
 
     private func save() {
-        let new = Home.pack(text, url.pathExtension)      // 原来那份留作上一份：叫 AI 换回去，换到的是这次保存以前的
-        if (try? Data(contentsOf: url)).map({ $0 == new || home.trade(url, to: new, keeping: $0) }) ?? ((try? new.write(to: url, options: .atomic)) != nil) { home.filesVersion += 1; was = text; dismiss() } else { failed = true }
+        let new = Home.pack(text, url.pathExtension), old = try? Data(contentsOf: url)
+        if let old, Home.unpack(old) == text { was = text; return dismiss() }      // 字没变：不写，也别把真正的上一份顶掉
+        // 原来那份留作上一份：叫 AI 换回去，换到的是这次保存以前的
+        if old.map({ home.trade(url, to: new, keeping: $0) }) ?? ((try? new.write(to: url, options: .atomic)) != nil) { home.filesVersion += 1; was = text; dismiss() } else { failed = true }
     }
 
     var body: some View {

@@ -285,7 +285,7 @@ struct BoardView<Line: View>: View {
             SlabEdit(slab: s, cell: cell, words: !arranging, fresh: newborn == s.id) { new in
                 if let new, let k = slabs.firstIndex(where: { $0.id == new.id }) {
                     slabs[k] = Slab.merge(s, new, slabs[k])
-                    if new.text != s.text || new.when != s.when || new.photo != s.photo { slabs[k].ai = nil }      // 自己改过的就是自己的了：AI 再要改、要拿掉，先问
+                    if new != s { slabs[k].ai = nil }      // 自己改过的就是自己的了：AI 再要改、要拿掉，先问
                     if new.photo != s.photo { letGo(s.photo) }      // 换了照片：原来那张
                 }
                 else if new == nil { slabs.removeAll { $0.id == s.id }; letGo(s.photo) }

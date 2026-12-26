@@ -488,6 +488,9 @@ import UserNotifications
             UserDefaults.standard.removeObject(forKey: "removed.whole")
             if let gone = UUID(uuidString: s), entries.contains(where: { $0.id == gone }) { drop(gone) }
         }
+        for s in UserDefaults.standard.stringArray(forKey: "removed.chats") ?? [] {      // 上回盘上没删成的
+            if let gone = UUID(uuidString: s) { drop(gone) }
+        }
         tossLeft()
         loadUnsent()
         if let last = Home.recent(entries).first { open(last.id) }      // 打开最近聊的那段（自己排过顺序的，最上面不一定是它）
@@ -1025,7 +1028,9 @@ import UserNotifications
         unseen.remove(one.uuidString)
         entries.removeAll { $0.id == one }
         let kept = disk.sync { (try? shelf.drop(one, entries)) == nil }
-        if kept { UserDefaults.standard.set(one.uuidString, forKey: "removed.whole") }      // 盘上没删成（手机满了）：下次打开接着删，不然它又回来了
+        var left = (UserDefaults.standard.stringArray(forKey: "removed.chats") ?? []).filter { $0 != one.uuidString }
+        if kept { left.append(one.uuidString) }      // 盘上没删成（手机满了）：下次打开接着删，不然它又回来了
+        UserDefaults.standard.set(left.isEmpty ? nil : left, forKey: "removed.chats")
         var g = Board.glance      // 桌面小组件上它的那句也撤（早先存的没记是哪段的，一起撤，点进对话会再有）
         g.replies.removeAll { $0.chat == nil || $0.chat == one.uuidString }
         Board.publish(g)

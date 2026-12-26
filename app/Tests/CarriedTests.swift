@@ -8,6 +8,31 @@ import UIKit
 @MainActor struct CarriedTests {
     private func tmp() -> URL { URL.temporaryDirectory.appending(path: UUID().uuidString) }
 
+    /// 上回剩在临时文件夹里的清掉；没发出去的录音、别人的东西不动
+    @Test func 临时的下次打开清掉() throws {
+        let dir = tmp(), fm = FileManager.default
+        for n in ["preview", "export", "share-3", "备份-abc", UUID().uuidString, "voice-drafts", "别的"] {
+            try fm.createDirectory(at: dir.appending(path: n), withIntermediateDirectories: true)
+        }
+        Crumbs.sweep(dir)
+        #expect(Set(try fm.contentsOfDirectory(atPath: dir.path(percentEncoded: false)).filter { !$0.hasPrefix("旧-") }) == ["voice-drafts", "别的"])
+    }
+
+    /// AI 改应用数据留的底：一个应用只留最近二十次，别的应用的不碰
+    @Test func 改数据留的底有个数() throws {
+        let dir = tmp(), fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        for i in 10..<35 {
+            for end in [".json", ".after.json"] { try Data("{}".utf8).write(to: dir.appending(path: "data-1-2026-12-\(i)T000000Z-ab12\(end)")) }
+        }
+        try Data("{}".utf8).write(to: dir.appending(path: "data-12-2026-01-01T000000Z-ab12.json"))
+        Stash.thin(dir, 1)
+        let left = try fm.contentsOfDirectory(atPath: dir.path(percentEncoded: false))
+        #expect(left.filter { $0.hasPrefix("data-1-") }.count == 40)
+        #expect(!left.contains { $0.hasPrefix("data-1-2026-12-14T") } && left.contains { $0.hasPrefix("data-1-2026-12-15T") })
+        #expect(left.contains { $0.hasPrefix("data-12-") })
+    }
+
     /// 两头同时收文件：一份不少，名字各是各的
     @Test func 同时收不丢不重名() async throws {
         let src = tmp(), hold = Hold(home: tmp().appending(path: "carried"))

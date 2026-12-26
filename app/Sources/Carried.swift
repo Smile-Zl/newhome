@@ -216,6 +216,23 @@ nonisolated struct Hold: Sendable {
     }
 }
 
+/// 上回打开时放在临时文件夹里的：预览抄的、分享打包的、备份做到一半被关掉的。系统不一定会清，下次打开自己清掉
+nonisolated enum Crumbs {
+    static func sweep(_ tmp: URL = .temporaryDirectory) {
+        let fm = FileManager.default
+        var old: [URL] = []
+        for n in (try? fm.contentsOfDirectory(atPath: tmp.path(percentEncoded: false))) ?? [] {
+            let u = tmp.appending(path: n)
+            if n.hasPrefix("旧-") { old.append(u); continue }
+            guard n == "preview" || n == "export" || n.hasPrefix("share-") || n.hasPrefix("备份-") || UUID(uuidString: n) != nil else { continue }      // 只认自己放的。没发出去的录音（voice-drafts）不动
+            let to = tmp.appending(path: "旧-" + UUID().uuidString)
+            if (try? fm.moveItem(at: u, to: to)) != nil { old.append(to) }      // 先挪开再慢慢删：这一回新抄的不会被一起删掉
+        }
+        let gone = old
+        if !gone.isEmpty { Task.detached(priority: .background) { for u in gone { try? FileManager.default.removeItem(at: u) } } }
+    }
+}
+
 extension Home {
     var hold: Hold { Hold(home: shelf.home.appending(path: "carried")) }
 
@@ -345,7 +362,8 @@ struct CarriedSection: View {
                 Text("资料") }.head() } footer: { Group {
                 Text("导入的文件将原样保存。AI 先看到标题，需要时再打开查看（会先征得你的同意）。也可以让 AI 将其做成应用。") }.foot() }
             .askDelete($erasing, title: { String(localized: "删除「\($0.about)」？") }, message: { c in c.used.isEmpty ? String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看。") : String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看；已导入应用的数据不受影响。") }) { c in
-                try? home.hold.drop(c); changed()
+                do { try home.hold.drop(c) } catch { home.flash(String(localized: "未能删除，请检查存储空间")) }
+                changed()
             }
         }
     }

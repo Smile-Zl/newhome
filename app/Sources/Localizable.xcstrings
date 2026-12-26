@@ -17661,6 +17661,22 @@
         }
       }
     },
+    "未能删除，请检查存储空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t delete. Check your storage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能删除，请检查存储空间"
+          }
+        }
+      }
+    },
     "未能删除，请重试": {
       "localizations": {
         "en": {

@@ -137,7 +137,11 @@ import WebKit
         }
         // 改完是什么样也先留着：撤销前对一下，之后又改过就不撤
         guard let a = try? JSONEncoder().encode(r.state), (try? a.write(to: Stash.after(trash), options: .atomic)) != nil else { return "没法先留一份，没改" }
-        guard write(root, r.state) else { return "手机没写进去，没改" }
+        guard write(root, r.state) else {
+            for u in [trash, Stash.after(trash)] { try? FileManager.default.removeItem(at: u) }      // 没改成：留的这份也没用
+            return "手机没写进去，没改"
+        }
+        Stash.thin(trash.deletingLastPathComponent(), root)
         held[root] = r.state
         used[root] = r.used
         dirty.remove(root)
@@ -187,6 +191,13 @@ import WebKit
     }
 
     /// 改完那一刻的样子，跟改之前那份放一起
+    /// 一个应用只留最近二十次改之前的样子：天天让 AI 记几笔、数据又大的，一个月能攒出几百 MB
+    nonisolated static func thin(_ trash: URL, _ root: Int, keep: Int = 20) {
+        let fm = FileManager.default, all = ((try? fm.contentsOfDirectory(atPath: trash.path(percentEncoded: false))) ?? []).filter { $0.hasPrefix("data-\(root)-") }
+        let old = Set(all.filter { !$0.hasSuffix(".after.json") }.sorted().dropLast(keep).map { String($0.dropLast(5)) })      // 名字里写着时间，排得出先后
+        for n in all where old.contains(String(n.dropLast(n.hasSuffix(".after.json") ? 11 : 5))) { try? fm.removeItem(at: trash.appending(path: n)) }
+    }
+
     static func after(_ trash: URL) -> URL { trash.deletingPathExtension().appendingPathExtension("after.json") }
 
     /// 攒一下再写，写的时候拿当时的整份。没写成的说一声，隔一会儿自己再试

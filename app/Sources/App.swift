@@ -55,6 +55,7 @@ import UserNotifications
 
     init() {
         Backup.applyAtLaunch()      // 有等着换上的备份，先换，再读
+        Crumbs.sweep()
         if Brief.on { Brief.on = false; Task { await Brief.schedule() } }      // 早间简报不做了：以前开过的，那条每天的通知撤掉
         let h = Home()
         Home.shared = h
@@ -347,7 +348,7 @@ private struct CloudOffer: ViewModifier {
     }
 
     /// 新装的、还什么都没有
-    private var bare: Bool { home.entries.isEmpty && home.minds.isEmpty && home.things.isEmpty && home.hold.all().isEmpty }
+    private var bare: Bool { home.entries.isEmpty && home.minds.isEmpty && home.things.isEmpty && home.hold.all().isEmpty && home.files().isEmpty }
 
     private func take(_ f: URL?) {
         guard let f else { return }
