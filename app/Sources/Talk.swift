@@ -385,9 +385,9 @@ struct Talk: View {
             if let writing, run.contains(where: { $0 === writing }) { run = []; return }      // 还在写的那个回复：写完再算
             if let owner = run.last(where: { !$0.shown.isEmpty && $0.trouble == nil }) {
                 whole[ObjectIdentifier(owner)] = run.map(\.shown).filter { !$0.isEmpty }.joined(separator: "\n\n")
-                let from = Source.merge(run.flatMap(\.sources))
-                if !from.isEmpty { sources[ObjectIdentifier(owner)] = from }
             }
+            let from = Source.merge(run.flatMap(\.sources))      // 写得太长被截住的那段没有按钮，出处照样要有
+            if !from.isEmpty, let host = run.last(where: { !$0.shown.isEmpty }) { sources[ObjectIdentifier(host)] = from }
             run = []
         }
         for b in all {

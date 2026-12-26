@@ -1681,6 +1681,8 @@ import UserNotifications
                 last.pick = last.versions.count - 1
                 last.faces = olderFaces
                 last.kin = made.filter { $0 !== last && !$0.text.isEmpty }.map(\.id)
+                last.sources = Source.merge(made.flatMap(\.sources))      // 出处都记在这一段上：换回旧版时跟着换走
+                for x in made where x !== last && !x.sources.isEmpty { x.sources = [] }
                 older = []
             } else {
                 let face = bubbles.last.flatMap { $0.nod ? $0.gave : nil }
