@@ -1,0 +1,33 @@
+app.newhome: 53354
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: A8B81D18-1832-485F-A13A-697EC5B9CBE2 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-warm.png
+app.newhome: 54615
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: A8B81D18-1832-485F-A13A-697EC5B9CBE2 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-home.png
+app.newhome: 55528
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: A8B81D18-1832-485F-A13A-697EC5B9CBE2 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-list.png
+app.newhome: 56399
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: A8B81D18-1832-485F-A13A-697EC5B9CBE2 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-works.png
+app.newhome: 57222
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: A8B81D18-1832-485F-A13A-697EC5B9CBE2 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-works-neon.png
+app.newhome: 57787
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: A8B81D18-1832-485F-A13A-697EC5B9CBE2 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-split.png
+app.newhome: 58934
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: A8B81D18-1832-485F-A13A-697EC5B9CBE2 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-settings.png
+app.newhome: 59622
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: A8B81D18-1832-485F-A13A-697EC5B9CBE2 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-chat.png
+截好了

@@ -1,0 +1,142 @@
+Sat Dec 26 14:43:02 UTC 2026
+CPU 0，记录静了 42 秒
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/newhome/newhome/app/build/Build/Products/Debug-iphonesimulator/NewhomeUITests-Runner.app
+/Users/runner/work/newhome/newhome/app/build/Build/Products/Debug-iphonesimulator/NewhomeUITests-Runner.app: replacing existing signature
+
+Sampling process 21729 for 2 seconds with 1 millisecond of run time between samples
+Couldn't find _sigtramp symbol in expected dylibs
+Sampling completed, processing symbols...
+Sample analysis of process 21729 written to file /tmp/Newhome_2026-12-26_144304_3leh.sample.txt
+
+Analysis of sampling Newhome (pid 21729) every 1 millisecond
+Process:         Newhome [21729]
+Path:            /Users/USER/Library/Developer/CoreSimulator/Devices/8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F/data/Containers/Bundle/Application/FFD6B538-FF5F-4E15-B2A7-9DB39AD3FD9F/Newhome.app/Newhome
+Load Address:    0x104f10000
+Identifier:      Newhome
+Version:         ???
+Code Type:       ARM64
+Parent Process:  launchd_sim [1792]
+Target Type:     live task
+
+Date/Time:       2026-12-26 14:43:04.361 +0000
+Launch Time:     2026-12-26 14:42:58.691 +0000
+OS Version:      macOS 26.7.3 (25G342)
+Report Version:  7
+Analysis Tool:   /usr/bin/sample
+
+Physical footprint:         1828K
+Physical footprint (peak):  1828K
+Idle exit:                  untracked
+----
+
+Call graph:
+    1117 Thread_62765: Main Thread   DispatchQueue_<multiple>
+      1043 _dyld_start  (in dyld) + 0  [0x104f589c0]
+      71 start  (in dyld) + 6904  [0x104f7448c]
+      + 71 dyld4::start(dyld4::KernelArgs*, void*, void*, unsigned long long)::$_1::operator()() const  (in dyld) + 320  [0x104f74b30]
+      +   71 dyld4::prepare(dyld4::APIs&, mach_o::UnsafeHeader const*)  (in dyld) + 340  [0x104f74ca0]
+      +     71 dyld4::prepareSim(dyld4::RuntimeState&, char const*)  (in dyld) + 1300  [0x104f76840]
+      +       70 ???  (in <unknown binary>)  [0x1051fb058]
+      +       ! 69 ???  (in <unknown binary>)  [0x1051fb3c0]
+      +       ! : 69 ???  (in <unknown binary>)  [0x1051fc02c]
+      +       ! :   69 ???  (in <unknown binary>)  [0x1052021ac]
+      +       ! :     69 ???  (in <unknown binary>)  [0x1051ffb78]
+      +       ! :       69 ???  (in <unknown binary>)  [0x1051ff834]
+      +       ! :         61 invocation function for block in dyld4::RuntimeState::loadInsertedLibraries(dyld3::OverflowSafeArray<dyld4::Loader*, 4294967295ull>&, dyld4::Loader const*)  (in dyld_sim) + 136  [0x1052022f8]
+      +       ! :         | 61 dyld4::RuntimeState::notifyDebuggerLoad(dyld4::Loader const*)  (in dyld_sim) + 180  [0x10520247c]
+      +       ! :         |   61 dyld4::RuntimeState::notifyDebuggerLoad(std::span<dyld4::Loader const*, 18446744073709551615ul> const&)  (in dyld_sim) + 408  [0x1052057b4]
+      +       ! :         |     61 dyld4::ExternallyViewableState::addImages(lsl::Allocator&, lsl::Allocator&, std::span<dyld4::ExternallyViewableState::ImageInfo, 18446744073709551615ul> const&)  (in dyld_sim) + 496  [0x105208154]
+      +       ! :         |       61 dyld4::ExternallyViewableState::triggerNotifications(dyld_image_mode, unsigned int, dyld_image_info const*)  (in dyld_sim) + 532  [0x105207ea0]
+      +       ! :         |         61 dyld4::ExternallyViewableState::notifyMonitorOfImageListChangesSim(bool, unsigned int, mach_header const**, char const**)  (in dyld) + 792  [0x104f8e36c]
+      +       ! :         |           61 invocation function for block in dyld4::ExternallyViewableState::notifyMonitorOfImageListChangesSim(bool, unsigned int, mach_header const**, char const**)  (in dyld) + 2852  [0x104f91ef0]
+      +       ! :         |             61 dyld4::ExternallyViewableState::triggerNotifications(dyld_image_mode, unsigned int, dyld_image_info const*)  (in dyld) + 296  [0x104f8f524]
+      +       ! :         |               61 dyld4::RemoteNotificationResponder::blockOnSynchronousEvent(unsigned int)  (in dyld) + 48  [0x104fd5c90]
+      +       ! :         |                 61 dyld4::RemoteNotificationResponder::sendMessage(int, unsigned int, mach_msg_header_t*)  (in dyld) + 244  [0x104fd5904]
+      +       ! :         |                   61 mach_msg_overwrite  (in dyld) + 244  [0x104fef18c]
+      +       ! :         |                     61 mach_msg2_internal  (in dyld) + 76  [0x104feefe4]
+      +       ! :         |                       61 mach_msg2_trap  (in dyld) + 8  [0x104f5572c]
+      +       ! :         8 ???  (in <unknown binary>)  [0x1052022b0]
+      +       ! :           8 ???  (in <unknown binary>)  [0x10520da70]
+      +       ! :             8 ???  (in <unknown binary>)  [0x10520d378]
+      +       ! :               4 dyld4::ProcessConfig::PathOverrides::forEachPathVariant(char const*, mach_o::Platform, bool, bool, bool&, void (char const*, dyld4::ProcessConfig::PathOverrides::Type, bool&) block_pointer) const  (in dyld_sim) + 356  [0x10520
+      +       ! :               + 4 ???  (in <unknown binary>)  [0x1051ff834]
+      +       ! :               +   4 invocation function for block in dyld4::ProcessConfig::PathOverrides::forEachPathVariant(char const*, mach_o::Platform, bool, bool, bool&, void (char const*, dyld4::ProcessConfig::PathOverrides::Type, bool&) block_pointer)
+      +       ! :               +     4 ???  (in <unknown binary>)  [0x10520d6f4]
+      +       ! :               +       3 invocation function for block in dyld4::Loader::getLoader(Diagnostics&, dyld4::RuntimeState&, char const*, dyld4::Loader::LoadOptions const&)  (in dyld_sim) + 1408  [0x10520e384]
+      +       ! :               +       ! 3 dyld4::SyscallDelegate::fileExists(char const*, dyld4::FileID*, int*) const  (in dyld_sim) + 36  [0x1051fa5cc]
+      +       ! :               +       !   3 dyld3::stat(char const*, stat*)  (in dyld_sim) + 24  [0x10521c6a0]
+      +       ! :               +       !     3 stat_with_subsystem  (in dyld_sim) + 52  [0x105225304]
+      +       ! :               +       !       3 <deduplicated_symbol>  (in dyld) + 8  [0x104f56c48]
+      +       ! :               +       1 ???  (in <unknown binary>)  [0x10520ec0c]
+      +       ! :               +         1 dyld4::JustInTimeLoader::makeJustInTimeLoaderDisk(Diagnostics&, dyld4::RuntimeState&, char const*, dyld4::Loader::LoadOptions const&, bool, unsigned int, mach_o::Layout const*)  (in dyld_sim) + 172  [0x10520bbd8]
+      +       ! :               +           1 dyld4::SyscallDelegate::mapFileReadOnly(Diagnostics&, char const*, int*, unsigned long*, dyld4::FileID*, bool*, char*) const  (in dyld_sim) + 104  [0x1051fa9d4]
+      +       ! :               +             1 dyld3::open(char const*, int, int)  (in dyld_sim) + 48  [0x10521c714]
+      +       ! :               +               1 open_with_subsystem  (in dyld_sim) + 56  [0x105225188]
+      +       ! :               +                 1 open  (in dyld_sim) + 52  [0x105208930]
+      +       ! :               +                   1 open  (in dyld) + 40  [0x104f56664]
+      +       ! :               +                     1 __open  (in dyld) + 8  [0x104f59f70]
+      +       ! :               2 ???  (in <unknown binary>)  [0x1052007e0]
+      +       ! :               + 2 ???  (in <unknown binary>)  [0x10520d6f4]
+      +       ! :               +   2 ???  (in <unknown binary>)  [0x10520ec0c]
+      +       ! :               +     1 ???  (in <unknown binary>)  [0x10520bc2c]
+      +       ! :               +     ! 1 ???  (in <unknown binary>)  [0x10521dd5c]
+      +       ! :               +     !   1 ???  (in <unknown binary>)  [0x10522c3f8]
+      +       ! :               +     !     1 ???  (in <unknown binary>)  [0x10522c5f8]
+      +       ! :               +     !       1 ???  (in <unknown binary>)  [0x10522c7e0]
+      +       ! :               +     !         1 ???  (in <unknown binary>)  [0x10522cdf8]
+      +       ! :               +     1 ???  (in <unknown binary>)  [0x10520be94]
+      +       ! :               +       1 ???  (in <unknown binary>)  [0x1051fa8a0]
+      +       ! :               +         1 ???  (in <unknown binary>)  [0x105208a60]
+      +       ! :               +           1 fcntl  (in dyld) + 88  [0x104f57f80]
+      +       ! :               +             1 __fcntl  (in dyld) + 8  [0x104f580d8]
+      +       ! :               2 dyld4::ProcessConfig::PathOverrides::forEachPathVariant(char const*, mach_o::Platform, bool, bool, bool&, void (char const*, dyld4::ProcessConfig::PathOverrides::Type, bool&) block_pointer) const  (in dyld_sim) + 508  [0x10520
+      +       ! :                 2 ???  (in <unknown binary>)  [0x10520d6f4]
+      +       ! :                   1 ???  (in <unknown binary>)  [0x10520ec0c]
+      +       ! :                   ! 1 ???  (in <unknown binary>)  [0x10520bc2c]
+      +       ! :                   !   1 dyld3::MachOFile::compatibleSlice(Diagnostics&, unsigned long long&, unsigned long long&, void const*, unsigned long, char const*, mach_o::Platform, bool, mach_o::GradedArchitectures const&, bool)  (in dyld_sim) + 96  
+      +       ! :                   !     1 mach_o::Universal::isUniversal(std::span<unsigned char const, 18446744073709551615ul>)  (in dyld_sim) + 16  [0x10522c1dc]
+      +       ! :                   1 invocation function for block in dyld4::Loader::getLoader(Diagnostics&, dyld4::RuntimeState&, char const*, dyld4::Loader::LoadOptions const&)  (in dyld_sim) + 1408  [0x10520e384]
+      +       ! :                     1 dyld4::SyscallDelegate::fileExists(char const*, dyld4::FileID*, int*) const  (in dyld_sim) + 36  [0x1051fa5cc]
+      +       ! :                       1 dyld3::stat(char const*, stat*)  (in dyld_sim) + 24  [0x10521c6a0]
+      +       ! :                         1 stat_with_subsystem  (in dyld_sim) + 52  [0x105225304]
+      +       ! :                           1 <deduplicated_symbol>  (in dyld) + 8  [0x104f56c48]
+      +       ! 1 dyld4::prepare(dyld4::APIs&, mach_o::UnsafeHeader const*)  (in dyld_sim) + 712  [0x1051fb45c]
+      +       !   1 dyld4::JustInTimeLoader::loadDependents(Diagnostics&, dyld4::RuntimeState&, dyld4::Loader::LoadOptions const&)  (in dyld_sim) + 136  [0x105209bec]
+      +       !     1 mach_o::UnsafeHeader::forEachLinkedDylib(void (char const*, mach_o::LinkedDylibAttributes, mach_o::Version32, mach_o::Version32, bool, bool&) block_pointer) const  (in dyld_sim) + 144  [0x1052303f4]
+      +       !       1 mach_o::UnsafeHeader::forEachLoadCommand(void (load_command const*, bool&) block_pointer) const  (in dyld_sim) + 200  [0x10522ea1c]
+      +       !         1 invocation function for block in mach_o::UnsafeHeader::forEachLinkedDylib(void (char const*, mach_o::LinkedDylibAttributes, mach_o::Version32, mach_o::Version32, bool, bool&) block_pointer) const  (in dyld_sim) + 128  [0x1052306a8]
+      +       !           1 invocation function for block in dyld4::JustInTimeLoader::loadDependents(Diagnostics&, dyld4::RuntimeState&, dyld4::Loader::LoadOptions const&)  (in dyld_sim) + 476  [0x105209ecc]
+      +       !             1 ???  (in <unknown binary>)  [0x10520da70]
+      +       !               1 ???  (in <unknown binary>)  [0x10520d378]
+      +       !                 1 dyld4::ProcessConfig::PathOverrides::forEachPathVariant(char const*, mach_o::Platform, bool, bool, bool&, void (char const*, dyld4::ProcessConfig::PathOverrides::Type, bool&) block_pointer) const  (in dyld_sim) + 508  [0x10520
+      +       !                   1 dyld4::Loader::forEachResolvedAtPathVar(dyld4::RuntimeState&, char const*, dyld4::Loader::LoadOptions const&, dyld4::ProcessConfig::PathOverrides::Type, bool&, void (char const*, dyld4::ProcessConfig::PathOverrides::Type, bo
+      +       !                     1 mach_o::UnsafeHeader::forEachRPath(void (char const*, bool&) block_pointer) const  (in dyld_sim) + 72  [0x10522edd0]
+      +       !                       1 mach_o::UnsafeHeader::forEachLoadCommand(void (load_command const*, bool&) block_pointer) const  (in dyld_sim) + 200  [0x10522ea1c]
+      +       !                         1 invocation function for block in dyld4::Loader::forEachResolvedAtPathVar(dyld4::RuntimeState&, char const*, dyld4::Loader::LoadOptions const&, dyld4::ProcessConfig::PathOverrides::Type, bool&, void (char const*, dyld4:
+      +       !                           1 ???  (in <unknown binary>)  [0x10520ec0c]
+      +       !                             1 ???  (in <unknown binary>)  [0x10520be94]
+      +       !                               1 ???  (in <unknown binary>)  [0x1051fa8a0]
+      +       !                                 1 ???  (in <unknown binary>)  [0x105208a60]
+      +       !                                   1 fcntl  (in dyld) + 88  [0x104f57f80]
+      +       !                                     1 __fcntl  (in dyld) + 8  [0x104f580d8]
+      +       1 ???  (in <unknown binary>)  [0x1051fad34]
+      2 start  (in dyld) + 4700  [0x104f73bf0]
+      + 2 dyld4::ExternallyViewableState::createMinimalInfo(lsl::Allocator&, unsigned long long, char const*, unsigned long long, char const*, DyldSharedCache const*)  (in dyld) + 2116  [0x104f8ec54]
+      +   2 dyld4::ExternallyViewableState::triggerNotifications(dyld_image_mode, unsigned int, dyld_image_info const*)  (in dyld) + 296  [0x104f8f524]
+      +     2 dyld4::RemoteNotificationResponder::blockOnSynchronousEvent(unsigned int)  (in dyld) + 48  [0x104fd5c90]
+      +       2 dyld4::RemoteNotificationResponder::sendMessage(int, unsigned int, mach_msg_header_t*)  (in dyld) + 244  [0x104fd5904]
+      +         2 mach_msg_overwrite  (in dyld) + 244  [0x104fef18c]
+      +           2 mach_msg2_internal  (in dyld) + 76  [0x104feefe4]
+      +             2 mach_msg2_trap  (in dyld) + 8  [0x104f5572c]
+      1 start  (in dyld) + 112  [0x104f72a04]
+        1 dyld3::kdebug_trace_dyld_marker(unsigned int, dyld3::kt_arg, dyld3::kt_arg, dyld3::kt_arg, dyld3::kt_arg)  (in dyld) + 12  [0x104fd8000]
+
+Total number in stack (recursive counted multiple, when >=5):
+
+Sort by top of stack, same collapsed (when >= 5):
+        _dyld_start  (in dyld)        1043
+        mach_msg2_trap  (in dyld)        63
+
+Binary images description not available
+
+

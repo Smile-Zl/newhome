@@ -1,0 +1,901 @@
+getpwuid_r did not find a match for uid 501
+Timestamp               Ty Process[PID:TID]
+2026-12-26 14:44:10.678 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b8f08 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:10.678 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x10cc4a308 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:10.680 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:10.774 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=9, webPageID=10
+2026-12-26 14:44:10.816 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=9, webPageID=10, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:10.819 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::NetworkProcessProxy
+2026-12-26 14:44:10.825 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:10.922 Df Newhome[21729:fb46] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:11.193 Df Newhome[21729:fb51] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:11.400 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24645] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:11.402 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:11.404 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:44:11.417 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didFinishLaunching:
+2026-12-26 14:44:11.417 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::connectionWillOpen:
+2026-12-26 14:44:11.417 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:11.417 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:44:11.433 Df Newhome[21729:1095e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:11.459 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24645] getNetworkProcessConnection: Request connection for core identifier 2
+2026-12-26 14:44:11.731 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::didFinishLaunching
+2026-12-26 14:44:11.731 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:11.737 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e7be00
+2026-12-26 14:44:11.737 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e7be00
+2026-12-26 14:44:11.797 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24645] 0x10f05c100 - [sessionID=9223372036854775810] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:11.797 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24645] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:12.151 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24645] GPUProcessConnection::create - 0x10f27f9c0
+2026-12-26 14:44:12.260 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24645] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:12.298 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 9, pagePID: 10, contextID: 3
+2026-12-26 14:44:12.299 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a40c0> for process with PID=24647
+2026-12-26 14:44:12.314 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24645] 0x10f27f9c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:15.341 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24645] 0x106ed8008 - [webPageID=10] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:15.348 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24645] 0x106ed8008 - [webPageID=10] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:16.721 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205ba588 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:16.721 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700d908 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:16.721 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:16.723 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=24, webPageID=25
+2026-12-26 14:44:16.725 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a4840> for process with PID=24647
+2026-12-26 14:44:16.729 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=24, webPageID=25, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:16.729 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:16.744 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24645] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=9, webPageID=10
+2026-12-26 14:44:16.745 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24645] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:16.745 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:16.746 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:16.747 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:16.836 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24645] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:16.836 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24645] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:16.836 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24645] WebProcessProxy::shutDown:
+2026-12-26 14:44:16.836 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:16.837 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24645] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:16.837 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:16.842 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24645] WebProcessProxy::destructor:
+2026-12-26 14:44:16.862 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:16.911 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:16.956 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:17.234 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24780] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:17.234 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:17.235 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x134128680) state = 1 has connection = 1 XPC endpoint message = 0x156e7be00
+2026-12-26 14:44:17.250 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24780] getNetworkProcessConnection: Request connection for core identifier 5
+2026-12-26 14:44:17.253 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24780] 0x10e05c100 - [sessionID=9223372036854775811] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:17.253 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24780] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:17.321 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24780] GPUProcessConnection::create - 0x10e2739c0
+2026-12-26 14:44:17.324 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 24, pagePID: 25, contextID: 6
+2026-12-26 14:44:17.325 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24780] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:17.326 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24780] 0x10e2739c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:17.361 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24780] 0x10526c008 - [webPageID=25] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:17.361 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24780] 0x10526c008 - [webPageID=25] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:18.786 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24780] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=24, webPageID=25
+2026-12-26 14:44:18.787 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24780] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:18.787 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:18.788 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:18.788 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:18.799 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24780] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:18.799 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24780] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:18.799 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24780] WebProcessProxy::shutDown:
+2026-12-26 14:44:18.799 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:18.799 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24780] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:18.799 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:18.807 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24780] WebProcessProxy::destructor:
+2026-12-26 14:44:18.808 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:18.929 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205ba808 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:18.929 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700d908 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:18.929 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:18.930 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=38, webPageID=39
+2026-12-26 14:44:18.932 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a50e0> for process with PID=24647
+2026-12-26 14:44:18.935 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=38, webPageID=39, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:18.935 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::NetworkProcessProxy
+2026-12-26 14:44:18.938 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:18.979 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:19.094 Df Newhome[21729:1122d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:19.243 Df Newhome[21729:1095e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:19.395 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24788] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:19.395 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:19.395 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:44:19.407 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24788] getNetworkProcessConnection: Request connection for core identifier 6
+2026-12-26 14:44:19.541 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::didFinishLaunching
+2026-12-26 14:44:19.541 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:19.544 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e7af00
+2026-12-26 14:44:19.544 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e7af00
+2026-12-26 14:44:19.565 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24788] 0x10e05c100 - [sessionID=9223372036854775812] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:19.565 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24788] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:19.615 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24788] GPUProcessConnection::create - 0x10e2779c0
+2026-12-26 14:44:19.618 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24788] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:19.620 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 38, pagePID: 39, contextID: 9
+2026-12-26 14:44:19.621 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24788] 0x10e2779c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:19.721 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24788] 0x105240008 - [webPageID=39] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:19.721 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24788] 0x105240008 - [webPageID=39] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:21.125 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b9908 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:21.125 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700ed08 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:21.125 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:21.125 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=52, webPageID=53
+2026-12-26 14:44:21.126 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a4240> for process with PID=24647
+2026-12-26 14:44:21.128 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=52, webPageID=53, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:21.132 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:21.136 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24788] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=38, webPageID=39
+2026-12-26 14:44:21.136 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24788] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:21.137 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:21.137 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:21.137 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:21.176 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24788] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:21.176 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24788] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:21.176 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24788] WebProcessProxy::shutDown:
+2026-12-26 14:44:21.176 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:21.177 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24788] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:21.177 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:21.182 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24788] WebProcessProxy::destructor:
+2026-12-26 14:44:21.238 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:21.281 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:21.348 Df Newhome[21729:1095e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:21.605 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24802] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:21.606 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:21.607 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x134128680) state = 1 has connection = 1 XPC endpoint message = 0x156e7af00
+2026-12-26 14:44:21.613 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24802] getNetworkProcessConnection: Request connection for core identifier 8
+2026-12-26 14:44:21.615 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24802] 0x11105c100 - [sessionID=9223372036854775813] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:21.615 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24802] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:21.674 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24802] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:21.719 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24802] GPUProcessConnection::create - 0x111386220
+2026-12-26 14:44:21.722 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 52, pagePID: 53, contextID: 12
+2026-12-26 14:44:21.724 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24802] 0x108a60008 - [webPageID=53] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:21.725 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24802] 0x108a60008 - [webPageID=53] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:21.725 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24802] 0x111386220 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:23.129 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205ba588 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:23.129 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700e308 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:23.129 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:23.131 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=66, webPageID=67
+2026-12-26 14:44:23.132 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a4c60> for process with PID=24647
+2026-12-26 14:44:23.137 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=66, webPageID=67, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:23.141 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:23.148 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24802] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=52, webPageID=53
+2026-12-26 14:44:23.148 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24802] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:23.148 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:23.149 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:23.149 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:23.197 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24802] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:23.197 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24802] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:23.197 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24802] WebProcessProxy::shutDown:
+2026-12-26 14:44:23.197 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:23.197 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24802] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:23.198 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:23.205 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24802] WebProcessProxy::destructor:
+2026-12-26 14:44:23.228 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:23.281 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:23.354 Df Newhome[21729:1122b] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:23.635 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24816] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:23.635 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:23.636 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e7af00
+2026-12-26 14:44:23.649 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24816] getNetworkProcessConnection: Request connection for core identifier 9
+2026-12-26 14:44:23.658 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24816] 0x11105c100 - [sessionID=9223372036854775814] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:23.658 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24816] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:23.728 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24816] GPUProcessConnection::create - 0x1112739c0
+2026-12-26 14:44:23.728 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24816] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:23.729 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 66, pagePID: 67, contextID: 15
+2026-12-26 14:44:23.732 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24816] 0x1112739c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:23.876 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24816] 0x108e68008 - [webPageID=67] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:23.877 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24816] 0x108e68008 - [webPageID=67] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:25.273 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205ba808 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:25.273 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700ed08 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:25.273 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:25.274 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=80, webPageID=81
+2026-12-26 14:44:25.275 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a5920> for process with PID=24647
+2026-12-26 14:44:25.277 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=80, webPageID=81, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:25.278 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:25.283 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24816] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=66, webPageID=67
+2026-12-26 14:44:25.283 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24816] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:25.283 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:25.284 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:25.284 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:25.322 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24816] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:25.322 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24816] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:25.323 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24816] WebProcessProxy::shutDown:
+2026-12-26 14:44:25.323 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:25.323 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24816] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:25.323 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:25.334 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=24816] WebProcessProxy::destructor:
+2026-12-26 14:44:25.353 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:25.386 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:25.449 Df Newhome[21729:1122c] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:25.757 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24933] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:25.757 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:25.758 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x134128680) state = 1 has connection = 1 XPC endpoint message = 0x156e7af00
+2026-12-26 14:44:25.766 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24933] getNetworkProcessConnection: Request connection for core identifier 10
+2026-12-26 14:44:25.775 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24933] 0x11005c100 - [sessionID=9223372036854775815] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:25.775 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[24933] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:25.832 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24933] GPUProcessConnection::create - 0x1102639c0
+2026-12-26 14:44:25.835 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24933] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:25.835 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 80, pagePID: 81, contextID: 18
+2026-12-26 14:44:25.836 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24933] 0x1102639c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:25.874 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24933] 0x1072e8008 - [webPageID=81] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:25.875 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[24933] 0x1072e8008 - [webPageID=81] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:27.270 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b8288 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:27.270 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700f208 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:27.270 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:27.271 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=94, webPageID=95
+2026-12-26 14:44:27.271 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a5260> for process with PID=24647
+2026-12-26 14:44:27.273 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=94, webPageID=95, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:27.273 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:27.280 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24933] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=80, webPageID=81
+2026-12-26 14:44:27.280 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24933] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:27.280 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:27.281 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:27.281 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:27.336 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24933] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:27.336 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24933] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:27.336 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24933] WebProcessProxy::shutDown:
+2026-12-26 14:44:27.336 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:27.337 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24933] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:27.337 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:27.342 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=24933] WebProcessProxy::destructor:
+2026-12-26 14:44:27.361 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:27.376 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:27.448 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:27.761 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25124] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:27.762 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:27.762 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e7af00
+2026-12-26 14:44:27.767 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25124] getNetworkProcessConnection: Request connection for core identifier 11
+2026-12-26 14:44:27.773 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25124] 0x10d05c100 - [sessionID=9223372036854775816] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:27.773 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25124] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:27.835 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25124] GPUProcessConnection::create - 0x10d27b9c0
+2026-12-26 14:44:27.837 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25124] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:27.838 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 94, pagePID: 95, contextID: 21
+2026-12-26 14:44:27.839 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25124] 0x10d27b9c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:27.874 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25124] 0x104628008 - [webPageID=95] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:27.876 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25124] 0x104628008 - [webPageID=95] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:27.876 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25124] 0x104628008 - [webPageID=95] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:27.877 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25124] 0x104628008 - [webPageID=95] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:27.880 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25124] 0x104628008 - [webPageID=95] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:27.880 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25124] 0x104628008 - [webPageID=95] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:29.267 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25124] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=94, webPageID=95
+2026-12-26 14:44:29.268 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25124] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:29.268 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:29.268 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:29.269 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:29.279 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25124] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:29.279 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25124] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:29.279 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25124] WebProcessProxy::shutDown:
+2026-12-26 14:44:29.279 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:29.279 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25124] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:29.280 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:29.283 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25124] WebProcessProxy::destructor:
+2026-12-26 14:44:29.284 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:29.334 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:29.502 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b9908 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:29.503 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700ed08 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:29.503 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:29.505 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=108, webPageID=109
+2026-12-26 14:44:29.506 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a46c0> for process with PID=24647
+2026-12-26 14:44:29.508 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=108, webPageID=109, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:29.509 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::NetworkProcessProxy
+2026-12-26 14:44:29.511 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:29.715 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:29.838 Df Newhome[21729:11400] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:30.022 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25327] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:30.022 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:30.023 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:44:30.038 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25327] getNetworkProcessConnection: Request connection for core identifier 12
+2026-12-26 14:44:30.146 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::didFinishLaunching
+2026-12-26 14:44:30.146 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:30.149 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e7b600
+2026-12-26 14:44:30.150 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e7b600
+2026-12-26 14:44:30.166 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25327] 0x10f05c100 - [sessionID=9223372036854775817] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:30.166 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25327] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:30.225 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25327] GPUProcessConnection::create - 0x10f27f9c0
+2026-12-26 14:44:30.226 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 108, pagePID: 109, contextID: 24
+2026-12-26 14:44:30.227 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25327] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:30.227 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25327] 0x10f27f9c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:30.244 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25327] 0x106670008 - [webPageID=109] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:30.244 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25327] 0x106670008 - [webPageID=109] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:31.591 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205ba588 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:31.591 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700e308 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:31.591 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:31.592 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=122, webPageID=123
+2026-12-26 14:44:31.592 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a4060> for process with PID=24647
+2026-12-26 14:44:31.593 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=122, webPageID=123, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:31.593 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:31.597 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25327] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=108, webPageID=109
+2026-12-26 14:44:31.597 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25327] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:31.597 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:31.598 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:31.598 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:31.631 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25327] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:31.631 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25327] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:31.631 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25327] WebProcessProxy::shutDown:
+2026-12-26 14:44:31.631 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:31.631 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25327] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:31.632 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:31.637 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25327] WebProcessProxy::destructor:
+2026-12-26 14:44:31.647 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:31.704 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:31.760 Df Newhome[21729:11400] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:32.087 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25507] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:32.087 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:32.089 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x134128680) state = 1 has connection = 1 XPC endpoint message = 0x156e7b600
+2026-12-26 14:44:32.095 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25507] getNetworkProcessConnection: Request connection for core identifier 14
+2026-12-26 14:44:32.103 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25507] 0x10e05c100 - [sessionID=9223372036854775818] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:32.103 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25507] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:32.169 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25507] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:32.170 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25507] GPUProcessConnection::create - 0x10e2739c0
+2026-12-26 14:44:32.171 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 122, pagePID: 123, contextID: 27
+2026-12-26 14:44:32.173 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25507] 0x10e2739c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:32.366 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25507] 0x10526c008 - [webPageID=123] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:32.366 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25507] 0x10526c008 - [webPageID=123] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:33.760 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b9e08 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:33.760 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700f708 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:33.760 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:33.761 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=136, webPageID=137
+2026-12-26 14:44:33.762 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a55c0> for process with PID=24647
+2026-12-26 14:44:33.764 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=136, webPageID=137, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:33.766 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:33.772 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25507] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=122, webPageID=123
+2026-12-26 14:44:33.772 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25507] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:33.772 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:33.773 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:33.773 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:33.820 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25507] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:33.820 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25507] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:33.820 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25507] WebProcessProxy::shutDown:
+2026-12-26 14:44:33.820 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:33.821 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25507] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:33.821 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:33.827 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25507] WebProcessProxy::destructor:
+2026-12-26 14:44:33.843 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:33.907 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:33.939 Df Newhome[21729:1122d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:34.214 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25518] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:34.214 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:34.215 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e7b600
+2026-12-26 14:44:34.225 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25518] getNetworkProcessConnection: Request connection for core identifier 15
+2026-12-26 14:44:34.228 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25518] 0x10f05c100 - [sessionID=9223372036854775819] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:34.228 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25518] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:34.289 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25518] GPUProcessConnection::create - 0x10f2779c0
+2026-12-26 14:44:34.291 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25518] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:34.293 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 136, pagePID: 137, contextID: 30
+2026-12-26 14:44:34.296 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25518] 0x10f2779c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:34.321 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25518] 0x106660008 - [webPageID=137] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:34.322 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25518] 0x106660008 - [webPageID=137] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:35.717 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25518] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=136, webPageID=137
+2026-12-26 14:44:35.718 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25518] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:35.718 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:35.719 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:35.719 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:35.735 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25518] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:35.735 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25518] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:35.735 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25518] WebProcessProxy::shutDown:
+2026-12-26 14:44:35.735 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:35.735 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25518] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:35.736 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:35.745 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25518] WebProcessProxy::destructor:
+2026-12-26 14:44:35.746 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:35.768 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:38.836 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205baa88 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:38.836 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700e308 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:38.836 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:38.839 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=150, webPageID=151
+2026-12-26 14:44:38.840 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a5b60> for process with PID=24647
+2026-12-26 14:44:38.841 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=150, webPageID=151, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:38.842 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::NetworkProcessProxy
+2026-12-26 14:44:38.842 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:39.102 Df Newhome[21729:1122b] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:39.296 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:39.461 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25546] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:39.461 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:39.462 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:39.463 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:44:39.493 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25546] getNetworkProcessConnection: Request connection for core identifier 16
+2026-12-26 14:44:39.616 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::didFinishLaunching
+2026-12-26 14:44:39.617 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:39.619 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e79300
+2026-12-26 14:44:39.620 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e79300
+2026-12-26 14:44:39.662 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25546] 0x10d05c100 - [sessionID=9223372036854775820] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:39.663 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25546] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:39.754 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25546] GPUProcessConnection::create - 0x10d2639c0
+2026-12-26 14:44:39.755 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25546] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:39.757 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 150, pagePID: 151, contextID: 33
+2026-12-26 14:44:39.764 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25546] 0x10d2639c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:39.858 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25546] 0x1045a4008 - [webPageID=151] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:39.858 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25546] 0x1045a4008 - [webPageID=151] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:41.289 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b9908 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:41.289 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700ed08 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:41.289 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:41.291 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=164, webPageID=165
+2026-12-26 14:44:41.293 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a49c0> for process with PID=24647
+2026-12-26 14:44:41.294 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=164, webPageID=165, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:41.295 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:41.303 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25546] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=150, webPageID=151
+2026-12-26 14:44:41.304 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25546] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:41.304 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:41.305 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:41.305 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:41.413 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25546] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:41.413 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25546] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:41.413 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25546] WebProcessProxy::shutDown:
+2026-12-26 14:44:41.413 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:41.413 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25546] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:41.413 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:41.420 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25546] WebProcessProxy::destructor:
+2026-12-26 14:44:41.436 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:41.516 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:41.555 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:41.943 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25564] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:41.943 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:41.945 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x134128680) state = 1 has connection = 1 XPC endpoint message = 0x156e79300
+2026-12-26 14:44:41.953 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25564] getNetworkProcessConnection: Request connection for core identifier 18
+2026-12-26 14:44:41.964 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25564] 0x10d05c100 - [sessionID=9223372036854775821] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:41.965 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25564] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:42.038 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25564] GPUProcessConnection::create - 0x10d2779c0
+2026-12-26 14:44:42.043 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25564] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:42.045 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 164, pagePID: 165, contextID: 36
+2026-12-26 14:44:42.048 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25564] 0x10d2779c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:42.095 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25564] 0x104ec8008 - [webPageID=165] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:42.095 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25564] 0x104ec8008 - [webPageID=165] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:43.501 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205ba088 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:43.501 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700e308 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:43.501 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:43.502 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=178, webPageID=179
+2026-12-26 14:44:43.503 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a4480> for process with PID=24647
+2026-12-26 14:44:43.505 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=178, webPageID=179, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:43.506 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:43.515 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25564] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=164, webPageID=165
+2026-12-26 14:44:43.515 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25564] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:43.515 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:43.515 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:43.516 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:43.563 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25564] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:43.563 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25564] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:43.563 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25564] WebProcessProxy::shutDown:
+2026-12-26 14:44:43.563 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:43.563 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25564] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:43.564 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:43.572 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=25564] WebProcessProxy::destructor:
+2026-12-26 14:44:43.581 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:43.594 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:46.953 Df Newhome[21729:11400] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:47.326 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25644] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:47.326 F  Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent process (0x1341280c0) took 3.824852 seconds to launch
+2026-12-26 14:44:47.326 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:47.327 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:47.328 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:47.328 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e79300
+2026-12-26 14:44:47.354 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25644] getNetworkProcessConnection: Request connection for core identifier 19
+2026-12-26 14:44:47.357 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25644] 0x10f05c100 - [sessionID=9223372036854775822] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:47.357 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[25644] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:47.437 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25644] GPUProcessConnection::create - 0x10f2839c0
+2026-12-26 14:44:47.439 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25644] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:47.441 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 178, pagePID: 179, contextID: 39
+2026-12-26 14:44:47.444 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25644] 0x10f2839c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:47.550 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25644] 0x106674008 - [webPageID=179] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:47.550 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[25644] 0x106674008 - [webPageID=179] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:48.884 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b8a08 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:48.884 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700f708 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:48.884 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:48.885 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=192, webPageID=193
+2026-12-26 14:44:48.886 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a60a0> for process with PID=24647
+2026-12-26 14:44:48.888 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=192, webPageID=193, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:48.889 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:48.895 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25644] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=178, webPageID=179
+2026-12-26 14:44:48.896 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25644] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:48.896 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:48.897 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:48.902 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:48.979 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25644] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:48.979 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25644] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:48.979 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25644] WebProcessProxy::shutDown:
+2026-12-26 14:44:48.979 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:48.979 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25644] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:48.979 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:48.987 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=25644] WebProcessProxy::destructor:
+2026-12-26 14:44:48.999 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:49.031 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:49.071 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:49.337 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26073] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:49.337 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:49.338 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x134128680) state = 1 has connection = 1 XPC endpoint message = 0x156e79300
+2026-12-26 14:44:49.351 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26073] getNetworkProcessConnection: Request connection for core identifier 20
+2026-12-26 14:44:49.356 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26073] 0x11105c100 - [sessionID=9223372036854775823] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:49.357 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26073] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:49.412 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26073] GPUProcessConnection::create - 0x11126f9c0
+2026-12-26 14:44:49.415 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26073] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:49.415 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 192, pagePID: 193, contextID: 42
+2026-12-26 14:44:49.417 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26073] 0x11126f9c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:49.452 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26073] 0x108610008 - [webPageID=193] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:49.453 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26073] 0x108610008 - [webPageID=193] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:50.829 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26073] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=192, webPageID=193
+2026-12-26 14:44:50.829 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26073] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:50.829 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:50.830 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:50.831 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:50.840 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26073] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:50.840 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26073] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:50.840 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26073] WebProcessProxy::shutDown:
+2026-12-26 14:44:50.840 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:50.840 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26073] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:50.842 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:50.851 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26073] WebProcessProxy::destructor:
+2026-12-26 14:44:50.852 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:50.923 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:50.966 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205baa88 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:50.966 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700e308 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:50.966 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:50.967 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=206, webPageID=207
+2026-12-26 14:44:50.968 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a5b00> for process with PID=24647
+2026-12-26 14:44:50.970 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=206, webPageID=207, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:50.970 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::NetworkProcessProxy
+2026-12-26 14:44:50.971 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:51.153 Df Newhome[21729:1095e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:51.300 Df Newhome[21729:1122c] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:51.477 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26265] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:51.478 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:51.479 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:44:51.497 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26265] getNetworkProcessConnection: Request connection for core identifier 21
+2026-12-26 14:44:51.561 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::didFinishLaunching
+2026-12-26 14:44:51.561 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:51.565 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e79200
+2026-12-26 14:44:51.565 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e79200
+2026-12-26 14:44:51.584 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26265] 0x10d05c100 - [sessionID=9223372036854775824] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:51.584 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26265] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:51.658 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26265] GPUProcessConnection::create - 0x10d27b640
+2026-12-26 14:44:51.661 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26265] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:51.663 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 206, pagePID: 207, contextID: 45
+2026-12-26 14:44:51.665 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26265] 0x10d27b640 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:51.691 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26265] 0x104a24008 - [webPageID=207] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:51.692 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26265] 0x104a24008 - [webPageID=207] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:52.999 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b8008 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:52.999 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700de08 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:52.999 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:53.000 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=220, webPageID=221
+2026-12-26 14:44:53.001 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a4060> for process with PID=24647
+2026-12-26 14:44:53.003 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=220, webPageID=221, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:53.004 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:53.014 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26265] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=206, webPageID=207
+2026-12-26 14:44:53.014 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26265] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:53.014 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:53.014 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:53.014 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:53.054 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26265] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:53.054 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26265] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:53.054 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26265] WebProcessProxy::shutDown:
+2026-12-26 14:44:53.054 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:53.054 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26265] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:53.055 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:53.059 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26265] WebProcessProxy::destructor:
+2026-12-26 14:44:53.075 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::processIsReadyToExit:
+2026-12-26 14:44:53.075 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AuxiliaryProcessProxy::terminate: PID=24647
+2026-12-26 14:44:53.075 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:53.076 E  Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::gpuProcessExited: reason=IdleExit
+2026-12-26 14:44:53.076 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700de08 - WebProcessPool::gpuProcessDidExit: PID=0, reason=IdleExit
+2026-12-26 14:44:53.076 E  Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::gpuProcessExited: reason=IdleExit
+2026-12-26 14:44:53.151 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:53.177 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:53.512 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26439] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:53.512 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:53.512 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x134128680) state = 1 has connection = 1 XPC endpoint message = 0x156e79200
+2026-12-26 14:44:53.518 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26439] getNetworkProcessConnection: Request connection for core identifier 23
+2026-12-26 14:44:53.520 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26439] 0x10d05c100 - [sessionID=9223372036854775825] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:53.520 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26439] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:53.588 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26439] GPUProcessConnection::create - 0x10d2639c0
+2026-12-26 14:44:53.590 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26439] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:53.743 Df Newhome[21729:11400] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:54.011 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didFinishLaunching:
+2026-12-26 14:44:54.011 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::connectionWillOpen:
+2026-12-26 14:44:54.011 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:54.011 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e79200
+2026-12-26 14:44:54.192 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 220, pagePID: 221, contextID: 3
+2026-12-26 14:44:54.192 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a6820> for process with PID=26475
+2026-12-26 14:44:54.195 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26439] 0x10d2639c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:54.210 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26439] 0x104288008 - [webPageID=221] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:54.210 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26439] 0x104288008 - [webPageID=221] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:55.573 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205ba808 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:55.573 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700f708 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:55.573 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:55.574 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdaa18, pageProxyID=234, webPageID=235
+2026-12-26 14:44:55.574 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a5e00> for process with PID=26475
+2026-12-26 14:44:55.575 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdaa18 - [pageProxyID=234, webPageID=235, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:55.576 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:55.578 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26439] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=220, webPageID=221
+2026-12-26 14:44:55.578 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26439] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:55.579 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:55.581 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:55.581 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:55.631 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26439] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:55.632 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26439] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:55.632 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26439] WebProcessProxy::shutDown:
+2026-12-26 14:44:55.632 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:55.632 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26439] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:55.632 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:55.640 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26439] WebProcessProxy::destructor:
+2026-12-26 14:44:55.655 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:55.695 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:55.739 Df Newhome[21729:11c17] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:56.058 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26598] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:56.058 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:56.059 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e79200
+2026-12-26 14:44:56.071 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26598] getNetworkProcessConnection: Request connection for core identifier 25
+2026-12-26 14:44:56.087 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26598] 0x10d05c100 - [sessionID=9223372036854775826] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:56.087 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26598] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:56.145 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26598] GPUProcessConnection::create - 0x10d28b9c0
+2026-12-26 14:44:56.146 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26598] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:56.148 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 234, pagePID: 235, contextID: 6
+2026-12-26 14:44:56.151 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26598] 0x10d28b9c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:56.204 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26598] 0x104b08008 - [webPageID=235] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:56.204 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26598] 0x104b08008 - [webPageID=235] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:57.579 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205baa88 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:57.579 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700de08 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:57.579 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:57.580 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=248, webPageID=249
+2026-12-26 14:44:57.581 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a69a0> for process with PID=26475
+2026-12-26 14:44:57.582 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=248, webPageID=249, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:57.583 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:57.590 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26598] WebProcessProxy::removeWebPage: webPage=0x107bdaa18, pageProxyID=234, webPageID=235
+2026-12-26 14:44:57.590 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26598] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:57.590 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:57.590 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:57.591 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:57.644 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26598] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:57.644 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26598] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:57.644 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26598] WebProcessProxy::shutDown:
+2026-12-26 14:44:57.644 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:57.644 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26598] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:57.645 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:57.648 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26598] WebProcessProxy::destructor:
+2026-12-26 14:44:57.665 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:57.695 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:57.761 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:58.053 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26660] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:44:58.054 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:44:58.054 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x134128680) state = 1 has connection = 1 XPC endpoint message = 0x156e79200
+2026-12-26 14:44:58.066 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26660] getNetworkProcessConnection: Request connection for core identifier 26
+2026-12-26 14:44:58.072 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26660] 0x11105c100 - [sessionID=9223372036854775827] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:44:58.072 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26660] WebProcess::platformInitializeWebProcess
+2026-12-26 14:44:58.138 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26660] GPUProcessConnection::create - 0x11127f9c0
+2026-12-26 14:44:58.138 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26660] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:44:58.139 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 248, pagePID: 249, contextID: 9
+2026-12-26 14:44:58.141 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26660] 0x11127f9c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:44:58.179 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26660] 0x108e1c008 - [webPageID=249] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:44:58.179 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26660] 0x108e1c008 - [webPageID=249] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:44:59.528 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205baf88 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:44:59.528 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700e308 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:44:59.528 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:44:59.530 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdaa18, pageProxyID=263, webPageID=264
+2026-12-26 14:44:59.532 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a4240> for process with PID=26475
+2026-12-26 14:44:59.534 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdaa18 - [pageProxyID=263, webPageID=264, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:44:59.534 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:44:59.547 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26660] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=248, webPageID=249
+2026-12-26 14:44:59.547 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26660] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:59.547 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:59.548 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:59.548 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:59.625 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26660] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:44:59.626 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26660] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:44:59.626 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26660] WebProcessProxy::shutDown:
+2026-12-26 14:44:59.626 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:44:59.626 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26660] WebProcessProxy::processWillShutDown:
+2026-12-26 14:44:59.626 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:59.635 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26660] WebProcessProxy::destructor:
+2026-12-26 14:44:59.705 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:59.748 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:44:59.804 Df Newhome[21729:11c17] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:00.152 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26689] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:45:00.152 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:00.153 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e79200
+2026-12-26 14:45:00.165 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26689] getNetworkProcessConnection: Request connection for core identifier 27
+2026-12-26 14:45:00.165 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26689] 0x10d05c100 - [sessionID=9223372036854775828] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:45:00.165 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26689] WebProcess::platformInitializeWebProcess
+2026-12-26 14:45:00.243 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26689] GPUProcessConnection::create - 0x10d2779c0
+2026-12-26 14:45:00.244 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 263, pagePID: 264, contextID: 12
+2026-12-26 14:45:00.245 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26689] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:45:00.246 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26689] 0x10d2779c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:45:00.259 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26689] 0x1046b8008 - [webPageID=264] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:45:00.265 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26689] 0x1046b8008 - [webPageID=264] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:45:01.601 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b8508 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:45:01.601 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700e808 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:45:01.601 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:45:01.603 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=277, webPageID=278
+2026-12-26 14:45:01.603 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a67c0> for process with PID=26475
+2026-12-26 14:45:01.605 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=277, webPageID=278, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:45:01.610 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:45:01.617 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26689] WebProcessProxy::removeWebPage: webPage=0x107bdaa18, pageProxyID=263, webPageID=264
+2026-12-26 14:45:01.617 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26689] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:01.617 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:01.618 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:01.618 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:01.661 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26689] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:01.661 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26689] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:45:01.661 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26689] WebProcessProxy::shutDown:
+2026-12-26 14:45:01.661 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:01.661 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26689] WebProcessProxy::processWillShutDown:
+2026-12-26 14:45:01.662 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:01.671 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26689] WebProcessProxy::destructor:
+2026-12-26 14:45:01.703 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:01.746 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:01.820 Df Newhome[21729:1122c] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:02.181 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26692] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:45:02.181 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:02.182 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x134128680) state = 1 has connection = 1 XPC endpoint message = 0x156e79200
+2026-12-26 14:45:02.190 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26692] getNetworkProcessConnection: Request connection for core identifier 28
+2026-12-26 14:45:02.191 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26692] 0x10e05c100 - [sessionID=9223372036854775829] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:45:02.191 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26692] WebProcess::platformInitializeWebProcess
+2026-12-26 14:45:02.289 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26692] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:45:02.290 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26692] GPUProcessConnection::create - 0x10e28f9c0
+2026-12-26 14:45:02.292 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 277, pagePID: 278, contextID: 15
+2026-12-26 14:45:02.295 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26692] 0x10e28f9c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:45:02.345 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26692] 0x1052f4008 - [webPageID=278] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:45:02.345 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26692] 0x1052f4008 - [webPageID=278] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:45:03.722 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26692] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=277, webPageID=278
+2026-12-26 14:45:03.722 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26692] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:03.722 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:03.723 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:03.723 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:03.737 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26692] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:03.737 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26692] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:45:03.737 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26692] WebProcessProxy::shutDown:
+2026-12-26 14:45:03.737 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:03.737 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26692] WebProcessProxy::processWillShutDown:
+2026-12-26 14:45:03.737 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:03.746 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x134128680 - [PID=26692] WebProcessProxy::destructor:
+2026-12-26 14:45:03.747 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:03.793 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:04.356 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205ba808 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:45:04.356 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700e808 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:45:04.356 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:45:04.358 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb118, pageProxyID=291, webPageID=292
+2026-12-26 14:45:04.358 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a5020> for process with PID=26475
+2026-12-26 14:45:04.359 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb118 - [pageProxyID=291, webPageID=292, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:45:04.359 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::NetworkProcessProxy
+2026-12-26 14:45:04.360 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:45:04.528 Df Newhome[21729:11610] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:04.697 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:04.822 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26716] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:45:04.822 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:04.823 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:04.823 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:45:04.834 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26716] getNetworkProcessConnection: Request connection for core identifier 29
+2026-12-26 14:45:04.994 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::didFinishLaunching
+2026-12-26 14:45:04.994 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:04.997 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e7b200
+2026-12-26 14:45:04.997 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e7b200
+2026-12-26 14:45:05.014 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26716] 0x10f05c100 - [sessionID=9223372036854775830] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:45:05.014 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[26716] WebProcess::platformInitializeWebProcess
+2026-12-26 14:45:05.067 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26716] GPUProcessConnection::create - 0x10f27f9c0
+2026-12-26 14:45:05.068 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26716] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:45:05.069 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 291, pagePID: 292, contextID: 18
+2026-12-26 14:45:05.071 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26716] 0x10f27f9c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:45:05.128 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26716] 0x1062e8008 - [webPageID=292] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:45:05.128 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[26716] 0x1062e8008 - [webPageID=292] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:45:06.532 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26716] WebProcessProxy::removeWebPage: webPage=0x107bdb118, pageProxyID=291, webPageID=292
+2026-12-26 14:45:06.532 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26716] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:06.532 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:06.533 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:06.533 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:06.583 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26716] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:06.583 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26716] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:45:06.583 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26716] WebProcessProxy::shutDown:
+2026-12-26 14:45:06.583 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:06.583 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26716] WebProcessProxy::processWillShutDown:
+2026-12-26 14:45:06.584 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:06.625 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=26716] WebProcessProxy::destructor:
+2026-12-26 14:45:06.626 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:06.727 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:09.010 Df Newhome[21729:f52d] [app.newhome:web] 认网址冷启动 0.133941709 seconds
+2026-12-26 14:45:09.601 Df Newhome[21729:f52d] [app.newhome:web] 长文点开 整篇 0.284204542 seconds 切段 0.277951875 seconds
+2026-12-26 14:45:10.938 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205b8008 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:45:10.939 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700de08 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:45:10.939 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:45:10.941 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=305, webPageID=306
+2026-12-26 14:45:10.943 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a5e00> for process with PID=26475
+2026-12-26 14:45:10.945 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=305, webPageID=306, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:45:10.945 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::NetworkProcessProxy
+2026-12-26 14:45:10.946 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:45:11.179 Df Newhome[21729:11c17] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:11.310 Df Newhome[21729:1121e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:11.441 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27247] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:45:11.441 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:11.442 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:11.443 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:45:11.458 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[27247] getNetworkProcessConnection: Request connection for core identifier 31
+2026-12-26 14:45:11.591 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::didFinishLaunching
+2026-12-26 14:45:11.591 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:11.597 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e7b200
+2026-12-26 14:45:11.597 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e7b200
+2026-12-26 14:45:11.625 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[27247] 0x10f05c100 - [sessionID=9223372036854775831] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:45:11.625 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[27247] WebProcess::platformInitializeWebProcess
+2026-12-26 14:45:11.688 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[27247] GPUProcessConnection::create - 0x10f2679c0
+2026-12-26 14:45:11.690 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 305, pagePID: 306, contextID: 21
+2026-12-26 14:45:11.691 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27247] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:45:11.692 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[27247] 0x10f2679c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:45:11.777 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[27247] 0x1066b0008 - [webPageID=306] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:45:11.778 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[27247] 0x1066b0008 - [webPageID=306] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:45:13.281 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27247] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=305, webPageID=306
+2026-12-26 14:45:13.281 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27247] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:13.282 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:13.283 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:13.284 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:13.296 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27247] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:13.296 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27247] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:45:13.296 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27247] WebProcessProxy::shutDown:
+2026-12-26 14:45:13.296 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:13.296 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27247] WebProcessProxy::processWillShutDown:
+2026-12-26 14:45:13.297 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:13.303 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27247] WebProcessProxy::destructor:
+2026-12-26 14:45:13.304 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:13.315 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:13.863 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205baa88 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:45:13.863 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700f708 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:45:13.863 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:45:13.865 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=319, webPageID=320
+2026-12-26 14:45:13.866 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a4c60> for process with PID=26475
+2026-12-26 14:45:13.868 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=319, webPageID=320, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:45:13.868 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::NetworkProcessProxy
+2026-12-26 14:45:13.869 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:45:14.118 Df Newhome[21729:1122c] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:14.283 Df Newhome[21729:11400] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:14.463 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27398] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:45:14.464 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:14.465 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:14.465 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:45:14.488 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[27398] getNetworkProcessConnection: Request connection for core identifier 33
+2026-12-26 14:45:14.639 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::didFinishLaunching
+2026-12-26 14:45:14.639 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:45:14.642 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e79300
+2026-12-26 14:45:14.642 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e79300
+2026-12-26 14:45:14.659 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[27398] 0x10d05c100 - [sessionID=9223372036854775832] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:45:14.659 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[27398] WebProcess::platformInitializeWebProcess
+2026-12-26 14:45:14.717 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[27398] GPUProcessConnection::create - 0x10d26f9c0
+2026-12-26 14:45:14.718 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27398] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:45:14.719 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::didCreateContextForVisibilityPropagation: webPageProxyID: 319, pagePID: 320, contextID: 24
+2026-12-26 14:45:14.721 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[27398] 0x10d26f9c0 - GPUProcessConnection::didInitialize
+2026-12-26 14:45:14.851 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[27398] 0x104e30008 - [webPageID=320] WebPage::runJavaScriptInFrameInScriptWorld: frameID=0
+2026-12-26 14:45:14.851 Df Newhome[21729:1124a] [com.apple.WebKit:Process] WebContent[27398] 0x104e30008 - [webPageID=320] WebPage::runJavaScriptInFrameInScriptWorld: Request to run JavaScript succeeded
+2026-12-26 14:45:16.206 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27398] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=319, webPageID=320
+2026-12-26 14:45:16.207 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27398] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:16.207 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:16.208 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:16.208 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:16.232 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27398] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:45:16.232 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27398] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:45:16.232 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27398] WebProcessProxy::shutDown:
+2026-12-26 14:45:16.232 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:16.233 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27398] WebProcessProxy::processWillShutDown:
+2026-12-26 14:45:16.234 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:45:16.246 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=27398] WebProcessProxy::destructor:
+2026-12-26 14:45:16.246 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:45:16.337 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:46:00.907 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1205ba808 - PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() -> false because of associated processPool value
+2026-12-26 14:46:00.907 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x15700de08 - WebProcessPool::createWebPage: Not delaying WebProcess launch
+2026-12-26 14:46:00.907 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::constructor:
+2026-12-26 14:46:00.919 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=0] WebProcessProxy::addExistingWebPage: webPage=0x107bdb818, pageProxyID=331, webPageID=332
+2026-12-26 14:46:00.927 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Created visibility propagation interaction <_UIVisibilityPropagationInteraction: 0x1206a4000> for process with PID=26475
+2026-12-26 14:46:00.933 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x107bdb818 - [pageProxyID=331, webPageID=332, PID=0] WebPageProxy::WebPageProxy::shouldForceForegroundPriorityForClientNavigation() returns 1 based on PageClient::canTakeForegroundAssertions()
+2026-12-26 14:46:00.933 Df Newhome[21729:f52d] [com.apple.WebKit:Process] Taking network activity on WebProcess with PID 0
+2026-12-26 14:46:01.239 Df Newhome[21729:14219] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:46:01.676 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::didFinishLaunching:
+2026-12-26 14:46:01.677 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:46:01.679 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:46:01.680 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::NetworkProcessProxy
+2026-12-26 14:46:01.683 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x0
+2026-12-26 14:46:01.712 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[29547] getNetworkProcessConnection: Request connection for core identifier 35
+2026-12-26 14:46:02.030 Df Newhome[21729:1230e] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:46:02.380 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::didFinishLaunching
+2026-12-26 14:46:02.381 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Foreground
+2026-12-26 14:46:02.384 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x1341280c0) state = 1 has connection = 1 XPC endpoint message = 0x156e7a100
+2026-12-26 14:46:02.384 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13415c190 - NetworkProcessProxy::sendXPCEndpointToProcess(0x13414c1e0) state = 1 has connection = 1 XPC endpoint message = 0x156e7a100
+2026-12-26 14:46:02.436 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[29547] 0x11205c100 - [sessionID=1] WebProcess::initializeLogForwarding: Debug logging enabled: 0
+2026-12-26 14:46:02.437 Df Newhome[21729:f52d] [com.apple.WebKit:Process] WebContent[29547] WebProcess::platformInitializeWebProcess
+2026-12-26 14:46:02.537 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-26 14:46:02.596 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:46:02.596 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:46:02.596 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:46:02.655 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::removeWebPage: webPage=0x107bdb818, pageProxyID=331, webPageID=332
+2026-12-26 14:46:02.655 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:46:02.663 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-26 14:46:02.663 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:46:02.663 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::shutDown:
+2026-12-26 14:46:02.663 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:46:02.663 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::processWillShutDown:
+2026-12-26 14:46:02.663 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
+2026-12-26 14:46:02.663 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-26 14:46:02.669 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x1341280c0 - [PID=29547] WebProcessProxy::destructor:
+2026-12-26 14:46:02.672 Df Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::processIsReadyToExit:
+2026-12-26 14:46:02.672 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AuxiliaryProcessProxy::terminate: PID=26475
+2026-12-26 14:46:02.673 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Background
+2026-12-26 14:46:02.674 E  Newhome[21729:f52d] [com.apple.WebKit:Process] 0x13414c1e0 - GPUProcessProxy::gpuProcessExited: reason=IdleExit
+2026-12-26 14:46:02.786 Df Newhome[21729:f52d] [com.apple.WebKit:Process] AssertionCapability::AssertionCapability: taking assertion Suspended
