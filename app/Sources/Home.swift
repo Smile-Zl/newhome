@@ -576,6 +576,19 @@ import UserNotifications
         open(one)
     }
 
+    /// 测试用：贴进来的一篇长文章（三万多字）、写了一整章的回复、一千五百行的代码。看排得快不快、中间会不会空白
+    func seatBig() {
+        let one = UUID(), now = Date.now, para = "天刚亮，巷子口的早点铺已经支起了蒸笼，白气一阵一阵往上冒，把屋檐下的灯照得发毛。卖豆浆的人不紧不慢地舀着，听见有人喊两碗，就应一声好。"
+        let essay = "长文开头\n" + (1...480).map { "第 \($0) 段：" + para }.joined(separator: "\n") + "\n长文结尾"
+        let chapter = "这一章开头\n" + (1...120).map { "（\($0)）" + para }.joined(separator: "\n") + "\n这一章结尾"
+        let code = "```swift\n" + (1...1500).map { "let line\($0) = \($0)" }.joined(separator: "\n") + "\n```\n代码后面的话"
+        let lines = [Page.Line(id: UUID(), mine: true, text: essay, at: now), Page.Line(id: UUID(), mine: false, text: chapter, at: now), Page.Line(id: UUID(), mine: false, text: code, at: now), Page.Line(id: UUID(), mine: true, text: "收到", at: now)]
+        let page = Page(id: one, lines: lines, recap: nil, owner: mind?.id, parts: [])
+        disk.sync { [shelf, entries] in try? shelf.save(page, entries, fresh: []) }
+        entries.insert(Entry(id: one, title: "很长的", date: now, who: mind?.id, last: "收到"), at: 0)
+        open(one)
+    }
+
     /// 测试用：一条把各种排版都用上的回复（标题、公式、化学式、表格、列表、引用、代码），截图看样子。目录里不记
     func seatRich() {
         let one = UUID(), now = Date.now

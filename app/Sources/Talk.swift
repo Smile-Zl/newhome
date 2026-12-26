@@ -747,7 +747,7 @@ private struct Row: View {
                 ForEach(bubble.files, id: \.self) { AttachmentCard(name: $0).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .surface, corner: 16)) }
                 if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
                 else if !bubble.text.isEmpty {
-                    Text(Inline.own(bubble.text)).lineSpacing(paint.line).foregroundStyle(paint.mineInk.color)
+                    Mine(text: bubble.text).foregroundStyle(paint.mineInk.color)
                         .tint(paint.mineInk.color)      // 网址跟字一个颜色：主题色的字放在主题色的气泡上看不见
                         .accessibilityHint("你发送的")      // 读屏读完原话再说是谁说的（原话不改，找得到）
                         .padding(.horizontal, paint.pad).padding(.vertical, (paint.pad * 0.62).rounded())

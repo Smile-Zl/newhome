@@ -53,7 +53,7 @@ nonisolated enum Trouble: Error, Equatable {
         case .road: String(localized: "当前网络无法连接此服务")
         case .offline: String(localized: "未连接网络，请检查网络后重试")
         case .address: String(localized: "地址无效")
-        case .other(let s): s
+        case .other(let s): Home.overflow(s) ? String(localized: "内容过长，超出了此模型能接收的长度上限。请分段发送，或更换其他模型") : s      // 压过了还是装不下：别把那家的英文原文甩出来
         }
     }
 
@@ -72,6 +72,7 @@ nonisolated enum Trouble: Error, Equatable {
         case 403: self = why == nil || has("api key", "api_key", "apikey", "authenticat", "unauthorized", "invalid token", "密钥", "令牌") ? .key : .other(why ?? "")      // 没开通、没实名也是 403：照它说的写
         case 400 where has("valid api key", "api key not valid"): self = .key
         case 402: self = .money
+        case 413: self = .other("prompt is too long (413)")      // 发的东西太大，被挡在门口：也当成装不下，压一次再发
         case 429 where has("quota") && has("perminute", "per minute", "perday", "per day", "retrydelay", "retry in"): self = .other(Trouble.limited)      // 免费额度这一分钟、这一天的用满了：不是没钱，等一等就有
         case 429: self = has("quota", "balance", "余额") ? .money : .busy
         case 404: self = .address

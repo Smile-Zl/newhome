@@ -944,6 +944,26 @@ struct CoreTests {
         #expect(!Tts.Kind.system.voice.isEmpty == false && Tts.Kind.openai.voice == "coral")
     }
 
+    @Test func 特别长的一段切开排() {
+        #expect(Stretches.cut("短的一句") == ["短的一句"] && Stretches.cut("") == [""])
+        let long = (1...200).map { "第 \($0) 段，写得不算短，凑够几十个字好让它分得开。" }.joined(separator: "\n\n") + "\n\n"
+        let parts = Stretches.cut(long)
+        #expect(parts.count > 5 && parts.joined(separator: "\n") == long)      // 一个字不多、一个字不少
+        #expect(parts.dropLast().allSatisfy { !$0.hasSuffix("\n") && $0.utf8.count < 4000 })
+        #expect(Array(Stretches.cut(long + "又写了一句").prefix(5)) == Array(parts.prefix(5)))      // 接着写，前面几截不变
+        let one = String(repeating: "一", count: 5000)
+        #expect(Stretches.cut(one) == [one])      // 一个换行都没有的不硬切
+    }
+
+    @Test func 太长发不出去说得清() {
+        for why in ["prompt is too long: 215000 tokens > 200000 maximum", "<400> InternalError.Algo.InvalidParameter: Range of input length should be [1, 129024]", "Your request exceeded model token limit: 8192", "The input token count (1200000) exceeds the maximum number of tokens allowed (1048576)."] {
+            #expect(Home.overflow(why) && !Trouble.other(why).words.contains("token"), "\(why)")
+        }
+        let big = Trouble(status: 413, body: "<html>413 Request Entity Too Large</html>")
+        #expect(big == .other("prompt is too long (413)") && !big.words.contains("413"))
+        #expect(Trouble.other("别的原因").words == "别的原因" && !Home.overflow(Trouble.other("prompt is too long").words))
+    }
+
     @Test func 健康数据不存盘() {
         var h = Act(id: "1", name: "health_read", input: "{}")
         h.result = "〔睡眠〕12月8日：睡了 7 小时"

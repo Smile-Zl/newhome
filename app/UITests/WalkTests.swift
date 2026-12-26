@@ -1522,6 +1522,25 @@ final class WalkTests: XCTestCase {
         }
     }
 
+    /// 几万字的一条、一整章的回复、一千多行的代码：打开要多久，滚到中间有没有空白
+    @MainActor func testZBig() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst", "-bigDemo", "-appearance.mode", "light"]
+        let from = Date.now
+        start(app)
+        XCTAssert(app.staticTexts["收到"].firstMatch.waitForExistence(timeout: 30), "打开没看到最后那句")
+        let open = Date.now.timeIntervalSince(from)
+        shot("大1-打开-\(Int(open * 10))")
+        let area = app.scrollViews.firstMatch
+        for i in 2...13 {
+            let at = Date.now
+            for _ in 0..<(i < 6 ? 3 : 6) { area.swipeDown(velocity: .fast) }
+            let took = Date.now.timeIntervalSince(at)
+            shot("大\(i)-往上-\(Int(took * 10))")
+        }
+    }
+
     /// 一条什么排版都有的回复：深色浅色各看一遍
     @MainActor func testZRich() {
         continueAfterFailure = true

@@ -20,6 +20,7 @@ git log -1 --format=%s | sed 's/：.*//' | grep -q 看分享 && ONLY="$ONLY -onl
 git log -1 --format=%s | sed 's/：.*//' | grep -q 看回来 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZBack"      # 说明里写了看回来：只跑关掉再打开那一段
 git log -1 --format=%s | sed 's/：.*//' | grep -q 看网页 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZWeb -only-testing:NewhomeTests"      # 说明里写了看网页：只跑内置浏览器那一段
 git log -1 --format=%s | sed 's/：.*//' | grep -q 看英文 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZEnglish -only-testing:NewhomeTests"      # 说明里写了看英文：只跑英文界面、手机是别的语言那一段
+git log -1 --format=%s | sed 's/：.*//' | grep -q 看大段 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZBig -only-testing:NewhomeTests"      # 说明里写了看大段：只跑几万字那一段
 [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
 mkdir -p out
 { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1

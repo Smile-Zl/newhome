@@ -5741,6 +5741,22 @@
         }
       }
     },
+    "内容过长，超出了此模型能接收的长度上限。请分段发送，或更换其他模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is longer than the model can accept. Send it in parts or switch to another model."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容过长，超出了此模型能接收的长度上限。请分段发送，或更换其他模型"
+          }
+        }
+      }
+    },
     "内容：%@": {
       "localizations": {
         "en": {

@@ -145,6 +145,46 @@ nonisolated enum Piece: Equatable {
     }
 }
 
+/// 特别长的一段（贴进来的一篇文章、写了一整章，中间只有单个换行）：在换行处切成几截，一截截排，看着还是一段。
+/// 整段当一个 Text 的话，几万字要排好几秒，写的时候每多几个字又从头排一遍
+nonisolated enum Stretches {
+    static func cut(_ s: String, size: Int = 1800) -> [String] {      // size 按字节数：六百来个汉字
+        guard s.utf8.count > size * 3 / 2 else { return [s] }
+        var out: [String] = [], now: [Substring] = [], n = 0
+        for line in Hold.rows(s) {
+            now.append(line)
+            n += line.utf8.count + 1
+            if n >= size, !line.isEmpty { out.append(now.joined(separator: "\n")); now = []; n = 0 }      // 不在空行后面切：空行留给下一截开头，那一行的高才不会丢
+        }
+        if now.contains(where: { !$0.isEmpty }) || out.isEmpty { out.append(now.joined(separator: "\n")) } else if !now.isEmpty { out[out.count - 1] += "\n" + now.joined(separator: "\n") }
+        return out
+    }
+}
+
+/// 自己发的话
+struct Mine: View {
+    let text: String
+    @Environment(\.paint) private var paint
+    var body: some View {
+        let parts = Stretches.cut(text)
+        if parts.count == 1 { Text(Inline.own(text)).lineSpacing(paint.line) } else {
+            VStack(alignment: .leading, spacing: paint.line) { ForEach(Array(parts.enumerated()), id: \.offset) { Stretch(text: $0.element, own: true) } }
+                .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+private struct Stretch: View {
+    let text: String
+    var own = false
+    @Environment(\.paint) private var paint
+    var body: some View {
+        Text(own ? Inline.own(text) : Inline.text(text))
+            .lineSpacing(paint.line + (own ? 0 : 1))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct Words: View {
     let text: String
     var body: some View {
@@ -161,7 +201,12 @@ private struct PieceView: View {
 
     var body: some View {
         switch piece {
-        case .text(let s): line(s)
+        case .text(let s):
+            let parts = Stretches.cut(s)
+            if parts.count == 1 { line(s) } else {
+                VStack(alignment: .leading, spacing: paint.line + 1) { ForEach(Array(parts.enumerated()), id: \.offset) { Stretch(text: $0.element) } }
+                    .accessibilityElement(children: .combine)
+            }
         case .act(let s):
             let bare = String(s.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)      // 小字、斜体已经看得出是动作：括号不要了
             switch paint.act {

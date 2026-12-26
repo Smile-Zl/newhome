@@ -483,3 +483,4 @@ Sources	其余 %lld 个文件（一次最多添加 50 个）		one:%lld other fil
 Sources	Yowo 备份 %@		Yowo Backup %@
 Sources	查看使用说明		View User Guide
 Widgets	回复完成		Reply finished
+Sources	内容过长，超出了此模型能接收的长度上限。请分段发送，或更换其他模型		This is longer than the model can accept. Send it in parts or switch to another model.

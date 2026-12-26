@@ -36,7 +36,7 @@ struct MindPage: View {
                 Section {
                     LabeledContent("服务商", value: Provider.all.first { $0.id == one.keyID }?.name ?? one.keyID)
                     Picker("模型", selection: Binding { one.model } set: { home.setModel(one, $0) }) {
-                        let list = Array(one.models.prefix(60))
+                        let list = one.models      // 中转、硅基这种一家几百个：全列出来，只列前面几十个的话，后面的就选不到了
                         ForEach(list.contains(one.model) ? list : [one.model] + list, id: \.self) { Text($0).tag($0) }      // 选着的那个名单上没有了：也写出来
                     }
                     .pickerStyle(.navigationLink)
