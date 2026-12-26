@@ -136,7 +136,7 @@ import WebKit
                   (try? d.write(to: trash, options: .atomic)) != nil else { return "没法先留一份原来的，没改" }
         }
         // 改完是什么样也先留着：撤销前对一下，之后又改过就不撤
-        guard let a = try? JSONEncoder().encode(r.state), (try? a.write(to: Stash.after(trash), options: .atomic)) != nil else { return "没法先留一份，没改" }
+        guard let a = try? JSONEncoder().encode(r.state), (try? a.write(to: Stash.after(trash), options: .atomic)) != nil else { try? FileManager.default.removeItem(at: trash); return "没法先留一份，没改" }
         guard write(root, r.state) else {
             for u in [trash, Stash.after(trash)] { try? FileManager.default.removeItem(at: u) }      // 没改成：留的这份也没用
             return "手机没写进去，没改"

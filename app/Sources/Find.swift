@@ -46,7 +46,7 @@ struct Finder: View {
                         Section {
                             ForEach(line) { h in row(h, full: span, mark: "") }
                         } header: { Group { Text(String(localized: "\(line.count) 条消息") + (line.count >= Home.dayCap ? String(localized: "（仅显示前 \(Home.dayCap) 条）") : "")) }.head() }
-                    } else if counted, days?.isEmpty != true || home.entries.isEmpty {
+                    } else if counted, let days, !days.isEmpty || home.entries.isEmpty {
                         Text("当天没有消息").foregroundStyle(.secondary)
                     }
                 }

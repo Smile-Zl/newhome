@@ -1118,10 +1118,10 @@ struct Notes: View {
         }
     }
 
-    /// 「关于你」那边列的。另一边列不出来的（戏里的、那家已经断开的）也在这边，不然看不见、删不掉
+    /// 「关于你」那边列的。另一边列不出来的（戏里的、那家已经断开的、一家都没接的）也在这边，不然看不见、删不掉
     private var yours: [MemoGroup] {
         shown.compactMap { g in
-            let ms = g.memos.filter { m in m.room != nil || ![.ai, .us].contains(m.head.facts.subject) || m.head.facts.mode == .roleplay || m.ai != Recall.ai && !home.minds.contains { $0.id == m.ai } }
+            let ms = g.memos.filter { m in home.minds.isEmpty || m.room != nil || ![.ai, .us].contains(m.head.facts.subject) || m.head.facts.mode == .roleplay || m.ai != Recall.ai && !home.minds.contains { $0.id == m.ai } }
             return ms.isEmpty ? nil : MemoGroup(name: g.name, memos: ms, project: g.project)
         }
     }
@@ -1143,7 +1143,7 @@ struct Notes: View {
                     .listRowBackground(Color.clear).listRowInsets(.init())
                 }
                 if side == 1, !home.minds.isEmpty {
-                    AboutIt(who: $who, finding: !find.trimmingCharacters(in: .whitespaces).isEmpty, memos: shown.flatMap(\.memos).filter { $0.head.facts.mode != .roleplay })
+                    AboutIt(who: $who, finding: loaded && !find.trimmingCharacters(in: .whitespaces).isEmpty, memos: shown.flatMap(\.memos).filter { $0.head.facts.mode != .roleplay })
                 } else {
                     ForEach(yours) { g in Section(header: Text(g.name).head()) { ForEach(g.memos) { row($0) } } }
                     CarriedSection(items: files) { carried = home.hold.all() }

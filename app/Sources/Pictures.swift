@@ -225,7 +225,7 @@ extension Home {
             while id == chat, left() { await readPictures() }      // 认的这会儿又发来的，接着认。换了对话就停，那边回复时再认自己的
             sighting = false
             if id == chat, !writing { save() }      // 回复比认字先完：补存一次
-            if id != chat, writing { readAside() }      // 换过去的那段也发了图，刚才被这一趟挡着
+            if id != chat { readAside() }      // 换过去的那段也发了图，刚才被这一趟挡着
         }
     }
 
@@ -361,9 +361,9 @@ extension Home {
             try FileManager.default.createDirectory(at: fontDir, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: url, to: to)
         } catch { return nil }
-        guard CTFontManagerRegisterFontsForURL(to as CFURL, .process, nil) || UIFont(name: name, size: 12) != nil else {      // 系统不收这个字体：别选上一个没用的
+        guard CTFontManagerRegisterFontsForURL(to as CFURL, .process, nil) else {      // 系统不收：这份不留。同名的已经有了就用那个，没有就是导不进
             try? FileManager.default.removeItem(at: to)
-            return nil
+            return UIFont(name: name, size: 12) == nil ? nil : name
         }
         return name
     }

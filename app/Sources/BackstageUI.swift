@@ -416,6 +416,7 @@ struct NewBackstageTask: View {
     @State private var below = ""
     @State private var providers: [[String: Any]] = []
     @State private var loading = true
+    @State private var linked = true      // 电脑连上了没有
     @State private var provider = ""
     @State private var busy = false
     @State private var trouble: String?
@@ -451,7 +452,7 @@ struct NewBackstageTask: View {
                 Section {
                     TextField("任务说明", text: $prompt, axis: .vertical).lineLimit(3...10)
                     if providers.isEmpty {
-                        LabeledContent("执行服务") { if loading { ProgressView() } else { Text(trouble == nil ? "未设置" : "未连接") } }
+                        LabeledContent("执行服务") { if loading { ProgressView() } else { Text(linked ? "未设置" : "未连接") } }
                     } else {
                         Picker("执行服务", selection: $provider) {
                             ForEach(providers.indices, id: \.self) { i in
@@ -490,7 +491,7 @@ struct NewBackstageTask: View {
                 providers = s["providers"] as? [[String: Any]] ?? []
                 provider = providers.first?["id"] as? String ?? ""
                 bypassOK = s["bypass"] as? Bool == true
-            } catch { if !Task.isCancelled { trouble = Backstage.words(error) } }      // 连不上电脑：说清楚，不然只看到选不了执行服务
+            } catch { if !Task.isCancelled { (trouble, linked) = (Backstage.words(error), false) } }      // 连不上电脑：说清楚，不然只看到选不了执行服务
         }
     }
 

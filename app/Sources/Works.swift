@@ -344,7 +344,7 @@ struct Works: View {
                 HStack {
                     Text(Side.media.title).font(.ui(.subheadline).weight(.medium))
                     Spacer()
-                    if home.mediaBook != nil || !all.isEmpty { Text("\(all.count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit() }      // 还没翻完：不先写个 0
+                    if home.mediaBook != nil { Text("\(all.count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit() }      // 还没翻完：不先写个数
                 }
             }
             .padding(10)
@@ -355,7 +355,7 @@ struct Works: View {
         }
         .buttonStyle(Press())
         .modifier(Tappable(bit: .surface, page: "works", corner: 18))
-        .accessibilityLabel("媒体，\(all.count) 项")
+        .accessibilityLabel(home.mediaBook == nil ? Side.media.title : String(localized: "媒体，\(all.count) 项"))
         .accessibilityIdentifier("library." + Side.media.rawValue)
     }
 
@@ -982,7 +982,7 @@ private struct DocEditor: View {
 
     private func save() {
         let new = Home.pack(text, url.pathExtension), old = try? Data(contentsOf: url)
-        if let old, Home.unpack(old) == text { was = text; return dismiss() }      // 字没变：不写，也别把真正的上一份顶掉
+        if let old, old == new || Home.unpack(old) == text { was = text; return dismiss() }      // 字没变：不写，也别把真正的上一份顶掉
         // 原来那份留作上一份：叫 AI 换回去，换到的是这次保存以前的
         if old.map({ home.trade(url, to: new, keeping: $0) }) ?? ((try? new.write(to: url, options: .atomic)) != nil) { home.filesVersion += 1; was = text; dismiss() } else { failed = true }
     }

@@ -160,7 +160,7 @@ extension Home {
         let parts = name.split(separator: "-")
         guard parts.count >= 2, parts[0] == "data", let root = Int(parts[1]) else { undoNote = String(localized: "找不到修改前的数据，无法撤销"); return }
         let file = shelf.home.appending(path: "trash").appending(path: name)
-        guard let d = try? Data(contentsOf: file), let before = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = String(localized: "修改前的数据已被清除（保存超过一个月），无法撤销"); return }
+        guard let d = try? Data(contentsOf: file), let before = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = String(localized: "修改前的数据已被清除，无法撤销"); return }
         guard let d = try? Data(contentsOf: Stash.after(file)), let after = try? JSONDecoder().decode([String: String].self, from: d) else { undoNote = String(localized: "当前数据与修改完成时不一致，为避免覆盖之后的更改，未执行撤销"); return }
         guard await stash.prepare(root, first: first(root)) || !stash.state(root).isEmpty else { undoNote = String(localized: "此应用的数据暂时无法读取，请稍后重试"); return }
         guard stash.state(root) == after else { undoNote = String(localized: "此后数据又被修改过（在应用中使用过或再次修改），撤销会覆盖之后的更改，因此未执行撤销"); return }

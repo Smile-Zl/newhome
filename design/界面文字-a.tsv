@@ -48,7 +48,7 @@ Sources	%lld 张未添加（已存在、文件过大或无法读取）		one:%lld
 Sources	这是代理工具的节点链接，无法在此使用。请填写中转或代理服务的地址。		This is a proxy node link and can’t be used here. Enter the address of a relay or proxy service.
 Sources	未识别到地址或密钥		No address or key was recognized
 Sources	找不到修改前的数据，无法撤销		Unable to undo because the data from before this change can’t be found
-Sources	修改前的数据已被清除（保存超过一个月），无法撤销		Unable to undo because the data from before this change was cleared after being kept for more than a month
+Sources	修改前的数据已被清除，无法撤销		Unable to undo because the data from before this change was cleared
 Sources	当前数据与修改完成时不一致，为避免覆盖之后的更改，未执行撤销		Not undone because the current data doesn’t match the state right after this change, and undoing could overwrite later changes
 Sources	此后数据又被修改过（在应用中使用过或再次修改），撤销会覆盖之后的更改，因此未执行撤销		Not undone because the data has changed since then (the app was used or it was edited again), and undoing would overwrite those changes
 Sources	无法写入本机存储，撤销失败		Unable to undo because the data couldn’t be written to this device
