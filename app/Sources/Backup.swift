@@ -472,7 +472,7 @@ struct BackupSection: View {
                 }
             }
             Button("取消", role: .cancel) { chosen = nil }
-        } message: { Text((pending ? String(localized: "之前选择的待恢复备份将被此备份替换。") : "") + String(localized: "当前的对话、记忆、应用和外观设置将替换为此备份中的内容，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。")) }
+        } message: { Text((chosen.flatMap { inCloud.contains($0) ? String(localized: "来自 \(Cloud.label($0))。") : nil } ?? "") + (pending ? String(localized: "之前选择的待恢复备份将被此备份替换。") : "") + String(localized: "当前的对话、记忆、应用和外观设置将替换为此备份中的内容，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。")) }
         .alert("备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }
 

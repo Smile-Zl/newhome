@@ -484,3 +484,7 @@ Sources	Yowo 备份 %@		Yowo Backup %@
 Sources	查看使用说明		View User Guide
 Widgets	回复完成		Reply finished
 Sources	内容过长，超出了此模型能接收的长度上限。请分段发送，或更换其他模型		This is longer than the model can accept. Send it in parts or switch to another model.
+Sources	未能设置提醒		Reminder Not Set
+Sources	每个应用最多可同时设置 8 个提醒。		Each app can have up to 8 active reminders.
+Sources	请稍后重试。		Try again later.
+Sources	此设备		This Device

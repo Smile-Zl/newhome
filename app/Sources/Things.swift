@@ -424,8 +424,11 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
             guard when > .now, when < .now.addingTimeInterval(86_400), !text.isEmpty else { return }
             let root = thing.root, name = thing.name
             Task { [weak home = self.home] in
-                guard await !Notify.app(root: root, name: name, key: key, text: text, at: when), let home, home.playing?.root == root, !home.mutedTold else { return }
-                (home.mutedApp, home.mutedTold) = (true, true)
+                let rung = await Notify.app(root: root, name: name, key: key, text: text, at: when)
+                guard rung != .set, let home, home.playing?.root == root else { return }
+                if rung == .muted {
+                    if !home.mutedTold { (home.mutedApp, home.mutedTold) = (true, true) }
+                } else if home.unrung.insert(root).inserted { home.unrungWhy = rung == .full ? String(localized: "每个应用最多可同时设置 8 个提醒。") : String(localized: "请稍后重试。") }
             }
         case "unremind":
             guard !trial, let key = d["key"] as? String else { return }
@@ -824,6 +827,7 @@ struct Play: View {
             Button("前往设置") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
             Button("好", role: .cancel) {}
         } message: { Text("到时间后不会收到提醒。") }
+        .alert("未能设置提醒", isPresented: Binding { home.unrungWhy != nil } set: { if !$0 { home.unrungWhy = nil } }) { Button("好") {} } message: { Text(home.unrungWhy ?? "") }
         .statusBarHidden(home.playFull)
         .persistentSystemOverlays(home.playFull ? .hidden : .automatic)
         .zoomTarget(spot)      // 从点的那个图标放大出来

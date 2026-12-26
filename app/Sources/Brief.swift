@@ -61,14 +61,14 @@ extension Home {
         n.title = who?.name ?? String(localized: "跟进")
         n.body = Scout.plain(about)
         n.sound = .default
-        n.userInfo = ["chat": chat.uuidString, "follow": String(about.prefix(300)), "ai": who?.id ?? ""]
+        n.userInfo = ["chat": chat.uuidString, "follow": String(about.prefix(3000)), "ai": who?.id ?? ""]
         n.categoryIdentifier = "remind"      // 长按能点「晚点再提醒」「完成」
         if let rule { n.userInfo["every"] = rule.kind.rawValue }
         do { try await Notify.place(n, id: ticket, at: w.date, rule: rule) } catch { return "没定上：\(error.localizedDescription)" }
         if Task.isCancelled { Notify.revoke([ticket]); return "停下了" }      // 正好在排的那一下点了停下：撤回来
         // 重复的不提前替它查：系统里每次响的是同一条，换不进当次的结果。点开再办
         if let rule { return "记下了：\(rule.said(from: w.date)) 发通知，对方点开后你接着办「\(about)」" }
-        Scout.add(Watch(ticket: ticket, about: String(about.prefix(300)), chat: chat.uuidString, ai: who?.id ?? "", at: w.date.timeIntervalSince1970))
+        Scout.add(Watch(ticket: ticket, about: String(about.prefix(3000)), chat: chat.uuidString, ai: who?.id ?? "", at: w.date.timeIntervalSince1970))
         return "记下了：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方（系统有机会时会提前替你查一次，查到了通知里直接带结果），对方点开后你接着跟进「\(about)」"
     }
 
@@ -84,7 +84,7 @@ extension Home {
         guard !Task.isCancelled else { return "停下了" }
         guard w.date > .now.addingTimeInterval(5) else { return "预约时间已过，请重新选时间" }
         // 锁屏上只显示「时间到了」，聊什么不写出来
-        if let bad = await Notify.later(String(localized: "预约的语音通话时间已到，轻点以接通。"), at: w.date, urgent: false, from: m, chat: chat, tint: tint, extra: ["call": String((about.isEmpty ? "（没说聊什么）" : about).prefix(300)), "ai": m.id], plain: true, id: ticket) { return bad }
+        if let bad = await Notify.later(String(localized: "预约的语音通话时间已到，轻点以接通。"), at: w.date, urgent: false, from: m, chat: chat, tint: tint, extra: ["call": String((about.isEmpty ? "（没说聊什么）" : about).prefix(3000)), "ai": m.id], plain: true, id: ticket) { return bad }
         return "已安排：\(w.date.formatted(date: .abbreviated, time: .shortened)) 提醒对方接通语音通话，10 分钟以内点开就接通，由你先开口"
     }
 

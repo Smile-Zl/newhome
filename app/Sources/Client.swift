@@ -468,6 +468,14 @@ nonisolated struct Client: Sendable {
     /// 看不了图的：截的屏、翻到的那一页，换成手机认出的字（结果里原来写着「图就在这次结果里」，不说清楚它会当自己看过）
     private static func letters(_ turns: [Turn]) async -> [Turn] {
         var out = turns
+        for i in out.indices where !out[i].pictures.isEmpty && out[i].sight.isEmpty {      // 以为它看得了、没等手机认就发了：现在认
+            var got: [String] = []
+            for (n, d) in out[i].pictures.enumerated() {
+                let t = await Task.detached { Home.letters(d) }.value
+                got.append(out[i].pictures.count > 1 ? "第\(n + 1)张：" + (t.isEmpty ? "（没看出什么）" : t) : t)
+            }
+            out[i].sight = got.joined(separator: "\n")
+        }
         for i in out.indices where !out[i].shots.isEmpty {
             for j in out[i].acts.indices {
                 guard let d = out[i].shots[out[i].acts[j].id], !out[i].acts[j].result.contains("手机替你") else { continue }

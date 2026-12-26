@@ -73,11 +73,18 @@ struct Feed: AppIntentTimelineProvider {
         let last = cal.date(byAdding: .day, value: 1, to: midnight) ?? midnight      // 照日历往后数，不加死的二十四小时：夏令时那天会偏
         var turns: Set<Date> = [midnight, last]
         for b in bricks where b.kind == .note { if let r = b.app { for l in e.glance.notes[String(r)]?.later ?? [] { turns.insert(l.at) } } }
-        for l in e.outside.agenda { if let end = l.end { turns.insert(end) } }      // 日程一结束就从卡上拿掉
-        let ahead = turns.filter { $0 > e.date && $0 <= last }.sorted().prefix(12).map { at -> Entry in
+        let agenda = bricks.contains { $0.kind == .agenda }
+        func ends(_ l: [Outside.Line]) { turns.formUnion(l.prefix(size.lines).compactMap(\.end)) }      // 看得见的日程一结束就从卡上拿掉
+        if agenda { ends(e.outside.agenda) }
+        var ahead: [Entry] = [], at = e.date
+        while ahead.count < 12, let next = turns.filter({ $0 > at && $0 <= last }).min() {
+            at = ahead.count == 11 && at < midnight ? midnight : next      // 只剩一格了：留给过零点
             var o = e.outside
-            if bricks.contains(where: { $0.kind == .agenda }) { (o.agenda, o.calendar) = Outside.today(at) }
-            return Entry(date: at, card: e.card, gone: e.gone, glance: e.glance, outside: o)
+            if agenda {
+                (o.agenda, o.calendar) = Outside.today(at)
+                ends(o.agenda)      // 补上来的那几件，什么时候结束也要排
+            }
+            ahead.append(Entry(date: at, card: e.card, gone: e.gone, glance: e.glance, outside: o))
         }
         return WidgetKit.Timeline(entries: [e] + ahead, policy: .after(min(half, midnight)))
     }

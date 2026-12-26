@@ -228,6 +228,8 @@ import UserNotifications
     func stopPlaying() { playHop += 1; playNext = nil; playing = nil }
     var mutedApp = false           // 开着的这个小程序定了到点提醒，可通知关着，响不了：在它那一页上说
     @ObservationIgnored var mutedTold = false      // 说过一次就行，不每按一下「开始」都说
+    var unrungWhy: String?         // 小应用的提醒没排上，为什么
+    @ObservationIgnored var unrung: Set<Int> = []      // 说过的那几个应用
     var unsavedApp: String?        // 开着的这个小程序，数据写不进手机：在它那一页上说
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
@@ -310,6 +312,7 @@ import UserNotifications
     var filesVersion = 0                         // 带出去的文件变了，作品页跟着刷新
     var lookAsk: Mind?                           // 正在问要不要借它看图
     @ObservationIgnored var lookAnswer: CheckedContinuation<Bool, Never>?
+    @ObservationIgnored var sighting = false             // 手机正在旁边认图里的字
     @ObservationIgnored var lookOdd: Set<UUID> = []      // 哪几条的图，借来看的那家不收
     @ObservationIgnored var lookDeclined: Set<String> = []      // 这次打开 app 里说过不借的
     var helpAsk: HelpAsk?                        // 正在问要不要让它找别家帮忙
@@ -512,6 +515,9 @@ import UserNotifications
         let page = Page(id: g, lines: [], members: ms, name: name)
         disk.sync { [shelf, entries] in try? shelf.save(page, entries) }
     }
+
+    /// 引用只带开头一截，后面还有的写上省略号：不然它以为整句就这么长
+    nonisolated static func head(_ s: String, _ n: Int = 300) -> String { s.count > n ? String(s.prefix(n)) + "…" : s }
 
     /// 列表里标题下面那行：最后一句说了什么（图片、语音写成一个词）
     static func preview(_ bs: [Bubble]) -> String? {
@@ -1060,7 +1066,7 @@ import UserNotifications
         b.at = .now
         b.when = Home.stamp(.now)
         b.cue = cue      // 新家替 AI 起的头：一创建就标上，取证、保存都认得
-        if !cue, let q = quoting { b.quote = cited(q.of, mine: q.mine) + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
+        if !cue, let q = quoting { b.quote = cited(q.of, mine: q.mine) + Home.head(q.text); b.quoteOf = q.of; quoting = nil }
         if !cue { b.felt = untold() }      // 这之前给它的话贴了什么表情
         b.pictures = kept
         b.files = files
@@ -1102,7 +1108,7 @@ import UserNotifications
         (b.voice, b.seconds, b.hearing) = (name, seconds, true)
         b.at = .now
         b.when = Home.stamp(.now)
-        if let q = quoting { b.quote = cited(q.of, mine: q.mine) + String(q.text.prefix(300)); b.quoteOf = q.of; quoting = nil }
+        if let q = quoting { b.quote = cited(q.of, mine: q.mine) + Home.head(q.text); b.quoteOf = q.of; quoting = nil }
         b.felt = untold()
         if isGroup { b.ears = members }
         if !(writing && !streaming) { stop() }
@@ -1534,8 +1540,10 @@ import UserNotifications
                         if minds[k].blind == nil, mind.textOnly { minds[k].blind = true; keep() }
                         else if minds[k].blind == true, mind.onDeepSeek, !mind.textOnly { minds[k].blind = nil; keep() }      // Flash 能看图：它从不报错，这个记号只可能是以前判错留下的
                     }
-                    if minds.first(where: { $0.id == mind.id })?.blind == true { await borrowEyes(for: mind) }      // 它看不了图：问一声，借接着的另一家看
-                    await readPictures()      // 剩下的手机自己认：看不了图的模型用
+                    if minds.first(where: { $0.id == mind.id })?.blind == true {
+                        await borrowEyes(for: mind)      // 它看不了图：问一声，借接着的另一家看
+                        await readPictures()      // 剩下的手机自己认
+                    } else { readAside() }
                     let blind = minds.first(where: { $0.id == mind.id })?.blind == true      // 这一回里刚试出看不了，后面几步也跟着
                     if Task.isCancelled || id != chat { return }
                     interjected = false      // 插进来的话，这一次组装就带上了
@@ -1808,6 +1816,7 @@ import UserNotifications
         }
         failed = false
         if Home.splitMode != "one", b.text.contains("<split>") { b.text = Home.marks(b.text, final: true) }      // 最后那个没跟换行的也换掉
+        if !b.text.isEmpty, b.text.allSatisfy(\.isWhitespace) { b.text = "" }      // 只有空格、换行：等于没回
         return said
     }
 

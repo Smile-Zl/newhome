@@ -91,14 +91,15 @@ import UserNotifications
 
     /// 小程序定的到点提醒（番茄钟、倒计时）：标题是小程序的名字
     nonisolated static func appID(_ root: Int, _ key: String) -> String { "app.\(root).\(key)" }
-    /// 回 false：通知早就关了，到点响不了（刚问、刚点了不允许的不算，自己知道）
-    @discardableResult nonisolated static func app(root: Int, name: String, key: String, text: String, at: Date) async -> Bool {
+    /// set 排上了；muted 通知早就关着，到点响不了（刚问、刚点了不允许的不算，自己知道）；full 已经排了八条；failed 系统没收
+    enum Rung: Sendable { case set, muted, full, failed }
+    nonisolated static func app(root: Int, name: String, key: String, text: String, at: Date) async -> Rung {
         let shut = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
         await ask()
-        guard await allowed() else { return !shut }
+        guard await allowed() else { return shut ? .muted : .set }
         let c = UNUserNotificationCenter.current()
         let mine = await c.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("app.\(root).") && $0 != appID(root, key) }
-        guard mine.count < 8 else { return true }
+        guard mine.count < 8 else { return .full }
         let n = UNMutableNotificationContent()
         n.title = name
         n.body = text
@@ -106,8 +107,8 @@ import UserNotifications
         n.userInfo = ["app": root]      // 点开回到这个小应用
         n.interruptionLevel = .timeSensitive      // 计时器到点：专注模式下也该响
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at)
-        try? await c.add(UNNotificationRequest(identifier: appID(root, key), content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
-        return true
+        do { try await c.add(UNNotificationRequest(identifier: appID(root, key), content: n, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))) } catch { return .failed }
+        return .set
     }
 
     /// AI 改了名字：它定好、还没到点的，标题跟着换。不然每天重复的那种会一直写着旧名字

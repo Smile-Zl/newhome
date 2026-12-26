@@ -103,6 +103,12 @@ struct CoreTests {
         #expect(Act(id: "", name: "film", input: "{}", result: "交上去了，可是没拿到单号，取不回来。").fate.contains("别再交"))
         #expect(Act(id: "", name: "read_made", input: "{}", result: "没有叫「x」的").slim.refused && Act(id: "", name: "read_page", input: "{}", result: "网址不对").slim.refused && !Act(id: "", name: "read_page", input: "{}", result: "〔网页内容〕\n字").slim.refused)
         #expect(Home.unhealthy([Act(id: "", name: "health_read", input: "{}", result: "对方没让看健康数据")])[0].refused && !Home.unhealthy([Act(id: "", name: "health_read", input: "{}", result: "步数：3000")])[0].refused)
+        // 名字特别长、名字里带着「」：」的联系人：看的是最后那句发没发
+        let long = String(repeating: "很长的名字", count: 60)
+        #expect(said("contact", "给「\(long)」：对方没发，关掉了") && !said("contact", "给「\(long)」：对方点了发送，交给系统去发了") && !said("contact", "给「没发」：的人」：对方点了发送，交给系统去发了"))
+        // 对方没同意的，往后带着也写没同意，不劝它再试
+        let no = Act(id: "", name: "read_page", input: "{}", result: "对方没让去这个网站").slim
+        #expect(no.refused && no.result.hasPrefix("对方没同意") && !no.result.contains("再试"))
         // 定好了：后面是对方自己的字，写着「没做」也不算
         #expect(!said("remind_at", "定好了：明天 09:00 提醒「今天，没做。」") && said("draw", "画好了，可是图太大，没存"))
         // 做成了，话里碰巧有「没」
@@ -953,6 +959,15 @@ struct CoreTests {
         #expect(Array(Stretches.cut(long + "又写了一句").prefix(5)) == Array(parts.prefix(5)))      // 接着写，前面几截不变
         let one = String(repeating: "一", count: 5000)
         #expect(Stretches.cut(one) == [one])      // 一个换行都没有的不硬切
+        // 粗体、公式开着的时候不切：每一截里记号都是成对的
+        let row = "这一行凑够几十个字，好让它在中间的什么地方分得开，再多写一点。"
+        for (a, z) in [("**", "**"), ("\\(", "\\)"), ("`", "`")] {
+            let text = (0..<30).map { _ in ([row + a + "从这里开始"] + Array(repeating: row, count: 20) + ["到这里" + z + row]).joined(separator: "\n") }.joined(separator: "\n")
+            let got = Stretches.cut(text)
+            #expect(got.count > 5 && got.joined(separator: "\n") == text)
+            #expect(got.allSatisfy { p in a == z ? (p.components(separatedBy: a).count - 1) % 2 == 0 : p.components(separatedBy: a).count == p.components(separatedBy: z).count }, "\(a)")
+        }
+        #expect(Stretches.cut((["开头 ** 没收"] + Array(repeating: row, count: 300)).joined(separator: "\n")).count > 3)      // 一直没收的也不会整篇一段
     }
 
     @Test func 太长发不出去说得清() {
@@ -961,6 +976,7 @@ struct CoreTests {
         }
         let big = Trouble(status: 413, body: "<html>413 Request Entity Too Large</html>")
         #expect(big == .other("prompt is too long (413)") && !big.words.contains("413"))
+        #expect(!Home.overflow("messages.3.content.0.image: image exceeds the maximum size of 5 MB") && Home.overflow("Request exceeds the maximum size"))      // 嫌的是一张图：压聊天没用
         #expect(Trouble.other("别的原因").words == "别的原因" && !Home.overflow(Trouble.other("prompt is too long").words))
     }
 
@@ -971,6 +987,7 @@ struct CoreTests {
         w.result = "晴"
         let kept = Home.unhealthy([h, w])
         #expect(!kept[0].result.contains("7 小时") && kept[1].result == "晴")
+        #expect(Home.unhealthy([Act(id: "3", name: "health_read", input: "{}", result: "最近 7 天没有步数数据")])[0].result.hasPrefix("最近 7 天没有"))      // 没有就是没有，重开别写成读过
     }
 
     @MainActor @Test func 小组件的积木() throws {
@@ -1147,6 +1164,14 @@ struct CoreTests {
         #expect(got.map(\.text) == ["早上喝了豆浆", "中午改了首页", "好，改成浅灰", "晚上去跑步"])      // 没记时间的 AI 回复跟着它回的那句
         #expect(got.map(\.title) == ["日常", "新家", "新家", "日常"])
         #expect(await home.chatDays().isSuperset(of: ["2026-12-05", "2026-12-06"]))
+        // 那天只发了张图：也列出来
+        var pic = line(true, "", at(12))
+        pic.at = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 12))!
+        pic.pictures = ["a.jpg"]
+        try shelf.save(Page(id: b, lines: [pic]), [Entry(id: b, title: "新家", date: at(12))])
+        #expect(await home.dayLines("2026-12-09").map(\.text) == [String(localized: "[图片]")])
+        #expect(await home.rangeLines("2026-12-09", "2026-12-09").isEmpty)      // 给 AI 查的那条路照旧只要有字的
+        #expect(Home.head("短") == "短" && Home.head(String(repeating: "字", count: 301)).hasSuffix("字…"))
     }
 
     @Test func 背景回默认连配色一起回() {
@@ -2928,6 +2953,10 @@ struct UsageTests {
         let gap = Paint(Look(), dark: false).line
         let old = tall(Text(Inline.own(text)).lineSpacing(gap)), new = tall(Mine(text: text))
         Logger(subsystem: "app.newhome", category: "web").notice("几万字一条 整段 \(old.1.description, privacy: .public) 切开 \(new.1.description, privacy: .public) 高 \(old.0) \(new.0)")
+        // 写到一半的长代码、长表格，每多几个字就这么排一遍
+        let code = tall(Words(text: "```swift\n" + (1...1000).map { "    let value\($0) = compute(\($0), with: \"line \($0)\")" }.joined(separator: "\n")))
+        let table = tall(Words(text: "| 名字 | 数量 | 说明 | 日期 |\n| --- | --- | --- | --- |\n" + (1...100).map { "| 第 \($0) 行 | \($0 * 3) | 这一格写得稍微长一点 | 12-\($0 % 28 + 1) |" }.joined(separator: "\n")))
+        print("几万字一条：一千行代码 \(code.1)，一百行表格 \(table.1)")
         print("几万字一条：整段排 \(old.1)，切开 \(new.1)，高 \(old.0) 和 \(new.0)，\(text.count) 字")
         #expect(abs(old.0 - new.0) < 30, "整段高 \(old.0)，切开高 \(new.0)")
     }

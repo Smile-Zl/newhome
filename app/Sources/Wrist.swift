@@ -50,19 +50,20 @@ final class Wrist: NSObject, WCSessionDelegate {
     // MARK: 手表上问的话
 
     private var working: Set<String> = []
-    private var answers: [(id: String, text: String)] = []      // 最近几问的回复：手表没收到可以再来要
+    private var answers: [(id: String, text: String, ok: Bool)] = []      // 最近几问的回复：手表没收到可以再来要
 
     /// 接一问：马上说收到，回复好了再发过去。同一个编号再来一次不会问第二遍
     func take(_ ask: String, id: String) -> [String: Any] {
-        if let a = answers.first(where: { $0.id == id }) { return ["answer": a.text] }
+        if let a = answers.first(where: { $0.id == id && $0.ok }) { return ["answer": a.text] }
+        answers.removeAll { $0.id == id }      // 上回没答成的（没网、密钥不对）：再来就是要重问
         guard !working.contains(id) else { return ["got": true] }
         working.insert(id)
         let bg = UIApplication.shared.beginBackgroundTask(withName: "wrist.ask")      // 后台被叫起来的：多要一点时间把这一问回完
         Task {
-            let raw = await Home.shared?.askAside(ask).text ?? String(localized: "请先在 iPhone 上打开一次 Yowo")
+            let said = await Home.shared?.askAside(ask), raw = said?.whole ?? String(localized: "请先在 iPhone 上打开一次 Yowo")
             let a = String(Wrist.flat(Home.shared?.look.act == "hide" ? Call.mute(raw) : raw).prefix(4000))
             working.remove(id)
-            answers.append((id, a))
+            answers.append((id, a, said?.ok == true))
             if answers.count > 5 { answers.removeFirst() }
             let s = WCSession.default
             if s.isReachable {
@@ -98,7 +99,7 @@ final class Wrist: NSObject, WCSessionDelegate {
 
     /// 今天的一件事，变成能传给手表的样子
     nonisolated static func pack(_ i: TodayItem, stamp: String) -> [String: Any] {
-        ["id": i.id, "kind": i.kind == .event ? "event" : i.kind == .todo ? "todo" : "remind", "time": stamp, "title": i.title, "done": i.done, "late": i.late]
+        ["id": i.id, "kind": i.kind == .event ? "event" : i.kind == .todo ? "todo" : "remind", "time": stamp, "title": String(i.title.prefix(100)), "done": i.done, "late": i.late]
     }
 
     // MARK: 手表来的
@@ -129,7 +130,7 @@ final class Wrist: NSObject, WCSessionDelegate {
             Task { @MainActor in
                 let items = await Today.all()
                 let title = Date.now.formatted(.dateTime.locale(.shown).month().day().weekday(.wide))
-                reply(["title": title, "items": items.prefix(30).map { Wrist.pack($0, stamp: Today.stamp($0)) }, "events": Today.canSeeEvents, "todos": Today.canSeeTodos, "still": kept.filter { Today.isDone($0) }])
+                reply(["title": title, "items": items.prefix(60).map { Wrist.pack($0, stamp: Today.stamp($0)) }, "events": Today.canSeeEvents, "todos": Today.canSeeTodos, "still": kept.filter { Today.isDone($0) }])
             }
         } else if let id = m["done"] as? String {
             let on = m["on"] as? Bool ?? true

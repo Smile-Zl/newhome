@@ -209,8 +209,21 @@ extension Home {
                 let t = await Task.detached { Home.letters(d) }.value
                 got.append(b.pictures.count > 1 ? "第\(i + 1)张：" + (t.isEmpty ? "（没看出什么）" : t) : t)
             }
+            guard b.sight.isEmpty else { continue }      // 认的这会儿，别家已经帮忙看过了
             b.sight = got.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             if b.sight.isEmpty { b.sight = "（手机没看出什么）" }
+        }
+    }
+
+    /// 模型自己看得了图的：不等手机认完，先发出去（一次发九张长截图，要认好几秒）。认出的字留着搜索、以后不带原图时用
+    func readAside() {
+        func left() -> Bool { live().contains { $0.mine && !$0.pictures.isEmpty && $0.sight.isEmpty } }
+        guard !sighting, left() else { return }
+        sighting = true
+        Task {
+            while left() { await readPictures() }      // 认的这会儿又发来的，接着认
+            sighting = false
+            if !writing { save() }      // 回复比认字先完：补存一次
         }
     }
 

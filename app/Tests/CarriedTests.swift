@@ -109,6 +109,12 @@ import UIKit
         #expect(Hold.slice(text, from: Int.min, count: Int.min).hasPrefix("第 1–1 行"))
         #expect(Hold.slice("甲\r\n乙\r\n丙", from: 2, count: 1) == "第 2–2 行，一共 3 行：\n乙")      // Windows 换行也认
         #expect(Hold.cut("一二三", 4) == "一")      // 按字节截，不截半个字
+        // 一行很宽的表：放不下的不算进「第几行」，写着从哪一行接着读，接上去一行不漏
+        let wide = (1...100).map { "\($0)," + String(repeating: "宽", count: 200) }.joined(separator: "\n")
+        let first = Hold.slice(wide, from: 1, count: 100), last = first.components(separatedBy: "\n").last ?? ""
+        let end = Int(last.prefix { $0 != "," }) ?? 0
+        #expect(end > 10 && end < 100 && first.hasPrefix("第 1–\(end) 行，一共 100 行（一次放不下，后面的从第 \(end + 1) 行接着读）"))
+        #expect(Hold.slice(wide, from: end + 1, count: 100).components(separatedBy: "\n")[1].hasPrefix("\(end + 1),"))
     }
 
     @Test func 小程序拿得到原文() {

@@ -17933,6 +17933,22 @@
         }
       }
     },
+    "未能设置提醒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder Not Set"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能设置提醒"
+          }
+        }
+      }
+    },
     "未能设置提醒，请稍后重试": {
       "localizations": {
         "en": {
@@ -20873,6 +20889,22 @@
         }
       }
     },
+    "此设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设备"
+          }
+        }
+      }
+    },
     "此设备上没有可添加待办的列表": {
       "localizations": {
         "en": {
@@ -21141,6 +21173,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "每%@ %@"
+          }
+        }
+      }
+    },
+    "每个应用最多可同时设置 8 个提醒。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each app can have up to 8 active reminders."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个应用最多可同时设置 8 个提醒。"
           }
         }
       }
@@ -26017,6 +26065,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "请确认已在「设置」中允许本 App 使用麦克风，且没有其他 App 正在录音。"
+          }
+        }
+      }
+    },
+    "请稍后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请稍后重试。"
           }
         }
       }

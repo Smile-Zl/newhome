@@ -84,7 +84,7 @@ struct AskPage: View {
     @State private var asked = ""
     @State private var answer = ""
     @State private var note = ""
-    @State private var failed: (text: String, id: String)?      // 没送到的那句：原样再发就用同一个编号，手机其实收到了的不会问两遍
+    @State private var failed: (text: String, id: String, at: Date)?      // 没送到的那句：两分钟里原样再发就用同一个编号，手机其实收到了的不会问两遍
     @State private var waiting = ""      // 正在等的那一问的编号；空的是没在等
     @State private var voice = AVSpeechSynthesizer()
 
@@ -116,7 +116,7 @@ struct AskPage: View {
     private func ask() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, waiting.isEmpty else { return }
-        let id = failed.flatMap { $0.text == t ? $0.id : nil } ?? UUID().uuidString
+        let id = failed.flatMap { $0.text == t && Date.now.timeIntervalSince($0.at) < 120 ? $0.id : nil } ?? UUID().uuidString
         failed = nil
         (asked, text, answer, note, waiting) = (t, "", "", "", id)
         voice.stopSpeaking(at: .immediate)
@@ -127,7 +127,7 @@ struct AskPage: View {
             case .answer(let a): show(a)
             case .working: await wait(id)
             case nil:      // 没送到：话放回输入框，好再发一次
-                failed = (t, id)
+                failed = (t, id, .now)
                 (text, asked, waiting, note) = (t, "", "", String(localized: "发送失败。请将 iPhone 放在附近后重试。"))
                 WKInterfaceDevice.current().play(.failure)
             }

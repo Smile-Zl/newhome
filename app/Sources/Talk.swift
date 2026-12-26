@@ -2150,7 +2150,7 @@ struct ActBlocks: View {
                 .buttonStyle(.plain).foregroundStyle(.secondary)
                 .accessibilityLabel(String(localized: "复制\(name)"))
             }
-            LongText(text: String(text.prefix(20000)), links: links).padding(14)
+            LongText(text: text, links: links).padding(14)
                 .background(.fill.tertiary, in: .rect(cornerRadius: 16, style: .continuous))
         }
     }

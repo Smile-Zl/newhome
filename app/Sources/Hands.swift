@@ -55,7 +55,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         if Act.flops.contains(where: line.hasPrefix) || line.firstMatch(of: /^(?:找到|有) \d+ (?:条|个).{0,6}，(?:不知道|没动)/) != nil || line.firstMatch(of: /^#\d+ 是对方亲手写的/) != nil { return true }
         if line.firstMatch(of: /^[^，。：；「（]{0,8}好了/) != nil, line.firstMatch(of: /^[^，。：；「（]{0,8}好了，可是/) == nil { return false }      // 「定好了：提醒「今天，没做。」」：后面是对方自己的字，不看
         if line.firstMatch(of: /^[a-z_]+ (?:认不出|只能|写成|不能)/) != nil { return true }
-        if name == "contact", line.hasPrefix("给「") { let said = line.range(of: "」：").map { String(line[$0.upperBound...]) } ?? line; return ["没发", "发不了", "没有能发"].contains(where: said.contains) }      // 写好了，对方没点发送；这台设备发不了
+        if name == "contact", line.hasPrefix("给「") { let said = result.range(of: "」：", options: .backwards).map { String(result[$0.upperBound...]) } ?? result; return ["没发", "发不了", "没有能发"].contains(where: said.contains) }      // 写好了，对方没点发送；这台设备发不了
         if name.hasPrefix(Mcp.prefix) { return result.range(of: "〕\n").map { result[$0.upperBound...].hasPrefix("出错了：") } ?? false }
         return !Act.reading.contains(name) && line.firstMatch(of: /[，。；）](?:都|什么都|一项都|先)?没有?(?:动|改|记|画|做|点|看|搜|加|定|交|写|换|存|发|打开|拿掉)(?:成|上)?(?:[，。；：（]|$)/) != nil
     }
@@ -80,7 +80,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
             d["ask"] = "（没发出去，内容不带）"
             a.input = JSON.write(d)
         }
-        if Home.outside(name) { a.result = refused ? "没成，要用就再试一次" : "看过了，要再看就再读一次" }      // 网上的话只带到下一句：再往后不提防了，原文也就不带
+        if Home.outside(name) { a.result = refused ? (fate == "，对方没同意" ? "对方没同意，没做" : "没成，要用就再试一次") : "看过了，要再看就再读一次" }      // 网上的话只带到下一句：再往后不提防了，原文也就不带
         if ["read_carried", "read_data", "look_around"].contains(name), a.result.count > 300, !refused { a.result = "看过了，要再看就再读一次" }      // 读过的原文不跟着每次都发
         if name == "make_file", var d = JSON.read(input), (d["content"] as? String ?? "").count > 1000 {
             d["content"] = "（在文档里存着，要看用 read_made）"

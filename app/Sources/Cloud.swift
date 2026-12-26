@@ -88,9 +88,9 @@ nonisolated enum Cloud {
         out += out.filter { !whole($0) }.compactMap { u in all.first { owner($0) == owner(u) && whole($0) } }
         return Array(out.prefix(6))
     }
-    /// 列出来写的那一行：哪台设备、什么时候的，缺了对话的也标上
+    /// 列出来写的那一行：哪台设备（两部都是 iPhone 时，眼前这部另外标上）、什么时候的，缺了对话的也标上
     static func label(_ u: URL) -> String {
-        [kind(u), when(u)?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)), whole(u) ? nil : String(localized: "部分对话缺失")].compactMap { $0 }.joined(separator: " · ")
+        [kind(u), owner(u) == device.id ? String(localized: "此设备") : nil, when(u)?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)), whole(u) ? nil : String(localized: "部分对话缺失")].compactMap { $0 }.joined(separator: " · ")
     }
     static func whole(_ u: URL) -> Bool { !u.lastPathComponent.hasSuffix(" 缺") }
 
@@ -161,7 +161,7 @@ extension Home {
 
     /// 退到后台时：开着、隔了一天以上、有东西可备份，就备份一份到 iCloud。
     func cloudAuto() {
-        guard cloudOn, !entries.isEmpty || cloudAt != nil, Cloud.due(cloudAt), !cloudBusy else { return }      // 对话删光了的也接着备份：不然换手机时，删掉的又回来了
+        guard cloudOn, !entries.isEmpty || !things.isEmpty || !hold.all().isEmpty || cloudAt != nil, Cloud.due(cloudAt), !cloudBusy else { return }      // 对话删光了的也接着备份：不然换手机时，删掉的又回来了
         Task { _ = await cloudBackupNow() }
     }
 

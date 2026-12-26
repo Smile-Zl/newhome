@@ -200,10 +200,10 @@ nonisolated struct Hold: Sendable {
         }
         let a = from <= 1 ? 0 : min(from - 1, rows.count), n = min(max(1, count), 400)      // 先比再减，乱填的数不溢出
         guard a < rows.count else { return "（一共 \(rows.count) 行，已经到底了）" }
-        let b = a + min(n, rows.count - a)
-        var out = rows[a..<b].joined(separator: "\n")
-        if out.utf8.count > 30000 { out = cut(out, 30000) + "\n（太长，后面截了，少看几行再读）" }
-        return "第 \(a + 1)–\(b) 行，一共 \(rows.count) 行：\n" + out
+        let want = a + min(n, rows.count - a)
+        var b = a, size = 0
+        while b < want, b == a || size + rows[b].utf8.count < 30000 { size += rows[b].utf8.count + 1; b += 1 }      // 只给放得下的整行：写着读到第几行，就真读到那一行，接着读不会漏
+        return "第 \(a + 1)–\(b) 行，一共 \(rows.count) 行" + (b < want ? "（一次放不下，后面的从第 \(b + 1) 行接着读）" : "") + "：\n" + cut(rows[a..<b].joined(separator: "\n"), 60000)
     }
 
     /// 回收站里放了一个月的清掉，不让它一直长

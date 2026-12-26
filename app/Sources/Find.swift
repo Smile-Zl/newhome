@@ -69,7 +69,7 @@ struct Finder: View {
             .task { days = await home.chatDays() }
             .task(id: Recall.day(day) + (span ? "~" + Recall.day(until) : "")) {
                 line = []
-                let got = span ? await home.rangeLines(Recall.day(day), Recall.day(max(day, until))) : await home.dayLines(Recall.day(day))
+                let got = span ? await home.rangeLines(Recall.day(day), Recall.day(max(day, until)), bare: true) : await home.dayLines(Recall.day(day))
                 if !Task.isCancelled { line = got }
             }
         }
@@ -161,14 +161,15 @@ extension Home {
         }.value
     }
 
-    nonisolated static let dayCap = 400
+    nonisolated static let dayCap = 3000
 
     /// 总时间线：那天（2026-12-07）所有聊天里的话，按时间排在一起
-    func dayLines(_ key: String) async -> [Finder.Hit] { await rangeLines(key, key) }
+    func dayLines(_ key: String) async -> [Finder.Hit] { await rangeLines(key, key, bare: true) }
 
     /// 从哪天到哪天（都含），所有聊天按时间排。only：只看这几段
     /// words：只要正文里提到这个的，给整句——忘掉的字按整句的位置盖，得盖完再截（见 recall）
-    func rangeLines(_ from: String, _ to: String, only: Set<UUID>? = nil, words: String? = nil, cap: Int = Home.dayCap) async -> [Finder.Hit] {
+    /// bare：没有字的（只发了图、文件、表情）也要，写成一个词
+    func rangeLines(_ from: String, _ to: String, only: Set<UUID>? = nil, words: String? = nil, cap: Int = Home.dayCap, bare: Bool = false) async -> [Finder.Hit] {
         let shelf = shelf, list = entries.filter { only?.contains($0.id) ?? true }
         return await Task.detached { () -> [Finder.Hit] in
             var out: [Finder.Hit] = [], order: [UUID: Int] = [:]      // 同一时间的，照原来的先后
@@ -178,11 +179,12 @@ extension Home {
                 for l in p.lines {
                     let at = l.at ?? (l.mine ? nil : prev)      // 以前 AI 的回复没记时间：算在它回的那句的时候
                     prev = at ?? prev
-                    guard !l.text.isEmpty, l.cue != true, let at else { continue }
+                    let sign = l.text.isEmpty && bare ? Finder.sign(l) : nil
+                    guard !l.text.isEmpty || sign != nil, l.cue != true, let at else { continue }
                     let d = Recall.day(at)
                     guard d >= from, d <= to else { continue }
                     if let words, Finder.seen(l.text, words) == nil { continue }
-                    let part = words != nil ? l.text : String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " ")
+                    let part = sign ?? (words != nil ? l.text : String(l.text.prefix(200)).replacingOccurrences(of: "\n", with: " "))
                     order[l.id] = order.count
                     out.append(Finder.Hit(chat: e.id, line: l.id, title: e.title, text: part, mine: l.mine, at: at, who: l.mine ? nil : l.who ?? (e.group == nil ? e.who : nil)))
                 }
@@ -198,6 +200,14 @@ extension Finder {
         let t = Vault.cover(text, cuts)
         guard let words else { return t }
         return seen(t, words).map { around($0, words) }
+    }
+
+    /// 没有字的一条发的是什么（跟对话列表里写的一样）。什么都没有的是空的
+    nonisolated static func sign(_ l: Page.Line) -> String? {
+        if l.voice != nil { return String(localized: "[语音]") }
+        if l.files?.isEmpty == false { return String(localized: "[文件]") }
+        if l.meme != nil || l.acts?.contains(where: { $0.meme != nil }) == true { return String(localized: "[表情]") }
+        return l.pictures?.isEmpty == false || l.acts?.contains(where: { $0.name == "draw" && $0.shot != nil }) == true ? String(localized: "[图片]") : nil
     }
 
     /// 一段字里有没有：原样的有就给原样，隔着记号的给去掉记号的

@@ -25,6 +25,15 @@ nonisolated enum CardSize: String, CaseIterable, Identifiable, Sendable {
         }
     }
     var lock: Bool { self == .circle || self == .rect }
+    /// 日程显示几条
+    var lines: Int {
+        switch self {
+        case .small, .medium: 3
+        case .large: 5
+        case .rect: 2
+        case .circle: 0
+        }
+    }
 
     init(_ f: WidgetFamily) {
         switch f {
@@ -163,7 +172,7 @@ struct CardFace: View {
             else if outside.agenda.isEmpty { faint(String(localized: "今天没有更多日程"), "calendar") }
             else {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(outside.agenda.prefix(size == .large ? 5 : 3).enumerated()), id: \.offset) { _, l in
+                    ForEach(Array(outside.agenda.prefix(size.lines).enumerated()), id: \.offset) { _, l in
                         HStack(spacing: 6) {
                             Text(l.time).font(.caption.monospacedDigit()).foregroundStyle(accent)
                             Text(l.title).font(.subheadline).foregroundStyle(ink).lineLimit(1)
@@ -262,7 +271,7 @@ struct CardFace: View {
                 } else { Text("暂无回复").font(.caption) }
             case (_, .agenda):
                 VStack(alignment: .leading, spacing: 1) {
-                    ForEach(Array(outside.agenda.prefix(2).enumerated()), id: \.offset) { _, l in Text(l.time + " " + l.title).font(.caption).lineLimit(1) }
+                    ForEach(Array(outside.agenda.prefix(size.lines).enumerated()), id: \.offset) { _, l in Text(l.time + " " + l.title).font(.caption).lineLimit(1) }
                     if outside.agenda.isEmpty { Text("今天没有更多日程").font(.caption) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             case (_, .usage):

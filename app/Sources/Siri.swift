@@ -15,7 +15,7 @@ struct AskIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         guard let home = Home.shared else { throw NotAnswered(why: String(localized: "请先打开 Yowo")) }
-        let said = await home.askAside(question), answer = said.text
+        let said = await home.askAside(question), answer = said.text      // 没答完的那半截留在聊天里，不跟着原因一起念
         guard said.ok else { throw NotAnswered(why: answer) }      // 没网、密钥不对：到这里停下，别让下一步把原因当成回答存起来
         let words = Call.plain(home.look.act == "hide" ? Call.mute(answer) : answer)      // 念的那份：星号、网址、代码不念；交给快捷指令的还是原样
         let spoken = words.count > 600 ? String(words.prefix(600)) + "…" : words
@@ -91,7 +91,12 @@ struct NewhomeShortcuts: AppShortcutsProvider {
 extension Home {
     static var asking = false
     /// 交回去的话。ok：是它答的；不是的话是没答成的原因，快捷指令不能当成回答接着用
-    struct Aside { var text: String; var ok = false; init(_ text: String, ok: Bool = false) { (self.text, self.ok) = (text, ok) } }
+    /// half：断掉以前已经写出来的那半截
+    struct Aside {
+        var text: String, ok = false, half = ""
+        init(_ text: String, ok: Bool = false, half: String = "") { (self.text, self.ok, self.half) = (text, ok, half) }
+        var whole: String { half.isEmpty ? text : text + "\n\n" + half }      // 原因放前面：手表上先看到
+    }
 
     /// 从 Siri、快捷指令来的一句：照常发进现在这段对话，等它答完，把它说的话交回去（最多等两分钟）
     func askAside(_ q: String) async -> Aside {
@@ -115,10 +120,12 @@ extension Home {
             if writing || holding { started = true; quiet = 0; continue }
             let after = bubbles.firstIndex { $0 === mine }.map { bubbles[($0 + 1)...] } ?? []
             let mineOnly = after.prefix { !$0.mine }, said = mineOnly.map(\.text).filter { !$0.isEmpty }
-            if let why = mineOnly.last?.trouble?.words { return Aside(([String(localized: "AI 未能回复：\(why)")] + said).joined(separator: "\n\n")) }      // 原因放前面：手表、Siri 只念开头一截
+            if let why = mineOnly.last?.trouble?.words { return Aside(String(localized: "AI 未能回复：\(why)"), half: said.joined(separator: "\n\n")) }
             if !said.isEmpty { return Aside(said.joined(separator: "\n\n"), ok: true) }
             quiet += 1
-            if started, quiet > 3, let did = Steps.told(mineOnly.flatMap(\.acts)) { return Aside(did, ok: true) }      // 只做了事、没说话：说做了什么
+            let acts = mineOnly.flatMap(\.acts)
+            if !acts.isEmpty { started = true }
+            if started, quiet > 3, let did = Steps.told(acts) { return Aside(did, ok: acts.contains { $0.name != "load_tools" && !$0.refused }) }      // 只做了事、没说话：说做了什么。一样都没做成的不算
             if started, quiet > 3 { return Aside(String(localized: "AI 未能回复，请打开 Yowo 查看")) }      // 回完了却没有字：多半出错了
             if !started, quiet > 30 { return Aside(String(localized: "AI 未能开始回复，请打开 Yowo 查看")) }
         }

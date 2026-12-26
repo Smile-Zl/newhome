@@ -66,7 +66,8 @@ nonisolated enum Sky {
     }
 
     private static func apple(_ name: String) async -> [Place] {
-        let found = (try? await CLGeocoder().geocodeAddressString(name, in: nil, preferredLocale: Locale(identifier: tongue == "en" ? "en_US" : "zh_CN"))) ?? []
+        nonisolated(unsafe) let coder = CLGeocoder()      // 不等了的时候要告诉它一声，不然它自己查到底，小组件跟着等
+        let found = (try? await withTaskCancellationHandler { try await coder.geocodeAddressString(name, in: nil, preferredLocale: Locale(identifier: tongue == "en" ? "en_US" : "zh_CN")) } onCancel: { coder.cancelGeocode() }) ?? []
         return found.compactMap { p in
             guard let at = p.location?.coordinate else { return nil }
             var seen = Set<String>()

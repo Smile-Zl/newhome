@@ -150,11 +150,22 @@ nonisolated enum Piece: Equatable {
 nonisolated enum Stretches {
     static func cut(_ s: String, size: Int = 1800) -> [String] {      // size 按字节数：六百来个汉字
         guard s.utf8.count > size * 3 / 2 else { return [s] }
-        var out: [String] = [], now: [Substring] = [], n = 0
+        var out: [String] = [], now: [Substring] = [], n = 0, open = (stars: 0, ticks: 0, sums: 0)
         for line in Hold.rows(s) {
             now.append(line)
             n += line.utf8.count + 1
-            if n >= size, !line.isEmpty { out.append(now.joined(separator: "\n")); now = []; n = 0 }      // 不在空行后面切：空行留给下一截开头，那一行的高才不会丢
+            var last: UInt8 = 0
+            for b in line.utf8 {      // ** 、`、\( 开了还没收：往后找到收了的那一行再切，不然两头的记号都露出来
+                switch (last, b) {
+                case (0x2A, 0x2A): open.stars += 1; last = 0
+                case (0x5C, 0x28): open.sums += 1; last = 0
+                case (0x5C, 0x29): open.sums -= 1; last = 0
+                case (0x5C, _): last = 0
+                default: if b == 0x60 { open.ticks += 1 }; last = b
+                }
+            }
+            let shut = open.stars % 2 == 0 && open.ticks % 2 == 0 && open.sums == 0
+            if n >= size, !line.isEmpty, shut || n >= size * 4 { out.append(now.joined(separator: "\n")); (now, n, open) = ([], 0, (0, 0, 0)) }      // 不在空行后面切：空行留给下一截开头，那一行的高才不会丢
         }
         if now.contains(where: { !$0.isEmpty }) || out.isEmpty { out.append(now.joined(separator: "\n")) } else if !now.isEmpty { out[out.count - 1] += "\n" + now.joined(separator: "\n") }
         return out
