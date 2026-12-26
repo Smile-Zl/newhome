@@ -1114,6 +1114,7 @@ import UserNotifications
             guard id == chat, let now = bubbles.first(where: { $0.id == b.id }) else {      // 转字的时候她去了别的聊天：转出来的字写回那一段，等回来再答
                 let line = b.id
                 let all: [UUID]? = disk.sync { [shelf] in shelf.edit(chat, line: line) { $0.text = t } ? shelf.tail(chat)?.lines.map(\.id) : nil }
+                lineTurn += 1
                 guard let all, !quiet else { return }      // 那条、那段已经删了，或者点了停
                 if (all.firstIndex(of: line) ?? 0) >= owed[chat].flatMap(all.firstIndex(of:)) ?? 0 { owed[chat] = line; late.insert(line) }      // 记着排在最后的那句：两条语音谁先转完不一定，后面还可能打过字
                 return

@@ -23,7 +23,7 @@ extension Home {
     /// 存的时候已经并成一行了的：开头那几个动作去掉
     nonisolated static func unact(_ s: String) -> String {
         var t = Substring(s)
-        while let a = t.first, "（(".contains(a), let z = t.firstIndex(where: { "）)".contains($0) }), Piece.isAct(t[...z]) { t = t[t.index(after: z)...].drop(while: \.isWhitespace) }
+        while let a = t.first, "（(".contains(a), let z = t.firstIndex(where: { "）)".contains($0) }), Piece.isAct(t[...z]), t[t.index(after: z)...].first?.isWhitespace != false { t = t[t.index(after: z)...].drop(while: \.isWhitespace) }
         return t.isEmpty ? String(localized: "新消息") : String(t)
     }
 

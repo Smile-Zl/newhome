@@ -58,7 +58,7 @@ import Testing
         #expect(!h.oneLine("（低头笑了）").contains("低头") && !h.oneLine("（低头笑了）").isEmpty)
         #expect(h.inWords(Bubble(mine: false, text: "（低头笑了）\n早呀")) == "早呀")      // 导出、多选复制也不带
         #expect(h.inWords(Bubble(mine: true, text: "（低头笑了）\n早呀")).contains("低头"))      // 自己写的原样
-        #expect(Home.unact("（低头笑了） 早呀") == "早呀" && Home.unact("（3）号线") == "（3）号线")      // 以前存给小组件的
+        #expect(Home.unact("（低头笑了） 早呀") == "早呀" && Home.unact("（仅周末）营业") == "（仅周末）营业")      // 以前存给小组件的
         #expect(!Home.unact("（低头笑了）").contains("低头"))
     }
 
