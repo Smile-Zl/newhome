@@ -186,7 +186,7 @@ extension Home {
                 return (try Cloud.store(made, into: root, spare: spare, gone: { gone.value }), spare)
             }.value
             if let spare { UserDefaults.standard.set(spare, forKey: "cloud.lastTalks") }
-            else if !empty, r.gaps == 0 || last == nil { UserDefaults.standard.set(to.lastPathComponent, forKey: "cloud.lastTalks") }
+            else if !empty { UserDefaults.standard.set(to.lastPathComponent, forKey: "cloud.lastTalks") }
             var s = Cloud.State.waiting
             for _ in 0..<8 where UIApplication.shared.applicationState == .active {      // 正看着的：等一小会儿，看传不传得上去
                 s = await Task.detached { Cloud.state(to) }.value

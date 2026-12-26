@@ -98,4 +98,47 @@ import Testing
         h.halt()
         #expect(h.halted.isEmpty && !h.writing && h.bubbles.count == 1)
     }
+
+    @Test func 网页出处收得到() throws {
+        func said(_ style: Provider.Style, _ lines: [String]) throws -> Said {
+            var r = Reader(style)
+            for l in lines { _ = try r.take("data: " + l) }
+            return try r.end()
+        }
+        // Claude：说一处标一处，同一个网页只留一回；不是网页的不要
+        let c = try said(.claude, [
+            #"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"下周降温"}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","url":"https://www.a.com/1","title":"天气\n预报","cited_text":"降温"}}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","url":"https://www.a.com/1","title":"天气预报"}}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"citations_delta","citation":{"type":"char_location","document_title":"资料"}}}"#,
+            #"{"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#])
+        #expect(c.text == "下周降温" && c.sources.map(\.url) == ["https://www.a.com/1"])
+        #expect(c.sources.first?.title == "天气 预报" && c.sources.first?.host == "a.com")
+        // OpenAI 新接口、老接口，智谱
+        let n = try said(.openai, [
+            #"{"type":"response.output_text.delta","output_index":0,"delta":"好"}"#,
+            #"{"type":"response.output_item.done","output_index":0,"item":{"type":"message","content":[{"type":"output_text","text":"好","annotations":[{"type":"url_citation","url":"https://b.com/x","title":"B"}]}]}}"#,
+            #"{"type":"response.completed","response":{"output":[]}}"#])
+        #expect(n.sources.map(\.url) == ["https://b.com/x"])
+        let o = try said(.openai, [#"{"choices":[{"delta":{"content":"好","annotations":[{"type":"url_citation","url_citation":{"url":"https://c.com","title":"C"}}]},"finish_reason":"stop"}]}"#])
+        #expect(o.sources.map(\.title) == ["C"] && o.searched)
+        let g = try said(.openai, [#"{"web_search":[{"title":"D","link":"https://d.com"},{"title":"坏的","link":"javascript:1"}],"choices":[{"delta":{"content":"好"},"finish_reason":"stop"}]}"#])
+        #expect(g.sources.map(\.url) == ["https://d.com"])
+        let q = try said(.openai, [#"{"choices":[{"delta":{"content":"好"},"finish_reason":"stop"}]}"#])
+        #expect(q.sources.isEmpty && !q.searched)
+    }
+
+    @Test func 出处跟着那一版走() throws {
+        let h = home(), one = try #require(Source(title: "旧", url: "https://a.com")), two = try #require(Source(title: "新", url: "https://b.com"))
+        let b = Bubble(mine: false, text: "新的")
+        (b.versions, b.pick, b.faces, b.sources) = (["旧的", "新的"], 1, [FaceSet(sources: [one]), FaceSet()], [two])
+        h.bubbles = [Bubble(mine: true, text: "查一下"), b]
+        #expect(Bubble(h.line(b)).sources == [two])      // 存了再打开还在
+        h.pick(b, 0)
+        #expect(b.text == "旧的" && b.sources == [one])
+        h.pick(b, 1)
+        #expect(b.text == "新的" && b.sources == [two])
+        #expect(try JSONDecoder().decode(FaceSet.self, from: Data(#"{"marks":[]}"#.utf8)).sources == nil)      // 以前存的没有这一格
+    }
 }

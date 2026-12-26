@@ -1599,7 +1599,7 @@ import UserNotifications
                     b.acts = acts      // 先把要做的几步摆出来（还没结果的显示「进行中」）
                     for i in acts.indices {
                         acts[i].result = await act(acts[i], in: b)
-                        if acts[i].name == "make", acts[i].result.hasPrefix("做好了") { acts[i].root = made(acts[i].thing)?.root }
+                        if acts[i].name == "make", acts[i].result.hasPrefix("做好了") { acts[i].root = self.made(acts[i].thing)?.root }
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at, acts[i].rule) = (t.id, t.at.timeIntervalSince1970, t.rule) }
                         if let t = spotFor.removeValue(forKey: acts[i].id) { acts[i].spot = t }
                         if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }

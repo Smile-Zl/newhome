@@ -989,7 +989,7 @@ private struct Composer: View {
     }
     /// 正在回复时麦克风那颗不在：点了「语音提问」这次就不录了，也别等回完突然自己录起来
     private func skipListen() {
-        guard home.dictateWaiting, home.writing || home.holding else { return }
+        guard home.dictateWaiting, home.stoppable else { return }
         home.dictateWaiting = false
         home.flash(String(localized: "AI 正在回复，请稍后再试"))
     }
