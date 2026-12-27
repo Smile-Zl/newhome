@@ -91,15 +91,16 @@ import UserNotifications
 
     /// 小程序定的到点提醒（番茄钟、倒计时）：标题是小程序的名字
     nonisolated static func appID(_ root: Int, _ key: String) -> String { "app.\(root).\(key)" }
-    /// set 排上了；muted 通知早就关着，到点响不了（刚问、刚点了不允许的不算，自己知道）；full 已经排了八条；failed 系统没收
-    enum Rung: Sendable { case set, muted, full, failed }
+    /// set 排上了；muted 通知早就关着，到点响不了（刚问、刚点了不允许的不算，自己知道）；full 已经排了八条；crammed 整个 App 排满了 64 条；failed 系统没收
+    enum Rung: Sendable { case set, muted, full, crammed, failed }
     nonisolated static func app(root: Int, name: String, key: String, text: String, at: Date) async -> Rung {
         let shut = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
         await ask()
         guard await allowed() else { return shut ? .muted : .set }
         let c = UNUserNotificationCenter.current()
-        let mine = await c.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("app.\(root).") && $0 != appID(root, key) }
-        guard mine.count < 8 else { return .full }
+        let all = await c.pendingNotificationRequests().map(\.identifier).filter { $0 != appID(root, key) }
+        guard all.filter({ $0.hasPrefix("app.\(root).") }).count < 8 else { return .full }
+        guard all.count < 64 else { return .crammed }      // 再排，系统会悄悄丢掉
         let n = UNMutableNotificationContent()
         n.title = name
         n.body = text

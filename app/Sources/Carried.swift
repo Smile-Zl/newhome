@@ -57,7 +57,9 @@ nonisolated struct Hold: Sendable {
     @discardableResult func take(_ url: URL, about: String? = nil, from: String) throws -> Carried {
         let fm = FileManager.default
         let d = try Hold.load(url)
-        let name = String(url.lastPathComponent.prefix(120))
+        // 太长的截名字，后缀留着：没了后缀就认不出是 PDF 还是 Word
+        let long = url.lastPathComponent, tail = url.pathExtension.isEmpty || url.pathExtension.count > 10 ? "" : "." + url.pathExtension
+        let name = long.count <= 120 ? long : String(long.dropLast(tail.count).prefix(120 - tail.count)) + tail
         let sum = Move.sha(d)
         let dot = name.lastIndex(of: "."), stem = dot.map { String(name[..<$0]) } ?? name, ext = dot.map { String(name[$0...]) } ?? ""
         /// 同名同内容的收过没有（上回因为重名排了号的也认）
@@ -117,8 +119,13 @@ nonisolated struct Hold: Sendable {
         func low(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         func bare(_ s: String) -> String { (low(s) as NSString).deletingPathExtension }
         func only(_ some: [Carried]) -> Carried? { Set(some.map(\.name)).count == 1 ? some.last : nil }
-        let k = bare(key)
-        return only(l.filter { low($0.name) == low(key) }) ?? (k.isEmpty ? nil : only(l.filter { bare($0.name) == k || bare($0.about) == k }))
+        let k = bare(key), end = (low(key) as NSString).pathExtension
+        /// 要的是 PDF，手上只有 Word：不是那一份。doc 和 docx、写得像后缀其实不是的（v1.2）照旧
+        func other(_ c: Carried) -> Bool {
+            let own = (low(c.name) as NSString).pathExtension
+            return !end.isEmpty && !own.isEmpty && end.count <= 5 && end.contains(where: \.isLetter) && !own.hasPrefix(end) && !end.hasPrefix(own)
+        }
+        return only(l.filter { low($0.name) == low(key) }) ?? (k.isEmpty ? nil : only(l.filter { (bare($0.name) == k || bare($0.about) == k) && !other($0) }))
     }
 
     /// 里面的字。纯文字原样；别的读收进来时取好的那份，以前收的没取过就现在取一次

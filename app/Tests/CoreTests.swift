@@ -693,6 +693,9 @@ struct CoreTests {
         #expect(plan("你们觉得呢") == ["deepseek", "kimi", "qwen"])      // 你们：每家都说
         #expect(plan("@Kimi 你怎么看", recent: ["deepseek"]) == ["kimi"])      // @ 了谁就只有谁说，别家不补
         #expect(plan("@通义千问 @kimi 你俩说说") == ["qwen", "kimi"])
+        let t = Mind(id: "trip", name: "旅行助手", base: "x", style: .openai, models: ["m"], model: "m"), h = Mind(id: "help", name: "助手", base: "x", style: .openai, models: ["m"], model: "m")
+        func pair(_ s: String) -> [String] { Crowd.plan(said: s, members: ["help", "trip"], minds: [t, h], using: "help", recent: []).map { $0.who + ($0.gate ? "?" : "") } }
+        #expect(pair("旅行助手，帮我看看，旅行助手") == ["trip", "help?"] && pair("旅行助手和助手都说说看") == ["trip", "help"])      // 名字里套着别家的名字：不算点到
         #expect(Crowd.plan(said: "嗨", members: ["deepseek"], minds: ms, using: "deepseek", recent: []).isEmpty)      // 一家不算群
         #expect(Crowd.strip("SAY\n我不同意") == "我不同意" && Crowd.strip("SAY：补一句") == "补一句")
         #expect(Crowd.strip("PASS") == "" && Crowd.strip("SA") == "" && Crowd.strip("PA") == "" && Crowd.strip("我觉得") == "我觉得")

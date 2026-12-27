@@ -9,22 +9,22 @@ nonisolated enum Crowd {
         guard here.count > 1 else { return [] }
         let t = said.lowercased()
         func name(_ id: String) -> String { minds.first { $0.id == id }?.name.lowercased() ?? "" }
-        // 点了名的，按在话里出现的先后
-        let called = here.compactMap { id -> (Int, String)? in
-            let n = name(id)
-            guard !n.isEmpty, let r = t.range(of: n) else { return nil }
-            return (t.distance(from: t.startIndex, to: r.lowerBound), id)
-        }.sorted { $0.0 < $1.0 }.map(\.1)
-        // 用 @ 点了名的：只有被点到的说，别家不插话（「@Kimi Pro」不算点到「Kimi」；两家叫一样的名字，就都算点到）
-        var taken: [Range<String.Index>] = [], hits: [(String.Index, String)] = []
-        for id in here.sorted(by: { name($0).count > name($1).count }) where !name(id).isEmpty {
-            var from = t.startIndex
-            while let r = t.range(of: "@" + name(id), range: from..<t.endIndex) {
-                if !taken.contains(where: { $0.overlaps(r) && $0 != r }) { taken.append(r); hits.append((r.lowerBound, id)); break }
-                from = r.upperBound
+        /// 话里提到了哪几家，按出现的先后。名字长的先认：「旅行助手」「Kimi Pro」不算提到「助手」「Kimi」；两家叫一样的名字，就都算
+        func named(_ mark: String) -> [String] {
+            var taken: [Range<String.Index>] = [], hits: [(String.Index, String)] = []
+            for id in here.sorted(by: { name($0).count > name($1).count }) where !name(id).isEmpty {
+                var from = t.startIndex, met = false
+                while let r = t.range(of: mark + name(id), range: from..<t.endIndex) {
+                    if !taken.contains(where: { $0.overlaps(r) && $0 != r }) {
+                        taken.append(r)
+                        if !met { hits.append((r.lowerBound, id)); met = true }
+                    }
+                    from = r.upperBound
+                }
             }
+            return hits.sorted { $0.0 < $1.0 }.map(\.1)
         }
-        let tagged = hits.sorted { $0.0 < $1.0 }.map(\.1)
+        let called = named(""), tagged = named("@")      // 用 @ 点了名的：只有被点到的说，别家不插话
         if !tagged.isEmpty {
             if talking(said), tagged.count > 1 { return (0..<4).map { (who: tagged[$0 % tagged.count], gate: false) } }
             return tagged.map { (who: $0, gate: false) }

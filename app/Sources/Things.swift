@@ -428,7 +428,7 @@ final class Plug: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMe
                 guard rung != .set, let home, home.playing?.root == root else { return }
                 if rung == .muted {
                     if !home.mutedTold { (home.mutedApp, home.mutedTold) = (true, true) }
-                } else if home.unrung.insert(root).inserted { home.unrungWhy = rung == .full ? String(localized: "每个应用最多可同时设置 8 个提醒。") : String(localized: "请稍后重试。") }
+                } else if home.unrung.insert(root).inserted { home.unrungWhy = rung == .full ? String(localized: "每个应用最多可同时设置 8 个提醒。") : rung == .crammed ? Crammed().localizedDescription : String(localized: "请稍后重试。") }
             }
         case "unremind":
             guard !trial, let key = d["key"] as? String else { return }

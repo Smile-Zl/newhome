@@ -344,7 +344,7 @@ struct Works: View {
                 HStack {
                     Text(Side.media.title).font(.ui(.subheadline).weight(.medium))
                     Spacer()
-                    if home.mediaBook != nil { Text("\(all.count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit() }      // 还没翻完：不先写个数
+                    if home.mediaBook != nil { Text(verbatim: all.count > home.mediaRoom ? "\(home.mediaRoom)+" : "\(all.count)").font(.ui(.footnote)).foregroundStyle(.secondary).monospacedDigit() }      // 还没翻完：不先写个数
                 }
             }
             .padding(10)
@@ -407,6 +407,10 @@ struct Works: View {
                     }
                 }
                 .listRowInsets(.init()).listRowBackground(Color.clear)
+                if all.count > home.mediaRoom {      // 翻到底了，前面还有：再摆三百张
+                    ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        .id(home.mediaRoom).onAppear { home.mediaRoom += 300; Task { await home.findMedia() } }
+                }
             }
         }
     }
@@ -906,21 +910,21 @@ extension Home {
         for e in Home.recent(entries) {      // 按最近聊的：列表里置顶、自己排过的先后不算
             let all: [String] = e.id == id && skip == 0 ? bubbles.reversed().flatMap { $0.mine ? [] : Shots.of($0.pictures, $0.acts) } : mediaBook?[e.id]?.all ?? []      // 眼前这段照眼前的
             for n in all where seen.insert(n).inserted { out.append(n) }
-            if out.count > 300 { break }
+            if out.count > mediaRoom { break }
         }
         return out
     }
 
     /// 把各段对话里的图翻一遍，在后台（一段一段整个读，聊得多的要一会儿）。没变过的不重读
     func findMedia() async {
-        let ids = Home.recent(entries).map(\.id), had = mediaBook ?? [:], shelf = shelf, hidden = Set(UserDefaults.standard.stringArray(forKey: "media.hidden") ?? [])
+        let ids = Home.recent(entries).map(\.id), had = mediaBook ?? [:], shelf = shelf, room = mediaRoom, hidden = Set(UserDefaults.standard.stringArray(forKey: "media.hidden") ?? [])
         let got = await Task.detached(priority: .userInitiated) { () -> [UUID: Shots] in
             var out: [UUID: Shots] = [:], seen = Set<String>()
             for i in ids {
                 let one = Shots.read(shelf, i, had[i] ?? Shots())
                 out[i] = one
                 seen.formUnion(one.all.filter { !hidden.contains($0) })
-                if seen.count > 300 { break }      // 只摆三百张（跟 media 一样，拿掉过的、重了的不算）
+                if seen.count > room { break }      // 先摆这么多张（跟 media 一样，拿掉过的、重了的不算）
             }
             return out
         }.value

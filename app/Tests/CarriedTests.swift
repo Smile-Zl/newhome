@@ -106,6 +106,14 @@ import UIKit
         #expect(hold.read(c) == csv)      // 一个字不改
         #expect(hold.find("图.bin")?.text == false)
         #expect(hold.near(" 图 ")?.name == "图.bin" && hold.near("图.BIN")?.name == "图.bin" && hold.near("没这份") == nil && hold.find("图") == nil)      // 差个后缀、大小写、空格也认
+        #expect(hold.near("经期记录.pdf") == nil && hold.near("经期.CSV")?.name == "经期.csv")      // 要的是另一种格式：不拿这份顶
+        let far = tmp()
+        try FileManager.default.createDirectory(at: far, withIntermediateDirectories: true)
+        let long = far.appending(path: String(repeating: "a", count: 200) + ".csv")
+        try Data(csv.utf8).write(to: long)
+        let kept = try hold.take(long, from: "别的app")
+        #expect(kept.name.count == 120 && kept.name.hasSuffix(".csv"))
+        try hold.drop(kept)
 
         _ = hold.takeAll(src, from: "别的app", skip: ["manifest.json"])
         #expect(hold.all().count == 2)      // 再放一遍不重复

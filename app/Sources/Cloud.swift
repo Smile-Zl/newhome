@@ -126,7 +126,7 @@ nonisolated enum Cloud {
         return formatLock.withLock { format.date(from: String(s.prefix(17)) + "Z") }
     }
 
-    /// 从 iCloud 拿下来：先下清单，再照清单把每个文件都下到手机上，最多等 timeout 秒
+    /// 从 iCloud 拿下来：先下清单，再照清单把每个文件都下到手机上。还在一个个下来就一直等，连着 timeout 秒没有动静才算没下来
     static func download(_ dir: URL, timeout: TimeInterval = 180) async -> Bool {
         let fm = FileManager.default
         func ready(_ f: String) -> Bool {
@@ -137,16 +137,21 @@ nonisolated enum Cloud {
         }
         func pull(_ f: String) { try? fm.startDownloadingUbiquitousItem(at: dir.appending(path: f)) }
         pull("manifest.json")
-        var files: [String]?
-        for _ in 0..<Int(timeout) where !Task.isCancelled {      // 数次数，不看钟：切走的那一阵不算
-            if files == nil, ready("manifest.json"),
+        var left: [String]?, quiet = 0
+        while quiet < Int(timeout), !Task.isCancelled {      // 数次数，不看钟：切走的那一阵不算
+            quiet += 1
+            if left == nil, ready("manifest.json"),
                let data = try? Data(contentsOf: dir.appending(path: "manifest.json")),
                let m = try? Backup.manifest(data) {
-                files = m.files.keys.filter { !$0.split(separator: "/").contains("..") }
-                files?.forEach(pull)
+                left = m.files.keys.filter { !$0.split(separator: "/").contains("..") }
+                left?.forEach(pull)
+                quiet = 0
             }
-            if let files, files.allSatisfy(ready) { return true }
-            if files == nil { pull("manifest.json") }
+            if let was = left {
+                let now = was.filter { !ready($0) }
+                if now.isEmpty { return true }
+                if now.count < was.count { (left, quiet) = (now, 0) }
+            } else { pull("manifest.json") }
             try? await Task.sleep(for: .seconds(1))
         }
         return false

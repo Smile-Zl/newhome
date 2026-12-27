@@ -302,6 +302,7 @@ import UserNotifications
     @ObservationIgnored var filmAsking: Set<String> = []      // 正在问做好了没有的
     @ObservationIgnored var filmSending = 0      // 交出去了、还没等到回信的
     var mediaBook: [UUID: Shots]?      // 各段对话里 AI 给的图（见 findMedia）。nil：还没翻过
+    var mediaRoom = 300                // 先摆这么多张，翻到底再多摆三百
     @ObservationIgnored var ledgerKept: Ledger?      // 读进来的用量账本（见 ledger）
     var restoring = false               // 正从 iCloud 下备份
     var filmReady: Set<String> = []     // 那边做好了，正往手机上下
@@ -2553,9 +2554,13 @@ import UserNotifications
     func rename(_ mind: Mind, _ name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
-        let was = minds[i].name
+        let was = minds[i].name, titles = entries.map { e in e.group.map { Crowd.title($0, minds: minds) } }
         minds[i].name = String(n.prefix(20))
         keep()
+        // 没起过名字的群，列表上写的是成员的名字：跟着换
+        let old = entries
+        for (k, t) in titles.enumerated() where t != nil && entries[k].title == t { entries[k].title = Crowd.title(entries[k].group ?? [], minds: minds) }
+        if entries != old { disk.async { [shelf, entries] in shelf.keep(entries) } }
         let m = minds[i], tint = paintHex(\.accent)
         guard m.name != was else { return }
         let alone = !minds.contains { $0.id != m.id && $0.name == was }, before = renaming

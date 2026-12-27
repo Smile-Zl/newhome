@@ -92,13 +92,15 @@ nonisolated enum Backup {
         let into = out.appending(path: "chats"), index = chats.appending(path: "index.json")
         try fm.createDirectory(at: into, withIntermediateDirectories: true)
         if fm.fileExists(atPath: index.path(percentEncoded: false)) { try fm.copyItem(at: index, to: into.appending(path: "index.json")) }      // 目录先抄：抄到一半新开的聊天，目录里就不会有它
-        let all = files(chats)
-        let talks = Set(all.compactMap { f in f.hasSuffix(".json") ? UUID(uuidString: String(f.dropLast(5))) : nil })      // 一段段聊天：连着它早的那几截一起抄
-        for t in talks { try await copyTalk(t.uuidString, from: chats, to: into) }
-        for f in all where !f.hasPrefix("index.json") && !f.hasPrefix("vault/") && !f.hasPrefix("unsent/") && !f.hasPrefix("trash/") && !skip.contains(f) && !f.hasSuffix(".new") && !f.hasSuffix(".gone") && !talks.contains(where: { f.hasPrefix($0.uuidString + ".") || f.hasPrefix($0.uuidString + "/") }) {
-            let to = into.appending(path: f)
+        let talks = Set(files(chats).compactMap { f in f.hasSuffix(".json") ? UUID(uuidString: String(f.dropLast(5)))?.uuidString : nil })      // 一段段聊天：连着它早的那几截一起抄
+        for t in talks { try await copyTalk(t, from: chats, to: into) }
+        /// 是一段聊天的（刚才抄过了；抄的这会儿新开的不要，目录里没有它）
+        func talk(_ f: String) -> Bool { talks.contains(String(f.prefix { $0 != "." && $0 != "/" })) || f.hasSuffix(".json") && UUID(uuidString: String(f.dropLast(5))) != nil }
+        // 图和别的附件等聊天抄完了再数：抄聊天的这会儿又来了一张图，也在里面
+        for f in files(chats) where !f.hasPrefix("index.json") && !f.hasPrefix("vault/") && !f.hasPrefix("unsent/") && !f.hasPrefix("trash/") && !skip.contains(f) && !f.hasSuffix(".new") && !f.hasSuffix(".gone") && !talk(f) {
+            let from = chats.appending(path: f), to = into.appending(path: f)
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try fm.copyItem(at: chats.appending(path: f), to: to)
+            do { try fm.copyItem(at: from, to: to) } catch { if exists(from) { throw error } }      // 刚刚被删掉的：不用抄了
         }
         if !fm.fileExists(atPath: into.appending(path: "index.json").path(percentEncoded: false)) {      // 还没聊过：也写一张空目录，换回来时认得出
             try fm.createDirectory(at: into, withIntermediateDirectories: true)
