@@ -302,6 +302,19 @@ func (h *Host) handle(phone string, c Call) (any, error) {
 		}
 		json.Unmarshal(c.Params, &p)
 		return h.List(phone, p.Since), nil
+	case "look":
+		var p struct {
+			Tasks []string `json:"tasks"`
+		}
+		json.Unmarshal(c.Params, &p)
+		return h.Look(phone, p.Tasks), nil
+	case "say":
+		var p struct {
+			Task string `json:"task"`
+			Text string `json:"text"`
+		}
+		json.Unmarshal(c.Params, &p)
+		return h.Say(phone, p.Task, p.Text)
 	case "cancel":
 		var p struct {
 			Task string `json:"task"`

@@ -100,6 +100,7 @@ type Task struct {
 	Created  time.Time `json:"created"`
 	Key      string    `json:"key,omitempty"` // 手机给的幂等键：同一个任务提交两次只算一个
 	Mode     string    `json:"mode,omitempty"` // 权限模式：auto 自动（默认）| manual 手动 | edits 接受编辑 | plan 计划 | bypass 绕过权限
+	Notes    []string  `json:"notes,omitempty"` // 手机上补的话，还没给它看的
 	ReadMail bool      `json:"read_mail,omitempty"` // 读过邮件或日历：以后每次运行往外连都先问（记在后台这边，任务删不掉）
 }
 
@@ -134,6 +135,8 @@ type Event struct {
 	Run  string    `json:"run,omitempty"`
 	Kind string    `json:"kind"` // started | step | waiting | done | failed | cancelled | note
 	Text string    `json:"text"`
+	Act  string    `json:"act,omitempty"` // step：做了什么（见 talk.go），Arg 是对着什么
+	Arg  string    `json:"arg,omitempty"`
 }
 
 type Store struct {

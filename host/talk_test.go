@@ -1,0 +1,191 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// 假 AI：每一回照 turns 里的下一条答，收到的来回原样留着
+type fakeAI struct {
+	got   chan []any
+	turns []func() map[string]any
+}
+
+func write(name, body string) map[string]any {
+	a, _ := json.Marshal(map[string]string{"name": name, "content": body})
+	return map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c" + name, "type": "function", "function": map[string]any{"name": "write_file", "arguments": string(a)}}}}
+}
+
+func says(s string) map[string]any { return map[string]any{"role": "assistant", "content": s} }
+
+func (f *fakeAI) serve(t *testing.T) string {
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		json.NewDecoder(r.Body).Decode(&req)
+		f.got <- req["messages"].([]any)
+		i := min(n, len(f.turns)-1)
+		n++
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": f.turns[i]()}}, "usage": map[string]any{"total_tokens": 10}})
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func lastSaid(msgs []any) string {
+	m := msgs[len(msgs)-1].(map[string]any)
+	return m["role"].(string) + "：" + str(m["content"])
+}
+
+func waitRun(t *testing.T, h *Host, id, state string, runs int) map[string]any {
+	t.Helper()
+	for range 200 {
+		one := h.Look("p", []string{id})["tasks"].([]map[string]any)[0]
+		var n int
+		h.st.Read(func(s *State) {
+			for _, r := range s.Runs {
+				if r.Task == id {
+					n++
+				}
+			}
+		})
+		if r, ok := one["run"].(Run); ok && r.State == state && n == runs {
+			return one
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("没等到第 %d 回 %s", runs, state)
+	return nil
+}
+
+func TestSayWhileWorkingAndAfter(t *testing.T) {
+	hold := make(chan bool)
+	ai := &fakeAI{got: make(chan []any, 20), turns: []func() map[string]any{
+		func() map[string]any { <-hold; return write("周报.md", "一") },
+		func() map[string]any { return says("写好了，也加了表格") },
+		func() map[string]any { return write("周报.md", "短一点") },
+		func() map[string]any { return says("改短了") },
+	}}
+	h, _ := setup(t)
+	if err := h.SetProvider(Provider{ID: "a", Style: "openai", Base: ai.serve(t), Key: "k", Model: "deepseek-chat"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go h.loop(ctx)
+	task, err := h.AddTask("p", Task{Title: "周报", Prompt: "写周报", Provider: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.MaxTurns < 20 || task.MaxTok < 100_000 {
+		t.Fatal("一件正经活不止八步：", task.MaxTurns, task.MaxTok)
+	}
+	<-ai.got // 它正在想第一步
+	// 正干着补一句：不另开一回，下一步就看得到
+	r, err := h.Say("p", task.ID, "再加一张表格")
+	if err != nil || r["now"] != true {
+		t.Fatal("正干着补的话该马上算数：", r, err)
+	}
+	close(hold)
+	if s := lastSaid(<-ai.got); s != "user：再加一张表格" {
+		t.Fatal("没看到补的话：", s)
+	}
+	one := waitRun(t, h, task.ID, "done", 1)
+	run := one["run"].(Run)
+	if run.Summary != "写好了，也加了表格" || len(run.Files) != 1 {
+		t.Fatal(run)
+	}
+	var acts []string
+	for _, s := range one["steps"].([]map[string]any) {
+		acts = append(acts, str(s["act"])+" "+str(s["arg"]))
+	}
+	if strings.Join(acts, "|") != "write 周报.md|say 再加一张表格" {
+		t.Fatal("步骤没记对：", acts)
+	}
+	if one["provider"].(map[string]string)["model"] != "deepseek-chat" || one["state"] != "ended" {
+		t.Fatal(one)
+	}
+	// 做完了再补一句：接着上次的来回再干一回
+	r, err = h.Say("p", task.ID, "改短一点")
+	if err != nil || r["now"] != false || r["last"] != run.ID {
+		t.Fatal(r, err)
+	}
+	msgs := <-ai.got
+	all, _ := json.Marshal(msgs)
+	if lastSaid(msgs) != "user：改短一点" || !strings.Contains(string(all), "写周报") || !strings.Contains(string(all), "再加一张表格") || !strings.Contains(string(all), "写好了，也加了表格") {
+		t.Fatal("没接上上次的：", string(all))
+	}
+	two := waitRun(t, h, task.ID, "done", 2)
+	if two["run"].(Run).Summary != "改短了" || two["state"] != "ended" {
+		t.Fatal(two)
+	}
+	if _, err := h.Say("别人", task.ID, "删掉"); err == nil {
+		t.Fatal("别的手机不能插话")
+	}
+	if n := len(h.Look("别人", []string{task.ID})["tasks"].([]map[string]any)); n != 0 {
+		t.Fatal("别的手机看得到")
+	}
+}
+
+// 每天跑的：定时那回从头来，不把上一天的来回越带越长
+func TestDailyStartsFresh(t *testing.T) {
+	ai := &fakeAI{got: make(chan []any, 9), turns: []func() map[string]any{func() map[string]any { return says("今天的") }}}
+	h, _ := setup(t)
+	h.SetProvider(Provider{ID: "a", Style: "openai", Base: ai.serve(t), Key: "k", Model: "m"})
+	task, err := h.AddTask("p", Task{Title: "早报", Prompt: "写早报", Provider: "a", Schedule: Schedule{Kind: "daily", Hour: 9}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		h.runOnce(context.Background(), task)
+		if got := <-ai.got; len(got) != 2 { // 开头那段和这回的要求
+			t.Fatal("带上了上一天的：", len(got))
+		}
+	}
+	if _, err := h.Say("p", task.ID, "短一点"); err != nil {
+		t.Fatal(err)
+	}
+	h.runOnce(context.Background(), task)
+	if got := <-ai.got; lastSaid(got) != "user：短一点" || len(got) != 4 {
+		t.Fatal("补的话没接着上一回：", len(got), lastSaid(got))
+	}
+	h.Cancel("p", task.ID)
+	if _, err := h.Say("p", task.ID, "再来"); err == nil {
+		t.Fatal("停掉的每日任务不该被一句话又开起来")
+	}
+}
+
+func TestReadCLILines(t *testing.T) {
+	l := claudeLine(map[string]any{"type": "assistant", "session_id": "s1", "message": map[string]any{"content": []any{
+		map[string]any{"type": "tool_use", "name": "Read", "input": map[string]any{"file_path": `C:\work\周报.md`}},
+		map[string]any{"type": "tool_use", "name": "TodoWrite", "input": map[string]any{"todos": []any{map[string]any{"content": "收集", "status": "completed"}, map[string]any{"content": "按主题归类", "status": "in_progress"}}}},
+		map[string]any{"type": "tool_use", "name": "WebFetch", "input": map[string]any{"url": "https://www.example.com/a/b?c=1"}},
+	}}})
+	if l.session != "s1" || len(l.steps) != 3 || l.steps[0] != [2]string{"read", "周报.md"} || l.steps[1] != [2]string{"note", "按主题归类"} || l.steps[2] != [2]string{"web", "example.com"} {
+		t.Fatal(l)
+	}
+	read := codexReader()
+	if read(map[string]any{"type": "thread.started", "thread_id": "t1"}).session != "t1" {
+		t.Fatal("没认出会话编号")
+	}
+	item := map[string]any{"id": "1", "type": "command_execution", "command": `"C:\Windows\powershell.exe" -Command 'Get-ChildItem'`}
+	one := read(map[string]any{"type": "item.started", "item": item})
+	two := read(map[string]any{"type": "item.completed", "item": item})
+	if len(one.steps) != 1 || one.steps[0] != [2]string{"run", "Get-ChildItem"} || len(two.steps) != 0 {
+		t.Fatal("同一项活记了两次，或者没认对：", one, two)
+	}
+	todo := func(first bool) map[string]any {
+		return map[string]any{"type": "item.updated", "item": map[string]any{"id": "2", "type": "todo_list", "items": []any{map[string]any{"text": "看资料", "completed": first}, map[string]any{"text": "写文档", "completed": false}}}}
+	}
+	if a, b, c := read(todo(false)), read(todo(true)), read(todo(true)); len(a.steps) != 1 || b.steps[0][1] != "写文档" || len(c.steps) != 0 {
+		t.Fatal(a, b, c)
+	}
+	if read(map[string]any{"type": "item.completed", "item": map[string]any{"id": "3", "type": "agent_message", "text": "好了"}}).final != "好了" {
+		t.Fatal("没认出最后的话")
+	}
+}

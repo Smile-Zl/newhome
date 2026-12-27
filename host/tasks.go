@@ -68,11 +68,11 @@ func (h *Host) AddTask(phone string, t Task) (Task, error) {
 	default:
 		return t, errors.New("权限模式只能是 auto、manual、edits、plan、bypass")
 	}
-	if t.MaxTurns <= 0 || t.MaxTurns > 30 {
-		t.MaxTurns = 8
+	if t.MaxTurns <= 0 || t.MaxTurns > 60 {
+		t.MaxTurns = 30 // 整理资料、写代码，八步十步根本不够
 	}
 	if t.MaxTok <= 0 || t.MaxTok > 400_000 {
-		t.MaxTok = 64_000
+		t.MaxTok = 200_000
 	}
 	next, err := firstRun(t)
 	if err != nil {
@@ -153,7 +153,7 @@ func (h *Host) Cancel(phone, task string) error {
 	err := h.st.Do(func(s *State) error {
 		for i := range s.Tasks {
 			if s.Tasks[i].ID == task && s.Tasks[i].Phone == phone {
-				s.Tasks[i].State = "ended"
+				s.Tasks[i].State, s.Tasks[i].Notes = "ended", nil
 				s.log(task, "", "cancelled", "已停止")
 				for j := range s.Approvals {
 					if s.Approvals[j].Task == task && s.Approvals[j].State == "pending" {
@@ -521,10 +521,12 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 	}
 	var res Result
 	var err error
+	said := "" // 上次做完以后补的话：接着上次的做
 	if t.Watch != nil {
 		res, err = h.watch(ctx, &t)
 	} else {
-		res, err = h.work(ctx, t, runID)
+		said = h.takeNotes(t.ID)
+		res, err = h.work(ctx, t, runID, said)
 	}
 	expired := t.Watch != nil && !res.Hit && err == nil && time.Now().After(t.Watch.Until) // 到截止时间了（正查着的时候到的也算）：最后说一声没等到
 	if expired {
@@ -553,6 +555,9 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 				tk.Watch.LastSeen = t.Watch.LastSeen
 			}
 			if errors.As(err, &over) && tk.State == "active" {
+				if said != "" { // 还没看就停了：放回去，明天接着
+					tk.Notes = append([]string{said}, tk.Notes...)
+				}
 				y, m, d := time.Now().AddDate(0, 0, 1).Date()
 				tk.NextAt = time.Date(y, m, d, 0, 10, 0, 0, time.Local)
 				continue
@@ -561,6 +566,9 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 				tk.NextAt = t.NextAt // 先放回原来的，下面算下一次
 			}
 			tk.NextAt, tk.State = h.after(*tk, res.Hit, err)
+			if len(tk.Notes) > 0 && state != "cancelled" { // 刚要收工时又补了一句：马上接着做
+				tk.NextAt, tk.State = time.Now(), "active"
+			}
 		}
 		if quiet && !res.Hit && err == nil && !expired {
 			return nil
