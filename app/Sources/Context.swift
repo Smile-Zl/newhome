@@ -151,7 +151,7 @@ extension Home {
         guard p.lines.allSatisfy({ now[$0.id] == $0.text }) else { return false }
         recap = p.recap
         prompt = nil
-        tidyStuck = false      // 压成了：以后后台接着压
+        (tidyStuck, squeezeWait) = (false, nil)      // 压成了：以后后台接着压
         save()
         return true
     }

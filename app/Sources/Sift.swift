@@ -274,7 +274,7 @@ extension Home {
                 if same.room == nil, same.head.facts.condition != nil { try await vault.add(f, ai: owner, project: nil, quotes: s.all, by: "sift", room: room, heard: ears); return .added }
                 try await vault.hear(same.id, room: room, ears)
             }
-            if f.review == .accepted, same.head.facts.review == .accepted { try? await vault.again(same.id, quotes: s.all) }
+            if f.review == .accepted, same.head.facts.review == .accepted { try await vault.again(same.id, quotes: s.all) }
             guard f.review == .accepted, same.head.facts.review != .accepted, same.ai == owner || same.ai == Recall.ai || same.heard.contains(owner) else { return .no }
             try await vault.renew(same.id, expect: same.rev, .correct, f, quotes: s.all, by: "sift", reason: "整理时对上原话了", me: owner, room: room, heard: ears, at: then)
             return .added
@@ -285,7 +285,7 @@ extension Home {
         if gone() { return .no }
         if let m = alike.first(where: { $0.whole >= 0.85 && Recall.flips($0.memo.text) == Recall.flips(f.text) && Sift.figures($0.memo.text) == Sift.figures(f.text) && $0.memo.head.facts.review == .accepted })?.memo {
             if moved(m) { return try await turned(into: m) }
-            try? await vault.again(m.id, quotes: s.all)      // 又说起了：记得更牢
+            try await vault.again(m.id, quotes: s.all)      // 又说起了：记得更牢
             return .no
         }
         // 它说的那条（要真在刚才摆给它看的里面），或者字差不多、意思说反了的那条（喜欢 → 不喜欢）。

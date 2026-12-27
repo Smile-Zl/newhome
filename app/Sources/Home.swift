@@ -114,6 +114,7 @@ import UserNotifications
     @ObservationIgnored private(set) var parts: [Page.Part] = []      // 早的那几截
     @ObservationIgnored var tidying: Task<Pressed?, Never>?      // 正在后台压前情提要
     @ObservationIgnored var tidyStuck = false      // 后台压过一次没成：这段先不再试，等真装不下了再压
+    @ObservationIgnored var squeezeWait: Date?      // 发之前压过一次没成：到这个时候以前不再试，不然每说一句都多等一回、多花一次
     private(set) var entries: [Entry]
     private(set) var minds: [Mind]
     private(set) var using: String
@@ -768,7 +769,7 @@ import UserNotifications
         return was
     }
 
-    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; leaveBlank(); orphan = false; finishRemove(); endTweak(); leave(); helperReset(); picking = nil; if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
+    func fresh() { let left0 = id; Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }; leaveBlank(); orphan = false; finishRemove(); endTweak(); leave(); helperReset(); picking = nil; if let q = quoting { typedQuotes[id] = q }; quoting = nil; loadedTools = []; id = UUID(); bubbles = []; saved = []; top = 0; foot = nil; hopping = nil; skip = 0; parts = []; tidying?.cancel(); tidying = nil; tidyStuck = false; squeezeWait = nil; recap = nil; prompt = nil; promptModel = nil; savedRecap = (nil, nil); members = []; groupName = nil; savedName = nil }
 
     /// 点「新建对话」：上回新建了、写了一半还没发的，接着写那份；没有就是新的一段
     func begin() {
@@ -849,7 +850,7 @@ import UserNotifications
         picking = nil      // 正在多选的：换了对话就不选了
         if let q = quoting { typedQuotes[id] = q } else { typedQuotes[id] = nil }      // 这段挂着的引用留着，回来还在
         quoting = typedQuotes.removeValue(forKey: one)
-        tidying?.cancel(); tidying = nil; tidyStuck = false
+        tidying?.cancel(); tidying = nil; tidyStuck = false; squeezeWait = nil
         let left0 = id      // 离开的那段：理一理
         Task { try? await Task.sleep(for: .seconds(2)); sift(left0, away: true) }
         loadedTools = Home.loaded(lines.flatMap { $0.acts ?? [] }).union(toolsOf[one] ?? [])      // 这段对话里拿过、用过的，回来还带着
@@ -1527,13 +1528,13 @@ import UserNotifications
                 // 快装不下了：先把早的一半压成前情提要
                 try unveiled()
                 try await checkRecap()
-                if estimate(mind.model) > mind.context * 8 / 10 {
+                if estimate(mind.model) > mind.context * 8 / 10, squeezeWait.map({ $0 < .now }) ?? true {
                     do {
                         if try await squeeze(client, mind: mind, before: opening, chat: chat) {
                             squeezes += 1
                             await remind(query, carry: carry, owner: owner, chat: chat)
                         }
-                    } catch {}      // 只是估着快满了：没压成也照原样发一次，真装不下那一家会说
+                    } catch { if !Task.isCancelled, id == chat { squeezeWait = .now.addingTimeInterval(600) } }      // 只是估着快满了：没压成也照原样发一次，真装不下那一家会说
                 }
                 if Task.isCancelled || id != chat { return }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说

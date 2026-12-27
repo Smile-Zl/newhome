@@ -261,10 +261,11 @@ actor Vault {
     func again(_ id: String, quotes: [Quote] = [], at: Date = .now) throws {
         try db.tx {
             guard let m = try memoIn(id) else { return }
+            let fresh = try quotes.filter { q in try db.one("SELECT 1 AS y FROM quotes WHERE item=? AND source=? AND message=? AND start=?", .text(id), .text(q.source), .text(q.message), Val(q.start)) == nil }
+            guard quotes.isEmpty || !fresh.isEmpty else { return }      // 就是记过的那句（同一批重新整理）：不算又说起
             let new = m.warm.map { Recall.day($0) != Recall.day(at) } ?? true
             try db.run("UPDATE items SET times = times + ?, warm = ? WHERE id=?", Val(new ? 1 : 0), .real(at.timeIntervalSince1970), .text(id))
-            for q in quotes {
-                guard try db.one("SELECT 1 AS y FROM quotes WHERE item=? AND source=? AND message=? AND start=?", .text(id), .text(q.source), .text(q.message), Val(q.start)) == nil else { continue }
+            for q in fresh {
                 try db.rows("INSERT INTO quotes(item, rev, source, chat, message, start, end) VALUES (?, ?, ?, ?, ?, ?, ?)", [.text(id), Val(m.rev), .text(q.source), Val(q.chat), .text(q.message), Val(q.start), Val(q.end)])
             }
         }

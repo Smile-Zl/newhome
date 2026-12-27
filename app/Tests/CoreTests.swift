@@ -2692,6 +2692,7 @@ struct CoreTests {
         let r = Reach.parse(#"好的 {"send": true, "text": "降温了，记得拿厚外套", "why": "你说过怕冷", "next": "2099-01-01 09:00"} "#)
         #expect(r.send && r.text == "降温了，记得拿厚外套" && r.why == "你说过怕冷" && r.next != nil)
         #expect(!Reach.parse(#"{"send": false, "text": ""}"#).send && !Reach.parse("不是 JSON").send)
+        #expect(Reach.read(#"{"send": true, "text": "写到一半"#) == nil && Reach.read(#"{"send": false}"#) != nil)
         let saved = Reach.next["测试它"]
         Reach.set("测试它", Date.now.addingTimeInterval(60))      // 太快：至少隔两小时
         #expect((Reach.next["测试它"] ?? 0) >= Date.now.addingTimeInterval(Reach.soonest - 5).timeIntervalSince1970)

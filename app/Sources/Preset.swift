@@ -27,8 +27,8 @@ struct Preset: Identifiable, Sendable {
     static let past: [String: Set<String>] = [
         "记账": ["4345b74f1d196f91", "f9a9388130025e82", "722613e2cbe20a39", "b69338dac9cfe8f4", "f39ce97c65b26aa6", "139953795ee60aef", "83d8da3408c70381", "4ffff3a15f7602fd", "8a9245dc835c869f", "9270b6df709cebd4", "8cb64eaec3e5f703", "4f4377771c3cef1f", "8a2feaf2222262ab", "48f12e2620f222b0"],
         "倒数日": ["3d4e4396e5b1e5fd", "728df474fdc51d50", "cddb6263de0d469d", "0efcb65d095cbe25", "8b47cdae0e71890e", "ab2731371ccffad4", "ffc4e5080ce5bfff", "2a67e164f4c5cf4a", "e38100ee1164adcf"],
-        "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072", "f234e7fbd2da73a3", "77703f811ceebdfc", "eef414633fd755e8", "780a43a641983ffe", "0b4c6928eb6fd9f8", "aa67b0ba44063c00", "ec14dd5f84fa7672"],
-        "习惯打卡": ["934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c", "4a1ca7a221edffea", "dade4f450f9d3160", "7a2856e4f2e034b0", "822a1c51720b8823"],
+        "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072", "f234e7fbd2da73a3", "77703f811ceebdfc", "eef414633fd755e8", "780a43a641983ffe", "0b4c6928eb6fd9f8", "aa67b0ba44063c00", "ec14dd5f84fa7672", "ea35a021fefd9534"],
+        "习惯打卡": ["934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c", "4a1ca7a221edffea", "dade4f450f9d3160", "7a2856e4f2e034b0", "822a1c51720b8823", "713c9f3bc16a2df1"],
         "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799", "845fa634ddc3260e"],
     ]
     nonisolated static func fingerprint(_ d: Data) -> String { SHA256.hash(data: d).prefix(8).map { String(format: "%02x", $0) }.joined() }
@@ -62,7 +62,7 @@ struct Preset: Identifiable, Sendable {
         Preset(name: "番茄钟", icon: "timer", about: String(localized: "专注和休息计时，时长可调整"),
                data: "记在 lens 这个键里，是一个对象，不是数组：{\"f\": 25, \"s\": 5, \"l\": 15}。f 是专注、s 是短休息、l 是长休息各几分钟，1 到 180 的整数。改时长用 change_data 的 set 写回整个对象，别的键（pomo，正在走的计时）不要动", whole: true),
         Preset(name: "习惯打卡", icon: "checkmark.circle", about: String(localized: "每天打卡，查看连续天数"),
-               data: "记在 habits 这个键里，是个数组，一个习惯一条：{\"id\": \"now\", \"n\": \"背单词\", \"days\": [\"2026-12-17\"]}。days 是打过卡的日子，今天打卡就把今天加进去（先 read_data 看现在的，再用 set 写回整个数组）"),
+               data: "记在 habits 这个键里，是个数组，一个习惯一条：{\"id\": \"now\", \"n\": \"背单词\", \"days\": [\"2026-12-17\"]}。days 是打过卡的日子，今天打卡就把今天加进去（先 read_data 看现在的，再用 set 写回整个数组）。有的一条里还有 more，是更早的连续天数，原样留着"),
         Preset(name: Forum.app, icon: "bubble.left.and.text.bubble.right", about: String(localized: "发帖反馈问题和建议，查看开发者的回复")),      // 反馈区（见 Forum）：设置里的「反馈」也打开它
     ].filter { Bundle.main.url(forResource: $0.name, withExtension: "html", subdirectory: "Presets") != nil }
 }
