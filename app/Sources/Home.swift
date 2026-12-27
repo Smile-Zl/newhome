@@ -1343,10 +1343,10 @@ import UserNotifications
     private func later() {
         waiting?.cancel()
         holding = true
-        let chat = id, until = Date.now.addingTimeInterval(60)
+        let chat = id, until = Date.now.addingTimeInterval(60), patient = Date.now.addingTimeInterval(8)
         waiting = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
-            while let self, !Task.isCancelled, Date.now < until, self.typing && Date.now.timeIntervalSince(self.typedAt) < 2.5 || self.bubbles.suffix(6).contains(where: \.hearing) {      // 前面的语音条还在转字：等它，不然那条就成了「没听清」
+            while let self, !Task.isCancelled, Date.now < until, self.typing && Date.now.timeIntervalSince(self.typedAt) < 2.5 || self.bubbles.suffix(6).contains(where: { $0.hearing && (Date.now < patient || !self.halted.contains($0.id)) }) {      // 前面的语音条还在转字：等它，不然那条就成了「没听清」。点过停的那条最多等八秒
                 try? await Task.sleep(for: .milliseconds(400))
             }
             guard let self, !Task.isCancelled, self.id == chat else { return }

@@ -1194,8 +1194,10 @@ struct Notes: View {
                     let files = urls.filter { !$0.hasDirectoryPath }
                     for dir in urls where dir.hasDirectoryPath { said.append(await home.moveIn(dir)) }
                     if !files.isEmpty { said.append(await home.carry(files)) }
-                    report = said.filter { !$0.isEmpty }.joined(separator: "\n\n")
+                    let all = said.filter { !$0.isEmpty }.joined(separator: "\n\n")
+                    report = all
                     moving = false
+                    if home.layers.isEmpty, let line = all.split(whereSeparator: \.isNewline).first { home.flash(String(line)) }      // 等的时候关掉了这一页
                 }
             }
             .overlay { if moving { ProgressView("正在导入…").padding().glassEffect(in: .rect(cornerRadius: 16)) } }

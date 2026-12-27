@@ -180,6 +180,7 @@ extension Home {
                 guard p.host.isReachable else { done.append("「\(p.name)」连不上"); continue }
                 let dial = p.has(HMCharacteristicTypeTargetHeatingCooling) ?? p.has(HMCharacteristicTypeTargetHeaterCoolerState)
                 if ["on", "temperature"].contains(action), let dial { try? await dial.readValue() }      // 现在是制冷还是制热：看了才知道温度写在哪
+                if Task.isCancelled { done.append("停下了，后面的没动"); return done.joined(separator: "\n") }
                 let writes: [Nest.Write]
                 switch Nest.plan(action, value, has: Set(p.parts.flatMap(\.characteristics).map(\.characteristicType)), mode: (dial?.value as? NSNumber)?.intValue, modes: Set((dial?.metadata?.validValues ?? []).map(\.intValue))) {
                 case .cant(let why):
@@ -193,7 +194,8 @@ extension Home {
                     guard await sure(String(localized: "AI 请求对「\(p.name)」执行以下操作：\(Home.deed(deed))\n门锁、车库门、安防等设备的操作每次都需要你确认。")) else { done.append("对方没让动「\(p.name)」"); continue }
                 }
                 do {
-                    for w in writes {
+                    for (k, w) in writes.enumerated() {
+                        if Task.isCancelled { done.append("「\(p.name)」" + (k == 0 ? "没动" : "只改了一半") + "，停下了"); return done.joined(separator: "\n") }      // 上一样还在等设备回话时点的停
                         guard let c = p.has(w.type) else { continue }
                         let form = c.metadata?.format      // 数的写法要跟它要的一样：是非、小数、整数
                         let v: NSNumber = form == HMCharacteristicMetadataFormatBool || w.type == HMCharacteristicTypePowerState ? NSNumber(value: w.value > 0)

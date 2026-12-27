@@ -210,6 +210,7 @@ extension Home {
             guard await sure(shown + "\n" + String(localized: "门锁、安防、车库门、脚本等操作每次都需要你确认。")) else { return "对方没让动「\(what)」" }
         }
         guard Hass.still(link) else { return Hass.Trouble.moved.words }      // 等她点的时候断开或换了：不发给新的那个
+        guard !Task.isCancelled else { return "停下了，没动" }
         do {
             // 回的应该是一串设备状态（空的也算）；别的样子说不准动没动
             guard let changed = try await Hass.call("/api/services/\(domain)/\(service)", method: "POST", body: body, base: link.base, token: link.key) as? [[String: Any]],

@@ -502,6 +502,7 @@ extension Home {
                 guard await sure(String(localized: "AI 请求在「\(WebDesk.site(u))」点击「\(String(t.label.prefix(40)))」") + (t.link ? "\n" + t.href.prefix(200) : "")) else { return "对方没让点「\(t.label.prefix(20))」，没点" }
                 guard desk.address == was, !Task.isCancelled, id == chat else { return "问的时候这一页换了，没点" }
             }
+            guard desk.address == was, !Task.isCancelled, id == chat else { return "停下了，没点" }      // 找的这会儿点了停
             desk.guardSite(WebDesk.site(u))
             let done = await WebReader.tap(t, in: desk.view)
             var away = desk.stopped, hops = 0

@@ -611,13 +611,14 @@ struct ToastLayer: ViewModifier {
     }
 }
 
-/// 主页面：聊天页自己有（在输入框上面），别的页出在这儿
+/// 主页面：聊天页自己有（在输入框上面），别的页出在这儿。「可以吗」也一样：回到列表以后它才走到要问的那一步，就在列表上问，不在看不见的页面上干等
 struct ToastFloor: ViewModifier {
     @Environment(Home.self) private var home
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let t = home.toast, home.layers.isEmpty, !home.looking { ToastLabel(words: t, ok: home.toastOK).padding(.bottom, 64) }      // 让开底下那一排
         }
+        .modifier(Asks(on: home.layers.isEmpty && !home.looking && !home.calling && home.playing == nil))
     }
 }
 

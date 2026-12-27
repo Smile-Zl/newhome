@@ -472,9 +472,11 @@ struct BackupSection: View {
                 chosen = nil
                 busy = true
                 Task {
-                    if inCloud.contains(dir) { said = await home.cloudRestore(dir, over: true) } else { said = await home.stageRestore(dir) }
+                    let words = inCloud.contains(dir) ? await home.cloudRestore(dir, over: true) : await home.stageRestore(dir)
+                    said = words
                     pending = Backup.pending(root: .applicationSupportDirectory)
                     busy = false
+                    if home.layers.isEmpty { home.flash(words) }      // 等的时候关掉了设置：成没成在外面说一声
                 }
             }
             Button("取消", role: .cancel) { chosen = nil }
