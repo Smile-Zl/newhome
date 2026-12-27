@@ -699,7 +699,7 @@ struct CoreTests {
         #expect(pair("旅行助手，帮我看看，旅行助手") == ["trip", "help?"] && pair("旅行助手和助手都说说看") == ["trip", "help"])      // 名字里套着别家的名字：不算点到
         let c = Mind(id: "c", name: "Claude", base: "x", style: .openai, models: ["m"], model: "m"), j = Mind(id: "j", name: "Java", base: "x", style: .openai, models: ["m"], model: "m")
         func code(_ s: String) -> [String] { Crowd.plan(said: s, members: ["j", "c"], minds: [c, j], using: "j", recent: []).filter { !$0.gate }.map(\.who) }
-        #expect(code("Claude，看看这段 JavaScript") == ["c"] && code("java你来") == ["j"] && code("claude and java, go") == ["c", "j"])      // 英文名字要是整个词，挨着中文也认
+        #expect(code("Claude，看看这段 JavaScript") == ["c"] && code("java你来") == ["j"] && code("claude5 说说") == ["c"] && code("claude and java, go") == ["c", "j"])      // 英文名字要是整个词，挨着中文也认
         #expect(Crowd.plan(said: "嗨", members: ["deepseek"], minds: ms, using: "deepseek", recent: []).isEmpty)      // 一家不算群
         #expect(Crowd.strip("SAY\n我不同意") == "我不同意" && Crowd.strip("SAY：补一句") == "补一句")
         #expect(Crowd.strip("PASS") == "" && Crowd.strip("SA") == "" && Crowd.strip("PA") == "" && Crowd.strip("我觉得") == "我觉得")
