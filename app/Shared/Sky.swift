@@ -170,7 +170,7 @@ nonisolated enum Sky {
 
 extension Sky {
     /// 小组件上用的一小块：现在几度、什么天、今天最高最低
-    nonisolated struct Brief: Codable, Equatable, Sendable { var place: String; var temp: Int; var code: Int; var hi: Int; var lo: Int }
+    nonisolated struct Brief: Codable, Equatable, Sendable { var place: String; var temp: Double; var code: Int; var hi: Double; var lo: Double }      // 度数留着小数：先取整再换华氏会差一度
 
     static func brief(_ name: String) async -> Brief? {
         guard let p = try? await find(name).first, let d = try? await forecast(p, days: 1) else { return nil }
@@ -178,7 +178,7 @@ extension Sky {
     }
 
     static func brief(_ p: Place, _ d: [String: Any]) -> Brief? {
-        func n(_ v: Any?) -> Int? { (v as? Double).map { Int($0.rounded()) } ?? (v as? Int) }
+        func n(_ v: Any?) -> Double? { v as? Double ?? (v as? Int).map(Double.init) }
         guard let c = d["current"] as? [String: Any], let t = n(c["temperature_2m"]) else { return nil }
         let day = d["daily"] as? [String: Any]
         return Brief(place: p.name.components(separatedBy: "，").first ?? p.name, temp: t, code: c["weather_code"] as? Int ?? -1,
@@ -186,8 +186,8 @@ extension Sky {
     }
 
     /// 界面上写的度数：存的、查的都是摄氏，照手机设的单位换（美国是华氏）
-    static func local(_ c: Int, unit: UnitTemperature = UnitTemperature(forLocale: .current, usage: .weather)) -> Int {
-        Int(Measurement(value: Double(c), unit: UnitTemperature.celsius).converted(to: unit).value.rounded())
+    static func local(_ c: Double, unit: UnitTemperature = UnitTemperature(forLocale: .current, usage: .weather)) -> Int {
+        Int(Measurement(value: c, unit: UnitTemperature.celsius).converted(to: unit).value.rounded())
     }
 
     /// SF Symbol

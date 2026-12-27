@@ -772,7 +772,8 @@ func (h *Host) watch(ctx context.Context, t *Task) (Result, error) {
 	return Result{Summary: what + "\n" + w.URL, Hit: hit}, nil
 }
 
-var numberRe = regexp.MustCompile(`\d[\d,]*(\.\d+)?`)
+// 1,280.50、1.234,56、1 234,56 € 都认；只有一个分隔、后面正好三位的当千分位（价格很少写三位小数）
+var numberRe = regexp.MustCompile(`([1-9]\d{0,2}(?:[.,\x{00a0}\x{202f}\x{2009}'’]\d{3})+)(?:[.,](\d{1,2}))?\b|(\d+)(?:[.,](\d+))?`)
 
 // 在关键字附近找第一个数（没给关键字就找整页第一个像价格的数）
 func priceNear(text, near string) (float64, bool) {
@@ -785,11 +786,17 @@ func priceNear(text, near string) (float64, bool) {
 		at = i
 	}
 	end := min(len(text), at+400)
-	m := numberRe.FindString(text[at:end])
-	if m == "" {
+	m := numberRe.FindStringSubmatch(text[at:end])
+	if m == nil {
 		return 0, false
 	}
-	v, err := strconv.ParseFloat(strings.ReplaceAll(m, ",", ""), 64)
+	whole := strings.Map(func(r rune) rune {
+		if r < '0' || r > '9' {
+			return -1
+		}
+		return r
+	}, m[1]+m[3])
+	v, err := strconv.ParseFloat(whole+"."+m[2]+m[4]+"0", 64)
 	return v, err == nil
 }
 

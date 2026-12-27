@@ -1537,6 +1537,7 @@ import UserNotifications
                     } catch { if !Task.isCancelled, id == chat { squeezeWait = (.now.addingTimeInterval(600), mind.id + mind.model) } }      // 只是估着快满了：没压成也照原样发一次，真装不下那一家会说
                 }
                 if Task.isCancelled || id != chat { return }
+                var spent = true      // 二十四步都用完了还没说完
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
                     if Task.isCancelled || id != chat { return }
                     try await checkRecap()      // 这一回里刚忘掉的，提要里也不能再有
@@ -1639,6 +1640,12 @@ import UserNotifications
                     }
                     // Claude 在官方那边搜到一半暂停了（pause_turn）：把这一段原样带上再发一次，让它接着说
                     if said.acts.isEmpty && !said.paused {
+                        spent = false
+                        if Reader.fumbled(said.text) {
+                            b.text = ""
+                            trouble = .other(String(localized: "此模型未能正确调用工具，请重试或更换其他模型"))
+                            break
+                        }
                         capped = said.cut
                         if moved { (b.raw, b.by) = (said.raw, me) }
                         break
@@ -1647,7 +1654,7 @@ import UserNotifications
                     var acts = Tool.tidy(said.acts), scrub = false
                     b.acts = acts      // 先把要做的几步摆出来（还没结果的显示「进行中」）
                     for i in acts.indices {
-                        acts[i].result = await act(acts[i], in: b)
+                        if Tool.twice(acts[i], made.flatMap(\.acts)) { acts[i].result = "这件刚才已经办好了，不用再办一遍，直接告诉对方" } else { acts[i].result = await act(acts[i], in: b) }
                         if acts[i].name == "make", acts[i].result.hasPrefix("做好了") { acts[i].root = self.made(acts[i].thing)?.root }
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at, acts[i].rule) = (t.id, t.at.timeIntervalSince1970, t.rule) }
                         if let t = spotFor.removeValue(forKey: acts[i].id) { acts[i].spot = t }
@@ -1695,6 +1702,7 @@ import UserNotifications
                     current = b
                     save()
                 }
+                if spent { trouble = .other(String(localized: "本次回复的操作次数已达上限，可发送「继续」")) }
             } catch {
                 if away(chat, b) { land(chat, b, trouble: Trouble(error)); return }
                 trouble = Trouble(error)

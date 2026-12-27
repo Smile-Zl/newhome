@@ -164,6 +164,19 @@ nonisolated enum Backstage {
 }
 
 extension Home {
+    /// 填的数：全角的、带千分位、带货币符号的都认（1,234.56、1.234,56、1 234,56）。只有一个分隔、后面正好三位的，按这台手机的写法算
+    nonisolated static func amount(_ raw: String, locale: Locale = .current) -> Double? {
+        var s = raw.precomposedStringWithCompatibilityMapping.filter { !$0.isWhitespace && !"¥$€£元'’".contains($0) }
+        if let dot = s.lastIndex(of: "."), let comma = s.lastIndex(of: ",") {
+            s = dot > comma ? s.replacingOccurrences(of: ",", with: "") : s.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+        } else if let at = s.lastIndex(where: { ".,".contains($0) }) {
+            let mark = String(s[at]), many = s.filter { ".,".contains($0) }.count > 1, three = s.distance(from: at, to: s.endIndex) == 4 && !s.hasPrefix("0")
+            s = s.replacingOccurrences(of: mark, with: many || three && locale.groupingSeparator == mark ? "" : ".")
+        }
+        guard let v = Double(s), v.isFinite else { return nil }
+        return v
+    }
+
     /// 工具 hand_off：把长活、定时的活、盯网页的活交给电脑。会把内容发到她自己的电脑，第一次先问她
     func handOff(_ d: [String: Any]) async -> String {
         guard Backstage.paired else { return "对方还没连接电脑（设置 → 外部连接 → Yowo 后台）" }
@@ -172,8 +185,7 @@ extension Home {
         let mode = ["auto", "manual", "edits", "plan"].contains(d["mode"] as? String ?? "") ? d["mode"] as! String : "auto"
         let host = Backstage.link?.phone
         var t: [String: Any] = ["title": String(title.prefix(60)), "key": UUID().uuidString, "chat": id.uuidString, "mode": mode]
-        let parts = (d["time"] as? String ?? "09:00").split(separator: ":").compactMap { Int($0) }
-        let (hour, minute) = (parts.first ?? 9, parts.count > 1 ? parts[1] : 0)
+        guard let (hour, minute) = Rule.clock((d["time"] as? String)?.nilIfEmpty ?? "09:00") else { return "时间写成 21:30 这样（24 小时制），没交" }
         switch d["when"] as? String ?? "now" {
         case "daily": t["schedule"] = ["kind": "daily", "hour": hour, "minute": minute, "tz": TimeZone.current.identifier]
         case "weekly": t["schedule"] = ["kind": "weekly", "hour": hour, "minute": minute, "weekday": (d["weekday"] as? Int) ?? 1, "tz": TimeZone.current.identifier]

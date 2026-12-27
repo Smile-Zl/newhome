@@ -18317,6 +18317,22 @@
         }
       }
     },
+    "本次回复的操作次数已达上限，可发送「继续」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This reply reached its action limit. Send “Continue” to keep going"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次回复的操作次数已达上限，可发送「继续」"
+          }
+        }
+      }
+    },
     "权限与隐私": {
       "localizations": {
         "en": {
@@ -20917,6 +20933,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "此模型不可用，请更换其他模型"
+          }
+        }
+      }
+    },
+    "此模型未能正确调用工具，请重试或更换其他模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This model couldn’t use the tools correctly. Try again or switch to another model"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此模型未能正确调用工具，请重试或更换其他模型"
           }
         }
       }

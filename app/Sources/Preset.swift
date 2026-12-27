@@ -46,7 +46,7 @@ struct Preset: Identifiable, Sendable {
         guard let o = any as? [String: Any] else { return false }
         func day(_ s: Any?) -> Bool { (s as? String).map { $0.wholeMatch(of: #/\d{4}-\d{2}-\d{2}/#) != nil && DayKey.date($0).map(DayKey.key) == $0 } == true }      // 真有这一天的
         switch name {
-        case "记账": return o["t"] is NSNumber && day(o["d"]) && ["out", "in"].contains(o["k"] as? String ?? "") && o["c"] is String && o["f"] is NSNumber && (o["n"] == nil || o["n"] is String)
+        case "记账": return o["t"] is NSNumber && day(o["d"]) && ["out", "in"].contains(o["k"] as? String ?? "") && o["c"] is String && (o["f"] as? NSNumber).map { $0.doubleValue == $0.doubleValue.rounded() && (1...99_999_999_999).contains($0.doubleValue) } == true && (o["n"] == nil || o["n"] is String)
         case "倒数日": return o["i"] is NSNumber && o["n"] is String && day(o["d"]) && (o["y"] == nil || o["y"] is Bool)
         case "习惯打卡": return o["id"] is NSNumber && o["n"] is String && (o["days"] as? [Any])?.allSatisfy { day($0) } == true
         case "番茄钟": return ["f", "s", "l"].allSatisfy { k in (o[k] as? NSNumber).map { $0.doubleValue == $0.doubleValue.rounded() && (1...180).contains($0.doubleValue) } == true }

@@ -211,6 +211,24 @@ nonisolated struct Reader {
     init(_ style: Provider.Style, newer: Bool = false) { (self.style, self.newer) = (style, newer) }
 
     private var heard = false, loose = ""      // 收到过一截没有；不是一截一截来的那些
+    private(set) var closed = false      // 那边交代完了：后面不会再有
+
+    /// MiniMax 这种：回的是 200，成没成写在 base_resp 里
+    private static func base(_ d: [String: Any]) -> Trouble? {
+        guard let b = d["base_resp"] as? [String: Any], let n = b["status_code"] as? Int, n != 0 else { return nil }
+        switch n {
+        case 1004, 2049: return .key
+        case 1008: return .money
+        case 1002, 1039: return .busy
+        default: return Trouble(stream: ["message": b["status_msg"] as? String ?? ""])
+        }
+    }
+
+    /// 整句就是一段调用工具的写法：有的模型不会真的调用，把它当话说了出来
+    static func fumbled(_ s: String) -> Bool {
+        let t = s.drop { $0.isWhitespace }
+        return ["<tool_call", "<|tool_call", "<｜tool", "<function_calls>", "<function=", "<invoke ", "[TOOL_CALLS]", "<|python_tag|>"].contains { t.hasPrefix($0) }
+    }
 
     /// 喂一行，有新的就吐出来
     mutating func take(_ line: String) throws -> News? {
@@ -219,10 +237,13 @@ nonisolated struct Reader {
             return nil
         }
         heard = true
-        if line.trimmingCharacters(in: .whitespaces).hasSuffix("[DONE]"), !newer { why = why ?? "done" }      // 新接口另有说完了的那一句
+        if line.trimmingCharacters(in: .whitespaces).hasSuffix("[DONE]"), !newer { (why, closed) = (why ?? "done", true) }      // 新接口另有说完了的那一句
         guard let d = JSON.read(String(line.dropFirst(5))) else { return nil }
         if let e = d["error"] as? [String: Any] { throw Trouble(stream: e) }
+        if let e = d["error"] as? String, !e.isEmpty { throw Trouble(stream: ["message": e]) }
+        if let t = Reader.base(d) { throw t }
         let kind = d["type"] as? String ?? ""
+        if kind == "message_stop" { closed = true }
         let news = style == .claude ? try claude(d) : kind == "error" || kind.hasPrefix("response.") ? try piece(kind, d) : openai(d)
         if case .text(let s) = news { text += s }
         return news
@@ -230,7 +251,7 @@ nonisolated struct Reader {
 
     /// 一截都没来，整段回了一份（有的中转不认 stream），或者只回了一句报错：照样认，不当成空的
     mutating func lump() throws -> News? {
-        guard !heard, !newer else { return nil }
+        guard !heard else { return nil }
         let body = loose.trimmingCharacters(in: .whitespacesAndNewlines)
         if body.hasPrefix("<") { throw Trouble.address }      // 回的是一张网页
         guard let d = JSON.read(body) else {
@@ -238,6 +259,8 @@ nonisolated struct Reader {
             return nil
         }
         if let e = d["error"] as? [String: Any] { throw Trouble(stream: e) }
+        if let t = Reader.base(d) { throw t }
+        if newer { return nil }
         var news: News?
         if style == .openai, var choice = (d["choices"] as? [[String: Any]])?.first, let said = choice["message"] as? [String: Any] {
             choice["delta"] = said
@@ -301,7 +324,12 @@ nonisolated struct Reader {
             let id = c["id"] as? String ?? "", n = c["index"] as? Int ?? slot
             slot = n
             // 有的服务商每个都说自己是第一个，换了编号就当新的一个
-            guard let i = at[n], id.isEmpty || id == calls[i]["id"] as? String else {
+            // 编号、第几个都没写，前一个又已经是完整的：也是新的一个，不接在前一个后面
+            func another(_ i: Int) -> Bool {
+                let f = c["function"] as? [String: Any], had = (calls[i]["function"] as? [String: Any])?["arguments"] as? String ?? ""
+                return c["index"] == nil && !(f?["name"] as? String ?? "").isEmpty && JSON.read(had) != nil
+            }
+            guard let i = at[n], id.isEmpty ? !another(i) : id == calls[i]["id"] as? String else {
                 at[n] = calls.count
                 calls.append(c.filter { $0.key != "index" })
                 doing = .doing((c["function"] as? [String: Any])?["name"] as? String ?? "", 0)
@@ -358,6 +386,7 @@ nonisolated struct Reader {
         case "response.completed", "response.incomplete":
             if let u = reply?["usage"] as? [String: Any] { usage.modern(u) }
             for (i, x) in (reply?["output"] as? [[String: Any]] ?? []).enumerated() where items[i] == nil { items[i] = x; cite(item: x) }
+            closed = true
             why = kind == "response.completed" ? "done" : (reply?["incomplete_details"] as? [String: Any])?["reason"] as? String ?? "length"
             return nil
         default: return nil
@@ -412,13 +441,14 @@ nonisolated struct Reader {
             all.removeAll { $0.isEmpty || ($0["type"] as? String == "text" && ($0["text"] as? String ?? "").isEmpty) }
             return Said(text: text, acts: acts, raw: JSON.write(["role": "assistant", "content": all]), usage: usage, searched: all.contains { $0["type"] as? String == "web_search_tool_result" }, paused: why == "pause_turn", cut: Reader.over.contains(why), sources: cited)
         }
-        var all = calls
+        var all = calls, ids = Set<String>()
         for i in all.indices {
             var f = all[i]["function"] as? [String: Any] ?? [:]
             let raw = (f["arguments"] as? [String: Any]).map(JSON.write) ?? f["arguments"] as? String ?? ""      // 有的中转直接给一个对象，不是写成一段文字
             let got = raw.isEmpty ? "{}" : JSON.args(raw)
             f["arguments"] = JSON.read(got) == nil ? "{}" : got      // 没写对的不还回去
             if (all[i]["id"] as? String ?? "").isEmpty { all[i]["id"] = "call_\(i)" }
+            if !ids.insert(all[i]["id"] as? String ?? "").inserted { all[i]["id"] = "call_\(i)_" + UUID().uuidString.prefix(8) }      // 几步用了同一个编号：分开，不然结果对不上
             all[i]["type"] = "function"
             all[i]["function"] = f
             acts.append(Act(id: all[i]["id"] as? String ?? "", name: f["name"] as? String ?? "", input: got))
@@ -447,7 +477,7 @@ nonisolated struct Client: Sendable {
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request, delegate: Near())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw Trouble(status: status, body: String(decoding: data, as: UTF8.self)) }
+        guard status == 200 else { throw hidden(Trouble(status: status, body: String(decoding: data, as: UTF8.self))) }
         guard let list = try? JSONDecoder().decode(List.self, from: data).data else { throw Trouble.address }
         return list.enumerated().sorted { ($0.element.created ?? 0, -$0.offset) > ($1.element.created ?? 0, -$1.offset) }.map { ($0.element.id, $0.element.max_input_tokens ?? $0.element.context_length) }      // 新的在前
     }
@@ -458,10 +488,17 @@ nonisolated struct Client: Sendable {
                 do {
                     try await talk(blind ? await Client.letters(turns) : turns, model: model, system: system, off: off, blocked: blocked, later: later, hands: hands, blind: blind, search: hands && !off.contains(.make) && !blocked.contains("web_search"), out)
                     out.finish()
-                } catch { out.finish(throwing: error) }
+                } catch { out.finish(throwing: hidden(error)) }
             }
             out.onTermination = { _ in work.cancel() }
         }
+    }
+
+    /// 那边写的原因要摆给对方看、还会存下来：里面夹着密钥的遮掉，整页整页的只留开头
+    func hidden(_ e: any Error) -> any Error {
+        guard let t = e as? Trouble, case .other(let why) = t else { return e }
+        let clean = key.count < 8 ? why : why.replacingOccurrences(of: key, with: "••••")
+        return Trouble.other(clean.count > 600 ? String(clean.prefix(600)) + "…" : clean)
     }
 
     private static let read = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
@@ -599,11 +636,13 @@ nonisolated struct Client: Sendable {
             for try await line in bytes.lines {
                 let first = try reader.take(line)
                 if let u = reader.bill() { out.yield(.used(u)) }
-                guard let n = first else { continue }
-                stirred = true
-                if case .text(let s) = n, !s.isEmpty { began = true }
-                out.yield(n)
-                while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
+                if let n = first {
+                    stirred = true
+                    if case .text(let s) = n, !s.isEmpty { began = true }
+                    out.yield(n)
+                    while let m = reader.more() { if case .text = m { began = true }; out.yield(m) }
+                }
+                if reader.closed { bytes.task.cancel(); break }      // 说完了就收：有的中转说完了还一直挂着
             }
             if !stirred, let n = try reader.lump() {
                 (stirred, began) = (true, true)

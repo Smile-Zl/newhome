@@ -517,7 +517,7 @@ struct NewBackstageTask: View {
         case .watch:
             var w: [String: Any] = ["url": url.trimmingCharacters(in: .whitespaces), "every": 15]
             if byPrice {
-                guard let b = Double(below.replacingOccurrences(of: ",", with: ".")), b > 0, b.isFinite else { trouble = String(localized: "请填写有效的价格"); return }
+                guard let b = Home.amount(below), b > 0 else { trouble = String(localized: "请填写有效的价格"); return }
                 w["below"] = b
                 if !near.isEmpty { w["near"] = near }
             } else {

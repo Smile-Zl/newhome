@@ -27,11 +27,17 @@ nonisolated struct Rule: Codable, Equatable, Sendable {
 
     /// 只改几点（「19:00」）：周几、几号不动
     func at(_ clock: String) -> Rule? {
-        let p = clock.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
-        guard p.count == 2, let h = p[0], let m = p[1], (0..<24).contains(h), (0..<60).contains(m) else { return nil }
+        guard let t = Rule.clock(clock) else { return nil }
         var r = self
-        (r.hour, r.minute) = (h, m)
+        (r.hour, r.minute) = t
         return r
+    }
+
+    /// 「21:30」：几点几分。别的写法（9:30 PM、九点）回 nil
+    static func clock(_ s: String) -> (Int, Int)? {
+        let p = s.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+        guard p.count == 2, let h = p[0], let m = p[1], (0..<24).contains(h), (0..<60).contains(m) else { return nil }
+        return (h, m)
     }
 
     /// 工具里写的 repeat

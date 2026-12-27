@@ -286,11 +286,10 @@ struct CardFace: View {
     }
 
     nonisolated static func count(_ n: Int) -> String {
-        switch n {
-        case ..<1000: "\(n)"
-        case ..<1_000_000: String(format: "%.1fk", Double(n) / 1000)
-        default: String(format: "%.1fM", Double(n) / 1_000_000)
-        }
+        func short(_ v: Double, _ u: String) -> String { (String(format: "%.1f", v).replacing(".0", with: "")) + u }
+        if n < 1000 { return "\(n)" }
+        if n < 999_950 { return short(Double(n) / 1000, "k") }
+        return short(Double(n) / 1_000_000, "M")
     }
 }
 

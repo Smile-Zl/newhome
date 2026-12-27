@@ -209,6 +209,11 @@ func TestPriceAndPlain(t *testing.T) {
 	if !ok || v != 1280.5 {
 		t.Fatal("价格没认对：", v)
 	}
+	for s, want := range map[string]float64{"19,99 €": 19.99, "1.234,56 €": 1234.56, "1\u202f234,56 €": 1234.56, "1\u00a0234,56 €": 1234.56, "$1,234": 1234, "$0.125": 0.125, "¥1280": 1280, "2,499.00": 2499, "88.8元": 88.8} {
+		if v, ok := priceNear("现价 "+s, "现价"); !ok || v != want {
+			t.Fatal("价格没认对：", s, v)
+		}
+	}
 	if _, ok := priceNear(text, "没有这个词"); ok {
 		t.Fatal("找不到关键字就不该有数")
 	}

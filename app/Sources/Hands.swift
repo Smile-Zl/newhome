@@ -403,6 +403,20 @@ nonisolated struct Tool {
         }
     }
 
+    /// 日程的时长、提前几分钟：写了却不是数的（「半小时」），不悄悄当成没写
+    static func unread(_ name: String, _ d: [String: Any]) -> String? {
+        guard ["calendar_add", "calendar_change"].contains(name) else { return nil }
+        return ["minutes", "alarm", "every"].first { k in d[k].map { !($0 is NSNull) && $0 as? Int == nil } ?? false }
+    }
+
+    /// 排上去就会到点响、会多出一条的
+    private static let once: Set<String> = ["remind_at", "alarm", "follow_up", "call_back", "remind_near", "calendar_add", "reminder_add", "hand_off"]
+    /// 这一回里一模一样的已经办成过了：有的模型会绕圈子，同一条提醒定上十几个
+    static func twice(_ a: Act, _ past: [Act]) -> Bool {
+        guard once.contains(a.name), let d = JSON.read(a.input) else { return false }
+        return past.contains { $0.name == a.name && !$0.result.isEmpty && !$0.refused && $0.gone != true && JSON.read($0.input).map { NSDictionary(dictionary: $0).isEqual(to: d) } == true }
+    }
+
     private static func fitted(_ d: [String: Any], _ rules: [String: Any]) -> [String: Any] {
         var out = d
         for (k, v) in d { if let r = rules[k] as? [String: Any] { out[k] = fit(v, r) } }
@@ -422,7 +436,9 @@ nonisolated struct Tool {
             if ["false", "no", "off", "0", "否", "关"].contains(s.lowercased()) { return false }
             return v
         case "integer", "number":
+            if type == "integer", s == nil, let n = v as? Double, n.isFinite, n.rounded() != n, abs(n) < 1e15 { return Int(n.rounded()) }
             guard let s, let n = Double(s), n.isFinite else { return v }
+            if type == "integer", abs(n) < 1e15 { return Int(n.rounded()) }
             if n.rounded() == n, abs(n) < 1e15 { return Int(n) }
             return n
         case "string":
@@ -887,6 +903,7 @@ extension Home {
             return did + "现在是" + (look == Look() ? "最开始的样子" : l)
         }
         guard let d = JSON.read(one.input) else { return "没写完整，没动，再来一次" }
+        if let k = Tool.unread(one.name, d) { return "没动：\(k) 要写成整数（几分钟就写几），改好再来" }
         if let p = Tool.all.first(where: { $0.name == one.name })?.part, toolsOff.contains(p) { return "「\(p.title)」关着，没动。对方想要就先用 set_switch 打开（name 写「\(p.rawValue)」）" }
         if blocked.contains(one.name), let g = Grip.allCases.first(where: { $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }
         if let g = Grip.allCases.first(where: { gripsOff.contains($0) && $0.tools.contains(one.name) }) { return "「\(g.rawValue)」关着，没动。对方想要就先用 set_switch 打开" }

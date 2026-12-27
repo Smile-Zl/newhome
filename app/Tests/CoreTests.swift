@@ -166,6 +166,59 @@ struct CoreTests {
         #expect(Client.pause(0, nil) == 1.5 && Client.pause(1, nil) == 4 && Client.pause(0, "3") == 3 && Client.pause(0, "600") == 8 && Client.pause(0, "Wed, 21 Oct") == 1.5)
     }
 
+    @Test func 回得不像样也接得住() throws {
+        func call(_ d: [String: Any]) -> [String: Any] { ["choices": [["delta": ["tool_calls": [d]]]]] }
+        func run(_ parts: [[String: Any]]) throws -> Said {
+            var r = Reader(.openai)
+            for p in parts { _ = try r.take("data: " + JSON.write(p)) }
+            #expect(!r.closed)
+            _ = try r.take(#"data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#)
+            _ = try r.take("data: [DONE]")
+            #expect(r.closed)
+            return try r.end()
+        }
+        // 编号、第几个都没写的两步：各是各的
+        let two = try run([call(["function": ["name": "a", "arguments": "{\"x\":1}"]]), call(["function": ["name": "b", "arguments": "{\"y\":2}"]])])
+        #expect(two.acts.map(\.name) == ["a", "b"] && Set(two.acts.map(\.id)).count == 2)
+        // 一步分几截来的还是一步
+        let one = try run([call(["index": 0, "id": "c1", "function": ["name": "a", "arguments": "{\"x\""]]), call(["index": 0, "function": ["arguments": ":1}"]])])
+        #expect(one.acts.count == 1 && one.acts[0].input.contains("1") && one.acts[0].id == "c1")
+        // 几步用了同一个编号：分开，还回去的也是分开的
+        let same = try run([call(["index": 0, "id": "c", "function": ["name": "a", "arguments": "{}"]]), call(["index": 1, "id": "c", "function": ["name": "b", "arguments": "{}"]])])
+        #expect(Set(same.acts.map(\.id)).count == 2 && same.acts.allSatisfy { same.raw.contains($0.id) })
+        // 回的是 200，话里说没成
+        var bad = Reader(.openai)
+        #expect(throws: Trouble.money) { _ = try bad.take(#"data: {"base_resp":{"status_code":1008,"status_msg":"insufficient balance"}}"#) }
+        var whole = Reader(.openai)
+        _ = try whole.take(#"{"base_resp":{"status_code":1004,"status_msg":"login fail"}}"#)
+        #expect(throws: Trouble.key) { _ = try whole.lump() }
+        var fine = Reader(.openai)
+        #expect(throws: Never.self) { _ = try fine.take(#"data: {"choices":[],"base_resp":{"status_code":0,"status_msg":""}}"#) }
+        #expect(Reader.fumbled("\n<tool_call>{\"name\": \"remind_at\"}</tool_call>") && !Reader.fumbled("用 <tool_call> 这个标签") && !Reader.fumbled(""))
+        // 报错里夹着密钥：遮掉；整页的只留开头
+        let c = Client(base: "https://api.a.com/v1", style: .openai, key: "sk-abcdefgh12345678")
+        #expect(c.hidden(Trouble.other("bad key sk-abcdefgh12345678 !")) as? Trouble == .other("bad key •••• !") && c.hidden(Trouble.busy) as? Trouble == .busy)
+        if case .other(let s)? = c.hidden(Trouble.other(String(repeating: "长", count: 5000))) as? Trouble { #expect(s.count == 601) } else { Issue.record("没了") }
+    }
+
+    @Test func 绕圈子和写不成数的() {
+        func done(_ input: String, _ result: String) -> Act { var a = Act(id: "1", name: "remind_at", input: input); a.result = result; return a }
+        let ask = Act(id: "2", name: "remind_at", input: #"{"text": "吃药", "at": "2026-12-28 09:00"}"#)
+        #expect(Tool.twice(ask, [done(#"{"at":"2026-12-28 09:00","text":"吃药"}"#, "定好了")]))
+        #expect(!Tool.twice(ask, [done(#"{"at":"2026-12-28 10:00","text":"吃药"}"#, "定好了")]) && !Tool.twice(ask, [done(ask.input, "没定成")]) && !Tool.twice(ask, [done(ask.input, "")]))
+        #expect(!Tool.twice(Act(id: "3", name: "draw", input: "{}"), [Act(id: "4", name: "draw", input: "{}")]))      // 画两张一样的，是真要两张
+        #expect(Tool.unread("calendar_add", ["minutes": "半小时"]) == "minutes" && Tool.unread("calendar_add", ["minutes": 30]) == nil && Tool.unread("calendar_add", [:]) == nil)
+        let tidy = JSON.read(Tool.tidy([Act(id: "1", name: "calendar_add", input: #"{"minutes": "45.0", "alarm": 2.5}"#)])[0].input)
+        #expect(tidy?["minutes"] as? Int == 45 && tidy?["alarm"] as? Int == 3)
+        let us = Locale(identifier: "en_US"), de = Locale(identifier: "de_DE")
+        #expect(Home.amount("1,234", locale: us) == 1234 && Home.amount("1,234.56", locale: us) == 1234.56 && Home.amount("12,5", locale: us) == 12.5 && Home.amount("0,125", locale: us) == 0.125)
+        #expect(Home.amount("1.234,56", locale: de) == 1234.56 && Home.amount("1.234", locale: de) == 1234 && Home.amount("1.234", locale: us) == 1.234 && Home.amount("￥１２．５", locale: us) == 12.5 && Home.amount("便宜", locale: us) == nil)
+        #expect(Rule.clock("21:30")! == (21, 30) && Rule.clock("9:30 PM") == nil && Rule.clock("9") == nil && Rule.clock("24:00") == nil)
+        let book = Preset.all.first { $0.name == "记账" }
+        func fits(_ f: Any) -> Bool? { book?.fits(["t": 1, "d": "2026-12-17", "k": "out", "c": "餐饮", "f": f] as [String: Any]) }
+        #expect(fits(3800) == true && fits(0) == false && fits(-3800) == false && fits(0.4) == false)
+    }
+
     @Test func 夹在正文里的思考挑出来() throws {
         func run(_ parts: [String]) throws -> (text: String, thought: String, said: Said) {
             var r = Reader(.openai), text = "", thought = ""
@@ -999,7 +1052,7 @@ struct CoreTests {
         var g = Glance()
         g.replies = [Glance.Reply(ai: "kimi", name: "Kimi", text: "好", at: .now, chat: "A1")]
         #expect(Board.link(Brick(kind: .reply), g)?.absoluteString == "newhome://chat/A1" && Board.link(Brick(kind: .reply))?.absoluteString == "newhome://chat")      // 显示哪段的话就开哪段
-        #expect(CardFace.count(999) == "999" && CardFace.count(48_200) == "48.2k" && CardFace.count(1_300_000) == "1.3M")
+        #expect(CardFace.count(999) == "999" && CardFace.count(48_200) == "48.2k" && CardFace.count(1_300_000) == "1.3M" && CardFace.count(999_999) == "1M")
         let c = Card(name: "简报", bricks: [Brick(kind: .weather, text: "杭州"), Brick(kind: .countdown, text: "生日", date: .now)], tint: "#7f77dd")
         #expect(try JSONDecoder().decode(Card.self, from: JSONEncoder().encode(c)) == c)
         #expect(CardSize.small.room == 2 && CardSize.large.room == 6 && CardSize.rect.lock)
@@ -1011,7 +1064,7 @@ struct CoreTests {
         #expect(home.makeCard(["name": "x", "bricks": [["kind": "chat", "ai": "Gemini"]]]).contains("没有叫「Gemini」"))
         #expect(home.makeCard(["name": "", "bricks": [["kind": "usage"]]]) == "没写名字")
         let w = Sky.brief(Sky.Place(name: "杭州，浙江", lat: 30, lon: 120), ["current": ["temperature_2m": 12.6, "weather_code": 61] as [String: Any], "daily": ["temperature_2m_max": [14.0], "temperature_2m_min": [8.2]] as [String: Any]])
-        #expect(w == Sky.Brief(place: "杭州", temp: 13, code: 61, hi: 14, lo: 8) && Sky.icon(61) == "cloud.rain")
+        #expect(w == Sky.Brief(place: "杭州", temp: 12.6, code: 61, hi: 14, lo: 8.2) && Sky.icon(61) == "cloud.rain")
     }
 
     /// 真去查一遍。测试机没网、被限流的时候查不到不算错，查到了就得是对的
@@ -1318,7 +1371,7 @@ struct CoreTests {
     }
 
     @MainActor @Test func 英文界面和国外的习惯() {
-        #expect(Sky.local(20, unit: .fahrenheit) == 68 && Sky.local(-3, unit: .celsius) == -3)
+        #expect(Sky.local(20, unit: .fahrenheit) == 68 && Sky.local(20.4, unit: .fahrenheit) == 69 && Sky.local(-3, unit: .celsius) == -3)
         #expect(Wire.tongue("你好 hello") == "zh" && Wire.tongue("こんにちは世界") == "ja" && Wire.tongue("안녕") == "ko")
         #expect(Wire.tongue("Bonjour, comment allez-vous aujourd’hui ? Je suis très content de vous voir.") == "fr" && Wire.tongue("Hello there") == "en")
         #expect(Look.plain("Default") && Look.plain("默认") && !Look.plain("夜里"))
