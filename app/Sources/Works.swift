@@ -397,7 +397,7 @@ struct Works: View {
         if !all.isEmpty {
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 4)], spacing: 4) {
-                    ForEach(Array(all.enumerated()), id: \.element) { i, n in
+                    ForEach(Array(all.prefix(home.mediaRoom).enumerated()), id: \.element) { i, n in
                         if let img = home.small(n, 220) {
                             Image(uiImage: img).resizable().scaledToFill().frame(minWidth: 0, maxWidth: .infinity).frame(height: 110).clipped()
                                 .contentShape(.rect).onTapGesture { showing = n }
@@ -409,7 +409,7 @@ struct Works: View {
                 .listRowInsets(.init()).listRowBackground(Color.clear)
                 if all.count > home.mediaRoom {      // 翻到底了，前面还有：再摆三百张
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
-                        .id(home.mediaRoom).onAppear { home.mediaRoom += 300; Task { await home.findMedia() } }
+                        .onAppear { home.mediaRoom += 300; Task { await home.findMedia() } }
                 }
             }
         }
@@ -928,7 +928,7 @@ extension Home {
             }
             return out
         }.value
-        if !Task.isCancelled, got != mediaBook { mediaBook = got }      // 又有新的一趟了：这趟是旧的
+        if !Task.isCancelled, room == mediaRoom, got != mediaBook { mediaBook = got }      // 又有新的一趟了（翻到底、多要了三百张）：这趟是旧的
     }
 }
 

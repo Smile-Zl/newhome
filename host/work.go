@@ -792,9 +792,11 @@ func priceNear(text, near string) (float64, bool) {
 		return 0, false
 	}
 	m := numberRe.FindStringSubmatch(part)
-	// 「2.499」：欧元写法是两千多，别处是两块多（油价按升卖）
+	// 「2.499」：欧元写法是两千多；别处、写着每升的（1.799 €/L）是一块多两块多
 	if one := strings.Split(m[3], "."); m[4] == "" && len(one) == 2 && len(one[1]) == 3 && !strings.ContainsAny(m[3], ",'’\u00a0\u202f\u2009") {
-		if !strings.Contains(part[max(0, at2[0]-5):min(len(part), at2[1]+5)], "€") {
+		beside := part[max(0, at2[0]-6):min(len(part), at2[1]+8)]
+		euro := strings.Contains(beside, "€") || strings.Contains(beside, "EUR")
+		if !euro || strings.Contains(beside, "€/") || strings.Contains(beside, "EUR/") {
 			v, err := strconv.ParseFloat(m[3], 64)
 			return v, err == nil
 		}

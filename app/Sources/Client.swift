@@ -339,7 +339,8 @@ nonisolated struct Reader {
                 continue
             }
             var f = calls[i]["function"] as? [String: Any] ?? [:]
-            f["arguments"] = (f["arguments"] as? String ?? "") + ((c["function"] as? [String: Any])?["arguments"] as? String ?? "")
+            let more = (c["function"] as? [String: Any])?["arguments"] as? String ?? "", had = f["arguments"] as? String ?? ""
+            f["arguments"] = had == "{}" && !more.isEmpty ? more : had + more      // 先占了个空的，真的来了就换掉
             calls[i]["function"] = f
             doing = .doing(f["name"] as? String ?? "", (f["arguments"] as? String ?? "").utf8.count)
         }
@@ -388,7 +389,7 @@ nonisolated struct Reader {
         case "response.reasoning_summary_part.added": return mused ? .thought("\n\n") : nil      // 想的一小节一小节来
         case "response.completed", "response.incomplete":
             if let u = reply?["usage"] as? [String: Any] { usage.modern(u) }
-            for (i, x) in (reply?["output"] as? [[String: Any]] ?? []).enumerated() where items[i] == nil { items[i] = x; cite(item: x) }
+            for (i, x) in (reply?["output"] as? [[String: Any]] ?? []).enumerated() where items[i] == nil || x["type"] as? String == "message" && (items[i]?["content"] as? [Any] ?? []).isEmpty { items[i] = x; cite(item: x) }      // 先占了位、一直没给内容的也补上
             closed = true
             why = kind == "response.completed" ? "done" : (reply?["incomplete_details"] as? [String: Any])?["reason"] as? String ?? "length"
             if text.isEmpty {      // 有的中转不一截一截给，说完了才把整段放在这里

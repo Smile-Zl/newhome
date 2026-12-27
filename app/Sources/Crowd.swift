@@ -10,12 +10,17 @@ nonisolated enum Crowd {
         let t = said.lowercased()
         func name(_ id: String) -> String { minds.first { $0.id == id }?.name.lowercased() ?? "" }
         /// 话里提到了哪几家，按出现的先后。名字长的先认：「旅行助手」「Kimi Pro」不算提到「助手」「Kimi」；两家叫一样的名字，就都算
+        /// 英文名字要是整个词：说到 JavaScript 不算叫了 Java
+        func whole(_ r: Range<String.Index>) -> Bool {
+            func inside(_ a: Character?, _ b: Character?) -> Bool { [a, b].allSatisfy { $0.map { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? false } }
+            return !inside(r.lowerBound > t.startIndex ? t[t.index(before: r.lowerBound)] : nil, t[r.lowerBound]) && !inside(t[t.index(before: r.upperBound)], r.upperBound < t.endIndex ? t[r.upperBound] : nil)
+        }
         func named(_ mark: String) -> [String] {
             var taken: [Range<String.Index>] = [], hits: [(String.Index, String)] = []
             for id in here.sorted(by: { name($0).count > name($1).count }) where !name(id).isEmpty {
                 var from = t.startIndex, met = false
                 while let r = t.range(of: mark + name(id), range: from..<t.endIndex) {
-                    if !taken.contains(where: { $0.overlaps(r) && $0 != r }) {
+                    if whole(r), !taken.contains(where: { $0.overlaps(r) && $0 != r }) {
                         taken.append(r)
                         if !met { hits.append((r.lowerBound, id)); met = true }
                     }

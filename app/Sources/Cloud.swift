@@ -137,8 +137,9 @@ nonisolated enum Cloud {
         }
         func pull(_ f: String) { try? fm.startDownloadingUbiquitousItem(at: dir.appending(path: f)) }
         pull("manifest.json")
+        func going(_ f: String) -> Bool { (try? dir.appending(path: f).resourceValues(forKeys: [.ubiquitousItemIsDownloadingKey]))?.ubiquitousItemIsDownloading == true }
         var left: [String]?, quiet = 0
-        while quiet < Int(timeout), !Task.isCancelled {      // 数次数，不看钟：切走的那一阵不算
+        while quiet < Int(timeout) || quiet < Int(timeout) * 4 && left?.contains(where: going) == true, !Task.isCancelled {      // 有一个大的还在下：多等一阵。数次数，不看钟：切走的那一阵不算
             quiet += 1
             if left == nil, ready("manifest.json"),
                let data = try? Data(contentsOf: dir.appending(path: "manifest.json")),

@@ -181,9 +181,10 @@ struct CoreTests {
         let two = try run([call(["function": ["name": "a", "arguments": "{\"x\":1}"]]), call(["function": ["name": "b", "arguments": "{\"y\":2}"]])])
         #expect(two.acts.map(\.name) == ["a", "b"] && Set(two.acts.map(\.id)).count == 2)
         let slow = try run([call(["function": ["name": "a", "arguments": "{}"]]), call(["function": ["name": "a", "arguments": "{\"x\":1}"]])])
-        #expect(slow.acts.count == 1)      // 先占个位，接着才给参数
+        #expect(slow.acts.count == 1 && JSON.read(slow.acts[0].input)?["x"] as? Int == 1)      // 先占个位，接着才给参数
         // 说完了才整段给的
         var late = Reader(.openai, newer: true)
+        _ = try late.take(#"data: {"type":"response.output_item.added","output_index":0,"item":{"type":"message","role":"assistant","content":[]}}"#)
         let all = try late.take(#"data: {"type":"response.completed","response":{"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"你好"}]}]}}"#)
         if case .text(let s)? = all { #expect(s == "你好") } else { Issue.record("没给出来") }
         #expect(try late.end().text == "你好" && late.closed)
@@ -696,6 +697,9 @@ struct CoreTests {
         let t = Mind(id: "trip", name: "旅行助手", base: "x", style: .openai, models: ["m"], model: "m"), h = Mind(id: "help", name: "助手", base: "x", style: .openai, models: ["m"], model: "m")
         func pair(_ s: String) -> [String] { Crowd.plan(said: s, members: ["help", "trip"], minds: [t, h], using: "help", recent: []).map { $0.who + ($0.gate ? "?" : "") } }
         #expect(pair("旅行助手，帮我看看，旅行助手") == ["trip", "help?"] && pair("旅行助手和助手都说说看") == ["trip", "help"])      // 名字里套着别家的名字：不算点到
+        let c = Mind(id: "c", name: "Claude", base: "x", style: .openai, models: ["m"], model: "m"), j = Mind(id: "j", name: "Java", base: "x", style: .openai, models: ["m"], model: "m")
+        func code(_ s: String) -> [String] { Crowd.plan(said: s, members: ["j", "c"], minds: [c, j], using: "j", recent: []).filter { !$0.gate }.map(\.who) }
+        #expect(code("Claude，看看这段 JavaScript") == ["c"] && code("java你来") == ["j"] && code("claude and java, go") == ["c", "j"])      // 英文名字要是整个词，挨着中文也认
         #expect(Crowd.plan(said: "嗨", members: ["deepseek"], minds: ms, using: "deepseek", recent: []).isEmpty)      // 一家不算群
         #expect(Crowd.strip("SAY\n我不同意") == "我不同意" && Crowd.strip("SAY：补一句") == "补一句")
         #expect(Crowd.strip("PASS") == "" && Crowd.strip("SA") == "" && Crowd.strip("PA") == "" && Crowd.strip("我觉得") == "我觉得")
