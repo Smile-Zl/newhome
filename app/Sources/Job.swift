@@ -664,11 +664,11 @@ extension Home {
     func playJobs() {
         let now = Date.now, made = Bubble(mine: false), set = Bubble(mine: false)
         seat("任务卡动起来", [Page.Line(id: UUID(), mine: true, text: "把这周的资料整理成一份文档", at: now)])
-        (made.text, made.at, made.who) = ("好，交给电脑了。", now, mind?.id)
-        (set.text, set.at, set.who) = ("都安排好了。", now.addingTimeInterval(400), mind?.id)
+        (made.text, made.at, made.who) = ("好，交给电脑了。", now, mind?.id ?? "")
+        (set.text, set.at, set.who) = ("都安排好了。", now.addingTimeInterval(400), mind?.id ?? "")
+        func rest(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        func show(_ b: Bubble, _ a: Act) { withAnimation(Motion.pick(Motion.settle)) { b.acts.append(a) } }
         Task {
-            func rest(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
-            func show(_ b: Bubble, _ a: Act) { withAnimation(Motion.pick(Motion.settle)) { b.acts.append(a) } }
             var s = Job.Seen()
             s.by = "DeepSeek"
             Jobs.shared.put(["v": s])
