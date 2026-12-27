@@ -3027,6 +3027,20 @@ struct UsageTests {
         let table = tall(Words(text: "| 名字 | 数量 | 说明 | 日期 |\n| --- | --- | --- | --- |\n" + (1...100).map { "| 第 \($0) 行 | \($0 * 3) | 这一格写得稍微长一点 | 12-\($0 % 28 + 1) |" }.joined(separator: "\n")))
         Logger(subsystem: "app.newhome", category: "web").notice("几万字一条 一千行代码 \(code.1.description, privacy: .public) 一百行表格 \(table.1.description, privacy: .public)")
         #expect(abs(old.0 - new.0) < 30, "整段高 \(old.0)，切开高 \(new.0)")
+        // 又多写了一行：整段的从头排，切开的只排最后一截
+        let lines = (1...600).map { "    let value\($0) = compute(\($0))" }
+        func more(_ on: Bool) -> (CGFloat, Duration) {
+            func page(_ n: Int) -> AnyView { AnyView(Words(text: "```swift\n" + lines.prefix(n).joined(separator: "\n")).environment(\.flowing, on).frame(width: 340)) }
+            let h = UIHostingController(rootView: page(590)), size = CGSize(width: 340, height: CGFloat.greatestFiniteMagnitude)
+            _ = h.sizeThatFits(in: size)
+            var tall: CGFloat = 0
+            let took = ContinuousClock().measure { for n in 591...600 { h.rootView = page(n); tall = h.sizeThatFits(in: size).height } }
+            return (tall, took)
+        }
+        let whole = more(false), sheets = more(true)
+        Logger(subsystem: "app.newhome", category: "web").notice("几万字一条 代码多写十行 整段 \(whole.1.description, privacy: .public) 切开 \(sheets.1.description, privacy: .public) 高 \(whole.0) \(sheets.0)")
+        #expect(abs(whole.0 - sheets.0) < 20, "代码整段高 \(whole.0)，切开高 \(sheets.0)")
+        #expect(Sheets.cut((1...95).map(String.init).joined(separator: "\n")).count == 3 && Sheets.cut("a\n\nb").joined(separator: "\n") == "a\n\nb")
     }
 
     @Test func 说明书按需查() {

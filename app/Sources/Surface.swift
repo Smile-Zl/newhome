@@ -108,6 +108,7 @@ nonisolated enum Neon {
 
 extension EnvironmentValues {
     @Entry var overPhoto = false       // 这一页自己放了照片当背景（主题没放）
+    @Entry var flowing = false         // 这一条正往外写着
     @Entry var frosted = false         // 设置这一类页面：不跟主题，毛玻璃底上用系统的样子
     @Entry var groundBehind = false    // iPad 左右分栏：聊天的底由外面整屏铺（列表那块玻璃底下也是它），聊天自己不画
     @Entry var neonSlot: Int = 0       // 霓虹「轮流」：这张卡排第几

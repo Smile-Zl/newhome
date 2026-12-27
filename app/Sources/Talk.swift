@@ -772,7 +772,7 @@ private struct Row: View {
                     let parts = Row.pieces(bubble.shown, live: home.writing && home.current === bubble, hideActs: paint.act == "hide")
                     ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
                         let stuck = self.stuck(i, parts)
-                        Words(text: part.text).foregroundStyle(paint.theirInk.color)
+                        Words(text: part.text).foregroundStyle(paint.theirInk.color).environment(\.flowing, home.writing && home.current === bubble)
                             .accessibilityHint(String(localized: "\(who)说的"))
                             .padding(.horizontal, paint.theirs == nil ? 0 : paint.pad).padding(.vertical, paint.theirs == nil ? 0 : (paint.pad * 0.62).rounded())
                             .background { if let c = paint.theirs { BubbleFill(color: c.color, ink: paint.theirInk.color, pattern: paint.theirPattern, corner: paint.corner, style: paint.bubbleStyle, alpha: paint.alpha, who: 1) } }

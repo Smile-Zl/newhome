@@ -205,9 +205,27 @@ struct Words: View {
     }
 }
 
+/// 写到一半的长代码：四十行一截，写好的那几截不再重排（一千行整段排一次要半秒）。写完了还是一整块，长按能整块选
+struct Sheets: View {
+    let text: String
+    nonisolated static let long = 2400      // 按字节数：短的不切
+    nonisolated static func cut(_ s: String) -> [String] {
+        let rows = s.split(separator: "\n", omittingEmptySubsequences: false)
+        return stride(from: 0, to: rows.count, by: 40).map { rows[$0..<min($0 + 40, rows.count)].joined(separator: "\n") }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { ForEach(Array(Sheets.cut(text).enumerated()), id: \.offset) { Sheet(text: $0.element) } }
+    }
+    private struct Sheet: View {
+        let text: String
+        var body: some View { Text(text).font(.ui(.callout).monospaced()) }
+    }
+}
+
 private struct PieceView: View {
     let piece: Piece
     @Environment(\.paint) private var paint
+    @Environment(\.flowing) private var flowing
     @State private var copied = false
 
     var body: some View {
@@ -266,7 +284,9 @@ private struct PieceView: View {
                     .task(id: copied) { if copied { try? await Task.sleep(for: .seconds(2)); copied = false } }
                 }
                 .padding(.horizontal, 14).padding(.top, 10)
-                ScrollView(.horizontal) { Text(s).font(.ui(.callout).monospaced()).textSelection(.enabled).padding(14) }
+                ScrollView(.horizontal) {
+                    if flowing, s.utf8.count > Sheets.long { Sheets(text: s).padding(14) } else { Text(s).font(.ui(.callout).monospaced()).textSelection(.enabled).padding(14) }
+                }
                     .scrollIndicators(.hidden)
             }
             .card(strong: true)
