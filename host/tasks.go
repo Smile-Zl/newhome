@@ -512,6 +512,7 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 	}
 
 	quiet := t.Watch != nil // 盯网页：没变化不吭声，不留运行记录
+	expired := t.Watch != nil && time.Now().After(t.Watch.Until) // 到截止时间了：最后说一声没等到
 	if !quiet {
 		h.st.Do(func(s *State) error {
 			s.Runs = append(s.Runs, Run{ID: runID, Task: t.ID, State: "running", Started: time.Now()})
@@ -558,10 +559,10 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 			}
 			tk.NextAt, tk.State = h.after(*tk, res.Hit, err)
 		}
-		if quiet && !res.Hit && err == nil {
+		if quiet && !res.Hit && err == nil && !expired {
 			return nil
 		}
-		if quiet { // 盯到了（或者出错）才留一条
+		if quiet { // 盯到了、出错了、到截止时间了才留一条
 			s.Runs = append(s.Runs, Run{ID: runID, Task: t.ID, Started: time.Now()})
 		}
 		for i := range s.Runs {
@@ -580,7 +581,7 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 		s.log(t.ID, runID, state, firstLine(text, 200))
 		return nil
 	})
-	if !quiet || res.Hit || err != nil {
+	if !quiet || res.Hit || err != nil || expired {
 		h.notify(t.Phone)
 	}
 }

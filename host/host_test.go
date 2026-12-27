@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
@@ -632,5 +633,36 @@ func TestClaudeVersion(t *testing.T) {
 		if versionAtLeast(s, 2, 1, 295) != ok {
 			t.Fatal("版本判断不对：", s)
 		}
+	}
+}
+
+// 天天跑的任务跑了几百次，别的任务的结果还看得到
+func TestListKeepsOldTasks(t *testing.T) {
+	st, _ := Open(t.TempDir())
+	h := NewHost(st)
+	st.Do(func(s *State) error {
+		s.Tasks = []Task{{ID: "often", Phone: "p"}, {ID: "once", Phone: "p"}}
+		s.Runs = append(s.Runs, Run{ID: "old", Task: "once", State: "done", Started: time.Now().AddDate(0, -5, 0)})
+		for i := range 300 {
+			s.Runs = append(s.Runs, Run{ID: fmt.Sprint(i), Task: "often", State: "done", Started: time.Now().Add(-time.Duration(i) * time.Hour)})
+		}
+		return nil
+	})
+	runs := h.List("p", 0)["runs"].([]Run)
+	if len(runs) != 101 || runs[100].ID != "old" || runs[0].ID != "0" {
+		t.Fatal("以前的任务没了：", len(runs))
+	}
+}
+
+// 盯网页盯到截止时间：要留一条说没等到
+func TestWatchEndsWithWord(t *testing.T) {
+	st, _ := Open(t.TempDir())
+	h := NewHost(st)
+	task := Task{ID: "w", Phone: "p", Title: "降价", State: "active", Watch: &Watch{URL: "https://example.com", Every: 15, Until: time.Now().Add(-time.Hour)}}
+	st.Do(func(s *State) error { s.Tasks = []Task{task}; return nil })
+	h.runOnce(context.Background(), task)
+	runs := h.List("p", 0)["runs"].([]Run)
+	if len(runs) != 1 || runs[0].State != "done" || !strings.Contains(runs[0].Summary, "没等到") {
+		t.Fatal("到期了没说：", runs)
 	}
 }

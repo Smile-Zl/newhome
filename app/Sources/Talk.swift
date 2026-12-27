@@ -806,6 +806,8 @@ private struct Row: View {
                         if last {
                             // 密钥不对，再试多少次都一样：直接去换（存过再打开的只剩那句话，照字认）
                             if t == .key || [Trouble.key.words, "密钥不正确"].contains(t.words), let m = home.minds.first(where: { $0.id == bubble.who }) ?? home.mind, let p = Provider.all.first(where: { $0.id == m.keyID }) { Button("更新密钥") { home.connecting = p } }
+                            // 这个模型没有了：也一样，直接去换
+                            if t.words == Trouble.noModel, let m = home.minds.first(where: { $0.id == bubble.who }) ?? home.mind { Button("更换模型") { home.profile = m.id } }
                             if !home.gone(bubble) { Button("再试一次") { home.again() } }
                         }
                     }

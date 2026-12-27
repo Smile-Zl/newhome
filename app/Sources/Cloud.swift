@@ -175,6 +175,12 @@ extension Home {
         Task { _ = await cloudBackupNow() }
     }
 
+    /// 开着的时候补一份：隔了两天以上的（很久没来，或者东西多，退到后台那点时间总不够）。平常还是退到后台时备
+    func cloudLate() {
+        guard UIApplication.shared.applicationState == .active, !writing, cloudAt.map({ Date.now.timeIntervalSince($0) > 2 * Cloud.every }) ?? true else { return }
+        cloudAuto()
+    }
+
     /// 现在就备份到 iCloud。回一句说明（成了是 nil）。
     /// 跟系统要一段后台时间：做到一半退到后台也能做完；时间到了还没做完就放弃这次，不硬撑
     func cloudBackupNow() async -> String? {

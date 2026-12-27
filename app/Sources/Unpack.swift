@@ -22,8 +22,8 @@ extension Home {
             guard await handsFree() else { return }      // 读着读着走开了、打起电话、改起东西来了：完了再放
             let words = [p.note, p.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
             if !words.isEmpty || !got.pictures.isEmpty || !got.took.isEmpty {
-                let sure = aim(p)
-                goChat += 1      // 少了几样的不替人发：放进输入框，看过再发
+                let sure = aim(p) && Date.now.timeIntervalSince(p.at) < 86_400
+                goChat += 1      // 少了几样的、放了一天以上才取到的不替人发：放进输入框，看过再发
                 if !(sure && got.missed.isEmpty && !p.note.isEmpty && send(words, got.pictures, got.took)) {
                     lay(Drop(chat: id, text: words, pictures: got.pictures, files: got.took))
                     if await !keptUnsent() { landed.insert(p.id) }      // 图写进手机了，分享来的那份才清

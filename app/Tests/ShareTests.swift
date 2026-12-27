@@ -143,6 +143,15 @@ import UIKit
             #expect(again.id == chat && again.holding == wants)
             again.stop()
         }
+        // 隔了三天才回来：不自己发出去，摆成没回完的；很旧的跟进通知点开也只放进输入框
+        let old = Page.Line(id: UUID(), mine: true, text: "二十分钟后提醒我", at: .now.addingTimeInterval(-3 * 86_400)), away = Shelf(.temporaryDirectory.appending(path: UUID().uuidString))
+        try away.save(Page(id: chat, lines: [old]), [Entry(id: chat, title: "提醒", date: .now)])
+        UserDefaults.standard.set([chat.uuidString: old.id.uuidString], forKey: "owed")
+        let late = Home(shelf: away)
+        late.takeOwed()
+        #expect(late.id == chat && !late.holding && late.bubbles.count == 2 && late.bubbles.last?.trouble != nil)
+        late.followed("快递到没到", chat: chat, at: .now.addingTimeInterval(-3 * 86_400))
+        #expect(!late.holding && !late.writing && late.drop?.text.contains("快递到没到") == true)
 
         var l = Page.Line(id: UUID(), mine: false, text: "")
         l.acts = [Act(id: "a", name: "remind", input: "{}", result: "定好了"), Act(id: "b", name: "remind", input: "{}")]

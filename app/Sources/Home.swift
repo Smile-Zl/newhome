@@ -1335,6 +1335,13 @@ import UserNotifications
             b.hearing = true
             return hear(b, url)
         }
+        // 隔了一天以上才回来：当时要的多半过时了（「二十分钟后提醒我」），不自己发出去。摆成没回完的，对方要就点「再试一次」
+        if !tardy, let said = bubbles.last(where: { $0.id == line })?.at, Date.now.timeIntervalSince(said) > 86_400 {
+            let b = Bubble(mine: false)
+            (b.at, b.who, b.trouble) = (.now, mind?.id ?? "", .other(String(localized: "回复已中断")))
+            bubbles.append(b)
+            return save()
+        }
         due = tardy ? line : nil
         later()
     }

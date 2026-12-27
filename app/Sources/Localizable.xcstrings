@@ -16845,6 +16845,22 @@
         }
       }
     },
+    "更换模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Model"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更换模型"
+          }
+        }
+      }
+    },
     "更换照片": {
       "localizations": {
         "en": {

@@ -114,7 +114,8 @@ extension Home {
     }
 
     /// 她点开了跟进的通知：回到那段对话，替她问一句
-    func followed(_ about: String, chat: UUID?, every: String? = nil, ai: String? = nil) {
+    /// at：那条通知是什么时候来的。隔了一天以上才点的不替对方发（这件事多半已经过去了），放进输入框，看一眼再发
+    func followed(_ about: String, chat: UUID?, every: String? = nil, ai: String? = nil, at: Date = .now) {
         let ask = every.map { String(localized: "〔跟进〕\($0) 要办的：\(about)。到时间了，现在帮我办。") } ?? String(localized: "〔跟进〕你之前说到时间帮我盯着：\(about)。现在帮我看看怎么样了。")
         playing = nil
         goChat += 1
@@ -125,7 +126,7 @@ extension Home {
         }
         open(chat)
         guard id == chat else { return }
-        guard mind != nil else { lay(Drop(chat: id, text: ask, pictures: [], files: [])); return }      // 还没接 AI（刚换了手机）：放进输入框，接上了再发
+        guard mind != nil, Date.now.timeIntervalSince(at) < 86_400 else { lay(Drop(chat: id, text: ask, pictures: [], files: [])); return }      // 还没接 AI（刚换了手机）：放进输入框，接上了再发
         // 群里当初答应的那家断开了、不在群里了：不替对方发给别家，放进输入框，看一眼再发
         if members.count > 1, let ai, isGroup ? !members.contains(ai) || !minds.contains(where: { $0.id == ai }) : mind?.id != ai {
             lay(Drop(chat: id, text: ask, pictures: [], files: []))
