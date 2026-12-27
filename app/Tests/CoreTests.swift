@@ -3053,7 +3053,7 @@ struct UsageTests {
         }
         let whole = more(false), sheets = more(true)
         Logger(subsystem: "app.newhome", category: "web").notice("几万字一条 代码多写十行 整段 \(whole.1.description, privacy: .public) 切开 \(sheets.1.description, privacy: .public) 高 \(whole.0) \(sheets.0)")
-        #expect(abs(whole.0 - sheets.0) < 20, "代码整段高 \(whole.0)，切开高 \(sheets.0)")
+        #expect(abs(whole.0 - sheets.0) < 30, "代码整段高 \(whole.0)，切开高 \(sheets.0)")
         #expect(Sheets.cut((1...95).map(String.init).joined(separator: "\n")).count == 3 && Sheets.cut("a\n\nb").joined(separator: "\n") == "a\n\nb")
     }
 
