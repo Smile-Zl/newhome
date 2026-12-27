@@ -208,7 +208,7 @@ struct CoreTests {
         if case .other(let s)? = c.hidden(Trouble.other(String(repeating: "长", count: 5000))) as? Trouble { #expect(s.count == 601) } else { Issue.record("没了") }
     }
 
-    @Test func 绕圈子和写不成数的() {
+    @MainActor @Test func 绕圈子和写不成数的() {
         func done(_ input: String, _ result: String) -> Act { var a = Act(id: "1", name: "remind_at", input: input); a.result = result; return a }
         let ask = Act(id: "2", name: "remind_at", input: #"{"text": "吃药", "at": "2026-12-28 09:00"}"#)
         #expect(Tool.twice(ask, [done(#"{"at":"2026-12-28 09:00","text":"吃药"}"#, "定好了")]))
