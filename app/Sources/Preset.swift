@@ -25,7 +25,7 @@ struct Preset: Identifiable, Sendable {
         "倒数日": ["3d4e4396e5b1e5fd", "728df474fdc51d50", "cddb6263de0d469d", "0efcb65d095cbe25", "8b47cdae0e71890e", "ab2731371ccffad4", "ffc4e5080ce5bfff", "2a67e164f4c5cf4a", "e38100ee1164adcf"],
         "番茄钟": ["1c625d51ad963eca", "98c2323bbf0eaaa0", "5734e278266c46fe", "211e813de2349072", "f234e7fbd2da73a3", "77703f811ceebdfc", "eef414633fd755e8", "780a43a641983ffe", "0b4c6928eb6fd9f8", "aa67b0ba44063c00", "ec14dd5f84fa7672", "ea35a021fefd9534"],
         "习惯打卡": ["934948f49c3037ff", "4725bfcc050b7c4a", "ab74391f3cb2db0c", "4a1ca7a221edffea", "dade4f450f9d3160", "7a2856e4f2e034b0", "822a1c51720b8823", "713c9f3bc16a2df1"],
-        "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799", "845fa634ddc3260e", "bc28cfc37205f951"],
+        "反馈": ["7610cd263d684ae7", "0efd6523109f5b49", "9f5cd625ad6de799", "845fa634ddc3260e", "bc28cfc37205f951", "f4bea1b76b9dbed8"],
     ]
     nonisolated static func fingerprint(_ d: Data) -> String { SHA256.hash(data: d).prefix(8).map { String(format: "%02x", $0) }.joined() }
 
