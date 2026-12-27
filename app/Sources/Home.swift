@@ -114,7 +114,7 @@ import UserNotifications
     @ObservationIgnored private(set) var parts: [Page.Part] = []      // 早的那几截
     @ObservationIgnored var tidying: Task<Pressed?, Never>?      // 正在后台压前情提要
     @ObservationIgnored var tidyStuck = false      // 后台压过一次没成：这段先不再试，等真装不下了再压
-    @ObservationIgnored var squeezeWait: Date?      // 发之前压过一次没成：到这个时候以前不再试，不然每说一句都多等一回、多花一次
+    @ObservationIgnored var squeezeWait: (until: Date, by: String)?      // 发之前压过一次没成：到这个时候以前，这个模型不再试，不然每说一句都多等一回、多花一次
     private(set) var entries: [Entry]
     private(set) var minds: [Mind]
     private(set) var using: String
@@ -1528,13 +1528,13 @@ import UserNotifications
                 // 快装不下了：先把早的一半压成前情提要
                 try unveiled()
                 try await checkRecap()
-                if estimate(mind.model) > mind.context * 8 / 10, squeezeWait.map({ $0 < .now }) ?? true {
+                if estimate(mind.model) > mind.context * 8 / 10, tidying != nil || squeezeWait.map({ $0.until < .now || $0.by != mind.id + mind.model }) ?? true {
                     do {
                         if try await squeeze(client, mind: mind, before: opening, chat: chat) {
                             squeezes += 1
                             await remind(query, carry: carry, owner: owner, chat: chat)
                         }
-                    } catch { if !Task.isCancelled, id == chat { squeezeWait = .now.addingTimeInterval(600) } }      // 只是估着快满了：没压成也照原样发一次，真装不下那一家会说
+                    } catch { if !Task.isCancelled, id == chat { squeezeWait = (.now.addingTimeInterval(600), mind.id + mind.model) } }      // 只是估着快满了：没压成也照原样发一次，真装不下那一家会说
                 }
                 if Task.isCancelled || id != chat { return }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说

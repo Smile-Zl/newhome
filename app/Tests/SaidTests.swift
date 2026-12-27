@@ -71,7 +71,8 @@ import Testing
         #expect(warm.times == 1 && !warm.faded && warm.strength() > 0.9)      // 又说起了：新鲜了；同一天说两回只算一次
         // 同一句原话重新整理一遍：不算又说起。换一句才算
         let one = Quote(source: "chat", chat: "c", message: "m1", start: 0, end: 4), two = Quote(source: "chat", chat: "c", message: "m2", start: 0, end: 4)
-        for (q, d) in [(one, 0.0), (one, 2), (two, 4)] { try await v.again(tea.id, quotes: [q], at: .now.addingTimeInterval(d * 86_400)) }
+        let wide = Quote(source: "chat", chat: "c", message: "m1", start: 0, end: 9), late = Quote(source: "chat", chat: "c", message: "m1", start: 2, end: 9)
+        for (q, d) in [(one, 0.0), (one, 1), (wide, 2), (late, 3), (two, 4)] { try await v.again(tea.id, quotes: [q], at: .now.addingTimeInterval(d * 86_400)) }
         #expect(try await v.memo(tea.id)?.times == 2)
         let around = try await v.within(Date.now.addingTimeInterval(-4 * 86_400)...Date.now.addingTimeInterval(-2 * 86_400))
         #expect(around.contains { $0.id == hike.id } && !around.contains { $0.id == tea.id })

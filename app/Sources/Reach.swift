@@ -135,7 +135,7 @@ extension Home {
         let timer = Task { try? await Task.sleep(for: .seconds(room)); work.cancel() }
         let got = try? await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
         timer.cancel()
-        guard let said = got ?? nil, Reach.read(said.text) != nil else {      // 没回、回得不成样子（写到一半断了）
+        guard let said = got ?? nil, !said.cut || Reach.read(said.text) != nil else {      // 没回、写到一半断了
             if Task.isCancelled { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)) } else { Reach.missed(m.id) }      // 被打断的：过一会儿再来
             return
         }
