@@ -3057,6 +3057,24 @@ struct UsageTests {
         #expect(Sheets.cut((1...95).map(String.init).joined(separator: "\n")).count == 3 && Sheets.cut("a\n\nb").joined(separator: "\n") == "a\n\nb")
     }
 
+    @Test func 旧设置读得回来() throws {
+        // 早先「偶尔」「每天」主动消息：都算开着；没用了的「夜间不打扰」不碍事
+        func reach(_ s: String) throws -> Companion.Reach { try JSONDecoder().decode(Companion.self, from: Data(#"{"memory":"split","reach":"\#(s)","quiet":false,"prompt":"短一点"}"#.utf8)).reach }
+        #expect(try reach("sometimes") == .auto && reach("daily") == .auto && reach("auto") == .auto && reach("off") == .off)
+        #expect(try JSONDecoder().decode(Companion.self, from: JSONEncoder().encode(Companion(memory: .shared))).memory == .shared)
+        // 实时语音早先只有一个总开关：升级时记到当时接着的头上，以后新接的不跟着开
+        let d = UserDefaults.standard, was = (d.object(forKey: "call.realtime"), d.object(forKey: "call.realtime.each"))
+        defer { d.set(was.0, forKey: "call.realtime"); d.set(was.1, forKey: "call.realtime.each") }
+        func mind(_ k: String, _ base: String) -> Mind { Mind(id: k, name: k, base: base, style: .openai, models: ["m"], model: "m") }
+        let old = mind("openai", "https://api.openai.com/v1"), new = mind("gemini", "https://generativelanguage.googleapis.com/v1beta/openai")
+        d.removeObject(forKey: "call.realtime.each"); d.set(true, forKey: "call.realtime")
+        Realtime.settle([old])
+        #expect(Realtime.on(old) && !Realtime.on(new) && d.object(forKey: "call.realtime") == nil)
+        Realtime.set(false, for: old)
+        Realtime.settle([old, new])
+        #expect(!Realtime.on(old) && !Realtime.on(new))
+    }
+
     @MainActor @Test func 隐私政策两份都在() {
         for lang in ["zh", "en"] {
             let t = PolicyPage.text(lang)

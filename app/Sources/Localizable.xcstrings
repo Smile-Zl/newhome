@@ -1729,22 +1729,6 @@
         }
       }
     },
-    "Yowo 尚未获得通知权限，主动消息已关闭。请前往「设置 → Yowo → 通知」允许通知后再开启。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yowo doesn’t have permission to send notifications, so Proactive Messages has been turned off. Allow notifications in Settings → Yowo → Notifications, then turn it on again."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yowo 尚未获得通知权限，主动消息已关闭。请前往「设置 → Yowo → 通知」允许通知后再开启。"
-          }
-        }
-      }
-    },
     "Yowo 没有「提醒事项」权限。请在 iPhone 的「设置 → Yowo」中开启": {
       "localizations": {
         "en": {
@@ -1901,22 +1885,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "iCloud 未开启，或此设备未登录 iCloud"
-          }
-        }
-      }
-    },
-    "iPhone 内置": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone Built-In"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone 内置"
           }
         }
       }
@@ -2141,22 +2109,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "「朗读」和语音通话均使用此处选择的声音，实时语音除外。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，费用由该服务收取；出错时会自动改用 iPhone 自带的声音。"
-          }
-        }
-      }
-    },
-    "〔今天的简报〕帮我看看今天：天气（我在哪你记得就直接查，不知道就问我）、今天的日程和待办、有什么要提前准备或者注意的。简短一点，像早上随口跟我说那样，最后一句问问我今天有没有要你帮忙盯着的事。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "[Today’s Briefing] Take a look at my day: the weather (check it directly if you remember where I am, or ask me), today’s events and to-dos, and anything I should prepare for or watch out for. Keep it short, like you’re telling me over breakfast, and end by asking if there’s anything you should keep an eye on for me today."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "〔今天的简报〕帮我看看今天：天气（我在哪你记得就直接查，不知道就问我）、今天的日程和待办、有什么要提前准备或者注意的。简短一点，像早上随口跟我说那样，最后一句问问我今天有没有要你帮忙盯着的事。"
           }
         }
       }
@@ -2529,22 +2481,6 @@
         }
       }
     },
-    "不使用备用服务": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Fallback Service"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不使用备用服务"
-          }
-        }
-      }
-    },
     "不允许": {
       "localizations": {
         "en": {
@@ -2669,22 +2605,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "与它的单独对话将无法继续发送消息，其授权也将被撤销。对话记录和记忆将会保留，重新连接后可继续使用。"
-          }
-        }
-      }
-    },
-    "专注和休息计时，时长可调整": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Times your focus sessions and breaks, with adjustable lengths"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "专注和休息计时，时长可调整"
           }
         }
       }
@@ -3201,22 +3121,6 @@
         }
       }
     },
-    "今天的简报": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Today’s Briefing"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今天的简报"
-          }
-        }
-      }
-    },
     "今日 %@ token": {
       "localizations": {
         "en": {
@@ -3261,22 +3165,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "今日安排"
-          }
-        }
-      }
-    },
-    "今日推荐": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Today’s Picks"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日推荐"
           }
         }
       }
@@ -4237,22 +4125,6 @@
         }
       }
     },
-    "例如：先说结论，再讲细节": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "e.g., Lead with the conclusion, then give details"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如：先说结论，再讲细节"
-          }
-        }
-      }
-    },
     "例如：我每周三休息": {
       "localizations": {
         "en": {
@@ -4265,22 +4137,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "例如：我每周三休息"
-          }
-        }
-      }
-    },
-    "例如：说话简洁，偶尔幽默": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "e.g., Concise, with occasional humor"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如：说话简洁，偶尔幽默"
           }
         }
       }
@@ -4765,22 +4621,6 @@
         }
       }
     },
-    "偶尔": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Occasionally"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "偶尔"
-          }
-        }
-      }
-    },
     "允许": {
       "localizations": {
         "en": {
@@ -5145,6 +4985,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部恢复默认"
+          }
+        }
+      }
+    },
+    "全部模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Models"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部模型"
           }
         }
       }
@@ -6957,22 +6813,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "发布太频繁，请稍后再试"
-          }
-        }
-      }
-    },
-    "发帖反馈问题和建议，查看开发者的回复": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Post problems and suggestions, and read replies from the developer."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发帖反馈问题和建议，查看开发者的回复"
           }
         }
       }
@@ -9077,22 +8917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "备份时间：%@。"
-          }
-        }
-      }
-    },
-    "备用服务": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fallback Service"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "备用服务"
           }
         }
       }
@@ -12297,22 +12121,6 @@
         }
       }
     },
-    "已连接的服务不支持图片生成。可连接 GPT、Gemini、Qwen、GLM、SiliconFlow 或 MiniMax。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your connected services don’t support image generation. You can connect GPT, Gemini, Qwen, GLM, SiliconFlow, or MiniMax."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已连接的服务不支持图片生成。可连接 GPT、Gemini、Qwen、GLM、SiliconFlow 或 MiniMax。"
-          }
-        }
-      }
-    },
     "已连接，共 %lld 个设备": {
       "localizations": {
         "en": {
@@ -12661,38 +12469,6 @@
         }
       }
     },
-    "开启后，由 AI 决定何时主动发消息，没有需要说的内容时不会打扰。在后台使用你的 API 密钥运行，计入用量。后台唤醒时间由 iPhone 决定，可能间隔数小时。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When on, the AI decides when to message you and won’t disturb you when there’s nothing to say. It runs in the background with your API key and counts toward usage. iPhone decides when background activity can run, which may be several hours apart."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开启后，由 AI 决定何时主动发消息，没有需要说的内容时不会打扰。在后台使用你的 API 密钥运行，计入用量。后台唤醒时间由 iPhone 决定，可能间隔数小时。"
-          }
-        }
-      }
-    },
-    "开启后，由 AI 决定何时主动发消息；没有需要说的内容时不会打扰。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When on, the AI decides when to message you and won’t disturb you when there’s nothing to say."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开启后，由 AI 决定何时主动发消息；没有需要说的内容时不会打扰。"
-          }
-        }
-      }
-    },
     "开启局域网访问：Ollama 设置 OLLAMA_HOST=0.0.0.0；LM Studio 开启「在局域网中提供服务」": {
       "localizations": {
         "en": {
@@ -12785,22 +12561,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "强阵雨"
-          }
-        }
-      }
-    },
-    "当前对话的 AI 支持图片时，原图直接发送给它。不支持时，会先询问你，再把原图发送给这里选择的备用服务识别，识别结果随消息发送给当前 AI。不使用备用服务、或所选服务不可用时，只在本机识别图片中的文字和画面内容，识别结果随消息发送给当前 AI。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If the AI in the current conversation supports images, the original image is sent to it directly. If not, you’ll be asked first, then the image is sent to the fallback service selected here for recognition, and the result is sent to the current AI with your message. If no fallback service is used or the selected service is unavailable, the text and content of the image are recognized on device and the result is sent with your message."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前对话的 AI 支持图片时，原图直接发送给它。不支持时，会先询问你，再把原图发送给这里选择的备用服务识别，识别结果随消息发送给当前 AI。不使用备用服务、或所选服务不可用时，只在本机识别图片中的文字和画面内容，识别结果随消息发送给当前 AI。"
           }
         }
       }
@@ -13765,18 +13525,18 @@
         }
       }
     },
-    "打开 Yowo 并开始录音，录音结束后发送给 AI。": {
+    "打开 Yowo 并开始录音，录完轻点发送。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opens Yowo and starts recording. When you finish, it is sent to the AI."
+            "value": "Opens Yowo and starts recording. Tap Send when you finish."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 Yowo 并开始录音，录音结束后发送给 AI。"
+            "value": "打开 Yowo 并开始录音，录完轻点发送。"
           }
         }
       }
@@ -14253,22 +14013,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "挂断"
-          }
-        }
-      }
-    },
-    "按张计费，费用由所选服务收取。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Billed per image by the selected service."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按张计费，费用由所选服务收取。"
           }
         }
       }
@@ -18921,22 +18665,6 @@
         }
       }
     },
-    "查看距离考试、生日、纪念日还有几天": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See how many days are left until exams, birthdays, and anniversaries."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看距离考试、生日、纪念日还有几天"
-          }
-        }
-      }
-    },
     "查看首页": {
       "localizations": {
         "en": {
@@ -20101,22 +19829,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在聆听"
-          }
-        }
-      }
-    },
-    "正在获取%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Getting %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在获取%@"
           }
         }
       }
@@ -21417,22 +21129,6 @@
         }
       }
     },
-    "每天打卡，查看连续天数": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check in every day and see your streak."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每天打卡，查看连续天数"
-          }
-        }
-      }
-    },
     "每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。": {
       "localizations": {
         "en": {
@@ -22633,38 +22329,6 @@
         }
       }
     },
-    "由 AI 决定": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Let AI Decide"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "由 AI 决定"
-          }
-        }
-      }
-    },
-    "由 AI 决定何时主动发消息。在后台使用你的 API 密钥，计入用量；系统专注模式开启时同样静音。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The AI decides when to message you. It runs in the background with your own API key and counts toward usage. Messages are silenced when a Focus is on."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "由 AI 决定何时主动发消息。在后台使用你的 API 密钥，计入用量；系统专注模式开启时同样静音。"
-          }
-        }
-      }
-    },
     "由 AI 添加描述": {
       "localizations": {
         "en": {
@@ -23573,6 +23237,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "系统中已找不到此提醒，可让 AI 重新设定。"
+          }
+        }
+      }
+    },
+    "系统声音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Voice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统声音"
           }
         }
       }
@@ -24665,22 +24345,6 @@
         }
       }
     },
-    "获取": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Get"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "获取"
-          }
-        }
-      }
-    },
     "获取 API 密钥": {
       "localizations": {
         "en": {
@@ -24697,22 +24361,6 @@
         }
       }
     },
-    "获取%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Get %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "获取%@"
-          }
-        }
-      }
-    },
     "获取位置": {
       "localizations": {
         "en": {
@@ -24725,22 +24373,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "获取位置"
-          }
-        }
-      }
-    },
-    "获取失败，请稍后重试": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unable to get the app. Try again later."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "获取失败，请稍后重试"
           }
         }
       }
@@ -25173,22 +24805,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "记录"
-          }
-        }
-      }
-    },
-    "记录支出和收入，按月查看开销": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Track spending and income, and see where your money goes each month."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "记录支出和收入，按月查看开销"
           }
         }
       }
@@ -27057,22 +26673,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "轻点两下移除"
-          }
-        }
-      }
-    },
-    "轻点以让 AI 为你查看今天的天气、日程和待办。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap to have the AI check today’s weather, events, and to-dos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "轻点以让 AI 为你查看今天的天气、日程和待办。"
           }
         }
       }

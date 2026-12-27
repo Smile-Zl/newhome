@@ -622,10 +622,10 @@ struct BrowserSide: ViewModifier {
             .safeAreaInset(edge: .trailing, spacing: 0) {
                 if wide, home.browsing {
                     HStack(spacing: 0) { Divider(); BrowserPage(covers: false).frame(width: side) }
-                        .transition(.move(edge: .trailing))
+                        .transition(UIAccessibility.isReduceMotionEnabled ? AnyTransition.opacity : .move(edge: .trailing))
                 }
             }
-            .animation(Motion.pick(Motion.layout), value: home.browsing)
+            .animation(UIAccessibility.isReduceMotionEnabled ? nil : Motion.layout, value: home.browsing)      // 减弱动态效果：聊天那一栏也不跟着挤
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
             .sheet(isPresented: Binding { !wide && home.browsing } set: { if !$0 { home.browsing = false } }, onDismiss: { home.playWaiting() }) {
                 BrowserPage(covers: true).modifier(Follow())

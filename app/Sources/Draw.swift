@@ -492,8 +492,9 @@ struct DrawnPicture: View {
                 .clipShape(.rect(cornerRadius: 16))
                 .contentShape(.rect(cornerRadius: 16))
                 .onTapGesture { open = true }
+                .zoomSource("drawn." + name)
                 .accessibilityLabel("生成的图片").accessibilityAddTraits(.isButton)
-                .fullScreenCover(isPresented: $open) { PictureViewer(name: name) }
+                .fullScreenCover(isPresented: $open) { PictureViewer(name: name).zoomTarget("drawn." + name) }
         }
     }
 }

@@ -150,7 +150,6 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let chat = (response.notification.request.content.userInfo["chat"] as? String).flatMap(UUID.init(uuidString:))
-        let brief = response.notification.request.content.userInfo["brief"] as? Bool == true
         let follow = response.notification.request.content.userInfo["follow"] as? String
         let found = response.notification.request.content.userInfo["found"] != nil      // 后台查好了结果的
         let ticket = response.notification.request.identifier
@@ -174,11 +173,10 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         case "snooze60": Notify.snooze(response.notification.request, minutes: 60, done: done); return
         default: break
         }
-        let tapped = Date.now, somewhere = call != nil || app != nil || brief || found || follow != nil || chat != nil
+        let tapped = Date.now, somewhere = call != nil || app != nil || found || follow != nil || chat != nil
         let go: @MainActor @Sendable () -> Void = {
             if let call { Home.shared?.calledBack(call, chat: chat, ai: ai, at: at, tapped: tapped); return }      // 点了约好的回聊：直接接通
             if let app, let u = URL(string: "newhome://app/\(app)") { Home.shared?.open(u); return }      // 小应用定的（番茄钟到点）：回到那个小应用
-            if brief { Home.shared?.morning(); return }      // 点了「今天的简报」
             if Scout.found(ticket) != nil { Home.shared?.foundFollow(ticket, chat: chat); return }      // 后台已经查好了：直接给结果
             if found, let chat, let h = Home.shared, h.entries.contains(where: { $0.id == chat }) { h.open(chat); h.goChat += 1; return }      // 结果已经放进那段对话了：去看就行，不再办一遍
             if let follow { Scout.remove([ticket]); Home.shared?.followed(follow, chat: chat, every: every, ai: ai, at: at); return }      // 点了「帮我盯着」的
@@ -192,7 +190,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         let id = n.request.identifier
         if id.hasPrefix("later.reach."), let chat = n.request.content.userInfo["chat"] as? String, chat == Seen.chat { done([]); return }
-        done(id.hasPrefix("later.") || id.hasPrefix("app.") || id == "brief.daily" ? [.banner, .sound, .list] : [])      // app.：小应用定的到点提醒（番茄钟），开着 App 也要响
+        done(id.hasPrefix("later.") || id.hasPrefix("app.") ? [.banner, .sound, .list] : [])      // app.：小应用定的到点提醒（番茄钟），开着 App 也要响
     }
 }
 

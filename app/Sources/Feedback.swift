@@ -148,7 +148,7 @@ private struct DiagnosticsPage: View {
                         ForEach(opened) { o in
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(o.back ? "恢复到上次页面" : "从首页开始")
-                                Text(verbatim: o.at.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: Locale.shown)) + " · " + o.code).font(.ui(.footnote)).foregroundStyle(.secondary)
+                                Text(verbatim: o.at.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: Locale.shown))).font(.ui(.footnote)).foregroundStyle(.secondary)
                             }
                         }
                     }

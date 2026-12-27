@@ -78,7 +78,6 @@ Sources	上下文摘要		Context Summary
 Sources	下		Down
 Sources	下一版		Next Version
 Sources	不主动提及		Don’t Bring Up
-Sources	不使用备用服务		No Fallback Service
 Sources	不允许		Don’t Allow
 Sources	不可用的服务		Unavailable Services
 Sources	不显示		Hidden
@@ -102,7 +101,6 @@ Sources	今天没有安排	今天没有日程	No Events Today
 Sources	今天没有更多日程		No More Events Today
 Sources	今日 %@ token		%@ Tokens Today
 Sources	今日 token		Tokens Today
-Sources	今日推荐		Today’s Picks
 Sources	今晚想听点轻松的		Something relaxing for tonight
 Sources	从		From
 Sources	从备份恢复		Restore from Backup
@@ -258,7 +256,6 @@ Sources	壁纸		Wallpaper
 Sources	声音		Voice
 Sources	备份		Backup
 Sources	备份包含对话、记忆、应用及其数据和外观设置，不包含已连接的 AI 服务和密钥。		Backups include conversations, memories, apps and their data, and appearance settings. Connected AI services and keys are not included.
-Sources	备用服务		Fallback Service
 Sources	复制		Copy
 Sources	外观		Appearance
 Sources	外观模式		Appearance Mode
@@ -283,7 +280,6 @@ Sources	字体		Font
 Sources	字体下载失败，轻点重试		Font download failed. Tap to try again
 Sources	字号		Text Size
 Sources	它想一直记着的事会写在这里。	AI 希望长期记住的内容会显示在这里。	Things the AI wants to remember long-term appear here.
-Sources	它自己决定什么时候来找你。在后台用你自己的 API 密钥，会计入用量；系统专注模式下照样静音。	由 AI 决定何时主动发消息。在后台使用你的 API 密钥，计入用量；系统专注模式开启时同样静音。	The AI decides when to message you. It runs in the background with your own API key and counts toward usage. Messages are silenced when a Focus is on.
 Sources	它表达什么	表达的含义	Meaning
 Sources	宋体		Serif (Song)
 Sources	完成		Done
@@ -344,7 +340,6 @@ Sources	已设定的提醒		Scheduled Reminders
 Sources	已过 %lld 天		one:%lld day ago|other:%lld days ago
 Sources	已连接		Connected
 Sources	已连接 %@，重新连接将替换现有配置。		Connected to %@. Reconnecting will replace the current configuration.
-Sources	已连接的服务不支持图片生成。可连接 GPT、Gemini、Qwen、GLM、SiliconFlow 或 MiniMax。		Your connected services don’t support image generation. You can connect GPT, Gemini, Qwen, GLM, SiliconFlow, or MiniMax.
 Sources	已连接过本地模型，重新连接将替换原有配置。	已连接本地模型，重新连接将替换现有配置。	A local model is already connected. Reconnecting will replace the current configuration.
 Sources	已选择 %lld 条		%lld Selected
 Sources	已选择要恢复的备份，完全退出并重新打开 App 后生效。		Backup selected for restore. It will take effect after you quit and reopen the app.
@@ -361,7 +356,6 @@ Sources	开启后，每次发送语音转写文本时，将附上当前画面，
 Sources	开着的时候，AI 在新聊天里也认得你，记得以前的事。	开启后，AI 在新对话中也能认出你，并记得以往的内容。	When on, the AI recognizes you in new conversations and remembers past ones.
 Sources	引用		Quote
 Sources	强调色		Accent Color
-Sources	当前对话的 AI 支持图片时，原图直接发送给它。不支持时，会先询问你，再把原图发送给这里选择的备用服务识别，识别结果随消息发送给当前 AI。不使用备用服务、或所选服务不可用时，只在本机识别图片中的文字和画面内容，识别结果随消息发送给当前 AI。		If the AI in the current conversation supports images, the original image is sent to it directly. If not, you’ll be asked first, then the image is sent to the fallback service selected here for recognition, and the result is sent to the current AI with your message. If no fallback service is used or the selected service is unavailable, the text and content of the image are recognized on device and the result is sent with your message.
 Sources	当前对话的 AI 自带联网搜索时会优先使用；外部搜索服务供其他 AI 使用。		If the AI in the current conversation has built-in web search, it is used first. External search services are used by other AIs.
 Sources	当天没有消息		No Messages on This Day
 Sources	录制语音消息		Record Voice Message
@@ -403,10 +397,8 @@ Sources	手账		Scrapbook
 Sources	打开		Open
 Sources	打开 Yowo		Open Yowo
 Sources	打开 Yowo 并开始一段新的对话。		Opens Yowo and starts a new conversation.
-Sources	打开 Yowo 并开始录音，说完发给 AI。	打开 Yowo 并开始录音，录音结束后发送给 AI。	Opens Yowo and starts recording. When you finish, it is sent to the AI.
+Sources	打开 Yowo 并开始录音，说完发给 AI。	打开 Yowo 并开始录音，录完轻点发送。	Opens Yowo and starts recording. Tap Send when you finish.
 Sources	打开 Yowo，开始一段新的对话。		Opens Yowo and starts a new conversation.
-Sources	打开后，它自己决定什么时候来找你，没什么可说的就不打扰。在后台用你的 API 密钥，会计入用量。什么时候能在后台醒来由 iPhone 决定，可能隔几个小时。	开启后，由 AI 决定何时主动发消息，没有需要说的内容时不会打扰。在后台使用你的 API 密钥运行，计入用量。后台唤醒时间由 iPhone 决定，可能间隔数小时。	When on, the AI decides when to message you and won’t disturb you when there’s nothing to say. It runs in the background with your API key and counts toward usage. iPhone decides when background activity can run, which may be several hours apart.
-Sources	打开后，它自己决定什么时候来找你；没什么可说的就不打扰。	开启后，由 AI 决定何时主动发消息；没有需要说的内容时不会打扰。	When on, the AI decides when to message you and won’t disturb you when there’s nothing to say.
 Sources	打开对话		Open Conversation
 Sources	打开群聊		Open Group Chat
 Sources	执行时间		Run Time
@@ -416,7 +408,6 @@ Sources	抠图		Lift Subject
 Sources	抠图预览		Subject Preview
 Sources	拍照		Take Photo
 Sources	拖动选择显示的部分，双指缩放	拖动选择要显示的区域，双指缩放	Drag to choose the visible area. Pinch to zoom
-Sources	按张计费，费用由所选服务收取。		Billed per image by the selected service.
 Sources	按钮和链接		Buttons & Links
 Sources	换头像	更换头像	Change Avatar
 Sources	换成图片…	更换为图片…	Replace with Image…
@@ -542,7 +533,6 @@ Sources	正在导入…		Importing…
 Sources	正在录音		Recording
 Sources	正在思考		Thinking
 Sources	正在测试…		Testing…
-Sources	正在获取%@		Getting %@
 Sources	正在识别图中的物体…		Identifying the subject…
 Sources	正在试听…		Playing Preview…
 Sources	正在读取		Loading
@@ -560,8 +550,6 @@ Sources	每 15 分钟看一次，最多盯 30 天。只读公开网页。	每 15
 Sources	每句带多少记忆	每条消息附带的记忆	Memory per Message
 Sources	每月 %lld 日		Monthly on Day %lld
 Sources	每段显示		Each Segment
-Sources	比如：先说结论，再讲细节	例如：先说结论，再讲细节	e.g., Lead with the conclusion, then give details
-Sources	比如：说话简洁，偶尔幽默	例如：说话简洁，偶尔幽默	e.g., Concise, with occasional humor
 Sources	气泡		Bubbles
 Sources	没有媒体	暂无媒体	No Media
 Sources	没有应用	暂无应用	No Apps
@@ -669,9 +657,7 @@ Sources	自定义		Custom
 Sources	至少选择两个 AI。发送消息后，被提及的 AI 优先回复；未提及时由最近发言的 AI 回复，其他成员有补充时再发言。消息中包含「你们」「大家」时，所有成员都会回复。也可以直接让 AI 创建群聊。		Choose at least two AIs. After you send a message, mentioned AIs reply first. If no one is mentioned, the AI that spoke most recently replies, and others chime in if they have something to add. If your message addresses everyone (such as “everyone” or “you all”), all members reply. You can also ask an AI to create a group chat.
 Sources	苹果家庭（HomeKit）	Apple 家庭（HomeKit）	Apple Home (HomeKit)
 Sources	范围		Range
-Sources	获取		Get
 Sources	获取 API 密钥		Get API Key
-Sources	获取%@		Get %@
 Sources	行距		Line Spacing
 Sources	表情		Stickers
 Sources	表情回应		Reactions
@@ -841,7 +827,7 @@ Widgets	小组件		Widget
 Widgets	就是今天	就在今天	Today
 Widgets	已过 %lld 天		one:%lld day ago|other:%lld days ago
 Widgets	打开 Yowo		Open Yowo
-Widgets	打开 Yowo 并开始录音，说完发给 AI。	打开 Yowo 并开始录音，录音结束后发送给 AI。	Opens Yowo and starts recording. When you finish, it is sent to the AI.
+Widgets	打开 Yowo 并开始录音，说完发给 AI。	打开 Yowo 并开始录音，录完轻点发送。	Opens Yowo and starts recording. Tap Send when you finish.
 Widgets	打开 Yowo，开始一段新的对话。		Opens Yowo and starts a new conversation.
 Widgets	新建对话		New Conversation
 Widgets	显示你在 Yowo 中拼好的小组件。可在 App 的「设置 → 外观 → 桌面小组件」中新建和修改。	显示你在 Yowo 中创建的小组件。可在 App 的「设置 → 外观 → 桌面小组件」中新建和修改。	Shows a widget you created in Yowo. Create and edit widgets in the app under Settings → Appearance → Home Screen Widgets.
@@ -911,10 +897,6 @@ Sources	意外退出		Unexpected Quit
 Sources	长时间无响应		Not Responding
 Sources	Yowo 反馈		Yowo Feedback
 # 分享页、手表上的叫法，主 App 里没有；说明书提到它们，英文界面要给 AI 英文叫法
-Sources	发送给		Send To
-Sources	添加说明		Add a Note
-Sources	实时心率		Live Heart Rate
-Sources	发消息		Message
 Sources	允许将内容发送给「%@」？		Allow Content to Be Sent to “%@”?
 Sources	你发送的消息、照片和文件，以及你允许 AI 读取的内容，将发送至 %@ 处理，并适用该服务的隐私政策。		Messages, photos, and files you send, and any content you allow the AI to read, will be sent to %@ for processing under its privacy policy.
 Sources	投影		Shadow
@@ -962,7 +944,6 @@ Sources	网络不可用，请稍后重试		The network isn’t available. Try ag
 Sources	内容已被删除		This post was deleted.
 Sources	服务器繁忙，请稍后重试		The server is busy. Try again later.
 Sources	此应用已被修改，无法连接反馈区。请删除此应用，再从「设置」中的「反馈」打开。		This app was modified and can’t connect to Feedback. Delete it, then open Feedback from Settings again.
-Sources	发帖反馈问题和建议，查看开发者的回复		Post problems and suggestions, and read replies from the developer.
 Sources	报告问题		Report a Problem
 Sources	置顶		Pin
 Sources	取消置顶		Unpin
@@ -1010,3 +991,7 @@ Widgets	回复已暂停		Reply paused
 Widgets	已暂停		Paused
 Widgets	%@ 回复已暂停		%@ Paused
 Sources	%lld 条提醒未能恢复，请重新设定		one:Couldn’t restore %lld reminder. Set it again.|other:Couldn’t restore %lld reminders. Set them again.
+Sources	发送给		Send To
+Sources	添加说明		Add a Note
+Sources	实时心率		Live Heart Rate
+Sources	发消息		Message

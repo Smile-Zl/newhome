@@ -391,7 +391,7 @@ struct BoardView<Line: View>: View {
                 }
             }
             .simultaneousGesture(rotate(s), isEnabled: arranging)      // 挂在整块上，连右下角的把手也算：一指压在把手上时也数得到两指，知道是在拧，不是在拖大小
-            .modifier(SlabMenu(on: !arranging, arrange: { arranging = true }, remove: { toss(s) }))
+            .modifier(SlabMenu(on: !arranging, arrange: { withAnimation(Motion.pick(Motion.layout)) { arranging = true } }, remove: { toss(s) }))
     }
 
     /// 真的是点了一下。拖了一小段松手时系统也会算成点（四十来点以内都算），那一下不理（测试里抓到的：挪是挪了，还弹出来问要不要移除）

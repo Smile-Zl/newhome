@@ -5,23 +5,12 @@ import SwiftUI
 nonisolated struct Companion: Codable, Equatable, Sendable {
     var memory = Memory.own       // 记忆分不分：默认每个 AI 之间互不知道
     var reach = Reach.off         // 主动消息：默认关；开了默认它自己看着办
-    var quiet = true              // 夜间不打扰
     var prompt = ""               // 对方给它写的 Prompt：想让它是什么样、怎么说话、怎么配合
     var effort = ""               // 思考强度：这一家的原样的值；空的是用它自己的默认
 
     static let promptMost = 6000
 
-    enum Reach: String, Codable, Sendable, CaseIterable {
-        case off, auto, sometimes, daily
-        var title: String {
-            switch self {
-            case .off: String(localized: "关闭")
-            case .auto: String(localized: "由 AI 决定")
-            case .sometimes: String(localized: "偶尔")
-            case .daily: String(localized: "每天")
-            }
-        }
-    }
+    enum Reach: String, Codable, Sendable { case off, auto }
 
     init() {}
     init(memory: Memory) { self.memory = memory }
@@ -30,8 +19,7 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         memory = (try? c.decodeIfPresent(Memory.self, forKey: .memory)) ?? .own
-        reach = (try? c.decodeIfPresent(Reach.self, forKey: .reach)) ?? .off
-        quiet = (try? c.decodeIfPresent(Bool.self, forKey: .quiet)) ?? true
+        reach = (try? c.decodeIfPresent(String.self, forKey: .reach)).map { ["auto", "sometimes", "daily"].contains($0) } == true ? .auto : .off      // 早先还分「偶尔」「每天」：都算开着
         prompt = (try? c.decodeIfPresent(String.self, forKey: .prompt)) ?? ""
         effort = (try? c.decodeIfPresent(String.self, forKey: .effort)) ?? ""
     }
@@ -95,57 +83,12 @@ extension Companion {
     }
 }
 
-/// 设置 → 聊天：每个 AI 一个「主动消息」开关（只在这一处）
-struct ReachSection: View {
-    @Environment(Home.self) private var home
-    @State private var on: [String: Bool] = [:]
-    @State private var missed: String?
-
-    var body: some View {
-        if !home.minds.isEmpty {
-            Section {
-                ForEach(home.minds) { m in
-                    Toggle(isOn: Binding { on[m.id] ?? (Companion.of(m.id).reach != .off) } set: { flip(m, $0) }) {
-                        HStack(spacing: 10) {
-                            Avatar(mind: m, side: 28)
-                            Text(m.name)
-                        }
-                    }
-                }
-            } header: { Text("主动消息").head() } footer: { Group {
-                Text("开启后，由 AI 决定何时主动发消息，没有需要说的内容时不会打扰。在后台使用你的 API 密钥运行，计入用量。后台唤醒时间由 iPhone 决定，可能间隔数小时。") }.foot() }
-            .alert("主动消息未开启", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("好", role: .cancel) {} } message: { Text(missed ?? "") }
-        }
-    }
-
-    private func flip(_ m: Mind, _ v: Bool) {
-        var c = Companion.of(m.id)
-        c.reach = v ? .auto : .off
-        Companion.save(m.id, c)
-        on[m.id] = v
-        if v { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)) } else { Reach.forget(m.id) }      // 刚打开不马上来，过一阵再醒
-        Scout.plan()
-        guard v else { return }
-        Task {      // 没有通知权限：消息来了也看不见，还在后台花钱。关回去，说清楚
-            if await Notify.ask() { return }
-            var c = Companion.of(m.id)
-            c.reach = .off
-            Companion.save(m.id, c)
-            on[m.id] = false
-            Reach.forget(m.id)
-            Scout.plan()
-            missed = String(localized: "Yowo 尚未获得通知权限。请前往「设置 → Yowo → 通知」允许通知后再开启。")
-        }
-    }
-}
-
 /// 记忆页「关于它」那一边：挑哪个 AI，名字头像，它的性格、怎么配合你，记忆分不分、主动消息
 struct AboutIt: View {
     @Environment(Home.self) private var home
     @Binding var who: String
     var finding = false      // 正在搜：空着是没搜到，不是没记过
     let memos: [Memo]
-    @State private var adding: Memo.Subject?
     @State private var editing: Memo?
     @State private var draft = ""
     @State private var missed: String?
@@ -161,7 +104,7 @@ struct AboutIt: View {
             JotSection(owner: one.id)
             part(String(localized: "相处方式"), list(one, .us), .us, empty: String(localized: "AI 会记录你们之间的约定。"))
                 .task(id: "\(one.id) \(home.memoryVersion)") { c = Companion.of(one.id) }      // AI 替对方改了也跟着
-                .modifier(AboutAsks(adding: $adding, editing: $editing, draft: $draft, missed: $missed, owner: one.id))
+                .modifier(AboutAsks(editing: $editing, draft: $draft, missed: $missed))
                 .askDelete($erasing, title: { _ in String(localized: "删除这条记忆？") }, message: { _ in DeleteNote.memory }) { m in Task { missed = await home.forget(m) } }
         }
     }
@@ -212,31 +155,18 @@ struct AboutIt: View {
 /// 关于它那一边的几个弹窗（单独拆出来，编译器才算得过来）
 private struct AboutAsks: ViewModifier {
     @Environment(Home.self) private var home
-    @Binding var adding: Memo.Subject?
     @Binding var editing: Memo?
     @Binding var draft: String
     @Binding var missed: String?
-    let owner: String
 
     func body(content: Content) -> some View {
         content
-            .alert(adding == .ai ? "性格与风格" : "相处方式", isPresented: Binding { adding != nil } set: { if !$0 { adding = nil } }) {
-                TextField(adding == .ai ? "例如：说话简洁，偶尔幽默" : "例如：先说结论，再讲细节", text: $draft)
-                Button("添加") { add() }
-                Button("取消", role: .cancel) {}
-            }
             .alert("修改", isPresented: Binding { editing != nil } set: { if !$0 { editing = nil } }) {
                 TextField("", text: $draft)
                 Button("保存") { change() }
                 Button("取消", role: .cancel) {}
             }
             .alert("操作未完成", isPresented: Binding { missed != nil } set: { if !$0 { missed = nil } }) { Button("确定") {} } message: { Text(missed ?? "") }
-    }
-
-    private func add() {
-        guard let s = adding else { return }
-        let t = draft, o = owner
-        Task { missed = await home.write(t, about: s, owner: o) }
     }
 
     private func change() {

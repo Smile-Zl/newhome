@@ -52,6 +52,7 @@ textarea::placeholder,.field::placeholder{color:var(--sec)}
 .sw input:checked+i{background:#34c759}
 .sw input:checked+i::after{transform:translateX(20px)}
 .rules{font-size:13px;line-height:1.5;color:var(--sec);margin:12px 20px 0}
+@media (prefers-reduced-motion:reduce){.pane,.veil,.menu,.sw i,.sw i::after{transition:none!important}}
 .veil{position:fixed;inset:0;z-index:20;display:none;background:rgba(0,0,0,0);transition:background .22s}
 .veil.show{display:block}
 .veil.on{background:rgba(0,0,0,.35)}
@@ -222,7 +223,9 @@ async function compose(){
   if((!me.agreed||!me.nick)&&!await naming())return;
   mode='post';target=null;form++;
   $('#wt').textContent=t('发帖');$('#wtext').placeholder=t('描述遇到的问题或建议');$('#wonly').hidden=false;
-  $('#wtext').value=localStorage.getItem('draft')||'';$('#only').checked=localStorage.getItem('draftOnly')==='1';typed();open($('#write'));$('#wtext').focus();
+  $('#wtext').value=localStorage.getItem('draft')||'';$('#only').checked=localStorage.getItem('draftOnly')==='1';typed();
+  const w=$('#write'),under=$('#name').classList.contains('show');if(under)w.style.transition='none';      // 昵称页正往下收：发帖页先在底下摆好，不跟它一起滑
+  open(w);if(under){void w.offsetWidth;w.style.transition=''}$('#wtext').focus();
 }
 function replying(p){
   mode='reply';target=p;form++;

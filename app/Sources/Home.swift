@@ -302,6 +302,7 @@ import UserNotifications
     @ObservationIgnored var filmAsking: Set<String> = []      // 正在问做好了没有的
     @ObservationIgnored var filmSending = 0      // 交出去了、还没等到回信的
     var mediaBook: [UUID: Shots]?      // 各段对话里 AI 给的图（见 findMedia）。nil：还没翻过
+    var inviting: String?              // 扫了电脑上的配对码进来的：打开「连接电脑」，邀请先填好
     var mediaRoom = 300                // 先摆这么多张，翻到底再多摆三百
     @ObservationIgnored var ledgerKept: Ledger?      // 读进来的用量账本（见 ledger）
     var restoring = false               // 正从 iCloud 下备份

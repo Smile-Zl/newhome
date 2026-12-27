@@ -9,7 +9,7 @@ nonisolated enum Tts {
         var id: String { rawValue }
         var name: String {
             switch self {
-            case .system: String(localized: "iPhone 内置")
+            case .system: String(localized: "系统声音")
             case .elevenlabs: "ElevenLabs"
             case .minimax: "MiniMax"
             case .openai: "OpenAI"

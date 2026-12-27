@@ -150,8 +150,6 @@ Sources	已连接：%@		Connected: %@
 Sources	令牌保存失败，请重试		Unable to save the token. Try again.
 Sources	已连接，共 %lld 个设备		one:Connected. %lld device found.|other:Connected. %lld devices found.
 # Brief.swift
-Sources	今天的简报		Today’s Briefing
-Sources	轻点以让 AI 为你查看今天的天气、日程和待办。		Tap to have the AI check today’s weather, events, and to-dos.
 Sources	跟进		Follow-Up
 Sources	预约的语音通话时间已到，轻点以接通。		It’s time for your scheduled voice call. Tap to connect.
 Sources	帮我看看这件事现在怎么样了：%@		Check on how this is going: %@
@@ -249,12 +247,7 @@ Sources	记账		Budget
 Sources	倒数日		Countdown
 Sources	番茄钟		Pomodoro Timer
 Sources	习惯打卡		Habit Tracker
-Sources	记录支出和收入，按月查看开销		Track spending and income, and see where your money goes each month.
-Sources	查看距离考试、生日、纪念日还有几天		See how many days are left until exams, birthdays, and anniversaries.
-Sources	专注和休息计时，时长可调整		Times your focus sessions and breaks, with adjustable lengths
-Sources	每天打卡，查看连续天数		Check in every day and see your streak.
 Sources	已有同名作品「%@」，请先在作品中重命名或删除		A work named “%@” already exists. Rename or delete it in Works first.
-Sources	获取失败，请稍后重试		Unable to get the app. Try again later.
 # Vault.swift / Move.swift（记忆库出错，会显示在记忆页和导入报告里）
 Sources	此记忆刚刚已被修改，请先查看当前内容		This memory was just changed. Check the current version first.
 Sources	找不到此记忆		This memory can’t be found.
@@ -267,7 +260,7 @@ Sources	此条目将从知识库中删除，删除后无法恢复。		This entry
 Sources	操作已中断，请重新发送。		Interrupted. Please send your message again.
 Sources	暂时无法回复。你可以轻点「添加 AI 连接」自行选择服务。		Unable to respond right now. You can tap Add AI Connection to choose a service yourself.
 # Tts.swift（语音朗读设置）
-Sources	iPhone 内置		iPhone Built-In
+Sources	系统声音		System Voice
 Sources	音色 ID（可在 ElevenLabs 的 Voices 页面复制）		Voice ID (copy it from the Voices page in ElevenLabs)
 Sources	音色 ID，例如 female-shaonv、male-qn-jingying		Voice ID, e.g., female-shaonv, male-qn-jingying
 Sources	音色，例如 coral、marin、cedar、sage		Voice, e.g., coral, marin, cedar, sage

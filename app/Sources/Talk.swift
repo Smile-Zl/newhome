@@ -1397,7 +1397,7 @@ private struct Composer: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: String.LocalizationValue(name)))
-        .transition(.scale(scale: 0.6).combined(with: .opacity))
+        .transition(UIAccessibility.isReduceMotionEnabled ? AnyTransition.opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
 }
 
@@ -1718,6 +1718,7 @@ struct ModelChip: View {
                                 if src.keyID == now.keyID, m == now.model { Label(m, systemImage: "checkmark") } else { Text(m) }
                             }
                         }
+                        if src.keyID == now.keyID, src.models.count > 40 { Button("全部模型", systemImage: "ellipsis") { home.profile = now.id } }      // 菜单里只摆前四十个
                     }
                 }
                 if !now.efforts.isEmpty {      // 这一家能调想多深：每个 AI 各记各的

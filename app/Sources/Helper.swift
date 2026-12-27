@@ -3,11 +3,6 @@ import SwiftUI
 /// 小千问：还没接 AI 时陪着新用户的引导员。装在 app 里的小模型（千问 0.6B，自己教过），不联网、不要钱。
 /// 它会说话，也会动手：打开接入页、在小浏览器里打开官网、替人填代理、替人接上。
 /// 模型文件在 GuideModel 文件夹里；没有这个文件夹（或在模拟器上）就不出现，退回原来那样点着接。
-nonisolated enum Helping {
-    /// 它能动的手，名字和参数要跟 brain/教小千问.py 里教的一样
-    static let ids: [String: String] = ["deepseek": "deepseek", "claude": "claude", "openai": "openai", "gemini": "gemini", "kimi": "kimi",
-                                        "qwen": "qwen", "glm": "glm", "minimax": "minimax", "silicon": "silicon"]
-}
 
 extension Home {
     /// 这一刻的情况，每句话前面带给它

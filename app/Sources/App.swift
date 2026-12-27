@@ -56,8 +56,9 @@ import UserNotifications
     init() {
         Backup.applyAtLaunch()      // 有等着换上的备份，先换，再读
         Crumbs.sweep()
-        if Brief.on { Brief.on = false; Task { await Brief.schedule() } }      // 早间简报不做了：以前开过的，那条每天的通知撤掉
+        if UserDefaults.standard.object(forKey: "brief.on") != nil { Brief.retire() }
         let h = Home()
+        Realtime.settle(h.minds)
         Home.shared = h
         UNUserNotificationCenter.current().delegate = Bell.shared      // 点通知回到那段对话
         Notify.registerActions()      // 提醒上的「晚点再提醒」「完成」
@@ -76,6 +77,7 @@ import UserNotifications
             .modifier(Comeback())
             .sheet(isPresented: Binding { home.switching } set: { home.switching = $0 }, onDismiss: { if !waitChat { fire() }; home.playWaiting() }) { Switches().modifier(Follow()).modifier(Frosted()) }
             .sheet(isPresented: Binding { home.recalling } set: { home.recalling = $0 }, onDismiss: { if !waitChat { fire() }; home.playWaiting() }) { Notes().modifier(Follow()) }
+            .sheet(isPresented: Binding { home.inviting != nil } set: { if !$0 { home.inviting = nil } }) { NavigationStack { BackstagePair(invite: home.inviting ?? "") }.modifier(Follow()).modifier(Frosted()) }      // 用相机扫了电脑上的配对码
             .fullScreenCover(item: Binding { home.playing } set: { home.playing = $0 }, onDismiss: { home.playUp = home.playing != nil; if !waitChat { fire() }; home.playWaiting() }) { Play(thing: $0, zoom: home.zoomFrom).modifier(ToastLayer()) }
             .modifier(LineEditing())
             .modifier(ToastFloor())

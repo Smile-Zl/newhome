@@ -1,45 +1,13 @@
 import SwiftUI
 import UserNotifications
 
-/// 早间简报：每天她定的时间弹一条通知，点开 AI 就帮她看今天（天气、日程、待办、要注意的）。
-/// 不要服务器：到点由系统发通知，点开才开始问 AI（不在后台偷偷花她的钱）
+/// 早间简报不做了。以前开过的：排着的、已经弹出来还摆着的都撤掉
 enum Brief {
-    static let id = "brief.daily"
-    static var on: Bool {
-        get { UserDefaults.standard.bool(forKey: "brief.on") }
-        set { UserDefaults.standard.set(newValue, forKey: "brief.on") }
-    }
-    static var minutes: Int {      // 一天里的第几分钟，默认 8:00
-        get { UserDefaults.standard.object(forKey: "brief.at") as? Int ?? 8 * 60 }
-        set { UserDefaults.standard.set(newValue, forKey: "brief.at") }
-    }
-
-    /// 按开关和时间重排每天那条通知
-    @discardableResult static func schedule() async -> Bool {
+    static func retire() {
+        for k in ["brief.on", "brief.at"] { UserDefaults.standard.removeObject(forKey: k) }
         let c = UNUserNotificationCenter.current()
-        c.removePendingNotificationRequests(withIdentifiers: [id])
-        guard on else { return true }
-        let n = UNMutableNotificationContent()
-        n.title = String(localized: "今天的简报")
-        n.body = String(localized: "轻点以让 AI 为你查看今天的天气、日程和待办。")
-        n.sound = .default
-        n.userInfo = ["brief": true]
-        let t = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: minutes / 60, minute: minutes % 60), repeats: true)
-        do { try await c.add(UNNotificationRequest(identifier: id, content: n, trigger: t)); return true } catch { return false }
-    }
-
-    /// 点开以后替用户说的那句：跟着界面语言（AI 照它用的语言答）
-    static let ask = String(localized: "〔今天的简报〕帮我看看今天：天气（我在哪你记得就直接查，不知道就问我）、今天的日程和待办、有什么要提前准备或者注意的。简短一点，像早上随口跟我说那样，最后一句问问我今天有没有要你帮忙盯着的事。")
-}
-
-extension Home {
-    /// 点开简报通知、或者在设置里点「现在试一下」：开一段新的，替她问一句
-    func morning() {
-        guard mind != nil else { choosing = true; return }
-        if !bubbles.isEmpty { fresh() }
-        playing = nil
-        goChat += 1
-        _ = say(Brief.ask, quick: true)
+        c.removePendingNotificationRequests(withIdentifiers: ["brief.daily"])
+        c.removeDeliveredNotifications(withIdentifiers: ["brief.daily"])
     }
 }
 

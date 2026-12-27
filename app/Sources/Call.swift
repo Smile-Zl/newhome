@@ -932,6 +932,7 @@ struct CallView: View {
             }
             .padding(.bottom, 40)
         }
+        .animation(Motion.pick(Motion.layout), value: call.seeing)      // 开关相机：画面和头像换着淡入淡出，底下的不跳
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {

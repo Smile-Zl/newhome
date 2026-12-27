@@ -829,18 +829,18 @@
         }
       }
     },
-    "打开 Yowo 并开始录音，录音结束后发送给 AI。": {
+    "打开 Yowo 并开始录音，录完轻点发送。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opens Yowo and starts recording. When you finish, it is sent to the AI."
+            "value": "Opens Yowo and starts recording. Tap Send when you finish."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 Yowo 并开始录音，录音结束后发送给 AI。"
+            "value": "打开 Yowo 并开始录音，录完轻点发送。"
           }
         }
       }

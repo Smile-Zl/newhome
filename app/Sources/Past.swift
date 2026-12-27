@@ -189,9 +189,9 @@ struct Past: View {
             }
         }
         .onChange(of: home.minds.map(\.id)) { old, now in      // 刚接上一家：直接看它的
-            if adding, let new = now.first(where: { !old.contains($0) }) { pick = .ai(new) }
+            if adding, let new = now.first(where: { !old.contains($0) }) { pick = .ai(new); if beside { adding = false } }
         }
-        .sheet(isPresented: Binding { adding && home.choosing && !home.switching } set: { if !$0 { adding = false; home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
+        .sheet(isPresented: Binding { adding && !beside && home.choosing && !home.switching } set: { if !$0 { adding = false; home.choosing = false } }) { Choose().modifier(Follow()).modifier(Frosted()) }
         .sheet(item: Binding { here && !beside && !home.switching ? home.connecting : nil } set: { if $0 == nil { home.connecting = nil } }) { p in NavigationStack { Connect(provider: p) }.modifier(Follow()).modifier(Frosted()) }      // 小帮手替人选了哪一家
         .modifier(PickGround(on: $choosing) { ground($0) })
         .onAppear { here = true }
@@ -267,7 +267,7 @@ struct Past: View {
     private func dots(_ ink: Color) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 10) {
-                if solo == nil, !home.entries.isEmpty { dot(nil, String(localized: "全部"), ink, tag: "全部") { Dot.symbol("bubble.left", ink) } }
+                if solo == nil, !home.entries.isEmpty || home.minds.count > 1 { dot(nil, String(localized: "全部"), ink, tag: "全部") { Dot.symbol("bubble.left", ink) } }
                 ForEach(home.minds) { m in dot(.ai(m.id), m.name, ink) { Avatar(mind: m, side: Dot.side, quiet: ink) } }
                 if any(.groups) { dot(.groups, String(localized: "群聊"), ink, tag: "群聊") { Dot.symbol("person.2.fill", ink) } }
                 if any(.loose) { dot(.loose, String(localized: "其他"), ink, tag: "其他") { Dot.symbol("tray", ink) } }

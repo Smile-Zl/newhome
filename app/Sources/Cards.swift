@@ -46,7 +46,6 @@ extension Home {
         Home.glancedAt = .now
         var g = Board.glance
         g.minds = minds.map { m in Glance.Mind(id: m.id, name: m.name, mark: m.avatar.flatMap { $0.hasPrefix("pic:") || $0.hasPrefix("#") ? nil : $0 }) }
-        g.using = mind?.id
         let here = isGroup ? groupName ?? Crowd.title(members, minds: minds) : mind?.name
         g.chat = here.map { Glance.Chat(id: id.uuidString, name: $0) }
         // 这一段里每家最近说的一句，跟以前记着的合起来
@@ -114,7 +113,7 @@ extension Home {
         guard url.scheme == "newhome" else { return }
         let to = url.host() ?? ""
         if calling, to == "ask" || to == "camera" { return }      // 正打着电话：麦克风、相机都让给它
-        if calling ? ["chat", "app"].contains(to) : unsaved > 0 && to != "share" { whenFree { [weak self] in self?.open(url) }; return }      // 换了对话电话就断了、改的字就没了：完了再去
+        if calling ? ["chat", "app", "host"].contains(to) : unsaved > 0 && to != "share" { whenFree { [weak self] in self?.open(url) }; return }      // 换了对话电话就断了、改的字就没了：完了再去
         switch to {
         case "chat":
             let ai = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ai" }?.value
@@ -123,6 +122,12 @@ extension Home {
             if let ai, !minds.contains(where: { $0.id == ai }) { flash(String(localized: "「\(Home.partings[ai]?.name ?? "AI")」已断开连接")) }      // 小组件上选的那家断开了：到了聊天页说一声
             if let ai, let m = minds.first(where: { $0.id == ai }), m.id != mind?.id || isGroup { fresh(); use(m, m.model) }
             goChat += 1      // 开着的作品由 App 收起，收好了再开聊天
+        case "host":      // 电脑上的配对码：填好邀请，点不点「连接」由对方定
+            guard Backstage.invite(url.absoluteString) != nil else { return }
+            let busy = covered || playing != nil
+            stopPlaying()
+            uncover()
+            Task { try? await Task.sleep(for: .milliseconds(busy ? 800 : 50)); inviting = url.absoluteString }      // 盖着的先收下去，不然弹不出来
         case "share": Task { await takeShared() }      // 从别的 App 分享进来
         case "ask":
             goChat += 1

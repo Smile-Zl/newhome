@@ -232,7 +232,7 @@ nonisolated enum Mcp {
     /// 打招呼：回会话编号和商量好的版本
     static func hello(_ url: URL, key: String) async throws -> (session: String?, version: String) {
         let (r, sid) = try await rpc(url, key: key, session: nil, method: "initialize", params: [
-            "protocolVersion": versions[0], "capabilities": [String: Any](), "clientInfo": ["name": "newhome", "version": "1.0"],
+            "protocolVersion": versions[0], "capabilities": [String: Any](), "clientInfo": ["name": "Yowo", "version": "1.0"],
         ], id: 1)
         guard let version = r?["protocolVersion"] as? String else { throw Trouble.shape }
         guard versions.contains(version) else { throw Trouble.said(String(localized: "暂不支持此服务的 MCP 版本（\(version)）")) }

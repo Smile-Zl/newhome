@@ -62,6 +62,8 @@ struct BackstagePair: View {
     @State private var busy = false
     @State private var trouble: String?
 
+    init(invite: String = "") { _text = State(initialValue: invite) }
+
     var body: some View {
         Form {
           Group {

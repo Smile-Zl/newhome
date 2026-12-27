@@ -1063,7 +1063,9 @@ extension Home {
             guard granted("data", "\(t.root)") else { return asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }
             guard await stash.prepare(t.root, first: first(t.root)) || !stash.state(t.root).isEmpty else { return Stash.notMoved }
             guard granted("data", "\(t.root)") else { return asking(t.name + " 里存的数据", kind: "data", id: "\(t.root)") }      // 等的时候可能撤了
-            let s = stash.state(t.root)
+            var s = stash.state(t.root)
+            if let p = preset(t), !p.whole, let key = p.key, let old = s[key], let all = (try? JSONSerialization.jsonObject(with: Data(old.utf8))) as? [Any],
+               let now = try? JSONSerialization.data(withJSONObject: all.map(p.tidy), options: [.withoutEscapingSlashes, .sortedKeys]) { s[key] = String(decoding: now, as: UTF8.self) }      // 早先按元存的账：换成跟写回去一样的写法
             if s.isEmpty { return "应用「\(t.name)」里还什么都没存" + (preset(t).map { "。数据" + $0.data } ?? "") }
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "data", id: "\(t.root)", ai: whoAsks, name: t.name))
             let out = JSON.write(s)

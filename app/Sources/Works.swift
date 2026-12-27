@@ -160,6 +160,7 @@ struct Works: View {
     }
     @State private var editing: URL?
     @State private var showing: String?
+    @State private var hiding: String?      // 正看着的这张点了移除：关上以后再拿掉
     @State private var binning: Thing?      // 要删的应用：先问一声
     @State private var opened: Side?        // 资料库里点开的那一类
     @State private var tossing: URL?        // 要删的文档
@@ -170,7 +171,9 @@ struct Works: View {
             .sheet(item: $peek, onDismiss: { home.playWaiting() }) { ThingPreview(thing: $0).modifier(Follow()) }
             .quickLookPreview($file, in: home.files())
             .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
-            .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }) { p in PictureViewer(name: p.name) { home.hideMedia(p.name) }.zoomTarget("pic." + p.name) }
+            .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }, onDismiss: { if let n = hiding { hiding = nil; home.hideMedia(n) } }) { p in      // 要移除的等缩回去了再拿掉，不然没地方缩
+                PictureViewer(name: p.name) { hiding = p.name }.zoomTarget("pic." + p.name)
+            }
     }
 
     /// 列表本身和它的标题、工具栏、删除确认（拆开写：一串太长编译器算不过来）
@@ -271,15 +274,6 @@ struct Works: View {
         }
     }
 
-    /// 还没装的现成应用：每天换一个放在最上面
-    private var notInstalled: [Preset] { Preset.all.filter { p in !home.apps.contains { p.names.contains($0.name) } } }
-    private var featured: Preset? {
-        let all = notInstalled
-        guard !all.isEmpty else { return nil }
-        let day = Calendar.current.ordinality(of: .day, in: .era, for: .now) ?? 0
-        return all[day % all.count]
-    }
-
     /// 作品首页：我的应用、资料库（不放推荐：要什么跟 AI 说，它做）
     @ViewBuilder private var overview: some View {
         Section {
@@ -295,6 +289,7 @@ struct Works: View {
                     }
                 }
                 Button {
+                    if home.orphan, home.mind != nil { home.begin() }      // 上次那段的 AI 断开了，发不出去：换一段新的
                     home.prefill = String(localized: "帮我做一个应用：")
                     home.prefillTurn += 1
                     home.goChat += 1

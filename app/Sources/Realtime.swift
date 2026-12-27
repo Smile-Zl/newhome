@@ -6,9 +6,13 @@ import SwiftUI
 nonisolated enum Realtime {
     enum Kind: Sendable { case openai, gemini, qwen }
 
-    /// 一家一家开：通话的声音直接发给那一家，开了这家不等于答应了别家。早先只有一个总开关，没单独设过的照它
-    static func on(_ m: Mind) -> Bool {
-        (UserDefaults.standard.dictionary(forKey: "call.realtime.each") as? [String: Bool])?[m.keyID] ?? UserDefaults.standard.bool(forKey: "call.realtime")
+    /// 一家一家开：通话的声音直接发给那一家，开了这家不等于答应了别家
+    static func on(_ m: Mind) -> Bool { (UserDefaults.standard.dictionary(forKey: "call.realtime.each") as? [String: Bool])?[m.keyID] ?? false }
+    /// 早先只有一个总开关：打开 App 时记到当时接着的那几家头上，以后新接的不跟着开
+    static func settle(_ minds: [Mind]) {
+        let d = UserDefaults.standard
+        if d.bool(forKey: "call.realtime") { for m in minds where fits(m) && (d.dictionary(forKey: "call.realtime.each") as? [String: Bool])?[m.keyID] == nil { set(true, for: m) } }
+        d.removeObject(forKey: "call.realtime")
     }
     static func set(_ v: Bool, for m: Mind) {
         var all = UserDefaults.standard.dictionary(forKey: "call.realtime.each") as? [String: Bool] ?? [:]
