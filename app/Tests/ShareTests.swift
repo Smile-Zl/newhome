@@ -148,6 +148,7 @@ import UIKit
         try away.save(Page(id: chat, lines: [old]), [Entry(id: chat, title: "提醒", date: .now)])
         UserDefaults.standard.set([chat.uuidString: old.id.uuidString], forKey: "owed")
         let late = Home(shelf: away)
+        late.stage = Self.stage
         late.takeOwed()
         #expect(late.id == chat && !late.holding && late.bubbles.count == 2 && late.bubbles.last?.trouble != nil)
         late.followed("快递到没到", chat: chat, at: .now.addingTimeInterval(-3 * 86_400))

@@ -652,6 +652,16 @@ func TestListKeepsOldTasks(t *testing.T) {
 	if len(runs) != 101 || runs[100].ID != "old" || runs[0].ID != "0" {
 		t.Fatal("以前的任务没了：", len(runs))
 	}
+	st.Do(func(s *State) error { // 存着的多到要裁了，也一样
+		for i := range 900 {
+			s.Runs = append(s.Runs, Run{ID: fmt.Sprint("x", i), Task: "often", State: "done", Started: time.Now().Add(time.Duration(i) * time.Minute)})
+		}
+		return nil
+	})
+	runs = h.List("p", 0)["runs"].([]Run)
+	if runs[len(runs)-1].ID != "old" || runs[0].ID != "x899" {
+		t.Fatal("裁的时候把以前的裁没了：", runs[len(runs)-1].ID)
+	}
 }
 
 // 盯网页盯到截止时间：要留一条说没等到

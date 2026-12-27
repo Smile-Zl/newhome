@@ -379,15 +379,7 @@ func (h *Host) List(phone string, since int64) map[string]any {
 			}
 		}
 		sort.Slice(runs, func(i, j int) bool { return runs[i].Started.After(runs[j].Started) })
-		// 最近的一百次；天天跑的那个不把别的任务挤没了：每个任务至少留最近五次
-		kept, each := runs[:0:0], map[string]int{}
-		for i, r := range runs {
-			if i < 100 || each[r.Task] < 5 {
-				kept = append(kept, r)
-			}
-			each[r.Task]++
-		}
-		runs = kept
+		runs = recent(runs, 100)
 		asks := []Approval{}
 		for _, a := range s.Approvals {
 			if mine[a.Task] && a.State == "pending" && time.Now().Before(a.Expires) {

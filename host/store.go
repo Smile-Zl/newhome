@@ -252,13 +252,26 @@ func (st *Store) Read(f func(s *State)) {
 	f(&st.s)
 }
 
+// 新的在前：留最近 most 次；天天跑的那个不把别的任务挤没了，每个任务至少留最近五次
+func recent(runs []Run, most int) []Run {
+	kept, each := []Run{}, map[string]int{}
+	for i, r := range runs {
+		if i < most || each[r.Task] < 5 {
+			kept = append(kept, r)
+		}
+		each[r.Task]++
+	}
+	return kept
+}
+
 func (st *Store) saveLocked() error {
 	if len(st.s.Events) > 3000 {
 		st.s.Events = st.s.Events[len(st.s.Events)-3000:]
 	}
 	if len(st.s.Runs) > 1000 {
+		sort.Slice(st.s.Runs, func(i, j int) bool { return st.s.Runs[i].Started.After(st.s.Runs[j].Started) })
+		st.s.Runs = recent(st.s.Runs, 900) // 一次多裁一些，不用每存一回都重排
 		sort.Slice(st.s.Runs, func(i, j int) bool { return st.s.Runs[i].Started.Before(st.s.Runs[j].Started) })
-		st.s.Runs = st.s.Runs[len(st.s.Runs)-1000:]
 	}
 	b, err := json.MarshalIndent(st.s, "", " ")
 	if err != nil {

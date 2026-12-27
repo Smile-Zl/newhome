@@ -171,13 +171,16 @@ extension Home {
 
     /// 退到后台时：开着、隔了一天以上、有东西可备份，就备份一份到 iCloud。
     func cloudAuto() {
-        guard cloudOn, !cloudBusy, Cloud.due(cloudAt), !entries.isEmpty || cloudAt != nil || !things.isEmpty || !hold.all().isEmpty || !files().isEmpty else { return }      // 对话删光了的也接着备份：不然换手机时，删掉的又回来了
+        guard cloudOn, !cloudBusy, !restoring, Cloud.due(cloudAt), !entries.isEmpty || cloudAt != nil || !things.isEmpty || !hold.all().isEmpty || !files().isEmpty else { return }      // 对话删光了的也接着备份：不然换手机时，删掉的又回来了
         Task { _ = await cloudBackupNow() }
     }
 
     /// 开着的时候补一份：隔了两天以上的（很久没来，或者东西多，退到后台那点时间总不够）。平常还是退到后台时备
     func cloudLate() {
-        guard UIApplication.shared.applicationState == .active, !writing, cloudAt.map({ Date.now.timeIntervalSince($0) > 2 * Cloud.every }) ?? true else { return }
+        let d = UserDefaults.standard, tried = d.object(forKey: "cloudLateAt") as? Date
+        guard UIApplication.shared.applicationState == .active, !writing, cloudAt.map({ Date.now.timeIntervalSince($0) > 2 * Cloud.every }) ?? true,
+              tried.map({ abs(Date.now.timeIntervalSince($0)) > 6 * 3600 }) ?? true else { return }      // 没备成的（iCloud 满了）：六小时里不再搭一份
+        d.set(Date.now, forKey: "cloudLateAt")
         cloudAuto()
     }
 

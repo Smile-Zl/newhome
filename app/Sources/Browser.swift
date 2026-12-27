@@ -507,7 +507,7 @@ extension Home {
             let done = await WebReader.tap(t, in: desk.view)
             var away = desk.stopped, hops = 0
             desk.guardSite(nil)
-            guard done else { return "要点的「\(t.label.prefix(20))」变了或者没了，没点。再读一遍这一页看看" }
+            guard done || Task.isCancelled else { return "要点的「\(t.label.prefix(20))」变了或者没了，没点。再读一遍这一页看看" }
             guard !Task.isCancelled, id == chat else { return "停下了" }
             while let to = away {      // 点完要去别的网站：拦下来了，问过再去。去了又往别处跳（短链接、跳转页），再问
                 hops += 1

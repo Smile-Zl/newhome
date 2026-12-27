@@ -512,7 +512,6 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 	}
 
 	quiet := t.Watch != nil // 盯网页：没变化不吭声，不留运行记录
-	expired := t.Watch != nil && time.Now().After(t.Watch.Until) // 到截止时间了：最后说一声没等到
 	if !quiet {
 		h.st.Do(func(s *State) error {
 			s.Runs = append(s.Runs, Run{ID: runID, Task: t.ID, State: "running", Started: time.Now()})
@@ -526,6 +525,10 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 		res, err = h.watch(ctx, &t)
 	} else {
 		res, err = h.work(ctx, t, runID)
+	}
+	expired := t.Watch != nil && !res.Hit && err == nil && time.Now().After(t.Watch.Until) // 到截止时间了（正查着的时候到的也算）：最后说一声没等到
+	if expired {
+		res.Summary = "到截止时间了，没等到"
 	}
 	state, text := "done", res.Summary
 	switch {

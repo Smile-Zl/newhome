@@ -1330,18 +1330,24 @@ import UserNotifications
         let tardy = late.remove(line) != nil && bubbles.contains { $0.id == line }      // 删掉的不答
         guard tardy || bubbles.last(where: { !$0.empty || $0.trouble != nil })?.id == line else { return }      // 后面有一条没答成的：已经试过了，让对方自己点再试
         if !tardy, bubbles.contains(where: { $0.id == line && $0.hearing }) { return }      // 还在转字：转好了自己会接着回
+        // 隔了一天以上才回来：当时要的多半过时了（「二十分钟后提醒我」），不自己发出去。摆成没回完的，对方要就点「再试一次」
+        let stale = !tardy && bubbles.last { $0.id == line }?.at.map { Date.now.timeIntervalSince($0) > 86_400 } == true
+        if stale { halted.insert(line) }      // 语音照样转成字，转好了不接着答
+        defer {
+            if stale {
+                halted.formIntersection(hearings)
+                let b = Bubble(mine: false)
+                (b.at, b.who, b.trouble) = (.now, isGroup ? "" : mind?.id ?? "", .other(String(localized: "回复已中断")))      // 群里不写是谁：再试时照那句话重新排
+                bubbles.append(b)
+                save()
+            }
+        }
         // 语音条还没转成字 App 就被关掉了：先转字
         if !tardy, let b = bubbles.last(where: { $0.id == line }), b.text.isEmpty, let url = voiceURL(b.voice), FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
             b.hearing = true
             return hear(b, url)
         }
-        // 隔了一天以上才回来：当时要的多半过时了（「二十分钟后提醒我」），不自己发出去。摆成没回完的，对方要就点「再试一次」
-        if !tardy, let said = bubbles.last(where: { $0.id == line })?.at, Date.now.timeIntervalSince(said) > 86_400 {
-            let b = Bubble(mine: false)
-            (b.at, b.who, b.trouble) = (.now, mind?.id ?? "", .other(String(localized: "回复已中断")))
-            bubbles.append(b)
-            return save()
-        }
+        if stale { return }
         due = tardy ? line : nil
         later()
     }
