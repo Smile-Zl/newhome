@@ -190,8 +190,7 @@ func Open(dir string) (*Store, error) {
 
 // 开着后台的那个进程启动时调用一次：上次没跑完就断了的记成中断，认领了没跑完的任务排好下一次
 func (st *Store) Recover() error {
-	defer st.sweep()
-	return st.Do(func(s *State) error {
+	err := st.Do(func(s *State) error {
 		for i := range s.Runs {
 			if r := &s.Runs[i]; r.State == "running" || r.State == "waiting" {
 				r.State, r.Ended, r.Error = "interrupted", time.Now(), "后台重启，这次没跑完"
@@ -219,10 +218,17 @@ func (st *Store) Recover() error {
 			default:
 				t.State = "ended"
 				s.log(t.ID, "", "failed", "后台重启，这次没跑完，需要的话请重新交代")
+				if r := latest(s.Runs, t.ID); r == nil || r.State != "interrupted" { // 刚认领、还没记上开始就断电的：补一条，手机上看得出是断了，不是停了
+					s.Runs = append(s.Runs, Run{ID: t.ID + "." + randomID(4), Task: t.ID, State: "interrupted", Started: time.Now(), Ended: time.Now(), Error: "后台重启，这次没跑完"})
+				}
 			}
 		}
 		return nil
 	})
+	if err == nil {
+		st.sweep()
+	}
+	return err
 }
 
 // 运行记录早就裁掉了的，那一回交出来的文件也收掉（没有记录，手机上本来就取不到）
@@ -236,7 +242,7 @@ func (st *Store) sweep() {
 	dir := filepath.Join(st.dir, "runs")
 	all, _ := os.ReadDir(dir)
 	for _, e := range all {
-		if e.IsDir() && !keep[e.Name()] {
+		if i, err := e.Info(); err == nil && e.IsDir() && !keep[e.Name()] && time.Since(i.ModTime()) > 60*24*time.Hour { // 两个月以上的才收：记录文件万一是旧的、丢了，近的还找得回来
 			os.RemoveAll(filepath.Join(dir, e.Name()))
 		}
 	}

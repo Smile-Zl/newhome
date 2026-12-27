@@ -331,7 +331,9 @@ struct TaskDetail: View {
             do {
                 let r = try await Backstage.call("say", ["task": taskID, "text": text]) as? [String: Any]
                 more = ""
-                if r?["fresh"] as? Bool == true { Home.shared?.redoJob(taskID, last: r?["last"] as? String) }
+                if r?["fresh"] as? Bool == true, !["daily", "weekly"].contains((task["schedule"] as? [String: Any])?["kind"] as? String ?? "") {      // 每天每周的那张卡自己会跟上
+                    Home.shared?.redoJob(taskID, last: r?["last"] as? String, chat: (task["chat"] as? String).flatMap(UUID.init(uuidString:)))
+                }
                 await Jobs.shared.look([taskID])
                 await done()
             }

@@ -21,11 +21,11 @@ var risky = regexp.MustCompile(`(?i)(\bsudo\b|\bsu\b|\brunas\b|\bshutdown\b|\bre
 	`\.ssh|id_rsa|keychain|credential|\.aws|\.config/gcloud|newhome-host|state\.json|appdata|\$env:|%[a-z]+%|\$home|\$\{?home)`)
 
 // 命令里出现了文件夹外面的绝对路径、或者往上走的路径，也要问
-var outside = regexp.MustCompile(`(^|\s|["'=])(/[A-Za-z]|[A-Za-z]:\\|~/)|(^|[^\pL\pN_.])\.\.([^\pL\pN_.]|$)`)
+var outside = regexp.MustCompile(`(^|\s|["'=])(/[\pL\pN_.]|[A-Za-z]:\\|~/)|(^|[^\pL\pN_.])\.\.([^\pL\pN_.]|$)`)
 
 // 自动放行的「看一眼」管得更严：盘符、开头的斜杠、~、往上走的、网络路径、PowerShell 的 env: 这类，一样都不能有。
 // 12-28 查出来：上面那条的盘符少写了一道斜杠，type C:\别处\文件 一直没有先问
-var strays = regexp.MustCompile(`:|(^|[^\pL\pN_.*?\]\-])[\\/]|(^|\s)-\S*([\\/]|\.\.)|(^|[^\pL\pN_.])(~|\.\.([^\pL\pN_.]|$))`)
+var strays = regexp.MustCompile(`[A-Za-z]:|:[\\/]|(^|[^\pL\pN_.*?\]\-])[\\/]|(^|\s)-\S*([\\/]|\.\.)|(^|[^\pL\pN_.])(~|\.\.([^\pL\pN_.]|$))`)
 
 func needsAsk(cmd string) bool { return risky.MatchString(cmd) || outside.MatchString(cmd) }
 

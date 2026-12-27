@@ -365,7 +365,7 @@ func TestRunCommandInFolder(t *testing.T) {
 			t.Fatal("自动模式下这条要先问：", c)
 		}
 	}
-	for _, c := range []string{"ls -la", "dir", "cat notes.txt", "Get-ChildItem", "grep -n todo main.py", `type 资料\报告.txt`, "ls ./sub/a", `dir .\sub`, "cat a..b.txt", `gc "我的 资料\a.txt"`, "head -20 a/b.txt"} {
+	for _, c := range []string{"ls -la", "dir", "cat notes.txt", "Get-ChildItem", "grep -n todo main.py", `type 资料\报告.txt`, "ls ./sub/a", `dir .\sub`, "cat a..b.txt", "grep '标题:' notes.txt", "echo '12:30'", `gc "我的 资料\a.txt"`, "head -20 a/b.txt"} {
 		if autoAsks(c) {
 			t.Fatal("看一眼的不用问：", c)
 		}

@@ -1700,6 +1700,7 @@ import UserNotifications
                         if i < b.acts.count { b.acts[i] = acts[i] }      // 清理过参数的也写回去
                         while away(chat, b), !Task.isCancelled { await park(chat, b) }      // 画着图的时候去了别的对话：图先存进那段，后面的等回来再接着
                         let paid = Reel.named(acts[i].result) != nil || acts[i].job != nil      // 花了钱的、电脑已经接了的：停下也留着那张卡
+                        for k in acts.indices { if let j = b.acts.first(where: { $0.id == acts[k].id })?.job { acts[k].job = j } }      // 做后面几步的时候，电脑那边可能已经做完：留新的
                         if Task.isCancelled {
                             if bubbles.contains(where: { $0 === b }) { b.acts = Array(acts[...i]); save() }      // 只留做完的几步
                             else if erased.contains(b.id) || !entries.contains(where: { $0.id == chat }) { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
@@ -1718,7 +1719,6 @@ import UserNotifications
                     }
                     b.doing = ""
                     rise(b, \.grown)
-                    for i in acts.indices { if let j = b.acts.first(where: { $0.id == acts[i].id })?.job { acts[i].job = j } }      // 后面几步还在办的时候，电脑那边可能已经做完：留新的
                     (b.acts, b.raw, b.by) = (acts, scrub ? "" : said.raw, me)
                     b = Bubble(mine: false)
                     b.at = .now
@@ -2201,8 +2201,8 @@ import UserNotifications
     }
 
     /// 交给电脑的那件做完了，卡在别的对话里：那边存着的跟着变
-    func storeJob(_ chat: UUID, _ job: String, _ s: Job.Seen) {
-        disk.sync { [shelf] in shelf.mark(chat, ticket: job) { a in if let j = a.job, !j.over { a.job = j.now(s) } } }
+    func storeJob(_ chat: UUID, _ job: String, _ change: @escaping @Sendable (Job) -> Job) {
+        disk.sync { [shelf] in shelf.mark(chat, ticket: job) { a in if let j = a.job { a.job = change(j) } } }
     }
 
     /// 图里认出的字补写进存着的那段（认的时候换了对话）

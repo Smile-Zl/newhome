@@ -523,7 +523,7 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 			}
 		}
 	})
-	if !still {
+	if !still || ctx.Err() != nil { // 停掉以后又补了一句、重新活过来的：由新认领的那一回去做，这一回不拿走那句话
 		return
 	}
 
@@ -541,7 +541,7 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 	if t.Watch != nil {
 		res, err = h.watch(ctx, &t)
 	} else {
-		said = h.takeNotes(t.ID)
+		said = h.takeNotes(ctx, t.ID)
 		res, err = h.work(ctx, t, runID, said)
 	}
 	expired := t.Watch != nil && !res.Hit && err == nil && time.Now().After(t.Watch.Until) // 到截止时间了（正查着的时候到的也算）：最后说一声没等到

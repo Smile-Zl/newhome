@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -263,8 +264,8 @@ func (h *Host) noted(task string) (some bool) {
 }
 
 // 拿走还没给它看的补充，几句并成一段
-func (h *Host) takeNotes(task string) string {
-	if !h.noted(task) { // 每走一步都来看一眼：没有就不写盘
+func (h *Host) takeNotes(ctx context.Context, task string) string {
+	if ctx.Err() != nil || !h.noted(task) { // 已经叫停的不拿：停了以后补的话是给下一回的。每走一步都来看一眼：没有就不写盘
 		return ""
 	}
 	var said []string
@@ -315,11 +316,12 @@ func (h *Host) Say(phone, task, text string) (map[string]any, error) {
 				out["now"] = t.State == "active" && (r.State == "running" || asking) // 刚停掉、手上那步还没收完的：算新的一回，等它收完就开
 				out["asking"] = t.State == "active" && asking
 			}
-			queued := t.State == "active" && t.Schedule.Kind != "daily" && t.Schedule.Kind != "weekly"
+			r := latest(s.Runs, task)
+			queued := t.State == "active" && (t.Schedule.Kind != "daily" && t.Schedule.Kind != "weekly" || r != nil && r.State == "waiting" && r.Wait == "quota")
 			if out["now"] == true || queued {
 				out["fresh"] = false
 			} else {
-				if r := latest(s.Runs, task); r != nil {
+				if r != nil {
 					out["run"] = *r
 				}
 				t.State, t.NextAt = "active", time.Now()

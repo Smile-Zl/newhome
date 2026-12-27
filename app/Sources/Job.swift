@@ -77,11 +77,11 @@ nonisolated struct Job: Codable, Equatable, Sendable {
     }
 
     /// 走到了要让人知道的一步：等点头的那一件、做完的那一回。同一步只通知一次
-    static func mark(_ j: Job, ask: Ask?) -> String? {
+    static func mark(_ j: Job, _ s: Seen?) -> String? {
         switch j.state {
-        case .asking: ask.map { "ask " + $0.id }
-        case .queued, .running, .quota: nil
-        default: "end " + (j.run ?? "") + j.state.rawValue
+        case .asking: return s?.ask.map { "ask " + $0.id }
+        case .queued, .running, .quota: return nil
+        default: return j.plan != nil && s?.repeats != true && !j.over ? nil : "end " + (j.run ?? "") + j.state.rawValue      // 盯着的网页一时没打开：还会再看，不算完
         }
     }
 
@@ -246,7 +246,8 @@ extension Job.Seen {
         let kind = (d["schedule"] as? [String: Any])?["kind"] as? String ?? ""
         repeats = kind == "daily" || kind == "weekly"
         if d["watch"] != nil || repeats { plan = Projects.when(d) }
-        if repeats { next = (d["next_at"] as? String).flatMap(Projects.date)?.timeIntervalSince1970 }
+        // 正在跑的时候，电脑把下一次记成了很远的日子占着：不当真
+        if repeats, let t = (d["next_at"] as? String).flatMap(Projects.date), t < .now.addingTimeInterval(40 * 86_400) { next = t.timeIntervalSince1970 }
         by = (d["provider"] as? [String: String]).flatMap(Job.maker)
         steps = (d["steps"] as? [[String: Any]] ?? []).map { Job.Step(act: $0["act"] as? String ?? "note", arg: $0["arg"] as? String ?? "") }
         guard let r = d["run"] as? [String: Any] else { return }
@@ -288,7 +289,9 @@ struct JobCard: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("任务卡")
             .task(id: saved.over || !here) { if !saved.over, here { await Jobs.shared.follow(saved.id) } }
-            .onChange(of: seen, initial: true) { if job.moved(from: saved) { home.keepJob(act, in: bubble, job) } }
+            .onChange(of: seen, initial: true) {
+                if job.moved(from: saved) { home.keepJob(act, in: bubble, job) } else if seen?.ask != nil { Jobs.remember(job, chat: home.id) }      // 又问了一件：对方在卡上看到了，后台不再为它发通知
+            }
             .quickLookPreview($open)
             .confirmationDialog("停止此任务？", isPresented: $stopping, titleVisibility: .visible) {
                 Button("停止", role: .destructive) { send("cancel", ["task": saved.id]) }
@@ -417,8 +420,10 @@ struct JobCard: View {
         Task {
             do {
                 let r = try await Backstage.call("say", ["task": job.id, "text": String(localized: "上次没有做完，请接着做完。")]) as? [String: Any]
-                Jobs.shared.wake(job.id)
-                home.keepJob(act, in: bubble, job.redone(after: r?["last"] as? String))
+                if r?["fresh"] as? Bool != false {      // 别处已经又开了一回的：接着看就行
+                    Jobs.shared.wake(job.id)
+                    home.keepJob(act, in: bubble, job.redone(after: r?["last"] as? String))
+                }
                 await Jobs.shared.look([job.id])
             } catch { trouble = Backstage.words(error) }
             busy = false
@@ -535,23 +540,21 @@ extension Home {
         save()
     }
 
-    /// 这段对话里摆着的这件事的卡，照手上最新的一眼记下
-    func settleJob(_ id: String) { if let s = Jobs.shared.seen[id] { closeJob(id, s, in: self.id) } }
-
+    /// 那段对话里摆着的这件事的卡，照这一眼记下（记过做完了的不动）
     func closeJob(_ job: String, _ s: Job.Seen, in chat: UUID) {
-        guard chat == id else { storeJob(chat, job, s); return }
+        guard chat == id else { storeJob(chat, job) { $0.over ? $0 : $0.now(s) }; return }
         for b in bubbles { for a in b.acts { if let j = a.job, j.id == job, !j.over { keepJob(a, in: b, j.now(s)) } } }
     }
 
-    /// 在详情里又补了一句、另开了一回：这段对话里最后那张卡接着等
-    func redoJob(_ id: String, last: String?) {
-        settleJob(id)
+    /// 在详情里又补了一句、另开了一回：最后那张卡接着等（眼前这段里有就改这张，没有就改当初交代它的那段里的）
+    func redoJob(_ id: String, last: String?, chat: UUID?) {
         Jobs.shared.wake(id)
         for b in bubbles.reversed() {
             guard let a = b.acts.last(where: { $0.job?.id == id }), let j = a.job else { continue }
-            if j.over { keepJob(a, in: b, j.redone(after: last)) }
+            keepJob(a, in: b, j.redone(after: last))
             return
         }
+        if let chat, chat != self.id { storeJob(chat, id) { $0.redone(after: last) } }
     }
 
     /// App 不在前面时，系统给了机会就看一眼：做完了、等点头的，发条通知，结果也记进那段对话
@@ -563,9 +566,10 @@ extension Home {
             let j = Job(id: task, title: o.title, phone: o.phone, after: o.after).now(s)
             var now = o
             now.due = s.next
-            if let m = Job.mark(j, ask: s.ask), m != o.told, await Notify.job(j, chat: o.chat) { now.told = m }      // 系统收下了才算说过
+            if let m = Job.mark(j, s), m != o.told, await Notify.job(j, chat: o.chat) { now.told = m }      // 系统收下了才算说过
+            guard Jobs.open[task] == o else { continue }      // 等的时候那段对话删了、又开了一回：不拿旧的盖
             if j.over {
-                if let c = UUID(uuidString: o.chat) { if c == id { settleJob(task) } else { storeJob(c, task, s) } }
+                if let c = UUID(uuidString: o.chat) { closeJob(task, s, in: c) }
                 Jobs.open[task] = nil
             } else { Jobs.open[task] = now }
         }
@@ -587,20 +591,20 @@ extension Jobs {
         set { UserDefaults.standard.set(newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue), forKey: "jobs.open") }
     }
     /// 现在连着的这台电脑上的：换了电脑、断开了，以前那台的不再问
-    static var live: [String: Open] {
+    nonisolated static var live: [String: Open] {
         guard let p = Backstage.link?.phone else { return [:] }
         return open.filter { $0.value.phone == p }
     }
 
     /// 后台下一次什么时候看：没做完的一刻钟后；每天每周的，到点以后十分钟
-    static var nextLook: Double? {
+    nonisolated static var nextLook: Double? {
         let soon = Date.now.timeIntervalSince1970 + Scout.ahead
         return live.values.map { max(soon, ($0.due ?? 0) + ($0.due == nil ? 0 : 600)) }.min()
     }
 
     static func remember(_ j: Job, chat: UUID) {
         let s = shared.seen[j.id]
-        let now = j.over ? nil : Open(chat: chat.uuidString, title: j.title, phone: j.phone, after: j.after, told: Job.mark(j, ask: s?.ask) ?? open[j.id]?.told, due: s?.next)
+        let now = j.over ? nil : Open(chat: chat.uuidString, title: j.title, phone: j.phone, after: j.after, told: Job.mark(j, s) ?? open[j.id]?.told, due: s?.next)
         guard open[j.id] != now else { return }
         open[j.id] = now
         Scout.plan()

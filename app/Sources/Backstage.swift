@@ -263,6 +263,7 @@ extension Home {
         do {
             let all = (try await Backstage.call("list", ["since": Backstage.quiet]) as? [String: Any])?["tasks"] as? [[String: Any]] ?? []
             var hits = find.isEmpty ? all.filter { $0.rowID == cards.last } : all.filter { ($0["title"] as? String ?? "").localizedCaseInsensitiveContains(find) }
+            if hits.count > 1 { let same = hits.filter { $0["title"] as? String == find }; if !same.isEmpty { hits = same } }      // 名字一字不差的就是它
             if hits.count > 1 { let mine = hits.filter { cards.contains($0.rowID) }; if !mine.isEmpty { hits = mine } }      // 重名的：先认这段对话里交的
             if hits.count > 1 { let going = hits.filter { $0["state"] as? String == "active" }; if !going.isEmpty { hits = going } }
             if what != "look", hits.count > 1 || hits.isEmpty && find.isEmpty && !all.isEmpty {
@@ -276,7 +277,10 @@ extension Home {
                 let r = try await Backstage.call("say", ["task": task, "text": String(text.prefix(8000))]) as? [String: Any]
                 let fresh = r?["fresh"] as? Bool ?? true, last = r?["last"] as? String
                 let repeats = ["daily", "weekly"].contains((pick["schedule"] as? [String: Any])?["kind"] as? String ?? "")
-                if fresh, !repeats, let run = r?["run"] as? [String: Any] { closeJob(task, Job.Seen(["id": task, "title": title, "state": "ended", "run": run]), in: chat) }      // 上一回的样子先定在旧卡上，不然它会跟着写新的一回
+                if fresh, !repeats, let run = r?["run"] as? [String: Any] {      // 上一回的样子先定在旧卡上（这段对话里的、当初交代它的那段里的），不然它会跟着写新的一回
+                    let old = Job.Seen(["id": task, "title": title, "state": "ended", "run": run]), born = (pick["chat"] as? String).flatMap(UUID.init(uuidString:))
+                    for c in Set([chat, born ?? chat]) { closeJob(task, old, in: c) }
+                }
                 Jobs.shared.wake(task)
                 await Jobs.shared.look([task])
                 if r?["asking"] as? Bool == true { return "补给它了：不过「\(title)」正停着等对方在卡上点「允许」或「不允许」，点完它才看得到这句" }

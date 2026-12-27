@@ -258,7 +258,7 @@ func TestRestartMidRun(t *testing.T) {
 		if s.Tasks[0].State != "active" || time.Until(s.Tasks[0].NextAt) > 25*time.Hour {
 			t.Fatal("每天的那种卡住了：", s.Tasks[0].NextAt)
 		}
-		if s.Tasks[1].State != "ended" {
+		if s.Tasks[1].State != "ended" || len(s.Runs) != 1 || s.Runs[0].State != "interrupted" || s.Runs[0].Task != "o" {
 			t.Fatal("只做一次的该算中断：", s.Tasks[1])
 		}
 	})
@@ -301,4 +301,43 @@ func TestSayWhileQueued(t *testing.T) {
 	if err != nil || r["fresh"] != false || r["now"] != false {
 		t.Fatal(r, err)
 	}
+}
+
+// 等明天额度的时候补一句：还是那一回，不另开、不提前
+func TestSayWhileOutOfBudget(t *testing.T) {
+	h, _ := setup(t)
+	h.SetProvider(Provider{ID: "a", Style: "codex"})
+	task, _ := h.AddTask("p", Task{Title: "晨报", Prompt: "写晨报", Provider: "a", Schedule: Schedule{Kind: "daily", Hour: 9, TZ: "Asia/Shanghai"}})
+	later := time.Now().Add(5 * time.Hour)
+	h.st.Do(func(s *State) error {
+		s.Tasks[0].NextAt = later
+		s.Runs = append(s.Runs, Run{ID: task.ID + ".1", Task: task.ID, State: "waiting", Wait: "quota", Started: time.Now()})
+		return nil
+	})
+	r, err := h.Say("p", task.ID, "短一点")
+	if err != nil || r["fresh"] != false {
+		t.Fatal(r, err)
+	}
+	h.st.Read(func(s *State) {
+		if !s.Tasks[0].NextAt.Equal(later) || len(s.Tasks[0].Notes) != 1 {
+			t.Fatal("不该提前跑：", s.Tasks[0].NextAt)
+		}
+	})
+}
+
+// 刚认领就停掉、又马上补一句：旧的那一回不拿走这句话
+func TestStoppedRunLeavesNote(t *testing.T) {
+	h, _ := setup(t)
+	h.SetProvider(Provider{ID: "a", Style: "codex"})
+	task, _ := h.AddTask("p", Task{Title: "一", Prompt: "一", Provider: "a"})
+	h.Cancel("p", task.ID)
+	h.Say("p", task.ID, "还是要")
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	h.runTask(ctx, stop, task, task.ID+".x")
+	h.st.Read(func(s *State) {
+		if s.Tasks[0].State != "active" || len(s.Tasks[0].Notes) != 1 || len(s.Runs) != 0 {
+			t.Fatal(s.Tasks[0], s.Runs)
+		}
+	})
 }

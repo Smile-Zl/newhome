@@ -25,7 +25,7 @@ struct JobTests {
         let done = made.now(s)
         #expect(done.state == .done && done.over && done.files == ["a.docx"] && done.run == "r1")
         #expect(done.told.contains("做完了") && !done.told.contains("好了，"))      // 总结不直接带给 AI：里面可能抄着网页上的话
-        #expect(Job.mark(done, ask: nil) == "end r1done" && Job.mark(made, ask: nil) == nil)
+        #expect(Job.mark(done, s) == "end r1done" && Job.mark(made, nil) == nil)
         // 同一张卡接着等新的一回：旧的那一眼不能把它写成做完了、停了
         s.active = true
         #expect(done.redone(after: "r1").now(s).state == .queued)

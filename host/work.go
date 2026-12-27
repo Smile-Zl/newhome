@@ -321,7 +321,7 @@ func (h *Host) runTalk(ctx context.Context, t Task, dir, name string, past talk,
 		if all.Tokens >= t.MaxTok { // 用得够多了：剩下没看的，收工以后另开一回（那时再看今天的额度）
 			return all, nil
 		}
-		more := h.takeNotes(t.ID)
+		more := h.takeNotes(ctx, t.ID)
 		if more == "" {
 			return all, nil
 		}
@@ -498,7 +498,7 @@ func (h *Host) loopAPI(ctx context.Context, p Provider, t Task, run, dir string,
 			return res, fmt.Errorf("这次用了 %d token，到上限了，先停下", res.Tokens)
 		}
 		if turn > 0 {
-			if more := h.takeNotes(t.ID); more != "" { // 正干着，手机上补了一句
+			if more := h.takeNotes(ctx, t.ID); more != "" { // 正干着，手机上补了一句
 				msgs, whole = append(msgs, map[string]any{"role": "user", "content": more}), len(msgs)+1
 				step("say", more)
 			}
