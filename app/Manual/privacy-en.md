@@ -86,4 +86,4 @@ We’ll post updates on this page and revise the effective date.
 
 ## 10. Contact Us
 
-If you have questions, contact us in the app under Settings > About > Feedback.
+If you have questions, contact us in the app under Settings > About > Feedback, or email yowoapp@outlook.com.
