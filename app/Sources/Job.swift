@@ -346,7 +346,7 @@ struct JobCard: View {
     private func line(_ text: String, going: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Group {
-                if going { ProgressView().controlSize(.mini) } else { Image(systemName: "checkmark").font(.ui(.caption).weight(.medium)) }
+                if going { ProgressView().controlSize(.mini).tint(Color.secondary).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 } } else { Image(systemName: "checkmark").font(.ui(.caption).weight(.medium)) }
             }
             .frame(width: 18)
             .accessibilityHidden(true)
@@ -434,6 +434,7 @@ struct JobCard: View {
 
 /// 电脑停下来等点头的一件：问的是什么（长的能展开看全）、允许或不允许。聊天里的卡和任务详情共用
 struct JobAsk: View {
+    @Environment(\.paint) private var paint
     let task: String
     let ask: Job.Ask
     @State private var busy = false
@@ -449,8 +450,8 @@ struct JobAsk: View {
                 if long { Button(whole ? "收起" : "显示全部") { whole.toggle() }.font(.ui(.footnote)).buttonStyle(.borderless) }
             }
             HStack(spacing: 10) {
-                choice("不允许", false).buttonStyle(.bordered)
-                choice("允许", true).buttonStyle(.borderedProminent)
+                choice("不允许", false).buttonStyle(.bordered).tint(Color.primary)
+                choice("允许", true).buttonStyle(.borderedProminent).foregroundStyle(paint.accent.contrast(RGB(r: 1, g: 1, b: 1)) > 2.4 ? Color.white : Color.black)      // 卡里的字有自己的颜色，会盖过按钮的：写明
             }
             .buttonBorderShape(.capsule).controlSize(.large)
             .disabled(busy)

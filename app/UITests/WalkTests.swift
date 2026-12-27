@@ -1605,7 +1605,7 @@ final class WalkTests: XCTestCase {
                 let ring = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '提醒：'")).firstMatch
                 XCTAssert(ring.waitForExistence(timeout: 5), "卡上没有提醒那行")
                 ring.tap()
-                XCTAssert(app.buttons["更改时间"].firstMatch.waitForExistence(timeout: 6), "点提醒没出来能改的回执")
+                XCTAssert(app.navigationBars["提醒"].waitForExistence(timeout: 6), "点提醒没出来它的回执")      // 这里摆的是假的，系统里没有：不会有「更改时间」
                 sleep(1)
                 shot("任务卡4-点开提醒")
             }

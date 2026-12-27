@@ -102,8 +102,8 @@ struct Receipt: View {
         if cal.isDate(d, inSameDayAs: now) { return String(localized: "今天 \(time)") }
         if let t = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(d, inSameDayAs: t) { return String(localized: "明天 \(time)") }
         if let t = cal.date(byAdding: .day, value: 2, to: now), cal.isDate(d, inSameDayAs: t) { return String(localized: "后天 \(time)") }
-        let year = cal.component(.year, from: d) == cal.component(.year, from: now)
-        return d.formatted(.dateTime.year(year ? .omitted : .defaultDigits).month().day().weekday(.abbreviated).locale(Locale.shown)) + " " + time
+        let day = Date.FormatStyle(locale: Locale.shown).month().day().weekday(.abbreviated)      // 不写年份的不能用 .year(.omitted)：系统会把钟点也带上，写成「15:00 15:00」
+        return d.formatted(cal.component(.year, from: d) == cal.component(.year, from: now) ? day : day.year()) + " " + time
     }
 }
 

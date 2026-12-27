@@ -370,17 +370,6 @@ struct Talk: View {
         let joined = Set(zip(all, all.dropFirst()).compactMap { a, b in      // 同一家连着说的下一段（中间没人插话）
             !a.mine && !b.mine && a.who == b.who && a.log.isEmpty && b.log.isEmpty && !a.cue && !b.cue && (a.at.flatMap { x in b.at.map { abs($0.timeIntervalSince(x)) } } ?? 0) < 300 ? ObjectIdentifier(b) : nil
         })
-        // 一个回复里连着几轮只用工具、没说话的：工具合成一行，放到下一段里显示
-        var carry: [ObjectIdentifier: [Act]] = [:], folded = Set<ObjectIdentifier>(), pending: [Act] = []
-        for (i, b) in all.enumerated() {
-            let me = ObjectIdentifier(b)
-            if !pending.isEmpty { carry[me] = pending; pending = [] }
-            if i + 1 < all.count, joined.contains(ObjectIdentifier(all[i + 1])), !all[i + 1].acts.isEmpty,
-               b.shown.isEmpty, b.trouble == nil, !b.acts.isEmpty, !b.mine {
-                folded.insert(me)
-                pending = (carry[me] ?? []) + b.acts
-            }
-        }
         // 一个回复里办成的几件事（日程、提醒、路线）并成一张卡。摆在头一件那段：后面几轮接着办的往里加，卡不跟着往下跳。只有一条提醒的照旧出它那张回执
         var deeds: [ObjectIdentifier: [DeedCard.Item]] = [:], tucked = Set<String>(), busy: ObjectIdentifier?
         var batch: [DeedCard.Item] = [], host: ObjectIdentifier?, going = false
@@ -403,6 +392,19 @@ struct Talk: View {
             }
         }
         pack()
+        // 自己有张卡的（交给电脑的、并成一张的那几件）：工具那一行不再重复写
+        func steps(_ b: Bubble) -> [Act] { b.acts.filter { $0.job == nil && !tucked.contains(b.key($0)) } }
+        // 一个回复里连着几轮只用工具、没说话的：工具合成一行，放到下一段里显示
+        var carry: [ObjectIdentifier: [Act]] = [:], folded = Set<ObjectIdentifier>(), pending: [Act] = []
+        for (i, b) in all.enumerated() {
+            let me = ObjectIdentifier(b)
+            if !pending.isEmpty { carry[me] = pending; pending = [] }
+            if i + 1 < all.count, joined.contains(ObjectIdentifier(all[i + 1])), !all[i + 1].acts.isEmpty,
+               b.shown.isEmpty, b.trouble == nil, !b.acts.isEmpty, !b.mine {
+                folded.insert(me)
+                pending = (carry[me] ?? []) + steps(b)
+            }
+        }
         // 一个回复（连着的几段）：朗读、复制这些放在最后一段有字、没出错的那段下面，复制的是整个回复
         var whole: [ObjectIdentifier: String] = [:], sources: [ObjectIdentifier: [Source]] = [:], run: [Bubble] = []
         // 还在写的那一段：它的字一直在变，这里一个字都不读。读了的话每出一个字，这一整页所有消息都要重排一遍，消息一多就卡
@@ -735,6 +737,8 @@ private struct Row: View {
     var deeds: [DeedCard.Item] = []      // 这个回复里办成的几件事：并成一张卡摆在这一段
     var tucked: Set<String> = []         // 并进卡里了的，这里不再单独出
     var going = false                    // 那张卡的回复还在往下做
+    /// 「调用工具」那一行写哪几步：发表情的、自己有张卡的不重复写
+    private var steps: [Act] { (earlier + bubble.acts.filter { $0.job == nil && !tucked.contains(bubble.key($0)) }).filter { $0.name != "send_sticker" } }
     @AppStorage("showUsage") private var showUsage = false
     private struct Facing: Identifiable { let id = UUID(); var part: Int; var stuck: [FaceMark] }
     @State private var facing: Facing?      // 正在给第几条挑表情
@@ -826,7 +830,7 @@ private struct Row: View {
                 if !deeds.isEmpty { DeedCard(items: deeds, live: going).risen(bubble.grown) }
                 ForEach(bubble.acts.filter { home.shows($0, in: bubble) && !tucked.contains(bubble.key($0)) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
                 // 发表情不算「调用工具」：那张图自己就在上面，不再多出一行
-                if !folded, (earlier + bubble.acts).contains(where: { $0.name != "send_sticker" }) { Steps(acts: (earlier + bubble.acts).filter { $0.name != "send_sticker" }, live: home.writing && home.current === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .words, corner: 8)) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
+                if !folded, !steps.isEmpty { Steps(acts: steps, live: home.writing && home.current === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .words, corner: 8)) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
                 if !sources.isEmpty { SourceRow(sources: sources).allowsHitTesting(!home.editingChat) }
                 if whole != nil || bubble.edited || bubble.versions.count > 1, !bubble.text.isEmpty, !(home.writing && (home.current === bubble || home.head === bubble)), bubble.trouble == nil { foot }
                 if let t = bubble.trouble {

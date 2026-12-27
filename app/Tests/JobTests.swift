@@ -7,8 +7,9 @@ struct JobTests {
         let steps = [Job.Step(act: "find", arg: "*.pdf")] + (1...14).map { Job.Step(act: "read", arg: "\($0).pdf") }
             + [Job.Step(act: "note", arg: "按主题归类"), Job.Step(act: "note", arg: "写成一份"), Job.Step(act: "write", arg: "周报.docx"), Job.Step(act: "write", arg: "周报.docx"), Job.Step(act: "note", arg: "")]
         let rows = Job.rows(steps)
-        #expect(rows.map(\.text) == ["查找文件", "读取 14 个文件", "按主题归类", "写成一份", "编写 周报.docx"])      // 同一个文件改了两遍还是一个；空的不占一行
+        #expect(rows.map(\.text) == [String(localized: "查找文件"), String(localized: "读取 \(14) 个文件"), "按主题归类", "写成一份", String(localized: "编写 \("周报.docx")")])      // 同一个文件改了两遍还是一个；空的不占一行
         #expect(rows[1].n == 14)
+        if !Locale.chinese { #expect(rows[1].text == "Read 14 files") }      // 数字的写法对不上，英文界面会露出中文
     }
 
     @Test func followsTheComputer() {
@@ -50,7 +51,7 @@ struct JobTests {
         s.repeats = true
         s.active = false
         let off = Job(id: "t", title: "晨报", phone: "p").now(s)
-        #expect(off.over && off.status == "已停止")      // 停掉的不写成「已完成」
+        #expect(off.over && off.status == String(localized: "已停止"))      // 停掉的不写成「已完成」
     }
 
     /// 等明天额度、手上那步还没收完的时候停掉：写已停止，不再问电脑
@@ -68,7 +69,7 @@ struct JobTests {
                           "steps": [["act": "read", "arg": "a.txt"]], "approvals": [["id": "x", "detail": ["question": "允许在电脑上执行这条命令吗？\ndel a.txt"]]]])
         #expect(s.by == "Codex" && s.run == "r1" && s.steps == [Job.Step(act: "read", arg: "a.txt")] && s.ask?.id == "x")
         let q = Job.split(s.ask?.question ?? "")
-        #expect(q.head == "在电脑上执行此命令？" && q.body == "del a.txt")
+        #expect(q.head == String(localized: "在电脑上执行此命令？") && q.body == "del a.txt")
         #expect(Job.split("允许吗？\n打开网页").head == "打开网页")
     }
 
@@ -81,20 +82,28 @@ struct JobTests {
         #expect(try JSONDecoder().decode(Act.self, from: JSONEncoder().encode(new)) == new)
     }
 
+    /// 隔几天的日子：钟点只写一遍
+    @Test func farDaysWriteTimeOnce() throws {
+        let now = try #require(Phone.when("2026-12-28 09:00")).date, far = try #require(Phone.when("2026-12-31 15:10")).date, next = try #require(Phone.when("2027-01-08 15:10")).date
+        for d in [far, next] { #expect(Receipt.label(d, now: now).components(separatedBy: "10").count == 2, "\(Receipt.label(d, now: now))") }
+        #expect(!Receipt.label(far, now: now).contains("2026") && Receipt.label(next, now: now).contains("2027"))
+    }
+
     @Test func deedsOnOneCard() throws {
         func act(_ name: String, _ d: [String: Any], _ result: String) -> Act { Act(id: name, name: name, input: JSON.write(d), result: result) }
         let day = try #require(Deed(act("calendar_add", ["title": "看牙", "start": "2027-01-08 15:00"], "加好了：看牙")))
-        #expect(day.kind == .calendar && day.title == "看牙" && day.when.contains("15:00") && day.link?.hasPrefix("calshow:") == true)
+        let three = try #require(Phone.when("2027-01-08 15:00")).date
+        #expect(day.kind == .calendar && day.title == "看牙" && day.when == Receipt.label(three) && day.link?.hasPrefix("calshow:") == true)
         #expect(Deed(act("calendar_add", ["title": "看牙", "start": "2027-01-08 15:00"], "没加成：没有权限")) == nil)
         var bell = act("remind_at", ["text": "出门", "at": "2027-01-08 14:00"], "定好了")
         #expect(Deed(bell) == nil)      // 没排上的不算
         (bell.ticket, bell.at) = ("later.1", 1_799_377_200)
         let ring = try #require(Deed(bell))
         let road = try #require(Deed(act("maps", ["action": "time", "place": "口腔医院", "by": "walk"], "路程：18 分钟，1.2 公里")))
-        #expect(road.when == "步行 18 分钟" && road.link?.contains("dirflg=w") == true)
+        #expect(road.when == String(localized: "步行 \("18") 分钟") && road.link?.contains("dirflg=w") == true)
         #expect(Deed(act("maps", ["action": "find", "place": "咖啡馆"], "〔地图上搜到的〕")) == nil)
         #expect(Deed.title([day, ring, road]) == "看牙")
-        #expect(Deed.title([ring, road]) == "已安排 2 项")
+        #expect(Deed.title([ring, road]) == String(localized: "已安排 \(2) 项"))
         bell.gone = true
         #expect(Deed(bell)?.gone == true)
         // 隔周的不写成每周

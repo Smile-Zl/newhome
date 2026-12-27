@@ -11617,18 +11617,18 @@
         }
       }
     },
-    "已安排 %@ 项": {
+    "已安排 %lld 项": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Items Scheduled"
+            "value": "%lld Items Scheduled"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已安排 %@ 项"
+            "value": "已安排 %lld 项"
           }
         }
       }
@@ -13969,18 +13969,18 @@
         }
       }
     },
-    "执行 %@ 条命令": {
+    "执行 %lld 条命令": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ran %@ commands"
+            "value": "Ran %lld commands"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "执行 %@ 条命令"
+            "value": "执行 %lld 条命令"
           }
         }
       }
@@ -14685,18 +14685,18 @@
         }
       }
     },
-    "搜索 %@ 次": {
+    "搜索 %lld 次": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Searched %@ times"
+            "value": "Searched %lld times"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索 %@ 次"
+            "value": "搜索 %lld 次"
           }
         }
       }
@@ -18745,18 +18745,18 @@
         }
       }
     },
-    "查看 %@ 个网页": {
+    "查看 %lld 个网页": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Viewed %@ webpages"
+            "value": "Viewed %lld webpages"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "查看 %@ 个网页"
+            "value": "查看 %lld 个网页"
           }
         }
       }
@@ -18873,18 +18873,18 @@
         }
       }
     },
-    "查看全部 %@ 个文件": {
+    "查看全部 %lld 个文件": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "View All %@ Files"
+            "value": "View All %lld Files"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "查看全部 %@ 个文件"
+            "value": "查看全部 %lld 个文件"
           }
         }
       }
@@ -24153,18 +24153,18 @@
         }
       }
     },
-    "编写 %@ 个文件": {
+    "编写 %lld 个文件": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wrote %@ files"
+            "value": "Wrote %lld files"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "编写 %@ 个文件"
+            "value": "编写 %lld 个文件"
           }
         }
       }
@@ -26741,18 +26741,18 @@
         }
       }
     },
-    "读取 %@ 个文件": {
+    "读取 %lld 个文件": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read %@ files"
+            "value": "Read %lld files"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "读取 %@ 个文件"
+            "value": "读取 %lld 个文件"
           }
         }
       }

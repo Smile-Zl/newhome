@@ -149,6 +149,7 @@ private struct ReceiptSheet: View {
             ScrollView {
                 Receipt(bubble: item.bubble, act: item.bubble.acts.first { $0.id == item.act.id } ?? item.act).padding(20)      // 改过时间的：写现在的
             }
+            .modifier(Floor())
             .navigationTitle(item.deed.name).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
         }
