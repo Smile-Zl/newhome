@@ -434,7 +434,7 @@ extension Home {
         let who = await readable(vault)
         if let r = roomHere { add((try? await vault.usable(nil, limit: 40, room: r)) ?? [], 500) }      // 这个群自己的事：在这个群里每次都带
         add(((try? await vault.usable(nil, limit: 80, who: who)) ?? []).filter { $0.head.facts.pinned && autoOK($0) }, 600)
-        add(((try? await vault.usable(nil, limit: 100, kinds: [.boundary], who: who)) ?? []).filter(autoOK), 700)      // 碰不得的（过敏、忌口、不让提的）：多久以前记的都带
+        add(((try? await vault.usable(nil, limit: 100, kinds: [.boundary], who: who)) ?? []).filter(autoOK), 1500)      // 碰不得的（过敏、忌口、不让提的）：多久以前记的都带
         // 别的聊天里刚说的：最多 400 字，从总预算里扣
         let near = await elsewhere(room: min(400, left))
         left -= near.count

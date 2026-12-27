@@ -114,7 +114,8 @@ extension Home {
     }
 
     /// 压一次，压好就换上。后台正压着的等它，不重压一份。压不动（没有更早的了）就回 false，照原样发
-    func squeeze(_ client: Client, mind: Mind, before head: UUID?, chat: UUID) async throws -> Bool {
+    /// must：那一家已经说装不下了，非压不可
+    func squeeze(_ client: Client, mind: Mind, before head: UUID?, chat: UUID, must: Bool = false) async throws -> Bool {
         var done = false
         if let t = tidying {
             let p = await t.value
@@ -122,7 +123,7 @@ extension Home {
             if let p, press(p) { done = true }
             if done, estimate(mind.model) <= mind.context * 8 / 10 { return true }
         }
-        guard let p = try await condense(client, mind: mind, before: head, chat: chat, half: true) else { return done }
+        guard let p = try await condense(client, mind: mind, before: head, chat: chat, half: true, must: must) else { return done }
         return press(p) || done
     }
 
@@ -150,6 +151,7 @@ extension Home {
         guard p.lines.allSatisfy({ now[$0.id] == $0.text }) else { return false }
         recap = p.recap
         prompt = nil
+        tidyStuck = false      // 压成了：以后后台接着压
         save()
         return true
     }
@@ -171,7 +173,7 @@ extension Home {
 
     /// 写一份提要：这一回她说的话之前、还原样发着的那些，早的一半（half）写进去。head：这一回从哪句开始（不压）
     /// 没有旧提要、前面又还有没拿出来的：那些里最近的一截也写进去
-    private func condense(_ client: Client, mind: Mind, before head: UUID?, chat: UUID, half: Bool) async throws -> Pressed? {
+    private func condense(_ client: Client, mind: Mind, before head: UUID?, chat: UUID, half: Bool, must: Bool = false) async throws -> Pressed? {
         try await checkRecap()      // 旧提要要并进去：先看它还作不作数
         guard id == chat, !Task.isCancelled else { return nil }
         let all = live(), base = recap, at0 = forgets, skip0 = skip, members0 = members
@@ -219,9 +221,18 @@ extension Home {
                 + "按事情写，不要逐句复述，不加评论，2000 字以内。直接写提要。"
             if !text.isEmpty { ask += "\n\n之前的提要（要并进去）：\n" + text }
             ask += "\n\n聊天：\n" + c.joined(separator: "\n")
-            var got = try await hear(client.reply([Turn(mine: true, text: ask)], model: mind.model, system: "你在帮自己整理聊天，只写提要本身。", hands: false), model: mind.model, base: mind.base)?.text ?? ""
-            got = got.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !got.isEmpty else { throw Trouble.other(String(localized: "未能压缩较早的聊天内容，请重试")) }
+            func write(_ ask: String, _ client: Client) async throws -> Said? {
+                try await hear(client.reply([Turn(mine: true, text: ask)], model: mind.model, system: "你在帮自己整理聊天，只写提要本身。", hands: false), model: mind.model, base: mind.base)
+            }
+            var said = try await write(ask, client)
+            if said?.cut == true {      // 写到一半被截断：后面的事都没了，以后也补不回来。写短一点再来一遍
+                guard id == chat, forgets == at0, !Task.isCancelled else { return nil }
+                var brief = client
+                brief.effort = "low"
+                said = try await write(ask + "\n\n（上一次写得太长，被截断了。这次控制在 1000 字以内。）", brief)
+            }
+            let got = (said?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !got.isEmpty, must || said?.cut != true else { throw Trouble.other(String(localized: "未能压缩较早的聊天内容，请重试")) }
             text = got
         }
         guard id == chat, !Task.isCancelled else { return nil }      // 压的时候换了聊天、停了：不要了

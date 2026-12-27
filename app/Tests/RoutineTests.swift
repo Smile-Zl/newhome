@@ -25,6 +25,12 @@ import UserNotifications
         #expect(Rule(["repeat": "weekly"], at: fri) == w && Rule([:], at: fri) == nil && Rhythm.wrong(["repeat": "every friday"]) != nil && Rhythm.wrong([:]) == nil)
     }
 
+    @Test func 只改几点不动周几() {
+        let w = Rule(.weekly, day(2026, 12, 18, 18)), m = Rule(.monthly, day(2027, 1, 31, 9))
+        #expect(w.at("19:00")?.label == "每周五 19:00" && m.at("8:05")?.label == "每月 31 日 08:05")
+        #expect(w.at("2026-12-21 19:00") == nil && w.at("24:00") == nil && w.at("19") == nil && w.at("") == nil)
+    }
+
     @Test func 几条并成一件() {
         let now = Date.now, a = "later.aaa111", rule = Rule(.weekdays, now)
         let all = Queued.from((2...6).map { (a + "#\($0)", "打卡", nil, false, now.addingTimeInterval(Double($0) * 86_400), nil) } + [("later.bbb222", "取快递", nil, false, now.addingTimeInterval(60), nil)])

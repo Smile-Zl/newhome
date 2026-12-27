@@ -90,10 +90,11 @@ extension Home {
             return "取消了：" + one.line
         }
         guard one.kind != "near" else { return "到地方的提醒没有时间可改。要换地方，先取消这条再用 remind_near 重新定" }
-        guard let w = Phone.when(d["to"] as? String ?? ""), !w.allDay else { return "to 写成 2026-12-08 15:00 这样，要具体到几点几分" }
+        let to = (d["to"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), clock = one.rule?.at(to)
+        guard let w = clock.map({ (date: $0.next(), allDay: false) }) ?? Phone.when(to), !w.allDay else { return "to 写成 2026-12-08 15:00 这样，要具体到几点几分" + (one.rule == nil ? "" : "；重复的只改几点，就写 19:00") }
         guard one.rule != nil || w.date > .now.addingTimeInterval(30) else { return "这个时间已经过了" }
         guard w.date <= .now.addingTimeInterval((one.kind == "call" ? 30 : 366) * 86_400) else { return one.kind == "call" ? "预约通话只能排 30 天以内" : "只能排一年以内" }
-        let rule = one.rule.map { Rule($0.kind, w.date) }
+        let rule = clock ?? one.rule.map { Rule($0.kind, w.date) }
         if let bad = await moveQueued(one, to: rule?.next() ?? w.date, rule: rule) { return "没改成：" + bad }
         return "改好了：" + (rule?.said(from: w.date) ?? Phone.stamp(w.date)) + (one.kind == "alarm" ? " 的闹钟「\(one.text)」" : "  " + one.text) + "（原来是 " + (one.rule?.label ?? Phone.stamp(one.at)) + "）"
     }

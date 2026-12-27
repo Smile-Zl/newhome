@@ -2697,6 +2697,12 @@ struct CoreTests {
         #expect((Reach.next["测试它"] ?? 0) >= Date.now.addingTimeInterval(Reach.soonest - 5).timeIntervalSince1970)
         Reach.set("测试它", Date.now.addingTimeInterval(30 * 86_400))      // 太慢：最多三天
         #expect((Reach.next["测试它"] ?? 0) <= Date.now.addingTimeInterval(Reach.latest + 5).timeIntervalSince1970)
+        // 没问成：先过一小时、四小时，再往后等一天。问成了从头算
+        func wait() -> Double { ((Reach.next["测试它"] ?? 0) - Date.now.timeIntervalSince1970) / 3600 }
+        Reach.met("测试它")
+        for h in [1.0, 4, 24, 24] { Reach.missed("测试它"); #expect(abs(wait() - h) < 0.1) }
+        Reach.met("测试它"); Reach.missed("测试它")
+        #expect(abs(wait() - 1) < 0.1)
         Reach.forget("测试它")
         #expect(Reach.due("测试它"))
         if let saved { var all = Reach.next; all["测试它"] = saved; Reach.next = all }

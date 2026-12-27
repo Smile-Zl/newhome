@@ -202,6 +202,7 @@ extension Home {
 
     /// 还发着的图里还没认过字的，认一遍（手机自己认，不联网）
     func readPictures() async {
+        let chat = id
         for b in live() where b.mine && !b.pictures.isEmpty && b.sight.isEmpty {
             var got: [String] = []
             for (i, name) in b.pictures.enumerated() {
@@ -212,6 +213,9 @@ extension Home {
             guard b.sight.isEmpty else { continue }      // 认的这会儿，别家已经帮忙看过了
             b.sight = got.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             if b.sight.isEmpty { b.sight = "（手机没看出什么）" }
+            guard !bubbles.contains(where: { $0 === b }) else { continue }
+            // 认的这会儿换了对话：写回原来那段，不然按图里的字搜不到
+            if let now = bubbles.first(where: { $0.id == b.id }) { if now.sight.isEmpty { now.sight = b.sight } } else if id != chat { fillSight(chat, line: b.id, b.sight) }
         }
     }
 
@@ -356,14 +360,15 @@ extension Home {
               let name = names.first else { return nil }
         let had = (try? FileManager.default.contentsOfDirectory(at: fontDir, includingPropertiesForKeys: nil)) ?? []
         if had.contains(where: { FileManager.default.contentsEqual(atPath: $0.path(percentEncoded: false), andPath: url.path(percentEncoded: false)) }) { return name }      // 同一个文件导过了：不再存一份
-        let to = fontDir.appending(path: UUID().uuidString + "." + url.pathExtension.lowercased())
+        let to = fontDir.appending(path: UUID().uuidString + "." + url.pathExtension.lowercased()), listed = fonts.contains(name)
         do {
             try FileManager.default.createDirectory(at: fontDir, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: url, to: to)
         } catch { return nil }
-        guard CTFontManagerRegisterFontsForURL(to as CFURL, .process, nil) else {      // 系统不收：这份不留。同名的已经有了就用那个，没有就是导不进
-            try? FileManager.default.removeItem(at: to)
-            return UIFont(name: name, size: 12) == nil ? nil : name
+        guard CTFontManagerRegisterFontsForURL(to as CFURL, .process, nil) else {      // 系统不收：没有同名的就是导不进；导过同名的，这份不留；跟系统自带的同名，留着这份，菜单里才列得出来
+            let works = UIFont(name: name, size: 12) != nil
+            if listed || !works { try? FileManager.default.removeItem(at: to) }
+            return works ? name : nil
         }
         return name
     }

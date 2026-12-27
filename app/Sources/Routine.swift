@@ -25,6 +25,15 @@ nonisolated struct Rule: Codable, Equatable, Sendable {
         (self.kind, hour, minute, weekday, day) = (kind, c.hour ?? 0, c.minute ?? 0, c.weekday ?? 1, c.day ?? 1)
     }
 
+    /// 只改几点（「19:00」）：周几、几号不动
+    func at(_ clock: String) -> Rule? {
+        let p = clock.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+        guard p.count == 2, let h = p[0], let m = p[1], (0..<24).contains(h), (0..<60).contains(m) else { return nil }
+        var r = self
+        (r.hour, r.minute) = (h, m)
+        return r
+    }
+
     /// 工具里写的 repeat
     init?(_ d: [String: Any], at: Date) {
         guard let k = Rhythm(rawValue: d["repeat"] as? String ?? "") else { return nil }

@@ -56,9 +56,11 @@ const $=s=>document.querySelector(s);
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return d};
 function save(){localStorage.setItem('habits',JSON.stringify(hs))}
-function streak(h){let n=0;for(let i=h.days.includes(ymd(ago(0)))?0:1;;i++){if(h.days.includes(ymd(ago(i))))n++;else break}return n}
-// 打上、取消某一天的卡。补以前的也行；最多留四百天，按日子留最近的
-function flip(h,d){const on=!h.days.includes(d);h.days=on?[...h.days,d].sort().slice(-400):h.days.filter(x=>x!==d);newhome.haptic(on?'success':'light');save();draw()}
+function streak(h){let n=0,i=h.days.includes(ymd(ago(0)))?0:1;for(;h.days.includes(ymd(ago(i)));i++)n++;return n&&h.more&&!h.days.some(x=>x<ymd(ago(i-1)))?n+h.more:n}
+// 打上、取消某一天的卡。补以前的也行；最多留四百天，按日子留最近的。more：接在最早那天前面、已经不留的连着几天
+function flip(h,d){const on=!h.days.includes(d);h.days=on?[...h.days,d].sort():h.days.filter(x=>x!==d);
+  while(h.days.length>400){const a=new Date(h.days.shift()+'T12:00');a.setDate(a.getDate()+1);h.more=ymd(a)===h.days[0]?(h.more||0)+1:0}
+  newhome.haptic(on?'success':'light');save();draw()}
 function form(h){edit=h?h.id:null;$('#name').value=h?h.n:'';$('#cap').textContent=t(h?'重命名':'新习惯');$('#go').textContent=t(h?'保存':'添加');$('#cancel').hidden=!h}
 function draw(){
   const t=ymd(new Date()), done=hs.filter(h=>h.days.includes(t)).length;

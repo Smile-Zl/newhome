@@ -79,7 +79,9 @@ function pick(m){st.m=m;st.total=st.left=len[m]*60;st.end=0}
 if(!st.end&&st.left===st.total)pick(st.m);      // 关着的时候 AI 改过时长：还没开始的这一轮按新的来
 function save(){localStorage.setItem('pomo',JSON.stringify(st))}
 function remain(){return st.end?Math.max(0,Math.round((st.end-Date.now())/1000)):st.left}
+let raf=0,timer=0;      // 只留一条：切走再回来、点来点去都会叫 tick，不收掉上一条会越叠越多
 function tick(){
+  cancelAnimationFrame(raf);clearTimeout(timer);
   if(st.day!==dayKey()){st.day=dayKey();st.done=0;save();show()}      // 先换到今天，再算这一轮：跨过零点才走完的记在今天
   if(st.end&&Date.now()>=st.end){
     const day=new Date(st.end).toDateString(); st.end=0;st.left=0;
@@ -97,7 +99,7 @@ function tick(){
   $('#count').textContent=st.done;if(EN)$('#count').nextSibling.nodeValue=st.done===1?' focus session':' focus sessions';
   $('#dots').innerHTML='<i></i>'.repeat(Math.min(st.done,24));
   document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===st.m));
-  if(st.end)requestAnimationFrame(()=>setTimeout(tick,250));
+  if(st.end)raf=requestAnimationFrame(()=>{timer=setTimeout(tick,250)});
 }
 // 小组件上那一条：这一轮走完加一个，过了零点从头数（应用不开着也会换）
 function show(){const w=n=>EN?n+(n===1?' session':' sessions'):n+' 个番茄',dawn=new Date().setHours(24,0,0,0),next=new Date(dawn).setHours(24,0,0,0),on=st.m==='f'&&st.end;

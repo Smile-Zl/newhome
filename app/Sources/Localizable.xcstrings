@@ -4461,22 +4461,6 @@
         }
       }
     },
-    "修改前的数据已被清除，无法撤销": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unable to undo because the data from before this change was cleared"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "修改前的数据已被清除，无法撤销"
-          }
-        }
-      }
-    },
     "修改和删除记忆": {
       "localizations": {
         "en": {

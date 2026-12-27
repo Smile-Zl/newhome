@@ -215,17 +215,22 @@ extension Home {
         }
         siftMuddle[chat.uuidString] = nil
         let lines = raw.map { (id: $0.id, mine: $0.mine, text: $0.text) }.filter { l in part.contains { $0.id == l.id } }      // 在原文上找，位置才准；碰到盖住的，库会拒绝
-        var kept = 0, changed = false
+        var kept = 0, changed = false, lost = false
         for p in picks {
             guard still() else { return }
-            guard let r = try? await keep(p, owner: me, chat: chat, lines: lines.filter { !erased.contains($0.id) && renamed[$0.id] == nil }, near: near, vault: vault, crowd: names, ears: Dictionary(part.compactMap { l in l.ears.map { (l.id.uuidString, $0) } }, uniquingKeysWith: { a, _ in a }),
-                                         said: Dictionary(part.map { ($0.id.uuidString, $0.at) }, uniquingKeysWith: { a, _ in a })) else { continue }
+            let r: Kept
+            do { r = try await keep(p, owner: me, chat: chat, lines: lines.filter { !erased.contains($0.id) && renamed[$0.id] == nil }, near: near, vault: vault, crowd: names, ears: Dictionary(part.compactMap { l in l.ears.map { (l.id.uuidString, $0) } }, uniquingKeysWith: { a, _ in a }),
+                                         said: Dictionary(part.map { ($0.id.uuidString, $0.at) }, uniquingKeysWith: { a, _ in a }))
+            } catch is DbError { lost = true; continue } catch { continue }      // 库写不进去（空间满了）和这条不该记，是两回事
             if r != .no { kept += 1 }
             if r == .replaced { changed = true }
         }
         if kept > 0 { memoryVersion += 1 }
         if changed { memoEdits += 1; bump() }
         guard !part.contains(where: { renamed[$0.id] != nil }) else { return }      // 往里记的这会儿又改了一句：下回照新的再理一遍，记过的不会重
+        let w = chat.uuidString + "|write"
+        if lost, (siftMuddle[w] ?? 0) < 2 { siftMuddle[w, default: 0] += 1; return }      // 有没写进去的：这批下回再理。三回都不行就跳过，不一直花钱
+        siftMuddle[w] = nil
         Sift.marks[chat.uuidString] = end.at.timeIntervalSince1970
     }
 

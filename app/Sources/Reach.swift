@@ -34,7 +34,21 @@ nonisolated enum Reach {
         next = all
     }
 
-    static func forget(_ ai: String) { var all = next; all[ai] = nil; next = all }
+    static func forget(_ ai: String) { var all = next; all[ai] = nil; next = all; met(ai) }
+
+    /// 连着几回没问成（超时、断网）
+    private static var misses: [String: Int] {
+        get { UserDefaults.standard.dictionary(forKey: "reach.misses") as? [String: Int] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "reach.misses") }
+    }
+    static func met(_ ai: String) { if misses[ai] != nil { misses[ai] = nil } }
+
+    /// 没问成：过一小时、再过四小时各试一次，还不行就等一天
+    static func missed(_ ai: String) {
+        let n = misses[ai] ?? 0
+        misses[ai] = n + 1
+        set(ai, n < 2 ? .now.addingTimeInterval([3600, 4 * 3600][n]) : nil)
+    }
 
     /// 开了的 AI 里最早要醒的时间（给后台叫醒用）
     static var earliest: Double? {
@@ -114,10 +128,15 @@ extension Home {
         let work = Task { @MainActor () throws -> Said? in
             try await hear(client.reply([Turn(mine: true, text: ask)], model: m.model, system: system, hands: false), model: m.model, base: m.base)
         }
-        let timer = Task { try? await Task.sleep(for: .seconds(25)); work.cancel() }      // 后台时间有限
+        let room = UIApplication.shared.applicationState == .active ? 90 : 25      // 后台时间有限；开着的时候多等一会儿，想得久的模型也来得及
+        let timer = Task { try? await Task.sleep(for: .seconds(room)); work.cancel() }
         let got = try? await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
         timer.cancel()
-        guard let said = got ?? nil else { Reach.set(m.id, Task.isCancelled ? .now.addingTimeInterval(Reach.soonest) : nil); return }      // 被打断的：过一会儿再来
+        guard let said = got ?? nil else {
+            if Task.isCancelled { Reach.set(m.id, .now.addingTimeInterval(Reach.soonest)) } else { Reach.missed(m.id) }      // 被打断的：过一会儿再来
+            return
+        }
+        Reach.met(m.id)
         let r = Reach.parse(said.text)
         Reach.set(m.id, r.next)
         guard r.send, Companion.of(m.id).reach != .off,

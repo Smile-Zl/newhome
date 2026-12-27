@@ -1490,7 +1490,7 @@ import UserNotifications
         let off = toolsOff, first = b
         let recent = Array(bubbles.filter(\.mine).suffix(2))      // 翻记忆、对知识库关键词用她最近两句
         let asking = recent.last?.id      // 要它做事的是这一句
-        let opening = turn?.lines.first(where: { $0.mine })?.id      // 这一回她说的第一句：压缩不压它和它之后的
+        let opening = turn?.lines.first(where: { $0.mine })?.id ?? bubbles.last(where: \.mine)?.id      // 这一回她说的第一句：压缩不压它和它之后的。替 AI 起的头（预约通话）也算一回的开始
         work = Task {
             var trouble: Trouble?, moved = false, capped = false, made = [b]      // made：这一回这一家写的几个泡泡
             // 补话的：最后加一句提醒（不放进开头那段，开头稳住缓存才接得上）
@@ -1527,9 +1527,13 @@ import UserNotifications
                 // 快装不下了：先把早的一半压成前情提要
                 try unveiled()
                 try await checkRecap()
-                if estimate(mind.model) > mind.context * 8 / 10, try await squeeze(client, mind: mind, before: opening, chat: chat) {
-                    squeezes += 1
-                    await remind(query, carry: carry, owner: owner, chat: chat)
+                if estimate(mind.model) > mind.context * 8 / 10 {
+                    do {
+                        if try await squeeze(client, mind: mind, before: opening, chat: chat) {
+                            squeezes += 1
+                            await remind(query, carry: carry, owner: owner, chat: chat)
+                        }
+                    } catch {}      // 只是估着快满了：没压成也照原样发一次，真装不下那一家会说
                 }
                 if Task.isCancelled || id != chat { return }
                 for _ in 1...24 {      // 动一次手，看看结果，再接着说
@@ -1577,7 +1581,7 @@ import UserNotifications
                     catch Trouble.other(let why) where squeezes < 2 && !away(chat, b) && Home.overflow(why) {
                         // 那一家说装不下：压一次再发（压不动就照实报）
                         streaming = false      // 压缩、重新翻记忆这一会儿没在写：这时候走开，算没写到字的
-                        guard try await squeeze(client, mind: mind, before: opening, chat: chat) else { throw Trouble.other(why) }
+                        guard try await squeeze(client, mind: mind, before: opening, chat: chat, must: true) else { throw Trouble.other(why) }
                         squeezes += 1; bare = true
                         await remind(query, carry: carry, owner: owner, chat: chat)
                         if Task.isCancelled || id != chat { return }
@@ -2159,6 +2163,11 @@ import UserNotifications
     func markStored(_ chat: UUID, _ ticket: String, _ change: @escaping @Sendable (inout Act) -> Void) {
         guard chat != id || !bubbles.contains(where: { $0.acts.contains { $0.ticket == ticket || $0.spot == ticket } }) else { return }      // 眼前这段、已经翻出来的由 markTicket 改；还在早先那几截里的也改存着的
         disk.sync { [shelf] in shelf.mark(chat, ticket: ticket, change) }
+    }
+
+    /// 图里认出的字补写进存着的那段（认的时候换了对话）
+    func fillSight(_ chat: UUID, line: UUID, _ t: String) {
+        disk.async { [shelf] in shelf.edit(chat, line: line) { if ($0.sight ?? "").isEmpty { $0.sight = t } } }
     }
 
     /// 某个 AI 的记忆分法改了：已经贴过的记忆都不再用，下次按新的重新翻
