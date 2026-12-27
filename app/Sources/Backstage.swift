@@ -265,6 +265,7 @@ extension Home {
                 if await Jobs.shared.look([id]) { settleJob(id) }      // 上一回做完了、卡还没来得及记的：先记下，不然那张旧卡会跟着写新的一回
                 let r = try await Backstage.call("say", ["task": id, "text": String(text.prefix(8000))]) as? [String: Any]
                 await Jobs.shared.look([id])
+                if r?["asking"] as? Bool == true { return "补给它了：不过「\(title)」正停着等对方在卡上点「允许」或「不允许」，点完它才看得到这句" }
                 if r?["now"] as? Bool == true { return "补给它了：「\(title)」正做着，它下一步就看得到。进度还在原来那张卡上" }
                 jobFor[one.id] = Job(id: id, title: title, phone: phone, after: r?["last"] as? String)
                 return "补给它了：「\(title)」接着上次的做。聊天里新摆了一张卡，进度和文件都在上面，不用你复述"

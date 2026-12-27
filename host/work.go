@@ -64,7 +64,7 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 	if said != "" {
 		step("say", said)
 		if past.Session == "" && len(past.Msgs) == 0 { // 没有上次的来回可接：连原来的要求一起给，上次做的东西在文件夹里
-			t.Prompt += "\n\n补充：" + said
+			t.Prompt += h.again(t.ID, run) + "\n\n补充：" + said
 			said = ""
 		}
 	} else {
@@ -153,6 +153,18 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 	}
 	res.Files = snapshot(dir, filepath.Join(h.st.Dir(), "runs", run))
 	return res, err
+}
+
+// 以前做过、来回又接不上了：提醒它先看文件夹，别从头再做一遍
+func (h *Host) again(task, run string) (note string) {
+	h.st.Read(func(s *State) {
+		for _, r := range s.Runs {
+			if r.Task == task && r.ID != run {
+				note = "\n\n（这件事以前做过，做出来的在当前文件夹里。先看一眼做到哪了，已经做好的、已经发出去的别重做。）"
+			}
+		}
+	})
+	return
 }
 
 // 钩子的 command + args、出错就拦（onFailure）要 Claude Code 2.1.295 以上；旧的会当成没钩子，不跑
@@ -290,8 +302,11 @@ func (h *Host) runTalk(ctx context.Context, t Task, dir, name string, past talk,
 		prompt = said
 	}
 	var all Result
-	for {
+	for first := true; ; first = false {
 		res, session, err := runCLI(ctx, dir, name, args(past.Session), prompt, step, parse)
+		if first && err != nil && ctx.Err() == nil && past.Session != "" && session == "" && res.Tokens == 0 { // 它自己那段会话没了（清过、换了地方）：重新开一段，连原来的要求一起给
+			res, session, err = runCLI(ctx, dir, name, args(""), t.Prompt+h.again(t.ID, "")+"\n\n补充："+said+outNote, step, parse)
+		}
 		all.Tokens += res.Tokens
 		if res.Summary != "" {
 			all.Summary = res.Summary
@@ -302,6 +317,9 @@ func (h *Host) runTalk(ctx context.Context, t Task, dir, name string, past talk,
 		}
 		if err != nil || ctx.Err() != nil || past.Session == "" {
 			return all, err
+		}
+		if all.Tokens >= t.MaxTok { // 用得够多了：剩下没看的，收工以后另开一回（那时再看今天的额度）
+			return all, nil
 		}
 		more := h.takeNotes(t.ID)
 		if more == "" {
@@ -414,14 +432,14 @@ func codexReader() func(map[string]any) line {
 				}
 				return
 			}
-			act, arg := codexStep(item)
+			all := codexSteps(item)
 			id, now := str(item["id"]), ""
-			if act == "note" {
-				now = arg
+			if len(all) == 1 && all[0][0] == "note" {
+				now = all[0][1]
 			}
-			if old, ok := seen[id]; act != "" && (!ok || old != now) {
+			if old, ok := seen[id]; len(all) > 0 && (!ok || old != now) {
 				seen[id] = now
-				l.steps = append(l.steps, [2]string{act, arg})
+				l.steps = append(l.steps, all...)
 			}
 		case "turn.completed":
 			if u, ok := m["usage"].(map[string]any); ok {
@@ -476,14 +494,14 @@ func (h *Host) loopAPI(ctx context.Context, p Provider, t Task, run, dir string,
 	whole := len(msgs) // 到这儿为止来回是齐的：每个工具都有结果。存只存到这里
 	defer func() { h.saveTalk(t.ID, talk{Style: p.Style, Msgs: msgs[:whole]}) }()
 	for turn := 0; turn < t.MaxTurns; turn++ {
+		if res.Tokens >= t.MaxTok { // 先看上限再拿补充：没看的留着，收工以后另开一回
+			return res, fmt.Errorf("这次用了 %d token，到上限了，先停下", res.Tokens)
+		}
 		if turn > 0 {
 			if more := h.takeNotes(t.ID); more != "" { // 正干着，手机上补了一句
 				msgs, whole = append(msgs, map[string]any{"role": "user", "content": more}), len(msgs)+1
 				step("say", more)
 			}
-		}
-		if res.Tokens >= t.MaxTok {
-			return res, fmt.Errorf("这次用了 %d token，到上限了，先停下", res.Tokens)
 		}
 		reply, calls, tok, raw, err := chat(ctx, p, sys, msgs, ctx.Value(webKey{}).([]tool))
 		res.Tokens += tok

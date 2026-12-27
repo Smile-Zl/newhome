@@ -125,7 +125,20 @@ func claudeStep(name string, in map[string]any) (act, arg string) {
 	return "tool", name
 }
 
-// Codex 的一项活
+// Codex 的一项活：一次改几个文件的，一个文件一步
+func codexSteps(item map[string]any) (all [][2]string) {
+	if changes := asList(item["changes"]); str(item["type"]) == "file_change" && len(changes) > 1 {
+		for _, c := range changes {
+			all = append(all, [2]string{"write", baseName(str(c["path"]))})
+		}
+		return all
+	}
+	if act, arg := codexStep(item); act != "" {
+		all = append(all, [2]string{act, arg})
+	}
+	return all
+}
+
 func codexStep(item map[string]any) (act, arg string) {
 	switch str(item["type"]) {
 	case "command_execution":
@@ -145,7 +158,8 @@ func codexStep(item map[string]any) (act, arg string) {
 	case "web_search":
 		return "search", str(item["query"])
 	case "mcp_tool_call":
-		return describe(toolCall{Name: str(item["tool"])})
+		args, _ := item["arguments"].(map[string]any)
+		return describe(toolCall{Name: str(item["tool"]), Args: args})
 	case "todo_list":
 		for _, t := range asList(item["items"]) {
 			if done, _ := t["completed"].(bool); !done {
@@ -165,7 +179,41 @@ type talk struct {
 	Msgs    []map[string]any `json:"msgs,omitempty"`
 }
 
-const talkMost = 600 << 10 // 存着的来回最多多大：再大就只凭任务文件夹里的东西接着做
+const talkMost = 600 << 10 // 存着的来回最多多大：再大先把早先读到的网页、文件缩短，还大就只凭任务文件夹里的东西接着做
+
+// 早先读到的内容（工具回的长文字）只留开头：说过的话、做过哪几步都在
+func slim(msgs []map[string]any) []map[string]any {
+	short := func(m map[string]any) map[string]any {
+		text, ok := m["content"].(string)
+		r := []rune(text)
+		if !ok || len(r) < 600 {
+			return m
+		}
+		one := map[string]any{}
+		for k, v := range m {
+			one[k] = v
+		}
+		one["content"] = string(r[:400]) + "\n…（后面省略，要用再读一次）"
+		return one
+	}
+	out := make([]map[string]any, len(msgs))
+	for i, m := range msgs {
+		out[i] = m
+		if m["role"] == "tool" {
+			out[i] = short(m)
+		} else if parts := asList(m["content"]); m["role"] == "user" && len(parts) > 0 {
+			var all []map[string]any
+			for _, p := range parts {
+				if p["type"] == "tool_result" {
+					p = short(p)
+				}
+				all = append(all, p)
+			}
+			out[i] = map[string]any{"role": "user", "content": all}
+		}
+	}
+	return out
+}
 
 func (h *Host) talkPath(task string) string {
 	return filepath.Join(h.st.Dir(), "talk", filepath.Base(task)+".json")
@@ -183,11 +231,20 @@ func (h *Host) loadTalk(task, style string) talk {
 func (h *Host) saveTalk(task string, t talk) {
 	dir := filepath.Dir(h.talkPath(task))
 	b, err := json.Marshal(t)
+	if err == nil && len(b) > talkMost {
+		var back talk // 转一圈，两家的写法读出来就是一种样子
+		json.Unmarshal(b, &back)
+		t.Msgs = slim(back.Msgs)
+		b, err = json.Marshal(t)
+	}
 	if err != nil || len(b) > talkMost || os.MkdirAll(dir, 0o700) != nil {
 		os.Remove(h.talkPath(task))
 		return
 	}
-	os.WriteFile(h.talkPath(task), b, 0o600)
+	tmp := h.talkPath(task) + ".tmp" // 写完再换上：写到一半断电，原来那份还在
+	if os.WriteFile(tmp, b, 0o600) != nil || os.Rename(tmp, h.talkPath(task)) != nil {
+		os.Remove(tmp)
+	}
 	old, _ := os.ReadDir(dir) // 两个月没动过的不再留
 	for _, e := range old {
 		if i, err := e.Info(); err == nil && time.Since(i.ModTime()) > 60*24*time.Hour {
@@ -211,7 +268,7 @@ func (h *Host) takeNotes(task string) string {
 		return ""
 	}
 	var said []string
-	h.st.Do(func(s *State) error {
+	err := h.st.Do(func(s *State) error {
 		for i := range s.Tasks {
 			if s.Tasks[i].ID == task {
 				said, s.Tasks[i].Notes = s.Tasks[i].Notes, nil
@@ -219,10 +276,13 @@ func (h *Host) takeNotes(task string) string {
 		}
 		return nil
 	})
+	if err != nil { // 没存上就还算没看：不然下回又给它看一遍
+		return ""
+	}
 	return strings.Join(said, "\n\n")
 }
 
-// 手机上补一句。now：正干着，它下一步就看得到；不然马上接着上次的再干一回，last 是上一回的编号
+// 手机上补一句。now：正干着，它下一步就看得到（asking：正停着等点头，点完才看得到）；不然马上接着上次的再干一回，last 是上一回的编号
 func (h *Host) Say(phone, task, text string) (map[string]any, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -231,7 +291,7 @@ func (h *Host) Say(phone, task, text string) (map[string]any, error) {
 	if len([]rune(text)) > 8000 {
 		return nil, errors.New("补充的内容太长了")
 	}
-	out := map[string]any{"now": false, "last": ""}
+	out := map[string]any{"now": false, "last": "", "asking": false}
 	err := h.st.Do(func(s *State) error {
 		for i := range s.Tasks {
 			t := &s.Tasks[i]
@@ -250,7 +310,9 @@ func (h *Host) Say(phone, task, text string) (map[string]any, error) {
 			t.Notes = append(t.Notes, text)
 			if r := latest(s.Runs, task); r != nil {
 				out["last"] = r.ID
-				out["now"] = r.State == "running" || r.State == "waiting" && r.Wait != "quota"
+				asking := r.State == "waiting" && r.Wait != "quota"
+				out["now"] = t.State == "active" && (r.State == "running" || asking) // 刚停掉、手上那步还没收完的：算新的一回，等它收完就开
+				out["asking"] = t.State == "active" && asking
 			}
 			if out["now"] == false {
 				t.State, t.NextAt = "active", time.Now()

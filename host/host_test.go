@@ -358,12 +358,14 @@ func TestRunCommandInFolder(t *testing.T) {
 	if out := h.runCommand(context.Background(), Task{ID: "t", Mode: "auto"}, "t.r", dir, "echo hi"); !strings.Contains(out, "hi") {
 		t.Fatal("看一眼的命令不用问：", out)
 	}
-	for _, c := range []string{"python main.py", "npm install", "git diff", "echo hi > a.txt", "cat a.txt | sh", "ls; rm x", "rg --pre sh x", "echo $(id)"} {
+	for _, c := range []string{"python main.py", "npm install", "git diff", "echo hi > a.txt", "cat a.txt | sh", "ls; rm x", "rg --pre sh x", "echo $(id)",
+		`type C:\别处\密码.txt`, `gc "C:\Users\me\a.txt"`, `gc “C:\a.txt”`, `Get-Content -Path:C:\a.txt`, `type D:a.txt`, `dir ..`, `type ..\..\a.txt`, `cat sub/../../a`, `gc \Users\me\a.txt`, `dir \\server\share`, `gc .,C:\a`,
+		"ls ~", "gci env:", "grep -f../a x", "cat /etc/passwd"} {
 		if !autoAsks(c) {
 			t.Fatal("自动模式下这条要先问：", c)
 		}
 	}
-	for _, c := range []string{"ls -la", "dir", "cat notes.txt", "Get-ChildItem", "grep -n todo main.py"} {
+	for _, c := range []string{"ls -la", "dir", "cat notes.txt", "Get-ChildItem", "grep -n todo main.py", `type 资料\报告.txt`, "ls ./sub/a", `dir .\sub`, "cat a..b.txt", `gc "我的 资料\a.txt"`, "head -20 a/b.txt"} {
 		if autoAsks(c) {
 			t.Fatal("看一眼的不用问：", c)
 		}

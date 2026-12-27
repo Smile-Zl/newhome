@@ -195,3 +195,99 @@ func TestReadCLILines(t *testing.T) {
 		t.Fatal("没认出最后的话")
 	}
 }
+
+// 停掉以后马上又补一句：手上那步收完就接着开，不丢
+func TestSayRightAfterStop(t *testing.T) {
+	hold := make(chan bool)
+	ai := &fakeAI{got: make(chan []any, 20), turns: []func() map[string]any{
+		func() map[string]any { <-hold; return says("一") },
+		func() map[string]any { return says("二") },
+	}}
+	h, _ := setup(t)
+	h.SetProvider(Provider{ID: "a", Style: "openai", Base: ai.serve(t), Key: "k", Model: "m"})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go h.loop(ctx)
+	task, _ := h.AddTask("p", Task{Title: "周报", Prompt: "写周报", Provider: "a"})
+	<-ai.got
+	if err := h.Cancel("p", task.ID); err != nil {
+		t.Fatal(err)
+	}
+	r, err := h.Say("p", task.ID, "还是要的，写短点")
+	if err != nil || r["now"] != false {
+		t.Fatal("停了以后补的话算新的一回：", r, err)
+	}
+	close(hold)
+	if s := lastSaid(<-ai.got); !strings.Contains(s, "写短点") {
+		t.Fatal(s)
+	}
+	one := waitRun(t, h, task.ID, "done", 2)
+	if one["run"].(Run).Summary != "二" {
+		t.Fatal(one)
+	}
+}
+
+// 刚认领、还没开始记的那一瞬间又补一句：不能跑成两份
+func TestClaimedOnce(t *testing.T) {
+	h, _ := setup(t)
+	h.SetProvider(Provider{ID: "a", Style: "codex"})
+	task, _ := h.AddTask("p", Task{Title: "一", Prompt: "一", Provider: "a"})
+	h.mu.Lock()
+	h.running[task.ID+".x"] = func() {}
+	h.mu.Unlock()
+	h.runDue(context.Background())
+	h.st.Read(func(s *State) {
+		if len(s.Runs) != 0 || s.Tasks[0].NextAt.Equal(claimed) {
+			t.Fatal("已经有一份在跑，又认领了一次")
+		}
+	})
+}
+
+// 跑到一半电脑重启：每天的那种排到下一次，不能再也不跑
+func TestRestartMidRun(t *testing.T) {
+	st, _ := Open(t.TempDir())
+	st.Do(func(s *State) error {
+		s.Tasks = []Task{{ID: "d", State: "active", Schedule: Schedule{Kind: "daily", Hour: 9, TZ: "Asia/Shanghai"}, NextAt: claimed}, {ID: "o", State: "active", Schedule: Schedule{Kind: "once"}, NextAt: claimed}}
+		return nil
+	})
+	back, err := Open(st.dir)
+	if err != nil || back.Recover() != nil {
+		t.Fatal(err)
+	}
+	back.Read(func(s *State) {
+		if s.Tasks[0].State != "active" || time.Until(s.Tasks[0].NextAt) > 25*time.Hour {
+			t.Fatal("每天的那种卡住了：", s.Tasks[0].NextAt)
+		}
+		if s.Tasks[1].State != "ended" {
+			t.Fatal("只做一次的该算中断：", s.Tasks[1])
+		}
+	})
+}
+
+// 来回太长：缩短早先读到的内容，话和步骤都留着；读得回来
+func TestLongTalkSlims(t *testing.T) {
+	h, _ := setup(t)
+	long := strings.Repeat("网页上的字", 30_000)
+	h.saveTalk("t", talk{Style: "openai", Msgs: []map[string]any{{"role": "user", "content": "查资料"}, {"role": "tool", "tool_call_id": "1", "content": long}, {"role": "tool", "tool_call_id": "2", "content": long}, {"role": "assistant", "content": "查好了"}}})
+	got := h.loadTalk("t", "openai").Msgs
+	if len(got) != 4 || got[1]["tool_call_id"] != "1" || len(str(got[1]["content"])) > 5000 || got[3]["content"] != "查好了" {
+		t.Fatal("没缩好：", len(got))
+	}
+	h.saveTalk("t", talk{Style: "anthropic", Msgs: []map[string]any{{"role": "user", "content": []map[string]any{{"type": "tool_result", "tool_use_id": "1", "content": long + long}}}, {"role": "assistant", "content": "好"}}})
+	got = h.loadTalk("t", "anthropic").Msgs
+	if len(got) != 2 || len(str(asList(got[0]["content"])[0]["content"])) > 5000 {
+		t.Fatal("另一家的写法没缩好：", len(got))
+	}
+}
+
+func TestCodexManyFiles(t *testing.T) {
+	read := codexReader()
+	l := read(map[string]any{"type": "item.completed", "item": map[string]any{"id": "1", "type": "file_change", "changes": []any{map[string]any{"path": `C:\a\一.md`}, map[string]any{"path": "二.md"}}}})
+	if len(l.steps) != 2 || l.steps[0] != [2]string{"write", "一.md"} || l.steps[1][1] != "二.md" {
+		t.Fatal(l.steps)
+	}
+	l = read(map[string]any{"type": "item.started", "item": map[string]any{"id": "2", "type": "mcp_tool_call", "tool": "browser_open", "arguments": map[string]any{"url": "https://www.example.com/a"}}})
+	if len(l.steps) != 1 || l.steps[0] != [2]string{"browse", "example.com"} {
+		t.Fatal(l.steps)
+	}
+}

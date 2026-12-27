@@ -190,6 +190,7 @@ func Open(dir string) (*Store, error) {
 
 // 开着后台的那个进程启动时调用一次：上次没跑完就断了的记成中断，认领了没跑完的任务排好下一次
 func (st *Store) Recover() error {
+	defer st.sweep()
 	return st.Do(func(s *State) error {
 		for i := range s.Runs {
 			if r := &s.Runs[i]; r.State == "running" || r.State == "waiting" {
@@ -203,7 +204,7 @@ func (st *Store) Recover() error {
 		}
 		for i := range s.Tasks {
 			t := &s.Tasks[i]
-			if t.State != "active" || !t.NextAt.After(claimed) {
+			if t.State != "active" || t.NextAt.Before(claimed) { // 12-28 以前写反了：跑到一半重启，每天的那种就再也不跑了
 				continue
 			}
 			switch { // 认领了但没跑完：一次性的就算中断，重复的排到下一次
@@ -222,6 +223,23 @@ func (st *Store) Recover() error {
 		}
 		return nil
 	})
+}
+
+// 运行记录早就裁掉了的，那一回交出来的文件也收掉（没有记录，手机上本来就取不到）
+func (st *Store) sweep() {
+	keep := map[string]bool{}
+	st.Read(func(s *State) {
+		for _, r := range s.Runs {
+			keep[r.ID] = true
+		}
+	})
+	dir := filepath.Join(st.dir, "runs")
+	all, _ := os.ReadDir(dir)
+	for _, e := range all {
+		if e.IsDir() && !keep[e.Name()] {
+			os.RemoveAll(filepath.Join(dir, e.Name()))
+		}
+	}
 }
 
 // 跑起来的任务先把下一次推到很远（认领了），跑完再排真正的下一次；重启时认得出哪些是跑到一半的
@@ -270,6 +288,15 @@ func recent(runs []Run, most int) []Run {
 func (st *Store) saveLocked() error {
 	if len(st.s.Events) > 3000 {
 		st.s.Events = st.s.Events[len(st.s.Events)-3000:]
+	}
+	if len(st.s.Approvals) > 400 { // 点过的、过期的只留最近的
+		var kept []Approval
+		for i, a := range st.s.Approvals {
+			if a.State == "pending" || i >= len(st.s.Approvals)-200 {
+				kept = append(kept, a)
+			}
+		}
+		st.s.Approvals = kept
 	}
 	if len(st.s.Runs) > 1000 {
 		sort.Slice(st.s.Runs, func(i, j int) bool { return st.s.Runs[i].Started.After(st.s.Runs[j].Started) })

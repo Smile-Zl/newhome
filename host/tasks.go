@@ -337,7 +337,9 @@ func (h *Host) runDue(ctx context.Context) {
 	for ctx.Err() == nil && h.take() {
 		var due Task
 		var found bool
-		h.st.Do(func(s *State) error {
+		var run string
+		rctx, stop := context.WithTimeout(ctx, 25*time.Hour) // 等她批准最多一天；干活本身另有每步的限时
+		err := h.st.Do(func(s *State) error {
 			for i := range s.Tasks {
 				t := &s.Tasks[i]
 				if t.State == "active" && !t.NextAt.After(time.Now()) && !h.busy(t.ID) {
@@ -347,17 +349,25 @@ func (h *Host) runDue(ctx context.Context) {
 						w := *t.Watch // 拷一份给干活的，别跟存着的共用
 						due.Watch = &w
 					}
+					run = t.ID + "." + randomID(4) // 认领的同时就登记上：这当口又补一句、又叫停，都认得出它在跑，不会跑成两份
+					h.mu.Lock()
+					h.running[run] = stop
+					h.mu.Unlock()
 					return nil
 				}
 			}
 			return nil
 		})
-		if !found {
+		if !found || err != nil { // 认领没存上（硬盘满了）：这回不跑
+			stop()
+			if found {
+				h.endRun(run)
+			}
 			h.release()
 			return
 		}
 		h.wg.Add(1)
-		go func() { defer h.wg.Done(); defer h.release(); h.runOnce(ctx, due); h.poke() }()
+		go func() { defer h.wg.Done(); defer h.release(); h.runTask(rctx, stop, due, run); h.poke() }()
 	}
 }
 
@@ -489,17 +499,23 @@ func (h *Host) busy(task string) bool {
 	return false
 }
 
+// 不经调度直接跑一回（测试用）
 func (h *Host) runOnce(parent context.Context, t Task) {
-	runID := t.ID + "." + randomID(4)
-	ctx, stop := context.WithTimeout(parent, 25*time.Hour) // 等她批准最多一天；干活本身另有每步的限时
+	run := t.ID + "." + randomID(4)
+	ctx, stop := context.WithCancel(parent)
 	h.mu.Lock()
-	h.running[runID] = stop
+	h.running[run] = stop
 	h.mu.Unlock()
+	h.runTask(ctx, stop, t, run)
+}
+
+// 跑一回：认领、登记好了才进来
+func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, runID string) {
 	defer func() {
 		stop()
 		h.endRun(runID)
 	}()
-	var still bool // 认领以后、登记以前被停掉的：不跑
+	var still bool // 刚认领就被停掉的：不跑
 	h.st.Read(func(s *State) {
 		for _, x := range s.Tasks {
 			if x.ID == t.ID {
@@ -565,8 +581,9 @@ func (h *Host) runOnce(parent context.Context, t Task) {
 			if tk.NextAt.Equal(claimed) {
 				tk.NextAt = t.NextAt // 先放回原来的，下面算下一次
 			}
+			alive := tk.State == "active" // 停掉以后又补了一句的，也是活的
 			tk.NextAt, tk.State = h.after(*tk, res.Hit, err)
-			if len(tk.Notes) > 0 && state != "cancelled" { // 刚要收工时又补了一句：马上接着做
+			if len(tk.Notes) > 0 && alive { // 刚要收工时又补了一句：马上接着做
 				tk.NextAt, tk.State = time.Now(), "active"
 			}
 		}
