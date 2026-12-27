@@ -46,6 +46,7 @@ extension Home {
         Home.glancedAt = .now
         var g = Board.glance
         g.minds = minds.map { m in Glance.Mind(id: m.id, name: m.name, mark: m.avatar.flatMap { $0.hasPrefix("pic:") || $0.hasPrefix("#") ? nil : $0 }) }
+        g.using = mind?.id
         let here = isGroup ? groupName ?? Crowd.title(members, minds: minds) : mind?.name
         g.chat = here.map { Glance.Chat(id: id.uuidString, name: $0) }
         // 这一段里每家最近说的一句，跟以前记着的合起来

@@ -74,6 +74,7 @@ nonisolated struct Glance: Codable, Equatable, Sendable {
     nonisolated struct Colors: Codable, Equatable, Sendable { var ground: String; var ink: String; var accent: String; var soft: String }
 
     var minds: [Mind] = []
+    var using: String? = nil           // 现在跟谁聊：没指定哪一家的小组件用它（见 mind）
     var replies: [Reply] = []          // 每家最近一句，新的在前
     var today = 0, month = 0           // token
     var day: String? = nil             // 上面两个数是哪天的（以前存的没写）：过了这天、这个月，小组件上写 0
