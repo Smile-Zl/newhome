@@ -3057,6 +3057,13 @@ struct UsageTests {
         #expect(Sheets.cut((1...95).map(String.init).joined(separator: "\n")).count == 3 && Sheets.cut("a\n\nb").joined(separator: "\n") == "a\n\nb")
     }
 
+    @MainActor @Test func 隐私政策两份都在() {
+        for lang in ["zh", "en"] {
+            let t = PolicyPage.text(lang)
+            #expect(t.count > 2000 && !t.contains("【") && !t.contains("|") && Piece.split(t).count > 40, "\(lang)：\(t.count) 字")
+        }
+    }
+
     @Test func 说明书按需查() {
         let text = """
         ## 查看应用的历史版本

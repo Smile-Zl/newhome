@@ -189,3 +189,18 @@ private struct FaultPage: View {
         .task { text = String(((try? String(contentsOf: fault.file, encoding: .utf8)) ?? "").prefix(40_000)) }      // 太长的一次排不动，看前面这些；分享出去的是整份
     }
 }
+
+/// 隐私政策。稿子在 design/上架/隐私政策.md，改完跑 tools/privacy.py 生成 App 里的中英两份
+struct PolicyPage: View {
+    static func text(_ lang: String) -> String {
+        Bundle.main.url(forResource: "privacy-" + lang, withExtension: "md", subdirectory: "Manual").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+
+    var body: some View {
+        ScrollView {
+            Words(text: Self.text(Locale.chinese ? "zh" : "en")).frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity).padding(20)
+        }
+        .modifier(Floor())
+        .navigationTitle("隐私政策").navigationBarTitleDisplayMode(.inline)
+    }
+}

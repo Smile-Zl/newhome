@@ -503,6 +503,7 @@ struct Switches: View {
                     .disabled(opening)
                     .accessibilityIdentifier("设置.反馈")
                     NavigationLink { FeedbackPage() } label: { Label("报告问题", systemImage: "exclamationmark.bubble") }
+                    NavigationLink { PolicyPage() } label: { Label("隐私政策", systemImage: "lock.doc") }.accessibilityIdentifier("设置.隐私政策")
                     LabeledContent { Text(Report.version) } label: { Label("版本", systemImage: "info.circle") }
                 } header: { Text("关于").head() }
               }
