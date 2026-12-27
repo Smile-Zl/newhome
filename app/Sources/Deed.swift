@@ -45,16 +45,17 @@ nonisolated struct Deed: Equatable, Sendable {
         }
     }
 
-    var name: String {
+    /// 那一行写的：是什么、什么时候（整句一起翻，英文的单复数和冒号才对）
+    var line: String {
         switch kind {
-        case .calendar: String(localized: "日程")
-        case .todo: String(localized: "待办")
-        case .remind: String(localized: "提醒")
-        case .alarm: String(localized: "闹钟")
-        case .follow: String(localized: "跟进")
-        case .call: String(localized: "语音通话预约")
-        case .place: String(localized: "位置提醒")
-        case .route: String(localized: "路线")
+        case .calendar: String(localized: "日程：\(when)")
+        case .todo: when.isEmpty ? String(localized: "待办事项") : String(localized: "待办事项：\(when)")
+        case .remind: String(localized: "提醒：\(when)")
+        case .alarm: String(localized: "闹钟：\(when)")
+        case .follow: String(localized: "跟进：\(when)")
+        case .call: String(localized: "语音通话：\(when)")
+        case .place: String(localized: "位置提醒：\(when)")
+        case .route: String(localized: "路线：\(when)")
         }
     }
 
@@ -118,7 +119,7 @@ struct DeedCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: i.deed.icon).font(.ui(.subheadline)).frame(width: 20).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(i.deed.when.isEmpty ? i.deed.name : String(localized: "\(i.deed.name)：\(i.deed.when)")).font(.ui(.subheadline)).strikethrough(i.deed.gone)
+                    Text(i.deed.line).font(.ui(.subheadline)).strikethrough(i.deed.gone)
                     if i.deed.gone { Text("已取消").font(.ui(.caption)).foregroundStyle(.secondary) }
                     else if !i.deed.title.isEmpty, i.deed.title != title { Text(i.deed.title).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(2) }
                 }
@@ -150,7 +151,7 @@ private struct ReceiptSheet: View {
                 Receipt(bubble: item.bubble, act: item.bubble.acts.first { $0.id == item.act.id } ?? item.act).padding(20)      // 改过时间的：写现在的
             }
             .modifier(Floor())
-            .navigationTitle(item.deed.name).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("详情").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])

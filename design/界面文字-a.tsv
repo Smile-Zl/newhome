@@ -503,8 +503,6 @@ Sources	步骤		Steps
 Sources	步行 %@ 分钟		%@ min walk
 Sources	公共交通 %@ 分钟		%@ min by transit
 Sources	驾车 %@ 分钟		%@ min drive
-Sources	位置提醒		Location Reminder
-Sources	路线		Route
 Sources	已安排 %lld 项		%lld Items Scheduled
 Sources	补充电脑任务：%@		Add to computer task: %@
 Sources	停止电脑任务：%@		Stop computer task: %@
@@ -512,22 +510,22 @@ Sources	查看电脑任务		Check computer tasks
 Sources	计算路程：%@		Travel time to %@
 Sources	读取 %lld 个文件		Read %lld files
 Sources	读取 %@		Read %@
-Sources	编写 %lld 个文件		Wrote %lld files
-Sources	编写 %@		Wrote %@
-Sources	查找文件		Searched files
-Sources	查看 %lld 个网页		Viewed %lld webpages
-Sources	查看网页 %@		Viewed %@
-Sources	搜索 %lld 次		Searched %lld times
-Sources	搜索「%@」		Searched “%@”
-Sources	执行 %lld 条命令		Ran %lld commands
-Sources	执行命令：%@		Ran command: %@
-Sources	操作网页		Used the browser
-Sources	操作网页 %@		Used the browser: %@
-Sources	截取画面		Took a screenshot
-Sources	查看邮件		Checked email
-Sources	请求确认：%@		Asked for approval: %@
-Sources	收到补充：%@		Received instructions: %@
-Sources	使用工具：%@		Used tool: %@
+Sources	编写 %lld 个文件		Write %lld files
+Sources	编写 %@		Write %@
+Sources	查找文件		Search files
+Sources	查看 %lld 个网页		View %lld webpages
+Sources	查看网页 %@		View %@
+Sources	搜索 %lld 次		Search %lld times
+Sources	搜索「%@」		Search “%@”
+Sources	执行 %lld 条命令		Run %lld commands
+Sources	执行命令：%@		Run command: %@
+Sources	操作网页		Use the browser
+Sources	操作网页 %@		Use the browser: %@
+Sources	截取画面		Take a screenshot
+Sources	查看邮件		Check email
+Sources	请求确认：%@		Ask for approval: %@
+Sources	收到补充：%@		New instructions: %@
+Sources	使用工具：%@		Use tool: %@
 Sources	等待开始		Waiting to Start
 Sources	等待允许		Needs Approval
 Sources	今日额度已用完，明天继续		Daily limit reached. Resumes tomorrow.
@@ -548,3 +546,13 @@ Sources	电脑上的任务未能完成，轻点以查看。		The task on your co
 Sources	显示全部		Show All
 Sources	收起		Show Less
 Sources	电脑上的任务已停止。		The task on your computer was stopped.
+Sources	日程：%@		Event: %@
+Sources	待办事项		To-Do
+Sources	待办事项：%@		To-do: %@
+Sources	提醒：%@		Reminder: %@
+Sources	闹钟：%@		Alarm: %@
+Sources	跟进：%@		Follow-up: %@
+Sources	语音通话：%@		Voice call: %@
+Sources	位置提醒：%@		Location reminder: %@
+Sources	路线：%@		Route: %@
+Sources	详情		Details

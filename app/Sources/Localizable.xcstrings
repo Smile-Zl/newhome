@@ -3697,18 +3697,18 @@
         }
       }
     },
-    "位置提醒": {
+    "位置提醒：%@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Location Reminder"
+            "value": "Location reminder: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "位置提醒"
+            "value": "位置提醒：%@"
           }
         }
       }
@@ -4130,7 +4130,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used tool: %@"
+            "value": "Use tool: %@"
           }
         },
         "zh-Hans": {
@@ -12965,6 +12965,38 @@
         }
       }
     },
+    "待办事项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To-Do"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待办事项"
+          }
+        }
+      }
+    },
+    "待办事项：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To-do: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待办事项：%@"
+          }
+        }
+      }
+    },
     "待办，%@，%@": {
       "localizations": {
         "en": {
@@ -13562,7 +13594,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Took a screenshot"
+            "value": "Take a screenshot"
           }
         },
         "zh-Hans": {
@@ -13974,7 +14006,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ran %lld commands"
+            "value": "Run %lld commands"
           }
         },
         "zh-Hans": {
@@ -13990,7 +14022,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ran command: %@"
+            "value": "Run command: %@"
           }
         },
         "zh-Hans": {
@@ -14669,6 +14701,22 @@
         }
       }
     },
+    "提醒：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒：%@"
+          }
+        }
+      }
+    },
     "搜索": {
       "localizations": {
         "en": {
@@ -14690,7 +14738,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Searched %lld times"
+            "value": "Search %lld times"
           }
         },
         "zh-Hans": {
@@ -14706,7 +14754,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Searched “%@”"
+            "value": "Search “%@”"
           }
         },
         "zh-Hans": {
@@ -15026,7 +15074,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used the browser"
+            "value": "Use the browser"
           }
         },
         "zh-Hans": {
@@ -15042,7 +15090,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used the browser: %@"
+            "value": "Use the browser: %@"
           }
         },
         "zh-Hans": {
@@ -15106,7 +15154,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Received instructions: %@"
+            "value": "New instructions: %@"
           }
         },
         "zh-Hans": {
@@ -16185,6 +16233,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "日程，%@，%@"
+          }
+        }
+      }
+    },
+    "日程：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日程：%@"
           }
         }
       }
@@ -18686,7 +18750,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Searched files"
+            "value": "Search files"
           }
         },
         "zh-Hans": {
@@ -18750,7 +18814,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Viewed %lld webpages"
+            "value": "View %lld webpages"
           }
         },
         "zh-Hans": {
@@ -19070,7 +19134,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Viewed %@"
+            "value": "View %@"
           }
         },
         "zh-Hans": {
@@ -19118,7 +19182,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Checked email"
+            "value": "Check email"
           }
         },
         "zh-Hans": {
@@ -24142,7 +24206,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wrote %@"
+            "value": "Write %@"
           }
         },
         "zh-Hans": {
@@ -24158,7 +24222,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wrote %lld files"
+            "value": "Write %lld files"
           }
         },
         "zh-Hans": {
@@ -26025,6 +26089,22 @@
         }
       }
     },
+    "详情": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "详情"
+          }
+        }
+      }
+    },
     "语气识别": {
       "localizations": {
         "en": {
@@ -26229,6 +26309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "语音通话，%@"
+          }
+        }
+      }
+    },
+    "语音通话：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice call: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音通话：%@"
           }
         }
       }
@@ -26538,7 +26634,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asked for approval: %@"
+            "value": "Ask for approval: %@"
           }
         },
         "zh-Hans": {
@@ -27205,6 +27301,22 @@
         }
       }
     },
+    "跟进：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow-up: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟进：%@"
+          }
+        }
+      }
+    },
     "跟随 App 外观": {
       "localizations": {
         "en": {
@@ -27317,18 +27429,18 @@
         }
       }
     },
-    "路线": {
+    "路线：%@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Route"
+            "value": "Route: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "路线"
+            "value": "路线：%@"
           }
         }
       }
@@ -28985,6 +29097,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "闹钟不支持每月重复"
+          }
+        }
+      }
+    },
+    "闹钟：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "闹钟：%@"
           }
         }
       }
