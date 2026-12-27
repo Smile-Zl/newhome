@@ -16397,6 +16397,22 @@
         }
       }
     },
+    "显示全部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示全部"
+          }
+        }
+      }
+    },
     "显示字幕": {
       "localizations": {
         "en": {
@@ -22885,6 +22901,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "电脑 %@"
+          }
+        }
+      }
+    },
+    "电脑上的任务已停止。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task on your computer was stopped."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑上的任务已停止。"
           }
         }
       }

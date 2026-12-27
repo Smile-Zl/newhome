@@ -328,7 +328,13 @@ struct TaskDetail: View {
         saying = true
         sayTrouble = nil
         Task {
-            do { _ = try await Backstage.call("say", ["task": taskID, "text": text]); more = ""; await Jobs.shared.look([taskID]); await done() }
+            do {
+                let r = try await Backstage.call("say", ["task": taskID, "text": text]) as? [String: Any]
+                more = ""
+                if r?["fresh"] as? Bool == true { Home.shared?.redoJob(taskID, last: r?["last"] as? String) }
+                await Jobs.shared.look([taskID])
+                await done()
+            }
             catch { sayTrouble = Backstage.words(error) }
             saying = false
         }
@@ -337,6 +343,7 @@ struct TaskDetail: View {
     var body: some View {
         List {
           Group {
+            if let ask = Jobs.shared.seen[taskID]?.ask { Section { JobAsk(task: taskID, ask: ask).id(ask.id).padding(.vertical, 4) } }
             if open {
                 Section {
                     HStack(alignment: .bottom, spacing: 10) {

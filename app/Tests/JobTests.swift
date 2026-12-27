@@ -24,7 +24,12 @@ struct JobTests {
         (s.state, s.files, s.words, s.took, s.active) = ("done", ["a.docx"], "好了", 180, false)
         let done = made.now(s)
         #expect(done.state == .done && done.over && done.files == ["a.docx"] && done.run == "r1")
-        #expect(done.told.contains("好了") && done.told.contains("a.docx"))
+        #expect(done.told.contains("做完了") && !done.told.contains("好了，"))      // 总结不直接带给 AI：里面可能抄着网页上的话
+        #expect(Job.mark(done, ask: nil) == "end r1done" && Job.mark(made, ask: nil) == nil)
+        // 同一张卡接着等新的一回：旧的那一眼不能把它写成做完了、停了
+        s.active = true
+        #expect(done.redone(after: "r1").now(s).state == .queued)
+        s.active = false
         #expect(made.told.isEmpty)      // 还没做完的不写，前面的聊天不跟着变
         // 做完又补了一句：新卡等的是下一回，旧的那一回不算
         let next = Job(id: "t", title: "整理", phone: "p", after: "r1")
@@ -42,8 +47,19 @@ struct JobTests {
         (s.plan, s.run, s.state) = ("每天 09:00", "r1", "done")
         let j = Job(id: "t", title: "晨报", phone: "p").now(s)
         #expect(!j.over && j.status == "每天 09:00" && j.told.isEmpty)
+        s.repeats = true
         s.active = false
-        #expect(Job(id: "t", title: "晨报", phone: "p").now(s).over)
+        let off = Job(id: "t", title: "晨报", phone: "p").now(s)
+        #expect(off.over && off.status == "已停止")      // 停掉的不写成「已完成」
+    }
+
+    /// 等明天额度、手上那步还没收完的时候停掉：写已停止，不再问电脑
+    @Test func stoppedIsStopped() {
+        var s = Job.Seen()
+        (s.run, s.state, s.quota, s.active) = ("r1", "waiting", true, false)
+        #expect(Job(id: "t", title: "整理", phone: "p").now(s).state == .stopped)
+        (s.state, s.quota) = ("running", false)
+        #expect(Job(id: "t", title: "整理", phone: "p").now(s).over)
     }
 
     @MainActor @Test func readsTheLook() {

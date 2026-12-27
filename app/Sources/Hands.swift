@@ -15,6 +15,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var root: Int? = nil         // make 做出来的是哪一个：后来删了、又做了同名的，卡片不会指到新的那个
     var meme: String? = nil      // send_sticker 发出去的那张表情
     var job: Job? = nil          // hand_off 交给电脑的那件事（见 Job.swift）
+    var road: String? = nil      // maps 算过时间的那条路：地图链接
 
     var looks: [Look] {
         guard name == "change_look", let d = JSON.read(input) else { return [] }
@@ -1149,7 +1150,7 @@ extension Home {
         case "open_app":
             return await openApp(d)
         case "maps":
-            return await maps(d)
+            return await maps(d, for: one.id)
         case "photos":
             return await photos(one, d, in: b)
         case "draw":

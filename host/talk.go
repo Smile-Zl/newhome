@@ -282,7 +282,8 @@ func (h *Host) takeNotes(task string) string {
 	return strings.Join(said, "\n\n")
 }
 
-// 手机上补一句。now：正干着，它下一步就看得到（asking：正停着等点头，点完才看得到）；不然马上接着上次的再干一回，last 是上一回的编号
+// 手机上补一句。now：正干着，它下一步就看得到（asking：正停着等点头，点完才看得到）；不然马上接着上次的再干一回，last 是上一回的编号。
+// fresh：另开了一回（手机上另摆一张卡），run 是上一回最后的样子；还排着没开始、等明天额度的，不算另开
 func (h *Host) Say(phone, task, text string) (map[string]any, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -291,7 +292,7 @@ func (h *Host) Say(phone, task, text string) (map[string]any, error) {
 	if len([]rune(text)) > 8000 {
 		return nil, errors.New("补充的内容太长了")
 	}
-	out := map[string]any{"now": false, "last": "", "asking": false}
+	out := map[string]any{"now": false, "last": "", "asking": false, "fresh": true}
 	err := h.st.Do(func(s *State) error {
 		for i := range s.Tasks {
 			t := &s.Tasks[i]
@@ -314,7 +315,13 @@ func (h *Host) Say(phone, task, text string) (map[string]any, error) {
 				out["now"] = t.State == "active" && (r.State == "running" || asking) // 刚停掉、手上那步还没收完的：算新的一回，等它收完就开
 				out["asking"] = t.State == "active" && asking
 			}
-			if out["now"] == false {
+			queued := t.State == "active" && t.Schedule.Kind != "daily" && t.Schedule.Kind != "weekly"
+			if out["now"] == true || queued {
+				out["fresh"] = false
+			} else {
+				if r := latest(s.Runs, task); r != nil {
+					out["run"] = *r
+				}
 				t.State, t.NextAt = "active", time.Now()
 			}
 			return nil

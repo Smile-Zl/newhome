@@ -377,7 +377,7 @@ import UserNotifications
         // 重开过 App、切去别的对话又回来：上面那个数对不上了，看这段里最近两句还带没带着
         guard let last = bubbles.lastIndex(where: \.mine) else { return false }
         let from = bubbles[..<last].lastIndex(where: \.mine) ?? last
-        return bubbles[from...].contains { b in b.searched || b.raw.contains("web_search_tool_result") || b.acts.contains { Home.outside($0.name) && !$0.result.isEmpty } }      // 正要读的那一次还没读到，不算
+        return bubbles[from...].contains { b in b.searched || b.raw.contains("web_search_tool_result") || b.acts.contains { Home.outside($0.name) && !$0.result.isEmpty || $0.name == "computer_task" && $0.result.hasPrefix(Home.fromComputer) } }      // 正要读的那一次还没读到，不算
     }
     /// 外面来的话：网页、联网搜到的、外接工具回的
     nonisolated static func outside(_ tool: String) -> Bool { ["read_page", "web_search", "$web_search"].contains(tool) || tool.hasPrefix(Mcp.prefix) }
@@ -388,6 +388,7 @@ import UserNotifications
     var sureAsk: String?                         // 正在问能不能动家里要紧的设备（门锁、安防、车库门）
     @ObservationIgnored var sureAnswer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored var jobFor: [String: Job] = [:]      // 这一步交给电脑的事：聊天里那张卡用
+    @ObservationIgnored var roadFor: [String: String] = [:]      // 算过路程的那条路：点开就是它
     @ObservationIgnored var spotFor: [String: String] = [:]      // 这一步排上的到地方提醒
     @ObservationIgnored var maskMoving: Task<Void, Never>?      // 正在把盖住的字搬到改过的那句上
     @ObservationIgnored var shotFor: [String: String] = [:]
@@ -1022,6 +1023,7 @@ import UserNotifications
         Ringer.drop(chat: one)
         Scout.remove(chat: one)      // 这段里要跟进的不再替它查
         Home.setDraft(one, ""); typedPictures[one] = nil; typedFiles[one] = nil; typedQuotes[one] = nil      // 没发的草稿一起扔
+        Jobs.open = Jobs.open.filter { $0.value.chat != one.uuidString }      // 交给电脑的那几件不再替它看
         var waiting = Reach.waiting; waiting[one.uuidString] = nil; Reach.waiting = waiting      // 排着的主动消息也扔
         var logs = UserDefaults.standard.dictionary(forKey: "call.logs") ?? [:]      // 替它存着的通话记录也扔掉
         logs[one.uuidString] = nil
@@ -1679,6 +1681,7 @@ import UserNotifications
                         if acts[i].name == "make", acts[i].result.hasPrefix("做好了") { acts[i].root = self.made(acts[i].thing)?.root }
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at, acts[i].rule) = (t.id, t.at.timeIntervalSince1970, t.rule) }
                         if let t = spotFor.removeValue(forKey: acts[i].id) { acts[i].spot = t }
+                        if let r = roadFor.removeValue(forKey: acts[i].id) { acts[i].road = r }
                         if let j = jobFor.removeValue(forKey: acts[i].id) { acts[i].job = j; Jobs.remember(j, chat: chat) }
                         if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }
                         if i < b.acts.count { withAnimation(Motion.pick(Motion.fade)) { b.acts[i] = acts[i] } }      // 这一步做完了（等的时候点了停下，这几步可能已经被拿掉）
@@ -1696,7 +1699,7 @@ import UserNotifications
                         }
                         if i < b.acts.count { b.acts[i] = acts[i] }      // 清理过参数的也写回去
                         while away(chat, b), !Task.isCancelled { await park(chat, b) }      // 画着图的时候去了别的对话：图先存进那段，后面的等回来再接着
-                        let paid = Reel.named(acts[i].result) != nil
+                        let paid = Reel.named(acts[i].result) != nil || acts[i].job != nil      // 花了钱的、电脑已经接了的：停下也留着那张卡
                         if Task.isCancelled {
                             if bubbles.contains(where: { $0 === b }) { b.acts = Array(acts[...i]); save() }      // 只留做完的几步
                             else if erased.contains(b.id) || !entries.contains(where: { $0.id == chat }) { Home.unschedule(acts[...i]) }      // 这句已经被删掉了：排上的也撤掉
@@ -1715,6 +1718,7 @@ import UserNotifications
                     }
                     b.doing = ""
                     rise(b, \.grown)
+                    for i in acts.indices { if let j = b.acts.first(where: { $0.id == acts[i].id })?.job { acts[i].job = j } }      // 后面几步还在办的时候，电脑那边可能已经做完：留新的
                     (b.acts, b.raw, b.by) = (acts, scrub ? "" : said.raw, me)
                     b = Bubble(mine: false)
                     b.at = .now
@@ -2194,6 +2198,11 @@ import UserNotifications
     func markStored(_ chat: UUID, _ ticket: String, _ change: @escaping @Sendable (inout Act) -> Void) {
         guard chat != id || !bubbles.contains(where: { $0.acts.contains { $0.ticket == ticket || $0.spot == ticket } }) else { return }      // 眼前这段、已经翻出来的由 markTicket 改；还在早先那几截里的也改存着的
         disk.sync { [shelf] in shelf.mark(chat, ticket: ticket, change) }
+    }
+
+    /// 交给电脑的那件做完了，卡在别的对话里：那边存着的跟着变
+    func storeJob(_ chat: UUID, _ job: String, _ s: Job.Seen) {
+        disk.sync { [shelf] in shelf.mark(chat, ticket: job) { a in if let j = a.job, !j.over { a.job = j.now(s) } } }
     }
 
     /// 图里认出的字补写进存着的那段（认的时候换了对话）

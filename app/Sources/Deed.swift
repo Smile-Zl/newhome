@@ -41,7 +41,7 @@ nonisolated struct Deed: Equatable, Sendable {
             when = by == "walk" ? String(localized: "步行 \(n) 分钟") : by == "transit" ? String(localized: "公共交通 \(n) 分钟") : String(localized: "驾车 \(n) 分钟")
             var c = URLComponents(string: "https://maps.apple.com/")
             c?.queryItems = [URLQueryItem(name: "daddr", value: title), URLQueryItem(name: "dirflg", value: by == "walk" ? "w" : by == "transit" ? "r" : "d")]
-            link = c?.url?.absoluteString
+            link = a.road ?? c?.url?.absoluteString
         }
     }
 

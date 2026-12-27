@@ -88,7 +88,7 @@ func TestSayWhileWorkingAndAfter(t *testing.T) {
 	<-ai.got // 它正在想第一步
 	// 正干着补一句：不另开一回，下一步就看得到
 	r, err := h.Say("p", task.ID, "再加一张表格")
-	if err != nil || r["now"] != true {
+	if err != nil || r["now"] != true || r["fresh"] != false {
 		t.Fatal("正干着补的话该马上算数：", r, err)
 	}
 	close(hold)
@@ -112,7 +112,7 @@ func TestSayWhileWorkingAndAfter(t *testing.T) {
 	}
 	// 做完了再补一句：接着上次的来回再干一回
 	r, err = h.Say("p", task.ID, "改短一点")
-	if err != nil || r["now"] != false || r["last"] != run.ID {
+	if err != nil || r["now"] != false || r["last"] != run.ID || r["fresh"] != true || r["run"].(Run).Summary != run.Summary {
 		t.Fatal(r, err)
 	}
 	msgs := <-ai.got
@@ -289,5 +289,16 @@ func TestCodexManyFiles(t *testing.T) {
 	l = read(map[string]any{"type": "item.started", "item": map[string]any{"id": "2", "type": "mcp_tool_call", "tool": "browser_open", "arguments": map[string]any{"url": "https://www.example.com/a"}}})
 	if len(l.steps) != 1 || l.steps[0] != [2]string{"browse", "example.com"} {
 		t.Fatal(l.steps)
+	}
+}
+
+// 还排着没开始的又补一句：还是这一回，不另开
+func TestSayWhileQueued(t *testing.T) {
+	h, _ := setup(t)
+	h.SetProvider(Provider{ID: "a", Style: "codex"})
+	task, _ := h.AddTask("p", Task{Title: "一", Prompt: "一", Provider: "a"})
+	r, err := h.Say("p", task.ID, "再加一样")
+	if err != nil || r["fresh"] != false || r["now"] != false {
+		t.Fatal(r, err)
 	}
 }

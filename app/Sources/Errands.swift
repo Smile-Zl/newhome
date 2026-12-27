@@ -90,7 +90,7 @@ extension Home {
     }
 
     /// 工具 maps：找附近的地方、打开导航
-    func maps(_ d: [String: Any]) async -> String {
+    func maps(_ d: [String: Any], for act: String = "") async -> String {
         if d["action"] as? String == "go", gripsOff.contains(.openApps) { return "「打开别的 App 和快捷指令」关着，导航打不开。对方想要就先用 set_switch 打开" }
         if tainted, Locator.shared.usable {
             let asked = ["place", "near", "from"].compactMap { d[$0] as? String }.filter { !$0.isEmpty }.map { String($0.prefix(40)) }.joined(separator: "、")
@@ -128,7 +128,9 @@ extension Home {
         let line = { (s: NearSpot) in s.name + (s.address.isEmpty ? "" : "，" + s.address) + (s.meters.map { "，离\(base) " + NearSpot.far($0) } ?? "") }
         if d["action"] as? String == "time" {
             guard start != nil || Locator.shared.usable else { return "没算：不知道从哪儿出发。问一下对方，写进 from" }
-            return await Home.travel(first, from: start, by: d["by"] as? String ?? "drive")
+            let way = d["by"] as? String ?? "drive", said = await Home.travel(first, from: start, by: way)
+            if said.hasPrefix("路程："), !act.isEmpty { roadFor[act] = Door.route(first, by: way, app: "apple", from: start) }
+            return said
         }
         guard go else {
             return "〔地图上搜到的，没有评价和营业时间〕\n" + spots.prefix(8).map { "- " + line($0) }.joined(separator: "\n") + (from == nil ? "\n（不知道对方在哪，没按远近排。要按远近找，请对方打开位置，或者问了写进 near）" : "")
