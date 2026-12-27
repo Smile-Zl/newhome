@@ -450,8 +450,14 @@ func (t *tab) typeIn(ctx context.Context, n int, text string, enter bool, ask fu
 	if e["editable"] != true {
 		return "这个不是输入框", nil
 	}
-	if enter && !ask("在网页上填「"+firstLine(text, 40)+"」后按回车提交") { // 先问，再填
-		return "用户没允许提交", nil
+	if enter { // 先问，再填
+		if !ask("在网页上填「" + firstLine(text, 40) + "」后按回车提交") {
+			return "用户没允许提交", nil
+		}
+		again, err := t.element(ctx, n) // 等批准的时候页面变了：不填
+		if err != nil || again["editable"] != true || str(again["type"]) != str(e["type"]) || str(again["name"]) != str(e["name"]) || str(again["label"]) != str(e["label"]) {
+			return "页面变了，没填。请重新读页面再决定", nil
+		}
 	}
 	ok, err := t.eval(ctx, fmt.Sprintf(`(() => { const e = document.querySelector('[data-nh="%d"]'); if (!e) return false; e.focus(); if ('value' in e) { e.value = ''; } return document.activeElement === e })()`, n))
 	if err != nil {
