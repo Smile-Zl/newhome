@@ -776,6 +776,14 @@ final class WalkTests: XCTestCase {
             XCTAssert(app.navigationBars["报告问题"].waitForExistence(timeout: 5))
             app.navigationBars["报告问题"].buttons.firstMatch.tap()
             XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 5))
+            app.buttons["设置.隐私政策"].firstMatch.tap()
+            XCTAssert(app.navigationBars["隐私政策"].waitForExistence(timeout: 5), "没打开隐私政策")
+            sleep(1)
+            shot("设置-隐私政策")
+            app.swipeUp(); app.swipeUp()
+            shot("设置-隐私政策往下")
+            app.navigationBars["隐私政策"].buttons.firstMatch.tap()
+            XCTAssert(app.navigationBars["设置"].waitForExistence(timeout: 5))
             app.navigationBars["设置"].buttons.firstMatch.tap()
             sleep(1)
             XCTAssertFalse(say.exists, "从设置回来，跑到聊天页去了")
@@ -1497,7 +1505,7 @@ final class WalkTests: XCTestCase {
             back()
             back()
         }
-        for (s, name) in [("Usage", "用量"), ("Backup", "备份"), ("Report a Problem", "报告问题")] where look(row(s), name, 1) { back() }
+        for (s, name) in [("Usage", "用量"), ("Backup", "备份"), ("Report a Problem", "报告问题"), ("Privacy Policy", "隐私政策")] where look(row(s), name, 1) { back() }
         // 设置外面的几页
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-tabs", "-posterDemo", "-appearance.mode", "light"]
