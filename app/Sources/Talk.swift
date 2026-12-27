@@ -354,6 +354,9 @@ struct Talk: View {
         var folded = Set<ObjectIdentifier>()
         var whole: [ObjectIdentifier: String] = [:]
         var sources: [ObjectIdentifier: [Source]] = [:]      // 这个回复的网页出处，跟按钮放在同一段
+        var deeds: [ObjectIdentifier: [DeedCard.Item]] = [:]      // 这个回复里办成的几件事，并成一张卡，摆在头一件那段
+        var tucked = Set<String>()      // 并进去了的：自己那段不再单独出回执
+        var busy: ObjectIdentifier?     // 哪张卡的那个回复还在往下做
         var stamps: (above: [ObjectIdentifier: Date], below: [ObjectIdentifier: Date]) = ([:], [:])
     }
 
@@ -378,6 +381,28 @@ struct Talk: View {
                 pending = (carry[me] ?? []) + b.acts
             }
         }
+        // 一个回复里办成的几件事（日程、提醒、路线）并成一张卡。摆在头一件那段：后面几轮接着办的往里加，卡不跟着往下跳。只有一条提醒的照旧出它那张回执
+        var deeds: [ObjectIdentifier: [DeedCard.Item]] = [:], tucked = Set<String>(), busy: ObjectIdentifier?
+        var batch: [DeedCard.Item] = [], host: ObjectIdentifier?, going = false
+        func pack() {
+            if let host, batch.count > 1 || batch.first.map({ $0.act.ticket == nil }) == true {
+                deeds[host] = batch
+                tucked.formUnion(batch.map(\.id))
+                if going { busy = host }
+            }
+            (batch, host, going) = ([], nil, false)
+        }
+        for b in all {
+            if !joined.contains(ObjectIdentifier(b)) { pack() }
+            guard !b.mine else { continue }
+            if home.writing, home.current === b { going = true }
+            for a in b.acts {
+                guard let d = Deed(a) else { continue }
+                if host == nil { host = ObjectIdentifier(b) }
+                batch.append(DeedCard.Item(id: b.key(a), bubble: b, act: a, deed: d))
+            }
+        }
+        pack()
         // 一个回复（连着的几段）：朗读、复制这些放在最后一段有字、没出错的那段下面，复制的是整个回复
         var whole: [ObjectIdentifier: String] = [:], sources: [ObjectIdentifier: [Source]] = [:], run: [Bubble] = []
         // 还在写的那一段：它的字一直在变，这里一个字都不读。读了的话每出一个字，这一整页所有消息都要重排一遍，消息一多就卡
@@ -404,7 +429,7 @@ struct Talk: View {
             gifts[g.to, default: []].removeAll { $0.by == b.who }      // 一家一句只留最后贴的
             gifts[g.to, default: []].append(FaceMark(face: g.face, by: b.who))
         }
-        return Prep(last: every.last { home.current === $0 || !$0.nod }?.id, gifts: gifts, joined: joined, carry: carry, folded: folded, whole: whole, sources: sources, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
+        return Prep(last: every.last { home.current === $0 || !$0.nod }?.id, gifts: gifts, joined: joined, carry: carry, folded: folded, whole: whole, sources: sources, deeds: deeds, tucked: tucked, busy: busy, stamps: Talk.stamps(all, mode: paint.time, owners: owners))
     }
 
     /// 还在等它回、它还在写
@@ -422,9 +447,9 @@ struct Talk: View {
     }
 
     /// 一轮只用了工具、没说话也没想，工具又并到后面那行去了：这一段什么都不画，间隔也不留（不然「思考过程」下面平白空一截）
-    private func hollow(_ b: Bubble, folded: Set<ObjectIdentifier>) -> Bool {
-        !b.mine && folded.contains(ObjectIdentifier(b)) && b.shown.isEmpty && b.trouble == nil && b.log.isEmpty && !b.cue && !b.acts.isEmpty && !home.isGroup
-            && (b.thought.isEmpty || home.off.contains(.thought)) && !b.acts.contains { home.shows($0, in: b) } && home.current !== b && home.head !== b
+    private func hollow(_ b: Bubble, _ p: Prep) -> Bool {
+        !b.mine && p.folded.contains(ObjectIdentifier(b)) && p.deeds[ObjectIdentifier(b)] == nil && b.shown.isEmpty && b.trouble == nil && b.log.isEmpty && !b.cue && !b.acts.isEmpty && !home.isGroup
+            && (b.thought.isEmpty || home.off.contains(.thought)) && !b.acts.contains { home.shows($0, in: b) && !p.tucked.contains(b.key($0)) } && home.current !== b && home.head !== b
     }
 
     private func rows(_ some: ArraySlice<Bubble>, _ p: Prep) -> some View {
@@ -435,11 +460,11 @@ struct Talk: View {
             if home.current === b || !b.nod {      // 只贴了个表情、没说话的那段：不占一行
                 VStack(spacing: 4) {
                     if let d = stamps.above[ObjectIdentifier(b)] { TimeMark(date: d, edge: .center).padding(.bottom, 8) }      // 隔了一阵：中间标一下时间
-                    Row(bubble: b, last: b.id == newest, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], sources: p.sources[ObjectIdentifier(b)] ?? [], head: !joined.contains(ObjectIdentifier(b)), gifts: p.gifts[b.id] ?? []).risen(b.up)
+                    Row(bubble: b, last: b.id == newest, earlier: carry[ObjectIdentifier(b)] ?? [], folded: folded.contains(ObjectIdentifier(b)), whole: whole[ObjectIdentifier(b)], sources: p.sources[ObjectIdentifier(b)] ?? [], head: !joined.contains(ObjectIdentifier(b)), gifts: p.gifts[b.id] ?? [], deeds: p.deeds[ObjectIdentifier(b)] ?? [], tucked: p.tucked, going: p.busy == ObjectIdentifier(b)).risen(b.up)
                         .modifier(Pickable(bubble: b))
                     if let d = stamps.below[ObjectIdentifier(b)] { TimeMark(date: d, edge: b.mine && !left ? .trailing : .leading) }      // 这一段最下面的时间
                 }
-                .padding(.top, joined.contains(ObjectIdentifier(b)) ? (hollow(b, folded: folded) ? 0 : 10) - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
+                .padding(.top, joined.contains(ObjectIdentifier(b)) ? (hollow(b, p) ? 0 : 10) - paint.gap : 0)      // 一回复里的几段挨着，不按一句一句隔开
                 .onGeometryChange(for: CGFloat?.self) { [on = pinned == b.id] g in on ? g.frame(in: .named("talk")).minY : nil } action: { y in
                     guard let y else { return }
                     tail.top = y
@@ -707,6 +732,9 @@ private struct Row: View {
     var sources: [Source] = []   // 这个回复的网页出处：底下一行「来源」
     var head = true              // 是这个回复的头一段（头像、名字只在这里标一次）
     var gifts: [FaceMark] = []   // AI 给这句（对方说的）贴的表情
+    var deeds: [DeedCard.Item] = []      // 这个回复里办成的几件事：并成一张卡摆在这一段
+    var tucked: Set<String> = []         // 并进卡里了的，这里不再单独出
+    var going = false                    // 那张卡的回复还在往下做
     @AppStorage("showUsage") private var showUsage = false
     private struct Facing: Identifiable { let id = UUID(); var part: Int; var stuck: [FaceMark] }
     @State private var facing: Facing?      // 正在给第几条挑表情
@@ -795,7 +823,8 @@ private struct Row: View {
                     .foregroundStyle(.secondary)
                     .modifier(Tappable(bit: .thinking, corner: 8))
                 }
-                ForEach(bubble.acts.filter { home.shows($0, in: bubble) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
+                if !deeds.isEmpty { DeedCard(items: deeds, live: going).risen(bubble.grown) }
+                ForEach(bubble.acts.filter { home.shows($0, in: bubble) && !tucked.contains(bubble.key($0)) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
                 // 发表情不算「调用工具」：那张图自己就在上面，不再多出一行
                 if !folded, (earlier + bubble.acts).contains(where: { $0.name != "send_sticker" }) { Steps(acts: (earlier + bubble.acts).filter { $0.name != "send_sticker" }, live: home.writing && home.current === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .words, corner: 8)) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
                 if !sources.isEmpty { SourceRow(sources: sources).allowsHitTesting(!home.editingChat) }

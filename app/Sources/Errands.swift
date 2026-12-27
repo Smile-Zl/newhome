@@ -102,7 +102,7 @@ extension Home {
         let go = d["action"] as? String == "go"
         var from: CLLocation?, base = ""
         var start: NearSpot?
-        let leave = go ? (d["from"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let leave = go || d["action"] as? String == "time" ? (d["from"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : ""
         if !leave.isEmpty {      // 从别处出发：先找起点，去的地方在起点附近找（人在北京问上海站去人民广场，不能找成北京的）
             var mine: CLLocation?
             if Locator.shared.usable { mine = await Locator.shared.here() }
@@ -126,6 +126,10 @@ extension Home {
         guard !Task.isCancelled else { return "停下了" }
         guard let first = spots.first else { return "没找到「\(place)」。换个说法、写上城市再试" + (from == nil ? "；对方没开位置，也可以问对方在哪儿，写进 near" : "") }
         let line = { (s: NearSpot) in s.name + (s.address.isEmpty ? "" : "，" + s.address) + (s.meters.map { "，离\(base) " + NearSpot.far($0) } ?? "") }
+        if d["action"] as? String == "time" {
+            guard start != nil || Locator.shared.usable else { return "没算：不知道从哪儿出发。问一下对方，写进 from" }
+            return await Home.travel(first, from: start, by: d["by"] as? String ?? "drive")
+        }
         guard go else {
             return "〔地图上搜到的，没有评价和营业时间〕\n" + spots.prefix(8).map { "- " + line($0) }.joined(separator: "\n") + (from == nil ? "\n（不知道对方在哪，没按远近排。要按远近找，请对方打开位置，或者问了写进 near）" : "")
         }

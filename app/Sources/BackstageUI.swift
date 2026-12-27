@@ -23,7 +23,7 @@ struct BackstagePage: View {
                     if let p = status?["providers"] as? [[String: Any]] {
                         LabeledContent("执行服务", value: p.isEmpty ? String(localized: "未设置") : p.compactMap { Backstage.styleName($0["style"] as? String) }.joined(separator: String(localized: "、")))
                     }
-                } footer: { Text(trouble ?? String(localized: "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项可在「作品 → 项目」中查看。")).foot() }
+                } footer: { Text(trouble ?? String(localized: "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。")).foot() }
                 Section {
                     Button("断开此电脑", role: .destructive) { forgetting = true }
                         .confirmationDialog("断开此电脑？", isPresented: $forgetting, titleVisibility: .visible) {
@@ -260,7 +260,7 @@ struct Projects: View {
         defer { loading = false }
         repeat {
             again = false
-            do { data = try await Backstage.call("list", ["since": 0]) as? [String: Any]; trouble = nil }
+            do { data = try await Backstage.call("list", ["since": Backstage.quiet]) as? [String: Any]; trouble = nil }
             catch { trouble = Backstage.words(error) }
         } while again
     }
@@ -301,7 +301,7 @@ private struct AskRow: View {
 }
 
 /// 一个任务：每次跑的结果、产出的文件，可以停止
-private struct TaskDetail: View {
+struct TaskDetail: View {
     @Environment(\.dismiss) private var dismiss
     let taskID: String
     @Binding var data: [String: Any]?
@@ -316,16 +316,48 @@ private struct TaskDetail: View {
     @State private var preview: URL?
     @State private var loading: String?      // 正在取哪个文件
     @State private var fileTrouble: String?
+    @State private var more = ""             // 要补充的
+    @State private var saying = false
+    @State private var sayTrouble: String?
+
+    /// 盯网页的、停掉的每日任务补不了
+    private var open: Bool { !task.isEmpty && task["watch"] == nil && (task["state"] as? String == "active" || !["daily", "weekly"].contains((task["schedule"] as? [String: Any])?["kind"] as? String ?? "")) }
+
+    private func say() {
+        let text = more.trimmingCharacters(in: .whitespacesAndNewlines)
+        saying = true
+        sayTrouble = nil
+        Task {
+            do { _ = try await Backstage.call("say", ["task": taskID, "text": text]); more = ""; await Jobs.shared.look([taskID]); await done() }
+            catch { sayTrouble = Backstage.words(error) }
+            saying = false
+        }
+    }
 
     var body: some View {
         List {
           Group {
+            if open {
+                Section {
+                    HStack(alignment: .bottom, spacing: 10) {
+                        TextField("补充要求", text: $more, axis: .vertical).lineLimit(1...6)
+                        if saying { ProgressView() } else {
+                            Button { say() } label: { Image(systemName: "arrow.up.circle.fill").font(.ui(.title2)) }.buttonStyle(.plain).foregroundStyle(.tint)
+                                .disabled(more.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityLabel("发送")
+                        }
+                    }
+                } footer: { Group { if let sayTrouble { Text(sayTrouble).foregroundStyle(.red) } }.foot() }
+            }
             Section {
                 if let p = task["prompt"] as? String, !p.isEmpty { Text(p) }
                 if let w = task["watch"] as? [String: Any] { LabeledContent("网页", value: w["url"] as? String ?? "") }
                 LabeledContent("执行时间", value: Projects.when(task))
                 LabeledContent("运行状态", value: Projects.status(task, runs: runs, asks: asks))
                 LabeledContent("权限模式", value: Backstage.modeName(task["mode"] as? String ?? "auto"))
+            }
+            let steps = Job.rows(Jobs.shared.seen[taskID]?.steps ?? []).suffix(40)
+            if !steps.isEmpty {
+                Section { ForEach(Array(steps.enumerated()), id: \.offset) { Text($0.element.text).font(.ui(.subheadline)).foregroundStyle(.secondary) } } header: { Text("步骤").head() }
             }
             if runs.isEmpty {
                 Section { Text("暂无运行记录").foregroundStyle(.secondary) }
@@ -339,7 +371,7 @@ private struct TaskDetail: View {
                         Button {
                             loading = key
                             Task {
-                                do { preview = try await fetch(run: r["id"] as? String ?? "", name: f) } catch { fileTrouble = error is Backstage.Trouble ? Backstage.words(error) : String(localized: "未能保存到本机，请检查存储空间后重试。") }
+                                do { preview = try await Backstage.file(run: r["id"] as? String ?? "", name: f) } catch { fileTrouble = error is Backstage.Trouble ? Backstage.words(error) : String(localized: "未能保存到本机，请检查存储空间后重试。") }
                                 loading = nil
                             }
                         } label: { HStack { Label(f, systemImage: "doc"); Spacer(); if loading == key { ProgressView() } } }
@@ -366,6 +398,7 @@ private struct TaskDetail: View {
         .modifier(Floor())
         .navigationTitle(task["title"] as? String ?? "").navigationBarTitleDisplayMode(.inline)
         .refreshable { await done() }
+        .task { await Jobs.shared.follow(taskID) }
         .quickLookPreview($preview)
         .alert("未能打开文件", isPresented: Binding { fileTrouble != nil } set: { if !$0 { fileTrouble = nil } }) { Button("好") {} } message: { Text(fileTrouble ?? "") }
     }
@@ -392,17 +425,6 @@ private struct TaskDetail: View {
         case "interrupted": String(localized: "已中断")
         default: String(localized: "记录")
         }
-    }
-
-    /// 把文件取回手机，放在临时目录给预览和分享
-    private func fetch(run: String, name: String) async throws -> URL {
-        guard let r = try await Backstage.call("file", ["run": run, "name": name]) as? [String: Any],
-              let s = r["data"] as? String, let d = Data(base64Encoded: s) else { throw Backstage.Trouble.shape }
-        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let u = folder.appending(path: (name as NSString).lastPathComponent)
-        try d.write(to: u, options: .atomic)
-        return u
     }
 }
 

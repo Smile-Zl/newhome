@@ -291,7 +291,7 @@ Sources	AI 请求删除待办：\n%@		The AI is requesting to delete this to-do:
 Sources	未能打开。请关闭后重新打开。		Unable to open. Close it and open it again.
 Sources	此应用占用内存过多，无法运行。请关闭后重新打开。		This app is using too much memory to run. Close it and open it again.
 Sources	未设置		Not Set
-Sources	此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项可在「作品 → 项目」中查看。		While this computer is on, it can run tasks for you in the background: scheduled jobs, monitoring webpages, and running Claude Code or Codex. You can find progress, results, and items awaiting your approval in Works → Projects.
+Sources	此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。		While this computer is on, it can run tasks for you in the background: scheduled jobs, monitoring webpages, and running Claude Code or Codex. Progress, results, and items awaiting your approval appear in the conversation and in Works → Projects.
 Sources	监测网页：价格低于 %@		Monitoring webpage: price below %@
 Sources	监测网页：出现「%@」		Monitoring webpage: “%@” appears
 Sources	每天 %@		Daily at %@
@@ -498,3 +498,50 @@ Sources	本次回复的操作次数已达上限，可发送「继续」		This re
 Sources	更换模型		Change Model
 Sources	隐私政策		Privacy Policy
 Sources	全部模型		All Models
+Sources	补充要求		Add instructions
+Sources	步骤		Steps
+Sources	步行 %@ 分钟		%@ min walk
+Sources	公共交通 %@ 分钟		%@ min by transit
+Sources	驾车 %@ 分钟		%@ min drive
+Sources	位置提醒		Location Reminder
+Sources	路线		Route
+Sources	已安排 %@ 项		%@ Items Scheduled
+Sources	补充电脑任务：%@		Add to computer task: %@
+Sources	停止电脑任务：%@		Stop computer task: %@
+Sources	查看电脑任务		Check computer tasks
+Sources	计算路程：%@		Travel time to %@
+Sources	读取 %@ 个文件		Read %@ files
+Sources	读取 %@		Read %@
+Sources	编写 %@ 个文件		Wrote %@ files
+Sources	编写 %@		Wrote %@
+Sources	查找文件		Searched files
+Sources	查看 %@ 个网页		Viewed %@ webpages
+Sources	查看网页 %@		Viewed %@
+Sources	搜索 %@ 次		Searched %@ times
+Sources	搜索「%@」		Searched “%@”
+Sources	执行 %@ 条命令		Ran %@ commands
+Sources	执行命令：%@		Ran command: %@
+Sources	操作网页		Used the browser
+Sources	操作网页 %@		Used the browser: %@
+Sources	截取画面		Took a screenshot
+Sources	查看邮件		Checked email
+Sources	请求确认：%@		Asked for approval: %@
+Sources	收到补充：%@		Received instructions: %@
+Sources	使用工具：%@		Used tool: %@
+Sources	等待开始		Waiting to Start
+Sources	等待允许		Needs Approval
+Sources	今日额度已用完，明天继续		Daily limit reached. Resumes tomorrow.
+Sources	查看详情		View Details
+Sources	复制结果		Copy Result
+Sources	正在准备		Preparing
+Sources	查看全部 %@ 个文件		View All %@ Files
+Sources	继续		Continue
+Sources	打开 %@		Open %@
+Sources	已断开与此电脑的连接，进度不再更新		Disconnected from this computer. Progress is no longer updated.
+Sources	暂时无法连接电脑，任务仍会在电脑上继续		Unable to reach the computer. The task continues there.
+Sources	上次没有做完，请接着做完。		The last run did not finish. Please continue and complete it.
+Sources	在电脑上执行此命令？		Run this command on the computer?
+Sources	写入此文件？		Write to this file?
+Sources	电脑上的任务需要你确认后才能继续。		The task on your computer needs your approval to continue.
+Sources	电脑上的任务已完成。		The task on your computer is complete.
+Sources	电脑上的任务未能完成，轻点以查看。		The task on your computer did not finish. Tap to view.

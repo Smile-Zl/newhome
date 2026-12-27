@@ -595,6 +595,7 @@ extension Home {
             if hidLife || lifeSeen { raw = ""; cut = true; veiled = veiled || i > last }
             if hidLife { lifeSeen = true }
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true; veiled = veiled || i >= last }      // 原样里也有盖住的字
+            for j in acts.indices { if let t = acts[j].job?.told, !t.isEmpty { acts[j].result += t } }      // 交给电脑的那件做完了：接着聊时它知道结果
             // 找帮手没问成的那段：换了别家来接这段聊天，也不带过去（原来那家自己写的，给它看没关系）
             if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.hasPrefix(Home.answered) { acts[j] = acts[j].slim } }
             if i > last, cut { broke = true }

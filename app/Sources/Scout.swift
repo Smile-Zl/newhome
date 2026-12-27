@@ -48,7 +48,8 @@ nonisolated enum Scout {
 
     /// 请系统叫醒一次：跟进和主动消息共用这一个（iOS 一次只排一个），取两边最早的
     static func plan() {
-        guard let next = [nextCheck, Reach.earliest].compactMap({ $0 }).min() else { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: task); return }
+        let jobs = Jobs.open.isEmpty ? nil : Date.now.timeIntervalSince1970 + ahead      // 电脑上还有没做完的：一刻钟后看一眼
+        guard let next = [nextCheck, Reach.earliest, jobs].compactMap({ $0 }).min() else { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: task); return }
         let r = BGAppRefreshTaskRequest(identifier: task)
         r.earliestBeginDate = max(Date.now, Date(timeIntervalSince1970: next))
         try? BGTaskScheduler.shared.submit(r)      // 同一个标识再提交会替换原来那次
@@ -60,6 +61,7 @@ nonisolated enum Scout {
             nonisolated(unsafe) let bg = t
             let work = Task { @MainActor in
                 await Home.shared?.scout()
+                await Home.shared?.checkJobs()      // 交给电脑的事做完没有
                 await Home.shared?.reach()      // 主动消息也在这一次里醒
                 Scout.finish(bg, ok: !Task.isCancelled)
             }

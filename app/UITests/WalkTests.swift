@@ -1575,6 +1575,44 @@ final class WalkTests: XCTestCase {
         }
     }
 
+    /// 交给电脑的事摆在聊天里的几张卡（在做、等允许、做完），手机上办的几件并成一张
+    @MainActor func testZJobs() {
+        continueAfterFailure = true
+        for dark in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst", "-jobDemo", "-appearance.mode", dark ? "dark" : "light"]
+            start(app)
+            let area = app.scrollViews.firstMatch, name = dark ? "深" : "浅"
+            func has(_ s: String) -> Bool { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch.waitForExistence(timeout: 6) }
+            XCTAssert(has("都安排好了"), "没打开那段")
+            sleep(1)
+            for i in 1...3 { area.swipeDown(velocity: .slow); if i == 3 { sleep(1) } }
+            shot("任务卡\(name)1")
+            if !dark {
+                XCTAssert(has("读取 14 个文件"), "步骤没并成一行")
+                XCTAssert(has("等待允许"), "没写在等点头")
+                XCTAssert(app.buttons["不允许"].firstMatch.exists && app.buttons["允许"].firstMatch.exists, "没有点头的按钮")
+            }
+            area.swipeUp(velocity: .slow)
+            sleep(1)
+            shot("任务卡\(name)2")
+            if !dark { XCTAssert(has("打开 本周资料.docx"), "做完的文件没摆出来") }
+            area.swipeUp(velocity: .slow)
+            sleep(1)
+            shot("任务卡\(name)3")
+            if !dark {
+                XCTAssert(has("路线：驾车 18 分钟"), "手机上办的没并成一张")
+                let ring = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '提醒：'")).firstMatch
+                XCTAssert(ring.waitForExistence(timeout: 5), "卡上没有提醒那行")
+                ring.tap()
+                XCTAssert(app.buttons["更改时间"].firstMatch.waitForExistence(timeout: 6), "点提醒没出来能改的回执")
+                sleep(1)
+                shot("任务卡4-点开提醒")
+            }
+            app.terminate()
+        }
+    }
+
     /// 一段聊了一千多句：打开只有最近一截，翻到头接上更早的、画面停在原来那句，再能回到最新
     @MainActor func testZLong() {
         continueAfterFailure = true

@@ -14,6 +14,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var spot: String? = nil      // 到地方提醒排上的那条通知：没有时间可改，不摆回执，删掉这句时照着撤
     var root: Int? = nil         // make 做出来的是哪一个：后来删了、又做了同名的，卡片不会指到新的那个
     var meme: String? = nil      // send_sticker 发出去的那张表情
+    var job: Job? = nil          // hand_off 交给电脑的那件事（见 Job.swift）
 
     var looks: [Look] {
         guard name == "change_look", let d = JSON.read(input) else { return [] }
@@ -138,10 +139,11 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
         case "follow_up": String(localized: "添加跟进：\(v("about"))")
         case "call_back": String(localized: "预约语音通话：\(v("at"))")
         case "hand_off": String(localized: "交给电脑处理：\(v("title"))")
+        case "computer_task": ["say": String(localized: "补充电脑任务：\(v("text"))"), "stop": String(localized: "停止电脑任务：\(v("title"))")][v("action")] ?? String(localized: "查看电脑任务")
         case "alarm": ((d["at"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "设置闹钟：\($0)") } ?? String(localized: "设置闹钟：\(JSON.text(d["minutes"] ?? "")) 分钟后")) + " " + v("text")
         case "contact": ["call": String(localized: "拨打电话：\(v("who"))"), "facetime": String(localized: "FaceTime 通话：\(v("who"))"), "message": String(localized: "编写信息：\(v("who"))"), "mail": String(localized: "编写邮件：\(v("who"))")][v("action")] ?? String(localized: "查找联系人：\(v("who"))")
         case "open_app": (d["shortcut"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "运行快捷指令：\($0)") } ?? String(localized: "打开：\(opened)")
-        case "maps": d["action"] as? String == "go" ? String(localized: "导航前往：\(v("place"))") : String(localized: "查找地点：\(v("place"))")
+        case "maps": d["action"] as? String == "go" ? String(localized: "导航前往：\(v("place"))") : d["action"] as? String == "time" ? String(localized: "计算路程：\(v("place"))") : String(localized: "查找地点：\(v("place"))")
         case "photos": d["show"] == nil ? String(localized: "浏览相册") : String(localized: "显示照片")
         case "draw": d["from"] == nil ? String(localized: "生成图片：\(String(v("prompt").prefix(20)))") : String(localized: "修改图片：\(String(v("prompt").prefix(20)))")
         case "film": String(localized: "生成视频：\(String(v("prompt").prefix(20)))")
@@ -166,7 +168,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
 
     /// 正在做什么：灵动岛、气泡里那一行。表里是中文原文，显示时按界面语言翻
     static func doing(_ name: String) -> String {
-        let zh = ["make": "正在写代码", "make_file": "正在生成文件", "look_at_screen": "正在查看屏幕", "read_made": "正在查看代码", "look_around": "正在查看", "read_guide": "正在查看说明书", "read_data": "正在读取数据", "change_data": "正在修改数据", "read_carried": "正在查看", "look_at_file": "正在查看文件", "send_sticker": "正在选择表情", "change_look": "正在更换外观", "remember": "正在保存记忆", "note": "正在写手记", "recall": "正在检索记忆", "change_memory": "正在修改记忆", "ask_ai": "正在询问其他 AI", "web_search": "正在搜索", "load_tools": "正在加载工具", "$web_search": "正在搜索", "weather": "正在查询天气", "location": "正在获取位置", "remind_at": "正在设置提醒", "alarm": "正在设置闹钟", "contact": "正在查找联系人", "open_app": "正在打开", "maps": "正在查看地图", "photos": "正在浏览照片", "draw": "正在生成图片", "film": "正在提交视频", "device": "正在操作设备", "music": "正在控制音乐", "follow_up": "正在添加跟进事项", "call_back": "正在预约通话", "hand_off": "正在交给电脑处理", "apple_home": "正在查看家居设备", "health_read": "正在读取健康数据", "apple_home_control": "正在控制家居设备", "make_widget": "正在制作小组件", "home_board": "正在布置首页", "read_page": "正在读取网页", "open_page": "正在打开网页", "home_devices": "正在查看家居设备", "calendar_read": "正在查看日历", "calendar_add": "正在添加日程", "reminders_read": "正在查看提醒事项", "reminder_add": "正在添加提醒事项", "home_control": "正在控制家居设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "正在使用外部工具" : "")
+        let zh = ["make": "正在写代码", "make_file": "正在生成文件", "look_at_screen": "正在查看屏幕", "read_made": "正在查看代码", "look_around": "正在查看", "read_guide": "正在查看说明书", "read_data": "正在读取数据", "change_data": "正在修改数据", "read_carried": "正在查看", "look_at_file": "正在查看文件", "send_sticker": "正在选择表情", "change_look": "正在更换外观", "remember": "正在保存记忆", "note": "正在写手记", "recall": "正在检索记忆", "change_memory": "正在修改记忆", "ask_ai": "正在询问其他 AI", "web_search": "正在搜索", "load_tools": "正在加载工具", "$web_search": "正在搜索", "weather": "正在查询天气", "location": "正在获取位置", "remind_at": "正在设置提醒", "alarm": "正在设置闹钟", "contact": "正在查找联系人", "open_app": "正在打开", "maps": "正在查看地图", "photos": "正在浏览照片", "draw": "正在生成图片", "film": "正在提交视频", "device": "正在操作设备", "music": "正在控制音乐", "follow_up": "正在添加跟进事项", "call_back": "正在预约通话", "hand_off": "正在交给电脑处理", "computer_task": "正在查看电脑任务", "apple_home": "正在查看家居设备", "health_read": "正在读取健康数据", "apple_home_control": "正在控制家居设备", "make_widget": "正在制作小组件", "home_board": "正在布置首页", "read_page": "正在读取网页", "open_page": "正在打开网页", "home_devices": "正在查看家居设备", "calendar_read": "正在查看日历", "calendar_add": "正在添加日程", "reminders_read": "正在查看提醒事项", "reminder_add": "正在添加提醒事项", "home_control": "正在控制家居设备"][name] ?? (name.hasPrefix(Mcp.prefix) ? "正在使用外部工具" : "")
         return zh.isEmpty ? "" : String(localized: String.LocalizationValue(zh))
     }
 
@@ -357,7 +359,7 @@ nonisolated enum Grip: String, CaseIterable, Sendable {
         case .readPhotos: ["photos"]
         case .draw: ["draw", "film"]
         case .askAI: ["ask_ai"]
-        case .handOff: ["hand_off"]
+        case .handOff: ["hand_off", "computer_task"]
         }
     }
 }
@@ -658,12 +660,12 @@ nonisolated struct Tool {
                 "text": s("信息或邮件的正文，用对方的口气写"),
                 "subject": s("邮件标题"),
             ]),
-            Tool(part: .make, name: "maps", about: "找附近的地方、打开导航：find 找地方（咖啡馆、药店、某个地址），go 打开导航去某个地方。对方开了位置就从现在的位置找；问的是别处附近就写 near。只有名字、地址、远近，评价和营业时间要另外用 web_search 查。", fields: [
-                "action": ["type": "string", "enum": ["find", "go"]],
+            Tool(part: .make, name: "maps", about: "找附近的地方、打开导航：find 找地方（咖啡馆、药店、某个地址），go 打开导航去某个地方，time 算路上要多久（不打开地图；帮对方排出门时间、定出门提醒时先算一下）。对方开了位置就从现在的位置找；问的是别处附近就写 near。只有名字、地址、远近，评价和营业时间要另外用 web_search 查。", fields: [
+                "action": ["type": "string", "enum": ["find", "go", "time"]],
                 "place": s("找什么、去哪儿，比如 咖啡馆、虹桥火车站"),
                 "near": s("在哪儿附近找，不写就是对方现在的位置"),
-                "from": s("go 时从哪儿出发；从对方现在的位置走就不写"),
-                "by": ["type": "string", "enum": ["drive", "transit", "walk", "ride"], "description": "go 时怎么去：开车（平常）、公交地铁、走路、骑车"],
+                "from": s("go、time 时从哪儿出发；从对方现在的位置走就不写"),
+                "by": ["type": "string", "enum": ["drive", "transit", "walk", "ride"], "description": "go、time 时怎么去：开车（平常）、公交地铁、走路、骑车"],
                 "app": ["type": "string", "enum": ["apple", "amap", "baidu"], "description": "go 时用哪家地图：苹果（平常）、高德、百度。对方说过习惯用哪家就用哪家"],
             ]),
             Tool(part: .make, name: "open_app", about: "打开别的 App、网页，或者运行对方在「快捷指令」里建好的一条。name 写 App 的名字：微信、支付宝、淘宝、小红书、滴滴、12306、地图这些常用的都行，还有 微信扫一扫、支付宝扫一扫、付款码、乘车码。打开以后对方就离开这里了，要说的先说完。只能打开，进去以后的事你看不到也点不了。", fields: [
@@ -858,7 +860,7 @@ nonisolated struct Tool {
                 "count": n("要几条，默认 5，最多 10"),
             ]),
         ] : []) + (Backstage.paired ? [
-            Tool(part: .make, name: "hand_off", about: "把一件要花很久、或者要定时、要一直盯着的事交给对方的电脑（Yowo 后台）去办：手机关了它也在干，进度、结果和要对方批准的事都在「作品 → 项目」里看（现在还不会推送通知，别说会通知）。用于：每天/每周定时做的事、盯网页直到出现某段字或价格降到多少（每 15 分钟看一次，最多盯 30 天）、跑很久的资料整理或写代码、在网站上办事（电脑上有对方登录好的浏览器，能查订单、比价、填表；付钱提交前会先问对方）。马上就能答的、要用手机上的东西（日历、提醒、家里设备）的不用它。", fields: [
+            Tool(part: .make, name: "hand_off", about: "把一件要花很久、或者要定时、要一直盯着的事交给对方的电脑（Yowo 后台）去办：手机关了它也在干，聊天里会摆出一张卡，进度、要对方点头的事、做完的文件都在卡上（App 关着时做完了，系统有机会才发通知，不一定准时，别打包票）。用于：每天/每周定时做的事、盯网页直到出现某段字或价格降到多少（每 15 分钟看一次，最多盯 30 天）、跑很久的资料整理或写代码、在网站上办事（电脑上有对方登录好的浏览器，能查订单、比价、填表；付钱提交前会先问对方）。马上就能答的、要用手机上的东西（日历、提醒、家里设备）的不用它。", fields: [
                 "title": s("任务名，短一点"),
                 "prompt": s("要电脑那边的 AI 做什么，写清楚；盯网页时可以不写"),
                 "when": ["type": "string", "enum": ["now", "daily", "weekly", "watch"], "description": "now 现在就做；daily 每天；weekly 每周；watch 盯网页"],
@@ -869,6 +871,12 @@ nonisolated struct Tool {
                 "below": ["type": "number", "description": "watch：页面上的价格低于这个数就算盯到"],
                 "mode": ["type": "string", "enum": ["auto", "manual", "edits", "plan"], "description": "权限模式：auto 自动（默认，危险的才问）；manual 改文件、执行命令都先问；edits 改文件不问、命令要问；plan 只出计划不动手"],
                 "near": s("watch：价格旁边的字，帮着找对数字，如「现价」"),
+                "by": s("用电脑上的哪个 AI 干：Claude Code、Codex 或模型名。对方点了名才写"),
+            ]),
+            Tool(part: .make, name: "computer_task", about: "看、补充、停掉已经交给电脑的事。对方问「电脑那边怎么样了」用 look；对方对交出去的事有新要求（再加一段、改短点、换个格式、接着做）用 say，正做着就插进去，做完了就接着上次的改，别用 hand_off 另起一件；不要了用 stop。", fields: [
+                "action": ["type": "string", "enum": ["look", "say", "stop"], "description": "look 看做到哪了、结果是什么（平常）；say 补一句；stop 停掉"],
+                "title": s("哪件事：任务名里的字。不写就是这段对话里最近交的那件"),
+                "text": s("say：要补充什么，写全，电脑那头看不到这段聊天"),
             ]),
         ] : []) + Mcp.tools      // 接上的 MCP 服务的工具
     }
@@ -891,7 +899,7 @@ extension Home {
     nonisolated static func mute(_ a: Act) -> Bool { ["remind_at", "follow_up", "call_back", "remind_near"].contains(a.name) && a.ticket == nil && a.result.hasPrefix("对方没允许 Yowo 发通知") }
 
     /// 动过手以后，聊天里要不要留个痕迹
-    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || Home.mute(a) || (a.name == "photos" || a.name == "draw" || a.name.hasPrefix(Mcp.prefix)) && a.shot != nil || a.ticket != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.name == "film" && Reel.named(a.result) != nil || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
+    func shows(_ a: Act, in b: Bubble) -> Bool { a.meme != nil || Home.mute(a) || (a.name == "photos" || a.name == "draw" || a.name.hasPrefix(Mcp.prefix)) && a.shot != nil || a.ticket != nil || a.job != nil || worn == b.key(a) || a.looks.count > 1 && !a.refused || a.result.hasPrefix("对方还没同意") || a.name == "change_data" && a.result.hasPrefix("改好了") || a.name == "make_file" && a.result.hasPrefix("存好了") || a.name == "film" && Reel.named(a.result) != nil || a.id == b.acts.first { $0.name == "remember" && $0.result.hasPrefix("记下了") }?.id
         || a.name == "make" && a.result.hasPrefix("做好了") && made(a.thing)?.scene == false
         || a.name == "start_group" && Home.groupMade(a.result) != nil }
 
@@ -919,7 +927,7 @@ extension Home {
         }
         let edits = one.name == "make_file" && (d["replace"] as? Bool == true || d["back"] != nil || !(d["edits"] as? [Any] ?? []).isEmpty)      // 改掉已经有的文档；新写一份不问
             || one.name == "set_switch" || one.name == "device" && (["torch_on", "torch_off"].contains(d["action"] as? String ?? "") || d["value"] != nil)
-        if tainted, edits || (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now") && !(one.name == "home_board" && (d["act"] as? String ?? "list") == "list")) || one.name.hasPrefix(Mcp.prefix), !(await sure(String(localized: "读取网页后，AI 请求执行：\(one.brief)") + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
+        if tainted, edits || (Home.sideEffects.contains(one.name) && !(one.name == "music" && d["action"] as? String == "now") && !(one.name == "home_board" && (d["act"] as? String ?? "list") == "list") && !(one.name == "computer_task" && (d["action"] as? String ?? "look") == "look")) || one.name.hasPrefix(Mcp.prefix), !(await sure(String(localized: "读取网页后，AI 请求执行：\(one.brief)") + more)) { return "对方没让做（读过网页以后，这类操作要对方确认）" }
         switch one.name {
         case "set_avatar":
             guard let m = speaker else { return "现在没接着 AI，换不了" }
@@ -1156,7 +1164,9 @@ extension Home {
             if ["定好了", "记下了", "已安排"].contains(where: r.hasPrefix), let w = Phone.when(d["at"] as? String ?? "") { let rule = one.name == "call_back" ? nil : Rule(d, at: w.date); ticketFor[one.id] = (ticket, rule?.next() ?? w.date, rule) }
             return r
         case "hand_off":
-            return await handOff(d)
+            return await handOff(one, d)
+        case "computer_task":
+            return await computerTask(one, d)
         case "music":
             return await music(d)
         case "health_read":

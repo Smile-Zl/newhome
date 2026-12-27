@@ -2321,6 +2321,22 @@
         }
       }
     },
+    "上次没有做完，请接着做完。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last run did not finish. Please continue and complete it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次没有做完，请接着做完。"
+          }
+        }
+      }
+    },
     "上移": {
       "localizations": {
         "en": {
@@ -3217,6 +3233,22 @@
         }
       }
     },
+    "今日额度已用完，明天继续": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily limit reached. Resumes tomorrow."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日额度已用完，明天继续"
+          }
+        }
+      }
+    },
     "今晚想听点轻松的": {
       "localizations": {
         "en": {
@@ -3665,6 +3697,22 @@
         }
       }
     },
+    "位置提醒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location Reminder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置提醒"
+          }
+        }
+      }
+    },
     "低": {
       "localizations": {
         "en": {
@@ -4073,6 +4121,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用密钥的服务必须使用 https 地址"
+          }
+        }
+      }
+    },
+    "使用工具：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used tool: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用工具：%@"
           }
         }
       }
@@ -4589,6 +4653,22 @@
         }
       }
     },
+    "停止电脑任务：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop computer task: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止电脑任务：%@"
+          }
+        }
+      }
+    },
     "停用": {
       "localizations": {
         "en": {
@@ -5001,6 +5081,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部模型"
+          }
+        }
+      }
+    },
+    "公共交通 %@ 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ min by transit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公共交通 %@ 分钟"
           }
         }
       }
@@ -5641,6 +5737,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "写入"
+          }
+        }
+      }
+    },
+    "写入此文件？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write to this file?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入此文件？"
           }
         }
       }
@@ -8521,6 +8633,22 @@
         }
       }
     },
+    "在电脑上执行此命令？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run this command on the computer?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上执行此命令？"
+          }
+        }
+      }
+    },
     "在系统设置中开启通知": {
       "localizations": {
         "en": {
@@ -8949,6 +9077,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制%@"
+          }
+        }
+      }
+    },
+    "复制结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Result"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制结果"
           }
         }
       }
@@ -11473,6 +11617,22 @@
         }
       }
     },
+    "已安排 %@ 项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Items Scheduled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安排 %@ 项"
+          }
+        }
+      }
+    },
     "已完成": {
       "localizations": {
         "en": {
@@ -11629,6 +11789,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已断开"
+          }
+        }
+      }
+    },
+    "已断开与此电脑的连接，进度不再更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected from this computer. Progress is no longer updated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已断开与此电脑的连接，进度不再更新"
           }
         }
       }
@@ -13381,6 +13557,22 @@
         }
       }
     },
+    "截取画面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Took a screenshot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截取画面"
+          }
+        }
+      }
+    },
     "手动": {
       "localizations": {
         "en": {
@@ -13489,6 +13681,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开"
+          }
+        }
+      }
+    },
+    "打开 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 %@"
           }
         }
       }
@@ -13757,6 +13965,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "打鼾 %lld 次"
+          }
+        }
+      }
+    },
+    "执行 %@ 条命令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran %@ commands"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行 %@ 条命令"
+          }
+        }
+      }
+    },
+    "执行命令：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran command: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行命令：%@"
           }
         }
       }
@@ -14445,6 +14685,38 @@
         }
       }
     },
+    "搜索 %@ 次": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched %@ times"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索 %@ 次"
+          }
+        }
+      }
+    },
+    "搜索「%@」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched “%@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索「%@」"
+          }
+        }
+      }
+    },
     "搜索对话和消息": {
       "localizations": {
         "en": {
@@ -14749,6 +15021,38 @@
         }
       }
     },
+    "操作网页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used the browser"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作网页"
+          }
+        }
+      }
+    },
+    "操作网页 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used the browser: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作网页 %@"
+          }
+        }
+      }
+    },
     "操作设备": {
       "localizations": {
         "en": {
@@ -14793,6 +15097,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "擦除不需要的部分。双指可放大、移动。"
+          }
+        }
+      }
+    },
+    "收到补充：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received instructions: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收到补充：%@"
           }
         }
       }
@@ -16473,6 +16793,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂时无法回复。你可以轻点「添加 AI 连接」自行选择服务。"
+          }
+        }
+      }
+    },
+    "暂时无法连接电脑，任务仍会在电脑上继续": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to reach the computer. The task continues there."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法连接电脑，任务仍会在电脑上继续"
           }
         }
       }
@@ -18329,6 +18665,22 @@
         }
       }
     },
+    "查找文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找文件"
+          }
+        }
+      }
+    },
     "查找联系人：%@": {
       "localizations": {
         "en": {
@@ -18373,6 +18725,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "查找记忆：日常"
+          }
+        }
+      }
+    },
+    "查看 %@ 个网页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewed %@ webpages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看 %@ 个网页"
           }
         }
       }
@@ -18485,6 +18853,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看使用说明：%@"
+          }
+        }
+      }
+    },
+    "查看全部 %@ 个文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View All %@ Files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看全部 %@ 个文件"
           }
         }
       }
@@ -18633,6 +19017,22 @@
         }
       }
     },
+    "查看电脑任务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check computer tasks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看电脑任务"
+          }
+        }
+      }
+    },
     "查看电量": {
       "localizations": {
         "en": {
@@ -18649,6 +19049,22 @@
         }
       }
     },
+    "查看网页 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewed %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看网页 %@"
+          }
+        }
+      }
+    },
     "查看诊断信息": {
       "localizations": {
         "en": {
@@ -18661,6 +19077,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看诊断信息"
+          }
+        }
+      }
+    },
+    "查看详情": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看详情"
+          }
+        }
+      }
+    },
+    "查看邮件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked email"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看邮件"
           }
         }
       }
@@ -19141,6 +19589,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在写手记"
+          }
+        }
+      }
+    },
+    "正在准备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备"
           }
         }
       }
@@ -20713,18 +21177,18 @@
         }
       }
     },
-    "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项可在「作品 → 项目」中查看。": {
+    "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "While this computer is on, it can run tasks for you in the background: scheduled jobs, monitoring webpages, and running Claude Code or Codex. You can find progress, results, and items awaiting your approval in Works → Projects."
+            "value": "While this computer is on, it can run tasks for you in the background: scheduled jobs, monitoring webpages, and running Claude Code or Codex. Progress, results, and items awaiting your approval appear in the conversation and in Works → Projects."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项可在「作品 → 项目」中查看。"
+            "value": "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。"
           }
         }
       }
@@ -21013,6 +21477,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "此项已取消"
+          }
+        }
+      }
+    },
+    "步行 %@ 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ min walk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "步行 %@ 分钟"
+          }
+        }
+      }
+    },
+    "步骤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "步骤"
           }
         }
       }
@@ -22393,6 +22889,54 @@
         }
       }
     },
+    "电脑上的任务已完成。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task on your computer is complete."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑上的任务已完成。"
+          }
+        }
+      }
+    },
+    "电脑上的任务未能完成，轻点以查看。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task on your computer did not finish. Tap to view."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑上的任务未能完成，轻点以查看。"
+          }
+        }
+      }
+    },
+    "电脑上的任务需要你确认后才能继续。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task on your computer needs your approval to continue."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑上的任务需要你确认后才能继续。"
+          }
+        }
+      }
+    },
     "电脑拒绝了请求": {
       "localizations": {
         "en": {
@@ -23033,6 +23577,38 @@
         }
       }
     },
+    "等待允许": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs Approval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待允许"
+          }
+        }
+      }
+    },
+    "等待开始": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to Start"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待开始"
+          }
+        }
+      }
+    },
     "等待执行": {
       "localizations": {
         "en": {
@@ -23465,6 +24041,22 @@
         }
       }
     },
+    "继续": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
+          }
+        }
+      }
+    },
     "继续编辑": {
       "localizations": {
         "en": {
@@ -23509,6 +24101,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "缓存"
+          }
+        }
+      }
+    },
+    "编写 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrote %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编写 %@"
+          }
+        }
+      }
+    },
+    "编写 %@ 个文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrote %@ files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编写 %@ 个文件"
           }
         }
       }
@@ -24425,6 +25049,38 @@
         }
       }
     },
+    "补充电脑任务：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to computer task: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补充电脑任务：%@"
+          }
+        }
+      }
+    },
+    "补充要求": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add instructions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补充要求"
+          }
+        }
+      }
+    },
     "表情": {
       "localizations": {
         "en": {
@@ -24741,6 +25397,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "计划"
+          }
+        }
+      }
+    },
+    "计算路程：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel time to %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算路程：%@"
           }
         }
       }
@@ -25829,6 +26501,22 @@
         }
       }
     },
+    "请求确认：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked for approval: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求确认：%@"
+          }
+        }
+      }
+    },
     "请求移动网站": {
       "localizations": {
         "en": {
@@ -26001,6 +26689,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "读取"
+          }
+        }
+      }
+    },
+    "读取 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取 %@"
+          }
+        }
+      }
+    },
+    "读取 %@ 个文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %@ files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取 %@ 个文件"
           }
         }
       }
@@ -26561,6 +27281,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "跨对话记忆"
+          }
+        }
+      }
+    },
+    "路线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路线"
           }
         }
       }
@@ -28921,6 +29657,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "首页标签"
+          }
+        }
+      }
+    },
+    "驾车 %@ 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ min drive"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "驾车 %@ 分钟"
           }
         }
       }

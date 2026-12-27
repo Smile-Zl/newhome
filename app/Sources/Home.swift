@@ -387,6 +387,7 @@ import UserNotifications
     @ObservationIgnored var queue: [(who: String, gate: Bool)] = []      // 群里这一回接下来谁说
     var sureAsk: String?                         // 正在问能不能动家里要紧的设备（门锁、安防、车库门）
     @ObservationIgnored var sureAnswer: CheckedContinuation<Bool, Never>?
+    @ObservationIgnored var jobFor: [String: Job] = [:]      // 这一步交给电脑的事：聊天里那张卡用
     @ObservationIgnored var spotFor: [String: String] = [:]      // 这一步排上的到地方提醒
     @ObservationIgnored var maskMoving: Task<Void, Never>?      // 正在把盖住的字搬到改过的那句上
     @ObservationIgnored var shotFor: [String: String] = [:]
@@ -604,12 +605,16 @@ import UserNotifications
 
     /// 测试用：一条把各种排版都用上的回复（标题、公式、化学式、表格、列表、引用、代码），截图看样子。目录里不记
     func seatRich() {
-        let one = UUID(), now = Date.now
-        let lines = [Page.Line(id: UUID(), mine: true, text: "各种排版都来一份", at: now), Page.Line(id: UUID(), mine: false, text: Home.rich, at: now)]
-        let page = Page(id: one, lines: lines, recap: nil, owner: mind?.id, parts: [])
+        let now = Date.now
+        seat("各种排版", [Page.Line(id: UUID(), mine: true, text: "各种排版都来一份", at: now), Page.Line(id: UUID(), mine: false, text: Home.rich, at: now)])
+    }
+
+    /// 测试用：摆一段写好的对话，打开它
+    func seat(_ title: String, _ lines: [Page.Line]) {
+        let page = Page(id: UUID(), lines: lines, recap: nil, owner: mind?.id, parts: [])
         disk.sync { [shelf, entries] in try? shelf.save(page, entries, fresh: []) }
-        entries.insert(Entry(id: one, title: "各种排版", date: now, who: mind?.id, last: "各种排版"), at: 0)
-        open(one)
+        entries.insert(Entry(id: page.id, title: title, date: .now, who: mind?.id, last: title), at: 0)
+        open(page.id)
     }
 
     private nonisolated static let rich = #"""
@@ -1674,6 +1679,7 @@ import UserNotifications
                         if acts[i].name == "make", acts[i].result.hasPrefix("做好了") { acts[i].root = self.made(acts[i].thing)?.root }
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at, acts[i].rule) = (t.id, t.at.timeIntervalSince1970, t.rule) }
                         if let t = spotFor.removeValue(forKey: acts[i].id) { acts[i].spot = t }
+                        if let j = jobFor.removeValue(forKey: acts[i].id) { acts[i].job = j; Jobs.remember(j, chat: chat) }
                         if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }
                         if i < b.acts.count { withAnimation(Motion.pick(Motion.fade)) { b.acts[i] = acts[i] } }      // 这一步做完了（等的时候点了停下，这几步可能已经被拿掉）
                         if let s = shotFor.removeValue(forKey: acts[i].id) { acts[i].shot = s }
@@ -2451,6 +2457,7 @@ import UserNotifications
             ("music", ["放歌", "放首", "听歌", "音乐", "下一首", "暂停", "play a song", "play some music", "play music", "next song", "music", "pause"]),
             ("health_read", ["步数", "睡眠", "心率", "健康数据", "steps", "sleep", "heart rate", "health data"]),
             ("location", ["我在哪", "where am i"]),
+            ("computer_task", ["电脑那边", "交给电脑的", "电脑做得", "电脑做到", "电脑做完", "the computer task", "computer doing"]),
             ("hand_off", ["电脑上", "交给电脑", "后台跑", "on my computer", "hand it off", "run in the background"]),
         ]
         return Set(rules.filter { _, words in words.contains { said.localizedCaseInsensitiveContains($0) } }.prefix(2).map(\.0))

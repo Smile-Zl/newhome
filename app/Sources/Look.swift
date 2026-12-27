@@ -817,6 +817,8 @@ struct Trace: View {
                 Button("前往设置") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
             }
             .font(.ui(.subheadline))
+        } else if act.job != nil {
+            JobCard(bubble: bubble, act: act)
         } else if act.ticket != nil {
             Receipt(bubble: bubble, act: act)
         } else if act.result.hasPrefix("对方还没同意"), let w = Home.asked(act.result) {
