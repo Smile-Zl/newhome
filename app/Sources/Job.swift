@@ -183,14 +183,15 @@ nonisolated struct Job: Codable, Equatable, Sendable {
     /// 卡露着的时候跟着；不露了（切走、滚出去、做完了）就不再问
     func follow(_ id: String) async {
         watching[id, default: 0] += 1
-        if loop == nil { run() } else { await look([id]) }      // 别的卡已经在问着了：新来的这张先问一回，不等下一趟
+        run()
         while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
         watching[id] = (watching[id] ?? 1) > 1 ? (watching[id] ?? 1) - 1 : nil
         if watching.isEmpty { loop?.cancel(); loop = nil }
     }
 
+    /// 新来一张卡就重新开始问：正歇着半分钟的，也不让它干等
     private func run() {
-        guard loop == nil else { return }
+        loop?.cancel()
         loop = Task { [weak self] in
             var bad = 0
             while !Task.isCancelled, let self {
