@@ -125,7 +125,7 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 		} else if t.Mode == "bypass" {
 			box = "danger-full-access"
 		}
-		args := []string{"exec", "--json", "--sandbox", box, "--skip-git-repo-check"}
+		args := []string{"exec", "--json", "--sandbox", box, "--skip-git-repo-check", "-c", `approval_policy="never"`} // 没人在旁边：不停下来等，沙盒外的做不了就做不了
 		if box == "workspace-write" { // 命令不许联网（读过的邮件不会被命令带出去）；要上网走「先问再做」的浏览器
 			args = append(args, "-c", "sandbox_workspace_write.network_access=false")
 		}
@@ -406,8 +406,11 @@ func codexReader() func(map[string]any) line {
 			l.session = str(m["thread_id"])
 		case "item.started", "item.updated", "item.completed":
 			if str(item["type"]) == "agent_message" {
-				if m["type"] == "item.completed" {
-					l.final = str(item["text"])
+				if text := strings.TrimSpace(str(item["text"])); m["type"] == "item.completed" && text != "" {
+					l.final = text
+					if str(item["phase"]) == "commentary" { // 边干边说的一句，正好写明在做什么；最后那句会盖过 final
+						l.steps = append(l.steps, [2]string{"note", firstLine(text, 80)})
+					}
 				}
 				return
 			}
@@ -422,7 +425,7 @@ func codexReader() func(map[string]any) line {
 			}
 		case "turn.completed":
 			if u, ok := m["usage"].(map[string]any); ok {
-				l.tokens = num(u["input_tokens"]) + num(u["output_tokens"])
+				l.tokens = num(u["input_tokens"]) - num(u["cached_input_tokens"]) + num(u["output_tokens"]) // 它把重复读的也算在里面
 			}
 		}
 		return

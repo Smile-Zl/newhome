@@ -179,6 +179,12 @@ func TestReadCLILines(t *testing.T) {
 	if len(one.steps) != 1 || one.steps[0] != [2]string{"run", "Get-ChildItem"} || len(two.steps) != 0 {
 		t.Fatal("同一项活记了两次，或者没认对：", one, two)
 	}
+	if l := read(map[string]any{"type": "item.completed", "item": map[string]any{"id": "9", "type": "agent_message", "text": "先看看文件夹\n", "phase": "commentary"}}); len(l.steps) != 1 || l.steps[0] != [2]string{"note", "先看看文件夹"} {
+		t.Fatal("边干边说的那句没当成一步：", l)
+	}
+	if n := read(map[string]any{"type": "turn.completed", "usage": map[string]any{"input_tokens": 32000.0, "cached_input_tokens": 30000.0, "output_tokens": 100.0}}).tokens; n != 2100 {
+		t.Fatal("用量算多了：", n)
+	}
 	todo := func(first bool) map[string]any {
 		return map[string]any{"type": "item.updated", "item": map[string]any{"id": "2", "type": "todo_list", "items": []any{map[string]any{"text": "看资料", "completed": first}, map[string]any{"text": "写文档", "completed": false}}}}
 	}
