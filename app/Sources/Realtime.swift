@@ -11,7 +11,7 @@ nonisolated enum Realtime {
     /// 早先只有一个总开关：打开 App 时记到当时接着的那几家头上，以后新接的不跟着开
     static func settle(_ minds: [Mind]) {
         let d = UserDefaults.standard
-        if d.bool(forKey: "call.realtime") { for m in minds where fits(m) && (d.dictionary(forKey: "call.realtime.each") as? [String: Bool])?[m.keyID] == nil { set(true, for: m) } }
+        if d.bool(forKey: "call.realtime") { for m in minds + minds.flatMap(\.stored) where fits(m) && (d.dictionary(forKey: "call.realtime.each") as? [String: Bool])?[m.keyID] == nil { set(true, for: m) } }
         d.removeObject(forKey: "call.realtime")
     }
     static func set(_ v: Bool, for m: Mind) {

@@ -62,7 +62,8 @@ struct BackstagePair: View {
     @State private var busy = false
     @State private var trouble: String?
 
-    init(invite: String = "") { _text = State(initialValue: invite) }
+    let invite: String      // 扫码带来的
+    init(invite: String = "") { self.invite = invite; _text = State(initialValue: invite) }
 
     var body: some View {
         Form {
@@ -87,6 +88,7 @@ struct BackstagePair: View {
         }
         .modifier(Floor())
         .navigationTitle("连接电脑").navigationBarTitleDisplayMode(.inline)
+        .onChange(of: invite) { _, now in if !now.isEmpty { (text, trouble) = (now, nil) } }      // 开着时又扫了一个新的
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("取消") { work?.cancel(); dismiss() } }
             ToolbarItem(placement: .confirmationAction) {

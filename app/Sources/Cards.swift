@@ -124,10 +124,7 @@ extension Home {
             goChat += 1      // 开着的作品由 App 收起，收好了再开聊天
         case "host":      // 电脑上的配对码：填好邀请，点不点「连接」由对方定
             guard Backstage.invite(url.absoluteString) != nil else { return }
-            let busy = covered || playing != nil
-            stopPlaying()
-            uncover()
-            Task { try? await Task.sleep(for: .milliseconds(busy ? 800 : 50)); inviting = url.absoluteString }      // 盖着的先收下去，不然弹不出来
+            if inviting != nil { inviting = url.absoluteString } else { inviteWaiting = url.absoluteString }      // 那一页正开着：换成新扫的这个
         case "share": Task { await takeShared() }      // 从别的 App 分享进来
         case "ask":
             goChat += 1

@@ -399,6 +399,7 @@ struct PictureStrip: View {
     let names: [String]
     var leading = false      // AI 从相册里拿出来的：跟它的话一起靠左
     @State private var open: String?
+    @State private var spot = UUID().uuidString      // 从点的那张放大、缩回那张
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -410,6 +411,7 @@ struct PictureStrip: View {
                         .clipShape(.rect(cornerRadius: 14))
                         .contentShape(.rect(cornerRadius: 14))
                         .onTapGesture { open = n }
+                        .zoomSource(spot + n)
                         .accessibilityLabel("图片")
                         .accessibilityAddTraits(.isButton)
                 }
@@ -419,7 +421,7 @@ struct PictureStrip: View {
         .scrollIndicators(.hidden)
         .defaultScrollAnchor(leading || paint.left ? .leading : .trailing)
         .fullScreenCover(item: Binding { open.map(Shown.init) } set: { open = $0?.id }) { s in
-            PictureViewer(name: s.id)
+            PictureViewer(name: s.id).zoomTarget(spot + s.id)
         }
     }
 

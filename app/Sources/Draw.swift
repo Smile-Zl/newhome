@@ -483,6 +483,7 @@ struct DrawnPicture: View {
     @Environment(Home.self) private var home
     let name: String
     @State private var open = false
+    @State private var spot = UUID().uuidString      // 同一张图可能在一段里出现两处：从点的那处放大、缩回那处
 
     var body: some View {
         if let img = home.small(name, 340) {
@@ -492,9 +493,9 @@ struct DrawnPicture: View {
                 .clipShape(.rect(cornerRadius: 16))
                 .contentShape(.rect(cornerRadius: 16))
                 .onTapGesture { open = true }
-                .zoomSource("drawn." + name)
+                .zoomSource(spot)
                 .accessibilityLabel("生成的图片").accessibilityAddTraits(.isButton)
-                .fullScreenCover(isPresented: $open) { PictureViewer(name: name).zoomTarget("drawn." + name) }
+                .fullScreenCover(isPresented: $open) { PictureViewer(name: name).zoomTarget(spot) }
         }
     }
 }

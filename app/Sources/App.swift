@@ -46,6 +46,15 @@ import UserNotifications
         afterClose(chat: false, busy: busy) { nav.chatting = true }
     }
 
+    /// 扫来的配对邀请：开着的设置、记忆、作品先收下去，再打开「连接电脑」
+    private func invite() {
+        guard let text = home.inviteWaiting else { return }
+        home.inviteWaiting = nil
+        let busy = home.covered || home.playing != nil
+        home.uncover(); home.stopPlaying()
+        afterClose(chat: false, busy: busy) { home.inviting = text }
+    }
+
     private func fire() {
         guard let t = then else { return }
         then = nil
@@ -119,6 +128,8 @@ import UserNotifications
                 if let i = CommandLine.arguments.firstIndex(of: "-startTab"), let n = CommandLine.arguments.dropFirst(i + 1).first.flatMap(Int.init), (0...2).contains(n) { nav.tab = n }
                 if CommandLine.arguments.contains("-startSettings") { home.switching = true }
             }
+            .onChange(of: home.inviteWaiting) { invite() }
+            .task { try? await Task.sleep(for: .milliseconds(600)); invite() }      // 扫码把 App 叫起来的：等这一页搭好、上回的位置摆好
             .onChange(of: home.goChat) { arrive() }
             .task { if home.goChat != went { arrive() } }      // 点通知把 App 叫起来的：这一页还没搭好它就先来了，上面那句听不到
             .onChange(of: home.pageAsk) {
