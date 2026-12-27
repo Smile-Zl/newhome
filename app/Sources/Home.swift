@@ -9,7 +9,6 @@ import UserNotifications
     var trouble: Trouble?
     var acts: [Act] = []                       // 说完这句动的手
     var up = true         // 这句话浮上来了没有
-    var grown = true      // 动的手浮上来了没有
     var thought = ""      // 这一回它想了什么、做了什么
     var usage: Usage?     // 这一回用了多少 token（几次请求加起来）
     @ObservationIgnored var model = ""
@@ -1684,9 +1683,9 @@ import UserNotifications
                         if let r = roadFor.removeValue(forKey: acts[i].id) { acts[i].road = r }
                         if let j = jobFor.removeValue(forKey: acts[i].id) { acts[i].job = j; Jobs.remember(j, chat: chat) }
                         if acts[i].result.isEmpty { acts[i].result = "（没有返回结果）" }
-                        if i < b.acts.count { withAnimation(Motion.pick(Motion.fade)) { b.acts[i] = acts[i] } }      // 这一步做完了（等的时候点了停下，这几步可能已经被拿掉）
                         if let s = shotFor.removeValue(forKey: acts[i].id) { acts[i].shot = s }
                         if let m = memeFor.removeValue(forKey: acts[i].id) { acts[i].meme = m }
+                        if i < b.acts.count { withAnimation(Motion.pick(Motion.settle)) { b.acts[i] = acts[i] } }      // 这一步做完了，有卡的这时浮出来（等的时候点了停下，这几步可能已经被拿掉）
                         if Recall.tools.contains(acts[i].name) { stamped[b.key(acts[i])] = epoch }
                         // 撤回、忘掉成功了：它写的参数里有那段话，不再原样发回去
                         if acts[i].name == "change_memory", ["这条不算了", "忘掉了"].contains(where: { acts[i].result.hasPrefix($0) }), var d = JSON.read(acts[i].input) {
@@ -1718,7 +1717,6 @@ import UserNotifications
                         if !first.thought.isEmpty || acts[i].name == "make" { first.thought += "\n\n- \(acts[i].brief)\n\n" }
                     }
                     b.doing = ""
-                    rise(b, \.grown)
                     (b.acts, b.raw, b.by) = (acts, scrub ? "" : said.raw, me)
                     b = Bubble(mine: false)
                     b.at = .now

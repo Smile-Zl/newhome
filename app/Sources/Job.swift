@@ -213,7 +213,7 @@ nonisolated struct Job: Codable, Equatable, Sendable {
             for t in d["tasks"] as? [[String: Any]] ?? [] where turn > took[t.rowID, default: 0] {
                 took[t.rowID] = turn
                 let now = Job.Seen(t)
-                if seen[t.rowID] != now { seen[t.rowID] = now }
+                if seen[t.rowID] != now { withAnimation(Motion.pick(Motion.layout)) { seen[t.rowID] = now } }      // 卡变高变矮，下面的聊天一起慢慢让开
             }
             if lost { lost = false }
             return true
@@ -225,7 +225,7 @@ nonisolated struct Job: Codable, Equatable, Sendable {
 
     /// 自动测试、截图用：摆好的几张卡，不真去问电脑
     @ObservationIgnored private(set) var demo = false
-    func put(_ all: [String: Job.Seen]) { (seen, demo) = (all, true) }
+    func put(_ all: [String: Job.Seen]) { withAnimation(Motion.pick(Motion.layout)) { (seen, demo) = (all, true) } }
 }
 
 extension Job {
@@ -315,8 +315,6 @@ struct JobCard: View {
         .padding(14)
         .frame(maxWidth: 480, alignment: .leading)
         .card()
-        .animation(Motion.pick(Motion.layout), value: job.state)
-        .animation(Motion.pick(Motion.layout), value: Job.rows(job.steps).count)
     }
 
     private func head(_ job: Job) -> some View {
@@ -324,7 +322,7 @@ struct JobCard: View {
             Image(systemName: "desktopcomputer").font(.ui(.subheadline)).accessibilityHidden(true)
             Text(job.title).font(.ui(.headline)).multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            Text(job.status).font(.ui(.footnote)).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+            Text(job.status).font(.ui(.footnote)).foregroundStyle(.secondary).multilineTextAlignment(.trailing).contentTransition(.opacity)
         }
         .accessibilityElement(children: .combine)
     }
@@ -332,12 +330,12 @@ struct JobCard: View {
     /// 还在做的：最近几步，最后一步转着。做完就收起来（点开卡片看得到全部）
     @ViewBuilder private func steps(_ job: Job) -> some View {
         if [.running, .asking].contains(job.state) {
-            let all = Job.rows(job.steps), some = all.suffix(4)
+            let all = Array(Job.rows(job.steps).enumerated()), some = all.suffix(4)      // 按第几步认行：新的一步从下面进来，最早那行淡出，不是四行字一起换
             if some.isEmpty {
                 line(String(localized: "正在准备"), going: true)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(some.enumerated()), id: \.offset) { i, l in line(l.text, going: job.state == .running && i == some.count - 1) }
+                    ForEach(some, id: \.offset) { i, l in line(l.text, going: job.state == .running && i == all.count - 1).transition(AnyTransition.rise) }
                 }
             }
         }
@@ -350,7 +348,7 @@ struct JobCard: View {
             }
             .frame(width: 18)
             .accessibilityHidden(true)
-            Text(text).font(.ui(.subheadline)).lineLimit(2).foregroundStyle(going ? Color.primary : Color.secondary)
+            Text(text).font(.ui(.subheadline)).lineLimit(2).foregroundStyle(going ? Color.primary : Color.secondary).contentTransition(.numericText())
         }
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
@@ -423,7 +421,7 @@ struct JobCard: View {
                 let r = try await Backstage.call("say", ["task": job.id, "text": String(localized: "上次没有做完，请接着做完。")]) as? [String: Any]
                 if r?["fresh"] as? Bool != false {      // 别处已经又开了一回的：接着看就行
                     Jobs.shared.wake(job.id)
-                    home.keepJob(act, in: bubble, job.redone(after: r?["last"] as? String))
+                    withAnimation(Motion.pick(Motion.layout)) { home.keepJob(act, in: bubble, job.redone(after: r?["last"] as? String)) }
                 }
                 await Jobs.shared.look([job.id])
             } catch { trouble = Backstage.words(error) }
@@ -660,5 +658,49 @@ extension Home {
                      say(true, l("顺便把旧的那些删掉", "Delete the old ones too")), say(false, "", [job("b", l("删除旧资料", "Delete Old Files"), asking)]),
                      say(true, l("做好了吗", "Is it done?")), say(false, "", [job("c", l("整理本周资料", "Organize This Week"), done)]),
                      say(true, l("周五三点去看牙，别让我忘了", "Dentist at 3 on Friday. Don’t let me forget.")), say(false, "", set), say(false, l("都安排好了，两点提醒你出门。", "All set. I’ll remind you at 2 to head out."))])
+    }
+
+    /// 录像用：从摆出来到做完走一遍，再一件件办好手机上的事，看过程里跳不跳
+    func playJobs() {
+        let now = Date.now, made = Bubble(mine: false), set = Bubble(mine: false)
+        seat("任务卡动起来", [Page.Line(id: UUID(), mine: true, text: "把这周的资料整理成一份文档", at: now)])
+        (made.text, made.at, made.who) = ("好，交给电脑了。", now, mind?.id)
+        (set.text, set.at, set.who) = ("都安排好了。", now.addingTimeInterval(400), mind?.id)
+        Task {
+            func rest(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+            func show(_ b: Bubble, _ a: Act) { withAnimation(Motion.pick(Motion.settle)) { b.acts.append(a) } }
+            var s = Job.Seen()
+            s.by = "DeepSeek"
+            Jobs.shared.put(["v": s])
+            await rest(1.5)
+            bubbles.append(made)
+            await rest(1.5)
+            show(made, Act(id: "v", name: "hand_off", input: "{}", result: "交给电脑了", job: Job(id: "v", title: "整理本周资料", phone: "demo", by: "DeepSeek")))
+            await rest(1.8)
+            (s.run, s.state) = ("v.1", "running")
+            for step in [("read", "1.pdf"), ("read", "2.pdf"), ("read", "3.pdf"), ("note", "按主题归类"), ("search", "行业数据"), ("find", ""), ("write", "本周资料.docx")] {
+                s.steps.append(Job.Step(act: step.0, arg: step.1))
+                Jobs.shared.put(["v": s])
+                await rest(0.9)
+            }
+            (s.state, s.ask) = ("waiting", Job.Ask(id: "x", question: "允许在电脑上执行这条命令吗？\nRemove-Item .\\old\\* -Recurse"))
+            Jobs.shared.put(["v": s])
+            await rest(2)
+            (s.state, s.ask) = ("running", nil)
+            Jobs.shared.put(["v": s])
+            await rest(1.5)
+            (s.state, s.files, s.took, s.active) = ("done", ["本周资料.docx"], 184, false)
+            Jobs.shared.put(["v": s])
+            await rest(2)
+            bubbles.append(set)
+            await rest(1.2)
+            var bell = Act(id: "r", name: "remind_at", input: JSON.write(["text": "该出门去看牙了"]), result: "定好了")
+            (bell.ticket, bell.at) = ("later.demo", now.addingTimeInterval(86_400).timeIntervalSince1970)
+            show(set, bell)      // 头一件先是它自己的回执，第二件来了才并成一张
+            await rest(1.5)
+            show(set, Act(id: "k", name: "calendar_add", input: JSON.write(["title": "看牙", "start": "2027-01-08 15:00"]), result: "加好了"))
+            await rest(1.5)
+            show(set, Act(id: "m", name: "maps", input: JSON.write(["action": "time", "place": "城西口腔医院"]), result: "路程：18 分钟，6.2 公里"))
+        }
     }
 }

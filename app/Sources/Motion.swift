@@ -70,6 +70,11 @@ extension View {
     func zoomTarget(_ id: String?) -> some View { modifier(ZoomTarget(id: id)) }
 }
 
+extension AnyTransition {
+    /// 聊天里办成了一件事摆出来的卡：淡入、轻轻往上浮，下面的字一起让开；收走只淡出。开了「减弱动态效果」就只淡
+    static var rise: AnyTransition { UIAccessibility.isReduceMotionEnabled ? .opacity : .asymmetric(insertion: .offset(y: 14).combined(with: .opacity), removal: .opacity) }
+}
+
 /// 全 App 一套动效节奏（系统导航、sheet、键盘、轻扫返回由系统管，这里只给 App 自己的状态变化用）
 nonisolated enum Motion {
     /// 按下：符号、选中标记、局部填充

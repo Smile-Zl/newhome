@@ -1623,6 +1623,15 @@ final class WalkTests: XCTestCase {
         shot("任务卡英1")
         for i in 2...3 { area.swipeUp(velocity: .slow); sleep(1); shot("任务卡英\(i)") }
         app.terminate()
+        // 动起来的：从摆出来到做完。说明里写了录像才看得到过程
+        let live = XCUIApplication()
+        live.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst", "-jobLive", "-appearance.mode", "light"]
+        start(live)
+        XCTAssert(live.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '打开 本周资料.docx'")).firstMatch.waitForExistence(timeout: 40), "没走到做完")
+        XCTAssert(live.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '路线：驾车 18 分钟'")).firstMatch.waitForExistence(timeout: 20), "手机上办的没并到一张")
+        sleep(1)
+        shot("任务卡动完")
+        live.terminate()
     }
 
     /// 一段聊了一千多句：打开只有最近一截，翻到头接上更早的、画面停在原来那句，再能回到最新

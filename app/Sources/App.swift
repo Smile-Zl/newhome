@@ -114,6 +114,7 @@ import UserNotifications
                 if CommandLine.arguments.contains("-longDemo") { home.seatLong() }
                 if CommandLine.arguments.contains("-richDemo") { home.seatRich() }
                 if CommandLine.arguments.contains("-jobDemo") { home.seatJobs() }
+                if CommandLine.arguments.contains("-jobLive") { home.playJobs() }
                 if CommandLine.arguments.contains("-bigDemo") { home.seatBig() }
             }
             .task {      // 测试截图用：对话列表摆几家 AI、几段对话，放一张现画的照片（不存）

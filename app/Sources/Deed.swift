@@ -100,15 +100,14 @@ struct DeedCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(title).font(.ui(.headline))
                 Spacer(minLength: 8)
-                Text(live ? "进行中" : "已完成").font(.ui(.footnote)).foregroundStyle(.secondary)
+                Text(live ? "进行中" : "已完成").font(.ui(.footnote)).foregroundStyle(.secondary).contentTransition(.opacity).animation(Motion.pick(Motion.fade), value: live)
             }
             .accessibilityElement(children: .combine)
-            ForEach(items) { i in row(i, title) }
+            ForEach(items) { i in row(i, title).transition(AnyTransition.rise) }
         }
         .padding(14)
         .frame(maxWidth: 480, alignment: .leading)
         .card()
-        .animation(Motion.pick(Motion.layout), value: items.count)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("办好的事")
         .sheet(item: $opened) { i in ReceiptSheet(item: i).modifier(Follow()) }

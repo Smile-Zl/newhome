@@ -827,8 +827,8 @@ private struct Row: View {
                     .foregroundStyle(.secondary)
                     .modifier(Tappable(bit: .thinking, corner: 8))
                 }
-                if !deeds.isEmpty { DeedCard(items: deeds, live: going).risen(bubble.grown) }
-                ForEach(bubble.acts.filter { home.shows($0, in: bubble) && !tucked.contains(bubble.key($0)) }) { Trace(bubble: bubble, act: $0).risen(bubble.grown) }      // 先给结果
+                if !deeds.isEmpty { DeedCard(items: deeds, live: going).transition(deeds.count > 1 ? AnyTransition.opacity : AnyTransition.rise) }      // 头一件先单独摆出来过的：原地换成并好的这张，不再浮一遍
+                ForEach(bubble.acts.filter { home.shows($0, in: bubble) && !tucked.contains(bubble.key($0)) }) { Trace(bubble: bubble, act: $0).transition(AnyTransition.rise) }      // 先给结果
                 // 发表情不算「调用工具」：那张图自己就在上面，不再多出一行
                 if !folded, !steps.isEmpty { Steps(acts: steps, live: home.writing && home.current === bubble).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .words, corner: 8)) }      // 调用了哪些工具：做的时候一步步看得见，做完收起
                 if !sources.isEmpty { SourceRow(sources: sources).allowsHitTesting(!home.editingChat) }
