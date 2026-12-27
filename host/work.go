@@ -772,8 +772,8 @@ func (h *Host) watch(ctx context.Context, t *Task) (Result, error) {
 	return Result{Summary: what + "\n" + w.URL, Hit: hit}, nil
 }
 
-// 1,280.50、1.234,56、1 234,56 € 都认；只有一个分隔、后面正好三位的当千分位（价格很少写三位小数）
-var numberRe = regexp.MustCompile(`([1-9]\d{0,2}(?:[.,\x{00a0}\x{202f}\x{2009}'’]\d{3})+)(?:[.,](\d{1,2}))?\b|(\d+)(?:[.,](\d+))?`)
+// 1,280.50、1.234,56、1 234,56 € 都认。普通空格隔开的，后面跟着两位小数才算一个数（不然是挨着的两个数）
+var numberRe = regexp.MustCompile(`([1-9]\d{0,2}(?: \d{3})+)[.,](\d{2})\b|([1-9]\d{0,2}(?:[.,\x{00a0}\x{202f}\x{2009}'’]\d{3})+)(?:[.,](\d{1,2}))?\b|(\d+)(?:[.,](\d+))?`)
 
 // 在关键字附近找第一个数（没给关键字就找整页第一个像价格的数）
 func priceNear(text, near string) (float64, bool) {
@@ -786,17 +786,26 @@ func priceNear(text, near string) (float64, bool) {
 		at = i
 	}
 	end := min(len(text), at+400)
-	m := numberRe.FindStringSubmatch(text[at:end])
-	if m == nil {
+	part := text[at:end]
+	at2 := numberRe.FindStringIndex(part)
+	if at2 == nil {
 		return 0, false
+	}
+	m := numberRe.FindStringSubmatch(part)
+	// 「2.499」：欧元写法是两千多，别处是两块多（油价按升卖）
+	if one := strings.Split(m[3], "."); m[4] == "" && len(one) == 2 && len(one[1]) == 3 && !strings.ContainsAny(m[3], ",'’\u00a0\u202f\u2009") {
+		if !strings.Contains(part[max(0, at2[0]-5):min(len(part), at2[1]+5)], "€") {
+			v, err := strconv.ParseFloat(m[3], 64)
+			return v, err == nil
+		}
 	}
 	whole := strings.Map(func(r rune) rune {
 		if r < '0' || r > '9' {
 			return -1
 		}
 		return r
-	}, m[1]+m[3])
-	v, err := strconv.ParseFloat(whole+"."+m[2]+m[4]+"0", 64)
+	}, m[1]+m[3]+m[5])
+	v, err := strconv.ParseFloat(whole+"."+m[2]+m[4]+m[6]+"0", 64)
 	return v, err == nil
 }
 

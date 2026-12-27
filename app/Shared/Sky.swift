@@ -187,7 +187,7 @@ extension Sky {
 
     /// 界面上写的度数：存的、查的都是摄氏，照手机设的单位换（美国是华氏）
     static func local(_ c: Double, unit: UnitTemperature = UnitTemperature(forLocale: .current, usage: .weather)) -> Int {
-        Int(Measurement(value: c, unit: UnitTemperature.celsius).converted(to: unit).value.rounded())
+        Int(((Measurement(value: c, unit: UnitTemperature.celsius).converted(to: unit).value * 1000).rounded() / 1000).rounded())      // 先收掉换算带出来的零头：54.4999999 是 54.5
     }
 
     /// SF Symbol

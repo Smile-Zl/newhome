@@ -215,7 +215,7 @@ nonisolated struct Reader {
 
     /// MiniMax 这种：回的是 200，成没成写在 base_resp 里
     private static func base(_ d: [String: Any]) -> Trouble? {
-        guard let b = d["base_resp"] as? [String: Any], let n = b["status_code"] as? Int, n != 0 else { return nil }
+        guard let b = d["base_resp"] as? [String: Any], let n = b["status_code"] as? Int, n != 0, n != 200, (d["choices"] as? [Any] ?? []).isEmpty else { return nil }
         switch n {
         case 1004, 2049: return .key
         case 1008: return .money
@@ -226,7 +226,8 @@ nonisolated struct Reader {
 
     /// 整句就是一段调用工具的写法：有的模型不会真的调用，把它当话说了出来
     static func fumbled(_ s: String) -> Bool {
-        let t = s.drop { $0.isWhitespace }
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let end = t.last, ">]}".contains(end) else { return false }      // 后面还有讲解的，是在举例子
         return ["<tool_call", "<|tool_call", "<｜tool", "<function_calls>", "<function=", "<invoke ", "[TOOL_CALLS]", "<|python_tag|>"].contains { t.hasPrefix($0) }
     }
 
@@ -243,7 +244,7 @@ nonisolated struct Reader {
         if let e = d["error"] as? String, !e.isEmpty { throw Trouble(stream: ["message": e]) }
         if let t = Reader.base(d) { throw t }
         let kind = d["type"] as? String ?? ""
-        if kind == "message_stop" { closed = true }
+        if kind == "message_stop" { (why, closed) = (why ?? "end_turn", true) }
         let news = style == .claude ? try claude(d) : kind == "error" || kind.hasPrefix("response.") ? try piece(kind, d) : openai(d)
         if case .text(let s) = news { text += s }
         return news
@@ -326,8 +327,10 @@ nonisolated struct Reader {
             // 有的服务商每个都说自己是第一个，换了编号就当新的一个
             // 编号、第几个都没写，前一个又已经是完整的：也是新的一个，不接在前一个后面
             func another(_ i: Int) -> Bool {
-                let f = c["function"] as? [String: Any], had = (calls[i]["function"] as? [String: Any])?["arguments"] as? String ?? ""
-                return c["index"] == nil && !(f?["name"] as? String ?? "").isEmpty && JSON.read(had) != nil
+                let f = c["function"] as? [String: Any], old = calls[i]["function"] as? [String: Any], had = old?["arguments"], name = f?["name"] as? String ?? ""
+                guard c["index"] == nil, !name.isEmpty else { return false }
+                if had as? String == "{}", name == old?["name"] as? String { return false }      // 先占个位、接着才给参数的：还是这一个
+                return had is [String: Any] || JSON.read(had as? String ?? "") != nil
             }
             guard let i = at[n], id.isEmpty ? !another(i) : id == calls[i]["id"] as? String else {
                 at[n] = calls.count
@@ -388,6 +391,10 @@ nonisolated struct Reader {
             for (i, x) in (reply?["output"] as? [[String: Any]] ?? []).enumerated() where items[i] == nil { items[i] = x; cite(item: x) }
             closed = true
             why = kind == "response.completed" ? "done" : (reply?["incomplete_details"] as? [String: Any])?["reason"] as? String ?? "length"
+            if text.isEmpty {      // 有的中转不一截一截给，说完了才把整段放在这里
+                let all = items.keys.sorted().flatMap { items[$0]?["content"] as? [[String: Any]] ?? [] }.compactMap { $0["type"] as? String == "output_text" ? $0["text"] as? String : nil }.joined(separator: "\n\n")
+                if !all.isEmpty { return .text(all) }
+            }
             return nil
         default: return nil
         }

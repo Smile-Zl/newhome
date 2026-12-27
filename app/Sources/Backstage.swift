@@ -185,7 +185,9 @@ extension Home {
         let mode = ["auto", "manual", "edits", "plan"].contains(d["mode"] as? String ?? "") ? d["mode"] as! String : "auto"
         let host = Backstage.link?.phone
         var t: [String: Any] = ["title": String(title.prefix(60)), "key": UUID().uuidString, "chat": id.uuidString, "mode": mode]
-        guard let (hour, minute) = Rule.clock((d["time"] as? String)?.nilIfEmpty ?? "09:00") else { return "时间写成 21:30 这样（24 小时制），没交" }
+        let at = Rule.clock((d["time"] as? String)?.nilIfEmpty ?? "09:00"), timed = ["daily", "weekly"].contains(d["when"] as? String ?? "")
+        guard at != nil || !timed else { return "时间写成 21:30 这样（24 小时制），没交" }
+        let (hour, minute) = at ?? (9, 0)
         switch d["when"] as? String ?? "now" {
         case "daily": t["schedule"] = ["kind": "daily", "hour": hour, "minute": minute, "tz": TimeZone.current.identifier]
         case "weekly": t["schedule"] = ["kind": "weekly", "hour": hour, "minute": minute, "weekday": (d["weekday"] as? Int) ?? 1, "tz": TimeZone.current.identifier]

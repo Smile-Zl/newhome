@@ -180,6 +180,13 @@ struct CoreTests {
         // 编号、第几个都没写的两步：各是各的
         let two = try run([call(["function": ["name": "a", "arguments": "{\"x\":1}"]]), call(["function": ["name": "b", "arguments": "{\"y\":2}"]])])
         #expect(two.acts.map(\.name) == ["a", "b"] && Set(two.acts.map(\.id)).count == 2)
+        let slow = try run([call(["function": ["name": "a", "arguments": "{}"]]), call(["function": ["name": "a", "arguments": "{\"x\":1}"]])])
+        #expect(slow.acts.count == 1)      // 先占个位，接着才给参数
+        // 说完了才整段给的
+        var late = Reader(.openai, newer: true)
+        let all = try late.take(#"data: {"type":"response.completed","response":{"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"你好"}]}]}}"#)
+        if case .text(let s)? = all { #expect(s == "你好") } else { Issue.record("没给出来") }
+        #expect(try late.end().text == "你好" && late.closed)
         // 一步分几截来的还是一步
         let one = try run([call(["index": 0, "id": "c1", "function": ["name": "a", "arguments": "{\"x\""]]), call(["index": 0, "function": ["arguments": ":1}"]])])
         #expect(one.acts.count == 1 && one.acts[0].input.contains("1") && one.acts[0].id == "c1")
@@ -194,7 +201,7 @@ struct CoreTests {
         #expect(throws: Trouble.key) { _ = try whole.lump() }
         var fine = Reader(.openai)
         #expect(throws: Never.self) { _ = try fine.take(#"data: {"choices":[],"base_resp":{"status_code":0,"status_msg":""}}"#) }
-        #expect(Reader.fumbled("\n<tool_call>{\"name\": \"remind_at\"}</tool_call>") && !Reader.fumbled("用 <tool_call> 这个标签") && !Reader.fumbled(""))
+        #expect(Reader.fumbled("\n<tool_call>{\"name\": \"remind_at\"}</tool_call>") && !Reader.fumbled("用 <tool_call> 这个标签") && !Reader.fumbled("<tool_call>{}</tool_call>\n这就是它的写法。") && !Reader.fumbled(""))
         // 报错里夹着密钥：遮掉；整页的只留开头
         let c = Client(base: "https://api.a.com/v1", style: .openai, key: "sk-abcdefgh12345678")
         #expect(c.hidden(Trouble.other("bad key sk-abcdefgh12345678 !")) as? Trouble == .other("bad key •••• !") && c.hidden(Trouble.busy) as? Trouble == .busy)
@@ -1371,7 +1378,7 @@ struct CoreTests {
     }
 
     @MainActor @Test func 英文界面和国外的习惯() {
-        #expect(Sky.local(20, unit: .fahrenheit) == 68 && Sky.local(20.4, unit: .fahrenheit) == 69 && Sky.local(-3, unit: .celsius) == -3)
+        #expect(Sky.local(20, unit: .fahrenheit) == 68 && Sky.local(20.4, unit: .fahrenheit) == 69 && Sky.local(12.5, unit: .fahrenheit) == 55 && Sky.local(-3, unit: .celsius) == -3)
         #expect(Wire.tongue("你好 hello") == "zh" && Wire.tongue("こんにちは世界") == "ja" && Wire.tongue("안녕") == "ko")
         #expect(Wire.tongue("Bonjour, comment allez-vous aujourd’hui ? Je suis très content de vous voir.") == "fr" && Wire.tongue("Hello there") == "en")
         #expect(Look.plain("Default") && Look.plain("默认") && !Look.plain("夜里"))
