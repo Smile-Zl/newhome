@@ -1,0 +1,41 @@
+import Foundation
+import Testing
+@testable import Newhome
+
+/// 真 App 放东西的那个文件夹（Application Support）里跑一遍：别的测试都在临时文件夹里，路径的写法不一样。
+/// 12-28 她手机上聊天里一直没有文件卡、AI 改不了自己写的文档，临时文件夹里的测试全是过的
+struct FolderTests {
+    static let room = URL.applicationSupportDirectory.appending(path: "测试 folder")
+
+    @MainActor @Test func docsInTheRealFolder() throws {
+        let dir = Self.room.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let home = Home(shelf: Shelf(dir))
+        for name in ["周报.md", "a b (2).csv", "100%.txt"] {
+            #expect(home.makeFile(["name": name, "content": "一\n二"]).hasPrefix("存好了「\(name)」"))
+            #expect(home.fileURL(name) != nil, "聊天里认不出「\(name)」，文件卡摆不出来")
+            #expect(home.makeFile(["name": name, "edits": [["old": "二", "new": "三"]]]).hasPrefix("存好了「\(name)」"), "改不了「\(name)」")
+            #expect(home.readFile(name, from: 1, count: 10)?.contains("三") == true)
+            #expect(home.makeFile(["name": name, "back": true]).hasPrefix("存好了"), "换不回「\(name)」的上一份")
+        }
+        #expect(home.fileURL("没有的.md") == nil && home.fileURL("../index.json") == nil && home.fileURL(".past") == nil)
+        // 指到外面去的替身不认
+        let out = dir.appending(path: "secret.md")
+        try Data("x".utf8).write(to: out)
+        try FileManager.default.createSymbolicLink(at: home.fileDir.appending(path: "link.md"), withDestinationURL: out)
+        #expect(home.fileURL("link.md") == nil)
+    }
+
+    /// 备份列文件靠去掉前面那截路径：少一份就是丢东西
+    @Test func backupListsTheRealFolder() throws {
+        let dir = Self.room.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let names = ["index.json", "files/周报 (2).md", "files/100%.txt", "pictures/a b.jpg"]
+        for n in names {
+            let u = dir.appending(path: n)
+            try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(n.utf8).write(to: u)
+        }
+        #expect(Backup.files(dir) == names.sorted())
+    }
+}
