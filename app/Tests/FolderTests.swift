@@ -26,6 +26,18 @@ struct FolderTests {
         #expect(home.fileURL("link.md") == nil)
     }
 
+    @Test func readsDocs() throws {
+        #expect(DocBody.table("项目,金额,备注\n房租,3200,\"含水电, 不含\"\"网\"\"\n第二行\"\n\n吃饭,,\n", ",") == [["项目", "金额", "备注"], ["房租", "3200", "含水电, 不含\"网\"\n第二行"], ["吃饭", "", ""]])
+        #expect(DocBody.table("a\tb", "\t") == [["a", "b"]] && DocBody.table("", ",").isEmpty)
+        let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func body(_ name: String, _ d: Data) throws -> DocBody { let u = dir.appending(path: name); try d.write(to: u); return DocBody.read(u) }
+        if case .rows(let r) = try body("a.csv", Home.pack("项目,金额\n房租,1", "csv")) { #expect(r == [["项目", "金额"], ["房租", "1"]]) } else { Issue.record("表格没拆开") }      // 开头那个记号不能混进第一格
+        if case .lines(let l, let mono) = try body("a.py", Data("print(1)\n".utf8)) { #expect(l.joined().contains("print(1)") && mono) } else { Issue.record("代码没自己画") }
+        if case .system = try body("a.html", Data("<p>1</p>".utf8)) {} else { Issue.record("网页该交给系统") }
+        if case .system = try body("a.pdf", Data("%PDF".utf8)) {} else { Issue.record("PDF 该交给系统") }
+    }
+
     /// 备份列文件靠去掉前面那截路径：少一份就是丢东西
     @Test func backupListsTheRealFolder() throws {
         let dir = Self.room.appending(path: UUID().uuidString)

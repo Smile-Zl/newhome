@@ -11,38 +11,108 @@ extension View {
     }
 }
 
-/// 一份文档：Markdown 排好版给人看，别的交给系统画。编辑、分享都在右上角，只有这一处
+/// 一份文档拆成什么样来画：在后台拆，几十万字的也不卡
+nonisolated enum DocBody: Sendable {
+    case pieces([Piece]), rows([[String]]), lines([String], mono: Bool), system
+
+    /// 网页、矢量图、PDF、Office、视频交给系统；Markdown、表格、纯文字、代码自己画（系统画表格要转好几秒，还写着英文的 Loading）
+    static func read(_ u: URL) -> DocBody {
+        let kind = u.pathExtension.lowercased()
+        guard kind != "html", kind != "htm", kind != "svg", kind == "markdown" || Home.fileKinds.contains(kind) || FileText.wordy.contains(kind),
+              let d = try? Data(contentsOf: u), let raw = FileText.plain(d) else { return .system }
+        let text = Home.unpack(Data(raw.utf8))
+        switch kind {
+        case "md", "markdown": return .pieces(Piece.split(text))
+        case "csv", "tsv": return .rows(table(text, kind == "tsv" ? "\t" : ","))
+        default: return .lines(Sheets.cut(text), mono: kind != "txt")      // 四十行一截，露出来的才排
+        }
+    }
+
+    /// 表格文件拆成一格一格：引号里的逗号、换行不算分隔，两个引号是一个引号
+    static func table(_ s: String, _ mark: Character) -> [[String]] {
+        var rows: [[String]] = [], row: [String] = [], cell = "", quoted = false, chars = Array(s)[...]
+        func end() { row.append(cell); cell = "" }
+        while let c = chars.popFirst() {
+            if quoted {
+                if c != "\"" { cell.append(c) } else if chars.first == "\"" { cell.append("\""); chars.removeFirst() } else { quoted = false }
+            } else if c == "\"", cell.isEmpty { quoted = true }
+            else if c == mark { end() }
+            else if c.isNewline { end(); rows.append(row); row = [] }
+            else { cell.append(c) }
+        }
+        if !cell.isEmpty || !row.isEmpty { end(); rows.append(row) }
+        return rows.filter { $0 != [""] }
+    }
+}
+
+/// 表格：每列按里面最长的那格定宽，能横着竖着滑，露出来的行才排
+private struct RowsView: View {
+    let rows: [[String]]
+    let widths: [CGFloat]
+
+    init(rows: [[String]]) {
+        self.rows = rows
+        let columns = rows.map(\.count).max() ?? 0
+        var longest = [Double](repeating: 0, count: columns)
+        for r in rows.prefix(400) {
+            for (i, cell) in r.enumerated() {
+                var n = 0.0
+                for c in cell { n += c.isASCII ? 0.6 : 1 }
+                longest[i] = max(longest[i], n)
+            }
+        }
+        widths = longest.map { CGFloat(min(max($0 * 16 + 8, 44), 260)) }
+    }
+
+    var body: some View {
+        ScrollView([.horizontal, .vertical]) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
+                    HStack(alignment: .firstTextBaseline, spacing: 16) {
+                        ForEach(Array(widths.enumerated()), id: \.offset) { k, w in
+                            Text(verbatim: k < r.count ? r[k] : "").font(i == 0 ? Font.ui(.subheadline).bold() : Font.ui(.subheadline)).lineLimit(4).frame(width: w, alignment: .leading)
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .bottom) { Divider() }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .textSelection(.enabled)
+            .padding(20)
+        }
+        .defaultScrollAnchor(.topLeading)
+    }
+}
+
+/// 一份文档：能自己画的自己画，别的交给系统。编辑、分享都在右上角，只有这一处
 /// （以前整页用系统的快速查看：Markdown 露着井号星号，标题里和右下角各有一个一样的分享，编辑又藏在列表的左滑里）
 struct DocPage: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     let url: URL
     let own: Bool
-    @State private var parts: [Piece]?
+    @State private var content: DocBody?
     @State private var stamp: Date?      // 现在画的是哪一版：别的文件变了不重画，视频不从头放
     @State private var gone = false
     @State private var editing = false
 
     private var kind: String { url.pathExtension.lowercased() }
-    private var rich: Bool { ["md", "markdown"].contains(kind) }
 
     var body: some View {
         NavigationStack {
             Group {
                 if gone {
                     ContentUnavailableView("文件已移除", systemImage: "doc")
-                } else if !rich, let stamp {
-                    QuickView(url: url).id(stamp).ignoresSafeArea(edges: .bottom)
-                } else if let parts {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 11) {      // 几万字的也打得开：露出来的才排
-                            ForEach(Array(parts.enumerated()), id: \.offset) { PieceView(piece: $0.element) }
-                        }
-                        .textSelection(.enabled)
-                        .frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity).padding(20)
+                } else {
+                    switch content {
+                    case .pieces(let all): page(all, 11) { PieceView(piece: $0) }
+                    case .lines(let all, let mono): page(all, 0) { Text(verbatim: $0).font(mono ? Font.ui(.callout).monospaced() : Font.ui(.body)).lineSpacing(4) }
+                    case .rows(let all): RowsView(rows: all).modifier(Floor())
+                    case .system: QuickView(url: url).id(stamp).ignoresSafeArea(edges: .bottom)
+                    case nil: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .modifier(Floor())
-                } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+                }
             }
             .navigationTitle(url.deletingPathExtension().lastPathComponent).navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -58,15 +128,20 @@ struct DocPage: View {
             let now = (try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)))?[.modificationDate] as? Date
             gone = now == nil
             guard let now, now != stamp else { return }
-            if rich {      // 读和拆都在后台：几十万字的也不卡这一页
-                parts = await Task.detached { () -> [Piece] in
-                    guard let d = try? Data(contentsOf: u) else { return [] }
-                    return Piece.split(Home.unpack(Data((FileText.plain(d) ?? String(decoding: d, as: UTF8.self)).utf8)))
-                }.value
-            }
-            stamp = now
+            let got = await Task.detached { DocBody.read(u) }.value
+            (content, stamp) = (got, now)
         }
         .sheet(isPresented: $editing) { DocEditor(url: url).modifier(Follow()) }
+    }
+
+    /// 从上往下一段一段的：露出来的才排，几万字的也打得开
+    private func page<T, V: View>(_ all: [T], _ gap: CGFloat, @ViewBuilder one: @escaping (T) -> V) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: gap) { ForEach(all.indices, id: \.self) { one(all[$0]) } }
+                .textSelection(.enabled)
+                .frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity).padding(20)
+        }
+        .modifier(Floor())
     }
 }
 
@@ -94,7 +169,7 @@ extension Home {
     /// 测试截图用：几份不同的文档，聊天里摆一张文件卡
     func seatDocs() {
         let all = ["周报.md": "# 本周小结\n\n**一句话**：资料都整理好了，还差两张图。\n\n## 做完的\n\n- 看完 14 份资料\n- 按主题分成三类\n\n## 下周\n\n1. 补图\n2. 给老师看一遍\n\n| 类别 | 份数 |\n|---|---|\n| 市场 | 6 |\n| 用户 | 5 |\n",
-                   "预算.csv": "项目,金额\n房租,3200\n吃饭,1500\n", "说明.txt": "这是一份纯文字。\n第二行。\n"]
+                   "预算.csv": "项目,金额,备注\n房租,3200,\"含水电, 不含网\"\n吃饭,1500,\n", "说明.txt": "这是一份纯文字。\n第二行。\n", "邀请.html": "<!doctype html><meta name=viewport content='width=device-width'><h1>周末来玩</h1><p>星期六下午三点。</p>"]
         try? FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
         for (n, t) in all { try? Home.pack(t, (n as NSString).pathExtension).write(to: fileDir.appending(path: n), options: .atomic) }
         filesVersion += 1
