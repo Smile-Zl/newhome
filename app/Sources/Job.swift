@@ -532,7 +532,7 @@ struct JobSheet: View {
     /// 走到哪了：有变化才把整份再取一次（步骤另外跟着，不用整份取）
     private var stamp: String {
         let s = Jobs.shared.seen[id]
-        return [s?.run ?? "", s?.state ?? "", s?.active == true ? "1" : "0", String(s?.files.count ?? 0), s?.ask?.id ?? ""].joined(separator: " ")
+        return [s?.run ?? "", s?.state ?? "", s?.active == true ? "1" : "0", s?.files.joined(separator: "/") ?? "", s?.ask?.id ?? ""].joined(separator: " ")
     }
 
     private func load() async {

@@ -370,7 +370,7 @@ struct TaskDetail: View {
             if runs.isEmpty {
                 Section { Text("暂无运行记录").foregroundStyle(.secondary) }
             }
-            ForEach(runs, id: \.rowID) { r in
+            ForEach(runs.filter { $0.rowID != runs.first?.rowID || TaskDetail.telling($0) }, id: \.rowID) { r in      // 最近这次还没有结果：上面「运行状态」写着了，不再单摆一个空标题
                 Section {
                     if let s = r["summary"] as? String, !s.isEmpty { Text(s).textSelection(.enabled) }
                     if let e = r["error"] as? String, !e.isEmpty { Text(e).foregroundStyle(.red) }
@@ -409,6 +409,11 @@ struct TaskDetail: View {
         .task { await Jobs.shared.follow(taskID) }
         .doc($preview)
         .alert("未能打开文件", isPresented: Binding { fileTrouble != nil } set: { if !$0 { fileTrouble = nil } }) { Button("好") {} } message: { Text(fileTrouble ?? "") }
+    }
+
+    /// 这次运行有没有写下什么：结果、原因、文件
+    static func telling(_ r: [String: Any]) -> Bool {
+        (r["summary"] as? String)?.isEmpty == false || (r["error"] as? String)?.isEmpty == false || (r["files"] as? [String])?.isEmpty == false
     }
 
     /// 一次运行的状态：等着的要分清是等她批准，还是今天额度用完等明天

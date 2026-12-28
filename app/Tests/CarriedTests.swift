@@ -11,7 +11,7 @@ import UIKit
     /// 上回剩在临时文件夹里的清掉；没发出去的录音、别人的东西不动
     @Test func 临时的下次打开清掉() throws {
         let dir = tmp(), fm = FileManager.default
-        for n in ["preview", "export", "share-3", "备份-abc", UUID().uuidString, "voice-drafts", "别的"] {
+        for n in ["preview", "export", "web", "share-3", "备份-abc", UUID().uuidString, "voice-drafts", "别的"] {
             try fm.createDirectory(at: dir.appending(path: n), withIntermediateDirectories: true)
         }
         Crumbs.sweep(dir)

@@ -25,17 +25,35 @@ nonisolated enum DocBody: Sendable {
         switch kind {
         case "md", "markdown": return .pieces(Piece.split(text))
         case "csv", "tsv": return .rows(table(text, kind == "tsv" ? "\t" : ","))
-        default: return .lines(Sheets.cut(text), mono: kind != "txt")      // 四十行一截，露出来的才排
+        default: return .lines(slabs(text), mono: kind != "txt")
         }
+    }
+
+    /// 切成一截一截，露出来的才排：最多四十行，字多的更短。几万字挤在一行的（压缩过的代码）从中间断开，不然一整行要排好几秒
+    static func slabs(_ s: String) -> [String] {
+        var out: [String] = [], now: [Substring] = [], n = 0
+        func end() { if !now.isEmpty { out.append(now.joined(separator: "\n")) }; (now, n) = ([], 0) }
+        for row in s.split(separator: "\n", omittingEmptySubsequences: false) {
+            if row.utf8.count > 6000 {
+                end()
+                var rest = row
+                while !rest.isEmpty { out.append(String(rest.prefix(1500))); rest = rest.dropFirst(1500) }
+                continue
+            }
+            now.append(row)
+            n += row.utf8.count + 1
+            if now.count == 40 || n > 4000 { end() }
+        }
+        end()
+        return out
     }
 
     /// 网页没写明自己用的什么编码，系统会当成西文，中文全是乱码：抄一份带记号的给它看，原来那份不动
     static func web(_ u: URL) -> URL {
-        guard let d = try? Data(contentsOf: u), !d.starts(with: [0xEF, 0xBB, 0xBF]), !String(decoding: d.prefix(1024), as: UTF8.self).lowercased().contains("charset"),
+        guard let d = try? Data(contentsOf: u), !d.starts(with: [0xEF, 0xBB, 0xBF]), String(decoding: d.prefix(1024), as: UTF8.self).range(of: "<meta[^>]*charset", options: [.regularExpression, .caseInsensitive]) == nil,
               let text = FileText.plain(d) else { return u }
-        let room = URL.temporaryDirectory.appending(path: "web"), copy = room.appending(path: u.lastPathComponent)
+        let room = URL.temporaryDirectory.appending(path: "web").appending(path: UUID().uuidString), copy = room.appending(path: u.lastPathComponent)      // 各抄各的，不顶掉正在看的那份；下次打开 App 时清（Crumbs）
         do {
-            try? FileManager.default.removeItem(at: room)
             try FileManager.default.createDirectory(at: room, withIntermediateDirectories: true)
             try Home.pack(text, "html").write(to: copy, options: .atomic)
             return copy
@@ -84,7 +102,7 @@ private struct RowsView: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
                         ForEach(Array(widths.enumerated()), id: \.offset) { k, w in
-                            Text(verbatim: k < r.count ? r[k] : "").font(i == 0 ? Font.ui(.subheadline).bold() : Font.ui(.subheadline)).lineLimit(4).frame(width: w, alignment: .leading)
+                            Text(verbatim: k < r.count ? r[k] : "").font(i == 0 ? Font.ui(.subheadline).bold() : Font.ui(.subheadline)).frame(width: w, alignment: .leading)
                         }
                     }
                     .padding(.vertical, 10)
@@ -145,6 +163,7 @@ struct DocPage: View {
             gone = now == nil
             guard let now, now != stamp else { return }
             let got = await Task.detached { DocBody.read(u) }.value
+            guard !Task.isCancelled else { return }      // 读的时候又改了一版：旧的这份晚到，不盖新的
             (content, stamp) = (got, now)
         }
         .sheet(isPresented: $editing) { DocEditor(url: url).modifier(Follow()) }

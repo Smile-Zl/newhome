@@ -1620,6 +1620,7 @@ final class WalkTests: XCTestCase {
                 for i in 1...4 { shot("任务详情\(name)-\(status)-升\(i)") }
                 XCTAssert(app.navigationBars[title].waitForExistence(timeout: 6), "点「\(title)」没出来详情")
                 XCTAssert(has(words), "「\(title)」的详情没读出来")
+                if status == "进行中" { XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == '运行中'")).count, 1, "下面又单摆了一个「运行中」的空标题") }
                 shot("任务详情\(name)-\(status)")
                 app.navigationBars[title].buttons["关闭"].tap()
                 XCTAssert(app.navigationBars[title].waitForNonExistence(timeout: 6), "详情关不掉")

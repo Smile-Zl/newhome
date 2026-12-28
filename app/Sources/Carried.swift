@@ -231,7 +231,7 @@ nonisolated enum Crumbs {
         for n in (try? fm.contentsOfDirectory(atPath: tmp.path(percentEncoded: false))) ?? [] {
             let u = tmp.appending(path: n)
             if n.hasPrefix("旧-") { old.append(u); continue }
-            guard n == "preview" || n == "export" || n.hasPrefix("share-") || n.hasPrefix("备份-") || UUID(uuidString: n) != nil else { continue }      // 只认自己放的。没发出去的录音（voice-drafts）不动
+            guard n == "preview" || n == "export" || n == "web" || n.hasPrefix("share-") || n.hasPrefix("备份-") || UUID(uuidString: n) != nil else { continue }      // 只认自己放的。没发出去的录音（voice-drafts）不动
             let to = tmp.appending(path: "旧-" + UUID().uuidString)
             if (try? fm.moveItem(at: u, to: to)) != nil { old.append(to) }      // 先挪开再慢慢删：这一回新抄的不会被一起删掉
         }
