@@ -113,31 +113,41 @@ struct DocPage: View {
 
     private var kind: String { url.pathExtension.lowercased() }
 
-    var body: some View {
-        NavigationStack {
-            ZStack {      // 不能用 Group：内容读出来那一下标题栏会跟着拆了重装，正好点在上面的「编辑」就没反应；底色也套在外面，不然升上来先是灰的
-                if gone {
-                    ContentUnavailableView("文件已移除", systemImage: "doc")
-                } else {
-                    switch content {
-                    case .pieces(let all): page(all, 11) { PieceView(piece: $0) }
-                    case .lines(let all, let mono): page(all, 0) { Text(verbatim: $0).font(mono ? Font.ui(.callout).monospaced() : Font.ui(.body)).lineSpacing(4) }
-                    case .rows(let all): RowsView(rows: all)
-                    case .system(let u): QuickView(url: u).id(stamp).ignoresSafeArea(edges: .bottom)
-                    case nil: ProgressView()
-                    }
-                }
+    // 对照用（查完就拿掉）：-docGroup 是旧写法，-docLab 露出点到了几下、要不要弹
+    static let old = ProcessInfo.processInfo.arguments.contains("-docGroup"), lab = ProcessInfo.processInfo.arguments.contains("-docLab")
+    static var fired = 0
+
+    @ViewBuilder private var inside: some View {
+        if gone {
+            ContentUnavailableView("文件已移除", systemImage: "doc")
+        } else {
+            switch content {
+            case .pieces(let all): if DocPage.old { page(all, 11) { PieceView(piece: $0) }.modifier(Floor()) } else { page(all, 11) { PieceView(piece: $0) } }
+            case .lines(let all, let mono): page(all, 0) { Text(verbatim: $0).font(mono ? Font.ui(.callout).monospaced() : Font.ui(.body)).lineSpacing(4) }
+            case .rows(let all): RowsView(rows: all)
+            case .system(let u): QuickView(url: u).id(stamp).ignoresSafeArea(edges: .bottom)
+            case nil: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(Floor())
-            .navigationTitle(url.deletingPathExtension().lastPathComponent).navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func dressed<V: View>(_ v: V) -> some View {
+        v.navigationTitle(url.deletingPathExtension().lastPathComponent).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if own, kind != "mp4" { Button("编辑", systemImage: "square.and.pencil") { editing = true }.disabled(gone) }
+                    if own, kind != "mp4" { Button("编辑", systemImage: "square.and.pencil") { DocPage.fired += 1; editing = true }.disabled(gone) }
                     Button("分享", systemImage: "square.and.arrow.up") { Share.present(url) }.disabled(gone)
                 }
             }
+    }
+
+    var body: some View {
+        NavigationStack {
+            if DocPage.old { dressed(Group { inside }) } else { dressed(ZStack { inside }.frame(maxWidth: .infinity, maxHeight: .infinity).modifier(Floor())) }
+        }
+        .overlay(alignment: .bottom) {
+            if DocPage.lab { TimelineView(.periodic(from: .now, by: 1)) { _ in Text(verbatim: "点到\(DocPage.fired) 要弹\(editing)").font(.caption2).accessibilityIdentifier("doc.lab") }.allowsHitTesting(false) }
         }
         .task(id: home.filesVersion) {      // 改过、AI 换过：跟着变
             let u = url

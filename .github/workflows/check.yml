@@ -47,6 +47,7 @@ jobs:
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看大段 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZBig -only-testing:NewhomeTests"      # 说明里写了看大段：只跑几万字那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看列表 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testTabs -only-testing:NewhomeTests"      # 说明里写了看列表：只跑对话列表那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看文档 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZDocs -only-testing:NewhomeTests"      # 说明里写了看文档：只跑点开、编辑、分享、多选那一段
+          git log -1 --format=%s | sed 's/：.*//' | grep -q 看对照 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZCurio"
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看任务卡 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZJobs -only-testing:NewhomeTests"      # 说明里写了看任务卡：只跑交给电脑的卡那一段
           [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
           mkdir -p out
