@@ -124,8 +124,10 @@ struct Talk: View {
         .animation(Motion.pick(Motion.fade), value: follow)
         .overlay {
             let on = home.bubbles.isEmpty && !home.editingChat
-            Hello().frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect).onTapGesture { Talk.hideKeyboard() }
-                .opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on).animation(Motion.pick(Motion.layout), value: on)
+            ZStack {      // 有话了就整个拿掉：只调成看不见的话，读屏还会念到它和它的按钮
+                if on { Hello().frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect).onTapGesture { Talk.hideKeyboard() }.transition(.opacity) }
+            }
+            .animation(Motion.pick(Motion.layout), value: on)
         }
         .safeAreaBar(edge: .bottom) {
             ZStack(alignment: .bottom) {

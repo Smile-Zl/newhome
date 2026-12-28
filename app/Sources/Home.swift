@@ -567,10 +567,11 @@ import UserNotifications
             now.append(Entry(id: one, title: title, date: at, who: who, last: last))
         }
         entries = now
-        staged = true
+        real = had
     }
     @ObservationIgnored private var seated = false
-    @ObservationIgnored private(set) var staged = false      // 列表是测试摆的：拖着排了也不写进目录（不然下一项测试打开就是这些假的）
+    @ObservationIgnored private var real: [Entry]?      // 列表是测试摆的时候，真的那份目录放这儿
+    var staged: Bool { real != nil }      // 拖着排了、删了一段，都不把假的写进目录（不然下一项测试打开就是这些假的）
 
     /// 测试用：一段聊了一千两百句的对话，早的压过提要。写进手机、打开它，目录里不记（下次打开就没有了）
     func seatLong() {
@@ -1040,7 +1041,8 @@ import UserNotifications
         if one == id { stop(); fresh() }
         unseen.remove(one.uuidString)
         entries.removeAll { $0.id == one }
-        let kept = disk.sync { (try? shelf.drop(one, entries)) == nil }
+        let list = real?.filter { $0.id != one } ?? entries
+        let kept = disk.sync { (try? shelf.drop(one, list)) == nil }
         var left = (UserDefaults.standard.stringArray(forKey: "removed.chats") ?? []).filter { $0 != one.uuidString }
         if kept { left.append(one.uuidString) }      // 盘上没删成（手机满了）：下次打开接着删，不然它又回来了
         UserDefaults.standard.set(left.isEmpty ? nil : left, forKey: "removed.chats")

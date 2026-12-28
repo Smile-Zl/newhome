@@ -34,7 +34,15 @@ struct FolderTests {
         func body(_ name: String, _ d: Data) throws -> DocBody { let u = dir.appending(path: name); try d.write(to: u); return DocBody.read(u) }
         if case .rows(let r) = try body("a.csv", Home.pack("项目,金额\n房租,1", "csv")) { #expect(r == [["项目", "金额"], ["房租", "1"]]) } else { Issue.record("表格没拆开") }      // 开头那个记号不能混进第一格
         if case .lines(let l, let mono) = try body("a.py", Data("print(1)\n".utf8)) { #expect(l.joined().contains("print(1)") && mono) } else { Issue.record("代码没自己画") }
-        if case .system = try body("a.html", Data("<p>1</p>".utf8)) {} else { Issue.record("网页该交给系统") }
+        // 网页没写编码：给系统看的那份带上记号，原来的不动；写明了的、本来就带着的不抄
+        let bare = Data("<p>周末来玩</p>".utf8), said = Data("<meta charset=\"utf-8\"><p>周末</p>".utf8)
+        if case .system(let u) = try body("a.html", bare) {
+            let seen = try Data(contentsOf: u), kept = try Data(contentsOf: dir.appending(path: "a.html"))
+            #expect(seen == Data("\u{FEFF}<p>周末来玩</p>".utf8) && kept == bare)
+        } else { Issue.record("网页该交给系统") }
+        for (n, d) in [("b.html", said), ("c.htm", Home.pack("<p>周末</p>", "htm"))] {
+            if case .system(let u) = try body(n, d) { #expect(u == dir.appending(path: n)) } else { Issue.record("网页该交给系统") }
+        }
         if case .system = try body("a.pdf", Data("%PDF".utf8)) {} else { Issue.record("PDF 该交给系统") }
     }
 

@@ -1414,7 +1414,7 @@ struct CoreTests {
         #expect(home.makeFile(["name": String(repeating: "长", count: 77) + " (2).md", "edits": [["old": "2", "new": "3"]]]).hasPrefix("存好了") && home.files().count == 4)
         #expect(Home.trim(String(repeating: "😀", count: 70) + ".md").utf8.count <= 240)
         #expect(Home.pack("\u{FEFF}a", "csv") == Home.pack("a", "csv"))
-        #expect(Home.pack("a\nb\r\nc", "ics") == Data("a\r\nb\r\nc".utf8) && Home.pack("a", "md") == Data("a".utf8))
+        #expect(Home.pack("a\nb\r\nc", "ics") == Data("a\r\nb\r\nc".utf8) && Home.pack("a", "md") == Data("a".utf8) && Home.pack("<p>", "html") == Data("\u{FEFF}<p>".utf8))
         // 导出成文字：图和文件写一声有
         let b = Bubble(mine: true, text: "看这个")
         (b.pictures, b.files) = (["x.jpg"], ["合同.pdf"])

@@ -13,19 +13,33 @@ extension View {
 
 /// 一份文档拆成什么样来画：在后台拆，几十万字的也不卡
 nonisolated enum DocBody: Sendable {
-    case pieces([Piece]), rows([[String]]), lines([String], mono: Bool), system
+    case pieces([Piece]), rows([[String]]), lines([String], mono: Bool), system(URL)
 
     /// 网页、矢量图、PDF、Office、视频交给系统；Markdown、表格、纯文字、代码自己画（系统画表格要转好几秒，还写着英文的 Loading）
     static func read(_ u: URL) -> DocBody {
         let kind = u.pathExtension.lowercased()
-        guard kind != "html", kind != "htm", kind != "svg", kind == "markdown" || Home.fileKinds.contains(kind) || FileText.wordy.contains(kind),
-              let d = try? Data(contentsOf: u), let raw = FileText.plain(d) else { return .system }
+        if kind == "html" || kind == "htm" { return .system(web(u)) }
+        guard kind != "svg", kind == "markdown" || Home.fileKinds.contains(kind) || FileText.wordy.contains(kind),
+              let d = try? Data(contentsOf: u), let raw = FileText.plain(d) else { return .system(u) }
         let text = Home.unpack(Data(raw.utf8))
         switch kind {
         case "md", "markdown": return .pieces(Piece.split(text))
         case "csv", "tsv": return .rows(table(text, kind == "tsv" ? "\t" : ","))
         default: return .lines(Sheets.cut(text), mono: kind != "txt")      // 四十行一截，露出来的才排
         }
+    }
+
+    /// 网页没写明自己用的什么编码，系统会当成西文，中文全是乱码：抄一份带记号的给它看，原来那份不动
+    static func web(_ u: URL) -> URL {
+        guard let d = try? Data(contentsOf: u), !d.starts(with: [0xEF, 0xBB, 0xBF]), !String(decoding: d.prefix(1024), as: UTF8.self).lowercased().contains("charset"),
+              let text = FileText.plain(d) else { return u }
+        let room = URL.temporaryDirectory.appending(path: "web"), copy = room.appending(path: u.lastPathComponent)
+        do {
+            try? FileManager.default.removeItem(at: room)
+            try FileManager.default.createDirectory(at: room, withIntermediateDirectories: true)
+            try Home.pack(text, "html").write(to: copy, options: .atomic)
+            return copy
+        } catch { return u }
     }
 
     /// 表格文件拆成一格一格：引号里的逗号、换行不算分隔，两个引号是一个引号
@@ -109,7 +123,7 @@ struct DocPage: View {
                     case .pieces(let all): page(all, 11) { PieceView(piece: $0) }
                     case .lines(let all, let mono): page(all, 0) { Text(verbatim: $0).font(mono ? Font.ui(.callout).monospaced() : Font.ui(.body)).lineSpacing(4) }
                     case .rows(let all): RowsView(rows: all).modifier(Floor())
-                    case .system: QuickView(url: url).id(stamp).ignoresSafeArea(edges: .bottom)
+                    case .system(let u): QuickView(url: u).id(stamp).ignoresSafeArea(edges: .bottom)
                     case nil: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }

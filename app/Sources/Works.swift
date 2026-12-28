@@ -19,7 +19,7 @@ extension Home {
     /// 存成什么样的字节。表格和 txt 开头带个记号：不然电脑上的 Excel 会把中文当成别的编码，全是乱码；日历、名片的规矩是回车加换行
     nonisolated static func pack(_ text: String, _ ext: String) -> Data {
         switch ext.lowercased() {
-        case "csv", "tsv", "txt": Data("\u{FEFF}".utf8) + Data((text.unicodeScalars.first?.value == 0xFEFF ? String(String.UnicodeScalarView(text.unicodeScalars.dropFirst())) : text).utf8)      // 自己已经带着的不再加一个
+        case "csv", "tsv", "txt", "html", "htm": Data("\u{FEFF}".utf8) + Data((text.unicodeScalars.first?.value == 0xFEFF ? String(String.UnicodeScalarView(text.unicodeScalars.dropFirst())) : text).utf8)      // 自己已经带着的不再加一个
         case "ics", "vcf": Data(text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n").utf8)
         default: Data(text.utf8)
         }

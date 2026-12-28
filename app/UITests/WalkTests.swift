@@ -1668,6 +1668,8 @@ final class WalkTests: XCTestCase {
         start(app)
         let card = app.buttons.matching(NSPredicate(format: "label CONTAINS '周报.md'")).firstMatch
         XCTAssert(card.waitForExistence(timeout: 15), "聊天里没有文件卡片")
+        sleep(1)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '连接 AI 服务后' OR label BEGINSWITH '想问什么'")).firstMatch.exists, "聊天里有话了，读屏还念得到欢迎页")
         shot("文档1-聊天里")
         card.tap()
         XCTAssert(app.navigationBars["周报"].waitForExistence(timeout: 8), "点开没有出来")
