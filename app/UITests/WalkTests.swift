@@ -1660,34 +1660,6 @@ final class WalkTests: XCTestCase {
         live.terminate()
     }
 
-    /// 对照（查完就拿掉）：旧写法、新写法各开十四回，看点了「编辑」弹不弹
-    @MainActor func testZCurio() {
-        continueAfterFailure = true
-        var miss = ["旧": [String](), "新": []], done = ["旧": 0, "新": 0]
-        for i in 0..<28 {
-            let kind = i % 2 == 0 ? "旧" : "新", app = XCUIApplication()
-            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst", "-docDemo", "-docLab", "-appearance.mode", "light"] + (kind == "旧" ? ["-docGroup"] : [])
-            app.launch()
-            let card = app.buttons.matching(NSPredicate(format: "label CONTAINS '周报.md'")).firstMatch
-            guard card.waitForExistence(timeout: 20) else { continue }
-            card.tap()
-            let bar = app.navigationBars["周报"]
-            guard bar.waitForExistence(timeout: 10) else { continue }
-            let rest = [0, 2, 6, 11][i / 2 % 4]
-            sleep(UInt32(rest))
-            bar.buttons["编辑"].tap()
-            done[kind]! += 1
-            if !app.navigationBars["周报.md"].buttons["保存"].waitForExistence(timeout: 6) {
-                let lab = app.descendants(matching: .any).matching(identifier: "doc.lab").firstMatch
-                miss[kind]!.append("第\(i)回等\(rest)秒 \(lab.exists ? lab.label : "没有说明")")
-                shot("对照-\(kind)-第\(i)回没弹")
-            }
-            app.terminate()
-        }
-        shot("对照-旧\(miss["旧"]!.count)坏\(done["旧"]!)回-新\(miss["新"]!.count)坏\(done["新"]!)回")
-        XCTFail("对照结果｜旧：\(done["旧"]!) 回坏 \(miss["旧"]!)｜新：\(done["新"]!) 回坏 \(miss["新"]!)")
-    }
-
     /// 文档：点开是排好版的，分享只有一个，编辑在里面；列表里能多选
     @MainActor func testZDocs() {
         continueAfterFailure = true
